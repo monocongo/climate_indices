@@ -21,7 +21,7 @@
       },
       "store_index": 0,
       "version": "3.3.0",
-      "wall_time_s": 0.010882999980822206,
+      "wall_time_s": 0.010125167027581483,
       "warnings": []
     },
     {
@@ -53,7 +53,7 @@
       },
       "store_index": 1,
       "version": "1.0.0",
-      "wall_time_s": 0.02877841703593731,
+      "wall_time_s": 0.02906020899536088,
       "warnings": [
         "method: position 'accumulation': requested 'sum', applied 'mean'"
       ]
@@ -64,7 +64,7 @@
   "download_date": "2024-01-01",
   "fixture_version": "1.2.0",
   "harness": {
-    "git_commit": "07eef9a7abba61ade13c0834213bd2e07fec0ad0",
+    "git_commit": "f4c7ecb5cc7f910acbc28292f9f54620650b233c",
     "git_dirty": false
   },
   "index": "spi",
