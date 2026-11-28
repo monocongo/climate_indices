@@ -1,0 +1,22 @@
+{
+  "index": "pet",
+  "inputs": {
+    "tasmax": {
+      "path": "tasmax.csv",
+      "sha256": "afd3e320480c0ae0a76c02069fa376da830d580d9a4a3ace83a8cd0a79323294",
+      "units": "degC"
+    },
+    "tasmin": {
+      "path": "tasmin.csv",
+      "sha256": "093f3f0b42fba79f9b460cfc4a72607f559264719783856b8cd4f9422fae9a94",
+      "units": "degC"
+    }
+  },
+  "positions": {
+    "latitude": 40.0,
+    "pet_method": "HG85"
+  },
+  "schema_version": 1,
+  "study": "xclim-fixture-pet_hg85",
+  "unit": "synthetic"
+}

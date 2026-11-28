@@ -1,0 +1,17 @@
+{
+  "index": "pet",
+  "inputs": {
+    "tas": {
+      "path": "tas.csv",
+      "sha256": "4dd963606848e80cc1eac8eb9dfc77b77ddb3991561de767a06ca922d8d99e73",
+      "units": "degC"
+    }
+  },
+  "positions": {
+    "latitude": 40.0,
+    "pet_method": "TW48"
+  },
+  "schema_version": 1,
+  "study": "xclim-fixture-pet_tw48",
+  "unit": "synthetic"
+}

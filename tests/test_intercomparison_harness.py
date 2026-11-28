@@ -311,7 +311,11 @@ def test_adapter_command_line_rejects_bad_usage() -> None:
     assert contract.run_adapter("x", lambda r, i: {}, ["run", "only-one-argument"]) == 2
 
 
-def test_adapter_rejects_an_unsupported_index(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("declared", "match"),
+    [("spi", "only 'spi' is supported"), (("spi", "pet"), r"only \('spi', 'pet'\) is supported")],
+)
+def test_adapter_rejects_an_unsupported_index(tmp_path: Path, declared: str | tuple[str, ...], match: str) -> None:
     request = harness.write_request(
         tmp_path,
         study="t",
@@ -324,8 +328,8 @@ def test_adapter_rejects_an_unsupported_index(tmp_path: Path) -> None:
     contract.write_json(request, contract.read_json(request) | {"index": "spei"})
     out = tmp_path / "out"
 
-    with pytest.raises(contract.ContractError, match="only 'spi' is supported"):
-        contract.run_adapter("c", lambda r, i: {}, ["run", str(request), str(out)])
+    with pytest.raises(contract.ContractError, match=match):
+        contract.run_adapter("c", lambda r, i: {}, ["run", str(request), str(out)], index=declared)
 
     assert not out.exists()
 

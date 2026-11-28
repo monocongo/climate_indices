@@ -1,0 +1,124 @@
+# xclim adapter
+
+SPI, SPEI and PET through `xclim` 1.0.0, pinned by `uv.lock` in this directory
+(REFIMPL-12, [#1614](https://github.com/monocongo/climate_indices/issues/1614)).
+The pin is the one of `comparators.lock.yaml`. The `xclim` 0.62.0 pin in `tests/fixture/energy_cpc/` belongs
+to that wind-profile comparison and is separate.
+
+```bash
+uv run --locked --project intercomparison/adapters/xclim python intercomparison/adapters/xclim/adapter.py run <request.json> <out_dir>
+```
+
+The contract is that of the [harness](../../README.md). [`mapping.py`](mapping.py) turns the request's positions into
+arguments and into the effective method; `adapter.py` calls xclim.
+
+## Requests
+
+| Request index | Inputs | Required positions | Output |
+| --- | --- | --- | --- |
+| spi | precip | scale, distribution, estimator, calibration_period | spi |
+| spei | precip, pet (same declared units) | scale, distribution, estimator, calibration_period | spei |
+| pet | named after xclim arguments (tasmin, tasmax, tas, hurs, rsds, rsus, rlds, rlus, sfcWind, pr), each with units | pet_method, latitude | pet, mm per time step |
+
+## Method positions to xclim arguments
+
+The rows are `mapping.MAPPING`, and a test keeps them identical. The first column is an axis id of
+`method_spec.schema.json`, plus the adapter's own `scale` and PET positions. An **argument** row is selected by the
+position. A **fixed** row is one xclim cannot honour: the effective method states what xclim does whatever was
+requested, and the driver records a `method:` warning when the two differ.
+
+| Position | Status | xclim argument | Note |
+| --- | --- | --- | --- |
+| `accumulation` | fixed | none | rolling mean over `window`; a missing value propagates |
+| `scale` | argument | window | months |
+| `calendar_grouping` | fixed | none | calendar month, because the adapter passes freq='MS' |
+| `calibration_period` | argument | cal_start, cal_end | xclim slices silently; the window it applied is reported |
+| `distribution` | argument | dist | gamma, fisk, lognorm, genextreme |
+| `estimator` | argument | method | thom_closed_form (gamma APP), app, ml |
+| `location_offset` | argument | fitkwargs floc | fixed_0 passes floc=0, fitted passes nothing; no offset |
+| `zero_handling` | argument | prob_zero_interpolation, plotting_position_zero | SPI only; SPEI is never zero-inflated |
+| `plotting_position` | fixed | none | parametric fit; the zero position is under zero_handling |
+| `inverse_normal` | fixed | none | scipy norm ppf |
+| `output_bound` | fixed | none | clipped to +-8.21 |
+| `missing_data_minimum_sample` | fixed | none | NaN propagates through the window and is dropped from the fit; the fit needs 2 values |
+| `fit_failure` | fixed | none | a NaN parameter makes the step NaN, silently |
+| `pet_method` | argument | method | BR65, HG85, TW48, MB05, FAO_PM98, DA02 or the long names |
+| `latitude` | argument | lat | degrees north |
+| `peta` | argument | peta | MB05 only |
+| `petb` | argument | petb | MB05 only |
+
+`zero_handling` tokens, as `prob_zero_interpolation` / `plotting_position_zero`:
+
+| Token | Arguments | A zero scores the inverse normal of |
+| --- | --- | --- |
+| mass_n0_over_n (default) | upper / ecdf | n0 / n |
+| mass_n0_over_n_plus_1 | upper / weibull | n0 / (n + 1) |
+| midrank_n0_over_n | center / ecdf | the midpoint of the zero ranks: (n0 + 1) / (2n) |
+| midrank_n0_over_n_plus_1 | center / weibull | (n0 + 1) / (2(n + 1)) |
+
+`midrank` is the midpoint of the zero ranks, which is not the library's `center_of_mass` (p0 / 2).
+
+`location_offset` defaults to what xclim needs or does: `fixed_0` for APP, which requires `floc`, and `fitted` for ML.
+An estimator, distribution or location with no xclim equivalent is an error.
+
+Not exposed, because JSON cannot name it, the pinned environment lacks it, or no study needs it: PWM and any
+distribution object (`lmoments3` is not in the lock), a float or `(alpha, beta)` pair for the zero arguments, `params`
+from an earlier fit, `**indexer`, a nonzero `floc`, and weekly or daily SPI and SPEI.
+
+## Units and calendar
+
+- **SPI and SPEI** take monthly totals labelled `YYYY-MM`. They go in under the unit label `mm/d`, whatever unit the
+  request declares, so xclim neither resamples nor converts, and a constant factor does not change the index.
+  Converting totals to true rates would divide each month by its own length before the rolling mean, which reweights
+  the months in a window and each leap February. SPEI's water budget is `precip - pet`, so those two must declare the
+  same units.
+- **PET** inputs keep their declared units and xclim converts them. The output is a mass flux; the adapter multiplies it
+  by the length of each step (`rate2amount`, `hydro` context) to give mm per step. Labels are `YYYY-MM-DD` for daily
+  input and `YYYY-MM` for monthly. TW48 and DA02 return months even from daily input.
+- **Daily-only PET methods.** On monthly input xclim 1.0.0 raises nothing. Observed with constant temperatures at
+  40°N: HG85, BR65 and MB05 return 0, and FAO_PM98 returns the value of one day for the whole month. The adapter
+  refuses monthly input for these four.
+- **TW48** sums the heat index per calendar year of the input, not over a climatology. The adapter warns when the
+  input is not made of whole years.
+
+## Fixtures
+
+`fixtures/<case>/` holds a request, its synthetic input series and, in `expected/`, what the pinned adapter wrote.
+`tests/test_intercomparison_xclim_adapter.py` checks the frozen values in CI against references that do not use xclim.
+Where this directory's `.venv` exists, it also reruns the adapter and compares. To regenerate the expected outputs
+(wall time and platform change on every run):
+
+```bash
+for case in intercomparison/adapters/xclim/fixtures/*; do
+  uv run --locked --project intercomparison/adapters/xclim python intercomparison/adapters/xclim/adapter.py run "$case/request.json" "$case/expected"
+done
+```
+
+## The value computed by hand
+
+The call is the one of xclim's docstring example for `standardized_precipitation_index` (`freq="MS"`, `window=3`,
+`dist="gamma"`) on the route the same docstring gives for reproducing `climate_indices` (`method="APP"`,
+`fitkwargs={"floc": 0}`), over `fixtures/spi_gamma_app`. For August, calibrated on its ten Augusts (two all-zero
+windows, p0 = 0.2), Thom's estimate gives A = 0.061773, alpha = 8.257499 and beta = 5.239681. For August 2007 (a
+three-month mean of 56.6667), Phi^-1(p0 + (1 - p0) G(x)) = 1.071811828049942; for the all-zero August 2003,
+Phi^-1(p0) = -0.8416212335729143. The frozen xclim values agree within 1e-12.
+
+**First result on the documented reproduction claim.** On that fixture, `climate_indices` and xclim with `APP` and
+`floc=0` are both finite in the same 118 months and differ by at most 1.1e-14. No value reaches the library's
+bound of 3.09 (largest 2.59). The [slice](../../studies/refimpl-08-slice/manifest.json) on division 0101 has one
+month beyond that bound, where the two differ because xclim clips at 8.21.
+
+## The docstring example as written
+
+Run once on 2026-11-28, on macOS arm64. Its own inputs cannot give a number to reproduce: the calibration window,
+1990-05-01 to 1990-08-31, holds at most one three-month value per calendar month, and a fit needs two. All 157,248
+values of `spi_3` are NaN, so are all fitted parameters, and `spi_3` equals `spi_3_fitted`.
+
+- Data: `nrcan_canada_daily_pr_1990.nc`, from
+  `https://raw.githubusercontent.com/Ouranosinc/xclim-testdata/v2025.4.29/data/NRCANdaily/nrcan_canada_daily_pr_1990.nc`
+  (the test-data release xclim 1.0.0 names), SHA-256
+  `144479ec7a976cfecb6a10762d128a771356093d72caf5f075508ee86d25a1b0`. The file states that its redistribution policy is
+  unknown, so it is not committed.
+- The file is HDF5, which this environment cannot read. A NetCDF3 copy was written with xarray in the repository
+  environment (`to_netcdf(..., format="NETCDF3_64BIT", engine="scipy")`), after checking that `pr` read back equal.
+- Command: `uv run --locked --project intercomparison/adapters/xclim python intercomparison/adapters/xclim/docstring_example.py <netcdf3 copy>`
