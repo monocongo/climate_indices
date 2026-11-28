@@ -55,7 +55,7 @@ Bulk size, for planning: 344 divisions x about 15 implementations x 1,536 months
 
 ## The slice
 
-Gamma SPI-3 for division 0101 of `tests/fixture/palmer/` (precipitation, inches, 1895-01 to 2022-12), through `climate_indices` 3.2.0 and `xclim` 1.0.0 in the aligned configuration `spi-gamma-thom`, to `intercomparison/studies/refimpl-08-slice/manifest.json`. Rerun: [`intercomparison/README.md`](../../../intercomparison/README.md).
+Gamma SPI-3 for division 0101 of `tests/fixture/palmer/` (precipitation, inches, 1895-01 to 2022-12), through `climate_indices` 3.2.0 and `xclim` 1.0.0 in the aligned configuration `spi-gamma-thom`, to `intercomparison/studies/refimpl-08-slice/manifest.json`. REFIMPL-12 reran it with `climate_indices` 3.3.0 and the generalized `xclim` adapter: both output hashes are unchanged, and the `xclim` effective method now lists the positions xclim fixes. Rerun: [`intercomparison/README.md`](../../../intercomparison/README.md).
 
 Observation, not a result (metrics are REFIMPL-16): 1,534 of 1,536 months are paired (the first two have no three-month sum in either). 1,533 differ by at most 7.4e-14. One month (1965-12, index 851) differs by 0.0627: the library clips SPI at -3.09 (its output bound) and xclim's bound is ±8.21, so it returns -3.1527. The three are logged in the [discrepancy ledger](discrepancy-ledger.md) as P08-N, P08-B and P08-A. The `climate_indices` adapter reported no method difference. The `xclim` adapter reported one: it applies a rolling mean where the request says sum, which gives the same gamma SPI. Division 0101 has no zero three-month accumulation, so the `zero_handling` position is declared but not exercised in this slice.
 
