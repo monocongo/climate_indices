@@ -101,7 +101,8 @@
         }
       },
       "if": {"properties": {"row": {"enum": [1, 8, 9, 11, 14, 17]}}, "required": ["row"]},
-      "then": {"properties": {"values": {"required": ["value"]}}}
+      "then": {"properties": {"values": {"required": ["value"]}}},
+      "else": {"properties": {"values": {"not": {"required": ["value"]}}}}
     }
   }
 }
