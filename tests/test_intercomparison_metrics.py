@@ -638,9 +638,14 @@ def test_performance_summary() -> None:
 @st.composite
 def pairs(draw: Any) -> tuple[np.ndarray, np.ndarray]:
     n = draw(st.integers(1, 30))
-    values = st.one_of(st.floats(-4, 4, width=32), st.sampled_from([nan, inf, -inf, -0.5, 0.5, -1.3, -2.0]))
+
+    def series(dtype: type[np.floating[Any]]) -> np.ndarray:
+        # the class edges must be exact in the array's own dtype, or Hypothesis rejects them on NumPy 1.x
+        edges = [float(dtype(edge)) for edge in (nan, inf, -inf, -0.5, 0.5, -1.3, -2.0)]
+        return draw(arrays(dtype, n, elements=st.one_of(st.floats(-4, 4, width=32), st.sampled_from(edges))))
+
     width = draw(st.sampled_from([np.float64, np.float32]))  # the first series may be float32
-    return draw(arrays(width, n, elements=values)), draw(arrays(np.float64, n, elements=values))
+    return series(width), series(np.float64)
 
 
 @settings(max_examples=60, deadline=None)
