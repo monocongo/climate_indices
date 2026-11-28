@@ -21,7 +21,7 @@
       },
       "store_index": 0,
       "version": "3.3.0",
-      "wall_time_s": 0.01184083300177008,
+      "wall_time_s": 0.010882999980822206,
       "warnings": []
     },
     {
@@ -32,7 +32,7 @@
         "calibration_period": "1895/2022",
         "distribution": "gamma",
         "estimator": "thom_closed_form",
-        "fit_failure": "nan",
+        "fit_failure": "nan_except_zeros_scored_from_zero_mass",
         "inverse_normal": "exact",
         "location_offset": "fixed_0",
         "missing_data_minimum_sample": "nan_propagates_in_window_fit_needs_2",
@@ -53,7 +53,7 @@
       },
       "store_index": 1,
       "version": "1.0.0",
-      "wall_time_s": 0.030036750016734004,
+      "wall_time_s": 0.02877841703593731,
       "warnings": [
         "method: position 'accumulation': requested 'sum', applied 'mean'"
       ]
@@ -64,7 +64,7 @@
   "download_date": "2024-01-01",
   "fixture_version": "1.2.0",
   "harness": {
-    "git_commit": "076d0a08f289d0c3c3f61ec78b5afd6b39f321d5",
+    "git_commit": "07eef9a7abba61ade13c0834213bd2e07fec0ad0",
     "git_dirty": false
   },
   "index": "spi",
