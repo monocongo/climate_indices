@@ -661,7 +661,7 @@ def check_metrics_library(ours: dict[str, xr.DataArray], reference: xr.Dataset, 
         expected = comparison_metrics(ours_window.values, reference_window.values)
         got = library_metrics(ours_window.values, reference_window.values)
         names = [name for name in got if name in expected]  # the pilot's extra figures are not measures
-        if not names:
+        if not names or not expected.get("n"):  # "n" alone, at 0, compares no figure
             failures += 1
             print(f"{key}: no figure in common with the pilot MISMATCH")
         compared += len(names)
@@ -1240,6 +1240,10 @@ def main(argv: list[str] | None = None) -> int:
     if arguments.check_metrics_library:
         same = all(committed["collections"].get(name) == revision for name, revision in revisions.items())
         print(f"collection revisions {'match' if same else 'differ from'} the committed run")
+        # a live catalog can change values under one revision
+        for name, inputs in (("daily_input_sha256", dataset), ("drought_input_sha256", reference)):
+            same = committed["collections"].get(name) == input_checksum(inputs)
+            print(f"{name} {'matches' if same else 'differs from'} the committed run")
         return check_metrics_library(ours, reference, committed["reference_a"])
     metrics, fields = compare(ours, reference)
 

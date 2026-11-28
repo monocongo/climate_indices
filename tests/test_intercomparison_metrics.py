@@ -917,6 +917,13 @@ def test_check_metrics_library_fails_when_nothing_is_compared(
     assert "no figure in common" in capsys.readouterr().out
 
 
+def test_check_metrics_library_fails_a_key_with_no_finite_pair(capsys: pytest.CaptureFixture[str]) -> None:
+    ours, reference = _pilot_inputs(0)
+    ours["spi_3"] = ours["spi_3"] * np.nan
+    assert pilot.check_metrics_library(ours, reference, {}) == 1
+    assert "no figure in common" in capsys.readouterr().out
+
+
 def test_check_metrics_library_refuses_the_tukey_followup() -> None:
     with pytest.raises(SystemExit):
         pilot.main(["--check-metrics-library", "--spi-spei-position", "tukey"])
