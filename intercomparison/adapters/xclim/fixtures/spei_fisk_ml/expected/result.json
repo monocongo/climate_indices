@@ -31,6 +31,8 @@
     "xarray": "2026.9.0"
   },
   "version": "1.0.0",
-  "wall_time_s": 0.1323824169812724,
-  "warnings": []
+  "wall_time_s": 0.13670320803066716,
+  "warnings": [
+    "ML with a fitted location: the result depends on the numeric scale of the input, so on its unit; scipy's optimizer reports no convergence"
+  ]
 }

@@ -7,6 +7,7 @@ do not use xclim. The live rerun runs only where that environment already exists
 
 from __future__ import annotations
 
+import calendar
 import importlib.util
 import json
 import math
@@ -86,14 +87,9 @@ def test_mapping_has_a_row_for_every_method_axis() -> None:
 
 def test_readme_table_matches_the_mapping() -> None:
     readme = (ADAPTER_DIR / "README.md").read_text(encoding="utf-8")
-    rows = {
-        cells[0].strip("` "): cells[1:3]
-        for line in readme.splitlines()
-        if line.startswith("| `")
-        for cells in [[c.strip() for c in line.strip("|").split("|")]]
-    }
-    for axis, row in mapping.MAPPING.items():
-        assert rows[axis] == [row.status, row.xclim_argument], axis
+    table = readme.split("| Position | Status | xclim argument | Note |")[1].split("\n\n")[0]
+    cells = [[c.strip() for c in line.strip("|").split("|")] for line in table.splitlines() if line.startswith("| `")]
+    assert {row[0].strip("`"): row[1:] for row in cells} == {axis: list(row) for axis, row in mapping.MAPPING.items()}
 
 
 def test_aligned_thom_positions_become_app_with_the_location_fixed_at_zero() -> None:
@@ -139,6 +135,12 @@ def test_ml_leaves_the_location_free_unless_it_is_fixed() -> None:
     assert (kwargs["fitkwargs"], effective["location_offset"]) == ({"floc": 0}, "fixed_0")
 
 
+def test_a_failed_spi_fit_is_not_reported_as_a_missing_step() -> None:
+    _, spi = mapping.standardized_call("spi", THOM_POSITIONS)
+    _, spei = mapping.standardized_call("spei", THOM_POSITIONS)
+    assert (spi["fit_failure"], spei["fit_failure"]) == ("nan_except_zeros_scored_from_zero_mass", "nan")
+
+
 def test_spei_has_no_zero_handling() -> None:
     kwargs, effective = mapping.standardized_call("spei", {**THOM_POSITIONS, "distribution": "fisk", "estimator": "ml"})
     assert "prob_zero_interpolation" not in kwargs
@@ -164,6 +166,7 @@ def test_spei_has_no_zero_handling() -> None:
         ({"scale": True}, "scale"),
         ({"scale": 0}, "scale"),
         ({"calibration_period": "2001-01/2010-12"}, "calibration_period"),
+        ({"calibration_period": "2010/2001"}, "calibration_period"),
     ],
 )
 def test_positions_xclim_cannot_realize_are_rejected(change: dict[str, Any], match: str) -> None:
@@ -181,9 +184,12 @@ def test_a_missing_required_position_is_rejected(key: str) -> None:
         mapping.standardized_call("spi", positions)
 
 
-@pytest.mark.parametrize("method", ["BR65", "HG85", "MB05", "FAO_PM98", "baierrobertson65", "allen98"])
+@pytest.mark.parametrize(
+    "method",
+    ["BR65", "HG85", "MB05", "FAO_PM98", "baierrobertson65", "hargreaves85", "mcguinnessbordne05", "allen98"],
+)
 def test_daily_only_pet_methods_refuse_monthly_input(method: str) -> None:
-    # xclim 1.0.0 raises nothing: BR65, HG85 and MB05 return zeros, FAO_PM98 a per-day value
+    # xclim 1.0.0 raises nothing: BR65, HG85 and MB05 lose their radiation, FAO_PM98 gives one day for the month
     with pytest.raises(contract.ContractError, match="daily"):
         mapping.pet_call({"pet_method": method, "latitude": 40.0}, ["tasmin", "tasmax"], daily=False)
 
@@ -192,7 +198,9 @@ def test_daily_only_pet_methods_refuse_monthly_input(method: str) -> None:
 def test_pet_methods_that_resample_take_monthly_input(method: str) -> None:
     kwargs, effective = mapping.pet_call({"pet_method": method, "latitude": 40}, ["tas"], daily=False)
     assert kwargs == {"method": method}
-    assert effective == {"pet_method": method, "latitude": 40.0}
+    requested = {"pet_method": method, "latitude": 40}
+    assert effective == requested
+    assert contract.diff_method(requested, effective) == []  # an integer latitude stays an integer
 
 
 def test_mcguinness_bordne_coefficients_are_passed_and_reported() -> None:
@@ -200,6 +208,10 @@ def test_mcguinness_bordne_coefficients_are_passed_and_reported() -> None:
     kwargs, effective = mapping.pet_call(positions, ["tas"], daily=True)
     assert kwargs == {"method": "MB05", "peta": 0.0147, "petb": 0.07353}
     assert effective["peta"] == 0.0147
+    # absent coefficients are xclim's own defaults, and the effective method must name them
+    kwargs, effective = mapping.pet_call({"pet_method": "MB05", "latitude": 40.0}, ["tas"], daily=True)
+    assert (kwargs["peta"], kwargs["petb"]) == (0.00516409319477, 0.0874972822289)
+    assert (effective["peta"], effective["petb"]) == (kwargs["peta"], kwargs["petb"])
     # xclim ignores them for every other method, so they are neither passed nor reported there
     kwargs, effective = mapping.pet_call({**positions, "pet_method": "HG85"}, ["tasmin", "tasmax"], daily=True)
     assert kwargs == {"method": "HG85"}
@@ -213,12 +225,114 @@ def test_mcguinness_bordne_coefficients_are_passed_and_reported() -> None:
         ({"pet_method": "TW48"}, ["tas"], "latitude"),
         ({"pet_method": "TW48", "latitude": 91.0}, ["tas"], "latitude"),
         ({"pet_method": "TW48", "latitude": math.nan}, ["tas"], "latitude"),
+        ({"pet_method": "MB05", "latitude": 40.0, "peta": True}, ["tas"], "peta"),
+        ({"pet_method": "MB05", "latitude": 40.0, "petb": math.nan}, ["tas"], "petb"),
+        ({"pet_method": "MB05", "latitude": 40.0, "petb": "0.07"}, ["tas"], "petb"),
         ({"pet_method": "TW48", "latitude": 40.0}, ["temperature"], "temperature"),
     ],
 )
 def test_bad_pet_requests_are_rejected(positions: dict[str, Any], inputs: list[str], match: str) -> None:
     with pytest.raises(contract.ContractError, match=match):
         mapping.pet_call(positions, inputs, daily=True)
+
+
+# --- the adapter's data checks (standard library, so they run without xclim) ---
+
+
+def _months(first_year: int, years: int) -> list[str]:
+    return [f"{y}-{m:02d}" for y in range(first_year, first_year + years) for m in range(1, 13)]
+
+
+def test_time_labels_are_daily_or_consecutive_months() -> None:
+    assert mapping.is_daily(["2004-02-28", "2004-02-29", "2004-03-01"])
+    assert not mapping.is_daily(["2004-12", "2005-01"])
+    for bad in (["2004-02-28", "2004-03-01"], ["2003-02-29"], ["2004-01", "2004-03"]):
+        with pytest.raises(contract.ContractError, match="times"):
+            mapping.is_daily(bad)
+
+
+@pytest.mark.parametrize(
+    ("index", "units", "times", "match"),
+    [
+        ("spei", {"precip": "mm", "pet": "inch"}, ["2001-01"], "same units"),
+        ("spei", {"precip": None, "pet": None}, ["2001-01"], "same units"),
+        ("spei", {"precip": "mm"}, ["2001-01"], "inputs"),
+        ("spi", {"precip": "mm", "pet": "mm"}, ["2001-01"], "inputs"),
+        ("spi", {"precip": "mm"}, ["2001-01-01"], "daily"),
+    ],
+)
+def test_bad_standardized_inputs_are_rejected(index: str, units: dict[str, Any], times: list[str], match: str) -> None:
+    with pytest.raises(contract.ContractError, match=match):
+        mapping.check_standardized_inputs(index, times, units)
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "period"),
+    [
+        ("2001-01-01", "2010-12-01", "2001/2010"),
+        ("2001-07-01", "2010-12-01", "2001-07/2010-12"),
+        ("2001-01-01", "2010-06-01", "2001-01/2010-06"),
+    ],
+)
+def test_a_window_cut_inside_a_year_is_reported_to_the_month(start: str, end: str, period: str) -> None:
+    assert mapping.applied_period(start, end) == period
+
+
+def _notes(index: str, values: list[float], units: str = "mm", **positions: Any) -> list[str]:
+    kwargs, _ = mapping.standardized_call(
+        index, {**THOM_POSITIONS, "scale": 1, "calibration_period": "2001/2003", **positions}
+    )
+    return mapping.standardized_notes(index, kwargs, _months(2001, 3), values, units)
+
+
+def test_ordinary_data_raise_no_note() -> None:
+    assert _notes("spi", [1.0 + i for i in range(36)]) == []
+
+
+def test_spi_months_without_two_nonzero_values_are_named() -> None:
+    values = [1.0 + i for i in range(36)]
+    values[6] = values[18] = 0.0  # two of the three Julys
+    (note,) = _notes("spi", values)
+    assert "calendar month(s) 07" in note
+
+
+def test_spei_budgets_outside_a_zero_located_fit_are_counted() -> None:
+    values = [5.0] * 36
+    values[3], values[4] = -2.0, 0.0
+    (note,) = _notes("spei", values, distribution="fisk", estimator="app", location_offset="fixed_0")
+    assert "2 step(s)" in note
+    (note,) = _notes("spei", values, distribution="fisk", estimator="ml", location_offset="fitted")
+    assert "unit" in note  # a fitted location keeps the negative budgets, but depends on the unit
+
+
+def test_a_rate_unit_is_noted() -> None:
+    (note,) = _notes("spi", [1.0 + i for i in range(36)], units="mm/d")
+    assert "not a depth unit" in note
+
+
+def test_a_calibration_window_outside_the_data_is_a_contract_error() -> None:
+    with pytest.raises(contract.ContractError, match="calibration_period shares 0"):
+        _notes("spi", [1.0] * 36, calibration_period="1981/2000")
+
+
+@pytest.mark.parametrize(
+    ("method", "times", "daily", "expected"),
+    [
+        ("TW48", _months(2001, 2), False, []),
+        ("TW48", _months(2001, 2)[:-1], False, ["heat index"]),
+        ("TW48", ["2001-01-01", "2001-01-02"], True, ["partial month", "heat index"]),
+        ("DA02", ["2001-01-31", "2001-02-01"], True, ["partial month"]),
+        ("DA02", _months(2001, 1)[2:5], False, []),
+        ("HG85", ["2001-01-31", "2001-02-01"], True, []),
+    ],
+)
+def test_partial_periods_are_noted_for_the_pet_methods_that_resample(
+    method: str, times: list[str], daily: bool, expected: list[str]
+) -> None:
+    notes = mapping.pet_notes(method, times, daily=daily)
+    assert len(notes) == len(expected)
+    for note, text in zip(notes, expected, strict=True):
+        assert text in note
 
 
 # --- frozen outputs of the pinned adapter, against references that do not use xclim ---
@@ -240,6 +354,54 @@ def test_frozen_effective_method_applies_what_was_requested(case: str) -> None:
     assert contract.diff_method(requested, result["effective_method"]) == [
         "position 'accumulation': requested 'sum', applied 'mean'"
     ]
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_frozen_metadata_is_what_the_mapping_says(case: str) -> None:
+    request = contract.read_request(FIXTURES / case / "request.json")
+    positions, inputs = request["positions"], _inputs(case)
+    times = next(iter(inputs.values()))[0]
+    result, _, _ = _expected(case)
+    if request["index"] == "pet":
+        daily = mapping.is_daily(times)
+        _, effective = mapping.pet_call(positions, list(inputs), daily=daily)
+        notes = mapping.pet_notes(effective["pet_method"], times, daily=daily)
+    else:
+        kwargs, effective = mapping.standardized_call(request["index"], positions)
+        effective["calibration_period"] = positions["calibration_period"]
+        values = inputs["precip"][1] - (inputs["pet"][1] if "pet" in inputs else 0)
+        notes = mapping.standardized_notes(
+            request["index"], kwargs, times, values.tolist(), request["inputs"]["precip"]["units"]
+        )
+    assert result["effective_method"] == effective
+    assert result["warnings"] == notes
+
+
+def test_xclim_ml_spi_equals_a_scipy_fit_with_the_zero_mass() -> None:
+    times, precip = _inputs("spi_gamma_ml")["precip"]
+    _, _, spi = _expected("spi_gamma_ml")
+    means = np.convolve(precip, np.ones(3), mode="valid") / 3  # from the third month on
+    for month in range(12):
+        steps = np.arange(2, len(times))[np.arange(2, len(times)) % 12 == month]
+        values = means[steps - 2]
+        positive = values[values > 0]
+        alpha, _, beta = stats.gamma.fit(positive, floc=0)
+        zero_mass = 1 - len(positive) / len(values)
+        cdf = np.where(values > 0, zero_mass + (1 - zero_mass) * stats.gamma.cdf(values, alpha, scale=beta), zero_mass)
+        # with floc=0 scipy solves for the gamma shape by root finding, to about 1e-12
+        np.testing.assert_allclose(spi[steps], stats.norm.ppf(cdf), rtol=0, atol=1e-9)
+
+
+def test_frozen_spei_orders_each_calendar_month_by_its_water_budget() -> None:
+    """The fisk parameters have no independent reference; the water budget does (a monotone transform)."""
+    inputs = _inputs("spei_fisk_ml")
+    times, precip = inputs["precip"]
+    budget = precip - inputs["pet"][1]
+    _, _, spei = _expected("spei_fisk_ml")
+    means = np.concatenate([[np.nan, np.nan], np.convolve(budget, np.ones(3), mode="valid") / 3])
+    for month in range(12):
+        steps = [i for i in range(2, len(times)) if i % 12 == month]
+        np.testing.assert_array_equal(np.argsort(spei[steps]), np.argsort(means[steps]))
 
 
 @pytest.mark.parametrize("target", ["2007-08", "2003-08"])
@@ -289,10 +451,9 @@ def test_app_with_location_zero_reproduces_climate_indices() -> None:
         periodicity=Periodicity.monthly,
     )
     np.testing.assert_array_equal(np.isnan(ours), np.isnan(frozen))
-    clipped = np.abs(ours) >= 3.09  # the library bounds SPI at 3.09, xclim at 8.21
-    assert clipped.sum() <= 2
-    # the 3-month sum and mean differ in the last bits; the gamma CDF and normal PPF amplify that mildly
-    np.testing.assert_allclose(frozen[~clipped], ours[~clipped], rtol=1e-10, atol=1e-10)
+    assert np.nanmax(np.abs(ours)) < 3.09  # the library bounds SPI there, xclim at 8.21: compare every value
+    # the 3-month sum and mean differ in the last bits; observed difference 1.1e-14
+    np.testing.assert_allclose(frozen, ours, rtol=1e-12, atol=1e-12)
 
 
 @pytest.mark.parametrize("case", ["pet_tw48", "pet_hg85"])
@@ -302,15 +463,19 @@ def test_frozen_pet_has_no_unit_or_calendar_slip(case: str) -> None:
     if case == "pet_tw48":
         input_times, tas = inputs["tas"]
         ours = climate_indices.pet_thornthwaite(tas, 40.0, int(input_times[0][:4]))
+        # xclim's TW48 has no days/30 factor and `climate_indices` has one; put it into the frozen
+        # values. A 30-day month in the adapter would then leave February 2004 about 3% off.
+        frozen = frozen * [calendar.monthrange(int(t[:4]), int(t[5:]))[1] / 30 for t in times]
+        assert "2004-02" in times  # a leap February
     else:
         input_times, tasmin = inputs["tasmin"]
         ours = climate_indices.pet_hargreaves(tasmin, inputs["tasmax"][1], 40.0)
     assert times == input_times
-    # Formula details differ (REFIMPL-21 studies them). A rate/amount, per-day or seconds slip
-    # is a factor of 28 or more, so a 1.25 factor separates the two.
+    # What remains is formula detail (day length, one coefficient), which REFIMPL-21 studies.
+    # Observed within 0.993 to 1.018; a unit slip is a factor of 28 or more.
     ratio = frozen / ours
-    assert ratio.min() > 0.8
-    assert ratio.max() < 1.25
+    assert ratio.min() > 0.98
+    assert ratio.max() < 1.025
 
 
 # --- live rerun of the pinned adapter ---
@@ -329,12 +494,15 @@ def test_live_adapter_reproduces_the_frozen_output(case: str, tmp_path: Path) ->
     )
     frozen_result, frozen_times, frozen = _expected(case)
     result = contract.read_result(tmp_path / "result.json")
-    for key in ("version", "effective_method", "software"):
+    for key in ("version", "effective_method", "warnings"):
         assert result[key] == frozen_result[key], key
+    # the lock pins the packages, not the Python patch release
+    assert {**result["software"], "python": None} == {**frozen_result["software"], "python": None}
     ((name, entry),) = result["outputs"].items()
     times, values = contract.read_entry_series(tmp_path, entry, name)
     assert times == frozen_times
-    # Not a hash: another platform can change last bits. scipy's ML fit (Nelder-Mead) stops at
-    # xtol = ftol = 1e-4, so a last-bit change there can move the result by about that much.
-    tolerance = 1e-3 if case.endswith("_ml") else 1e-12
+    # Not a hash: another platform can change last bits. The free-location fisk fit is scipy's
+    # Nelder-Mead, which stops at xtol = ftol = 1e-4, so a last-bit change can move it about that
+    # much. With floc=0 the gamma shape is a root find (observed APP against ML: up to 5e-4).
+    tolerance = {"spei_fisk_ml": 1e-3, "spi_gamma_ml": 1e-9}.get(case, 1e-12)
     np.testing.assert_allclose(np.asarray(values), frozen, rtol=tolerance, atol=tolerance)

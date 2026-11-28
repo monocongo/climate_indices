@@ -12,9 +12,11 @@ the axis, the effective method states what xclim does whatever was requested, an
 
 from __future__ import annotations
 
+import datetime
+import math
 import re
 import sys
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -38,7 +40,9 @@ MAPPING: dict[str, Row] = {
     ),
     "distribution": Row("argument", "dist", "gamma, fisk, lognorm, genextreme"),
     "estimator": Row("argument", "method", "thom_closed_form (gamma APP), app, ml"),
-    "location_offset": Row("argument", "fitkwargs floc", "fixed_0 passes floc=0, fitted passes nothing; no offset"),
+    "location_offset": Row(
+        "argument", "fitkwargs floc", "fixed_0 passes floc=0, so only values above 0 are fitted; no offset"
+    ),
     "zero_handling": Row(
         "argument", "prob_zero_interpolation, plotting_position_zero", "SPI only; SPEI is never zero-inflated"
     ),
@@ -46,13 +50,13 @@ MAPPING: dict[str, Row] = {
     "inverse_normal": Row("fixed", "none", "scipy norm ppf"),
     "output_bound": Row("fixed", "none", "clipped to +-8.21"),
     "missing_data_minimum_sample": Row(
-        "fixed", "none", "NaN propagates through the window and is dropped from the fit; the fit needs 2 values"
+        "fixed", "none", "NaN propagates through the window; the fit needs 2 values, for SPI 2 nonzero values"
     ),
-    "fit_failure": Row("fixed", "none", "a NaN parameter makes the step NaN, silently"),
+    "fit_failure": Row("fixed", "none", "a NaN parameter gives NaN, silently; SPI still scores zeros"),
     "pet_method": Row("argument", "method", "BR65, HG85, TW48, MB05, FAO_PM98, DA02 or the long names"),
     "latitude": Row("argument", "lat", "degrees north"),
-    "peta": Row("argument", "peta", "MB05 only"),
-    "petb": Row("argument", "petb", "MB05 only"),
+    "peta": Row("argument", "peta", "MB05 only; xclim's default is reported when absent"),
+    "petb": Row("argument", "petb", "MB05 only; xclim's default is reported when absent"),
 }
 
 # xclim's fixed behaviour, as reported in the effective method of both indices.
@@ -63,8 +67,12 @@ _FIXED = {
     "inverse_normal": "exact",
     "output_bound": "clip_8.21",
     "missing_data_minimum_sample": "nan_propagates_in_window_fit_needs_2",
-    "fit_failure": "nan",
 }
+# SPI scores a zero from the zero mass alone, so a failed fit leaves zeros finite (up to +8.21)
+_FIT_FAILURE = {"spi": "nan_except_zeros_scored_from_zero_mass", "spei": "nan"}
+
+# declared units under which SPI and SPEI values are plainly monthly totals
+_DEPTH_UNITS = ("mm", "mm/month", "inch", "in")
 
 # zero_handling token -> (prob_zero_interpolation, plotting_position_zero). xclim also takes a float
 # and an (alpha, beta) pair; no study needs one, so neither has a token.
@@ -78,13 +86,16 @@ _ZERO_HANDLING = {
 _DISTRIBUTIONS = ("gamma", "fisk", "lognorm", "genextreme")
 
 # PET method name -> whether xclim 1.0.0 is only correct on daily input. On monthly input it raises
-# nothing: BR65, HG85 and MB05 return zeros and FAO_PM98 a per-day value for the month.
+# nothing: HG85, BR65 and MB05 lose their radiation (HG85 and MB05 give 0, BR65 keeps its temperature
+# terms) and FAO_PM98 gives one day's value for the month.
 _PET_METHODS = {
     **dict.fromkeys(("BR65", "baierrobertson65", "HG85", "hargreaves85"), True),
     **dict.fromkeys(("MB05", "mcguinnessbordne05", "FAO_PM98", "allen98"), True),
     **dict.fromkeys(("TW48", "thornthwaite48", "DA02", "droogersallen02"), False),
 }
 PET_INPUTS = ("tasmin", "tasmax", "tas", "hurs", "rsds", "rsus", "rlds", "rlus", "sfcWind", "pr")
+# xclim 1.0.0's McGuinness-Bordne defaults (calibrated for the UK, per its docstring)
+_MB05_DEFAULTS = {"peta": 0.00516409319477, "petb": 0.0874972822289}
 
 
 def _required(positions: Mapping[str, Any], key: str) -> Any:
@@ -99,6 +110,100 @@ def _choice(value: Any, choices: Collection[str], key: str) -> str:
     return value
 
 
+def is_daily(times: Sequence[str]) -> bool:
+    """Whether the labels are consecutive ``YYYY-MM-DD`` days; otherwise require consecutive ``YYYY-MM``."""
+    if len(times[0]) != len("YYYY-MM-DD"):
+        contract.require_consecutive_months(times)
+        return False
+    try:
+        first = datetime.date.fromisoformat(times[0])
+    except ValueError as error:
+        raise contract.ContractError(f"times do not start with a date: {times[0]!r}") from error
+    for i, label in enumerate(times):
+        if label != (first + datetime.timedelta(days=i)).isoformat():
+            raise contract.ContractError(f"times are not consecutive days of the standard calendar: {label!r}")
+    return True
+
+
+def check_standardized_inputs(index: str, times: Sequence[str], units: Mapping[str, Any]) -> None:
+    """Require monthly SPI or SPEI inputs, with one declared unit for the two series of a water budget."""
+    needed = ("precip",) if index == "spi" else ("precip", "pet")
+    if sorted(units) != sorted(needed):
+        raise contract.ContractError(f"{index} takes the inputs {needed}, not {sorted(units)}")
+    if is_daily(times):
+        raise contract.ContractError(f"{index}: the adapter takes monthly totals, not daily data")
+    if index == "spei" and (units["precip"] is None or units["precip"] != units["pet"]):
+        raise contract.ContractError(f"spei: precip and pet must declare the same units, not {units}")
+
+
+def applied_period(start: str, end: str) -> str:
+    """``YYYY/YYYY`` for the window xclim applied; to the month when it does not cover whole years."""
+    if start[5:7] == "01" and end[5:7] == "12":
+        return f"{start[:4]}/{end[:4]}"
+    return f"{start[:7]}/{end[:7]}"
+
+
+def standardized_notes(
+    index: str, kwargs: Mapping[str, Any], times: Sequence[str], values: Sequence[float], units: Any
+) -> list[str]:
+    """Warnings for what xclim does silently with these data. ``values`` are SPEI's water budgets.
+
+    Also rejects a calibration window that shares too few months with the data for xclim to run.
+    """
+    first, last = kwargs["cal_start"][:7], kwargs["cal_end"][:7]
+    calibration = [i for i, label in enumerate(times) if first <= label <= last]
+    if len(calibration) < 3:  # xclim infers the frequency of the slice, which takes 3 steps
+        raise contract.ContractError(
+            f"xclim: calibration_period shares {len(calibration)} month(s) with the data, and 3 are needed"
+        )
+    notes = []
+    if units not in _DEPTH_UNITS:
+        notes.append(f"declared units {units!r} are not a depth unit; the values are treated as monthly totals")
+    if kwargs["method"] == "ML" and not kwargs["fitkwargs"]:
+        notes.append(
+            "ML with a fitted location: the result depends on the numeric scale of the input, so on its unit; "
+            "scipy's optimizer reports no convergence"
+        )
+    window = kwargs["window"]
+    # the rolling mean xclim takes: NaN until the window fills, and NaN propagates
+    means = [math.nan] * (window - 1) + [
+        sum(values[i - window + 1 : i + 1]) / window for i in range(window - 1, len(values))
+    ]
+    if index == "spi":
+        usable = dict.fromkeys((times[i][5:7] for i in calibration), 0)
+        for i in calibration:
+            usable[times[i][5:7]] += math.isfinite(means[i]) and means[i] != 0
+        unfitted = sorted(month for month, count in usable.items() if count < 2)
+        if unfitted:
+            notes.append(
+                f"no fit for calendar month(s) {', '.join(unfitted)} (fewer than 2 nonzero calibration values): "
+                "nonzero steps are NaN, but zeros are still scored from the zero mass"
+            )
+    elif kwargs["fitkwargs"]:
+        outside = sum(m <= 0 for m in means)
+        if outside:
+            notes.append(
+                f"floc=0: xclim fits only water budgets above 0; {outside} step(s) with a budget of 0 or less "
+                "score -8.21 where the fit succeeds"
+            )
+    return notes
+
+
+def pet_notes(method: str, times: Sequence[str], *, daily: bool) -> list[str]:
+    """Warnings for partial periods, which TW48 and DA02 (the methods that resample) do not report."""
+    if _PET_METHODS[method]:
+        return []
+    notes = []
+    if daily:
+        after = datetime.date.fromisoformat(times[-1]) + datetime.timedelta(days=1)
+        if not (times[0].endswith("-01") and after.day == 1):
+            notes.append(f"{method}: a partial month is averaged over its days and reported as a whole month")
+    starts, ends = ("-01-01", "-12-31") if daily else ("-01", "-12")
+    if method in ("TW48", "thornthwaite48") and not (times[0].endswith(starts) and times[-1].endswith(ends)):
+        notes.append("TW48: xclim sums the heat index per calendar year, so a partial year gets a partial heat index")
+    return notes
+
+
 def standardized_call(index: str, positions: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """Return the keyword arguments for SPI or SPEI and the effective method they amount to.
 
@@ -110,8 +215,8 @@ def standardized_call(index: str, positions: Mapping[str, Any]) -> tuple[dict[st
         raise contract.ContractError(f"xclim: scale must be a positive integer, not {scale!r}")
     period = _required(positions, "calibration_period")
     years = re.fullmatch(r"(\d{4})/(\d{4})", period, re.ASCII) if isinstance(period, str) else None
-    if years is None:
-        raise contract.ContractError(f"xclim: calibration_period must be 'YYYY/YYYY', not {period!r}")
+    if years is None or years[1] > years[2]:
+        raise contract.ContractError(f"xclim: calibration_period must be 'YYYY/YYYY' in order, not {period!r}")
     distribution = _choice(_required(positions, "distribution"), _DISTRIBUTIONS, "distribution")
     estimator = _required(positions, "estimator")
     if estimator == "pwm":
@@ -149,6 +254,7 @@ def standardized_call(index: str, positions: Mapping[str, Any]) -> tuple[dict[st
         kwargs["prob_zero_interpolation"], kwargs["plotting_position_zero"] = _ZERO_HANDLING[zero_handling]
     effective = {
         **_FIXED,
+        "fit_failure": _FIT_FAILURE[index],
         "scale": scale,
         "distribution": distribution,
         "estimator": estimator,
@@ -177,7 +283,11 @@ def pet_call(
         raise contract.ContractError(f"xclim: PET inputs are named after xclim arguments; unknown: {unknown}")
     kwargs: dict[str, Any] = {"method": method}
     if method in ("MB05", "mcguinnessbordne05"):
-        kwargs.update({key: positions[key] for key in ("peta", "petb") if key in positions})
-    effective = {**{k: v for k, v in kwargs.items() if k != "method"}, "pet_method": method}
-    effective["latitude"] = float(latitude)
+        for key, default in _MB05_DEFAULTS.items():
+            value = positions.get(key, default)
+            if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+                raise contract.ContractError(f"xclim: {key} must be a finite number, not {value!r}")
+            kwargs[key] = value
+    # reported as requested, type included: diff_method treats 40 and 40.0 as different
+    effective = {**{k: v for k, v in kwargs.items() if k != "method"}, "pet_method": method, "latitude": latitude}
     return kwargs, effective

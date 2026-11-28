@@ -7,7 +7,7 @@
   "outputs": {
     "pet": {
       "path": "pet.csv",
-      "sha256": "06078fa02ed9b55ee78b8a0be7a01166196410cc4224c5fa8c81c8bebea4467e"
+      "sha256": "3c4ffaf4986e6edf22d1ff671d742727ca53c0b9d2757fc5081b8e7b397f34b2"
     }
   },
   "platform": "macOS-27.2.1-arm64-arm-64bit",
@@ -20,6 +20,6 @@
     "xarray": "2026.9.0"
   },
   "version": "1.0.0",
-  "wall_time_s": 0.01653737499145791,
+  "wall_time_s": 0.03071712504606694,
   "warnings": []
 }

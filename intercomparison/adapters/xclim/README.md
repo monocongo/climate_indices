@@ -35,17 +35,17 @@ requested, and the driver records a `method:` warning when the two differ.
 | `calibration_period` | argument | cal_start, cal_end | xclim slices silently; the window it applied is reported |
 | `distribution` | argument | dist | gamma, fisk, lognorm, genextreme |
 | `estimator` | argument | method | thom_closed_form (gamma APP), app, ml |
-| `location_offset` | argument | fitkwargs floc | fixed_0 passes floc=0, fitted passes nothing; no offset |
+| `location_offset` | argument | fitkwargs floc | fixed_0 passes floc=0, so only values above 0 are fitted; no offset |
 | `zero_handling` | argument | prob_zero_interpolation, plotting_position_zero | SPI only; SPEI is never zero-inflated |
 | `plotting_position` | fixed | none | parametric fit; the zero position is under zero_handling |
 | `inverse_normal` | fixed | none | scipy norm ppf |
 | `output_bound` | fixed | none | clipped to +-8.21 |
-| `missing_data_minimum_sample` | fixed | none | NaN propagates through the window and is dropped from the fit; the fit needs 2 values |
-| `fit_failure` | fixed | none | a NaN parameter makes the step NaN, silently |
+| `missing_data_minimum_sample` | fixed | none | NaN propagates through the window; the fit needs 2 values, for SPI 2 nonzero values |
+| `fit_failure` | fixed | none | a NaN parameter gives NaN, silently; SPI still scores zeros |
 | `pet_method` | argument | method | BR65, HG85, TW48, MB05, FAO_PM98, DA02 or the long names |
 | `latitude` | argument | lat | degrees north |
-| `peta` | argument | peta | MB05 only |
-| `petb` | argument | petb | MB05 only |
+| `peta` | argument | peta | MB05 only; xclim's default is reported when absent |
+| `petb` | argument | petb | MB05 only; xclim's default is reported when absent |
 
 `zero_handling` tokens, as `prob_zero_interpolation` / `plotting_position_zero`:
 
@@ -63,29 +63,53 @@ An estimator, distribution or location with no xclim equivalent is an error.
 
 Not exposed, because JSON cannot name it, the pinned environment lacks it, or no study needs it: PWM and any
 distribution object (`lmoments3` is not in the lock), a float or `(alpha, beta)` pair for the zero arguments, `params`
-from an earlier fit, `**indexer`, a nonzero `floc`, and weekly or daily SPI and SPEI.
+from an earlier fit, `**indexer`, a nonzero `floc`, `fscale` or another fixed fit parameter, and weekly or daily SPI
+and SPEI.
+
+The effective `calibration_period` is the first and last time step of the slice xclim passed to the fit, from the output's
+attributes; NaN steps are inside it. It reads `YYYY/YYYY` when the slice covers whole years and
+`YYYY-MM/YYYY-MM` otherwise, so the driver warns when the record cuts a requested year short.
+
+## What xclim does silently
+
+The adapter refuses nothing xclim accepts here. It records a warning in the result instead.
+
+- **SPEI with the location fixed at 0** (every APP request). Without zero inflation, xclim fits only water budgets
+  above 0, and a budget of 0 or less has a cumulative probability of 0. Observed on synthetic signed budgets: every
+  such month scored -8.21 for fisk APP, gamma APP and fisk ML; gamma ML and lognorm ML raised scipy's `FitDataError`.
+- **SPI months without a fit.** With fewer than 2 nonzero calibration values the parameters are NaN, so nonzero steps
+  are NaN, but a zero is still scored from the zero mass. Observed for a calendar month that is all zero in
+  calibration: +8.21 with `mass_n0_over_n`, +1.34 with `mass_n0_over_n_plus_1`, +0.13 with `midrank_n0_over_n`.
+- **ML with a fitted location depends on the unit of the input.** Observed on synthetic series, the largest change in
+  the index between values `x` and `25.4 x` (inches against millimetres): gamma 3.2, fisk (SPEI) 3.8, lognorm 0.003,
+  genextreme 0.000008. APP, and gamma ML with the location fixed at 0, changed by 3e-14.
 
 ## Units and calendar
 
 - **SPI and SPEI** take monthly totals labelled `YYYY-MM`. They go in under the unit label `mm/d`, whatever unit the
-  request declares, so xclim neither resamples nor converts, and a constant factor does not change the index.
-  Converting totals to true rates would divide each month by its own length before the rolling mean, which reweights
-  the months in a window and each leap February. SPEI's water budget is `precip - pet`, so those two must declare the
-  same units.
+  request declares, so xclim neither resamples nor converts: the fit sees the declared numbers. That leaves APP and
+  `floc=0` fits unchanged by a constant factor, not ML with a fitted location (above). Converting totals to true rates
+  would divide each month by its own length before the rolling mean, which reweights the months in a window and each
+  leap February. SPEI's water budget is `precip - pet`, so those two must declare the same units. A declared unit
+  other than `mm`, `mm/month`, `inch` or `in` is recorded as a warning.
 - **PET** inputs keep their declared units and xclim converts them. The output is a mass flux; the adapter multiplies it
   by the length of each step (`rate2amount`, `hydro` context) to give mm per step. Labels are `YYYY-MM-DD` for daily
-  input and `YYYY-MM` for monthly. TW48 and DA02 return months even from daily input.
-- **Daily-only PET methods.** On monthly input xclim 1.0.0 raises nothing. Observed with constant temperatures at
-  40°N: HG85, BR65 and MB05 return 0, and FAO_PM98 returns the value of one day for the whole month. The adapter
-  refuses monthly input for these four.
-- **TW48** sums the heat index per calendar year of the input, not over a climatology. The adapter warns when the
-  input is not made of whole years.
+  input and `YYYY-MM` for monthly. TW48 and DA02 return months even from daily input; the adapter warns when a daily
+  series holds part of a month, which they report as a whole month.
+- **Daily-only PET methods.** On monthly input xclim 1.0.0 raises nothing. Observed at 40°N: HG85 and MB05 return 0;
+  BR65 keeps only its temperature terms (0 for 10 and 22°C, 2.47 mm for 20 and 35°C, as the month's total); FAO_PM98
+  returns the value of one day for the whole month. The adapter refuses monthly input for these four.
+- **TW48** differs from the textbook formula and from `climate_indices` in two ways that change values. Its monthly
+  amount has no days/30 factor (it scales by day length only), and it sums the heat index per calendar year of the
+  input, not over a climatology. The adapter warns when the input is not made of whole years.
 
 ## Fixtures
 
 `fixtures/<case>/` holds a request, its synthetic input series and, in `expected/`, what the pinned adapter wrote.
-`tests/test_intercomparison_xclim_adapter.py` checks the frozen values in CI against references that do not use xclim.
-Where this directory's `.venv` exists, it also reruns the adapter and compares. To regenerate the expected outputs
+`tests/test_intercomparison_xclim_adapter.py` checks the frozen values in CI without xclim: gamma SPI against a hand
+computation (APP) and `scipy.stats.gamma.fit` (ML), APP also against `climate_indices`, PET against `climate_indices`,
+and SPEI only for the order of its water budget within each calendar month (its fisk parameters have no independent
+reference). Where this directory's `.venv` exists, it also reruns the adapter and compares. To regenerate the expected outputs
 (wall time and platform change on every run):
 
 ```bash

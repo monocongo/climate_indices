@@ -6,7 +6,7 @@
     "calibration_period": "2001/2010",
     "distribution": "gamma",
     "estimator": "ml",
-    "fit_failure": "nan",
+    "fit_failure": "nan_except_zeros_scored_from_zero_mass",
     "inverse_normal": "exact",
     "location_offset": "fixed_0",
     "missing_data_minimum_sample": "nan_propagates_in_window_fit_needs_2",
@@ -31,6 +31,6 @@
     "xarray": "2026.9.0"
   },
   "version": "1.0.0",
-  "wall_time_s": 0.01812745799543336,
+  "wall_time_s": 0.01780733303166926,
   "warnings": []
 }
