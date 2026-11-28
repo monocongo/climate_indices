@@ -781,10 +781,9 @@ def _validate(document: Mapping[str, Any]) -> None:
 
     jsonschema.validate(document, contract.read_json(SCHEMA_PATH))
     for i, entry in enumerate(document["records"]):
-        if entry["measure"] != MEASURES[entry["row"] - 1]:
-            raise jsonschema.ValidationError(
-                f"records[{i}]: row {entry['row']} is {MEASURES[entry['row'] - 1]!r}, not {entry['measure']!r}"
-            )
+        row = int(entry["row"])  # JSON Schema counts 4.0 as an integer
+        if entry["measure"] != MEASURES[row - 1]:
+            raise jsonschema.ValidationError(f"records[{i}]: row {row} is {MEASURES[row - 1]!r}, not {entry['measure']!r}")
 
 
 def write_metrics(path: Path, document: Mapping[str, Any]) -> None:
