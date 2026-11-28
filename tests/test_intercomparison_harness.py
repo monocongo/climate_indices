@@ -334,6 +334,26 @@ def test_adapter_rejects_an_unsupported_index(tmp_path: Path, declared: str | tu
     assert not out.exists()
 
 
+def test_adapter_accepts_each_index_it_declares(tmp_path: Path) -> None:
+    request = harness.write_request(
+        tmp_path,
+        study="t",
+        unit="u",
+        times=["2000-01"],
+        values=np.array([1.0]),
+        units="mm",
+        positions=harness.positions_for(1, 2000, 2000),
+    )
+    out = tmp_path / "out"
+
+    def compute(_request: dict[str, Any], inputs: dict[str, tuple[list[str], list[float]]]) -> dict[str, Any]:
+        return {"version": "1", "effective_method": {"a": 1}, "software": {}, "series": {"spi": inputs["precip"]}}
+
+    assert contract.run_adapter("c", compute, ["run", str(request), str(out)], index=("pet", "spi")) == 0
+
+    assert contract.read_result(out / "result.json")["comparator"] == "c"
+
+
 def test_adapter_rejects_a_path_as_a_series_name(tmp_path: Path) -> None:
     request = harness.write_request(
         tmp_path,

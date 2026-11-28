@@ -14,3 +14,4 @@ tests/fixture/flood_hickman/*.csv text eol=lf
 # are stored as LFS objects.
 notebooks/fixtures/energy_era5_1991_2020.nc -filter -diff -merge -text
 tests/fixture/nclimgrid_awc/polaris_awc_1000mm.nc -filter -diff -merge -text
+intercomparison/adapters/xclim/fixtures/**/*.csv text eol=lf
