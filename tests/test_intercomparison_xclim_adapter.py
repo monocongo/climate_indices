@@ -301,6 +301,8 @@ def test_spei_budgets_outside_a_zero_located_fit_are_counted() -> None:
     values[3], values[4] = -2.0, 0.0
     (note,) = _notes("spei", values, distribution="fisk", estimator="app", location_offset="fixed_0")
     assert "2 step(s)" in note
+    # genextreme drops no value from its fit: observed, no such budget scores -8.21
+    assert _notes("spei", values, distribution="genextreme", estimator="ml", location_offset="fixed_0") == []
     (note,) = _notes("spei", values, distribution="fisk", estimator="ml", location_offset="fitted")
     assert "unit" in note  # a fitted location keeps the negative budgets, but depends on the unit
 

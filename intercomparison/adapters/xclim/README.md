@@ -35,7 +35,7 @@ requested, and the driver records a `method:` warning when the two differ.
 | `calibration_period` | argument | cal_start, cal_end | xclim slices silently; the window it applied is reported |
 | `distribution` | argument | dist | gamma, fisk, lognorm, genextreme |
 | `estimator` | argument | method | thom_closed_form (gamma APP), app, ml |
-| `location_offset` | argument | fitkwargs floc | fixed_0 passes floc=0, so only values above 0 are fitted; no offset |
+| `location_offset` | argument | fitkwargs floc | fixed_0 passes floc=0; gamma, fisk and lognorm then fit only values above 0 |
 | `zero_handling` | argument | prob_zero_interpolation, plotting_position_zero | SPI only; SPEI is never zero-inflated |
 | `plotting_position` | fixed | none | parametric fit; the zero position is under zero_handling |
 | `inverse_normal` | fixed | none | scipy norm ppf |
@@ -74,9 +74,9 @@ attributes; NaN steps are inside it. It reads `YYYY/YYYY` when the slice covers 
 
 The adapter refuses nothing xclim accepts here. It records a warning in the result instead.
 
-- **SPEI with the location fixed at 0** (every APP request). Without zero inflation, xclim fits only water budgets
-  above 0, and a budget of 0 or less has a cumulative probability of 0. Observed on synthetic signed budgets: every
-  such month scored -8.21 for fisk APP, gamma APP and fisk ML; gamma ML and lognorm ML raised scipy's `FitDataError`.
+- **SPEI with the location fixed at 0** (every APP request). Without zero inflation, gamma, fisk and lognorm fit only
+  water budgets above 0, and a budget of 0 or less has a cumulative probability of 0. Observed on synthetic signed budgets: every
+  such month scored -8.21 for fisk APP, gamma APP and fisk ML; gamma ML and lognorm ML raised scipy's `FitDataError`. genextreme ML scored none of them -8.21, and gets no warning.
 - **SPI months without a fit.** With fewer than 2 nonzero calibration values the parameters are NaN, so nonzero steps
   are NaN, but a zero is still scored from the zero mass. Observed for a calendar month that is all zero in
   calibration: +8.21 with `mass_n0_over_n`, +1.34 with `mass_n0_over_n_plus_1`, +0.13 with `midrank_n0_over_n`.
@@ -87,8 +87,8 @@ The adapter refuses nothing xclim accepts here. It records a warning in the resu
 ## Units and calendar
 
 - **SPI and SPEI** take monthly totals labelled `YYYY-MM`. They go in under the unit label `mm/d`, whatever unit the
-  request declares, so xclim neither resamples nor converts: the fit sees the declared numbers. That leaves APP and
-  `floc=0` fits unchanged by a constant factor, not ML with a fitted location (above). Converting totals to true rates
+  request declares, so xclim neither resamples nor converts: the fit sees the declared numbers. APP and gamma ML with
+  `floc=0` are unchanged by a constant factor; ML with a fitted location is not (above). Other routes were not measured. Converting totals to true rates
   would divide each month by its own length before the rolling mean, which reweights the months in a window and each
   leap February. SPEI's water budget is `precip - pet`, so those two must declare the same units. A declared unit
   other than `mm`, `mm/month`, `inch` or `in` is recorded as a warning.

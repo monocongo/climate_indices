@@ -41,7 +41,7 @@ MAPPING: dict[str, Row] = {
     "distribution": Row("argument", "dist", "gamma, fisk, lognorm, genextreme"),
     "estimator": Row("argument", "method", "thom_closed_form (gamma APP), app, ml"),
     "location_offset": Row(
-        "argument", "fitkwargs floc", "fixed_0 passes floc=0, so only values above 0 are fitted; no offset"
+        "argument", "fitkwargs floc", "fixed_0 passes floc=0; gamma, fisk and lognorm then fit only values above 0"
     ),
     "zero_handling": Row(
         "argument", "prob_zero_interpolation, plotting_position_zero", "SPI only; SPEI is never zero-inflated"
@@ -162,7 +162,7 @@ def standardized_notes(
     if kwargs["method"] == "ML" and not kwargs["fitkwargs"]:
         notes.append(
             "ML with a fitted location: the result depends on the numeric scale of the input, so on its unit; "
-            "scipy's optimizer reports no convergence"
+            "scipy does not report whether its optimizer converged"
         )
     window = kwargs["window"]
     # the rolling mean xclim takes: NaN until the window fills, and NaN propagates
@@ -179,7 +179,7 @@ def standardized_notes(
                 f"no fit for calendar month(s) {', '.join(unfitted)} (fewer than 2 nonzero calibration values): "
                 "nonzero steps are NaN, but zeros are still scored from the zero mass"
             )
-    elif kwargs["fitkwargs"]:
+    elif kwargs["fitkwargs"] and kwargs["dist"] != "genextreme":  # which drops no value
         outside = sum(m <= 0 for m in means)
         if outside:
             notes.append(

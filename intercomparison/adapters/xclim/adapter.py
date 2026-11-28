@@ -62,7 +62,7 @@ def _standardized(request: dict[str, Any], inputs: Inputs) -> tuple[Series, dict
     notes = mapping.standardized_notes(name, kwargs, times, values.tolist(), units["precip"])
     # Monthly totals go in under a rate label, whatever their declared unit, so that xclim neither
     # resamples nor converts: the fit sees the declared numbers. A constant factor leaves APP and
-    # floc=0 fits unchanged, but not ML with a fitted location (README.md). A true rate (amount2rate)
+    # gamma ML with floc=0 unchanged, but not ML with a fitted location (README.md). A true rate (amount2rate)
     # would divide each month by its own length before the rolling mean, which reweights the months
     # in a window and each leap February: a different index.
     function = (
