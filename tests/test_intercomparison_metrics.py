@@ -748,6 +748,13 @@ def test_outside_band_share_reads_bands_back_from_json() -> None:
     assert metrics.outside_band_share([None, 0.0], [band, band], "mean")["n_scored"] == 1
 
 
+@pytest.mark.parametrize("tag", ["prereg/1618-1", "prereg/REFIMPL-02-1"])
+def test_metrics_document_accepts_a_prereg_tag(tmp_path: Path, tag: str) -> None:
+    pytest.importorskip("jsonschema")
+    document = {**_document([]), "preregistration": {"tag": tag, "commit": "0" * 40}}
+    metrics.write_metrics(tmp_path / "metrics.json", document)
+
+
 def test_metrics_document_rejects_a_bad_header_or_record(tmp_path: Path) -> None:
     jsonschema = pytest.importorskip("jsonschema")
     record = {"row": 9, "measure": "mask mismatch", "implementations": ["a", "b"], "unit": "x", "values": {}}

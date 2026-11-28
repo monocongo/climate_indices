@@ -38,7 +38,7 @@
           "required": ["tag", "commit"],
           "additionalProperties": false,
           "properties": {
-            "tag": {"type": "string", "pattern": "^prereg/[0-9]+-[0-9]+$"},
+            "tag": {"type": "string", "pattern": "^prereg/[A-Za-z0-9][A-Za-z0-9-]*-[0-9]+$"},
             "commit": {"$ref": "#/$defs/commit"}
           }
         }
