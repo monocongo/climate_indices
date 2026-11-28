@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import logging
 import math
 import re
 import statistics
@@ -922,6 +923,23 @@ def test_check_metrics_library_fails_a_key_with_no_finite_pair(capsys: pytest.Ca
     ours["spi_3"] = ours["spi_3"] * np.nan
     assert pilot.check_metrics_library(ours, reference, {}) == 1
     assert "no figure in common" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("env_level", "expected"), [(None, logging.WARNING), ("INFO", logging.NOTSET)])
+def test_pilot_quiets_library_logs_unless_a_level_is_requested(
+    monkeypatch: pytest.MonkeyPatch, env_level: str | None, expected: int
+) -> None:
+    monkeypatch.delenv("CLIMATE_INDICES_LOG_LEVEL", raising=False)
+    if env_level:
+        monkeypatch.setenv("CLIMATE_INDICES_LOG_LEVEL", env_level)
+    library = logging.getLogger("climate_indices")
+    before = library.level
+    library.setLevel(logging.NOTSET)
+    try:
+        pilot.quiet_library_logs()
+        assert library.level == expected
+    finally:
+        library.setLevel(before)
 
 
 def test_check_metrics_library_refuses_the_tukey_followup() -> None:

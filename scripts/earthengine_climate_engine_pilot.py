@@ -47,6 +47,7 @@ import hashlib
 import http.client
 import importlib.util
 import json
+import logging
 import math
 import os
 import shutil
@@ -83,6 +84,9 @@ DROUGHT_COLLECTION = "GRIDMET/DROUGHT"
 TIME_START_PROPERTY = "system:time_start"
 MONTHLY_SUM_CELL_METHODS = "time: sum"
 HIGH_VOLUME_URL = "https://earthengine-highvolume.googleapis.com"
+# Earth Engine's requests.Session pools 10 connections per host; more xee threads than that
+# discard connections and warn.
+XEE_EXECUTOR = {"max_workers": 10}
 CE_ENDPOINT = "https://api.climateengine.org/timeseries/standard_index/coordinates"
 CE_NATIVE_ENDPOINT = "https://api.climateengine.org/timeseries/native/coordinates"
 CE_POINTS = ((-84.9, 30.7), (-84.4, 33.0), (-84.0, 34.5))
@@ -254,6 +258,15 @@ def require_ee_project() -> str:
     return project
 
 
+def quiet_library_logs() -> None:
+    """Drop the library's per-call INFO events, which bury the pilot's own figures.
+
+    Setting ``CLIMATE_INDICES_LOG_LEVEL`` keeps the level it names.
+    """
+    if "CLIMATE_INDICES_LOG_LEVEL" not in os.environ:
+        logging.getLogger("climate_indices").setLevel(logging.WARNING)
+
+
 def initialize_ee(project: str) -> Any:
     """Initialize Earth Engine without ever printing or logging a credential."""
     import ee
@@ -401,7 +414,9 @@ def open_monthly_gridmet(
     )
     if manifest is not None:
         manifest[DAILY_COLLECTION] = image_manifest(ee, collection)
-    dataset = xr.open_dataset(monthly_server_side(ee, collection, months), engine="ee", **grid).load()
+    dataset = xr.open_dataset(
+        monthly_server_side(ee, collection, months), engine="ee", executor_kwargs=XEE_EXECUTOR, **grid
+    ).load()
     if dataset.sizes.get("time") != len(months):
         raise RuntimeError(f"expected {len(months)} monthly steps, got {dataset.sizes.get('time')}")
     dataset = dataset.assign_coords(time=("time", [month.last_day for month in months]))
@@ -463,7 +478,7 @@ def open_drought_reference(
     selected = ee.ImageCollection(ee.List(chosen).map(lambda index: images.get(index)))
     if manifest is not None:
         manifest[DROUGHT_COLLECTION] = image_manifest(ee, selected)
-    dataset = xr.open_dataset(selected, engine="ee", **grid)
+    dataset = xr.open_dataset(selected, engine="ee", executor_kwargs=XEE_EXECUTOR, **grid)
     if dataset.sizes.get("time") != len(comparison_months):
         raise RuntimeError(f"expected {len(comparison_months)} pentads, got {dataset.sizes.get('time')}")
 
@@ -1212,6 +1227,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--check-metrics-library reproduces the original pilot; drop --spi-spei-position tukey")
         committed = json.loads((arguments.output_dir / METRICS_FILENAME).read_text(encoding="utf-8"))
 
+    quiet_library_logs()
     project = require_ee_project()
     ee = initialize_ee(project)
     if ee.Number(1).getInfo() != 1:  # fail fast, before any collection is read
