@@ -51,7 +51,7 @@ import sys
 sys.path.insert(0, "intercomparison")
 import metrics
 
-metrics.difference_class(a, b)  # {"class": <one of the protocol's difference classes>, "d": max|a - b|}
+metrics.difference_class([0.0, -0.5], [0.05, -0.4])  # {"class": <one of the protocol's difference classes>, "d": max|a - b|}
 ```
 
 To recompute the Earth Engine pilot's reference A figures through these measures (pooled pairs, the eleven-class scale and
