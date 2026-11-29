@@ -76,25 +76,31 @@ The adapter records warnings for the silent behaviors below and rejects inputs w
 
 - **SPEI with the location fixed at 0** (every APP request). Without zero inflation, gamma, fisk and lognorm fit only
   water budgets above 0, and a budget of 0 or less has a cumulative probability of 0. Observed on synthetic signed budgets: every
-  such month scored -8.21 for fisk APP, gamma APP and fisk ML; gamma ML and lognorm ML raised scipy's `FitDataError`. genextreme ML scored none of them -8.21, and gets no warning.
+  such month scored -8.21 for fisk APP, gamma APP and fisk ML; gamma ML and lognorm ML cannot fit a budget of 0 or
+  less, so the adapter refuses those requests. genextreme ML scored none of them -8.21 and gets no -8.21 warning, but
+  its fit is unit-dependent (below).
 - **SPI months without a fit.** With fewer than 2 nonzero calibration values the parameters are NaN, so nonzero steps
   are NaN, but a zero is still scored from the zero mass. Observed for a calendar month that is all zero in
-  calibration: +8.21 with `mass_n0_over_n`, +1.34 with `mass_n0_over_n_plus_1`, +0.13 with `midrank_n0_over_n`.
+  calibration: +8.21 with `mass_n0_over_n`, +1.34 with `mass_n0_over_n_plus_1`, +0.13 with `midrank_n0_over_n`. A
+  month with no finite calibration value has no zero mass either: every step is NaN. SPEI months with fewer than 2
+  finite calibration values are also NaN; the adapter names both cases.
 - **ML with a fitted location depends on the unit of the input.** Observed on synthetic series, the largest change in
   the index between values `x` and `25.4 x` (inches against millimetres): gamma 3.2, fisk (SPEI) 3.8, lognorm 0.003,
-  genextreme 0.000008. APP, and gamma ML with the location fixed at 0, changed by 3e-14.
+  genextreme 0.000008. APP, and gamma ML with the location fixed at 0, changed by 3e-14. Genextreme ML with the
+  location fixed at 0 is also unit-dependent: observed up to 1.2 on a noisy series.
 
 ## Units and calendar
 
 - **SPI and SPEI** take monthly totals labelled `YYYY-MM`. They go in under the unit label `mm/d`, whatever unit the
   request declares, so xclim neither resamples nor converts: the fit sees the declared numbers. APP and gamma ML with
-  `floc=0` are unchanged by a constant factor; ML with a fitted location is not (above). Other routes were not measured. Converting totals to true rates
+  `floc=0` are unchanged by a constant factor; ML with a fitted location is not (above). Genextreme ML with a fixed location is also unit-dependent: observed up to 1.2 between x and 25.4x on a noisy series. Converting totals to true rates
   would divide each month by its own length before the rolling mean, which reweights the months in a window and each
   leap February. SPEI's water budget is `precip - pet`, so those two must declare the same units. A declared unit
-  other than `mm`, `mm/month`, `inch` or `in` is recorded as a warning.
+  other than `mm`, `cm`, `mm/month`, `inch`, `in` or `kg m-2` is recorded as a warning.
 - **PET** inputs keep their declared units and xclim converts them. The output is a mass flux; the adapter multiplies it
   by the length of each step (`rate2amount`, `hydro` context) to give mm per step. Labels are `YYYY-MM-DD` for daily
-  input and `YYYY-MM` for monthly. TW48 and DA02 return months even from daily input; the adapter warns when a daily
+  input and `YYYY-MM` for monthly; TW48 and DA02 return months even from daily input, so their labels are `YYYY-MM` in
+  both cases. The adapter warns when a daily
   series holds part of a month, which they report as a whole month. A request needs at least 3 output steps (months
   for TW48 and DA02, input steps otherwise), because xclim infers their frequency; fewer are refused.
 - **Daily-only PET methods.** On monthly input xclim 1.0.0 raises nothing. Observed at 40°N: HG85 and MB05 return 0;
@@ -102,7 +108,9 @@ The adapter records warnings for the silent behaviors below and rejects inputs w
   returns the value of one day for the whole month. The adapter refuses monthly input for these four.
 - **TW48** differs from the textbook formula and from `climate_indices` in two ways that change values. Its monthly
   amount has no days/30 factor (it scales by day length only), and it sums the heat index per calendar year of the
-  input, not over a climatology. The adapter warns when the input is not made of whole years.
+  input, not over a climatology. The adapter warns when the input is not made of whole years. A missing value in a
+  calendar year changes the heat index for every step of that year, because the heat index is summed per year; the
+  adapter warns when a TW48 input contains a missing value.
 
 ## Fixtures
 
@@ -131,7 +139,7 @@ Phi^-1(p0) = -0.8416212335729143. The frozen xclim values agree within 1e-12.
 **First result on the documented reproduction claim.** On that fixture, `climate_indices` and xclim with `APP` and
 `floc=0` are both finite in the same 118 months and differ by at most 1.1e-14. No value reaches the library's
 bound of 3.09 (largest 2.59). The [slice](../../studies/refimpl-08-slice/manifest.json) on division 0101 has one
-month beyond that bound, where the two differ because xclim clips at 8.21.
+month beyond that bound, where the two differ because the library clips at 3.09 and xclim's bound is 8.21.
 
 ## The docstring example as written
 

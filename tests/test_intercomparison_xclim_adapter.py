@@ -45,7 +45,7 @@ def _load(name: str, path: Path) -> ModuleType:
 
 mapping = _load("xclim_adapter_mapping", ADAPTER_DIR / "mapping.py")
 
-CASES = ("spi_gamma_app", "spi_gamma_ml", "spei_fisk_ml", "pet_tw48", "pet_hg85")
+CASES = tuple(sorted(path.name for path in FIXTURES.iterdir() if path.is_dir()))
 
 THOM_POSITIONS = {
     "accumulation": "sum",
@@ -203,6 +203,12 @@ def test_pet_methods_that_resample_take_monthly_input(method: str) -> None:
     assert contract.diff_method(requested, effective) == []  # an integer latitude stays an integer
 
 
+@pytest.mark.parametrize("method", ["mcguinnessbordne05", "droogersallen02"])
+def test_long_pet_aliases_are_accepted(method: str) -> None:
+    kwargs, effective = mapping.pet_call({"pet_method": method, "latitude": 40.0}, ["tas"], daily=True)
+    assert effective["pet_method"] == method
+
+
 def test_mcguinness_bordne_coefficients_are_passed_and_reported() -> None:
     positions = {"pet_method": "MB05", "latitude": 40.0, "peta": 0.0147, "petb": 0.07353}
     kwargs, effective = mapping.pet_call(positions, ["tas"], daily=True)
@@ -225,6 +231,7 @@ def test_mcguinness_bordne_coefficients_are_passed_and_reported() -> None:
         ({"pet_method": "TW48"}, ["tas"], "latitude"),
         ({"pet_method": "TW48", "latitude": 91.0}, ["tas"], "latitude"),
         ({"pet_method": "TW48", "latitude": math.nan}, ["tas"], "latitude"),
+        ({"pet_method": "TW48", "latitude": True}, ["tas"], "latitude"),
         ({"pet_method": "MB05", "latitude": 40.0, "peta": True}, ["tas"], "peta"),
         ({"pet_method": "MB05", "latitude": 40.0, "petb": math.nan}, ["tas"], "petb"),
         ({"pet_method": "MB05", "latitude": 40.0, "petb": "0.07"}, ["tas"], "petb"),
@@ -310,8 +317,9 @@ def test_spei_budgets_outside_a_zero_located_fit_are_counted() -> None:
     values[3], values[4] = -2.0, 0.0
     (note,) = _notes("spei", values, distribution="fisk", estimator="app", location_offset="fixed_0")
     assert "2 step(s)" in note
-    # genextreme drops no value from its fit: observed, no such budget scores -8.21
-    assert _notes("spei", values, distribution="genextreme", estimator="ml", location_offset="fixed_0") == []
+    # genextreme drops no value from its fit: no -8.21 budget note, but its ML fit is unit-dependent
+    (note,) = _notes("spei", values, distribution="genextreme", estimator="ml", location_offset="fixed_0")
+    assert "genextreme" in note and "optimizer" in note
     (note,) = _notes("spei", values, distribution="fisk", estimator="ml", location_offset="fitted")
     assert "unit" in note  # a fitted location keeps the negative budgets, but depends on the unit
 
@@ -319,6 +327,55 @@ def test_spei_budgets_outside_a_zero_located_fit_are_counted() -> None:
 def test_a_rate_unit_is_noted() -> None:
     (note,) = _notes("spi", [1.0 + i for i in range(36)], units="mm/d")
     assert "not a depth unit" in note
+
+
+def test_centimetres_and_kg_m2_are_depth_units() -> None:
+    for units in ("cm", "kg m-2"):
+        assert _notes("spi", [1.0 + i for i in range(36)], units=units) == []
+
+
+def test_spi_all_nan_month_is_noted_as_no_finite_value() -> None:
+    values = [1.0 + i for i in range(36)]
+    values[0] = values[12] = values[24] = math.nan  # all three Januaries
+    (note,) = _notes("spi", values)
+    assert "calendar month(s) 01" in note and "no finite calibration value" in note
+
+
+def test_spei_months_without_two_finite_values_are_named() -> None:
+    values = [5.0 + i for i in range(36)]
+    values[0] = values[12] = math.nan  # two of the three Januaries
+    notes = _notes("spei", values, distribution="fisk", estimator="ml")
+    (note,) = [text for text in notes if "calendar month(s)" in text]
+    assert "calendar month(s) 01" in note and "fewer than 2 finite" in note
+
+
+def test_spei_gamma_ml_with_a_fixed_location_and_a_nonpositive_budget_is_refused() -> None:
+    values = [5.0 + i for i in range(36)]
+    values[3] = -2.0
+    with pytest.raises(contract.ContractError, match="cannot fit"):
+        _notes("spei", values, distribution="gamma", estimator="ml", location_offset="fixed_0")
+
+
+def test_spei_ml_with_a_constant_budget_is_refused() -> None:
+    with pytest.raises(contract.ContractError, match="constant"):
+        _notes("spei", [5.0] * 36, distribution="fisk", estimator="ml")
+
+
+def test_tw48_missing_value_is_noted() -> None:
+    (note,) = mapping.pet_notes("TW48", _months(2001, 3), daily=False, missing=True)
+    assert "missing value" in note
+
+
+def test_shared_time_axis_is_checked() -> None:
+    mapping.check_shared_time_axis({"a": ["2001-01"], "b": ["2001-01"]})
+    with pytest.raises(contract.ContractError, match="share one time axis"):
+        mapping.check_shared_time_axis({"a": ["2001-01"], "b": ["2001-02"]})
+
+
+def test_pet_units_are_required() -> None:
+    mapping.check_pet_units({"tas": "degC"})
+    with pytest.raises(contract.ContractError, match="declares no units"):
+        mapping.check_pet_units({"tas": None})
 
 
 def test_a_calibration_window_outside_the_data_is_a_contract_error() -> None:
@@ -371,6 +428,8 @@ def test_frozen_result_is_intact_and_from_the_pinned_version(case: str) -> None:
     assert (result["comparator"], result["version"]) == ("xclim", "1.0.0")
     assert len(times) == len(values)
     assert np.isfinite(values).sum() >= len(values) - 2  # only the window start may be missing
+    # a regenerated fixture with shifted labels would otherwise pass every other frozen-output test
+    assert times == next(iter(_inputs(case).values()))[0]
 
 
 @pytest.mark.parametrize("case", ["spi_gamma_app", "spi_gamma_ml", "spei_fisk_ml"])
@@ -394,6 +453,9 @@ def test_frozen_metadata_is_what_the_mapping_says(case: str) -> None:
         _, effective = mapping.pet_call(positions, list(inputs), daily=daily)
         notes = mapping.pet_notes(effective["pet_method"], times, daily=daily)
     else:
+        mapping.check_standardized_inputs(
+            request["index"], times, {name: request["inputs"][name]["units"] for name in inputs}
+        )
         kwargs, effective = mapping.standardized_call(request["index"], positions)
         effective["calibration_period"] = positions["calibration_period"]
         values = inputs["precip"][1] - (inputs["pet"][1] if "pet" in inputs else 0)

@@ -72,7 +72,7 @@ _FIXED = {
 _FIT_FAILURE = {"spi": "nan_except_zeros_scored_from_zero_mass", "spei": "nan"}
 
 # declared units under which SPI and SPEI values are plainly monthly totals
-_DEPTH_UNITS = ("mm", "mm/month", "inch", "in")
+_DEPTH_UNITS = ("mm", "cm", "mm/month", "inch", "in", "kg m-2")
 
 # zero_handling token -> (prob_zero_interpolation, plotting_position_zero). xclim also takes a float
 # and an (alpha, beta) pair; no study needs one, so neither has a token.
@@ -125,6 +125,21 @@ def is_daily(times: Sequence[str]) -> bool:
     return True
 
 
+def check_shared_time_axis(series: Mapping[str, Sequence[str]]) -> Sequence[str]:
+    """Require every input series to share one time axis, and return it."""
+    first, *others = series.values()
+    if any(times != first for times in others):
+        raise contract.ContractError("the input series do not share one time axis")
+    return first
+
+
+def check_pet_units(units: Mapping[str, Any]) -> None:
+    """Require every PET input to declare a unit string."""
+    for name, unit in units.items():
+        if not isinstance(unit, str):
+            raise contract.ContractError(f"pet: input {name!r} declares no units")
+
+
 def check_standardized_inputs(index: str, times: Sequence[str], units: Mapping[str, Any]) -> None:
     """Require monthly SPI or SPEI inputs, with one declared unit for the two series of a water budget."""
     needed = ("precip",) if index == "spi" else ("precip", "pet")
@@ -164,32 +179,68 @@ def standardized_notes(
             "ML with a fitted location: the result depends on the numeric scale of the input, so on its unit; "
             "scipy does not report whether its optimizer converged"
         )
+    if kwargs["method"] == "ML" and kwargs["fitkwargs"] and kwargs["dist"] == "genextreme":
+        notes.append(
+            "ML with genextreme and a fixed location: the fit's optimizer can land on a different optimum when the "
+            "input is rescaled, so the index can depend on its unit"
+        )
     window = kwargs["window"]
     # the rolling mean xclim takes: NaN until the window fills, and NaN propagates
     means = [math.nan] * min(window - 1, len(values)) + [
         sum(values[i - window + 1 : i + 1]) / window for i in range(window - 1, len(values))
     ]
     if index == "spi":
-        usable = dict.fromkeys((times[i][5:7] for i in calibration), 0)
+        usable: dict[str, int] = dict.fromkeys((times[i][5:7] for i in calibration), 0)
+        finite: dict[str, int] = dict.fromkeys((times[i][5:7] for i in calibration), 0)
         for i in calibration:
-            usable[times[i][5:7]] += math.isfinite(means[i]) and means[i] != 0
+            month = times[i][5:7]
+            usable[month] += math.isfinite(means[i]) and means[i] != 0
+            finite[month] += math.isfinite(means[i])
         unfitted = sorted(month for month, count in usable.items() if count < 2)
         if unfitted:
+            no_finite = [month for month in unfitted if finite[month] == 0]
+            partial = [month for month in unfitted if finite[month] > 0]
+            if no_finite:
+                notes.append(
+                    f"no fit for calendar month(s) {', '.join(no_finite)} (no finite calibration value): "
+                    "every step is NaN"
+                )
+            if partial:
+                notes.append(
+                    f"no fit for calendar month(s) {', '.join(partial)} (fewer than 2 nonzero calibration values): "
+                    "nonzero steps are NaN, but zeros are still scored from the zero mass"
+                )
+    if index == "spei":
+        finite = dict.fromkeys((times[i][5:7] for i in calibration), 0)
+        for i in calibration:
+            finite[times[i][5:7]] += math.isfinite(means[i])
+        unfitted = sorted(month for month, count in finite.items() if count < 2)
+        if unfitted:
             notes.append(
-                f"no fit for calendar month(s) {', '.join(unfitted)} (fewer than 2 nonzero calibration values): "
-                "nonzero steps are NaN, but zeros are still scored from the zero mass"
+                f"no fit for calendar month(s) {', '.join(unfitted)} (fewer than 2 finite calibration values): "
+                "every step is NaN"
             )
-    elif kwargs["fitkwargs"] and kwargs["dist"] != "genextreme":  # which drops no value
-        outside = sum(m <= 0 for m in means)
+        if kwargs["method"] == "ML":
+            finite_values = [means[i] for i in calibration if math.isfinite(means[i])]
+            if len(finite_values) > 1 and len(set(finite_values)) < 2:
+                raise contract.ContractError(
+                    "xclim: the calibration water budget is constant; the ML fit has no unique solution"
+                )
+        outside = sum(means[i] <= 0 for i in calibration)
         if outside:
-            notes.append(
-                f"floc=0: xclim fits only water budgets above 0; {outside} step(s) with a budget of 0 or less "
-                "score -8.21 where the fit succeeds"
-            )
+            if kwargs["method"] == "ML" and kwargs["fitkwargs"] and kwargs["dist"] in ("gamma", "lognorm"):
+                raise contract.ContractError(
+                    "xclim: gamma and lognorm ML with a fixed location cannot fit a water budget of 0 or less"
+                )
+            if kwargs["fitkwargs"] and kwargs["dist"] != "genextreme":  # which drops no value
+                notes.append(
+                    f"floc=0: xclim fits only water budgets above 0; {outside} step(s) with a budget of 0 or less "
+                    "score -8.21 where the fit succeeds"
+                )
     return notes
 
 
-def pet_notes(method: str, times: Sequence[str], *, daily: bool) -> list[str]:
+def pet_notes(method: str, times: Sequence[str], *, daily: bool, missing: bool = False) -> list[str]:
     """Warnings for partial periods, which TW48 and DA02 (the methods that resample) do not report.
 
     Also rejects a request that gives too few output steps for xclim to run.
@@ -208,6 +259,8 @@ def pet_notes(method: str, times: Sequence[str], *, daily: bool) -> list[str]:
     starts, ends = ("-01-01", "-12-31") if daily else ("-01", "-12")
     if method in ("TW48", "thornthwaite48") and not (times[0].endswith(starts) and times[-1].endswith(ends)):
         notes.append("TW48: xclim sums the heat index per calendar year, so a partial year gets a partial heat index")
+    if missing and method in ("TW48", "thornthwaite48"):
+        notes.append("TW48: a missing value in a calendar year changes the heat index for every step of that year")
     return notes
 
 

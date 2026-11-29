@@ -10,6 +10,7 @@ and are literals in mapping.py.
 
 from __future__ import annotations
 
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -39,13 +40,6 @@ def _time_axis(times: list[str], daily: bool) -> pd.DatetimeIndex:
     return pd.date_range(times[0] if daily else f"{times[0]}-01", periods=len(times), freq="D" if daily else "MS")
 
 
-def _same_times(inputs: Inputs) -> list[str]:
-    first, *others = inputs.values()
-    if any(times != first[0] for times, _ in others):
-        raise contract.ContractError("the input series do not share one time axis")
-    return first[0]
-
-
 def _array(values: Any, index: pd.DatetimeIndex, units: str) -> xr.DataArray:
     return xr.DataArray(np.asarray(values), dims="time", coords={"time": index}, attrs={"units": units})
 
@@ -53,7 +47,7 @@ def _array(values: Any, index: pd.DatetimeIndex, units: str) -> xr.DataArray:
 def _standardized(request: dict[str, Any], inputs: Inputs) -> tuple[Series, dict[str, Any], list[str]]:
     name = request["index"]
     kwargs, effective = mapping.standardized_call(name, request["positions"])
-    times = _same_times(inputs)
+    times = mapping.check_shared_time_axis({name: times for name, (times, _) in inputs.items()})
     units = {series: request["inputs"][series].get("units") for series in inputs}
     mapping.check_standardized_inputs(name, times, units)
     values = np.asarray(inputs["precip"][1])
@@ -75,17 +69,16 @@ def _standardized(request: dict[str, Any], inputs: Inputs) -> tuple[Series, dict
 
 
 def _pet(request: dict[str, Any], inputs: Inputs) -> tuple[Series, dict[str, Any], list[str]]:
-    times = _same_times(inputs)
+    times = mapping.check_shared_time_axis({name: times for name, (times, _) in inputs.items()})
     daily = mapping.is_daily(times)
     kwargs, effective = mapping.pet_call(request["positions"], list(inputs), daily=daily)
     index = _time_axis(times, daily)
-    notes = mapping.pet_notes(effective["pet_method"], times, daily=daily)
+    mapping.check_pet_units({name: request["inputs"][name].get("units") for name in inputs})
+    missing = any(not math.isfinite(value) for _, values in inputs.values() for value in values)
+    notes = mapping.pet_notes(effective["pet_method"], times, daily=daily, missing=missing)
     arrays = {}
     for name, (_, values) in inputs.items():
-        units = request["inputs"][name].get("units")
-        if not isinstance(units, str):
-            raise contract.ContractError(f"pet: input {name!r} declares no units")
-        arrays[name] = _array(values, index, units)
+        arrays[name] = _array(values, index, request["inputs"][name]["units"])
     latitude = xr.DataArray(float(effective["latitude"]), attrs={"units": "degrees_north"})
     rate = potential_evapotranspiration(**arrays, lat=latitude, **kwargs)
     # xclim returns a mass flux. The amount per time step in mm of water is the flux times the
