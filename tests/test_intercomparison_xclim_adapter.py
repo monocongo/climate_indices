@@ -300,6 +300,12 @@ def test_ordinary_data_raise_no_note() -> None:
     assert _notes("spi", [1.0 + i for i in range(36)]) == []
 
 
+def test_a_note_at_the_fixture_scale() -> None:
+    kwargs, _ = mapping.standardized_call("spi", {**THOM_POSITIONS, "calibration_period": "2001/2003"})
+    notes = mapping.standardized_notes("spi", kwargs, _months(2001, 3), [0.0] * 36, "mm")
+    assert any("calendar month" in note for note in notes)
+
+
 def test_spi_months_without_two_nonzero_values_are_named() -> None:
     values = [1.0 + i for i in range(36)]
     values[6] = values[18] = 0.0  # two of the three Julys
