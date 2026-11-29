@@ -512,8 +512,9 @@ def test_robustness_outcome_of_an_exception() -> None:
     result = metrics.robustness_outcome(None, exception=ValueError("too few values"), error_clear=True, **kwargs)
     assert (result["outcome"], result["error"]) == ("error", "clear")
     assert metrics.robustness_outcome(None, exception=RuntimeError(), error_clear=False, **kwargs)["error"] == "unclear"
+    unjudged = RuntimeError()
     with pytest.raises(ValueError, match="error_clear"):
-        metrics.robustness_outcome(None, exception=RuntimeError(), **kwargs)
+        metrics.robustness_outcome(None, exception=unjudged, **kwargs)
 
 
 # Units and sample size
@@ -759,8 +760,9 @@ def test_metrics_document_accepts_a_prereg_tag(tmp_path: Path, tag: str) -> None
 def test_metrics_document_rejects_a_scalar_value_on_a_mapping_row(tmp_path: Path) -> None:
     jsonschema = pytest.importorskip("jsonschema")
     record = metrics.record(4, 1.0, implementations=["a", "b"], unit="x")
+    document = _document([record])
     with pytest.raises(jsonschema.ValidationError):
-        metrics.write_metrics(tmp_path / "metrics.json", _document([record]))
+        metrics.write_metrics(tmp_path / "metrics.json", document)
 
 
 def test_read_metrics_accepts_an_integral_float_row(tmp_path: Path) -> None:
@@ -823,8 +825,9 @@ def test_record_rejects_a_measure_that_is_not_its_row(tmp_path: Path) -> None:
     mislabelled = {**metrics.record(4, {"bias": 0.0}, implementations=["a"], unit="u"), "measure": "confusion matrix"}
     unwrapped = {**metrics.record(9, 0.25, implementations=["a"], unit="u"), "values": {"share": 0.25}}
     for entry in (mislabelled, unwrapped):
+        document = _document([entry])
         with pytest.raises(jsonschema.ValidationError):
-            metrics.write_metrics(tmp_path / "metrics.json", _document([entry]))
+            metrics.write_metrics(tmp_path / "metrics.json", document)
     with pytest.raises(ValueError, match="row"):
         metrics.record(21, {}, implementations=["a"], unit="u")
 

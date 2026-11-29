@@ -664,6 +664,11 @@ def library_metrics(ours: Any, theirs: Any) -> dict[str, float]:
     }
 
 
+def _same_figure(got: float, expected: float) -> bool:
+    """Equal to rounding error, or both undefined."""
+    return math.isclose(got, expected, rel_tol=1e-12, abs_tol=1e-12) or (math.isnan(got) and math.isnan(expected))
+
+
 def check_metrics_library(ours: dict[str, xr.DataArray], reference: xr.Dataset, published: dict[str, Any]) -> int:
     """Recompute reference A through the metrics library and write nothing (REFIMPL-16).
 
@@ -683,9 +688,7 @@ def check_metrics_library(ours: dict[str, xr.DataArray], reference: xr.Dataset, 
         compared += len(names)
         for name in names:
             value = expected[name]
-            agree = math.isclose(got[name], value, rel_tol=1e-12, abs_tol=1e-12) or (
-                math.isnan(value) and math.isnan(got[name])
-            )
+            agree = _same_figure(got[name], value)
             failures += not agree
             committed = published.get(key, {}).get(name)
             drift = "" if committed is None else f", committed {committed!r} ({got[name] - committed:+.3g})"
@@ -1200,6 +1203,43 @@ def input_checksum(dataset: xr.Dataset) -> str:
     return digest.hexdigest()
 
 
+def _run_metrics_check(
+    ours: dict[str, xr.DataArray],
+    dataset: xr.Dataset,
+    reference: xr.Dataset,
+    revisions: dict[str, str],
+    committed: dict[str, Any],
+) -> int:
+    """Report whether this run reads the committed run's inputs, then check the metrics library."""
+    same = all(committed["collections"].get(name) == revision for name, revision in revisions.items())
+    print(f"collection revisions {'match' if same else 'differ from'} the committed run")
+    # a live catalog can change values under one revision
+    for name, inputs in (("daily_input_sha256", dataset), ("drought_input_sha256", reference)):
+        same = committed["collections"].get(name) == input_checksum(inputs)
+        print(f"{name} {'matches' if same else 'differs from'} the committed run")
+    return check_metrics_library(ours, reference, committed["reference_a"])
+
+
+def _original_reference_b(ours: dict[str, xr.DataArray], skip: bool) -> dict[str, Any]:
+    """Return the Climate Engine record, or why it is pending."""
+    key = os.environ.get("CE_API_KEY", "").strip()
+    if skip or not key:
+        reason = "--skip-climate-engine was specified" if skip else "CE_API_KEY is not set"
+        return {"status": "pending", "reason": reason}
+    try:
+        ce_metrics, ce_detail = compare_climate_engine(ours, key)
+    except (TimeoutError, urllib.error.URLError, ClimateEngineTransportError) as error:
+        # Keep reference A: a temporary provider failure is not a control failure.
+        return _pending_reference_b(str(error) or type(error).__name__)
+    return {
+        "endpoint": CE_ENDPOINT,
+        "points": [list(point) for point in CE_POINTS],
+        "sampling": "last daily record on or before each month end, at most four days earlier",
+        "metrics": ce_metrics,
+        "detail": ce_detail,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the pilot and write every number the report cites."""
     parser = argparse.ArgumentParser(description="Climate Engine and Earth Engine cross-validation pilot")
@@ -1255,13 +1295,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     ours = compute_indices(dataset)
     if arguments.check_metrics_library:
-        same = all(committed["collections"].get(name) == revision for name, revision in revisions.items())
-        print(f"collection revisions {'match' if same else 'differ from'} the committed run")
-        # a live catalog can change values under one revision
-        for name, inputs in (("daily_input_sha256", dataset), ("drought_input_sha256", reference)):
-            same = committed["collections"].get(name) == input_checksum(inputs)
-            print(f"{name} {'matches' if same else 'differs from'} the committed run")
-        return check_metrics_library(ours, reference, committed["reference_a"])
+        return _run_metrics_check(ours, dataset, reference, revisions, committed)
     metrics, fields = compare(ours, reference)
 
     arguments.output_dir.mkdir(parents=True, exist_ok=True)
@@ -1292,24 +1326,7 @@ def main(argv: list[str] | None = None) -> int:
         "reference_a": metrics,
     }
 
-    key = os.environ.get("CE_API_KEY", "").strip()
-    if key and not arguments.skip_climate_engine:
-        try:
-            ce_metrics, ce_detail = compare_climate_engine(ours, key)
-        except (TimeoutError, urllib.error.URLError, ClimateEngineTransportError) as error:
-            # Keep reference A: a temporary provider failure is not a control failure.
-            payload["reference_b"] = _pending_reference_b(str(error) or type(error).__name__)
-        else:
-            payload["reference_b"] = {
-                "endpoint": CE_ENDPOINT,
-                "points": [list(point) for point in CE_POINTS],
-                "sampling": "last daily record on or before each month end, at most four days earlier",
-                "metrics": ce_metrics,
-                "detail": ce_detail,
-            }
-    else:
-        reason = "--skip-climate-engine was specified" if arguments.skip_climate_engine else "CE_API_KEY is not set"
-        payload["reference_b"] = {"status": "pending", "reason": reason}
+    payload["reference_b"] = _original_reference_b(ours, arguments.skip_climate_engine)
 
     try:
         payload["difference_maps"] = plot_differences(fields, staging)
