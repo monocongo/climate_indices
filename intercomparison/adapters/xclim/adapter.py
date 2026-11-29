@@ -91,7 +91,8 @@ def _pet(request: dict[str, Any], inputs: Inputs) -> tuple[Series, dict[str, Any
     # xclim returns a mass flux. The amount per time step in mm of water is the flux times the
     # length of each step (a calendar month is not 30 days); `hydro` supplies the water density.
     amount = convert_units_to(rate2amount(rate), "mm", context="hydro")
-    # TW48 and DA02 return months whatever the input step
+    # TW48 and DA02 return months whatever the input step; pet_notes requires 3 output steps, so
+    # months from daily input are always fewer than the days
     if amount.sizes["time"] != len(times):
         times = [str(label) for label in amount.time.dt.strftime("%Y-%m").to_numpy()]
     return (times, [float(v) for v in amount.to_numpy()]), effective, notes

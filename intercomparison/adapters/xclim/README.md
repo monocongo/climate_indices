@@ -95,7 +95,8 @@ The adapter refuses nothing xclim accepts here. It records a warning in the resu
 - **PET** inputs keep their declared units and xclim converts them. The output is a mass flux; the adapter multiplies it
   by the length of each step (`rate2amount`, `hydro` context) to give mm per step. Labels are `YYYY-MM-DD` for daily
   input and `YYYY-MM` for monthly. TW48 and DA02 return months even from daily input; the adapter warns when a daily
-  series holds part of a month, which they report as a whole month.
+  series holds part of a month, which they report as a whole month. A request needs at least 3 output steps (months
+  for TW48 and DA02, input steps otherwise), because xclim infers their frequency; fewer are refused.
 - **Daily-only PET methods.** On monthly input xclim 1.0.0 raises nothing. Observed at 40°N: HG85 and MB05 return 0;
   BR65 keeps only its temperature terms (0 for 10 and 22°C, 2.47 mm for 20 and 35°C, as the month's total); FAO_PM98
   returns the value of one day for the whole month. The adapter refuses monthly input for these four.

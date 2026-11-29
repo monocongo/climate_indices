@@ -239,6 +239,10 @@ def test_bad_pet_requests_are_rejected(positions: dict[str, Any], inputs: list[s
 # --- the adapter's data checks (standard library, so they run without xclim) ---
 
 
+def _days(first: str, last: str) -> list[str]:
+    return [str(day) for day in np.arange(first, np.datetime64(last) + 1, dtype="datetime64[D]")]
+
+
 def _months(first_year: int, years: int) -> list[str]:
     return [f"{y}-{m:02d}" for y in range(first_year, first_year + years) for m in range(1, 13)]
 
@@ -322,10 +326,10 @@ def test_a_calibration_window_outside_the_data_is_a_contract_error() -> None:
     [
         ("TW48", _months(2001, 2), False, []),
         ("TW48", _months(2001, 2)[:-1], False, ["heat index"]),
-        ("TW48", ["2001-01-01", "2001-01-02"], True, ["partial month", "heat index"]),
-        ("DA02", ["2001-01-31", "2001-02-01"], True, ["partial month"]),
+        ("TW48", _days("2001-01-01", "2001-03-15"), True, ["partial month", "heat index"]),
+        ("DA02", _days("2001-01-31", "2001-03-01"), True, ["partial month"]),
         ("DA02", _months(2001, 1)[2:5], False, []),
-        ("HG85", ["2001-01-31", "2001-02-01"], True, []),
+        ("HG85", _days("2001-01-31", "2001-02-02"), True, []),
     ],
 )
 def test_partial_periods_are_noted_for_the_pet_methods_that_resample(
@@ -335,6 +339,22 @@ def test_partial_periods_are_noted_for_the_pet_methods_that_resample(
     assert len(notes) == len(expected)
     for note, text in zip(notes, expected, strict=True):
         assert text in note
+
+
+@pytest.mark.parametrize(
+    ("method", "times", "daily"),
+    [
+        ("TW48", _days("2001-01-01", "2001-01-31"), True),
+        ("DA02", _days("2001-01-31", "2001-02-01"), True),
+        ("HG85", _days("2001-01-31", "2001-02-01"), True),
+        ("TW48", ["2001-01", "2001-02"], False),
+    ],
+)
+def test_pet_requests_with_fewer_than_three_output_steps_are_rejected(
+    method: str, times: list[str], daily: bool
+) -> None:
+    with pytest.raises(contract.ContractError, match="3 are needed"):
+        mapping.pet_notes(method, times, daily=daily)
 
 
 # --- frozen outputs of the pinned adapter, against references that do not use xclim ---

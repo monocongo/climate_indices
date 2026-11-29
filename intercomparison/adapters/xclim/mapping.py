@@ -190,7 +190,14 @@ def standardized_notes(
 
 
 def pet_notes(method: str, times: Sequence[str], *, daily: bool) -> list[str]:
-    """Warnings for partial periods, which TW48 and DA02 (the methods that resample) do not report."""
+    """Warnings for partial periods, which TW48 and DA02 (the methods that resample) do not report.
+
+    Also rejects a request that gives too few output steps for xclim to run.
+    """
+    # xclim infers the output frequency, which takes 3 steps; TW48 and DA02 give months
+    steps = len({t[:7] for t in times}) if daily and not _PET_METHODS[method] else len(times)
+    if steps < 3:
+        raise contract.ContractError(f"xclim: {method} gives {steps} output step(s), and 3 are needed")
     if _PET_METHODS[method]:
         return []
     notes = []
