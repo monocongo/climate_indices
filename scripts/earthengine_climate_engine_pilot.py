@@ -31,16 +31,23 @@ Credentials (never logged, never committed):
   reported as pending and only reference A runs.
 
 Run: ``uv run --extra earthengine scripts/earthengine_climate_engine_pilot.py``
+
+Add ``--check-metrics-library`` to recompute reference A through the protocol measures in
+``intercomparison/metrics.py`` (REFIMPL-16) and compare them with this script's own figures and the
+committed ``pilot-metrics.json``; it writes nothing.
 """
 
 from __future__ import annotations
 
 import argparse
 import calendar
+import functools
 import gzip
 import hashlib
 import http.client
+import importlib.util
 import json
+import logging
 import math
 import os
 import shutil
@@ -49,6 +56,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.message import Message
@@ -76,6 +84,9 @@ DROUGHT_COLLECTION = "GRIDMET/DROUGHT"
 TIME_START_PROPERTY = "system:time_start"
 MONTHLY_SUM_CELL_METHODS = "time: sum"
 HIGH_VOLUME_URL = "https://earthengine-highvolume.googleapis.com"
+# Earth Engine's requests.Session pools 10 connections per host; more xee threads than that
+# discard connections and warn.
+XEE_EXECUTOR = {"max_workers": 10}
 CE_ENDPOINT = "https://api.climateengine.org/timeseries/standard_index/coordinates"
 CE_NATIVE_ENDPOINT = "https://api.climateengine.org/timeseries/native/coordinates"
 CE_POINTS = ((-84.9, 30.7), (-84.4, 33.0), (-84.0, 34.5))
@@ -118,6 +129,8 @@ CE_RETRY_DELAY_SECONDS = 15
 SYSTEM_INDEX = "system:index"
 SYSTEM_VERSION = "system:version"
 METRICS_FILENAME = "pilot-metrics.json"
+# The protocol measures of REFIMPL-16, which --check-metrics-library runs the pilot through.
+METRICS_LIBRARY = Path(__file__).resolve().parents[1] / "intercomparison" / "metrics.py"
 MANIFEST_FILENAME = "tukey-image-manifest.json.gz"
 FOLLOWUP_KEY = "tukey_followup_1571"
 CONTROL_TOLERANCE_A = "all original reference A metrics match to absolute tolerance 1e-10"
@@ -215,6 +228,7 @@ def comparison_metrics(ours: Any, theirs: Any) -> dict[str, float]:
         return {"n": 0.0}
     difference = a - b
     spread = float(np.std(b, ddof=1)) if b.size > 1 else float("nan")
+    correlated = a.size > 1 and np.ptp(a) > 0 and np.ptp(b) > 0
     return {
         "n": float(a.size),
         # Reported separately so the report can show that part of the bias is a
@@ -224,7 +238,7 @@ def comparison_metrics(ours: Any, theirs: Any) -> dict[str, float]:
         "bias": float(np.mean(difference)),
         "mae": float(np.mean(np.abs(difference))),
         "rmse": float(np.sqrt(np.mean(difference**2))),
-        "correlation": float(np.corrcoef(a, b)[0, 1]) if a.size > 1 else float("nan"),
+        "correlation": float(np.corrcoef(a, b)[0, 1]) if correlated else float("nan"),
         "max_abs_difference": float(np.max(np.abs(difference))),
         # scale-free error, comparable between indices and scales
         "normalized_rmse": float(np.sqrt(np.mean(difference**2)) / spread) if spread else float("nan"),
@@ -243,6 +257,15 @@ def require_ee_project() -> str:
             "and authenticate once with `uv run --extra earthengine earthengine authenticate`."
         )
     return project
+
+
+def quiet_library_logs() -> None:
+    """Drop the library's per-call INFO events, which bury the pilot's own figures.
+
+    Setting ``CLIMATE_INDICES_LOG_LEVEL`` keeps the level it names.
+    """
+    if "CLIMATE_INDICES_LOG_LEVEL" not in os.environ:
+        logging.getLogger("climate_indices").setLevel(logging.WARNING)
 
 
 def initialize_ee(project: str) -> Any:
@@ -392,7 +415,9 @@ def open_monthly_gridmet(
     )
     if manifest is not None:
         manifest[DAILY_COLLECTION] = image_manifest(ee, collection)
-    dataset = xr.open_dataset(monthly_server_side(ee, collection, months), engine="ee", **grid).load()
+    dataset = xr.open_dataset(
+        monthly_server_side(ee, collection, months), engine="ee", executor_kwargs=XEE_EXECUTOR, **grid
+    ).load()
     if dataset.sizes.get("time") != len(months):
         raise RuntimeError(f"expected {len(months)} monthly steps, got {dataset.sizes.get('time')}")
     dataset = dataset.assign_coords(time=("time", [month.last_day for month in months]))
@@ -454,7 +479,7 @@ def open_drought_reference(
     selected = ee.ImageCollection(ee.List(chosen).map(lambda index: images.get(index)))
     if manifest is not None:
         manifest[DROUGHT_COLLECTION] = image_manifest(ee, selected)
-    dataset = xr.open_dataset(selected, engine="ee", **grid)
+    dataset = xr.open_dataset(selected, engine="ee", executor_kwargs=XEE_EXECUTOR, **grid)
     if dataset.sizes.get("time") != len(comparison_months):
         raise RuntimeError(f"expected {len(comparison_months)} pentads, got {dataset.sizes.get('time')}")
 
@@ -574,13 +599,11 @@ def band_for(key: str) -> str:
     return f"{index}{SCALES[int(scale)]}"
 
 
-def compare(
+def aligned_pairs(
     ours: dict[str, xr.DataArray], reference: xr.Dataset
-) -> tuple[dict[str, dict[str, float]], dict[str, xr.DataArray]]:
-    """Compare every index and scale pair over the comparison window."""
+) -> Iterator[tuple[str, str, xr.DataArray, xr.DataArray]]:
+    """Yield each index and scale with its catalog band, both aligned over the comparison window."""
     window = slice(f"{COMPARISON_YEARS[0]}-01-01", f"{COMPARISON_YEARS[1]}-12-31")
-    metrics: dict[str, dict[str, float]] = {}
-    fields: dict[str, xr.DataArray] = {}
     for key, ours_da in ours.items():
         band = band_for(key)
         if band not in reference:
@@ -588,12 +611,92 @@ def compare(
         ours_window, reference_window = xr.align(
             ours_da.sel(time=window), reference[band].sel(time=window), join="inner"
         )
+        yield key, band, ours_window, reference_window
+
+
+def compare(
+    ours: dict[str, xr.DataArray], reference: xr.Dataset
+) -> tuple[dict[str, dict[str, float]], dict[str, xr.DataArray]]:
+    """Compare every index and scale pair over the comparison window."""
+    metrics: dict[str, dict[str, float]] = {}
+    fields: dict[str, xr.DataArray] = {}
+    for key, band, ours_window, reference_window in aligned_pairs(ours, reference):
         metrics[key] = comparison_metrics(ours_window.values, reference_window.values)
         fields[key] = (ours_window - reference_window).assign_attrs(
             long_name=f"{key} difference (climate_indices minus {band})",
             units="standard deviations",
         )
     return metrics, fields
+
+
+@functools.cache
+def metrics_library() -> Any:
+    """Load ``intercomparison/metrics.py``, which is a harness file and not an installed module."""
+    spec = importlib.util.spec_from_file_location("intercomparison_metrics", METRICS_LIBRARY)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {METRICS_LIBRARY}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def library_metrics(ours: Any, theirs: Any) -> dict[str, float]:
+    """The figures of :func:`comparison_metrics`, recomputed through the protocol measures.
+
+    The pilot pools every cell-month into one pair, widens both arrays to float64 and bins with
+    inclusive lower edges, so the library runs on the same flattened float64 pair with the
+    eleven-class scale and ``lower_inclusive`` (protocol, Conventions and Category scales).
+    """
+    library = metrics_library()
+    a = np.asarray(ours, dtype="float64").ravel()
+    b = np.asarray(theirs, dtype="float64").ravel()
+    agreement = library.pair_agreement(a, b)
+    categories = library.category_agreement(a, b, scale="eleven", rule="lower_inclusive")
+    return {
+        "n": float(agreement["n"]),
+        "bias": agreement["bias"],
+        "mae": agreement["mae"],
+        "rmse": agreement["rmse"],
+        "correlation": agreement["r"],
+        "max_abs_difference": agreement["max_abs"],
+        "category_agreement": categories["same_class"],
+        "category_within_one": categories["within_one"],
+    }
+
+
+def _same_figure(got: float, expected: float) -> bool:
+    """Equal to rounding error, or both undefined."""
+    return math.isclose(got, expected, rel_tol=1e-12, abs_tol=1e-12) or (math.isnan(got) and math.isnan(expected))
+
+
+def check_metrics_library(ours: dict[str, xr.DataArray], reference: xr.Dataset, published: dict[str, Any]) -> int:
+    """Recompute reference A through the metrics library and write nothing (REFIMPL-16).
+
+    A figure fails when the library and :func:`comparison_metrics` disagree on the same arrays. A
+    difference from the committed ``published`` figure is printed but is not a failure: a new
+    collection revision or a newer ``climate_indices`` changes the inputs, not the library. A key
+    with no figure in common, or a run that compares nothing, fails.
+    """
+    failures = compared = 0
+    for key, _band, ours_window, reference_window in aligned_pairs(ours, reference):
+        expected = comparison_metrics(ours_window.values, reference_window.values)
+        got = library_metrics(ours_window.values, reference_window.values)
+        names = [name for name in got if name in expected]  # the pilot's extra figures are not measures
+        if not names or not expected.get("n"):  # "n" alone, at 0, compares no figure
+            failures += 1
+            print(f"{key}: no figure in common with the pilot MISMATCH")
+        compared += len(names)
+        for name in names:
+            value = expected[name]
+            agree = _same_figure(got[name], value)
+            failures += not agree
+            committed = published.get(key, {}).get(name)
+            drift = "" if committed is None else f", committed {committed!r} ({got[name] - committed:+.3g})"
+            print(f"{key} {name}: library {got[name]!r}, pilot {value!r}{'' if agree else ' MISMATCH'}{drift}")
+    if not compared:
+        failures += 1
+    print(f"{failures} figure(s) where the library and the pilot disagree, of {compared} compared")
+    return 1 if failures else 0
 
 
 def _retryable(status: int) -> bool:
@@ -1100,6 +1203,43 @@ def input_checksum(dataset: xr.Dataset) -> str:
     return digest.hexdigest()
 
 
+def _run_metrics_check(
+    ours: dict[str, xr.DataArray],
+    dataset: xr.Dataset,
+    reference: xr.Dataset,
+    revisions: dict[str, str],
+    committed: dict[str, Any],
+) -> int:
+    """Report whether this run reads the committed run's inputs, then check the metrics library."""
+    same = all(committed["collections"].get(name) == revision for name, revision in revisions.items())
+    print(f"collection revisions {'match' if same else 'differ from'} the committed run")
+    # a live catalog can change values under one revision
+    for name, inputs in (("daily_input_sha256", dataset), ("drought_input_sha256", reference)):
+        same = committed["collections"].get(name) == input_checksum(inputs)
+        print(f"{name} {'matches' if same else 'differs from'} the committed run")
+    return check_metrics_library(ours, reference, committed["reference_a"])
+
+
+def _original_reference_b(ours: dict[str, xr.DataArray], skip: bool) -> dict[str, Any]:
+    """Return the Climate Engine record, or why it is pending."""
+    key = os.environ.get("CE_API_KEY", "").strip()
+    if skip or not key:
+        reason = "--skip-climate-engine was specified" if skip else "CE_API_KEY is not set"
+        return {"status": "pending", "reason": reason}
+    try:
+        ce_metrics, ce_detail = compare_climate_engine(ours, key)
+    except (TimeoutError, urllib.error.URLError, ClimateEngineTransportError) as error:
+        # Keep reference A: a temporary provider failure is not a control failure.
+        return _pending_reference_b(str(error) or type(error).__name__)
+    return {
+        "endpoint": CE_ENDPOINT,
+        "points": [list(point) for point in CE_POINTS],
+        "sampling": "last daily record on or before each month end, at most four days earlier",
+        "metrics": ce_metrics,
+        "detail": ce_detail,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the pilot and write every number the report cites."""
     parser = argparse.ArgumentParser(description="Climate Engine and Earth Engine cross-validation pilot")
@@ -1116,8 +1256,19 @@ def main(argv: list[str] | None = None) -> int:
         default="sei",
         help="tukey runs the paired #1571 follow-up; sei keeps the original pilot",
     )
+    parser.add_argument(
+        "--check-metrics-library",
+        action="store_true",
+        help="recompute reference A through intercomparison/metrics.py, compare, and write nothing",
+    )
     arguments = parser.parse_args(argv)
+    committed: dict[str, Any] = {}
+    if arguments.check_metrics_library:
+        if arguments.spi_spei_position != "sei":
+            parser.error("--check-metrics-library reproduces the original pilot; drop --spi-spei-position tukey")
+        committed = json.loads((arguments.output_dir / METRICS_FILENAME).read_text(encoding="utf-8"))
 
+    quiet_library_logs()
     project = require_ee_project()
     ee = initialize_ee(project)
     if ee.Number(1).getInfo() != 1:  # fail fast, before any collection is read
@@ -1143,6 +1294,8 @@ def main(argv: list[str] | None = None) -> int:
             dataset, reference, anchor, manifest, arguments.output_dir, arguments.skip_climate_engine
         )
     ours = compute_indices(dataset)
+    if arguments.check_metrics_library:
+        return _run_metrics_check(ours, dataset, reference, revisions, committed)
     metrics, fields = compare(ours, reference)
 
     arguments.output_dir.mkdir(parents=True, exist_ok=True)
@@ -1173,24 +1326,7 @@ def main(argv: list[str] | None = None) -> int:
         "reference_a": metrics,
     }
 
-    key = os.environ.get("CE_API_KEY", "").strip()
-    if key and not arguments.skip_climate_engine:
-        try:
-            ce_metrics, ce_detail = compare_climate_engine(ours, key)
-        except (TimeoutError, urllib.error.URLError, ClimateEngineTransportError) as error:
-            # Keep reference A: a temporary provider failure is not a control failure.
-            payload["reference_b"] = _pending_reference_b(str(error) or type(error).__name__)
-        else:
-            payload["reference_b"] = {
-                "endpoint": CE_ENDPOINT,
-                "points": [list(point) for point in CE_POINTS],
-                "sampling": "last daily record on or before each month end, at most four days earlier",
-                "metrics": ce_metrics,
-                "detail": ce_detail,
-            }
-    else:
-        reason = "--skip-climate-engine was specified" if arguments.skip_climate_engine else "CE_API_KEY is not set"
-        payload["reference_b"] = {"status": "pending", "reason": reason}
+    payload["reference_b"] = _original_reference_b(ours, arguments.skip_climate_engine)
 
     try:
         payload["difference_maps"] = plot_differences(fields, staging)
