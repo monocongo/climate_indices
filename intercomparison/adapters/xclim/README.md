@@ -72,7 +72,7 @@ attributes; NaN steps are inside it. It reads `YYYY/YYYY` when the slice covers 
 
 ## What xclim does silently
 
-The adapter refuses nothing xclim accepts here. It records a warning in the result instead.
+The adapter records warnings for the silent behaviors below and rejects inputs where xclim's result would be misleading.
 
 - **SPEI with the location fixed at 0** (every APP request). Without zero inflation, gamma, fisk and lognorm fit only
   water budgets above 0, and a budget of 0 or less has a cumulative probability of 0. Observed on synthetic signed budgets: every
