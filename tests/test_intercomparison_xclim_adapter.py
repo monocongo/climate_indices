@@ -383,6 +383,13 @@ def test_a_calibration_window_outside_the_data_is_a_contract_error() -> None:
         _notes("spi", [1.0] * 36, calibration_period="1981/2000")
 
 
+@pytest.mark.parametrize("times", [["2001-12"], ["2001-11", "2001-12"]])
+def test_a_calibration_window_sharing_one_or_two_months_is_rejected(times: list[str]) -> None:
+    kwargs, _ = mapping.standardized_call("spi", {**THOM_POSITIONS, "calibration_period": "2001/2001"})
+    with pytest.raises(contract.ContractError, match="shares"):
+        mapping.standardized_notes("spi", kwargs, times, [1.0] * len(times), "mm")
+
+
 @pytest.mark.parametrize(
     ("method", "times", "daily", "expected"),
     [
