@@ -300,6 +300,11 @@ def test_spi_months_without_two_nonzero_values_are_named() -> None:
     assert "calendar month(s) 07" in note
 
 
+def test_a_window_far_longer_than_the_record_is_noted_without_padding_to_its_length() -> None:
+    (note,) = _notes("spi", [1.0] * 36, scale=10**12)  # padding to the window would exhaust memory
+    assert note.startswith("no fit for calendar month(s)")
+
+
 def test_spei_budgets_outside_a_zero_located_fit_are_counted() -> None:
     values = [5.0] * 36
     values[3], values[4] = -2.0, 0.0

@@ -166,7 +166,7 @@ def standardized_notes(
         )
     window = kwargs["window"]
     # the rolling mean xclim takes: NaN until the window fills, and NaN propagates
-    means = [math.nan] * (window - 1) + [
+    means = [math.nan] * min(window - 1, len(values)) + [
         sum(values[i - window + 1 : i + 1]) / window for i in range(window - 1, len(values))
     ]
     if index == "spi":
