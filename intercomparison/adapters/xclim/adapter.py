@@ -74,7 +74,12 @@ def _pet(request: dict[str, Any], inputs: Inputs) -> tuple[Series, dict[str, Any
     kwargs, effective = mapping.pet_call(request["positions"], list(inputs), daily=daily)
     index = _time_axis(times, daily)
     mapping.check_pet_units({name: request["inputs"][name].get("units") for name in inputs})
-    missing = any(not math.isfinite(value) for _, values in inputs.values() for value in values)
+    # only the temperatures TW48 consumes: a NaN in an input it ignores changes no heat index
+    missing = any(
+        name in inputs and not math.isfinite(value)
+        for name in mapping.tw48_temperatures(inputs)
+        for value in inputs[name][1]
+    )
     notes = mapping.pet_notes(effective["pet_method"], times, daily=daily, missing=missing)
     arrays = {}
     for name, (_, values) in inputs.items():

@@ -133,6 +133,11 @@ def check_shared_time_axis(series: Mapping[str, Sequence[str]]) -> Sequence[str]
     return first
 
 
+def tw48_temperatures(inputs: Collection[str]) -> tuple[str, ...]:
+    """The temperature inputs xclim's TW48 reads: ``tas`` if supplied, otherwise ``tasmin`` and ``tasmax``."""
+    return ("tas",) if "tas" in inputs else ("tasmin", "tasmax")
+
+
 def check_pet_units(units: Mapping[str, Any]) -> None:
     """Require every PET input to declare a unit string."""
     for name, unit in units.items():
@@ -221,10 +226,16 @@ def standardized_notes(
                 "every step is NaN"
             )
         if kwargs["method"] == "ML":
-            finite_values = [means[i] for i in calibration if math.isfinite(means[i])]
-            if len(finite_values) > 1 and len(set(finite_values)) < 2:
+            # xclim fits each calendar month separately, so a constant month is a bad fit by itself
+            monthly: dict[str, list[float]] = {}
+            for i in calibration:
+                if math.isfinite(means[i]):
+                    monthly.setdefault(times[i][5:7], []).append(means[i])
+            constant = sorted(month for month, found in monthly.items() if len(found) > 1 and len(set(found)) < 2)
+            if constant:
                 raise contract.ContractError(
-                    "xclim: the calibration water budget is constant; the ML fit has no unique solution"
+                    f"xclim: the calibration water budget for month(s) {', '.join(constant)} is constant; "
+                    "the ML fit has no unique solution"
                 )
         outside = sum(means[i] <= 0 for i in calibration)
         if outside:

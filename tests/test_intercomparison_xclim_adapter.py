@@ -319,7 +319,7 @@ def test_a_window_far_longer_than_the_record_is_noted_without_padding_to_its_len
 
 
 def test_spei_budgets_outside_a_zero_located_fit_are_counted() -> None:
-    values = [5.0] * 36
+    values = [5.0 + i for i in range(36)]  # varying, so no calendar month is constant
     values[3], values[4] = -2.0, 0.0
     (note,) = _notes("spei", values, distribution="fisk", estimator="app", location_offset="fixed_0")
     assert "2 step(s)" in note
@@ -367,9 +367,24 @@ def test_spei_ml_with_a_constant_budget_is_refused() -> None:
         _notes("spei", [5.0] * 36, distribution="fisk", estimator="ml")
 
 
+def test_spei_ml_with_one_constant_calendar_month_is_refused() -> None:
+    """xclim fits each calendar month separately, so a varying record hides a constant month."""
+    values = [5.0 + i for i in range(36)]
+    values[0] = values[12] = values[24] = 7.0  # January alone is constant
+    with pytest.raises(contract.ContractError, match="constant") as error:
+        _notes("spei", values, distribution="fisk", estimator="ml")
+    assert "month(s) 01" in str(error.value)
+
+
 def test_tw48_missing_value_is_noted() -> None:
     (note,) = mapping.pet_notes("TW48", _months(2001, 3), daily=False, missing=True)
     assert "missing value" in note
+
+
+def test_tw48_scans_only_the_temperatures_it_fits() -> None:
+    """xclim's TW48 reads `tas`, or `tasmin` and `tasmax`; a NaN in `pr` changes no heat index."""
+    assert mapping.tw48_temperatures({"tas": None, "pr": None}) == ("tas",)
+    assert mapping.tw48_temperatures({"tasmin": None, "tasmax": None, "pr": None}) == ("tasmin", "tasmax")
 
 
 def test_shared_time_axis_is_checked() -> None:
