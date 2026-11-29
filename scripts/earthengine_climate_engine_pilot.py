@@ -228,6 +228,7 @@ def comparison_metrics(ours: Any, theirs: Any) -> dict[str, float]:
         return {"n": 0.0}
     difference = a - b
     spread = float(np.std(b, ddof=1)) if b.size > 1 else float("nan")
+    correlated = a.size > 1 and np.ptp(a) > 0 and np.ptp(b) > 0
     return {
         "n": float(a.size),
         # Reported separately so the report can show that part of the bias is a
@@ -237,7 +238,7 @@ def comparison_metrics(ours: Any, theirs: Any) -> dict[str, float]:
         "bias": float(np.mean(difference)),
         "mae": float(np.mean(np.abs(difference))),
         "rmse": float(np.sqrt(np.mean(difference**2))),
-        "correlation": float(np.corrcoef(a, b)[0, 1]) if a.size > 1 else float("nan"),
+        "correlation": float(np.corrcoef(a, b)[0, 1]) if correlated else float("nan"),
         "max_abs_difference": float(np.max(np.abs(difference))),
         # scale-free error, comparable between indices and scales
         "normalized_rmse": float(np.sqrt(np.mean(difference**2)) / spread) if spread else float("nan"),

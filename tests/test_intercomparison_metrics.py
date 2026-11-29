@@ -942,6 +942,12 @@ def test_pilot_quiets_library_logs_unless_a_level_is_requested(
         library.setLevel(before)
 
 
+def test_pilot_correlation_of_a_constant_window_is_undefined() -> None:
+    # np.corrcoef rounds this identical constant pair to 1.0 rather than NaN
+    constant = np.full(7, 0.1)
+    assert math.isnan(pilot.comparison_metrics(constant, constant)["correlation"])
+
+
 def test_check_metrics_library_refuses_the_tukey_followup() -> None:
     with pytest.raises(SystemExit):
         pilot.main(["--check-metrics-library", "--spi-spei-position", "tukey"])
