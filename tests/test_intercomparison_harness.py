@@ -40,6 +40,8 @@ def _load(name: str, path: Path) -> ModuleType:
 
 
 harness = _load("intercomparison_run", HARNESS / "run.py")
+# standard library only, like the driver: the slice's xclim metadata is checked against it
+xclim_mapping = _load("intercomparison_xclim_mapping", HARNESS / "adapters" / "xclim" / "mapping.py")
 CI_ADAPTER = HARNESS / "adapters" / "climate_indices_adapter.py"
 SCHEMA = json.loads((HARNESS / "manifest.schema.json").read_text())
 ADAPTERS = {"climate_indices": [sys.executable, str(CI_ADAPTER)]}
@@ -733,3 +735,16 @@ def test_committed_slice_manifest_is_valid_and_describes_the_committed_fixture(t
     times = harness.monthly_times(1895, manifest["inputs"]["precip"]["length"])
     rebuilt = contract.write_series(tmp_path / "precip.csv", times, np.load(source).tolist())
     assert rebuilt == manifest["inputs"]["precip"]["sha256"] == manifest["checksum_sha256"]
+
+    # The xclim metadata is what the adapter's mapping gives for these positions and this record, so
+    # a mapping change that the slice was not rerun for fails here. xclim reports the window it fitted;
+    # the record's own months within the requested years stand in for it.
+    kwargs, effective = xclim_mapping.standardized_call(manifest["index"], manifest["positions"])
+    steps = xclim_mapping.calibration_steps(kwargs, times)
+    effective["calibration_period"] = xclim_mapping.applied_period(times[steps[0]], times[steps[-1]])
+    assert by_name["xclim"]["effective_method"] == effective
+    notes = xclim_mapping.standardized_notes(
+        manifest["index"], kwargs, times, np.load(source).tolist(), manifest["inputs"]["precip"]["units"]
+    )
+    driver = [f"method: {w}" for w in contract.diff_method(manifest["positions"], effective)]
+    assert by_name["xclim"]["warnings"] == notes + driver
