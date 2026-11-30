@@ -10,12 +10,14 @@ usage:
 ``--work`` holds one directory per run, written by this script (``library-python``,
 ``library-native``) or by the recipes under ``docs/research/reference-papers/containers``
 (work directories ``pdi_f-published``, ``pdi_f-supplied-sp``, ``pdi_f-supplied-dp``,
-``jonking93``, ``ktripa``). ``compare`` skips a run that is absent and says so.
+``jonking93``, ``ktripa``). ``compare`` skips a run that is absent and says so, except that with
+``--prereg-tag`` every run must be present, clean, and from the commit being compared.
 """
 
 from __future__ import annotations
 
 import argparse
+import collections
 import datetime
 import json
 import subprocess  # nosec B404 # runs only git, with literal arguments and no shell
@@ -28,6 +30,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "intercomparison"))
+sys.path.insert(0, str(ROOT / "docs/research/reference-papers/containers"))
+import _provenance  # noqa: E402
 import contract  # noqa: E402
 import metrics  # noqa: E402
 
@@ -49,6 +53,11 @@ STAGES = (
     *INDEXES,
 )  # fmt: skip
 CLOSE = ("numerically identical", "equivalent")
+# every kernel the two public functions and the stage chain dispatch to
+NATIVE_KERNELS = (
+    "palmer_water_balance", "palmer_k_prime", "palmer_raw_zindex",
+    "palmer_pdi", "palmer_wells", "scpdsi_duration_factors",
+)  # fmt: skip
 
 Stages = dict[str, np.ndarray]  # stage name -> array whose first axis is the division
 
@@ -143,7 +152,9 @@ def library_stages(precips: np.ndarray, pet: np.ndarray, awc: float, index: str)
         stages[name] = getattr(prepared, name).reshape(12)
 
     public = palmer.pdsi if index == "pdsi" else palmer.scpdsi
-    pdsi, phdi, pmdi, z_public, params = public(precips, pet, awc, START_YEAR, CAL_FIRST, CAL_LAST)
+    # Rust runs only when every NumPy floating-point policy is "ignore" (_native_backend.policy_allows)
+    with np.errstate(all="ignore"):
+        pdsi, phdi, pmdi, z_public, params = public(precips, pet, awc, START_YEAR, CAL_FIRST, CAL_LAST)
     assert params is not None
     stages.update(pdsi=pdsi, phdi=phdi, pmdi=pmdi)
     stages["dur"] = np.array([params[key] for key in ("wetm", "wetb", "drym", "dryb")], dtype=np.float64)
@@ -154,12 +165,11 @@ def library_stages(precips: np.ndarray, pet: np.ndarray, awc: float, index: str)
         # H3: both recursions on this Z with Palmer's national factors (REFIMPL-29)
         factors = palmer.DurationFactors.from_defaults()
         z = stages["z"]
-        pdi = palmer._pdi_recursion(
-            z.reshape(-1, 12, 1),
-            palmer.PdiDurationFactors.from_fitted(factors.wetm, factors.wetb, factors.drym, factors.dryb),
-        )
+        national = palmer.PdiDurationFactors.from_fitted(factors.wetm, factors.wetb, factors.drym, factors.dryb)
+        with np.errstate(all="ignore"):
+            pdi = palmer._pdi_recursion(z.reshape(-1, 12, 1), national)
+            stages["xrec_wells"] = palmer._wells_recursion(z, factors)[0]
         stages["xrec_pdi"] = pdi.pdsi.reshape(-1)[:MONTHS]
-        stages["xrec_wells"] = palmer._wells_recursion(z, factors)[0]
     return stages
 
 
@@ -167,25 +177,55 @@ def stack(per_division: Sequence[Stages]) -> Stages:
     return {name: np.stack([stages[name] for stages in per_division]) for name in per_division[0]}
 
 
+class _Recorder:
+    """The extension, noting which kernels were reached: a fallback to Python is silent otherwise."""
+
+    def __init__(self, extension: Any) -> None:
+        self._extension = extension
+        self.called: set[str] = set()
+
+    def __getattr__(self, name: str) -> Any:
+        attribute = getattr(self._extension, name)
+        if name not in NATIVE_KERNELS:
+            return attribute
+
+        def kernel(*arguments: Any, **keywords: Any) -> Any:
+            self.called.add(name)
+            return attribute(*arguments, **keywords)
+
+        return kernel
+
+
 def write_library(work: Path, backend: str, divisions: Sequence[str]) -> None:
     from climate_indices import _native_backend
     from climate_indices.drought import palmer
 
-    if backend == "native" and _native_backend.EXTENSION is None:
-        raise SystemExit("no native extension: build it with `uv run maturin develop --release`")
-    palmer._native = _native_backend.EXTENSION if backend == "native" else None
+    recorder = None
+    if backend == "native":
+        if _native_backend.kernels(_native_backend.EXTENSION, *NATIVE_KERNELS) is None:
+            raise SystemExit("no current native extension: build it with `uv run maturin develop --release`")
+        recorder = _Recorder(_native_backend.EXTENSION)
     awc = json.loads((ROOT / "tests/fixture/palmer_awc.json").read_text())
     out = work / f"library-{backend}"
     out.mkdir(parents=True, exist_ok=True)
-    for index in ("pdsi", "scpdsi"):
-        results = []
-        for division in divisions:
-            directory = ROOT / "tests/fixture/palmer" / division
-            precips = np.load(directory / "precips.npy").astype(np.float64)
-            pet = np.load(directory / "pet.npy").astype(np.float64)
-            results.append(library_stages(precips, pet, awc[division], index))
-        np.savez_compressed(out / f"{index}.npz", **stack(results))
+    (out / "provenance.json").unlink(missing_ok=True)  # written last: marks a complete run
+    previous = palmer._native
+    palmer._native = recorder
+    try:
+        for index in ("pdsi", "scpdsi"):
+            results = []
+            for division in divisions:
+                directory = ROOT / "tests/fixture/palmer" / division
+                precips = np.load(directory / "precips.npy").astype(np.float64)
+                pet = np.load(directory / "pet.npy").astype(np.float64)
+                results.append(library_stages(precips, pet, awc[division], index))
+            np.savez_compressed(out / f"{index}.npz", **stack(results))
+    finally:
+        palmer._native = previous
+    if recorder is not None and (missing := sorted(set(NATIVE_KERNELS) - recorder.called)):
+        raise SystemExit(f"the native run fell back to Python: never called {missing}")
     contract.write_json(out / "divisions.json", {"divisions": list(divisions)})
+    _provenance.write(ROOT, out, backend=backend)
 
 
 # --- comparator loaders -----------------------------------------------------
@@ -264,6 +304,11 @@ def _run_divisions(directory: Path) -> list[str]:
     return divisions
 
 
+def run_directory(name: str, work: Path) -> Path:
+    directory = name.partition("/")[0]
+    return work / directory / OUTPUT_DIR.get(directory.split("-")[0], "")
+
+
 def load_run(name: str, work: Path, divisions: Sequence[str]) -> Stages | None:
     """The stages of one run in ``divisions`` order, or None when the run is absent."""
     if name == "nclimdiv":
@@ -276,8 +321,8 @@ def load_run(name: str, work: Path, divisions: Sequence[str]) -> Stages | None:
         )
         return oracle
     directory, _, index = name.partition("/")
-    run = work / directory / OUTPUT_DIR.get(directory.split("-")[0], "")
-    if not (run / "divisions.json").exists():
+    run = run_directory(name, work)
+    if not (run / "provenance.json").exists():
         return None
     available = _run_divisions(run)
     missing = sorted(set(divisions) - set(available))
@@ -294,6 +339,8 @@ def load_run(name: str, work: Path, divisions: Sequence[str]) -> Stages | None:
         stages = load_jonking93(run)
     else:
         stages = load_npz(run / "stages.npz")
+    if short := [stage for stage, values in stages.items() if len(values) != len(available)]:
+        raise SystemExit(f"{run}: {short} do not have one row per division in divisions.json")
     return {stage: values[rows] for stage, values in stages.items()}
 
 
@@ -314,40 +361,60 @@ def attribute(classes: dict[str, str]) -> dict[str, Any]:
 
 
 def compare_pair(
-    a: Stages, b: Stages, divisions: Sequence[str], *, implementations: Sequence[str], fields: dict[str, Any]
+    a: Stages,
+    b: Stages,
+    divisions: Sequence[str],
+    *,
+    implementations: Sequence[str],
+    fields: dict[str, Any],
+    product: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Per-unit records and per-unit attribution for one pair of runs."""
+    """Per-unit records, their across-unit summaries, and the attribution for one pair of runs.
+
+    ``product`` marks a pair against an operational product, which adds C3's rows 7 and 8.
+    """
     records: list[dict[str, Any]] = []
     attribution: dict[str, Any] = {}
+    class_counts: dict[str, collections.Counter[str]] = {}
     stages = comparable_stages(a, b)
-    scalars: dict[tuple[str, str], list[float]] = {}
+    scalars: dict[tuple[int, str, str], list[float]] = {}
     for i, division in enumerate(divisions):
         classes: dict[str, str] = {}
+        common = {"implementations": implementations, "unit": division, **fields}
         for stage in stages:
             x, y = a[stage][i], b[stage][i]
+            options: dict[str, Any] = {"stage": stage}
             edges = PDSI_EDGES if stage in INDEXES else None
             difference = metrics.difference_class(x, y, edges=edges)
             classes[stage] = difference["class"]
-            common = {"implementations": implementations, "unit": division, **fields}
-            options = {"stage": stage}
+            class_counts.setdefault(stage, collections.Counter())[difference["class"]] += 1
             records.append(metrics.record(5, difference, options=options, **common))
-            records.append(metrics.record(9, metrics.mask_mismatch(x, y), options=options, **common))
-            agreement = metrics.pair_agreement(x, y)
-            records.append(metrics.record(4, agreement, options=options, **common))
-            for key in ("rmse", "max_abs"):
-                scalars.setdefault((stage, key), []).append(agreement[key])
+            measured: list[tuple[int, dict[str, Any]]] = [(4, metrics.pair_agreement(x, y))]
+            mismatch = metrics.mask_mismatch(x, y)
+            records.append(metrics.record(9, mismatch, options=options, **common))
+            scalars.setdefault((9, stage, "mask_mismatch"), []).append(mismatch)
             if stage in INDEXES:
+                on_edges = {**options, "edges": list(PDSI_EDGES)}
                 shares = metrics.class_change_share(x, y, scale=PDSI_EDGES, drought_codes=metrics.DROUGHT_CODES)
-                records.append(metrics.record(6, shares, options={**options, "edges": list(PDSI_EDGES)}, **common))
+                measured.append((6, shares))
+                if product:
+                    measured.append((7, metrics.category_agreement(x, y, scale=PDSI_EDGES)))
+                    matrix = metrics.confusion_matrix(x, y, scale=PDSI_EDGES)
+                    records.append(metrics.record(8, matrix, options=on_edges, **common))
+            for row, values in measured:
+                row_options = options if row == 4 else {**options, "edges": list(PDSI_EDGES)}
+                records.append(metrics.record(row, values, options=row_options, **common))
+                for key, value in values.items():
+                    if key != "n":
+                        scalars.setdefault((row, stage, key), []).append(value)
         attribution[division] = {**attribute(classes), "classes": classes}
-    for (stage, key), values in scalars.items():
-        row = 4  # both scalars are row 4 outputs, which keys the bootstrap stream
+    for (row, stage, key), values in scalars.items():
         summary = {"implementations": implementations, "unit": None, **fields}
-        options = {"stage": stage, "scalar": key}
+        options = {"stage": stage, "scalar": key, "of_row": row}
         records.append(metrics.record(16, metrics.across_unit_summary(values), options=options, **summary))
-        interval = metrics.median_interval(values, seed=SEED, row=row)
+        interval = metrics.median_interval(values, seed=SEED, row=row)  # keyed on the summarized row
         records.append(metrics.record(17, interval, options={**options, "seed": SEED}, **summary))
-    return records, {"compared_stages": stages, "units": attribution}
+    return records, {"compared_stages": stages, "class_counts": class_counts, "units": attribution}
 
 
 def recursion_crosscheck(library: Stages) -> dict[str, float]:
@@ -382,7 +449,8 @@ def input_manifest(divisions: Sequence[str]) -> dict[str, Any]:
     base = ROOT / "tests/fixture"
     paths = [base / "palmer_awc.json", base / "nclimdiv/divisions.json"]
     paths += [base / f"nclimdiv/{name}.npy" for name in ("zindex", "pdsi", "phdi", "pmdi")]
-    paths += [base / "palmer" / d / f"{name}.npy" for d in divisions for name in ("precips", "pet", "temps")]
+    names = ("precips", "pet", "temps", "sczindex", "scpdsi", "scphdi", "scpmdi", "scdurfact")
+    paths += [base / "palmer" / d / f"{name}.npy" for d in divisions for name in names]
     return {
         "divisions": list(divisions),
         "calibration_years": [CAL_FIRST, CAL_LAST],
@@ -390,8 +458,37 @@ def input_manifest(divisions: Sequence[str]) -> dict[str, Any]:
     }
 
 
+def run_provenance(work: Path, runs: dict[str, Stages | None]) -> dict[str, Any]:
+    """The provenance.json of every run directory read, keyed by directory name."""
+    return {
+        name.partition("/")[0]: contract.read_json(run_directory(name, work) / "provenance.json")
+        for name, stages in runs.items()
+        if stages is not None and name not in ("nclimdiv", "wells-oracle")
+    }
+
+
+def registration_problems(runs: dict[str, Stages | None], provenance: dict[str, Any], commit: str) -> list[str]:
+    """Why a run cannot be cited against a pre-registration tag; empty when it can."""
+    problems = [f"run absent: {name}" for name, stages in runs.items() if stages is None]
+    for directory, record in provenance.items():
+        if record["git_commit"] != commit:
+            problems.append(f"{directory}: made at {record['git_commit']}, compared at {commit}")
+        if record["git_dirty"]:
+            problems.append(f"{directory}: made from a modified working tree")
+    return problems
+
+
 def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> None:
     runs = {name: load_run(name, work, divisions) for name in RUNS}
+    provenance = run_provenance(work, runs)
+    environment = _provenance.environment(ROOT)
+    registration = preregistration(prereg_tag)
+    if registration is not None:
+        problems = registration_problems(runs, provenance, str(environment["git_commit"]))
+        if environment["git_dirty"]:
+            problems.append("comparing from a modified working tree")
+        if problems:
+            raise SystemExit("not reportable against the pre-registration:\n  " + "\n  ".join(problems))
     records: list[dict[str, Any]] = []
     attribution: dict[str, Any] = {}
     for package, reference in PAIRS:
@@ -402,7 +499,12 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
             continue
         (a_id, a_rung), (b_id, b_rung) = RUNS[package], RUNS[reference]
         pair_records, attribution[label] = compare_pair(
-            a, b, divisions, implementations=[a_id, b_id], fields={"rung": min(a_rung, b_rung)}
+            a,
+            b,
+            divisions,
+            implementations=[a_id, b_id],
+            fields={"rung": min(a_rung, b_rung)},
+            product=reference == "nclimdiv",
         )
         # the implementation ids do not separate a package's two functions or backends
         for record in pair_records:
@@ -410,7 +512,15 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
         records += pair_records
     results = work / "results"
     results.mkdir(parents=True, exist_ok=True)
-    manifest = input_manifest(divisions)
+    manifest = {
+        **input_manifest(divisions),
+        "seed": SEED,
+        "period_label": "calendar month",
+        "output_bound": None,
+        "compare": environment,
+        "runs": provenance,
+        "absent_runs": [name for name, stages in runs.items() if stages is None],
+    }
     contract.write_json(results / "inputs.json", manifest)
     metrics.write_metrics(
         results / "metrics.json",
@@ -419,8 +529,8 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
             "protocol_version": metrics.PROTOCOL_VERSION,
             "study": "refimpl-31-palmer",
             "created": datetime.date.today().isoformat(),
-            "harness": {"git_commit": _git("rev-parse", "HEAD"), "git_dirty": bool(_git("status", "--porcelain"))},
-            "preregistration": preregistration(prereg_tag),
+            "harness": {key: environment[key] for key in ("git_commit", "git_dirty")},
+            "preregistration": registration,
             "manifest_sha256": contract.sha256_file(results / "inputs.json"),
             "records": records,
         },

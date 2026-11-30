@@ -39,6 +39,7 @@ echo "$SOIL_SHA256  soilcnst.asc" | shasum -a 256 -c -
 tail -n +59 soilcnst.asc > soilcnst_div.asc
 
 cd "$WORK/run"
+rm -f provenance.json  # written last: marks a complete run
 cp ../upstream/soilcnst_div.asc fort.14
 # ${a[@]+...}: bash 3.2 treats an empty array as unset under set -u.
 uv run --project "$REPO" python -I "$HERE/prep.py" "$REPO" "$WORK/upstream/soilcnst_div.asc" "$WORK/run" \
@@ -59,4 +60,7 @@ NDIV=$(($(wc -l < fort.10) / 128))
 for u in 21 22 23 24; do
   [[ "$(wc -l < "fort.$u")" -eq $((NDIV * 128)) ]] || { echo "error: fort.$u has the wrong row count" >&2; exit 1; }
 done
+uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO" "$WORK/run" \
+  "mode=$MODE" "pdi_f_sha256=$PDI_SHA256" "soilcnst_sha256=$SOIL_SHA256" \
+  "gfortran=$(gfortran --version | head -n 1)" "gfortran_flags=-std=legacy -O0 -w ${FLAGS[*]-}"
 echo "ok: $WORK/run/fort.2[1-4] hold $NDIV x 128 rows each ($MODE)"

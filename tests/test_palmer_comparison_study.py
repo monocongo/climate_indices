@@ -118,6 +118,8 @@ def test_absent_run_is_none_and_a_run_lacking_a_division_stops(tmp_path: Path) -
     out.mkdir(parents=True)
     (out / "divisions.json").write_text('{"divisions": ["0102"]}')
     np.savez(out / "stages.npz", z=np.zeros((1, 1536)))
+    assert study.load_run("ktripa", tmp_path, ["0101"]) is None  # no provenance.json: an unfinished run
+    (out / "provenance.json").write_text("{}")
     with pytest.raises(SystemExit, match="has no divisions"):
         study.load_run("ktripa", tmp_path, ["0101"])
 
@@ -126,8 +128,12 @@ def test_run_rows_follow_the_requested_division_order(tmp_path: Path) -> None:
     out = tmp_path / "ktripa/out"
     out.mkdir(parents=True)
     (out / "divisions.json").write_text('{"divisions": ["0101", "0102"]}')
+    (out / "provenance.json").write_text("{}")
     np.savez(out / "stages.npz", z=np.array([[1.0], [2.0]]))
     assert study.load_run("ktripa", tmp_path, ["0102", "0101"])["z"].tolist() == [[2.0], [1.0]]
+    np.savez(out / "stages.npz", z=np.array([[1.0]]))  # left over from a run of fewer divisions
+    with pytest.raises(SystemExit, match="one row per division"):
+        study.load_run("ktripa", tmp_path, ["0101"])
 
 
 def test_instrumented_pdi_f_fields_are_read_back(tmp_path: Path) -> None:
@@ -165,3 +171,64 @@ def test_instrument_requires_each_anchor_exactly_once() -> None:
 def test_recursion_crosscheck_counts_disagreeing_months() -> None:
     library = {"xrec_pdi": np.array([[0.0, 1.0, np.nan, 2.0]]), "xrec_wells": np.array([[0.0, 3.0, 1.0, 2.0 + 1e-12]])}
     assert study.recursion_crosscheck(library) == {"months": 3, "disagreeing": 1, "share": 1 / 3, "max_abs": 2.0}
+
+
+def test_published_pdi_f_columns_are_read_back(tmp_path: Path) -> None:
+    for unit in (21, 22, 23, 24):
+        lines = [f"0101 {1895 + year:4d}" + "".join(f"{unit + m / 100:7.2f}" for m in range(12)) for year in range(128)]
+        lines[0] = "0101 1895" + " -99.99" * 12
+        (tmp_path / f"fort.{unit}").write_text("\n".join(lines) + "\n")
+    stages = study.load_pdi_f_published(tmp_path, ["0101"])
+    assert np.isnan(stages["z"][0, :12]).all()
+    assert [stages[s][0, 13] for s in ("pmdi", "pdsi", "z", "phdi")] == [21.01, 22.01, 23.01, 24.01]
+
+
+def test_jonking93_matrices_map_to_their_stages(tmp_path: Path) -> None:
+    files = ("X", "Xm", "Z", "pr", "pro", "ploss", "D", "alpha", "beta", "gamma", "delta", "Kprime", "K", "trat")
+    for number, name in enumerate(files):
+        np.savetxt(tmp_path / f"supplied_pe_{name}.txt", np.full((1, 12), float(number)))  # one division: one row
+    stages = study.load_jonking93(tmp_path)
+    assert all(values.shape == (1, 12) for values in stages.values())
+    expected = {"pdsi": 0, "pmdi": 1, "z": 2, "pl": 5, "d": 6, "kprime": 11, "k": 12, "trat": 13}
+    assert {stage: stages[stage][0, 0] for stage in expected} == expected
+
+
+def test_a_tagged_comparison_needs_every_run_clean_and_from_one_commit() -> None:
+    runs = {"jonking93": {}, "ktripa": None}
+    provenance = {"jonking93": {"git_commit": "a", "git_dirty": True}}
+    assert study.registration_problems(runs, provenance, "b") == [
+        "run absent: ktripa",
+        "jonking93: made at a, compared at b",
+        "jonking93: made from a modified working tree",
+    ]
+    clean = {"jonking93": {"git_commit": "a", "git_dirty": False}}
+    assert study.registration_problems({"jonking93": {}}, clean, "a") == []
+
+
+@pytest.mark.parametrize("backend", ["python", "native"])
+def test_library_run_and_comparison_end_to_end(tmp_path: Path, backend: str) -> None:
+    pytest.importorskip("jsonschema")
+    if backend == "native":
+        pytest.importorskip("climate_indices._native")
+    previous = study.sys.modules["climate_indices.drought.palmer"]._native
+    # the native run raises SystemExit if any Palmer kernel falls back to Python
+    study.write_library(tmp_path, backend, ["0101"])
+    assert study.sys.modules["climate_indices.drought.palmer"]._native is previous
+    study.compare(tmp_path, ["0101"], None)
+    manifest = study.contract.read_json(tmp_path / "results/inputs.json")
+    assert manifest["runs"][f"library-{backend}"]["backend"] == backend
+    assert "tests/fixture/palmer/0101/scdurfact.npy" in manifest["inputs"]
+    document = study.metrics.read_metrics(tmp_path / "results/metrics.json")
+    rows = {record["row"] for record in document["records"]}
+    assert rows == ({4, 5, 6, 7, 8, 9, 16, 17} if backend == "python" else set())
+
+
+def test_native_run_fails_when_a_kernel_is_never_reached(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("climate_indices._native")
+    monkeypatch.setattr(study, "NATIVE_KERNELS", (*study.NATIVE_KERNELS, "palmer_water_balance_v2"))
+    from climate_indices import _native_backend
+
+    monkeypatch.setattr(_native_backend, "kernels", lambda native, *names: native)
+    with pytest.raises(SystemExit, match="fell back to Python"):
+        study.write_library(tmp_path, "native", ["0101"])
+    assert not (tmp_path / "library-native/provenance.json").exists()
