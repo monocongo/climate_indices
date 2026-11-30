@@ -251,3 +251,17 @@ def test_a_run_must_record_the_configuration_its_directory_names() -> None:
         "pdi_f-supplied-dp: recorded mode is 'supplied-sp', expected 'supplied-dp'",
         "library-native: recorded backend is None, expected 'native'",
     ]
+
+
+def test_an_interrupted_comparison_leaves_no_earlier_results(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("jsonschema")
+    study.write_library(tmp_path, "python", ["0101"])
+    study.compare(tmp_path, ["0101"], None)
+
+    def interrupt(*arguments: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(study.contract, "write_json", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        study.compare(tmp_path, ["0101"], None)
+    assert list((tmp_path / "results").iterdir()) == []

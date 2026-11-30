@@ -160,7 +160,7 @@ bash $RECIPES/palmer-ktripa/run.sh . $WORK/ktripa
 .venv/bin/python $STUDY/study.py compare --work $WORK --prereg-tag prereg/1633-1
 ```
 
-`compare` writes `results/metrics.json`, `results/attribution.json`, and `results/inputs.json` under the work directory. All seven run directories (two library backends, three `pdi.f` modes, `jonking93`, and `ktripa`) must be present, and compared over all 344 divisions, for the result to qualify.
+`compare` writes `results/inputs.json`, `results/attribution.json`, and then `results/metrics.json` under the work directory, after removing any earlier set; a set without `metrics.json` is incomplete. All seven run directories (two library backends, three `pdi.f` modes, `jonking93`, and `ktripa`) must be present, and compared over all 344 divisions, for the result to qualify.
 
 ## Procedure
 

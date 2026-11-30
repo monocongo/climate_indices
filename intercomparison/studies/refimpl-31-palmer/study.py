@@ -533,6 +533,9 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
         records += pair_records
     results = work / "results"
     results.mkdir(parents=True, exist_ok=True)
+    # metrics.json is written last and marks a complete set, so no file of an earlier comparison may survive
+    for name in ("metrics.json", "attribution.json", "inputs.json"):
+        (results / name).unlink(missing_ok=True)
     manifest = {
         **input_manifest(divisions),
         "seed": SEED,
@@ -543,6 +546,10 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
         "absent_runs": [name for name, stages in runs.items() if stages is None],
     }
     contract.write_json(results / "inputs.json", manifest)
+    library = runs["library-python/pdsi"]
+    if library is not None:
+        attribution["H3 recursion cross-check"] = recursion_crosscheck(library)
+    contract.write_json(results / "attribution.json", metrics.jsonable(attribution))
     metrics.write_metrics(
         results / "metrics.json",
         {
@@ -556,10 +563,6 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
             "records": records,
         },
     )
-    library = runs["library-python/pdsi"]
-    if library is not None:
-        attribution["H3 recursion cross-check"] = recursion_crosscheck(library)
-    contract.write_json(results / "attribution.json", metrics.jsonable(attribution))
     print(f"{len(records)} records in {results / 'metrics.json'}")
 
 
