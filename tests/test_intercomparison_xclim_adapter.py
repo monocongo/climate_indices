@@ -67,6 +67,11 @@ def _inputs(case: str) -> dict[str, tuple[list[str], np.ndarray]]:
     return series
 
 
+# how xclim's unit registry reads each `pr` unit the fixtures declare (adapter._precip_unit_kind);
+# the live rerun checks the adapter's own reading against the frozen warnings
+PR_UNIT_KINDS = {"mm/d": "rate"}
+
+
 def _expected(case: str) -> tuple[dict[str, Any], list[str], np.ndarray]:
     """The frozen result of one case, with its output hash verified."""
     directory = FIXTURES / case / "expected"
@@ -222,6 +227,32 @@ def test_mcguinness_bordne_coefficients_are_passed_and_reported() -> None:
     kwargs, effective = mapping.pet_call({**positions, "pet_method": "HG85"}, ["tasmin", "tasmax"], daily=True)
     assert kwargs == {"method": "HG85"}
     assert "peta" not in effective
+
+
+@pytest.mark.parametrize("method", ["DA02", "droogersallen02"])
+def test_da02_pr_as_a_rate_not_per_month_is_noted(method: str) -> None:
+    """xclim converts DA02's pr to mm/month with a 30.4375-day month; the adapter keeps the unit and says so."""
+    (note,) = mapping.pet_precip_notes(method, "rate", "mm/d")
+    assert "'mm/d'" in note and "30.4375 days" in note
+    assert mapping.pet_precip_notes(method, "per_month", "mm/month") == []
+    assert mapping.pet_precip_notes(method, None, None) == []  # xclim reports a missing pr itself
+
+
+def test_da02_pr_that_is_not_a_rate_is_refused() -> None:
+    # xclim 1.0.0 raises its own ValidationError here; the adapter refuses with the reason instead
+    with pytest.raises(contract.ContractError, match="takes pr as a rate"):
+        mapping.pet_precip_notes("DA02", "not_rate", "mm")
+
+
+@pytest.mark.parametrize("method", ["TW48", "HG85", "MB05"])
+def test_methods_that_ignore_pr_do_not_check_its_unit(method: str) -> None:
+    assert not mapping.reads_precip(method)
+    assert mapping.pet_precip_notes(method, "not_rate", "mm") == []
+
+
+def test_an_unknown_pr_unit_kind_is_rejected() -> None:
+    with pytest.raises(contract.ContractError, match="pr unit kind"):
+        mapping.pet_precip_notes("DA02", "depth", "mm")
 
 
 @pytest.mark.parametrize(
@@ -510,13 +541,22 @@ def test_frozen_result_is_intact_and_from_the_pinned_version(case: str) -> None:
     assert times == next(iter(_inputs(case).values()))[0]
 
 
-@pytest.mark.parametrize("case", ["spi_gamma_app", "spi_gamma_ml", "spei_fisk_ml"])
+STANDARDIZED_CASES = tuple(case for case in CASES if not case.startswith("pet_"))
+# what the driver records beyond the accumulation, which xclim always rolls as a mean
+APPLIED_OTHERWISE = {
+    "spi_gamma_app_midyear": ["position 'calibration_period': requested '2001/2011', applied '2001-07/2011-06'"],
+}
+
+
+@pytest.mark.parametrize("case", STANDARDIZED_CASES)
 def test_frozen_effective_method_applies_what_was_requested(case: str) -> None:
     requested = contract.read_request(FIXTURES / case / "request.json")["positions"]
     result, _, _ = _expected(case)
-    # xclim rolls a mean; every other requested position is applied as requested
+    # xclim rolls a mean; every other requested position is applied as requested, unless the record
+    # cuts the calibration years short
     assert contract.diff_method(requested, result["effective_method"]) == [
-        "position 'accumulation': requested 'sum', applied 'mean'"
+        "position 'accumulation': requested 'sum', applied 'mean'",
+        *APPLIED_OTHERWISE.get(case, []),
     ]
 
 
@@ -528,20 +568,140 @@ def test_frozen_metadata_is_what_the_mapping_says(case: str) -> None:
     result, _, _ = _expected(case)
     if request["index"] == "pet":
         daily = mapping.is_daily(times)
-        _, effective = mapping.pet_call(positions, list(inputs), daily=daily)
+        kwargs, effective = mapping.pet_call(positions, list(inputs), daily=daily)
         notes = mapping.pet_notes(effective["pet_method"], times, daily=daily)
+        pr_unit = request["inputs"]["pr"]["units"] if "pr" in inputs else None
+        kind = PR_UNIT_KINDS[pr_unit] if pr_unit is not None and mapping.reads_precip(kwargs["method"]) else None
+        notes += mapping.pet_precip_notes(kwargs["method"], kind, pr_unit)
     else:
         mapping.check_standardized_inputs(
             request["index"], times, {name: request["inputs"][name]["units"] for name in inputs}
         )
         kwargs, effective = mapping.standardized_call(request["index"], positions)
-        effective["calibration_period"] = positions["calibration_period"]
+        # The adapter reads the window from xclim's output; derive it from the record instead: the
+        # first and last month the record shares with the requested years.
+        steps = mapping.calibration_steps(kwargs, times)
+        effective["calibration_period"] = mapping.applied_period(times[steps[0]], times[steps[-1]])
         values = inputs["precip"][1] - (inputs["pet"][1] if "pet" in inputs else 0)
         notes = mapping.standardized_notes(
             request["index"], kwargs, times, values.tolist(), request["inputs"]["precip"]["units"]
         )
     assert result["effective_method"] == effective
     assert result["warnings"] == notes
+
+
+def test_a_record_cut_inside_the_calibration_years_is_frozen_to_the_month() -> None:
+    """The record runs from July 2001 to June 2011; xclim fits what it has of 2001/2011."""
+    result, times, _ = _expected("spi_gamma_app_midyear")
+    assert (times[0], times[-1]) == ("2001-07", "2011-06")
+    assert result["effective_method"]["calibration_period"] == "2001-07/2011-06"
+
+
+def _gamma_app_reference(case: str) -> tuple[list[str], np.ndarray]:
+    """SPI or SPEI on xclim's gamma APP route with floc=0, computed without xclim.
+
+    Per calendar month, Thom's estimate on the calibration means above 0. SPI adds the zero mass
+    n0 / n and scores a zero from it alone; SPEI has no zero mass, so a mean of 0 or less has a
+    cumulative probability of 0. Both are clipped to +-8.21. The means are summed left to right,
+    which is bit-identical to xclim's rolling mean at the fixtures' zero-boundary steps.
+    """
+    request = contract.read_request(FIXTURES / case / "request.json")
+    positions, inputs = request["positions"], _inputs(case)
+    assert (positions["distribution"], positions["estimator"]) == ("gamma", "thom_closed_form")
+    times, values = inputs["precip"]
+    if "pet" in inputs:
+        values = values - inputs["pet"][1]
+    window, spi = positions["scale"], request["index"] == "spi"
+    means = np.array(
+        [math.nan] * (window - 1)
+        + [sum(values[i - window + 1 : i + 1]) / window for i in range(window - 1, len(values))]
+    )
+    first, last = positions["calibration_period"].split("/")
+    calibration = np.array([first <= label[:4] <= last for label in times])
+    month = np.array([label[5:7] for label in times])
+    out = np.full(len(times), math.nan)
+    for name in sorted(set(month)):
+        sample = means[(month == name) & calibration & np.isfinite(means)]
+        positive = sample[sample > 0]
+        zero_mass = 1 - len(positive) / len(sample) if spi else 0.0
+        if len(positive) >= 2:
+            mean = math.fsum(positive) / len(positive)
+            a_stat = math.log(mean) - math.fsum(np.log(positive)) / len(positive)
+            alpha = (1 + math.sqrt(1 + 4 * a_stat / 3)) / (4 * a_stat)
+            fitted = stats.gamma.cdf(means, alpha, scale=mean / alpha)
+        else:
+            fitted = np.full(len(times), math.nan)  # NaN parameters
+        cdf = np.where(means > 0, zero_mass + (1 - zero_mass) * fitted, zero_mass if spi else 0.0)
+        cdf = np.where(np.isfinite(means), cdf, math.nan)
+        out[month == name] = np.clip(stats.norm.ppf(cdf), -8.21, 8.21)[month == name]
+    return times, out
+
+
+@pytest.mark.parametrize(
+    "case", ["spi_gamma_app", "spi_gamma_app_dry_season", "spi_gamma_app_midyear", "spei_gamma_app_zero_budget"]
+)
+def test_frozen_gamma_app_equals_thom_computed_without_xclim(case: str) -> None:
+    times, reference = _gamma_app_reference(case)
+    _, out_times, frozen = _expected(case)
+    assert out_times == times
+    np.testing.assert_array_equal(np.isnan(frozen), np.isnan(reference))
+    # observed at most 3.3e-14, in the SPEI case, where a budget near 0 makes Thom's A large
+    np.testing.assert_allclose(frozen, reference, rtol=0, atol=1e-12)
+
+
+def test_a_dry_season_scores_its_zeros_at_the_upper_bound() -> None:
+    """August's windows are all zero: no fit, a zero mass of 1, so the zeros score +8.21 (the warning)."""
+    result, times, spi = _expected("spi_gamma_app_dry_season")
+    (note,) = result["warnings"]
+    assert "calendar month(s) 08" in note and "zeros are still scored" in note
+    augusts = [i for i, label in enumerate(times) if label.endswith("-08")]
+    assert spi[augusts].tolist() == [8.21] * len(augusts)
+
+
+def test_the_zero_budget_warning_counts_exactly_the_steps_at_the_lower_bound() -> None:
+    """Budgets of +0.0, -0.0, +-0.9 and float residues of +-3.7e-17 around the floc=0 boundary.
+
+    A mean of 0 or less is outside the fit and scores -8.21; a mean a hair above 0 is inside it.
+    The adapter's count must find the same steps xclim does, so its arithmetic must round as xclim's.
+    """
+    result, times, spei = _expected("spei_gamma_app_zero_budget")
+    inputs = _inputs("spei_gamma_app_zero_budget")
+    budget = inputs["precip"][1] - inputs["pet"][1]
+    means = {times[i]: sum(budget[i - 2 : i + 1]) / 3 for i in range(2, len(times))}
+    assert means["2003-06"] == 0.0 and means["2005-06"] == 0.0
+    assert math.copysign(1, budget[times.index("2004-05")]) == -1  # a budget of -0.0
+    assert -1e-16 < means["2006-06"] < 0 < means["2009-06"] < 1e-16
+    assert (means["2008-06"], means["2007-06"]) == pytest.approx((-0.3, 0.3))
+
+    outside = sorted(label for label, value in means.items() if value <= 0)
+    assert outside == ["2003-06", "2004-06", "2005-06", "2006-06", "2008-06"]
+    (note,) = result["warnings"]
+    assert f"{len(outside)} step(s)" in note
+    assert sorted(times[i] for i in np.flatnonzero(spei == -8.21)) == outside
+    assert spei[times.index("2009-06")] > -8.21  # +3.7e-17 is fitted, and scores finitely
+
+
+def test_frozen_da02_takes_a_daily_rate_as_30_4375_days_a_month() -> None:
+    """The warning in numbers. DA02 is 0.0013 Ra (tas + 17) (tr - 0.0123 P)^0.76, P in mm/month.
+
+    2001 and 2002 share temperatures and day counts, so in each calendar month only P differs and
+    PET_2002 / PET_2001 is ((tr - 0.0123 P_2002) / (tr - 0.0123 P_2001))^0.76.
+    """
+    inputs = _inputs("pet_da02_monthly_rate")
+    _, times, pet = _expected("pet_da02_monthly_rate")
+    tr = inputs["tasmax"][1] - inputs["tasmin"][1]
+    rate = inputs["pr"][1]
+    np.testing.assert_array_equal(inputs["tasmin"][1][:12], inputs["tasmin"][1][12:])
+    days = np.array([calendar.monthrange(int(t[:4]), int(t[5:]))[1] for t in times], dtype=float)
+
+    def ratio(month_days: np.ndarray) -> np.ndarray:
+        ab = tr - 0.0123 * rate * month_days
+        assert (ab > 0).all()
+        return (ab[12:] / ab[:12]) ** 0.76
+
+    np.testing.assert_allclose(pet[12:] / pet[:12], ratio(np.full(24, 30.4375)), rtol=1e-12)
+    # with each month's own length February would differ by several percent
+    assert abs(ratio(days)[1] / ratio(np.full(24, 30.4375))[1] - 1) > 0.02
 
 
 def test_xclim_ml_spi_equals_a_scipy_fit_with_the_zero_mass() -> None:
@@ -647,11 +807,35 @@ def test_frozen_pet_has_no_unit_or_calendar_slip(case: str) -> None:
 
 # --- live rerun of the pinned adapter ---
 
-
-@pytest.mark.skipif(
+needs_adapter_env = pytest.mark.skipif(
     not (ADAPTER_DIR / ".venv").is_dir() or shutil.which("uv") is None,
     reason="the xclim adapter environment is not built (see intercomparison/adapters/xclim/README.md)",
 )
+
+
+def _in_adapter_env(code: str) -> str:
+    command = ["uv", "run", "--locked", "--offline", "--project", str(ADAPTER_DIR), "python", "-c", code]
+    return subprocess.run(command, check=True, capture_output=True, text=True, cwd=ADAPTER_DIR).stdout
+
+
+@needs_adapter_env
+def test_live_pr_units_are_read_by_xclims_registry() -> None:
+    units = {
+        "mm/month": "per_month",
+        "mm month-1": "per_month",
+        "kg m-2 month-1": "per_month",
+        "mm/d": "rate",
+        "kg m-2 s-1": "rate",
+        "mm": "not_rate",
+        "kg m-2": "not_rate",
+        "degC": "not_rate",
+    }
+    code = f"import adapter; print(*(adapter._precip_unit_kind(u) for u in {list(units)!r}))"
+    assert _in_adapter_env(code).split() == list(units.values())
+    assert {unit: PR_UNIT_KINDS[unit] for unit in PR_UNIT_KINDS} == {unit: units[unit] for unit in PR_UNIT_KINDS}
+
+
+@needs_adapter_env
 @pytest.mark.parametrize("case", CASES)
 def test_live_adapter_reproduces_the_frozen_output(case: str, tmp_path: Path) -> None:
     subprocess.run(

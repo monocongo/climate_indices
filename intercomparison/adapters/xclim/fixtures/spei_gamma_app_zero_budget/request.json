@@ -1,0 +1,27 @@
+{
+  "index": "spei",
+  "inputs": {
+    "pet": {
+      "path": "pet.csv",
+      "sha256": "ed20c40907dab2395b5fd7d1be4ff2b186741dcdcac412a08b97cd80622264e5",
+      "units": "mm"
+    },
+    "precip": {
+      "path": "precip.csv",
+      "sha256": "9169f07eadd46d77d5eef06cb9a2df8a18be7cf15e2f8d8d2ad5b939932aaefc",
+      "units": "mm"
+    }
+  },
+  "positions": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "2001/2010",
+    "distribution": "gamma",
+    "estimator": "thom_closed_form",
+    "location_offset": "fixed_0",
+    "scale": 3
+  },
+  "schema_version": 1,
+  "study": "xclim-fixture-spei_gamma_app_zero_budget",
+  "unit": "synthetic"
+}

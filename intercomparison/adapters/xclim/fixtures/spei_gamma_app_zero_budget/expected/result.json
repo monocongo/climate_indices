@@ -1,0 +1,38 @@
+{
+  "comparator": "xclim",
+  "effective_method": {
+    "accumulation": "mean",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "2001/2010",
+    "distribution": "gamma",
+    "estimator": "thom_closed_form",
+    "fit_failure": "nan",
+    "inverse_normal": "exact",
+    "location_offset": "fixed_0",
+    "missing_data_minimum_sample": "nan_propagates_in_window_fit_needs_2",
+    "output_bound": "clip_8.21",
+    "plotting_position": "not_applicable",
+    "scale": 3,
+    "zero_handling": "none"
+  },
+  "outputs": {
+    "spei": {
+      "path": "spei.csv",
+      "sha256": "a9983d5281852e34e490e9193c978643bc9f726edc0d24d7046e31fbeaf94c88"
+    }
+  },
+  "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+  "schema_version": 1,
+  "software": {
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "python": "3.12.3",
+    "scipy": "1.18.1",
+    "xarray": "2026.9.0"
+  },
+  "version": "1.0.0",
+  "wall_time_s": 0.04355390000000625,
+  "warnings": [
+    "floc=0: xclim fits only water budgets above 0; 5 step(s) in the record have a budget of 0 or less, and score -8.21 only in a calendar month that has a fit"
+  ]
+}

@@ -131,8 +131,21 @@ The adapter records warnings for the silent behaviors below and rejects inputs w
 `fixtures/<case>/` holds a request, its synthetic input series and, in `expected/`, what the pinned adapter wrote.
 `tests/test_intercomparison_xclim_adapter.py` checks the frozen values in CI without xclim: gamma SPI against a hand
 computation (APP) and `scipy.stats.gamma.fit` (ML), APP also against `climate_indices`, PET against `climate_indices`,
-and SPEI only for the order of its water budget within each calendar month (its fisk parameters have no independent
-reference). Where this directory's `.venv` exists, it also reruns the adapter and compares. To regenerate the expected outputs
+and fisk SPEI only for the order of its water budget within each calendar month (its fisk parameters have no
+independent reference). Every gamma APP case, SPEI included, is also compared step by step with Thom's estimate
+computed without xclim. The frozen warnings and effective methods are compared with what `mapping.py` gives for the
+request and its record; the applied calibration window is derived from the record, not copied from the request.
+
+| Case | What it freezes |
+| --- | --- |
+| `spi_gamma_app`, `spi_gamma_ml`, `spei_fisk_ml` | the documented route, ML with the location fixed and fitted |
+| `spi_gamma_app_dry_season` | June to August are 0 every year: August has no fit, its zeros score +8.21, and the SPI no-fit warning |
+| `spi_gamma_app_midyear` | a record from July 2001 to June 2011 against `2001/2011`: the applied window is `2001-07/2011-06` and the driver warns |
+| `spei_gamma_app_zero_budget` | water budgets of +0.0, -0.0 and +-0.9 whose three-month means are 0, +-0.3 and +-3.7e-17: exactly the means of 0 or less score -8.21 and are counted in the `floc=0` warning, while +3.7e-17 is fitted |
+| `pet_tw48`, `pet_hg85` | monthly TW48 over a leap February, daily HG85 |
+| `pet_da02_monthly_rate` | DA02 with `pr` in `mm/d`: the 30.4375-day warning, and the ratio of two years that differ only in `pr` |
+
+Where this directory's `.venv` exists, the tests also rerun the adapter and compare. To regenerate the expected outputs
 (wall time and platform change on every run):
 
 ```bash

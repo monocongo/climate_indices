@@ -1,0 +1,27 @@
+{
+  "index": "pet",
+  "inputs": {
+    "pr": {
+      "path": "pr.csv",
+      "sha256": "9f65647d12bebff8118ba892b49d4a0d179ae8e6c916a4ed60e1dab3db1d318e",
+      "units": "mm/d"
+    },
+    "tasmax": {
+      "path": "tasmax.csv",
+      "sha256": "7c5229fcdaeadb3a1690719216613cae52bf523bfde40335b808aca97ac880ab",
+      "units": "degC"
+    },
+    "tasmin": {
+      "path": "tasmin.csv",
+      "sha256": "fa6805988fd7cc04cceb3f332e339d2397300c89da445ddf658e581c6d1dae4a",
+      "units": "degC"
+    }
+  },
+  "positions": {
+    "latitude": 40.0,
+    "pet_method": "DA02"
+  },
+  "schema_version": 1,
+  "study": "xclim-fixture-pet_da02_monthly_rate",
+  "unit": "synthetic"
+}
