@@ -748,3 +748,12 @@ def test_committed_slice_manifest_is_valid_and_describes_the_committed_fixture(t
     )
     driver = [f"method: {w}" for w in contract.diff_method(manifest["positions"], effective)]
     assert by_name["xclim"]["warnings"] == notes + driver
+
+
+def test_manifest_schema_accepts_a_null_download_date_only_as_the_unknown_form() -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    manifest = json.loads((HARNESS / "studies" / "refimpl-08-slice" / "manifest.json").read_text())
+    jsonschema.validate(manifest | {"download_date": None}, SCHEMA)
+    for unrecorded in ("unknown", ""):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(manifest | {"download_date": unrecorded}, SCHEMA)
