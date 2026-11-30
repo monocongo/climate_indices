@@ -1,8 +1,8 @@
 # Evaluation protocol for the reference-implementation studies (REFIMPL-02)
 
 Issue: [REFIMPL-02](https://github.com/monocongo/climate_indices/issues/1604), part of the [reference-implementation map](https://github.com/monocongo/climate_indices/issues/1602).
-Version: **1.0.0** (proposed; it takes effect when the maintainer approves it, see [Status](#status)).
-Date: 2026-11-22.
+Version: **1.1.0** (1.1.0 is proposed; it takes effect when the maintainer approves it, see [Status](#status)).
+Date: 2026-11-30.
 
 This protocol says how two implementations of the same index are compared, which measures are reported, and which choices are fixed before any study runs.
 It runs no comparison and reports no result.
@@ -13,6 +13,7 @@ It uses the evidence vocabulary of [`VALIDATION.md`](../../../VALIDATION.md): ap
 | Version | Date | State |
 | --- | --- | --- |
 | 1.0.0 | 2026-11-22 | Proposed. Decisions 1 to 11 below were made by the maintainer in the REFIMPL-02 session on 2026-11-22; the written text awaits the maintainer's review and approval. |
+| 1.1.0 | 2026-11-30 | Proposed. Adds the [Palmer ladder](#palmer-ladder) (REFIMPL-31). |
 
 The maintainer owns one of the packages under comparison, so the protocol is written to be defensible against the charge of choosing criteria after the fact.
 Every study cites the protocol version it was pre-registered against.
@@ -199,6 +200,25 @@ The ladder helps attribute differences. At each rung, set the listed method axes
 - **Inputs at L1.** Aligned inputs means the same array of values, after the same unit conversion, and the same calendar. Where a product is built from different inputs, L1 is not reachable and the study says so.
 - **Why the distribution and the window come first.** Laimighofer and Laaha (2022, *Journal of Hydrology* 613, 128385) report, in the abstract, that distribution choice and observation window dominate SPI and SPEI uncertainty while the estimation method matters little. [`research-notes.md`](research-notes.md) records only the abstract as the source; the claim is a lead, not a verified finding, and the ladder does not depend on it.
 
+### Palmer ladder
+
+L0 to L4 align axes of the normal-scale indices in [`method-matrix.json`](method-matrix.json), which has no Palmer axes. A Palmer comparison uses these rungs instead.
+
+| Rung | Aligned at this rung (cumulative) |
+| --- | --- |
+| P0 | as shipped: each implementation's own inputs, potential evapotranspiration (PE), and defaults |
+| P1 | supplied precipitation, PE, and available water capacity as the same values, and the same Calibration Period |
+
+No implementation surveyed in [`palmer-comparators.md`](palmer-comparators.md) offers an option for the following, so there is no rung for them. They are *unalignable*: a difference at P1 is "residual with these axes unaligned".
+
+- soil-moisture spin-up and initial state;
+- the form of the K factor (Palmer's 17.67 renormalisation or the unnormalised K');
+- the spell recursion (establishment, abatement, and backtracking rules);
+- the number of self-calibration rescaling passes.
+
+A rung is added here only when two implementations can be run at it.
+A Palmer result is attributed to the first *stage* that differs, in the order the study pre-registers, not to a rung.
+
 ## Units and sample size
 
 Cell-months are not independent samples: they are autocorrelated in time (accumulation windows overlap) and correlated across neighbouring locations.
@@ -307,5 +327,6 @@ Row numbers are the stream-2 keys.
 | Version | Date | Change |
 | --- | --- | --- |
 | 1.0.0 | 2026-11-22 | First version. Adopts the ticket's starting point with the decisions above; the inverse-normal axis added to L4; one boundary rule for both category scales. |
+| 1.1.0 | 2026-11-30 | Adds the Palmer ladder, rungs P0 and P1, and the axes no implementation exposes (REFIMPL-31). No threshold, class, or measure changed. |
 
 Versioning: a change to a threshold, a class, or the definition of a measure is a *major* change and does not apply to a study already pre-registered; a new measure or a new rung is *minor*; wording and links are *patch*.
