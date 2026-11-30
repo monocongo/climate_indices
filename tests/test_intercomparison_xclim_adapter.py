@@ -325,7 +325,8 @@ def test_spei_budgets_outside_a_zero_located_fit_are_counted() -> None:
     assert "2 step(s)" in note
     # genextreme drops no value from its fit: no -8.21 budget note, but its ML fit is unit-dependent
     (note,) = _notes("spei", values, distribution="genextreme", estimator="ml", location_offset="fixed_0")
-    assert "genextreme" in note and "optimizer" in note
+    assert "genextreme" in note
+    assert "optimizer" in note
     (note,) = _notes("spei", values, distribution="fisk", estimator="ml", location_offset="fitted")
     assert "unit" in note  # a fitted location keeps the negative budgets, but depends on the unit
 
@@ -354,7 +355,8 @@ def test_spi_all_nan_month_is_noted_as_no_finite_value() -> None:
     values = [1.0 + i for i in range(36)]
     values[0] = values[12] = values[24] = math.nan  # all three Januaries
     (note,) = _notes("spi", values)
-    assert "calendar month(s) 01" in note and "no finite calibration value" in note
+    assert "calendar month(s) 01" in note
+    assert "no finite calibration value" in note
 
 
 def test_spei_months_without_two_finite_values_are_named() -> None:
@@ -362,7 +364,8 @@ def test_spei_months_without_two_finite_values_are_named() -> None:
     values[0] = values[12] = math.nan  # two of the three Januaries
     notes = _notes("spei", values, distribution="fisk", estimator="ml")
     (note,) = [text for text in notes if "calendar month(s)" in text]
-    assert "calendar month(s) 01" in note and "fewer than 2 finite" in note
+    assert "calendar month(s) 01" in note
+    assert "fewer than 2 finite" in note
 
 
 def test_spei_gamma_ml_with_a_fixed_location_and_a_nonpositive_budget_is_refused() -> None:
