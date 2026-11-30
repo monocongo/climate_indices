@@ -20,6 +20,7 @@ case "$MODE" in
   *) echo "error: unknown mode $MODE" >&2; exit 2 ;;
 esac
 REPO=$(cd "$1" && pwd)
+START=$(git -C "$REPO" rev-parse HEAD)  # provenance refuses a checkout that moves during the run
 WORK=$(mkdir -p "$2" && cd "$2" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
 BASE=https://www1.ncdc.noaa.gov/pub/data/nidis/software/ncei/palmer
@@ -60,7 +61,7 @@ NDIV=$(($(wc -l < fort.10) / 128))
 for u in 21 22 23 24; do
   [[ "$(wc -l < "fort.$u")" -eq $((NDIV * 128)) ]] || { echo "error: fort.$u has the wrong row count" >&2; exit 1; }
 done
-uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO" "$WORK/run" \
+uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO" "$WORK/run" "$START" \
   "mode=$MODE" "pdi_f_sha256=$PDI_SHA256" "soilcnst_sha256=$SOIL_SHA256" \
   "gfortran=$(gfortran --version | head -n 1)" "gfortran_flags=-std=legacy -O0 -w ${FLAGS[*]-}"
 echo "ok: $WORK/run/fort.2[1-4] hold $NDIV x 128 rows each ($MODE)"

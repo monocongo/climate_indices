@@ -1,9 +1,10 @@
 """Record what produced a Palmer study run (REFIMPL-31): the protocol's C6 fields.
 
 Each recipe, and ``study.py library``, writes ``<outdir>/provenance.json`` as its last step, so
-the file also marks the run as complete.
+the file also marks the run as complete. The caller reads HEAD before the run starts, and a
+checkout that has moved since then stops the write.
 
-usage: _provenance.py <repo> <outdir> [key=value ...]
+usage: _provenance.py <repo> <outdir> <commit-at-start> [key=value ...]
 """
 
 import hashlib
@@ -22,9 +23,13 @@ def _git(repo: Path, *arguments: str) -> str:
     return result.stdout.strip()
 
 
+def head(repo: Path) -> str:
+    return _git(repo, "rev-parse", "HEAD")
+
+
 def environment(repo: Path) -> dict[str, object]:
     return {
-        "git_commit": _git(repo, "rev-parse", "HEAD"),
+        "git_commit": head(repo),
         "git_dirty": bool(_git(repo, "status", "--porcelain")),
         "platform": platform.platform(),
         "python": platform.python_version(),
@@ -33,12 +38,19 @@ def environment(repo: Path) -> dict[str, object]:
     }
 
 
-def write(repo: Path, out: Path, **extra: object) -> None:
-    (out / "provenance.json").write_text(json.dumps({**environment(repo), **extra}, indent=2) + "\n")
+def write(repo: Path, out: Path, started_at: str, **extra: object) -> None:
+    measured = environment(repo)
+    if measured["git_commit"] != started_at:
+        raise SystemExit(f"HEAD moved during the run: {started_at} to {measured['git_commit']}")
+    if replaced := sorted(measured.keys() & extra.keys()):
+        raise SystemExit(f"measured provenance fields cannot be supplied: {replaced}")
+    partial = out / "provenance.json.tmp"
+    partial.write_text(json.dumps({**measured, **extra}, indent=2) + "\n")
+    partial.replace(out / "provenance.json")
 
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -I adds neither the script dir nor cwd
     from _safe_path import path_arg as _path  # type: ignore[import-not-found]
 
-    write(_path(sys.argv[1]), _path(sys.argv[2]), **dict(item.split("=", 1) for item in sys.argv[3:]))
+    write(_path(sys.argv[1]), _path(sys.argv[2]), sys.argv[3], **dict(item.split("=", 1) for item in sys.argv[4:]))

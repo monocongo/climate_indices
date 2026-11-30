@@ -6,6 +6,7 @@
 # PALMER_DIVISIONS=0101,... limits the divisions; the as-published run needs 0101 first.
 set -euo pipefail
 REPO=$(cd "$1" && pwd)
+START=$(git -C "$REPO" rev-parse HEAD)  # provenance refuses a checkout that moves during the run
 WORK=$(mkdir -p "$2" && cd "$2" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
 UPSTREAM_SHA=9a636117577f476a93f206897fb91dc94d4eddc2   # JonKing93/pdsi main, 2021-03-11
@@ -32,5 +33,5 @@ docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)"
   -v "$HERE/jk_run_all.m:/work/jk_run_all.m:ro" \
   "$IMAGE" octave-cli --no-gui /work/jk_run_all.m
 cp "$WORK/data/divisions.json" "$WORK/out/divisions.json"
-uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO" "$WORK/out" \
+uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO" "$WORK/out" "$START" \
   "upstream_commit=$UPSTREAM_SHA" "image=$IMAGE"

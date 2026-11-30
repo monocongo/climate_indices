@@ -203,6 +203,7 @@ def write_library(work: Path, backend: str, divisions: Sequence[str]) -> None:
     from climate_indices import _native_backend
     from climate_indices.drought import palmer
 
+    started_at = _provenance.head(ROOT)
     recorder = None
     if backend == "native":
         if _native_backend.kernels(_native_backend.EXTENSION, *NATIVE_KERNELS) is None:
@@ -228,7 +229,7 @@ def write_library(work: Path, backend: str, divisions: Sequence[str]) -> None:
     if recorder is not None and (missing := sorted(set(NATIVE_KERNELS) - recorder.called)):
         raise SystemExit(f"the native run fell back to Python: never called {missing}")
     contract.write_json(out / "divisions.json", {"divisions": list(divisions)})
-    _provenance.write(ROOT, out, backend=backend)
+    _provenance.write(ROOT, out, started_at, backend=backend)
 
 
 # --- comparator loaders -----------------------------------------------------

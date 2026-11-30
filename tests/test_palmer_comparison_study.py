@@ -272,3 +272,14 @@ def test_only_a_study_tag_reaches_git() -> None:
     for value in ("--output=x", "main", "prereg/1633-1^{tree}", "prereg/1633-0", "prereg/1633-1\n"):
         with pytest.raises(study.argparse.ArgumentTypeError):
             study.prereg_tag_argument(value)
+
+
+def test_provenance_keeps_measured_fields_and_one_commit(tmp_path: Path) -> None:
+    head = study._provenance.head(study.ROOT)
+    for started_at, extra, message in ((head, {"git_dirty": "False"}, "cannot be supplied"), ("0" * 40, {}, "moved")):
+        with pytest.raises(SystemExit, match=message):
+            study._provenance.write(study.ROOT, tmp_path, started_at, **extra)
+        assert list(tmp_path.iterdir()) == []
+    study._provenance.write(study.ROOT, tmp_path, head, mode="published")
+    assert [path.name for path in tmp_path.iterdir()] == ["provenance.json"]
+    assert study.contract.read_json(tmp_path / "provenance.json")["mode"] == "published"
