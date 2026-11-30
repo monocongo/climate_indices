@@ -76,6 +76,19 @@ class TestProvenanceSchema:
 
         jsonschema.validate(instance=provenance, schema=schema)
 
+    def test_null_download_date_conforms_to_schema(self) -> None:
+        """A record may state that the retrieval date is unknown."""
+        provenance = {
+            "source": "NOAA PSL",
+            "url": "https://psl.noaa.gov",
+            "download_date": None,
+            "subset_description": "test",
+            "checksum_sha256": "0" * 64,
+            "fixture_version": "1.0.0",
+            "validation_tolerance": {"rtol": 0, "atol": 0},
+        }
+        jsonschema.validate(instance=provenance, schema=_load_schema())
+
     @pytest.mark.parametrize(
         "provenance_path",
         _find_provenance_files(),
@@ -97,7 +110,8 @@ class TestProvenanceSchema:
         ]
         for field in required_fields:
             assert field in provenance, f"Missing required field: {field}"
-            assert provenance[field], f"Field '{field}' is empty"
+            # a null download_date records that the retrieval date is unknown
+            assert field == "download_date" or provenance[field], f"Field '{field}' is empty"
 
 
 class TestProvenanceChecksum:
