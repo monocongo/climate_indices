@@ -16,19 +16,22 @@
   "properties": {
     "source": {
       "type": "string",
+      "minLength": 1,
       "description": "Name of the institution providing the reference data."
     },
     "url": {
       "type": "string",
+      "minLength": 1,
       "description": "Download URL or landing page for the dataset."
     },
     "download_date": {
-      "type": "string",
+      "type": ["string", "null"],
       "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-      "description": "ISO 8601 date when the data was retrieved."
+      "description": "ISO 8601 date when the data was retrieved, or null when that date was not recorded."
     },
     "subset_description": {
       "type": "string",
+      "minLength": 1,
       "description": "Human-readable description of the subset stored in this directory."
     },
     "checksum_sha256": {

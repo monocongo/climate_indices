@@ -21,6 +21,8 @@ A study records the checksum of each input it reads.
   Their rules keep every series or cell in the declared extent, so they leave nothing to choose.
   `T3/speibase-divisions` is a development subset and does not stand for a global sample.
 - A change to a selection rule after its data are acquired needs a dated amendment in this file that states the reason.
+- A recorded digest detects an accidental change.
+  It is not tamper evidence: a commit that changes the inputs and their recorded digests together passes every check.
 
 | Subset | State | Committed | Acquisition owner |
 | --- | --- | --- | --- |
@@ -97,12 +99,19 @@ The `pdsi.npy`, `phdi.npy`, `pmdi.npy`, `zindex.npy`, `sc*.npy`, and coefficient
 uv run pytest tests/test_input_tiers.py
 ```
 
-Without Python, from the repository root, this prints the tier digest in `provenance.json`:
+Without Python, from the repository root, this prints the tier digest in `provenance.json`.
+It reads the working tree, as the test does, so check that it lists 1,033 paths before hashing:
 
 ```bash
-git ls-files -- 'tests/fixture/palmer/*/precips.npy' 'tests/fixture/palmer/*/pet.npy' 'tests/fixture/palmer/*/temps.npy' tests/fixture/palmer_awc.json \
-  | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256
+FILES=$( { find tests/fixture/palmer -mindepth 2 -maxdepth 2 \( -name precips.npy -o -name pet.npy -o -name temps.npy \) -print
+  echo tests/fixture/palmer_awc.json
+} | LC_ALL=C sort )
+echo "$FILES" | wc -l                          # must print 1033
+echo "$FILES" | xargs shasum -a 256 | shasum -a 256
 ```
+
+`sha256sum` prints the same listing, so either tool gives the recorded value.
+An empty listing still hashes, so the line count is the check that the paths are right.
 
 ## T1b: long station records
 

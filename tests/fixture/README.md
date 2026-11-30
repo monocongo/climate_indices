@@ -16,7 +16,7 @@ reproducible validation and guards against silent data corruption.
 |------------------------|--------|--------------------------------------------------------------|
 | `source`               | string | Name of the providing institution (e.g., "NOAA PSL")         |
 | `url`                  | string | Download URL or landing page for the dataset                 |
-| `download_date`        | string | ISO 8601 date when the data was retrieved (`YYYY-MM-DD`)     |
+| `download_date`        | string | ISO 8601 date when the data was retrieved (`YYYY-MM-DD`), or `null` if unrecorded |
 | `subset_description`   | string | Human-readable description of the subset stored here         |
 | `checksum_sha256`      | string | SHA-256 hash of the canonical data file(s) in the directory  |
 | `fixture_version`      | string | Semantic version of the fixture layout (start at `"1.0.0"`)  |

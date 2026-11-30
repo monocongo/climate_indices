@@ -47,14 +47,15 @@ def test_t1_subset_matches_recorded_checksum(subset: str) -> None:
 
 
 def test_t1_tier_checksum_covers_every_subset() -> None:
+    recorded = json.loads((MANIFEST_DIR / "checksums.json").read_text())
     provenance = json.loads((MANIFEST_DIR / "provenance.json").read_text())
-    assert (
-        _digest([path for subset in SUBSET_PATTERNS for path in _subset_files(subset)]) == provenance["checksum_sha256"]
-    )
+    assert set(recorded) == set(SUBSET_PATTERNS), "checksums.json and SUBSET_PATTERNS name different subsets"
+    assert _digest([path for subset in recorded for path in _subset_files(subset)]) == provenance["checksum_sha256"]
 
 
 def test_every_tier_states_a_selection_rule() -> None:
     sections = re.split(r"^## ", INPUTS_DOC.read_text(encoding="utf-8"), flags=re.MULTILINE)[1:]
     by_tier = {section.partition(":")[0]: section for section in sections}
+    assert len(by_tier) == len(sections), "two sections share a tier name"
     for tier in TIERS:
         assert "**Selection rule.**" in by_tier[tier], tier
