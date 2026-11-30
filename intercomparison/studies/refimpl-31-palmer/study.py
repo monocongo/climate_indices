@@ -64,6 +64,7 @@ NATIVE_KERNELS = (
 
 Stages = dict[str, np.ndarray]  # stage name -> array whose first axis is the division
 
+INPUT_MANIFEST = "inputs.json"
 LIBRARY_PDSI = "library-python/pdsi"
 LIBRARY_SCPDSI = "library-python/scpdsi"
 
@@ -456,7 +457,7 @@ def _git(*arguments: str) -> str:
 
 def prereg_tag_argument(value: str) -> str:
     """A ``prereg/1633-N`` tag, rebuilt from its number so no option-like text reaches git."""
-    match = re.fullmatch(r"prereg/1633-([1-9][0-9]*)", value)
+    match = re.fullmatch(r"prereg/1633-([1-9]\d*)", value, flags=re.ASCII)
     if match is None:
         raise argparse.ArgumentTypeError(f"expected a tag like prereg/1633-1, not {value!r}")
     return f"prereg/1633-{int(match[1])}"
@@ -580,9 +581,9 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
     results = work / "results"
     results.mkdir(parents=True, exist_ok=True)
     # metrics.json is written last and marks a complete set, so no file of an earlier comparison may survive
-    for name in ("metrics.json", "attribution.json", "inputs.json"):
+    for name in ("metrics.json", "attribution.json", INPUT_MANIFEST):
         (results / name).unlink(missing_ok=True)
-    contract.write_json(results / "inputs.json", manifest)
+    contract.write_json(results / INPUT_MANIFEST, manifest)
     library = runs[LIBRARY_PDSI]
     if library is not None:
         attribution["H3 recursion cross-check"] = recursion_crosscheck(library)
@@ -596,7 +597,7 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
             "created": datetime.date.today().isoformat(),
             "harness": {key: environment[key] for key in ("git_commit", "git_dirty")},
             "preregistration": registration,
-            "manifest_sha256": contract.sha256_file(results / "inputs.json"),
+            "manifest_sha256": contract.sha256_file(results / INPUT_MANIFEST),
             "records": records,
         },
     )
