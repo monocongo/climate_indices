@@ -7,6 +7,8 @@ set -euo pipefail
 REPO=$(cd "$1" && pwd)
 WORK=$(mkdir -p "$2" && cd "$2" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
+# taken before any input is read: provenance refuses a moved HEAD and remembers a modified tree
+START=$(uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO")
 UPSTREAM_SHA=c73b22c89218236e766fbf2895f2a16ebd8f366e   # ktripa/scpdsi-tools main, 2026-10-21
 
 mkdir -p "$WORK"
@@ -22,4 +24,6 @@ else
 fi
 git -C "$WORK/upstream" reset --hard -q "$UPSTREAM_SHA"
 git -C "$WORK/upstream" clean -fd -q
+rm -f "$WORK/out/provenance.json"  # written last: marks a complete run
 uv run --project "$REPO" python -I "$HERE/run_all.py" "$WORK/upstream" "$REPO" "$WORK/out"
+uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO" "$WORK/out" "$START" "upstream_commit=$UPSTREAM_SHA"

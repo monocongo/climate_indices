@@ -14,6 +14,10 @@ years = [1895 2022]; calibYears = [1931 1990];
 yrs = years(1):years(2); calib = yrs >= calibYears(1) & yrs <= calibYears(2); nCalib = sum(calib);
 
 X = nan(nDiv, nTime); Xm = nan(nDiv, nTime); Zall = nan(nDiv, nTime);
+% REFIMPL-31 stages: monthly series, and one row of 12 calendar months per division
+pr_all = nan(nDiv, nTime); pro_all = nan(nDiv, nTime); ploss_all = nan(nDiv, nTime); D_all = nan(nDiv, nTime);
+alpha_all = nan(nDiv, 12); beta_all = nan(nDiv, 12); gamma_all = nan(nDiv, 12); delta_all = nan(nDiv, 12);
+Kprime_all = nan(nDiv, 12); K_all = nan(nDiv, 12); trat_all = nan(nDiv, 12);
 for k = 1:nDiv
   awcs = 1.0; awcu = awc(k) - 1.0;
   P = reshape(Pin(k, :)', [12, nYears]); PE = reshape(PEin(k, :)', [12, nYears]);
@@ -38,11 +42,20 @@ for k = 1:nDiv
   Z = K .* D;
   [x, xm] = zPDSI(Z(:), false);
   X(k, :) = x'; Xm(k, :) = xm'; Zall(k, :) = Z(:)';
+  pr_all(k, :) = prf(:)'; pro_all(k, :) = prof(:)'; ploss_all(k, :) = plossf(:)'; D_all(k, :) = D(:)';
+  alpha_all(k, :) = alpha'; beta_all(k, :) = beta'; gamma_all(k, :) = gamma'; delta_all(k, :) = delta';
+  Kprime_all(k, :) = Kprime'; K_all(k, :) = K'; trat_all(k, :) = (w - 2.8) * ones(1, 12);
   if mod(k, 50) == 0, printf('%d/%d\n', k, nDiv); end
 end
-save('-ascii', '/work/out/supplied_pe_X.txt', 'X');
-save('-ascii', '/work/out/supplied_pe_Xm.txt', 'Xm');
-save('-ascii', '/work/out/supplied_pe_Z.txt', 'Zall');
+% -double writes 16 digits; plain -ascii writes 8, too few for the protocol's equivalent class
+save('-ascii', '-double', '/work/out/supplied_pe_X.txt', 'X');
+save('-ascii', '-double', '/work/out/supplied_pe_Xm.txt', 'Xm');
+save('-ascii', '-double', '/work/out/supplied_pe_Z.txt', 'Zall');
+names = {'pr', 'pro', 'ploss', 'D', 'alpha', 'beta', 'gamma', 'delta', 'Kprime', 'K', 'trat'};
+for n = 1:numel(names)
+  v = eval([names{n} '_all']);
+  save('-ascii', '-double', ['/work/out/supplied_pe_' names{n} '.txt'], 'v');
+end
 printf('supplied-pe finite X: %d of %d\n', sum(isfinite(X(:))), numel(X));
 
 T = load('/work/data/temp_c_0101.txt');
