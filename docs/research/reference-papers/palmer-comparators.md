@@ -107,7 +107,7 @@ division-months.
 | NCEI public `pdi.f` | `pdi.f` 2013-04-03, sha256 `e0c58ccb...`; `soilcnst.asc` 1998-01-12, sha256 `40fc3a55...` | None stated; US Government work, "as is" | Fortran 77; gfortran 16.2 `-std=legacy` | Yes, 344 divisions, 1 s | NCEI, by construction | Include as a check on the library's port; same lineage, not independent |
 | `JonKing93/pdsi` | `9a636117577f476a93f206897fb91dc94d4eddc2` | MIT | MATLAB; runs under GNU Octave 9.2.0 | Yes, 344 divisions, 2 min | NCEI-like (K and spell logic read) | **Include**: the NCEI-like comparator for REFIMPL-31; independence from `pdi.f` not established |
 | `noaa-nws-cpc/libperl-cpc-palmer` 0.50 | `e694083f101a86e36fa9ba6426dab4d8653e64eb` | CC0 in `LICENSE.md`; `Makefile.PL` says `artistic_2` | Perl 5 | **No**, not as published (three defects below) | NCEI-like K and accountings; PMDI without backtracking | Exclude as published; report defects through REFIMPL-06 |
-| `ktripa/scpdsi-tools` | `c73b22c89218236e766fbf2895f2a16ebd8f366e`, 2026-10-21 | MIT | Python, NumPy and pandas | Yes, 344 divisions, 8 s | Wells-like (K and spell logic read) | **Include**: the independent Wells-style comparator, with a large unexplained gap to the Wells oracle |
+| `ktripa/scpdsi-tools` | `c73b22c89218236e766fbf2895f2a16ebd8f366e`, 2026-10-21 | MIT | Python, NumPy and pandas | Yes, 344 divisions, 8 s | Neither (K Wells-like; spell logic corrected below) | **Include**: an independent self-calibrating comparator, with a large unexplained gap to the Wells oracle |
 | `Sibada/scPDSI` | `10f8c3b20465fca0547f2df60e2759d61d3d66b3` | GPL-3.0 | C++ via R | Already used for the scPDSI oracle | Wells | Not independent of the existing fixtures |
 | `rpkgs/scPDSI2003` | `8cfa1634fa57bf6241ab77abfd7a9f254567c4d0` | MIT | C++ (CMake) | Not run | Wells: README says only an ET module was changed | Exclude: same C++ lineage as `Sibada/scPDSI` |
 | `dficklin/CAGEO-paper` (Ficklin et al.) | `76680f874d7e27e3b866ba46fea0c5587dca9b2c` | None stated (all rights reserved) | MATLAB, `.fig` launcher | Not run | Not determined | Exclude: holds only the amended files, not the Jacobi core |
@@ -234,7 +234,13 @@ window, so inputs match the Wells-oracle fixtures `tests/fixture/palmer/<div>/sc
 
 Lineage, read from source: K has no 17.67 renormalisation (the Wells form), duration factors
 are fitted to the calibration period, and the recursion backtracks (`flush`). It is a Python
-reimplementation, not a port of the C++. It rescales Z by a damped iteration (at most 8
+reimplementation, not a port of the C++. Corrected 2026-11-30 (REFIMPL-31): this survey first
+classed it *Wells-like*. Its spell rules at the pin are not the Wells ones. `_recursion` in
+`scpdsi_tools.py` establishes a spell at 1.0 (lines 242 and 244), ends a quiet spell when
+`|X3| <= 0.5` (line 220), and abates on a fixed 0.15 (line 222). `drought/_palmer_wells.py` uses
+0.5, has no such ending, and abates on half the fitted slope. These are mechanisms E, T, and A of
+[`palmer-recursion-divergence.md`](palmer-recursion-divergence.md), on the `pdi.f` side. Its K and
+duration factors follow Wells, so under the rubric it is *neither*. It rescales Z by a damped iteration (at most 8
 steps) towards calibration-period 2nd and 98th percentiles of -4 and +4 rather than a fixed
 number of passes, which REFIMPL-33 should compare with the library's three passes. It is
 one month old, single-author, with a synthetic self-check only.
