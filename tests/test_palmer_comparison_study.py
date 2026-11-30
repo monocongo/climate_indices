@@ -196,13 +196,23 @@ def test_jonking93_matrices_map_to_their_stages(tmp_path: Path) -> None:
 def test_a_tagged_comparison_needs_every_run_clean_and_from_one_commit() -> None:
     runs = {"jonking93": {}, "ktripa": None}
     provenance = {"jonking93": {"git_commit": "a", "git_dirty": True}}
-    assert study.registration_problems(runs, provenance, "b") == [
+    population = study.all_divisions()
+    assert study.registration_problems(runs, provenance, "b", population) == [
         "run absent: ktripa",
         "jonking93: made at a, compared at b",
         "jonking93: made from a modified working tree",
     ]
     clean = {"jonking93": {"git_commit": "a", "git_dirty": False}}
-    assert study.registration_problems({"jonking93": {}}, clean, "a") == []
+    assert study.registration_problems({"jonking93": {}}, clean, "a", population[::-1]) == []
+    for divisions in (["0101"], [*population, "0101"], [*population[1:], population[1]]):
+        (problem,) = study.registration_problems({"jonking93": {}}, clean, "a", divisions)
+        assert "exactly once" in problem
+
+
+def test_a_repeated_division_is_rejected(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        study.main(["compare", "--work", str(tmp_path), "--divisions", "0101,0101"])
+    assert "more than once" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("backend", ["python", "native"])

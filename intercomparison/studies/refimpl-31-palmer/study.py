@@ -11,7 +11,9 @@ usage:
 ``library-native``) or by the recipes under ``docs/research/reference-papers/containers``
 (work directories ``pdi_f-published``, ``pdi_f-supplied-sp``, ``pdi_f-supplied-dp``,
 ``jonking93``, ``ktripa``). ``compare`` skips a run that is absent and says so, except that with
-``--prereg-tag`` every run must be present, clean, and from the commit being compared.
+``--prereg-tag`` every run must be present, clean, and from the commit being compared, over all
+of the divisions. A run whose recorded backend or mode differs from its directory name stops any
+comparison.
 """
 
 from __future__ import annotations
@@ -467,9 +469,15 @@ def run_provenance(work: Path, runs: dict[str, Stages | None]) -> dict[str, Any]
     }
 
 
-def registration_problems(runs: dict[str, Stages | None], provenance: dict[str, Any], commit: str) -> list[str]:
-    """Why a run cannot be cited against a pre-registration tag; empty when it can."""
+def registration_problems(
+    runs: dict[str, Stages | None], provenance: dict[str, Any], commit: str, divisions: Sequence[str]
+) -> list[str]:
+    """Why a comparison cannot be cited against a pre-registration tag; empty when it can."""
     problems = [f"run absent: {name}" for name, stages in runs.items() if stages is None]
+    if sorted(divisions) != sorted(registered := all_divisions()):
+        problems.append(
+            f"compared {len(divisions)} divisions; the registration needs each of the {len(registered)} exactly once"
+        )
     for directory, record in provenance.items():
         if record["git_commit"] != commit:
             problems.append(f"{directory}: made at {record['git_commit']}, compared at {commit}")
@@ -497,7 +505,7 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
     environment = _provenance.environment(ROOT)
     registration = preregistration(prereg_tag)
     if registration is not None:
-        problems = registration_problems(runs, provenance, str(environment["git_commit"]))
+        problems = registration_problems(runs, provenance, str(environment["git_commit"]), divisions)
         if environment["git_dirty"]:
             problems.append("comparing from a modified working tree")
         if problems:
@@ -567,6 +575,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     divisions = arguments.divisions.split(",") if arguments.divisions else known
     if unknown := sorted(set(divisions) - set(known)):
         parser.error(f"unknown divisions: {unknown}")
+    if len(set(divisions)) != len(divisions):
+        parser.error("a division is listed more than once")
     if arguments.command == "library":
         write_library(arguments.work, arguments.backend, divisions)
     else:

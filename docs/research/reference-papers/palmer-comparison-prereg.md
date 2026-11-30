@@ -60,7 +60,7 @@ Each configuration is the recipe or script at the tagged commit.
 | `wells-oracle` | the committed `sc*.npy` and `scdurfact.npy` arrays (Wells C++ lineage, `Sibada/scPDSI`) | fixtures; stored outputs only | P1 |
 | `nclimdiv` | `tests/fixture/nclimdiv` | fixtures; operational product, two decimals | P0 |
 
-Each run writes a `provenance.json` as its last step: the repository commit and whether the tree was modified, the platform, the Python, NumPy, SciPy, and pandas versions, the `uv.lock` checksum, and, per recipe, the upstream pins, the container image, or the gfortran version and flags. The gfortran version is the host's and is recorded, not pinned. `compare` copies these into `results/inputs.json` with the seed, the Calibration Period, and the input checksums, and the metrics document carries that file's checksum. With `--prereg-tag`, `compare` refuses to run unless every run is present, from the commit being compared, and from an unmodified tree. Of the protocol's C6 fields, the period label is the calendar month, no output bound applies, and the C4 zero-handling inputs do not apply to PDSI.
+Each run writes a `provenance.json` as its last step: the repository commit and whether the tree was modified, the platform, the Python, NumPy, SciPy, and pandas versions, the `uv.lock` checksum, and, per recipe, the upstream pins, the container image, or the gfortran version and flags. The gfortran version is the host's and is recorded, not pinned. `compare` copies these into `results/inputs.json` with the seed, the Calibration Period, and the input checksums, and the metrics document carries that file's checksum. With `--prereg-tag`, `compare` refuses to run unless every run is present, from the commit being compared, and from an unmodified tree, and the comparison covers all 344 divisions, each exactly once. With or without a tag, it refuses a run whose recorded backend or mode differs from its directory name, and a division listed twice. Of the protocol's C6 fields, the period label is the calendar month, no output bound applies, and the C4 zero-handling inputs do not apply to PDSI.
 No comparator's maintainers have reviewed these configurations (REFIMPL-06, [#1608](https://github.com/monocongo/climate_indices/issues/1608)).
 
 `instrument.py` changes two things in a scratch copy of `pdi.f`: PE is read from the temperature input instead of computed, and the inputs and outputs are widened to 12 decimals, with K', the mean absolute departure, and T added to the coefficient record.
@@ -160,7 +160,7 @@ bash $RECIPES/palmer-ktripa/run.sh . $WORK/ktripa
 .venv/bin/python $STUDY/study.py compare --work $WORK --prereg-tag prereg/1633-1
 ```
 
-`compare` writes `results/metrics.json`, `results/attribution.json`, and `results/inputs.json` under the work directory. All seven run directories (two library backends, three `pdi.f` modes, `jonking93`, and `ktripa`) must be present for the result to qualify.
+`compare` writes `results/metrics.json`, `results/attribution.json`, and `results/inputs.json` under the work directory. All seven run directories (two library backends, three `pdi.f` modes, `jonking93`, and `ktripa`) must be present, and compared over all 344 divisions, for the result to qualify.
 
 ## Procedure
 
