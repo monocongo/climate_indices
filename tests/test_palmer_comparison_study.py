@@ -232,3 +232,12 @@ def test_native_run_fails_when_a_kernel_is_never_reached(tmp_path: Path, monkeyp
     with pytest.raises(SystemExit, match="fell back to Python"):
         study.write_library(tmp_path, "native", ["0101"])
     assert not (tmp_path / "library-native/provenance.json").exists()
+
+
+def test_a_run_must_record_the_configuration_its_directory_names() -> None:
+    matching = {"library-native": {"backend": "native"}, "pdi_f-supplied-dp": {"mode": "supplied-dp"}, "ktripa": {}}
+    assert study.identity_problems(matching) == []
+    assert study.identity_problems({"pdi_f-supplied-dp": {"mode": "supplied-sp"}, "library-native": {}}) == [
+        "pdi_f-supplied-dp: recorded mode is 'supplied-sp', expected 'supplied-dp'",
+        "library-native: recorded backend is None, expected 'native'",
+    ]

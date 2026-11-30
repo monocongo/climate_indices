@@ -478,9 +478,22 @@ def registration_problems(runs: dict[str, Stages | None], provenance: dict[str, 
     return problems
 
 
+def identity_problems(provenance: dict[str, Any]) -> list[str]:
+    """Runs whose recorded configuration is not the one their directory name claims."""
+    problems = []
+    for directory, record in provenance.items():
+        family, _, expected = directory.partition("-")
+        field = {"library": "backend", "pdi_f": "mode"}.get(family)
+        if field is not None and record.get(field) != expected:
+            problems.append(f"{directory}: recorded {field} is {record.get(field)!r}, expected {expected!r}")
+    return problems
+
+
 def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> None:
     runs = {name: load_run(name, work, divisions) for name in RUNS}
     provenance = run_provenance(work, runs)
+    if problems := identity_problems(provenance):
+        raise SystemExit("run directories do not match their configurations:\n  " + "\n  ".join(problems))
     environment = _provenance.environment(ROOT)
     registration = preregistration(prereg_tag)
     if registration is not None:
