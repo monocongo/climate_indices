@@ -74,7 +74,7 @@ AWC ranges from 4 to 11 inches.
 
 - Each series is an area average over a division, not a station or a grid cell, so T1 says little about zero-heavy series.
 - T1 has one region, one time step, and one record length.
-  Longer accumulation scales come from the same monthly series.
+  Longer accumulation timescales come from the same monthly series.
 - `T1/temp` uses a legacy object dtype that mixes numbers and strings.
   Read each element as `float(str(value).split()[0])`.
 - Twelve `T1/temp` values for January 1936 end in ` -`, in divisions 2101, 2403, 2406, and 3201-3209.
