@@ -2,6 +2,8 @@
 
 REFIMPL-10, [#1612](https://github.com/monocongo/climate_indices/issues/1612).
 Status: proposed, awaiting the maintainer's approval.
+The maintainer approved the thresholds in the `T1b` and `T3` selection rules on 2026-11-30.
+A change to one of them needs a dated amendment.
 This version pins `T1`.
 It fixes the rules for the other tiers, whose preparation scripts and provenance records are still open.
 
