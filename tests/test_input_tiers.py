@@ -59,3 +59,5 @@ def test_every_tier_states_a_selection_rule() -> None:
     assert len(by_tier) == len(sections), "two sections share a tier name"
     for tier in TIERS:
         assert "**Selection rule.**" in by_tier[tier], tier
+        body = by_tier[tier].partition("**Selection rule.**")[2].split("\n**")[0]
+        assert body.strip(), tier
