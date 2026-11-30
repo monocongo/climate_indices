@@ -30,7 +30,8 @@ divs = json.load(open(repo / "tests/fixture/nclimdiv/divisions.json"))
 awc = json.load(open(repo / "tests/fixture/palmer_awc.json"))
 fx = repo / "tests/fixture/palmer"
 if wanted := os.environ.get("PALMER_DIVISIONS"):
-    divs = [d for d in divs if d in wanted.split(",")]
+    keep = {item.strip() for item in wanted.split(",")}
+    divs = [d for d in divs if d in keep]
 poy = scpdsi_tools.period_of_year(pd.date_range("1895-01-01", periods=1536, freq="MS"), "monthly")
 BALANCE = {"pr": "pr", "pro": "pro", "pl": "pl", "r": "r", "tl": "l", "et": "et", "ro": "ro"}
 stages: dict[str, list[np.ndarray]] = {}

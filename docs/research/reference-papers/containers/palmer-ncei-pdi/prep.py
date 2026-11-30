@@ -20,6 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # python -I add
 from _safe_path import path_arg as _path  # type: ignore[import-not-found]  # noqa: E402
 
 repo, soil, out = _path(sys.argv[1]), _path(sys.argv[2]), _path(sys.argv[3])
+if sys.argv[4:] not in ([], ["supplied"]):
+    raise SystemExit(f"unknown mode: {sys.argv[4:]}; expected 'supplied' or no fourth argument")
 supplied = sys.argv[4:] == ["supplied"]
 fmt = "20.12f" if supplied else "7.2f"
 out.mkdir(parents=True, exist_ok=True)
@@ -27,7 +29,8 @@ divs = json.load(open(repo / "tests/fixture/nclimdiv/divisions.json"))
 awc = json.load(open(repo / "tests/fixture/palmer_awc.json"))
 YEARS = range(1895, 2023)
 if wanted := os.environ.get("PALMER_DIVISIONS"):
-    divs = [d for d in divs if d in wanted.split(",")]
+    keep = {item.strip() for item in wanted.split(",")}
+    divs = [d for d in divs if d in keep]
 (out / "divisions.json").write_text(json.dumps({"divisions": divs}) + "\n")
 
 with open(out / "fort.10", "w") as ft, open(out / "fort.11", "w") as fp:

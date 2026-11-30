@@ -28,7 +28,11 @@ divs = json.load(open(repo / "tests/fixture/nclimdiv/divisions.json"))
 awc = json.load(open(repo / "tests/fixture/palmer_awc.json"))
 fx = repo / "tests/fixture/palmer"
 if wanted := os.environ.get("PALMER_DIVISIONS"):
-    divs = [d for d in divs if d in wanted.split(",")]
+    keep = {item.strip() for item in wanted.split(",")}
+    divs = [d for d in divs if d in keep]
+# jk_run_all.m pairs temp_c_0101.txt with the first matrix row for the as-published run
+if divs[:1] != ["0101"]:
+    raise SystemExit("PALMER_DIVISIONS must include 0101")
 (out / "divisions.json").write_text(json.dumps({"divisions": divs}) + "\n")
 np.savetxt(out / "precip_in.txt", np.stack([np.load(fx / d / "precips.npy").astype(float) for d in divs]), fmt=_FMT)
 np.savetxt(out / "pet_in.txt", np.stack([np.load(fx / d / "pet.npy").astype(float) for d in divs]), fmt=_FMT)
