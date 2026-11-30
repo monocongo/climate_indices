@@ -90,7 +90,7 @@
         "independence": {
           "enum": ["derived", "validated against", "shared numerical routine", "independent", "unknown", null]
         },
-        "rung": {"enum": ["L0", "L1", "L2", "L3", "L4", null]},
+        "rung": {"enum": ["L0", "L1", "L2", "L3", "L4", "P0", "P1", null]},
         "unit": {"type": ["string", "null"], "description": "The unit of replication; null for an across-unit summary."},
         "pooled": {"type": "boolean", "description": "True when several units were flattened into one pair to reproduce a published figure."},
         "period_label": {"type": "integer"},

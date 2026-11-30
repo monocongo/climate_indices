@@ -1,0 +1,315 @@
+"""Offline tests of the REFIMPL-31 study code (issue 1633): no comparator is downloaded or run."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+from types import ModuleType
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).parent.parent
+PALMER_FIXTURES = ROOT / "tests/fixture/palmer"
+
+
+def _load(name: str, path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+study = _load("refimpl31_study", ROOT / "intercomparison/studies/refimpl-31-palmer/study.py")
+instrument = _load(
+    "refimpl31_instrument", ROOT / "docs/research/reference-papers/containers/palmer-ncei-pdi/instrument.py"
+)
+
+
+@pytest.fixture(scope="module")
+def stages_0101(palmer_division_inputs):
+    precips, pet, awc = palmer_division_inputs["0101"]
+    return {index: study.library_stages(precips, pet, awc, index) for index in ("pdsi", "scpdsi")}
+
+
+@pytest.mark.parametrize(
+    ("stage", "fixture"),
+    [
+        ("alpha", "alphas"),
+        ("beta", "betas"),
+        ("gamma", "gammas"),
+        ("delta", "deltas"),
+        ("z", "zindex"),
+        ("pdsi", "pdsi"),
+        ("phdi", "phdi"),
+        ("pmdi", "pmdi"),
+    ],
+)
+def test_library_stage_chain_reproduces_the_standard_fixtures(stages_0101, stage, fixture) -> None:
+    expected = np.load(PALMER_FIXTURES / "0101" / f"{fixture}.npy")
+    # the tolerance tests/test_palmer.py holds these arrays to
+    np.testing.assert_allclose(stages_0101["pdsi"][stage], expected, rtol=0, atol=5e-5)
+
+
+def test_stage_chain_is_the_one_behind_the_public_functions(stages_0101) -> None:
+    for index, stages in stages_0101.items():
+        # d and the unscaled Z are two views of one chain: Z = K * d
+        np.testing.assert_allclose(
+            stages["z"], np.tile(stages["k"], 128) * stages["d"], rtol=0, atol=1e-10, err_msg=index
+        )
+    scz = np.load(PALMER_FIXTURES / "0101" / "sczindex.npy")
+    np.testing.assert_allclose(stages_0101["scpdsi"]["z_final"], scz, rtol=0, atol=5e-5)
+    np.testing.assert_array_equal(stages_0101["scpdsi"]["k"], stages_0101["scpdsi"]["kprime"])
+    assert {"xrec_pdi", "xrec_wells"} <= stages_0101["pdsi"].keys()
+
+
+def test_attribution_names_the_first_compared_stage_that_differs() -> None:
+    classes = {"pr": "numerically identical", "alpha": "equivalent", "kprime": "above reporting precision",
+               "z": "above reporting precision", "pdsi": "category-changing", "phdi": "below reporting precision"}  # fmt: skip
+    assert study.attribute(classes) == {"first_differing_stage": "kprime", "final_above_reporting_precision": ["pdsi"]}
+    assert study.attribute({"z": "equivalent"}) == {
+        "first_differing_stage": None,
+        "final_above_reporting_precision": [],
+    }
+    assert study.attribute({"pdsi": "no overlap"})["final_above_reporting_precision"] == []
+
+
+def test_pair_comparison_makes_a_valid_metrics_document(tmp_path: Path) -> None:
+    pytest.importorskip("jsonschema")
+    divisions = ["0101", "0102"]
+    z = np.linspace(-5, 5, 48).reshape(2, 24)
+    a = {"z": z, "pdsi": z, "kprime": np.ones((2, 12))}
+    b = {"z": z, "pdsi": z + np.array([[0.0], [0.6]]), "kprime": np.ones((2, 12)), "dur": np.zeros((2, 4))}
+    records, attribution = study.compare_pair(a, b, divisions, implementations=["x", "y"], fields={"rung": "P1"})
+    assert attribution["compared_stages"] == ["kprime", "z", "pdsi"]
+    assert attribution["units"]["0101"]["first_differing_stage"] is None
+    assert attribution["units"]["0102"]["first_differing_stage"] == "pdsi"
+    assert attribution["units"]["0102"]["classes"]["pdsi"] == "category-changing"
+    study.metrics.write_metrics(
+        tmp_path / "metrics.json",
+        {
+            "schema_version": 1,
+            "protocol_version": study.metrics.PROTOCOL_VERSION,
+            "study": "refimpl-31-palmer",
+            "created": "2026-11-30",
+            "harness": {"git_commit": "0" * 40, "git_dirty": False},
+            "preregistration": None,
+            "manifest_sha256": "0" * 64,
+            "records": records,
+        },
+    )
+
+
+def test_pdsi_class_edges_follow_the_upper_inclusive_rule() -> None:
+    codes = study.metrics.classify([-4.0, -1.0, -0.5, 0.5, 0.51], study.PDSI_EDGES)
+    assert codes.tolist() == [0, 3, 4, 5, 6]
+
+
+def test_every_pair_names_registered_runs() -> None:
+    assert {run for pair in study.PAIRS for run in pair} <= study.RUNS.keys()
+
+
+def test_absent_run_is_none_and_a_run_lacking_a_division_stops(tmp_path: Path) -> None:
+    assert study.load_run("ktripa", tmp_path, ["0101"]) is None
+    out = tmp_path / "ktripa/out"
+    out.mkdir(parents=True)
+    (out / "divisions.json").write_text('{"divisions": ["0102"]}')
+    np.savez(out / "stages.npz", z=np.zeros((1, 1536)))
+    assert study.load_run("ktripa", tmp_path, ["0101"]) is None  # no provenance.json: an unfinished run
+    (out / "provenance.json").write_text("{}")
+    with pytest.raises(SystemExit, match="has no divisions"):
+        study.load_run("ktripa", tmp_path, ["0101"])
+
+
+def test_run_rows_follow_the_requested_division_order(tmp_path: Path) -> None:
+    out = tmp_path / "ktripa/out"
+    out.mkdir(parents=True)
+    (out / "divisions.json").write_text('{"divisions": ["0101", "0102"]}')
+    (out / "provenance.json").write_text("{}")
+    np.savez(out / "stages.npz", z=np.array([[1.0], [2.0]]))
+    assert study.load_run("ktripa", tmp_path, ["0102", "0101"])["z"].tolist() == [[2.0], [1.0]]
+    np.savez(out / "stages.npz", z=np.array([[1.0]]))  # left over from a run of fewer divisions
+    with pytest.raises(SystemExit, match="one row per division"):
+        study.load_run("ktripa", tmp_path, ["0101"])
+
+
+def test_instrumented_pdi_f_fields_are_read_back(tmp_path: Path) -> None:
+    def record(prefix: str, values) -> str:
+        return prefix + "".join(f"{v:20.12f}" for v in values)
+
+    months = np.arange(12.0)
+    for unit in (21, 22, 23, 24, 32, 33, 34, 35, 36, 37, 38, 39):
+        lines = [record(f"0101 {1895 + year:4d}", months + unit) for year in range(128)]
+        if unit == 22:
+            lines[-1] = record("0101 2022", [-99.99] * 12)
+        (tmp_path / f"fort.{unit}").write_text("\n".join(lines) + "\n")
+    # unit 20: ALP BET GAM DEL AK, nine means, AKHAT, DBAR, TRAT
+    coefficients = [record(f"0101{m:3d}", np.arange(17.0) + 1) for m in range(1, 13)]
+    (tmp_path / "fort.20").write_text("\n".join(coefficients) + "\n")
+
+    stages = study.load_pdi_f_supplied(tmp_path, ["0101"])
+
+    assert stages["z"].shape == (1, 1536)
+    assert stages["z"][0, :2].tolist() == [23.0, 24.0]
+    assert np.isnan(stages["pdsi"][0, -12:]).all()
+    assert np.isfinite(stages["pdsi"][0, :-12]).all()
+    assert [stages[s][0, 0] for s in ("alpha", "delta", "k", "kprime", "trat")] == [1.0, 4.0, 5.0, 15.0, 17.0]
+    assert stages["d"][0, 0] == pytest.approx(23.0 / 5.0)
+
+
+def test_instrument_requires_each_anchor_exactly_once() -> None:
+    source = "\n".join(old for old, _ in instrument.SUBSTITUTIONS)
+    assert instrument.instrument(source) == "\n".join(new for _, new in instrument.SUBSTITUTIONS)
+    with pytest.raises(SystemExit, match="matches 0 times"):
+        instrument.instrument("nothing")
+    with pytest.raises(SystemExit, match="matches 2 times"):
+        instrument.instrument(source + "\n" + source)
+
+
+def test_recursion_crosscheck_counts_disagreeing_months() -> None:
+    library = {"xrec_pdi": np.array([[0.0, 1.0, np.nan, 2.0]]), "xrec_wells": np.array([[0.0, 3.0, 1.0, 2.0 + 1e-12]])}
+    assert study.recursion_crosscheck(library) == {"months": 3, "disagreeing": 1, "share": 1 / 3, "max_abs": 2.0}
+
+
+def test_published_pdi_f_columns_are_read_back(tmp_path: Path) -> None:
+    for unit in (21, 22, 23, 24):
+        lines = [f"0101 {1895 + year:4d}" + "".join(f"{unit + m / 100:7.2f}" for m in range(12)) for year in range(128)]
+        lines[0] = "0101 1895" + " -99.99" * 12
+        (tmp_path / f"fort.{unit}").write_text("\n".join(lines) + "\n")
+    stages = study.load_pdi_f_published(tmp_path, ["0101"])
+    assert np.isnan(stages["z"][0, :12]).all()
+    assert [stages[s][0, 13] for s in ("pmdi", "pdsi", "z", "phdi")] == [21.01, 22.01, 23.01, 24.01]
+
+
+def test_jonking93_matrices_map_to_their_stages(tmp_path: Path) -> None:
+    files = ("X", "Xm", "Z", "pr", "pro", "ploss", "D", "alpha", "beta", "gamma", "delta", "Kprime", "K", "trat")
+    for number, name in enumerate(files):
+        np.savetxt(tmp_path / f"supplied_pe_{name}.txt", np.full((1, 12), float(number)))  # one division: one row
+    stages = study.load_jonking93(tmp_path)
+    assert all(values.shape == (1, 12) for values in stages.values())
+    expected = {"pdsi": 0, "pmdi": 1, "z": 2, "pl": 5, "d": 6, "kprime": 11, "k": 12, "trat": 13}
+    assert {stage: stages[stage][0, 0] for stage in expected} == expected
+
+
+def test_a_tagged_comparison_needs_every_run_clean_and_from_one_commit() -> None:
+    runs = {"jonking93": {}, "ktripa": None}
+    provenance = {"jonking93": {"git_commit": "a", "git_dirty": True}}
+    population = study.all_divisions()
+    assert study.registration_problems(runs, provenance, "b", population) == [
+        "run absent: ktripa",
+        "jonking93: made at a, compared at b",
+        "jonking93: made from a modified working tree",
+    ]
+    clean = {"jonking93": {"git_commit": "a", "git_dirty": False}}
+    assert study.registration_problems({"jonking93": {}}, clean, "a", population[::-1]) == []
+    for divisions in (["0101"], [*population, "0101"], [*population[1:], population[1]]):
+        (problem,) = study.registration_problems({"jonking93": {}}, clean, "a", divisions)
+        assert "exactly once" in problem
+
+
+def test_a_repeated_division_is_rejected(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        study.main(["compare", "--work", str(tmp_path), "--divisions", "0101,0101"])
+    assert "more than once" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("backend", ["python", "native"])
+def test_library_run_and_comparison_end_to_end(tmp_path: Path, backend: str) -> None:
+    pytest.importorskip("jsonschema")
+    if backend == "native":
+        pytest.importorskip("climate_indices._native")
+    previous = study.sys.modules["climate_indices.drought.palmer"]._native
+    # the native run raises SystemExit if any Palmer kernel falls back to Python
+    study.write_library(tmp_path, backend, ["0101"])
+    assert study.sys.modules["climate_indices.drought.palmer"]._native is previous
+    study.compare(tmp_path, ["0101"], None)
+    manifest = study.contract.read_json(tmp_path / "results/inputs.json")
+    assert manifest["runs"][f"library-{backend}"]["backend"] == backend
+    assert "tests/fixture/palmer/0101/scdurfact.npy" in manifest["inputs"]
+    document = study.metrics.read_metrics(tmp_path / "results/metrics.json")
+    rows = {record["row"] for record in document["records"]}
+    assert rows == ({4, 5, 6, 7, 8, 9, 16, 17} if backend == "python" else set())
+
+
+def test_native_run_fails_when_a_kernel_is_never_reached(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("climate_indices._native")
+    monkeypatch.setattr(study, "NATIVE_KERNELS", (*study.NATIVE_KERNELS, "palmer_water_balance_v2"))
+    from climate_indices import _native_backend
+
+    monkeypatch.setattr(_native_backend, "kernels", lambda native, *names: native)
+    with pytest.raises(SystemExit, match="fell back to Python"):
+        study.write_library(tmp_path, "native", ["0101"])
+    assert not (tmp_path / "library-native/provenance.json").exists()
+
+
+def test_a_run_must_record_the_configuration_its_directory_names() -> None:
+    matching = {"library-native": {"backend": "native"}, "pdi_f-supplied-dp": {"mode": "supplied-dp"}, "ktripa": {}}
+    assert study.identity_problems(matching) == []
+    assert study.identity_problems({"pdi_f-supplied-dp": {"mode": "supplied-sp"}, "library-native": {}}) == [
+        "pdi_f-supplied-dp: recorded mode is 'supplied-sp', expected 'supplied-dp'",
+        "library-native: recorded backend is None, expected 'native'",
+    ]
+
+
+def test_an_interrupted_comparison_leaves_no_earlier_results(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("jsonschema")
+    study.write_library(tmp_path, "python", ["0101"])
+    study.compare(tmp_path, ["0101"], None)
+
+    def interrupt(*arguments: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(study.contract, "write_json", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        study.compare(tmp_path, ["0101"], None)
+    assert list((tmp_path / "results").iterdir()) == []
+
+
+def test_only_a_study_tag_reaches_git() -> None:
+    assert study.prereg_tag_argument("prereg/1633-12") == "prereg/1633-12"
+    for value in ("--output=x", "main", "prereg/1633-1^{tree}", "prereg/1633-0", "prereg/1633-1\n"):
+        with pytest.raises(study.argparse.ArgumentTypeError):
+            study.prereg_tag_argument(value)
+
+
+def test_preregistration_looks_the_tag_up_without_passing_it_to_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def listing(*arguments: str) -> str:
+        calls.append(arguments)
+        return "prereg/1633-1 aaa bbb\nprereg/1633-2 ccc "
+
+    monkeypatch.setattr(study, "_git", listing)
+    assert study.preregistration("prereg/1633-1") == {"tag": "prereg/1633-1", "commit": "bbb"}  # annotated
+    assert study.preregistration("prereg/1633-2") == {"tag": "prereg/1633-2", "commit": "ccc"}  # lightweight
+    with pytest.raises(SystemExit, match="no such tag"):
+        study.preregistration("prereg/1633-3")
+    assert all("prereg/1633" not in argument for call in calls for argument in call)
+
+
+def test_provenance_keeps_measured_fields_and_one_commit(tmp_path: Path) -> None:
+    head = study._provenance.snapshot(study.ROOT).partition("+")[0]
+    for started_at, extra, message in ((head, {"git_dirty": "False"}, "cannot be supplied"), ("0" * 40, {}, "moved")):
+        with pytest.raises(SystemExit, match=message):
+            study._provenance.write(study.ROOT, tmp_path, started_at, **extra)
+        assert list(tmp_path.iterdir()) == []
+    study._provenance.write(study.ROOT, tmp_path, head, mode="published")
+    assert [path.name for path in tmp_path.iterdir()] == ["provenance.json"]
+    assert study.contract.read_json(tmp_path / "provenance.json")["mode"] == "published"
+    # a tree that was modified at the start stays dirty, however it looks at the end
+    study._provenance.write(study.ROOT, tmp_path, f"{head}+dirty")
+    assert study.contract.read_json(tmp_path / "provenance.json")["git_dirty"] is True
+
+
+def test_a_checkout_that_changes_during_a_comparison_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshots = iter(["a", "a", "a+dirty"])  # at the start, in environment(), after the inputs are read
+    monkeypatch.setattr(study._provenance, "snapshot", lambda repo: next(snapshots))
+    with pytest.raises(SystemExit, match="changed during the comparison"):
+        study.compare(tmp_path, ["0101"], None)
+    assert not (tmp_path / "results").exists()

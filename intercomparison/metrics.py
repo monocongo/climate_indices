@@ -38,7 +38,7 @@ from scipy.special import ndtri
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import contract  # noqa: E402
 
-PROTOCOL_VERSION = "1.0.0"
+PROTOCOL_VERSION = "1.1.0"
 SCHEMA_VERSION = 1
 SCHEMA_PATH = Path(__file__).with_name("metrics.schema.json")
 
