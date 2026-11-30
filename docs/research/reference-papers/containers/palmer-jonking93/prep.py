@@ -5,9 +5,12 @@ usage: prep.py <repo> <outdir>
 precip_in.txt, pet_in.txt: (344, 1536) inches, row order = divisions.json.
 awc.txt: (344, 1) total available water capacity, inches (tests/fixture/palmer_awc.json).
 temp_c_0101.txt: (1536, 1) degrees C for division 0101, for the as-published run only.
+PALMER_DIVISIONS (comma-separated ids) limits the matrix rows; the row order is written to
+<outdir>/divisions.json.
 """
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -16,7 +19,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # python -I adds neither the script dir nor cwd
 from _safe_path import path_arg as _path  # type: ignore[import-not-found]  # noqa: E402
 
-_FMT = "%.10g"
+_FMT = "%.17g"  # round-trips float64
 
 
 repo, out = _path(sys.argv[1]), _path(sys.argv[2])
@@ -24,6 +27,9 @@ out.mkdir(parents=True, exist_ok=True)
 divs = json.load(open(repo / "tests/fixture/nclimdiv/divisions.json"))
 awc = json.load(open(repo / "tests/fixture/palmer_awc.json"))
 fx = repo / "tests/fixture/palmer"
+if wanted := os.environ.get("PALMER_DIVISIONS"):
+    divs = [d for d in divs if d in wanted.split(",")]
+(out / "divisions.json").write_text(json.dumps({"divisions": divs}) + "\n")
 np.savetxt(out / "precip_in.txt", np.stack([np.load(fx / d / "precips.npy").astype(float) for d in divs]), fmt=_FMT)
 np.savetxt(out / "pet_in.txt", np.stack([np.load(fx / d / "pet.npy").astype(float) for d in divs]), fmt=_FMT)
 np.savetxt(out / "awc.txt", np.array([awc[d] for d in divs]), fmt=_FMT)

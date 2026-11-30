@@ -4,11 +4,14 @@ usage: run_all.py <upstream-checkout> <repo> <outdir>
 
 Inputs are the committed monthly precipitation and PET (inches), per-division AWC (inches), and the
 1931-1990 calibration window, so the run is like-for-like with tests/fixture/palmer/<div>/sc*.npy.
-Writes (344, 1536) text matrices; comparison is REFIMPL-32/33's job, the printout only reproduces
-the smoke numbers quoted in palmer-comparators.md.
+Writes (divisions, 1536) text matrices and, for REFIMPL-31, stages.npz with the water balance,
+departures, K', unscaled Z, duration factors and outputs. The printout only reproduces the smoke
+numbers quoted in palmer-comparators.md. PALMER_DIVISIONS (comma-separated ids) limits the run.
+alpha to delta are not returned by the upstream functions; the departure carries them.
 """
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -26,6 +29,11 @@ out.mkdir(parents=True, exist_ok=True)
 divs = json.load(open(repo / "tests/fixture/nclimdiv/divisions.json"))
 awc = json.load(open(repo / "tests/fixture/palmer_awc.json"))
 fx = repo / "tests/fixture/palmer"
+if wanted := os.environ.get("PALMER_DIVISIONS"):
+    divs = [d for d in divs if d in wanted.split(",")]
+poy = scpdsi_tools.period_of_year(pd.date_range("1895-01-01", periods=1536, freq="MS"), "monthly")
+BALANCE = {"pr": "pr", "pro": "pro", "pl": "pl", "r": "r", "tl": "l", "et": "et", "ro": "ro"}
+stages: dict[str, list[np.ndarray]] = {}
 dates = pd.date_range("1895-01-01", periods=1536, freq="MS")
 cols = {"pdsi": "scpdsi", "zindex": "sczindex", "phdi": "scphdi", "pmdi": "scpmdi"}
 got: dict[str, list[np.ndarray]] = {c: [] for c in cols}
@@ -37,8 +45,25 @@ for d in divs:
     )
     for c in cols:
         got[c].append(r[c].to_numpy())
+    # the steps scpdsi() takes before its rescaling, with the same private functions and defaults
+    calibration = (dates >= pd.Timestamp("1931-01-01")) & (dates <= pd.Timestamp("1990-12-31"))
+    balance = scpdsi_tools._water_balance(p, e, float(awc[d]))
+    departure, k_prime = scpdsi_tools._cafec(balance, p, e, poy, 12, calibration)
+    z = k_prime[poy - 1] * departure
+    p_q = (scpdsi_tools.PALMER_P, scpdsi_tools.PALMER_Q)
+    default = ((1.0 - p_q[0]) / p_q[1], p_q[0] / p_q[1])
+    wet = scpdsi_tools._duration_factors(z[calibration], +1, 48) or default
+    dry = scpdsi_tools._duration_factors(z[calibration], -1, 48) or default
+    row = {stage: balance[key] for stage, key in BALANCE.items()}
+    row.update(d=departure, kprime=k_prime, k=k_prime, z=z, dur=np.array([*wet, *dry]))
+    row.update(z_final=r["zindex"].to_numpy(), pdsi=r["pdsi"].to_numpy())
+    row.update(phdi=r["phdi"].to_numpy(), pmdi=r["pmdi"].to_numpy())
+    for stage, values in row.items():
+        stages.setdefault(stage, []).append(values)
+np.savez_compressed(out / "stages.npz", **{stage: np.stack(values) for stage, values in stages.items()})
+(out / "divisions.json").write_text(json.dumps({"divisions": divs}) + "\n")
 for c in cols:
-    np.savetxt(out / f"{c}.txt", np.stack(got[c]), fmt="%.10g")
+    np.savetxt(out / f"{c}.txt", np.stack(got[c]), fmt="%.17g")
 
 for c, ref in cols.items():
     a = np.stack(got[c])

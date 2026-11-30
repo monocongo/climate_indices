@@ -3,6 +3,7 @@
 # Upstream is cloned at run time at a pinned commit and mounted read-only; the container has no network.
 #
 # usage: run.sh <repo-root> <work-dir>      needs: git, docker, uv
+# PALMER_DIVISIONS=0101,... limits the divisions; the as-published run needs 0101 first.
 set -euo pipefail
 REPO=$(cd "$1" && pwd)
 WORK=$(mkdir -p "$2" && cd "$2" && pwd)
@@ -25,6 +26,7 @@ fi
 git -C "$WORK/upstream" reset --hard -q "$UPSTREAM_SHA"
 git -C "$WORK/upstream" clean -fd -q
 uv run --project "$REPO" python -I "$HERE/prep.py" "$REPO" "$WORK/data"
+cp "$WORK/data/divisions.json" "$WORK/out/divisions.json"
 docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
   -v "$WORK/upstream:/work/upstream:ro" -v "$WORK/data:/work/data:ro" -v "$WORK/out:/work/out" \
   -v "$HERE/jk_run_all.m:/work/jk_run_all.m:ro" \

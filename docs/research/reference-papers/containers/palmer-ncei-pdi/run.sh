@@ -3,8 +3,22 @@
 # Nothing from upstream is committed; this fetches it, verifies the pinned checksums, patches
 # only the documented parameter statement in a scratch copy, compiles and runs.
 #
-# usage: run.sh <repo-root> <work-dir>      needs: curl, gfortran, uv
+# REFIMPL-31 modes: "published" (default) is that program. "supplied-sp" and "supplied-dp" also
+# apply instrument.py (supplied PET, 12-decimal input and output) and build in the published
+# single precision or in double precision. PALMER_DIVISIONS=0101,... limits the divisions.
+#
+# usage: run.sh <repo-root> <work-dir> [published|supplied-sp|supplied-dp]
+# needs: curl, gfortran, uv
 set -euo pipefail
+MODE=${3:-published}
+PREP=()
+FLAGS=()
+case "$MODE" in
+  published) ;;
+  supplied-sp) PREP=(supplied) ;;
+  supplied-dp) PREP=(supplied); FLAGS=(-fdefault-real-8 -fdefault-double-8) ;;
+  *) echo "error: unknown mode $MODE" >&2; exit 2 ;;
+esac
 REPO=$(cd "$1" && pwd)
 WORK=$(mkdir -p "$2" && cd "$2" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -26,16 +40,23 @@ tail -n +59 soilcnst.asc > soilcnst_div.asc
 
 cd "$WORK/run"
 cp ../upstream/soilcnst_div.asc fort.14
-uv run --project "$REPO" python -I "$HERE/prep.py" "$REPO" "$WORK/upstream/soilcnst_div.asc" "$WORK/run"
+# ${a[@]+...}: bash 3.2 treats an empty array as unset under set -u.
+uv run --project "$REPO" python -I "$HERE/prep.py" "$REPO" "$WORK/upstream/soilcnst_div.asc" "$WORK/run" \
+  ${PREP[@]+"${PREP[@]}"}
 
 # The program documents that analysis years are set by editing its parameter statement.
 sed -e 's/nendyr=2000,/nendyr=2022,/' -e 's/nendmo= 9,/nendmo=12,/' -e 's/iouteyr=2000)/iouteyr=2022)/' \
   ../upstream/pdi.f > pdi_patched.f
-gfortran -std=legacy -O0 -w -o pdi pdi_patched.f
+if [[ "$MODE" != published ]]; then
+  uv run --project "$REPO" python -I "$HERE/instrument.py" "$WORK/run/pdi_patched.f" "$WORK/run/pdi_instrumented.f"
+  mv pdi_instrumented.f pdi_patched.f
+fi
+gfortran -std=legacy -O0 -w ${FLAGS[@]+"${FLAGS[@]}"} -o pdi pdi_patched.f
 ./pdi
 # Outputs, 344 divisions x 1895-2022: fort.21 WPLM (PMDI), fort.22 PDSI, fort.23 Z, fort.24 PHDI.
 # Checked explicitly: bash 3.2 does not abort on a failed [[ ]] under set -e.
+NDIV=$(($(wc -l < fort.10) / 128))
 for u in 21 22 23 24; do
-  [[ "$(wc -l < "fort.$u")" -eq $((344 * 128)) ]] || { echo "error: fort.$u has the wrong row count" >&2; exit 1; }
+  [[ "$(wc -l < "fort.$u")" -eq $((NDIV * 128)) ]] || { echo "error: fort.$u has the wrong row count" >&2; exit 1; }
 done
-echo "ok: $WORK/run/fort.2[1-4] hold 344 x 128 rows each"
+echo "ok: $WORK/run/fort.2[1-4] hold $NDIV x 128 rows each ($MODE)"
