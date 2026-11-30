@@ -130,7 +130,9 @@ A series is committed only where those terms allow it.
    An `RH` of -1 is a trace and counts as 0, and a blank value is missing.
    It follows the month rule in step 4.
    It need not match the series in either package's examples.
-3. The other four stations come from NCEI GHCN-Daily, using `PRCP`, `TMAX`, and `TMIN`, in tenths of mm and of degrees Celsius.
+   De Bilt is always included and does not compete in the classes.
+3. The other four stations, one per class in steps 5 to 8, are drawn from every station in the retrieved NCEI GHCN-Daily station list, worldwide, excluding De Bilt (WMO 06260).
+   They use `PRCP`, `TMAX`, and `TMIN`, in tenths of mm and of degrees Celsius.
    An absent value, -9999, or a value with a quality flag is missing.
    So is `PRCP` with measurement flag `P` (missing presumed zero); a trace (flag `T`) counts as 0.
 4. A month is valid with no missing precipitation day and at most 3 missing days each of maximum and minimum temperature.
