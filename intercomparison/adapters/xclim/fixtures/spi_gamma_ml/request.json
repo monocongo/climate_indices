@@ -1,0 +1,23 @@
+{
+  "index": "spi",
+  "inputs": {
+    "precip": {
+      "path": "precip.csv",
+      "sha256": "bc01eccd540519d75932323d5340c71ca46ae57179d77b92d2247082871e7b4f",
+      "units": "mm"
+    }
+  },
+  "positions": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "2001/2010",
+    "distribution": "gamma",
+    "estimator": "ml",
+    "location_offset": "fixed_0",
+    "scale": 3,
+    "zero_handling": "mass_n0_over_n"
+  },
+  "schema_version": 1,
+  "study": "xclim-fixture-spi_gamma_ml",
+  "unit": "synthetic"
+}

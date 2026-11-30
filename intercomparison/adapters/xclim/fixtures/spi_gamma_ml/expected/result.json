@@ -1,0 +1,36 @@
+{
+  "comparator": "xclim",
+  "effective_method": {
+    "accumulation": "mean",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "2001/2010",
+    "distribution": "gamma",
+    "estimator": "ml",
+    "fit_failure": "nan_except_zeros_scored_from_zero_mass",
+    "inverse_normal": "exact",
+    "location_offset": "fixed_0",
+    "missing_data_minimum_sample": "nan_propagates_in_window_fit_needs_2",
+    "output_bound": "clip_8.21",
+    "plotting_position": "not_applicable",
+    "scale": 3,
+    "zero_handling": "mass_n0_over_n"
+  },
+  "outputs": {
+    "spi": {
+      "path": "spi.csv",
+      "sha256": "e52cdc14f20512ac2426bd4278024e2a0bee7a087e724c659db6c0d7337efe83"
+    }
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "schema_version": 1,
+  "software": {
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "python": "3.12.13",
+    "scipy": "1.18.1",
+    "xarray": "2026.9.0"
+  },
+  "version": "1.0.0",
+  "wall_time_s": 0.01780733303166926,
+  "warnings": []
+}
