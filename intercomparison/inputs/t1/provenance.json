@@ -1,5 +1,5 @@
 {
-  "source": "NOAA National Centers for Environmental Information (NCEI) Climate Divisional Database (nClimDiv)",
+  "source": "Per subset. precip: NOAA NCEI Climate Divisional Database (nClimDiv), checked against climdiv-pcpndv for division 0101 only. pet: recorded as equal to NCEI pdi.f single-precision Thornthwaite PE; the run that produced it is unknown. temp: unknown (not recorded). awc: matches NCEI soilcnst.asc plus the 1 inch surface layer.",
   "url": "https://www.ncei.noaa.gov/pub/data/cirs/climdiv/",
   "download_date": null,
   "subset_description": "Benchmark input tier T1: monthly inputs for 344 CONUS climate divisions, January 1895 through December 2022 (1536 values per series). Subsets: precip (inches per month, float64), pet (inches per month, float64), temp (degrees Fahrenheit, legacy object dtype), and awc (inches, one value per division in tests/fixture/palmer_awc.json).",
