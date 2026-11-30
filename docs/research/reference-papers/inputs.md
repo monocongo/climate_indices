@@ -24,11 +24,11 @@ A study records the checksum of each input it reads.
 | --- | --- | --- | --- |
 | `T0` | not built | generator only | REFIMPL-11, [#1613](https://github.com/monocongo/climate_indices/issues/1613) |
 | `T1/precip`, `T1/pet`, `T1/temp`, `T1/awc` | pinned | yes | this ticket |
-| `T1b/stations` | to acquire | decided by licence | follow-up, not yet filed |
-| `T2/morocco-chirps3`, `T2/acf-gridmet` | digests recorded, no provenance record | no | follow-up, not yet filed |
+| `T1b/stations` | to acquire | decided by licence | [#1718](https://github.com/monocongo/climate_indices/issues/1718) |
+| `T2/morocco-chirps3`, `T2/acf-gridmet` | digests recorded, no provenance record | no | [#1719](https://github.com/monocongo/climate_indices/issues/1719) |
 | `T3/speibase-divisions` | pinned | yes | existing fixture |
-| `T3/global-sample` | to acquire | decided at acquisition | follow-up, not yet filed |
-| `T4/nclimgrid` | benchmark retrieval recorded, no provenance record | no | follow-up, not yet filed |
+| `T3/global-sample` | to acquire | decided at acquisition | [#1720](https://github.com/monocongo/climate_indices/issues/1720) |
+| `T4/nclimgrid` | benchmark retrieval recorded, no provenance record | no | [#1721](https://github.com/monocongo/climate_indices/issues/1721) |
 
 ## T0: synthetic series
 
@@ -78,6 +78,7 @@ AWC ranges from 4 to 11 inches.
   The `-` is most likely the February sign, split off in parsing; this is not checked against NCEI.
   `float(str(value).split()[0])` drops it and leaves February positive.
   A study that uses temperature states how it treats those 12 divisions; the pinned bytes are unchanged.
+  [#1722](https://github.com/monocongo/climate_indices/issues/1722) tracks the check.
 - [`palmer-provenance.md`](../../algorithm_refs/palmer-provenance.md) records `T1/pet` as equal to the single-precision Thornthwaite PE of NCEI `pdi.f`.
   A study of PET methods does not treat it as method-free input.
 - The run that produced `T1/pet`, the source of `T1/temp`, and the retrieval date of all four subsets were not recorded.
