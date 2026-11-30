@@ -22,6 +22,7 @@ import argparse
 import collections
 import datetime
 import json
+import re
 import subprocess  # nosec B404 # runs only git, with literal arguments and no shell
 import sys
 from collections.abc import Sequence
@@ -438,6 +439,14 @@ def _git(*arguments: str) -> str:
     return result.stdout.strip()
 
 
+def prereg_tag_argument(value: str) -> str:
+    """A ``prereg/1633-N`` tag, rebuilt from its number so no option-like text reaches git."""
+    match = re.fullmatch(r"prereg/1633-([1-9][0-9]*)", value)
+    if match is None:
+        raise argparse.ArgumentTypeError(f"expected a tag like prereg/1633-1, not {value!r}")
+    return f"prereg/1633-{int(match[1])}"
+
+
 def preregistration(tag: str | None) -> dict[str, str] | None:
     if tag is None:
         return None
@@ -572,7 +581,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--work", required=True, type=contract.path_arg)
     parser.add_argument("--backend", choices=("python", "native"), default="python")
     parser.add_argument("--divisions", help="comma-separated ids; default: all of divisions.json")
-    parser.add_argument("--prereg-tag")
+    parser.add_argument("--prereg-tag", type=prereg_tag_argument)
     arguments = parser.parse_args(argv)
     known = all_divisions()
     divisions = arguments.divisions.split(",") if arguments.divisions else known

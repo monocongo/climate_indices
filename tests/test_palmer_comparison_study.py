@@ -265,3 +265,10 @@ def test_an_interrupted_comparison_leaves_no_earlier_results(tmp_path: Path, mon
     with pytest.raises(KeyboardInterrupt):
         study.compare(tmp_path, ["0101"], None)
     assert list((tmp_path / "results").iterdir()) == []
+
+
+def test_only_a_study_tag_reaches_git() -> None:
+    assert study.prereg_tag_argument("prereg/1633-12") == "prereg/1633-12"
+    for value in ("--output=x", "main", "prereg/1633-1^{tree}", "prereg/1633-0", "prereg/1633-1\n"):
+        with pytest.raises(study.argparse.ArgumentTypeError):
+            study.prereg_tag_argument(value)
