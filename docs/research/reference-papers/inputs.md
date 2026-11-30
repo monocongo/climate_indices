@@ -12,6 +12,7 @@ A study records the checksum of each input it reads.
 
 - A tier holds inputs only.
   Zero replacement, masking, padding, unit conversion, PET estimation, and accumulation belong to the study configuration, not to the tier.
+  A step that a tier's own rule states, such as the T1b monthly construction, is part of that tier.
 - A selection rule uses raw inputs and station or cell metadata only.
   No index output takes part in a selection.
 - T1, the two T2 subsets, `T3/speibase-divisions`, and T4 have already been used to compute index outputs.
@@ -39,7 +40,7 @@ They are committed before any comparator runs on them, and each study cites that
 A case added or removed later is a dated amendment, and no case is dropped because of its results.
 The C5 stress cases in [`protocol.md`](protocol.md) and the stress cases listed in [#1613](https://github.com/monocongo/climate_indices/issues/1613) are the minimum content.
 
-**Regimes.** The #1613 parameter grid sets them, including probabilities of zero from 0 to 0.9.
+**Regimes.** The #1613 parameter grid sets them, including probabilities of zero of 0, 0.1, 0.5, and 0.9.
 
 **Limits.** Synthetic series test behavior against a known truth, not agreement on observed climate.
 
@@ -124,11 +125,12 @@ A series is committed only where those terms allow it.
    Monthly precipitation is the sum of the daily values.
    Monthly maximum and minimum temperature are the means of their available days, and mean temperature is the average of those two means.
    Every variable of an invalid month is missing.
+   Monthly series are stored in mm and degrees Celsius, and this monthly construction is part of the tier.
 5. A station is eligible when the span from its first to its last valid month, counting both, is at least 960 months (80 years), at least 95% of the months in that span are valid, and each calendar month has at least 27 valid years in 1991-2020.
 6. The classes use 1991-2020 valid months and the station's listed latitude; latitude 0 counts as north.
    Annual precipitation is the sum of the 12 calendar-month means.
    The thresholds are project choices, not a published climate classification.
-   They are filled in this order, and a station fills one class only.
+   Each eligible station belongs to the first class, in this order, whose condition it meets.
 
    | Class | Condition |
    | --- | --- |
@@ -142,7 +144,7 @@ A series is committed only where those terms allow it.
 8. If no station is eligible for a class, lower the 960-month span to 720, then to 480 months, for that class only, and record the span used.
    If none is eligible at 480 months, report the class as empty.
 
-**Limits.** Five stations show behavior in particular regimes.
+**Limits.** Up to five stations show behavior in particular regimes.
 They do not estimate how often a behavior occurs.
 The rule acquires no radiation, humidity, or wind, so `T1b` does not supply the Penman-Monteith inputs that [#1623](https://github.com/monocongo/climate_indices/issues/1623) names.
 Station records can contain inhomogeneities, which this rule does not test.
@@ -210,7 +212,7 @@ It does not depend on a random number generator or its version.
 - Equal counts per stratum over-represent rare classes.
   A global figure needs weights from the eligible cell counts and areas, which the acquisition records for each stratum.
 - `T3` holds precipitation and computed PET, not the meteorology behind that PET.
-  It cannot serve a study in which each package computes its own PET, such as experiment (b) of [#1621](https://github.com/monocongo/climate_indices/issues/1621).
+  It cannot serve a study in which each package computes its own PET, such as experiment (b) of [#1621](https://github.com/monocongo/climate_indices/issues/1621) or the Penman-Monteith comparison of [#1623](https://github.com/monocongo/climate_indices/issues/1623).
 - CRU TS is interpolated from stations.
   Where station support is thin, a cell can carry climatological values, and this rule does not filter such cells.
 

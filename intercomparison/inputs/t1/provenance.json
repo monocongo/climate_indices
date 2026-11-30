@@ -9,6 +9,6 @@
     "rtol": 0,
     "atol": 0
   },
-  "license": "nClimDiv values are a U.S. Government work, public domain (17 U.S.C. Sec. 105). docs/algorithm_refs/palmer-provenance.md records the pet arrays as equal to NCEI pdi.f single-precision PE.",
+  "license": "nClimDiv values are a U.S. Government work, public domain (17 U.S.C. Sec. 105).",
   "notes": "download_date is the date commit fde3b1b6 added the arrays; the retrieval date from NCEI was not recorded. These are committed bytes: no script rebuilds them from the NCEI files. precip agrees to 2 decimals with NCEI climdiv-pcpndv, verified for division 0101 only (tests/fixture/ncei_spi/provenance.json, issue #777). docs/algorithm_refs/palmer-provenance.md records pet as equal to pdi.f single-precision Thornthwaite PE; the run that produced it and the source of temp were not recorded. temp is read as degrees Fahrenheit by tests/test_speibase_reference.py. Twelve January 1936 temp values (divisions 2101, 2403, 2406, 3201-3209) end in a stray minus sign that most likely belongs to the unsigned February 1936 value; not checked against NCEI. Each awc value equals the matching value in the public NCEI soilcnst.asc plus the 1 inch surface layer (docs/research/reference-papers/containers/palmer-ncei-pdi/prep.py). checksum_sha256 is the SHA-256 of the shasum -a 256 listing of all 1033 files by repository-relative path in C-locale order; per-subset digests are in checksums.json. tests/fixture/palmer/provenance.json describes the index outputs stored beside these inputs."
 }
