@@ -233,7 +233,8 @@ def test_mcguinness_bordne_coefficients_are_passed_and_reported() -> None:
 def test_da02_pr_as_a_rate_not_per_month_is_noted(method: str) -> None:
     """xclim converts DA02's pr to mm/month with a 30.4375-day month; the adapter keeps the unit and says so."""
     (note,) = mapping.pet_precip_notes(method, "rate", "mm/d")
-    assert "'mm/d'" in note and "30.4375 days" in note
+    assert "'mm/d'" in note
+    assert "30.4375 days" in note
     assert mapping.pet_precip_notes(method, "per_month", "mm/month") == []
     assert mapping.pet_precip_notes(method, None, None) == []  # xclim reports a missing pr itself
 
@@ -653,7 +654,8 @@ def test_a_dry_season_scores_its_zeros_at_the_upper_bound() -> None:
     """August's windows are all zero: no fit, a zero mass of 1, so the zeros score +8.21 (the warning)."""
     result, times, spi = _expected("spi_gamma_app_dry_season")
     (note,) = result["warnings"]
-    assert "calendar month(s) 08" in note and "zeros are still scored" in note
+    assert "calendar month(s) 08" in note
+    assert "zeros are still scored" in note
     augusts = [i for i, label in enumerate(times) if label.endswith("-08")]
     assert spi[augusts].tolist() == [8.21] * len(augusts)
 
@@ -668,7 +670,8 @@ def test_the_zero_budget_warning_counts_exactly_the_steps_at_the_lower_bound() -
     inputs = _inputs("spei_gamma_app_zero_budget")
     budget = inputs["precip"][1] - inputs["pet"][1]
     means = {times[i]: sum(budget[i - 2 : i + 1]) / 3 for i in range(2, len(times))}
-    assert means["2003-06"] == 0.0 and means["2005-06"] == 0.0
+    assert means["2003-06"] == 0.0
+    assert means["2005-06"] == 0.0
     assert math.copysign(1, budget[times.index("2004-05")]) == -1  # a budget of -0.0
     assert -1e-16 < means["2006-06"] < 0 < means["2009-06"] < 1e-16
     assert (means["2008-06"], means["2007-06"]) == pytest.approx((-0.3, 0.3))
