@@ -31,6 +31,8 @@ YEARS = range(1895, 2023)
 if wanted := os.environ.get("PALMER_DIVISIONS"):
     keep = {item.strip() for item in wanted.split(",")}
     divs = [d for d in divs if d in keep]
+if not divs:
+    raise SystemExit("PALMER_DIVISIONS matches no fixture division")
 (out / "divisions.json").write_text(json.dumps({"divisions": divs}) + "\n")
 
 with open(out / "fort.10", "w") as ft, open(out / "fort.11", "w") as fp:
