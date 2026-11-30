@@ -74,7 +74,8 @@ The unpatched program stays as the as-published run.
 ## Rungs
 
 P0 and P1 of the [Palmer ladder](protocol.md#palmer-ladder) are run.
-Spin-up and initial state, K form, recursion rules, and rescaling passes are unalignable, so every P1 difference is a residual with those axes unaligned.
+Spin-up and initial state, K form, recursion rules, and rescaling passes are unalignable, so a P1 difference between two different implementations is a residual with those axes unaligned.
+The Python and native library runs of one function (H1b, H2c) share all four, so a difference between them is a backend difference.
 #1633 asks for each implementation's own PE as a separate experiment. This pre-registration runs only `pdi_f-published`, and that is a reduction in scope. `JonKing93/pdsi` could be run on its own PE with the latitude in `soilcnst.asc` (the recipe does so for 0101, but `compare` does not read it), and the library's `eto_thornthwaite` is not run either. `scpdsi-tools` derives PE from daily temperature, which the fixtures do not have. The PE-method comparison belongs to REFIMPL-32 ([#1634](https://github.com/monocongo/climate_indices/issues/1634)).
 
 ## Class edges and stages

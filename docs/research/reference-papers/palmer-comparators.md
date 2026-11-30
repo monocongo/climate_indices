@@ -186,8 +186,8 @@ Two runs. "Supplied PE" runs the steps of `pdsi.m` in order with the fixture's `
 (the division fixtures store no latitude), on all 344 divisions. "As published" calls
 `pdsi()` with its own Thornthwaite PE for division 0101 at the latitude implied by
 `soilcnst.asc` (-tan(lat) = -0.6899, about 34.6 degrees). Recorded input mismatch: the
-as-published call is made in millimetres and degrees C (`jk_run_all.m:50`, with the conversion
-in `prep.py:33`), while the supplied-PE run stays in inches, so the two runs are not
+as-published call is made in millimetres and degrees C (`jk_run_all.m`, with the temperature
+conversion in `prep.py`), while the supplied-PE run stays in inches, so the two runs are not
 like-for-like in units.
 
 | Check | Result |

@@ -7,7 +7,7 @@ Inputs are the committed monthly precipitation and PET (inches), per-division AW
 Writes (divisions, 1536) text matrices and, for REFIMPL-31, stages.npz with the water balance,
 departures, K', unscaled Z, duration factors and outputs. The printout only reproduces the smoke
 numbers quoted in palmer-comparators.md. PALMER_DIVISIONS (comma-separated ids) limits the run.
-alpha to delta are not returned by the upstream functions; the departure carries them.
+alpha to delta and T are not returned by the upstream functions, so stages.npz does not include them.
 """
 
 import json

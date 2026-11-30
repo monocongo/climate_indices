@@ -209,7 +209,7 @@ L0 to L4 align axes of the normal-scale indices in [`method-matrix.json`](method
 | P0 | as shipped: each implementation's own inputs, potential evapotranspiration (PE), and defaults |
 | P1 | supplied precipitation, PE, and available water capacity as the same values, and the same Calibration Period |
 
-No implementation surveyed in [`palmer-comparators.md`](palmer-comparators.md) offers an option for the following, so there is no rung for them. They are *unalignable*: a difference at P1 is "residual with these axes unaligned".
+No implementation surveyed in [`palmer-comparators.md`](palmer-comparators.md) offers an option for the following, so there is no rung for them. They are *unalignable*: a difference at P1 between implementations that treat them differently is "residual with these axes unaligned".
 
 - soil-moisture spin-up and initial state;
 - the form of the K factor (Palmer's 17.67 renormalisation or the unnormalised K');
@@ -217,7 +217,7 @@ No implementation surveyed in [`palmer-comparators.md`](palmer-comparators.md) o
 - the number of self-calibration rescaling passes.
 
 A rung is added here only when two implementations can be run at it.
-A Palmer result is attributed to the first *stage* that differs, in the order the study pre-registers, not to a rung.
+A Palmer result is attributed to the first *stage* that is neither *numerically identical* nor *equivalent* (see [Difference classes](#difference-classes)), among the stages the implementations expose, in the order the study pre-registers, not to a rung.
 
 ## Units and sample size
 
