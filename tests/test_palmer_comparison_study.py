@@ -1,0 +1,167 @@
+"""Offline tests of the REFIMPL-31 study code (issue 1633): no comparator is downloaded or run."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+from types import ModuleType
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).parent.parent
+PALMER_FIXTURES = ROOT / "tests/fixture/palmer"
+
+
+def _load(name: str, path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+study = _load("refimpl31_study", ROOT / "intercomparison/studies/refimpl-31-palmer/study.py")
+instrument = _load(
+    "refimpl31_instrument", ROOT / "docs/research/reference-papers/containers/palmer-ncei-pdi/instrument.py"
+)
+
+
+@pytest.fixture(scope="module")
+def stages_0101(palmer_division_inputs):
+    precips, pet, awc = palmer_division_inputs["0101"]
+    return {index: study.library_stages(precips, pet, awc, index) for index in ("pdsi", "scpdsi")}
+
+
+@pytest.mark.parametrize(
+    ("stage", "fixture"),
+    [
+        ("alpha", "alphas"),
+        ("beta", "betas"),
+        ("gamma", "gammas"),
+        ("delta", "deltas"),
+        ("z", "zindex"),
+        ("pdsi", "pdsi"),
+        ("phdi", "phdi"),
+        ("pmdi", "pmdi"),
+    ],
+)
+def test_library_stage_chain_reproduces_the_standard_fixtures(stages_0101, stage, fixture) -> None:
+    expected = np.load(PALMER_FIXTURES / "0101" / f"{fixture}.npy")
+    # the tolerance tests/test_palmer.py holds these arrays to
+    np.testing.assert_allclose(stages_0101["pdsi"][stage], expected, rtol=0, atol=5e-5)
+
+
+def test_stage_chain_is_the_one_behind_the_public_functions(stages_0101) -> None:
+    for index, stages in stages_0101.items():
+        # d and the unscaled Z are two views of one chain: Z = K * d
+        np.testing.assert_allclose(
+            stages["z"], np.tile(stages["k"], 128) * stages["d"], rtol=0, atol=1e-10, err_msg=index
+        )
+    scz = np.load(PALMER_FIXTURES / "0101" / "sczindex.npy")
+    np.testing.assert_allclose(stages_0101["scpdsi"]["z_final"], scz, rtol=0, atol=5e-5)
+    np.testing.assert_array_equal(stages_0101["scpdsi"]["k"], stages_0101["scpdsi"]["kprime"])
+    assert {"xrec_pdi", "xrec_wells"} <= stages_0101["pdsi"].keys()
+
+
+def test_attribution_names_the_first_compared_stage_that_differs() -> None:
+    classes = {"pr": "numerically identical", "alpha": "equivalent", "kprime": "above reporting precision",
+               "z": "above reporting precision", "pdsi": "category-changing", "phdi": "below reporting precision"}  # fmt: skip
+    assert study.attribute(classes) == {"first_differing_stage": "kprime", "final_above_reporting_precision": ["pdsi"]}
+    assert study.attribute({"z": "equivalent"}) == {
+        "first_differing_stage": None,
+        "final_above_reporting_precision": [],
+    }
+    assert study.attribute({"pdsi": "no overlap"})["final_above_reporting_precision"] == []
+
+
+def test_pair_comparison_makes_a_valid_metrics_document(tmp_path: Path) -> None:
+    pytest.importorskip("jsonschema")
+    divisions = ["0101", "0102"]
+    z = np.linspace(-5, 5, 48).reshape(2, 24)
+    a = {"z": z, "pdsi": z, "kprime": np.ones((2, 12))}
+    b = {"z": z, "pdsi": z + np.array([[0.0], [0.6]]), "kprime": np.ones((2, 12)), "dur": np.zeros((2, 4))}
+    records, attribution = study.compare_pair(a, b, divisions, implementations=["x", "y"], fields={"rung": "P1"})
+    assert attribution["compared_stages"] == ["kprime", "z", "pdsi"]
+    assert attribution["units"]["0101"]["first_differing_stage"] is None
+    assert attribution["units"]["0102"]["first_differing_stage"] == "pdsi"
+    assert attribution["units"]["0102"]["classes"]["pdsi"] == "category-changing"
+    study.metrics.write_metrics(
+        tmp_path / "metrics.json",
+        {
+            "schema_version": 1,
+            "protocol_version": study.metrics.PROTOCOL_VERSION,
+            "study": "refimpl-31-palmer",
+            "created": "2026-11-30",
+            "harness": {"git_commit": "0" * 40, "git_dirty": False},
+            "preregistration": None,
+            "manifest_sha256": "0" * 64,
+            "records": records,
+        },
+    )
+
+
+def test_pdsi_class_edges_follow_the_upper_inclusive_rule() -> None:
+    codes = study.metrics.classify([-4.0, -1.0, -0.5, 0.5, 0.51], study.PDSI_EDGES)
+    assert codes.tolist() == [0, 3, 4, 5, 6]
+
+
+def test_every_pair_names_registered_runs() -> None:
+    assert {run for pair in study.PAIRS for run in pair} <= study.RUNS.keys()
+
+
+def test_absent_run_is_none_and_a_run_lacking_a_division_stops(tmp_path: Path) -> None:
+    assert study.load_run("ktripa", tmp_path, ["0101"]) is None
+    out = tmp_path / "ktripa/out"
+    out.mkdir(parents=True)
+    (out / "divisions.json").write_text('{"divisions": ["0102"]}')
+    np.savez(out / "stages.npz", z=np.zeros((1, 1536)))
+    with pytest.raises(SystemExit, match="has no divisions"):
+        study.load_run("ktripa", tmp_path, ["0101"])
+
+
+def test_run_rows_follow_the_requested_division_order(tmp_path: Path) -> None:
+    out = tmp_path / "ktripa/out"
+    out.mkdir(parents=True)
+    (out / "divisions.json").write_text('{"divisions": ["0101", "0102"]}')
+    np.savez(out / "stages.npz", z=np.array([[1.0], [2.0]]))
+    assert study.load_run("ktripa", tmp_path, ["0102", "0101"])["z"].tolist() == [[2.0], [1.0]]
+
+
+def test_instrumented_pdi_f_fields_are_read_back(tmp_path: Path) -> None:
+    def record(prefix: str, values) -> str:
+        return prefix + "".join(f"{v:20.12f}" for v in values)
+
+    months = np.arange(12.0)
+    for unit in (21, 22, 23, 24, 32, 33, 34, 35, 36, 37, 38, 39):
+        lines = [record(f"0101 {1895 + year:4d}", months + unit) for year in range(128)]
+        if unit == 22:
+            lines[-1] = record("0101 2022", [-99.99] * 12)
+        (tmp_path / f"fort.{unit}").write_text("\n".join(lines) + "\n")
+    # unit 20: ALP BET GAM DEL AK, nine means, AKHAT, DBAR, TRAT
+    coefficients = [record(f"0101{m:3d}", np.arange(17.0) + 1) for m in range(1, 13)]
+    (tmp_path / "fort.20").write_text("\n".join(coefficients) + "\n")
+
+    stages = study.load_pdi_f_supplied(tmp_path, ["0101"])
+
+    assert stages["z"].shape == (1, 1536)
+    assert stages["z"][0, :2].tolist() == [23.0, 24.0]
+    assert np.isnan(stages["pdsi"][0, -12:]).all() and np.isfinite(stages["pdsi"][0, :-12]).all()
+    assert [stages[s][0, 0] for s in ("alpha", "delta", "k", "kprime", "trat")] == [1.0, 4.0, 5.0, 15.0, 17.0]
+    assert stages["d"][0, 0] == pytest.approx(23.0 / 5.0)
+
+
+def test_instrument_requires_each_anchor_exactly_once() -> None:
+    source = "\n".join(old for old, _ in instrument.SUBSTITUTIONS)
+    assert instrument.instrument(source) == "\n".join(new for _, new in instrument.SUBSTITUTIONS)
+    with pytest.raises(SystemExit, match="matches 0 times"):
+        instrument.instrument("nothing")
+    with pytest.raises(SystemExit, match="matches 2 times"):
+        instrument.instrument(source + "\n" + source)
+
+
+def test_recursion_crosscheck_counts_disagreeing_months() -> None:
+    library = {"xrec_pdi": np.array([[0.0, 1.0, np.nan, 2.0]]), "xrec_wells": np.array([[0.0, 3.0, 1.0, 2.0 + 1e-12]])}
+    assert study.recursion_crosscheck(library) == {"months": 3, "disagreeing": 1, "share": 1 / 3, "max_abs": 2.0}
