@@ -64,11 +64,14 @@ NATIVE_KERNELS = (
 
 Stages = dict[str, np.ndarray]  # stage name -> array whose first axis is the division
 
+LIBRARY_PDSI = "library-python/pdsi"
+LIBRARY_SCPDSI = "library-python/scpdsi"
+
 # run name -> (lineage.json implementation id, rung)
 RUNS = {
-    "library-python/pdsi": ("climate_indices", "P1"),
+    LIBRARY_PDSI: ("climate_indices", "P1"),
     "library-native/pdsi": ("climate_indices", "P1"),
-    "library-python/scpdsi": ("climate_indices", "P1"),
+    LIBRARY_SCPDSI: ("climate_indices", "P1"),
     "library-native/scpdsi": ("climate_indices", "P1"),
     "pdi_f-published": ("ncei_pdi_f", "P0"),
     "pdi_f-supplied-sp": ("ncei_pdi_f", "P1"),
@@ -82,20 +85,20 @@ RUNS = {
 OUTPUT_DIR = {"pdi_f": "run", "jonking93": "out", "ktripa": "out"}
 # (package run, reference run); the roles are those of the pre-registration
 PAIRS = (
-    ("library-python/pdsi", "pdi_f-supplied-dp"),
-    ("library-python/pdsi", "pdi_f-supplied-sp"),
-    ("library-python/pdsi", "jonking93"),
-    ("library-native/pdsi", "library-python/pdsi"),
-    ("library-native/scpdsi", "library-python/scpdsi"),
-    ("library-python/scpdsi", "wells-oracle"),
-    ("library-python/scpdsi", "ktripa"),
+    (LIBRARY_PDSI, "pdi_f-supplied-dp"),
+    (LIBRARY_PDSI, "pdi_f-supplied-sp"),
+    (LIBRARY_PDSI, "jonking93"),
+    ("library-native/pdsi", LIBRARY_PDSI),
+    ("library-native/scpdsi", LIBRARY_SCPDSI),
+    (LIBRARY_SCPDSI, "wells-oracle"),
+    (LIBRARY_SCPDSI, "ktripa"),
     ("ktripa", "wells-oracle"),
-    ("library-python/pdsi", "pdi_f-published"),
-    ("library-python/pdsi", "nclimdiv"),
+    (LIBRARY_PDSI, "pdi_f-published"),
+    (LIBRARY_PDSI, "nclimdiv"),
     ("pdi_f-published", "nclimdiv"),
     ("pdi_f-supplied-dp", "nclimdiv"),
     ("jonking93", "nclimdiv"),
-    ("library-python/scpdsi", "nclimdiv"),
+    (LIBRARY_SCPDSI, "nclimdiv"),
     ("ktripa", "nclimdiv"),
 )
 
@@ -212,7 +215,7 @@ def write_library(work: Path, backend: str, divisions: Sequence[str]) -> None:
     awc = json.loads((ROOT / "tests/fixture/palmer_awc.json").read_text())
     out = work / f"library-{backend}"
     out.mkdir(parents=True, exist_ok=True)
-    (out / "provenance.json").unlink(missing_ok=True)  # written last: marks a complete run
+    (out / _provenance.FILENAME).unlink(missing_ok=True)  # written last: marks a complete run
     previous = palmer._native
     palmer._native = recorder
     try:
@@ -326,7 +329,7 @@ def load_run(name: str, work: Path, divisions: Sequence[str]) -> Stages | None:
         return oracle
     directory, _, index = name.partition("/")
     run = run_directory(name, work)
-    if not (run / "provenance.json").exists():
+    if not (run / _provenance.FILENAME).exists():
         return None
     available = _run_divisions(run)
     missing = sorted(set(divisions) - set(available))
@@ -364,6 +367,35 @@ def attribute(classes: dict[str, str]) -> dict[str, Any]:
     return {"first_differing_stage": first, "final_above_reporting_precision": final}
 
 
+def _compare_stage(
+    x: np.ndarray, y: np.ndarray, stage: str, *, common: dict[str, Any], product: bool
+) -> tuple[str, list[dict[str, Any]], list[tuple[int, str, float]]]:
+    """One stage of one unit: its difference class, its records, and the (row, key, value) to summarize."""
+    options: dict[str, Any] = {"stage": stage}
+    edges = PDSI_EDGES if stage in INDEXES else None
+    difference = metrics.difference_class(x, y, edges=edges)
+    mismatch = metrics.mask_mismatch(x, y)
+    records = [
+        metrics.record(5, difference, options=options, **common),
+        metrics.record(9, mismatch, options=options, **common),
+    ]
+    scalars: list[tuple[int, str, float]] = [(9, "mask_mismatch", mismatch)]
+    measured: list[tuple[int, dict[str, Any]]] = [(4, metrics.pair_agreement(x, y))]
+    if stage in INDEXES:
+        on_edges = {**options, "edges": list(PDSI_EDGES)}
+        shares = metrics.class_change_share(x, y, scale=PDSI_EDGES, drought_codes=metrics.DROUGHT_CODES)
+        measured.append((6, shares))
+        if product:
+            measured.append((7, metrics.category_agreement(x, y, scale=PDSI_EDGES)))
+            matrix = metrics.confusion_matrix(x, y, scale=PDSI_EDGES)
+            records.append(metrics.record(8, matrix, options=on_edges, **common))
+    for row, values in measured:
+        row_options = options if row == 4 else {**options, "edges": list(PDSI_EDGES)}
+        records.append(metrics.record(row, values, options=row_options, **common))
+        scalars += [(row, key, value) for key, value in values.items() if key != "n"]
+    return difference["class"], records, scalars
+
+
 def compare_pair(
     a: Stages,
     b: Stages,
@@ -387,30 +419,11 @@ def compare_pair(
         common = {"implementations": implementations, "unit": division, **fields}
         for stage in stages:
             x, y = a[stage][i], b[stage][i]
-            options: dict[str, Any] = {"stage": stage}
-            edges = PDSI_EDGES if stage in INDEXES else None
-            difference = metrics.difference_class(x, y, edges=edges)
-            classes[stage] = difference["class"]
-            class_counts.setdefault(stage, collections.Counter())[difference["class"]] += 1
-            records.append(metrics.record(5, difference, options=options, **common))
-            measured: list[tuple[int, dict[str, Any]]] = [(4, metrics.pair_agreement(x, y))]
-            mismatch = metrics.mask_mismatch(x, y)
-            records.append(metrics.record(9, mismatch, options=options, **common))
-            scalars.setdefault((9, stage, "mask_mismatch"), []).append(mismatch)
-            if stage in INDEXES:
-                on_edges = {**options, "edges": list(PDSI_EDGES)}
-                shares = metrics.class_change_share(x, y, scale=PDSI_EDGES, drought_codes=metrics.DROUGHT_CODES)
-                measured.append((6, shares))
-                if product:
-                    measured.append((7, metrics.category_agreement(x, y, scale=PDSI_EDGES)))
-                    matrix = metrics.confusion_matrix(x, y, scale=PDSI_EDGES)
-                    records.append(metrics.record(8, matrix, options=on_edges, **common))
-            for row, values in measured:
-                row_options = options if row == 4 else {**options, "edges": list(PDSI_EDGES)}
-                records.append(metrics.record(row, values, options=row_options, **common))
-                for key, value in values.items():
-                    if key != "n":
-                        scalars.setdefault((row, stage, key), []).append(value)
+            classes[stage], stage_records, values = _compare_stage(x, y, stage, common=common, product=product)
+            class_counts.setdefault(stage, collections.Counter())[classes[stage]] += 1
+            records += stage_records
+            for row, key, value in values:
+                scalars.setdefault((row, stage, key), []).append(value)
         attribution[division] = {**attribute(classes), "classes": classes}
     for (row, stage, key), values in scalars.items():
         summary = {"implementations": implementations, "unit": None, **fields}
@@ -451,8 +464,14 @@ def prereg_tag_argument(value: str) -> str:
 def preregistration(tag: str | None) -> dict[str, str] | None:
     if tag is None:
         return None
-    commit = _git("rev-parse", f"refs/tags/{tag}^{{commit}}")
-    _git("merge-base", "--is-ancestor", commit, "HEAD")
+    # git gets literal arguments only: the requested tag is looked up in its listing, never put in argv.
+    # %(*objectname) is the commit behind an annotated tag, and empty for a lightweight one.
+    listing = _git(
+        "for-each-ref", "--merged=HEAD", "--format=%(refname:strip=2) %(objectname) %(*objectname)", "refs/tags/prereg"
+    )
+    commits = {name: objects[-1] for name, *objects in map(str.split, listing.splitlines())}
+    if (commit := commits.get(tag)) is None:
+        raise SystemExit(f"{tag}: no such tag among the ancestors of HEAD")
     return {"tag": tag, "commit": commit}
 
 
@@ -473,7 +492,7 @@ def input_manifest(divisions: Sequence[str]) -> dict[str, Any]:
 def run_provenance(work: Path, runs: dict[str, Stages | None]) -> dict[str, Any]:
     """The provenance.json of every run directory read, keyed by directory name."""
     return {
-        name.partition("/")[0]: contract.read_json(run_directory(name, work) / "provenance.json")
+        name.partition("/")[0]: contract.read_json(run_directory(name, work) / _provenance.FILENAME)
         for name, stages in runs.items()
         if stages is not None and name not in ("nclimdiv", "wells-oracle")
     }
@@ -556,7 +575,7 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
         "absent_runs": [name for name, stages in runs.items() if stages is None],
     }
     contract.write_json(results / "inputs.json", manifest)
-    library = runs["library-python/pdsi"]
+    library = runs[LIBRARY_PDSI]
     if library is not None:
         attribution["H3 recursion cross-check"] = recursion_crosscheck(library)
     contract.write_json(results / "attribution.json", metrics.jsonable(attribution))

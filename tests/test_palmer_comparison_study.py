@@ -16,7 +16,8 @@ PALMER_FIXTURES = ROOT / "tests/fixture/palmer"
 
 def _load(name: str, path: Path) -> ModuleType:
     spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
@@ -154,7 +155,8 @@ def test_instrumented_pdi_f_fields_are_read_back(tmp_path: Path) -> None:
 
     assert stages["z"].shape == (1, 1536)
     assert stages["z"][0, :2].tolist() == [23.0, 24.0]
-    assert np.isnan(stages["pdsi"][0, -12:]).all() and np.isfinite(stages["pdsi"][0, :-12]).all()
+    assert np.isnan(stages["pdsi"][0, -12:]).all()
+    assert np.isfinite(stages["pdsi"][0, :-12]).all()
     assert [stages[s][0, 0] for s in ("alpha", "delta", "k", "kprime", "trat")] == [1.0, 4.0, 5.0, 15.0, 17.0]
     assert stages["d"][0, 0] == pytest.approx(23.0 / 5.0)
 
@@ -272,6 +274,21 @@ def test_only_a_study_tag_reaches_git() -> None:
     for value in ("--output=x", "main", "prereg/1633-1^{tree}", "prereg/1633-0", "prereg/1633-1\n"):
         with pytest.raises(study.argparse.ArgumentTypeError):
             study.prereg_tag_argument(value)
+
+
+def test_preregistration_looks_the_tag_up_without_passing_it_to_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def listing(*arguments: str) -> str:
+        calls.append(arguments)
+        return "prereg/1633-1 aaa bbb\nprereg/1633-2 ccc "
+
+    monkeypatch.setattr(study, "_git", listing)
+    assert study.preregistration("prereg/1633-1") == {"tag": "prereg/1633-1", "commit": "bbb"}  # annotated
+    assert study.preregistration("prereg/1633-2") == {"tag": "prereg/1633-2", "commit": "ccc"}  # lightweight
+    with pytest.raises(SystemExit, match="no such tag"):
+        study.preregistration("prereg/1633-3")
+    assert all("prereg/1633" not in argument for call in calls for argument in call)
 
 
 def test_provenance_keeps_measured_fields_and_one_commit(tmp_path: Path) -> None:

@@ -15,6 +15,8 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
+FILENAME = "provenance.json"
+
 
 def _git(repo: Path, *arguments: str) -> str:
     result = subprocess.run(  # nosec B603 B607 # git from PATH, literal subcommands, no shell
@@ -46,11 +48,12 @@ def write(repo: Path, out: Path, started_at: str, **extra: object) -> None:
         raise SystemExit(f"measured provenance fields cannot be supplied: {replaced}")
     partial = out / "provenance.json.tmp"
     partial.write_text(json.dumps({**measured, **extra}, indent=2) + "\n")
-    partial.replace(out / "provenance.json")
+    partial.replace(out / FILENAME)
 
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -I adds neither the script dir nor cwd
     from _safe_path import path_arg as _path  # type: ignore[import-not-found]
 
-    write(_path(sys.argv[1]), _path(sys.argv[2]), sys.argv[3], **dict(item.split("=", 1) for item in sys.argv[4:]))
+    extra = [item.split("=", 1) for item in sys.argv[4:]]
+    write(_path(sys.argv[1]), _path(sys.argv[2]), sys.argv[3], **dict(extra))
