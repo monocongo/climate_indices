@@ -27,7 +27,8 @@ def parse(path: Path) -> dict[int, list[float]]:
     out: dict[int, list[float]] = {}
     for line in Path(path).read_text().splitlines():
         did = int(line[:4])
-        vals = [float(line[9 + 7 * i : 16 + 7 * i]) for i in range(12)]
+        width = (len(line) - 9) // 12  # 7 columns as published, 20 from instrument.py
+        vals = [float(line[9 + width * i : 9 + width * (i + 1)]) for i in range(12)]
         out.setdefault(did, []).extend(vals)
     return out
 
