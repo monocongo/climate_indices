@@ -16,7 +16,7 @@ import datetime
 import math
 import re
 import sys
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -170,6 +170,138 @@ def applied_period(start: str, end: str) -> str:
     return f"{start[:7]}/{end[:7]}"
 
 
+def _calibration_steps(kwargs: Mapping[str, Any], times: Sequence[str]) -> list[int]:
+    """The steps inside the calibration window, which must be enough for xclim to run."""
+    first, last = kwargs["cal_start"][:7], kwargs["cal_end"][:7]
+    calibration = [i for i, label in enumerate(times) if first <= label <= last]
+    if len(calibration) < 3:  # xclim infers the frequency of the slice, which takes 3 steps
+        raise contract.ContractError(
+            f"xclim: calibration_period shares {len(calibration)} month(s) with the data, and 3 are needed"
+        )
+    return calibration
+
+
+def _ml_unit_notes(kwargs: Mapping[str, Any]) -> list[str]:
+    """Warnings for the ML fits whose result can depend on the input's unit."""
+    if kwargs["method"] != "ML":
+        return []
+    if not kwargs["fitkwargs"]:
+        return [
+            "ML with a fitted location: the result depends on the numeric scale of the input, so on its unit; "
+            "scipy does not report whether its optimizer converged"
+        ]
+    if kwargs["dist"] == "genextreme":
+        return [
+            "ML with genextreme and a fixed location: the fit's optimizer can land on a different optimum when the "
+            "input is rescaled, so the index can depend on its unit"
+        ]
+    return []
+
+
+def _rolling_means(values: Sequence[float], window: int) -> list[float]:
+    """The rolling mean xclim takes: NaN until the window fills, and NaN propagates."""
+    return [math.nan] * min(window - 1, len(values)) + [
+        sum(values[i - window + 1 : i + 1]) / window for i in range(window - 1, len(values))
+    ]
+
+
+def _count_by_month(times: Sequence[str], steps: Sequence[int], counts: Callable[[int], bool]) -> dict[str, int]:
+    """For every calendar month among ``steps``, how many of its steps ``counts`` accepts."""
+    found: dict[str, int] = dict.fromkeys((times[i][5:7] for i in steps), 0)
+    for i in steps:
+        found[times[i][5:7]] += counts(i)
+    return found
+
+
+def _spi_unfitted_notes(times: Sequence[str], calibration: Sequence[int], means: Sequence[float]) -> list[str]:
+    """Warnings for the calendar months SPI cannot fit."""
+    usable = _count_by_month(times, calibration, lambda i: math.isfinite(means[i]) and means[i] != 0)
+    finite = _count_by_month(times, calibration, lambda i: math.isfinite(means[i]))
+    unfitted = sorted(month for month, count in usable.items() if count < 2)
+    no_finite = [month for month in unfitted if finite[month] == 0]
+    partial = [month for month in unfitted if finite[month] > 0]
+    notes = []
+    if no_finite:
+        notes.append(
+            f"no fit for calendar month(s) {', '.join(no_finite)} (no finite calibration value): every step is NaN"
+        )
+    if partial:
+        notes.append(
+            f"no fit for calendar month(s) {', '.join(partial)} (fewer than 2 nonzero calibration values): "
+            "nonzero steps are NaN, but zeros are still scored from the zero mass"
+        )
+    return notes
+
+
+def _check_ml_constant_months(
+    index: str, kwargs: Mapping[str, Any], times: Sequence[str], calibration: Sequence[int], means: Sequence[float]
+) -> None:
+    """Reject an ML fit on a constant calendar month, which has no unique solution.
+
+    xclim fits each calendar month separately, so a constant month is a bad fit by itself. SPI fits
+    no zero, and a location fixed at 0 fits nothing at or below 0; those cases have their own checks.
+    """
+    monthly: dict[str, list[float]] = {}
+    for i in calibration:
+        value = means[i]
+        if not math.isfinite(value) or (index == "spi" and value == 0):
+            continue
+        if index == "spei" and kwargs["fitkwargs"] and value <= 0:
+            continue
+        monthly.setdefault(times[i][5:7], []).append(value)
+    constant = sorted(month for month, found in monthly.items() if len(found) > 1 and len(set(found)) < 2)
+    if constant:
+        noun = "water budget" if index == "spei" else "precipitation"
+        raise contract.ContractError(
+            f"xclim: the calibration {noun} for month(s) {', '.join(constant)} is constant; "
+            "the ML fit has no unique solution"
+        )
+
+
+def _check_spei_fixed_location_ml(
+    kwargs: Mapping[str, Any], finite: Mapping[str, int], positive: Mapping[str, int]
+) -> None:
+    """Reject the fixed-location ML fits that fail on a water budget of 0 or less."""
+    if kwargs["method"] != "ML" or not kwargs["fitkwargs"]:
+        return
+    if kwargs["dist"] in ("gamma", "lognorm"):
+        raise contract.ContractError(
+            "xclim: gamma and lognorm ML with a fixed location cannot fit a water budget of 0 or less"
+        )
+    if kwargs["dist"] == "fisk":
+        # a month with too few finite values has its own no-fit note, not this refusal
+        no_positive = sorted(month for month, count in positive.items() if count == 0 and finite[month] >= 2)
+        if no_positive:
+            raise contract.ContractError(
+                f"xclim: fisk ML with a fixed location cannot fit calendar month(s) "
+                f"{', '.join(no_positive)}, none of which has a water budget above 0"
+            )
+
+
+def _spei_notes(
+    kwargs: Mapping[str, Any], times: Sequence[str], calibration: Sequence[int], means: Sequence[float]
+) -> list[str]:
+    """Warnings for the months SPEI cannot fit and the water budgets a zero-located fit drops."""
+    finite = _count_by_month(times, calibration, lambda i: math.isfinite(means[i]))
+    positive = _count_by_month(times, calibration, lambda i: math.isfinite(means[i]) and means[i] > 0)
+    notes = []
+    unfitted = sorted(month for month, count in finite.items() if count < 2)
+    if unfitted:
+        notes.append(
+            f"no fit for calendar month(s) {', '.join(unfitted)} (fewer than 2 finite calibration values): "
+            "every step is NaN"
+        )
+    outside = sum(1 for value in means if value <= 0)
+    if outside:
+        _check_spei_fixed_location_ml(kwargs, finite, positive)
+        if kwargs["fitkwargs"] and kwargs["dist"] != "genextreme":  # which drops no value
+            notes.append(
+                f"floc=0: xclim fits only water budgets above 0; {outside} step(s) in the record have a budget "
+                "of 0 or less, and score -8.21 only in a calendar month that has a fit"
+            )
+    return notes
+
+
 def standardized_notes(
     index: str, kwargs: Mapping[str, Any], times: Sequence[str], values: Sequence[float], units: Any
 ) -> list[str]:
@@ -178,101 +310,18 @@ def standardized_notes(
     For SPI they are the precipitation totals. Also rejects a calibration window that shares too
     few months with the data for xclim to run, and an ML fit that has no unique solution.
     """
-    first, last = kwargs["cal_start"][:7], kwargs["cal_end"][:7]
-    calibration = [i for i, label in enumerate(times) if first <= label <= last]
-    if len(calibration) < 3:  # xclim infers the frequency of the slice, which takes 3 steps
-        raise contract.ContractError(
-            f"xclim: calibration_period shares {len(calibration)} month(s) with the data, and 3 are needed"
-        )
+    calibration = _calibration_steps(kwargs, times)
     notes = []
     if units not in _DEPTH_UNITS:
         notes.append(f"declared units {units!r} are not a depth unit; the values are treated as monthly totals")
-    if kwargs["method"] == "ML" and not kwargs["fitkwargs"]:
-        notes.append(
-            "ML with a fitted location: the result depends on the numeric scale of the input, so on its unit; "
-            "scipy does not report whether its optimizer converged"
-        )
-    if kwargs["method"] == "ML" and kwargs["fitkwargs"] and kwargs["dist"] == "genextreme":
-        notes.append(
-            "ML with genextreme and a fixed location: the fit's optimizer can land on a different optimum when the "
-            "input is rescaled, so the index can depend on its unit"
-        )
-    window = kwargs["window"]
-    # the rolling mean xclim takes: NaN until the window fills, and NaN propagates
-    means = [math.nan] * min(window - 1, len(values)) + [
-        sum(values[i - window + 1 : i + 1]) / window for i in range(window - 1, len(values))
-    ]
+    notes += _ml_unit_notes(kwargs)
+    means = _rolling_means(values, kwargs["window"])
     if index == "spi":
-        usable: dict[str, int] = dict.fromkeys((times[i][5:7] for i in calibration), 0)
-        finite: dict[str, int] = dict.fromkeys((times[i][5:7] for i in calibration), 0)
-        for i in calibration:
-            month = times[i][5:7]
-            usable[month] += math.isfinite(means[i]) and means[i] != 0
-            finite[month] += math.isfinite(means[i])
-        unfitted = sorted(month for month, count in usable.items() if count < 2)
-        if unfitted:
-            no_finite = [month for month in unfitted if finite[month] == 0]
-            partial = [month for month in unfitted if finite[month] > 0]
-            if no_finite:
-                notes.append(
-                    f"no fit for calendar month(s) {', '.join(no_finite)} (no finite calibration value): "
-                    "every step is NaN"
-                )
-            if partial:
-                notes.append(
-                    f"no fit for calendar month(s) {', '.join(partial)} (fewer than 2 nonzero calibration values): "
-                    "nonzero steps are NaN, but zeros are still scored from the zero mass"
-                )
-    # xclim fits each calendar month separately, so a constant month is a bad fit by itself. SPI fits
-    # no zero, and a location fixed at 0 fits nothing at or below 0; those cases have their own checks.
+        notes += _spi_unfitted_notes(times, calibration, means)
     if kwargs["method"] == "ML":
-        monthly: dict[str, list[float]] = {}
-        for i in calibration:
-            value = means[i]
-            if not math.isfinite(value) or (index == "spi" and value == 0):
-                continue
-            if index == "spei" and kwargs["fitkwargs"] and value <= 0:
-                continue
-            monthly.setdefault(times[i][5:7], []).append(value)
-        constant = sorted(month for month, found in monthly.items() if len(found) > 1 and len(set(found)) < 2)
-        if constant:
-            noun = "water budget" if index == "spei" else "precipitation"
-            raise contract.ContractError(
-                f"xclim: the calibration {noun} for month(s) {', '.join(constant)} is constant; "
-                "the ML fit has no unique solution"
-            )
+        _check_ml_constant_months(index, kwargs, times, calibration, means)
     if index == "spei":
-        finite = dict.fromkeys((times[i][5:7] for i in calibration), 0)
-        positive = dict.fromkeys((times[i][5:7] for i in calibration), 0)
-        for i in calibration:
-            month = times[i][5:7]
-            finite[month] += math.isfinite(means[i])
-            positive[month] += math.isfinite(means[i]) and means[i] > 0
-        unfitted = sorted(month for month, count in finite.items() if count < 2)
-        if unfitted:
-            notes.append(
-                f"no fit for calendar month(s) {', '.join(unfitted)} (fewer than 2 finite calibration values): "
-                "every step is NaN"
-            )
-        outside = sum(1 for value in means if value <= 0)
-        if outside:
-            if kwargs["method"] == "ML" and kwargs["fitkwargs"] and kwargs["dist"] in ("gamma", "lognorm"):
-                raise contract.ContractError(
-                    "xclim: gamma and lognorm ML with a fixed location cannot fit a water budget of 0 or less"
-                )
-            if kwargs["method"] == "ML" and kwargs["fitkwargs"] and kwargs["dist"] == "fisk":
-                # a month with too few finite values has its own no-fit note, not this refusal
-                no_positive = sorted(month for month, count in positive.items() if count == 0 and finite[month] >= 2)
-                if no_positive:
-                    raise contract.ContractError(
-                        f"xclim: fisk ML with a fixed location cannot fit calendar month(s) "
-                        f"{', '.join(no_positive)}, none of which has a water budget above 0"
-                    )
-            if kwargs["fitkwargs"] and kwargs["dist"] != "genextreme":  # which drops no value
-                notes.append(
-                    f"floc=0: xclim fits only water budgets above 0; {outside} step(s) in the record have a budget "
-                    "of 0 or less, and score -8.21 only in a calendar month that has a fit"
-                )
+        notes += _spei_notes(kwargs, times, calibration, means)
     return notes
 
 
@@ -300,6 +349,14 @@ def pet_notes(method: str, times: Sequence[str], *, daily: bool, missing: bool =
     return notes
 
 
+def _calibration_years(period: Any) -> tuple[str, str]:
+    """The first and last year of a ``YYYY/YYYY`` calibration period."""
+    years = re.fullmatch(r"(\d{4})/(\d{4})", period, re.ASCII) if isinstance(period, str) else None
+    if years is None or years[1] > years[2]:
+        raise contract.ContractError(f"xclim: calibration_period must be 'YYYY/YYYY' in order, not {period!r}")
+    return years[1], years[2]
+
+
 def standardized_call(index: str, positions: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """Return the keyword arguments for SPI or SPEI and the effective method they amount to.
 
@@ -309,10 +366,7 @@ def standardized_call(index: str, positions: Mapping[str, Any]) -> tuple[dict[st
     scale = _required(positions, "scale")
     if type(scale) is not int or scale < 1:
         raise contract.ContractError(f"xclim: scale must be a positive integer, not {scale!r}")
-    period = _required(positions, "calibration_period")
-    years = re.fullmatch(r"(\d{4})/(\d{4})", period, re.ASCII) if isinstance(period, str) else None
-    if years is None or years[1] > years[2]:
-        raise contract.ContractError(f"xclim: calibration_period must be 'YYYY/YYYY' in order, not {period!r}")
+    first_year, last_year = _calibration_years(_required(positions, "calibration_period"))
     distribution = _choice(_required(positions, "distribution"), _DISTRIBUTIONS, "distribution")
     estimator = _required(positions, "estimator")
     if estimator == "pwm":
@@ -341,8 +395,8 @@ def standardized_call(index: str, positions: Mapping[str, Any]) -> tuple[dict[st
         "dist": distribution,
         "method": "APP" if approximate else "ML",
         "fitkwargs": {"floc": 0} if location == "fixed_0" else {},
-        "cal_start": f"{years[1]}-01-01",
-        "cal_end": f"{years[2]}-12-31",
+        "cal_start": f"{first_year}-01-01",
+        "cal_end": f"{last_year}-12-31",
     }
     zero_handling = "none"  # fixed for SPEI: zero_inflated=False
     if index == "spi":
