@@ -22,7 +22,7 @@ One command per environment, as the driver runs them (each reads `<request.json>
 | Environment | Command |
 | --- | --- |
 | `climate_indices` (repository env) | `uv run python intercomparison/adapters/climate_indices_adapter.py run <request.json> <out_dir>` |
-| `xclim` 1.0.0 (own locked env) | `uv run --locked --project intercomparison/adapters/xclim python intercomparison/adapters/xclim/adapter.py run <request.json> <out_dir>` |
+| `xclim` 1.0.0 (own locked env; SPI, SPEI and PET, [details](adapters/xclim/README.md)) | `uv run --locked --project intercomparison/adapters/xclim python intercomparison/adapters/xclim/adapter.py run <request.json> <out_dir>` |
 
 The first `xclim` run builds `intercomparison/adapters/xclim/.venv` from its `uv.lock` (Python 3.12, network needed).
 

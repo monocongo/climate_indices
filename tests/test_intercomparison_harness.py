@@ -40,6 +40,8 @@ def _load(name: str, path: Path) -> ModuleType:
 
 
 harness = _load("intercomparison_run", HARNESS / "run.py")
+# standard library only, like the driver: the slice's xclim metadata is checked against it
+xclim_mapping = _load("intercomparison_xclim_mapping", HARNESS / "adapters" / "xclim" / "mapping.py")
 CI_ADAPTER = HARNESS / "adapters" / "climate_indices_adapter.py"
 SCHEMA = json.loads((HARNESS / "manifest.schema.json").read_text())
 ADAPTERS = {"climate_indices": [sys.executable, str(CI_ADAPTER)]}
@@ -311,7 +313,11 @@ def test_adapter_command_line_rejects_bad_usage() -> None:
     assert contract.run_adapter("x", lambda r, i: {}, ["run", "only-one-argument"]) == 2
 
 
-def test_adapter_rejects_an_unsupported_index(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("declared", "match"),
+    [("spi", "only 'spi' is supported"), (("spi", "pet"), r"only \('spi', 'pet'\) is supported")],
+)
+def test_adapter_rejects_an_unsupported_index(tmp_path: Path, declared: str | tuple[str, ...], match: str) -> None:
     request = harness.write_request(
         tmp_path,
         study="t",
@@ -324,10 +330,32 @@ def test_adapter_rejects_an_unsupported_index(tmp_path: Path) -> None:
     contract.write_json(request, contract.read_json(request) | {"index": "spei"})
     out = tmp_path / "out"
 
-    with pytest.raises(contract.ContractError, match="only 'spi' is supported"):
-        contract.run_adapter("c", lambda r, i: {}, ["run", str(request), str(out)])
+    with pytest.raises(contract.ContractError, match=match):
+        contract.run_adapter("c", lambda r, i: {}, ["run", str(request), str(out)], index=declared)
 
     assert not out.exists()
+
+
+@pytest.mark.parametrize("index", ["pet", "spi"])
+def test_adapter_accepts_each_index_it_declares(tmp_path: Path, index: str) -> None:
+    request = harness.write_request(
+        tmp_path,
+        study="t",
+        unit="u",
+        times=["2000-01"],
+        values=np.array([1.0]),
+        units="mm",
+        positions=harness.positions_for(1, 2000, 2000),
+    )
+    contract.write_json(request, contract.read_json(request) | {"index": index})
+    out = tmp_path / "out"
+
+    def compute(_request: dict[str, Any], inputs: dict[str, tuple[list[str], list[float]]]) -> dict[str, Any]:
+        return {"version": "1", "effective_method": {"a": 1}, "software": {}, "series": {index: inputs["precip"]}}
+
+    assert contract.run_adapter("c", compute, ["run", str(request), str(out)], index=("pet", "spi")) == 0
+
+    assert contract.read_result(out / "result.json")["comparator"] == "c"
 
 
 def test_adapter_rejects_a_path_as_a_series_name(tmp_path: Path) -> None:
@@ -707,3 +735,16 @@ def test_committed_slice_manifest_is_valid_and_describes_the_committed_fixture(t
     times = harness.monthly_times(1895, manifest["inputs"]["precip"]["length"])
     rebuilt = contract.write_series(tmp_path / "precip.csv", times, np.load(source).tolist())
     assert rebuilt == manifest["inputs"]["precip"]["sha256"] == manifest["checksum_sha256"]
+
+    # The xclim metadata is what the adapter's mapping gives for these positions and this record, so
+    # a mapping change that the slice was not rerun for fails here. xclim reports the window it fitted;
+    # the record's own months within the requested years stand in for it.
+    kwargs, effective = xclim_mapping.standardized_call(manifest["index"], manifest["positions"])
+    steps = xclim_mapping.calibration_steps(kwargs, times)
+    effective["calibration_period"] = xclim_mapping.applied_period(times[steps[0]], times[steps[-1]])
+    assert by_name["xclim"]["effective_method"] == effective
+    notes = xclim_mapping.standardized_notes(
+        manifest["index"], kwargs, times, np.load(source).tolist(), manifest["inputs"]["precip"]["units"]
+    )
+    driver = [f"method: {w}" for w in contract.diff_method(manifest["positions"], effective)]
+    assert by_name["xclim"]["warnings"] == notes + driver

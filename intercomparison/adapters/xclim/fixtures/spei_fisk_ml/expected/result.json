@@ -1,0 +1,38 @@
+{
+  "comparator": "xclim",
+  "effective_method": {
+    "accumulation": "mean",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "2001/2010",
+    "distribution": "fisk",
+    "estimator": "ml",
+    "fit_failure": "nan",
+    "inverse_normal": "exact",
+    "location_offset": "fitted",
+    "missing_data_minimum_sample": "nan_propagates_in_window_fit_needs_2",
+    "output_bound": "clip_8.21",
+    "plotting_position": "not_applicable",
+    "scale": 3,
+    "zero_handling": "none"
+  },
+  "outputs": {
+    "spei": {
+      "path": "spei.csv",
+      "sha256": "7790d4b1473ebc2f19c5de169f81342424586594a56e77f13fae4d0dea4dafef"
+    }
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "schema_version": 1,
+  "software": {
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "python": "3.12.13",
+    "scipy": "1.18.1",
+    "xarray": "2026.9.0"
+  },
+  "version": "1.0.0",
+  "wall_time_s": 0.14120670896954834,
+  "warnings": [
+    "ML with a fitted location: the result depends on the numeric scale of the input, so on its unit; scipy does not report whether its optimizer converged"
+  ]
+}

@@ -20,8 +20,8 @@
         "scipy": "1.17.1"
       },
       "store_index": 0,
-      "version": "3.2.0",
-      "wall_time_s": 0.010153708994039334,
+      "version": "3.3.0",
+      "wall_time_s": 0.009549083013553172,
       "warnings": []
     },
     {
@@ -32,6 +32,12 @@
         "calibration_period": "1895/2022",
         "distribution": "gamma",
         "estimator": "thom_closed_form",
+        "fit_failure": "nan_except_zeros_scored_from_zero_mass",
+        "inverse_normal": "exact",
+        "location_offset": "fixed_0",
+        "missing_data_minimum_sample": "nan_propagates_in_window_fit_needs_2",
+        "output_bound": "clip_8.21",
+        "plotting_position": "not_applicable",
         "scale": 3,
         "zero_handling": "mass_n0_over_n"
       },
@@ -47,18 +53,18 @@
       },
       "store_index": 1,
       "version": "1.0.0",
-      "wall_time_s": 0.04519383299339097,
+      "wall_time_s": 0.029205958009697497,
       "warnings": [
         "method: position 'accumulation': requested 'sum', applied 'mean'"
       ]
     }
   ],
   "checksum_sha256": "868ae67cc05b656d714a195ca9390c6d5bd8273fbb0e1568c8d9247b1acb8ced",
-  "created": "2026-11-23",
+  "created": "2026-11-29",
   "download_date": "2024-01-01",
   "fixture_version": "1.2.0",
   "harness": {
-    "git_commit": "66425031d3bdd474a3deed6c6a3119333968e2b7",
+    "git_commit": "d72e2e7847968b478c3b70a7fb17fe85c3590322",
     "git_dirty": false
   },
   "index": "spi",

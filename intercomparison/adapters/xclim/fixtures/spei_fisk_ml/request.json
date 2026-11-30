@@ -1,0 +1,27 @@
+{
+  "index": "spei",
+  "inputs": {
+    "pet": {
+      "path": "pet.csv",
+      "sha256": "37e959c3138a351f4e0743107ff972ed38c3549613ab51ea6df51474c25f6a21",
+      "units": "mm"
+    },
+    "precip": {
+      "path": "precip.csv",
+      "sha256": "bc01eccd540519d75932323d5340c71ca46ae57179d77b92d2247082871e7b4f",
+      "units": "mm"
+    }
+  },
+  "positions": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "2001/2010",
+    "distribution": "fisk",
+    "estimator": "ml",
+    "location_offset": "fitted",
+    "scale": 3
+  },
+  "schema_version": 1,
+  "study": "xclim-fixture-spei_fisk_ml",
+  "unit": "synthetic"
+}

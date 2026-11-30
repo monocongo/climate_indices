@@ -273,7 +273,7 @@ def run_adapter(
     compute: Callable[[dict[str, Any], dict[str, tuple[list[str], list[float]]]], dict[str, Any]],
     argv: Sequence[str],
     *,
-    index: str = "spi",
+    index: str | tuple[str, ...] = "spi",
 ) -> int:
     """Shared command line: ``run <request.json> <out_dir>``.
 
@@ -282,14 +282,14 @@ def run_adapter(
     ``series``: ``{output name: (times, values)}``. Only ``compute`` is timed, so import time is
     not in ``wall_time_s`` as long as the adapter imports its comparator at module level.
     Python warnings raised inside ``compute`` are recorded after the ones it returns.
-    The adapter accepts requests for its declared ``index`` only.
+    The adapter accepts requests for its declared ``index`` (one name or several) only.
     """
     if len(argv) != 3 or argv[0] != "run":
         print(f"usage: {comparator} run <request.json> <out_dir>", file=sys.stderr)
         return 2
     request_path, out_dir = path_arg(argv[1]), path_arg(argv[2])
     request = read_request(request_path)
-    if request["index"] != index:
+    if request["index"] not in ((index,) if isinstance(index, str) else index):
         raise ContractError(f"{comparator}: only {index!r} is supported, not {request['index']!r}")
     inputs = {
         name: read_entry_series(request_path.parent, entry, f"input {name!r}")
