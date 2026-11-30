@@ -108,6 +108,14 @@ The adapter records warnings for the silent behaviors below and rejects inputs w
   both cases. The adapter warns when a daily
   series holds part of a month, which they report as a whole month. A request needs at least 3 output steps (months
   for TW48 and DA02, input steps otherwise), because xclim infers their frequency; fewer are refused.
+- **`pr` for DA02**, the one method that reads it (the others ignore it, whatever its unit). The adapter keeps the
+  declared unit, as for every PET input, and xclim converts it to mm/month with a fixed month of 30.4375 days. A unit
+  per month (`mm/month`, `kg m-2 month-1`) passes through unscaled, so a monthly total is declared `mm/month`. Any
+  other rate (`mm/d`, `kg m-2 s-1`) is scaled by 30.4375 days whatever the length of the month, daily or monthly
+  input alike, and the adapter records a warning. Observed at 40°N on a monthly series of true daily-mean rates: up to
+  0.5% against the same totals in `mm/month`, February 0.3% low; the effect grows as `0.0123 P` nears the temperature
+  range. A unit that is not a rate, such as `mm`, is refused, where xclim 1.0.0 raises its own validation error. The
+  adapter cannot tell monthly totals mislabelled as `mm/d`: xclim then gives a PET of 0.
 - **Daily-only PET methods.** On monthly input xclim 1.0.0 raises nothing. Observed at 40°N: HG85 and MB05 return 0;
   BR65 keeps only its temperature terms (0 for 10 and 22°C, 2.47 mm for 20 and 35°C, as the month's total); FAO_PM98
   returns the value of one day for the whole month. The adapter refuses monthly input for these four.

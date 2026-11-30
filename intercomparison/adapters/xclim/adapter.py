@@ -10,6 +10,7 @@ and are literals in mapping.py.
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -24,7 +25,7 @@ from xclim.compute import (
     standardized_precipitation_evapotranspiration_index,
     standardized_precipitation_index,
 )
-from xclim.core.units import convert_units_to, rate2amount
+from xclim.core.units import convert_units_to, rate2amount, units2pint
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import contract  # type: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # noqa: E402
@@ -41,6 +42,19 @@ def _time_axis(times: list[str], daily: bool) -> pd.DatetimeIndex:
 
 def _array(values: Any, index: pd.DatetimeIndex, units: str) -> xr.DataArray:
     return xr.DataArray(np.asarray(values), dims="time", coords={"time": index}, attrs={"units": units})
+
+
+def _precip_unit_kind(unit: str) -> str:
+    """How xclim's unit registry reads a declared `pr` unit: one of ``mapping.PRECIP_UNIT_KINDS``.
+
+    A depth per time or a mass flux is a rate, which xclim converts under its `hydro` context; a
+    rate per month (``mm/month``, ``kg m-2 month-1``) is what DA02 converts to, so no month length
+    enters. Anything else, a depth such as ``mm`` included, is not a precipitation rate.
+    """
+    parsed = units2pint(unit)
+    if parsed.dimensionality not in (units2pint("mm/d").dimensionality, units2pint("kg m-2 s-1").dimensionality):
+        return "not_rate"
+    return "per_month" if re.search(r"\bmonth-1\b", str(parsed)) else "rate"
 
 
 def _standardized(request: dict[str, Any], inputs: Inputs) -> tuple[Series, dict[str, Any], list[str]]:
@@ -76,6 +90,10 @@ def _pet(request: dict[str, Any], inputs: Inputs) -> tuple[Series, dict[str, Any
     # only the temperatures TW48 consumes: a NaN in an input it ignores changes no heat index
     missing = mapping.pet_temperature_missing(inputs)
     notes = mapping.pet_notes(effective["pet_method"], times, daily=daily, missing=missing)
+    # the declared unit of `pr` goes to xclim unchanged; only a method that reads `pr` checks it
+    pr_unit = request["inputs"]["pr"]["units"] if "pr" in inputs else None
+    kind = _precip_unit_kind(pr_unit) if pr_unit is not None and mapping.reads_precip(kwargs["method"]) else None
+    notes += mapping.pet_precip_notes(kwargs["method"], kind, pr_unit)
     arrays = {}
     for name, (_, values) in inputs.items():
         arrays[name] = _array(values, index, request["inputs"][name]["units"])

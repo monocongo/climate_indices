@@ -94,6 +94,10 @@ _PET_METHODS = {
     **dict.fromkeys(("TW48", "thornthwaite48", "DA02", "droogersallen02"), False),
 }
 PET_INPUTS = ("tasmin", "tasmax", "tas", "hurs", "rsds", "rsus", "rlds", "rlus", "sfcWind", "pr")
+# the PET methods that read `pr`; xclim converts it to mm/month, a month being 30.4375 days
+_PRECIP_METHODS = ("DA02", "droogersallen02")
+# how the adapter's unit registry reads the declared unit of `pr` (adapter._precip_unit_kind)
+PRECIP_UNIT_KINDS = ("per_month", "rate", "not_rate")
 # xclim 1.0.0's McGuinness-Bordne defaults (calibrated for the UK, per its docstring)
 _MB05_DEFAULTS = {"peta": 0.00516409319477, "petb": 0.0874972822289}
 
@@ -170,8 +174,8 @@ def applied_period(start: str, end: str) -> str:
     return f"{start[:7]}/{end[:7]}"
 
 
-def _calibration_steps(kwargs: Mapping[str, Any], times: Sequence[str]) -> list[int]:
-    """The steps inside the calibration window, which must be enough for xclim to run."""
+def calibration_steps(kwargs: Mapping[str, Any], times: Sequence[str]) -> list[int]:
+    """The steps inside ``cal_start`` to ``cal_end``, the slice xclim fits; it must be enough for xclim to run."""
     first, last = kwargs["cal_start"][:7], kwargs["cal_end"][:7]
     calibration = [i for i, label in enumerate(times) if first <= label <= last]
     if len(calibration) < 3:  # xclim infers the frequency of the slice, which takes 3 steps
@@ -310,7 +314,7 @@ def standardized_notes(
     For SPI they are the precipitation totals. Also rejects a calibration window that shares too
     few months with the data for xclim to run, and an ML fit that has no unique solution.
     """
-    calibration = _calibration_steps(kwargs, times)
+    calibration = calibration_steps(kwargs, times)
     notes = []
     if units not in _DEPTH_UNITS:
         notes.append(f"declared units {units!r} are not a depth unit; the values are treated as monthly totals")
@@ -355,6 +359,35 @@ def _calibration_years(period: Any) -> tuple[str, str]:
     if years is None or years[1] > years[2]:
         raise contract.ContractError(f"xclim: calibration_period must be 'YYYY/YYYY' in order, not {period!r}")
     return years[1], years[2]
+
+
+def reads_precip(method: str) -> bool:
+    """Whether the PET method reads `pr`; every other method ignores it, whatever its unit."""
+    return method in _PRECIP_METHODS
+
+
+def pet_precip_notes(method: str, kind: str | None, units: Any) -> list[str]:
+    """Warn about, or reject, the declared unit of `pr` for a method that reads it.
+
+    ``kind`` is how the adapter's unit registry reads ``units``: one of ``PRECIP_UNIT_KINDS``, or
+    None when the request has no `pr`. The adapter keeps the declared unit, so the warning records
+    what xclim 1.0.0 does with it rather than changing the value. xclim's DA02 converts `pr` to
+    mm/month with a fixed month of 30.4375 days; only a unit per month passes through unscaled.
+    """
+    if not reads_precip(method) or kind is None:
+        return []
+    _choice(kind, PRECIP_UNIT_KINDS, "pr unit kind")
+    if kind == "not_rate":
+        raise contract.ContractError(
+            f"xclim: {method} takes pr as a rate, such as mm/month or mm/d, not {units!r}; "
+            "a monthly total is declared mm/month"
+        )
+    if kind == "rate":
+        return [
+            f"{method}: xclim converts pr from {units!r} to mm/month with a month of 30.4375 days, "
+            "not the length of each month"
+        ]
+    return []
 
 
 def standardized_call(index: str, positions: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
