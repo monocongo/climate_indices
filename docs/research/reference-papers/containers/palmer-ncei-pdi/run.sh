@@ -20,9 +20,10 @@ case "$MODE" in
   *) echo "error: unknown mode $MODE" >&2; exit 2 ;;
 esac
 REPO=$(cd "$1" && pwd)
-START=$(git -C "$REPO" rev-parse HEAD)  # provenance refuses a checkout that moves during the run
 WORK=$(mkdir -p "$2" && cd "$2" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
+# taken before any input is read: provenance refuses a moved HEAD and remembers a modified tree
+START=$(uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO")
 BASE=https://www1.ncdc.noaa.gov/pub/data/nidis/software/ncei/palmer
 PDI_SHA256=e0c58ccbdc5fe694e9218e317065cf14cb6095de329e1dd43087fab67f20cb9e   # pdi.f, 2013-04-03, 33877 bytes
 SOIL_SHA256=40fc3a55a0c91aa1f83ce753b45950b2dbebad7c2fb7d23c9e829416cae588c2  # soilcnst.asc, 1998-01-12, 17286 bytes

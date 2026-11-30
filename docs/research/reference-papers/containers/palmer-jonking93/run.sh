@@ -6,9 +6,10 @@
 # PALMER_DIVISIONS=0101,... limits the divisions; the as-published run needs 0101 first.
 set -euo pipefail
 REPO=$(cd "$1" && pwd)
-START=$(git -C "$REPO" rev-parse HEAD)  # provenance refuses a checkout that moves during the run
 WORK=$(mkdir -p "$2" && cd "$2" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
+# taken before any input is read: provenance refuses a moved HEAD and remembers a modified tree
+START=$(uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO")
 UPSTREAM_SHA=9a636117577f476a93f206897fb91dc94d4eddc2   # JonKing93/pdsi main, 2021-03-11
 # gnuoctave/octave 9.2.0 publishes amd64 only, so Apple silicon runs it under emulation.
 IMAGE=gnuoctave/octave@sha256:100d394c57b86469748d26ddafcf73a1074338a66dabcababe2e4e05146772b9

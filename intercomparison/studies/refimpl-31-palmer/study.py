@@ -207,7 +207,7 @@ def write_library(work: Path, backend: str, divisions: Sequence[str]) -> None:
     from climate_indices import _native_backend
     from climate_indices.drought import palmer
 
-    started_at = _provenance.head(ROOT)
+    started_at = _provenance.snapshot(ROOT)
     recorder = None
     if backend == "native":
         if _native_backend.kernels(_native_backend.EXTENSION, *NATIVE_KERNELS) is None:
@@ -527,7 +527,13 @@ def identity_problems(provenance: dict[str, Any]) -> list[str]:
     return problems
 
 
+def _require_unchanged(started_at: str) -> None:
+    if (now := _provenance.snapshot(ROOT)) != started_at:
+        raise SystemExit(f"the checkout changed during the comparison ({started_at} to {now}); nothing written")
+
+
 def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> None:
+    started_at = _provenance.snapshot(ROOT)
     runs = {name: load_run(name, work, divisions) for name in RUNS}
     provenance = run_provenance(work, runs)
     if problems := identity_problems(provenance):
@@ -561,11 +567,6 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
         for record in pair_records:
             record["options"]["pair"] = label
         records += pair_records
-    results = work / "results"
-    results.mkdir(parents=True, exist_ok=True)
-    # metrics.json is written last and marks a complete set, so no file of an earlier comparison may survive
-    for name in ("metrics.json", "attribution.json", "inputs.json"):
-        (results / name).unlink(missing_ok=True)
     manifest = {
         **input_manifest(divisions),
         "seed": SEED,
@@ -575,6 +576,12 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
         "runs": provenance,
         "absent_runs": [name for name, stages in runs.items() if stages is None],
     }
+    _require_unchanged(started_at)  # every input has been read and hashed by now
+    results = work / "results"
+    results.mkdir(parents=True, exist_ok=True)
+    # metrics.json is written last and marks a complete set, so no file of an earlier comparison may survive
+    for name in ("metrics.json", "attribution.json", "inputs.json"):
+        (results / name).unlink(missing_ok=True)
     contract.write_json(results / "inputs.json", manifest)
     library = runs[LIBRARY_PDSI]
     if library is not None:

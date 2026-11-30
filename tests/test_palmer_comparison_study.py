@@ -292,7 +292,7 @@ def test_preregistration_looks_the_tag_up_without_passing_it_to_git(monkeypatch:
 
 
 def test_provenance_keeps_measured_fields_and_one_commit(tmp_path: Path) -> None:
-    head = study._provenance.head(study.ROOT)
+    head = study._provenance.snapshot(study.ROOT).partition("+")[0]
     for started_at, extra, message in ((head, {"git_dirty": "False"}, "cannot be supplied"), ("0" * 40, {}, "moved")):
         with pytest.raises(SystemExit, match=message):
             study._provenance.write(study.ROOT, tmp_path, started_at, **extra)
@@ -300,3 +300,16 @@ def test_provenance_keeps_measured_fields_and_one_commit(tmp_path: Path) -> None
     study._provenance.write(study.ROOT, tmp_path, head, mode="published")
     assert [path.name for path in tmp_path.iterdir()] == ["provenance.json"]
     assert study.contract.read_json(tmp_path / "provenance.json")["mode"] == "published"
+    # a tree that was modified at the start stays dirty, however it looks at the end
+    study._provenance.write(study.ROOT, tmp_path, f"{head}+dirty")
+    assert study.contract.read_json(tmp_path / "provenance.json")["git_dirty"] is True
+
+
+def test_a_checkout_that_changes_during_a_comparison_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshots = iter(["a", "a", "a+dirty"])  # at the start, in environment(), after the inputs are read
+    monkeypatch.setattr(study._provenance, "snapshot", lambda repo: next(snapshots))
+    with pytest.raises(SystemExit, match="changed during the comparison"):
+        study.compare(tmp_path, ["0101"], None)
+    assert not (tmp_path / "results").exists()

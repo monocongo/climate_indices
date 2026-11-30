@@ -5,9 +5,10 @@
 # usage: run.sh <repo-root> <work-dir>      needs: git, uv; the repo environment supplies numpy and pandas
 set -euo pipefail
 REPO=$(cd "$1" && pwd)
-START=$(git -C "$REPO" rev-parse HEAD)  # provenance refuses a checkout that moves during the run
 WORK=$(mkdir -p "$2" && cd "$2" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
+# taken before any input is read: provenance refuses a moved HEAD and remembers a modified tree
+START=$(uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO")
 UPSTREAM_SHA=c73b22c89218236e766fbf2895f2a16ebd8f366e   # ktripa/scpdsi-tools main, 2026-10-21
 
 mkdir -p "$WORK"
