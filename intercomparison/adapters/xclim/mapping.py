@@ -138,6 +138,13 @@ def tw48_temperatures(inputs: Collection[str]) -> tuple[str, ...]:
     return ("tas",) if "tas" in inputs else ("tasmin", "tasmax")
 
 
+def pet_temperature_missing(series: Mapping[str, tuple[Sequence[str], Sequence[float]]]) -> bool:
+    """Whether a temperature xclim's TW48 reads holds a missing value; other inputs cannot change its result."""
+    return any(
+        not math.isfinite(value) for name in tw48_temperatures(series) if name in series for value in series[name][1]
+    )
+
+
 def check_pet_units(units: Mapping[str, Any]) -> None:
     """Require every PET input to declare a unit string."""
     for name, unit in units.items():
@@ -168,7 +175,8 @@ def standardized_notes(
 ) -> list[str]:
     """Warnings for what xclim does silently with these data. ``values`` are SPEI's water budgets.
 
-    Also rejects a calibration window that shares too few months with the data for xclim to run.
+    For SPI they are the precipitation totals. Also rejects a calibration window that shares too
+    few months with the data for xclim to run, and an ML fit that has no unique solution.
     """
     first, last = kwargs["cal_start"][:7], kwargs["cal_end"][:7]
     calibration = [i for i, label in enumerate(times) if first <= label <= last]
@@ -215,38 +223,55 @@ def standardized_notes(
                     f"no fit for calendar month(s) {', '.join(partial)} (fewer than 2 nonzero calibration values): "
                     "nonzero steps are NaN, but zeros are still scored from the zero mass"
                 )
+    # xclim fits each calendar month separately, so a constant month is a bad fit by itself. SPI fits
+    # no zero, and a location fixed at 0 fits nothing at or below 0; those cases have their own checks.
+    if kwargs["method"] == "ML":
+        monthly: dict[str, list[float]] = {}
+        for i in calibration:
+            value = means[i]
+            if not math.isfinite(value) or (index == "spi" and value == 0):
+                continue
+            if index == "spei" and kwargs["fitkwargs"] and value <= 0:
+                continue
+            monthly.setdefault(times[i][5:7], []).append(value)
+        constant = sorted(month for month, found in monthly.items() if len(found) > 1 and len(set(found)) < 2)
+        if constant:
+            noun = "water budget" if index == "spei" else "precipitation"
+            raise contract.ContractError(
+                f"xclim: the calibration {noun} for month(s) {', '.join(constant)} is constant; "
+                "the ML fit has no unique solution"
+            )
     if index == "spei":
         finite = dict.fromkeys((times[i][5:7] for i in calibration), 0)
+        positive = dict.fromkeys((times[i][5:7] for i in calibration), 0)
         for i in calibration:
-            finite[times[i][5:7]] += math.isfinite(means[i])
+            month = times[i][5:7]
+            finite[month] += math.isfinite(means[i])
+            positive[month] += math.isfinite(means[i]) and means[i] > 0
         unfitted = sorted(month for month, count in finite.items() if count < 2)
         if unfitted:
             notes.append(
                 f"no fit for calendar month(s) {', '.join(unfitted)} (fewer than 2 finite calibration values): "
                 "every step is NaN"
             )
-        if kwargs["method"] == "ML":
-            # xclim fits each calendar month separately, so a constant month is a bad fit by itself
-            monthly: dict[str, list[float]] = {}
-            for i in calibration:
-                if math.isfinite(means[i]):
-                    monthly.setdefault(times[i][5:7], []).append(means[i])
-            constant = sorted(month for month, found in monthly.items() if len(found) > 1 and len(set(found)) < 2)
-            if constant:
-                raise contract.ContractError(
-                    f"xclim: the calibration water budget for month(s) {', '.join(constant)} is constant; "
-                    "the ML fit has no unique solution"
-                )
-        outside = sum(means[i] <= 0 for i in calibration)
+        outside = sum(1 for value in means if value <= 0)
         if outside:
             if kwargs["method"] == "ML" and kwargs["fitkwargs"] and kwargs["dist"] in ("gamma", "lognorm"):
                 raise contract.ContractError(
                     "xclim: gamma and lognorm ML with a fixed location cannot fit a water budget of 0 or less"
                 )
+            if kwargs["method"] == "ML" and kwargs["fitkwargs"] and kwargs["dist"] == "fisk":
+                # a month with too few finite values has its own no-fit note, not this refusal
+                no_positive = sorted(month for month, count in positive.items() if count == 0 and finite[month] >= 2)
+                if no_positive:
+                    raise contract.ContractError(
+                        f"xclim: fisk ML with a fixed location cannot fit calendar month(s) "
+                        f"{', '.join(no_positive)}, none of which has a water budget above 0"
+                    )
             if kwargs["fitkwargs"] and kwargs["dist"] != "genextreme":  # which drops no value
                 notes.append(
-                    f"floc=0: xclim fits only water budgets above 0; {outside} step(s) with a budget of 0 or less "
-                    "score -8.21 where the fit succeeds"
+                    f"floc=0: xclim fits only water budgets above 0; {outside} step(s) in the record have a budget "
+                    "of 0 or less, and score -8.21 only in a calendar month that has a fit"
                 )
     return notes
 

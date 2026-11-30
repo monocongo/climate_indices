@@ -330,6 +330,16 @@ def test_spei_budgets_outside_a_zero_located_fit_are_counted() -> None:
     assert "unit" in note  # a fitted location keeps the negative budgets, but depends on the unit
 
 
+def test_a_budget_below_zero_outside_the_calibration_window_is_counted() -> None:
+    """xclim applies the calibration fit to every step, so the count covers the whole record."""
+    values = [5.0 + i for i in range(36)]
+    values[30] = -3.0  # 2003-07, outside a 2001/2002 calibration window
+    (note,) = _notes(
+        "spei", values, distribution="fisk", estimator="app", location_offset="fixed_0", calibration_period="2001/2002"
+    )
+    assert "1 step(s)" in note
+
+
 def test_a_rate_unit_is_noted() -> None:
     (note,) = _notes("spi", [1.0 + i for i in range(36)], units="mm/d")
     assert "not a depth unit" in note
@@ -376,6 +386,39 @@ def test_spei_ml_with_one_constant_calendar_month_is_refused() -> None:
     assert "month(s) 01" in str(error.value)
 
 
+def test_spi_ml_with_one_constant_calendar_month_is_refused() -> None:
+    """SPI is fitted per calendar month too, so its ML fit has no unique solution for a constant month."""
+    values = [5.0 + i for i in range(36)]
+    values[0] = values[12] = values[24] = 9.0  # January alone is constant
+    with pytest.raises(contract.ContractError, match="precipitation for month\\(s\\) 01") as error:
+        _notes("spi", values, estimator="ml", location_offset="fixed_0")
+    assert "constant" in str(error.value)
+
+
+def test_spi_ml_leaves_a_zero_out_of_its_constant_month_check() -> None:
+    """xclim fits no zero for SPI, so two equal values and a zero leave January with no unique fit."""
+    values = [5.0 + i for i in range(36)]
+    values[0], values[12], values[24] = 7.0, 7.0, 0.0
+    with pytest.raises(contract.ContractError, match="constant"):
+        _notes("spi", values, estimator="ml", location_offset="fixed_0")
+
+
+def test_spei_fisk_ml_with_a_fixed_location_and_a_month_below_zero_is_refused() -> None:
+    """xclim drops every value at or below 0 from a fixed-location fit, so a dry month cannot fit."""
+    values = [5.0 + i for i in range(36)]
+    values[0] = values[12] = values[24] = 0.0  # January never has a budget above 0
+    with pytest.raises(contract.ContractError, match="none of which has a water budget above 0"):
+        _notes("spei", values, distribution="fisk", estimator="ml", location_offset="fixed_0")
+
+
+def test_a_nonpositive_constant_month_reports_the_fixed_location_reason() -> None:
+    """A month fixed at 0 with no positive value is a fit failure, not a constant sample."""
+    values = [5.0 + i for i in range(36)]
+    values[0] = values[12] = values[24] = 0.0
+    with pytest.raises(contract.ContractError, match="cannot fit a water budget of 0 or less"):
+        _notes("spei", values, distribution="gamma", estimator="ml", location_offset="fixed_0")
+
+
 def test_tw48_missing_value_is_noted() -> None:
     (note,) = mapping.pet_notes("TW48", _months(2001, 3), daily=False, missing=True)
     assert "missing value" in note
@@ -385,6 +428,10 @@ def test_tw48_scans_only_the_temperatures_it_fits() -> None:
     """xclim's TW48 reads `tas`, or `tasmin` and `tasmax`; a NaN in `pr` changes no heat index."""
     assert mapping.tw48_temperatures({"tas": None, "pr": None}) == ("tas",)
     assert mapping.tw48_temperatures({"tasmin": None, "tasmax": None, "pr": None}) == ("tasmin", "tasmax")
+    # a temperature the request omits is not scanned: the scan must not index a series that is absent
+    assert mapping.pet_temperature_missing({"tasmax": (["2001-01"], [20.0])}) is False
+    assert mapping.pet_temperature_missing({"tasmax": (["2001-01"], [math.nan])}) is True
+    assert mapping.pet_temperature_missing({"tas": (["2001-01"], [20.0]), "pr": (["2001-01"], [math.nan])}) is False
 
 
 def test_shared_time_axis_is_checked() -> None:

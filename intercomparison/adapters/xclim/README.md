@@ -77,8 +77,13 @@ The adapter records warnings for the silent behaviors below and rejects inputs w
 - **SPEI with the location fixed at 0** (every APP request). Without zero inflation, gamma, fisk and lognorm fit only
   water budgets above 0, and a budget of 0 or less has a cumulative probability of 0. Observed on synthetic signed budgets: every
   such month scored -8.21 for fisk APP, gamma APP and fisk ML; gamma ML and lognorm ML cannot fit a budget of 0 or
-  less, so the adapter refuses those requests. genextreme ML scored none of them -8.21 and gets no -8.21 warning, but
-  its fit is unit-dependent (below).
+  less, so the adapter refuses those requests, and fisk ML is refused when a calendar month has no budget above 0.
+  The -8.21 warning counts every step of the record with a budget of 0 or less. genextreme ML scored none of them
+  -8.21 and gets no -8.21 warning, but its fit is unit-dependent (below).
+- **A constant calendar month under ML.** xclim fits each calendar month separately, and a month whose calibration
+  values are all equal has no unique maximizer. The adapter refuses the request and names the months; SPI fits its
+  nonzero values and SPEI its water budgets. A month that is constant at or below 0 with the location fixed at 0 is
+  refused or noted by the checks above instead, which name the real cause.
 - **SPI months without a fit.** With fewer than 2 nonzero calibration values the parameters are NaN, so nonzero steps
   are NaN, but a zero is still scored from the zero mass. Observed for a calendar month that is all zero in
   calibration: +8.21 with `mass_n0_over_n`, +1.34 with `mass_n0_over_n_plus_1`, +0.13 with `midrank_n0_over_n`. A
@@ -110,7 +115,8 @@ The adapter records warnings for the silent behaviors below and rejects inputs w
   amount has no days/30 factor (it scales by day length only), and it sums the heat index per calendar year of the
   input, not over a climatology. The adapter warns when the input is not made of whole years. A missing value in a
   calendar year changes the heat index for every step of that year, because the heat index is summed per year; the
-  adapter warns when a TW48 input contains a missing value.
+  adapter warns when `tas`, or `tasmin` and `tasmax` when `tas` is absent, holds a missing value. No other input can
+  change a TW48 result.
 
 ## Fixtures
 
