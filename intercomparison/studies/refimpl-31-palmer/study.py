@@ -161,7 +161,8 @@ def library_stages(precips: np.ndarray, pet: np.ndarray, awc: float, index: str)
     # Rust runs only when every NumPy floating-point policy is "ignore" (_native_backend.policy_allows)
     with np.errstate(all="ignore"):
         pdsi, phdi, pmdi, z_public, params = public(precips, pet, awc, START_YEAR, CAL_FIRST, CAL_LAST)
-    assert params is not None
+    if params is None:
+        raise SystemExit(f"{index}() returned no parameters")
     stages.update(pdsi=pdsi, phdi=phdi, pmdi=pmdi)
     stages["dur"] = np.array([params[key] for key in ("wetm", "wetb", "drym", "dryb")], dtype=np.float64)
     if index == "scpdsi":
