@@ -86,7 +86,7 @@ def load_grid(path: Path = GRID_PATH) -> dict[str, Any]:
 
 def replicate_count(grid: Mapping[str, Any]) -> int:
     count = grid["replicates"]
-    if not isinstance(count, int) or not 1 <= count <= MAX_REPLICATES:
+    if type(count) is not int or not 1 <= count <= MAX_REPLICATES:
         raise ValueError(f"replicates must be an integer from 1 to {MAX_REPLICATES}, got {count!r}")
     return count
 

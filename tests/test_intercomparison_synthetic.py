@@ -386,7 +386,7 @@ def test_write_produces_the_hashed_arrays(tmp_path: Path) -> None:
         assert (str(x.dtype), synthetic.digest(x, mask)) == (entry["dtype"], entry["sha256"]), case_id
 
 
-@pytest.mark.parametrize("count", [0, synthetic.MAX_REPLICATES + 1, 2.0, "2"])
+@pytest.mark.parametrize("count", [0, synthetic.MAX_REPLICATES + 1, 2.0, "2", True])
 def test_a_replicate_count_out_of_range_raises(count: object, tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="replicates must be"):
         synthetic.write_arrays({**GRID, "replicates": count}, tmp_path)
