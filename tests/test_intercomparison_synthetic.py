@@ -53,8 +53,38 @@ def test_manifest_matches_the_grid() -> None:
     assert TRUTH_ENTRIES.keys() == CASES.keys()
     assert STRESS_ENTRIES.keys() == STRESS.keys()
     assert (MANIFEST["seed"], MANIFEST["replicates"]) == (SEED, REPLICATES)
+    assert MANIFEST["protocol_version"] == metrics.PROTOCOL_VERSION
     for case_id, case in CASES.items():
         assert {key: TRUTH_ENTRIES[case_id][key] for key in case} == case
+        oracle = TRUTH_ENTRIES[case_id]["oracle"]
+        assert oracle["counts"].keys() == set(synthetic.COUNT_KEYS)
+        assert [band["lower"] for band in oracle["bands"]] == [0.0, 1.0, 2.0]
+        assert oracle["overall"].keys() == {"bias", "rmse", "max_abs_error"}
+
+
+@pytest.mark.parametrize("family", ["gamma", "pearson3", "lognorm", "fisk", "genextreme"])
+def test_each_case_changes_one_factor(family: str) -> None:
+    def factors(case: dict) -> dict:
+        return {
+            "shape": case["shape_label"],
+            "p0": case["p0"],
+            "n_years": case["n_years"],
+            "short_calibration": case["calibration_years"] != [0, case["n_years"]],
+            "seasonal": case["seasonal_amplitude"],
+        }
+
+    base = CASES[f"{family}-base"]
+    changes = []
+    for case in (c for c in CASES.values() if c["family"] == family and c is not base):
+        (change,) = [(k, v) for k, v in factors(case).items() if v != factors(base)[k]]
+        changes.append(change)
+        differing = {k for k in base["params"] if case["params"][k] != base["params"][k]}
+        assert differing == ({case["shape_name"]} if change[0] == "shape" else set()), case["id"]
+    expected = [("shape", "skewed"), ("shape", "near-normal"), ("n_years", 20), ("n_years", 30), ("n_years", 100)]
+    expected += [("short_calibration", True), ("seasonal", 0.5)]
+    if family in ("gamma", "pearson3", "lognorm"):
+        expected += [("p0", 0.1), ("p0", 0.5), ("p0", 0.9)]
+    assert sorted(changes, key=str) == sorted(expected, key=str)
 
 
 @pytest.mark.parametrize("case_id", sorted(CASES))
@@ -66,6 +96,9 @@ def test_truth_bytes_reproduce(case_id: str) -> None:
 def test_stress_bytes_reproduce(case_id: str) -> None:
     case, entry = STRESS[case_id], STRESS_ENTRIES[case_id]
     assert synthetic.digest(case["x"], case["affected_mask"]) == entry["sha256"]
+    # the digest does not cover these: the three calibration cases share one
+    metadata = {k: v for k, v in case.items() if k not in ("x", "affected_mask")}
+    assert {k: entry[k] for k in metadata} == metadata
     assert (str(case["x"].dtype), case["x"].size) == (entry["dtype"], entry["n"])
     assert case["affected_mask"].shape == case["x"].shape
     assert case["affected_mask"].dtype == bool
@@ -74,7 +107,8 @@ def test_stress_bytes_reproduce(case_id: str) -> None:
 
 def test_replicates_use_the_protocol_stream() -> None:
     case = CASES["gamma-p0-0.5"]
-    u = metrics.rng(SEED, metrics.STREAM_SYNTHETIC, 3).random(600).reshape(50, 12)
+    stream = np.random.SeedSequence([1613, 4, 3])  # protocol: [seed, stream 4, replicate]
+    u = np.random.Generator(np.random.PCG64(stream)).random(600).reshape(50, 12)
     one = synthetic.generate(case, SEED, 3)
     np.testing.assert_array_equal(one["zero_mask"], u < 0.5)
     np.testing.assert_array_equal(one["x"] == 0.0, u < 0.5)
@@ -102,6 +136,24 @@ def test_truth_is_the_normal_quantile_of_the_mixed_distribution(case_id: str) ->
         keep = positive[:, month]
         order = np.argsort(one["x"][keep, month])
         assert np.all(np.diff(one["truth"][keep, month][order]) > 0)
+
+
+def test_truth_of_the_seasonal_lognormal_has_its_closed_form() -> None:
+    one = synthetic.generate(CASES["lognorm-seasonal"], SEED, 0)
+    scale = 60.0 * (1.0 + 0.5 * np.sin(2.0 * np.pi * np.arange(12) / 12.0))
+    # the z-score of log(x); atol covers the rounding of the truth and ndtri(cdf) in the tails
+    np.testing.assert_allclose(one["truth"], np.log(one["x"] / scale) / 0.6, rtol=0, atol=1e-7)
+
+
+def test_pearson3_has_the_grid_bound_deviation_and_skew() -> None:
+    for month in (0, 3):  # seasonal factors 1 and 1.5
+        dist = synthetic.distribution(CASES["pearson3-seasonal"], month)
+        variance, skew = dist.stats(moments="vs")
+        # support() reports (-inf, inf) for pearson3, so the lower bound is read from the CDF
+        assert dist.cdf(4.999) == 0.0 < dist.ppf(1e-12) - 5.0
+        assert dist.cdf(5.2) > 0.0
+        assert math.sqrt(variance) == pytest.approx(40.0 * (1.5 if month else 1.0), rel=1e-12)
+        assert skew == pytest.approx(1.0, rel=1e-12)
 
 
 def test_the_truth_of_a_sample_is_standard_normal() -> None:
@@ -166,6 +218,65 @@ def test_oracle_leaves_unfittable_months_nan() -> None:
     assert np.isnan(synthetic.oracle_index(case, x, x == 0.0)[0]).all()
 
 
+def test_oracle_fits_only_the_calibration_years() -> None:
+    case = CASES["gamma-short-calibration"]
+    one = synthetic.generate(case, SEED, 0)
+    changed = one["x"].copy()
+    changed[30:] *= 3.0
+    before, _ = synthetic.oracle_index(case, one["x"], one["zero_mask"])
+    after, _ = synthetic.oracle_index(case, changed, one["zero_mask"])
+    np.testing.assert_array_equal(after[:30], before[:30])
+    assert not np.array_equal(after[30:], before[30:])
+
+
+def test_oracle_takes_p0_from_the_calibration_years() -> None:
+    case = {**CASES["gamma-p0-0.5"], "calibration_years": [0, 30]}
+    one = synthetic.generate(case, SEED, 0)
+    index, _ = synthetic.oracle_index(case, one["x"], one["zero_mask"])
+    for month in range(12):
+        zeros = one["zero_mask"][:, month]
+        np.testing.assert_allclose(index[zeros, month], ndtri(one["zero_mask"][:30, month].mean()), rtol=1e-12)
+
+
+def test_oracle_fits_from_four_positive_values() -> None:
+    case = CASES["gamma-base"]
+    x = np.zeros((50, 12))
+    x[:3, 0] = (10.0, 20.0, 40.0)
+    x[:4, 1] = (10.0, 20.0, 40.0, 80.0)
+    index, counts = synthetic.oracle_index(case, x, x == 0.0)
+    assert np.isnan(index[:, 0]).all()
+    assert np.isfinite(index[:4, 1]).all()
+    assert counts["n_months_unfitted"] == 11
+
+
+def test_oracle_counts_a_fit_that_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("no convergence")
+
+    monkeypatch.setattr(synthetic.stats.gamma, "fit", fail)
+    one = synthetic.generate(CASES["gamma-base"], SEED, 0)
+    index, counts = synthetic.oracle_index(CASES["gamma-base"], one["x"], one["zero_mask"])
+    assert np.isnan(index).all()
+    assert counts == {"n_months_unfitted": 0, "n_months_fit_failed": 12, "n_months_irregular": 0}
+
+
+@pytest.mark.parametrize(
+    ("family", "shape", "irregular"),
+    [
+        ("pearson3", 2.0, True),
+        ("pearson3", -2.5, True),
+        ("pearson3", 1.9, False),
+        ("fisk", 0.9, True),
+        ("fisk", 1.0, False),
+        ("genextreme", 1.1, True),
+        ("genextreme", -0.2, False),
+        ("gamma", 0.5, False),  # two parameters: no free bound to collapse
+    ],
+)
+def test_irregular_shapes(family: str, shape: float, irregular: bool) -> None:
+    assert synthetic._irregular(family, shape) is irregular
+
+
 def test_rounded_baseline_maps_nan_to_null() -> None:
     assert synthetic._rounded(math.nan) is None
     assert synthetic._rounded(0.123456789) == 0.123457
@@ -180,6 +291,54 @@ def test_stress_gap_masks_cover_the_windows_that_hold_the_gap() -> None:
         np.testing.assert_array_equal(np.flatnonzero(case["affected_mask"]), windows)
 
 
+def test_stress_july_cases_hold_what_they_describe() -> None:
+    julys = np.arange(6, 360, 12)
+    values = {}
+    for name in ("zero-month", "constant-month", "one-nonzero", "too-few-values", "exact-ties"):
+        np.testing.assert_array_equal(np.flatnonzero(STRESS[name]["affected_mask"]), julys)
+        values[name] = STRESS[name]["x"][julys]
+    assert np.all(values["zero-month"] == 0.0)
+    assert np.all(values["constant-month"] == 50.0)
+    assert values["one-nonzero"][values["one-nonzero"] != 0.0].tolist() == [30.0]
+    assert sorted(values["too-few-values"][np.isfinite(values["too-few-values"])]) == [20.0, 60.0]
+    assert set(values["exact-ties"]) == {10.0, 20.0, 30.0}
+
+
+def test_stress_water_balance_signs() -> None:
+    assert np.all(STRESS["water-balance-negative"]["x"] < 0.0)
+    mixed = STRESS["water-balance-negative-month"]["x"].reshape(30, 12)
+    others = np.delete(mixed, 6, axis=1)
+    assert np.all(mixed[:, 6] < 0.0)
+    assert others.min() < 0.0 < others.max()
+
+
+def test_stress_outliers_follow_the_calibration_period() -> None:
+    for name in ("above-calibration", "below-calibration"):
+        case = STRESS[name]
+        (spike,) = np.flatnonzero(case["affected_mask"])
+        assert case["calibration"] == [1951, 1970]
+        assert (1951 + spike // 12, spike % 12) == (1976, 6)
+    above = STRESS["above-calibration"]["x"]
+    assert above[306] >= 10.0 * np.delete(above, 306).max()
+    assert STRESS["below-calibration"]["x"][306] == 1e-6
+
+
+def test_stress_whole_record_cases() -> None:
+    calibrations = {
+        "calibration-outside": [1901, 1930],
+        "calibration-overlaps-start": [1941, 1960],
+        "calibration-short": [1961, 1970],
+    }
+    for name, calibration in calibrations.items():
+        assert STRESS[name]["calibration"] == calibration
+    whole = (*calibrations, "water-balance-negative", "magnitude-large", "magnitude-small", "float32")
+    for name in whole:
+        assert STRESS[name]["affected_mask"].all(), name
+    np.testing.assert_allclose(STRESS["magnitude-large"]["x"], 1e24 * STRESS["magnitude-small"]["x"], rtol=1e-12)
+    assert STRESS["float32"]["x"].dtype == np.float32
+    assert [STRESS[n]["scale"] for n in ("gap-interior", "daily-leap-days", "float32")] == [3, 30, 1]
+
+
 def test_stress_leap_days() -> None:
     case = STRESS["daily-leap-days"]
     dates = np.datetime64(case["start"]) + np.arange(case["x"].size)
@@ -192,10 +351,16 @@ def test_stress_leap_days() -> None:
 def test_write_produces_the_hashed_arrays(tmp_path: Path) -> None:
     grid = {**GRID, "replicates": 2, "families": {"gamma": GRID["families"]["gamma"]}}
     synthetic.write_arrays(grid, tmp_path)
-    x = np.load(tmp_path / "truth" / "gamma-base-x.npy")
-    np.testing.assert_array_equal(x[1], synthetic.generate(CASES["gamma-base"], SEED, 1)["x"])
-    mask = np.load(tmp_path / "stress" / "float32-affected_mask.npy")
-    np.testing.assert_array_equal(mask, STRESS["float32"]["affected_mask"])
+    for case in synthetic.expand_cases(grid):
+        x, truth, zero_mask = (
+            np.load(tmp_path / "truth" / f"{case['id']}-{name}.npy") for name in ("x", "truth", "zero_mask")
+        )
+        written = synthetic.digest(*(array[k] for k in range(2) for array in (x, truth)))
+        assert written == synthetic.case_digest(case, SEED, 2), case["id"]
+        np.testing.assert_array_equal(zero_mask, [synthetic.generate(case, SEED, k)["zero_mask"] for k in range(2)])
+    for case_id, entry in STRESS_ENTRIES.items():
+        x, mask = (np.load(tmp_path / "stress" / f"{case_id}-{name}.npy") for name in ("x", "affected_mask"))
+        assert (str(x.dtype), synthetic.digest(x, mask)) == (entry["dtype"], entry["sha256"]), case_id
 
 
 def test_t0_provenance() -> None:
