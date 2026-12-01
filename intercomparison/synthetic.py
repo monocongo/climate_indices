@@ -59,6 +59,7 @@ FAMILIES = {
     "lognorm": stats.lognorm,  # the misspecification family, unless a run fits lognormal (xclim can)
 }
 FIXED_LOCATION = ("gamma", "lognorm")  # two-parameter families: the oracle fits them with floc=0
+MAX_REPLICATES = 1000  # a bound on the loop that grid.json drives
 MIN_POSITIVE = 4  # the oracle does not fit a calendar month with fewer positive values
 STRESS_FIRST_YEAR = 1951
 STRESS_YEARS = 30
@@ -81,6 +82,13 @@ COUNT_KEYS = (
 def load_grid(path: Path = GRID_PATH) -> dict[str, Any]:
     grid: dict[str, Any] = json.loads(path.read_text())
     return grid
+
+
+def replicate_count(grid: Mapping[str, Any]) -> int:
+    count = grid["replicates"]
+    if not isinstance(count, int) or not 1 <= count <= MAX_REPLICATES:
+        raise ValueError(f"replicates must be an integer from 1 to {MAX_REPLICATES}, got {count!r}")
+    return count
 
 
 def expand_cases(grid: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -402,7 +410,7 @@ def _manifest_entry(args: tuple[dict[str, Any], int, int]) -> dict[str, Any]:
 
 
 def build_manifest(grid: Mapping[str, Any]) -> dict[str, Any]:
-    seed, replicates = grid["seed"], grid["replicates"]
+    seed, replicates = grid["seed"], replicate_count(grid)
     with ProcessPoolExecutor() as pool:
         truth = list(pool.map(_manifest_entry, [(case, seed, replicates) for case in expand_cases(grid)]))
     stress = [
@@ -429,8 +437,9 @@ def write_arrays(grid: Mapping[str, Any], out_dir: Path) -> None:
     """``truth/<id>-{x,truth,zero_mask}.npy`` of shape ``(replicates, n_years, 12)``, and stress arrays."""
     (out_dir / "truth").mkdir(parents=True, exist_ok=True)
     (out_dir / "stress").mkdir(exist_ok=True)
+    replicates = replicate_count(grid)
     for case in expand_cases(grid):
-        drawn = [generate(case, grid["seed"], k) for k in range(grid["replicates"])]
+        drawn = [generate(case, grid["seed"], k) for k in range(replicates)]
         for name in ("x", "truth", "zero_mask"):
             np.save(out_dir / "truth" / f"{case['id']}-{name}.npy", np.stack([d[name] for d in drawn]))
     for stress in stress_cases(grid["seed"]):
