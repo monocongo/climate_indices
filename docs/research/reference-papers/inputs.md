@@ -73,14 +73,21 @@ Another library version could move a value across a rounding boundary, and the d
 **Oracle baseline.** The oracle knows the family and fits each calendar month by maximum likelihood on the calibration years.
 It starts at the true parameters.
 SciPy's default start does not reach a maximum for the shifted log-logistic: its likelihood stays below that of the truth.
-A month with fewer than 4 positive values is not fitted, and the manifest counts the outputs that are not finite.
+A month with fewer than 4 positive values is not fitted.
 The baseline is the median and the 2.5th and 97.5th percentiles across replicates, rounded to six significant digits.
 It depends on the optimizer, so it has no byte-level guarantee.
-Read it with these limits:
+Each case's `counts` separates the calendar months that were not fitted (`n_months_unfitted`), whose fit raised (`n_months_fit_failed`), and whose fit is irregular (`n_months_irregular`).
+`n_index_infinite` is the part of `n_index_not_finite` that is infinite, where a scored value is outside the fitted support or its probability rounds to 0 or 1.
+Infinite values are left out of the error measures, so a baseline with some is lower than it would be with them.
+Read the baseline with these limits:
 
-- Three-parameter Pearson III is a shifted gamma, and its likelihood is unbounded when the fitted gamma shape can fall below 1.
-  In `pearson3-shape-skewed` (skew 2) the true gamma shape is 1, so maximum likelihood is not regular there, and its baseline is not the error of an efficient estimator.
-  Several other Pearson III cases also have large maximum errors.
+- A fit is irregular when its shape lets the three-parameter likelihood grow without bound: Pearson III with a skew of magnitude 2 or more, log-logistic with `c` below 1, or GEV with SciPy's `c` above 1.
+  The fitted support bound can then collapse onto the most extreme calibration value.
+  In the Pearson III fits that were checked, every irregular fit had its bound there.
+  These fits stay in the baseline, so a case with many of them does not show the error of an efficient estimator, and its maximum error can be several index units.
+  Irregular fits occur in `pearson3-base`, `pearson3-seasonal`, `pearson3-shape-skewed`, every Pearson III `p0` case, `pearson3-years-20`, `pearson3-years-30`, `pearson3-short-calibration`, `fisk-years-20`, and `genextreme-years-20`.
+  They are most frequent in `pearson3-shape-skewed`, whose true gamma shape is 1, and `pearson3-p0-0.9`.
+  A study that uses one of these baselines reports the count.
 - A change that the fit absorbs leaves the oracle error about the same; the differences come from the rounding and the optimizer.
   This holds for the lognormal shape cases, and for the `seasonal` cases of every family, because the oracle fits each calendar month.
   The `seasonal` cases can show an implementation that pools calendar months.

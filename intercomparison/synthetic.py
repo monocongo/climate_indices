@@ -61,6 +61,15 @@ STRESS_FIRST_YEAR = 1951
 STRESS_YEARS = 30
 X_DECIMALS = 6
 TRUTH_DECIMALS = 8
+COUNT_KEYS = (
+    "n_excluded",
+    "n_truth_not_finite",
+    "n_index_not_finite",
+    "n_index_infinite",
+    "n_months_unfitted",
+    "n_months_fit_failed",
+    "n_months_irregular",
+)
 
 
 # Truth cases
@@ -157,25 +166,45 @@ def case_digest(case: Mapping[str, Any], seed: int, replicates: int) -> str:
 # Oracle baseline
 
 
-def oracle_index(case: Mapping[str, Any], x: np.ndarray, zero_mask: np.ndarray) -> np.ndarray:
+def _irregular(family: str, shape: float) -> bool:
+    """Whether a fitted shape is one where the three-parameter likelihood is unbounded.
+
+    The fitted density then diverges at its support bound, and the bound can collapse onto the
+    most extreme calibration value: Pearson III with a gamma shape of 1 or less (|skew| >= 2),
+    log-logistic with c below 1, GEV with SciPy's c above 1.
+    """
+    if family == "pearson3":
+        return abs(shape) >= 2.0
+    if family == "fisk":
+        return shape < 1.0
+    return family == "genextreme" and shape > 1.0
+
+
+def oracle_index(case: Mapping[str, Any], x: np.ndarray, zero_mask: np.ndarray) -> tuple[np.ndarray, dict[str, int]]:
     """The index of an estimator that knows the family and fits it by full maximum likelihood.
 
     Each calendar month is fitted on the calibration years: ``p0`` as the share of zeros, the
     family by ``scipy.stats`` ``fit`` on the positive values. A month that cannot be fitted is NaN.
+    The counts are calendar months: ``n_months_unfitted`` (fewer than ``MIN_POSITIVE`` positive
+    values), ``n_months_fit_failed`` (the fit raised) and ``n_months_irregular`` (see
+    ``_irregular``; those fits stay in the index).
 
     The optimizer starts at the true parameters. SciPy's default start does not reach a maximum
     for the shifted log-logistic: it ends below the likelihood of the truth. The three-parameter
-    likelihoods also have no usable global maximum, so the oracle takes the local maximum next to
-    the truth.
+    likelihoods also have no usable global maximum, so the optimizer is started next to the
+    truth. It does not always stay there: ``n_months_irregular`` counts the fits that left for
+    the unbounded region.
     """
     family = FAMILIES[case["family"]]
     fixed = {"floc": 0.0} if case["family"] in FIXED_LOCATION else {}
     first, end = case["calibration_years"]
     index = np.full(x.shape, np.nan)
+    counts = {"n_months_unfitted": 0, "n_months_fit_failed": 0, "n_months_irregular": 0}
     for month in range(12):
         zeros = zero_mask[first:end, month]
         positive = x[first:end, month][~zeros]
         if positive.size < MIN_POSITIVE:
+            counts["n_months_unfitted"] += 1
             continue
         p0 = zeros.mean()
         try:
@@ -186,9 +215,11 @@ def oracle_index(case: Mapping[str, Any], x: np.ndarray, zero_mask: np.ndarray) 
                 params = family.fit(positive, shape, **start, **fixed)
                 z = ndtri(p0 + (1.0 - p0) * family.cdf(x[:, month], *params))
         except (ValueError, RuntimeError):  # scipy.stats.FitError is a RuntimeError
+            counts["n_months_fit_failed"] += 1
             continue
+        counts["n_months_irregular"] += int(_irregular(case["family"], params[0]))
         index[:, month] = np.where(zero_mask[:, month], ndtri(p0), z)
-    return index
+    return index, counts
 
 
 def oracle_baseline(case: Mapping[str, Any], seed: int, replicates: int) -> dict[str, Any]:
@@ -196,8 +227,10 @@ def oracle_baseline(case: Mapping[str, Any], seed: int, replicates: int) -> dict
     results = []
     for k in range(replicates):
         one = generate(case, seed, k)
-        index = oracle_index(case, one["x"], one["zero_mask"])
-        results.append(metrics.error_by_band(index.ravel(), one["truth"].ravel(), exclude=one["zero_mask"].ravel()))
+        index, fits = oracle_index(case, one["x"], one["zero_mask"])
+        result = metrics.error_by_band(index.ravel(), one["truth"].ravel(), exclude=one["zero_mask"].ravel())
+        infinite = int(np.count_nonzero(np.isinf(index) & ~one["zero_mask"]))  # part of n_index_not_finite
+        results.append({**result, **fits, "n_index_infinite": infinite})
 
     def summarize(blocks: list[dict[str, Any]]) -> dict[str, Any]:
         return {
@@ -211,9 +244,7 @@ def oracle_baseline(case: Mapping[str, Any], seed: int, replicates: int) -> dict
             {"lower": band["lower"], **summarize([r["bands"][i] for r in results])}
             for i, band in enumerate(results[0]["bands"])
         ],
-        "counts": {
-            key: sum(r[key] for r in results) for key in ("n_excluded", "n_truth_not_finite", "n_index_not_finite")
-        },
+        "counts": {key: sum(r[key] for r in results) for key in COUNT_KEYS},
     }
 
 

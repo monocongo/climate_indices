@@ -155,7 +155,7 @@ def test_oracle_reaches_a_maximum_for_the_shifted_log_logistic() -> None:
     """SciPy's default start fails here, with an overall bias near 0.8."""
     case = CASES["fisk-base"]
     one = synthetic.generate(case, SEED, 0)
-    index = synthetic.oracle_index(case, one["x"], one["zero_mask"])
+    index, _ = synthetic.oracle_index(case, one["x"], one["zero_mask"])
     assert abs(np.mean(index - one["truth"])) < 0.15
 
 
@@ -163,7 +163,7 @@ def test_oracle_leaves_unfittable_months_nan() -> None:
     case = CASES["gamma-base"]
     x = np.zeros((50, 12))
     x[: synthetic.MIN_POSITIVE - 1] = 10.0
-    assert np.isnan(synthetic.oracle_index(case, x, x == 0.0)).all()
+    assert np.isnan(synthetic.oracle_index(case, x, x == 0.0)[0]).all()
 
 
 def test_rounded_baseline_maps_nan_to_null() -> None:
