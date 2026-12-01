@@ -1,8 +1,8 @@
 # Benchmark input tiers
 
 REFIMPL-10, [#1612](https://github.com/monocongo/climate_indices/issues/1612).
-Status: proposed, awaiting the maintainer's approval.
-The maintainer approved the thresholds in the `T1b` and `T3` selection rules on 2026-11-30.
+Status: [approved by the maintainer](https://github.com/monocongo/climate_indices/pull/1724) on 2026-11-30.
+The approval covers the thresholds in the `T1b` and `T3` selection rules and the `T3` sample design.
 A change to one of them needs a dated amendment.
 This version pins `T1`.
 It fixes the rules for the other tiers, whose preparation scripts and provenance records are still open.
@@ -33,6 +33,7 @@ A study records the checksum of each input it reads.
 | `T3/speibase-divisions` | pinned | yes | existing fixture |
 | `T3/global-sample` | to acquire | decided at acquisition | [#1720](https://github.com/monocongo/climate_indices/issues/1720) |
 | `T4/nclimgrid` | benchmark retrieval recorded, no provenance record | no | [#1721](https://github.com/monocongo/climate_indices/issues/1721) |
+| Penman-Monteith meteorology (tier and subset not yet assigned) | to define | decided by licence | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
 
 ## T0: synthetic series
 
@@ -160,7 +161,9 @@ A series is committed only where those terms allow it.
 
 **Limits.** Up to five stations show behavior in particular regimes.
 They do not estimate how often a behavior occurs.
-The rule acquires no radiation, humidity, or wind, so `T1b` does not supply the Penman-Monteith inputs that [#1623](https://github.com/monocongo/climate_indices/issues/1623) names.
+The rule selects only precipitation and temperature. The De Bilt field `RH` measures daily precipitation, not relative humidity.
+`T1b` does not supply the full Penman-Monteith inputs for [#1623](https://github.com/monocongo/climate_indices/issues/1623).
+[#1723](https://github.com/monocongo/climate_indices/issues/1723) tracks the acquisition of radiation, humidity, and wind.
 Station records can contain inhomogeneities, which this rule does not test.
 
 ## T2: regional grids
@@ -227,6 +230,7 @@ It does not depend on a random number generator or its version.
   A global figure needs weights from the eligible cell counts and areas, which the acquisition records for each stratum.
 - `T3` holds precipitation and computed PET, not the meteorology behind that PET.
   It cannot serve a study in which each package computes its own PET, such as experiment (b) of [#1621](https://github.com/monocongo/climate_indices/issues/1621) or the Penman-Monteith comparison of [#1623](https://github.com/monocongo/climate_indices/issues/1623).
+  [#1723](https://github.com/monocongo/climate_indices/issues/1723) tracks the acquisition of the missing Penman-Monteith inputs.
 - CRU TS is interpolated from stations.
   Where station support is thin, a cell can carry climatological values, and this rule does not filter such cells.
 
