@@ -77,9 +77,11 @@ SciPy's default start does not reach a maximum for the shifted log-logistic: its
 A month with fewer than 4 positive values is not fitted.
 The baseline is the median and the 2.5th and 97.5th percentiles across replicates, rounded to six significant digits.
 It depends on the optimizer, so it has no byte-level guarantee.
-Each case's `counts` separates the calendar months that were not fitted (`n_months_unfitted`), whose fit raised (`n_months_fit_failed`), and whose fit is irregular (`n_months_irregular`).
+Each case's `counts` are totals over the 100 replicates.
+The `n_months_*` counts are month fits, 12 per replicate and 1,200 per case: not fitted (`n_months_unfitted`), raised (`n_months_fit_failed`), and irregular (`n_months_irregular`).
+The other counts are individual values.
 `n_index_infinite` is the part of `n_index_not_finite` that is infinite, where a scored value is outside the fitted support or its probability rounds to 0 or 1.
-Infinite values are left out of the error measures, so a baseline with some is lower than it would be with them.
+Infinite values are left out of the error measures, so RMSE and maximum absolute error understate the error, and bias omits these misses.
 Read the baseline with these limits:
 
 - A fit is irregular when its shape lets the three-parameter likelihood grow without bound: Pearson III with a skew of magnitude 2 or more, log-logistic with `c` below 1, or GEV with SciPy's `c` above 1.

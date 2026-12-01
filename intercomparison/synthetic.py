@@ -188,7 +188,7 @@ def oracle_index(case: Mapping[str, Any], x: np.ndarray, zero_mask: np.ndarray) 
 
     Each calendar month is fitted on the calibration years: ``p0`` as the share of zeros, the
     family by ``scipy.stats`` ``fit`` on the positive values. A month that cannot be fitted is NaN.
-    The counts are calendar months: ``n_months_unfitted`` (fewer than ``MIN_POSITIVE`` positive
+    The counts are calendar months of this one series: ``n_months_unfitted`` (fewer than ``MIN_POSITIVE`` positive
     values), ``n_months_fit_failed`` (the fit raised) and ``n_months_irregular`` (see
     ``_irregular``; those fits stay in the index).
 

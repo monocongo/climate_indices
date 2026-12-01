@@ -260,6 +260,27 @@ def test_oracle_counts_a_fit_that_raises(monkeypatch: pytest.MonkeyPatch) -> Non
     assert counts == {"n_months_unfitted": 0, "n_months_fit_failed": 12, "n_months_irregular": 0}
 
 
+def test_oracle_counts_irregular_fits(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(synthetic.stats.pearson3, "fit", lambda *args, **kwargs: (2.5, 100.0, 40.0))
+    case = CASES["pearson3-base"]
+    one = synthetic.generate(case, SEED, 0)
+    _, counts = synthetic.oracle_index(case, one["x"], one["zero_mask"])
+    assert counts["n_months_irregular"] == 12
+    assert synthetic.oracle_baseline(case, SEED, 2)["counts"]["n_months_irregular"] == 24
+
+
+def test_baseline_counts_infinities_at_scored_positions_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    case = CASES["gamma-p0-0.5"]
+    one = synthetic.generate(case, SEED, 0)
+    index = one["truth"].copy()
+    index[tuple(np.argwhere(~one["zero_mask"])[0])] = -np.inf
+    index[tuple(np.argwhere(one["zero_mask"])[0])] = -np.inf
+    fits = {"n_months_unfitted": 0, "n_months_fit_failed": 0, "n_months_irregular": 0}
+    monkeypatch.setattr(synthetic, "oracle_index", lambda *args: (index, fits))
+    counts = synthetic.oracle_baseline(case, SEED, 1)["counts"]
+    assert (counts["n_index_infinite"], counts["n_index_not_finite"]) == (1, 1)
+
+
 @pytest.mark.parametrize(
     ("family", "shape", "irregular"),
     [
