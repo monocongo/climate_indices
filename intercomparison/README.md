@@ -5,7 +5,7 @@ and records what each one did. Design and decisions: [`docs/research/reference-p
 (REFIMPL-08, [#1610](https://github.com/monocongo/climate_indices/issues/1610)).
 
 This directory is excluded from the sdist and the wheel and adds no dependency to the package.
-CI runs only the offline tests in `tests/test_intercomparison_harness.py` and `tests/test_intercomparison_metrics.py`; the runs below are manual.
+CI runs only the offline tests, `tests/test_intercomparison_*.py`; the runs below are manual.
 
 ## Rerun the slice (gamma SPI-3, division 0101, `climate_indices` and `xclim`)
 
@@ -45,6 +45,20 @@ Validate a manifest with `manifest.schema.json`.
 | `inputs/<tier>/checksums.json` | yes | per-subset file count and SHA-256 |
 
 Here `checksum_sha256` is not the single-directory hash that [`tests/fixture/README.md`](../tests/fixture/README.md) defines: it covers a sorted `shasum` listing of every input file, by repository-relative path. `docs/research/reference-papers/inputs.md` gives the recipe.
+
+## Synthetic inputs (T0)
+
+`synthetic.py` (REFIMPL-11, [#1613](https://github.com/monocongo/climate_indices/issues/1613)) generates the truth and stress cases
+from `inputs/t0/grid.json`. The arrays are not committed; [inputs.md](../docs/research/reference-papers/inputs.md) gives the grid,
+the rounding rule and the limits of the oracle baseline.
+
+```bash
+uv run python intercomparison/synthetic.py write intercomparison/inputs/t0/work   # truth/ and stress/ .npy files
+uv run python intercomparison/synthetic.py manifest                              # rewrite inputs/t0/manifest.json (about a minute)
+```
+
+A change to the grid or the generator changes `manifest.json` and, for `grid.json`, the checksum in `inputs/t0/provenance.json`.
+`tests/test_intercomparison_synthetic.py` regenerates every case and compares its digest, on Linux and macOS in CI.
 
 ## Metrics
 

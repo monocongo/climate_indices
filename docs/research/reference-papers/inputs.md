@@ -4,7 +4,7 @@ REFIMPL-10, [#1612](https://github.com/monocongo/climate_indices/issues/1612).
 Status: [approved by the maintainer](https://github.com/monocongo/climate_indices/pull/1724) on 2026-11-30.
 The approval covers the thresholds in the `T1b` and `T3` selection rules and the `T3` sample design.
 A change to one of them needs a dated amendment.
-This version pins `T1`.
+This version pins `T0` and `T1`.
 It fixes the rules for the other tiers, whose preparation scripts and provenance records are still open.
 
 Every study names its inputs as `<tier>/<subset>`, for example `T1/precip`.
@@ -26,7 +26,7 @@ A study records the checksum of each input it reads.
 
 | Subset | State | Committed | Acquisition owner |
 | --- | --- | --- | --- |
-| `T0` | not built | generator only | REFIMPL-11, [#1613](https://github.com/monocongo/climate_indices/issues/1613) |
+| `T0` | pinned | generator, grid, and manifest; no arrays | REFIMPL-11, [#1613](https://github.com/monocongo/climate_indices/issues/1613) |
 | `T1/precip`, `T1/pet`, `T1/temp`, `T1/awc` | pinned | yes | this ticket |
 | `T1b/stations` | to acquire | decided by licence | [#1718](https://github.com/monocongo/climate_indices/issues/1718) |
 | `T2/morocco-chirps3`, `T2/acf-gridmet` | digests recorded, no provenance record | no | [#1719](https://github.com/monocongo/climate_indices/issues/1719) |
@@ -38,14 +38,70 @@ A study records the checksum of each input it reads.
 ## T0: synthetic series
 
 Series with known distributions, and stress cases.
-The generator does not exist yet, so T0 has no files and no checksum.
+[`intercomparison/synthetic.py`](../../../intercomparison/synthetic.py) generates them from [`grid.json`](../../../intercomparison/inputs/t0/grid.json).
+The arrays are not committed.
+[`manifest.json`](../../../intercomparison/inputs/t0/manifest.json) records each case, the SHA-256 of its bytes, and the oracle baseline of each truth case.
+[`provenance.json`](../../../intercomparison/inputs/t0/provenance.json) pins `grid.json`.
 
-**Selection rule.** The set is every case and seed in the parameter grid and case manifests that REFIMPL-11 commits.
+**Selection rule.** The set is every case and seed in the parameter grid and case manifest that REFIMPL-11 commits.
 They are committed before any comparator runs on them, and each study cites that commit in its pre-registration.
 A case added or removed later is a dated amendment, and no case is dropped because of its results.
 The C5 stress cases in [`protocol.md`](protocol.md) and the stress cases listed in [#1613](https://github.com/monocongo/climate_indices/issues/1613) are the minimum content.
 
-**Regimes.** The #1613 parameter grid sets them, including probabilities of zero of 0, 0.1, 0.5, and 0.9.
+**Regimes.** Each family has a base case: moderate shape, no zeros, 50 years, calibration over the full record, and no seasonal cycle.
+The other cases change one of these at a time.
+
+| Factor | Values | Families |
+| --- | --- | --- |
+| Shape | skewed, moderate, near-normal | all |
+| Probability of zero | 0, 0.1, 0.5, 0.9 | gamma, Pearson III, lognormal (precipitation) |
+| Record length | 20, 30, 50, 100 years | all |
+| Calibration Period | full record, or the first 30 of 50 years | all |
+| Seasonal cycle of the scale | none, or an amplitude of 0.5 | all |
+
+This is 49 truth cases of 100 replicates each, not the full factorial, and 19 stress cases.
+Log-logistic and GEV are water-balance families: they take both signs and have no probability of zero.
+The lognormal family is the misspecification case.
+It is mismatched only for a configuration that fits another family: xclim offers `dist='lognorm'`, so a misspecification run must not select it.
+The seed is 1613, and replicate `k` draws from stream 4 with key `k`, as [`protocol.md`](protocol.md) fixes.
+Cases therefore share their random numbers, so summaries across cases are not independent.
+
+**Bytes.** SciPy's quantile and distribution functions differ in the last bits between macOS arm64 and Linux x86_64.
+The generator rounds each value to 6 decimals, computes the truth from the rounded value, and rounds the truth to 8 decimals.
+With this, every digest matched on both platforms, with NumPy 2.4.6 and SciPy 1.17.1, and with NumPy 2.5.5 and SciPy 1.18.1.
+Another library version could move a value across a rounding boundary, and the digest test would fail.
+
+**Oracle baseline.** The oracle knows the family and fits each calendar month by maximum likelihood on the calibration years.
+It starts at the true parameters.
+SciPy's default start does not reach a maximum for the shifted log-logistic: its likelihood stays below that of the truth.
+A month with fewer than 4 non-zero values is not fitted.
+Water-balance values have no zeros, so negative values count toward that minimum.
+The baseline is the median and the 2.5th and 97.5th percentiles across replicates, rounded to six significant digits.
+It depends on the optimizer, so it has no byte-level guarantee.
+Each case's `counts` are totals over the 100 replicates.
+The `n_months_*` counts are month fits, 12 per replicate and 1,200 per case: not fitted (`n_months_unfitted`), raised (`n_months_fit_failed`), and irregular (`n_months_irregular`).
+The other counts are individual values.
+`n_index_infinite` is the part of `n_index_not_finite` that is infinite, where a scored value is outside the fitted support or its probability rounds to 0 or 1.
+Infinite values are left out of the error measures, so RMSE and maximum absolute error understate the error, and bias omits these misses.
+Read the baseline with these limits:
+
+- A fit is irregular when its shape lets the three-parameter likelihood grow without bound: Pearson III with a skew of magnitude 2 or more, log-logistic with `c` below 1, or GEV with SciPy's `c` above 1.
+  The fitted support bound can then collapse onto the most extreme calibration value.
+  In the Pearson III fits that were checked, every irregular fit had its bound there.
+  These fits stay in the baseline, so a case with many of them does not show the error of an efficient estimator, and its maximum error can be several index units.
+  Irregular fits occur in `pearson3-base`, `pearson3-seasonal`, `pearson3-shape-skewed`, every Pearson III `p0` case, `pearson3-years-20`, `pearson3-years-30`, `pearson3-short-calibration`, `fisk-years-20`, and `genextreme-years-20`.
+  They are most frequent in `pearson3-shape-skewed`, whose true gamma shape is 1, and `pearson3-p0-0.9`.
+  A study that uses one of these baselines reports the count.
+- A change that the fit absorbs leaves the oracle error about the same; the differences come from the rounding and the optimizer.
+  This holds for the lognormal shape cases, and for the `seasonal` cases of every family, because the oracle fits each calendar month.
+  The `seasonal` cases can show an implementation that pools calendar months.
+
+**Calibration Period fields.** A truth case gives `calibration_years` as year offsets from the start of the record, counted from zero, with the end excluded: `[0, 30]` is the first 30 years.
+A stress case gives `calibration` as calendar years with both ends included: `[1961, 1970]` is ten years.
+
+**Stress cases.** Each case has an input and an `affected_mask`, the positions on which a robustness outcome is judged.
+The mask assumes the accumulation in the case's `scale`.
+REFIMPL-22 ([#1624](https://github.com/monocongo/climate_indices/issues/1624)) pre-registers `expected` and `tolerance` before it runs a comparator.
 
 **Limits.** Synthetic series test behavior against a known truth, not agreement on observed climate.
 

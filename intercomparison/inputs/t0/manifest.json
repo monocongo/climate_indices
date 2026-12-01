@@ -1,0 +1,5979 @@
+{
+  "seed": 1613,
+  "replicates": 100,
+  "protocol_version": "1.1.0",
+  "generated_with": {
+    "numpy": "2.4.6",
+    "scipy": "1.17.1"
+  },
+  "truth_cases": [
+    {
+      "family": "gamma",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "gamma-base",
+      "domain": "precipitation",
+      "shape_name": "a",
+      "params": {
+        "scale": 40.0,
+        "a": 2.0
+      },
+      "sha256": "049f20439c945009225ef452f994c184742dac6c92398213a86d0e55642904c8",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00865913,
+            "p2_5": -0.0636318,
+            "p97_5": 0.0608457,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.170835,
+            "p2_5": 0.121489,
+            "p97_5": 0.223207,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.610445,
+            "p2_5": 0.346682,
+            "p97_5": 0.982185,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00788036,
+              "p2_5": -0.0669941,
+              "p97_5": 0.0582186,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.149654,
+              "p2_5": 0.105142,
+              "p97_5": 0.215743,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.384019,
+              "p2_5": 0.257384,
+              "p97_5": 0.668767,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00600129,
+              "p2_5": -0.0689781,
+              "p97_5": 0.0632871,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.198301,
+              "p2_5": 0.136903,
+              "p97_5": 0.244213,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.529283,
+              "p2_5": 0.307054,
+              "p97_5": 0.889804,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.0112389,
+              "p2_5": -0.128658,
+              "p97_5": 0.13094,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.282044,
+              "p2_5": 0.180024,
+              "p97_5": 0.393964,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.594261,
+              "p2_5": 0.304057,
+              "p97_5": 0.850871,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "gamma",
+      "shape_label": "skewed",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "gamma-shape-skewed",
+      "domain": "precipitation",
+      "shape_name": "a",
+      "params": {
+        "scale": 40.0,
+        "a": 0.7
+      },
+      "sha256": "cc99e2ac92a1b696b82de792ffd6a80ae0ef6342c5e3297d1cd6915b809a5a72",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0082254,
+            "p2_5": -0.0638595,
+            "p97_5": 0.0580638,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.17034,
+            "p2_5": 0.119489,
+            "p97_5": 0.22326,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.634903,
+            "p2_5": 0.351776,
+            "p97_5": 1.03222,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00845497,
+              "p2_5": -0.0657392,
+              "p97_5": 0.0575818,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.148016,
+              "p2_5": 0.103049,
+              "p97_5": 0.211143,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.385537,
+              "p2_5": 0.250213,
+              "p97_5": 0.686834,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00535505,
+              "p2_5": -0.0700234,
+              "p97_5": 0.0644928,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.199295,
+              "p2_5": 0.137766,
+              "p97_5": 0.246715,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.540329,
+              "p2_5": 0.311348,
+              "p97_5": 0.89317,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.0232728,
+              "p2_5": -0.144567,
+              "p97_5": 0.123949,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.291368,
+              "p2_5": 0.189766,
+              "p97_5": 0.403093,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.582946,
+              "p2_5": 0.309508,
+              "p97_5": 0.872853,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "gamma",
+      "shape_label": "near-normal",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "gamma-shape-near-normal",
+      "domain": "precipitation",
+      "shape_name": "a",
+      "params": {
+        "scale": 40.0,
+        "a": 30.0
+      },
+      "sha256": "9f8e791132ef1a637ae636cbed5599811f65fe9891597a7f6e70298e906c4099",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00954893,
+            "p2_5": -0.0631636,
+            "p97_5": 0.0623614,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.171214,
+            "p2_5": 0.121984,
+            "p97_5": 0.22413,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.609588,
+            "p2_5": 0.349602,
+            "p97_5": 0.988134,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0089219,
+              "p2_5": -0.0677913,
+              "p97_5": 0.0600874,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.150862,
+              "p2_5": 0.106753,
+              "p97_5": 0.218236,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.38308,
+              "p2_5": 0.255795,
+              "p97_5": 0.662171,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00575941,
+              "p2_5": -0.0677817,
+              "p97_5": 0.0632161,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.197182,
+              "p2_5": 0.135856,
+              "p97_5": 0.242879,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.525337,
+              "p2_5": 0.30519,
+              "p97_5": 0.884456,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.0078194,
+              "p2_5": -0.121331,
+              "p97_5": 0.130181,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.276617,
+              "p2_5": 0.17434,
+              "p97_5": 0.391868,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.584444,
+              "p2_5": 0.299802,
+              "p97_5": 0.847571,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "gamma",
+      "shape_label": "moderate",
+      "p0": 0.1,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "gamma-p0-0.1",
+      "domain": "precipitation",
+      "shape_name": "a",
+      "params": {
+        "scale": 40.0,
+        "a": 2.0
+      },
+      "sha256": "4b5f5f94d846804eaf4498f43c781f5a13b758e9e0ef907f32c1c25298a5be0f",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0160823,
+            "p2_5": -0.0763288,
+            "p97_5": 0.0550663,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.171878,
+            "p2_5": 0.131242,
+            "p97_5": 0.232525,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.599716,
+            "p2_5": 0.359625,
+            "p97_5": 1.23579,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0145067,
+              "p2_5": -0.071375,
+              "p97_5": 0.0610868,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.156886,
+              "p2_5": 0.114818,
+              "p97_5": 0.229658,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.408191,
+              "p2_5": 0.262457,
+              "p97_5": 0.683654,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0177231,
+              "p2_5": -0.0869094,
+              "p97_5": 0.0599084,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.206096,
+              "p2_5": 0.144644,
+              "p97_5": 0.262353,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.571691,
+              "p2_5": 0.351285,
+              "p97_5": 1.16538,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 5872,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "gamma",
+      "shape_label": "moderate",
+      "p0": 0.5,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "gamma-p0-0.5",
+      "domain": "precipitation",
+      "shape_name": "a",
+      "params": {
+        "scale": 40.0,
+        "a": 2.0
+      },
+      "sha256": "9e9a01a69184c8cb937fcce6261ed10569ee1ebd09e764ab4d5b123b356cac44",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.019817,
+            "p2_5": -0.103026,
+            "p97_5": 0.0574098,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.192062,
+            "p2_5": 0.131154,
+            "p97_5": 0.244865,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.60672,
+            "p2_5": 0.387874,
+            "p97_5": 1.16564,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0168163,
+              "p2_5": -0.0945377,
+              "p97_5": 0.0728559,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.176526,
+              "p2_5": 0.113527,
+              "p97_5": 0.230078,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.391824,
+              "p2_5": 0.275491,
+              "p97_5": 0.628233,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00366208,
+              "p2_5": -0.100401,
+              "p97_5": 0.111524,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.207533,
+              "p2_5": 0.138976,
+              "p97_5": 0.280896,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.54903,
+              "p2_5": 0.30197,
+              "p97_5": 0.905528,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 29752,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "gamma",
+      "shape_label": "moderate",
+      "p0": 0.9,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "gamma-p0-0.9",
+      "domain": "precipitation",
+      "shape_name": "a",
+      "params": {
+        "scale": 40.0,
+        "a": 2.0
+      },
+      "sha256": "8075e3f9ff1a9655fda0b984ef776b91cfaeb6b23ba1325fad9e2b8333192dbb",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0975841,
+            "p2_5": -0.223843,
+            "p97_5": 0.054529,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.272268,
+            "p2_5": 0.204531,
+            "p97_5": 0.431819,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.760616,
+            "p2_5": 0.450193,
+            "p97_5": 1.51609,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0740178,
+              "p2_5": -0.21554,
+              "p97_5": 0.0798084,
+              "n_non_empty": 92
+            },
+            "rmse": {
+              "median": 0.255555,
+              "p2_5": 0.171706,
+              "p97_5": 0.344151,
+              "n_non_empty": 92
+            },
+            "max_abs_error": {
+              "median": 0.667163,
+              "p2_5": 0.314986,
+              "p97_5": 0.997184,
+              "n_non_empty": 92
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 53910,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 672,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 277,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "gamma",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 20,
+      "calibration_years": [
+        0,
+        20
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "gamma-years-20",
+      "domain": "precipitation",
+      "shape_name": "a",
+      "params": {
+        "scale": 40.0,
+        "a": 2.0
+      },
+      "sha256": "0aa5535a784c9d6c50154aeb54218d5d489d671b093b749315269741613dbf1b",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0116543,
+            "p2_5": -0.114959,
+            "p97_5": 0.0855092,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.272296,
+            "p2_5": 0.196317,
+            "p97_5": 0.354028,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.856998,
+            "p2_5": 0.533815,
+            "p97_5": 1.26932,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0116495,
+              "p2_5": -0.126816,
+              "p97_5": 0.0871591,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.241827,
+              "p2_5": 0.165575,
+              "p97_5": 0.334742,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.643024,
+              "p2_5": 0.416739,
+              "p97_5": 1.10318,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00120441,
+              "p2_5": -0.119751,
+              "p97_5": 0.096581,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.297196,
+              "p2_5": 0.217605,
+              "p97_5": 0.375689,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.752367,
+              "p2_5": 0.494985,
+              "p97_5": 1.20154,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "gamma",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 30,
+      "calibration_years": [
+        0,
+        30
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "gamma-years-30",
+      "domain": "precipitation",
+      "shape_name": "a",
+      "params": {
+        "scale": 40.0,
+        "a": 2.0
+      },
+      "sha256": "8c9cf0c33de9ba241f41c8b65384f9fd701945c9900257c2bfce801d6643f6c7",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.01355,
+            "p2_5": -0.100948,
+            "p97_5": 0.09044,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.221849,
+            "p2_5": 0.16852,
+            "p97_5": 0.298538,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.760191,
+            "p2_5": 0.468279,
+            "p97_5": 1.17687,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0119532,
+              "p2_5": -0.10914,
+              "p97_5": 0.0928755,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.202577,
+              "p2_5": 0.141543,
+              "p97_5": 0.279493,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.531923,
+              "p2_5": 0.337776,
+              "p97_5": 0.901215,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00739238,
+              "p2_5": -0.0960294,
+              "p97_5": 0.0908003,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.246523,
+              "p2_5": 0.173156,
+              "p97_5": 0.321464,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.662409,
+              "p2_5": 0.420444,
+              "p97_5": 1.11437,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "gamma",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 100,
+      "calibration_years": [
+        0,
+        100
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "gamma-years-100",
+      "domain": "precipitation",
+      "shape_name": "a",
+      "params": {
+        "scale": 40.0,
+        "a": 2.0
+      },
+      "sha256": "282b4c9565c6e12daa57648e34d8ecfd5591a872a0806bdcba04860c7cf1e742",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00404935,
+            "p2_5": -0.052639,
+            "p97_5": 0.046773,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.120629,
+            "p2_5": 0.0848426,
+            "p97_5": 0.160857,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.463267,
+            "p2_5": 0.333149,
+            "p97_5": 0.642011,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00393636,
+              "p2_5": -0.05342,
+              "p97_5": 0.0488387,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.105949,
+              "p2_5": 0.071305,
+              "p97_5": 0.146728,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.273606,
+              "p2_5": 0.185166,
+              "p97_5": 0.411352,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00467476,
+              "p2_5": -0.0533421,
+              "p97_5": 0.0493869,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.138814,
+              "p2_5": 0.103369,
+              "p97_5": 0.179789,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.378916,
+              "p2_5": 0.260981,
+              "p97_5": 0.548861,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.00517775,
+              "p2_5": -0.0942718,
+              "p97_5": 0.066174,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.18617,
+              "p2_5": 0.136961,
+              "p97_5": 0.248234,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.457773,
+              "p2_5": 0.294879,
+              "p97_5": 0.642011,
+              "n_non_empty": 100
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "gamma",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        30
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "gamma-short-calibration",
+      "domain": "precipitation",
+      "shape_name": "a",
+      "params": {
+        "scale": 40.0,
+        "a": 2.0
+      },
+      "sha256": "049f20439c945009225ef452f994c184742dac6c92398213a86d0e55642904c8",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0124399,
+            "p2_5": -0.104686,
+            "p97_5": 0.0916559,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.230096,
+            "p2_5": 0.169948,
+            "p97_5": 0.296832,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.899841,
+            "p2_5": 0.594691,
+            "p97_5": 1.5344,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0145632,
+              "p2_5": -0.110787,
+              "p97_5": 0.0897463,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.206073,
+              "p2_5": 0.140799,
+              "p97_5": 0.277398,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.556438,
+              "p2_5": 0.337776,
+              "p97_5": 0.908794,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00336837,
+              "p2_5": -0.0936149,
+              "p97_5": 0.101062,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.266917,
+              "p2_5": 0.194256,
+              "p97_5": 0.336756,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.763691,
+              "p2_5": 0.462285,
+              "p97_5": 1.26383,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": 0.0179255,
+              "p2_5": -0.229461,
+              "p97_5": 0.130768,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.35528,
+              "p2_5": 0.271632,
+              "p97_5": 0.565295,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.84219,
+              "p2_5": 0.53559,
+              "p97_5": 1.27599,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "gamma",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.5,
+      "id": "gamma-seasonal",
+      "domain": "precipitation",
+      "shape_name": "a",
+      "params": {
+        "scale": 40.0,
+        "a": 2.0
+      },
+      "sha256": "5ebc1133c929b46baecef8536db39a0587baeda318b2e97cdef98da4d0f5a782",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00865913,
+            "p2_5": -0.0636318,
+            "p97_5": 0.0608457,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.170835,
+            "p2_5": 0.121489,
+            "p97_5": 0.223207,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.610445,
+            "p2_5": 0.346682,
+            "p97_5": 0.982185,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00788036,
+              "p2_5": -0.0669941,
+              "p97_5": 0.0582186,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.149654,
+              "p2_5": 0.105142,
+              "p97_5": 0.215743,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.384019,
+              "p2_5": 0.257384,
+              "p97_5": 0.668767,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00600129,
+              "p2_5": -0.0689781,
+              "p97_5": 0.0632871,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.198301,
+              "p2_5": 0.136903,
+              "p97_5": 0.244213,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.529283,
+              "p2_5": 0.307054,
+              "p97_5": 0.889804,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.0112389,
+              "p2_5": -0.128658,
+              "p97_5": 0.13094,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.282044,
+              "p2_5": 0.180024,
+              "p97_5": 0.393964,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.594261,
+              "p2_5": 0.304056,
+              "p97_5": 0.850871,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "pearson3",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "pearson3-base",
+      "domain": "precipitation",
+      "shape_name": "skew",
+      "params": {
+        "lower_bound": 5.0,
+        "scale": 40.0,
+        "skew": 1.0
+      },
+      "sha256": "17e8217cfc2674ccb59eb5acf8405ed18b241ebc009fde9cbccf7983f439a468",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00910231,
+            "p2_5": -0.0655973,
+            "p97_5": 0.0638819,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.199707,
+            "p2_5": 0.146013,
+            "p97_5": 0.34646,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 1.05756,
+            "p2_5": 0.65874,
+            "p97_5": 6.40589,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": 0.00506057,
+              "p2_5": -0.0630655,
+              "p97_5": 0.0918898,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.160098,
+              "p2_5": 0.113766,
+              "p97_5": 0.235214,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.420182,
+              "p2_5": 0.257655,
+              "p97_5": 0.66234,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0420981,
+              "p2_5": -0.123959,
+              "p97_5": 0.0439418,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.239152,
+              "p2_5": 0.159794,
+              "p97_5": 0.594845,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.971575,
+              "p2_5": 0.470568,
+              "p97_5": 6.40589,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.0389732,
+              "p2_5": -0.25333,
+              "p97_5": 0.144793,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.357429,
+              "p2_5": 0.235703,
+              "p97_5": 0.479768,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.805412,
+              "p2_5": 0.525091,
+              "p97_5": 1.61695,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 13
+        }
+      }
+    },
+    {
+      "family": "pearson3",
+      "shape_label": "skewed",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "pearson3-shape-skewed",
+      "domain": "precipitation",
+      "shape_name": "skew",
+      "params": {
+        "lower_bound": 5.0,
+        "scale": 40.0,
+        "skew": 2.0
+      },
+      "sha256": "99dae5aa141d08bf773691d8461c96e65605ece28ebbfeff0df4136e3db02919",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.101624,
+            "p2_5": -0.157847,
+            "p97_5": -0.0545949,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.769156,
+            "p2_5": 0.678173,
+            "p97_5": 0.83291,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 6.26516,
+            "p2_5": 5.98293,
+            "p97_5": 6.61945,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": 0.0190886,
+              "p2_5": -0.0409179,
+              "p97_5": 0.0634745,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.0998649,
+              "p2_5": 0.0631223,
+              "p97_5": 0.170176,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.311513,
+              "p2_5": 0.175879,
+              "p97_5": 0.652091,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.160279,
+              "p2_5": -0.311292,
+              "p97_5": -0.0231012,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.901553,
+              "p2_5": 0.323968,
+              "p97_5": 1.25096,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 6.26516,
+              "p2_5": 3.39306,
+              "p97_5": 6.61945,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -1.35876,
+              "p2_5": -1.84693,
+              "p97_5": -0.881638,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 2.61257,
+              "p2_5": 2.1032,
+              "p97_5": 3.13699,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 5.91487,
+              "p2_5": 5.47435,
+              "p97_5": 6.1106,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 1100
+        }
+      }
+    },
+    {
+      "family": "pearson3",
+      "shape_label": "near-normal",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "pearson3-shape-near-normal",
+      "domain": "precipitation",
+      "shape_name": "skew",
+      "params": {
+        "lower_bound": 5.0,
+        "scale": 40.0,
+        "skew": 0.2
+      },
+      "sha256": "0dfb1163cb1211a0d7bd919c084bfbe8267b8d1e99ab8d2b0ea76a87fb303dfa",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00963195,
+            "p2_5": -0.0630793,
+            "p97_5": 0.062624,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.195872,
+            "p2_5": 0.141775,
+            "p97_5": 0.251544,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.896904,
+            "p2_5": 0.546246,
+            "p97_5": 1.50409,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00854728,
+              "p2_5": -0.0736206,
+              "p97_5": 0.0785386,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.158343,
+              "p2_5": 0.116227,
+              "p97_5": 0.239506,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.418404,
+              "p2_5": 0.266237,
+              "p97_5": 0.656746,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0191778,
+              "p2_5": -0.0805749,
+              "p97_5": 0.0687823,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.229544,
+              "p2_5": 0.162456,
+              "p97_5": 0.27992,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.79822,
+              "p2_5": 0.429104,
+              "p97_5": 1.2259,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": 0.00707566,
+              "p2_5": -0.225306,
+              "p97_5": 0.172293,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.373647,
+              "p2_5": 0.264392,
+              "p97_5": 0.490489,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.839172,
+              "p2_5": 0.582868,
+              "p97_5": 1.65045,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "pearson3",
+      "shape_label": "moderate",
+      "p0": 0.1,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "pearson3-p0-0.1",
+      "domain": "precipitation",
+      "shape_name": "skew",
+      "params": {
+        "lower_bound": 5.0,
+        "scale": 40.0,
+        "skew": 1.0
+      },
+      "sha256": "0e7841a3f34ad998736bb75840b0bf8ff757d0cb19b3344d9f04140100f2e8d9",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00972204,
+            "p2_5": -0.0737372,
+            "p97_5": 0.0668086,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.187648,
+            "p2_5": 0.146787,
+            "p97_5": 0.243015,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.719488,
+            "p2_5": 0.472176,
+            "p97_5": 1.36663,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": 0.00136955,
+              "p2_5": -0.0622716,
+              "p97_5": 0.0851271,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.165027,
+              "p2_5": 0.120363,
+              "p97_5": 0.239566,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.454947,
+              "p2_5": 0.284026,
+              "p97_5": 0.795164,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0317372,
+              "p2_5": -0.104916,
+              "p97_5": 0.0490826,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.217001,
+              "p2_5": 0.160808,
+              "p97_5": 0.266392,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.619832,
+              "p2_5": 0.402987,
+              "p97_5": 1.2124,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 5872,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 20
+        }
+      }
+    },
+    {
+      "family": "pearson3",
+      "shape_label": "moderate",
+      "p0": 0.5,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "pearson3-p0-0.5",
+      "domain": "precipitation",
+      "shape_name": "skew",
+      "params": {
+        "lower_bound": 5.0,
+        "scale": 40.0,
+        "skew": 1.0
+      },
+      "sha256": "c1703fdf2600f585305a96674b439fcade17dab997a6ebfc12c0358a58ffce1f",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0117874,
+            "p2_5": -0.0918289,
+            "p97_5": 0.0793425,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.206861,
+            "p2_5": 0.146864,
+            "p97_5": 0.265193,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.790204,
+            "p2_5": 0.500318,
+            "p97_5": 1.4194,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": 0.00627858,
+              "p2_5": -0.0739704,
+              "p97_5": 0.110153,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.183559,
+              "p2_5": 0.128245,
+              "p97_5": 0.245724,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.437234,
+              "p2_5": 0.2932,
+              "p97_5": 0.643949,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00352925,
+              "p2_5": -0.102476,
+              "p97_5": 0.105378,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.21959,
+              "p2_5": 0.158412,
+              "p97_5": 0.293919,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.62698,
+              "p2_5": 0.380726,
+              "p97_5": 1.20217,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 29752,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 187
+        }
+      }
+    },
+    {
+      "family": "pearson3",
+      "shape_label": "moderate",
+      "p0": 0.9,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "pearson3-p0-0.9",
+      "domain": "precipitation",
+      "shape_name": "skew",
+      "params": {
+        "lower_bound": 5.0,
+        "scale": 40.0,
+        "skew": 1.0
+      },
+      "sha256": "7314818064845efe0e903feaf7f5e0f3f289e20f58c606169c7c873d7353273d",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": 0.0525207,
+            "p2_5": -0.179298,
+            "p97_5": 0.370535,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.839085,
+            "p2_5": 0.237654,
+            "p97_5": 1.46554,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 5.08695,
+            "p2_5": 0.532976,
+            "p97_5": 6.06168,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": 0.00883305,
+              "p2_5": -0.185989,
+              "p97_5": 0.323764,
+              "n_non_empty": 92
+            },
+            "rmse": {
+              "median": 0.33796,
+              "p2_5": 0.204625,
+              "p97_5": 1.2317,
+              "n_non_empty": 92
+            },
+            "max_abs_error": {
+              "median": 0.835207,
+              "p2_5": 0.465567,
+              "p97_5": 6.06757,
+              "n_non_empty": 92
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 53910,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 673,
+          "n_index_infinite": 1,
+          "n_months_unfitted": 277,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 789
+        }
+      }
+    },
+    {
+      "family": "pearson3",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 20,
+      "calibration_years": [
+        0,
+        20
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "pearson3-years-20",
+      "domain": "precipitation",
+      "shape_name": "skew",
+      "params": {
+        "lower_bound": 5.0,
+        "scale": 40.0,
+        "skew": 1.0
+      },
+      "sha256": "4331ae2b69d44001437e93fc282c7ad687254ca643af75a9f1446e59b4b1a511",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0507726,
+            "p2_5": -0.190952,
+            "p97_5": 0.0653348,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.747934,
+            "p2_5": 0.311253,
+            "p97_5": 1.00687,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 6.46002,
+            "p2_5": 1.51552,
+            "p97_5": 7.16213,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": 0.0267212,
+              "p2_5": -0.0834433,
+              "p97_5": 0.143555,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.309071,
+              "p2_5": 0.200818,
+              "p97_5": 0.665493,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.91405,
+              "p2_5": 0.470465,
+              "p97_5": 7.16213,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.226055,
+              "p2_5": -0.559348,
+              "p97_5": -0.00218904,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 1.20725,
+              "p2_5": 0.372158,
+              "p97_5": 1.75996,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 6.37809,
+              "p2_5": 1.19072,
+              "p97_5": 6.91053,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 297
+        }
+      }
+    },
+    {
+      "family": "pearson3",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 30,
+      "calibration_years": [
+        0,
+        30
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "pearson3-years-30",
+      "domain": "precipitation",
+      "shape_name": "skew",
+      "params": {
+        "lower_bound": 5.0,
+        "scale": 40.0,
+        "skew": 1.0
+      },
+      "sha256": "2e00d7e79670e426ce846e9c02b17a9491cbf4aff9a4447cb3e4ad48291cbe7c",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0186415,
+            "p2_5": -0.106634,
+            "p97_5": 0.0883717,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.411959,
+            "p2_5": 0.196493,
+            "p97_5": 0.71237,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 5.88264,
+            "p2_5": 0.85614,
+            "p97_5": 6.97139,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": 0.0189425,
+              "p2_5": -0.0850808,
+              "p97_5": 0.121511,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.219502,
+              "p2_5": 0.148694,
+              "p97_5": 0.399151,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.583338,
+              "p2_5": 0.371633,
+              "p97_5": 4.18436,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0725802,
+              "p2_5": -0.25365,
+              "p97_5": 0.0727352,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.651499,
+              "p2_5": 0.248259,
+              "p97_5": 1.11639,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 5.70333,
+              "p2_5": 0.804646,
+              "p97_5": 6.84238,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 95
+        }
+      }
+    },
+    {
+      "family": "pearson3",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 100,
+      "calibration_years": [
+        0,
+        100
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "pearson3-years-100",
+      "domain": "precipitation",
+      "shape_name": "skew",
+      "params": {
+        "lower_bound": 5.0,
+        "scale": 40.0,
+        "skew": 1.0
+      },
+      "sha256": "c86f80e5c82a6b2102b723396cfa140c0ede4494dd0dfd71431dc7d5df322ea4",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00447862,
+            "p2_5": -0.0517048,
+            "p97_5": 0.0479623,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.138684,
+            "p2_5": 0.103082,
+            "p97_5": 0.176848,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.847772,
+            "p2_5": 0.548588,
+            "p97_5": 1.49902,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": 0.00279312,
+              "p2_5": -0.0430661,
+              "p97_5": 0.0609186,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.111693,
+              "p2_5": 0.0733393,
+              "p97_5": 0.150528,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.27492,
+              "p2_5": 0.190289,
+              "p97_5": 0.411968,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0195321,
+              "p2_5": -0.0745817,
+              "p97_5": 0.0381098,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.157932,
+              "p2_5": 0.113709,
+              "p97_5": 0.210655,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.721199,
+              "p2_5": 0.319775,
+              "p97_5": 1.1851,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.054917,
+              "p2_5": -0.164809,
+              "p97_5": 0.104807,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.267425,
+              "p2_5": 0.185367,
+              "p97_5": 0.347529,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.684936,
+              "p2_5": 0.416279,
+              "p97_5": 1.49902,
+              "n_non_empty": 100
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "pearson3",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        30
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "pearson3-short-calibration",
+      "domain": "precipitation",
+      "shape_name": "skew",
+      "params": {
+        "lower_bound": 5.0,
+        "scale": 40.0,
+        "skew": 1.0
+      },
+      "sha256": "17e8217cfc2674ccb59eb5acf8405ed18b241ebc009fde9cbccf7983f439a468",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0100498,
+            "p2_5": -0.0981893,
+            "p97_5": 0.0915395,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.366995,
+            "p2_5": 0.203665,
+            "p97_5": 0.582195,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 5.88264,
+            "p2_5": 1.04114,
+            "p97_5": 6.97139,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": 0.0194285,
+              "p2_5": -0.0849534,
+              "p97_5": 0.120542,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.221232,
+              "p2_5": 0.147473,
+              "p97_5": 0.358525,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.59916,
+              "p2_5": 0.391675,
+              "p97_5": 4.18436,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0660299,
+              "p2_5": -0.185388,
+              "p97_5": 0.0904609,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.54908,
+              "p2_5": 0.258746,
+              "p97_5": 0.919605,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 5.70333,
+              "p2_5": 0.869867,
+              "p97_5": 6.84238,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.0177089,
+              "p2_5": -0.490305,
+              "p97_5": 0.194729,
+              "n_non_empty": 20
+            },
+            "rmse": {
+              "median": 0.499459,
+              "p2_5": 0.378535,
+              "p97_5": 1.33274,
+              "n_non_empty": 20
+            },
+            "max_abs_error": {
+              "median": 1.2148,
+              "p2_5": 0.829929,
+              "p97_5": 5.86722,
+              "n_non_empty": 20
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 375,
+          "n_index_infinite": 375,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 95
+        }
+      }
+    },
+    {
+      "family": "pearson3",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.5,
+      "id": "pearson3-seasonal",
+      "domain": "precipitation",
+      "shape_name": "skew",
+      "params": {
+        "lower_bound": 5.0,
+        "scale": 40.0,
+        "skew": 1.0
+      },
+      "sha256": "69b38e78bb177223bb2c31eef2cd09b3206231c074382ee5393380998f9ab531",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00910247,
+            "p2_5": -0.0671011,
+            "p97_5": 0.0638822,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.199707,
+            "p2_5": 0.146014,
+            "p97_5": 0.34751,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 1.05755,
+            "p2_5": 0.658734,
+            "p97_5": 6.47188,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": 0.00448078,
+              "p2_5": -0.0630654,
+              "p97_5": 0.0921262,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.160097,
+              "p2_5": 0.113766,
+              "p97_5": 0.235213,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.420183,
+              "p2_5": 0.257653,
+              "p97_5": 0.66234,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0420979,
+              "p2_5": -0.126938,
+              "p97_5": 0.0439418,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.239153,
+              "p2_5": 0.159794,
+              "p97_5": 0.599563,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.971578,
+              "p2_5": 0.470563,
+              "p97_5": 6.47188,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.0389716,
+              "p2_5": -0.253331,
+              "p97_5": 0.144793,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.35743,
+              "p2_5": 0.235704,
+              "p97_5": 0.479768,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.805416,
+              "p2_5": 0.525102,
+              "p97_5": 1.61696,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 13
+        }
+      }
+    },
+    {
+      "family": "lognorm",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "lognorm-base",
+      "domain": "precipitation",
+      "shape_name": "s",
+      "params": {
+        "scale": 60.0,
+        "s": 0.6
+      },
+      "sha256": "b7845326bcf051d21c6ec26b031a7dd3ba15c08a26e74808cc325616edb57681",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00965156,
+            "p2_5": -0.0631389,
+            "p97_5": 0.0624184,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.171175,
+            "p2_5": 0.122011,
+            "p97_5": 0.224184,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.608697,
+            "p2_5": 0.349637,
+            "p97_5": 0.987706,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00900071,
+              "p2_5": -0.0678556,
+              "p97_5": 0.0602228,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.151035,
+              "p2_5": 0.106882,
+              "p97_5": 0.218396,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.383049,
+              "p2_5": 0.255665,
+              "p97_5": 0.66182,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00584227,
+              "p2_5": -0.0677143,
+              "p97_5": 0.0632505,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.197106,
+              "p2_5": 0.135761,
+              "p97_5": 0.242814,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.525284,
+              "p2_5": 0.304984,
+              "p97_5": 0.883649,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.00781476,
+              "p2_5": -0.120923,
+              "p97_5": 0.12987,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.276327,
+              "p2_5": 0.173962,
+              "p97_5": 0.391614,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.583136,
+              "p2_5": 0.299888,
+              "p97_5": 0.848449,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "lognorm",
+      "shape_label": "skewed",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "lognorm-shape-skewed",
+      "domain": "precipitation",
+      "shape_name": "s",
+      "params": {
+        "scale": 60.0,
+        "s": 1.2
+      },
+      "sha256": "e47418333b3e0f65358ca23472d9fa0fc52d8ce633c5486b158ae580ee01b3f0",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00965156,
+            "p2_5": -0.0631389,
+            "p97_5": 0.0624184,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.171175,
+            "p2_5": 0.122011,
+            "p97_5": 0.224184,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.608697,
+            "p2_5": 0.349637,
+            "p97_5": 0.987706,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00900071,
+              "p2_5": -0.0678556,
+              "p97_5": 0.0602228,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.151035,
+              "p2_5": 0.106882,
+              "p97_5": 0.218396,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.383049,
+              "p2_5": 0.255665,
+              "p97_5": 0.66182,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00584227,
+              "p2_5": -0.0677143,
+              "p97_5": 0.0632505,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.197106,
+              "p2_5": 0.135761,
+              "p97_5": 0.242814,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.525284,
+              "p2_5": 0.304984,
+              "p97_5": 0.883649,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.00781476,
+              "p2_5": -0.120923,
+              "p97_5": 0.12987,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.276327,
+              "p2_5": 0.173962,
+              "p97_5": 0.391614,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.583136,
+              "p2_5": 0.299888,
+              "p97_5": 0.848449,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "lognorm",
+      "shape_label": "near-normal",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "lognorm-shape-near-normal",
+      "domain": "precipitation",
+      "shape_name": "s",
+      "params": {
+        "scale": 60.0,
+        "s": 0.1
+      },
+      "sha256": "eb9fa854070445817e7ec21c090a94fe7e24bc75919c71aa78fe3bff2995798a",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00965156,
+            "p2_5": -0.0631389,
+            "p97_5": 0.0624184,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.171175,
+            "p2_5": 0.122011,
+            "p97_5": 0.224184,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.608697,
+            "p2_5": 0.349637,
+            "p97_5": 0.987706,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00900071,
+              "p2_5": -0.0678556,
+              "p97_5": 0.0602228,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.151035,
+              "p2_5": 0.106882,
+              "p97_5": 0.218396,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.383049,
+              "p2_5": 0.255665,
+              "p97_5": 0.66182,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00584226,
+              "p2_5": -0.0677143,
+              "p97_5": 0.0632505,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.197106,
+              "p2_5": 0.135761,
+              "p97_5": 0.242814,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.525284,
+              "p2_5": 0.304984,
+              "p97_5": 0.883649,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.00781475,
+              "p2_5": -0.120923,
+              "p97_5": 0.12987,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.276327,
+              "p2_5": 0.173962,
+              "p97_5": 0.391614,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.583136,
+              "p2_5": 0.299888,
+              "p97_5": 0.848449,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "lognorm",
+      "shape_label": "moderate",
+      "p0": 0.1,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "lognorm-p0-0.1",
+      "domain": "precipitation",
+      "shape_name": "s",
+      "params": {
+        "scale": 60.0,
+        "s": 0.6
+      },
+      "sha256": "d325be2ce97a75cfa4004791f578b5cd32e1770083c2a7a2fd8128e39d4ef97b",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0158496,
+            "p2_5": -0.0764414,
+            "p97_5": 0.0569231,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.171664,
+            "p2_5": 0.131243,
+            "p97_5": 0.233094,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.582252,
+            "p2_5": 0.355341,
+            "p97_5": 1.23218,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0133262,
+              "p2_5": -0.0719513,
+              "p97_5": 0.0625649,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.157357,
+              "p2_5": 0.116003,
+              "p97_5": 0.230817,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.403927,
+              "p2_5": 0.262518,
+              "p97_5": 0.668222,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0164641,
+              "p2_5": -0.0869835,
+              "p97_5": 0.0579179,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.205147,
+              "p2_5": 0.143142,
+              "p97_5": 0.262697,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.561374,
+              "p2_5": 0.34925,
+              "p97_5": 1.1533,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 5872,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "lognorm",
+      "shape_label": "moderate",
+      "p0": 0.5,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "lognorm-p0-0.5",
+      "domain": "precipitation",
+      "shape_name": "s",
+      "params": {
+        "scale": 60.0,
+        "s": 0.6
+      },
+      "sha256": "bc378c307764feb68b747a983f4744ea7d500bfcd152eb24e8846635a68a74c5",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0195401,
+            "p2_5": -0.102058,
+            "p97_5": 0.0594198,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.191939,
+            "p2_5": 0.131154,
+            "p97_5": 0.244371,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.591682,
+            "p2_5": 0.390275,
+            "p97_5": 1.12284,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0167105,
+              "p2_5": -0.0938245,
+              "p97_5": 0.0730971,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.176816,
+              "p2_5": 0.113802,
+              "p97_5": 0.229854,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.398245,
+              "p2_5": 0.271404,
+              "p97_5": 0.625222,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00446819,
+              "p2_5": -0.102613,
+              "p97_5": 0.108952,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.206434,
+              "p2_5": 0.136833,
+              "p97_5": 0.277631,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.533761,
+              "p2_5": 0.295457,
+              "p97_5": 0.888501,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 29752,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "lognorm",
+      "shape_label": "moderate",
+      "p0": 0.9,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "lognorm-p0-0.9",
+      "domain": "precipitation",
+      "shape_name": "s",
+      "params": {
+        "scale": 60.0,
+        "s": 0.6
+      },
+      "sha256": "d0282ae5ed79b057404ad9c1f210341adf0f564268ab5d987702f28f5ec8b02e",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0973387,
+            "p2_5": -0.223252,
+            "p97_5": 0.0536779,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.273121,
+            "p2_5": 0.204758,
+            "p97_5": 0.429243,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.754823,
+            "p2_5": 0.446539,
+            "p97_5": 1.43141,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0744608,
+              "p2_5": -0.214506,
+              "p97_5": 0.0804713,
+              "n_non_empty": 92
+            },
+            "rmse": {
+              "median": 0.254739,
+              "p2_5": 0.17211,
+              "p97_5": 0.344145,
+              "n_non_empty": 92
+            },
+            "max_abs_error": {
+              "median": 0.666993,
+              "p2_5": 0.315067,
+              "p97_5": 0.996601,
+              "n_non_empty": 92
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 53910,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 672,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 277,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "lognorm",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 20,
+      "calibration_years": [
+        0,
+        20
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "lognorm-years-20",
+      "domain": "precipitation",
+      "shape_name": "s",
+      "params": {
+        "scale": 60.0,
+        "s": 0.6
+      },
+      "sha256": "bbaee402a96451070794a73ccdb73bcf2b8731d31de8a468b51ca9d0de758294",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0104917,
+            "p2_5": -0.1125,
+            "p97_5": 0.0877507,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.272847,
+            "p2_5": 0.197175,
+            "p97_5": 0.353414,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.847806,
+            "p2_5": 0.531142,
+            "p97_5": 1.25175,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0115248,
+              "p2_5": -0.125675,
+              "p97_5": 0.0880897,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.242572,
+              "p2_5": 0.165232,
+              "p97_5": 0.335027,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.637787,
+              "p2_5": 0.420956,
+              "p97_5": 1.09744,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00154305,
+              "p2_5": -0.117767,
+              "p97_5": 0.0946003,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.294692,
+              "p2_5": 0.215329,
+              "p97_5": 0.375614,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.75448,
+              "p2_5": 0.484666,
+              "p97_5": 1.19467,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "lognorm",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 30,
+      "calibration_years": [
+        0,
+        30
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "lognorm-years-30",
+      "domain": "precipitation",
+      "shape_name": "s",
+      "params": {
+        "scale": 60.0,
+        "s": 0.6
+      },
+      "sha256": "068d7d36a4acabf68d4d6e87401d4f3c757b0635aa55cad5f833ac81bece4b56",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0135216,
+            "p2_5": -0.0991196,
+            "p97_5": 0.0889423,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.223269,
+            "p2_5": 0.168578,
+            "p97_5": 0.299986,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.757173,
+            "p2_5": 0.467403,
+            "p97_5": 1.17149,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0128905,
+              "p2_5": -0.108898,
+              "p97_5": 0.092382,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.204759,
+              "p2_5": 0.143261,
+              "p97_5": 0.28082,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.532358,
+              "p2_5": 0.342232,
+              "p97_5": 0.892749,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00820497,
+              "p2_5": -0.0957177,
+              "p97_5": 0.0922771,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.245292,
+              "p2_5": 0.172027,
+              "p97_5": 0.318936,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.654191,
+              "p2_5": 0.418713,
+              "p97_5": 1.12148,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "lognorm",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 100,
+      "calibration_years": [
+        0,
+        100
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "lognorm-years-100",
+      "domain": "precipitation",
+      "shape_name": "s",
+      "params": {
+        "scale": 60.0,
+        "s": 0.6
+      },
+      "sha256": "7ffb602874a723afaae6ab24310b66eb94f73449a1e868ad6a2b85f1043f7030",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0049886,
+            "p2_5": -0.052163,
+            "p97_5": 0.0478089,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.120258,
+            "p2_5": 0.0855741,
+            "p97_5": 0.159889,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.453096,
+            "p2_5": 0.319991,
+            "p97_5": 0.621599,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00490565,
+              "p2_5": -0.053516,
+              "p97_5": 0.0507126,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.106423,
+              "p2_5": 0.0712085,
+              "p97_5": 0.147235,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.273812,
+              "p2_5": 0.185109,
+              "p97_5": 0.407641,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00470075,
+              "p2_5": -0.0524864,
+              "p97_5": 0.0476261,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.137789,
+              "p2_5": 0.103283,
+              "p97_5": 0.177782,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.374957,
+              "p2_5": 0.254315,
+              "p97_5": 0.533101,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.00478094,
+              "p2_5": -0.0873796,
+              "p97_5": 0.0652611,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.182271,
+              "p2_5": 0.13483,
+              "p97_5": 0.242906,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.440871,
+              "p2_5": 0.28757,
+              "p97_5": 0.621599,
+              "n_non_empty": 100
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "lognorm",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        30
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "lognorm-short-calibration",
+      "domain": "precipitation",
+      "shape_name": "s",
+      "params": {
+        "scale": 60.0,
+        "s": 0.6
+      },
+      "sha256": "b7845326bcf051d21c6ec26b031a7dd3ba15c08a26e74808cc325616edb57681",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0135911,
+            "p2_5": -0.102739,
+            "p97_5": 0.0897854,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.23023,
+            "p2_5": 0.169442,
+            "p97_5": 0.299441,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.877971,
+            "p2_5": 0.588372,
+            "p97_5": 1.51168,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.015889,
+              "p2_5": -0.11053,
+              "p97_5": 0.0891696,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.207184,
+              "p2_5": 0.142791,
+              "p97_5": 0.281247,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.557567,
+              "p2_5": 0.342506,
+              "p97_5": 0.90183,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00440179,
+              "p2_5": -0.0930333,
+              "p97_5": 0.0976133,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.264349,
+              "p2_5": 0.192961,
+              "p97_5": 0.335245,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.750241,
+              "p2_5": 0.455179,
+              "p97_5": 1.25792,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": 0.0172089,
+              "p2_5": -0.219892,
+              "p97_5": 0.131392,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.349032,
+              "p2_5": 0.2652,
+              "p97_5": 0.556851,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.842499,
+              "p2_5": 0.525508,
+              "p97_5": 1.26794,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "lognorm",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.5,
+      "id": "lognorm-seasonal",
+      "domain": "precipitation",
+      "shape_name": "s",
+      "params": {
+        "scale": 60.0,
+        "s": 0.6
+      },
+      "sha256": "0f43be7447f80e94a4e5e406cbe76612cfa6632cfbaa2a5bc8eb4280005af458",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00965156,
+            "p2_5": -0.0631389,
+            "p97_5": 0.0624184,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.171175,
+            "p2_5": 0.122011,
+            "p97_5": 0.224184,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.608697,
+            "p2_5": 0.349637,
+            "p97_5": 0.987706,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00900071,
+              "p2_5": -0.0678556,
+              "p97_5": 0.0602228,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.151035,
+              "p2_5": 0.106882,
+              "p97_5": 0.218396,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.383049,
+              "p2_5": 0.255665,
+              "p97_5": 0.66182,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00584227,
+              "p2_5": -0.0677143,
+              "p97_5": 0.0632505,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.197106,
+              "p2_5": 0.135761,
+              "p97_5": 0.242814,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.525284,
+              "p2_5": 0.304984,
+              "p97_5": 0.883649,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.00781476,
+              "p2_5": -0.120923,
+              "p97_5": 0.12987,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.276327,
+              "p2_5": 0.173962,
+              "p97_5": 0.391614,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.583136,
+              "p2_5": 0.299888,
+              "p97_5": 0.848449,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "fisk",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "fisk-base",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -150.0,
+        "scale": 150.0,
+        "c": 6.0
+      },
+      "sha256": "dee810cce6ba407a3272e42aba3fb73dde3b63b16f330d006387269c753fd856",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0119457,
+            "p2_5": -0.0681423,
+            "p97_5": 0.0584376,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.190652,
+            "p2_5": 0.138142,
+            "p97_5": 0.247729,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.821451,
+            "p2_5": 0.507279,
+            "p97_5": 1.40104,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00914712,
+              "p2_5": -0.0718322,
+              "p97_5": 0.0751542,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.160695,
+              "p2_5": 0.116033,
+              "p97_5": 0.234748,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.411128,
+              "p2_5": 0.26506,
+              "p97_5": 0.638292,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0331351,
+              "p2_5": -0.0899457,
+              "p97_5": 0.0473922,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.216992,
+              "p2_5": 0.154939,
+              "p97_5": 0.273608,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.699179,
+              "p2_5": 0.404773,
+              "p97_5": 1.12516,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": 0.00245146,
+              "p2_5": -0.222519,
+              "p97_5": 0.149419,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.357246,
+              "p2_5": 0.246524,
+              "p97_5": 0.490033,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.765801,
+              "p2_5": 0.522682,
+              "p97_5": 1.45003,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "fisk",
+      "shape_label": "skewed",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "fisk-shape-skewed",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -150.0,
+        "scale": 150.0,
+        "c": 3.0
+      },
+      "sha256": "f2577604a370588747a5a75b3dfc711e1173aaa2a06606f7d46e3a3bc43f0613",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0159435,
+            "p2_5": -0.0728434,
+            "p97_5": 0.0548128,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.193003,
+            "p2_5": 0.140741,
+            "p97_5": 0.251286,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.879046,
+            "p2_5": 0.544605,
+            "p97_5": 1.5554,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00605949,
+              "p2_5": -0.06993,
+              "p97_5": 0.0760323,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.160558,
+              "p2_5": 0.115844,
+              "p97_5": 0.233142,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.407114,
+              "p2_5": 0.270396,
+              "p97_5": 0.638953,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0499426,
+              "p2_5": -0.11036,
+              "p97_5": 0.0315281,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.221048,
+              "p2_5": 0.155963,
+              "p97_5": 0.287246,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.803738,
+              "p2_5": 0.408371,
+              "p97_5": 1.2441,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.0174846,
+              "p2_5": -0.231734,
+              "p97_5": 0.142524,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.337506,
+              "p2_5": 0.222217,
+              "p97_5": 0.474378,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.746416,
+              "p2_5": 0.48729,
+              "p97_5": 1.60285,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "fisk",
+      "shape_label": "near-normal",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "fisk-shape-near-normal",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -150.0,
+        "scale": 150.0,
+        "c": 15.0
+      },
+      "sha256": "5bca7eb4cb8a375a79b0e2e6be54212c17ce43d7caecc39b8afa9a761225a83b",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0140321,
+            "p2_5": -0.0714879,
+            "p97_5": 0.0571842,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.186666,
+            "p2_5": 0.132357,
+            "p97_5": 0.24391,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.771994,
+            "p2_5": 0.471037,
+            "p97_5": 1.2488,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00821256,
+              "p2_5": -0.0719147,
+              "p97_5": 0.0754619,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.160682,
+              "p2_5": 0.116279,
+              "p97_5": 0.23458,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.400997,
+              "p2_5": 0.264094,
+              "p97_5": 0.638864,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0325007,
+              "p2_5": -0.0935829,
+              "p97_5": 0.0480558,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.208504,
+              "p2_5": 0.14133,
+              "p97_5": 0.26466,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.627572,
+              "p2_5": 0.375792,
+              "p97_5": 1.04114,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.0374449,
+              "p2_5": -0.21879,
+              "p97_5": 0.13384,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.3206,
+              "p2_5": 0.257644,
+              "p97_5": 0.441644,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.717504,
+              "p2_5": 0.519498,
+              "p97_5": 1.20147,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "fisk",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 20,
+      "calibration_years": [
+        0,
+        20
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "fisk-years-20",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -150.0,
+        "scale": 150.0,
+        "c": 6.0
+      },
+      "sha256": "1cc257612721b0a0fafd7a12350944f5abbe3539a99b7031b22791007d329c4d",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0292813,
+            "p2_5": -0.124821,
+            "p97_5": 0.074934,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.307156,
+            "p2_5": 0.233594,
+            "p97_5": 0.520441,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 1.11897,
+            "p2_5": 0.692547,
+            "p97_5": 6.08255,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00581596,
+              "p2_5": -0.118377,
+              "p97_5": 0.0988756,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.266722,
+              "p2_5": 0.182711,
+              "p97_5": 0.480408,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.723464,
+              "p2_5": 0.482683,
+              "p97_5": 5.22726,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0632911,
+              "p2_5": -0.1788,
+              "p97_5": 0.0598308,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.326663,
+              "p2_5": 0.25081,
+              "p97_5": 0.551507,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.887053,
+              "p2_5": 0.609381,
+              "p97_5": 3.0861,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 7
+        }
+      }
+    },
+    {
+      "family": "fisk",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 30,
+      "calibration_years": [
+        0,
+        30
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "fisk-years-30",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -150.0,
+        "scale": 150.0,
+        "c": 6.0
+      },
+      "sha256": "00243ec1e6fc3b0542e0ef8e2d1fb508ec8ffb3149c1fea903d40240a4db0a0e",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0190822,
+            "p2_5": -0.109136,
+            "p97_5": 0.0840023,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.247752,
+            "p2_5": 0.188205,
+            "p97_5": 0.321184,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.983209,
+            "p2_5": 0.609943,
+            "p97_5": 1.58773,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00828955,
+              "p2_5": -0.0984612,
+              "p97_5": 0.0921351,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.216813,
+              "p2_5": 0.14876,
+              "p97_5": 0.298818,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.558243,
+              "p2_5": 0.353292,
+              "p97_5": 1.2335,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0361649,
+              "p2_5": -0.142299,
+              "p97_5": 0.0786344,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.276665,
+              "p2_5": 0.212453,
+              "p97_5": 0.344847,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.811809,
+              "p2_5": 0.567059,
+              "p97_5": 1.22083,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "fisk",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 100,
+      "calibration_years": [
+        0,
+        100
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "fisk-years-100",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -150.0,
+        "scale": 150.0,
+        "c": 6.0
+      },
+      "sha256": "227d99354e8071099912a66c7e54e14b30363d549cb78270c870e991b0806560",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00749805,
+            "p2_5": -0.0538949,
+            "p97_5": 0.0475941,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.134695,
+            "p2_5": 0.10514,
+            "p97_5": 0.176329,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.701262,
+            "p2_5": 0.435578,
+            "p97_5": 1.33615,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00302558,
+              "p2_5": -0.05094,
+              "p97_5": 0.0579463,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.114653,
+              "p2_5": 0.0770988,
+              "p97_5": 0.153052,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.287729,
+              "p2_5": 0.195095,
+              "p97_5": 0.419266,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0160997,
+              "p2_5": -0.0784988,
+              "p97_5": 0.0400564,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.151456,
+              "p2_5": 0.110979,
+              "p97_5": 0.197291,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.523641,
+              "p2_5": 0.296959,
+              "p97_5": 0.97232,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.0342058,
+              "p2_5": -0.144241,
+              "p97_5": 0.129302,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.253369,
+              "p2_5": 0.182654,
+              "p97_5": 0.324755,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.629907,
+              "p2_5": 0.430714,
+              "p97_5": 1.33615,
+              "n_non_empty": 100
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "fisk",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        30
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "fisk-short-calibration",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -150.0,
+        "scale": 150.0,
+        "c": 6.0
+      },
+      "sha256": "dee810cce6ba407a3272e42aba3fb73dde3b63b16f330d006387269c753fd856",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0195787,
+            "p2_5": -0.115416,
+            "p97_5": 0.0858717,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.261397,
+            "p2_5": 0.196531,
+            "p97_5": 0.339789,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 1.36661,
+            "p2_5": 0.798635,
+            "p97_5": 3.49021,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0088253,
+              "p2_5": -0.103265,
+              "p97_5": 0.0917365,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.220945,
+              "p2_5": 0.15016,
+              "p97_5": 0.306907,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.574786,
+              "p2_5": 0.353292,
+              "p97_5": 1.29883,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.037832,
+              "p2_5": -0.14669,
+              "p97_5": 0.0900421,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.294476,
+              "p2_5": 0.227059,
+              "p97_5": 0.420715,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 1.07873,
+              "p2_5": 0.631714,
+              "p97_5": 2.68681,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.00177885,
+              "p2_5": -0.261681,
+              "p97_5": 0.176601,
+              "n_non_empty": 24
+            },
+            "rmse": {
+              "median": 0.469898,
+              "p2_5": 0.377324,
+              "p97_5": 0.656084,
+              "n_non_empty": 24
+            },
+            "max_abs_error": {
+              "median": 1.08241,
+              "p2_5": 0.780898,
+              "p97_5": 2.42093,
+              "n_non_empty": 24
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 143,
+          "n_index_infinite": 143,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "fisk",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.5,
+      "id": "fisk-seasonal",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -150.0,
+        "scale": 150.0,
+        "c": 6.0
+      },
+      "sha256": "3ca1047917c089f140dc390fb8fe3fa4df245e5b037dcb9bd69709427a331d25",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0119456,
+            "p2_5": -0.0681424,
+            "p97_5": 0.0584376,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.190652,
+            "p2_5": 0.138142,
+            "p97_5": 0.247739,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.821451,
+            "p2_5": 0.507279,
+            "p97_5": 1.40103,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00914036,
+              "p2_5": -0.0718321,
+              "p97_5": 0.0751541,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.160695,
+              "p2_5": 0.116034,
+              "p97_5": 0.234748,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.411128,
+              "p2_5": 0.26506,
+              "p97_5": 0.638292,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0331351,
+              "p2_5": -0.0899459,
+              "p97_5": 0.0473921,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.216992,
+              "p2_5": 0.154939,
+              "p97_5": 0.273608,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.699179,
+              "p2_5": 0.403618,
+              "p97_5": 1.12516,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": 0.00245155,
+              "p2_5": -0.222519,
+              "p97_5": 0.149653,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.357246,
+              "p2_5": 0.246524,
+              "p97_5": 0.490033,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.765801,
+              "p2_5": 0.522683,
+              "p97_5": 1.45001,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "genextreme",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "genextreme-base",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -20.0,
+        "scale": 50.0,
+        "c": 0.0
+      },
+      "sha256": "d00a81e50979da0aea503705496a187556228a9a82299f4eb24a1f8f651b8423",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00817384,
+            "p2_5": -0.0607096,
+            "p97_5": 0.0627827,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.193461,
+            "p2_5": 0.139209,
+            "p97_5": 0.247626,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.860922,
+            "p2_5": 0.536841,
+            "p97_5": 1.59484,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0122902,
+              "p2_5": -0.0757905,
+              "p97_5": 0.0760328,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.158919,
+              "p2_5": 0.117634,
+              "p97_5": 0.238453,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.413311,
+              "p2_5": 0.259698,
+              "p97_5": 0.663826,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00499913,
+              "p2_5": -0.0672794,
+              "p97_5": 0.079592,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.222173,
+              "p2_5": 0.158675,
+              "p97_5": 0.267591,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.733203,
+              "p2_5": 0.441368,
+              "p97_5": 1.21308,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": 0.00723209,
+              "p2_5": -0.21368,
+              "p97_5": 0.181823,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.366033,
+              "p2_5": 0.280415,
+              "p97_5": 0.489975,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.856114,
+              "p2_5": 0.632034,
+              "p97_5": 1.61784,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "genextreme",
+      "shape_label": "skewed",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "genextreme-shape-skewed",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -20.0,
+        "scale": 50.0,
+        "c": -0.2
+      },
+      "sha256": "d52e9b02dab7d4c554f994b139150b1039a1121d93ec768e370cf137ca72cd05",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00869422,
+            "p2_5": -0.0614088,
+            "p97_5": 0.062441,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.193078,
+            "p2_5": 0.138242,
+            "p97_5": 0.247631,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.833581,
+            "p2_5": 0.532163,
+            "p97_5": 1.51563,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00797343,
+              "p2_5": -0.0723163,
+              "p97_5": 0.0778758,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.15944,
+              "p2_5": 0.116801,
+              "p97_5": 0.237169,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.420224,
+              "p2_5": 0.259895,
+              "p97_5": 0.668177,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.0185836,
+              "p2_5": -0.0761661,
+              "p97_5": 0.064182,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.220784,
+              "p2_5": 0.155643,
+              "p97_5": 0.269779,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.715923,
+              "p2_5": 0.425085,
+              "p97_5": 1.14445,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": 0.0045615,
+              "p2_5": -0.224326,
+              "p97_5": 0.153022,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.36898,
+              "p2_5": 0.259363,
+              "p97_5": 0.487444,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.773871,
+              "p2_5": 0.553727,
+              "p97_5": 1.64327,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "genextreme",
+      "shape_label": "near-normal",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "genextreme-shape-near-normal",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -20.0,
+        "scale": 50.0,
+        "c": 0.27
+      },
+      "sha256": "bac4d30499df94d373312a4c51444225c200d4420d5ac28df5fc36f74d7a96ce",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00746176,
+            "p2_5": -0.0595868,
+            "p97_5": 0.0634631,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.194916,
+            "p2_5": 0.14298,
+            "p97_5": 0.247132,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.95616,
+            "p2_5": 0.57946,
+            "p97_5": 1.55646,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0194674,
+              "p2_5": -0.0842427,
+              "p97_5": 0.0706402,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.157524,
+              "p2_5": 0.119188,
+              "p97_5": 0.237935,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.408721,
+              "p2_5": 0.26608,
+              "p97_5": 0.660166,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": 0.0117883,
+              "p2_5": -0.0517877,
+              "p97_5": 0.0976311,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.227796,
+              "p2_5": 0.163552,
+              "p97_5": 0.272802,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.805346,
+              "p2_5": 0.529345,
+              "p97_5": 1.23716,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": 0.0322741,
+              "p2_5": -0.154062,
+              "p97_5": 0.222921,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.370731,
+              "p2_5": 0.288956,
+              "p97_5": 0.490486,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.882214,
+              "p2_5": 0.68431,
+              "p97_5": 1.52466,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "genextreme",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 20,
+      "calibration_years": [
+        0,
+        20
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "genextreme-years-20",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -20.0,
+        "scale": 50.0,
+        "c": 0.0
+      },
+      "sha256": "6b2acee8d52b53ec0668df392f8289ddaa5b4d33ce1df0edeaa9f2ad4abee409",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00625258,
+            "p2_5": -0.110539,
+            "p97_5": 0.0908224,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.309969,
+            "p2_5": 0.233186,
+            "p97_5": 0.422615,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 1.12662,
+            "p2_5": 0.714234,
+            "p97_5": 2.0327,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0126869,
+              "p2_5": -0.126662,
+              "p97_5": 0.0949962,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.268407,
+              "p2_5": 0.185604,
+              "p97_5": 0.367282,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.819844,
+              "p2_5": 0.464119,
+              "p97_5": 1.6089,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": 0.00225285,
+              "p2_5": -0.115886,
+              "p97_5": 0.129931,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.333369,
+              "p2_5": 0.245834,
+              "p97_5": 0.434574,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.888059,
+              "p2_5": 0.631559,
+              "p97_5": 1.29425,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 2
+        }
+      }
+    },
+    {
+      "family": "genextreme",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 30,
+      "calibration_years": [
+        0,
+        30
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "genextreme-years-30",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -20.0,
+        "scale": 50.0,
+        "c": 0.0
+      },
+      "sha256": "a1d2644aa2f722c41c7f3ec3b9e459f16df91252b55f7d4c47cb86c79af69190",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0113709,
+            "p2_5": -0.097576,
+            "p97_5": 0.0911583,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.253658,
+            "p2_5": 0.186889,
+            "p97_5": 0.32396,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 1.02236,
+            "p2_5": 0.705754,
+            "p97_5": 1.65959,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0110943,
+              "p2_5": -0.107012,
+              "p97_5": 0.0901286,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.21598,
+              "p2_5": 0.144071,
+              "p97_5": 0.302966,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.566572,
+              "p2_5": 0.371079,
+              "p97_5": 1.0764,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": 0.00106076,
+              "p2_5": -0.102634,
+              "p97_5": 0.107983,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.282238,
+              "p2_5": 0.210227,
+              "p97_5": 0.345763,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.877375,
+              "p2_5": 0.589713,
+              "p97_5": 1.25046,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "rmse": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            },
+            "max_abs_error": {
+              "median": null,
+              "p2_5": null,
+              "p97_5": null,
+              "n_non_empty": 0
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "genextreme",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 100,
+      "calibration_years": [
+        0,
+        100
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "genextreme-years-100",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -20.0,
+        "scale": 50.0,
+        "c": 0.0
+      },
+      "sha256": "139c6678ae0aa65acfb3e42fbf698a6c22bf7ffa8661adeeea4dc2df87d6bbfd",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00389525,
+            "p2_5": -0.0515183,
+            "p97_5": 0.0489248,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.135252,
+            "p2_5": 0.105593,
+            "p97_5": 0.175371,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.707239,
+            "p2_5": 0.453846,
+            "p97_5": 1.3035,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.0056458,
+              "p2_5": -0.0517191,
+              "p97_5": 0.0559496,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.112703,
+              "p2_5": 0.0765513,
+              "p97_5": 0.152195,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.289657,
+              "p2_5": 0.179714,
+              "p97_5": 0.44443,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00123832,
+              "p2_5": -0.0663712,
+              "p97_5": 0.0559572,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.151763,
+              "p2_5": 0.10959,
+              "p97_5": 0.204163,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.517571,
+              "p2_5": 0.337747,
+              "p97_5": 0.920168,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.0155387,
+              "p2_5": -0.143682,
+              "p97_5": 0.132538,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.259032,
+              "p2_5": 0.18906,
+              "p97_5": 0.335763,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.657775,
+              "p2_5": 0.453846,
+              "p97_5": 1.3035,
+              "n_non_empty": 100
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "genextreme",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        30
+      ],
+      "seasonal_amplitude": 0.0,
+      "id": "genextreme-short-calibration",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -20.0,
+        "scale": 50.0,
+        "c": 0.0
+      },
+      "sha256": "d00a81e50979da0aea503705496a187556228a9a82299f4eb24a1f8f651b8423",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.0118411,
+            "p2_5": -0.10716,
+            "p97_5": 0.0961623,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.285169,
+            "p2_5": 0.201416,
+            "p97_5": 0.75319,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 1.93737,
+            "p2_5": 0.894925,
+            "p97_5": 16.3297,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.00904447,
+              "p2_5": -0.106149,
+              "p97_5": 0.0934333,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.219984,
+              "p2_5": 0.149839,
+              "p97_5": 0.307606,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.585265,
+              "p2_5": 0.371079,
+              "p97_5": 1.10497,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": 0.00453566,
+              "p2_5": -0.120644,
+              "p97_5": 0.123075,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.325126,
+              "p2_5": 0.231821,
+              "p97_5": 0.557884,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 1.3761,
+              "p2_5": 0.708319,
+              "p97_5": 3.86469,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": -0.0511547,
+              "p2_5": -0.38022,
+              "p97_5": 0.209388,
+              "n_non_empty": 32
+            },
+            "rmse": {
+              "median": 0.581304,
+              "p2_5": 0.319879,
+              "p97_5": 1.33768,
+              "n_non_empty": 32
+            },
+            "max_abs_error": {
+              "median": 1.65816,
+              "p2_5": 0.769559,
+              "p97_5": 5.71055,
+              "n_non_empty": 32
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 107,
+          "n_index_infinite": 107,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    },
+    {
+      "family": "genextreme",
+      "shape_label": "moderate",
+      "p0": 0.0,
+      "n_years": 50,
+      "calibration_years": [
+        0,
+        50
+      ],
+      "seasonal_amplitude": 0.5,
+      "id": "genextreme-seasonal",
+      "domain": "water_balance",
+      "shape_name": "c",
+      "params": {
+        "loc": -20.0,
+        "scale": 50.0,
+        "c": 0.0
+      },
+      "sha256": "42d42ce4cd908a05edf597b1fb3b3f90c0cfe3cd7b996c3436a57f97a6764cf6",
+      "oracle": {
+        "overall": {
+          "bias": {
+            "median": -0.00817385,
+            "p2_5": -0.0607095,
+            "p97_5": 0.0627823,
+            "n_non_empty": 100
+          },
+          "rmse": {
+            "median": 0.193461,
+            "p2_5": 0.139209,
+            "p97_5": 0.247626,
+            "n_non_empty": 100
+          },
+          "max_abs_error": {
+            "median": 0.860922,
+            "p2_5": 0.536845,
+            "p97_5": 1.59484,
+            "n_non_empty": 100
+          }
+        },
+        "bands": [
+          {
+            "lower": 0.0,
+            "bias": {
+              "median": -0.01229,
+              "p2_5": -0.0757905,
+              "p97_5": 0.0760332,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.158919,
+              "p2_5": 0.117634,
+              "p97_5": 0.238453,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.41331,
+              "p2_5": 0.259698,
+              "p97_5": 0.663828,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 1.0,
+            "bias": {
+              "median": -0.00499899,
+              "p2_5": -0.0672792,
+              "p97_5": 0.0795919,
+              "n_non_empty": 100
+            },
+            "rmse": {
+              "median": 0.222173,
+              "p2_5": 0.158675,
+              "p97_5": 0.267591,
+              "n_non_empty": 100
+            },
+            "max_abs_error": {
+              "median": 0.733203,
+              "p2_5": 0.441371,
+              "p97_5": 1.21307,
+              "n_non_empty": 100
+            }
+          },
+          {
+            "lower": 2.0,
+            "bias": {
+              "median": 0.00723227,
+              "p2_5": -0.21368,
+              "p97_5": 0.181823,
+              "n_non_empty": 35
+            },
+            "rmse": {
+              "median": 0.366034,
+              "p2_5": 0.280415,
+              "p97_5": 0.489975,
+              "n_non_empty": 35
+            },
+            "max_abs_error": {
+              "median": 0.856114,
+              "p2_5": 0.632025,
+              "p97_5": 1.61784,
+              "n_non_empty": 35
+            }
+          }
+        ],
+        "counts": {
+          "n_excluded": 0,
+          "n_truth_not_finite": 0,
+          "n_index_not_finite": 0,
+          "n_index_infinite": 0,
+          "n_months_unfitted": 0,
+          "n_months_fit_failed": 0,
+          "n_months_irregular": 0
+        }
+      }
+    }
+  ],
+  "stress_cases": [
+    {
+      "id": "zero-month",
+      "description": "Every July is zero.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 30,
+      "sha256": "ac5afe418ca5833ac939075c37b0172bf9e212dcb0c2a9045498b74b1d64ccad"
+    },
+    {
+      "id": "constant-month",
+      "description": "Every July is 50.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 30,
+      "sha256": "2fb1c740e6d2a4fd7ba05da6e7f0e968396c3e5c0922681f40474eb9cdee7635"
+    },
+    {
+      "id": "one-nonzero",
+      "description": "One July is 30, the others zero.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 30,
+      "sha256": "21717bf2e17491c18f297a1ebeef2fbb0ab4dfe9af03898747b4b04fbda05cbe"
+    },
+    {
+      "id": "too-few-values",
+      "description": "Only two Julys are present.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 30,
+      "sha256": "a99b577b7d42f246aa0741b87b53727c72604a230e8b38b09ef4fbdcba54e6eb"
+    },
+    {
+      "id": "exact-ties",
+      "description": "Julys take only the values 10, 20 and 30.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 30,
+      "sha256": "104035cba70fe18782bc80249feb983bb1e84816208615fc63a7901ce9b1aac7"
+    },
+    {
+      "id": "gap-interior",
+      "description": "One missing month inside the record; three windows contain it.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 3,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 3,
+      "sha256": "87987368fba2f1045ca008c459186d5a87f8eb15c85c6d045706ec189342ad6d"
+    },
+    {
+      "id": "gap-record-start",
+      "description": "The first month is missing.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 3,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 3,
+      "sha256": "46380d10afcb2dc903144f12689aee3278e5c2621ede1c9fa65d2fea99901ad2"
+    },
+    {
+      "id": "gap-record-end",
+      "description": "The last month is missing.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 3,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 1,
+      "sha256": "f39d29010a7567db0c1efeb7a41637598743a7c4902a949e619c9f78b49a456a"
+    },
+    {
+      "id": "calibration-outside",
+      "description": "The Calibration Period ends before the record starts.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1901,
+        1930
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 360,
+      "sha256": "add35c46bab49103bba777a7b203c4a5b3c28008c7307e894aecf57335895a5d"
+    },
+    {
+      "id": "calibration-overlaps-start",
+      "description": "The Calibration Period starts before the record.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1941,
+        1960
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 360,
+      "sha256": "add35c46bab49103bba777a7b203c4a5b3c28008c7307e894aecf57335895a5d"
+    },
+    {
+      "id": "calibration-short",
+      "description": "A ten-year Calibration Period inside the record.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1961,
+        1970
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 360,
+      "sha256": "add35c46bab49103bba777a7b203c4a5b3c28008c7307e894aecf57335895a5d"
+    },
+    {
+      "id": "water-balance-negative",
+      "description": "Every water balance is negative.",
+      "domain": "water_balance",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 360,
+      "sha256": "6f173485330ed010b1dbe9ec269ccb74ea0c4641bcb92bb36054dda94650e903"
+    },
+    {
+      "id": "water-balance-negative-month",
+      "description": "Every July water balance is negative; other months have both signs.",
+      "domain": "water_balance",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 30,
+      "sha256": "5c925011ea13a63e29000e047962636391bddd5c458765bbffb753274f27e782"
+    },
+    {
+      "id": "above-calibration",
+      "description": "One July after the Calibration Period is ten times the record maximum.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1970
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 1,
+      "sha256": "a2ef0093b2fd4a086cee2f2ef2e3ebdb6326b91ec945de03881292cdbf543dbd"
+    },
+    {
+      "id": "below-calibration",
+      "description": "One July after the Calibration Period is 1e-6.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1970
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 1,
+      "sha256": "df3e5ae7d55c9d96ba9b4c987257b75c8e38eecfe54abc3e520d09d91ffcb063"
+    },
+    {
+      "id": "daily-leap-days",
+      "description": "Daily precipitation with its leap days; every 30-day window that holds one is affected.",
+      "domain": "precipitation",
+      "frequency": "daily",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 30,
+      "dtype": "float64",
+      "n": 10958,
+      "n_affected": 240,
+      "sha256": "23c050b698506606fd9abdb26452c29231a85b8e9c7577cb80074800a7bd4d99"
+    },
+    {
+      "id": "magnitude-large",
+      "description": "Values multiplied by 1e12.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 360,
+      "sha256": "b7eab38c849ecaf2cf73587279c92092beccaa8b6497385729dd948de3045d85"
+    },
+    {
+      "id": "magnitude-small",
+      "description": "Values multiplied by 1e-12.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 1,
+      "dtype": "float64",
+      "n": 360,
+      "n_affected": 360,
+      "sha256": "557bb0f3b9b02b59f3a09684087fb2c8d2f2a3cbe3be20aca298af1c2fc6b7bf"
+    },
+    {
+      "id": "float32",
+      "description": "The input is float32.",
+      "domain": "precipitation",
+      "frequency": "monthly",
+      "start": "1951-01-01",
+      "calibration": [
+        1951,
+        1980
+      ],
+      "scale": 1,
+      "dtype": "float32",
+      "n": 360,
+      "n_affected": 360,
+      "sha256": "e2bd8e5d04126aef70bfbec734825fb722d56b19b2a1ae6df871a9b3700de7bf"
+    }
+  ]
+}
