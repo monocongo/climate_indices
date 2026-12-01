@@ -1,0 +1,43 @@
+{
+  "seed": 1613,
+  "replicates": 100,
+  "base": {"shape_label": "moderate", "p0": 0.0, "n_years": 50},
+  "sweeps": {
+    "p0": [0.1, 0.5, 0.9],
+    "n_years": [20, 30, 100],
+    "calibration_years": [0, 30],
+    "seasonal_amplitude": 0.5
+  },
+  "families": {
+    "gamma": {
+      "domain": "precipitation",
+      "params": {"scale": 40.0},
+      "shape_name": "a",
+      "shape": {"skewed": 0.7, "moderate": 2.0, "near-normal": 30.0}
+    },
+    "pearson3": {
+      "domain": "precipitation",
+      "params": {"lower_bound": 5.0, "scale": 40.0},
+      "shape_name": "skew",
+      "shape": {"skewed": 2.0, "moderate": 1.0, "near-normal": 0.2}
+    },
+    "lognorm": {
+      "domain": "precipitation",
+      "params": {"scale": 60.0},
+      "shape_name": "s",
+      "shape": {"skewed": 1.2, "moderate": 0.6, "near-normal": 0.1}
+    },
+    "fisk": {
+      "domain": "water_balance",
+      "params": {"loc": -150.0, "scale": 150.0},
+      "shape_name": "c",
+      "shape": {"skewed": 3.0, "moderate": 6.0, "near-normal": 15.0}
+    },
+    "genextreme": {
+      "domain": "water_balance",
+      "params": {"loc": -20.0, "scale": 50.0},
+      "shape_name": "c",
+      "shape": {"skewed": -0.2, "moderate": 0.0, "near-normal": 0.27}
+    }
+  }
+}

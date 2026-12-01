@@ -138,3 +138,4 @@ docs/research/reference-papers/*.json.tmp
 # Intercomparison harness outputs (REFIMPL-08): manifests and derived metrics are committed, bulk outputs are not
 intercomparison/**/*.zarr/
 intercomparison/studies/*/work/
+intercomparison/inputs/t0/work/
