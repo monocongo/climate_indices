@@ -183,7 +183,10 @@ def test_stress_gap_masks_cover_the_windows_that_hold_the_gap() -> None:
 def test_stress_leap_days() -> None:
     case = STRESS["daily-leap-days"]
     dates = np.datetime64(case["start"]) + np.arange(case["x"].size)
-    assert [str(d)[5:] for d in dates[case["affected_mask"]]] == ["02-29"] * 8  # 1952 to 1980
+    leap_days = np.flatnonzero([str(d)[5:] == "02-29" for d in dates])
+    assert leap_days.size == 8  # 1952 to 1980
+    windows = [i for day in leap_days for i in range(day, day + case["scale"])]
+    np.testing.assert_array_equal(np.flatnonzero(case["affected_mask"]), windows)
 
 
 def test_write_produces_the_hashed_arrays(tmp_path: Path) -> None:

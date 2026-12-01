@@ -5913,7 +5913,7 @@
     },
     {
       "id": "daily-leap-days",
-      "description": "Daily precipitation with its leap days.",
+      "description": "Daily precipitation with its leap days; every 30-day window that holds one is affected.",
       "domain": "precipitation",
       "frequency": "daily",
       "start": "1951-01-01",
@@ -5924,8 +5924,8 @@
       "scale": 30,
       "dtype": "float64",
       "n": 10958,
-      "n_affected": 8,
-      "sha256": "0400668d34b53f497eb5fe0a75cc03eb34cc3bc84922ddd70f6f41f7f9b96cf7"
+      "n_affected": 240,
+      "sha256": "23c050b698506606fd9abdb26452c29231a85b8e9c7577cb80074800a7bd4d99"
     },
     {
       "id": "magnitude-large",

@@ -372,7 +372,15 @@ def stress_cases(seed: int) -> Iterator[dict[str, Any]]:
     daily = drawn(0.5, 6.0, 1, dates.size)
     month_day = (dates - dates.astype("datetime64[Y]")).astype(int)
     leap = (dates.astype("datetime64[M]").astype(int) % 12 == 1) & (month_day == 59)
-    yield case("daily-leap-days", "Daily precipitation with its leap days.", daily, leap, frequency="daily", scale=30)
+    holds_leap_day = np.convolve(leap, np.ones(30, int))[: dates.size] > 0  # trailing 30-day windows
+    yield case(
+        "daily-leap-days",
+        "Daily precipitation with its leap days; every 30-day window that holds one is affected.",
+        daily,
+        holds_leap_day,
+        frequency="daily",
+        scale=30,
+    )
 
     for name, description, x in (
         ("magnitude-large", "Values multiplied by 1e12.", base * 1e12),
