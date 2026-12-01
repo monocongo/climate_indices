@@ -15,6 +15,9 @@ seed gives the same bytes everywhere, ``x`` is rounded to ``X_DECIMALS`` decimal
 computed from that rounded ``x`` (it stays the exact index of the value an implementation reads)
 and is then rounded to ``TRUTH_DECIMALS`` decimals.
 
+A truth case gives ``calibration_years`` as zero-based year offsets with the end excluded. A stress
+case gives ``calibration`` as calendar years with both ends included.
+
 Stress cases are inputs with the positions a robustness outcome is judged on
 (``affected_mask``). ``expected`` and ``tolerance`` are pre-registered by REFIMPL-22 (issue 1624).
 
@@ -53,7 +56,7 @@ FAMILIES = {
     "pearson3": stats.pearson3,
     "fisk": stats.fisk,  # log-logistic
     "genextreme": stats.genextreme,  # SciPy's c is the negative of the usual GEV shape xi
-    "lognorm": stats.lognorm,  # no comparator fits it: the misspecification family
+    "lognorm": stats.lognorm,  # the misspecification family, unless a run fits lognormal (xclim can)
 }
 FIXED_LOCATION = ("gamma", "lognorm")  # two-parameter families: the oracle fits them with floc=0
 MIN_POSITIVE = 4  # the oracle does not fit a calendar month with fewer positive values

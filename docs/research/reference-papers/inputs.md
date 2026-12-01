@@ -4,7 +4,7 @@ REFIMPL-10, [#1612](https://github.com/monocongo/climate_indices/issues/1612).
 Status: [approved by the maintainer](https://github.com/monocongo/climate_indices/pull/1724) on 2026-11-30.
 The approval covers the thresholds in the `T1b` and `T3` selection rules and the `T3` sample design.
 A change to one of them needs a dated amendment.
-This version pins `T1`.
+This version pins `T0` and `T1`.
 It fixes the rules for the other tiers, whose preparation scripts and provenance records are still open.
 
 Every study names its inputs as `<tier>/<subset>`, for example `T1/precip`.
@@ -61,7 +61,8 @@ The other cases change one of these at a time.
 
 This is 49 truth cases of 100 replicates each, not the full factorial, and 19 stress cases.
 Log-logistic and GEV are water-balance families: they take both signs and have no probability of zero.
-The lognormal family is the misspecification case, because no comparator fits it.
+The lognormal family is the misspecification case.
+It is mismatched only for a configuration that fits another family: xclim offers `dist='lognorm'`, so a misspecification run must not select it.
 The seed is 1613, and replicate `k` draws from stream 4 with key `k`, as [`protocol.md`](protocol.md) fixes.
 Cases therefore share their random numbers, so summaries across cases are not independent.
 
@@ -91,6 +92,9 @@ Read the baseline with these limits:
 - A change that the fit absorbs leaves the oracle error about the same; the differences come from the rounding and the optimizer.
   This holds for the lognormal shape cases, and for the `seasonal` cases of every family, because the oracle fits each calendar month.
   The `seasonal` cases can show an implementation that pools calendar months.
+
+**Calibration Period fields.** A truth case gives `calibration_years` as year offsets from the start of the record, counted from zero, with the end excluded: `[0, 30]` is the first 30 years.
+A stress case gives `calibration` as calendar years with both ends included: `[1961, 1970]` is ten years.
 
 **Stress cases.** Each case has an input and an `affected_mask`, the positions on which a robustness outcome is judged.
 The mask assumes the accumulation in the case's `scale`.
