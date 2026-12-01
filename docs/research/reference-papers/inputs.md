@@ -74,7 +74,8 @@ Another library version could move a value across a rounding boundary, and the d
 **Oracle baseline.** The oracle knows the family and fits each calendar month by maximum likelihood on the calibration years.
 It starts at the true parameters.
 SciPy's default start does not reach a maximum for the shifted log-logistic: its likelihood stays below that of the truth.
-A month with fewer than 4 positive values is not fitted.
+A month with fewer than 4 non-zero values is not fitted.
+Water-balance values have no zeros, so negative values count toward that minimum.
 The baseline is the median and the 2.5th and 97.5th percentiles across replicates, rounded to six significant digits.
 It depends on the optimizer, so it has no byte-level guarantee.
 Each case's `counts` are totals over the 100 replicates.

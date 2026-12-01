@@ -60,7 +60,7 @@ FAMILIES = {
 }
 FIXED_LOCATION = ("gamma", "lognorm")  # two-parameter families: the oracle fits them with floc=0
 MAX_REPLICATES = 1000  # a bound on the loop that grid.json drives
-MIN_POSITIVE = 4  # the oracle does not fit a calendar month with fewer positive values
+MIN_POSITIVE = 4  # the oracle does not fit a calendar month with fewer non-zero values
 STRESS_FIRST_YEAR = 1951
 STRESS_YEARS = 30
 X_DECIMALS = 6
@@ -195,8 +195,8 @@ def oracle_index(case: Mapping[str, Any], x: np.ndarray, zero_mask: np.ndarray) 
     """The index of an estimator that knows the family and fits it by full maximum likelihood.
 
     Each calendar month is fitted on the calibration years: ``p0`` as the share of zeros, the
-    family by ``scipy.stats`` ``fit`` on the positive values. A month that cannot be fitted is NaN.
-    The counts are calendar months of this one series: ``n_months_unfitted`` (fewer than ``MIN_POSITIVE`` positive
+    family by ``scipy.stats`` ``fit`` on the non-zero values. A month that cannot be fitted is NaN.
+    The counts are calendar months of this one series: ``n_months_unfitted`` (fewer than ``MIN_POSITIVE`` non-zero
     values), ``n_months_fit_failed`` (the fit raised) and ``n_months_irregular`` (see
     ``_irregular``; those fits stay in the index).
 
