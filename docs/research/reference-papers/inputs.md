@@ -1,0 +1,257 @@
+# Benchmark input tiers
+
+REFIMPL-10, [#1612](https://github.com/monocongo/climate_indices/issues/1612).
+Status: proposed, awaiting the maintainer's approval.
+The maintainer approved the thresholds in the `T1b` and `T3` selection rules on 2026-11-30.
+A change to one of them needs a dated amendment.
+This version pins `T1`.
+It fixes the rules for the other tiers, whose preparation scripts and provenance records are still open.
+
+Every study names its inputs as `<tier>/<subset>`, for example `T1/precip`.
+A study records the checksum of each input it reads.
+
+## Rules for all tiers
+
+- A tier holds inputs only.
+  Zero replacement, masking, padding, unit conversion, PET estimation, and accumulation belong to the study configuration, not to the tier.
+  A step that a tier's own rule states, such as the T1b monthly construction, is part of that tier.
+- A selection rule uses raw inputs and station or cell metadata only.
+  No index output takes part in a selection.
+- T1, the two T2 subsets, `T3/speibase-divisions`, and T4 have already been used to compute index outputs.
+  Their rules keep every series or cell in the declared extent, so they leave nothing to choose.
+  `T3/speibase-divisions` is a development subset and does not stand for a global sample.
+- A change to a selection rule after its data are acquired needs a dated amendment in this file that states the reason.
+- A recorded digest detects an accidental change.
+  It is not tamper evidence: a commit that changes the inputs and their recorded digests together passes every check.
+
+| Subset | State | Committed | Acquisition owner |
+| --- | --- | --- | --- |
+| `T0` | not built | generator only | REFIMPL-11, [#1613](https://github.com/monocongo/climate_indices/issues/1613) |
+| `T1/precip`, `T1/pet`, `T1/temp`, `T1/awc` | pinned | yes | this ticket |
+| `T1b/stations` | to acquire | decided by licence | [#1718](https://github.com/monocongo/climate_indices/issues/1718) |
+| `T2/morocco-chirps3`, `T2/acf-gridmet` | digests recorded, no provenance record | no | [#1719](https://github.com/monocongo/climate_indices/issues/1719) |
+| `T3/speibase-divisions` | pinned | yes | existing fixture |
+| `T3/global-sample` | to acquire | decided at acquisition | [#1720](https://github.com/monocongo/climate_indices/issues/1720) |
+| `T4/nclimgrid` | benchmark retrieval recorded, no provenance record | no | [#1721](https://github.com/monocongo/climate_indices/issues/1721) |
+
+## T0: synthetic series
+
+Series with known distributions, and stress cases.
+The generator does not exist yet, so T0 has no files and no checksum.
+
+**Selection rule.** The set is every case and seed in the parameter grid and case manifests that REFIMPL-11 commits.
+They are committed before any comparator runs on them, and each study cites that commit in its pre-registration.
+A case added or removed later is a dated amendment, and no case is dropped because of its results.
+The C5 stress cases in [`protocol.md`](protocol.md) and the stress cases listed in [#1613](https://github.com/monocongo/climate_indices/issues/1613) are the minimum content.
+
+**Regimes.** The #1613 parameter grid sets them, including probabilities of zero of 0, 0.1, 0.5, and 0.9.
+
+**Limits.** Synthetic series test behavior against a known truth, not agreement on observed climate.
+
+## T1: CONUS climate divisions
+
+344 divisions, monthly, January 1895 through December 2022 (1,536 months).
+The record is [`intercomparison/inputs/t1/provenance.json`](../../../intercomparison/inputs/t1/provenance.json).
+Per-subset digests are in [`checksums.json`](../../../intercomparison/inputs/t1/checksums.json).
+
+| Subset | Files under `tests/fixture/` | Unit |
+| --- | --- | --- |
+| `T1/precip` | `palmer/<division>/precips.npy` | inches per month |
+| `T1/pet` | `palmer/<division>/pet.npy` | inches per month |
+| `T1/temp` | `palmer/<division>/temps.npy` | degrees Fahrenheit |
+| `T1/awc` | `palmer_awc.json` | inches |
+
+**Selection rule.** All 344 divisions and all 1,536 months.
+A study that uses fewer states a rule that uses raw inputs or metadata only, with a seed if it samples.
+It records `n_units` and the reason, as the Sample rule in [`protocol.md`](protocol.md) requires, and any earlier look at T1 outputs.
+
+**Regimes.** Mean annual precipitation ranges from 5.2 to 108.8 inches.
+Of the 528,384 division-months, 1,617 (0.31%) are zero, in 115 divisions.
+Division 0205 has the most, 241.
+AWC ranges from 4 to 11 inches.
+
+**Limits.**
+
+- Each series is an area average over a division, not a station or a grid cell, so T1 says little about zero-heavy series.
+- T1 has one region, one time step, and one record length.
+  Longer accumulation timescales come from the same monthly series.
+- `T1/temp` uses a legacy object dtype that mixes numbers and strings.
+  Read each element as `float(str(value).split()[0])`.
+- Twelve `T1/temp` values for January 1936 end in ` -`, in divisions 2101, 2403, 2406, and 3201-3209.
+  In each, the February 1936 value is stored without a sign, while nearby divisions such as 2102 are below zero.
+  The `-` is most likely the February sign, split off in parsing; this is not checked against NCEI.
+  `float(str(value).split()[0])` drops it and leaves February positive.
+  A study that uses temperature states how it treats those 12 divisions; the pinned bytes are unchanged.
+  [#1722](https://github.com/monocongo/climate_indices/issues/1722) tracks the check.
+- [`palmer-provenance.md`](../../algorithm_refs/palmer-provenance.md) records `T1/pet` as equal to the single-precision Thornthwaite PE of NCEI `pdi.f`.
+  A study of PET methods does not treat it as method-free input.
+- The run that produced `T1/pet`, the source of `T1/temp`, and the retrieval date of all four subsets were not recorded.
+- No script rebuilds T1 from the NCEI files.
+  The committed bytes are the input.
+
+The NCEI index values in `tests/fixture/nclimdiv/` and `tests/fixture/ncei_spi/` are provider outputs for the same divisions.
+They are comparison targets, not inputs, and each has its own provenance record.
+The `pdsi.npy`, `phdi.npy`, `pmdi.npy`, `zindex.npy`, `sc*.npy`, and coefficient arrays beside the T1 inputs are also outputs.
+
+**Verify.**
+
+```bash
+uv run pytest tests/test_input_tiers.py
+```
+
+Without Python, from the repository root, this prints the tier digest in `provenance.json`.
+It reads the working tree, as the test does, so check that it lists 1,033 paths before hashing:
+
+```bash
+FILES=$( { find tests/fixture/palmer -mindepth 2 -maxdepth 2 \( -name precips.npy -o -name pet.npy -o -name temps.npy \) -print
+  echo tests/fixture/palmer_awc.json
+} | LC_ALL=C sort )
+echo "$FILES" | wc -l                          # must print 1033
+echo "$FILES" | xargs shasum -a 256 | shasum -a 256
+```
+
+`sha256sum` prints the same listing, so either tool gives the recorded value.
+An empty listing still hashes, so the line count is the check that the paths are right.
+
+## T1b: long station records
+
+A small set of monthly station records that span regimes which area averages hide.
+Nothing is acquired yet.
+The licence and the redistribution terms are recorded at acquisition, for each station source.
+A series is committed only where those terms allow it.
+
+**Selection rule.**
+
+1. All counts use data through December 2024.
+   The acquisition records the source version, retrieval date, and a SHA-256 for each file, and commits the selected station IDs.
+   A later retrieval does not select again.
+2. The anchor is De Bilt, chosen by name because `spei` and `pyet` examples use KNMI data.
+   It is the KNMI daily station file for station 260 (`etmgeg_260`), variables `RH`, `TN`, and `TX`, in tenths of mm and of degrees Celsius.
+   An `RH` of -1 is a trace and counts as 0, and a blank value is missing.
+   It follows the month rule in step 4.
+   It need not match the series in either package's examples.
+   De Bilt is always included and does not compete in the classes.
+3. The other four stations, one per class in steps 5 to 8, are drawn from every station in the retrieved NCEI GHCN-Daily station list, worldwide, excluding De Bilt (WMO 06260).
+   They use `PRCP`, `TMAX`, and `TMIN`, in tenths of mm and of degrees Celsius.
+   An absent value, -9999, or a value with a quality flag is missing.
+   So is `PRCP` with measurement flag `P` (missing presumed zero); a trace (flag `T`) counts as 0.
+4. A month is valid with no missing precipitation day and at most 3 missing days each of maximum and minimum temperature.
+   Monthly precipitation is the sum of the daily values.
+   Monthly maximum and minimum temperature are the means of their available days, and mean temperature is the average of those two means.
+   Every variable of an invalid month is missing.
+   Monthly series are stored in mm and degrees Celsius, and this monthly construction is part of the tier.
+5. A station is eligible when the span from its first to its last valid month, counting both, is at least 960 months (80 years), at least 95% of the months in that span are valid, and each calendar month has at least 27 valid years in 1991-2020.
+6. The classes use 1991-2020 valid months and the station's listed latitude; latitude 0 counts as north.
+   Annual precipitation is the sum of the 12 calendar-month means.
+   The thresholds are project choices, not a published climate classification.
+   Each eligible station belongs to the first class, in this order, whose condition it meets.
+
+   | Class | Condition |
+   | --- | --- |
+   | arid, zero-heavy | annual precipitation below 250 mm, and at least 25% of months have 0 mm |
+   | monsoonal | annual precipitation of at least 500 mm, with at least 80% of it in the warm half-year (April-September north of the equator, October-March south of it) |
+   | humid | annual precipitation of at least 1,000 mm, and every calendar-month mean at least 50 mm |
+   | high latitude | absolute latitude of at least 60 degrees |
+
+7. In each class, take the station with the most valid months in its whole record through December 2024.
+   The lowest station ID breaks a tie.
+8. If no station is eligible for a class, lower the 960-month span to 720, then to 480 months, for that class only, and record the span used.
+   If none is eligible at 480 months, report the class as empty.
+
+**Limits.** Up to five stations show behavior in particular regimes.
+They do not estimate how often a behavior occurs.
+The rule acquires no radiation, humidity, or wind, so `T1b` does not supply the Penman-Monteith inputs that [#1623](https://github.com/monocongo/climate_indices/issues/1623) names.
+Station records can contain inhomogeneities, which this rule does not test.
+
+## T2: regional grids
+
+Used, not committed.
+Neither subset has a `provenance.json` yet, and the CHIRPS and gridMET terms are recorded at acquisition.
+
+| Subset | Content | Recorded identity |
+| --- | --- | --- |
+| `T2/morocco-chirps3` | CHIRPS v3 monthly precipitation, mm, January 1981 through December 2024, 165 by 244 cells, from [xclim issue 2091](https://github.com/Ouranosinc/xclim/issues/2091) | file SHA-256 `19e2f96275233cc88030639e641b2fe09d49937f315b5b1a3e97c819f6d28cea` ([`benchmarks/README.md`](../../../benchmarks/README.md)) |
+| `T2/acf-gridmet` | calendar-month sums, mm, of daily gridMET precipitation (`pr`), grass reference ET (`eto`), and alfalfa reference ET (`etr`) from Earth Engine `IDAHO_EPSCOR/GRIDMET`, 1980-2024, on the native 4 km grid, box -85.7, 29.5, -83.3, 35.0 (west, south, east, north) | `daily_input_sha256` and `daily_revision` in [`pilot-metrics.json`](../earthengine-pilot-results/pilot-metrics.json); despite its name, the digest is `input_checksum()` in the [pilot script](../../../scripts/earthengine_climate_engine_pilot.py) over the monthly arrays |
+
+**Selection rule.** Every time step, with missing cells kept.
+`T2/morocco-chirps3` is every cell of the file.
+`T2/acf-gridmet` is every cell of the smallest native-pixel-aligned window that covers the box (`crop_grid_to_bbox` in the pilot script), so edge cells can extend outside it.
+The box is a rectangle around HUC 0313, not the basin polygon.
+The Morocco file is the one with the recorded SHA-256; another extraction is a different subset.
+
+**Regimes.** The Morocco grid is the zero-heavy case: 1,428,447 of its values are zero, 16.8% of the values that are not missing.
+The gridMET box is a humid region.
+
+**Limits.**
+
+- A study that needs gridMET cells sampled across CONUS regimes, as [#1622](https://github.com/monocongo/climate_indices/issues/1622) does, has no subset here.
+- The Morocco file is a Google Drive download linked from the xclim issue and can disappear.
+  In that file, 59.9% of values are missing (the ocean mask).
+- The Earth Engine collection is live, so a later read can differ.
+  The digest detects that change but cannot restore the earlier values.
+- The [benchmark](../../../benchmarks/README.md) replaces zeros with 0.01 mm and rolls the grid.
+  Neither treatment is part of the tier.
+
+## T3: global CRU TS
+
+CRU TS 4.09 monthly precipitation and FAO-56 Penman-Monteith PET, 0.5 degree cells.
+The data are under the Open Government Licence v3 (Harris et al. 2020, <https://doi.org/10.1038/s41597-020-0453-3>).
+
+- `T3/speibase-divisions`: the cells in CONUS divisions 0101, 3405, and 0205, January 1901 through December 2024, committed in `tests/fixture/speibase_cru_ts/` with its own `provenance.json`.
+  `uv run scripts/prepare_speibase_cru_ts_inputs.py` rebuilds it from about 765 MB of downloads.
+  The script also rewrites the fixtures and their measured statistics.
+- `T3/global-sample`: to acquire, over the same months.
+
+**Regimes.** The three divisions are humid (0101), subhumid (3405), and arid (0205).
+The global sample covers the five aridity strata below.
+
+**Selection rule.** `T3/speibase-divisions` keeps every cell whose center falls in the three divisions.
+`T3/global-sample` is a stratified sample:
+
+1. A cell is eligible when all 1,488 months of precipitation and PET are finite and total 1981-2010 PET is above zero.
+2. For stratification only, multiply PET in mm per day by the number of days in each month, leap years included.
+   The stored subset keeps the distributed units.
+3. The stratum applies the UNEP (1992) aridity thresholds to total 1981-2010 precipitation divided by total 1981-2010 PET.
+   The UNEP atlas used Thornthwaite PET and this rule uses Penman-Monteith PET, so these are not the published UNEP classes.
+   The strata are hyper-arid below 0.05, arid from 0.05 to below 0.20, semi-arid from 0.20 to below 0.50, dry sub-humid from 0.50 to below 0.65, and humid from 0.65.
+4. In each stratum, sort cells in ascending order of the lowercase hexadecimal SHA-256 of the ASCII string `1612:<lat>:<lon>`, using the cell center with two decimals, for example `1612:33.25:-86.75`.
+   Longitude runs from -180 to 180.
+   Take the first 200, or every cell when the stratum has fewer.
+
+The hash rank is the seed.
+It does not depend on a random number generator or its version.
+
+**Limits.**
+
+- Equal counts per stratum over-represent rare classes.
+  A global figure needs weights from the eligible cell counts and areas, which the acquisition records for each stratum.
+- `T3` holds precipitation and computed PET, not the meteorology behind that PET.
+  It cannot serve a study in which each package computes its own PET, such as experiment (b) of [#1621](https://github.com/monocongo/climate_indices/issues/1621) or the Penman-Monteith comparison of [#1623](https://github.com/monocongo/climate_indices/issues/1623).
+- CRU TS is interpolated from stations.
+  Where station support is thin, a cell can carry climatological values, and this rule does not filter such cells.
+
+## T4: nClimGrid CONUS
+
+nClimGrid-Monthly precipitation and mean temperature, January 1981 through December 2024: 469,758 land cells by 528 months.
+Used, not committed.
+The acquisition facts and notices are in [`nclimgrid-acquisition-and-redistribution.md`](../nclimgrid-acquisition-and-redistribution.md).
+NCEI appends to and revises these files, so a retrieval is pinned by its digest.
+
+| File | Recorded identity |
+| --- | --- |
+| `nclimgrid_prcp.nc`, as downloaded | SHA-256 `85118392e6be2321b76472631290916d45e81865866ee0d950fb1ad9b14b9c44`, with the endpoint and retrieval time in [`nclimgrid_fixture_provenance.txt`](../../../benchmarks/results/nclimgrid_fixture_provenance.txt) |
+| `nclimgrid_tavg.nc` | temperature SHA-256 in [`rust_vs_python_nclimgrid.txt`](../../../benchmarks/results/rust_vs_python_nclimgrid.txt); its endpoint and retrieval time are not recorded there |
+
+**Regimes.** The full CONUS land grid.
+In the benchmark's 1981-2024 preparation, 2,291,008 land-cell months (0.92%) have zero precipitation.
+
+**Selection rule.** Every cell that is finite in the first precipitation time step, 1981-01, and all 528 months.
+There is no spatial sample.
+
+**Limits.**
+
+- The prepared file in the [benchmark recipe](../../../benchmarks/README.md) (`benchmarks/cli_multiprocessing.py prepare`) also replaces zeros with 0.01 mm.
+  That file is a benchmark input, not the tier.
+- A cell that is missing in 1981-01 and finite later is dropped.
+- The recorded bytes can be unobtainable after NCEI revises the object.
+- The grid has no published soil constants, so a Palmer study on it must choose an AWC source.

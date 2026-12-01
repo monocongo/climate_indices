@@ -37,6 +37,15 @@ The first `xclim` run builds `intercomparison/adapters/xclim/.venv` from its `uv
 For this committed slice, a rerun on the same inputs, at the `harness` commit the manifest records, from a clean tree (`git_dirty` false), on the platform and with the Python and package versions it records, reproduces every `output_sha256` and `checksum_sha256`. Other platforms or NumPy and SciPy versions can change the last bits of a float, and so a hash; compare with a tolerance there. Wall time, platform and `created` are recorded metadata that may differ. A dirty manifest cannot be reproduced from its metadata.
 Validate a manifest with `manifest.schema.json`.
 
+## Inputs
+
+| Path | Committed | What |
+| --- | --- | --- |
+| `inputs/<tier>/provenance.json` | yes | where the tier's inputs came from, and what they do not cover |
+| `inputs/<tier>/checksums.json` | yes | per-subset file count and SHA-256 |
+
+Here `checksum_sha256` is not the single-directory hash that [`tests/fixture/README.md`](../tests/fixture/README.md) defines: it covers a sorted `shasum` listing of every input file, by repository-relative path. `docs/research/reference-papers/inputs.md` gives the recipe.
+
 ## Metrics
 
 `metrics.py` implements the measures of the [evaluation protocol](../docs/research/reference-papers/protocol.md)
