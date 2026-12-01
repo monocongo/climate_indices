@@ -351,12 +351,13 @@ def stress_cases(seed: int) -> Iterator[dict[str, Any]]:
     ):
         yield case(name, description, base.copy(), everywhere, calibration=years)
 
-    negative = base - 400.0
+    shift = max(400.0, base.max() + 1.0)  # above every draw, whatever the seed
+    negative = base - shift
     yield case(
         "water-balance-negative", "Every water balance is negative.", negative, everywhere, domain="water_balance"
     )
     mixed = base - 80.0
-    _months(mixed, july)[:] -= 400.0
+    _months(mixed, july)[:] -= shift
     yield case(
         "water-balance-negative-month",
         "Every July water balance is negative; other months have both signs.",

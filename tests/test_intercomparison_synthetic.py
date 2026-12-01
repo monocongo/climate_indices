@@ -325,9 +325,11 @@ def test_stress_july_cases_hold_what_they_describe() -> None:
     assert set(values["exact-ties"]) == {10.0, 20.0, 30.0}
 
 
-def test_stress_water_balance_signs() -> None:
-    assert np.all(STRESS["water-balance-negative"]["x"] < 0.0)
-    mixed = STRESS["water-balance-negative-month"]["x"].reshape(30, 12)
+@pytest.mark.parametrize("seed", [SEED, 186])  # 186 draws base values of 400 or more, in July too
+def test_stress_water_balance_signs(seed: int) -> None:
+    stress = {case["id"]: case for case in synthetic.stress_cases(seed)}
+    assert np.all(stress["water-balance-negative"]["x"] < 0.0)
+    mixed = stress["water-balance-negative-month"]["x"].reshape(30, 12)
     others = np.delete(mixed, 6, axis=1)
     assert np.all(mixed[:, 6] < 0.0)
     assert others.min() < 0.0 < others.max()
