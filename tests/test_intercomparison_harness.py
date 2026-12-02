@@ -719,7 +719,9 @@ def test_committed_slice_manifest_is_valid_and_describes_the_committed_fixture(t
     manifest = json.loads((HARNESS / "studies" / "refimpl-08-slice" / "manifest.json").read_text())
     _validate(manifest)
     contract.check_store_index(manifest)
-    assert {a["implementation"] for a in manifest["arrays"]} == {"climate_indices", "xclim", "spei"}
+    assert [a["implementation"] for a in manifest["arrays"]] == list(harness.ADAPTER_COMMANDS)
+    assert set(harness.ADAPTER_COMMANDS) == {"climate_indices", "xclim", "spei"}
+    assert manifest["positions"] == harness.positions_for(3, 1895, 2022)
     for array in manifest["arrays"]:
         assert array["version"]
         assert array["effective_method"]
