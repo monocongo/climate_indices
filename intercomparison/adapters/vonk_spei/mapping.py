@@ -14,6 +14,7 @@ which fix the estimator at maximum likelihood; the method of moments is reachabl
 
 from __future__ import annotations
 
+import math
 import sys
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
@@ -111,6 +112,43 @@ def record_period(times: Sequence[str]) -> str:
     if start[5:7] == "01" and end[5:7] == "12":
         return f"{start[:4]}/{end[:4]}"
     return f"{start[:7]}/{end[:7]}"
+
+
+def _accumulations(values: Sequence[float], scale: int) -> list[float]:
+    """The rolling sum spei takes: NaN until the window fills, and NaN propagates."""
+    return [math.nan] * min(scale - 1, len(values)) + [
+        sum(values[i - scale + 1 : i + 1]) for i in range(scale - 1, len(values))
+    ]
+
+
+def standardized_notes(times: Sequence[str], values: Sequence[float], scale: int) -> list[str]:
+    """Warnings for what spei does silently with these data. ``values`` are SPEI's water budgets.
+
+    A calendar month whose accumulations are all equal has no distribution to fit. spei does not
+    refuse it: a gamma fit stops with ``FitError`` (so no result is written), and the other
+    distributions return a degenerate fit, which scores a constant 0 as infinite when the zero mass is on.
+    """
+    sums = _accumulations(values, scale)
+    found: dict[str, set[float]] = {}
+    count: dict[str, int] = {}
+    for label, total in zip(times, sums, strict=True):
+        if math.isfinite(total):
+            found.setdefault(label[5:7], set()).add(total)
+            count[label[5:7]] = count.get(label[5:7], 0) + 1
+    constant = sorted(month for month, distinct in found.items() if len(distinct) == 1 and count[month] > 1)
+    if not constant:
+        return []
+    return [
+        f"calendar month(s) {', '.join(constant)}: every accumulation is the same, so spei's fit there is degenerate "
+        "(gamma stops with FitError; the other distributions return a value, infinite for a constant 0 with the zero mass)"
+    ]
+
+
+def infinite_note(count: int) -> list[str]:
+    """The warning for steps spei scores as infinite, or none when there are none."""
+    if count == 0:
+        return []
+    return [f"{count} step(s) are infinite: spei applies no bound, and a CDF of 0 or 1 gives an infinite value"]
 
 
 def standardized_call(index: str, positions: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:

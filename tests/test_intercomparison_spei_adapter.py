@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -42,7 +43,21 @@ mapping = _load("vonk_spei_adapter_mapping", ADAPTER_DIR / "mapping.py")
 
 CASES = tuple(sorted(path.name for path in FIXTURES.iterdir() if path.is_dir()))
 POSITIONS = {"scale": 3, "distribution": "gamma", "zero_handling": "mass_n0_over_n"}
-TOLERANCE = 1e-2  # see test_frozen_values_equal_a_scipy_fit_per_calendar_month
+# The free-location fit is scipy's Nelder-Mead, which stops at 1e-4, so 1e-3 leaves margin for another platform or scipy
+# release. February of the two gamma cases is a nearly flat ridge (shape 192, location -620 mm, see the README) that
+# turns a change of 1e-14 in an accumulation into one of 7e-3 in the index, so only there the bound is 2e-2.
+TOLERANCE = 1e-3
+RIDGE_TOLERANCE = 2e-2
+RIDGE_MONTHS = {"spi_gamma_zero_windows": (2,), "spi_gamma_no_zero_mass": (2,)}
+
+
+def _assert_close(case: str, actual: np.ndarray, expected: np.ndarray) -> None:
+    """Equal NaN pattern, and every finite value within the bound of its calendar month."""
+    months, _ = _accumulated(case)
+    bound = np.where(np.isin(months, RIDGE_MONTHS.get(case, ())), RIDGE_TOLERANCE, TOLERANCE)
+    assert np.array_equal(np.isnan(actual), np.isnan(expected))
+    finite = np.isfinite(expected)
+    assert (np.abs(actual[finite] - expected[finite]) <= bound[finite]).all(), np.abs(actual - expected)[finite].max()
 
 
 def _inputs(case: str) -> dict[str, tuple[list[str], np.ndarray]]:
@@ -186,6 +201,25 @@ def test_the_reported_period_is_whole_years_or_the_months_of_the_record() -> Non
     assert mapping.record_period(["1959-07", "1959-08"]) == "1959-07/1959-08"
 
 
+def test_a_calendar_month_with_one_accumulation_throughout_is_noted() -> None:
+    times = [f"{2000 + i // 12}-{i % 12 + 1:02d}" for i in range(48)]
+    values = [float(7 + (i * 13) % 11) for i in range(48)]
+    assert mapping.standardized_notes(times, values, 1) == []
+    for i in range(7, 48, 12):  # every August
+        values[i] = 0.0
+    (note,) = mapping.standardized_notes(times, values, 1)
+    assert "calendar month(s) 08" in note
+    # at scale 3 the windows ending in August hold June, July and August, which are not all equal
+    assert mapping.standardized_notes(times, values, 3) == []
+    # one finite accumulation in a calendar month is not a constant series
+    assert mapping.standardized_notes(times[:8], values[:8], 1) == []
+
+
+def test_infinite_scores_are_noted() -> None:
+    assert mapping.infinite_note(0) == []
+    assert "3 step(s) are infinite" in mapping.infinite_note(3)[0]
+
+
 # --- frozen outputs of the pinned adapter, against references that do not use spei ---
 
 
@@ -245,13 +279,8 @@ def test_frozen_metadata_is_what_the_mapping_says(case: str) -> None:
 )
 def test_frozen_values_equal_a_scipy_fit_per_calendar_month(case: str, dist: Any, prob_zero: bool) -> None:
     _, _, frozen = _expected(case)
-    # Here the reference equals the frozen output exactly. Another platform can change the last bits of an
-    # accumulation, and the free-location gamma fit of February in these fixtures (shape 192, location -620 mm: a
-    # nearly flat ridge, see the README) turns a change of 1e-14 into one of 7e-3 in the index. A wrong month,
-    # scale or zero mass moves a value by 0.1 or more.
-    np.testing.assert_allclose(
-        frozen, _reference(case, dist, prob_zero), rtol=TOLERANCE, atol=TOLERANCE, equal_nan=True
-    )
+    # On this platform the reference equals the frozen output exactly; the bounds are for another one.
+    _assert_close(case, frozen, _reference(case, dist, prob_zero))
 
 
 def test_frozen_zero_accumulations_score_the_zero_mass_and_only_with_it() -> None:
@@ -305,4 +334,56 @@ def test_live_adapter_reproduces_the_frozen_output(case: str, tmp_path: Path) ->
     times, values = contract.read_entry_series(tmp_path, entry, name)
     assert times == frozen_times
     # Not a hash: another platform can change last bits, which the flat free-location fit amplifies (see TOLERANCE).
-    np.testing.assert_allclose(np.asarray(values), frozen, rtol=TOLERANCE, atol=TOLERANCE, equal_nan=True)
+    _assert_close(case, np.asarray(values), frozen)
+
+
+def _run_adapter(request: Path, out: Path) -> subprocess.CompletedProcess[str]:
+    command = [
+        "uv",
+        "run",
+        "--locked",
+        "--offline",
+        "--project",
+        str(ADAPTER_DIR),
+        "python",
+        str(ADAPTER_DIR / "adapter.py"),
+    ]
+    return subprocess.run([*command, "run", str(request), str(out)], capture_output=True, text=True, check=False)
+
+
+def _dry_august_request(directory: Path, distribution: str) -> Path:
+    """SPI-1 over 20 years in which every August is 0: one calendar month with nothing to fit."""
+    values = np.random.default_rng(5).gamma(2.0, 30.0, 240).round(1)
+    values[7::12] = 0.0
+    times = [f"{2000 + i // 12}-{i % 12 + 1:02d}" for i in range(240)]
+    digest = contract.write_series(directory / "precip.csv", times, values.tolist())
+    request = {
+        "schema_version": contract.SCHEMA_VERSION,
+        "study": "dry-august",
+        "unit": "synthetic",
+        "index": "spi",
+        "positions": {"scale": 1, "distribution": distribution, "zero_handling": "mass_n0_over_n"},
+        "inputs": {"precip": {"path": "precip.csv", "sha256": digest, "units": "mm"}},
+    }
+    contract.write_json(directory / "request.json", request)
+    return directory / "request.json"
+
+
+@needs_adapter_env
+def test_live_a_gamma_month_with_nothing_to_fit_stops_the_run(tmp_path: Path) -> None:
+    done = _run_adapter(_dry_august_request(tmp_path, "gamma"), tmp_path / "out")
+    assert done.returncode != 0
+    assert "FitError" in done.stderr
+    assert not (tmp_path / "out" / "result.json").exists()
+
+
+@needs_adapter_env
+def test_live_a_fisk_month_with_nothing_to_fit_is_infinite_with_the_zero_mass_and_noted(tmp_path: Path) -> None:
+    done = _run_adapter(_dry_august_request(tmp_path, "fisk"), tmp_path / "out")
+    assert done.returncode == 0, done.stderr
+    result = contract.read_result(tmp_path / "out" / "result.json")
+    times, values = contract.read_entry_series(tmp_path / "out", result["outputs"]["spi"], "spi")
+    august = [v for t, v in zip(times, values, strict=True) if t[5:7] == "08"]
+    assert august == [math.inf] * 20  # p0 = 1 and the inverse normal of 1
+    assert any("calendar month(s) 08" in w for w in result["warnings"])
+    assert any("20 step(s) are infinite" in w for w in result["warnings"])

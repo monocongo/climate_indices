@@ -6,8 +6,7 @@ call on the same data, then runs the adapter on the same series with the positio
 prints a JSON summary. It is a provenance record, not part of CI: the data is not committed (README.md).
 
 ``uv run --locked --project intercomparison/adapters/vonk_spei python intercomparison/adapters/vonk_spei/doc_example.py
-<DEBILT.csv> [<work_dir>]``. With a work directory the script also writes the monthly totals and a request that
-other adapters can run on the same input.
+<DEBILT.csv>``.
 """
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ import contract  # type: ignore[import-not-found]  # pyright: ignore[reportMissi
 POSITIONS = {"scale": 3, "distribution": "gamma", "zero_handling": "mass_n0_over_n"}
 
 
-def main(data: Path, work: Path | None) -> dict[str, object]:
+def main(data: Path) -> dict[str, object]:
     # notebook cells 3 and 4: metres per day to millimetres, then monthly sums
     frame = pd.read_csv(data, index_col=0, parse_dates=True)
     prec_rsum = frame["Prec [m/d] 260_DEBILT"].multiply(1e3).resample("ME").sum()
@@ -40,24 +39,6 @@ def main(data: Path, work: Path | None) -> dict[str, object]:
     times, series = result["series"]["spi"]
     through = pd.Series(series, index=times).dropna()
     direct = pd.Series(documented.to_numpy(), index=[f"{t:%Y-%m}" for t in documented.index])
-    if work is not None:
-        work.mkdir(parents=True, exist_ok=True)
-        digest = contract.write_series(work / "precip.csv", labels, values)
-        contract.write_json(
-            work / "request.json",
-            {
-                "schema_version": contract.SCHEMA_VERSION,
-                "study": "debilt-notebook",
-                "unit": "De Bilt",
-                "index": "spi",
-                "positions": {
-                    **POSITIONS,
-                    "estimator": "ml",
-                    "calibration_period": f"{labels[0][:4]}/{labels[-1][:4]}",
-                },
-                "inputs": {"precip": {"path": "precip.csv", "sha256": digest, "units": "mm"}},
-            },
-        )
     return {
         "months": len(labels),
         "documented_finite": int(direct.notna().sum()),
@@ -69,5 +50,4 @@ def main(data: Path, work: Path | None) -> dict[str, object]:
 
 
 if __name__ == "__main__":
-    work = contract.path_arg(sys.argv[2]) if len(sys.argv) > 2 else None
-    print(json.dumps(main(contract.path_arg(sys.argv[1]), work), indent=2))
+    print(json.dumps(main(contract.path_arg(sys.argv[1])), indent=2))

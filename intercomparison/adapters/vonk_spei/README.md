@@ -58,8 +58,12 @@ draws a `method:` warning, because spei cannot do otherwise. This is what lets s
 tokens `ml` and `fisk` are those of the `xclim` adapter; spei's `fit_freq` is set to month start, which is the same
 grouping as month end for a monthly index.
 
-A calendar month that spei cannot fit (all windows zero, for example) stops the run with scipy's `FitError`, and no
-`result.json` is written. spei reports no minimum sample.
+spei refuses nothing and reports no minimum sample. A calendar month whose accumulations are all equal (a month that is
+dry in every year, at scale 1) has no distribution to fit, and what happens depends on the distribution: `gamma` stops with
+scipy's `FitError` and no `result.json` is written; `fisk` and `lognorm` return a degenerate fit, which scores the
+constant 0 as +inf when the zero mass is on (p0 = 1, and the inverse normal of 1 is infinite) and as a finite value
+otherwise (-0.72 for `fisk`, -1.49 for `lognorm` in the check of 2026-12-02). The adapter does not change any of this. It
+records a warning for each such calendar month, and another when the output has infinite steps.
 
 ## Fixtures
 
@@ -71,7 +75,7 @@ years and set 1998-05 to NaN.
 | Case | What it shows |
 | --- | --- |
 | `spi_gamma_zero_windows` | seed 11; gamma SPI-3 with the slice's positions: the `method:` warnings for the estimator and the zeros in the fit; four all-zero August windows scored as a mass; a gap that drops three windows |
-| `spi_gamma_no_zero_mass` | the same input with `zero_handling: none`: the same zero windows scored as the smallest values of a fitted gamma (below -3) |
+| `spi_gamma_no_zero_mass` | the same input with `zero_handling: none`: the same zero windows scored as the smallest values of a fitted gamma: -1.78, against -0.99 with the mass |
 | `spei_fisk_budget` | seed 12; SPEI-3 on `precip - pet` with `fisk`, spei's default distribution for SPEI |
 
 Where this directory's `.venv` exists, the tests also rerun the adapter and compare. To regenerate the expected outputs
@@ -84,16 +88,17 @@ done
 ```
 
 The offline tests check the frozen values against a scipy fit per calendar month (`dist.fit(data, scale=std(data))`,
-then `p0 + (1 - p0) F(x)` with a zero scored `p0`), written without spei. The two agree exactly, provided the reference
+then `p0 + (1 - p0) F(x)` with a zero scored `p0`), written without spei. It repeats spei's method, so it checks the
+adapter's wiring (month, scale, budget, zero mass), not spei's choices. The two agree exactly, provided the reference
 accumulates with pandas' rolling sum as spei does.
 
 **A free-location gamma fit can be ill-conditioned.** In the `spi_gamma_*` cases the 24 February accumulations fit a gamma
 with shape 192.6, location -620.0 mm and scale 4.17 mm: the near-normal limit of a three-parameter gamma, on a likelihood
 that is nearly flat along that ridge (the log-likelihood differs by 6e-4 between two optimizer starts). Summing the same
 months with a direct sum instead of pandas' running sum changes the accumulations by about 1e-14 and February's index by up
-to 7e-3. Every other calendar month agrees to 1e-6. The offline tests therefore compare at 1e-2, which still separates a
-wrong month, scale or zero mass (0.1 or more), and a result from spei's gamma should not be read to more than two decimals
-when the fit is on this ridge.
+to 7e-3. Every other calendar month agrees to 1e-6. The offline tests therefore compare February of the two gamma cases at
+2e-2 and everything else at 1e-3 (the optimizer stops at 1e-4), and a result from spei's gamma should not be read to more
+than two decimals when the fit is on this ridge.
 
 ## The documentation example
 
@@ -113,9 +118,10 @@ repeats the call as written and runs the adapter on the same series (`scale: 3`,
 
 **The notebook's comparison.** The notebook then runs `standard_precip` on the same totals (`fit_type="mle"`,
 `dist_type="gam"`, `scale=3`) and plots the difference over 1996 to 1999, with the remark "Difference is very small".
-Running the two adapters on that series (`doc_example.py <DEBILT.csv> <work_dir>` writes the request; the
-[`standard_precip` adapter](../standard_precip/README.md) takes the same request) gives, over the 789 months both
-report:
+[`debilt_comparison.py`](debilt_comparison.py) runs this adapter and the
+[`standard_precip` adapter](../standard_precip/README.md) on that series (`uv run python
+intercomparison/adapters/vonk_spei/debilt_comparison.py <DEBILT.csv> <new work_dir>`, repository environment, statistics
+from `metrics.pair_agreement`) and gives, over the 789 months both report:
 
 | Statistic | Value |
 | --- | --- |

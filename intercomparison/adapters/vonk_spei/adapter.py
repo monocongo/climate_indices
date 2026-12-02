@@ -38,8 +38,10 @@ def compute(request: dict[str, Any], inputs: Inputs) -> dict[str, Any]:
     series = pd.Series(values, index=pd.date_range(f"{times[0]}-01", periods=len(times), freq="MS"))
     function = spei.spi if index == "spi" else spei.spei
     kwargs["dist"] = getattr(scipy.stats, kwargs["dist"])
+    notes = mapping.standardized_notes(times, values.tolist(), kwargs["timescale"])
     # spei drops every window that holds a missing value, so its series is shorter than the input
     result = function(series, **kwargs).reindex(series.index)
+    notes += mapping.infinite_note(int(np.isinf(result).sum()))
     effective["calibration_period"] = mapping.record_period(times)
     return {
         "version": importlib.metadata.version("spei"),
@@ -50,6 +52,7 @@ def compute(request: dict[str, Any], inputs: Inputs) -> dict[str, Any]:
             "pandas": pd.__version__,
             "scipy": scipy.__version__,
         },
+        "warnings": notes,
         "series": {index: (list(times), [float(v) for v in result.to_numpy()])},
     }
 
