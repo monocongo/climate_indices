@@ -7,14 +7,11 @@ outputs are checked against references computed here with scipy alone. Where
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import math
-import shutil
-import subprocess
 import sys
+from functools import partial
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import numpy as np
@@ -22,24 +19,15 @@ import pandas as pd
 import pytest
 from scipy import stats
 
+from tests import intercomparison_adapters as adapters
+
 ROOT = Path(__file__).parent.parent
 ADAPTER_DIR = ROOT / "intercomparison" / "adapters" / "vonk_spei"
 FIXTURES = ADAPTER_DIR / "fixtures"
 sys.path.insert(0, str(ROOT / "intercomparison"))
 import contract  # type: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # noqa: E402
 
-
-def _load(name: str, path: Path) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-mapping = _load("vonk_spei_adapter_mapping", ADAPTER_DIR / "mapping.py")
+mapping = adapters.load_module("vonk_spei_adapter_mapping", ADAPTER_DIR / "mapping.py")
 
 CASES = tuple(sorted(path.name for path in FIXTURES.iterdir() if path.is_dir()))
 POSITIONS = {"scale": 3, "distribution": "gamma", "zero_handling": "mass_n0_over_n"}
@@ -60,22 +48,8 @@ def _assert_close(case: str, actual: np.ndarray, expected: np.ndarray) -> None:
     assert (np.abs(actual[finite] - expected[finite]) <= bound[finite]).all(), np.abs(actual - expected)[finite].max()
 
 
-def _inputs(case: str) -> dict[str, tuple[list[str], np.ndarray]]:
-    request = contract.read_request(FIXTURES / case / "request.json")
-    series = {}
-    for name, entry in request["inputs"].items():
-        times, values = contract.read_entry_series(FIXTURES / case, entry, name)
-        series[name] = (times, np.asarray(values))
-    return series
-
-
-def _expected(case: str) -> tuple[dict[str, Any], list[str], np.ndarray]:
-    """The frozen result of one case, with its output hash verified."""
-    directory = FIXTURES / case / "expected"
-    result = contract.read_result(directory / "result.json")
-    ((name, entry),) = result["outputs"].items()
-    times, values = contract.read_entry_series(directory, entry, name)
-    return result, times, np.asarray(values)
+_inputs = partial(adapters.read_inputs, FIXTURES)
+_expected = partial(adapters.read_expected, FIXTURES)
 
 
 def _accumulated(case: str) -> tuple[np.ndarray, np.ndarray]:
@@ -177,23 +151,7 @@ MONTHS = [f"2000-{m:02d}" for m in range(1, 13)]
 
 
 def test_inputs_must_be_the_ones_of_the_index_on_one_monthly_axis() -> None:
-    assert mapping.check_inputs("spi", {"precip": MONTHS}, {"precip": "mm"}) == MONTHS
-    both = {"precip": MONTHS, "pet": MONTHS}
-    assert mapping.check_inputs("spei", both, {"precip": "mm", "pet": "mm"}) == MONTHS
-    with pytest.raises(contract.ContractError, match="takes the inputs"):
-        mapping.check_inputs("spei", {"precip": MONTHS}, {"precip": "mm"})
-    with pytest.raises(contract.ContractError, match="share one time axis"):
-        mapping.check_inputs("spei", {"precip": MONTHS, "pet": MONTHS[1:]}, {"precip": "mm", "pet": "mm"})
-    with pytest.raises(contract.ContractError, match="same units"):
-        mapping.check_inputs("spei", both, {"precip": "mm", "pet": "inch"})
-    for invalid_unit in (None, " ", 1):
-        with pytest.raises(contract.ContractError, match="same units"):
-            mapping.check_inputs("spei", both, {"precip": invalid_unit, "pet": invalid_unit})
-    days = [f"2000-01-{d:02d}" for d in range(1, 8)]
-    with pytest.raises(contract.ContractError, match="consecutive calendar months"):
-        mapping.check_inputs("spi", {"precip": days}, {"precip": "mm"})
-    with pytest.raises(contract.ContractError, match="consecutive calendar months"):
-        mapping.check_inputs("spi", {"precip": ["2000-01", "2000-03"]}, {"precip": "mm"})
+    adapters.check_monthly_input_rules(mapping.check_inputs)
 
 
 def test_the_reported_period_is_whole_years_or_the_months_of_the_record() -> None:
@@ -316,45 +274,18 @@ def test_frozen_index_orders_each_calendar_month_by_its_accumulation(case: str) 
 
 # --- live rerun of the pinned adapter ---
 
-needs_adapter_env = pytest.mark.skipif(
-    not (ADAPTER_DIR / ".venv").is_dir() or shutil.which("uv") is None,
-    reason="the spei adapter environment is not built (see intercomparison/adapters/vonk_spei/README.md)",
-)
+needs_adapter_env = adapters.needs_adapter_env(ADAPTER_DIR)
 
 
 @needs_adapter_env
 @pytest.mark.parametrize("case", CASES)
 def test_live_adapter_reproduces_the_frozen_output(case: str, tmp_path: Path) -> None:
-    subprocess.run(
-        ["uv", "run", "--locked", "--offline", "--project", str(ADAPTER_DIR), "python", str(ADAPTER_DIR / "adapter.py")]
-        + ["run", str(FIXTURES / case / "request.json"), str(tmp_path)],
-        check=True,
-    )
-    frozen_result, frozen_times, frozen = _expected(case)
-    result = contract.read_result(tmp_path / "result.json")
-    for key in ("version", "effective_method", "warnings"):
-        assert result[key] == frozen_result[key], key
-    # the lock pins the packages, not the Python patch release
-    assert {**result["software"], "python": None} == {**frozen_result["software"], "python": None}
-    ((name, entry),) = result["outputs"].items()
-    times, values = contract.read_entry_series(tmp_path, entry, name)
-    assert times == frozen_times
-    # Not a hash: another platform can change last bits, which the flat free-location fit amplifies (see TOLERANCE).
-    _assert_close(case, np.asarray(values), frozen)
+    values, frozen = adapters.rerun_case(ADAPTER_DIR, case, tmp_path)
+    # the flat free-location fit amplifies another platform's last bits (see TOLERANCE)
+    _assert_close(case, values, frozen)
 
 
-def _run_adapter(request: Path, out: Path) -> subprocess.CompletedProcess[str]:
-    command = [
-        "uv",
-        "run",
-        "--locked",
-        "--offline",
-        "--project",
-        str(ADAPTER_DIR),
-        "python",
-        str(ADAPTER_DIR / "adapter.py"),
-    ]
-    return subprocess.run([*command, "run", str(request), str(out)], capture_output=True, text=True, check=False)
+_run_adapter = partial(adapters.run_adapter, ADAPTER_DIR)
 
 
 def _dry_august_request(directory: Path, distribution: str, *, august: float = 0.0) -> Path:

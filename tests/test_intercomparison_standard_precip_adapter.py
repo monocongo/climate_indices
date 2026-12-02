@@ -8,14 +8,11 @@ outputs, whose fits are lmoments3's, against invariants any correct SPI keeps. W
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import math
-import shutil
-import subprocess
 import sys
+from functools import partial
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import numpy as np
@@ -23,46 +20,23 @@ import pandas as pd
 import pytest
 from scipy import stats
 
+from tests import intercomparison_adapters as adapters
+
 ROOT = Path(__file__).parent.parent
 ADAPTER_DIR = ROOT / "intercomparison" / "adapters" / "standard_precip"
 FIXTURES = ADAPTER_DIR / "fixtures"
 sys.path.insert(0, str(ROOT / "intercomparison"))
 import contract  # type: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # noqa: E402
 
-
-def _load(name: str, path: Path) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-mapping = _load("standard_precip_adapter_mapping", ADAPTER_DIR / "mapping.py")
+mapping = adapters.load_module("standard_precip_adapter_mapping", ADAPTER_DIR / "mapping.py")
 
 CASES = tuple(sorted(path.name for path in FIXTURES.iterdir() if path.is_dir()))
 MONTHS = [f"2000-{m:02d}" for m in range(1, 13)]
 GAMMA_ML = {"scale": 3, "distribution": "gamma", "estimator": "ml", "calibration_period": "1990/2014"}
 
 
-def _inputs(case: str) -> dict[str, tuple[list[str], np.ndarray]]:
-    request = contract.read_request(FIXTURES / case / "request.json")
-    series = {}
-    for name, entry in request["inputs"].items():
-        times, values = contract.read_entry_series(FIXTURES / case, entry, name)
-        series[name] = (times, np.asarray(values))
-    return series
-
-
-def _expected(case: str) -> tuple[dict[str, Any], list[str], np.ndarray]:
-    """The frozen result of one case, with its output hash verified."""
-    directory = FIXTURES / case / "expected"
-    result = contract.read_result(directory / "result.json")
-    ((name, entry),) = result["outputs"].items()
-    times, values = contract.read_entry_series(directory, entry, name)
-    return result, times, np.asarray(values)
+_inputs = partial(adapters.read_inputs, FIXTURES)
+_expected = partial(adapters.read_expected, FIXTURES)
 
 
 def _accumulated(case: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -221,20 +195,7 @@ def test_steps_with_an_accumulation_and_no_index_are_noted() -> None:
 
 
 def test_inputs_must_be_the_ones_of_the_index_on_one_monthly_axis() -> None:
-    assert mapping.check_inputs("spi", {"precip": MONTHS}, {"precip": "mm"}) == MONTHS
-    both = {"precip": MONTHS, "pet": MONTHS}
-    assert mapping.check_inputs("spei", both, {"precip": "mm", "pet": "mm"}) == MONTHS
-    with pytest.raises(contract.ContractError, match="takes the inputs"):
-        mapping.check_inputs("spei", {"precip": MONTHS}, {"precip": "mm"})
-    with pytest.raises(contract.ContractError, match="share one time axis"):
-        mapping.check_inputs("spei", {"precip": MONTHS, "pet": MONTHS[1:]}, {"precip": "mm", "pet": "mm"})
-    with pytest.raises(contract.ContractError, match="same units"):
-        mapping.check_inputs("spei", both, {"precip": "mm", "pet": "inch"})
-    for invalid_unit in (None, " ", 1):
-        with pytest.raises(contract.ContractError, match="same units"):
-            mapping.check_inputs("spei", both, {"precip": invalid_unit, "pet": invalid_unit})
-    with pytest.raises(contract.ContractError, match="consecutive calendar months"):
-        mapping.check_inputs("spi", {"precip": [f"2000-01-{d:02d}" for d in range(1, 8)]}, {"precip": "mm"})
+    adapters.check_monthly_input_rules(mapping.check_inputs)
 
 
 # --- frozen outputs of the pinned adapter, against references that do not use standard_precip ---
@@ -339,31 +300,15 @@ def test_frozen_gamma_l_moments_are_fitted_on_the_baseline_years() -> None:
 
 # --- live rerun of the pinned adapter ---
 
-needs_adapter_env = pytest.mark.skipif(
-    not (ADAPTER_DIR / ".venv").is_dir() or shutil.which("uv") is None,
-    reason="the standard_precip adapter environment is not built (see intercomparison/adapters/standard_precip/README.md)",
-)
+needs_adapter_env = adapters.needs_adapter_env(ADAPTER_DIR)
 
 
 @needs_adapter_env
 @pytest.mark.parametrize("case", CASES)
 def test_live_adapter_reproduces_the_frozen_output(case: str, tmp_path: Path) -> None:
-    subprocess.run(
-        ["uv", "run", "--locked", "--offline", "--project", str(ADAPTER_DIR), "python", str(ADAPTER_DIR / "adapter.py")]
-        + ["run", str(FIXTURES / case / "request.json"), str(tmp_path)],
-        check=True,
-    )
-    frozen_result, frozen_times, frozen = _expected(case)
-    result = contract.read_result(tmp_path / "result.json")
-    for key in ("version", "effective_method", "warnings"):
-        assert result[key] == frozen_result[key], key
-    # the lock pins the packages, not the Python patch release
-    assert {**result["software"], "python": None} == {**frozen_result["software"], "python": None}
-    ((name, entry),) = result["outputs"].items()
-    times, values = contract.read_entry_series(tmp_path, entry, name)
-    assert times == frozen_times
-    # Not a hash: another platform can change last bits; the maximum-likelihood shape is a root find.
-    np.testing.assert_allclose(np.asarray(values), frozen, rtol=1e-6, atol=1e-6, equal_nan=True)
+    values, frozen = adapters.rerun_case(ADAPTER_DIR, case, tmp_path)
+    # the maximum-likelihood shape is a root find, so another platform can change last bits
+    np.testing.assert_allclose(values, frozen, rtol=1e-6, atol=1e-6, equal_nan=True)
 
 
 def _run_adapter(
@@ -388,17 +333,8 @@ def _run_adapter(
         "inputs": inputs,
     }
     contract.write_json(directory / "request.json", request)
-    command = [
-        "uv",
-        "run",
-        "--locked",
-        "--offline",
-        "--project",
-        str(ADAPTER_DIR),
-        "python",
-        str(ADAPTER_DIR / "adapter.py"),
-    ]
-    subprocess.run([*command, "run", str(directory / "request.json"), str(directory / "out")], check=True)
+    done = adapters.run_adapter(ADAPTER_DIR, directory / "request.json", directory / "out")
+    assert done.returncode == 0, done.stderr
     return contract.read_result(directory / "out" / "result.json")
 
 
