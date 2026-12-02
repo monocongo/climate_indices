@@ -21,9 +21,9 @@ arguments and into the effective method; `adapter.py` calls `SPI().calculate` an
 Use consecutive months. For SPEI, declare the same nonempty unit string for precipitation and PET.
 The adapter does not interpret the units. For `spei` the adapter passes `precip - pet`
 as the one column `SPEI().calculate` takes: standard_precip does not compute PET, and its SPEI is "computed exactly like
-SPI" on that balance (its docstring). That docstring calls gamma and Pearson III, which have positive support, inappropriate
-for a balance that takes negative values and recommends `log_logistic` with `ub_pwm`; the adapter runs them anyway and
-records that as a result warning. `calibration_period` is optional; without it the whole record is the baseline.
+SPI" on that balance (its docstring). That docstring calls gamma and Pearson III distributions of positive support,
+inappropriate for a balance that takes negative values (true of this gamma; a fitted Pearson III can have support below 0),
+and recommends `log_logistic` with `ub_pwm`; the adapter runs them anyway and records that as a result warning. `calibration_period` is optional; without it the whole record is the baseline.
 
 ## Method positions to standard_precip arguments
 
