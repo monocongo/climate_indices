@@ -48,6 +48,15 @@ ADAPTER_COMMANDS: dict[str, list[str]] = {
         "python",
         str(ADAPTERS_DIR / "xclim" / "adapter.py"),
     ],
+    "spei": [
+        "uv",
+        "run",
+        "--locked",
+        "--project",
+        str(ADAPTERS_DIR / "vonk_spei"),
+        "python",
+        str(ADAPTERS_DIR / "vonk_spei" / "adapter.py"),
+    ],
 }
 
 
