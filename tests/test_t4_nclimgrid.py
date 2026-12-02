@@ -6,9 +6,11 @@ import importlib.util
 import json
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 
+import h5netcdf
 import jsonschema
 import numpy as np
 import pandas as pd
@@ -114,9 +116,10 @@ def test_digest_ignores_nan_payload_and_values_at_masked_cells(tmp_path: Path) -
     assert a == b
 
 
-def test_write_tier_round_trips_the_mask(tmp_path: Path, window_pair: tuple[Path, Path]) -> None:
+def test_prepare_output_round_trips_the_mask_and_digest(tmp_path: Path, pinned: tuple[Path, Path]) -> None:
     out = tmp_path / "tier.nc"
-    t4.write_tier(*window_pair, out)
+    assert t4.main(_argv("prepare", pinned, "--out", str(out))) == 0
+    assert t4.tier_summary(out, out) == t4.tier_summary(*pinned)
     with xr.open_dataset(out) as tier:
         assert tier.sizes["time"] == 528
         assert int(np.isfinite(tier["prcp"].isel(time=0)).sum()) == 5
@@ -135,6 +138,7 @@ def test_t4_records_validate_and_agree_with_the_inputs_doc() -> None:
     doc = INPUTS_DOC.read_text(encoding="utf-8")
     assert set(sources["files"]) == {"prcp", "tavg"}
     for name, entry in sources["files"].items():
+        assert entry["units"] == t4.UNITS[name]
         labels = [r["label"] for r in entry["retrievals"]]
         assert labels[0] == "pinned", name
         for retrieval in entry["retrievals"]:
@@ -167,20 +171,14 @@ def test_digest_layout_matches_the_documented_definition(window_pair: tuple[Path
     assert t4.tier_summary(*window_pair)["content_sha256"] == _independent_digest(*window_pair)
 
 
-def test_digest_canonicalises_nan_at_land_cells_after_the_first_step(tmp_path: Path) -> None:
-    months = pd.date_range("1981-01-01", "2024-12-01", freq="MS")
-    prcp, tavg = _data(months, sea_first_step=False)
-    for sub in ("a", "b"):
-        (tmp_path / sub).mkdir()
-    prcp[100, 0, 1] = np.nan
-    tavg[200, 1, 0] = np.nan
-    a = t4.tier_summary(*_pair(tmp_path / "a", months, prcp, tavg))
+def test_slabs_canonicalise_nonfinite_values_at_land_cells_after_the_first_step() -> None:
     odd_nan = np.array([0x7FC00001], dtype="<u4").view("<f4")[0]
-    prcp[100, 0, 1] = odd_nan
-    tavg[200, 1, 0] = odd_nan
-    b = t4.tier_summary(*_pair(tmp_path / "b", months, prcp, tavg))
-    assert a["land_cells"] == b["land_cells"] == 6  # a later NaN does not remove a cell
-    assert a["content_sha256"] == b["content_sha256"]
+    values = np.array([[[1, 1, 1]], [[odd_nan, np.inf, -np.inf]]], dtype="<f4")
+    da = xr.DataArray(values, dims=("time", "lat", "lon"))
+    mask = t4.land_mask(da)
+    assert mask.all()
+    slab = next(t4.slabs(da, mask))
+    np.testing.assert_array_equal(slab[1].view("<u4"), [[0x7FC00000, 0x7FC00000, 0x7FC00000]])
 
 
 def test_raw_identity_matches_hashlib_and_the_s3_crc32_form(tmp_path: Path) -> None:
@@ -227,6 +225,7 @@ def pinned(tmp_path: Path, window_pair: tuple[Path, Path], monkeypatch: pytest.M
     )
     monkeypatch.setattr(t4, "SOURCES_PATH", records / "sources.json")
     monkeypatch.setattr(t4, "PROVENANCE_PATH", records / "provenance.json")
+    monkeypatch.setattr(t4, "TIER_SHAPE", (528, 2, 3))
     return window_pair
 
 
@@ -239,6 +238,8 @@ def test_verify_exit_codes(pinned: tuple[Path, Path], capsys: pytest.CaptureFixt
     assert "matches retrieval pinned" in capsys.readouterr().out
     assert t4.main(_argv("verify", (pinned[1], pinned[1]))) == 1  # tavg bytes offered as prcp
     assert "prcp: MISMATCH" in capsys.readouterr().out
+    assert t4.main(_argv("verify", (pinned[0], pinned[0]))) == 1  # prcp bytes offered as tavg
+    assert "tavg: MISMATCH" in capsys.readouterr().out
 
 
 def test_prepare_writes_the_tier_only_after_the_digest_matches(
@@ -253,6 +254,86 @@ def test_prepare_writes_the_tier_only_after_the_digest_matches(
     assert t4.main(_argv("prepare", pinned, "--out", str(other))) == 1
     assert "content digest MISMATCH" in capsys.readouterr().err
     assert not other.exists()
+    assert not list(tmp_path.glob(".t4-*"))
+
+
+@pytest.mark.parametrize(("index", "name", "units"), [(0, "prcp", "inch"), (1, "tavg", None)])
+def test_prepare_rejects_incorrect_or_missing_units(
+    pinned: tuple[Path, Path], index: int, name: str, units: str | None
+) -> None:
+    with h5netcdf.File(pinned[index], "a") as dataset:
+        attrs = dataset.variables[name].attrs
+        if units is None:
+            del attrs["units"]
+        else:
+            attrs["units"] = units
+    with pytest.raises(SystemExit, match=f"{name} has units"):
+        t4.main(_argv("prepare", pinned))
+
+
+def test_prepare_requires_the_pinned_shape_even_if_the_digest_matches(
+    pinned: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(t4, "TIER_SHAPE", (528, 3, 2))
+    assert t4.main(_argv("prepare", pinned)) == 1
+    assert "tier shape MISMATCH" in capsys.readouterr().err
+
+
+def test_prepare_cleans_up_after_a_failed_write(
+    tmp_path: Path, pinned: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "tier.nc"
+    slabs = t4.slabs
+
+    def fail_after_one_slab(da: xr.DataArray, mask: np.ndarray) -> Iterator[np.ndarray]:
+        yield next(slabs(da, mask))
+        raise OSError("write failed")
+
+    monkeypatch.setattr(t4, "slabs", fail_after_one_slab)
+    with pytest.raises(SystemExit, match="write failed"):
+        t4.main(_argv("prepare", pinned, "--out", str(out)))
+    assert not out.exists()
+    assert not list(tmp_path.glob(".t4-*"))
+
+
+def test_prepare_reports_hard_link_failure(
+    tmp_path: Path, pinned: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "tier.nc"
+
+    def no_link(src: Path, dst: Path) -> None:
+        raise OSError("hard links are unavailable")
+
+    monkeypatch.setattr(t4.os, "link", no_link)
+    with pytest.raises(SystemExit, match="cannot publish the tier with a hard link"):
+        t4.main(_argv("prepare", pinned, "--out", str(out)))
+    assert not out.exists()
+    assert not list(tmp_path.glob(".t4-*"))
+
+
+def test_cli_reports_missing_input_and_output_paths(pinned: tuple[Path, Path], tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="missing-input.nc"):
+        t4.main(_argv("verify", (tmp_path / "missing-input.nc", pinned[1])))
+    with pytest.raises(SystemExit, match="missing-directory"):
+        t4.main(_argv("prepare", pinned, "--out", str(tmp_path / "missing-directory" / "tier.nc")))
+
+
+def test_prepare_does_not_replace_a_concurrent_output(
+    tmp_path: Path, pinned: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "tier.nc"
+    summary = t4.tier_summary
+
+    def finish_after_other_process(prcp: Path, tavg: Path, *, staged: Path) -> dict[str, object]:
+        result = summary(prcp, tavg, staged=staged)
+        out.write_bytes(b"keep")
+        return result
+
+    monkeypatch.setattr(t4, "tier_summary", finish_after_other_process)
+    with pytest.raises(SystemExit, match="refusing to overwrite"):
+        t4.main(_argv("prepare", pinned, "--out", str(out)))
+    assert out.read_bytes() == b"keep"
+    assert not list(tmp_path.glob(".t4-*"))
 
 
 def test_prepare_refuses_to_overwrite_an_input_or_an_existing_file(pinned: tuple[Path, Path], tmp_path: Path) -> None:

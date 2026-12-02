@@ -305,31 +305,48 @@ The tier is therefore identified by a content digest as well.
 | `nclimgrid_tavg.nc` | 2026-10-04T03:33:56Z (browser quarantine stamp of the local copy); 1,524,227,199 bytes; 1895-01 to 2026-08 | `2a737e46bc08967912a320a0bcdd7a4c7fcb9d1ac1371e7fb321d9f0aa8b4d00` |
 
 The tier content digest is `b8f5cad31c4ea3578bdd70d0cf53b7e04183a01a4eb346ef709e52a79c4433ce`.
-It is the SHA-256 of the window's time, latitude and longitude coordinates, then `prcp` and `tavg` as little-endian float32 over (time, lat, lon), with every masked or missing value written as one canonical NaN.
+It is the SHA-256 of the window's time, latitude and longitude coordinates, then `prcp` and `tavg` as little-endian float32 over (time, lat, lon).
+The digest uses one canonical NaN for masked and non-finite values.
 It does not depend on months outside 1981-2024 or on a NetCDF's chunking and compression.
 It hashes decoded values, so a copy that stores the coordinates at another precision, or `-0.0` where another has `0.0`, has a different digest.
 
 **Obtain and verify.**
 
+Run these commands from the repository root.
+The downloads use about 3.3 GB of disk space outside the repository.
+
 ```bash
 BASE=https://noaa-nclimgrid-monthly-pds.s3.amazonaws.com
-curl -fsSI -H 'x-amz-checksum-mode: ENABLED' "$BASE/nclimgrid_prcp.nc"   # size, ETag and CRC32 before a 1.7 GB download
-curl -fO "$BASE/nclimgrid_prcp.nc" -O "$BASE/nclimgrid_tavg.nc"
-uv run python intercomparison/t4_nclimgrid.py verify  --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc
-uv run python intercomparison/t4_nclimgrid.py prepare --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc [--out tier.nc]
+DATA_DIR=$(mktemp -d "$HOME/nclimgrid-t4.XXXXXX") || exit
+curl -fsSI -H 'x-amz-checksum-mode: ENABLED' "$BASE/nclimgrid_prcp.nc"
+curl -f "$BASE/nclimgrid_prcp.nc" -o "$DATA_DIR/nclimgrid_prcp.nc"
+curl -f "$BASE/nclimgrid_tavg.nc" -o "$DATA_DIR/nclimgrid_tavg.nc"
+uv run python intercomparison/t4_nclimgrid.py verify --prcp "$DATA_DIR/nclimgrid_prcp.nc" --tavg "$DATA_DIR/nclimgrid_tavg.nc"
+uv run python intercomparison/t4_nclimgrid.py prepare --prcp "$DATA_DIR/nclimgrid_prcp.nc" --tavg "$DATA_DIR/nclimgrid_tavg.nc"
 ```
 
-`verify` compares each file with every retrieval in `sources.json`; it fails on a fresh download (for example one with more months), and `prepare` then decides.
-`prepare` applies the selection rule below, prints the land-cell and zero counts, and compares the content digest with `provenance.json`.
-Both exit 1 on a mismatch.
+`verify` checks each file against the recorded retrievals in `sources.json`.
+A new download can pass if it matches a recorded retrieval.
+If `verify` reports a mismatch, use `prepare` to check the tier content.
+`prepare` checks the grid shape and requires the source units `millimeter` and `degree_Celsius`.
+It applies the selection rule below, prints the land-cell and zero counts, and compares the content digest with `provenance.json`.
+Both commands exit 1 on a mismatch.
 `prepare` neither replaces zeros nor converts units.
+To save the tier, add `--out "$DATA_DIR/tier.nc"` to the `prepare` command.
+The output filesystem must support hard links and have about 3.5 GB of free space.
+`prepare` publishes the completed file only if the digest matches and the path does not exist.
+If a forced stop leaves a `.t4-*` directory, remove that run's directory after the process stops.
 
 **Revisions.**
 Both pinned objects have been replaced on the endpoint (`nclimgrid_prcp.nc`: live Last-Modified 2026-11-10; `nclimgrid_tavg.nc`: replaced before the 2026-11-12 retrieval of its later copy, while its live Last-Modified is 2026-11-14), so the pinned bytes cannot be downloaded again.
 The replacements append two months, 2026-09 and 2026-10 (1582 instead of 1580).
-On 2026-12-02 the pinned copies and the 2026-11 copies, which match the live objects by size and CRC32, gave the same content digest, so NCEI's revision left 1981-2024 unchanged in both variables.
+On 2026-12-02 the pinned copies and the local 2026-11 copies gave the same content digest for 1981-2024.
+The live objects matched the 2026-11 copies in size and CRC32.
+The check did not verify the SHA-256 of the live objects.
 A download is accepted as the tier when `prepare` reports a matching content digest, whatever its raw digest.
-If a later revision changes a 1981-2024 value, the digest no longer matches; the tier is then obtainable only from the pinned bytes, whose archive [#1641](https://github.com/monocongo/climate_indices/issues/1641) owns, and a re-pin to the revised data is a dated amendment in this file.
+If a later revision changes the content digest, use a retained copy that still matches it.
+[#1641](https://github.com/monocongo/climate_indices/issues/1641) tracks archiving the pinned bytes.
+Changing the tier to use revised data requires a dated amendment in this file.
 Retrieval times for the 2026-11 copies and the live-object headers are in `sources.json`.
 
 **Regimes.** The full CONUS land grid.

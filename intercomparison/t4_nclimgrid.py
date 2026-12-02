@@ -20,10 +20,10 @@ Usage:
     python intercomparison/t4_nclimgrid.py verify  --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc
     python intercomparison/t4_nclimgrid.py prepare --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc [--out tier.nc]
 
-``verify`` checks the raw files against ``inputs/t4/sources.json``; it fails on a fresh download
-(for example one with more months), and ``prepare`` then decides. ``prepare`` applies the
-selection rule, prints the counts and the content digest, and checks it against
-``inputs/t4/provenance.json``. Both exit 1 on a mismatch.
+``verify`` checks the raw files against ``inputs/t4/sources.json``. A new download may not
+match any recorded retrieval. ``prepare`` applies the selection rule, prints the counts and the
+content digest, and checks it against ``inputs/t4/provenance.json``. Both exit 1 on a mismatch.
+With ``--out``, ``prepare`` publishes the NetCDF only after it verifies the digest.
 """
 
 from __future__ import annotations
@@ -32,12 +32,15 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 import sys
 import zlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
+import h5netcdf  # type: ignore[import-untyped]
 import numpy as np
 import xarray as xr
 
@@ -46,6 +49,9 @@ SOURCES_PATH = T4_DIR / "sources.json"
 PROVENANCE_PATH = T4_DIR / "provenance.json"
 
 START, END = "1981-01-01", "2024-12-31"
+TIER_SHAPE = (528, 596, 1385)
+UNITS = {"prcp": "millimeter", "tavg": "degree_Celsius"}
+DIMS = ("time", "lat", "lon")
 SLAB_MONTHS = 12
 CANONICAL_NAN = np.array([np.nan], dtype="<f4")
 
@@ -68,16 +74,20 @@ def raw_identity(path: Path) -> dict[str, str | int]:
 def _window(stack: ExitStack, path: Path, name: str) -> xr.DataArray:
     """The variable over the tier window, dimensions (time, lat, lon), still lazy; ``stack`` closes the file."""
     da = stack.enter_context(xr.open_dataset(path))[name]
-    if set(da.dims) != {"time", "lat", "lon"}:
-        raise SystemExit(f"{path}: {name} has dims {da.dims}, expected time, lat, lon")
-    return da.transpose("time", "lat", "lon").sel(time=slice(START, END))
+    if set(da.dims) != set(DIMS):
+        raise SystemExit(f"{path}: {name} has dims {da.dims}, expected {DIMS}")
+    units = da.attrs.get("units")
+    if not isinstance(units, str) or units != UNITS[name]:
+        raise SystemExit(f"{path}: {name} has units {units!r}, expected {UNITS[name]!r}")
+    return da.transpose(*DIMS).sel(time=slice(START, END))
 
 
 def land_mask(prcp: xr.DataArray) -> np.ndarray:
     """Cells finite in the first precipitation time step (the T4 selection rule)."""
     if prcp.sizes["time"] == 0:
         raise SystemExit("no time steps in the 1981-2024 window")
-    return np.isfinite(prcp.isel(time=0).values)
+    mask: np.ndarray = np.isfinite(prcp.isel(time=0).to_numpy())
+    return mask
 
 
 def slabs(da: xr.DataArray, mask: np.ndarray) -> Iterator[np.ndarray]:
@@ -87,11 +97,11 @@ def slabs(da: xr.DataArray, mask: np.ndarray) -> Iterator[np.ndarray]:
         yield np.where(mask & np.isfinite(values), values, CANONICAL_NAN[0]).astype("<f4")
 
 
-def tier_summary(prcp_path: Path, tavg_path: Path) -> dict[str, object]:
-    """Land cells, zero land-cell months, grid shape and the tier content digest."""
+def tier_summary(prcp_path: Path, tavg_path: Path, *, staged: Path | None = None) -> dict[str, object]:
+    """Summarize the tier and optionally stage the same slabs in a NetCDF file."""
     with ExitStack() as stack:
         prcp, tavg = _window(stack, prcp_path, "prcp"), _window(stack, tavg_path, "tavg")
-        for coordinate in ("time", "lat", "lon"):
+        for coordinate in DIMS:
             if not np.array_equal(prcp[coordinate].values, tavg[coordinate].values):
                 raise SystemExit(f"prcp and tavg differ in {coordinate} over the window")
         mask = land_mask(prcp)
@@ -99,12 +109,27 @@ def tier_summary(prcp_path: Path, tavg_path: Path) -> dict[str, object]:
         digest.update(prcp["time"].values.astype("datetime64[ns]").astype("<i8").tobytes())
         digest.update(prcp["lat"].values.astype("<f8").tobytes())
         digest.update(prcp["lon"].values.astype("<f8").tobytes())
+        writer = None
+        if staged is not None:
+            attrs = {
+                "history": "reduced and modified from NOAA nClimGrid-Monthly (DOI 10.7289/V5SX6B56); not original NOAA data"
+            }
+            coords = {name: prcp[name].variable for name in DIMS}
+            xr.Dataset(coords=coords, attrs=attrs).to_netcdf(staged, engine="h5netcdf")
+            writer = stack.enter_context(h5netcdf.File(staged, "a"))
         zeros = 0
-        for da, count_zeros in ((prcp, True), (tavg, False)):
-            for slab in slabs(da, mask):
+        for name, da in (("prcp", prcp), ("tavg", tavg)):
+            var = None
+            if writer is not None:
+                var = writer.create_variable(name, DIMS, dtype="<f4", fillvalue=CANONICAL_NAN[0])
+                var.attrs["units"] = UNITS[name]
+            for start, slab in enumerate(slabs(da, mask)):
                 digest.update(slab.tobytes())
-                if count_zeros:
+                if name == "prcp":
                     zeros += int((slab == 0).sum())
+                if var is not None:
+                    offset = start * SLAB_MONTHS
+                    var[offset : offset + len(slab)] = slab
         return {
             "months": prcp.sizes["time"],
             "lat": prcp.sizes["lat"],
@@ -115,32 +140,11 @@ def tier_summary(prcp_path: Path, tavg_path: Path) -> dict[str, object]:
         }
 
 
-def _stack(da: xr.DataArray, mask: np.ndarray) -> np.ndarray:
-    """The masked slabs in one preallocated array, so two variables never hold a list and a copy."""
-    out = np.empty(da.shape, dtype="<f4")
-    for index, slab in enumerate(slabs(da, mask)):
-        out[index * SLAB_MONTHS : index * SLAB_MONTHS + len(slab)] = slab
-    return out
-
-
-def write_tier(prcp_path: Path, tavg_path: Path, out: Path) -> None:
-    """Write the tier as a NetCDF (time, lat, lon); a convenience, the digest is the identity."""
-    with ExitStack() as stack:
-        prcp, tavg = _window(stack, prcp_path, "prcp"), _window(stack, tavg_path, "tavg")
-        mask = land_mask(prcp)
-        data = {
-            name: (("time", "lat", "lon"), _stack(da, mask), {"units": da.attrs.get("units", "")})
-            for name, da in (("prcp", prcp), ("tavg", tavg))
-        }
-        coords = {c: prcp[c].values for c in ("time", "lat", "lon")}
-        attrs = {
-            "history": "reduced and modified from NOAA nClimGrid-Monthly (DOI 10.7289/V5SX6B56); not original NOAA data"
-        }
-        xr.Dataset(data, coords=coords, attrs=attrs).to_netcdf(out, engine="h5netcdf")
-
-
 def _verify(args: argparse.Namespace) -> int:
-    recorded = json.loads(SOURCES_PATH.read_text())["files"]
+    try:
+        recorded = json.loads(SOURCES_PATH.read_text())["files"]
+    except (OSError, ValueError, KeyError) as error:
+        raise SystemExit(f"{SOURCES_PATH}: cannot read the source records: {error}") from error
     failures = 0
     for key, path in (("prcp", args.prcp), ("tavg", args.tavg)):
         found = raw_identity(path)
@@ -154,19 +158,40 @@ def _verify(args: argparse.Namespace) -> int:
 
 
 def _prepare(args: argparse.Namespace) -> int:
-    if args.out and (args.out.exists() or args.out.resolve() in {args.prcp.resolve(), args.tavg.resolve()}):
-        raise SystemExit(f"{args.out}: refusing to overwrite an existing file or an input")
-    summary = tier_summary(args.prcp, args.tavg)
-    for key, value in summary.items():
-        print(f"{key}: {value}")
-    expected = json.loads(PROVENANCE_PATH.read_text())["checksum_sha256"]
-    if summary["content_sha256"] != expected:
-        print(f"content digest MISMATCH: recorded {expected}", file=sys.stderr)
-        return 1
-    print("content digest matches inputs/t4/provenance.json")
-    if args.out:
-        write_tier(args.prcp, args.tavg, args.out)
-        print(f"wrote: {args.out}")
+    out: Path | None = args.out
+    if out is not None and (
+        out.exists() or out.is_symlink() or out.resolve() in {args.prcp.resolve(), args.tavg.resolve()}
+    ):
+        raise SystemExit(f"{out}: refusing to overwrite an existing file or an input")
+    try:
+        expected = json.loads(PROVENANCE_PATH.read_text())["checksum_sha256"]
+    except (OSError, ValueError, KeyError) as error:
+        raise SystemExit(f"{PROVENANCE_PATH}: cannot read the tier checksum: {error}") from error
+    with ExitStack() as stack:
+        staged = None
+        if out is not None:
+            directory = stack.enter_context(TemporaryDirectory(dir=out.parent, prefix=".t4-"))
+            staged = Path(directory) / "tier.nc"
+        summary = tier_summary(args.prcp, args.tavg, staged=staged)
+        for key, value in summary.items():
+            print(f"{key}: {value}")
+        shape = (summary["months"], summary["lat"], summary["lon"])
+        if shape != TIER_SHAPE:
+            print(f"tier shape MISMATCH: expected {TIER_SHAPE}, found {shape}", file=sys.stderr)
+            return 1
+        if summary["content_sha256"] != expected:
+            print(f"content digest MISMATCH: recorded {expected}", file=sys.stderr)
+            return 1
+        print("content digest matches inputs/t4/provenance.json")
+        if out is not None and staged is not None:
+            # A hard link publishes the complete file without replacing a concurrent output.
+            try:
+                os.link(staged, out)
+            except FileExistsError:
+                raise SystemExit(f"{out}: refusing to overwrite an existing file or an input") from None
+            except OSError as error:
+                raise SystemExit(f"{out}: cannot publish the tier with a hard link: {error}") from error
+            print(f"wrote: {out}")
     return 0
 
 
@@ -181,7 +206,11 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--out", type=Path)
         command.set_defaults(func=func)
     args = parser.parse_args(argv)
-    return args.func(args)
+    handler: Callable[[argparse.Namespace], int] = args.func
+    try:
+        return handler(args)
+    except OSError as error:
+        raise SystemExit(str(error)) from error
 
 
 if __name__ == "__main__":
