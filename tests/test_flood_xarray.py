@@ -1,5 +1,7 @@
 """NumPy-equivalent daily flood adapters, including Gregorian and Dask blocks."""
 
+from typing import Literal
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -243,6 +245,29 @@ def test_api_xarray_empty_record_returns_an_empty_result() -> None:
     result = flood.antecedent_precipitation_index(rain, 0.85)
     assert isinstance(result, xr.DataArray)
     assert result.sizes["time"] == 0
+
+
+@pytest.mark.parametrize("policy", [{}, {"all": "ignore"}], ids=["default", "ignore"])
+def test_api_xarray_read_only_time_first_input_matches_numpy(policy: dict[str, Literal["ignore"]]) -> None:
+    """The adapter hands the recurrence a view of a time-first input, so it must only read it.
+
+    Ignoring every NumPy error is the policy that lets a built extension take the run.
+    """
+    values = np.arange(36, dtype=float).reshape(12, 3)
+    rain = xr.DataArray(
+        values,
+        dims=("time", "site"),
+        coords={"time": pd.date_range("2001-01-01", periods=12), "site": [1, 2, 3]},
+        attrs={"units": "mm"},
+    )
+    with np.errstate(**policy):
+        expected = flood.antecedent_precipitation_index(values[..., None], 0.85, spatial_time_major=True)[..., 0]
+        values.flags.writeable = False
+        assert not rain.values.flags.writeable
+        result = flood.antecedent_precipitation_index(rain, 0.85)
+    assert isinstance(result, xr.DataArray)
+    np.testing.assert_array_equal(result.values, expected)
+    assert not np.shares_memory(result.values, values)
 
 
 def test_api_xarray_gap_state_and_time_last() -> None:
