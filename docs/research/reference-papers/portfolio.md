@@ -52,7 +52,7 @@ Three supporting results that exist today:
 2. Of 177 implementation pairs classed from source, 6 are derived, 22 validated against, 33 share a numerical routine, 66 are independent and 50 are unknown (REFIMPL-04, [#1606](https://github.com/monocongo/climate_indices/issues/1606), [PR #1667](https://github.com/monocongo/climate_indices/pull/1667)).
 3. The `xclim` 1.0.0 adapter matches `climate_indices` gamma SPI-3 within 1.1e-14 on its fixture with `APP` and `floc=0`, while the two score an all-zero calendar month at opposite extremes and four `xclim` PET methods return wrong values without error on monthly input (REFIMPL-12, [#1614](https://github.com/monocongo/climate_indices/issues/1614), [PR #1715](https://github.com/monocongo/climate_indices/pull/1715)).
 
-Results still owed: the adapters (#1615, #1616, #1617), the inputs (#1718 to #1721, #1723), the open check of a suspected sign error in 12 February 1936 T1 temperatures ([#1722](https://github.com/monocongo/climate_indices/issues/1722); settle it or treat the values explicitly before any study uses T1 temperature), and the studies #1619 to #1625.
+Results still owed: the adapters (#1615, #1616, #1617), the inputs (#1718 to #1721, #1723), the open check of a suspected sign error in February 1936 T1 temperatures in 12 climate divisions ([#1722](https://github.com/monocongo/climate_indices/issues/1722); settle it or treat the values explicitly before any study uses T1 temperature), and the studies #1619 to #1625.
 Disclose that the maintainer develops one of the packages under comparison (REFIMPL-07, #1609).
 
 **Manuscript type.** JHM *Article* (7,500 words on body text, acknowledgments and appendixes, per a search summary of the AMS page; confirm before submission).
