@@ -6,7 +6,7 @@ import numpy as np
 import xarray as xr
 
 from climate_indices._recurrence import _validate_recurrence_options
-from climate_indices._stateful_xarray import StatefulAlignment, stateful_recurrence_xarray
+from climate_indices._stateful_xarray import StatefulAlignment, stateful_recurrence_xarray, time_first_block
 from climate_indices._units import _convert_precipitation_units
 from climate_indices.cf_metadata_registry import CF_METADATA
 from climate_indices.compute import Periodicity
@@ -65,7 +65,7 @@ def _api_block(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Run the NumPy recurrence on one Spatial Block, time on the last axis."""
     initial = None
-    time_first = np.moveaxis(values, -1, 0).copy()
+    time_first = time_first_block(values)
     # A 2-D NumPy input means (years, days), not a Spatial Block.
     single_spatial_axis = time_first.ndim == 2
     if single_spatial_axis:
