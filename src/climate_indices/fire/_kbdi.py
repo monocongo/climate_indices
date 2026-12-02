@@ -18,7 +18,7 @@ from climate_indices._recurrence import (
     _validated_trailing_gaps,
     run_daily_recurrences,
 )
-from climate_indices._stateful_xarray import StatefulAlignment, stateful_recurrence_xarray
+from climate_indices._stateful_xarray import StatefulAlignment, stateful_recurrence_xarray, time_first_block
 from climate_indices._units import (
     _convert_precipitation_units,
     _convert_temperature_units,
@@ -630,8 +630,8 @@ def _kbdi_xarray(
         seed_gap_block = next(it) if include_mask[3] else None
 
         # apply_ufunc places core dims (time) last; kbdi()'s NumPy path is time-first.
-        precip_t = np.moveaxis(precip_block, -1, 0).copy()
-        temp_t = np.moveaxis(temp_block, -1, 0).copy()
+        precip_t = time_first_block(precip_block)
+        temp_t = time_first_block(temp_block)
         # a time-only input and a gridded one reach the block with different shapes; the gap
         # fill and the state fields describe the block's broadcast spatial shape
         block_spatial_shape = np.broadcast_shapes(precip_block.shape[:-1], temp_block.shape[:-1])

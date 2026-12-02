@@ -23,6 +23,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import xarray as xr
 
 from climate_indices._units import _validate_daily_time_coordinate
@@ -201,6 +202,15 @@ def align_time_series_inputs(
             stacklevel=4,
         )
     return tuple(aligned)
+
+
+def time_first_block(block: np.ndarray) -> np.ndarray:
+    """One kernel block with its core ``time`` axis moved first, in C order.
+
+    ``apply_ufunc`` hands a kernel each block with ``time`` last, while the
+    NumPy recurrences are time-first.
+    """
+    return np.moveaxis(block, -1, 0).copy()
 
 
 def restore_time_coordinates(
