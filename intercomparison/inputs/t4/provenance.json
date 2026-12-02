@@ -1,0 +1,16 @@
+{
+  "source": "NOAA National Centers for Environmental Information, nClimGrid-Monthly (NOAA Open Data Dissemination bucket noaa-nclimgrid-monthly-pds)",
+  "url": "https://noaa-nclimgrid-monthly-pds.s3.amazonaws.com/",
+  "download_date": "2026-10-04",
+  "subset_description": "Benchmark input tier T4/nclimgrid: monthly precipitation (prcp, mm) and mean temperature (tavg, degrees C), January 1981 through December 2024, 528 months on a 596 x 1385 grid, on the 469,758 cells finite in the 1981-01 precipitation field; every other cell is NaN in both variables. Zeros are kept and no units are converted. The tier is not committed. checksum_sha256 is the tier content digest defined in intercomparison/t4_nclimgrid.py; per-file raw digests, sizes and retrieval times are in sources.json.",
+  "checksum_sha256": "b8f5cad31c4ea3578bdd70d0cf53b7e04183a01a4eb346ef709e52a79c4433ce",
+  "fixture_version": "1.0.0",
+  "validation_tolerance": {
+    "rtol": 0,
+    "atol": 0
+  },
+  "citation": "Vose, Russell S., Applequist, Scott, Squires, Mike, Durre, Imke, Menne, Matthew J., Williams, Claude N. Jr., Fenimore, Chris, Gleason, Karin, and Arndt, Derek (2014): NOAA Monthly U.S. Climate Gridded Dataset (NClimGrid), Version 1. Monthly precipitation and mean temperature, CONUS, 1981-01 to 2024-12, reduced to the land cells of the first precipitation time step. NOAA National Centers for Environmental Information. DOI:10.7289/V5SX6B56. Accessed 2026-10-04.",
+  "doi": "10.7289/V5SX6B56",
+  "license": "NOAA data disseminated through NODD are open to the public and can be used as desired. This tier is a reduced and modified derivative of NOAA nClimGrid, not original, unaltered NOAA data. No claim or implication of NOAA endorsement or affiliation.",
+  "notes": "download_date is the retrieval of the tavg copy named 'pinned' in sources.json; the pinned prcp copy was retrieved 2026-09-22. NCEI appends months to these period-of-record files and the bucket is unversioned, so the raw objects of both pinned retrievals were replaced on the endpoint (prcp 2026-11-10, tavg 2026-11-14). The tier content digest is the same for the pinned copies and for the 2026-11 copies (1582 months), so NCEI's revision left 1981-2024 unchanged in both variables. Land cells 469,758 and zero land-cell months in prcp 2,291,008 equal the counts recorded by benchmarks/results/nclimgrid_fixture_provenance.txt."
+}
