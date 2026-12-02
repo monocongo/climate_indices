@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -876,6 +876,24 @@ class TestKBDIXarrayEquivalence:
         result = fire.kbdi(precip_da, temp_da, mean_annual_da)
         assert isinstance(result, xr.DataArray)
         np.testing.assert_array_equal(result.values, expected)
+
+    @pytest.mark.parametrize("policy", [{}, {"all": "ignore"}], ids=["default", "ignore"])
+    def test_read_only_time_first_input_matches_numpy(self, policy: dict[str, Literal["ignore"]]) -> None:
+        """The adapter hands the recurrence views of a time-first input, so it must only read them.
+
+        Ignoring every NumPy error is the policy that lets a built extension take the run.
+        """
+        precip_da, temp_da, mean_annual_da, precipitation, temperature, mean_annual = _gridded_dataarrays()
+        with np.errstate(**policy):
+            expected = fire.kbdi(precipitation, temperature, mean_annual)
+            precipitation.flags.writeable = False
+            temperature.flags.writeable = False
+            assert not precip_da.values.flags.writeable
+            result = fire.kbdi(precip_da, temp_da, mean_annual_da)
+        assert isinstance(result, xr.DataArray)
+        np.testing.assert_array_equal(result.values, expected)
+        assert not np.shares_memory(result.values, precipitation)
+        assert not np.shares_memory(result.values, temperature)
 
     def test_values_and_state_match_numpy_dask(self) -> None:
         precip_da, temp_da, mean_annual_da, precipitation, temperature, mean_annual = _gridded_dataarrays()
