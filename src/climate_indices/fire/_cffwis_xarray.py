@@ -19,7 +19,7 @@ import numpy.typing as npt
 import xarray as xr
 
 from climate_indices._recurrence import _as_float_array
-from climate_indices._stateful_xarray import StatefulAlignment, stateful_recurrence_xarray
+from climate_indices._stateful_xarray import StatefulAlignment, stateful_recurrence_xarray, time_first_block
 from climate_indices._units import (
     _convert_precipitation_units,
     _convert_temperature_units,
@@ -538,10 +538,10 @@ def _cffwis_block(
 
     result = _cffwis.cffwis(
         # apply_ufunc places core dims (time) last; cffwis()'s NumPy path is time-first.
-        np.moveaxis(temperature_block, -1, 0).copy(),
-        np.moveaxis(humidity_block, -1, 0).copy(),
-        np.moveaxis(wind_block, -1, 0).copy(),
-        np.moveaxis(precipitation_block, -1, 0).copy(),
+        time_first_block(temperature_block),
+        time_first_block(humidity_block),
+        time_first_block(wind_block),
+        time_first_block(precipitation_block),
         latitude_block,
         np.moveaxis(month_block, -1, 0),
         initial_ffmc=call_initial_ffmc,
