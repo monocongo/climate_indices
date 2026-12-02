@@ -208,9 +208,13 @@ def time_first_block(block: np.ndarray) -> np.ndarray:
     """One kernel block with its core ``time`` axis moved first, in C order.
 
     ``apply_ufunc`` hands a kernel each block with ``time`` last, while the
-    NumPy recurrences are time-first.
+    NumPy recurrences are time-first. A time-first input (the usual layout) is
+    already in C order once its axis is moved back, so it is returned as a view
+    and the recurrence reads the caller's data without a full copy. Any other
+    layout is copied into C order, which the native kernels' fast paths need.
+    The recurrences read their inputs and never write to them.
     """
-    return np.moveaxis(block, -1, 0).copy()
+    return np.ascontiguousarray(np.moveaxis(block, -1, 0))
 
 
 def restore_time_coordinates(
