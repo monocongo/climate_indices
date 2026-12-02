@@ -42,6 +42,7 @@ def _load(name: str, path: Path) -> ModuleType:
 harness = _load("intercomparison_run", HARNESS / "run.py")
 # standard library only, like the driver: the slice's xclim metadata is checked against it
 xclim_mapping = _load("intercomparison_xclim_mapping", HARNESS / "adapters" / "xclim" / "mapping.py")
+spei_mapping = _load("intercomparison_spei_mapping", HARNESS / "adapters" / "vonk_spei" / "mapping.py")
 CI_ADAPTER = HARNESS / "adapters" / "climate_indices_adapter.py"
 SCHEMA = json.loads((HARNESS / "manifest.schema.json").read_text())
 ADAPTERS = {"climate_indices": [sys.executable, str(CI_ADAPTER)]}
@@ -718,7 +719,7 @@ def test_committed_slice_manifest_is_valid_and_describes_the_committed_fixture(t
     manifest = json.loads((HARNESS / "studies" / "refimpl-08-slice" / "manifest.json").read_text())
     _validate(manifest)
     contract.check_store_index(manifest)
-    assert {a["implementation"] for a in manifest["arrays"]} == {"climate_indices", "xclim"}
+    assert {a["implementation"] for a in manifest["arrays"]} == {"climate_indices", "xclim", "spei"}
     for array in manifest["arrays"]:
         assert array["version"]
         assert array["effective_method"]
@@ -728,6 +729,11 @@ def test_committed_slice_manifest_is_valid_and_describes_the_committed_fixture(t
     assert by_name["climate_indices"]["warnings"] == []
     # xclim rolls a mean where the request says sum; the two give the same gamma SPI (ledger P08-A)
     assert by_name["xclim"]["warnings"] == ["method: position 'accumulation': requested 'sum', applied 'mean'"]
+    # spei fits by maximum likelihood with the zeros in the fit, whatever the request says (REFIMPL-14)
+    assert by_name["spei"]["warnings"] == [
+        "method: position 'estimator': requested 'thom_closed_form', applied 'ml'",
+        "method: position 'zero_handling': requested 'mass_n0_over_n', applied 'mass_n0_over_n_zeros_in_fit'",
+    ]
 
     # the fixture file, and the CSV the comparators read, are the ones the manifest hashes
     source = ROOT / manifest["inputs"]["precip"]["source_path"]
@@ -748,6 +754,11 @@ def test_committed_slice_manifest_is_valid_and_describes_the_committed_fixture(t
     )
     driver = [f"method: {w}" for w in contract.diff_method(manifest["positions"], effective)]
     assert by_name["xclim"]["warnings"] == notes + driver
+
+    # the same for spei: its mapping gives the effective method, and the record is the span it fitted
+    _, spei_effective = spei_mapping.standardized_call(manifest["index"], manifest["positions"])
+    spei_effective["calibration_period"] = spei_mapping.record_period(times)
+    assert by_name["spei"]["effective_method"] == spei_effective
 
 
 def test_manifest_schema_accepts_a_null_download_date_only_as_the_unknown_form() -> None:
