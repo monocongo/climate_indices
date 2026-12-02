@@ -32,11 +32,12 @@ mapping = adapters.load_module("vonk_spei_adapter_mapping", ADAPTER_DIR / "mappi
 CASES = tuple(sorted(path.name for path in FIXTURES.iterdir() if path.is_dir()))
 POSITIONS = {"scale": 3, "distribution": "gamma", "zero_handling": "mass_n0_over_n"}
 # The free-location fit is scipy's Nelder-Mead, which stops at 1e-4, so 1e-3 leaves margin for another platform or scipy
-# release. February of the two gamma cases is a nearly flat ridge (shape 192, location -620 mm, see the README) that
-# turns a change of 1e-14 in an accumulation into one of 7e-3 in the index, so only there the bound is 2e-2.
+# release. February and March of the two gamma cases are nearly flat ridges (shape 160 to 190, location about -600 mm,
+# see the README): February moves by 7e-3 for a change of 1e-14 in an accumulation, and March by 0.027 between macOS
+# arm64 and Linux x86_64, so only in those months the bound is 5e-2.
 TOLERANCE = 1e-3
-RIDGE_TOLERANCE = 2e-2
-RIDGE_MONTHS = {"spi_gamma_zero_windows": (2,), "spi_gamma_no_zero_mass": (2,)}
+RIDGE_TOLERANCE = 5e-2
+RIDGE_MONTHS = {"spi_gamma_zero_windows": (2, 3), "spi_gamma_no_zero_mass": (2, 3)}
 
 
 def _assert_close(case: str, actual: np.ndarray, expected: np.ndarray) -> None:

@@ -99,9 +99,11 @@ accumulates with pandas' rolling sum as spei does.
 with shape 192.6, location -620.0 mm and scale 4.17 mm: the near-normal limit of a three-parameter gamma, on a likelihood
 that is nearly flat along that ridge (the log-likelihood differs by 6e-4 between two optimizer starts). Summing the same
 months with a direct sum instead of pandas' running sum changes the accumulations by about 1e-14 and February's index by up
-to 7e-3. Every other calendar month agrees to 1e-6. The offline tests therefore compare February of the two gamma cases at
-2e-2 and everything else at 1e-3 (the optimizer stops at 1e-4), and a result from spei's gamma should not be read to more
-than two decimals when the fit is on this ridge.
+to 7e-3. Every other calendar month agrees to 1e-6 under that change. March is on a similar ridge (25 accumulations, shape
+159.9, location -594.0 mm, scale 4.83 mm in the frozen macOS arm64 run): on Linux x86_64 with the same numpy and scipy the
+optimizer stops at shape 161.7, location -591.9 mm, and March's index differs by up to 0.027. The offline tests therefore
+compare February and March of the two gamma cases at 5e-2 and everything else at 1e-3 (the optimizer stops at 1e-4), and a
+result from spei's gamma should not be read to more than one decimal when the fit is on such a ridge.
 
 ## The documentation example
 
