@@ -21,8 +21,10 @@ used.
 | spi | precip | scale, distribution | spi |
 | spei | precip, pet (same declared units) | scale, distribution | spei |
 
-The series must be consecutive months. Declared units are not interpreted. The adapter returns one value per input month:
-`spei` drops every window that holds a missing value, and the adapter puts those months back as NaN.
+Use consecutive months. For SPEI, declare the same nonempty unit string for precipitation and PET.
+The adapter does not interpret the units. `spei` drops windows with missing values, and the adapter restores them as NaN.
+If no valid windows remain, the adapter rejects the request. It also rejects empty calendar-month groups between
+observed calendar months because `spei` 0.8.3 cannot fit those groups.
 
 ## Method positions to spei arguments
 
@@ -58,12 +60,12 @@ draws a `method:` warning, because spei cannot do otherwise. This is what lets s
 tokens `ml` and `fisk` are those of the `xclim` adapter; spei's `fit_freq` is set to month start, which is the same
 grouping as month end for a monthly index.
 
-spei refuses nothing and reports no minimum sample. A calendar month whose accumulations are all equal (a month that is
+`spei` specifies no minimum sample size for fitting. A calendar month whose accumulations are all equal (a month that is
 dry in every year, at scale 1) has no distribution to fit, and what happens depends on the distribution: `gamma` stops with
 scipy's `FitError` and no `result.json` is written; `fisk` and `lognorm` return a degenerate fit, which scores the
 constant 0 as +inf when the zero mass is on (p0 = 1, and the inverse normal of 1 is infinite) and as a finite value
 otherwise (-0.72 for `fisk`, -1.49 for `lognorm` in the check of 2026-12-02). The adapter does not change any of this. It
-records a warning for each such calendar month, and another when the output has infinite steps.
+records a warning that lists such calendar months. It also records a warning when the output has infinite values.
 
 ## Fixtures
 

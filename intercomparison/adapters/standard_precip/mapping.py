@@ -125,8 +125,12 @@ def check_inputs(index: str, times: Mapping[str, Sequence[str]], units: Mapping[
     if any(labels != first for labels in others):
         raise contract.ContractError("standard_precip: the input series do not share one time axis")
     contract.require_consecutive_months(first)
-    if index == "spei" and (units["precip"] is None or units["precip"] != units["pet"]):
-        raise contract.ContractError(f"standard_precip: precip and pet must declare the same units, not {dict(units)}")
+    if index == "spei":
+        precip_units = units["precip"]
+        if not isinstance(precip_units, str) or not precip_units.strip() or precip_units != units["pet"]:
+            raise contract.ContractError(
+                f"standard_precip: precip and pet must declare the same units, not {dict(units)}"
+            )
     return first
 
 
@@ -141,9 +145,9 @@ def applied_period(times: Sequence[str]) -> str:
 def _baseline(period: Any, times: Sequence[str]) -> tuple[int, int, str]:
     """The years of a ``YYYY/YYYY`` calibration period and the span of the data inside them."""
     found = re.fullmatch(r"(\d{4})/(\d{4})", period, re.ASCII) if isinstance(period, str) else None
-    if found is None or found[1] > found[2]:
+    if found is None or not "0000" < found[1] <= found[2]:
         raise contract.ContractError(
-            f"standard_precip: calibration_period must be 'YYYY/YYYY' in order, not {period!r}"
+            f"standard_precip: calibration_period must be 'YYYY/YYYY' with positive years in order, not {period!r}"
         )
     first, last = int(found[1]), int(found[2])
     inside = [label for label in times if first <= int(label[:4]) <= last]

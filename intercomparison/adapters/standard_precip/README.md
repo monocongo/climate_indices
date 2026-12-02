@@ -18,7 +18,8 @@ arguments and into the effective method; `adapter.py` calls `SPI().calculate` an
 | spi | precip | scale, distribution, estimator | spi |
 | spei | precip, pet (same declared units) | scale, distribution, estimator | spei |
 
-The series must be consecutive months. Declared units are not interpreted. For `spei` the adapter passes `precip - pet`
+Use consecutive months. For SPEI, declare the same nonempty unit string for precipitation and PET.
+The adapter does not interpret the units. For `spei` the adapter passes `precip - pet`
 as the one column `SPEI().calculate` takes: standard_precip does not compute PET, and its SPEI is "computed exactly like
 SPI" on that balance (its docstring). That docstring calls gamma and Pearson III, which have positive support, inappropriate
 for a balance that takes negative values and recommends `log_logistic` with `ub_pwm`; the adapter runs them anyway and
@@ -60,10 +61,10 @@ is left to the first study that runs them together ([`harness-design.md`](../../
 three-parameter log-logistic that the other adapters call `fisk`, fitted by maximum likelihood. The package's own `mle` fit
 for `glo` is scipy's `genlogistic`, which the method matrix records as a different family, so that pair is refused.
 
-The effective `calibration_period` is the part of the record inside the requested years, to the month when it does
-not start in January and end in December. standard_precip raises when the window holds no row; the adapter refuses
-first. A pandas `FutureWarning` about `infer_freq` is raised inside standard_precip when it checks the spacing of the
-series, which it does only above `scale` 1, and is recorded in the result's `warnings` then.
+The requested `calibration_period` must use positive years. The effective period covers only the record within those years.
+The adapter reports month boundaries when the period does not cover whole years. It rejects a period without data rows.
+Above `scale` 1, standard_precip checks the spacing and pandas emits a `FutureWarning` about `infer_freq`.
+The adapter records that warning in the result.
 
 Two outcomes are silent in standard_precip and are warned about here. A step whose accumulation is finite and whose index is
 NaN, either in a calendar month the package could not fit (it warns once per column) or, for `log_logistic`, outside the
@@ -103,8 +104,8 @@ against invariants: the index orders each calendar month by its accumulation, th
 and the values stay inside the CDF clip. The baseline case also checks that the L-moment gamma is the one fitted on the
 baseline years: it lies within 0.5 of a maximum-likelihood gamma fitted on 1995 to 2009 (observed 0.28; the two estimators
 differ in the tails), and closer to it (mean 0.068) than to the same fit on the whole record, a year shorter, a year later
-or the first 15 years (0.091 to 0.161). lmoments3's own fits are not recomputed, and the zero score of the L-moment cases is
-not checked.
+or the first 15 years (0.091 to 0.161). The offline tests do not recompute the `lmoments3` fits.
+A live test checks the Pearson III zero score against a symmetric case with a known fitted cumulative probability.
 
 ## The documentation example
 

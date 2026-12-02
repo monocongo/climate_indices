@@ -87,7 +87,7 @@ def _accumulated(case: str) -> tuple[np.ndarray, np.ndarray]:
     scale = contract.read_request(FIXTURES / case / "request.json")["positions"]["scale"]
     # Rolled by pandas, as spei does: its running sum differs from a direct sum in the last bits, and the
     # gamma fit of February in the fixtures amplifies that to 7e-3 (see the README), so the sum must be the same.
-    rolled = pd.Series(values).rolling(scale).sum().to_numpy()  # a missing month makes the window missing
+    rolled = np.asarray(pd.Series(values).rolling(scale).sum())  # a missing month makes the window missing
     return np.array([int(t[5:7]) for t in times]), rolled
 
 
@@ -186,8 +186,9 @@ def test_inputs_must_be_the_ones_of_the_index_on_one_monthly_axis() -> None:
         mapping.check_inputs("spei", {"precip": MONTHS, "pet": MONTHS[1:]}, {"precip": "mm", "pet": "mm"})
     with pytest.raises(contract.ContractError, match="same units"):
         mapping.check_inputs("spei", both, {"precip": "mm", "pet": "inch"})
-    with pytest.raises(contract.ContractError, match="same units"):
-        mapping.check_inputs("spei", both, {"precip": None, "pet": None})
+    for invalid_unit in (None, " ", 1):
+        with pytest.raises(contract.ContractError, match="same units"):
+            mapping.check_inputs("spei", both, {"precip": invalid_unit, "pet": invalid_unit})
     days = [f"2000-01-{d:02d}" for d in range(1, 8)]
     with pytest.raises(contract.ContractError, match="consecutive calendar months"):
         mapping.check_inputs("spi", {"precip": days}, {"precip": "mm"})
@@ -204,15 +205,18 @@ def test_the_reported_period_is_whole_years_or_the_months_of_the_record() -> Non
 def test_a_calendar_month_with_one_accumulation_throughout_is_noted() -> None:
     times = [f"{2000 + i // 12}-{i % 12 + 1:02d}" for i in range(48)]
     values = [float(7 + (i * 13) % 11) for i in range(48)]
-    assert mapping.standardized_notes(times, values, 1) == []
+    assert mapping.standardized_notes(times, values) == []
     for i in range(7, 48, 12):  # every August
         values[i] = 0.0
-    (note,) = mapping.standardized_notes(times, values, 1)
+    (note,) = mapping.standardized_notes(times, values)
     assert "calendar month(s) 08" in note
-    # at scale 3 the windows ending in August hold June, July and August, which are not all equal
-    assert mapping.standardized_notes(times, values, 3) == []
-    # one finite accumulation in a calendar month is not a constant series
-    assert mapping.standardized_notes(times[:8], values[:8], 1) == []
+    # One finite accumulation per calendar month is not a constant series.
+    assert mapping.standardized_notes(times[:8], values[:8]) == []
+
+
+def test_a_series_without_any_valid_accumulation_is_refused() -> None:
+    with pytest.raises(contract.ContractError, match="no valid accumulations in the series"):
+        mapping.standardized_notes(MONTHS, [math.nan] * len(MONTHS))
 
 
 def test_infinite_scores_are_noted() -> None:
@@ -351,10 +355,10 @@ def _run_adapter(request: Path, out: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run([*command, "run", str(request), str(out)], capture_output=True, text=True, check=False)
 
 
-def _dry_august_request(directory: Path, distribution: str) -> Path:
-    """SPI-1 over 20 years in which every August is 0: one calendar month with nothing to fit."""
+def _dry_august_request(directory: Path, distribution: str, *, august: float = 0.0) -> Path:
+    """Write a 20-year SPI-1 request with one constant or missing calendar month."""
     values = np.random.default_rng(5).gamma(2.0, 30.0, 240).round(1)
-    values[7::12] = 0.0
+    values[7::12] = august
     times = [f"{2000 + i // 12}-{i % 12 + 1:02d}" for i in range(240)]
     digest = contract.write_series(directory / "precip.csv", times, values.tolist())
     request = {
@@ -378,10 +382,22 @@ def test_live_a_gamma_month_with_nothing_to_fit_stops_the_run(tmp_path: Path) ->
 
 
 @needs_adapter_env
-def test_live_a_fisk_month_with_nothing_to_fit_is_infinite_with_the_zero_mass_and_noted(tmp_path: Path) -> None:
-    done = _run_adapter(_dry_august_request(tmp_path, "fisk"), tmp_path / "out")
+def test_live_missing_calendar_month_refuses_the_run_with_a_contract_error(tmp_path: Path) -> None:
+    done = _run_adapter(_dry_august_request(tmp_path, "gamma", august=math.nan), tmp_path / "out")
+    assert done.returncode != 0
+    assert "ContractError: spei: no valid accumulations in calendar month(s) 08" in done.stderr
+    assert not (tmp_path / "out" / "result.json").exists()
+
+
+@needs_adapter_env
+@pytest.mark.parametrize("distribution", ["fisk", "lognorm"])
+def test_live_a_constant_month_scores_infinite_with_the_zero_mass_and_is_noted(
+    tmp_path: Path, distribution: str
+) -> None:
+    done = _run_adapter(_dry_august_request(tmp_path, distribution), tmp_path / "out")
     assert done.returncode == 0, done.stderr
     result = contract.read_result(tmp_path / "out" / "result.json")
+    assert result["effective_method"]["distribution"] == distribution
     times, values = contract.read_entry_series(tmp_path / "out", result["outputs"]["spi"], "spi")
     august = [v for t, v in zip(times, values, strict=True) if t[5:7] == "08"]
     assert august == [math.inf] * 20  # p0 = 1 and the inverse normal of 1

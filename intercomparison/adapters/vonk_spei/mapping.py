@@ -101,8 +101,10 @@ def check_inputs(index: str, times: Mapping[str, Sequence[str]], units: Mapping[
     if any(labels != first for labels in others):
         raise contract.ContractError("spei: the input series do not share one time axis")
     contract.require_consecutive_months(first)
-    if index == "spei" and (units["precip"] is None or units["precip"] != units["pet"]):
-        raise contract.ContractError(f"spei: precip and pet must declare the same units, not {dict(units)}")
+    if index == "spei":
+        precip_units = units["precip"]
+        if not isinstance(precip_units, str) or not precip_units.strip() or precip_units != units["pet"]:
+            raise contract.ContractError(f"spei: precip and pet must declare the same units, not {dict(units)}")
     return first
 
 
@@ -114,28 +116,22 @@ def record_period(times: Sequence[str]) -> str:
     return f"{start[:7]}/{end[:7]}"
 
 
-def _accumulations(values: Sequence[float], scale: int) -> list[float]:
-    """The rolling sum spei takes: NaN until the window fills, and NaN propagates."""
-    return [math.nan] * min(scale - 1, len(values)) + [
-        sum(values[i - scale + 1 : i + 1]) for i in range(scale - 1, len(values))
-    ]
-
-
-def standardized_notes(times: Sequence[str], values: Sequence[float], scale: int) -> list[str]:
-    """Warnings for what spei does silently with these data. ``values`` are SPEI's water budgets.
-
-    A calendar month whose accumulations are all equal has no distribution to fit. spei does not
-    refuse it: a gamma fit stops with ``FitError`` (so no result is written), and the other
-    distributions return a degenerate fit, which scores a constant 0 as infinite when the zero mass is on.
-    """
-    sums = _accumulations(values, scale)
-    found: dict[str, set[float]] = {}
-    count: dict[str, int] = {}
-    for label, total in zip(times, sums, strict=True):
+def standardized_notes(times: Sequence[str], accumulations: Sequence[float]) -> list[str]:
+    """Reject empty fit groups and identify calendar months with constant accumulations."""
+    found: dict[int, set[float]] = {}
+    count: dict[int, int] = {}
+    for label, total in zip(times, accumulations, strict=True):
         if math.isfinite(total):
-            found.setdefault(label[5:7], set()).add(total)
-            count[label[5:7]] = count.get(label[5:7], 0) + 1
-    constant = sorted(month for month, distinct in found.items() if len(distinct) == 1 and count[month] > 1)
+            month = int(label[5:7])
+            found.setdefault(month, set()).add(total)
+            count[month] = count.get(month, 0) + 1
+    if not found:
+        raise contract.ContractError("spei: no valid accumulations in the series")
+    # spei groups by month within a single template year, including gaps between observed months.
+    empty = [f"{m:02d}" for m in range(min(found), max(found) + 1) if m not in found]
+    if empty:
+        raise contract.ContractError(f"spei: no valid accumulations in calendar month(s) {', '.join(empty)}")
+    constant = [f"{m:02d}" for m in sorted(found) if len(found[m]) == 1 and count[m] > 1]
     if not constant:
         return []
     return [

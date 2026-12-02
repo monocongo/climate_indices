@@ -72,7 +72,7 @@ def _accumulated(case: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     if "pet" in inputs:
         values = values - inputs["pet"][1]
     scale = contract.read_request(FIXTURES / case / "request.json")["positions"]["scale"]
-    rolled = pd.Series(values).rolling(scale).sum().to_numpy()  # a missing month makes the window missing
+    rolled = np.asarray(pd.Series(values).rolling(scale).sum())  # a missing month makes the window missing
     return np.array([int(t[5:7]) for t in times]), np.array([int(t[:4]) for t in times]), rolled
 
 
@@ -187,6 +187,7 @@ def test_a_fixed_position_is_not_refused_and_the_driver_warns_about_it() -> None
         ({"scale": 3, "distribution": "log_logistic", "estimator": "ml"}, "is not run by this adapter"),
         ({**GAMMA_ML, "calibration_period": "1990-2014"}, "'YYYY/YYYY'"),
         ({**GAMMA_ML, "calibration_period": "2014/1990"}, "'YYYY/YYYY'"),
+        ({**GAMMA_ML, "calibration_period": "0000/2014"}, "'YYYY/YYYY'"),
         ({**GAMMA_ML, "calibration_period": 1990}, "'YYYY/YYYY'"),
         ({**GAMMA_ML, "calibration_period": "2100/2110"}, "shares no month"),
     ],
@@ -229,8 +230,9 @@ def test_inputs_must_be_the_ones_of_the_index_on_one_monthly_axis() -> None:
         mapping.check_inputs("spei", {"precip": MONTHS, "pet": MONTHS[1:]}, {"precip": "mm", "pet": "mm"})
     with pytest.raises(contract.ContractError, match="same units"):
         mapping.check_inputs("spei", both, {"precip": "mm", "pet": "inch"})
-    with pytest.raises(contract.ContractError, match="same units"):  # two undeclared units are not one unit
-        mapping.check_inputs("spei", both, {"precip": None, "pet": None})
+    for invalid_unit in (None, " ", 1):
+        with pytest.raises(contract.ContractError, match="same units"):
+            mapping.check_inputs("spei", both, {"precip": invalid_unit, "pet": invalid_unit})
     with pytest.raises(contract.ContractError, match="consecutive calendar months"):
         mapping.check_inputs("spi", {"precip": [f"2000-01-{d:02d}" for d in range(1, 8)]}, {"precip": "mm"})
 
@@ -410,6 +412,20 @@ def test_live_a_positive_support_distribution_on_a_water_balance_carries_its_not
 
 
 @needs_adapter_env
+def test_live_pearson_zero_score_includes_the_fitted_cdf(tmp_path: Path) -> None:
+    precip = np.random.default_rng(0).gamma(2, 30, 72)
+    precip[::12] = [0, 20, 40, 60, 80, 100]
+    positions = {"scale": 1, "distribution": "pearson3", "estimator": "ub_pwm"}
+    result = _run_adapter(tmp_path, "spi", positions, {"precip": precip})
+    _, values = contract.read_entry_series(tmp_path / "out", result["outputs"]["spi"], "spi")
+    # The five nonzero January values are symmetric. Their Pearson III fit reduces to a normal distribution.
+    loc, scale = 60.0, math.sqrt(math.pi) * 20.0
+    p_zero = 1 / 6
+    assert values[0] == pytest.approx(stats.norm.ppf(p_zero + (1 - p_zero) * stats.norm.cdf(0, loc, scale)))
+    assert result["effective_method"]["zero_handling"] == "mass_n0_over_n_plus_fitted_cdf_at_zero"
+
+
+@needs_adapter_env
 def test_live_a_log_logistic_value_outside_the_fitted_support_is_nan_and_noted(tmp_path: Path) -> None:
     # January 2005 is below the lower bound of the log-logistic fitted to the January balances of 2000 to 2004
     balance = np.random.default_rng(0).normal(5, 2, 72)
@@ -418,4 +434,6 @@ def test_live_a_log_logistic_value_outside_the_fitted_support_is_nan_and_noted(t
     result = _run_adapter(tmp_path, "spei", positions, {"precip": balance, "pet": np.zeros(72)})
     _, values = contract.read_entry_series(tmp_path / "out", result["outputs"]["spei"], "spei")
     assert math.isnan(values[60])  # January 2005
+    assert result["effective_method"]["output_bound"] == "clip_cdf_1e-16_nan_outside_support"
     assert any("have a finite accumulation and a NaN index" in w for w in result["warnings"])
+    assert not any(w.startswith("A future version of pandas will return") for w in result["warnings"])
