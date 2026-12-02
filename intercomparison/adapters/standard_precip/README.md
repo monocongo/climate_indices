@@ -44,7 +44,7 @@ and the driver records a `method:` warning when the two differ.
 | `zero_handling` | fixed | none | zeros leave the fit of gamma and pearson3, which score n0 / n + (1 - n0 / n) F(0) with F the fitted CDF (F(0) is 0 for gamma, positive for a pearson3 fit with support below 0); log_logistic: no zero mass |
 | `plotting_position` | fixed | none | parametric fit |
 | `inverse_normal` | fixed | none | scipy norm ppf |
-| `output_bound` | fixed | none | the CDF is clipped to [1e-16, 1 - 1e-16]: -8.222 and +8.210; lmoments3's log_logistic has no support bounds, so a value outside the fitted support is NaN |
+| `output_bound` | fixed | none | the CDF is clipped to [1e-16, 1 - 1e-16]: -8.222 and +8.210; lmoments3's log_logistic declares unbounded support, but its CDF is NaN beyond the fitted bound, so such a value is NaN, not clipped |
 | `missing_data_minimum_sample` | fixed | none | rows with a missing value leave the fit; a fit needs 4 values, counted after zeros leave |
 | `fit_failure` | fixed | none | a group that cannot be fitted is NaN, with one warning per column |
 
@@ -69,8 +69,8 @@ The adapter records that warning in the result.
 Two outcomes are silent in standard_precip and are warned about here. A step whose accumulation is finite and whose index is
 NaN, either in a calendar month the package could not fit (it warns once per column) or, for `log_logistic`, outside the
 support of the fit (it does not warn), is counted in a result warning. And `log_logistic` is the one distribution whose
-index is not bounded by the CDF clip: lmoments3's generalized logistic has no support bounds, so a value beyond the fitted
-range is NaN, not -8.222 or +8.210 (the effective `output_bound` says so). A zero scores n0 / n for gamma only: the zeros
+index is not bounded by the CDF clip: lmoments3's generalized logistic declares unbounded support, but its CDF is NaN
+beyond the bound of the fit, so such a value is NaN, not -8.222 or +8.210 (the effective `output_bound` says so). A zero scores n0 / n for gamma only: the zeros
 leave the fit, but the mixed CDF adds F(0) of the fit to the mass, which is 0 for gamma and positive for a Pearson III
 fitted with support below 0 (a zero then scores about -0.83, not -0.97, for six accumulations 0, 20, ..., 100 with
 one zero), so the effective `zero_handling` of `pearson3` is `mass_n0_over_n_plus_fitted_cdf_at_zero`.

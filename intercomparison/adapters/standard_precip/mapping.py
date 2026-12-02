@@ -56,8 +56,8 @@ MAPPING: dict[str, Row] = {
     "output_bound": Row(
         "fixed",
         "none",
-        "the CDF is clipped to [1e-16, 1 - 1e-16]: -8.222 and +8.210; lmoments3's log_logistic has no support bounds, "
-        "so a value outside the fitted support is NaN",
+        "the CDF is clipped to [1e-16, 1 - 1e-16]: -8.222 and +8.210; lmoments3's log_logistic declares unbounded support, "
+        "but its CDF is NaN beyond the fitted bound, so such a value is NaN, not clipped",
     ),
     "missing_data_minimum_sample": Row(
         "fixed", "none", "rows with a missing value leave the fit; a fit needs 4 values, counted after zeros leave"
@@ -91,7 +91,7 @@ _BY_DISTRIBUTION = {
         "zero_handling": "mass_n0_over_n_plus_fitted_cdf_at_zero",
         "output_bound": "clip_cdf_1e-16",
     },
-    # lmoments3's generalized logistic has no support bounds: outside the fitted support the CDF is NaN
+    # lmoments3's generalized logistic declares unbounded support: beyond the fitted bound the CDF is NaN
     "log_logistic": {
         "location_offset": "fitted",
         "zero_handling": "none",

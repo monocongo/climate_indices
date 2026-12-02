@@ -130,7 +130,7 @@ def test_gamma_maximum_likelihood_becomes_the_documented_call() -> None:
         ("gamma", "ml", "gam", "mle", "fixed_0", "mass_n0_over_n", "clip_cdf_1e-16"),
         # F(0) of a fitted-location Pearson III can be positive, so a zero does not score n0 / n
         ("pearson3", "ub_pwm", "pe3", "lmom", "fitted", "mass_n0_over_n_plus_fitted_cdf_at_zero", "clip_cdf_1e-16"),
-        # lmoments3's generalized logistic has no support bounds: outside the fitted support the index is NaN
+        # lmoments3's generalized logistic declares unbounded support: beyond the fitted bound the index is NaN
         ("log_logistic", "ub_pwm", "glo", "lmom", "fitted", "none", "clip_cdf_1e-16_nan_outside_support"),
     ],
 )
