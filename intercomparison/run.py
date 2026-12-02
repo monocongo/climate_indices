@@ -1,7 +1,7 @@
 """Intercomparison driver: run every adapter on identical inputs and store what each did.
 
 Slice of REFIMPL-08 (issue 1610): gamma SPI-3 for one climate division of tests/fixture/palmer/
-through the `climate_indices` and `xclim` adapters, into one Zarr store and one JSON manifest.
+through the `climate_indices`, `xclim` and `spei` adapters, into one Zarr store and one JSON manifest.
 
     uv run python intercomparison/run.py --division 0101 --study intercomparison/studies/refimpl-08-slice
 
