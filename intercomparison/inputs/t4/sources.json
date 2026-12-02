@@ -18,7 +18,7 @@
           "last_modified": "2026-09-08T21:23:02Z",
           "etag": "2ad66993ba82dfe27af796d4d37ee7e0",
           "months": "1895-01 to 2026-08 (1580)",
-          "obtainable_from_endpoint": false
+          "obtainable_from_endpoint": "no"
         },
         {
           "label": "2026-11",
@@ -30,7 +30,8 @@
           "last_modified": "2026-11-10T20:31:48Z",
           "etag": "f9657d556fe73a457c207026eacf2eee",
           "months": "1895-01 to 2026-10 (1582)",
-          "obtainable_from_endpoint": "probably: size and CRC32 of the live object match this record on 2026-12-02; SHA-256 not checked"
+          "obtainable_from_endpoint": "probably",
+          "obtainable_basis": "size and CRC32 of the live object match this record on 2026-12-02; SHA-256 not checked"
         }
       ]
     },
@@ -49,7 +50,7 @@
           "last_modified": null,
           "etag": null,
           "months": "1895-01 to 2026-08 (1580)",
-          "obtainable_from_endpoint": false
+          "obtainable_from_endpoint": "no"
         },
         {
           "label": "2026-11",
@@ -61,7 +62,8 @@
           "last_modified": "2026-11-14T17:47:12Z",
           "etag": "a3c96483b74f2a409fc1879671fbcc42",
           "months": "1895-01 to 2026-10 (1582)",
-          "obtainable_from_endpoint": "probably: size and CRC32 of the live object match this record on 2026-12-02; SHA-256 not checked. Its Last-Modified is two days after this copy was retrieved, so the object was probably rewritten with the same content"
+          "obtainable_from_endpoint": "probably",
+          "obtainable_basis": "size and CRC32 of the live object match this record on 2026-12-02; SHA-256 not checked. Its Last-Modified is two days after this copy was retrieved, so the object was probably rewritten with the same content"
         }
       ]
     }

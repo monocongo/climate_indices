@@ -144,6 +144,7 @@ def test_t4_records_validate_and_agree_with_the_inputs_doc() -> None:
         for retrieval in entry["retrievals"]:
             assert re.fullmatch(r"[a-f0-9]{64}", retrieval["sha256"]), name
             assert retrieval["size"] > 0
+            assert retrieval["obtainable_from_endpoint"] in {"no", "probably", "yes"}, name
         assert entry["retrievals"][0]["sha256"] in doc, f"{name} pinned digest missing from inputs.md"
     assert provenance["checksum_sha256"] in doc
 
