@@ -163,7 +163,8 @@ def _independent_digest(prcp_path: Path, tavg_path: Path) -> str:
         h.update(p["lat"].values.astype("<f8").tobytes())
         h.update(p["lon"].values.astype("<f8").tobytes())
         for da in (p, t):
-            h.update(np.where(mask, da.values, np.float32("nan")).astype("<f4").tobytes())
+            values = np.where(mask & np.isfinite(da.values), da.values, np.float32("nan"))
+            h.update(values.astype("<f4").tobytes())
         return h.hexdigest()
 
 
