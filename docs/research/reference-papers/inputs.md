@@ -4,7 +4,7 @@ REFIMPL-10, [#1612](https://github.com/monocongo/climate_indices/issues/1612).
 Status: [approved by the maintainer](https://github.com/monocongo/climate_indices/pull/1724) on 2026-11-30.
 The approval covers the thresholds in the `T1b` and `T3` selection rules and the `T3` sample design.
 A change to one of them needs a dated amendment.
-This version pins `T0` and `T1`.
+This version pins `T0`, `T1` and `T4`.
 It fixes the rules for the other tiers, whose preparation scripts and provenance records are still open.
 
 Every study names its inputs as `<tier>/<subset>`, for example `T1/precip`.
@@ -32,7 +32,7 @@ A study records the checksum of each input it reads.
 | `T2/morocco-chirps3`, `T2/acf-gridmet` | digests recorded, no provenance record | no | [#1719](https://github.com/monocongo/climate_indices/issues/1719) |
 | `T3/speibase-divisions` | pinned | yes | existing fixture |
 | `T3/global-sample` | to acquire | decided at acquisition | [#1720](https://github.com/monocongo/climate_indices/issues/1720) |
-| `T4/nclimgrid` | benchmark retrieval recorded, no provenance record | no | [#1721](https://github.com/monocongo/climate_indices/issues/1721) |
+| `T4/nclimgrid` | pinned by raw-file digests and a tier content digest | records only; the data are not committed | [#1721](https://github.com/monocongo/climate_indices/issues/1721) |
 | Penman-Monteith meteorology (tier and subset not yet assigned) | to define | decided by licence | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
 
 ## T0: synthetic series
@@ -295,17 +295,47 @@ It does not depend on a random number generator or its version.
 nClimGrid-Monthly precipitation and mean temperature, January 1981 through December 2024: 469,758 land cells by 528 months.
 Used, not committed.
 The acquisition facts and notices are in [`nclimgrid-acquisition-and-redistribution.md`](../nclimgrid-acquisition-and-redistribution.md).
-NCEI appends to and revises these files, so a retrieval is pinned by its digest.
+NCEI appends to and revises these files in place, and the bucket is unversioned, so a raw-file digest pins one retrieval that can stop being obtainable.
+The tier is therefore identified by a content digest as well.
+[`provenance.json`](../../../intercomparison/inputs/t4/provenance.json) records it as `checksum_sha256`, and [`sources.json`](../../../intercomparison/inputs/t4/sources.json) records each raw file's endpoint, retrieval time and its basis, size, SHA-256 and S3 CRC32.
 
-| File | Recorded identity |
-| --- | --- |
-| `nclimgrid_prcp.nc`, as downloaded | SHA-256 `85118392e6be2321b76472631290916d45e81865866ee0d950fb1ad9b14b9c44`, with the endpoint and retrieval time in [`nclimgrid_fixture_provenance.txt`](../../../benchmarks/results/nclimgrid_fixture_provenance.txt) |
-| `nclimgrid_tavg.nc` | temperature SHA-256 in [`rust_vs_python_nclimgrid.txt`](../../../benchmarks/results/rust_vs_python_nclimgrid.txt); its endpoint and retrieval time are not recorded there |
+| File | Pinned retrieval | Raw SHA-256 |
+| --- | --- | --- |
+| `nclimgrid_prcp.nc` | 2026-09-22T21:24:54Z (S3 `Date` header); 1,796,927,222 bytes; 1895-01 to 2026-08 | `85118392e6be2321b76472631290916d45e81865866ee0d950fb1ad9b14b9c44` |
+| `nclimgrid_tavg.nc` | 2026-10-04T03:33:56Z (browser quarantine stamp of the local copy); 1,524,227,199 bytes; 1895-01 to 2026-08 | `2a737e46bc08967912a320a0bcdd7a4c7fcb9d1ac1371e7fb321d9f0aa8b4d00` |
+
+The tier content digest is `b8f5cad31c4ea3578bdd70d0cf53b7e04183a01a4eb346ef709e52a79c4433ce`.
+It is the SHA-256 of the window's time, latitude and longitude coordinates, then `prcp` and `tavg` as little-endian float32 over (time, lat, lon), with every masked or missing value written as one canonical NaN.
+It does not depend on months outside 1981-2024 or on how a NetCDF was written.
+
+**Obtain and verify.**
+
+```bash
+BASE=https://noaa-nclimgrid-monthly-pds.s3.amazonaws.com
+curl -fsSI -H 'x-amz-checksum-mode: ENABLED' "$BASE/nclimgrid_prcp.nc"   # size, ETag and CRC32 before a 1.7 GB download
+curl -fO "$BASE/nclimgrid_prcp.nc" -O "$BASE/nclimgrid_tavg.nc"
+uv run python intercomparison/t4_nclimgrid.py verify  --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc
+uv run python intercomparison/t4_nclimgrid.py prepare --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc [--out tier.nc]
+```
+
+`verify` compares each file with every retrieval in `sources.json`.
+`prepare` applies the selection rule below, prints the land-cell and zero counts, and compares the content digest with `provenance.json`.
+Both exit 1 on a mismatch.
+`prepare` neither replaces zeros nor converts units.
+
+**Revisions.**
+Both pinned objects were replaced on the endpoint after retrieval (`nclimgrid_prcp.nc` on 2026-11-10, `nclimgrid_tavg.nc` on 2026-11-14), so the pinned bytes cannot be downloaded again.
+The replacements append two months, 2026-09 and 2026-10 (1582 instead of 1580).
+On 2026-12-02 the pinned copies and the 2026-11 copies gave the same content digest, so NCEI's revision left 1981-2024 unchanged in both variables.
+A download is accepted as the tier when `prepare` reports a matching content digest, whatever its raw digest.
+If a later revision changes a 1981-2024 value, the digest no longer matches; the tier is then obtainable only from the pinned bytes, whose archive [#1641](https://github.com/monocongo/climate_indices/issues/1641) owns, and a re-pin to the revised data is a dated amendment in this file.
+Retrieval times for the 2026-11 copies and the live-object headers are in `sources.json`.
 
 **Regimes.** The full CONUS land grid.
-In the benchmark's 1981-2024 preparation, 2,291,008 land-cell months (0.92%) have zero precipitation.
+In the benchmark's 1981-2024 preparation, and in `prepare`, 2,291,008 land-cell months (0.92%) have zero precipitation.
 
 **Selection rule.** Every cell that is finite in the first precipitation time step, 1981-01, and all 528 months.
+Temperature uses the same cells.
 There is no spatial sample.
 
 **Limits.**
@@ -313,5 +343,5 @@ There is no spatial sample.
 - The prepared file in the [benchmark recipe](../../../benchmarks/README.md) (`benchmarks/cli_multiprocessing.py prepare`) also replaces zeros with 0.01 mm.
   That file is a benchmark input, not the tier.
 - A cell that is missing in 1981-01 and finite later is dropped.
-- The recorded bytes can be unobtainable after NCEI revises the object.
+- The pinned bytes are already unobtainable from the endpoint (see Revisions).
 - The grid has no published soil constants, so a Palmer study on it must choose an AWC source.
