@@ -79,6 +79,7 @@ years and set 1998-05 to NaN.
 | `spi_gamma_zero_windows` | seed 11; gamma SPI-3 with the slice's positions: the `method:` warnings for the estimator and the zeros in the fit; four all-zero August windows scored as a mass; a gap that drops three windows |
 | `spi_gamma_no_zero_mass` | the same input with `zero_handling: none`: the same zero windows scored as the smallest values of a fitted gamma: -1.78, against -0.99 with the mass |
 | `spei_fisk_budget` | seed 12; SPEI-3 on `precip - pet` with `fisk`, spei's default distribution for SPEI |
+| `spi_lognorm` | seed 13, without zeros or gaps; SPI-3 with `lognorm` and `zero_handling: none` |
 
 Where this directory's `.venv` exists, the tests also rerun the adapter and compare. To regenerate the expected outputs
 (wall time and platform change on every run):

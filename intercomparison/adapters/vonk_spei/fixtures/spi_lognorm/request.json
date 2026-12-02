@@ -1,0 +1,22 @@
+{
+  "index": "spi",
+  "inputs": {
+    "precip": {
+      "path": "precip.csv",
+      "sha256": "1abb27d8782460ce801f69031dfedd90ab1fe46b690995d8b3bcd40574b1521a",
+      "units": "mm"
+    }
+  },
+  "positions": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "1990/2014",
+    "distribution": "lognorm",
+    "estimator": "ml",
+    "scale": 3,
+    "zero_handling": "none"
+  },
+  "schema_version": 1,
+  "study": "vonk_spei-fixture-spi_lognorm",
+  "unit": "synthetic"
+}

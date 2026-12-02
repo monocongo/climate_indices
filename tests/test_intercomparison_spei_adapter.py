@@ -246,6 +246,7 @@ FROZEN_METHOD_WARNINGS = {
     ],
     "spi_gamma_no_zero_mass": [],
     "spei_fisk_budget": [],
+    "spi_lognorm": [],
 }
 
 
@@ -279,6 +280,7 @@ def test_frozen_metadata_is_what_the_mapping_says(case: str) -> None:
         ("spi_gamma_zero_windows", stats.gamma, True),
         ("spi_gamma_no_zero_mass", stats.gamma, False),
         ("spei_fisk_budget", stats.fisk, False),
+        ("spi_lognorm", stats.lognorm, False),
     ],
 )
 def test_frozen_values_equal_a_scipy_fit_per_calendar_month(case: str, dist: Any, prob_zero: bool) -> None:
