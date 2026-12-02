@@ -72,6 +72,58 @@ def test_run_is_eager_preserves_time_attributes_and_extra_coordinates() -> None:
     np.testing.assert_array_equal(values.values, data.values[2:] + 1.0)
 
 
+def test_aligned_time_first_inputs_reach_the_kernel_without_a_copy() -> None:
+    first = _time_series()
+    second = _time_series() * 2.0
+    originals = (first.values.copy(), second.values.copy())
+    blocks: list[tuple[np.ndarray, np.ndarray]] = []
+
+    def kernel(first_block: np.ndarray, second_block: np.ndarray) -> np.ndarray:
+        blocks.append((first_block, second_block))
+        return first_block + second_block
+
+    result = stateful_recurrence_xarray(
+        [("first", first), ("second", second)],
+        kernel,
+        time_dim="time",
+        spin_up=0,
+        output_core_dims=["time"],
+        output_dtypes=[float],
+        index_display_name="Fake",
+    )
+    ((first_block, second_block),) = blocks
+    assert np.shares_memory(first_block, first.values)
+    assert np.shares_memory(second_block, second.values)
+    (values,) = result.outputs
+    np.testing.assert_array_equal(values.values, originals[0] + originals[1])
+    np.testing.assert_array_equal(first.values, originals[0])
+    np.testing.assert_array_equal(second.values, originals[1])
+
+
+def test_input_shortened_by_the_join_pairs_the_shared_days_and_is_left_unchanged() -> None:
+    longer = _time_series(periods=6)
+    shorter = _time_series(periods=4)
+    original = longer.values.copy()
+
+    def kernel(longer_block: np.ndarray, shorter_block: np.ndarray) -> np.ndarray:
+        return longer_block + shorter_block
+
+    with pytest.warns(InputAlignmentWarning):
+        result = stateful_recurrence_xarray(
+            [("longer", longer), ("shorter", shorter)],
+            kernel,
+            time_dim="time",
+            spin_up=0,
+            output_core_dims=["time"],
+            output_dtypes=[float],
+            index_display_name="Fake",
+        )
+    (values,) = result.outputs
+    assert values.sizes["time"] == 4
+    np.testing.assert_array_equal(values.values, original[:4] + shorter.values)
+    np.testing.assert_array_equal(longer.values, original)
+
+
 def test_spatial_chunks_stay_lazy_and_are_chunked_to_the_primary_input() -> None:
     data = _time_series().chunk({"time": -1, "cell": 1})
     operand = _wrap_spatial(np.zeros(3), (3,), ("cell",), chunks={"cell": (1, 1, 1)})
