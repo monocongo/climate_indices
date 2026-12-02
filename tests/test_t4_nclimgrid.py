@@ -205,8 +205,10 @@ def test_guards_exit_on_mismatched_coordinates_and_an_empty_window(tmp_path: Pat
     b = tmp_path / "b"
     b.mkdir()
     e_prcp, e_tavg = _data(early, sea_first_step=False)
+    e_prcp_path = _write(b / "prcp.nc", "prcp", e_prcp, early)
+    e_tavg_path = _write(b / "tavg.nc", "tavg", e_tavg, early)
     with pytest.raises(SystemExit, match="no time steps"):
-        t4.tier_summary(_write(b / "prcp.nc", "prcp", e_prcp, early), _write(b / "tavg.nc", "tavg", e_tavg, early))
+        t4.tier_summary(e_prcp_path, e_tavg_path)
 
 
 @pytest.fixture
@@ -269,8 +271,9 @@ def test_prepare_rejects_incorrect_or_missing_units(
             del attrs["units"]
         else:
             attrs["units"] = units
+    argv = _argv("prepare", pinned)
     with pytest.raises(SystemExit, match=f"{name} has units"):
-        t4.main(_argv("prepare", pinned))
+        t4.main(argv)
 
 
 def test_prepare_requires_the_pinned_shape_even_if_the_digest_matches(
@@ -292,8 +295,9 @@ def test_prepare_cleans_up_after_a_failed_write(
         raise OSError("write failed")
 
     monkeypatch.setattr(t4, "slabs", fail_after_one_slab)
+    argv = _argv("prepare", pinned, "--out", str(out))
     with pytest.raises(SystemExit, match="write failed"):
-        t4.main(_argv("prepare", pinned, "--out", str(out)))
+        t4.main(argv)
     assert not out.exists()
     assert not list(tmp_path.glob(".t4-*"))
 
@@ -307,17 +311,20 @@ def test_prepare_reports_hard_link_failure(
         raise OSError("hard links are unavailable")
 
     monkeypatch.setattr(t4.os, "link", no_link)
+    argv = _argv("prepare", pinned, "--out", str(out))
     with pytest.raises(SystemExit, match="cannot publish the tier with a hard link"):
-        t4.main(_argv("prepare", pinned, "--out", str(out)))
+        t4.main(argv)
     assert not out.exists()
     assert not list(tmp_path.glob(".t4-*"))
 
 
 def test_cli_reports_missing_input_and_output_paths(pinned: tuple[Path, Path], tmp_path: Path) -> None:
+    verify_argv = _argv("verify", (tmp_path / "missing-input.nc", pinned[1]))
     with pytest.raises(SystemExit, match="missing-input.nc"):
-        t4.main(_argv("verify", (tmp_path / "missing-input.nc", pinned[1])))
+        t4.main(verify_argv)
+    prepare_argv = _argv("prepare", pinned, "--out", str(tmp_path / "missing-directory" / "tier.nc"))
     with pytest.raises(SystemExit, match="missing-directory"):
-        t4.main(_argv("prepare", pinned, "--out", str(tmp_path / "missing-directory" / "tier.nc")))
+        t4.main(prepare_argv)
 
 
 def test_prepare_does_not_replace_a_concurrent_output(
@@ -332,21 +339,24 @@ def test_prepare_does_not_replace_a_concurrent_output(
         return result
 
     monkeypatch.setattr(t4, "tier_summary", finish_after_other_process)
+    argv = _argv("prepare", pinned, "--out", str(out))
     with pytest.raises(SystemExit, match="refusing to overwrite"):
-        t4.main(_argv("prepare", pinned, "--out", str(out)))
+        t4.main(argv)
     assert out.read_bytes() == b"keep"
     assert not list(tmp_path.glob(".t4-*"))
 
 
 def test_prepare_refuses_to_overwrite_an_input_or_an_existing_file(pinned: tuple[Path, Path], tmp_path: Path) -> None:
     before = pinned[0].read_bytes()
+    argv = _argv("prepare", pinned, "--out", str(pinned[0]))
     with pytest.raises(SystemExit, match="refusing to overwrite"):
-        t4.main(_argv("prepare", pinned, "--out", str(pinned[0])))
+        t4.main(argv)
     assert pinned[0].read_bytes() == before
     existing = tmp_path / "existing.nc"
     existing.write_bytes(b"keep")
+    argv = _argv("prepare", pinned, "--out", str(existing))
     with pytest.raises(SystemExit, match="refusing to overwrite"):
-        t4.main(_argv("prepare", pinned, "--out", str(existing)))
+        t4.main(argv)
     assert existing.read_bytes() == b"keep"
 
 
