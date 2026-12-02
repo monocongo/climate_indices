@@ -46,11 +46,19 @@ MAPPING: dict[str, Row] = {
     "estimator": Row("argument", "fit_type", "ub_pwm (lmom, Hosking's L-moments), ml (mle, gamma only)"),
     "location_offset": Row("fixed", "none", "gamma: fixed_0; pearson3 and log_logistic: fitted"),
     "zero_handling": Row(
-        "fixed", "none", "gamma and pearson3: zeros leave the fit and score n0 / n; log_logistic: no zero mass"
+        "fixed",
+        "none",
+        "zeros leave the fit of gamma and pearson3, which score n0 / n + (1 - n0 / n) F(0) with F the fitted CDF "
+        "(F(0) is 0 for gamma, positive for a pearson3 fit with support below 0); log_logistic: no zero mass",
     ),
     "plotting_position": Row("fixed", "none", "parametric fit"),
     "inverse_normal": Row("fixed", "none", "scipy norm ppf"),
-    "output_bound": Row("fixed", "none", "the CDF is clipped to [1e-16, 1 - 1e-16]: -8.222 and +8.210"),
+    "output_bound": Row(
+        "fixed",
+        "none",
+        "the CDF is clipped to [1e-16, 1 - 1e-16]: -8.222 and +8.210; lmoments3's log_logistic has no support bounds, "
+        "so a value outside the fitted support is NaN",
+    ),
     "missing_data_minimum_sample": Row(
         "fixed", "none", "rows with a missing value leave the fit; a fit needs 4 values, counted after zeros leave"
     ),
@@ -63,7 +71,6 @@ _FIXED = {
     "calendar_grouping": "calendar_month",
     "plotting_position": "not_applicable",
     "inverse_normal": "exact",
-    "output_bound": "clip_cdf_1e-16",
     "missing_data_minimum_sample": "nan_rows_dropped_fit_needs_4",
     "fit_failure": "nan_group_warned",
 }
@@ -75,11 +82,21 @@ _FITS = {
     ("pearson3", "ub_pwm"): ("pe3", "lmom"),
     ("log_logistic", "ub_pwm"): ("glo", "lmom"),
 }
-# per distribution: the location and zero handling standard_precip applies
+# per distribution: what standard_precip applies for the location, the zeros and the bound of the index
 _BY_DISTRIBUTION = {
-    "gamma": {"location_offset": "fixed_0", "zero_handling": "mass_n0_over_n"},
-    "pearson3": {"location_offset": "fitted", "zero_handling": "mass_n0_over_n"},
-    "log_logistic": {"location_offset": "fitted", "zero_handling": "none"},
+    "gamma": {"location_offset": "fixed_0", "zero_handling": "mass_n0_over_n", "output_bound": "clip_cdf_1e-16"},
+    # a zero scores n0 / n + (1 - n0 / n) F(0): F(0) is positive when the fit has support below 0
+    "pearson3": {
+        "location_offset": "fitted",
+        "zero_handling": "mass_n0_over_n_plus_fitted_cdf_at_zero",
+        "output_bound": "clip_cdf_1e-16",
+    },
+    # lmoments3's generalized logistic has no support bounds: outside the fitted support the CDF is NaN
+    "log_logistic": {
+        "location_offset": "fitted",
+        "zero_handling": "none",
+        "output_bound": "clip_cdf_1e-16_nan_outside_support",
+    },
 }
 _INDEX_INPUTS = {"spi": ("precip",), "spei": ("precip", "pet")}
 
@@ -147,6 +164,20 @@ def standardized_notes(index: str, distribution: str) -> list[str]:
             "support inappropriate for a water balance, which takes negative values"
         ]
     return []
+
+
+def unscored_note(count: int) -> list[str]:
+    """The warning for steps whose accumulation is finite and whose index is NaN, or none when there are none.
+
+    standard_precip gives NaN to a calendar month it cannot fit (and warns once per column), and, for
+    log_logistic, to a value outside the support of its fit, which it does not warn about.
+    """
+    if count == 0:
+        return []
+    return [
+        f"{count} step(s) have a finite accumulation and a NaN index: a calendar month standard_precip could not "
+        "fit, or (log_logistic) a value outside the support of the fit"
+    ]
 
 
 def standardized_call(

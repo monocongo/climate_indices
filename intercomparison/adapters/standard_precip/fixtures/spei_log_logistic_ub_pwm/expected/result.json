@@ -10,7 +10,7 @@
     "inverse_normal": "exact",
     "location_offset": "fitted",
     "missing_data_minimum_sample": "nan_rows_dropped_fit_needs_4",
-    "output_bound": "clip_cdf_1e-16",
+    "output_bound": "clip_cdf_1e-16_nan_outside_support",
     "plotting_position": "not_applicable",
     "scale": 3,
     "zero_handling": "none"
@@ -31,7 +31,7 @@
     "scipy": "1.18.1"
   },
   "version": "2.0.0",
-  "wall_time_s": 0.01944916701177135,
+  "wall_time_s": 0.013363333011511713,
   "warnings": [
     "A future version of pandas will return a BaseOffset object instead of a string from infer_freq. Use pd.set_option('future.infer_freq_returns_offset', True) to get the future behavior, or set to False to keep the old behavior and silence this warning. To preserve the string representation, use ``infer_freq(...).freqstr``."
   ]

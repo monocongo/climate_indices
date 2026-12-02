@@ -5,7 +5,8 @@ adapter refuses it. This runs the same input, division 0101 SPI-3 (``tests/fixtu
 configuration ``spi-gamma-ml`` of method-matrix.json (gamma, maximum likelihood with the location at 0, zeros leaving
 the fit), through both adapters, and prints how far apart the two series are. It is a provenance record, not part of CI.
 
-Run in the repository environment: ``uv run python intercomparison/adapters/standard_precip/slice_ml.py <work_dir>``.
+Run in the repository environment: ``uv run python intercomparison/adapters/standard_precip/slice_ml.py <work_dir>``,
+with a new or empty directory.
 Each adapter builds its own locked environment on first use (network needed).
 """
 
@@ -42,6 +43,9 @@ def command(name: str) -> list[str]:
 
 
 def main(work: Path) -> dict[str, object]:
+    # run.run_adapter empties <work>/<adapter> first, so the directory must be new or empty
+    if work.exists() and any(work.iterdir()):
+        raise SystemExit(f"{work}: use a new or empty directory")
     values = np.load(ROOT / "tests" / "fixture" / "palmer" / DIVISION / "precips.npy")
     times = run.monthly_times(1895, len(values))
     request = run.write_request(

@@ -39,7 +39,10 @@ def compute(request: dict[str, Any], inputs: Inputs) -> dict[str, Any]:
     frame = pd.DataFrame({"date": pd.date_range(f"{times[0]}-01", periods=len(times), freq="MS"), "x": values})
     calculate = (SPI if index == "spi" else SPEI)().calculate
     # the index is the last column: after the date, the input and (for a scale above 1) the accumulation
-    result = calculate(frame, "date", "x", **kwargs).iloc[:, -1]
+    scored = calculate(frame, "date", "x", **kwargs)
+    result = scored.iloc[:, -1]
+    # the accumulation is the column before the index: the input itself at scale 1
+    unscored = int((scored.iloc[:, -2].notna() & result.isna()).sum())
     return {
         "version": importlib.metadata.version("standard-precip"),
         "effective_method": effective,
@@ -50,7 +53,7 @@ def compute(request: dict[str, Any], inputs: Inputs) -> dict[str, Any]:
             "scipy": scipy.__version__,
             "lmoments3": importlib.metadata.version("lmoments3"),
         },
-        "warnings": mapping.standardized_notes(index, effective["distribution"]),
+        "warnings": [*mapping.standardized_notes(index, effective["distribution"]), *mapping.unscored_note(unscored)],
         "series": {index: (list(times), [float(v) for v in result.to_numpy()])},
     }
 

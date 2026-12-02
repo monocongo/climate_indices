@@ -13,7 +13,7 @@
     "output_bound": "clip_cdf_1e-16",
     "plotting_position": "not_applicable",
     "scale": 3,
-    "zero_handling": "mass_n0_over_n"
+    "zero_handling": "mass_n0_over_n_plus_fitted_cdf_at_zero"
   },
   "outputs": {
     "spi": {
@@ -31,7 +31,7 @@
     "scipy": "1.18.1"
   },
   "version": "2.0.0",
-  "wall_time_s": 0.01183745899470523,
+  "wall_time_s": 0.014072291029151529,
   "warnings": [
     "A future version of pandas will return a BaseOffset object instead of a string from infer_freq. Use pd.set_option('future.infer_freq_returns_offset', True) to get the future behavior, or set to False to keep the old behavior and silence this warning. To preserve the string representation, use ``infer_freq(...).freqstr``."
   ]

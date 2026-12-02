@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -123,21 +124,27 @@ def test_gamma_maximum_likelihood_becomes_the_documented_call() -> None:
 
 
 @pytest.mark.parametrize(
-    ("distribution", "estimator", "dist_type", "fit_type", "location", "zeros"),
+    ("distribution", "estimator", "dist_type", "fit_type", "location", "zeros", "bound"),
     [
-        ("gamma", "ub_pwm", "gam", "lmom", "fixed_0", "mass_n0_over_n"),
-        ("gamma", "ml", "gam", "mle", "fixed_0", "mass_n0_over_n"),
-        ("pearson3", "ub_pwm", "pe3", "lmom", "fitted", "mass_n0_over_n"),
-        ("log_logistic", "ub_pwm", "glo", "lmom", "fitted", "none"),
+        ("gamma", "ub_pwm", "gam", "lmom", "fixed_0", "mass_n0_over_n", "clip_cdf_1e-16"),
+        ("gamma", "ml", "gam", "mle", "fixed_0", "mass_n0_over_n", "clip_cdf_1e-16"),
+        # F(0) of a fitted-location Pearson III can be positive, so a zero does not score n0 / n
+        ("pearson3", "ub_pwm", "pe3", "lmom", "fitted", "mass_n0_over_n_plus_fitted_cdf_at_zero", "clip_cdf_1e-16"),
+        # lmoments3's generalized logistic has no support bounds: outside the fitted support the index is NaN
+        ("log_logistic", "ub_pwm", "glo", "lmom", "fitted", "none", "clip_cdf_1e-16_nan_outside_support"),
     ],
 )
 def test_each_accepted_pair_names_its_fit_and_what_standard_precip_fixes_for_it(
-    distribution: str, estimator: str, dist_type: str, fit_type: str, location: str, zeros: str
+    distribution: str, estimator: str, dist_type: str, fit_type: str, location: str, zeros: str, bound: str
 ) -> None:
     positions = {"scale": 1, "distribution": distribution, "estimator": estimator}
     kwargs, effective = mapping.standardized_call("spei", positions, MONTHS)
     assert (kwargs["dist_type"], kwargs["fit_type"]) == (dist_type, fit_type)
-    assert (effective["location_offset"], effective["zero_handling"]) == (location, zeros)
+    assert (effective["location_offset"], effective["zero_handling"], effective["output_bound"]) == (
+        location,
+        zeros,
+        bound,
+    )
     assert "baseline_start" not in kwargs  # no calibration_period: the whole record
 
 
@@ -206,6 +213,12 @@ def test_a_positive_support_distribution_on_a_water_balance_is_run_with_a_warnin
     assert all("inappropriate" in note for note in notes)
 
 
+def test_steps_with_an_accumulation_and_no_index_are_noted() -> None:
+    assert mapping.unscored_note(0) == []
+    (note,) = mapping.unscored_note(2)
+    assert note.startswith("2 step(s) have a finite accumulation and a NaN index")
+
+
 def test_inputs_must_be_the_ones_of_the_index_on_one_monthly_axis() -> None:
     assert mapping.check_inputs("spi", {"precip": MONTHS}, {"precip": "mm"}) == MONTHS
     both = {"precip": MONTHS, "pet": MONTHS}
@@ -216,6 +229,8 @@ def test_inputs_must_be_the_ones_of_the_index_on_one_monthly_axis() -> None:
         mapping.check_inputs("spei", {"precip": MONTHS, "pet": MONTHS[1:]}, {"precip": "mm", "pet": "mm"})
     with pytest.raises(contract.ContractError, match="same units"):
         mapping.check_inputs("spei", both, {"precip": "mm", "pet": "inch"})
+    with pytest.raises(contract.ContractError, match="same units"):  # two undeclared units are not one unit
+        mapping.check_inputs("spei", both, {"precip": None, "pet": None})
     with pytest.raises(contract.ContractError, match="consecutive calendar months"):
         mapping.check_inputs("spi", {"precip": [f"2000-01-{d:02d}" for d in range(1, 8)]}, {"precip": "mm"})
 
@@ -251,9 +266,11 @@ def test_frozen_metadata_is_what_the_mapping_says(case: str) -> None:
     _, effective = mapping.standardized_call(request["index"], request["positions"], times)
     result, _, _ = _expected(case)
     assert result["effective_method"] == effective
-    # the one warning is pandas' own, raised inside standard_precip on every call
-    assert result["warnings"]
-    assert all(w.startswith("A future version of pandas will return a BaseOffset") for w in result["warnings"])
+    # pandas' own FutureWarning is raised inside standard_precip when it checks the spacing, which it does above scale 1
+    pandas_warnings = [w for w in result["warnings"] if w.startswith("A future version of pandas will return")]
+    assert len(pandas_warnings) == (1 if request["positions"]["scale"] > 1 else 0)
+    others = [w for w in result["warnings"] if w not in pandas_warnings]
+    assert others == mapping.standardized_notes(request["index"], request["positions"]["distribution"])
 
 
 def test_frozen_gamma_maximum_likelihood_equals_a_scipy_fit_per_calendar_month() -> None:
@@ -285,25 +302,37 @@ def test_frozen_index_orders_each_calendar_month_by_its_accumulation(case: str) 
         assert (np.diff(frozen[selected][order]) >= 0).all()
 
 
-def test_frozen_gamma_l_moments_stay_close_to_the_maximum_likelihood_gamma_on_the_same_baseline() -> None:
-    # Both fit the gamma with its location at 0 to the 15 baseline years, so a wrong month, scale or baseline moves
-    # values by 1 or more. Observed over the 25 years: largest 0.28, mean 0.068 (the two estimators differ in the tails).
-    case = "spi_gamma_ub_pwm_baseline"
+def _gamma_maximum_likelihood_on(case: str, first_year: int, last_year: int) -> np.ndarray:
+    """Gamma SPI by maximum likelihood fitted to the years given and applied to every row, from scipy alone."""
     months, years, rolled = _accumulated(case)
-    _, _, frozen = _expected(case)
     reference = np.full(len(rolled), np.nan)
     for month in range(1, 13):
         selected = (months == month) & np.isfinite(rolled)
-        baseline = selected & (years >= 1995) & (years <= 2009)
-        fitting = rolled[baseline]
+        fitting = rolled[selected & (years >= first_year) & (years <= last_year)]
         p0 = (fitting == 0).sum() / len(fitting)
         shape, loc, scale = stats.gamma.fit(fitting[fitting > 0], floc=0)
         cdf = p0 + (1 - p0) * stats.gamma.cdf(rolled[selected], shape, loc, scale)
         cdf[rolled[selected] == 0] = p0
         reference[selected] = stats.norm.ppf(np.clip(cdf, 1e-16, 1 - 1e-16))
-    difference = np.abs(frozen - reference)
-    assert np.nanmax(difference) < 0.5
-    assert np.nanmean(difference) < 0.15
+    return reference
+
+
+def test_frozen_gamma_l_moments_are_fitted_on_the_baseline_years() -> None:
+    # The L-moment and maximum-likelihood estimators differ in the tails (observed on the right baseline: largest 0.28,
+    # mean 0.068), so the comparison cannot be exact. The right baseline must still be the closest of the alternatives
+    # an adapter could mistake it for: the whole record, a year shorter, a year later, the first 15 years. Observed
+    # means: 0.068 against 0.156, 0.109, 0.091 and 0.161.
+    case = "spi_gamma_ub_pwm_baseline"
+    _, _, frozen = _expected(case)
+    gap = {
+        span: np.abs(frozen - _gamma_maximum_likelihood_on(case, *span))
+        for span in [(1995, 2009), (1990, 2014), (1995, 2008), (1996, 2010), (1990, 2004)]
+    }
+    assert np.nanmax(gap[(1995, 2009)]) < 0.5
+    right = np.nanmean(gap[(1995, 2009)])
+    assert right < 0.15
+    for wrong in [(1990, 2014), (1995, 2008), (1996, 2010), (1990, 2004)]:
+        assert right < np.nanmean(gap[wrong]), wrong
 
 
 # --- live rerun of the pinned adapter ---
@@ -333,3 +362,60 @@ def test_live_adapter_reproduces_the_frozen_output(case: str, tmp_path: Path) ->
     assert times == frozen_times
     # Not a hash: another platform can change last bits; the maximum-likelihood shape is a root find.
     np.testing.assert_allclose(np.asarray(values), frozen, rtol=1e-6, atol=1e-6, equal_nan=True)
+
+
+def _run_adapter(
+    directory: Path, index: str, positions: dict[str, Any], series: dict[str, np.ndarray]
+) -> dict[str, Any]:
+    """Write a request over monthly series from 2000, run the pinned adapter on it, and return the verified result."""
+    times = [f"{2000 + i // 12}-{i % 12 + 1:02d}" for i in range(len(next(iter(series.values()))))]
+    inputs = {
+        name: {
+            "path": f"{name}.csv",
+            "sha256": contract.write_series(directory / f"{name}.csv", times, values.tolist()),
+            "units": "mm",
+        }
+        for name, values in series.items()
+    }
+    request = {
+        "schema_version": contract.SCHEMA_VERSION,
+        "study": "live-check",
+        "unit": "synthetic",
+        "index": index,
+        "positions": positions,
+        "inputs": inputs,
+    }
+    contract.write_json(directory / "request.json", request)
+    command = [
+        "uv",
+        "run",
+        "--locked",
+        "--offline",
+        "--project",
+        str(ADAPTER_DIR),
+        "python",
+        str(ADAPTER_DIR / "adapter.py"),
+    ]
+    subprocess.run([*command, "run", str(directory / "request.json"), str(directory / "out")], check=True)
+    return contract.read_result(directory / "out" / "result.json")
+
+
+@needs_adapter_env
+def test_live_a_positive_support_distribution_on_a_water_balance_carries_its_note(tmp_path: Path) -> None:
+    rng = np.random.default_rng(3)
+    series = {"precip": rng.gamma(2.0, 30.0, 120).round(1), "pet": np.full(120, 40.0)}
+    positions = {"scale": 3, "distribution": "gamma", "estimator": "ub_pwm"}
+    result = _run_adapter(tmp_path, "spei", positions, series)
+    assert mapping.standardized_notes("spei", "gamma")[0] in result["warnings"]
+
+
+@needs_adapter_env
+def test_live_a_log_logistic_value_outside_the_fitted_support_is_nan_and_noted(tmp_path: Path) -> None:
+    # January 2005 is below the lower bound of the log-logistic fitted to the January balances of 2000 to 2004
+    balance = np.random.default_rng(0).normal(5, 2, 72)
+    balance[::12] = [0, 1, 2, 3, 10, -1]
+    positions = {"scale": 1, "distribution": "log_logistic", "estimator": "ub_pwm", "calibration_period": "2000/2004"}
+    result = _run_adapter(tmp_path, "spei", positions, {"precip": balance, "pet": np.zeros(72)})
+    _, values = contract.read_entry_series(tmp_path / "out", result["outputs"]["spei"], "spei")
+    assert math.isnan(values[60])  # January 2005
+    assert any("have a finite accumulation and a NaN index" in w for w in result["warnings"])

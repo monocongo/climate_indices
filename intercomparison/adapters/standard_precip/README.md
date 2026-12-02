@@ -40,15 +40,15 @@ and the driver records a `method:` warning when the two differ.
 | `distribution` | argument | dist_type | gamma (gam), pearson3 (pe3), log_logistic (glo) |
 | `estimator` | argument | fit_type | ub_pwm (lmom, Hosking's L-moments), ml (mle, gamma only) |
 | `location_offset` | fixed | none | gamma: fixed_0; pearson3 and log_logistic: fitted |
-| `zero_handling` | fixed | none | gamma and pearson3: zeros leave the fit and score n0 / n; log_logistic: no zero mass |
+| `zero_handling` | fixed | none | zeros leave the fit of gamma and pearson3, which score n0 / n + (1 - n0 / n) F(0) with F the fitted CDF (F(0) is 0 for gamma, positive for a pearson3 fit with support below 0); log_logistic: no zero mass |
 | `plotting_position` | fixed | none | parametric fit |
 | `inverse_normal` | fixed | none | scipy norm ppf |
-| `output_bound` | fixed | none | the CDF is clipped to [1e-16, 1 - 1e-16]: -8.222 and +8.210 |
+| `output_bound` | fixed | none | the CDF is clipped to [1e-16, 1 - 1e-16]: -8.222 and +8.210; lmoments3's log_logistic has no support bounds, so a value outside the fitted support is NaN |
 | `missing_data_minimum_sample` | fixed | none | rows with a missing value leave the fit; a fit needs 4 values, counted after zeros leave |
 | `fit_failure` | fixed | none | a group that cannot be fitted is NaN, with one warning per column |
 
 Only four (distribution, estimator) pairs are accepted: gamma with `ub_pwm` or `ml`, and `pearson3` and `log_logistic`
-with `ub_pwm`. The package registers more distributions and a maximum-likelihood fit for each, but these are the ones
+with `ub_pwm`. The package registers more distributions, and a maximum-likelihood fit for each but Wakeby, but these are the ones
 this adapter has run; any other pair is refused, not guessed at. A request for `thom_closed_form`, which
 standard_precip does not have (its gamma L-moment fit is Hosking's rational approximation from L1 and L2), is refused
 too. The tokens `ml` and `gamma` are those of the `xclim` adapter. `ub_pwm`, `pearson3` and `log_logistic` are new here,
@@ -62,8 +62,17 @@ for `glo` is scipy's `genlogistic`, which the method matrix records as a differe
 
 The effective `calibration_period` is the part of the record inside the requested years, to the month when it does
 not start in January and end in December. standard_precip raises when the window holds no row; the adapter refuses
-first. A pandas `FutureWarning` about `infer_freq` is raised inside standard_precip on every call and is recorded in
-every result's `warnings`.
+first. A pandas `FutureWarning` about `infer_freq` is raised inside standard_precip when it checks the spacing of the
+series, which it does only above `scale` 1, and is recorded in the result's `warnings` then.
+
+Two outcomes are silent in standard_precip and are warned about here. A step whose accumulation is finite and whose index is
+NaN, either in a calendar month the package could not fit (it warns once per column) or, for `log_logistic`, outside the
+support of the fit (it does not warn), is counted in a result warning. And `log_logistic` is the one distribution whose
+index is not bounded by the CDF clip: lmoments3's generalized logistic has no support bounds, so a value beyond the fitted
+range is NaN, not -8.222 or +8.210 (the effective `output_bound` says so). A zero scores n0 / n for gamma only: the zeros
+leave the fit, but the mixed CDF adds F(0) of the fit to the mass, which is 0 for gamma and positive for a Pearson III
+fitted with support below 0 (a zero then scores about -0.83, not -0.97, for six accumulations 0, 20, ..., 100 with
+one zero), so the effective `zero_handling` of `pearson3` is `mass_n0_over_n_plus_fitted_cdf_at_zero`.
 
 ## Fixtures
 
@@ -88,11 +97,14 @@ for case in intercomparison/adapters/standard_precip/fixtures/*; do
 done
 ```
 
-The offline tests check the gamma maximum-likelihood case against `scipy.stats.gamma.fit(..., floc=0)` per calendar month,
-written without standard_precip, and the L-moment cases against invariants: the index orders each calendar month by its
-accumulation, a zero accumulation scores the inverse normal of n0 / n, the values stay inside the CDF clip, and the
-gamma L-moment index stays within 0.5 of the maximum-likelihood gamma fitted on the same baseline (observed 0.28; the
-two estimators differ in the tails). lmoments3's own fits are not recomputed.
+The offline tests check the gamma maximum-likelihood case against `scipy.stats.gamma.fit(..., floc=0)` per calendar
+month, written without standard_precip, including the exact score of the zero windows. The L-moment cases are checked
+against invariants: the index orders each calendar month by its accumulation, the NaN pattern is that of the accumulation,
+and the values stay inside the CDF clip. The baseline case also checks that the L-moment gamma is the one fitted on the
+baseline years: it lies within 0.5 of a maximum-likelihood gamma fitted on 1995 to 2009 (observed 0.28; the two estimators
+differ in the tails), and closer to it (mean 0.068) than to the same fit on the whole record, a year shorter, a year later
+or the first 15 years (0.091 to 0.161). lmoments3's own fits are not recomputed, and the zero score of the L-moment cases is
+not checked.
 
 ## The documentation example
 
