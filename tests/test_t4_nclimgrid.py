@@ -36,12 +36,16 @@ t4 = _load()
 LAT, LON = [30.0, 31.0], [-100.0, -99.0, -98.0]
 
 
-def _write(path: Path, name: str, values: np.ndarray, months: pd.DatetimeIndex) -> Path:
+UNITS = {"prcp": "millimeter", "tavg": "degree_Celsius"}
+
+
+def _write(path: Path, name: str, values: np.ndarray, months: pd.DatetimeIndex, lat: list[float] = LAT) -> Path:
     da = xr.DataArray(
         values.astype("<f4"),
         dims=("time", "lat", "lon"),
-        coords={"time": months, "lat": LAT, "lon": LON},
+        coords={"time": months, "lat": lat, "lon": LON},
         name=name,
+        attrs={"units": UNITS[name]},
     )
     da.to_dataset().to_netcdf(path, engine="h5netcdf")
     return path
@@ -117,7 +121,10 @@ def test_write_tier_round_trips_the_mask(tmp_path: Path, window_pair: tuple[Path
         assert tier.sizes["time"] == 528
         assert int(np.isfinite(tier["prcp"].isel(time=0)).sum()) == 5
         assert bool(np.isnan(tier["tavg"].isel(time=300, lat=1, lon=2)))
-        assert tier["prcp"].attrs.get("units", "") == ""
+        assert tier["prcp"].attrs["units"] == "millimeter"
+        assert tier["tavg"].attrs["units"] == "degree_Celsius"
+        assert "reduced and modified" in tier.attrs["history"]
+        assert (tier["prcp"].isel(lat=0, lon=0) == 0).all()  # zeros survive
 
 
 def test_t4_records_validate_and_agree_with_the_inputs_doc() -> None:
@@ -135,3 +142,149 @@ def test_t4_records_validate_and_agree_with_the_inputs_doc() -> None:
             assert retrieval["size"] > 0
         assert entry["retrievals"][0]["sha256"] in doc, f"{name} pinned digest missing from inputs.md"
     assert provenance["checksum_sha256"] in doc
+
+
+def _independent_digest(prcp_path: Path, tavg_path: Path) -> str:
+    """The layout in the module docstring, rebuilt without the module's helpers."""
+    import hashlib
+
+    with xr.open_dataset(prcp_path) as p, xr.open_dataset(tavg_path) as t:
+        p, t = (
+            p["prcp"].sel(time=slice("1981-01-01", "2024-12-31")),
+            t["tavg"].sel(time=slice("1981-01-01", "2024-12-31")),
+        )
+        mask = np.isfinite(p.values[0])
+        h = hashlib.sha256()
+        h.update(p["time"].values.astype("datetime64[ns]").astype("<i8").tobytes())
+        h.update(p["lat"].values.astype("<f8").tobytes())
+        h.update(p["lon"].values.astype("<f8").tobytes())
+        for da in (p, t):
+            h.update(np.where(mask, da.values, np.float32("nan")).astype("<f4").tobytes())
+        return h.hexdigest()
+
+
+def test_digest_layout_matches_the_documented_definition(window_pair: tuple[Path, Path]) -> None:
+    assert t4.tier_summary(*window_pair)["content_sha256"] == _independent_digest(*window_pair)
+
+
+def test_digest_canonicalises_nan_at_land_cells_after_the_first_step(tmp_path: Path) -> None:
+    months = pd.date_range("1981-01-01", "2024-12-01", freq="MS")
+    prcp, tavg = _data(months, sea_first_step=False)
+    for sub in ("a", "b"):
+        (tmp_path / sub).mkdir()
+    prcp[100, 0, 1] = np.nan
+    tavg[200, 1, 0] = np.nan
+    a = t4.tier_summary(*_pair(tmp_path / "a", months, prcp, tavg))
+    odd_nan = np.array([0x7FC00001], dtype="<u4").view("<f4")[0]
+    prcp[100, 0, 1] = odd_nan
+    tavg[200, 1, 0] = odd_nan
+    b = t4.tier_summary(*_pair(tmp_path / "b", months, prcp, tavg))
+    assert a["land_cells"] == b["land_cells"] == 6  # a later NaN does not remove a cell
+    assert a["content_sha256"] == b["content_sha256"]
+
+
+def test_raw_identity_matches_hashlib_and_the_s3_crc32_form(tmp_path: Path) -> None:
+    import hashlib
+
+    path = tmp_path / "x.bin"
+    path.write_bytes(b"123456789")
+    found = t4.raw_identity(path)
+    assert found == {"size": 9, "sha256": hashlib.sha256(b"123456789").hexdigest(), "crc32": "y/Q5Jg=="}
+
+
+def test_guards_exit_on_mismatched_coordinates_and_an_empty_window(tmp_path: Path) -> None:
+    months = pd.date_range("1981-01-01", "1982-12-01", freq="MS")
+    prcp, tavg = _data(months, sea_first_step=False)
+    a = tmp_path / "a"
+    a.mkdir()
+    prcp_path = _write(a / "prcp.nc", "prcp", prcp, months)
+    shifted = _write(a / "tavg.nc", "tavg", tavg, months, lat=[30.0, 31.5])
+    with pytest.raises(SystemExit, match="differ in lat"):
+        t4.tier_summary(prcp_path, shifted)
+    early = pd.date_range("1975-01-01", "1976-12-01", freq="MS")
+    b = tmp_path / "b"
+    b.mkdir()
+    e_prcp, e_tavg = _data(early, sea_first_step=False)
+    with pytest.raises(SystemExit, match="no time steps"):
+        t4.tier_summary(_write(b / "prcp.nc", "prcp", e_prcp, early), _write(b / "tavg.nc", "tavg", e_tavg, early))
+
+
+@pytest.fixture
+def pinned(tmp_path: Path, window_pair: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """Point the CLI's records at the fixture files, as if they were the pinned retrieval."""
+    prcp_path, tavg_path = window_pair
+    sources = {
+        "files": {
+            "prcp": {"retrievals": [{"label": "pinned", **t4.raw_identity(prcp_path)}]},
+            "tavg": {"retrievals": [{"label": "pinned", **t4.raw_identity(tavg_path)}]},
+        }
+    }
+    records = tmp_path / "records"
+    records.mkdir()
+    (records / "sources.json").write_text(json.dumps(sources))
+    (records / "provenance.json").write_text(
+        json.dumps({"checksum_sha256": t4.tier_summary(*window_pair)["content_sha256"]})
+    )
+    monkeypatch.setattr(t4, "SOURCES_PATH", records / "sources.json")
+    monkeypatch.setattr(t4, "PROVENANCE_PATH", records / "provenance.json")
+    return window_pair
+
+
+def _argv(command: str, pair: tuple[Path, Path], *extra: str) -> list[str]:
+    return [command, "--prcp", str(pair[0]), "--tavg", str(pair[1]), *extra]
+
+
+def test_verify_exit_codes(pinned: tuple[Path, Path], capsys: pytest.CaptureFixture[str]) -> None:
+    assert t4.main(_argv("verify", pinned)) == 0
+    assert "matches retrieval pinned" in capsys.readouterr().out
+    assert t4.main(_argv("verify", (pinned[1], pinned[1]))) == 1  # tavg bytes offered as prcp
+    assert "prcp: MISMATCH" in capsys.readouterr().out
+
+
+def test_prepare_writes_the_tier_only_after_the_digest_matches(
+    tmp_path: Path, pinned: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "tier.nc"
+    assert t4.main(_argv("prepare", pinned, "--out", str(out))) == 0
+    assert out.exists()
+    assert "content digest matches" in capsys.readouterr().out
+    t4.PROVENANCE_PATH.write_text(json.dumps({"checksum_sha256": "0" * 64}))
+    other = tmp_path / "other.nc"
+    assert t4.main(_argv("prepare", pinned, "--out", str(other))) == 1
+    assert "content digest MISMATCH" in capsys.readouterr().err
+    assert not other.exists()
+
+
+def test_prepare_refuses_to_overwrite_an_input_or_an_existing_file(pinned: tuple[Path, Path], tmp_path: Path) -> None:
+    before = pinned[0].read_bytes()
+    with pytest.raises(SystemExit, match="refusing to overwrite"):
+        t4.main(_argv("prepare", pinned, "--out", str(pinned[0])))
+    assert pinned[0].read_bytes() == before
+    existing = tmp_path / "existing.nc"
+    existing.write_bytes(b"keep")
+    with pytest.raises(SystemExit, match="refusing to overwrite"):
+        t4.main(_argv("prepare", pinned, "--out", str(existing)))
+    assert existing.read_bytes() == b"keep"
+
+
+def test_main_requires_a_subcommand_and_both_files() -> None:
+    for argv in ([], ["verify"], ["verify", "--prcp", "a.nc"]):
+        with pytest.raises(SystemExit) as raised:
+            t4.main(argv)
+        assert raised.value.code == 2
+
+
+def test_partial_final_slab_and_coordinate_sensitivity(tmp_path: Path) -> None:
+    months = pd.date_range("1981-01-01", "1982-02-01", freq="MS")  # 14 months: a full slab and a partial one
+    prcp, tavg = _data(months, sea_first_step=False)
+    for sub in ("a", "b"):
+        (tmp_path / sub).mkdir()
+    a_pair = _pair(tmp_path / "a", months, prcp, tavg)
+    a = t4.tier_summary(*a_pair)
+    assert a["months"] == 14
+    assert a["content_sha256"] == _independent_digest(*a_pair)
+    moved = (
+        _write(tmp_path / "b" / "prcp.nc", "prcp", prcp, months, lat=[30.0, 31.5]),
+        _write(tmp_path / "b" / "tavg.nc", "tavg", tavg, months, lat=[30.0, 31.5]),
+    )
+    assert t4.tier_summary(*moved)["content_sha256"] != a["content_sha256"]
