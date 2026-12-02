@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from climate_indices._stateful_xarray import StatefulAlignment, stateful_recurrence_xarray
+from climate_indices._stateful_xarray import StatefulAlignment, stateful_recurrence_xarray, time_first_block
 from climate_indices.exceptions import CoordinateValidationError, InputAlignmentWarning
 from climate_indices.xarray_adapter import _wrap_spatial
 
@@ -30,6 +30,25 @@ def _time_series(periods: int = 6, cells: int = 3) -> xr.DataArray:
             "cell": np.arange(cells),
         },
     )
+
+
+def test_time_first_block_of_a_time_first_input_is_a_view() -> None:
+    values = np.arange(24.0).reshape(4, 2, 3)
+    # apply_ufunc hands a kernel a (time, lat, lon) input with time moved last
+    block = np.moveaxis(values, 0, -1)
+    moved = time_first_block(block)
+    assert moved.flags.c_contiguous
+    assert np.shares_memory(moved, values)
+    np.testing.assert_array_equal(moved, values)
+
+
+def test_time_first_block_of_a_time_last_input_is_copied_into_c_order() -> None:
+    block = np.arange(24.0).reshape(2, 3, 4)
+    moved = time_first_block(block)
+    assert moved.shape == (4, 2, 3)
+    assert moved.flags.c_contiguous
+    assert not np.shares_memory(moved, block)
+    np.testing.assert_array_equal(moved, np.moveaxis(block, -1, 0))
 
 
 def test_run_is_eager_preserves_time_attributes_and_extra_coordinates() -> None:
