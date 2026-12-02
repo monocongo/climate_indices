@@ -1,0 +1,22 @@
+{
+  "index": "spi",
+  "inputs": {
+    "precip": {
+      "path": "precip.csv",
+      "sha256": "fbc919bf1d01131eb6a05c12bd86a1a446929bb75909a4b4a00b903c67e05ee3",
+      "units": "mm"
+    }
+  },
+  "positions": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "1990/2014",
+    "distribution": "gamma",
+    "estimator": "thom_closed_form",
+    "scale": 3,
+    "zero_handling": "mass_n0_over_n"
+  },
+  "schema_version": 1,
+  "study": "vonk_spei-fixture-spi_gamma_zero_windows",
+  "unit": "synthetic"
+}
