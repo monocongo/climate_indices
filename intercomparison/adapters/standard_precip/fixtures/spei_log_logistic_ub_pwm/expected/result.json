@@ -1,0 +1,38 @@
+{
+  "comparator": "standard_precip",
+  "effective_method": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "1990/2014",
+    "distribution": "log_logistic",
+    "estimator": "ub_pwm",
+    "fit_failure": "nan_group_warned",
+    "inverse_normal": "exact",
+    "location_offset": "fitted",
+    "missing_data_minimum_sample": "nan_rows_dropped_fit_needs_4",
+    "output_bound": "clip_cdf_1e-16",
+    "plotting_position": "not_applicable",
+    "scale": 3,
+    "zero_handling": "none"
+  },
+  "outputs": {
+    "spei": {
+      "path": "spei.csv",
+      "sha256": "1845c21851edfa43dbef7375f859733f718f71b11e6565cecb3923adf7fe8260"
+    }
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "schema_version": 1,
+  "software": {
+    "lmoments3": "1.0.8",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "python": "3.12.13",
+    "scipy": "1.18.1"
+  },
+  "version": "2.0.0",
+  "wall_time_s": 0.01944916701177135,
+  "warnings": [
+    "A future version of pandas will return a BaseOffset object instead of a string from infer_freq. Use pd.set_option('future.infer_freq_returns_offset', True) to get the future behavior, or set to False to keep the old behavior and silence this warning. To preserve the string representation, use ``infer_freq(...).freqstr``."
+  ]
+}

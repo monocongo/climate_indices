@@ -1,0 +1,10 @@
+# Environment of the standard_precip adapter only (REFIMPL-14, issue 1616). Not a package and not a member
+# of the repository's uv project: its NumPy, pandas and lmoments3 pins must not touch the root uv.lock.
+[project]
+name = "intercomparison-standard-precip-adapter"
+version = "0.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["standard-precip==2.0.0"]
+
+[tool.uv]
+package = false

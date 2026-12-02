@@ -1,0 +1,27 @@
+{
+  "index": "spei",
+  "inputs": {
+    "pet": {
+      "path": "pet.csv",
+      "sha256": "8adc8f675870cb2d57fd9e592b6f1fdfb76afb722d0af74fd61d24deaec31d0c",
+      "units": "mm"
+    },
+    "precip": {
+      "path": "precip.csv",
+      "sha256": "954b30b43a18e6b27808c7e50b6b60fa7c9b1e991c257c5f256f8dc9bfe5fddf",
+      "units": "mm"
+    }
+  },
+  "positions": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "1990/2014",
+    "distribution": "log_logistic",
+    "estimator": "ub_pwm",
+    "scale": 3,
+    "zero_handling": "none"
+  },
+  "schema_version": 1,
+  "study": "standard_precip-fixture-spei_log_logistic_ub_pwm",
+  "unit": "synthetic"
+}
