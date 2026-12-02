@@ -1,7 +1,7 @@
 {
   "endpoint": "https://noaa-nclimgrid-monthly-pds.s3.amazonaws.com/",
   "dataset": "NODD noaa-nclimgrid-monthly-pds, us-east-1 (registry.opendata.aws/noaa-nclimgrid)",
-  "versioning": "The bucket is unversioned: ListObjectVersions on 2026-12-02 lists only the null version. An object replaced in place cannot be fetched again.",
+  "versioning": "The bucket is unversioned: an author ListObjectVersions request on 2026-12-02 listed only the null version (response not retained). An object replaced in place cannot be fetched again.",
   "files": {
     "prcp": {
       "object_key": "nclimgrid_prcp.nc",
@@ -30,7 +30,7 @@
           "last_modified": "2026-11-10T20:31:48Z",
           "etag": "f9657d556fe73a457c207026eacf2eee",
           "months": "1895-01 to 2026-10 (1582)",
-          "obtainable_from_endpoint": "yes, by size and CRC32 match on 2026-12-02; not downloaded again"
+          "obtainable_from_endpoint": "probably: size and CRC32 of the live object match this record on 2026-12-02; SHA-256 not checked"
         }
       ]
     },
@@ -61,10 +61,10 @@
           "last_modified": "2026-11-14T17:47:12Z",
           "etag": "a3c96483b74f2a409fc1879671fbcc42",
           "months": "1895-01 to 2026-10 (1582)",
-          "obtainable_from_endpoint": "yes, by size and CRC32 match on 2026-12-02; Last-Modified is two days after this local copy was retrieved, so the object was rewritten with identical bytes; not downloaded again"
+          "obtainable_from_endpoint": "probably: size and CRC32 of the live object match this record on 2026-12-02; SHA-256 not checked. Its Last-Modified is two days after this copy was retrieved, so the object was probably rewritten with the same content"
         }
       ]
     }
   },
-  "note": "For the 2026-11 retrievals, last_modified and etag are the values the live object returned on 2026-12-02. The local copies were hashed; the live objects were only HEAD-requested, and their size and CRC32 equal the local copies."
+  "note": "For the 2026-11 retrievals, last_modified and etag are the values the live object returned to a HEAD request on 2026-12-02. The local copies were hashed; the live objects were not downloaded, and their size and CRC32 equal the local copies. A matching size and CRC32 is not a SHA-256 match."
 }

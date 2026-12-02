@@ -306,7 +306,8 @@ The tier is therefore identified by a content digest as well.
 
 The tier content digest is `b8f5cad31c4ea3578bdd70d0cf53b7e04183a01a4eb346ef709e52a79c4433ce`.
 It is the SHA-256 of the window's time, latitude and longitude coordinates, then `prcp` and `tavg` as little-endian float32 over (time, lat, lon), with every masked or missing value written as one canonical NaN.
-It does not depend on months outside 1981-2024 or on how a NetCDF was written.
+It does not depend on months outside 1981-2024 or on a NetCDF's chunking and compression.
+It hashes decoded values, so a copy that stores the coordinates at another precision, or `-0.0` where another has `0.0`, has a different digest.
 
 **Obtain and verify.**
 
@@ -318,15 +319,15 @@ uv run python intercomparison/t4_nclimgrid.py verify  --prcp nclimgrid_prcp.nc -
 uv run python intercomparison/t4_nclimgrid.py prepare --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc [--out tier.nc]
 ```
 
-`verify` compares each file with every retrieval in `sources.json`.
+`verify` compares each file with every retrieval in `sources.json`; it fails on a fresh download (for example one with more months), and `prepare` then decides.
 `prepare` applies the selection rule below, prints the land-cell and zero counts, and compares the content digest with `provenance.json`.
 Both exit 1 on a mismatch.
 `prepare` neither replaces zeros nor converts units.
 
 **Revisions.**
-Both pinned objects were replaced on the endpoint after retrieval (`nclimgrid_prcp.nc` on 2026-11-10, `nclimgrid_tavg.nc` on 2026-11-14), so the pinned bytes cannot be downloaded again.
+Both pinned objects have been replaced on the endpoint (`nclimgrid_prcp.nc`: live Last-Modified 2026-11-10; `nclimgrid_tavg.nc`: replaced before the 2026-11-12 retrieval of its later copy, while its live Last-Modified is 2026-11-14), so the pinned bytes cannot be downloaded again.
 The replacements append two months, 2026-09 and 2026-10 (1582 instead of 1580).
-On 2026-12-02 the pinned copies and the 2026-11 copies gave the same content digest, so NCEI's revision left 1981-2024 unchanged in both variables.
+On 2026-12-02 the pinned copies and the 2026-11 copies, which match the live objects by size and CRC32, gave the same content digest, so NCEI's revision left 1981-2024 unchanged in both variables.
 A download is accepted as the tier when `prepare` reports a matching content digest, whatever its raw digest.
 If a later revision changes a 1981-2024 value, the digest no longer matches; the tier is then obtainable only from the pinned bytes, whose archive [#1641](https://github.com/monocongo/climate_indices/issues/1641) owns, and a re-pin to the revised data is a dated amendment in this file.
 Retrieval times for the 2026-11 copies and the live-object headers are in `sources.json`.
