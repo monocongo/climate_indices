@@ -132,6 +132,11 @@ def align_time_series_inputs(
     shortened time axis is the documented intersection and only warns. All
     inputs are aligned in one call so a partial mismatch cannot pair one
     input's grid with another's.
+
+    Inputs that already share their labels come back as views of the caller's
+    data: ``copy=False`` skips the full copy ``xr.align`` makes by default.
+    An input the join shortens may be a slice of the caller's data or a new
+    array. The recurrences read their inputs and never write to them.
     """
     data_arrays = tuple(data for _, data in inputs)
     shared_spatial_dims = sorted(
@@ -147,7 +152,7 @@ def align_time_series_inputs(
         str(dim): [(name, data.sizes[dim]) for name, data in inputs if dim in data.sizes] for dim in shared_spatial_dims
     }
     try:
-        aligned = xr.align(*data_arrays, join="inner")
+        aligned = xr.align(*data_arrays, join="inner", copy=False)
     except xr.AlignmentError as exc:
         raise CoordinateValidationError(
             message=(
