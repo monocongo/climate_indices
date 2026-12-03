@@ -17,7 +17,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-import subprocess
+import subprocess  # nosec B404 # Only uv runs, with module-built arguments and no shell.
 import sys
 from pathlib import Path
 from typing import Any, cast
@@ -136,7 +136,8 @@ def run_in_pin(prelude: list[str], label: str, code: str, data: bytes, *extra: s
     """Run the comparator with the normalized data on stdin, and read its JSON."""
     command = [*prelude, "python", "-I", "-c", _PREAMBLE + code, str(SCALE), *extra]
     try:
-        completed = subprocess.run(command, input=data, check=True, capture_output=True, timeout=300)
+        # The command is built from module constants and fixed arguments; the data goes on stdin.
+        completed = subprocess.run(command, input=data, check=True, capture_output=True, timeout=300)  # nosec B603
     except subprocess.CalledProcessError as error:
         raise SystemExit(
             f"{label}: the child process failed: {error.stderr[-2000:].decode(errors='replace')}"
