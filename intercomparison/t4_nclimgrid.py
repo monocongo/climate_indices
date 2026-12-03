@@ -196,6 +196,17 @@ def _prepare(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the ``verify`` or ``prepare`` command of the T4 tier CLI.
+
+    Args:
+        argv: Arguments after the program name; ``None`` reads ``sys.argv``.
+
+    Returns:
+        The exit status of the command: 0 on success, 1 on a checksum mismatch.
+
+    Raises:
+        SystemExit: On a usage error, or an input or output that cannot be used.
+    """
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     for name, func in (("verify", _verify), ("prepare", _prepare)):
