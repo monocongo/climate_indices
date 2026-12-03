@@ -3570,6 +3570,9 @@ def _validate_pool_window_days(
             argument_name="pool_window_days",
             argument_value=str(pool_window_days),
         )
+    if pool_window_days:
+        # an invalid periodicity is its own error, not a pairing error of this option
+        _require_periodicity(periodicity, "validate_pool_window_days")
     if pool_window_days and (periodicity is not Periodicity.hourly or distribution.value != "empirical"):
         raise InvalidArgumentError(
             "pool_window_days is available only for hourly empirical standardization.",

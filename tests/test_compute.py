@@ -1046,6 +1046,26 @@ def test_transform_fitted_all_missing_still_returns_the_input_with_a_valid_perio
     assert np.isnan(result).all()
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda v: compute.transform_fitted_empirical(v, 2000, 2000, 2001, "bogus", pool_window_days=1),
+        lambda v: compute.fit_and_standardize(
+            v, indices.Distribution.empirical, 2000, 2000, 2001, "bogus", pool_window_days=1
+        ),
+        lambda v: compute.FittedDistribution.resolve(
+            v, indices.Distribution.empirical, 2000, 2000, 2001, "bogus", pool_window_days=1
+        ),
+    ],
+)
+def test_pool_window_days_does_not_mask_an_invalid_periodicity(call):
+    """The pooling option is checked after the periodicity it depends on (#1039)."""
+    with pytest.raises(PeriodicityError) as error:
+        call(np.full((2, 12), 10.0))
+
+    assert error.value.periodicity_value == "bogus"
+
+
 def test_reshape_values_rejects_unsupported_periodicity():
     """The shared reshape helper rejects a periodicity it cannot reshape to."""
     with pytest.raises(PeriodicityError, match="Invalid periodicity argument") as error:
