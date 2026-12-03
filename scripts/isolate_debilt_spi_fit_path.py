@@ -30,6 +30,8 @@ DATA_SHA256 = "d6aba6e088e917f1e371eeb807cdc16438af5f6c20f41c38034c05af1d2fa9ff"
 COLUMN = "Prec [m/d] 260_DEBILT"
 SCALE = 3
 NUMERICAL_PINS = ["numpy==2.4.6", "pandas==3.1.1", "scipy==1.17.1"]
+# Freezes the comparators' other transitive dependencies.
+EXCLUDE_NEWER = "2026-12-03T00:00:00Z"
 ROOT = Path(__file__).resolve().parents[1]
 XCLIM_PROJECT = ROOT / "intercomparison" / "adapters" / "xclim"
 
@@ -181,7 +183,7 @@ def agreement(one: dict[str, float], other: dict[str, float]) -> dict[str, Any]:
 
 def _throwaway(pin: str) -> list[str]:
     """Build an isolated environment with the comparator and numerical pins."""
-    command = ["uv", "run", "--isolated", "--no-project", "--python", "3.14"]
+    command = ["uv", "run", "--isolated", "--no-project", "--python", "3.14", "--exclude-newer", EXCLUDE_NEWER]
     for requirement in (pin, *NUMERICAL_PINS):
         command.extend(["--with", requirement])
     return command
