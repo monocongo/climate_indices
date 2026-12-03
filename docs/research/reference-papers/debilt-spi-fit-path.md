@@ -3,8 +3,8 @@
 **Ticket:** [#1733](https://github.com/monocongo/climate_indices/issues/1733), REFIMPL-14 follow-up, part of the
 [reference-implementation map](https://github.com/monocongo/climate_indices/issues/1602). **Ledger:** entries `DB-FIT`,
 `DB-LOC` and `DB-Z` in [discrepancy-ledger.md](discrepancy-ledger.md).
-**Status:** complete. Reproduce with
-`uv run python scripts/isolate_debilt_spi_fit_path.py <DEBILT.csv>` (one minute; network needed on first use).
+**Status:** complete. Reproduce with the two commands under [Input](#input) (about half a minute; network needed on the
+first run, which builds two throwaway environments and the adapter environment).
 
 ## Question
 
@@ -22,10 +22,19 @@ Which documented position causes the difference?
 | Series | `Prec [m/d] 260_DEBILT` x 1000, resampled to monthly sums: 791 months, 1959-07 to 2025-05 |
 | spei call | `si.spi(prec_rsum, dist=scs.gamma, prob_zero=True, timescale=3, fit_freq="ME")` (notebook cell 6) |
 | `standard_precip` call | `SPI().calculate(precdf, date_col="date", precip_cols="rain", freq="M", scale=3, fit_type="mle", dist_type="gam")` (cell 8) |
+| Packages | spei 0.8.3, standard-precip 2.0.0, xclim 1.0.0, each in its own environment |
 
-The packages are pinned as the adapters pin them: spei 0.8.3 and standard-precip 2.0.0. xclim 1.0.0 is the third
-implementation, run through the committed `intercomparison/adapters/xclim` adapter, because it is the only one of the
-three that can switch the location offset while keeping the estimator.
+```bash
+curl -sSL -o DEBILT.csv https://raw.githubusercontent.com/martinvonk/spei/8276b0c99a978f31b103abf8a01b215615bf7350/docs/examples/data/DEBILT.csv
+uv run python scripts/isolate_debilt_spi_fit_path.py DEBILT.csv
+```
+
+The script refuses any file whose SHA-256 is not the one above. It runs the two notebook calls in throwaway
+environments pinned to the versions in the table, and xclim 1.0.0 through the committed
+`intercomparison/adapters/xclim` adapter. xclim is the third implementation because it is the only one of the three that
+can switch the location offset while keeping the estimator. The adapters of
+[#1731](https://github.com/monocongo/climate_indices/issues/1731) are not used: they reproduce the notebook's calls
+exactly (maximum difference 0.0), they are unmerged, and the direct calls need nothing from them.
 
 ## Result
 
@@ -36,67 +45,83 @@ or less in the other nine months.
 
 ## Where it comes from
 
-Three positions differ between the two calls. Their contributions, measured on the same input:
+Four positions could differ between the calls. Their contributions, measured on the same input:
 
 | Comparison | Months | Max | Month of the max | Mean absolute | RMSE | Above 0.5 |
 | --- | --- | --- | --- | --- | --- | --- |
 | spei against `standard_precip` (the gap) | 789 | 2.0904 | 1996-01 | 0.1312 | 0.2490 | 5.4% |
 | spei against xclim, location free (fit path) | 789 | 1.5552 | 1996-01 | 0.1007 | 0.2311 | 6.1% |
 | xclim, location free against location fixed at 0 (location offset) | 789 | 0.6666 | 2025-05 | 0.0521 | 0.0829 | 0.4% |
-| `standard_precip` against xclim, location fixed at 0 (cross-check) | 789 | 0.0000 | — | 0.0000 | 0.0000 | 0.0% |
-| location profile maximum against xclim, location free (cross-check) | 789 | 0.1073 | 1966-02 | 0.0072 | 0.0144 | 0.0% |
+| `standard_precip` against xclim, location fixed at 0 | 789 | 0.0000 | — | 0.0000 | 0.0000 | 0.0% |
+| location-profile fit against xclim, location free | 789 | 0.1073 | 1966-02 | 0.0072 | 0.0144 | 0.0% |
+| the script's spei fit against spei | 789 | 0.0000 | — | 0.0000 | 0.0000 | 0.0% |
 
-The last two rows are identities that make the rows above readable. `standard_precip`'s gamma call is the
-fixed-location maximum-likelihood fit to the last digit, and the free-location fit this study computes by profiling the
-location reproduces xclim's to 0.11 in the worst month.
+The fourth row is an identity: `standard_precip`'s gamma call is the fixed-location maximum-likelihood fit to the last
+digit, which is what lets the third row be read as the location offset alone. The fifth row is a cross-check with a
+residual, not an identity: a location-profile fit this study computes, and xclim's own free-location fit, agree to 0.11
+SPI units in the worst month. The sixth row shows that the fit the script attributes to spei is spei's own.
 
+- **Fit path (1.56 at most).** This is the larger part, and no adapter position records it. Section below.
 - **Location offset (0.67 at most).** spei and xclim fit a free location; `standard_precip` fixes it at 0, so its gamma
   has two parameters. This is a documented position (`location_offset` in [method-matrix.md](method-matrix.md)) and it
   acts on every month, largest in the extreme dry tail (2025-05, the smallest 3-month window in the record).
-- **Fit path (1.56 at most).** This is the larger part and no adapter position records it. Section below.
 - **Zero handling (no effect).** spei keeps zeros in the fitted data and `standard_precip` takes them out. The monthly
-  series has one zero month, 2025-05, and the smallest 3-month total is 39.2 mm, so no value in the fitted data is zero.
-  The position cannot act here.
-- **Accumulation (no effect).** xclim rolls a mean over the window and the other two roll a sum. A constant factor
-  leaves the free-location gamma fit unchanged in the direction measured here: the profile maximum computed on sums
-  reaches xclim's result on means to 0.11 in the worst month, which is the fit path's own size of difference.
+  series has one zero month, 2025-05, and the smallest 3-month total is 39.2 mm, so no value in the fitted data is zero
+  and both sides score a zero mass of 0. The position cannot act here.
+- **Accumulation (no effect).** xclim rolls a mean over the window and the other two roll a sum. The two calls differ by
+  the constant factor 3, and the gamma family with a free location is equivariant under it: `x -> 3x` maps the fit
+  `(shape, loc, scale)` to `(shape, 3 loc, 3 scale)` and leaves every fitted probability unchanged. The script's
+  location-profile fit, computed on sums, reproduces xclim's fit on means to 0.11 in the worst month, which is the
+  fifth row's residual, so nothing in the gap needs the factor 3.
+
+At 1996-01 the fit path accounts for 1.5552 of the 2.0904, so the location offset accounts for at least 0.535 there: both
+positions act at the worst month, and the fit path is the larger.
 
 ## The fit path
 
-Both spei and xclim fit the gamma with a free location by maximum likelihood through `scipy.stats.gamma.fit`. They pass
-different starting values, and on two calendar-month groups the two starts stop at points that are far apart. Per group,
-with shape, location and scale as returned, and the log-likelihood the fit reaches against the maximum of a location
-profile:
+spei and xclim fit the same model by maximum likelihood: a gamma with the location free, by `scipy.stats.gamma.fit`, per
+calendar month, through the whole record. They pass different starting values, and on two of the twelve calendar-month
+groups they stop far apart. Per group, on the 3-month sums:
 
-| Ending month | Values | spei shape | spei location | spei scale | spei log-likelihood | Profile maximum | Loss |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| January | 66 | 2330.9 | -6544.8 | 2.900 | -394.796 | -369.760 | 25.04 |
-| September | 66 | 1908.5 | -6758.3 | 3.655 | -403.054 | -379.008 | 24.05 |
-| April | 66 | 2075.9 | -2901.6 | 1.478 | -358.977 | -355.672 | 3.31 |
-| February | 66 | 1752.9 | -2681.1 | 1.651 | -370.462 | -370.282 | 0.18 |
-| the other eight | 65 or 66 | — | — | — | — | — | 0.08 or less |
+| Ending month | Values | spei shape | spei location | spei scale | spei fitted sd | xclim fitted sd | Sample sd | spei log-likelihood | xclim log-likelihood | Gap |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| January | 66 | 2330.9 | -6544.8 | 2.900 | 140.0 | 65.8 | 66.1 | -394.796 | -369.808 | **24.99** |
+| September | 66 | 1908.5 | -6758.3 | 3.655 | 159.7 | 75.9 | 76.1 | -403.054 | -379.040 | **24.01** |
+| April | 66 | 2075.9 | -2901.6 | 1.478 | 67.3 | 53.2 | 53.4 | -358.977 | -355.685 | 3.29 |
+| February | 66 | 1752.9 | -2681.1 | 1.651 | 69.1 | 66.9 | 66.6 | -370.462 | -370.437 | 0.03 |
+| March | 66 | 171.3 | -548.8 | 4.292 | 56.2 | 56.6 | 56.9 | -359.629 | -359.547 | 0.08 |
+| May to December | 65 or 66 | — | — | — | — | — | — | — | — | 0.04 or less |
 
-spei's January fit has shape 2330.9 and scale 2.900, a fitted standard deviation of 140.0 against the group's sample
-standard deviation of 65.6. xclim's start reaches within 0.05 log-likelihood units of the profile maximum on every group.
+The fitted standard deviation is the visible signature: spei's January fit spreads 140.0 against a sample value of 66.1,
+and xclim's 65.8. spei's fit is not a poor model of the data; it is a fit that stopped about twice as far out on a ridge
+as it should have.
 
-The reason the two starts matter is the shape of the likelihood. As the location falls and the shape grows with the
-scale shrinking, the gamma tends to a normal distribution with the same mean and standard deviation, so the likelihood
-has a long, almost flat ridge. A starting value that lands on the low side of the ridge lets the optimiser stop there.
-That is what happens here: spei's fit keeps 25 log-likelihood units on the table on the January group and 24 on the
-September group, and those are exactly the two months whose mean absolute difference is largest (0.44 and 0.45 against
-xclim's free-location fit; 0.42 and 0.43 against `standard_precip`).
+The reason the starting values decide the outcome is the shape of the likelihood. As the location falls and the shape
+grows with the scale shrinking, the gamma tends to a normal distribution with the same mean and standard deviation, so
+the surface has a long, almost flat ridge. In the other direction the likelihood has no maximum at all: for a shape below
+1 the density at the smallest observation diverges as the location approaches it from below. A three-parameter gamma fit
+therefore has no unique maximum to converge to, and where it stops depends on where it starts. spei starts from
+`scale=std(data)` and leaves the location to scipy; xclim starts from a location estimate and a method-of-moments shape
+(`xclim/compute/stats.py`, `_fit_start`). On the January group that difference is worth 24.99 log-likelihood units, and on
+the September group 24.01.
+
+The calendar-month pattern follows: the two months whose mean absolute difference is largest against xclim's free-location
+fit, January (0.44) and September (0.45), are the two groups with the largest gap, and against `standard_precip` they are
+0.42 and 0.43. The other ten groups agree to 0.08 log-likelihood units or less and to 0.06 SPI units or less.
 
 This is why the notebook's own hunch, "Most likely is the differences in fitting the gamma distribution", is close: the
-fitting does cause most of the difference, but not through a documented fitting choice. It is the point in the
-likelihood surface that the free-location fit stops at.
+fitting does cause most of the difference, but not through a documented fitting choice. It is the point on the
+likelihood surface where the free-location fit stops.
 
 ## Which value is right
 
 Not decided here, and not decided by this comparison. The two estimators remain different models: a two-parameter gamma
 with no location, and a three-parameter gamma whose location the data are allowed to move. What the evidence does
-establish is narrower and enough for the ledger: spei's January and September parameters are not a maximum of the
-likelihood that spei's own call documents, so its SPI-3 at those months rests on a fit that the same model improves by
-about 25 log-likelihood units.
+establish is narrower and enough for the ledger: spei's January and September parameters sit about 25 log-likelihood units
+below xclim's fit of the same model on the same data, so its SPI-3 at those months rests on a materially worse fit than
+the model allows. It does not establish that a fit at the higher likelihood gives the better index: the ridge is flat, so
+the location and shape stay weakly identified even when the likelihood is high, and the study does not pronounce on which
+index is right.
 
 ## The notebook's statement
 
@@ -110,20 +135,20 @@ not been sent.
 
 - One station and one index. Nothing here says which of the two estimators is the better SPI.
 - The zero position and the accumulation position are excluded by this input, not shown to be harmless in general.
-- The fit-path numbers use spei's and xclim's own calls; the adapter of [#1731](https://github.com/monocongo/climate_indices/issues/1731)
-  was not used, because it reproduces the notebook's call exactly (maximum difference 0.0). It is unmerged, and this
-  script does not need it.
+- The fit-path numbers use spei's and xclim's own calls. xclim's log-likelihoods are computed here from the parameters
+  its own fitting routine returns, converted from the rolling means to the sums by the factor 3.
 - `standard_precip` writes no warning when its fit is poor. Nothing was checked about its fit quality beyond the
   identity with xclim's fixed-location fit.
-- The profile maximum is computed on a grid over the location and then by bisection; the reported loss is
-  insensitive to the grid, but it is not a symbolic optimum.
+- The location-profile fit is the best point on a bounded location range, not a maximum: the model has none. It is used
+  only for the fifth row's cross-check, where its bounded range does not bind the comparison of interest.
+- Whether a different station or window would show the same two groups, and the same size of gap, was not tested.
 
 ## Draft note for the spei maintainer
 
 Not sent. Send through REFIMPL-06 ([#1608](https://github.com/monocongo/climate_indices/issues/1608)) if the maintainer
 wants it sent.
 
-> Subject: `si.spi` with a free-location gamma can stop well below the likelihood maximum
+> Subject: `si.spi` with a free-location gamma can stop well below the fit that xclim reaches
 >
 > I compared `si.spi(prec_rsum, dist=scs.gamma, prob_zero=True, timescale=3, fit_freq="ME")` on the De Bilt data of
 > `example04_package_comparison.ipynb` (v0.8.3, commit `8276b0c`) with `standard_precip`'s `SPI().calculate(...,
@@ -132,14 +157,16 @@ wants it sent.
 >
 > Most of the gap is not a method choice. `Dist.fit_dist` starts scipy's `gamma.fit` from `scale=std(data)` and leaves
 > the location free. On the January group of 3-month totals that call returns shape 2330.9, location -6544.8 and scale
-> 2.900 (fitted sd 140.0 against a sample sd of 65.6) with log-likelihood -394.80. Profiling the location reaches
-> -369.76 for the same model, 25 units higher and close to a normal fit, which is what the free-location gamma tends to
-> when the shape grows. September shows the same, 24 units. xclim 1.0.0, which fits the same model, reaches the profile
-> maximum because of where its starting values put it.
+> 2.900, a fitted standard deviation of 140.0 against a sample value of 66.1, with log-likelihood -394.80. xclim 1.0.0
+> fits the same model to the same values, starting from a location estimate and a method-of-moments shape, and reaches
+> -369.81 with a fitted standard deviation of 65.8, which is 24.99 units higher. September shows the same, 24.01 units.
+> The three-parameter gamma likelihood has no maximum to converge to: it has a long flat ridge towards a normal fit, and
+> it is unbounded at the smallest observation, so the starting values decide where the optimiser stops.
 >
 > The likely remedy is a better start, for example a location estimate and a method-of-moments shape before the
-> optimisation, or a check that reports non-convergence. I have not checked whether the fitted values or the index at
-> the extreme months would change for other stations, and I am not claiming which of the two estimators is correct.
+> optimisation, or a check that reports non-convergence. That removes the loss; it does not identify the location and
+> shape, which stay weakly determined on these near-symmetric groups, so I am not claiming which of the two estimators
+> is correct. I have not checked other stations.
 
 The study's numbers, input hashes and script are in this repository under the reference-implementation map
 ([#1602](https://github.com/monocongo/climate_indices/issues/1602)).
