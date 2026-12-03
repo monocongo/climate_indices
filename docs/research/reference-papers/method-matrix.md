@@ -8,7 +8,7 @@ It runs no comparison and reports no numerical result.
 Its files are:
 
 - [`method_spec.schema.json`](method_spec.schema.json): the schema (JSON Schema 2020-12).
-- [`method-matrix.json`](method-matrix.json): the matrix, one entry per package entry point, validated against the schema. Adapters join on its implementation ids, which are those of `lineage.json` ([REFIMPL-04](https://github.com/monocongo/climate_indices/issues/1606), pull request 1667, not yet merged).
+- [`method-matrix.json`](method-matrix.json): the matrix, one entry per package entry point, validated against the schema. Adapters join on its implementation ids, which are those of `lineage.json` ([REFIMPL-04](https://github.com/monocongo/climate_indices/issues/1606), pull request 1667).
 - This file: the axes, the leads checked, the aligned configurations, and, between the markers, tables generated from the JSON by [`render_method_matrix.py`](render_method_matrix.py). Run `uv run python docs/research/reference-papers/render_method_matrix.py --check` to confirm the tables match the data.
 
 Use [`VALIDATION.md`](../../../VALIDATION.md)'s evidence vocabulary: a method matrix is not validation, and a shared position on an axis upgrades no status.
@@ -95,7 +95,7 @@ Entries for the ones that disagree with a package's own documentation are logged
 ## Aligned configurations
 
 A configuration is listed when several implementations can be set to the same position on every axis they expose.
-"Independent" means every pair is classed *independent* in `lineage.json`; that file is pull request 1667's and unmerged, so the triples are provisional until it merges. An implementation missing from a family's lineage table cannot form a triple in that family. Classes are per pair and per index, not per configuration: for gamma with the Thom form, the `climate_indices`/`ncl` and `xclim`/`ncl` links come from the Pearson and PWM fits, so triples with NCL are not excluded by any gamma-specific relation, and the listed triples are conservative. `lineage.json` pins `climate_indices` at `a7235bf7` and marks SPEIbase `source_read` true; this matrix reads the library at `98578c87` and read no SPEIbase source.
+"Independent" means every pair is classed *independent* in `lineage.json` (pull request 1667). An implementation missing from a family's lineage table cannot form a triple in that family. Classes are per pair and per index, not per configuration: for gamma with the Thom form, the `climate_indices`/`ncl` and `xclim`/`ncl` links come from the Pearson and PWM fits, so triples with NCL are not excluded by any gamma-specific relation, and the listed triples are conservative. `lineage.json` pins `climate_indices` at `a7235bf7` and marks SPEIbase `source_read` true; this matrix reads the library at `98578c87` and read no SPEIbase source.
 
 Summary against the ticket's done condition, "at least one fully aligned configuration across at least three independent implementations, or its absence stated":
 
