@@ -70,7 +70,8 @@ Two outcomes are silent in standard_precip and are warned about here. A step who
 NaN, either in a calendar month the package could not fit (it warns once per column) or, for `log_logistic`, outside the
 support of the fit (it does not warn), is counted in a result warning. And `log_logistic` is the one distribution whose
 index is not bounded by the CDF clip: lmoments3's generalized logistic declares unbounded support, but its CDF is NaN
-beyond the bound of the fit, so such a value is NaN, not -8.222 or +8.210 (the effective `output_bound` says so). A zero scores n0 / n for gamma only: the zeros
+beyond the bound of the fit, so such a value is NaN, not -8.222 or +8.210 (the effective `output_bound` says so). A zero's
+mixed-CDF probability is n0 / n, so its index is the inverse-normal Φ⁻¹(n0 / n), for gamma only: the zeros
 leave the fit, but the mixed CDF adds F(0) of the fit to the mass, which is 0 for gamma and positive for a Pearson III
 fitted with support below 0 (a zero then scores about -0.83, not -0.97, for six accumulations 0, 20, ..., 100 with
 one zero), so the effective `zero_handling` of `pearson3` is `mass_n0_over_n_plus_fitted_cdf_at_zero`.
