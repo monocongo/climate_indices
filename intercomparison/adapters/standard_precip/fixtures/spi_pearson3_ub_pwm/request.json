@@ -1,0 +1,21 @@
+{
+  "index": "spi",
+  "inputs": {
+    "precip": {
+      "path": "precip.csv",
+      "sha256": "a83bf289b401acc6ef50103269c48437610cc4529df9f9174f96a8d9325d1b10",
+      "units": "mm"
+    }
+  },
+  "positions": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "1990/2014",
+    "distribution": "pearson3",
+    "estimator": "ub_pwm",
+    "scale": 3
+  },
+  "schema_version": 1,
+  "study": "standard_precip-fixture-spi_pearson3_ub_pwm",
+  "unit": "synthetic"
+}

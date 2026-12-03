@@ -1,0 +1,21 @@
+{
+  "index": "spi",
+  "inputs": {
+    "precip": {
+      "path": "precip.csv",
+      "sha256": "1abb27d8782460ce801f69031dfedd90ab1fe46b690995d8b3bcd40574b1521a",
+      "units": "mm"
+    }
+  },
+  "positions": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "1995/2009",
+    "distribution": "gamma",
+    "estimator": "ub_pwm",
+    "scale": 3
+  },
+  "schema_version": 1,
+  "study": "standard_precip-fixture-spi_gamma_ub_pwm_baseline",
+  "unit": "synthetic"
+}

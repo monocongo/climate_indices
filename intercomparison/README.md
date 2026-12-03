@@ -7,7 +7,7 @@ and records what each one did. Design and decisions: [`docs/research/reference-p
 This directory is excluded from the sdist and the wheel and adds no dependency to the package.
 CI runs only the offline tests, `tests/test_intercomparison_*.py`; the runs below are manual.
 
-## Rerun the slice (gamma SPI-3, division 0101, `climate_indices` and `xclim`)
+## Rerun the slice (gamma SPI-3, division 0101, `climate_indices`, `xclim` and `spei`)
 
 ```bash
 uv sync --extra test        # the repository environment: climate_indices, zarr, jsonschema
@@ -17,14 +17,20 @@ uv run python intercomparison/run.py --division 0101 --study intercomparison/stu
 Use an empty study directory or one with existing harness output. The driver replaces the previous
 manifest and bulk output. Do not use the same study directory for concurrent runs.
 
-One command per environment, as the driver runs them (each reads `<request.json>` and writes `<out_dir>/result.json`):
+One command per environment (each reads `<request.json>` and writes `<out_dir>/result.json`). The slice driver runs
+every row but `standard_precip`, which is explained below the table:
 
 | Environment | Command |
 | --- | --- |
 | `climate_indices` (repository env) | `uv run python intercomparison/adapters/climate_indices_adapter.py run <request.json> <out_dir>` |
 | `xclim` 1.0.0 (own locked env; SPI, SPEI and PET, [details](adapters/xclim/README.md)) | `uv run --locked --project intercomparison/adapters/xclim python intercomparison/adapters/xclim/adapter.py run <request.json> <out_dir>` |
+| `spei` (Vonk) 0.8.3 (own locked env; SPI and SPEI, [details](adapters/vonk_spei/README.md)) | `uv run --locked --project intercomparison/adapters/vonk_spei python intercomparison/adapters/vonk_spei/adapter.py run <request.json> <out_dir>` |
+| `standard_precip` 2.0.0 (own locked env; SPI and SPEI, not in the slice: [details](adapters/standard_precip/README.md)) | `uv run --locked --project intercomparison/adapters/standard_precip python intercomparison/adapters/standard_precip/adapter.py run <request.json> <out_dir>` |
 
-The first `xclim` run builds `intercomparison/adapters/xclim/.venv` from its `uv.lock` (Python 3.12, network needed).
+The first run of each adapter builds its own `.venv` under `intercomparison/adapters/<adapter>/` from its `uv.lock`
+(Python 3.12, network needed). `standard_precip` is not in the slice because the slice request names the Thom closed-form
+estimator, which it does not have, and it refuses the request; [`slice_ml.py`](adapters/standard_precip/slice_ml.py) runs
+the slice's input through it and `xclim` with a maximum-likelihood request instead.
 
 ## Outputs
 

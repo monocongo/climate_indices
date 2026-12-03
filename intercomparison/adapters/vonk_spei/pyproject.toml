@@ -1,0 +1,10 @@
+# Environment of the spei (Vonk) adapter only (REFIMPL-14, issue 1616). Not a package and not a member
+# of the repository's uv project: spei's NumPy, pandas and SciPy pins must not touch the root uv.lock.
+[project]
+name = "intercomparison-spei-adapter"
+version = "0.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["spei==0.8.3"]
+
+[tool.uv]
+package = false

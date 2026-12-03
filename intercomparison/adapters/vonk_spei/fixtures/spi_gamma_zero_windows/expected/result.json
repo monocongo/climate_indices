@@ -1,0 +1,35 @@
+{
+  "comparator": "spei",
+  "effective_method": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "1990/2014",
+    "distribution": "gamma",
+    "estimator": "ml",
+    "fit_failure": "error_propagates",
+    "inverse_normal": "exact",
+    "location_offset": "fitted",
+    "missing_data_minimum_sample": "nan_window_dropped_no_minimum",
+    "output_bound": "none",
+    "plotting_position": "not_applicable",
+    "scale": 3,
+    "zero_handling": "mass_n0_over_n_zeros_in_fit"
+  },
+  "outputs": {
+    "spi": {
+      "path": "spi.csv",
+      "sha256": "d96cc231b71e662cd6cfbe37ce6e7815e37613f6edc3e7ec28c13cc8da8d8ca0"
+    }
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "schema_version": 1,
+  "software": {
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "python": "3.12.13",
+    "scipy": "1.18.1"
+  },
+  "version": "0.8.3",
+  "wall_time_s": 0.09797654196154326,
+  "warnings": []
+}
