@@ -6,7 +6,7 @@ This is a descriptive measurement for a maintainer decision, not a pre-registere
 
 Run: ``uv run python scripts/measure_scpdsi_rescale_passes.py``
 (writes ``docs/research/reference-papers/scpdsi-rescale-passes.json``).
-Exits 1 if three passes do not reproduce ``scpdsi()`` and the committed oracle.
+Exits 1, writing nothing, if three passes do not reproduce ``scpdsi()`` and the committed oracle PDSI.
 """
 
 from __future__ import annotations
@@ -96,7 +96,7 @@ def difference_summary(values: np.ndarray, reference: np.ndarray) -> dict[str, f
         "mean_abs": float(np.mean(difference)),
         "months_over_0.05": float(np.mean(difference > 0.05)),
         "months_over_0.5": float(np.mean(difference > 0.5)),
-        "divisions_within_oracle_atol": int(np.count_nonzero(np.all(difference <= ORACLE_ATOL, axis=1))),
+        "divisions_within_atol": int(np.count_nonzero(np.all(difference <= ORACLE_ATOL, axis=1))),
     }
 
 
@@ -169,10 +169,11 @@ def main() -> int:
             iterated[strictest.any(axis=1)], shipped[strictest.any(axis=1)]
         ),
     }
-    OUTPUT.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
-    ok = not shipped_mismatch and oracle_difference["divisions_within_oracle_atol"] == len(divisions)
-    return 0 if ok else 1
+    if shipped_mismatch or oracle_difference["divisions_within_atol"] != len(divisions):
+        return 1
+    OUTPUT.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return 0
 
 
 if __name__ == "__main__":

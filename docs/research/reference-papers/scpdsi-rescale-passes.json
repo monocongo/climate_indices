@@ -441,21 +441,21 @@
       "mean_abs": 0.05191171026726815,
       "months_over_0.05": 0.1888626453488372,
       "months_over_0.5": 0.01522945433624031,
-      "divisions_within_oracle_atol": 0
+      "divisions_within_atol": 0
     },
     "3_passes": {
       "max_abs": 4.655550913668094e-07,
       "mean_abs": 2.9253270935937715e-08,
       "months_over_0.05": 0.0,
       "months_over_0.5": 0.0,
-      "divisions_within_oracle_atol": 344
+      "divisions_within_atol": 344
     },
     "iterated": {
       "max_abs": 18.62432582905116,
       "mean_abs": 0.16406756707923306,
       "months_over_0.05": 0.2100082515746124,
       "months_over_0.5": 0.05719136082848837,
-      "divisions_within_oracle_atol": 11
+      "divisions_within_atol": 11
     }
   },
   "pdsi_difference_iterated_from_3_passes": {
@@ -463,13 +463,13 @@
     "mean_abs": 0.16406756532191133,
     "months_over_0.05": 0.2100082515746124,
     "months_over_0.5": 0.05719136082848837,
-    "divisions_within_oracle_atol": 11
+    "divisions_within_atol": 11
   },
   "pdsi_difference_converged_only_from_3_passes": {
     "max_abs": 5.891488467398312,
     "mean_abs": 0.016406108487455287,
     "months_over_0.05": 0.05352925145348837,
     "months_over_0.5": 0.00395671834625323,
-    "divisions_within_oracle_atol": 11
+    "divisions_within_atol": 11
   }
 }
