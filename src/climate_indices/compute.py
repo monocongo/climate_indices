@@ -221,6 +221,26 @@ def _map_non_normal_scale(probabilities: np.ndarray, output_scale: OutputScale) 
     return None
 
 
+def _require_periodicity(periodicity: Periodicity, operation: str, ndim: int | None = None) -> None:
+    """Raise ``PeriodicityError`` unless ``periodicity`` is a ``Periodicity`` member.
+
+    Shared by the paths that would otherwise accept any value without reading it:
+    an input already shaped (years, periods, ...) and an all-missing input that
+    returns early.
+    """
+    if isinstance(periodicity, Periodicity):
+        return
+    if periodicity is None:  # type: ignore[unreachable]
+        reason = "missing_periodicity"
+        shape = "1-D input" if ndim == 1 else "Input"
+        message = f"{shape} array requires a corresponding periodicity argument, none provided"
+    else:
+        reason = "unsupported_periodicity"
+        message = f"Unsupported periodicity argument: '{periodicity}'"
+    _logger.error("validation_error", operation=operation, reason=reason, periodicity=str(periodicity))
+    raise PeriodicityError(message, periodicity_value=str(periodicity))
+
+
 def _validate_array(
     values: np.ndarray,
     periodicity: Periodicity,
@@ -272,6 +292,11 @@ def _validate_array(
             shape=str(values.shape),
         )
         raise ValueError(message)
+
+    else:
+        # an input already shaped (years, periods, ...) is not reshaped, but its
+        # periodicity is still an argument of the computation and must be valid
+        _require_periodicity(periodicity, "validate_array")
 
     return values
 
@@ -1134,6 +1159,8 @@ def _prepare_transform(
 
     # Gamma historically returns before shape and parameter validation. The other
     # parametric adapters reject invalid supplied sets even on an all-missing input.
+    # Every adapter rejects an invalid periodicity, all-missing input included.
+    _require_periodicity(periodicity, f"transform_fitted_{kind}", values.ndim)
     if _is_all_missing_input(values, distribution, periodicity, fitting_params):
         return None, log
 
@@ -3543,21 +3570,25 @@ def _validate_pool_window_days(
             argument_name="pool_window_days",
             argument_value=str(pool_window_days),
         )
-    if pool_window_days and (periodicity is not Periodicity.hourly or distribution.value != "empirical"):
+    if not pool_window_days:
+        return
+    # an invalid periodicity is its own error, not a pairing error of this option
+    _require_periodicity(periodicity, "validate_pool_window_days")
+    if periodicity is not Periodicity.hourly or distribution.value != "empirical":
         raise InvalidArgumentError(
             "pool_window_days is available only for hourly empirical standardization.",
             argument_name="pool_window_days",
             argument_value=str(pool_window_days),
             valid_values="0, or a positive integer with Periodicity.hourly and Distribution.empirical",
         )
-    if pool_window_days and (isinstance(scale, bool) or not isinstance(scale, (int, np.integer)) or scale < 1):
+    if isinstance(scale, bool) or not isinstance(scale, (int, np.integer)) or scale < 1:
         raise InvalidArgumentError(
             "scale must be a positive integer when pool_window_days is positive.",
             argument_name="scale",
             argument_value=repr(scale),
             valid_values="a positive integer",
         )
-    if pool_window_days and scale >= Periodicity.hourly.period_length - _HOURS_PER_DAY + 1:
+    if scale >= Periodicity.hourly.period_length - _HOURS_PER_DAY + 1:
         raise InvalidArgumentError(
             "pool_window_days cannot be combined with a scale that spans a full hourly cycle.",
             argument_name="pool_window_days",
@@ -3565,7 +3596,7 @@ def _validate_pool_window_days(
             valid_values=f"Pooling with a scale below {Periodicity.hourly.period_length - _HOURS_PER_DAY + 1}",
         )
     held_out_days = -(-(_HOURS_PER_DAY + scale - 1) // _HOURS_PER_DAY)
-    if pool_window_days and held_out_days >= 2 * pool_window_days + 1:
+    if held_out_days >= 2 * pool_window_days + 1:
         required = (held_out_days + 1) // 2
         raise InvalidArgumentError(
             "pool_window_days is too narrow for this scale: the 29 February holdout would empty some pooled samples.",
@@ -4210,6 +4241,7 @@ def fit_and_standardize(
             log-logistic, gev, or empirical, ``zero_handling`` is not one of the three modes, a beta
             mass pair sums above 1, or a Pearson
             ``fitting_params`` set is partial or does not carry the period (and cell) axes.
+        PeriodicityError: If ``periodicity`` is not a ``Periodicity`` member.
     """
     validate_output_scale(output_scale)
     _validate_zero_handling(zero_handling)
@@ -4246,6 +4278,7 @@ def fit_and_standardize(
     # reuse, and zeros are ordinary values with no zero mass for zero_handling to place
     if distribution.value == "empirical":
         if is_all_missing(values):
+            _require_periodicity(periodicity, "fit_and_standardize", values.ndim)
             return values
         return _transform_fitted(
             values,
