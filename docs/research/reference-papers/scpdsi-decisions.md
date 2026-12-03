@@ -42,7 +42,8 @@ external-product validation like the `pdsi()` comparison with nClimDiv.
 
 ### Sources
 
-Re-read on 2026-12-03, outside the repository, nothing copied:
+Outside the repository, nothing copied. Wells was read earlier for REFIMPL-26;
+the others were re-read on 2026-12-03:
 
 - Wells et al. (2004) describes one percentile rescale (pp. 2339, 2345; read for
   [REFIMPL-26](../../algorithm_refs/palmer-provenance.md), not re-read here).
