@@ -149,7 +149,8 @@ is a candidate defect in the comparator lineage, for REFIMPL-06.
 (pp. 2339, 2345), and the original C++ `SCMonthlyPDSI` calls `Calibrate()` once
 (`scpdsi.cpp:1825`). The three passes are the Sibada port's own
 (`pdsi_ext.cpp:268-269`), so `rescale_passes = 3` (`palmer.py:993`) follows the
-port alone. This is REFIMPL-33's question.
+port alone. REFIMPL-33 kept three passes
+([decision and measurement](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/scpdsi-decisions.md)).
 
 **D8. Karl 1986 prints K′ differently.** Karl 1986 p. 78, Eq. (13), shows
 `K′ = 1.5·log10[(PE+R+RO)/(P+L)] + 2.8·D̄⁻¹ + 0.5`, with the 2.8 outside the
