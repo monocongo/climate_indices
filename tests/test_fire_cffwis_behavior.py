@@ -36,8 +36,9 @@ from climate_indices.exceptions import (
     InvalidArgumentError,
 )
 from climate_indices.fire import _cffwis
+from climate_indices.fire import _native as fire_native
 from climate_indices.xarray_adapter import _wrap_spatial
-from tests.conftest import assert_native_parity
+from tests.conftest import NativeRecorder, assert_native_parity, import_native
 
 # the weather series behind every reference vector, with distinct dry, rainy,
 # cold, and wetting days plus a month sequence that exercises all four table
@@ -1046,6 +1047,29 @@ class TestCFFWISXarrayEquivalence:
         assert isinstance(result, xr.Dataset)
         assert list(result.data_vars) == list(_GRID_VARIABLES)
         _assert_matches_numpy(inputs, result)
+
+    @pytest.mark.parametrize("use_native", [False, True], ids=["python", "native"])
+    def test_read_only_time_first_input_matches_numpy(self, monkeypatch: pytest.MonkeyPatch, use_native: bool) -> None:
+        inputs = _gridded_inputs()
+        weather = (inputs.temperature, inputs.humidity, inputs.wind, inputs.precipitation)
+        for data in weather:
+            data.values.flags.writeable = False
+            assert not data.values.flags.writeable
+
+        recorder = NativeRecorder(import_native()) if use_native else None
+        monkeypatch.setattr(fire_native, "_native", recorder)
+        with np.errstate(all="ignore"):
+            result = _xarray_cffwis(inputs)
+            if recorder is not None:
+                assert {"ffmc", "duff_moisture_code", "drought_code"} <= recorder.calls
+                block = recorder.arguments["ffmc"]["temperature_celsius"]
+                assert not block.flags.writeable
+                assert np.shares_memory(block, inputs.temperature.values)
+            expected = _numpy_cffwis(inputs)
+        assert isinstance(result, xr.Dataset)
+        for name in _GRID_VARIABLES:
+            np.testing.assert_array_equal(result[name].values, getattr(expected, name))
+            assert not any(np.shares_memory(result[name].values, data.values) for data in weather)
 
     def test_dims_and_coords_preserved(self) -> None:
         inputs = _gridded_inputs()
