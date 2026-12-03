@@ -1021,7 +1021,7 @@ def test_gamma_parameters_all_missing_rejects_invalid_periodicity():
 @pytest.mark.parametrize("periodicity", ["bogus", "monthly", None])
 def test_transform_fitted_all_missing_rejects_invalid_periodicity(transform, periodicity):
     """The all-missing shortcut of the transform adapters must not skip periodicity validation (#1039)."""
-    match = "requires a corresponding periodicity" if periodicity is None else "Unsupported periodicity"
+    match = "1-D input array requires" if periodicity is None else "Unsupported periodicity"
     with pytest.raises(PeriodicityError, match=match) as error:
         transform(np.full(24, np.nan), 2000, 2000, 2001, periodicity)
 

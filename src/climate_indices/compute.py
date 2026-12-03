@@ -221,7 +221,7 @@ def _map_non_normal_scale(probabilities: np.ndarray, output_scale: OutputScale) 
     return None
 
 
-def _require_periodicity(periodicity: Periodicity, operation: str) -> None:
+def _require_periodicity(periodicity: Periodicity, operation: str, ndim: int | None = None) -> None:
     """Raise ``PeriodicityError`` unless ``periodicity`` is a ``Periodicity`` member.
 
     Shared by the paths that would otherwise accept any value without reading it:
@@ -232,7 +232,8 @@ def _require_periodicity(periodicity: Periodicity, operation: str) -> None:
         return
     if periodicity is None:  # type: ignore[unreachable]
         reason = "missing_periodicity"
-        message = "Input array requires a corresponding periodicity argument, none provided"
+        shape = "1-D input" if ndim == 1 else "Input"
+        message = f"{shape} array requires a corresponding periodicity argument, none provided"
     else:
         reason = "unsupported_periodicity"
         message = f"Unsupported periodicity argument: '{periodicity}'"
@@ -1159,7 +1160,7 @@ def _prepare_transform(
     # Gamma historically returns before shape and parameter validation. The other
     # parametric adapters reject invalid supplied sets even on an all-missing input.
     # Every adapter rejects an invalid periodicity, all-missing input included.
-    _require_periodicity(periodicity, f"transform_fitted_{kind}")
+    _require_periodicity(periodicity, f"transform_fitted_{kind}", values.ndim)
     if _is_all_missing_input(values, distribution, periodicity, fitting_params):
         return None, log
 
@@ -4273,7 +4274,7 @@ def fit_and_standardize(
     # reuse, and zeros are ordinary values with no zero mass for zero_handling to place
     if distribution.value == "empirical":
         if is_all_missing(values):
-            _require_periodicity(periodicity, "fit_and_standardize")
+            _require_periodicity(periodicity, "fit_and_standardize", values.ndim)
             return values
         return _transform_fitted(
             values,
