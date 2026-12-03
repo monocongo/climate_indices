@@ -51,8 +51,24 @@ def test_time_first_block_of_a_time_last_input_is_copied_into_c_order() -> None:
     np.testing.assert_array_equal(moved, np.moveaxis(block, -1, 0))
 
 
+def test_time_first_block_of_an_unaligned_input_is_copied() -> None:
+    buffer = np.empty(4 * np.dtype(float).itemsize + 1, dtype=np.uint8)
+    values = buffer[1:].view(float).reshape(2, 2)
+    values[:] = [[1.0, 2.0], [3.0, 4.0]]
+    assert not values.flags.aligned
+
+    moved = time_first_block(values.T)
+
+    assert moved.flags.aligned
+    assert moved.flags.c_contiguous
+    np.testing.assert_array_equal(moved, values)
+
+
 def test_run_is_eager_preserves_time_attributes_and_extra_coordinates() -> None:
-    data = _time_series().assign_coords(doy=("time", np.arange(6), {"long_name": "day of year"}))
+    data = _time_series().assign_coords(
+        doy=("time", np.arange(6), {"long_name": "day of year"}),
+        elevation=("cell", [100, 200, 300]),
+    )
     result = stateful_recurrence_xarray(
         [("values", data)],
         _kernel,
@@ -70,6 +86,8 @@ def test_run_is_eager_preserves_time_attributes_and_extra_coordinates() -> None:
     np.testing.assert_array_equal(values.doy, data.doy.isel(time=slice(2, None)))
     assert values.sizes["time"] == 4
     np.testing.assert_array_equal(values.values, data.values[2:] + 1.0)
+    for name in ("doy", "elevation"):
+        assert not np.shares_memory(values.coords[name].values, data.coords[name].values)
 
 
 def test_aligned_time_first_inputs_reach_the_kernel_without_a_copy() -> None:
@@ -80,7 +98,8 @@ def test_aligned_time_first_inputs_reach_the_kernel_without_a_copy() -> None:
 
     def kernel(first_block: np.ndarray, second_block: np.ndarray) -> np.ndarray:
         blocks.append((first_block, second_block))
-        return first_block + second_block
+        total: np.ndarray = first_block + second_block
+        return total
 
     result = stateful_recurrence_xarray(
         [("first", first), ("second", second)],
@@ -102,11 +121,12 @@ def test_aligned_time_first_inputs_reach_the_kernel_without_a_copy() -> None:
 
 def test_input_shortened_by_the_join_pairs_the_shared_days_and_is_left_unchanged() -> None:
     longer = _time_series(periods=6)
-    shorter = _time_series(periods=4)
-    original = longer.values.copy()
+    shorter = _time_series(periods=4).assign_coords(time=longer.time.isel(time=slice(2, None)))
+    original_longer, original_shorter = longer.values.copy(), shorter.values.copy()
 
     def kernel(longer_block: np.ndarray, shorter_block: np.ndarray) -> np.ndarray:
-        return longer_block + shorter_block
+        total: np.ndarray = longer_block + shorter_block
+        return total
 
     with pytest.warns(InputAlignmentWarning):
         result = stateful_recurrence_xarray(
@@ -120,8 +140,10 @@ def test_input_shortened_by_the_join_pairs_the_shared_days_and_is_left_unchanged
         )
     (values,) = result.outputs
     assert values.sizes["time"] == 4
-    np.testing.assert_array_equal(values.values, original[:4] + shorter.values)
-    np.testing.assert_array_equal(longer.values, original)
+    np.testing.assert_array_equal(values.time, longer.time.isel(time=slice(2, None)))
+    np.testing.assert_array_equal(values.values, original_longer[2:] + original_shorter)
+    np.testing.assert_array_equal(longer.values, original_longer)
+    np.testing.assert_array_equal(shorter.values, original_shorter)
 
 
 def test_spatial_chunks_stay_lazy_and_are_chunked_to_the_primary_input() -> None:

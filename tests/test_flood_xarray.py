@@ -1,7 +1,5 @@
 """NumPy-equivalent daily flood adapters, including Gregorian and Dask blocks."""
 
-from typing import Literal
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -10,7 +8,9 @@ import xarray as xr
 from climate_indices import edi, flood
 from climate_indices.cf_metadata_registry import CF_METADATA
 from climate_indices.exceptions import CoordinateValidationError, InvalidArgumentError
+from climate_indices.flood import _native as flood_native
 from climate_indices.utils import DailyCalendarPlan
+from tests.conftest import NativeRecorder, import_native
 
 
 def _rain_grid() -> xr.DataArray:
@@ -247,12 +247,8 @@ def test_api_xarray_empty_record_returns_an_empty_result() -> None:
     assert result.sizes["time"] == 0
 
 
-@pytest.mark.parametrize("policy", [{}, {"all": "ignore"}], ids=["default", "ignore"])
-def test_api_xarray_read_only_time_first_input_matches_numpy(policy: dict[str, Literal["ignore"]]) -> None:
-    """The adapter hands the recurrence a view of a time-first input, so it must only read it.
-
-    Ignoring every NumPy error is the policy that lets a built extension take the run.
-    """
+@pytest.mark.parametrize("use_native", [False, True], ids=["python", "native"])
+def test_api_xarray_read_only_time_first_input_matches_numpy(monkeypatch: pytest.MonkeyPatch, use_native: bool) -> None:
     values = np.arange(36, dtype=float).reshape(12, 3)
     rain = xr.DataArray(
         values,
@@ -260,14 +256,34 @@ def test_api_xarray_read_only_time_first_input_matches_numpy(policy: dict[str, L
         coords={"time": pd.date_range("2001-01-01", periods=12), "site": [1, 2, 3]},
         attrs={"units": "mm"},
     )
-    with np.errstate(**policy):
-        expected = flood.antecedent_precipitation_index(values[..., None], 0.85, spatial_time_major=True)[..., 0]
-        values.flags.writeable = False
-        assert not rain.values.flags.writeable
+    values.flags.writeable = False
+    assert not rain.values.flags.writeable
+
+    recorder = NativeRecorder(import_native()) if use_native else None
+    monkeypatch.setattr(flood_native, "_native", recorder)
+    with np.errstate(all="ignore"):
         result = flood.antecedent_precipitation_index(rain, 0.85)
+        if recorder is not None:
+            assert recorder.calls == {"antecedent_precipitation_index"}
+            block = recorder.arguments["antecedent_precipitation_index"]["precipitation_mm"]
+            assert not block.flags.writeable
+            assert np.shares_memory(block, values)
+        expected = flood.antecedent_precipitation_index(values[..., None], 0.85, spatial_time_major=True)
     assert isinstance(result, xr.DataArray)
-    np.testing.assert_array_equal(result.values, expected)
+    assert isinstance(expected, np.ndarray)
+    np.testing.assert_array_equal(result.values, expected[..., 0])
     assert not np.shares_memory(result.values, values)
+
+
+def test_api_xarray_preserves_a_mask_in_a_dask_block() -> None:
+    rain = xr.DataArray([1.0, 99.0, 2.0], dims="time").chunk({"time": -1})
+    # The Dask graph declares a float output, but its task returns a masked array.
+    masked = xr.apply_ufunc(np.ma.masked_equal, rain, 99.0, dask="parallelized", output_dtypes=[float])
+
+    result = flood.antecedent_precipitation_index(masked, 0.5, nan_policy="propagate")
+
+    assert isinstance(result, xr.DataArray)
+    np.testing.assert_array_equal(result.compute().values, [1.0, np.nan, np.nan])
 
 
 def test_api_xarray_gap_state_and_time_last() -> None:

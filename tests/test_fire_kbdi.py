@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
-from typing import Any, Literal
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -22,6 +22,8 @@ from climate_indices.exceptions import (
     InvalidArgumentError,
 )
 from climate_indices.fire import _kbdi
+from climate_indices.fire import _native as fire_native
+from tests.conftest import NativeRecorder, import_native
 
 # the corrected Equation 18 contract, restated here so a test failure points at
 # the implementation rather than at a shared helper
@@ -877,19 +879,26 @@ class TestKBDIXarrayEquivalence:
         assert isinstance(result, xr.DataArray)
         np.testing.assert_array_equal(result.values, expected)
 
-    @pytest.mark.parametrize("policy", [{}, {"all": "ignore"}], ids=["default", "ignore"])
-    def test_read_only_time_first_input_matches_numpy(self, policy: dict[str, Literal["ignore"]]) -> None:
-        """The adapter hands the recurrence views of a time-first input, so it must only read them.
-
-        Ignoring every NumPy error is the policy that lets a built extension take the run.
-        """
+    @pytest.mark.parametrize("use_native", [False, True], ids=["python", "native"])
+    def test_read_only_time_first_input_matches_numpy(self, monkeypatch: pytest.MonkeyPatch, use_native: bool) -> None:
         precip_da, temp_da, mean_annual_da, precipitation, temperature, mean_annual = _gridded_dataarrays()
-        with np.errstate(**policy):
-            expected = fire.kbdi(precipitation, temperature, mean_annual)
-            precipitation.flags.writeable = False
-            temperature.flags.writeable = False
-            assert not precip_da.values.flags.writeable
+        precipitation.flags.writeable = False
+        temperature.flags.writeable = False
+        assert not precip_da.values.flags.writeable
+        assert not temp_da.values.flags.writeable
+
+        recorder = NativeRecorder(import_native()) if use_native else None
+        monkeypatch.setattr(fire_native, "_native", recorder)
+        with np.errstate(all="ignore"):
             result = fire.kbdi(precip_da, temp_da, mean_annual_da)
+            if recorder is not None:
+                assert recorder.calls == {"kbdi"}
+                args = recorder.arguments["kbdi"]
+                assert not args["precipitation_mm"].flags.writeable
+                assert not args["maximum_temperature_celsius"].flags.writeable
+                assert np.shares_memory(args["precipitation_mm"], precipitation)
+                assert np.shares_memory(args["maximum_temperature_celsius"], temperature)
+            expected = fire.kbdi(precipitation, temperature, mean_annual)
         assert isinstance(result, xr.DataArray)
         np.testing.assert_array_equal(result.values, expected)
         assert not np.shares_memory(result.values, precipitation)
