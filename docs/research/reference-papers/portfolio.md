@@ -101,7 +101,7 @@ A search summary of the [2027 AMS Annual Meeting dates](https://annual.ametsoc.o
 | Disclosure of AI assistance, authorship and conflict of interest | #1609 |
 | Co-author and reviewer invitations | #1608 |
 | Archive and persistent identifiers for Papers A and B | #1641 |
-| Reported results the claims name | #1619 to #1625, #1633 to #1635, #1637 to #1639 |
+| Reported results the claims name | #1619 to #1625, #1633 to #1635, #1637 to #1639, #1740 |
 
 ## Status
 

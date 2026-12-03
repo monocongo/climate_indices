@@ -973,7 +973,7 @@ retain the residual deviations shown above. The three passes are the Sibada
 port's, which generated the oracle fixtures; Wells et al. (2004) and the
 original C++ apply one. Repeating the rescale further does not converge in every
 division and enlarges the worst deviations, so three passes are kept
-([REFIMPL-33 decision](docs/research/reference-papers/scpdsi-decisions.md)). These figures are regenerated and bounded by
+([REFIMPL-33 decision](docs/research/reference-papers/scpdsi-decisions.md)). The table's figures are regenerated and bounded by
 `test_scpdsi_calibration_anchor_lands_on_target` in
 `tests/test_nclimdiv_reference.py`, so they fail a test rather than rotting
 silently if the rescaling changes.

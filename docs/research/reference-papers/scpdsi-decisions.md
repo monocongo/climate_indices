@@ -70,8 +70,11 @@ percentiles from -4 and +4. Each cell gives 2nd / 98th.
 | 10 | < 0.001 / < 0.001 | 3.67 / 1.49 | 83% / 79% |
 | 100 | < 0.001 / < 0.001 | 6.77 / 12.11 | 83% / 80% |
 
-- Three passes reproduce `scpdsi()` bit for bit, and the oracle within
-  `atol = 5e-5` in all 344 divisions. One pass matches it in none; against the
+Where a pass cannot be applied (three divisions, below), later rows hold that
+division at its last valid pass.
+
+- Three passes reproduce the PDSI of `scpdsi()` bit for bit, and the oracle PDSI
+  within `atol = 5e-5` in all 344 divisions. One pass matches it in none; against the
   oracle its PDSI differs by up to 7.23, with 18.9% of months more than 0.05
   apart.
 - Iterating until both deviations are at most 1e-4 succeeds in 258 divisions

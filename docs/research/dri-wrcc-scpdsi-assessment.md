@@ -107,6 +107,8 @@ Cheaper alternatives were considered and rejected:
 
 This research adds no ticket or dependency edge. The answer does not qualify WWDT as an external-product reference, so `VALIDATION.md`'s "assessing DRI/WRCC scPDSI for that role remains open" statement stays accurate. A maintainer decision is required first: drop external-product validation for scPDSI, contact DRI/WRCC to confirm status and terms, or research a different external product. Only then can an acquisition ticket be specified.
 
+Update 2026-12-03: the maintainer decided, and `VALIDATION.md` was reworded; see [scpdsi-decisions.md](reference-papers/scpdsi-decisions.md).
+
 ## Sources
 
 [about]: https://wrcc-archive.dri.edu/wwdt/about.php

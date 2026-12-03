@@ -153,8 +153,8 @@ PDSI units (see `tests/fixture/palmer/provenance.json`).
 Independent external-product validation for the standard Palmer family is
 satisfied by the nClimDiv comparison above. scPDSI has independent
 implementation cross-validation (Wells oracle) but no qualified
-external-product reference yet; assessing DRI/WRCC scPDSI for that role remains
-open (issue #780).
+external-product reference. DRI/WRCC scPDSI was assessed and not adopted, and a
+global-dataset comparison, characterization only, is planned (issue #1740).
 
 ## References
 
