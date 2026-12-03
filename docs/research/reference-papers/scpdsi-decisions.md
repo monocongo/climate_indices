@@ -32,8 +32,11 @@ No qualified external scPDSI product exists today.
   a web search reported 2.5 degree, 1850-2018, Penman-Monteith PET and CC BY 4.0.
   The page could not be loaded, so treat these as unverified.
 
-The global products use their own inputs and soil data. A comparison against
-either characterizes `scpdsi()` and cannot validate it.
+The global products use their own inputs and soil data, and their methods are
+not fully established here: the CRU pages state no PET method or calibration
+period, and the Dai details are unverified. A comparison against either is
+therefore scoped as characterization of `scpdsi()`, not as qualified
+external-product validation like the `pdsi()` comparison with nClimDiv.
 
 ## Question 2: rescaling passes
 
