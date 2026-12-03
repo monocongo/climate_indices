@@ -221,6 +221,25 @@ def _map_non_normal_scale(probabilities: np.ndarray, output_scale: OutputScale) 
     return None
 
 
+def _require_periodicity(periodicity: Periodicity, operation: str) -> None:
+    """Raise ``PeriodicityError`` unless ``periodicity`` is a ``Periodicity`` member.
+
+    Shared by the paths that would otherwise accept any value without reading it:
+    an input already shaped (years, periods, ...) and an all-missing input that
+    returns early.
+    """
+    if isinstance(periodicity, Periodicity):
+        return
+    if periodicity is None:  # type: ignore[unreachable]
+        reason = "missing_periodicity"
+        message = "Input array requires a corresponding periodicity argument, none provided"
+    else:
+        reason = "unsupported_periodicity"
+        message = f"Unsupported periodicity argument: '{periodicity}'"
+    _logger.error("validation_error", operation=operation, reason=reason, periodicity=str(periodicity))
+    raise PeriodicityError(message, periodicity_value=str(periodicity))
+
+
 def _validate_array(
     values: np.ndarray,
     periodicity: Periodicity,
@@ -272,6 +291,11 @@ def _validate_array(
             shape=str(values.shape),
         )
         raise ValueError(message)
+
+    else:
+        # an input already shaped (years, periods, ...) is not reshaped, but its
+        # periodicity is still an argument of the computation and must be valid
+        _require_periodicity(periodicity, "validate_array")
 
     return values
 
@@ -1134,6 +1158,8 @@ def _prepare_transform(
 
     # Gamma historically returns before shape and parameter validation. The other
     # parametric adapters reject invalid supplied sets even on an all-missing input.
+    # Every adapter rejects an invalid periodicity, all-missing input included.
+    _require_periodicity(periodicity, f"transform_fitted_{kind}")
     if _is_all_missing_input(values, distribution, periodicity, fitting_params):
         return None, log
 

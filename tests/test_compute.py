@@ -1017,6 +1017,35 @@ def test_gamma_parameters_all_missing_rejects_invalid_periodicity():
     assert error.value.periodicity_value == "None"
 
 
+@pytest.mark.parametrize("transform", [compute.transform_fitted_gamma, compute.transform_fitted_pearson])
+@pytest.mark.parametrize("periodicity", ["bogus", "monthly", None])
+def test_transform_fitted_all_missing_rejects_invalid_periodicity(transform, periodicity):
+    """The all-missing shortcut of the transform adapters must not skip periodicity validation (#1039)."""
+    match = "requires a corresponding periodicity" if periodicity is None else "Unsupported periodicity"
+    with pytest.raises(PeriodicityError, match=match) as error:
+        transform(np.full(24, np.nan), 2000, 2000, 2001, periodicity)
+
+    assert error.value.periodicity_value == str(periodicity)
+
+
+@pytest.mark.parametrize("fit", [compute.gamma_parameters, compute.pearson_parameters])
+@pytest.mark.parametrize("shape", [(2, 12), (2, 366), (2, 12, 3)])
+def test_parameters_of_a_reshaped_input_reject_invalid_periodicity(fit, shape):
+    """An input already shaped (years, periods, ...) still has its periodicity checked (#1039)."""
+    with pytest.raises(PeriodicityError) as error:
+        fit(np.full(shape, 10.0), 2000, 2000, 2001, "bogus")
+
+    assert error.value.periodicity_value == "bogus"
+
+
+def test_transform_fitted_all_missing_still_returns_the_input_with_a_valid_periodicity():
+    """A valid periodicity keeps the historical all-missing result: the input, unreshaped."""
+    result = compute.transform_fitted_gamma(np.full(24, np.nan), 2000, 2000, 2001, compute.Periodicity.monthly)
+
+    assert result.shape == (24,)
+    assert np.isnan(result).all()
+
+
 def test_reshape_values_rejects_unsupported_periodicity():
     """The shared reshape helper rejects a periodicity it cannot reshape to."""
     with pytest.raises(PeriodicityError, match="Invalid periodicity argument") as error:
