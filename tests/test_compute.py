@@ -1371,6 +1371,7 @@ def test_fit_and_standardize_does_not_fall_back_when_the_input_is_entirely_missi
         indices.Distribution.loglogistic,
         indices.Distribution.gev,
         indices.Distribution.pearson,
+        indices.Distribution.empirical,
     ],
 )
 def test_fit_and_standardize_returns_all_missing_without_fitting(distribution):
@@ -1384,7 +1385,18 @@ def test_fit_and_standardize_returns_all_missing_without_fitting(distribution):
         warnings.simplefilter("error")
         computed = compute.fit_and_standardize(values, distribution, 2000, 2000, 2029, compute.Periodicity.monthly)
 
+    assert computed.shape == values.shape
     assert np.isnan(computed).all()
+
+
+@pytest.mark.parametrize("periodicity", ["monthly", None])
+def test_fit_and_standardize_all_missing_empirical_rejects_invalid_periodicity(periodicity):
+    values = np.full((2, 12), np.nan)
+
+    with pytest.raises(PeriodicityError) as error:
+        compute.fit_and_standardize(values, indices.Distribution.empirical, 2000, 2000, 2001, periodicity)
+
+    assert error.value.periodicity_value == str(periodicity)
 
 
 @pytest.mark.parametrize(("lost", "falls_back"), [(60, False), (61, True)])

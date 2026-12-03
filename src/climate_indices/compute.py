@@ -4236,6 +4236,7 @@ def fit_and_standardize(
             log-logistic, gev, or empirical, ``zero_handling`` is not one of the three modes, a beta
             mass pair sums above 1, or a Pearson
             ``fitting_params`` set is partial or does not carry the period (and cell) axes.
+        PeriodicityError: If ``periodicity`` is not a ``Periodicity`` member.
     """
     validate_output_scale(output_scale)
     _validate_zero_handling(zero_handling)
@@ -4272,6 +4273,7 @@ def fit_and_standardize(
     # reuse, and zeros are ordinary values with no zero mass for zero_handling to place
     if distribution.value == "empirical":
         if is_all_missing(values):
+            _require_periodicity(periodicity, "fit_and_standardize")
             return values
         return _transform_fitted(
             values,
