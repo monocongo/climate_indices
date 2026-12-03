@@ -1,112 +1,121 @@
-"""Isolate the De Bilt SPI-3 disagreement between spei and standard_precip (#1733, REFIMPL-14 follow-up).
+"""Isolate the De Bilt SPI-3 disagreement between spei and standard_precip (#1733).
 
-spei's example notebook compares its SPI-3 of monthly De Bilt precipitation against standard_precip's and
-concludes that the difference is "very small". The two differ by up to 2.09 SPI units. This script runs the three
-packages that implement the comparison, each in its own pinned environment, and then says which documented
-position explains how much of the gap.
+``agreement`` compares the notebook calls and separates the xclim fit on the
+same sums as spei, the xclim aggregation change, and the xclim location switch.
+``fits`` records the free-location parameters and likelihoods on those sums.
+``software`` records the numerical dependencies of each comparator.
 
-``agreement`` holds six pairwise comparisons over the months both sides report:
+The notebook's data is not committed. Run with the pinned input on stdin:
 
-- ``spei_vs_standard_precip``: the notebook's two calls, which is the gap to explain.
-- ``spei_vs_xclim_fitted``: the same free-location maximum-likelihood fit in two packages, so the fit path.
-- ``xclim_fitted_vs_xclim_fixed_at_zero``: one package, the location offset switched, so the location offset.
-- ``standard_precip_vs_xclim_fixed_at_zero``: an identity, which lets the row above be read as the location offset.
-- ``profile_fit_vs_xclim_fitted``: a cross-check with a residual, from a location-profile fit this script computes.
-- ``spei_emulation_vs_spei``: a second cross-check, at floating-point level, that the fit this script attributes to
-  spei is spei's own.
+``uv run --locked python scripts/isolate_debilt_spi_fit_path.py < DEBILT.csv``
 
-``fits`` holds, per calendar month, the parameters and log-likelihood of spei's fit and of xclim's, the gap between
-them, each fitted standard deviation and the sample standard deviation. ``zero_months`` records whether the zero
-position can act on this input at all, and ``versions`` the package versions the children reported.
-
-The notebook's data is not committed. Run with the pinned input:
-
-``uv run python scripts/isolate_debilt_spi_fit_path.py <DEBILT.csv>``
-
-The first run needs network access: two throwaway environments are built from the pins in ``PINS``, and the
-adapter environment of ``intercomparison/adapters/xclim`` is built from its ``uv.lock``.
+The first run needs network access to build the comparator environments.
 """
 
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import subprocess
 import sys
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
 import pandas as pd
-import scipy.special
 import scipy.stats
 
 DATA_SHA256 = "d6aba6e088e917f1e371eeb807cdc16438af5f6c20f41c38034c05af1d2fa9ff"
 COLUMN = "Prec [m/d] 260_DEBILT"
 SCALE = 3
-PINS = {"spei": "spei==0.8.3", "standard_precip": "standard-precip==2.0.0"}
+NUMERICAL_PINS = ["numpy==2.4.6", "pandas==3.1.1", "scipy==1.17.1"]
 ROOT = Path(__file__).resolve().parents[1]
 XCLIM_PROJECT = ROOT / "intercomparison" / "adapters" / "xclim"
 
 _PREAMBLE = """
 import json
 import sys
-import numpy as np, pandas as pd
-path, column, scale = sys.argv[1], sys.argv[2], int(sys.argv[3])
-frame = pd.read_csv(path, index_col=0, parse_dates=True)
-monthly = frame[column].multiply(1e3).resample("ME").sum()
+from importlib.metadata import version
+
+import numpy as np
+import pandas as pd
+times, precipitation = json.load(sys.stdin)
+monthly = pd.Series(precipitation, index=pd.DatetimeIndex(times), dtype=float)
+scale = int(sys.argv[1])
+
+def report(package, times, values, **details):
+    print("RESULT " + json.dumps({
+        "version": version(package),
+        "software": {"python": sys.version.split()[0], **{
+            name: version(name) for name in ("numpy", "pandas", "scipy")
+        }},
+        "scores": {t: float(v) for t, v in zip(times, values, strict=True) if np.isfinite(v)},
+        **details,
+    }, allow_nan=False))
 """
 
 _XCLIM_CALL = """
-sys.path.insert(0, sys.argv[4])
-sys.path.insert(0, sys.argv[5])
+from unittest.mock import patch
+
+sys.path.insert(0, sys.argv[2])
 import adapter
+from xclim.compute import stats
+
+location, aggregation = sys.argv[3:5]
+if aggregation == "sum":
+    # Give xclim the exact accumulated values used by spei, without rolling again.
+    monthly = monthly.rolling(scale).sum()
+    scale = 1
+labels = monthly.index.strftime("%Y-%m").tolist()
 positions = {
     "scale": scale,
     "distribution": "gamma",
     "estimator": "ml",
-    "location_offset": sys.argv[6],
+    "location_offset": location,
     "zero_handling": "mass_n0_over_n",
     "calibration_period": f"{monthly.index[0]:%Y}/{monthly.index[-1]:%Y}",
 }
 request = {"index": "spi", "inputs": {"precip": {"units": "mm"}}, "positions": positions}
-labels = [f"{t:%Y-%m}" for t in monthly.index]
-result = adapter.compute(request, {"precip": (labels, [float(v) for v in monthly.to_numpy()])})
+parameters = {}
+fit_parameters = stats.standardized_index_fit_params
+
+def capture_parameters(*args, **kwargs):
+    fitted = fit_parameters(*args, **kwargs)
+    parameters.update(zip(fitted["month"].astype(str).values.tolist(), fitted.values.tolist(), strict=True))
+    return fitted
+
+# Record the parameters the adapter uses, without fitting a second time.
+with patch.object(stats, "standardized_index_fit_params", side_effect=capture_parameters):
+    result = adapter.compute(request, {"precip": (labels, monthly.tolist())})
 times, values = result["series"]["spi"]
-from xclim.compute.stats import standardized_index_fit_params
-import xarray as xr
-axis = xr.DataArray(
-    monthly.to_numpy(),
-    dims="time",
-    coords={"time": pd.date_range(f"{monthly.index[0]:%Y-%m}-01", periods=len(monthly), freq="MS")},
-    attrs={"units": "mm/d"},
-)
-# the same fit the adapter made, on the rolling means, exposed as parameters
-fitted = standardized_index_fit_params(axis, freq="MS", window=scale, dist="gamma", method="ML", zero_inflated=True)
-parameters = {str(int(m)): [float(v) for v in row] for m, row in zip(fitted["month"].values, fitted.values)}
-print(json.dumps({
-    "version": __import__("xclim").__version__,
-    "times": list(times),
-    "values": [float(v) for v in values],
-    "parameters": parameters,
-}))
+method = result["effective_method"]
+if not parameters or method["location_offset"] != location or method["calibration_period"] != f"{labels[0]}/{labels[-1]}":
+    raise ValueError(f"Unexpected xclim fit or method: {method}")
+report("xclim", times, values, parameters=parameters, method=method, warnings=result["warnings"])
 """
 
 _SPEI_CALL = """
-import scipy.stats as scs, spei as si
+import scipy.stats as scs
 import spei
-out = si.spi(monthly, dist=scs.gamma, prob_zero=True, timescale=scale, fit_freq="ME")
-print(json.dumps({
-    "version": spei.__version__,
-    "times": [f"{t:%Y-%m}" for t in out.index],
-    "values": [float(v) for v in out.to_numpy()],
-}))
+from spei.si import SI
+
+options = {"dist": scs.gamma, "prob_zero": True, "timescale": scale, "fit_freq": "ME"}
+out = spei.spi(monthly, **options)
+fit = SI(monthly, **options, fit_window=0, fit_method="MLE", normal_scores_transform=False, agg_func="sum")
+fit.fit_distribution()
+if not fit.norm_ppf().equals(out):
+    raise ValueError("spei SI scores differ from the notebook call")
+parameters = {}
+for month, values in out.groupby(out.index.month):
+    dist = fit.get_dist(values.index[0])
+    parameters[str(month)] = [float(v) for v in (*dist.pars, dist.loc, dist.scale)]
+report("spei", out.index.strftime("%Y-%m"), out.to_numpy(), parameters=parameters)
 """
 
 _STANDARD_PRECIP_CALL = """
 from standard_precip.spi import SPI
-labels = [f"{t:%Y-%m}" for t in monthly.index]
+labels = monthly.index.strftime("%Y-%m").tolist()
 dates = pd.date_range(f"{labels[0]}-01", periods=len(labels), freq="MS")
 scored = SPI().calculate(
     pd.DataFrame({"date": dates, "x": monthly.to_numpy()}),
@@ -117,110 +126,49 @@ scored = SPI().calculate(
     fit_type="mle",
     freq="M",
 )
-import importlib.metadata
-print(json.dumps({
-    "version": importlib.metadata.version("standard-precip"),
-    "times": labels,
-    "values": [float(v) for v in scored.iloc[:, -1].to_numpy()],
-}))
+report("standard-precip", scored["date"].dt.strftime("%Y-%m"), scored[f"x_scale_{scale}_calculated_index"])
 """
 
 
-def run_in_pin(prelude: list[str], label: str, code: str, data: Path, extra: list[str]) -> dict[str, Any]:
-    """Run ``code`` in the environment ``prelude`` selects, and read its JSON."""
-    command = [*prelude, "python", "-c", _PREAMBLE + code, str(data), COLUMN, str(SCALE), *extra]
+def run_in_pin(prelude: list[str], label: str, code: str, data: bytes, *extra: str) -> dict[str, Any]:
+    """Run the comparator with the normalized data on stdin, and read its JSON."""
+    command = [*prelude, "python", "-I", "-c", _PREAMBLE + code, str(SCALE), *extra]
     try:
-        completed = subprocess.run(command, check=True, capture_output=True, text=True)
+        completed = subprocess.run(command, input=data, check=True, capture_output=True, timeout=300)
     except subprocess.CalledProcessError as error:
-        raise SystemExit(f"{label}: the child process failed: {error.stderr[-2000:]}") from error
-    # a child may print diagnostics to stdout (xclim's numba warnings do), so read the last JSON line
+        raise SystemExit(
+            f"{label}: the child process failed: {error.stderr[-2000:].decode(errors='replace')}"
+        ) from error
+    except subprocess.TimeoutExpired as error:
+        raise SystemExit(f"{label}: the child process exceeded {error.timeout} seconds") from error
+    except FileNotFoundError as error:
+        raise SystemExit(f"{label}: could not start uv: {error}") from error
     for line in reversed(completed.stdout.splitlines()):
-        if not line.startswith("{"):
-            continue
-        try:
-            return cast(dict[str, Any], json.loads(line))
-        except json.JSONDecodeError:
-            continue
-    raise SystemExit(f"{label}: no JSON from the child process: {completed.stdout[-500:]} {completed.stderr[-1500:]}")
-
-
-def monthly_sums(data: Path) -> pd.Series:
-    """The notebook's cells 3 and 4: metres per day to millimetres, then monthly totals."""
-    frame = pd.read_csv(data, index_col=0, parse_dates=True)
-    return frame[COLUMN].multiply(1e3).resample("ME").sum()
-
-
-def _conditional(x: np.ndarray, loc: float) -> tuple[float, float, float, float]:
-    """The gamma fit with ``loc`` imposed: shape from the closed form, scale from the mean, and its log-likelihood."""
-    y = x - loc
-    target = float(np.log(y.mean()) - np.log(y).mean())
-    # log(shape) - digamma(shape) falls from infinity to zero as the shape grows
-    low, high = 1e-12, 1e16
-    for _ in range(120):
-        middle = np.sqrt(low * high)
-        if np.log(middle) - scipy.special.digamma(middle) > target:
-            low = middle
-        else:
-            high = middle
-    shape = np.sqrt(low * high)
-    scale = float(y.mean()) / shape
-    return float(shape), loc, scale, float(scipy.stats.gamma.logpdf(x, shape, loc, scale).sum())
-
-
-def profile_fit(x: np.ndarray) -> tuple[float, float, float]:
-    """The gamma fit with a free location, found by profiling the location on a bounded range.
-
-    Conditional on the location the fit is closed form, so a coarse profile over legal locations and bisection on
-    its bracket need no starting values. This is a package-neutral reference: scipy's own ``gamma.fit`` starts from
-    guesses, and on these groups the guess decides which point it stops at.
-
-    The range is bounded at ``min - 50 sd``, and the surface is nearly flat along its ridge, so on some groups the
-    profile is still improving at that bound. The fit returned here is the best point on the bounded range, no more.
-    """
-    floor = float(x.min() - 50 * x.std())
-    best = _conditional(x, floor)
-    for loc in np.linspace(floor, float(np.nextafter(x.min(), -np.inf)), 501):
-        candidate = _conditional(x, float(loc))
-        if candidate[3] > best[3]:
-            best = candidate
-    low, high = max(best[1] - 2 * x.std(), floor), min(best[1] + 2 * x.std(), float(np.nextafter(x.min(), -np.inf)))
-    for _ in range(60):
-        quarters = np.linspace(low, high, 5)
-        left, right = _conditional(x, float(quarters[2])), _conditional(x, float(quarters[3]))
-        if left[3] >= right[3]:
-            high = float(quarters[3])
-        else:
-            low = float(quarters[2])
-    return _conditional(x, (low + high) / 2)[:3]
-
-
-def series(frame: pd.DataFrame, fit: Callable[[np.ndarray], tuple[float, float, float]]) -> dict[str, float]:
-    """SPI of each calendar-month group under ``fit``, with the zero mass n0 / n on the CDF, as both packages do."""
-    scored: dict[str, float] = {}
-    for month in sorted(frame["month"].unique().tolist()):
-        group = frame.loc[frame["month"] == month, "value"]
-        x = group.to_numpy()
-        p0 = float(np.count_nonzero(x == 0.0)) / len(x)
-        cdf = np.clip(p0 + (1 - p0) * scipy.stats.gamma.cdf(x, *fit(x)), 1e-16, 1 - 1e-16)
-        cdf[x == 0.0] = p0
-        scored.update(zip((f"{t:%Y-%m}" for t in group.index), scipy.stats.norm.ppf(cdf), strict=True))
-    return scored
+        if line.startswith(b"RESULT "):
+            try:
+                return cast(dict[str, Any], json.loads(line.removeprefix(b"RESULT ")))
+            except json.JSONDecodeError as error:
+                raise SystemExit(f"{label}: invalid JSON report") from error
+    raise SystemExit(
+        f"{label}: no JSON from the child process: {completed.stdout[-500:]!r} {completed.stderr[-1500:]!r}"
+    )
 
 
 def agreement(one: dict[str, float], other: dict[str, float]) -> dict[str, Any]:
-    times = sorted(set(one) & set(other))
+    """Compare scores on the same complete set of months."""
+    if not one or one.keys() != other.keys():
+        raise ValueError("comparators must score the same nonempty set of months")
+    times = sorted(one)
     a = np.array([one[t] for t in times])
     b = np.array([other[t] for t in times])
-    keep = np.isfinite(a) & np.isfinite(b)
-    a, b = a[keep], b[keep]
-    times = [t for t, kept in zip(times, keep, strict=True) if kept]
     difference = np.abs(a - b)
     worst = int(np.argmax(difference))
     calendar = np.array([int(t[5:7]) for t in times])
     return {
         "months": len(times),
-        "max": round(float(difference.max()), 4),
+        "max": float(difference[worst]),
         "worst_month": times[worst],
+        "worst_month_values": [float(a[worst]), float(b[worst])],
         "mean_absolute": round(float(difference.mean()), 4),
         "rmse": round(float(np.sqrt((difference**2).mean())), 4),
         "pearson_r": round(float(np.corrcoef(a, b)[0, 1]), 4),
@@ -232,90 +180,90 @@ def agreement(one: dict[str, float], other: dict[str, float]) -> dict[str, Any]:
 
 
 def _throwaway(pin: str) -> list[str]:
-    """A ``uv`` prelude that builds an environment holding one pinned comparator only."""
-    return ["uv", "run", "--no-project", "--with", pin]
+    """Build an isolated environment with the comparator and numerical pins."""
+    command = ["uv", "run", "--isolated", "--no-project", "--python", "3.14"]
+    for requirement in (pin, *NUMERICAL_PINS):
+        command.extend(["--with", requirement])
+    return command
 
 
-def _xclim() -> list[str]:
-    """A ``uv`` prelude for the adapter environment of ``intercomparison/adapters/xclim``."""
-    return ["uv", "run", "--locked", "--project", str(XCLIM_PROJECT)]
-
-
-def main(data: Path) -> dict[str, Any]:
-    digest = hashlib.sha256(data.read_bytes()).hexdigest()
+def main(data: bytes) -> dict[str, Any]:
+    """Run the study on the hash-verified notebook data."""
+    digest = hashlib.sha256(data).hexdigest()
     if digest != DATA_SHA256:
-        raise SystemExit(f"{data}: sha256 {digest} is not the pinned input {DATA_SHA256}")
-    spei = run_in_pin(_throwaway(PINS["spei"]), "spei", _SPEI_CALL, data, [])
-    standard_precip = run_in_pin(
-        _throwaway(PINS["standard_precip"]), "standard_precip", _STANDARD_PRECIP_CALL, data, []
-    )
-    xclim_paths = [str(ROOT / "intercomparison"), str(XCLIM_PROJECT)]
-    xclim_fitted = run_in_pin(_xclim(), "xclim fitted", _XCLIM_CALL, data, [*xclim_paths, "fitted"])
-    xclim_fixed = run_in_pin(_xclim(), "xclim fixed_0", _XCLIM_CALL, data, [*xclim_paths, "fixed_0"])
-    spei_series = dict(zip(spei["times"], spei["values"], strict=True))
-    sp_series = dict(zip(standard_precip["times"], standard_precip["values"], strict=True))
-    fitted_series = dict(zip(xclim_fitted["times"], xclim_fitted["values"], strict=True))
-    fixed_series = dict(zip(xclim_fixed["times"], xclim_fixed["values"], strict=True))
+        raise SystemExit(f"stdin: sha256 {digest} is not the pinned input {DATA_SHA256}")
+    frame = pd.read_csv(io.BytesIO(data), index_col=0, parse_dates=True)
+    monthly = frame[COLUMN].multiply(1e3).resample("ME").sum()
+    payload = json.dumps([monthly.index.strftime("%Y-%m-%d").tolist(), monthly.tolist()], allow_nan=False).encode()
+    spei = run_in_pin(_throwaway("spei==0.8.3"), "spei", _SPEI_CALL, payload)
+    standard = run_in_pin(_throwaway("standard-precip==2.0.0"), "standard_precip", _STANDARD_PRECIP_CALL, payload)
+    xclim = ["uv", "run", "--locked", "--project", str(XCLIM_PROJECT)]
+    xclim_sums = run_in_pin(xclim, "xclim fitted sums", _XCLIM_CALL, payload, str(XCLIM_PROJECT), "fitted", "sum")
+    xclim_means = run_in_pin(xclim, "xclim fitted means", _XCLIM_CALL, payload, str(XCLIM_PROJECT), "fitted", "mean")
+    xclim_fixed = run_in_pin(xclim, "xclim fixed means", _XCLIM_CALL, payload, str(XCLIM_PROJECT), "fixed_0", "mean")
 
-    monthly = monthly_sums(data)
-    sums = monthly.rolling(SCALE, min_periods=SCALE).sum().dropna()
-    frame = pd.DataFrame(
-        {"value": sums.to_numpy(), "month": np.asarray(pd.DatetimeIndex(sums.index).month)}, index=sums.index
-    )
+    sums = monthly.rolling(SCALE).sum().dropna()
+    expected = set(sums.index.strftime("%Y-%m"))
+    runs = {
+        "spei": spei,
+        "standard_precip": standard,
+        "xclim_fitted_sums": xclim_sums,
+        "xclim_fitted_means": xclim_means,
+        "xclim_fixed_at_zero": xclim_fixed,
+    }
+    for name, run in runs.items():
+        if run["scores"].keys() != expected:
+            raise SystemExit(f"{name}: scores do not cover all {len(expected)} complete windows")
 
-    fits: dict[str, Any] = {}
-    for month in sorted(frame["month"].unique().tolist()):
-        x = frame.loc[frame["month"] == month, "value"].to_numpy()
-        used = scipy.stats.gamma.fit(x, scale=x.std(), method="MLE")
-        # xclim fitted the rolling means, so its location and scale come back a factor of SCALE too small
-        theirs = xclim_fitted["parameters"][str(month)]
-        compared = (theirs[0], theirs[1] * SCALE, theirs[2] * SCALE)
-        ours = float(scipy.stats.gamma.logpdf(x, *used).sum())
-        theirs_ll = float(scipy.stats.gamma.logpdf(x, *compared).sum())
-        fits[str(month)] = {
-            "values": len(x),
-            "sample_sd": round(float(x.std(ddof=1)), 3),
-            "spei_shape": round(float(used[0]), 3),
-            "spei_location": round(float(used[1]), 3),
-            "spei_scale": round(float(used[2]), 3),
-            "spei_fitted_sd": round(float(np.sqrt(used[0]) * used[2]), 3),
-            "spei_log_likelihood": round(ours, 3),
-            "xclim_shape": round(compared[0], 3),
-            "xclim_location": round(compared[1], 3),
-            "xclim_scale": round(compared[2], 3),
-            "xclim_fitted_sd": round(float(np.sqrt(compared[0]) * compared[2]), 3),
-            "xclim_log_likelihood": round(theirs_ll, 3),
-            "log_likelihood_gap": round(theirs_ll - ours, 3),
-        }
+    fits = {}
+    for month, group in sums.groupby(sums.index.month):
+        key = str(month)
+        x = group.to_numpy()
+        row = {"values": len(x), "sample_sd": round(float(x.std(ddof=1)), 3)}
+        likelihoods = []
+        for name, run in (("spei", spei), ("xclim", xclim_sums)):
+            shape, loc, scale = run["parameters"][key]
+            ll = float(scipy.stats.gamma.logpdf(x, shape, loc, scale).sum())
+            likelihoods.append(ll)
+            row.update(
+                {
+                    f"{name}_shape": round(shape, 3),
+                    f"{name}_location": round(loc, 3),
+                    f"{name}_scale": round(scale, 3),
+                    f"{name}_fitted_sd": round(float(np.sqrt(shape) * scale), 3),
+                    f"{name}_log_likelihood": round(ll, 3),
+                }
+            )
+        row["log_likelihood_gap"] = round(likelihoods[1] - likelihoods[0], 3)
+        fits[key] = row
 
-    profiled = series(frame, profile_fit)
-    emulated = series(frame, lambda x: scipy.stats.gamma.fit(x, scale=x.std(), method="MLE"))
     return {
         "input_sha256": digest,
-        "months": {"monthly": len(monthly), "three_month_sums": len(frame)},
+        "months": {"monthly": len(monthly), "three_month_sums": len(sums)},
         "zero_months": {
-            "monthly_zeros": int(np.count_nonzero(monthly.to_numpy() == 0.0)),
-            "zero_sum_windows": int(np.count_nonzero(sums.to_numpy() == 0.0)),
-            "minimum_sum": round(float(np.min(sums.to_numpy())), 1),
+            "monthly_zeros": monthly.index[np.equal(monthly.to_numpy(), 0)].strftime("%Y-%m").tolist(),
+            "zero_sum_windows": int(np.count_nonzero(np.equal(sums.to_numpy(), 0))),
+            "minimum_sum": round(float(sums.min()), 1),
+            "minimum_sum_month": sums.idxmin().strftime("%Y-%m"),
         },
         "agreement": {
-            "spei_vs_standard_precip": agreement(spei_series, sp_series),
-            "spei_vs_xclim_fitted": agreement(spei_series, fitted_series),
-            "xclim_fitted_vs_xclim_fixed_at_zero": agreement(fitted_series, fixed_series),
-            "profile_fit_vs_xclim_fitted": agreement(profiled, fitted_series),
-            "standard_precip_vs_xclim_fixed_at_zero": agreement(sp_series, fixed_series),
-            "spei_emulation_vs_spei": agreement(emulated, spei_series),
+            "spei_vs_standard_precip": agreement(spei["scores"], standard["scores"]),
+            "spei_vs_xclim_fitted_sums": agreement(spei["scores"], xclim_sums["scores"]),
+            "xclim_fitted_sums_vs_means": agreement(xclim_sums["scores"], xclim_means["scores"]),
+            "xclim_fitted_means_vs_xclim_fixed_at_zero": agreement(xclim_means["scores"], xclim_fixed["scores"]),
+            "standard_precip_vs_xclim_fixed_at_zero": agreement(standard["scores"], xclim_fixed["scores"]),
         },
-        "versions": {
-            "spei": spei["version"],
-            "standard_precip": standard_precip["version"],
-            "xclim": xclim_fitted["version"],
+        "software": {name: {"comparator": run["version"], **run["software"]} for name, run in runs.items()},
+        "xclim_calls": {
+            name: {"method": run["method"], "warnings": run["warnings"]}
+            for name, run in runs.items()
+            if name.startswith("xclim_")
         },
         "fits": fits,
     }
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 1 or sys.stdin.isatty():
         raise SystemExit(__doc__)
-    print(json.dumps(main(Path(sys.argv[1])), indent=2))
+    print(json.dumps(main(sys.stdin.buffer.read()), indent=2, allow_nan=False))
