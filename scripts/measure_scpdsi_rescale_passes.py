@@ -61,13 +61,14 @@ def run_passes(precips: np.ndarray, pet: np.ndarray, awc: float) -> tuple[list[n
             deviations.append((abs(dry + 4.0), abs(wet - 4.0)))
             if done < CAP:
                 try:
-                    z = palmer._rescale_scpdsi_zindex(z, dry, wet)
+                    rescaled = palmer._rescale_scpdsi_zindex(z, dry, wet)
+                    pdsi, phdi, pmdi = palmer._wells_recursion(rescaled, factors)
+                    z = rescaled
                 except ConvergenceError:
                     failed_at = done + 1
                     series.extend([series[-1]] * (CAP - done))
                     deviations.extend([deviations[-1]] * (CAP - done))
                     break
-                pdsi, phdi, pmdi = palmer._wells_recursion(z, factors)
         return palmer._PalmerResult(pdsi[:original_length], phdi, pmdi, z, {})
 
     palmer._palmer_calculation("scpdsi", compute, precips, pet, awc, START_YEAR, *CALIBRATION, None)
@@ -120,6 +121,7 @@ def main() -> int:
         oracle.append(np.load(directory / "scpdsi.npy").reshape(-1))
 
     series_by_division = np.stack(all_series)  # (divisions, passes, months)
+    del all_series
     deviations = np.stack(all_deviations)  # (divisions, passes, 2)
     oracle_values = np.stack(oracle)
     worst = deviations.max(axis=2)  # (divisions, passes)
