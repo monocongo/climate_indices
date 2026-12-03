@@ -57,6 +57,27 @@ measure_compound_xarray_memory = _load_script(
 
 
 sync_required_checks = _load_script("sync_required_checks", "scripts/sync_required_checks.py")
+isolate_debilt = _load_script("isolate_debilt_spi_fit_path", "scripts/isolate_debilt_spi_fit_path.py")
+
+
+def test_debilt_rejects_unverified_data_before_starting_a_comparator(monkeypatch: pytest.MonkeyPatch) -> None:
+    run = Mock()
+    monkeypatch.setattr(isolate_debilt, "run_in_pin", run)
+    with pytest.raises(SystemExit, match="not the pinned input"):
+        isolate_debilt.main(b"not the De Bilt CSV")
+    run.assert_not_called()
+
+
+def test_debilt_agreement_reports_small_differences_and_paired_values() -> None:
+    first = {"2000-01": 0.0, "2000-02": 1.0}
+    second = {"2000-02": 1.0, "2000-01": 1e-6}
+    result = isolate_debilt.agreement(first, second)
+    assert result["months"] == 2
+    assert result["max"] == 1e-6
+    assert result["worst_month"] == "2000-01"
+    assert result["worst_month_values"] == [0.0, 1e-6]
+    with pytest.raises(ValueError, match="same nonempty set"):
+        isolate_debilt.agreement(first, {"2000-02": 1.0})
 
 
 @pytest.mark.parametrize(

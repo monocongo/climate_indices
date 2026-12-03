@@ -23,6 +23,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import xarray as xr
 
 from climate_indices._units import _validate_daily_time_coordinate
@@ -131,6 +132,11 @@ def align_time_series_inputs(
     shortened time axis is the documented intersection and only warns. All
     inputs are aligned in one call so a partial mismatch cannot pair one
     input's grid with another's.
+
+    Inputs that already share their labels can share the caller's data.
+    An input the join shortens may be a slice or a new array. Coordinates
+    remain separate so edits to output coordinates cannot change the inputs.
+    The recurrences read their inputs and never write to them.
     """
     data_arrays = tuple(data for _, data in inputs)
     shared_spatial_dims = sorted(
@@ -146,7 +152,7 @@ def align_time_series_inputs(
         str(dim): [(name, data.sizes[dim]) for name, data in inputs if dim in data.sizes] for dim in shared_spatial_dims
     }
     try:
-        aligned = xr.align(*data_arrays, join="inner")
+        aligned = xr.align(*data_arrays, join="inner", copy=False)
     except xr.AlignmentError as exc:
         raise CoordinateValidationError(
             message=(
@@ -200,7 +206,23 @@ def align_time_series_inputs(
             # function, so a caller's warning filters see it
             stacklevel=4,
         )
-    return tuple(aligned)
+    # Copy coordinates and metadata, but supply the existing variable to keep its data.
+    return tuple(data.copy(deep=True, data=data.variable) for data in aligned)
+
+
+def time_first_block(block: np.ndarray) -> np.ndarray:
+    """One kernel block with its core ``time`` axis moved first, in C order.
+
+    ``apply_ufunc`` hands a kernel each block with ``time`` last, while the
+    NumPy recurrences are time-first. An aligned plain NumPy block in C order
+    needs no copy after the move. Other blocks use their own copy method to
+    preserve array subclasses and their metadata, such as masks.
+    The recurrences read their inputs and never write to them.
+    """
+    moved = np.moveaxis(block, -1, 0)
+    if type(moved) is np.ndarray and moved.flags.c_contiguous and moved.flags.aligned:
+        return moved
+    return moved.copy()
 
 
 def restore_time_coordinates(
