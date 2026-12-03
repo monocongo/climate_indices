@@ -12,7 +12,8 @@ position explains how much of the gap.
 - ``xclim_fitted_vs_xclim_fixed_at_zero``: one package, the location offset switched, so the location offset.
 - ``standard_precip_vs_xclim_fixed_at_zero``: an identity, which lets the row above be read as the location offset.
 - ``profile_fit_vs_xclim_fitted``: a cross-check with a residual, from a location-profile fit this script computes.
-- ``spei_emulation_vs_spei``: a second identity, that the fit this script attributes to spei is spei's own.
+- ``spei_emulation_vs_spei``: a second cross-check, at floating-point level, that the fit this script attributes to
+  spei is spei's own.
 
 ``fits`` holds, per calendar month, the parameters and log-likelihood of spei's fit and of xclim's, the gap between
 them, each fitted standard deviation and the sample standard deviation. ``zero_months`` records whether the zero
@@ -173,9 +174,8 @@ def profile_fit(x: np.ndarray) -> tuple[float, float, float]:
     its bracket need no starting values. This is a package-neutral reference: scipy's own ``gamma.fit`` starts from
     guesses, and on these groups the guess decides which point it stops at.
 
-    The range is bounded at ``min - 50 sd``, and the model's likelihood has no maximum to find: it is unbounded as
-    the location approaches the smallest value with a shape below 1, and along the other direction it tends to a
-    normal likelihood. The fit returned here is the best point on that bounded range, no more.
+    The range is bounded at ``min - 50 sd``, and the surface is nearly flat along its ridge, so on some groups the
+    profile is still improving at that bound. The fit returned here is the best point on the bounded range, no more.
     """
     floor = float(x.min() - 50 * x.std())
     best = _conditional(x, floor)

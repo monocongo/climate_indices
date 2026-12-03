@@ -85,29 +85,30 @@ groups they stop far apart. Per group, on the 3-month sums:
 
 | Ending month | Values | spei shape | spei location | spei scale | spei fitted sd | xclim fitted sd | Sample sd | spei log-likelihood | xclim log-likelihood | Gap |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| January | 66 | 2330.9 | -6544.8 | 2.900 | 140.0 | 65.8 | 66.1 | -394.796 | -369.808 | **24.99** |
+| January | 66 | 2330.9 | -6544.8 | 2.900 | 140.0 | 65.9 | 66.1 | -394.796 | -369.808 | **24.99** |
 | September | 66 | 1908.5 | -6758.3 | 3.655 | 159.7 | 75.9 | 76.1 | -403.054 | -379.040 | **24.01** |
 | April | 66 | 2075.9 | -2901.6 | 1.478 | 67.3 | 53.2 | 53.4 | -358.977 | -355.685 | 3.29 |
 | February | 66 | 1752.9 | -2681.1 | 1.651 | 69.1 | 66.9 | 66.6 | -370.462 | -370.437 | 0.03 |
 | March | 66 | 171.3 | -548.8 | 4.292 | 56.2 | 56.6 | 56.9 | -359.629 | -359.547 | 0.08 |
-| May to December | 65 or 66 | — | — | — | — | — | — | — | — | 0.04 or less |
+| May to August, October to December | 65 or 66 | — | — | — | — | — | — | — | — | 0.04 or less |
 
 The fitted standard deviation is the visible signature: spei's January fit spreads 140.0 against a sample value of 66.1,
-and xclim's 65.8. spei's fit is not a poor model of the data; it is a fit that stopped about twice as far out on a ridge
-as it should have.
+and xclim's 65.9. The gamma is not a poor model for this data; spei's fit stopped at a point on the ridge where it spreads
+about twice as wide as the sample.
 
 The reason the starting values decide the outcome is the shape of the likelihood. As the location falls and the shape
 grows with the scale shrinking, the gamma tends to a normal distribution with the same mean and standard deviation, so
-the surface has a long, almost flat ridge. In the other direction the likelihood has no maximum at all: for a shape below
-1 the density at the smallest observation diverges as the location approaches it from below. A three-parameter gamma fit
-therefore has no unique maximum to converge to, and where it stops depends on where it starts. spei starts from
+the surface has a long, almost flat ridge rather than a sharp peak: on the January group the log-likelihood changes by
+0.05 units while the shape runs from 125, xclim's, to 2745, a factor of 22. Where a fit stops on that ridge is therefore
+set by its starting values and the optimiser's tolerance, not by a maximum it fails to reach. spei starts from
 `scale=std(data)` and leaves the location to scipy; xclim starts from a location estimate and a method-of-moments shape
 (`xclim/compute/stats.py`, `_fit_start`). On the January group that difference is worth 24.99 log-likelihood units, and on
 the September group 24.01.
 
 The calendar-month pattern follows: the two months whose mean absolute difference is largest against xclim's free-location
 fit, January (0.44) and September (0.45), are the two groups with the largest gap, and against `standard_precip` they are
-0.42 and 0.43. The other ten groups agree to 0.08 log-likelihood units or less and to 0.06 SPI units or less.
+0.42 and 0.43. The other nine groups agree to 0.08 log-likelihood units or less and to 0.06 SPI units or less, apart from
+April (3.29 and 0.19).
 
 This is why the notebook's own hunch, "Most likely is the differences in fitting the gamma distribution", is close: the
 fitting does cause most of the difference, but not through a documented fitting choice. It is the point on the
@@ -118,10 +119,10 @@ likelihood surface where the free-location fit stops.
 Not decided here, and not decided by this comparison. The two estimators remain different models: a two-parameter gamma
 with no location, and a three-parameter gamma whose location the data are allowed to move. What the evidence does
 establish is narrower and enough for the ledger: spei's January and September parameters sit about 25 log-likelihood units
-below xclim's fit of the same model on the same data, so its SPI-3 at those months rests on a materially worse fit than
-the model allows. It does not establish that a fit at the higher likelihood gives the better index: the ridge is flat, so
-the location and shape stay weakly identified even when the likelihood is high, and the study does not pronounce on which
-index is right.
+below xclim's fit of the same model on the same data, so its SPI-3 at those months rests on a materially worse fit of that
+model. It does not establish that a fit at the higher likelihood gives the better index: the ridge is flat, so the
+location and shape stay weakly identified wherever the fit stops, and the study does not pronounce on which index is
+right.
 
 ## The notebook's statement
 
@@ -139,8 +140,9 @@ not been sent.
   its own fitting routine returns, converted from the rolling means to the sums by the factor 3.
 - `standard_precip` writes no warning when its fit is poor. Nothing was checked about its fit quality beyond the
   identity with xclim's fixed-location fit.
-- The location-profile fit is the best point on a bounded location range, not a maximum: the model has none. It is used
-  only for the fifth row's cross-check, where its bounded range does not bind the comparison of interest.
+- The location-profile fit is the best point on a bounded location range of 50 standard deviations below the smallest
+  value, and on the February group the profile is still improving at that bound, so the fifth row is range-dependent: its
+  worst month is 0.107 at that range and 0.121 at 100 standard deviations. It is a cross-check, not a reference fit.
 - Whether a different station or window would show the same two groups, and the same size of gap, was not tested.
 
 ## Draft note for the spei maintainer
@@ -159,9 +161,10 @@ wants it sent.
 > the location free. On the January group of 3-month totals that call returns shape 2330.9, location -6544.8 and scale
 > 2.900, a fitted standard deviation of 140.0 against a sample value of 66.1, with log-likelihood -394.80. xclim 1.0.0
 > fits the same model to the same values, starting from a location estimate and a method-of-moments shape, and reaches
-> -369.81 with a fitted standard deviation of 65.8, which is 24.99 units higher. September shows the same, 24.01 units.
-> The three-parameter gamma likelihood has no maximum to converge to: it has a long flat ridge towards a normal fit, and
-> it is unbounded at the smallest observation, so the starting values decide where the optimiser stops.
+> -369.81 with a fitted standard deviation of 65.9, which is 24.99 units higher. September shows the same, 24.01 units.
+> The three-parameter gamma likelihood has a long, almost flat ridge towards a normal fit rather than a sharp peak: the
+> log-likelihood moves by 0.05 units between a shape of 125 and one of 2745 on that group, so the starting values decide
+> where the optimiser stops.
 >
 > The likely remedy is a better start, for example a location estimate and a method-of-moments shape before the
 > optimisation, or a check that reports non-convergence. That removes the loss; it does not identify the location and
