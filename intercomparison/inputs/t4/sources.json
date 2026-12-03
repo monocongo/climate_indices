@@ -1,0 +1,72 @@
+{
+  "endpoint": "https://noaa-nclimgrid-monthly-pds.s3.amazonaws.com/",
+  "dataset": "NODD noaa-nclimgrid-monthly-pds, us-east-1 (registry.opendata.aws/noaa-nclimgrid)",
+  "versioning": "The bucket is unversioned: an author ListObjectVersions request on 2026-12-02 listed only the null version (response not retained). An object replaced in place cannot be fetched again.",
+  "files": {
+    "prcp": {
+      "object_key": "nclimgrid_prcp.nc",
+      "variable": "prcp",
+      "units": "millimeter",
+      "retrievals": [
+        {
+          "label": "pinned",
+          "retrieved": "2026-09-22T21:24:54Z",
+          "retrieved_basis": "S3 response Date header, recorded in benchmarks/results/nclimgrid_fixture_provenance.txt",
+          "size": 1796927222,
+          "sha256": "85118392e6be2321b76472631290916d45e81865866ee0d950fb1ad9b14b9c44",
+          "crc32": "tTnCCg==",
+          "last_modified": "2026-09-08T21:23:02Z",
+          "etag": "2ad66993ba82dfe27af796d4d37ee7e0",
+          "months": "1895-01 to 2026-08 (1580)",
+          "obtainable_from_endpoint": "no"
+        },
+        {
+          "label": "2026-11",
+          "retrieved": "2026-11-12T22:30:08Z",
+          "retrieved_basis": "browser quarantine stamp of the local copy",
+          "size": 1799212297,
+          "sha256": "cb0e87d5f6e054bafded01eea1d3154efb7f7b3b4a3aac4d05a469439327fb59",
+          "crc32": "j8L+aw==",
+          "last_modified": "2026-11-10T20:31:48Z",
+          "etag": "f9657d556fe73a457c207026eacf2eee",
+          "months": "1895-01 to 2026-10 (1582)",
+          "obtainable_from_endpoint": "probably",
+          "obtainable_basis": "size and CRC32 of the live object match this record on 2026-12-02; SHA-256 not checked"
+        }
+      ]
+    },
+    "tavg": {
+      "object_key": "nclimgrid_tavg.nc",
+      "variable": "tavg",
+      "units": "degree_Celsius",
+      "retrievals": [
+        {
+          "label": "pinned",
+          "retrieved": "2026-10-04T03:33:56Z",
+          "retrieved_basis": "browser quarantine stamp of the local copy; the macOS download-source attribute names the endpoint above. The digest was first recorded in benchmarks/results/rust_vs_python_nclimgrid.txt",
+          "size": 1524227199,
+          "sha256": "2a737e46bc08967912a320a0bcdd7a4c7fcb9d1ac1371e7fb321d9f0aa8b4d00",
+          "crc32": "EYjH8w==",
+          "last_modified": null,
+          "etag": null,
+          "months": "1895-01 to 2026-08 (1580)",
+          "obtainable_from_endpoint": "no"
+        },
+        {
+          "label": "2026-11",
+          "retrieved": "2026-11-12T22:31:24Z",
+          "retrieved_basis": "browser quarantine stamp of the local copy",
+          "size": 1526010887,
+          "sha256": "26061ee94c6b1d7c3dc4f5a49574d6095d99a30077a0a4099a379c98b7d62a9a",
+          "crc32": "tXFodg==",
+          "last_modified": "2026-11-14T17:47:12Z",
+          "etag": "a3c96483b74f2a409fc1879671fbcc42",
+          "months": "1895-01 to 2026-10 (1582)",
+          "obtainable_from_endpoint": "probably",
+          "obtainable_basis": "size and CRC32 of the live object match this record on 2026-12-02; SHA-256 not checked. Its Last-Modified is two days after this copy was retrieved, so the object was probably rewritten with the same content"
+        }
+      ]
+    }
+  },
+  "note": "For the 2026-11 retrievals, last_modified and etag are the values the live object returned to a HEAD request on 2026-12-02. The local copies were hashed; the live objects were not downloaded, and their size and CRC32 equal the local copies. A matching size and CRC32 is not a SHA-256 match."
+}
