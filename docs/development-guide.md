@@ -104,21 +104,42 @@ ruff check --fix src/ tests/
 ruff format src/ tests/
 ```
 
-#### Type Checking with Mypy
+#### Type Checking with ty
 
-Run mypy on Python 3.12, the stack CI's lint job uses. The package-wide `strict`
-setting in `pyproject.toml` applies automatically, so no `--strict` flag is
-needed.
+[ty](https://docs.astral.sh/ty/) checks types and Ruff lints and formats. uv
+installs both from `uv.lock`:
 
 ```bash
-# Check the package and the type assertions pytest cannot see
-uv run --python 3.12 mypy src/ tests/test_type_checking.py
+uv sync --locked --dev
 
-# Check a specific module
-uv run --python 3.12 mypy src/climate_indices/typed_public_api.py
+# type check: CI's paths and settings, from [tool.ty] in pyproject.toml
+uv run --locked ty check
+
+# recheck on every file change
+uv run --locked ty check --watch
+
+# one module
+uv run --locked ty check src/climate_indices/typed_public_api.py
+
+# lint and format
+uv run ruff check src/ tests/
+uv run ruff format src/ tests/
 ```
 
-The release workflow runs mypy on every supported Python version.
+CI's `lint` job runs these on Python 3.12 (`uv run --python 3.12 ...`), and the
+release workflow runs `ty check` on every supported Python version. ty analyzes
+the code as Python 3.11 on all of them.
+
+- ty does not require annotations. Ruff's `ANN` rules do, in `src/`.
+- Suppress one rule on one line with `# ty: ignore[rule]` and say why if it is
+  not obvious. ty ignores mypy-style `# type: ignore[code]` comments.
+
+In PyCharm, add the project's uv environment (`.venv`) as the interpreter
+(**Add Interpreter → Add Local Interpreter → uv**, existing environment). Then
+enable ty under **Settings → Python → Tools → External Tools** (2026.2 and
+later) or **Settings → Python → Tools → ty** (2025.3 to 2026.1). PyCharm 2026.3
+looks for the executable in the project environment first, which is the locked
+version, and ty reads its settings from `pyproject.toml`.
 
 ### Building Documentation
 
@@ -174,7 +195,7 @@ climate_indices/
 | **Coverage report** | `uv run pytest --cov=src --cov-report=html` |
 | **Lint code** | `ruff check --fix src/ tests/` |
 | **Format code** | `ruff format src/ tests/` |
-| **Type check** | `uv run --python 3.12 mypy src/ tests/test_type_checking.py` |
+| **Type check** | `uv run --locked ty check` |
 | **Build docs** | `cd docs && make html` |
 | **Build package** | `uv run python -m build` |
 | **Update deps** | `uv lock` |
@@ -452,7 +473,7 @@ uv run maturin develop --release
 uv run python -c "import climate_indices._native"
 uv run ruff check src/ tests/
 uv run ruff format --check src/ tests/
-uv run --python 3.12 mypy src/ tests/test_type_checking.py
+uv run --python 3.12 --locked ty check
 CLIMATE_INDICES_REQUIRE_NATIVE=1 uv run pytest -n auto   # with the extension built
 uv run pytest -m validation -n auto  # external reference suites, per the RUST ticket
 rm -f src/climate_indices/_native.*.so src/climate_indices/_native.*.pyd && uv run pytest -n auto   # pure-Python fallback

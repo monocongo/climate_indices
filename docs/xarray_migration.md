@@ -88,7 +88,7 @@ The xarray API offers several key advantages over the traditional NumPy API:
 
 **Type safety**
 
-: IDE autocomplete and type checkers like mypy can narrow return types based on input types, catching potential errors at development time rather than runtime.
+: IDE autocomplete and type checkers like ty can narrow return types based on input types, catching potential errors at development time rather than runtime.
 
 ## Side-by-Side Comparison
 

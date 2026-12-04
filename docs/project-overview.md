@@ -128,7 +128,7 @@ The installed script names `climate_indices` and `process_climate_indices` both 
 | **Optional acceleration** | Rust (PyO3 bindings, built with maturin) |
 | **Logging** | structlog (structured logging) |
 | **Testing** | pytest, hypothesis (property-based), pytest-benchmark |
-| **Type checking** | mypy (strict) |
+| **Type checking** | ty |
 | **Linting and formatting** | ruff |
 | **Build** | Hatchling (PEP 517) |
 | **CI/CD** | GitHub Actions (`unit-tests-workflow.yml`, `release.yml`, `benchmarks.yml`, `bandit.yml`, `crate-release.yml`) |
@@ -229,7 +229,7 @@ uv run pytest
 uv run pytest --cov=src --cov-report=term
 
 # type checking (Python 3.12, the stack the CI lint job uses)
-uv run --python 3.12 mypy src/ tests/test_type_checking.py
+uv run --python 3.12 --locked ty check
 
 # linting and formatting
 uv run ruff check src/ tests/
@@ -266,7 +266,7 @@ See [CONTRIBUTING.md](https://github.com/monocongo/climate_indices/blob/main/CON
 
 ### Code patterns to follow
 
-1. **Type annotations**: public functions need full type hints. mypy runs in strict mode (`pyproject.toml`).
+1. **Type annotations**: public functions need full type hints. Ruff's `ANN` rules require them in `src/` and `ty check` verifies them (`pyproject.toml`).
 2. **Docstrings**: Google-style docstrings for public functions.
 3. **Error handling**: raise the specific exception types from `exceptions.py`, with their context attributes.
 4. **Logging**: use structlog with key-value pairs, and avoid string interpolation in log messages.

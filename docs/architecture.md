@@ -15,7 +15,7 @@ The **climate_indices** library implements a **layered library architecture** op
 1. **Scientific Correctness**: Implementations strictly follow peer-reviewed methodologies
 2. **Backward Compatibility**: Legacy numpy API remains stable across minor versions
 3. **Performance**: Optimized for gridded datasets with 10⁶+ cells
-4. **Type Safety**: Package-wide strict mypy checking configured in `pyproject.toml`
+4. **Type Safety**: Package-wide ty checking and required annotations, configured in `pyproject.toml`
 5. **Observability**: Structured logging with performance metrics
 
 ## Technology Stack
@@ -38,7 +38,7 @@ The **climate_indices** library implements a **layered library architecture** op
 | **hypothesis** | Property-based testing for invariants |
 | **pytest-benchmark** | Performance regression testing |
 | **pytest-cov** | Code coverage reporting |
-| **mypy** | Static type checking |
+| **ty** | Static type checking |
 | **ruff** | Linting and code formatting |
 | **sphinx** | Documentation generation |
 
@@ -59,7 +59,7 @@ The **climate_indices** library implements a **layered library architecture** op
 ├────────────────────────────────────────────────────────────────────┤
 │                      Public API Layer                              │
 ├────────────────────────────────────────────────────────────────────┤
-│  typed_public_api.py  │  Strict mypy, xarray wrappers            │
+│  typed_public_api.py  │  Typed overloads, xarray wrappers        │
 │  xarray_adapter.py    │  CF-compliant xarray interface           │
 │  validation.py        │  Shared input validation facade          │
 │  drought/indices.py    │  Legacy numpy API (backward compat)       │
@@ -137,10 +137,10 @@ process_climate_indices = "climate_indices.__main__:main"
 **Purpose**: User-facing interfaces for programmatic access.
 
 **Modules**:
-- **`typed_public_api.py`**: Modern xarray API with strict mypy compliance
+- **`typed_public_api.py`**: Modern xarray API with statically typed overloads
   - Type-safe wrappers for SPI and SPEI
   - Enforces keyword-only arguments
-  - Full mypy --strict compliance
+  - Fully annotated signatures, checked by ty
 
 - **`xarray_adapter.py`**: CF-compliant xarray interface
   - Coordinate validation and alignment
@@ -868,7 +868,7 @@ climate_indices/
 ├── src/climate_indices/          # Main package directory
 │   ├── __init__.py               # Public API exports
 │   ├── __main__.py               # Full-featured CLI entry point
-│   ├── typed_public_api.py       # Strict mypy-compliant API
+│   ├── typed_public_api.py       # Statically typed API
 │   ├── xarray_adapter.py         # Modern xarray interface
 │   ├── validation.py             # Shared input validation facade
 │   ├── drought/                  # Drought, Palmer, and PET ownership
@@ -1050,7 +1050,7 @@ tests/
 │   ├── test_backward_compat.py      # API stability tests
 │   ├── test_xarray_equivalence.py   # numpy ↔ xarray parity
 │   ├── test_property_based.py       # Hypothesis invariant tests
-│   └── test_type_checking.py        # mypy runtime validation
+│   └── test_type_checking.py        # assert_type() checks for ty
 │
 ├── Validation and Error Handling
 │   ├── test_exceptions.py           # Exception hierarchy tests
@@ -1126,7 +1126,7 @@ Steps:
   1. Checkout code
   2. Setup Python + uv
   3. uv sync --locked --dev --no-build   # wheels only (Linux 3.15: source builds, no --no-build)
-  4. Run mypy src/   # Python 3.11 leg of test only (lint type-checks on 3.12)
+  4. Run ty check    # Python 3.11 leg of test only (lint type-checks on 3.12)
   5. Run pytest -n auto
 Rust jobs (every event; see "Rust in CI" under Optional Rust Backend):
   rust, test-native, native-wheel

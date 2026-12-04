@@ -1,6 +1,6 @@
 ---
 name: climate-indices-conventions
-description: "Repository conventions for the climate_indices Python scientific-computing library — enforces coding style, module boundaries, test placement, and Conventional Commit format. Use when changing climate_indices, writing its tests or docs, preparing commits, or running ruff/mypy validation and pytest tests."
+description: "Repository conventions for the climate_indices Python scientific-computing library — enforces coding style, module boundaries, test placement, and Conventional Commit format. Use when changing climate_indices, writing its tests or docs, preparing commits, or running ruff/ty validation and pytest tests."
 ---
 
 # climate_indices Conventions
@@ -101,7 +101,7 @@ For source or test changes, run:
 ```bash
 uv run ruff check src/ tests/
 uv run ruff format --check src/ tests/
-uv run mypy src/ tests/test_type_checking.py
+uv run --locked ty check
 uv run pytest
 ```
 

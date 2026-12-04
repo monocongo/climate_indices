@@ -111,7 +111,7 @@ already prepared environment and does not implicitly build packages:
 ```bash
 uv run --no-sync --no-build ruff check src/ tests/
 uv run --no-sync --no-build ruff format --check src/ tests/
-uv run --no-sync --no-build mypy src/
+uv run --no-sync --no-build ty check
 uv run --no-sync --no-build pytest
 uv run --no-sync --no-build pytest -m validation
 ```
