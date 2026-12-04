@@ -497,14 +497,15 @@ def timed_process(command: Sequence[str], cwd: Path | None = None) -> tuple[str,
 Job = tuple[dict[str, Any], Callable[[], tuple[Sample, bool | None]], int, int]
 
 
-def write_json(path: Path, record: dict[str, Any]) -> None:
-    """Write ``record`` whole or not at all."""
+def write_json(path: Path, record: dict[str, Any], replace: bool = True) -> None:
+    """Write ``record`` whole or not at all; with ``replace`` false, never over an existing file."""
     with tempfile.NamedTemporaryFile("w", dir=path.parent, suffix=".tmp", delete=False) as handle:
         handle.write(json.dumps(record, indent=1) + "\n")
     temporary = Path(handle.name)
     try:
         temporary.chmod(0o644)
-        os.replace(temporary, path)
+        # a hard link fails on an existing name, so two runs cannot overwrite each other's results
+        (os.replace if replace else os.link)(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -551,7 +552,7 @@ def run_and_publish(record: dict[str, Any], jobs: Sequence[Job], repetitions: in
 
     try:
         record["rows"] = run_jobs(jobs, repetitions, keep)
-        write_json(out, record)
+        write_json(out, record, replace=False)
     except BaseException:
         if checkpoint.exists():
             print(f"completed samples are kept in {checkpoint}", file=sys.stderr)
@@ -981,6 +982,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def benchmark(args: argparse.Namespace) -> int:
     """One ``library``, ``grid`` or ``comparators`` run in a work directory this process holds."""
+    if args.out and args.out.exists():
+        raise SystemExit(f"{args.out} exists; results are never overwritten")
     work = args.work
     record: dict[str, Any] = {
         "ticket": "REFIMPL-35, issue 1637",

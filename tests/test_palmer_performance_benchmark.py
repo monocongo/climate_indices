@@ -212,3 +212,14 @@ def test_a_work_directory_in_use_is_refused(bench, tmp_path):
         second = bench.locked(tmp_path)
         with pytest.raises(SystemExit, match="in use"):
             second.__enter__()
+
+
+def test_a_result_file_is_never_overwritten(bench, tmp_path):
+    out = tmp_path / "out.json"
+    out.write_text("kept")
+
+    with pytest.raises(FileExistsError):
+        bench.write_json(out, {}, replace=False)
+
+    assert out.read_text() == "kept"
+    assert list(tmp_path.iterdir()) == [out]
