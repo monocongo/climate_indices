@@ -348,6 +348,23 @@ def test_a_broken_versions_file_is_a_contract_error(monkeypatch: pytest.MonkeyPa
         adapter.compute(*_spei_request())
 
 
+def test_a_container_output_that_is_not_utf8_is_a_contract_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = _adapter()
+
+    def docker(*args: str, timeout: float = 0) -> subprocess.CompletedProcess[str]:
+        if args[0] == "image":
+            return subprocess.CompletedProcess(args, 0, "sha256:abc linux/arm64\n", "")
+        work = Path(next(a for a in args if a.endswith(":/work")).removesuffix(":/work"))
+        (work / "out" / "series.csv").write_text("time,value\n1981-01,0\n1981-02,0\n1981-03,0\n", encoding="utf-8")
+        (work / "out" / "versions.tsv").write_bytes(b"name\tversion\n\xff\xfe\t1\n")
+        (work / "out" / "warnings.txt").write_text("", encoding="utf-8")
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(adapter, "_docker", docker)
+    with pytest.raises(contract.ContractError, match="not UTF-8"):
+        adapter.compute(*_spei_request())
+
+
 def test_an_all_missing_pet_series_gets_no_fit_warning(monkeypatch: pytest.MonkeyPatch) -> None:
     case = "pet_tw48_0101"
     request = contract.read_request(FIXTURES / case / "request.json")
