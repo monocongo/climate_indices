@@ -32,7 +32,7 @@ A position SPEI takes as an argument selects it, and a token without an SPEI equ
 | `accumulation` | fixed | kernel | rectangular kernel: a plain sum over `scale`; the first scale-1 steps are NA |
 | `scale` | argument | scale | months |
 | `calendar_grouping` | fixed | none | calendar month, from the ts frequency 12 and the first label |
-| `calibration_period` | argument | ref.start, ref.end | January of the first year to December of the last |
+| `calibration_period` | argument | ref.start, ref.end | January of the first year to December of the last, narrowed to the data; the effective method reports that span |
 | `distribution` | argument | distribution | gamma, pearson3, log_logistic |
 | `estimator` | argument | fit | ub_pwm, pp_pwm, ml (log_logistic only); only ub_pwm returns values (README.md) |
 | `location_offset` | fixed | none | gamma has two parameters; pearson3 and log_logistic fit a location |
@@ -54,6 +54,7 @@ The harness slice requests the `thom_closed_form` estimator, which SPEI does not
 - `fit = "pp-pwm"` and `fit = "max-lik"` return no value at all, without an error or a warning. SPEI 1.8.1 calls `lmomco::pwm.pp(x, -0.35, 0, ...)`, and in `lmomco` 2.5.8 the second argument is `pp`, not `A`, so the moments are `NA`. For `max-lik`, the `switch` that computes the moments has no branch for it. The adapter passes both through as shipped, reports `fit_failure: nan_every_value`, and warns.
 - A Thornthwaite heat index comes from the monthly climatology of the whole input series.
 - `hargreaves` given precipitation writes 0 where an input is missing. `compute.R` keeps such a step missing.
+- A calibration period that reaches outside the data is narrowed to the months the data hold, and `effective_method.calibration_period` reports that span; a period with no month in the data is refused.
 
 ## Fixtures
 
@@ -64,3 +65,4 @@ Each directory of `fixtures/` holds a request, its inputs and the frozen result.
 - `spi_slice_0101_gamma_ubpwm` is the harness slice's input.
 - `spei_synthetic_glo_pppwm_all_missing` and `spei_synthetic_glo_ml_all_missing` hold the two estimators that return nothing.
 - `pet_*_0101` are 1981-2010 of climate division 0101. The division has no committed daily extremes, so `tasmin` and `tasmax` are its mean temperature minus and plus a synthetic seasonal half-range.
+- `pet_tw48_missing_0101` is `pet_tw48_0101` with two temperatures missing, which freeze the rule that a step with a missing input stays missing rather than becoming 0.

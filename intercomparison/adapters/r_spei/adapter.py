@@ -57,8 +57,25 @@ def _image() -> tuple[str, str]:
             f"r_spei: image {IMAGE} is not available ({found.stderr.strip()}); build it with: "
             f"docker build -t {IMAGE} {HERE}"
         )
-    image_id, platform = found.stdout.split()
+    fields = found.stdout.split()
+    if len(fields) != 2:  # "<id> <os>/<arch>"
+        raise contract.ContractError(f"r_spei: docker image inspect printed {found.stdout.strip()!r}")
+    image_id, platform = fields
     return image_id, platform
+
+
+def _mount(path: Path) -> str:
+    """A ``-v`` host path; docker reads a colon in it as another field of the mount."""
+    if ":" in str(path):
+        raise contract.ContractError(f"r_spei: {path} cannot be mounted, because its path contains ':'")
+    return str(path)
+
+
+def _output(path: Path, what: str) -> Path:
+    """A file compute.R wrote. What the container leaves in the shared mount is not trusted."""
+    if path.is_symlink() or not path.is_file():
+        raise contract.ContractError(f"r_spei: compute.R did not write {what} as a regular file")
+    return path
 
 
 def _to_float(text: str) -> float:
@@ -76,8 +93,8 @@ def _run_r(
         (work / "out").mkdir()
         user = ["--user", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
         command = [
-            "run", "--rm", "--network", "none", *user,
-            "-v", f"{work}:/work", "-v", f"{COMPUTE_R}:/opt/compute.R:ro",
+            "run", "--rm", "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", *user,
+            "-v", f"{_mount(work)}:/work", "-v", f"{_mount(COMPUTE_R)}:/opt/compute.R:ro",
             image, "timeout", "--kill-after=10", str(R_SECONDS),
             "Rscript", "/opt/compute.R", index, "/work", "/work/out",
             *(f"{key}={value}" for key, value in arguments.items()),
@@ -86,14 +103,22 @@ def _run_r(
         if ran.returncode != 0:
             raise contract.ContractError(f"r_spei: Rscript failed ({ran.returncode}): {ran.stderr.strip()}")
         out = work / "out"
-        with (out / "series.csv").open(newline="", encoding="utf-8") as handle:
+        with _output(out / "series.csv", "series.csv").open(newline="", encoding="utf-8") as handle:
             rows = list(csv.reader(handle))
-        if rows[0] != ["time", "value"] or [row[0] for row in rows[1:]] != times:
+        if not rows or rows[0] != ["time", "value"] or any(len(row) != 2 for row in rows[1:]):
+            raise contract.ContractError("r_spei: compute.R returned a malformed series")
+        if [row[0] for row in rows[1:]] != times:
             raise contract.ContractError("r_spei: compute.R returned a series on another time axis")
-        versions = dict(
-            line.split("\t") for line in (out / "versions.tsv").read_text(encoding="utf-8").splitlines()[1:]
-        )
-        notes = [line for line in (out / "warnings.txt").read_text(encoding="utf-8").splitlines() if line]
+        written = _output(out / "versions.tsv", "versions.tsv").read_text(encoding="utf-8").splitlines()
+        versions: dict[str, str] = {}
+        for line in written[1:]:
+            name, _, version = line.partition("\t")
+            versions[name] = version
+        notes = [
+            line
+            for line in _output(out / "warnings.txt", "warnings.txt").read_text(encoding="utf-8").splitlines()
+            if line
+        ]
         return {"values": [_to_float(row[1]) for row in rows[1:]], "versions": versions, "notes": notes}
 
 
@@ -104,14 +129,13 @@ def compute(request: dict[str, Any], inputs: Inputs) -> dict[str, Any]:
         raise contract.ContractError("r_spei: the input series do not share one time axis")
     units = {name: request["inputs"][name].get("units") for name in inputs}
     series = {name: values for name, (_, values) in inputs.items()}
+    notes: list[str] = []
     if index == "pet":
         arguments, effective = mapping.pet_call(request["positions"])
         mapping.check_inputs(index, times, units, arguments["pet_method"])
-        notes = []
     else:
         mapping.check_inputs(index, times, units)
-        arguments, effective = mapping.standardized_call(index, request["positions"])
-        notes = mapping.calibration_notes(times, arguments)
+        arguments, effective = mapping.standardized_call(index, request["positions"], times)
         if index == "spei":  # SPEI takes the water balance
             series = {"input": [p - e for p, e in zip(series["precip"], series["pet"], strict=True)]}
         else:

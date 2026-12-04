@@ -71,7 +71,9 @@ def test_readme_table_matches_the_mapping() -> None:
 def test_distribution_tokens_become_spei_names_and_effective_positions(
     distribution: str, spei_name: str, location: str, zero: str
 ) -> None:
-    arguments, effective = mapping.standardized_call("spi", {**POSITIONS, "distribution": distribution})
+    arguments, effective = mapping.standardized_call(
+        "spi", {**POSITIONS, "distribution": distribution}, _months(360, 1981)
+    )
     assert arguments == {
         "scale": "3",
         "distribution": spei_name,
@@ -85,16 +87,18 @@ def test_distribution_tokens_become_spei_names_and_effective_positions(
 
 @pytest.mark.parametrize(("token", "fit"), [("ub_pwm", "ub-pwm"), ("pp_pwm", "pp-pwm")])
 def test_estimator_tokens(token: str, fit: str) -> None:
-    arguments, effective = mapping.standardized_call("spei", {**POSITIONS, "estimator": token})
+    arguments, effective = mapping.standardized_call("spei", {**POSITIONS, "estimator": token}, _months(360, 1981))
     assert arguments["fit"] == fit
     assert effective["plotting_position"] == "not_applicable"
 
 
 def test_maximum_likelihood_is_log_logistic_only() -> None:
-    arguments, _ = mapping.standardized_call("spei", {**POSITIONS, "distribution": "log_logistic", "estimator": "ml"})
+    arguments, _ = mapping.standardized_call(
+        "spei", {**POSITIONS, "distribution": "log_logistic", "estimator": "ml"}, _months(360, 1981)
+    )
     assert arguments["fit"] == "max-lik"
     with pytest.raises(contract.ContractError, match="log_logistic only"):
-        mapping.standardized_call("spei", {**POSITIONS, "estimator": "ml"})
+        mapping.standardized_call("spei", {**POSITIONS, "estimator": "ml"}, _months(360, 1981))
 
 
 @pytest.mark.parametrize(
@@ -110,14 +114,14 @@ def test_maximum_likelihood_is_log_logistic_only() -> None:
 )
 def test_positions_spei_cannot_realize_are_rejected(change: dict[str, Any], match: str) -> None:
     with pytest.raises(contract.ContractError, match=match):
-        mapping.standardized_call("spi", {**POSITIONS, **change})
+        mapping.standardized_call("spi", {**POSITIONS, **change}, _months(360, 1981))
 
 
 @pytest.mark.parametrize("key", ["scale", "distribution", "estimator", "calibration_period"])
 def test_a_missing_required_position_is_rejected(key: str) -> None:
     positions = {k: v for k, v in POSITIONS.items() if k != key}
     with pytest.raises(contract.ContractError, match=key):
-        mapping.standardized_call("spi", positions)
+        mapping.standardized_call("spi", positions, _months(360, 1981))
 
 
 def _months(n: int, first_year: int = 2000) -> list[str]:
@@ -131,6 +135,8 @@ def _months(n: int, first_year: int = 2000) -> list[str]:
         ("spei", {"precip": "mm"}, _months(24), "takes the inputs"),
         ("spei", {"precip": "mm", "pet": "inch"}, _months(24), "same units"),
         ("spei", {"precip": None, "pet": None}, _months(24), "same units"),
+        ("spei", {"precip": " ", "pet": " "}, _months(24), "same units"),
+        ("spei", {"precip": 1, "pet": 1}, _months(24), "same units"),
         ("spi", {"precip": "mm"}, [*_months(5), "2000-07"], "consecutive"),
         ("eddi", {"precip": "mm"}, _months(24), "index must be one of"),
     ],
@@ -140,12 +146,20 @@ def test_bad_inputs_are_rejected(index: str, units: dict[str, Any], times: list[
         mapping.check_inputs(index, times, units)
 
 
-def test_a_calibration_window_outside_the_data_is_noted() -> None:
-    arguments, _ = mapping.standardized_call("spi", POSITIONS)  # 1981-01 to 2010-12
-    assert mapping.calibration_notes(_months(360, 1981), arguments) == []
-    for times in (_months(360, 1982), _months(348, 1981), _months(360, 1981)[2:], _months(354, 1981)):
-        (note,) = mapping.calibration_notes(times, arguments)
-        assert "reaches outside the data" in note
+def test_the_effective_calibration_period_is_the_span_the_data_hold() -> None:
+    """SPEI fits the months of the period the data hold, so the effective method may not echo the request."""
+    data = _months(360, 1981)  # 1981-01 to 2010-12
+    assert mapping.standardized_call("spi", POSITIONS, data)[1]["calibration_period"] == "1981/2010"
+    # a window reaching past either end is reported as the months it covers, so diff_method warns
+    for times, applied in (
+        (_months(360, 1982), "1982/2010"),
+        (_months(348, 1981), "1981/2009"),
+        (data[2:], "1981-03/2010-12"),
+        (_months(354, 1981), "1981-01/2010-06"),
+    ):
+        assert mapping.standardized_call("spi", POSITIONS, times)[1]["calibration_period"] == applied
+    with pytest.raises(contract.ContractError, match="shares no month with the data"):
+        mapping.standardized_call("spi", {**POSITIONS, "calibration_period": "1991/2000"}, _months(120, 2011))
 
 
 @pytest.mark.parametrize(
@@ -191,7 +205,7 @@ def _adapter() -> ModuleType:
     return adapters.load_module("r_spei_adapter", ADAPTER_DIR / "adapter.py")
 
 
-def _fake_docker(adapter: ModuleType, rows: list[str], inspect_status: int = 0) -> Any:
+def _fake_docker(adapter: ModuleType, rows: list[str], inspect_status: int = 0, run_status: int = 0) -> Any:
     """Stand in for `docker`: answer the image inspection, and write what compute.R would into the mount."""
 
     def docker(*args: str, timeout: float = 0) -> subprocess.CompletedProcess[str]:
@@ -208,7 +222,7 @@ def _fake_docker(adapter: ModuleType, rows: list[str], inspect_status: int = 0) 
         versions = "".join(f"{name}\t9.{i}\n" for i, name in enumerate(names))
         (work / "out" / "versions.tsv").write_text("name\tversion\n" + versions, encoding="utf-8")
         (work / "out" / "warnings.txt").write_text("a warning\n", encoding="utf-8")
-        return subprocess.CompletedProcess(args, 0, "", "")
+        return subprocess.CompletedProcess(args, run_status, "", "boom" if run_status else "")
 
     return docker
 
@@ -244,6 +258,57 @@ def test_compute_rejects_a_shifted_series_and_a_missing_image(
         adapter.compute(*_spei_request())
 
 
+def test_an_r_failure_and_a_malformed_series_are_contract_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = _adapter()
+    monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, [], run_status=2))
+    with pytest.raises(contract.ContractError, match="Rscript failed"):
+        adapter.compute(*_spei_request())
+    monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, ["1981-01", "1981-02,1", "1981-03,2"]))
+    with pytest.raises(contract.ContractError, match="malformed series"):
+        adapter.compute(*_spei_request())
+
+
+def test_missing_docker_and_a_colon_in_a_mount_path_are_contract_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = _adapter()
+
+    def absent(command: list[str], **kwargs: Any) -> None:
+        raise FileNotFoundError(command[0])
+
+    monkeypatch.setattr(adapter.subprocess, "run", absent)
+    with pytest.raises(contract.ContractError, match="docker is not installed"):
+        adapter.compute(*_spei_request())
+    adapter = _adapter()
+    monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, []))
+    monkeypatch.setattr(adapter, "COMPUTE_R", ADAPTER_DIR / "a:b" / "compute.R")
+    with pytest.raises(contract.ContractError, match="contains ':'"):
+        adapter.compute(*_spei_request())
+
+
+def test_compute_rejects_inputs_on_different_axes(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = _adapter()
+    monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, []))
+    request, inputs = _spei_request()
+    inputs["pet"] = (_months(3, 1982), inputs["pet"][1])
+    with pytest.raises(contract.ContractError, match="share one time axis"):
+        adapter.compute(request, inputs)
+
+
+def test_a_symlinked_container_output_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whoever ran the container can put a link in the mount; what it wrote must be a regular file."""
+    adapter = _adapter()
+
+    def docker(*args: str, timeout: float = 0) -> subprocess.CompletedProcess[str]:
+        if args[0] == "image":
+            return subprocess.CompletedProcess(args, 0, "sha256:abc linux/arm64\n", "")
+        work = Path(next(a for a in args if a.endswith(":/work")).removesuffix(":/work"))
+        (work / "out" / "series.csv").symlink_to(work / "input.csv")
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(adapter, "_docker", docker)
+    with pytest.raises(contract.ContractError, match="series.csv as a regular file"):
+        adapter.compute(*_spei_request())
+
+
 def test_an_all_missing_pet_series_gets_no_fit_warning(monkeypatch: pytest.MonkeyPatch) -> None:
     case = "pet_tw48_0101"
     request = contract.read_request(FIXTURES / case / "request.json")
@@ -272,7 +337,11 @@ def test_frozen_result_matches_the_request_the_mapping_and_the_script(case: str)
     request = contract.read_request(FIXTURES / case / "request.json")
     result, times, _ = adapters.read_expected(FIXTURES, case)  # verifies the output hash
     inputs = adapters.read_inputs(FIXTURES, case)  # verifies the input hashes
-    call = mapping.pet_call if request["index"] == "pet" else lambda p: mapping.standardized_call(request["index"], p)
+    call = (
+        mapping.pet_call
+        if request["index"] == "pet"
+        else lambda p: mapping.standardized_call(request["index"], p, times)
+    )
     assert result["effective_method"] == call(request["positions"])[1]
     assert (result["comparator"], result["version"]) == ("r_spei", "1.8.1")
     assert all(series_times == times for series_times, _ in inputs.values())
@@ -285,6 +354,9 @@ def test_frozen_result_matches_the_request_the_mapping_and_the_script(case: str)
 # R 4.6.1 on macOS made the committed fixtures and R 4.6.2 on Linux made these: the same SPEI, another libm.
 # The largest difference seen is 3.6e-13.
 REFERENCE_ATOL = 1e-12
+# A reviewer's live rerun may use another architecture's libm; the same series record 1e-6 across machines
+# (tests/fixture/spei_loglogistic/provenance.json). This bound catches a changed formula, not a last bit.
+LIVE_RERUN_ATOL = 1e-6
 
 
 @pytest.mark.parametrize(
@@ -312,11 +384,14 @@ def test_synthetic_inputs_are_the_water_balance_the_committed_fixture_was_fitted
     assert not inputs["pet"][1].any()
 
 
-def test_division_inputs_are_the_water_balance_the_committed_fixture_was_fitted_on() -> None:
+def test_division_inputs_are_the_water_balance_the_committed_fixture_was_fitted_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     palmer = ROOT / "tests" / "fixture" / "palmer" / "0101"
     window = slice((1901 - 1895) * 12, (2023 - 1895) * 12)
     precip = np.load(palmer / "precips.npy").astype(float)[window] * 25.4
     fahrenheit = [float(str(v).split()[0]) for v in np.load(palmer / "temps.npy", allow_pickle=True)]
+    monkeypatch.setattr(eto, "_native", None)  # the fixture was made on this path; the two leave last-bit differences
     pet = eto.eto_thornthwaite((np.array(fahrenheit)[window] - 32.0) * (5.0 / 9.0), 34.6624, 1901)
     # the PET here is this library's, so another platform may move its last bits
     values = adapters.read_inputs(FIXTURES, "spei_division_0101_glo_ubpwm_01")["precip"][1]
@@ -445,6 +520,15 @@ def test_frozen_hargreaves_matches_the_closed_form(case: str) -> None:
     np.testing.assert_allclose(values, np.maximum(daily, 0) * days, rtol=1e-12, atol=0)
 
 
+def test_a_missing_pet_input_stays_missing_in_the_frozen_output() -> None:
+    """hargreaves given precipitation writes 0 where an input is missing; compute.R keeps the step missing."""
+    case = "pet_tw48_missing_0101"
+    times = adapters.read_inputs(FIXTURES, case)["tas"][0]
+    _, _, values = adapters.read_expected(FIXTURES, case)
+    expected = [i for i, label in enumerate(times) if label in ("1981-02", "1996-07")]
+    assert np.flatnonzero(np.isnan(values)).tolist() == expected
+
+
 # --- live reruns ---
 
 
@@ -485,7 +569,7 @@ def test_live_rerun_matches_the_frozen_result(case: str, tmp_path: Path) -> None
     ((name, entry),) = result["outputs"].items()
     times, values = contract.read_entry_series(tmp_path, entry, name)
     assert times == frozen_times
-    np.testing.assert_allclose(values, frozen, rtol=REFERENCE_ATOL, atol=REFERENCE_ATOL)
+    np.testing.assert_allclose(values, frozen, rtol=LIVE_RERUN_ATOL, atol=LIVE_RERUN_ATOL)
 
 
 def _run_series(tmp_path: Path, index: str, positions: dict[str, Any], values: dict[str, list[float]]) -> np.ndarray:

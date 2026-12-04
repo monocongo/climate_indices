@@ -35,7 +35,11 @@ MAPPING: dict[str, Row] = {
     ),
     "scale": Row("argument", "scale", "months"),
     "calendar_grouping": Row("fixed", "none", "calendar month, from the ts frequency 12 and the first label"),
-    "calibration_period": Row("argument", "ref.start, ref.end", "January of the first year to December of the last"),
+    "calibration_period": Row(
+        "argument",
+        "ref.start, ref.end",
+        "January of the first year to December of the last, narrowed to the data; the effective method reports that span",
+    ),
     "distribution": Row("argument", "distribution", "gamma, pearson3, log_logistic"),
     "estimator": Row(
         "argument", "fit", "ub_pwm, pp_pwm, ml (log_logistic only); only ub_pwm returns values (README.md)"
@@ -97,8 +101,10 @@ def check_inputs(index: str, times: Sequence[str], units: Mapping[str, Any], pet
     if sorted(units) != sorted(needed):
         raise contract.ContractError(f"r_spei: {index} takes the inputs {needed}, not {sorted(units)}")
     contract.require_consecutive_months(times)
-    if index == "spei" and (units["precip"] is None or units["precip"] != units["pet"]):
-        raise contract.ContractError(_UNIT_FREE_NOTE.format(units=dict(units)))
+    if index == "spei":  # an empty or non-string unit is not a unit, whatever the other series declares
+        declared = units["precip"]
+        if not isinstance(declared, str) or not declared.strip() or declared != units["pet"]:
+            raise contract.ContractError(_UNIT_FREE_NOTE.format(units=dict(units)))
     if index == "pet":  # SPEI converts nothing: temperatures are read as degC and Pre as mm per month
         for name, unit in units.items():
             allowed = ("mm", "mm/month") if name == "pr" else ("degC",)
@@ -106,12 +112,31 @@ def check_inputs(index: str, times: Sequence[str], units: Mapping[str, Any], pet
                 raise contract.ContractError(f"r_spei: input {name!r} must declare units in {allowed}, not {unit!r}")
 
 
-def standardized_call(index: str, positions: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, Any]]:
-    """Return the ``key=value`` arguments of compute.R and the effective method they amount to."""
+def applied_period(times: Sequence[str]) -> str:
+    """``YYYY/YYYY`` for a span of whole years, ``YYYY-MM/YYYY-MM`` when it does not start in January and end in December."""
+    start, end = times[0], times[-1]
+    if start[5:7] == "01" and end[5:7] == "12":
+        return f"{start[:4]}/{end[:4]}"
+    return f"{start[:7]}/{end[:7]}"
+
+
+def standardized_call(
+    index: str, positions: Mapping[str, Any], times: Sequence[str]
+) -> tuple[dict[str, str], dict[str, Any]]:
+    """Return the ``key=value`` arguments of compute.R and the effective method they amount to.
+
+    ``times`` decide the span the calibration period covers: SPEI fits the months of the period that the
+    data hold, so the effective method reports that span, not the requested one.
+    """
     scale = _required(positions, "scale")
     if type(scale) is not int or scale < 1:
         raise contract.ContractError(f"r_spei: scale must be a positive integer, not {scale!r}")
     first_year, last_year = calibration_years(_required(positions, "calibration_period"))
+    inside = [label for label in times if first_year <= int(label[:4]) <= last_year]
+    if not inside:
+        raise contract.ContractError(
+            f"r_spei: calibration_period {first_year}/{last_year} shares no month with the data {times[0]} to {times[-1]}"
+        )
     distribution = _choice(_required(positions, "distribution"), _DISTRIBUTIONS, "distribution")
     estimator = _choice(_required(positions, "estimator"), _ESTIMATORS, "estimator")
     if estimator == "ml" and distribution != "log_logistic":
@@ -127,7 +152,7 @@ def standardized_call(index: str, positions: Mapping[str, Any]) -> tuple[dict[st
         "accumulation": "sum",
         "scale": scale,
         "calendar_grouping": "calendar_month",
-        "calibration_period": f"{first_year}/{last_year}",
+        "calibration_period": applied_period(inside),
         "distribution": distribution,
         "estimator": estimator,
         "location_offset": "fixed_0" if distribution == "gamma" else "fitted",
@@ -151,11 +176,3 @@ def pet_call(positions: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, An
     if method == "TW48":  # the heat index comes from the monthly climatology of the whole series
         effective["calibration_period"] = "whole_record"
     return {"pet_method": method, "lat": repr(float(latitude))}, effective
-
-
-def calibration_notes(times: Sequence[str], arguments: Mapping[str, str]) -> list[str]:
-    """Warn when January of the first calibration year to December of the last reaches outside the data; what SPEI then fits is not checked here."""
-    first, last = int(arguments["ref_start"]), int(arguments["ref_end"])
-    if f"{first:04d}-01" < times[0] or f"{last:04d}-12" > times[-1]:
-        return [f"calibration_period {first}/{last} reaches outside the data {times[0]} to {times[-1]}"]
-    return []
