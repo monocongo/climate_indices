@@ -1,0 +1,401 @@
+{
+  "climate_engine": {
+    "attempts_this_run": 0,
+    "requests": [
+      {
+        "accumulation_days": 30,
+        "fetched_utc": "2026-12-04T03:07:30.115372+00:00",
+        "points": [
+          [
+            -84.9,
+            30.7
+          ],
+          [
+            -84.4,
+            33.0
+          ]
+        ],
+        "request_sha256": "879166b41a057ea51b228f1fea314c46996c9af872b76aaf57e552a249b07d3a",
+        "values_sha256": "b50995608456d319e5fa369623c1cac6f29664ebb37749790e17bced1bc9df43",
+        "variable": "spi"
+      },
+      {
+        "accumulation_days": 30,
+        "fetched_utc": "2026-12-04T03:08:40.149090+00:00",
+        "points": [
+          [
+            -84.0,
+            34.5
+          ]
+        ],
+        "request_sha256": "8dbb74d7a8a6a236c640292a476a6f3aaea6c6dda7cf118dd1559921f1890814",
+        "values_sha256": "310c07ac1a96cc62eec90b1a5c9a55386b2c195d0d11d853c234c4791d096d36",
+        "variable": "spi"
+      },
+      {
+        "accumulation_days": 90,
+        "fetched_utc": "2026-12-04T03:09:58.580965+00:00",
+        "points": [
+          [
+            -84.9,
+            30.7
+          ],
+          [
+            -84.4,
+            33.0
+          ]
+        ],
+        "request_sha256": "6802886d41fd743bea67aff7757bd35902f9794539a99b88c19524c7ca681526",
+        "values_sha256": "5a0f5815b0e3a09d2971ea6b890541532a46250233ab8eca4420bae68188ef4f",
+        "variable": "spi"
+      },
+      {
+        "accumulation_days": 90,
+        "fetched_utc": "2026-12-04T03:11:16.037468+00:00",
+        "points": [
+          [
+            -84.0,
+            34.5
+          ]
+        ],
+        "request_sha256": "69ff1f5b3caa029238849c78465ff406e5d9a5bed517f922b7667a21d7310503",
+        "values_sha256": "08b10aed5c8082e17d6e48badfe34885b12395789d7e8213dc7f7a52a45c30aa",
+        "variable": "spi"
+      },
+      {
+        "accumulation_days": 180,
+        "fetched_utc": "2026-12-04T03:12:43.040206+00:00",
+        "points": [
+          [
+            -84.9,
+            30.7
+          ],
+          [
+            -84.4,
+            33.0
+          ]
+        ],
+        "request_sha256": "65eab90e2c41103dac6a7009628524ad48592ce1f74e54218152dda8d9e653d0",
+        "values_sha256": "5951bf4b15790fb21c484fec2d0282356cbce745932239db6700cbf4fe270b22",
+        "variable": "spi"
+      },
+      {
+        "accumulation_days": 180,
+        "fetched_utc": "2026-12-04T03:13:28.357897+00:00",
+        "points": [
+          [
+            -84.0,
+            34.5
+          ]
+        ],
+        "request_sha256": "4ebb295e9d95131aed989eb269f08a100dc45b29628d516ce135b2200182cc61",
+        "values_sha256": "f747dc1c16e097e8610ad43e4fc3a8d3c969b969f0664d8dc7753bce70daef56",
+        "variable": "spi"
+      },
+      {
+        "accumulation_days": 365,
+        "fetched_utc": "2026-12-04T03:15:27.354653+00:00",
+        "points": [
+          [
+            -84.9,
+            30.7
+          ],
+          [
+            -84.4,
+            33.0
+          ]
+        ],
+        "request_sha256": "0af29b2ff9384f9d267608d45f93261f989f00412ccabcfb25226c830440a577",
+        "values_sha256": "9f125429b481a014106b707e228fdfd969c8d2813f2b0d8f45d7d4b38cf1e7c5",
+        "variable": "spi"
+      },
+      {
+        "accumulation_days": 365,
+        "fetched_utc": "2026-12-04T03:16:24.386036+00:00",
+        "points": [
+          [
+            -84.0,
+            34.5
+          ]
+        ],
+        "request_sha256": "8103074dcf00262f13689597c2de4b46d1eb5ff5f24fe0ac489064180961a05a",
+        "values_sha256": "cfbbafb4b0127fd2e5698f247604a3df3d2ec0850bf2217064156375b14c730c",
+        "variable": "spi"
+      },
+      {
+        "accumulation_days": 30,
+        "fetched_utc": "2026-12-04T03:17:48.136838+00:00",
+        "points": [
+          [
+            -84.9,
+            30.7
+          ],
+          [
+            -84.4,
+            33.0
+          ]
+        ],
+        "request_sha256": "bf65c95072f73e39fd74368eb01d84cefb6b551e51032a8737f91ad74d459703",
+        "values_sha256": "bfb34cb3c62b0dc7abb84b0fdb6683ef73967a4ec6f80828186f050e00938364",
+        "variable": "spei"
+      },
+      {
+        "accumulation_days": 30,
+        "fetched_utc": "2026-12-04T03:19:18.304288+00:00",
+        "points": [
+          [
+            -84.0,
+            34.5
+          ]
+        ],
+        "request_sha256": "512dcb2e5bc80634a94fa93b7c5aed70a2ab04b24f7adf8033536b1feaec4dbb",
+        "values_sha256": "e6ab3dc6d883358e913f5c5362344fc698a34ae789002223b51e4288c8debdb2",
+        "variable": "spei"
+      },
+      {
+        "accumulation_days": 90,
+        "fetched_utc": "2026-12-04T03:20:34.283570+00:00",
+        "points": [
+          [
+            -84.9,
+            30.7
+          ],
+          [
+            -84.4,
+            33.0
+          ]
+        ],
+        "request_sha256": "4ad940391840e9154e01007ee39a45ed5adba6a94268d4030577ec25f655eced",
+        "values_sha256": "b95ec3a28332660877cfebeeaa3ef392fbb11fc9aeaba8582afede0f5e1887c8",
+        "variable": "spei"
+      },
+      {
+        "accumulation_days": 90,
+        "fetched_utc": "2026-12-04T03:22:00.089224+00:00",
+        "points": [
+          [
+            -84.0,
+            34.5
+          ]
+        ],
+        "request_sha256": "4cf0ddde513438c07018273d219f84eb44acf6d5f79f3057d085ef3363b6cf3d",
+        "values_sha256": "2e20e856eecc1cec16ea0266780c65f0dd44de6cf60855ac91d9ebb8ddd6a904",
+        "variable": "spei"
+      },
+      {
+        "accumulation_days": 180,
+        "fetched_utc": "2026-12-04T03:24:35.422221+00:00",
+        "points": [
+          [
+            -84.9,
+            30.7
+          ],
+          [
+            -84.4,
+            33.0
+          ]
+        ],
+        "request_sha256": "3d7c80b44224832674b9930255fdd42dc24e379396d72be8cbbce19b3fe3986a",
+        "values_sha256": "79a3519ea4cd4e93f91caf28810b6d7b1f1e3be8170e5788f948d8f37e11c8f2",
+        "variable": "spei"
+      },
+      {
+        "accumulation_days": 180,
+        "fetched_utc": "2026-12-04T03:25:38.506813+00:00",
+        "points": [
+          [
+            -84.0,
+            34.5
+          ]
+        ],
+        "request_sha256": "903444dffbc21d3fbcca65c0652c73b89f7a3930e239bb9101046df9eabeb2d4",
+        "values_sha256": "d2b560c8c55d263a30066d2868bc00635ab1931ba7f79d6217ca18fc7540bb4e",
+        "variable": "spei"
+      },
+      {
+        "accumulation_days": 365,
+        "fetched_utc": "2026-12-04T03:27:32.741091+00:00",
+        "points": [
+          [
+            -84.9,
+            30.7
+          ],
+          [
+            -84.4,
+            33.0
+          ]
+        ],
+        "request_sha256": "5663ea011c611bb38889cd251e6a640e726f5a1ec92b6a5ffd63606b37ae05cb",
+        "values_sha256": "f235848d18157c9999784e3e69a8a225c1e47613d7be0fcd410b5a170b587f42",
+        "variable": "spei"
+      },
+      {
+        "accumulation_days": 365,
+        "fetched_utc": "2026-12-04T03:28:28.982314+00:00",
+        "points": [
+          [
+            -84.0,
+            34.5
+          ]
+        ],
+        "request_sha256": "f3341ce03b50ffa7dc3f2abf6e8b7c5ebcf40fddedc485606a8a178c0e67fd3f",
+        "values_sha256": "2a0de7c98013b3724d4e4cd431510415e84ed25c5c0cca6f53d8a4d689e9a90f",
+        "variable": "spei"
+      },
+      {
+        "accumulation_days": 30,
+        "fetched_utc": "2026-12-04T03:29:55.905139+00:00",
+        "points": [
+          [
+            -84.9,
+            30.7
+          ],
+          [
+            -84.4,
+            33.0
+          ]
+        ],
+        "request_sha256": "683834204fc7ca16b0e043c4e70b9ce959fa88a73ecc9e0fdd828d4ef4dc5edc",
+        "values_sha256": "399d68747200f45077b0a8de356944e67404b77f491475c3941039bc92258376",
+        "variable": "eddi"
+      },
+      {
+        "accumulation_days": 30,
+        "fetched_utc": "2026-12-04T03:30:54.831697+00:00",
+        "points": [
+          [
+            -84.0,
+            34.5
+          ]
+        ],
+        "request_sha256": "fbaa6f5f1c2a3d242e90e35cb23a99a1ee26ec21133ce2703d071b01c041b778",
+        "values_sha256": "7b6dda87e7c03822403ed2c4c38016ce7eddd5e3a9628fc96e9b324f18114eef",
+        "variable": "eddi"
+      },
+      {
+        "accumulation_days": 90,
+        "fetched_utc": "2026-12-04T03:33:02.879093+00:00",
+        "points": [
+          [
+            -84.9,
+            30.7
+          ],
+          [
+            -84.4,
+            33.0
+          ]
+        ],
+        "request_sha256": "c187b4a034861f937ffb1dc2fde9c02d722fd31b4ae07045669c4860d3312951",
+        "values_sha256": "d45f962297d70939cad3abc351b7f649ba17f9694a2766d626e36f5346ac49e2",
+        "variable": "eddi"
+      },
+      {
+        "accumulation_days": 90,
+        "fetched_utc": "2026-12-04T03:34:09.722539+00:00",
+        "points": [
+          [
+            -84.0,
+            34.5
+          ]
+        ],
+        "request_sha256": "d0ea70b92ef5aa3a7f6c82be401909328f647e97db4d7c6f04a5ecaa4fbe4f9b",
+        "values_sha256": "b52096184457f151561a0171a188524b77e71615923e940a6ee69956e648dbd9",
+        "variable": "eddi"
+      },
+      {
+        "accumulation_days": 180,
+        "fetched_utc": "2026-12-04T03:35:46.206521+00:00",
+        "points": [
+          [
+            -84.9,
+            30.7
+          ],
+          [
+            -84.4,
+            33.0
+          ]
+        ],
+        "request_sha256": "0e3c2085bf370a10e64ab7b67b3a8eab2df15bd209e0938c6ed9204f88387c7c",
+        "values_sha256": "4c5863d7d805fe0684f314c39250e24f35e53485e4792e576345db0eda50fa7e",
+        "variable": "eddi"
+      },
+      {
+        "accumulation_days": 180,
+        "fetched_utc": "2026-12-04T03:36:49.155845+00:00",
+        "points": [
+          [
+            -84.0,
+            34.5
+          ]
+        ],
+        "request_sha256": "aaf46422b7fcf55bad85d94307524fe034eb2c24ab1a97ba0db30773e3fdbd63",
+        "values_sha256": "babd6f0ebae0162ca82da32bf887702259cd01327b4e60e0f0a950ad5df5137e",
+        "variable": "eddi"
+      },
+      {
+        "accumulation_days": 365,
+        "fetched_utc": "2026-12-04T03:39:12.109596+00:00",
+        "points": [
+          [
+            -84.9,
+            30.7
+          ],
+          [
+            -84.4,
+            33.0
+          ]
+        ],
+        "request_sha256": "d11827e462d1a028c101ccdf1a8bb62d02b6171a7a6b384e0d34cc49b7c8c695",
+        "values_sha256": "2ae0c9e0c5051c5507f8c7ce0b3bae4db98ca7cf471543100ba541ad7641a15d",
+        "variable": "eddi"
+      },
+      {
+        "accumulation_days": 365,
+        "fetched_utc": "2026-12-04T03:40:04.886765+00:00",
+        "points": [
+          [
+            -84.0,
+            34.5
+          ]
+        ],
+        "request_sha256": "3a19280996311fa6ab99390be87bfb88024ceae438b78e10857ea699dcaa2ea0",
+        "values_sha256": "b7b011cc12af0284790e094b27c492a6ee88febbc9bdf778ba10922fe8cfcb9e",
+        "variable": "eddi"
+      }
+    ]
+  },
+  "created_utc": "2026-12-04T03:41:50.939533+00:00",
+  "earth_engine": {
+    "daily": {
+      "revision": "2026-12-03T23:04:50.303715Z",
+      "same_values_as_pilot": true,
+      "values_sha256": "acbafbb5b9e6174a7c0c10bae0d0dc9f20e0eeb37ce9ce70c4e4b85e808ead4e"
+    },
+    "drought": {
+      "revision": "2026-12-01T01:50:38.329147Z",
+      "same_values_as_pilot": true,
+      "values_sha256": "052d713afd3e692b0fa15460f503884ac3852a92be192c2166e2440ef71b95ec"
+    }
+  },
+  "reference_a": {
+    "figures": 176,
+    "largest_difference": 0.0,
+    "over_tolerance": 0,
+    "reproduced": true
+  },
+  "reference_b": {
+    "figures": 528,
+    "largest_difference": 0.0,
+    "over_tolerance": 0,
+    "reproduced": true
+  },
+  "software": {
+    "distribution": "climate_indices",
+    "git_commit": "5275798f3efaeb11d4c6485848f4b19e8d9ec792",
+    "git_commit_source": "source-checkout",
+    "git_dirty": false,
+    "repository_url": "https://github.com/monocongo/climate_indices",
+    "version": "3.3.0"
+  },
+  "tolerance": 1e-10
+}
