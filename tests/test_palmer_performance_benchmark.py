@@ -203,3 +203,12 @@ def test_a_row_with_nothing_to_compare_is_recorded_as_unchecked(bench):
 
     assert row["equivalence_passed"] is None
     assert row["summary"]["median_s"] == 1.0
+
+
+def test_a_work_directory_in_use_is_refused(bench, tmp_path):
+    pytest.importorskip("fcntl")
+
+    with bench.locked(tmp_path):
+        second = bench.locked(tmp_path)
+        with pytest.raises(SystemExit, match="in use"):
+            second.__enter__()

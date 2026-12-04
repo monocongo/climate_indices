@@ -937,6 +937,19 @@ def report(paths: Sequence[Path]) -> str:
     return "\n".join(lines)
 
 
+@contextmanager
+def locked(work: Path) -> Iterator[None]:
+    """Hold ``work`` for one run: two runs sharing it would overwrite each other's scratch outputs."""
+    import fcntl
+
+    with (work / ".lock").open("w") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f"{work} is in use by another benchmark run") from None
+        yield
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["_child"]:
@@ -962,6 +975,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(report(args.paths))
         return 0
     args.work.mkdir(parents=True, exist_ok=True)
+    with locked(args.work):
+        return benchmark(args)
+
+
+def benchmark(args: argparse.Namespace) -> int:
+    """One ``library``, ``grid`` or ``comparators`` run in a work directory this process holds."""
     work = args.work
     record: dict[str, Any] = {
         "ticket": "REFIMPL-35, issue 1637",
