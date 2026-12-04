@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -58,6 +60,18 @@ def test_a_failing_cell_is_recorded_and_the_rest_still_run(
     assert [(cell, kind) for cell, kind, _ in failures] == [(1, "ConvergenceError"), (3, "MissingAwc")]
     assert np.isnan(outputs[:, :, [1, 3]]).all()
     assert np.isfinite(outputs[0, :, [0, 2, 4]]).all()
+
+
+def test_awc_raster_is_the_one_load_aws_reads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("USGS_AWC_RASTER", raising=False)
+    with pytest.raises(SystemExit, match="no USGS AWC raster"):
+        prototype.awc_raster(tmp_path)
+    local, override = tmp_path / "usgs_awc.tif", tmp_path / "other.tif"
+    local.touch()
+    override.touch()
+    assert prototype.awc_raster(tmp_path) == local
+    monkeypatch.setenv("USGS_AWC_RASTER", str(override))
+    assert prototype.awc_raster(tmp_path) == override
 
 
 def test_failure_bins_count_the_cells_of_each_failing_box() -> None:

@@ -261,6 +261,16 @@ def sweep(inputs: Path, workers: Sequence[int], repeat: int, out: Path) -> None:
     out.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")  # NOSONAR (S8707)
 
 
+def awc_raster(raster_dir: Path) -> Path:
+    """The raster ``load_aws()`` reads: ``USGS_AWC_RASTER`` if set, else the one in ``raster_dir``."""
+    from climate_indices import aws_ingest
+
+    raster = aws_ingest._source_raster_path("usgs", raster_dir, env_var="USGS_AWC_RASTER")
+    if raster is None:
+        raise SystemExit(f"no USGS AWC raster: set USGS_AWC_RASTER or put usgs_awc.tif in {raster_dir}")
+    return raster
+
+
 def harmonized_awc(prcp0: xr.DataArray, raster_dir: Path, cache_dir: Path) -> tuple[np.ndarray, int]:
     """USGS AWC in inches on the whole grid, a latitude band at a time.
 
@@ -286,6 +296,7 @@ def harmonized_awc(prcp0: xr.DataArray, raster_dir: Path, cache_dir: Path) -> tu
 def prepare(prcp_path: Path, tavg_path: Path, raster_dir: Path, cache_dir: Path, stride: int, out: Path) -> None:
     """Write the strided T4 subset, with its PET and AWC, as one ``.npz``."""
     began = time.perf_counter()
+    raster = awc_raster(raster_dir)
     sys.path.insert(0, str(ROOT / "intercomparison"))
     import t4_nclimgrid as tier  # type: ignore[import-not-found]
 
@@ -323,7 +334,7 @@ def prepare(prcp_path: Path, tavg_path: Path, raster_dir: Path, cache_dir: Path,
         "cells": int(rows.size),
         "prcp": tier.raw_identity(prcp_path),
         "tavg": tier.raw_identity(tavg_path),
-        "usgs_awc": tier.raw_identity(raster_dir / "usgs_awc.tif"),
+        "usgs_awc": tier.raw_identity(raster),
         "awc_filled_cells_full_grid": filled,
         "awc_missing_cells": int(np.isnan(awc).sum()),
         "awc_inches_quantiles": [float(q) for q in np.nanquantile(awc, [0, 0.25, 0.5, 0.75, 1])],
