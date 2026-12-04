@@ -618,6 +618,20 @@ def test_censored_moments_reject_a_threshold_that_rounds_to_an_infinity(
         lmoments.samlmu_censored(np.arange(1.0, 6.0, dtype=dtype), threshold)
 
 
+def test_censored_moments_read_the_sample_once() -> None:
+    class Counting:
+        """A lazy source, which a double conversion would materialize twice."""
+
+        calls = 0
+
+        def __array__(self, dtype: object = None) -> np.ndarray:
+            Counting.calls += 1
+            return np.arange(1.0, 9.0)
+
+    assert lmoments.samlmu_censored(Counting(), 0.0).shape == (3,)
+    assert Counting.calls == 1
+
+
 _MIXED_ESTIMATORS = {"pe3": lmoments.pelpe3, "gev": lmoments.pelgev, "glo": lmoments.pelglo}
 
 
