@@ -266,7 +266,7 @@ See [CONTRIBUTING.md](https://github.com/monocongo/climate_indices/blob/main/CON
 
 ### Code patterns to follow
 
-1. **Type annotations**: public functions need full type hints. Ruff's `ANN` rules require them in `src/` and `ty check` verifies them (`pyproject.toml`).
+1. **Type annotations**: public functions need full type hints. Ruff's `ANN` rules require them in `src/`; `ty check` then verifies the types (`pyproject.toml`).
 2. **Docstrings**: Google-style docstrings for public functions.
 3. **Error handling**: raise the specific exception types from `exceptions.py`, with their context attributes.
 4. **Logging**: use structlog with key-value pairs, and avoid string interpolation in log messages.

@@ -140,7 +140,7 @@ process_climate_indices = "climate_indices.__main__:main"
 - **`typed_public_api.py`**: Modern xarray API with statically typed overloads
   - Type-safe wrappers for SPI and SPEI
   - Enforces keyword-only arguments
-  - Fully annotated signatures, checked by ty
+  - Fully annotated signatures, required by Ruff's `ANN` rules
 
 - **`xarray_adapter.py`**: CF-compliant xarray interface
   - Coordinate validation and alignment
