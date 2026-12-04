@@ -46,7 +46,9 @@ MAPPING: dict[str, Row] = {
         "none",
         "gamma and pearson3 fit the positive values and never apply p0 (README.md); log_logistic has none",
     ),
-    "plotting_position": Row("fixed", "none", "parametric fit; pp_pwm uses a = -0.35 inside the estimator"),
+    "plotting_position": Row(
+        "fixed", "none", "parametric fit; SPEI means pp_pwm to use a = -0.35, which never takes effect (README.md)"
+    ),
     "inverse_normal": Row("fixed", "none", "qnorm"),
     "output_bound": Row("fixed", "none", "none: a CDF of 0 or 1 gives -Inf or Inf"),
     "missing_data_minimum_sample": Row(
@@ -130,7 +132,7 @@ def standardized_call(index: str, positions: Mapping[str, Any]) -> tuple[dict[st
         "estimator": estimator,
         "location_offset": "fixed_0" if distribution == "gamma" else "fitted",
         "zero_handling": "none" if distribution == "log_logistic" else "zeros_excluded_from_fit_p0_not_applied",
-        "plotting_position": "pp_a_minus_0.35" if estimator == "pp_pwm" else "not_applicable",
+        "plotting_position": "not_applicable",
         "inverse_normal": "exact",
         "output_bound": "none",
         "missing_data_minimum_sample": "nan_in_window_dropped_from_fit_needs_4",
@@ -152,8 +154,8 @@ def pet_call(positions: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, An
 
 
 def calibration_notes(times: Sequence[str], arguments: Mapping[str, str]) -> list[str]:
-    """Warn when the calibration years reach outside the data; what SPEI then fits is not checked here."""
+    """Warn when January of the first calibration year to December of the last reaches outside the data; what SPEI then fits is not checked here."""
     first, last = int(arguments["ref_start"]), int(arguments["ref_end"])
-    if first < int(times[0][:4]) or last > int(times[-1][:4]):
+    if f"{first:04d}-01" < times[0] or f"{last:04d}-12" > times[-1]:
         return [f"calibration_period {first}/{last} reaches outside the data {times[0]} to {times[-1]}"]
     return []

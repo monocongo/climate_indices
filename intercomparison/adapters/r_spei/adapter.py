@@ -43,21 +43,25 @@ def _docker(*args: str) -> subprocess.CompletedProcess[str]:
         raise contract.ContractError("r_spei: docker is not installed") from error
 
 
-def _image_id() -> str:
-    found = _docker("image", "inspect", "--format", "{{.Id}}", IMAGE)
+def _image() -> tuple[str, str]:
+    """The local image's id and platform; running by id cannot pull, or pick up a rebuilt tag."""
+    found = _docker("image", "inspect", "--format", "{{.Id}} {{.Os}}/{{.Architecture}}", IMAGE)
     if found.returncode != 0:
         raise contract.ContractError(
             f"r_spei: image {IMAGE} is not available ({found.stderr.strip()}); build it with: "
             f"docker build -t {IMAGE} {HERE}"
         )
-    return found.stdout.strip()
+    image_id, platform = found.stdout.split()
+    return image_id, platform
 
 
 def _to_float(text: str) -> float:
     return _R_VALUES[text] if text in _R_VALUES else float(text)
 
 
-def _run_r(index: str, times: list[str], series: dict[str, list[float]], arguments: dict[str, str]) -> dict[str, Any]:
+def _run_r(
+    image: str, index: str, times: list[str], series: dict[str, list[float]], arguments: dict[str, str]
+) -> dict[str, Any]:
     """Run compute.R in the container on one CSV file per series; return its output, warnings and versions."""
     with tempfile.TemporaryDirectory(prefix="r_spei_") as scratch:
         work = Path(scratch)
@@ -68,7 +72,7 @@ def _run_r(index: str, times: list[str], series: dict[str, list[float]], argumen
         command = [
             "run", "--rm", "--network", "none", *user,
             "-v", f"{work}:/work", "-v", f"{COMPUTE_R}:/opt/compute.R:ro",
-            IMAGE, "Rscript", "/opt/compute.R", index, "/work", "/work/out",
+            image, "Rscript", "/opt/compute.R", index, "/work", "/work/out",
             *(f"{key}={value}" for key, value in arguments.items()),
         ]  # fmt: skip
         ran = _docker(*command)
@@ -105,8 +109,8 @@ def compute(request: dict[str, Any], inputs: Inputs) -> dict[str, Any]:
             series = {"input": [p - e for p, e in zip(series["precip"], series["pet"], strict=True)]}
         else:
             series = {"input": series["precip"]}
-    image = _image_id()
-    ran = _run_r(index, times, series, arguments)
+    image, container_platform = _image()
+    ran = _run_r(image, index, times, series, arguments)
     versions = ran["versions"]
     if not any(math.isfinite(value) for value in ran["values"]):  # SPEI says nothing when every fit fails
         notes.append("SPEI returned no finite value (README.md)")
@@ -120,6 +124,7 @@ def compute(request: dict[str, Any], inputs: Inputs) -> dict[str, Any]:
             "lmomco": versions["lmomco"],
             "image": IMAGE,
             "image_id": image,
+            "container_platform": container_platform,  # where R ran; `platform` is the host
             "compute_r_sha256": hashlib.sha256(COMPUTE_R.read_bytes()).hexdigest(),
         },
         "warnings": [*notes, *(f"R: {note}" for note in ran["notes"])],

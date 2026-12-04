@@ -86,7 +86,7 @@ def test_distribution_tokens_become_spei_names_and_effective_positions(
 def test_estimator_tokens(token: str, fit: str) -> None:
     arguments, effective = mapping.standardized_call("spei", {**POSITIONS, "estimator": token})
     assert arguments["fit"] == fit
-    assert effective["plotting_position"] == ("pp_a_minus_0.35" if token == "pp_pwm" else "not_applicable")
+    assert effective["plotting_position"] == "not_applicable"
 
 
 def test_maximum_likelihood_is_log_logistic_only() -> None:
@@ -140,9 +140,11 @@ def test_bad_inputs_are_rejected(index: str, units: dict[str, Any], times: list[
 
 
 def test_a_calibration_window_outside_the_data_is_noted() -> None:
-    arguments, _ = mapping.standardized_call("spi", POSITIONS)
+    arguments, _ = mapping.standardized_call("spi", POSITIONS)  # 1981-01 to 2010-12
     assert mapping.calibration_notes(_months(360, 1981), arguments) == []
-    assert "reaches outside the data" in mapping.calibration_notes(_months(120, 1990), arguments)[0]
+    for times in (_months(360, 1982), _months(348, 1981), _months(360, 1981)[2:], _months(354, 1981)):
+        (note,) = mapping.calibration_notes(times, arguments)
+        assert "reaches outside the data" in note
 
 
 @pytest.mark.parametrize(

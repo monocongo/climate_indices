@@ -11,7 +11,7 @@
     "location_offset": "fitted",
     "missing_data_minimum_sample": "nan_in_window_dropped_from_fit_needs_4",
     "output_bound": "none",
-    "plotting_position": "pp_a_minus_0.35",
+    "plotting_position": "not_applicable",
     "scale": 1,
     "zero_handling": "none"
   },
@@ -27,13 +27,14 @@
     "R": "4.6.2",
     "TLMoments": "0.7.5.3",
     "compute_r_sha256": "ef2c9a7500bec9a8e114395dc2135cef404be0715a1b328246ee54f726bd5834",
+    "container_platform": "linux/arm64",
     "image": "climate-indices-intercomparison-r-spei:1.8.1",
     "image_id": "sha256:75fb72141258fcdea57c67f536ca8e3076ee419a0b0eada39eebeb14da476b5c",
     "lmom": "3.3",
     "lmomco": "2.5.8"
   },
   "version": "1.8.1",
-  "wall_time_s": 0.5918074160581455,
+  "wall_time_s": 0.6108545419992879,
   "warnings": [
     "SPEI returned no finite value (README.md)"
   ]

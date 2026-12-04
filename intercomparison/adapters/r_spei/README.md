@@ -9,7 +9,7 @@ docker build -t climate-indices-intercomparison-r-spei:1.8.1 intercomparison/ada
 python intercomparison/adapters/r_spei/adapter.py run intercomparison/adapters/r_spei/fixtures/spi_slice_0101_gamma_ubpwm/request.json /tmp/r_spei_slice
 ```
 
-The base image is pinned by digest. SPEI is the tarball of `comparators.lock.yaml`, checked against its sha256 and fetched from the CRAN Archive, where 1.8.1 moved when 1.9.0 appeared. Its dependencies come from the Posit Package Manager snapshot of 2026-12-01, and each `result.json` records their versions. CI does not build the image: after changing `compute.R` or the Dockerfile, rebuild and rerun every fixture by hand.
+The base image is pinned by digest. SPEI is the tarball of `comparators.lock.yaml`, checked against its sha256 and fetched from the CRAN Archive, where 1.8.1 moved when 1.9.0 appeared. Its dependencies come from the Posit Package Manager snapshot of 2026-12-01, and each `result.json` records the versions of R, `SPEI`, `lmom`, `TLMoments` and `lmomco`; the snapshot date fixes the rest of what `SPEI` imports. CI does not build the image: after changing `compute.R` or the Dockerfile, rebuild and rerun every fixture by hand.
 
 ## Requests
 
@@ -37,7 +37,7 @@ A position SPEI takes as an argument selects it, and a token without an SPEI equ
 | `estimator` | argument | fit | ub_pwm, pp_pwm, ml (log_logistic only); only ub_pwm returns values (README.md) |
 | `location_offset` | fixed | none | gamma has two parameters; pearson3 and log_logistic fit a location |
 | `zero_handling` | fixed | none | gamma and pearson3 fit the positive values and never apply p0 (README.md); log_logistic has none |
-| `plotting_position` | fixed | none | parametric fit; pp_pwm uses a = -0.35 inside the estimator |
+| `plotting_position` | fixed | none | parametric fit; SPEI means pp_pwm to use a = -0.35, which never takes effect (README.md) |
 | `inverse_normal` | fixed | none | qnorm |
 | `output_bound` | fixed | none | none: a CDF of 0 or 1 gives -Inf or Inf |
 | `missing_data_minimum_sample` | fixed | na.rm | na.rm=TRUE: a missing value makes its window NA, dropped from the fit; a fit needs 4 reference values |
