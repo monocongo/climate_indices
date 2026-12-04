@@ -1,0 +1,367 @@
+{
+  "commit": "abc3afbc8f8f77723db2c251316ff107358c7d61",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "cpus": 10,
+    "python": "3.14.7",
+    "numpy": "2.4.6"
+  },
+  "inputs": {
+    "stride": 1,
+    "cells": 469758,
+    "prcp": {
+      "size": 1799212297,
+      "sha256": "cb0e87d5f6e054bafded01eea1d3154efb7f7b3b4a3aac4d05a469439327fb59",
+      "crc32": "j8L+aw=="
+    },
+    "tavg": {
+      "size": 1526010887,
+      "sha256": "26061ee94c6b1d7c3dc4f5a49574d6095d99a30077a0a4099a379c98b7d62a9a",
+      "crc32": "tXFodg=="
+    },
+    "usgs_awc": {
+      "size": 1107534422,
+      "sha256": "d31bca9a73a3bd5cd68c8a769e35bf1948d17cb58e56e10dad5f1b71c91bf2b5",
+      "crc32": "q6TDcg=="
+    },
+    "awc_filled_cells_full_grid": 6,
+    "awc_missing_cells": 0,
+    "awc_inches_quantiles": [
+      1.0,
+      4.341786639850982,
+      5.3750457024154965,
+      6.340051548769195,
+      21.977562077341332
+    ],
+    "cells_with_nonfinite_precip": 0,
+    "cells_with_nonfinite_pet": 0,
+    "pet_seconds": 6.81968862505164,
+    "awc_seconds": 0.09560150001198053,
+    "prepare_seconds": 21.39902449992951,
+    "prepare_peak_rss_bytes": 11295309824
+  },
+  "runs": [
+    {
+      "mode": "serial",
+      "workers": 1,
+      "cells": 469758,
+      "months": 528,
+      "seconds": [
+        121.52175750001334
+      ],
+      "ms_per_cell": 0.2586901287471705,
+      "cells_per_second": 3865.6287537641024,
+      "full_grid_seconds_extrapolated": 121.52175750001334,
+      "peak_rss_bytes": 10803412992,
+      "peak_child_rss_bytes": 0,
+      "output_sha256": "7c04e97d953030bf4ee5e022282f285a6f167db542f3944176182f6d458d0e75",
+      "failure_count": 27,
+      "extension_share": 0.3633084541526455,
+      "failures": [
+        {
+          "cell": 13383,
+          "lat": 48.18753433227539,
+          "lon": -120.64583587646484,
+          "awc_inches": 3.59067424674908,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.028804501141612 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 15644,
+          "lat": 48.06253433227539,
+          "lon": -123.35416412353516,
+          "awc_inches": 2.957197195270572,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0140398873869496 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 15645,
+          "lat": 48.06253433227539,
+          "lon": -123.3125,
+          "awc_inches": 3.050728541012823,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0087006280006416 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 15646,
+          "lat": 48.06253433227539,
+          "lon": -123.27083587646484,
+          "awc_inches": 2.7548232967721797,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0112830363647416 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 16448,
+          "lat": 48.02086639404297,
+          "lon": -123.35416412353516,
+          "awc_inches": 2.9405096379322946,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.008019528404496 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 16449,
+          "lat": 48.02086639404297,
+          "lon": -123.3125,
+          "awc_inches": 2.6792943196131875,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.007939989031454 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 16450,
+          "lat": 48.02086639404297,
+          "lon": -123.27083587646484,
+          "awc_inches": 2.4866409134962315,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0083088087420395 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 17319,
+          "lat": 47.97919845581055,
+          "lon": -120.8125,
+          "awc_inches": 3.666603497696326,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0195410669438483 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 18138,
+          "lat": 47.93753433227539,
+          "lon": -120.89583587646484,
+          "awc_inches": 3.7877453593457475,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0264133430120517 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 22953,
+          "lat": 47.68753433227539,
+          "lon": -122.89583587646484,
+          "awc_inches": 2.978161115770063,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0017169403281552 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 32564,
+          "lat": 47.18753433227539,
+          "lon": -122.5625,
+          "awc_inches": 3.0346074810774697,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0244808503685743 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 33392,
+          "lat": 47.14586639404297,
+          "lon": -122.60416412353516,
+          "awc_inches": 2.8688172456071137,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0228667942549896 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 33393,
+          "lat": 47.14586639404297,
+          "lon": -122.5625,
+          "awc_inches": 2.7691730086267747,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0314378340820451 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 33394,
+          "lat": 47.14586639404297,
+          "lon": -122.52083587646484,
+          "awc_inches": 2.8120819843387617,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0367571727473315 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 33395,
+          "lat": 47.14586639404297,
+          "lon": -122.47916412353516,
+          "awc_inches": 2.5597378415423986,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0331290967578388 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 34225,
+          "lat": 47.10419845581055,
+          "lon": -122.5625,
+          "awc_inches": 2.6199933414488124,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0317590693820502 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 34226,
+          "lat": 47.10419845581055,
+          "lon": -122.52083587646484,
+          "awc_inches": 2.3401289649118455,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0350475817153324 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 35060,
+          "lat": 47.06253433227539,
+          "lon": -122.64583587646484,
+          "awc_inches": 2.5007559629765024,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0348731299323386 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 35061,
+          "lat": 47.06253433227539,
+          "lon": -122.60416412353516,
+          "awc_inches": 2.4742510069904937,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0469964467449966 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 35062,
+          "lat": 47.06253433227539,
+          "lon": -122.5625,
+          "awc_inches": 2.141993955925841,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0374489445688162 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 35063,
+          "lat": 47.06253433227539,
+          "lon": -122.52083587646484,
+          "awc_inches": 2.3949905645997025,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.03715144477528 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 35895,
+          "lat": 47.02086639404297,
+          "lon": -122.60416412353516,
+          "awc_inches": 2.3202283387968126,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0314068905852452 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 35896,
+          "lat": 47.02086639404297,
+          "lon": -122.5625,
+          "awc_inches": 2.4702427254895953,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.050259753658338 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 35898,
+          "lat": 47.02086639404297,
+          "lon": -122.47916412353516,
+          "awc_inches": 2.046566918384386,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0479459970387697 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 35899,
+          "lat": 47.02086639404297,
+          "lon": -122.4375,
+          "awc_inches": 2.0910766843934554,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0419235878865962 is non-finite or has magnitude >= 1"
+        },
+        {
+          "cell": 155839,
+          "lat": 42.35419845581055,
+          "lon": -71.10416412353516,
+          "awc_inches": 5.023665994166718,
+          "class": "ConvergenceError",
+          "message": "scPDSI calibration produced invalid dry/wet percentile anchors"
+        },
+        {
+          "cell": 243801,
+          "lat": 39.27086639404297,
+          "lon": -122.72916412353516,
+          "awc_inches": 3.4229843008845933,
+          "class": "ConvergenceError",
+          "message": "invalid fitted duration factors for the Wells recursion: dryc = 1.0186222146020782 is non-finite or has magnitude >= 1"
+        }
+      ],
+      "failure_classes": {
+        "ConvergenceError": 27
+      },
+      "failure_bins": [
+        {
+          "lat": 35,
+          "lon": -125,
+          "cells": 7086,
+          "failures": 1
+        },
+        {
+          "lat": 40,
+          "lon": -75,
+          "cells": 10705,
+          "failures": 1
+        },
+        {
+          "lat": 45,
+          "lon": -125,
+          "cells": 8685,
+          "failures": 25
+        }
+      ]
+    },
+    {
+      "mode": "thread",
+      "workers": 4,
+      "cells": 469758,
+      "months": 528,
+      "seconds": [
+        219.71657545899507
+      ],
+      "ms_per_cell": 0.4677229029819504,
+      "cells_per_second": 2138.018030813835,
+      "full_grid_seconds_extrapolated": 219.71657545899507,
+      "peak_rss_bytes": 9995239424,
+      "peak_child_rss_bytes": 0,
+      "output_sha256": "7c04e97d953030bf4ee5e022282f285a6f167db542f3944176182f6d458d0e75",
+      "failure_count": 27
+    },
+    {
+      "mode": "thread",
+      "workers": 10,
+      "cells": 469758,
+      "months": 528,
+      "seconds": [
+        253.327827333007
+      ],
+      "ms_per_cell": 0.5392730455532573,
+      "cells_per_second": 1854.348197533345,
+      "full_grid_seconds_extrapolated": 253.32782733300698,
+      "peak_rss_bytes": 8979464192,
+      "peak_child_rss_bytes": 0,
+      "output_sha256": "7c04e97d953030bf4ee5e022282f285a6f167db542f3944176182f6d458d0e75",
+      "failure_count": 27
+    },
+    {
+      "mode": "process",
+      "workers": 4,
+      "cells": 469758,
+      "months": 528,
+      "seconds": [
+        46.98646266700234
+      ],
+      "ms_per_cell": 0.10002269821270174,
+      "cells_per_second": 9997.73069382177,
+      "full_grid_seconds_extrapolated": 46.98646266700234,
+      "peak_rss_bytes": 9372893184,
+      "peak_child_rss_bytes": 172261376,
+      "output_sha256": "7c04e97d953030bf4ee5e022282f285a6f167db542f3944176182f6d458d0e75",
+      "failure_count": 27
+    },
+    {
+      "mode": "process",
+      "workers": 10,
+      "cells": 469758,
+      "months": 528,
+      "seconds": [
+        33.04240550007671
+      ],
+      "ms_per_cell": 0.07033920763473259,
+      "cells_per_second": 14216.822077282159,
+      "full_grid_seconds_extrapolated": 33.04240550007671,
+      "peak_rss_bytes": 11046666240,
+      "peak_child_rss_bytes": 171933696,
+      "output_sha256": "7c04e97d953030bf4ee5e022282f285a6f167db542f3944176182f6d458d0e75",
+      "failure_count": 27
+    }
+  ]
+}
