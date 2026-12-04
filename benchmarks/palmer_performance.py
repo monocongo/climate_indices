@@ -65,6 +65,8 @@ WORKLOADS = ("subset", "pdsi", "scpdsi")  # of the grid command
 SEED = 1637
 BACKENDS = ("python", "rust")
 SINGLE_THREAD_ENV = {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "VECLIB_MAXIMUM_THREADS": "1"}
+DOCKER_RUN = ["docker", "run", "--rm", "--platform", "linux/amd64", "--network", "none"]
+DOCKER_RUN += [part for name, value in SINGLE_THREAD_ENV.items() for part in ("-e", f"{name}={value}")]
 MARK = "RESULT "
 
 Sample = dict[str, Any]
@@ -94,13 +96,14 @@ def summarize(samples: Sequence[Sample], n_series: int, n_months: int) -> dict[s
         raise ValueError(f"need at least {MIN_REPETITIONS} repetitions, got {len(samples)}")
     walls = [sample["wall_s"] for sample in samples]
     median = statistics.median(walls)
+    peaks = [rss_bytes(s["ru_maxrss_raw"], s["ru_maxrss_unit"]) for s in samples if "ru_maxrss_raw" in s]
     return {
         "median_s": median,
         "min_s": min(walls),
         "max_s": max(walls),
-        "series_per_s": n_series / median,
-        "cell_months_per_s": n_series * n_months / median,
-        "peak_rss_bytes_max": max(rss_bytes(s["ru_maxrss_raw"], s["ru_maxrss_unit"]) for s in samples),
+        "series_per_s": n_series / median if n_series else None,
+        "cell_months_per_s": n_series * n_months / median if n_series else None,
+        "peak_rss_bytes_max": max(peaks) if peaks else None,
     }
 
 
@@ -267,6 +270,8 @@ def _timed_palmer(
             for _ in range(calls):
                 result = run()
             wall = time.perf_counter() - start
+        if unreached := [name for name, value in seconds.items() if not value]:
+            raise SystemExit(f"stage timers recorded nothing, so the call path changed: {unreached}")
     sample = {"wall_s": wall / calls, **own_maxrss(), **{name: value / calls for name, value in seconds.items()}}
     return result, sample
 
@@ -291,24 +296,29 @@ def child_library(spec: dict[str, Any]) -> Sample:
     block = spec["mode"] == "block"
     if block:
 
-        def run() -> np.ndarray:
-            out = public(precip[:, :, None], pet[:, :, None], awc[:, None], *years, spatial_time_major=True)
-            return np.stack([a[:, :, 0].T for a in out[:4]])
+        def run() -> Any:
+            return public(precip[:, :, None], pet[:, :, None], awc[:, None], *years, spatial_time_major=True)
 
         warm = run
+
+        def assemble(out: Any) -> np.ndarray:
+            return np.stack([a[:, :, 0].T for a in out[:4]])
+
     else:
         columns = [(np.ascontiguousarray(precip[:, i]), np.ascontiguousarray(pet[:, i])) for i in range(len(divisions))]
 
-        def run(count: int = len(divisions)) -> np.ndarray:
-            outs = [public(p, e, float(a), *years)[:4] for (p, e), a in zip(columns[:count], awc, strict=False)]
-            return np.stack([np.stack([out[k] for out in outs]) for k in range(4)])
+        def run(count: int = len(divisions)) -> Any:
+            return [public(p, e, float(a), *years) for (p, e), a in zip(columns[:count], awc, strict=False)]
 
-        def warm() -> np.ndarray:
+        def warm() -> Any:
             return run(1)
+
+        def assemble(out: Any) -> np.ndarray:
+            return np.stack([np.stack([cell[k] for cell in out]) for k in range(4)])
 
     calls = SERIES_CALLS if spec["workload"] == "series" else 1
     result, sample = _timed_palmer(run, warm, spec["backend"], spec["index"], block, calls)
-    np.save(spec["out"], result)
+    np.save(spec["out"], assemble(result))
     return {**sample, "load_s": load}
 
 
@@ -372,11 +382,13 @@ def child_grid(spec: dict[str, Any]) -> Sample:
 
     if mode == "pool":
         # stage seconds summed across threads are not a wall clock, so a pooled sample records none
+        # warm up through the pool: a worker thread, not this one, must reach the kernels
+        pooled_warm = _grid_module().pooled(lambda _: warm, threads, threads, threads)
         with _backend(spec["backend"]):
             if spec["backend"] == "rust":
-                _require_kernels(warm, f"palmer_{which}", which == "pdsi")
+                _require_kernels(pooled_warm, f"palmer_{which}", which == "pdsi")
             else:
-                warm()
+                pooled_warm()
             start = time.perf_counter()
             result = run()
             sample = {"wall_s": time.perf_counter() - start, **own_maxrss()}
@@ -454,7 +466,9 @@ def timed_process(command: Sequence[str], cwd: Path | None = None) -> tuple[str,
     """Wall clock and peak memory of one external program, for implementations that cannot self-report."""
     with tempfile.TemporaryFile("w+") as output:
         start = time.perf_counter()
-        child = subprocess.Popen(command, cwd=cwd, stdout=output, stderr=subprocess.STDOUT)  # nosec B603
+        child = subprocess.Popen(  # nosec B603
+            command, cwd=cwd, stdout=output, stderr=subprocess.STDOUT, env={**os.environ, **SINGLE_THREAD_ENV}
+        )
         _, status, usage = os.wait4(child.pid, 0)
         wall = time.perf_counter() - start
         child.returncode = os.waitstatus_to_exitcode(status)
@@ -549,6 +563,9 @@ def prepare_grid(work: Path, prcp: Path, tavg: Path) -> dict[str, Any]:
     ):
         raise SystemExit("the T4 tier did not verify")
     expected = json.loads(t4_nclimgrid.PROVENANCE_PATH.read_text())["checksum_sha256"]
+    found = t4_nclimgrid.tier_summary(tier, tier)["content_sha256"]  # a cached tier is checked too
+    if found != expected:
+        raise SystemExit(f"{tier}: content digest {found} is not the recorded T4 digest {expected}")
     with xr.open_dataset(tier) as dataset:
         precip = dataset["prcp"].values
         temperature = dataset["tavg"].values
@@ -567,7 +584,7 @@ def prepare_grid(work: Path, prcp: Path, tavg: Path) -> dict[str, Any]:
     np.save(work / "pet_in.npy", np.ascontiguousarray(pet / MM_PER_INCH))
     return {
         "tier": "T4/nclimgrid",
-        "content_sha256": expected,
+        "content_sha256": found,
         "land_cells": int(land.sum()),
         "months": int(precip.shape[0]),
         "non_finite_precip": int((~np.isfinite(precip_in)).sum()),
@@ -634,6 +651,30 @@ def grid_jobs(work: Path, months: int, cells: int, workloads: Sequence[str] = WO
     return jobs
 
 
+def recipe_records(recipes: Path) -> dict[str, Any]:
+    """Each recipe's provenance, after checking that it ran on all the fixture divisions in the expected mode."""
+    expected = sorted(json.loads((ROOT / "tests/fixture/nclimdiv/divisions.json").read_text()))
+    records: dict[str, Any] = {}
+    for name, folder, listing in (
+        ("pdi_f-supplied-dp", "run", "run"),
+        ("jonking93", "out", "data"),
+        ("ktripa", "out", "out"),
+        ("sibada", "out", "data"),
+    ):
+        provenance = recipes / name / folder / "provenance.json"  # written last by a complete run
+        divisions = recipes / name / listing / "divisions.json"
+        if not provenance.exists() or not divisions.exists():
+            raise SystemExit(f"{recipes / name}: not a complete recipe run")
+        if sorted(json.loads(divisions.read_text())) != expected:
+            raise SystemExit(
+                f"{divisions}: not the {len(expected)} fixture divisions; unset PALMER_DIVISIONS and rerun"
+            )
+        records[name] = json.loads(provenance.read_text())
+    if records["pdi_f-supplied-dp"].get("mode") != "supplied-dp":
+        raise SystemExit("pdi_f-supplied-dp was not built in supplied-dp mode")
+    return records
+
+
 def comparator_jobs(work: Path, recipes: Path) -> list[Job]:
     """The external implementations on the 344 divisions, each against its recipe's own untimed run."""
     jobs: list[Job] = []
@@ -670,16 +711,17 @@ def comparator_jobs(work: Path, recipes: Path) -> list[Job]:
         out.mkdir()
         script = work / "jk_time.m"
         script.write_text(jonking_timing_script((RECIPES / "palmer-jonking93/jk_run_all.m").read_text()))
-        text = subprocess.run(  # nosec B603 B607 # docker from PATH, the recipe's pinned image, no network
-            ["docker", "run", "--rm", "--platform", "linux/amd64", "--network", "none",
-             "--user", f"{os.getuid()}:{os.getgid()}",
+        done = subprocess.run(  # nosec B603 # docker from PATH, the recipe's pinned image, no network
+            [*DOCKER_RUN, "--user", f"{os.getuid()}:{os.getgid()}",
              "-v", f"{jonking / 'upstream'}:/work/upstream:ro", "-v", f"{jonking / 'data'}:/work/data:ro",
              "-v", f"{out}:/work/out", "-v", f"{script}:/work/jk_time.m:ro",
              image_name, "octave-cli", "--no-gui", "/work/jk_time.m"],
             capture_output=True,
             text=True,
-            check=True,
-        ).stdout  # fmt: skip
+        )  # fmt: skip
+        if done.returncode:
+            raise SystemExit(f"jonking93 failed ({done.returncode}):\n{done.stderr[-4000:]}")
+        text = done.stdout
         marked = [line for line in text.splitlines() if line.startswith(MARK)]
         sample = json.loads(marked[-1][len(MARK) :])
         sample["emulation"] = "linux/amd64 image on the host"
@@ -727,16 +769,19 @@ def comparator_jobs(work: Path, recipes: Path) -> list[Job]:
     starts = {
         "climate_indices": [sys.executable, "-c", "import climate_indices.drought.palmer"],
         "ktripa/scpdsi-tools": [sys.executable, "-c", f"import sys; sys.path.insert(0, {str(ktripa / 'upstream')!r}); import scpdsi_tools"],
-        "Sibada/scPDSI": ["Rscript", "-e", f".libPaths(c({json.dumps(str(sibada / 'rlib'))}, .libPaths())); library(scPDSI)"],
-        "jonking93": ["docker", "run", "--rm", "--platform", "linux/amd64", "--network", "none", image_name, "octave-cli", "--no-gui", "--eval", "1;"],
+        "Sibada/scPDSI": ["Rscript", "-e", f"lib <- {json.dumps(str(sibada / 'rlib'))}; .libPaths(c(lib, .libPaths())); library(scPDSI, lib.loc = lib)"],
+        "jonking93": [*DOCKER_RUN, image_name, "octave-cli", "--no-gui", "--eval", "1;"],
     }  # fmt: skip
     for implementation, command in starts.items():
 
         def startup(command: list[str] = command) -> tuple[Sample, bool]:
             _, sample = timed_process(command)
-            return sample, True  # nothing is computed
+            if command[0] == "docker":
+                del sample["ru_maxrss_raw"]  # the docker client's memory, not the runtime's
+            return sample, True  # nothing is computed, so there is no output to compare
 
-        add(implementation, "none", startup, mode="start-up")
+        row = {"workload": "divisions", "implementation": implementation, "index": "none", "mode": "start-up"}
+        jobs.append((row, startup, 0, 0))
     return jobs
 
 
@@ -759,6 +804,9 @@ def jonking_timing_script(driver: str) -> str:
     """The recipe driver's own compute loop, with timers; its reading and writing stay outside them."""
     head, rest = driver.split("X = nan(nDiv, nTime);", 1)
     loop, _ = ("X = nan(nDiv, nTime);" + rest).split("% -double writes 16 digits", 1)
+    found = [loop.count(text) for text in ("for k = 1:nDiv", "s = soilMoisture(", "[x, xm] = zPDSI(")]
+    if found != [1, 3, 1]:
+        raise SystemExit(f"jk_run_all.m changed: expected 1 loop, 3 soilMoisture and 1 zPDSI calls, found {found}")
     body = []
     for line in loop.splitlines():
         stripped = line.strip()
@@ -792,24 +840,25 @@ def jonking_timing_script(driver: str) -> str:
 def report(paths: Sequence[Path]) -> str:
     """The rows of result files as one Markdown table, with each row's median, range and peak memory."""
     lines = [
-        "| workload | implementation | index | mode | backend | threads | blocks | median s | min s | max s "
+        "| file | workload | implementation | index | mode | backend | threads | blocks | median s | min s | max s "
         "| series/s | cell-months/s | peak RSS MiB | water balance s | recursion s |",
-        "|" + "---|" * 15,
+        "|" + "---|" * 16,
     ]
     for path in paths:
         for row in json.loads(path.read_text())["rows"]:
             summary = row["summary"]
-            cells = [
+            cells = [path.stem.removeprefix("palmer_performance_")]
+            cells += [
                 str(row.get(key, ""))
                 for key in ("workload", "implementation", "index", "mode", "backend", "threads", "blocks")
             ]
             if summary is None:
                 cells += ["FAILED EQUIVALENCE"] + [""] * 7
             else:
-                cells += [
-                    f"{summary[key]:.4g}" for key in ("median_s", "min_s", "max_s", "series_per_s", "cell_months_per_s")
-                ]
-                cells.append(f"{summary['peak_rss_bytes_max'] / 2**20:.0f}")
+                keys = ("median_s", "min_s", "max_s", "series_per_s", "cell_months_per_s")
+                cells += ["" if summary[key] is None else f"{summary[key]:.4g}" for key in keys]
+                peak = summary["peak_rss_bytes_max"]
+                cells.append("" if peak is None else f"{peak / 2**20:.0f}")
                 for stage in ("water_balance_s", "recursion_s"):
                     values = [s[stage] for s in row["samples"] if stage in s]
                     cells.append(f"{statistics.median(values):.4g}" if values and any(values) else "")
@@ -858,6 +907,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         record["inputs"] = prepare_grid(work, args.prcp, args.tavg)
         jobs = grid_jobs(work, record["inputs"]["months"], record["inputs"]["land_cells"], args.workloads)
     else:
+        record["recipes"] = recipe_records(args.recipes.resolve())
         jobs = comparator_jobs(work, args.recipes.resolve())
     record["rows"] = run_jobs(jobs, args.repeat)
     stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")

@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from climate_indices.drought import palmer
+from climate_indices.exceptions import ConvergenceError
 
 
 @pytest.fixture
@@ -84,15 +85,50 @@ def test_cell_digest_does_not_depend_on_the_block_partition(bench):
     assert bench.cell_digest([outputs]) != bench.cell_digest([(block, block)])
 
 
-def test_a_cell_that_cannot_be_calibrated_stays_nan_beside_a_computed_one(bench):
+def test_a_cell_that_cannot_be_calibrated_stays_nan_beside_a_computed_one(bench, monkeypatch):
     fixture = Path(__file__).resolve().parent / "fixture" / "palmer" / "0101"
     precip = np.load(fixture / "precips.npy").astype(np.float64)
     pet = np.load(fixture / "pet.npy").astype(np.float64)
     years = (1895, 1931, 1990)
-    block = np.stack([precip, np.full_like(precip, np.nan)], axis=1)[:, :, None]
+    block = np.stack([precip, precip + 1.0], axis=1)[:, :, None]
+    real = palmer.scpdsi
+    expected = real(precip, pet, bench.GRID_AWC_INCHES, *years)
+
+    def fail_the_second_cell(p, *args):
+        if p[0] == precip[0] + 1.0:
+            raise ConvergenceError("no fit", algorithm="PDSI calibration")
+        return real(p, *args)
+
+    monkeypatch.setattr(palmer, "scpdsi", fail_the_second_cell)
 
     outputs = bench._scpdsi_cells(block, np.stack([pet, pet], axis=1)[:, :, None], years)
 
-    expected = palmer.scpdsi(precip, pet, bench.GRID_AWC_INCHES, *years)
     np.testing.assert_array_equal(outputs[0][:, 0, 0], expected[0])  # same call, so bit for bit
     assert np.isnan(outputs[0][:, 1, 0]).all()
+
+
+def test_a_start_up_row_has_no_throughput_or_client_memory(bench):
+    summary = bench.summarize([{"wall_s": 1.0, "ru_maxrss_unit": "bytes"}] * 3, n_series=0, n_months=0)
+
+    assert summary["series_per_s"] is None
+    assert summary["peak_rss_bytes_max"] is None
+
+
+def test_octave_timing_script_times_every_call_of_the_committed_driver(bench):
+    driver = (bench.RECIPES / "palmer-jonking93/jk_run_all.m").read_text()
+
+    script = bench.jonking_timing_script(driver)
+
+    # once in the one-division warm-up and once in the timed loop
+    assert script.count("tw = tic; s = soilMoisture(") == 6
+    assert script.count("tr = tic; [x, xm] = zPDSI(") == 2
+    assert script.count("for k = 1:1\n") == 1
+    for name in ("X", "Xm", "Z"):
+        assert f"/work/out/supplied_pe_{name}.txt" in script
+
+
+def test_octave_timing_script_refuses_a_changed_driver(bench):
+    driver = (bench.RECIPES / "palmer-jonking93/jk_run_all.m").read_text()
+
+    with pytest.raises(SystemExit, match="changed"):
+        bench.jonking_timing_script(driver.replace("[x, xm] = zPDSI(", "[a, b] = zPDSI("))
