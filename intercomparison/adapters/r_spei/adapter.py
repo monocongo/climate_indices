@@ -79,6 +79,14 @@ def _output(path: Path, what: str) -> Path:
     return path
 
 
+def _text(path: Path, what: str) -> str:
+    """Read one of compute.R's files as UTF-8 text, reporting anything else as a contract error."""
+    try:
+        return _output(path, what).read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        raise contract.ContractError(f"r_spei: compute.R wrote {what} that is not UTF-8") from error
+
+
 def _to_float(text: str) -> float:
     return _R_VALUES[text] if text in _R_VALUES else float(text)
 
@@ -110,23 +118,23 @@ def _run_r(
             raise contract.ContractError("r_spei: compute.R returned a malformed series")
         if [row[0] for row in rows[1:]] != times:
             raise contract.ContractError("r_spei: compute.R returned a series on another time axis")
-        written = _output(out / "versions.tsv", "versions.tsv").read_text(encoding="utf-8").splitlines()
+        written = _text(out / "versions.tsv", "versions.tsv").splitlines()
         if not written or written[0].split("\t") != ["name", "version"]:
             raise contract.ContractError("r_spei: compute.R returned no versions.tsv header")
         versions: dict[str, str] = {}
         for line in written[1:]:
-            name, _, version = line.partition("\t")
-            if not name or not version:
+            row = line.split("\t")
+            if len(row) != 2 or not row[0].strip() or not row[1].strip():
                 raise contract.ContractError(f"r_spei: compute.R returned a malformed version row {line!r}")
-            versions[name] = version
+            versions[row[0]] = row[1]
         if absent := sorted(set(_VERSION_KEYS) - versions.keys()):
             raise contract.ContractError(f"r_spei: compute.R reported no version for {absent}")
-        notes = [
-            line
-            for line in _output(out / "warnings.txt", "warnings.txt").read_text(encoding="utf-8").splitlines()
-            if line
-        ]
-        return {"values": [_to_float(row[1]) for row in rows[1:]], "versions": versions, "notes": notes}
+        notes = [line for line in _text(out / "warnings.txt", "warnings.txt").splitlines() if line]
+        try:
+            values = [_to_float(row[1]) for row in rows[1:]]
+        except ValueError as error:
+            raise contract.ContractError(f"r_spei: compute.R returned a value that is not a number: {error}") from error
+        return {"values": values, "versions": versions, "notes": notes}
 
 
 def compute(request: dict[str, Any], inputs: Inputs) -> dict[str, Any]:

@@ -269,9 +269,13 @@ def test_an_r_failure_and_a_malformed_series_are_contract_errors(monkeypatch: py
     monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, [], run_status=2))
     with pytest.raises(contract.ContractError, match="Rscript failed"):
         adapter.compute(*_spei_request())
-    for rows in (["1981-01", "1981-02,1", "1981-03,2"], ["1981-01,0", "1981-02,0,0", "1981-03,0"]):
+    for rows in (
+        ["1981-01", "1981-02,1", "1981-03,2"],
+        ["1981-01,0", "1981-02,0,0", "1981-03,0"],
+        ["1981-01,0", "1981-02,x", "1981-03,0"],
+    ):
         monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, rows))
-        with pytest.raises(contract.ContractError, match="malformed series"):
+        with pytest.raises(contract.ContractError, match="malformed series|not a number"):
             adapter.compute(*_spei_request())
 
 
@@ -321,6 +325,8 @@ def test_a_symlinked_container_output_is_refused(monkeypatch: pytest.MonkeyPatch
     [
         ("name version\n", "no versions.tsv header"),
         ("name\tversion\nSPEI\n", "malformed version row"),
+        ("name\tversion\nSPEI\t \n", "malformed version row"),
+        ("name\tversion\nSPEI\t1.8.1\tjunk\n", "malformed version row"),
         ("name\tversion\nSPEI\t1.8.1\n", "no version for"),
     ],
 )
