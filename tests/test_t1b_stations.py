@@ -435,7 +435,7 @@ def test_t1b_records_validate_and_agree_with_the_committed_series_and_inputs_doc
 
     selection = json.loads((directory / "selection.json").read_text(encoding="utf-8"))
     series = {path.name: path.read_bytes().decode() for path in (directory / "series").glob("*.csv")}
-    assert f"{selection['anchor']['id']}.csv" == t1b.ANCHOR_FILE
+    assert t1b.ANCHOR_FILE == f"{selection['anchor']['id']}.csv"
     assert set(series) == {t1b.ANCHOR_FILE} | {f"{entry['id']}.csv" for entry in selection["classes"]}
     assert t1b.listing_digest(series) == provenance["checksum_sha256"]
     lines = doc.splitlines()

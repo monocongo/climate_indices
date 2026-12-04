@@ -128,6 +128,13 @@ def _knmi_row(columns: list[str], line: str, number: int) -> tuple[int, int, lis
     return year * 12 + month - 1, day, values
 
 
+def _knmi_store(grid: np.ndarray, day: int, values: list[int | None]) -> None:
+    """Write one day of ``[RH, TX, TN]`` into a month grid; ``RH`` of -1 is a trace."""
+    for element, value in enumerate(values):
+        if value is not None:
+            grid[element, day - 1] = 0 if element == 0 and value == -1 else value
+
+
 def parse_knmi(data: bytes) -> tuple[np.ndarray, np.ndarray]:
     """The ``parse_dly`` layout from a KNMI ``etmgeg`` text file (``RH``, ``TX``, ``TN``)."""
     columns: list[str] = []
@@ -140,9 +147,7 @@ def parse_knmi(data: bytes) -> tuple[np.ndarray, np.ndarray]:
             continue
         month, day, values = parsed
         grid = months.setdefault(month, np.full((3, 31), MISSING, dtype=np.int64))
-        for element, value in enumerate(values):
-            if value is not None:
-                grid[element, day - 1] = 0 if element == 0 and value == -1 else value
+        _knmi_store(grid, day, values)
     if not months:
         raise SystemExit("no daily rows found in the KNMI file")
     index = np.array(sorted(months))
