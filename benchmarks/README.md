@@ -2149,9 +2149,11 @@ Read each row with these limits:
 
 ### Limits
 
-- One machine and one operating system. Other platforms are #1641.
+- One machine and one operating system; no other platform was timed. Rerunning
+  from a fresh machine belongs to the reproducibility package (#1641).
 - Full-grid `scpdsi()` was not run on the Python path, and no process pool was
   timed.
 - External implementations were timed on the divisions only, by the scope of
   #1637.
-- Three repetitions. Fixed sizes beyond protocol C7 are #1625's to set.
+- Three repetitions. The fairness rules of REFIMPL-23 (#1625) were not yet
+  written when this ran, so protocol C7 and identical PET are what was applied.
