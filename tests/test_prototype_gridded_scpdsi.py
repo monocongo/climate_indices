@@ -63,6 +63,20 @@ def test_a_failing_cell_is_recorded_and_the_rest_still_run(
     assert np.isfinite(outputs[0, :, [0, 2, 4]]).all()
 
 
+@pytest.mark.parametrize("mode", ["thread", "process"])
+def test_a_pooled_run_records_its_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
+    inputs = tmp_path / "subset.npz"
+    column = np.zeros((1, 1))
+    np.savez(inputs, precip=column, pet=column, awc=np.zeros(1), lat=np.array([40.0]), lon=np.array([-100.0]))
+    failed = (np.full((len(prototype.OUTPUTS), 1, 1), np.nan), [(0, "ConvergenceError", "no fit")])
+    monkeypatch.setattr(palmer, "_native", object())
+    monkeypatch.setattr(prototype, "_quiet", lambda: None)
+    monkeypatch.setattr(prototype, "run_grid", lambda *args: failed)
+    record = prototype.run(inputs, mode, workers=2, repeat=1)
+    assert [(failure["cell"], failure["message"]) for failure in record["failures"]] == [(0, "no fit")]
+    assert record["failure_classes"] == {"ConvergenceError": 1}
+
+
 def test_awc_raster_is_the_one_load_aws_reads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("USGS_AWC_RASTER", raising=False)
     with pytest.raises(SystemExit, match="no USGS AWC raster"):

@@ -234,19 +234,19 @@ def run(inputs: Path, mode: str, workers: int, repeat: int) -> dict[str, Any]:
         # evenly spaced cells, so the share is not one region's
         sample = np.linspace(0, cells - 1, min(SHARE_CELLS, cells)).astype(int)
         result["extension_share"] = kernel_share(precip[:, sample], pet[:, sample], awc[sample])
-        result["failures"] = [
-            {
-                "cell": cell,
-                "lat": float(lat[cell]),
-                "lon": float(lon[cell]),
-                "awc_inches": float(awc[cell]),
-                "class": kind,
-                "message": message,
-            }
-            for cell, kind, message in failures
-        ]
-        result["failure_classes"] = dict(Counter(kind for _, kind, _ in failures))
-        result["failure_bins"] = failure_bins(lat, lon, [cell for cell, _, _ in failures])
+    result["failures"] = [
+        {
+            "cell": cell,
+            "lat": float(lat[cell]),
+            "lon": float(lon[cell]),
+            "awc_inches": float(awc[cell]),
+            "class": kind,
+            "message": message,
+        }
+        for cell, kind, message in failures
+    ]
+    result["failure_classes"] = dict(Counter(kind for _, kind, _ in failures))
+    result["failure_bins"] = failure_bins(lat, lon, [cell for cell, _, _ in failures])
     return result
 
 
