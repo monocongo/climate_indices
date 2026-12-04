@@ -350,7 +350,12 @@ def _select(args: argparse.Namespace) -> int:
         if entry["id"] is not None:
             entry.update(stations[str(entry["id"])])
         print(entry)
-    selection = {"data_through": f"{LAST_YEAR}-12", "candidates_read": len(candidates), "classes": picks}
+    selection = {
+        "data_through": f"{LAST_YEAR}-12",
+        "anchor": {"id": Path(ANCHOR_FILE).stem, "chosen_by": "fixed by rule, not selected"},
+        "candidates_read": len(candidates),
+        "classes": picks,
+    }
     SELECTION_PATH.parent.mkdir(parents=True, exist_ok=True)
     partial = SELECTION_PATH.with_name(f".{SELECTION_PATH.name}.{os.getpid()}.tmp")
     try:

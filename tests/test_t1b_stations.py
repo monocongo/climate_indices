@@ -366,6 +366,7 @@ def test_select_excludes_de_bilt_and_never_reselects(workspace: dict[str, Path])
     humid = next(p for p in selection["classes"] if p["class"] == "humid")
     assert (humid["id"], humid["span_used"], humid["eligible_stations"]) == ("XX000000001", 960, 1)
     assert selection["candidates_read"] == 1
+    assert selection["anchor"]["id"] == "KNMI260"
     with pytest.raises(SystemExit, match="already"):
         _select(workspace)
 
@@ -431,6 +432,7 @@ def test_t1b_records_validate_and_agree_with_the_committed_series_and_inputs_doc
 
     selection = json.loads((directory / "selection.json").read_text(encoding="utf-8"))
     series = {path.name: path.read_bytes().decode() for path in (directory / "series").glob("*.csv")}
+    assert f"{selection['anchor']['id']}.csv" == t1b.ANCHOR_FILE
     assert set(series) == {t1b.ANCHOR_FILE} | {f"{entry['id']}.csv" for entry in selection["classes"]}
     assert t1b.listing_digest(series) == provenance["checksum_sha256"]
     lines = doc.splitlines()

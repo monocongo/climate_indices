@@ -1,5 +1,9 @@
 {
   "data_through": "2024-12",
+  "anchor": {
+    "id": "KNMI260",
+    "chosen_by": "fixed by rule, not selected"
+  },
   "candidates_read": 8732,
   "classes": [
     {
