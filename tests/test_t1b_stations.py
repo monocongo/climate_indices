@@ -324,7 +324,7 @@ def _long_record(station: str, first: int) -> bytes:
 
 @pytest.fixture
 def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
-    """One humid station (1.2 mm/day), De Bilt listed under its WMO ID, and a short KNMI file."""
+    """One humid station (4.0 mm/day), De Bilt listed under its WMO ID, and a short KNMI file."""
     records = tmp_path / "records"
     records.mkdir()
     ids = ("XX000000001", "NLM00006260")
