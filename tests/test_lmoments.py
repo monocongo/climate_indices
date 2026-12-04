@@ -8,6 +8,7 @@ from __future__ import annotations
 import warnings
 from collections.abc import Callable
 from math import pi, sqrt
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -122,6 +123,20 @@ def test_pearson3_scale_is_accurate_for_near_zero_skew(tau3: float) -> None:
     expected = sqrt(pi) * second_lmoment * sqrt(alpha) * _gamma_ratio(alpha)
     assert scale == pytest.approx(expected, rel=1e-13)
     assert [item[0] for item in spatial] == list(single)
+
+
+def test_pearson3_start_shape_switches_at_the_rust_kernel_cutoff() -> None:
+    """The rational start switches at 0.333333333, the cutoff the Rust kernel also applies.
+
+    Both backends use the start only to bracket the root, so the window between
+    0.333333333 and 1/3 (3e-10 wide, where the branches differ by about 1e-5 relative)
+    shows up only when a root solve fails; the literal still has to match.
+    """
+    just_below_third = np.nextafter(1.0 / 3.0, 0.0)
+    assert 0.333333333 < just_below_third < 1.0 / 3.0
+    assert lmoments._pe3_start_shape(np.array([just_below_third]))[0] == pytest.approx(0.9999708654420393)
+    rust = (Path(__file__).parents[1] / "crates/climate-indices/src/pearson.rs").read_text(encoding="utf-8")
+    assert "t3 < 0.333_333_333" in rust
 
 
 def _brute_force_lmoments(sample: np.ndarray) -> list[float]:
@@ -275,6 +290,20 @@ def test_pe3_shape_satisfies_the_exact_relation(tau3: float) -> None:
         assert 6.0 * special.betainc(alpha, 2.0 * alpha, 1.0 / 3.0) - 3.0 == pytest.approx(tau3, rel=1e-10)
     else:
         assert tau3 == pytest.approx((1.0 + 11.0 / 216.0 / alpha) / sqrt(3.0 * pi * alpha), rel=1e-8)
+
+
+def test_pe3_gamma_shape_keeps_the_rational_start_when_the_root_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failed solve keeps the rational start, the fallback the Rust kernel's `unwrap_or` also uses."""
+
+    class _Failed:
+        success = False
+        x = np.nan
+
+    monkeypatch.setattr(lmoments.elementwise, "find_root", lambda *args, **kwargs: _Failed())
+    tau3 = 0.2
+    start = lmoments._pe3_start_shape(np.array([tau3]))[0]
+
+    assert lmoments.pelpe3(0.0, 1.0, tau3)[2] == pytest.approx(2.0 / sqrt(start), rel=1e-15)
 
 
 def test_pe3_scale_does_not_overflow_when_the_final_value_fits() -> None:
@@ -439,12 +468,20 @@ def test_fits_use_the_refined_pearson3_shape() -> None:
     np.testing.assert_array_equal(np.stack(lmoments.fit_spatial(sample[:, None])[:3])[:, 0], expected)
     assert list(lmoments.fit(sample).values()) == list(expected)
 
+    # the fit route reports the root of the exact relation, not the rational start
+    alpha = 4.0 / lmoments.fit(sample)["skew"] ** 2
+    tau3 = abs(lmoments.samlmu(sample)[2])
+    assert 6.0 * special.betainc(alpha, 2.0 * alpha, 1.0 / 3.0) - 3.0 == pytest.approx(tau3, rel=1e-10)
+
 
 @pytest.mark.parametrize(("bump", "normal"), [(3e-6, True), (2e-5, False)])
 def test_fit_takes_the_normal_limit_up_to_its_cutoff(bump: float, normal: bool) -> None:
     # raising the largest of 1..60 by b gives t3 of about 1.64e-3 b, either side of 1e-8
     sample = np.arange(1.0, 61.0)
     sample[-1] += bump
+    tau3 = abs(lmoments.samlmu(sample)[2])
+    assert bool(tau3 <= lmoments._PE3_NORMAL_LIMIT) is normal
+
     skew = lmoments.fit(sample)["skew"]
     assert np.isfinite(skew)
     assert (skew == 0.0) is normal

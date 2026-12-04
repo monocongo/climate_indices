@@ -3,7 +3,8 @@
 The companion of ``test_native_parity.py`` for the L-moment distributions: SPI with
 Pearson Type III, and SPEI with Pearson Type III or the log-logistic (GLO). Each case
 runs once through the Rust kernels, proved by the recorder, and once through the
-pure-Python reference, at ``rtol = atol = 1e-10`` with matching NaN positions.
+pure-Python reference, at ``rtol = atol = 1e-10`` with matching NaN positions. The one
+exception is the documented near-unit L-skewness band, which names its own bound.
 
 Skipped when the extension is not built, unless ``CLIMATE_INDICES_REQUIRE_NATIVE=1``
 is set, as in CI's native legs (see ``test_native_parity.py``).
@@ -82,6 +83,26 @@ def test_pearson_parameters_across_the_shape_branches(unit, top, lowest, highest
     np.testing.assert_array_equal(valid, expected_valid)
     for actual, wanted in zip((locs, scales, skews), expected, strict=True):
         _assert_parity(np.asarray(actual), wanted)
+
+
+def test_pearson_shape_band_keeps_its_documented_divergence() -> None:
+    """Inside 0.99998 < |tau_3| < 1 - 1e-8 the 1e-10 contract is known not to hold.
+
+    VALIDATION.md records up to 2.1e-7 relative there and this case measures 8.6e-8. The
+    bound is looser than both so a platform difference does not fail it, and a further
+    order-of-magnitude widening still does.
+    """
+    sample = np.arange(1.0, 41.0) * 1e-9
+    sample[-1] += 19.243652116094836
+    block = sample[:, None]
+    assert 0.99998 < abs(lmoments.samlmu(block)[2, 0]) < 1.0 - 1e-8
+
+    _, locs, scales, skews, valid = native.pearson_parameters(block)
+    *expected, expected_valid = lmoments.fit_spatial(block)
+
+    np.testing.assert_array_equal(valid, expected_valid)
+    for actual, wanted in zip((locs, scales, skews), expected, strict=True):
+        np.testing.assert_allclose(np.asarray(actual), wanted, rtol=1e-6, atol=0.0)
 
 
 # --- SPI with Pearson Type III -------------------------------------------------------
@@ -181,6 +202,7 @@ def test_spi_pearson_daily_series(
         # Day 68 of years 0 and 15 holds a total 2.4e-6 above the fitted lower bound of its
         # calendar column (gamma shape 0.13), where the CDF is so steep that one ulp of
         # skew moves the SPI by 1e-10. The two paths' skews agree to about 4e-15, relative.
+        # The fixture holds 20 years of 366 days, so year 15 starts at 15 * 366.
         at_bound = [68, 15 * 366 + 68]
         np.testing.assert_allclose(rust[at_bound], python[at_bound], rtol=0.0, atol=1e-9)
         rust, python = np.delete(rust, at_bound), np.delete(python, at_bound)
@@ -314,7 +336,7 @@ def test_the_gamma_fallback_fires_on_the_same_inputs(monkeypatch, precips_mm_mon
     [(indices.Distribution.pearson, _PEARSON), (indices.Distribution.loglogistic, _GLO)],
     ids=["pearson", "loglogistic"],
 )
-@pytest.mark.parametrize("scale", [1, 3, 6, 12])
+@pytest.mark.parametrize("scale", [1, 3, 6, 12, 24])
 def test_spei_at_several_scales(monkeypatch, precips_mm_monthly, pet_thornthwaite_mm, distribution, kernels, scale):
     run = _spei(precips_mm_monthly, pet_thornthwaite_mm, scale, distribution)
     rust, python, calls = _rust_and_python(monkeypatch, run)
