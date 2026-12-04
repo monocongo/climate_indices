@@ -2155,5 +2155,8 @@ Read each row with these limits:
   timed.
 - External implementations were timed on the divisions only, by the scope of
   #1637.
-- Three repetitions. The fairness rules of REFIMPL-23 (#1625) were not yet
-  written when this ran, so protocol C7 and identical PET are what was applied.
+- Of the fairness rules listed for REFIMPL-23 (#1625), these were applied:
+  warm-up excluded, thread settings stated, three runs with median and best,
+  hardware and versions recorded, and an equivalence check before a timing
+  counts. Method is not matched across the two Palmer lineages, and nothing here
+  compiles just in time or uses Dask.
