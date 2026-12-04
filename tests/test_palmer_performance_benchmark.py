@@ -195,3 +195,10 @@ def test_the_report_keeps_each_row_s_timing_scope_and_emulation(bench, tmp_path)
 
     assert line.endswith("| wall clock includes text output; linux/amd64 image |")
     assert line.count("|") == header.count("|")
+
+
+def test_a_row_with_nothing_to_compare_is_recorded_as_unchecked(bench):
+    row = bench.finish_row({"name": "x"}, [_sample(1.0)] * 3, [None] * 3, n_series=0, n_months=0)
+
+    assert row["equivalence_passed"] is None
+    assert row["summary"]["median_s"] == 1.0

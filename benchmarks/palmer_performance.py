@@ -118,17 +118,21 @@ def equivalent(reference: np.ndarray, candidate: np.ndarray) -> bool:
 
 
 def finish_row(
-    row: dict[str, Any], samples: Sequence[Sample], passed: Sequence[bool], n_series: int, n_months: int
+    row: dict[str, Any], samples: Sequence[Sample], passed: Sequence[bool | None], n_series: int, n_months: int
 ) -> dict[str, Any]:
-    """One result row; a configuration with any failed equivalence check gets no summary."""
-    ok = len(passed) == len(samples) and all(passed)
+    """One result row; a configuration with any failed equivalence check gets no summary.
+
+    ``passed`` is None for a repetition that computes nothing to check, and such a row records None.
+    """
+    complete = len(passed) == len(samples)
+    verdict = None if complete and all(p is None for p in passed) else complete and all(p is True for p in passed)
     return {
         **row,
         "n_series": n_series,
         "n_months": n_months,
         "samples": list(samples),
-        "equivalence_passed": ok,
-        "summary": summarize(samples, n_series, n_months) if ok else None,
+        "equivalence_passed": verdict,
+        "summary": None if verdict is False else summarize(samples, n_series, n_months),
     }
 
 
@@ -485,7 +489,7 @@ def timed_process(command: Sequence[str], cwd: Path | None = None) -> tuple[str,
     return text, {"wall_s": wall, "ru_maxrss_raw": usage.ru_maxrss, "ru_maxrss_unit": maxrss_unit()}
 
 
-Job = tuple[dict[str, Any], Callable[[], tuple[Sample, bool]], int, int]
+Job = tuple[dict[str, Any], Callable[[], tuple[Sample, bool | None]], int, int]
 
 
 def write_json(path: Path, record: dict[str, Any]) -> None:
@@ -510,7 +514,7 @@ def run_jobs(
     if repetitions < MIN_REPETITIONS:
         raise SystemExit(f"--repeat must be at least {MIN_REPETITIONS}")
     samples: list[list[Sample]] = [[] for _ in jobs]
-    passed: list[list[bool]] = [[] for _ in jobs]
+    passed: list[list[bool | None]] = [[] for _ in jobs]
     for repetition in range(repetitions):
         for number, (row, job, _, _) in enumerate(jobs):
             sample, ok = job()
@@ -724,7 +728,7 @@ def comparator_jobs(work: Path, recipes: Path) -> list[Job]:
     jobs: list[Job] = []
     n_series, n_months = 344, 1536
 
-    def add(implementation: str, index: str, job: Callable[[], tuple[Sample, bool]], mode: str = "loop") -> None:
+    def add(implementation: str, index: str, job: Callable[[], tuple[Sample, bool | None]], mode: str = "loop") -> None:
         row = {"workload": "divisions", "implementation": implementation, "index": index, "mode": mode}
         jobs.append((row, job, n_series, n_months))
 
@@ -818,11 +822,11 @@ def comparator_jobs(work: Path, recipes: Path) -> list[Job]:
     }  # fmt: skip
     for implementation, command in starts.items():
 
-        def startup(command: list[str] = command) -> tuple[Sample, bool]:
+        def startup(command: list[str] = command) -> tuple[Sample, None]:
             _, sample = timed_process(command)
             if command[0] == "docker":
                 del sample["ru_maxrss_raw"]  # the docker client's memory, not the runtime's
-            return sample, True  # nothing is computed, so there is no output to compare
+            return sample, None  # nothing is computed, so there is no output to compare
 
         row = {"workload": "divisions", "implementation": implementation, "index": "none", "mode": "start-up"}
         jobs.append((row, startup, 0, 0))
@@ -966,7 +970,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     checkpoint = work / f"checkpoint_{args.command}_{stamp}_{os.getpid()}.json"
     run_and_publish(record, jobs, args.repeat, checkpoint, out)
     print(f"wrote {out}")
-    failed = [row for row in record["rows"] if not row["equivalence_passed"]]
+    failed = [row for row in record["rows"] if row["equivalence_passed"] is False]
     if failed:
         print(f"{len(failed)} rows failed equivalence", file=sys.stderr)
     return int(bool(failed))

@@ -2016,8 +2016,9 @@ Full-grid `scpdsi()`: byte identity with an untimed serial Rust reference; the
 backends are compared on the subset only. Comparators:
 each against its own recipe's untimed run (byte identity for `pdi.f`,
 `jonking93` and `Sibada/scPDSI`; the 1e-10 tolerance for `ktripa`). Start-up rows compute no
-output, so they have no equivalence check; the `equivalence_passed` flag on them
-verifies nothing. These checks
+output, so they have no equivalence check: the committed file records
+`equivalence_passed: true` on them, which verifies nothing, and the script now
+records `null`. These checks
 show that a timed run computed what that implementation computes. They do not
 show that implementations agree with each other; see
 `docs/research/reference-papers/palmer-recursion-divergence.md` for that.
