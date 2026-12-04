@@ -375,6 +375,12 @@ def test_parse_climate_engine_points_reads_every_block() -> None:
     assert first.index[0] == pd.Timestamp("2020-01-01"), "records keep their own dates"
 
 
+def test_parse_climate_engine_points_rejects_a_repeated_point() -> None:
+    block = {"Metadata": {"DRI_OBJECTID": "[-84.4, 33.0]"}, "Data": [{"Date": "2020-01-31", "spi": 0.0}]}
+    with pytest.raises(RuntimeError, match="repeats point"):
+        pilot.parse_climate_engine_points({"Data": [block, block]}, "spi")
+
+
 def test_parse_climate_engine_points_accepts_the_unit_suffixed_native_column() -> None:
     """The native endpoint names its column after the variable and the catalog unit."""
     payload = {

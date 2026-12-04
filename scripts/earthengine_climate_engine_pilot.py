@@ -859,7 +859,10 @@ def parse_climate_engine_points(payload: dict[str, Any], variable: str) -> dict[
         index = pd.to_datetime([record["Date"] for record in records])
         values = np.asarray([record[value_column] for record in records], dtype="float64")
         series = pd.Series(values, index=index, name=variable)
-        points[(float(coordinates[0]), float(coordinates[1]))] = series.where(series > -9999.0)
+        point = (float(coordinates[0]), float(coordinates[1]))
+        if point in points:
+            raise RuntimeError(f"the response repeats point {label!r}")
+        points[point] = series.where(series > -9999.0)
     return points
 
 
