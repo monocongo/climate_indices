@@ -7,6 +7,7 @@ modified at either point is recorded as dirty.
 
 usage: _provenance.py <repo>                                     print the snapshot
        _provenance.py <repo> <outdir> <snapshot-at-start> [key=value ...]
+       _provenance.py --artifact <file-or-directory>    print its SHA-256 fingerprint
 """
 
 import hashlib
@@ -45,6 +46,22 @@ def environment(repo: Path) -> dict[str, object]:
     }
 
 
+def artifact_sha256(path: Path) -> str:
+    """Hash a file or an installed package's relative filenames and file contents."""
+    if path.is_file():
+        with path.open("rb") as handle:
+            return hashlib.file_digest(handle, "sha256").hexdigest()
+    files = sorted(entry for entry in path.rglob("*") if entry.is_file())
+    if not files:
+        raise FileNotFoundError(path)
+    digest = hashlib.sha256()
+    for entry in files:
+        digest.update(entry.relative_to(path).as_posix().encode() + b"\0")
+        with entry.open("rb") as handle:
+            digest.update(hashlib.file_digest(handle, "sha256").digest())
+    return digest.hexdigest()
+
+
 def write(repo: Path, out: Path, started_at: str, **extra: object) -> None:
     measured = environment(repo)
     commit, _, dirty_at_start = started_at.partition("+")
@@ -62,7 +79,9 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -I adds neither the script dir nor cwd
     from _safe_path import path_arg as _path  # type: ignore[import-not-found]
 
-    if len(sys.argv) == 2:
+    if sys.argv[1:2] == ["--artifact"]:
+        print(artifact_sha256(_path(sys.argv[2])))
+    elif len(sys.argv) == 2:
         print(snapshot(_path(sys.argv[1])))
     else:
         extra = [item.split("=", 1) for item in sys.argv[4:]]

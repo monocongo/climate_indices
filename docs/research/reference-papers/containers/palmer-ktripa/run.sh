@@ -25,5 +25,5 @@ fi
 git -C "$WORK/upstream" reset --hard -q "$UPSTREAM_SHA"
 git -C "$WORK/upstream" clean -fd -q
 rm -f "$WORK/out/provenance.json"  # written last: marks a complete run
-uv run --project "$REPO" python -I "$HERE/run_all.py" "$WORK/upstream" "$REPO" "$WORK/out"
+uv run --project "$REPO" python -I -B "$HERE/run_all.py" "$WORK/upstream" "$REPO" "$WORK/out"
 uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO" "$WORK/out" "$START" "upstream_commit=$UPSTREAM_SHA"

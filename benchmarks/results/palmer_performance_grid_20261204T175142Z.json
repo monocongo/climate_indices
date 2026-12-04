@@ -1,0 +1,554 @@
+{
+ "ticket": "REFIMPL-35, issue 1637",
+ "command": "grid",
+ "started": "2026-12-04T17:19:18+00:00",
+ "revision": {
+  "commit": "43019ae1481f2c3d9136c1fed552a62cf4845fc5",
+  "dirty": false
+ },
+ "hardware": {
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "python": "3.14.7",
+  "numpy": "2.4.6",
+  "logical_cpus": 10,
+  "thread_environment": {
+   "OMP_NUM_THREADS": "1",
+   "OPENBLAS_NUM_THREADS": "1",
+   "VECLIB_MAXIMUM_THREADS": "1"
+  },
+  "input": "in memory (read before the timer)",
+  "processor": "Apple M5",
+  "memory_bytes": 34359738368,
+  "core_levels": [
+   {
+    "name": "Super",
+    "physical_cores": 4
+   },
+   {
+    "name": "Efficiency",
+    "physical_cores": 6
+   }
+  ],
+  "power": "Now drawing from 'AC Power'"
+ },
+ "repetitions": 3,
+ "equivalence": "rtol = atol = 1e-10; full grid: byte identity",
+ "inputs": {
+  "tier": "T4/nclimgrid",
+  "content_sha256": "b8f5cad31c4ea3578bdd70d0cf53b7e04183a01a4eb346ef709e52a79c4433ce",
+  "land_cells": 469758,
+  "months": 528,
+  "non_finite_precip": 0,
+  "non_finite_pet": 0,
+  "pet": "Thornthwaite from the tier's tavg, computed once (Python path) and supplied to every run",
+  "awc_inches": 6.0,
+  "calibration": [
+   1991,
+   2020
+  ]
+ },
+ "rows": [
+  {
+   "workload": "subset",
+   "implementation": "climate_indices",
+   "index": "pdsi",
+   "mode": "loop",
+   "backend": "python",
+   "n_series": 1024,
+   "n_months": 528,
+   "samples": [
+    {
+     "wall_s": 43.8860114159761,
+     "ru_maxrss_raw": 4195106816,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 10.96121157577727,
+     "recursion_s": 31.042274790932424,
+     "load_s": 0.5629236249951646,
+     "digest": "f1226789fd1371454c11f471880a537490265329cc9815d1a404c786ba784712",
+     "n_cells": 1024
+    },
+    {
+     "wall_s": 44.34316987497732,
+     "ru_maxrss_raw": 4195139584,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 11.161800377070904,
+     "recursion_s": 31.26936804759316,
+     "load_s": 0.5626602919073775,
+     "digest": "f1226789fd1371454c11f471880a537490265329cc9815d1a404c786ba784712",
+     "n_cells": 1024
+    },
+    {
+     "wall_s": 45.830045792041346,
+     "ru_maxrss_raw": 4195270656,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 11.441873414441943,
+     "recursion_s": 32.387832340435125,
+     "load_s": 0.5620555419009179,
+     "digest": "f1226789fd1371454c11f471880a537490265329cc9815d1a404c786ba784712",
+     "n_cells": 1024
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 44.34316987497732,
+    "min_s": 43.8860114159761,
+    "max_s": 45.830045792041346,
+    "series_per_s": 23.092620642301878,
+    "cell_months_per_s": 12192.903699135391,
+    "peak_rss_bytes_max": 4195270656
+   }
+  },
+  {
+   "workload": "subset",
+   "implementation": "climate_indices",
+   "index": "pdsi",
+   "mode": "loop",
+   "backend": "rust",
+   "n_series": 1024,
+   "n_months": 528,
+   "samples": [
+    {
+     "wall_s": 0.1038104590261355,
+     "ru_maxrss_raw": 4195532800,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.011793028330430388,
+     "recursion_s": 0.015430748695507646,
+     "load_s": 0.3012288330355659,
+     "digest": "f1226789fd1371454c11f471880a537490265329cc9815d1a404c786ba784712",
+     "n_cells": 1024
+    },
+    {
+     "wall_s": 0.10390270908828825,
+     "ru_maxrss_raw": 4195483648,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.011738563422113657,
+     "recursion_s": 0.015633046510629356,
+     "load_s": 0.2846305000130087,
+     "digest": "f1226789fd1371454c11f471880a537490265329cc9815d1a404c786ba784712",
+     "n_cells": 1024
+    },
+    {
+     "wall_s": 0.11050750000867993,
+     "ru_maxrss_raw": 4195598336,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.012381652952171862,
+     "recursion_s": 0.016185661079362035,
+     "load_s": 0.29632316599600017,
+     "digest": "f1226789fd1371454c11f471880a537490265329cc9815d1a404c786ba784712",
+     "n_cells": 1024
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.10390270908828825,
+    "min_s": 0.1038104590261355,
+    "max_s": 0.11050750000867993,
+    "series_per_s": 9855.373444881849,
+    "cell_months_per_s": 5203637.178897616,
+    "peak_rss_bytes_max": 4195598336
+   }
+  },
+  {
+   "workload": "subset",
+   "implementation": "climate_indices",
+   "index": "pdsi",
+   "mode": "block",
+   "backend": "python",
+   "n_series": 1024,
+   "n_months": 528,
+   "samples": [
+    {
+     "wall_s": 0.7390043340856209,
+     "ru_maxrss_raw": 4252418048,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.020382540998980403,
+     "recursion_s": 0.7078129999572411,
+     "load_s": 0.3025798340095207,
+     "digest": "f1226789fd1371454c11f471880a537490265329cc9815d1a404c786ba784712",
+     "n_cells": 1024
+    },
+    {
+     "wall_s": 0.7108874580590054,
+     "ru_maxrss_raw": 4252286976,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.020450624986551702,
+     "recursion_s": 0.6829697909997776,
+     "load_s": 0.2862299169646576,
+     "digest": "f1226789fd1371454c11f471880a537490265329cc9815d1a404c786ba784712",
+     "n_cells": 1024
+    },
+    {
+     "wall_s": 0.7620567081030458,
+     "ru_maxrss_raw": 4252352512,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.021294582984410226,
+     "recursion_s": 0.7333212080411613,
+     "load_s": 0.28870195790659636,
+     "digest": "f1226789fd1371454c11f471880a537490265329cc9815d1a404c786ba784712",
+     "n_cells": 1024
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.7390043340856209,
+    "min_s": 0.7108874580590054,
+    "max_s": 0.7620567081030458,
+    "series_per_s": 1385.6481657404725,
+    "cell_months_per_s": 731622.2315109695,
+    "peak_rss_bytes_max": 4252418048
+   }
+  },
+  {
+   "workload": "subset",
+   "implementation": "climate_indices",
+   "index": "pdsi",
+   "mode": "block",
+   "backend": "rust",
+   "n_series": 1024,
+   "n_months": 528,
+   "samples": [
+    {
+     "wall_s": 0.06646662508137524,
+     "ru_maxrss_raw": 4230463488,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.04266312508843839,
+     "recursion_s": 0.015678124967962503,
+     "load_s": 0.3023678339086473,
+     "digest": "f1226789fd1371454c11f471880a537490265329cc9815d1a404c786ba784712",
+     "n_cells": 1024
+    },
+    {
+     "wall_s": 0.0664665000513196,
+     "ru_maxrss_raw": 4230479872,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.04305387497879565,
+     "recursion_s": 0.015482665970921516,
+     "load_s": 0.29067812499124557,
+     "digest": "f1226789fd1371454c11f471880a537490265329cc9815d1a404c786ba784712",
+     "n_cells": 1024
+    },
+    {
+     "wall_s": 0.06847241695504636,
+     "ru_maxrss_raw": 4230365184,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.04370658297557384,
+     "recursion_s": 0.01649904204532504,
+     "load_s": 0.29469383403193206,
+     "digest": "f1226789fd1371454c11f471880a537490265329cc9815d1a404c786ba784712",
+     "n_cells": 1024
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.06646662508137524,
+    "min_s": 0.0664665000513196,
+    "max_s": 0.06847241695504636,
+    "series_per_s": 15406.228294972318,
+    "cell_months_per_s": 8134488.539745384,
+    "peak_rss_bytes_max": 4230479872
+   }
+  },
+  {
+   "workload": "subset",
+   "implementation": "climate_indices",
+   "index": "scpdsi",
+   "mode": "loop",
+   "backend": "python",
+   "n_series": 1024,
+   "n_months": 528,
+   "samples": [
+    {
+     "wall_s": 19.83582537493203,
+     "ru_maxrss_raw": 4189782016,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 11.082512919208966,
+     "recursion_s": 5.55425667273812,
+     "failed_cells": 0,
+     "load_s": 0.3029581250157207,
+     "digest": "213f7f15eb0386b144a05d1e5c056a4e43a7047228c948e872e39bf85c63d4b8",
+     "n_cells": 1024
+    },
+    {
+     "wall_s": 19.64504137507174,
+     "ru_maxrss_raw": 4189831168,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 10.999603391741402,
+     "recursion_s": 5.48681776621379,
+     "failed_cells": 0,
+     "load_s": 0.28515225008595735,
+     "digest": "213f7f15eb0386b144a05d1e5c056a4e43a7047228c948e872e39bf85c63d4b8",
+     "n_cells": 1024
+    },
+    {
+     "wall_s": 21.015004292014055,
+     "ru_maxrss_raw": 4189634560,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 11.712859042338096,
+     "recursion_s": 5.909760499373078,
+     "failed_cells": 0,
+     "load_s": 0.2878620830597356,
+     "digest": "213f7f15eb0386b144a05d1e5c056a4e43a7047228c948e872e39bf85c63d4b8",
+     "n_cells": 1024
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 19.83582537493203,
+    "min_s": 19.64504137507174,
+    "max_s": 21.015004292014055,
+    "series_per_s": 51.62376561824864,
+    "cell_months_per_s": 27257.348246435282,
+    "peak_rss_bytes_max": 4189831168
+   }
+  },
+  {
+   "workload": "subset",
+   "implementation": "climate_indices",
+   "index": "scpdsi",
+   "mode": "loop",
+   "backend": "rust",
+   "n_series": 1024,
+   "n_months": 528,
+   "samples": [
+    {
+     "wall_s": 0.19970595801714808,
+     "ru_maxrss_raw": 4190011392,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.01190192170906812,
+     "recursion_s": 0.039698715903796256,
+     "failed_cells": 0,
+     "load_s": 0.30454195803031325,
+     "digest": "213f7f15eb0386b144a05d1e5c056a4e43a7047228c948e872e39bf85c63d4b8",
+     "n_cells": 1024
+    },
+    {
+     "wall_s": 0.1982791250338778,
+     "ru_maxrss_raw": 4189929472,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.011587835382670164,
+     "recursion_s": 0.039471182972192764,
+     "failed_cells": 0,
+     "load_s": 0.2832613750360906,
+     "digest": "213f7f15eb0386b144a05d1e5c056a4e43a7047228c948e872e39bf85c63d4b8",
+     "n_cells": 1024
+    },
+    {
+     "wall_s": 0.2174197919666767,
+     "ru_maxrss_raw": 4189995008,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.012857253313995898,
+     "recursion_s": 0.04368716641329229,
+     "failed_cells": 0,
+     "load_s": 0.29857137496583164,
+     "digest": "213f7f15eb0386b144a05d1e5c056a4e43a7047228c948e872e39bf85c63d4b8",
+     "n_cells": 1024
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.19970595801714808,
+    "min_s": 0.1982791250338778,
+    "max_s": 0.2174197919666767,
+    "series_per_s": 5127.538558023755,
+    "cell_months_per_s": 2707340.3586365427,
+    "peak_rss_bytes_max": 4190011392
+   }
+  },
+  {
+   "workload": "grid",
+   "implementation": "climate_indices",
+   "index": "scpdsi",
+   "mode": "pool",
+   "backend": "rust",
+   "threads": 1,
+   "blocks": 64,
+   "n_series": 469758,
+   "n_months": 528,
+   "samples": [
+    {
+     "wall_s": 88.01445445790887,
+     "ru_maxrss_raw": 8538816512,
+     "ru_maxrss_unit": "bytes",
+     "failed_cells": 333,
+     "load_s": 0.2976768750231713,
+     "digest": "bb4a9467859d85b063ce603f70c88bfbe0d3ec5cfc34851baffdc6decae068e1",
+     "n_cells": 469758
+    },
+    {
+     "wall_s": 86.8018738339888,
+     "ru_maxrss_raw": 13457670144,
+     "ru_maxrss_unit": "bytes",
+     "failed_cells": 333,
+     "load_s": 0.2810738330008462,
+     "digest": "bb4a9467859d85b063ce603f70c88bfbe0d3ec5cfc34851baffdc6decae068e1",
+     "n_cells": 469758
+    },
+    {
+     "wall_s": 91.42745874996763,
+     "ru_maxrss_raw": 12756336640,
+     "ru_maxrss_unit": "bytes",
+     "failed_cells": 333,
+     "load_s": 0.284538209089078,
+     "digest": "bb4a9467859d85b063ce603f70c88bfbe0d3ec5cfc34851baffdc6decae068e1",
+     "n_cells": 469758
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 88.01445445790887,
+    "min_s": 86.8018738339888,
+    "max_s": 91.42745874996763,
+    "series_per_s": 5337.282414499908,
+    "cell_months_per_s": 2818085.114855951,
+    "peak_rss_bytes_max": 13457670144
+   }
+  },
+  {
+   "workload": "grid",
+   "implementation": "climate_indices",
+   "index": "scpdsi",
+   "mode": "pool",
+   "backend": "rust",
+   "threads": 2,
+   "blocks": 64,
+   "n_series": 469758,
+   "n_months": 528,
+   "samples": [
+    {
+     "wall_s": 100.48306412505917,
+     "ru_maxrss_raw": 13129023488,
+     "ru_maxrss_unit": "bytes",
+     "failed_cells": 333,
+     "load_s": 0.5572251658886671,
+     "digest": "bb4a9467859d85b063ce603f70c88bfbe0d3ec5cfc34851baffdc6decae068e1",
+     "n_cells": 469758
+    },
+    {
+     "wall_s": 101.90255324996542,
+     "ru_maxrss_raw": 13211156480,
+     "ru_maxrss_unit": "bytes",
+     "failed_cells": 333,
+     "load_s": 0.557348708040081,
+     "digest": "bb4a9467859d85b063ce603f70c88bfbe0d3ec5cfc34851baffdc6decae068e1",
+     "n_cells": 469758
+    },
+    {
+     "wall_s": 105.13984137505759,
+     "ru_maxrss_raw": 12878086144,
+     "ru_maxrss_unit": "bytes",
+     "failed_cells": 333,
+     "load_s": 0.5572690000990406,
+     "digest": "bb4a9467859d85b063ce603f70c88bfbe0d3ec5cfc34851baffdc6decae068e1",
+     "n_cells": 469758
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 101.90255324996542,
+    "min_s": 100.48306412505917,
+    "max_s": 105.13984137505759,
+    "series_per_s": 4609.874679466478,
+    "cell_months_per_s": 2434013.8307583,
+    "peak_rss_bytes_max": 13211156480
+   }
+  },
+  {
+   "workload": "grid",
+   "implementation": "climate_indices",
+   "index": "scpdsi",
+   "mode": "pool",
+   "backend": "rust",
+   "threads": 4,
+   "blocks": 64,
+   "n_series": 469758,
+   "n_months": 528,
+   "samples": [
+    {
+     "wall_s": 133.13906970794778,
+     "ru_maxrss_raw": 12633473024,
+     "ru_maxrss_unit": "bytes",
+     "failed_cells": 333,
+     "load_s": 0.5594176249578595,
+     "digest": "bb4a9467859d85b063ce603f70c88bfbe0d3ec5cfc34851baffdc6decae068e1",
+     "n_cells": 469758
+    },
+    {
+     "wall_s": 133.07818575005513,
+     "ru_maxrss_raw": 12509495296,
+     "ru_maxrss_unit": "bytes",
+     "failed_cells": 333,
+     "load_s": 0.5612159590236843,
+     "digest": "bb4a9467859d85b063ce603f70c88bfbe0d3ec5cfc34851baffdc6decae068e1",
+     "n_cells": 469758
+    },
+    {
+     "wall_s": 143.87372241693083,
+     "ru_maxrss_raw": 12883935232,
+     "ru_maxrss_unit": "bytes",
+     "failed_cells": 333,
+     "load_s": 0.5600902079604566,
+     "digest": "bb4a9467859d85b063ce603f70c88bfbe0d3ec5cfc34851baffdc6decae068e1",
+     "n_cells": 469758
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 133.13906970794778,
+    "min_s": 133.07818575005513,
+    "max_s": 143.87372241693083,
+    "series_per_s": 3528.3256900506767,
+    "cell_months_per_s": 1862955.9643467572,
+    "peak_rss_bytes_max": 12883935232
+   }
+  },
+  {
+   "workload": "grid",
+   "implementation": "climate_indices",
+   "index": "scpdsi",
+   "mode": "pool",
+   "backend": "rust",
+   "threads": 8,
+   "blocks": 64,
+   "n_series": 469758,
+   "n_months": 528,
+   "samples": [
+    {
+     "wall_s": 149.19543862505816,
+     "ru_maxrss_raw": 14122385408,
+     "ru_maxrss_unit": "bytes",
+     "failed_cells": 333,
+     "load_s": 0.5573967910604551,
+     "digest": "bb4a9467859d85b063ce603f70c88bfbe0d3ec5cfc34851baffdc6decae068e1",
+     "n_cells": 469758
+    },
+    {
+     "wall_s": 156.41684591700323,
+     "ru_maxrss_raw": 12702892032,
+     "ru_maxrss_unit": "bytes",
+     "failed_cells": 333,
+     "load_s": 0.5573269169544801,
+     "digest": "bb4a9467859d85b063ce603f70c88bfbe0d3ec5cfc34851baffdc6decae068e1",
+     "n_cells": 469758
+    },
+    {
+     "wall_s": 158.53261425008532,
+     "ru_maxrss_raw": 12137529344,
+     "ru_maxrss_unit": "bytes",
+     "failed_cells": 333,
+     "load_s": 0.5571877920301631,
+     "digest": "bb4a9467859d85b063ce603f70c88bfbe0d3ec5cfc34851baffdc6decae068e1",
+     "n_cells": 469758
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 156.41684591700323,
+    "min_s": 149.19543862505816,
+    "max_s": 158.53261425008532,
+    "series_per_s": 3003.244294091313,
+    "cell_months_per_s": 1585712.987280213,
+    "peak_rss_bytes_max": 14122385408
+   }
+  }
+ ]
+}
