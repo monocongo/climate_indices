@@ -456,8 +456,10 @@ def test_live_rerun_matches_the_frozen_result(case: str, tmp_path: Path) -> None
     frozen_result, frozen_times, frozen = adapters.read_expected(FIXTURES, case)
     for key in ("version", "effective_method", "warnings"):
         assert result[key] == frozen_result[key], key
-    # the image id changes with every rebuild; the package versions must not
-    assert {**result["software"], "image_id": None} == {**frozen_result["software"], "image_id": None}
+    # the image id changes with every rebuild and the platform with the host's architecture, which the value
+    # tolerance covers; the package versions must not change
+    ignored = dict.fromkeys(("image_id", "container_platform"))
+    assert {**result["software"], **ignored} == {**frozen_result["software"], **ignored}
     ((name, entry),) = result["outputs"].items()
     times, values = contract.read_entry_series(tmp_path, entry, name)
     assert times == frozen_times
