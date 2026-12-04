@@ -1,10 +1,20 @@
 """Sample L-moments and L-moment parameter estimates for the GLO, GEV and Pearson III distributions.
 
+Left-censored (partial) sample L-moments and zero-inflated mixtures of the three are included.
+
 Provenance: a clean-room implementation of the equations in J. R. M. Hosking and
 J. R. Wallis, *Regional Frequency Analysis: An Approach Based on L-Moments*
 (Cambridge University Press, 1997), Appendix A, in the sections on the
 generalized logistic, generalized extreme-value and Pearson type III
 distributions. No GPL source was consulted.
+
+:func:`samlmu_censored` uses the partial probability-weighted moments that Q. J.
+Wang defined in "Estimation of the GEV distribution from censored samples by
+method of partial probability weighted moments", *Journal of Hydrology* 120
+(1990) 103-114. The zero-inflated distribution ``H(x) = p0 + (1 - p0) F(x)``, with
+``p0`` the probability of zero and ``F`` fitted to the positive values, is the
+mixture of H. C. S. Thom, *Some Methods of Climatological Analysis* (WMO Technical
+Note 81, 1966), which Stagge et al. (2015) apply to drought indices.
 
 Parameters follow Hosking's conventions: location ``xi``, scale ``alpha`` and
 shape ``k`` for the generalized logistic (GLO) and generalized extreme-value
@@ -24,7 +34,7 @@ shape ``k`` for the generalized logistic (GLO) and generalized extreme-value
 
 import logging
 from collections.abc import Callable
-from typing import cast
+from typing import Literal, cast
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -36,16 +46,19 @@ __all__ = [
     "cdfgev",
     "cdfglo",
     "cdfpe3",
+    "cdf_zero_inflated",
     "fit",
     "fit_gev",
     "fit_gev_spatial",
     "fit_glo",
     "fit_glo_spatial",
     "fit_spatial",
+    "fit_zero_inflated",
     "pelgev",
     "pelglo",
     "pelpe3",
     "samlmu",
+    "samlmu_censored",
 ]
 
 MIN_VALUES_FOR_LMOMENTS = 4
@@ -73,13 +86,22 @@ _Parameters = tuple[_FloatResult, _FloatResult, _FloatResult]
 _Estimator = Callable[[ArrayLike, ArrayLike, ArrayLike], _Parameters]
 
 
-def _raw_moments(values: ArrayLike, *, center: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Sample size, l1, l2 and t3 along axis 0, without screening degenerate samples."""
+def _raw_moments(
+    values: ArrayLike, *, center: bool = False, threshold: float | None = None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Sample size, l1, l2 and t3 along axis 0, without screening degenerate samples.
+
+    With a ``threshold``, an observation at or below it keeps its rank and counts as zero.
+    """
     data: np.ndarray = np.ma.filled(np.ma.asarray(values, dtype=float), np.nan)
     # time goes last and contiguous, and one rank at a time is accumulated across every cell:
     # This keeps each cell's summation order independent of the block shape. The legacy
     # fits use uncentered values to match the Rust kernel; samlmu centers the values.
     ordered = np.sort(np.ascontiguousarray(np.moveaxis(data, 0, -1)), axis=-1)  # NaNs sort last
+    if threshold is not None:
+        # after the sort, so that ranks stay those of the observations; NaN compares false
+        ordered = np.where(ordered <= threshold, 0.0, ordered)
     count = np.count_nonzero(~np.isnan(ordered), axis=-1, keepdims=True)
     rank = np.arange(ordered.shape[-1], dtype=float)
     in_sample = rank < count
@@ -88,8 +110,9 @@ def _raw_moments(values: ArrayLike, *, center: bool = False) -> tuple[np.ndarray
     offset: float | np.ndarray = 0.0
     constant: bool | np.ndarray = False
     if ordered.shape[-1]:
-        lowest = ordered[..., 0]
-        highest = np.take_along_axis(ordered, np.maximum(count - 1, 0), axis=-1)[..., 0]
+        # not the end values: censoring at a negative threshold leaves the zeros out of order
+        lowest = np.fmin.reduce(ordered, axis=-1)
+        highest = np.fmax.reduce(ordered, axis=-1)
         constant = lowest == highest
         if center:
             # Center towards zero to preserve small spreads without increasing any magnitude.
@@ -129,7 +152,38 @@ def samlmu(values: ArrayLike) -> np.ndarray:
     :return: array shaped (3, ``*cells``) holding l1, l2 and the L-skewness t3; all three
         are NaN for a column with fewer than four values, with non-finite moments, or with l2 <= 0
     """
-    count, l1, l2, t3 = _raw_moments(values, center=True)
+    return _screened_moments(values)
+
+
+def samlmu_censored(values: ArrayLike, threshold: float) -> np.ndarray:
+    """
+    Partial sample L-moments of each column, left-censored at ``threshold``.
+
+    An observation at or below the threshold is censored: it counts towards the sample size
+    and holds one of the lowest ranks, but contributes zero to the unbiased partial
+    probability-weighted moments, which estimate the integral of ``x(F) F**r`` from
+    ``F(threshold)`` to 1. The three results combine those moments as L-moments are
+    combined. With nothing censored they equal :func:`samlmu`; otherwise they are not the
+    L-moments of the distribution, and :func:`pelglo`, :func:`pelgev` and :func:`pelpe3`
+    must not be given them.
+
+    :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
+        NaN and masked observations are ignored column by column
+    :param threshold: censoring bound, one value for every column
+    :return: array shaped (3, ``*cells``) holding the partial l1, l2 and t3; all three are
+        NaN for a column with fewer than four values, censored ones included, with
+        non-finite moments, or with l2 <= 0, as when every value is censored
+    :raises ValueError: the threshold is NaN
+    """
+    threshold = float(threshold)
+    if np.isnan(threshold):
+        raise ValueError("The censoring threshold must not be NaN")
+    return _screened_moments(values, threshold)
+
+
+def _screened_moments(values: ArrayLike, threshold: float | None = None) -> np.ndarray:
+    """Centered sample moments shaped (3, ``*cells``), NaN where a column cannot supply them."""
+    count, l1, l2, t3 = _raw_moments(values, center=True, threshold=threshold)
     # an infinite observation, or a moment that overflowed, is not a usable sample
     finite = np.isfinite(l1) & np.isfinite(l2) & np.isfinite(t3)
     degenerate = (count < MIN_VALUES_FOR_LMOMENTS) | ~(l2 > 0.0) | ~finite
@@ -347,6 +401,85 @@ def cdfpe3(x: ArrayLike, mu: ArrayLike, sigma: ArrayLike, gamma: ArrayLike) -> _
     """
     scale = np.asarray(sigma, float)
     return np.asarray(stats.pearson3.cdf(x, gamma, loc=mu, scale=np.where(scale > 0.0, scale, np.nan)))[()]
+
+
+_ZERO_INFLATED: dict[str, tuple[_Estimator, Callable[..., _FloatResult]]] = {
+    "pe3": (pelpe3, cdfpe3),
+    "gev": (pelgev, cdfgev),
+    "glo": (pelglo, cdfglo),
+}
+
+
+def _zero_inflated_functions(distribution: str) -> tuple[_Estimator, Callable[..., _FloatResult]]:
+    """The estimator and CDF of the continuous part."""
+    if distribution not in _ZERO_INFLATED:
+        raise ValueError(f"Unknown distribution {distribution!r}; expected one of {', '.join(_ZERO_INFLATED)}")
+    return _ZERO_INFLATED[distribution]
+
+
+def fit_zero_inflated(
+    values: ArrayLike, distribution: Literal["pe3", "gev", "glo"]
+) -> tuple[_FloatResult, _FloatResult, _FloatResult, _FloatResult]:
+    """
+    Fit a zero-inflated distribution to each column of a non-negative series.
+
+    The probability of zero is the share of zeros among the observations. The continuous
+    part is fitted to the positive values alone, with :func:`samlmu` and :func:`pelpe3`,
+    :func:`pelgev` or :func:`pelglo`.
+
+    :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
+        NaN and masked observations are ignored column by column
+    :param distribution: ``"pe3"``, ``"gev"`` or ``"glo"``
+    :return: probability of zero, location, scale and shape (mean, standard deviation and
+        skewness for ``"pe3"``), each shaped ``cells``. The probability is NaN for a column
+        without observations; the other three are NaN where :func:`samlmu` rejects the
+        positive values, which takes at least four of them
+    :raises ValueError: an observation is negative, or the distribution is unknown
+    """
+    estimator, _ = _zero_inflated_functions(distribution)
+    data: np.ndarray = np.ma.filled(np.ma.asarray(values, dtype=float), np.nan)
+    if np.any(data < 0.0):
+        raise ValueError("A zero-inflated series cannot hold negative values")
+    observed = np.count_nonzero(~np.isnan(data), axis=0)
+    zeros = np.count_nonzero(data == 0.0, axis=0)
+    probability_of_zero = np.where(observed > 0, zeros / np.maximum(observed, 1), np.nan)
+    loc, scale, shape = estimator(*samlmu(np.where(data == 0.0, np.nan, data)))
+    return probability_of_zero[()], loc, scale, shape
+
+
+def cdf_zero_inflated(
+    x: ArrayLike,
+    probability_of_zero: ArrayLike,
+    loc: ArrayLike,
+    scale: ArrayLike,
+    shape: ArrayLike,
+    distribution: Literal["pe3", "gev", "glo"],
+) -> _FloatResult:
+    """
+    Cumulative distribution function of a zero-inflated distribution.
+
+    The result is 0 below zero, ``p0`` at zero and ``p0 + (1 - p0) F(x)`` above it. ``F`` is
+    not truncated at zero, so where the fitted support reaches below zero the result steps up
+    by ``(1 - p0) F(0)`` just above it.
+
+    :param x: quantiles
+    :param probability_of_zero: ``p0``, between 0 and 1
+    :param loc: location of ``F``, as :func:`fit_zero_inflated` returns it
+    :param scale: scale of ``F``
+    :param shape: shape of ``F``
+    :param distribution: ``"pe3"``, ``"gev"`` or ``"glo"``
+    :return: non-exceedance probabilities; NaN for a NaN quantile, for ``p0`` missing or
+        outside [0, 1], and above zero for unusable parameters unless ``p0`` is 1
+    :raises ValueError: the distribution is unknown
+    """
+    _, cdf = _zero_inflated_functions(distribution)
+    x = np.asarray(x, float)
+    p0 = np.asarray(probability_of_zero, float)
+    p0 = np.where((p0 >= 0.0) & (p0 <= 1.0), p0, np.nan)
+    mixed = np.where(p0 == 1.0, 1.0, p0 + (1.0 - p0) * cdf(x, loc, scale, shape))
+    mixed = np.where(x == 0.0, p0, mixed)
+    mixed = np.where(x < 0.0, 0.0, mixed)
+    return cast("_FloatResult", np.where(np.isnan(x) | np.isnan(p0), np.nan, mixed)[()])
 
 
 def _glo_unrefined(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
