@@ -3803,7 +3803,8 @@ version. ty analyzes the code as Python 3.11 on all of them.
 
 - ty does not require annotations. Ruff's `ANN` rules do, in `src/`.
 - Suppress one rule on one line with `# ty: ignore[rule]` and say why if it is
-  not obvious. ty ignores mypy-style `# type: ignore[code]` comments.
+  not obvious. ty does not honor a `# type: ignore[code]` comment that names a
+  code; a bare `# type: ignore` still suppresses every diagnostic on its line.
 
 Known gaps compared with the former mypy strict setup. `ty check` does not
 report:
