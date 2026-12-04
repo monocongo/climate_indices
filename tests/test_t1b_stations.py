@@ -9,6 +9,7 @@ import json
 import re
 import sys
 import tarfile
+import zipfile
 from pathlib import Path
 from types import ModuleType
 
@@ -41,7 +42,8 @@ def _dly_line(
     cells = []
     for day in range(1, 32):
         value, mflag, qflag = days.get(day, (fill if day <= length else -9999, " ", " "))
-        cells.append(f"{value:5d}{mflag}{qflag} ")
+        source = " " if value == -9999 else "S"
+        cells.append(f"{value:5d}{mflag}{qflag}{source}")
     return f"{station}{year:4d}{month:02d}{element}" + "".join(cells)
 
 
@@ -68,6 +70,7 @@ def test_leap_february_sums_and_means() -> None:
     assert series.prcp_tenths.tolist() == [290]  # 29 days of 1.0 mm
     assert series.tmax.tolist() == [20.0]
     assert series.tmin.tolist() == [10.0]
+    assert series.tmean.tolist() == [15.0]
 
 
 @pytest.mark.parametrize("cell", [MISS, (500, " ", "I"), (0, "P", " ")])
@@ -80,9 +83,10 @@ def test_trace_counts_as_zero_precipitation() -> None:
     assert series.prcp_tenths.tolist() == [280]
 
 
-def test_p_measurement_flag_applies_to_precipitation_only() -> None:
-    series = t1b.monthly(*t1b.parse_dly(_month(tmax={5: (200, "P", " ")})))
-    assert series.tmax.tolist() == [20.0]
+@pytest.mark.parametrize("mflag", ["P", "T"])
+def test_precipitation_measurement_flags_do_not_apply_to_temperature(mflag: str) -> None:
+    series = t1b.monthly(*t1b.parse_dly(_month(tmax={5: (900, mflag, " ")})))
+    assert series.tmax.tolist() == [6500 / 290]
 
 
 @pytest.mark.parametrize("element", ["tmax", "tmin"])
@@ -156,14 +160,47 @@ def test_class_boundaries_and_hemisphere() -> None:
     assert t1b.classify(_series(1991, 2020, 30.0), 59.9) is None
 
 
+@pytest.mark.parametrize(
+    "monthly",
+    [
+        [0.0] * 3 + [27.8] * 7 + [27.7] * 2,  # exactly 250 mm: not arid
+        [0.0] * 2 + [24.0] * 10,  # under 250 mm, under 25% zero months
+        [49.9] * 11 + [451.1],  # 1000 mm, driest month under 50 mm
+        [50.0] * 11 + [449.9],  # under 1000 mm
+        [0, 0, 0, 80, 80, 80, 80, 40, 40, 25, 25, 49.9],  # under 500 mm
+        [0, 0, 0, 80, 80, 80, 80, 40, 39.9, 25, 25, 50.1],  # under 80% in the warm half-year
+    ],
+)
+def test_just_outside_a_class_threshold(monthly: list[float]) -> None:
+    assert t1b.classify(_series(1991, 2020, monthly), 10.0) is None
+
+
+def test_monsoonal_precedes_humid() -> None:
+    both = [50.0] * 3 + [200.0] * 6 + [50.0] * 3
+    assert t1b.classify(_series(1991, 2020, both), 10.0) == "monsoonal"
+
+
+def test_a_calendar_month_absent_from_the_normals_gives_no_class() -> None:
+    januaries = tuple(year * 12 for year in range(1991, 2021))
+    assert t1b.classify(_series(1991, 2020, drop=januaries), 10.0) is None
+
+
+def test_years_after_2020_stay_out_of_the_normals() -> None:
+    series = _series(1991, 2024, 30.0)
+    series.prcp_tenths[series.month >= 2021 * 12] = 10_000
+    assert t1b.classify(series, 10.0) is None
+    januaries = tuple(year * 12 for year in (1995, 1996, 1997, 1998))
+    assert not t1b.eligible(_series(1900, 2024, drop=januaries), 960)
+
+
 def test_classification_ignores_months_outside_1991_2020() -> None:
     series = _series(1941, 2020, 100.0)
     series.prcp_tenths[series.month < 1991 * 12] = 0
     assert t1b.classify(series, 10.0) == "humid"
 
 
-def _station(station: str, cls: str | None, first: int, last: int = 2020):
-    series = _series(first, last)
+def _station(station: str, cls: str | None, first: int, last: int = 2020, drop: tuple[int, ...] = ()):
+    series = _series(first, last, drop=drop)
     return t1b.Candidate(station, cls, t1b.record_stats(series))
 
 
@@ -173,6 +210,7 @@ def test_pick_most_months_then_lowest_id_with_per_class_span_fallback() -> None:
             _station("B", "humid", 1900),
             _station("A", "humid", 1900),
             _station("C", "humid", 1920),
+            _station("0", "humid", 1899, drop=tuple(range(1950 * 12, 1952 * 12))),  # longer span, fewer months
             _station("D", "arid, zero-heavy", 1971),  # 600 months: only the 480 rung
             _station("E", "monsoonal", 1956),  # 780 months: the 720 rung
             _station("F", "monsoonal", 1976),
@@ -218,11 +256,35 @@ def test_knmi_trace_blank_and_month_rule() -> None:
     assert series.tmin.tolist() == [1.0]
 
 
+def test_knmi_data_after_december_2024_are_dropped() -> None:
+    index, _ = t1b.parse_knmi(
+        _knmi([(20241231, "10", "50", "20"), (20250101, "x", "50", "20")])
+    )  # a dropped row is not parsed
+    assert index.tolist() == [2024 * 12 + 11]
+
+
+def test_knmi_bytes_reads_the_zip_member_or_exits(tmp_path: Path) -> None:
+    for name, member in (("good.zip", "etmgeg_260.txt"), ("bad.zip", "other.txt")):
+        with zipfile.ZipFile(tmp_path / name, "w") as archive:
+            archive.writestr(member, b"data")
+    assert t1b._knmi_bytes(tmp_path / "good.zip") == b"data"
+    with pytest.raises(SystemExit, match="no etmgeg_260"):
+        t1b._knmi_bytes(tmp_path / "bad.zip")
+
+
+def test_unusable_inputs_exit_with_a_message() -> None:
+    with pytest.raises(SystemExit, match="malformed row on line 3"):
+        t1b.parse_knmi(_knmi([]) + b"  260,20000101\r\n")
+    with pytest.raises(SystemExit, match="no valid month"):
+        t1b.to_csv(_series(2000, 2000, drop=tuple(range(2000 * 12, 2001 * 12))))
+
+
 def test_csv_keeps_gaps_as_empty_fields() -> None:
-    series = _series(2000, 2000, drop=(2000 * 12 + 1,))
+    base = _series(2000, 2000, drop=(2000 * 12 + 1,))
+    series = base._replace(tmax=base.tmax + 10, tmean=base.tmean + 5)
     lines = t1b.to_csv(series).splitlines()
     assert lines[0] == "month,precip_mm,tmin_c,tmax_c,tmean_c"
-    assert lines[1] == "2000-01,100.0,10.0,10.0,10.0"
+    assert lines[1] == "2000-01,100.0,10.0,20.0,15.0"
     assert lines[2] == "2000-02,,,,"
     assert len(lines) == 13
 
@@ -307,6 +369,22 @@ def test_select_excludes_de_bilt_and_never_reselects(workspace: dict[str, Path])
         _select(workspace)
 
 
+def test_select_names_an_inventory_station_that_is_not_listed(workspace: dict[str, Path]) -> None:
+    workspace["stations"].write_text("")
+    with pytest.raises(SystemExit, match="not listed"):
+        _select(workspace)
+
+
+def test_prepare_checks_its_paths_before_reading_the_data(workspace: dict[str, Path]) -> None:
+    _select(workspace)
+    argv = ["prepare", "--ghcnd", "absent", "--knmi", "absent"]
+    missing = str(workspace["root"] / "no" / "series")
+    with pytest.raises(SystemExit, match="not a writable directory"):
+        t1b.main([*argv, "--out", missing])
+    with pytest.raises(SystemExit, match="tier checksum"):
+        t1b.main(argv)
+
+
 def test_prepare_publishes_only_a_matching_digest(workspace: dict[str, Path]) -> None:
     _select(workspace)
     out = workspace["root"] / "series"
@@ -339,8 +417,21 @@ def test_t1b_records_validate_and_agree_with_the_committed_series_and_inputs_doc
     series = {path.name: path.read_bytes().decode() for path in (directory / "series").glob("*.csv")}
     assert set(series) == {t1b.ANCHOR_FILE} | {f"{entry['id']}.csv" for entry in selection["classes"]}
     assert t1b.listing_digest(series) == provenance["checksum_sha256"]
+    lines = doc.splitlines()
+    eligible = {f"{e['id']}": str(e["eligible_stations"]) for e in selection["classes"]}
+    eligible["KNMI260"] = "not in a class"
+    for name, text in series.items():
+        cells = [line.split(",") for line in text.splitlines()[1:]]
+        for row in (row for row in cells if row[1]):
+            tmin, tmax, tmean = (float(value) for value in row[2:])
+            assert tmin <= tmax, (name, row[0])
+            assert tmean == (tmax + tmin) / 2, (name, row[0])
+        assert cells[-1][0] <= "2024-12", name
+        station = name.removesuffix(".csv")
+        count = sum(bool(row[1]) for row in cells)
+        expected = f"{cells[0][0]} to {cells[-1][0]} | {count:,} | {eligible[station]} |"
+        assert any(f"`{station}`" in line and expected in line for line in lines), (name, expected)
     for entry in selection["classes"]:
-        assert entry["id"] in doc
         rows = [line.split(",") for line in series[f"{entry['id']}.csv"].splitlines()[1:]]
         valid = [row for row in rows if row[1]]
         assert (len(rows), len(valid)) == (entry["span_months"], entry["valid_months"])
@@ -349,7 +440,7 @@ def test_t1b_records_validate_and_agree_with_the_committed_series_and_inputs_doc
         empty = np.zeros(len(valid))
         records = t1b.Series(month, tenths, empty, empty, empty)
         assert t1b.classify(records, entry["latitude"]) == entry["class"]
-        assert t1b.eligible(records, entry["span_used"])
+        assert entry["span_used"] == next(span for span in t1b.SPANS if t1b.eligible(records, span))
 
 
 def test_listing_digest_matches_shasum_listing() -> None:

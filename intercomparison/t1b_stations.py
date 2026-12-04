@@ -7,8 +7,9 @@ is in ``docs/research/reference-papers/inputs.md``; this script applies it and c
 Inputs, downloaded by hand into a directory outside the repository:
 
     B=https://www.ncei.noaa.gov/pub/data/ghcn/daily
-    curl -O $B/ghcnd-stations.txt -O $B/ghcnd-inventory.txt -O $B/ghcnd_all.tar.gz
-    curl -O https://cdn.knmi.nl/knmi/map/page/klimatologie/gegevens/daggegevens/etmgeg_260.zip
+    curl -fR -O $B/ghcnd-stations.txt -O $B/ghcnd-inventory.txt -O $B/ghcnd-version.txt \\
+        -O $B/readme.txt -O $B/ghcnd_all.tar.gz
+    curl -fR -O https://cdn.knmi.nl/knmi/map/page/klimatologie/gegevens/daggegevens/etmgeg_260.zip
 
 Usage:
     python intercomparison/t1b_stations.py select  --stations ghcnd-stations.txt \\
@@ -25,7 +26,8 @@ file name in C-locale order. NCEI and KNMI revise their files in place, so a new
 inventory years allow eligibility are read: each of PRCP, TMAX and TMIN needs at least 27 years in
 1991-2020, and the years common to all three through 2024 must hold at least 480 months. The
 inventory counts unflagged values, so both conditions are necessary for eligibility and neither
-removes an eligible station.
+removes a station that is eligible in the snapshot the inventory describes (for the recorded
+retrieval, five days older than the tarball).
 """
 
 from __future__ import annotations
@@ -116,22 +118,25 @@ def parse_knmi(data: bytes) -> tuple[np.ndarray, np.ndarray]:
     """The ``parse_dly`` layout from a KNMI ``etmgeg`` text file (``RH``, ``TX``, ``TN``)."""
     columns: list[str] = []
     months: dict[int, np.ndarray] = {}
-    for line in data.decode("ascii", errors="replace").splitlines():
+    for number, line in enumerate(data.decode("ascii", errors="replace").splitlines(), start=1):
         if line.startswith("# STN"):
             columns = [name.strip() for name in line.lstrip("# ").split(",")]
             continue
         if not columns or not line.strip():
             continue
-        row = dict(zip(columns, (field.strip() for field in line.split(",")), strict=True))
-        date = row["YYYYMMDD"]
-        year, month, day = int(date[:4]), int(date[4:6]), int(date[6:])
-        if year > LAST_YEAR:
-            continue
+        try:
+            row = dict(zip(columns, (field.strip() for field in line.split(",")), strict=True))
+            date = row["YYYYMMDD"]
+            year, month, day = int(date[:4]), int(date[4:6]), int(date[6:])
+            if year > LAST_YEAR:
+                continue
+            values = [int(row[name]) if row[name] else None for name in ("RH", "TX", "TN")]
+        except (KeyError, ValueError) as error:
+            raise SystemExit(f"KNMI file: malformed row on line {number}: {error}") from error
         grid = months.setdefault(year * 12 + month - 1, np.full((3, 31), MISSING, dtype=np.int64))
-        for element, name in enumerate(("RH", "TX", "TN")):
-            if row[name]:
-                value = int(row[name])
-                grid[element, day - 1] = 0 if name == "RH" and value == -1 else value
+        for element, value in enumerate(values):
+            if value is not None:
+                grid[element, day - 1] = 0 if element == 0 and value == -1 else value
     if not months:
         raise SystemExit("no daily rows found in the KNMI file")
     index = np.array(sorted(months))
@@ -272,6 +277,8 @@ def dly_files(source: Path, wanted: set[str]) -> Iterator[tuple[str, bytes]]:
 
 def to_csv(series: Series) -> str:
     """Every month from the first to the last valid one; an invalid month has empty fields."""
+    if not series.month.size:
+        raise SystemExit("a station has no valid month")
     rows = ["month,precip_mm,tmin_c,tmax_c,tmean_c"]
     position = {int(i): n for n, i in enumerate(series.month)}
     for i in range(int(series.month[0]), int(series.month[-1]) + 1):
@@ -294,7 +301,10 @@ def _knmi_bytes(path: Path) -> bytes:
     if not zipfile.is_zipfile(path):
         return path.read_bytes()
     with zipfile.ZipFile(path) as archive:
-        return archive.read("etmgeg_260.txt")
+        try:
+            return archive.read("etmgeg_260.txt")
+        except KeyError as error:
+            raise SystemExit(f"{path}: the zip has no etmgeg_260.txt") from error
 
 
 def build(ghcnd: Path, knmi: Path, selection: dict[str, object]) -> dict[str, str]:
@@ -312,7 +322,10 @@ def _select(args: argparse.Namespace) -> int:
     if SELECTION_PATH.exists():
         raise SystemExit(f"{SELECTION_PATH}: stations are already selected; a later retrieval does not select again")
     stations = station_list(args.stations)
-    wanted = {s for s in prefilter(args.inventory) if stations[s]["wmo_id"] != DE_BILT_WMO}
+    kept = prefilter(args.inventory)
+    if unlisted := sorted(kept - stations.keys()):
+        raise SystemExit(f"{args.stations}: inventory stations are not listed, first {unlisted[:3]}")
+    wanted = {s for s in kept if stations[s]["wmo_id"] != DE_BILT_WMO}
     candidates = []
     for station, data in dly_files(args.ghcnd, wanted):
         series = monthly(*parse_dly(data))
@@ -333,21 +346,24 @@ def _select(args: argparse.Namespace) -> int:
 
 def _prepare(args: argparse.Namespace) -> int:
     out: Path | None = args.out
-    if out is not None and (out.exists() or out.is_symlink()):
-        raise SystemExit(f"{out}: refusing to overwrite an existing path")
+    if out is not None:
+        if out.exists() or out.is_symlink():
+            raise SystemExit(f"{out}: refusing to overwrite an existing path")
+        if not (out.parent.is_dir() and os.access(out.parent, os.W_OK)):
+            raise SystemExit(f"{out.parent}: not a writable directory")
     try:
         selection = json.loads(SELECTION_PATH.read_text())
     except (OSError, ValueError) as error:
         raise SystemExit(f"{SELECTION_PATH}: cannot read the selection: {error}") from error
+    try:
+        expected = json.loads(PROVENANCE_PATH.read_text())["checksum_sha256"]
+    except (OSError, ValueError, KeyError) as error:
+        raise SystemExit(f"{PROVENANCE_PATH}: cannot read the tier checksum: {error}") from error
     files = build(args.ghcnd, args.knmi, selection)
     for name in sorted(files):
         print(f"{hashlib.sha256(files[name].encode()).hexdigest()}  {name}")
     digest = listing_digest(files)
     print(f"tier digest: {digest}")
-    try:
-        expected = json.loads(PROVENANCE_PATH.read_text())["checksum_sha256"]
-    except (OSError, ValueError, KeyError) as error:
-        raise SystemExit(f"{PROVENANCE_PATH}: cannot read the tier checksum: {error}") from error
     if digest != expected:
         print(f"tier digest MISMATCH: recorded {expected}", file=sys.stderr)
         return 1
