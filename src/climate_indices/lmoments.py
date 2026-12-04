@@ -200,7 +200,7 @@ def _screened_moments(values: ArrayLike, threshold: float | None = None) -> np.n
     # an infinite observation, or a moment that overflowed, is not a usable sample
     finite = np.isfinite(l1) & np.isfinite(l2) & np.isfinite(t3)
     # zeros ranked below negative survivors can give a censored series a negative partial l2
-    has_scale = l2 > 0.0 if threshold is None else l2 != 0.0
+    has_scale = l2 > 0.0 if threshold is None else l2 != 0.0  # NOSONAR (S1244) only an exactly zero scale is degenerate
     degenerate = (count < MIN_VALUES_FOR_LMOMENTS) | ~has_scale | ~finite
     return np.where(degenerate, np.nan, np.stack([l1, l2, t3]))
 
@@ -457,9 +457,9 @@ def fit_zero_inflated(
     if np.any(data < 0.0):
         raise ValueError("A zero-inflated series cannot hold negative values")
     observed = np.count_nonzero(~np.isnan(data), axis=0)
-    zeros = np.count_nonzero(data == 0.0, axis=0)
+    zeros = np.count_nonzero(data == 0.0, axis=0)  # NOSONAR (S1244) p0 counts exact zeros
     probability_of_zero = np.where(observed > 0, zeros / np.maximum(observed, 1), np.nan)
-    loc, scale, shape = estimator(*samlmu(np.where(data == 0.0, np.nan, data)))
+    loc, scale, shape = estimator(*samlmu(np.where(data == 0.0, np.nan, data)))  # NOSONAR (S1244) drop exact zeros
     return probability_of_zero[()], loc, scale, shape
 
 
@@ -495,8 +495,8 @@ def cdf_zero_inflated(
         np.ma.filled(np.ma.asarray(item, dtype=float), np.nan) for item in (x, probability_of_zero, loc, scale, shape)
     )
     p0 = np.where((p0 >= 0.0) & (p0 <= 1.0), p0, np.nan)
-    mixed = np.where(p0 == 1.0, 1.0, p0 + (1.0 - p0) * cdf(x, loc, scale, shape))
-    mixed = np.where(x == 0.0, p0, mixed)
+    mixed = np.where(p0 == 1.0, 1.0, p0 + (1.0 - p0) * cdf(x, loc, scale, shape))  # NOSONAR (S1244) all-zero series
+    mixed = np.where(x == 0.0, p0, mixed)  # NOSONAR (S1244) the point mass sits at exact zero
     mixed = np.where(x < 0.0, 0.0, mixed)
     return cast("_FloatResult", np.where(np.isnan(x) | np.isnan(p0), np.nan, mixed)[()])
 
