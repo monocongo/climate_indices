@@ -553,7 +553,7 @@ def test_censored_moments_are_unbiased_for_the_population_partial_moments() -> N
         assert abs(estimate.mean() - population) < 4.0 * estimate.std() / sqrt(estimate.size)
 
 
-@pytest.mark.parametrize("threshold", [-np.inf, -1e3])
+@pytest.mark.parametrize("threshold", [-11.0, -1e3])
 def test_censored_moments_equal_samlmu_when_nothing_is_censored(threshold: float) -> None:
     block = _ragged_block()
     np.testing.assert_array_equal(lmoments.samlmu_censored(block, threshold), lmoments.samlmu(block))
@@ -603,9 +603,10 @@ def test_censored_moments_screen_an_infinite_observation() -> None:
         assert np.isnan(lmoments.samlmu_censored(with_infinity, 0.0)).all()
 
 
-def test_censored_moments_reject_a_nan_threshold() -> None:
-    with pytest.raises(ValueError, match="threshold"):
-        lmoments.samlmu_censored(np.arange(8.0), np.nan)
+@pytest.mark.parametrize("threshold", [np.nan, np.inf, -np.inf])
+def test_censored_moments_reject_a_non_finite_threshold(threshold: float) -> None:
+    with pytest.raises(ValueError, match="finite"):
+        lmoments.samlmu_censored(np.arange(8.0), threshold)
 
 
 _MIXED_ESTIMATORS = {"pe3": lmoments.pelpe3, "gev": lmoments.pelgev, "glo": lmoments.pelglo}

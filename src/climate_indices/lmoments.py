@@ -177,16 +177,16 @@ def samlmu_censored(values: ArrayLike, threshold: float) -> np.ndarray:
 
     :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
         NaN and masked observations are ignored column by column
-    :param threshold: censoring bound, one value for every column, rounded to the precision of
-        floating-point ``values``
+    :param threshold: finite censoring bound, one value for every column, rounded to the
+        precision of floating-point ``values``
     :return: array shaped (3, ``*cells``) holding the partial l1, l2 and t3; all three are
         NaN for a column with fewer than four values, censored ones included, with
         non-finite moments, or with a partial l2 of zero, as when every value is censored
-    :raises ValueError: the threshold is NaN
+    :raises ValueError: the threshold is not finite
     """
     threshold = float(threshold)
-    if np.isnan(threshold):
-        raise ValueError("The censoring threshold must not be NaN")
+    if not np.isfinite(threshold):
+        raise ValueError("The censoring threshold must be finite")
     precision = np.asarray(values).dtype
     if np.issubdtype(precision, np.floating):
         # compare in the data's own precision, as ``values <= threshold`` does
