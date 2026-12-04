@@ -445,7 +445,9 @@ def test_fit_takes_the_normal_limit_up_to_its_cutoff(bump: float, normal: bool) 
     # raising the largest of 1..60 by b gives t3 of about 1.64e-3 b, either side of 1e-8
     sample = np.arange(1.0, 61.0)
     sample[-1] += bump
-    assert (lmoments.fit(sample)["skew"] == 0.0) is normal
+    skew = lmoments.fit(sample)["skew"]
+    assert np.isfinite(skew)
+    assert (skew == 0.0) is normal
 
 
 @pytest.mark.parametrize(("bump", "zeroed"), [(3e-4, True), (2e-3, False)])
