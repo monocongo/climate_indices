@@ -14,7 +14,11 @@ method of partial probability weighted moments", *Journal of Hydrology* 120
 (1990) 103-114. The zero-inflated distribution ``H(x) = p0 + (1 - p0) F(x)``, with
 ``p0`` the probability of zero and ``F`` fitted to the positive values, is the
 mixture of H. C. S. Thom, *Some Methods of Climatological Analysis* (WMO Technical
-Note 81, 1966), which Stagge et al. (2015) apply to drought indices.
+Note 81, 1966), applied to drought indices by J. H. Stagge, L. M. Tallaksen, L.
+Gudmundsson, A. F. Van Loon and K. Stahl, "Candidate distributions for climatological
+drought indices (SPI and SPEI)", *International Journal of Climatology* 35 (2015)
+4027-4040. ``H(0) = p0`` is the classic placement of a zero; the centre-of-mass placement
+those authors propose is not applied.
 
 Parameters follow Hosking's conventions: location ``xi``, scale ``alpha`` and
 shape ``k`` for the generalized logistic (GLO) and generalized extreme-value
@@ -443,8 +447,9 @@ def fit_zero_inflated(
     :param distribution: ``"pe3"``, ``"gev"`` or ``"glo"``
     :return: probability of zero, location, scale and shape (mean, standard deviation and
         skewness for ``"pe3"``), each shaped ``cells``. The probability is NaN for a column
-        without observations; the other three are NaN where :func:`samlmu` rejects the
-        positive values, which takes at least four of them
+        without observations; the other three are NaN where fewer than four positive values
+        remain, :func:`samlmu` rejects them, or the estimator rejects their L-moments
+        (``abs(t3) >= 1``)
     :raises ValueError: an observation is negative, or the distribution is unknown
     """
     estimator, _ = _zero_inflated_functions(distribution)
