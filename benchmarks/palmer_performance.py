@@ -422,6 +422,9 @@ def child_grid(spec: dict[str, Any]) -> Sample:
     return {**sample, "load_s": load, "digest": cell_digest(result), "n_cells": cells}
 
 
+KTRIPA_OUTPUTS = ("pdsi", "zindex", "phdi", "pmdi")
+
+
 def child_ktripa(spec: dict[str, Any]) -> Sample:
     """``ktripa/scpdsi-tools`` ``scpdsi()`` per division, as ``containers/palmer-ktripa/run_all.py`` calls it."""
     start = time.perf_counter()
@@ -458,7 +461,7 @@ def child_ktripa(spec: dict[str, Any]) -> Sample:
         outputs = [one(i) for i in range(len(divisions))]
         wall = time.perf_counter() - start
     sample = {"wall_s": wall, **own_maxrss(), **seconds}
-    np.save(spec["out"], np.stack([np.stack([o[k].to_numpy() for o in outputs]) for k in ("pdsi", "zindex")]))
+    np.save(spec["out"], np.stack([np.stack([o[k].to_numpy() for o in outputs]) for k in KTRIPA_OUTPUTS]))
     return {**sample, "load_s": load}
 
 
@@ -804,7 +807,7 @@ def comparator_jobs(work: Path, recipes: Path) -> list[Job]:
         out = work / "ktripa.npy"
         sample = spawn({"child": "ktripa", "upstream": str(ktripa / "upstream"), "out": str(out)})
         result = np.load(out)
-        reference = np.stack([np.loadtxt(ktripa / f"out/{name}.txt") for name in ("pdsi", "zindex")])
+        reference = np.stack([np.loadtxt(ktripa / f"out/{name}.txt") for name in KTRIPA_OUTPUTS])
         return sample, equivalent(reference, result)
 
     add("ktripa/scpdsi-tools", "scpdsi", ktripa_job)
