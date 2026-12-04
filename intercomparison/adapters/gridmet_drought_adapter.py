@@ -37,8 +37,8 @@ def _region(positions: dict[str, Any]) -> tuple[list[float], list[tuple[float, f
         west, south, east, north = (float(v) for v in bbox)  # type: ignore[union-attr]
     except (TypeError, ValueError) as error:
         raise contract.ContractError(f"bbox: expected [west, south, east, north], not {bbox!r}") from error
-    if not (west < east and south < north):
-        raise contract.ContractError(f"bbox: {bbox!r} is empty")
+    if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+        raise contract.ContractError(f"bbox: {bbox!r} is empty or not in degrees")
     points = providers.parse_points(positions.get("points"))
     # the nearest cell of a point outside the region would be an edge cell, silently somewhere else
     if not all(west <= x <= east and south <= y <= north for x, y in points):

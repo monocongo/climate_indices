@@ -432,7 +432,13 @@ def test_gridmet_drought_adapter_reads_once_then_from_cache(tmp_path: Path, monk
 
 @pytest.mark.parametrize(
     "change",
-    [{"points": [[-90.0, 30.7]]}, {"scale": 2}, {"pentad_shift_days": 5}, {"bbox": [-83.0, 29.5, -85.0, 35.0]}],
+    [
+        {"points": [[-90.0, 30.7]]},
+        {"scale": 2},
+        {"pentad_shift_days": 5},
+        {"bbox": [-83.0, 29.5, -85.0, 35.0]},
+        {"bbox": [-181.0, 29.5, -83.0, 35.0]},
+    ],
 )
 def test_gridmet_drought_adapter_refuses_bad_positions(tmp_path: Path, change: dict[str, Any]) -> None:
     positions = {"scale": 1, "bbox": BBOX, "points": POINTS, "pentad_shift_days": 0} | change
