@@ -253,10 +253,10 @@ H(0) = p0
 H(x) = p0 + (1 - p0) F(x)     x > 0
 ```
 
-`H(0) = p0` is the classic placement of a zero
+`H(0) = p0` is the classic zero handling
 ([ADR-0015](https://github.com/monocongo/climate_indices/blob/main/docs/adr/0015-zero-handling-in-standardized-indices.md));
-the centre-of-mass placement of Stagge et al. (2015) is not applied. The sample estimator of
-the partial moments is derived from the definition above, not from the text of Wang (1990),
+the centre-of-mass zero handling of Stagge et al. (2015) is not applied. The sample estimator
+of the partial moments is derived from the definition above, not from the text of Wang (1990),
 and the mixture follows Thom (1966); see [References](#references).
 
 ## SPAI Evidence Classification

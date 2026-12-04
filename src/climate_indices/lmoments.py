@@ -17,7 +17,7 @@ mixture of H. C. S. Thom, *Some Methods of Climatological Analysis* (WMO Technic
 Note 81, 1966), applied to drought indices by J. H. Stagge, L. M. Tallaksen, L.
 Gudmundsson, A. F. Van Loon and K. Stahl, "Candidate distributions for climatological
 drought indices (SPI and SPEI)", *International Journal of Climatology* 35 (2015)
-4027-4040. ``H(0) = p0`` is the classic placement of a zero; the centre-of-mass placement
+4027-4040. ``H(0) = p0`` is the classic zero handling; the centre-of-mass zero handling
 those authors propose is not applied.
 
 Parameters follow Hosking's conventions: location ``xi``, scale ``alpha`` and
