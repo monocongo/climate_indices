@@ -1,0 +1,22 @@
+{
+  "index": "spi",
+  "inputs": {
+    "precip": {
+      "path": "precip.csv",
+      "sha256": "868ae67cc05b656d714a195ca9390c6d5bd8273fbb0e1568c8d9247b1acb8ced",
+      "units": "inch"
+    }
+  },
+  "positions": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "1895/2022",
+    "distribution": "gamma",
+    "estimator": "ub_pwm",
+    "scale": 3,
+    "zero_handling": "mass_n0_over_n"
+  },
+  "schema_version": 1,
+  "study": "r_spei-fixture-spi_slice_0101_gamma_ubpwm",
+  "unit": "0101"
+}
