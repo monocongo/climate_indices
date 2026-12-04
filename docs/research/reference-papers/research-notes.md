@@ -60,7 +60,7 @@ this list stays as the record of what was open when these notes were written.
 - Authorship and year of the R `SEI` article (given in the tickets as Allen and Otero, 2024).
 - Bibliographic details of Bourgault et al. (2023), Stagge et al. (2015), Guttman (1999), Pieper et al. (2020), Dai (2011), van der Schrier et al. (2013), Ficklin et al. (2015), Huntington et al. (2017), Abatzoglou (2013), Vose et al. (2014), Hobbins et al. (2016), and Farahmand and AghaKouchak (2015). REFIMPL-05 verifies each.
 - Which tables in Palmer (1965) are sufficient for stage-by-stage fixtures. REFIMPL-28 determines this.
-- Whether the Wells C++ also applies a fixed number of rescaling passes. REFIMPL-33 checks.
+- Whether the Wells C++ also applies a fixed number of rescaling passes. REFIMPL-33 checks. (It applies one; the Sibada port applies three, which the library keeps. See [scpdsi-decisions.md](scpdsi-decisions.md).)
 - Availability and licence of the NCEI `pdi.f` source and of the original Wells C++. REFIMPL-06 and REFIMPL-30. (REFIMPL-30 found the NCEI `pdi.f` public at `www1.ncdc.noaa.gov/pub/data/nidis/software/ncei/palmer/` with no licence stated. The Wells C++ was obtained outside the repository, read only, with no licence stated; see `palmer-comparators.md` and [palmer-provenance.md](../../algorithm_refs/palmer-provenance.md).)
 - Whether the Jacobi and `JonKing93` MATLAB tools run under GNU Octave. REFIMPL-30 could not obtain the Jacobi tool. (`JonKing93/pdsi` does run under Octave 9.2.0; see `palmer-comparators.md`.)
 - Whether small packages outside the comparator set derive from `climate_indices`. [lineage.md](lineage.md) (REFIMPL-04) found none among the included comparators; [comparators.md](comparators.md) answers `precip-index` for REFIMPL-03.
