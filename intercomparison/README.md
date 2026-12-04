@@ -93,8 +93,10 @@ sending any. The cap counts HTTP attempts, so retries spend it. The API allows 2
 month; the cap is per run.
 
 **Cache.** `intercomparison/cache/` (git-ignored), keyed by the SHA-256 of the request, without the key. Provider
-responses are never committed. The products are live: a result records the Earth Engine asset revision, or the Climate
-Engine fetch date, and a SHA-256 over the values read, and a cached value stays as first read until its file is deleted.
+responses are never committed, and neither are an adapter's output series, which are provider values: point `out_dir`
+outside the repository or under `studies/<study>/work/`. The products are live: a result records the Earth Engine asset
+revision, or the Climate Engine fetch date, and a SHA-256 over the values read, and a cached value stays as first read
+until its file is deleted.
 
 To reproduce the pilot's reference A (its bounding box) and reference B (its three points) through the adapters, 24
 Climate Engine requests on an empty cache and none afterwards:

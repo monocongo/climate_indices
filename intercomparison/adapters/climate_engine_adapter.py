@@ -43,6 +43,10 @@ def _years(positions: dict[str, Any], name: str) -> tuple[int, int]:
 
 
 def compute(request: dict[str, Any], inputs: dict[str, Any]) -> dict[str, Any]:
+    if inputs:
+        raise contract.ContractError(
+            f"inputs: this adapter reads the provider's data; expected {{}}, not {sorted(inputs)}"
+        )
     index, positions = request["index"], request["positions"]
     if positions.get("distribution") != "nonparametric":
         raise contract.ContractError("distribution: this adapter requests 'nonparametric' only")

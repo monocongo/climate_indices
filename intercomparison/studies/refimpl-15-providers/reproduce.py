@@ -25,12 +25,14 @@ import numpy as np
 import pandas as pd
 
 _HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(_HERE.parents[1]), str(_HERE.parents[1] / "adapters")]
-import climate_engine_adapter  # type: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # noqa: E402
+sys.path.insert(0, str(_HERE.parents[1]))
 import contract  # type: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # noqa: E402
 import providers  # type: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # noqa: E402
 
 pilot = providers.pilot
+climate_engine_adapter = providers.load_by_path(
+    "climate_engine_adapter", _HERE.parents[1] / "adapters" / "climate_engine_adapter.py"
+)
 PUBLISHED = _HERE.parents[2] / "docs" / "research" / "earthengine-pilot-results" / pilot.METRICS_FILENAME
 INDICES = ("spi", "spei", "eddi")
 TOLERANCE = 1e-10  # the pilot's own control tolerance (CONTROL_TOLERANCE)

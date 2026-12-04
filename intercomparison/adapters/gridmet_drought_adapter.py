@@ -47,6 +47,10 @@ def _region(positions: dict[str, Any]) -> tuple[list[float], list[tuple[float, f
 
 
 def compute(request: dict[str, Any], inputs: dict[str, Any]) -> dict[str, Any]:
+    if inputs:
+        raise contract.ContractError(
+            f"inputs: this adapter reads the provider's data; expected {{}}, not {sorted(inputs)}"
+        )
     index, positions = request["index"], request["positions"]
     scale, shift = positions.get("scale"), positions.get("pentad_shift_days")
     if type(scale) is not int or scale not in pilot.SCALES:

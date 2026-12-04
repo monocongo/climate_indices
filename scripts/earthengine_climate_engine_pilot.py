@@ -735,6 +735,9 @@ def climate_engine_request(endpoint: str, body: dict[str, Any], key: str) -> dic
     The key travels in the ``Authorization`` header and is never written to any
     output, logged, or embedded in an error message.
     """
+    if not (key.isascii() and key.isprintable()):
+        # http.client names the whole header value when it rejects one.
+        raise ClimateEngineTransportError("CE_API_KEY holds control or non-ASCII characters")
     request = urllib.request.Request(
         endpoint,
         data=json.dumps(body).encode("utf-8"),

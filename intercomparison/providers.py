@@ -14,13 +14,18 @@ from __future__ import annotations
 import contextlib
 import functools
 import hashlib
+import http.client
+import importlib.util
 import json
 import os
 import sys
+import tempfile
+import urllib.error
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import numpy as np
@@ -28,10 +33,27 @@ import pandas as pd
 import xarray as xr
 
 _HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(_HERE), str(_HERE.parent / "scripts")]
+sys.path.insert(0, str(_HERE))
 import contract  # type: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # noqa: E402
-import earthengine_climate_engine_pilot as pilot  # type: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # noqa: E402
 
+
+def load_by_path(name: str, path: Path) -> ModuleType:
+    """Load a script as a module without putting its directory on ``sys.path``.
+
+    A directory there makes its subdirectories importable: ``adapters/xclim/`` would answer ``import xclim``.
+    """
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+pilot = load_by_path(
+    "earthengine_climate_engine_pilot", _HERE.parent / "scripts" / "earthengine_climate_engine_pilot.py"
+)
 CACHE_DIR = _HERE / "cache"
 # Measured on the live endpoint (issue 1570): three coordinates return HTTP 500, and one request
 # of one variable and accumulation takes this many seconds.
@@ -106,7 +128,15 @@ def _attempt_cap(cap: int) -> Iterator[Callable[[], int]]:
         if sent >= cap:
             raise BudgetExceededError(f"the cap of {cap} Climate Engine requests is reached; cached responses are kept")
         sent += 1
-        return original(request, timeout)
+        try:
+            return original(request, timeout)
+        except (OSError, http.client.HTTPException) as error:
+            # the pilot would wait to retry a request the cap no longer allows
+            status = error.code if isinstance(error, urllib.error.HTTPError) else None
+            if sent < cap or (status is not None and not pilot._retryable(status)):
+                raise
+            failure = f"HTTP {status}" if status is not None else type(error).__name__
+            raise BudgetExceededError(f"{failure} on the last request the cap of {cap} allows") from None
 
     pilot._open_request = counted
     try:
@@ -135,7 +165,7 @@ def fetch_requests(plan: Sequence[PlannedRequest], cap: int) -> int:
             response = pilot.climate_engine_request(pilot.CE_ENDPOINT, request.body, key)
             if key in json.dumps(response):
                 raise RuntimeError("the response echoes the API key; nothing is cached")
-            _points_of(request, response)  # an unusable response must not become a cache hit
+            points = _points_of(request, response)  # an unusable response must not become a cache hit
             request.path.parent.mkdir(parents=True, exist_ok=True)
             contract.write_json(
                 request.path,
@@ -144,6 +174,7 @@ def fetch_requests(plan: Sequence[PlannedRequest], cap: int) -> int:
                     "body": request.body,
                     "fetched_utc": datetime.now(UTC).isoformat(),
                     "response": response,
+                    "values_sha256": values_sha256(points),
                 },
             )
             print(f"cached Climate Engine request {number} of {len(pending)}", file=sys.stderr)
@@ -153,7 +184,11 @@ def fetch_requests(plan: Sequence[PlannedRequest], cap: int) -> int:
 def cached_points(request: PlannedRequest) -> tuple[dict[Point, pd.Series], str]:
     """The cached series of one request, by point, and when the response was fetched."""
     document = contract.read_json(request.path)
-    return _points_of(request, document["response"]), str(document["fetched_utc"])
+    points = _points_of(request, document["response"])
+    recorded = (document.get("endpoint"), document.get("body"), document.get("values_sha256"))
+    if recorded != (pilot.CE_ENDPOINT, request.body, values_sha256(points)):
+        raise RuntimeError(f"{request.path} does not match its request and recorded SHA-256; delete it to ask again")
+    return points, str(document["fetched_utc"])
 
 
 def values_sha256(series: Mapping[Point, pd.Series]) -> str:
@@ -193,9 +228,14 @@ def _cached_field(
         for variable in dataset.variables.values():
             variable.encoding = {}
         path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_suffix(".partial")
-        dataset.to_netcdf(partial, engine="h5netcdf")
-        partial.replace(path)
+        handle, name = tempfile.mkstemp(dir=path.parent, suffix=".partial")
+        os.close(handle)
+        partial = Path(name)
+        try:
+            dataset.to_netcdf(partial, engine="h5netcdf")
+            partial.replace(path)
+        finally:
+            partial.unlink(missing_ok=True)
     dataset = xr.load_dataset(path, engine="h5netcdf")
     meta = json.loads(dataset.attrs["provider_meta"])
     if pilot.input_checksum(dataset) != meta["values_sha256"]:
