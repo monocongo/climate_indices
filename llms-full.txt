@@ -3805,6 +3805,21 @@ the code as Python 3.11 on all of them.
 - Suppress one rule on one line with `# ty: ignore[rule]` and say why if it is
   not obvious. ty ignores mypy-style `# type: ignore[code]` comments.
 
+Known gaps compared with the former mypy strict setup. `ty check` does not
+report:
+
+- comparisons between non-overlapping types (`strict_equality`);
+- unreachable statements, such as code after `return` (`warn_unreachable`); ty's
+  `redundant-condition` covers only conditions;
+- returning `Any` where the declared type itself contains `Any`, such as
+  `dict[str, Any]` (`warn_return_any`);
+- calls into unannotated functions (`disallow_untyped_calls`);
+- implicit re-exports (`no_implicit_reexport`) and subclassing `Any`
+  (`disallow_subclassing_any`).
+
+Ruff's `ANN` rules also accept an unannotated implementation behind `@overload`
+signatures, and do not require annotations in `tests/test_type_checking.py`.
+
 In PyCharm, add the project's uv environment (`.venv`) as the interpreter
 (**Add Interpreter → Add Local Interpreter → uv**, existing environment). Then
 enable ty under **Settings → Python → Tools → External Tools** (2026.2 and
