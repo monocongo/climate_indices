@@ -588,6 +588,13 @@ def test_censored_moments_work_column_by_column_on_any_shape() -> None:
     np.testing.assert_array_equal(lmoments.samlmu_censored(block.reshape(40, 2, 3), 5.0), expected.reshape(3, 2, 3))
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_censored_moments_censor_ties_at_a_decimal_threshold(dtype: type[np.floating]) -> None:
+    # float32(0.1) exceeds the float64 0.1, yet it is a value recorded at the threshold
+    values = np.array([0.1, 0.1, 0.1, 1.0, 2.0, 5.0], dtype=dtype)
+    np.testing.assert_array_equal(lmoments.samlmu_censored(values, 0.1), lmoments.samlmu_censored(values, 0.5))
+
+
 def test_censored_moments_reject_a_nan_threshold() -> None:
     with pytest.raises(ValueError, match="threshold"):
         lmoments.samlmu_censored(np.arange(8.0), np.nan)
