@@ -116,8 +116,9 @@ def test_data_after_december_2024_are_dropped() -> None:
 
 
 def test_duplicate_record_is_rejected() -> None:
+    data = _month() + _month()
     with pytest.raises(SystemExit, match="duplicate"):
-        t1b.parse_dly(_month() + _month())
+        t1b.parse_dly(data)
 
 
 def _series(first_year: int, last_year: int, precip_mm: list[float] | float = 100.0, drop: tuple[int, ...] = ()):
@@ -274,10 +275,12 @@ def test_knmi_bytes_reads_the_zip_member_or_exits(tmp_path: Path) -> None:
 
 
 def test_unusable_inputs_exit_with_a_message() -> None:
+    short_row = _knmi([]) + b"  260,20000101\r\n"
     with pytest.raises(SystemExit, match="malformed row on line 3"):
-        t1b.parse_knmi(_knmi([]) + b"  260,20000101\r\n")
+        t1b.parse_knmi(short_row)
+    empty = _series(2000, 2000, drop=tuple(range(2000 * 12, 2001 * 12)))
     with pytest.raises(SystemExit, match="no valid month"):
-        t1b.to_csv(_series(2000, 2000, drop=tuple(range(2000 * 12, 2001 * 12))))
+        t1b.to_csv(empty)
 
 
 def test_csv_keeps_gaps_as_empty_fields() -> None:
