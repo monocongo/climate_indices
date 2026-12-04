@@ -122,6 +122,13 @@ def untimed(sample: Sample) -> Sample:
     return {key: value for key, value in sample.items() if not key.endswith("_s")}
 
 
+def timed_save(path: str, array: np.ndarray) -> float:
+    """``np.save`` a child's checked output, returning the seconds the write took (page cache, no fsync)."""
+    start = time.perf_counter()
+    np.save(path, array)
+    return time.perf_counter() - start
+
+
 def finish_row(
     row: dict[str, Any], samples: Sequence[Sample], passed: Sequence[bool | None], n_series: int, n_months: int
 ) -> dict[str, Any]:
@@ -335,8 +342,7 @@ def child_library(spec: dict[str, Any]) -> Sample:
 
     calls = SERIES_CALLS if spec["workload"] == "series" else 1
     result, sample = _timed_palmer(run, warm, spec["backend"], spec["index"], block, calls)
-    np.save(spec["out"], assemble(result))
-    return {**sample, "load_s": load}
+    return {**sample, "load_s": load, "write_s": timed_save(spec["out"], assemble(result))}
 
 
 def _scpdsi_cells(precip: np.ndarray, pet: np.ndarray, years: tuple[int, ...]) -> tuple[np.ndarray, ...]:
@@ -442,7 +448,8 @@ def child_grid(spec: dict[str, Any]) -> Sample:
     if which == "scpdsi":
         sample["failed_cells"] = sum(int(np.isnan(r[0]).all(axis=0).sum()) for r in result)
     if "out" in spec:
-        np.save(spec["out"], np.stack([np.concatenate([r[k] for r in result], axis=1) for k in range(4)]))
+        output = np.stack([np.concatenate([r[k] for r in result], axis=1) for k in range(4)])
+        sample["write_s"] = timed_save(spec["out"], output)
     return {**sample, "load_s": load, "digest": cell_digest(result), "n_cells": cells}
 
 
@@ -485,8 +492,8 @@ def child_ktripa(spec: dict[str, Any]) -> Sample:
         outputs = [one(i) for i in range(len(divisions))]
         wall = time.perf_counter() - start
     sample = {"wall_s": wall, **own_maxrss(), **seconds}
-    np.save(spec["out"], np.stack([np.stack([o[k].to_numpy() for o in outputs]) for k in KTRIPA_OUTPUTS]))
-    return {**sample, "load_s": load}
+    output = np.stack([np.stack([o[k].to_numpy() for o in outputs]) for k in KTRIPA_OUTPUTS])
+    return {**sample, "load_s": load, "write_s": timed_save(spec["out"], output)}
 
 
 CHILDREN = {"library": child_library, "grid": child_grid, "ktripa": child_ktripa}

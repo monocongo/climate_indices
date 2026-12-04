@@ -1953,8 +1953,8 @@ not been repeated ([#1753](https://github.com/monocongo/climate_indices/issues/1
 In them, the per-cell loop times on the subset and the full-grid `scpdsi()` times
 include one input copy per cell; subset peak memory includes loading the whole grid;
 the `ktripa/scpdsi-tools` time includes a PET conversion per division, and only its
-`pdsi` and `zindex` outputs were compared; and full-grid rows record no reference
-digest.
+`pdsi` and `zindex` outputs were compared; full-grid rows record no reference
+digest; and no row records an output write time.
 
 ### Commands
 
@@ -1987,9 +1987,13 @@ GNU Fortran 16.2.0, R 4.6.2 with Rcpp 1.1.2 and `clang++ -O2`. Protocol C7: a
 fresh process per sample, warm-up inside it, three interleaved repetitions,
 median with minimum and maximum, input read outside the timer,
 `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` set to 1
-(also for the external programs and the container). Two departures: no row times
-an output write separately, and `pdi.f` is warmed by a separate earlier run
-because each run is its own process.
+(also for the external programs and the container). Output writes are timed apart
+from computation as `write_s` in the raw samples of the series, divisions, subset
+and `ktripa` rows (`np.save` of the checked output, to the page cache without
+fsync). Full-grid rows write no output; they compare digests. Two departures: the
+`pdi.f`, `jonking93` and `Sibada/scPDSI` rows record no write time (`pdi.f` cannot
+separate it, and the other two scripts write after their timers), and `pdi.f` is
+warmed by a separate earlier run because each run is its own process.
 
 Timed library calls run with the `climate_indices` logger at WARNING. At the
 default level each call emits two INFO events: in a one-off check with output to

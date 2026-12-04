@@ -118,6 +118,19 @@ def test_a_start_up_row_has_no_throughput_or_client_memory(bench):
     assert summary["peak_rss_bytes_max"] is None
 
 
+def test_a_library_child_times_its_output_write(bench, monkeypatch, tmp_path):
+    outputs = tuple(np.zeros(1536) for _ in range(4))
+    monkeypatch.setattr(bench, "_timed_palmer", lambda *args: ([outputs], {"wall_s": 1.0}))
+    out = tmp_path / "out.npy"
+
+    sample = bench.child_library(
+        {"workload": "series", "index": "pdsi", "mode": "loop", "backend": "python", "out": str(out)}
+    )
+
+    assert sample["write_s"] >= 0
+    assert out.exists()
+
+
 def test_octave_timing_script_times_every_call_of_the_committed_driver(bench):
     driver = (bench.RECIPES / "palmer-jonking93/jk_run_all.m").read_text()
 
