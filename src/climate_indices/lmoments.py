@@ -104,8 +104,9 @@ def _raw_moments(
     # fits use uncentered values to match the Rust kernel; samlmu centers the values.
     ordered = np.sort(np.ascontiguousarray(np.moveaxis(data, 0, -1)), axis=-1)  # NaNs sort last
     if threshold is not None:
-        # after the sort, so that ranks stay those of the observations; NaN compares false
-        ordered = np.where(ordered <= threshold, 0.0, ordered)
+        # after the sort, so that ranks stay those of the observations; NaN compares false and
+        # an infinite observation is not censored but left for the non-finite screen
+        ordered = np.where(np.isfinite(ordered) & (ordered <= threshold), 0.0, ordered)
     count = np.count_nonzero(~np.isnan(ordered), axis=-1, keepdims=True)
     rank = np.arange(ordered.shape[-1], dtype=float)
     in_sample = rank < count

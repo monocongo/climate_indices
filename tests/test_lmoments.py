@@ -595,6 +595,14 @@ def test_censored_moments_censor_ties_at_a_decimal_threshold(dtype: type[np.floa
     np.testing.assert_array_equal(lmoments.samlmu_censored(values, 0.1), lmoments.samlmu_censored(values, 0.5))
 
 
+def test_censored_moments_screen_an_infinite_observation() -> None:
+    sample = np.concatenate([[1.0, 2.0, 3.0, 4.0, 5.0], [1.0, 2.0, 3.0, 4.0, 5.0]])
+    for infinity in (-np.inf, np.inf):
+        with_infinity = np.append(sample, infinity)
+        assert np.isnan(lmoments.samlmu(with_infinity)).all()
+        assert np.isnan(lmoments.samlmu_censored(with_infinity, 0.0)).all()
+
+
 def test_censored_moments_reject_a_nan_threshold() -> None:
     with pytest.raises(ValueError, match="threshold"):
         lmoments.samlmu_censored(np.arange(8.0), np.nan)
