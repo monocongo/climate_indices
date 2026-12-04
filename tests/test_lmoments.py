@@ -609,6 +609,15 @@ def test_censored_moments_reject_a_non_finite_threshold(threshold: float) -> Non
         lmoments.samlmu_censored(np.arange(8.0), threshold)
 
 
+@pytest.mark.parametrize(("dtype", "threshold"), [(np.float16, 1e5), (np.float16, -1e5), (np.float32, 1e39)])
+def test_censored_moments_reject_a_threshold_that_rounds_to_an_infinity(
+    dtype: type[np.floating], threshold: float
+) -> None:
+    # a coarse dtype makes a large finite threshold an infinity, which would censor everything
+    with pytest.raises(ValueError, match="finite"):
+        lmoments.samlmu_censored(np.arange(1.0, 6.0, dtype=dtype), threshold)
+
+
 _MIXED_ESTIMATORS = {"pe3": lmoments.pelpe3, "gev": lmoments.pelgev, "glo": lmoments.pelglo}
 
 

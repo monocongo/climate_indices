@@ -182,16 +182,18 @@ def samlmu_censored(values: ArrayLike, threshold: float) -> np.ndarray:
     :return: array shaped (3, ``*cells``) holding the partial l1, l2 and t3; all three are
         NaN for a column with fewer than four values, censored ones included, with
         non-finite moments, or with a partial l2 of zero, as when every value is censored
-    :raises ValueError: the threshold is not finite
+    :raises ValueError: the threshold is not finite, not even after rounding to the precision
+        of floating-point ``values``
     """
     threshold = float(threshold)
-    if not np.isfinite(threshold):
-        raise ValueError("The censoring threshold must be finite")
     data: np.ndarray = np.ma.asarray(values)
     if np.issubdtype(data.dtype, np.floating):
         # compare in the data's own precision, as ``values <= threshold`` does
         with np.errstate(over="ignore"):
             threshold = float(data.dtype.type(threshold))
+    # checked after the narrowing too: a coarse dtype turns a large threshold into an infinity
+    if not np.isfinite(threshold):
+        raise ValueError("The censoring threshold must be finite")
     return _screened_moments(data, threshold)
 
 
