@@ -28,8 +28,16 @@ import sys
 import tempfile
 import time
 from collections import Counter
-from collections.abc import Sequence
-from concurrent.futures import Executor, ProcessPoolExecutor, ThreadPoolExecutor
+from collections.abc import Iterator, Sequence
+from concurrent.futures import (
+    FIRST_COMPLETED,
+    Executor,
+    Future,
+    ProcessPoolExecutor,
+    ThreadPoolExecutor,
+    as_completed,
+    wait,
+)
 from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
@@ -93,6 +101,23 @@ def run_chunk(
     return first, outputs, failures
 
 
+def _bounded_map(pool: Executor, columns: tuple[Any, ...], window: int) -> Iterator[Any]:
+    """:func:`run_chunk` over ``columns`` in completion order, at most ``window`` chunks uncollected.
+
+    ``Executor.map()`` submits everything at once and keeps a finished block until the earlier ones
+    are collected; its ``buffersize`` needs Python 3.14.
+    """
+    pending: set[Future[Any]] = set()
+    for arguments in zip(*columns, strict=True):
+        pending.add(pool.submit(run_chunk, *arguments))
+        if len(pending) >= window:
+            done, pending = wait(pending, return_when=FIRST_COMPLETED)
+            while done:
+                yield done.pop().result()
+    for future in as_completed(pending):
+        yield future.result()
+
+
 def run_grid(
     precip: np.ndarray, pet: np.ndarray, awc: np.ndarray, mode: str, workers: int, chunk: int = CHUNK_CELLS
 ) -> tuple[np.ndarray, list[tuple[int, str, str]]]:
@@ -124,7 +149,7 @@ def run_grid(
             spawn = multiprocessing.get_context("spawn")
             pool = ProcessPoolExecutor(workers, mp_context=spawn, initializer=_quiet)
         with pool:
-            collect(pool.map(run_chunk, *columns))
+            collect(_bounded_map(pool, columns, 2 * workers))
     return outputs, sorted(failures)
 
 

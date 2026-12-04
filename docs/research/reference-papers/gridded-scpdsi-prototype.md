@@ -54,6 +54,8 @@ One machine: Apple M5 (4 performance and 6 efficiency cores), 32 GB, macOS, Pyth
 
 The largest worker process peaked at about 0.16 GiB. The wall time covers the whole `run_grid` driver with inputs in memory: output allocation, pool start-up, chunk transfer and the `scpdsi()` calls. It excludes reading the NetCDF files, harmonizing AWC, computing PET, and writing outputs.
 
+The pooled figures were measured at the commit named in the result files, where the driver submitted every chunk at once through `Executor.map()`. It now keeps at most twice the worker count of chunks uncollected; the measurements were not repeated.
+
 **Memory.** The inputs (precipitation and PET as float64) and the four float64 outputs allocate 11.1 GiB by array size. The measured parent peaks are lower; macOS memory compression is the likely reason, but that was not checked. Plan for the allocated figure plus the workers.
 
 **Preparation.** Taken from the `prepare_seconds` and `prepare_peak_rss_bytes` provenance fields, which exclude writing the `.npz`.

@@ -27,7 +27,8 @@ def _grid() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 @pytest.mark.parametrize("mode", prototype.MODES)
 def test_driver_matches_direct_calls(grid: tuple[np.ndarray, np.ndarray, np.ndarray], mode: str) -> None:
     precip, pet, awc = grid
-    outputs, failures = prototype.run_grid(precip, pet, awc, mode, workers=2, chunk=2)
+    # more chunks than the pooled driver keeps uncollected (twice the workers)
+    outputs, failures = prototype.run_grid(precip, pet, awc, mode, workers=2, chunk=1)
     assert failures == []
     for cell in range(CELLS):
         with np.errstate(all="ignore"):
