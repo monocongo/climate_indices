@@ -665,7 +665,7 @@ def recipe_records(recipes: Path) -> dict[str, Any]:
         divisions = recipes / name / listing / "divisions.json"
         if not provenance.exists() or not divisions.exists():
             raise SystemExit(f"{recipes / name}: not a complete recipe run")
-        if sorted(json.loads(divisions.read_text())) != expected:
+        if sorted(json.loads(divisions.read_text())["divisions"]) != expected:
             raise SystemExit(
                 f"{divisions}: not the {len(expected)} fixture divisions; unset PALMER_DIVISIONS and rerun"
             )

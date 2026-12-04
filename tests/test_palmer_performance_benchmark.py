@@ -1,6 +1,7 @@
 """Offline checks for the measurement rules of the Palmer performance benchmark (REFIMPL-35)."""
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -132,3 +133,26 @@ def test_octave_timing_script_refuses_a_changed_driver(bench):
 
     with pytest.raises(SystemExit, match="changed"):
         bench.jonking_timing_script(driver.replace("[x, xm] = zPDSI(", "[a, b] = zPDSI("))
+
+
+def _write_recipes(bench, root, divisions):
+    for name, folder, listing in (
+        ("pdi_f-supplied-dp", "run", "run"),
+        ("jonking93", "out", "data"),
+        ("ktripa", "out", "out"),
+        ("sibada", "out", "data"),
+    ):
+        for part in (folder, listing):
+            (root / name / part).mkdir(parents=True, exist_ok=True)
+        (root / name / folder / "provenance.json").write_text(json.dumps({"mode": "supplied-dp"}))
+        (root / name / listing / "divisions.json").write_text(json.dumps({"divisions": divisions}))
+
+
+def test_recipe_runs_are_accepted_only_on_all_the_fixture_divisions(bench, tmp_path):
+    divisions = json.loads((bench.ROOT / "tests/fixture/nclimdiv/divisions.json").read_text())
+    _write_recipes(bench, tmp_path / "all", divisions)
+    _write_recipes(bench, tmp_path / "some", divisions[:3])
+
+    assert set(bench.recipe_records(tmp_path / "all")) == {"pdi_f-supplied-dp", "jonking93", "ktripa", "sibada"}
+    with pytest.raises(SystemExit, match="PALMER_DIVISIONS"):
+        bench.recipe_records(tmp_path / "some")
