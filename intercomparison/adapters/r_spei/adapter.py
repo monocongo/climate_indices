@@ -31,16 +31,22 @@ import mapping  # type: ignore[import-not-found]  # pyright: ignore[reportMissin
 
 IMAGE = "climate-indices-intercomparison-r-spei:1.8.1"
 COMPUTE_R = HERE / "compute.R"
+DOCKER_SECONDS = 60  # a docker command that computes nothing
+R_SECONDS = 600  # one compute.R run, ended inside the container (exit 124) so it cannot outlive a killed client
 _R_VALUES = {"NA": math.nan, "NaN": math.nan, "Inf": math.inf, "-Inf": -math.inf}
 
 Inputs = dict[str, tuple[list[str], list[float]]]
 
 
-def _docker(*args: str) -> subprocess.CompletedProcess[str]:
+def _docker(*args: str, timeout: float = DOCKER_SECONDS) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(["docker", *args], capture_output=True, text=True, check=False)  # nosec B603 B607 # docker from PATH, argv built here, no shell
+        return subprocess.run(  # nosec B603 B607 # docker from PATH, argv built here, no shell
+            ["docker", *args], capture_output=True, text=True, check=False, timeout=timeout
+        )
     except FileNotFoundError as error:
         raise contract.ContractError("r_spei: docker is not installed") from error
+    except subprocess.TimeoutExpired as error:
+        raise contract.ContractError(f"r_spei: docker {args[0]} did not finish in {timeout} s") from error
 
 
 def _image() -> tuple[str, str]:
@@ -72,10 +78,11 @@ def _run_r(
         command = [
             "run", "--rm", "--network", "none", *user,
             "-v", f"{work}:/work", "-v", f"{COMPUTE_R}:/opt/compute.R:ro",
-            image, "Rscript", "/opt/compute.R", index, "/work", "/work/out",
+            image, "timeout", "--kill-after=10", str(R_SECONDS),
+            "Rscript", "/opt/compute.R", index, "/work", "/work/out",
             *(f"{key}={value}" for key, value in arguments.items()),
         ]  # fmt: skip
-        ran = _docker(*command)
+        ran = _docker(*command, timeout=R_SECONDS + 60)
         if ran.returncode != 0:
             raise contract.ContractError(f"r_spei: Rscript failed ({ran.returncode}): {ran.stderr.strip()}")
         out = work / "out"

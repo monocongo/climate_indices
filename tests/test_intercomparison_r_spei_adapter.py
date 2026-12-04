@@ -194,11 +194,13 @@ def _adapter() -> ModuleType:
 def _fake_docker(adapter: ModuleType, rows: list[str], inspect_status: int = 0) -> Any:
     """Stand in for `docker`: answer the image inspection, and write what compute.R would into the mount."""
 
-    def docker(*args: str) -> subprocess.CompletedProcess[str]:
+    def docker(*args: str, timeout: float = 0) -> subprocess.CompletedProcess[str]:
         if args[0] == "image":
             return subprocess.CompletedProcess(args, inspect_status, "sha256:abc linux/arm64\n", "no such image")
         assert "sha256:abc" in args  # the inspected image, not the tag
         assert adapter.IMAGE not in args
+        assert args.index("timeout") < args.index("Rscript")
+        assert timeout > adapter.R_SECONDS  # the container gives up before the client does
         work = Path(next(a for a in args if a.endswith(":/work")).removesuffix(":/work"))
         docker.inputs = {path.stem: contract.read_series(path)[1] for path in work.glob("*.csv")}
         (work / "out" / "series.csv").write_text("\n".join(["time,value", *rows]) + "\n", encoding="utf-8")
@@ -239,6 +241,16 @@ def test_compute_rejects_a_shifted_series_and_a_missing_image(
     adapter = _adapter()
     monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, rows, status))
     with pytest.raises(contract.ContractError, match=match):
+        adapter.compute(*_spei_request())
+
+
+def test_a_docker_command_that_hangs_is_a_contract_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    def hang(command: list[str], **kwargs: Any) -> None:
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+    adapter = _adapter()
+    monkeypatch.setattr(adapter.subprocess, "run", hang)
+    with pytest.raises(contract.ContractError, match="docker image did not finish"):
         adapter.compute(*_spei_request())
 
 
