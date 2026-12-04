@@ -119,7 +119,8 @@ def compute(request: dict[str, Any], inputs: Inputs) -> dict[str, Any]:
     image, container_platform = _image()
     ran = _run_r(image, index, times, series, arguments)
     versions = ran["versions"]
-    if not any(math.isfinite(value) for value in ran["values"]):  # SPEI says nothing when every fit fails
+    # SPEI says nothing when every fit fails
+    if index != "pet" and not any(math.isfinite(value) for value in ran["values"]):
         notes.append("SPEI returned no finite value (README.md)")
     return {
         "version": versions["SPEI"],

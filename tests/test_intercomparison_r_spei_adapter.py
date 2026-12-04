@@ -244,6 +244,16 @@ def test_compute_rejects_a_shifted_series_and_a_missing_image(
         adapter.compute(*_spei_request())
 
 
+def test_an_all_missing_pet_series_gets_no_fit_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+    case = "pet_tw48_0101"
+    request = contract.read_request(FIXTURES / case / "request.json")
+    inputs = adapters.read_inputs(FIXTURES, case)
+    adapter = _adapter()
+    rows = [f"{time},NA" for time in inputs["tas"][0]]
+    monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, rows))
+    assert adapter.compute(request, inputs)["warnings"] == ["R: a warning"]
+
+
 def test_a_docker_command_that_hangs_is_a_contract_error(monkeypatch: pytest.MonkeyPatch) -> None:
     def hang(command: list[str], **kwargs: Any) -> None:
         raise subprocess.TimeoutExpired(command, kwargs["timeout"])
