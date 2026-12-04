@@ -534,7 +534,8 @@ def test_censored_moments_match_exact_arithmetic(sample: list[float], threshold:
     expected = [float(b0), float(l2), float((6 * b2 - 6 * b1 + b0) / l2)]
 
     shuffled = np.array([np.nan, *sample[::-1]])
-    np.testing.assert_allclose(lmoments.samlmu_censored(shuffled, threshold), expected, rtol=1e-12)
+    # one sample has an exact t3 of zero, which needs an absolute floor above a few ulps
+    np.testing.assert_allclose(lmoments.samlmu_censored(shuffled, threshold), expected, rtol=1e-12, atol=1e-14)
 
 
 def test_censored_moments_are_unbiased_for_the_population_partial_moments() -> None:
