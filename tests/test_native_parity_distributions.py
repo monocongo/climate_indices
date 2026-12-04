@@ -752,12 +752,32 @@ def test_pearson_scale_of_near_symmetric_samples_matches_python():
     _, rust_scales, rust_skews, rust_valid = native.pearson_parameters(block)[1:]
     assert valid.all()
     assert rust_valid.all()
-    assert np.abs(lmoments._estimate_lmoments_spatial(block)[0][2]).min() < 1e-4, "must reach the small-skew range"
+    assert np.abs(lmoments.samlmu(block)[2]).min() < 1e-4, "must reach the small-skew range"
     np.testing.assert_allclose(rust_scales, scales, rtol=RTOL, atol=ATOL)
     np.testing.assert_allclose(rust_skews, skews, rtol=RTOL, atol=ATOL)
     # the single-series fit agrees on a few columns too
     for index in (0, 50, 100, 199):
         np.testing.assert_allclose(rust_scales[index], lmoments.fit(columns[index])["scale"], rtol=RTOL, atol=ATOL)
+
+
+def test_loglogistic_fit_of_near_symmetric_samples_matches_python():
+    """Both backends zero a GLO shape of at most 1e-6, on either side of the cutoff."""
+    columns = []
+    for bump in np.logspace(-5, 1, 200):
+        column = np.arange(1.0, 61.0)
+        column[-1] += bump
+        columns.append(column)
+    block = np.stack(columns, axis=1)
+
+    locs, scales, shapes, valid = lmoments.fit_glo_spatial(block)
+    rust_locs, rust_scales, rust_shapes, rust_valid = native.loglogistic_parameters(block)
+    assert valid.all()
+    assert rust_valid.all()
+    assert (shapes == 0.0).any(), "must straddle the cutoff"
+    assert (shapes != 0.0).any(), "must straddle the cutoff"
+    np.testing.assert_allclose(rust_locs, locs, rtol=RTOL, atol=ATOL)
+    np.testing.assert_allclose(rust_scales, scales, rtol=RTOL, atol=ATOL)
+    np.testing.assert_allclose(rust_shapes, shapes, rtol=RTOL, atol=ATOL)
 
 
 def test_small_skew_cdf_is_the_normal_cdf_in_both_tails():

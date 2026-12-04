@@ -160,9 +160,10 @@ below are the recorded values in `VALIDATION.md` at `v3.1.0`.
 | SC-PDSI | `tests/test_scpdsi.py`, Wells-lineage oracle | `atol = 5e-5`, `rtol = 0` | Self-calibration arithmetic, not CHM's China-constant base |
 
 There is no upstream evidence for CHM_Drought itself, and none of the rows above
-supports a CHM parity claim. In particular, the R `SPEI` agreement is a
-cross-implementation check of a port: `lmoments.fit_glo` is a translation of the
-same `lmom` PELGLO routine R `SPEI` calls, so close agreement is expected.
+supports a CHM parity claim. At `v3.1.0`, the R `SPEI` comparison checked a
+port of the estimator that R `SPEI` takes from `lmom`. The clean-room
+estimator introduced by #1744 implements the same published method. In both
+cases, close agreement does not establish algorithm independence.
 
 ## Input records
 

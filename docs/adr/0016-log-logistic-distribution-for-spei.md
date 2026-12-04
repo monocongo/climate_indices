@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted. The implementation lands in
+Amended by [PR #1747](https://github.com/monocongo/climate_indices/pull/1747)
+for issue #1744. The parameter estimator now uses a clean-room implementation.
+
+The original implementation landed in
 [#106](https://github.com/monocongo/climate_indices/issues/106) as the
 implementation sub-issue of the log-logistic epic
 ([#1194](https://github.com/monocongo/climate_indices/issues/1194)).
@@ -43,11 +46,13 @@ SPEIbase exactly in the tails a drought index cares about.
    documentation; `glo` and `fisk` were the alternatives.
 
 2. **Parameter estimation is L-moments (`ub-pwm`).** `lmoments.fit_glo()`
-   estimates the first three sample L-moments with the existing SAMLMR
-   translation and converts them to GLO parameters with a translation of
-   `lmom`'s PELGLO subroutine. The fitted parameters are `loc`, `scale`, and
-   `shape`, and they are the `fitting_params` keys for this distribution. The
-   transform is a translation of `lmom::cdfglo`.
+   estimates the first three sample L-moments and converts them to GLO
+   parameters from the equations of Hosking & Wallis (1997), Appendix A
+   (a clean-room implementation since #1744). The fitted parameters are `loc`,
+   `scale`, and `shape`, and they are the `fitting_params` keys for this
+   distribution. The SPEI transform still uses `compute._loglogistic_fit`,
+   previously documented as a translation of `lmom::cdfglo`. The new
+   clean-room `lmoments.cdfglo` does not replace that transform.
 
 3. **Coverage is SPEI only.** `spei()` accepts `Distribution.loglogistic` on the
    NumPy, xarray/Dask, and CLI surfaces. `spi()`, `standardized_index()`, and
@@ -74,7 +79,7 @@ SPEIbase exactly in the tails a drought index cares about.
   silently standardizing zeros as if they were a fitted value.
 - `VALIDATION.md` gained an input-matched log-logistic SPEIbase comparison in
   #1196 (`tests/test_speibase_like_for_like.py`), a cross-implementation check
-  of this port against the grids SPEIbase v2.11 was computed from; the earlier
+  against the grids SPEIbase v2.11 was computed from; the earlier
   gamma/Thornthwaite comparison remains classified as plausibility. The
   "log-logistic is not implemented" availability caveats were removed when the
   implementation landed.

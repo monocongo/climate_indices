@@ -62,15 +62,6 @@ def test_gev_display_name_is_lower_case() -> None:
     assert indices.Distribution.gev.display_name == "gev"
 
 
-def test_gamma_taylor_coefficients_match_the_zeta_expansion() -> None:
-    """Gamma(1 + k) = exp(-gamma_E k + sum zeta(n) (-k)^n / n), exponentiated term by term."""
-    log_terms = {1: -np.euler_gamma, **{n: special.zeta(n) * (-1) ** n / n for n in range(2, 6)}}
-    coefficients = [1.0]
-    for n in range(1, 6):
-        coefficients.append(sum(j * log_terms[j] * coefficients[n - j] for j in range(1, n + 1)) / n)
-    np.testing.assert_allclose(lmoments._GAMMA_TAYLOR, coefficients[1:], rtol=1e-14)
-
-
 @pytest.mark.parametrize("tau3_offset", [-1e-12, 0.0, 1e-12])
 def test_parameters_approach_the_gumbel_limit(tau3_offset: float) -> None:
     """Near k = 0 the fit is the Gumbel one: scale = lambda2 / ln 2, loc = lambda1 - gamma_E scale.
@@ -80,27 +71,30 @@ def test_parameters_approach_the_gumbel_limit(tau3_offset: float) -> None:
     """
     lambda1, lambda2 = 10.0, 3.0
     gumbel_tau3 = 2.0 * np.log(3.0) / np.log(2.0) - 3.0
-    loc, scale, shape, valid = lmoments._gev_parameters(lambda1, lambda2, gumbel_tau3 + tau3_offset)
-    assert bool(valid)
+    loc, scale, shape = lmoments.pelgev(lambda1, lambda2, gumbel_tau3 + tau3_offset)
     assert abs(float(shape)) < 1e-10
     assert float(scale) == pytest.approx(lambda2 / np.log(2.0), rel=1e-9)
     assert float(loc) == pytest.approx(lambda1 - np.euler_gamma * lambda2 / np.log(2.0), rel=1e-9)
 
 
-def test_location_is_continuous_across_the_series_switch() -> None:
-    """The Taylor series below |k| = 1e-3 and the direct form above it agree there."""
-    limit = lmoments._GEV_GAMMA_SERIES_LIMIT
+@pytest.mark.parametrize("sign", [-1.0, 1.0])
+def test_location_is_continuous_across_the_series_switch(sign: float) -> None:
+    """The series used for small abs(k) and the direct form beyond it agree where they meet."""
+    # the fixed offsets straddle the switch only while the switch is well above them
+    assert 1e-9 < lmoments._GAMMA_SERIES_LIMIT
+    switch = sign * lmoments._GAMMA_SERIES_LIMIT
     below, above = (
-        lmoments._gev_parameters(10.0, 3.0, lmoments._gev_tau3(np.array(limit + offset)))[0] for offset in (-1e-9, 1e-9)
+        lmoments.pelgev(10.0, 3.0, _theoretical_lmoments(0.0, 1.0, switch + offset)[2])[0] for offset in (-1e-9, 1e-9)
     )
     # the true change over 2e-9 of shape is about 2e-9 * (d loc / d k) < 1e-8
-    assert abs(float(above) - float(below)) < 1e-8
+    assert abs(above - below) < 1e-8
 
 
 @pytest.mark.parametrize("shape", [-0.9, -0.3, -1e-8, 0.0, 1e-8, 0.3, 2.0, 5.0])
 def test_shape_solver_inverts_the_l_skewness(shape: float) -> None:
-    tau3 = lmoments._gev_tau3(np.array(shape))
-    assert float(lmoments._gev_shape(tau3)) == pytest.approx(shape, abs=1e-10)
+    # exprel keeps the closed-form L-skewness exact where the shape is tiny or zero
+    ratio = np.log(3.0) * special.exprel(-shape * np.log(3.0)) / (np.log(2.0) * special.exprel(-shape * np.log(2.0)))
+    assert lmoments.pelgev(0.0, 1.0, 2.0 * ratio - 3.0)[2] == pytest.approx(shape, abs=1e-10)
 
 
 @pytest.mark.parametrize("shape", [-0.7, -0.2, 0.0, 0.2, 0.6])
@@ -108,8 +102,7 @@ def test_parameters_invert_the_theoretical_l_moments(shape: float) -> None:
     """Hosking's closed-form L-moments of (10, 3, k) convert back to (10, 3, k)."""
     loc, scale = 10.0, 3.0
     lambda1, lambda2, tau3 = _theoretical_lmoments(loc, scale, shape)
-    fitted_loc, fitted_scale, fitted_shape, valid = lmoments._gev_parameters(lambda1, lambda2, tau3)
-    assert bool(valid)
+    fitted_loc, fitted_scale, fitted_shape = lmoments.pelgev(lambda1, lambda2, tau3)
     assert float(fitted_loc) == pytest.approx(loc, abs=1e-9)
     assert float(fitted_scale) == pytest.approx(scale, abs=1e-9)
     assert float(fitted_shape) == pytest.approx(shape, abs=1e-9)
@@ -232,8 +225,7 @@ def test_a_short_sample_error_offers_no_gamma_remedy() -> None:
 
 @pytest.mark.parametrize("tau3", [1.0, -1.0, 1.5])
 def test_l_skewness_outside_the_valid_range_is_invalid(tau3: float) -> None:
-    *_, valid = lmoments._gev_parameters(np.array(1.0), np.array(1.0), np.array(tau3))
-    assert not bool(valid)
+    assert np.isnan(lmoments.pelgev(1.0, 1.0, tau3)).all()
 
 
 def test_spatial_fit_matches_the_scalar_fit_per_cell() -> None:
