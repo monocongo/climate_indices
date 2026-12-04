@@ -1570,7 +1570,7 @@ def xarray_adapter(
         timescale_parameter: Name of the timescale argument for the data-length check.
         metadata_variant_parameter: Name of the argument selecting the CF metadata
             variant. Required whenever ``cf_metadata_variants`` is given.
-        cf_metadata: Optional dict of CF Convention metadata to apply to output DataArray.
+        cf_metadata: Optional mapping of CF Convention metadata to apply to output DataArray.
             Keys should be CF attribute names (e.g., 'standard_name', 'long_name', 'units').
             These override conflicting attributes from the input DataArray.
         cf_metadata_variants: Optional mapping from an ``output_scale`` value
