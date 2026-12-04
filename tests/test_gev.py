@@ -80,6 +80,8 @@ def test_parameters_approach_the_gumbel_limit(tau3_offset: float) -> None:
 @pytest.mark.parametrize("sign", [-1.0, 1.0])
 def test_location_is_continuous_across_the_series_switch(sign: float) -> None:
     """The series used for small abs(k) and the direct form beyond it agree where they meet."""
+    # the fixed offsets straddle the switch only while the switch is well above them
+    assert 1e-9 < lmoments._GAMMA_SERIES_LIMIT
     switch = sign * lmoments._GAMMA_SERIES_LIMIT
     below, above = (
         lmoments.pelgev(10.0, 3.0, _theoretical_lmoments(0.0, 1.0, switch + offset)[2])[0] for offset in (-1e-9, 1e-9)

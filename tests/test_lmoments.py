@@ -68,8 +68,18 @@ def test_constant_cells_are_invalid_spatially() -> None:
 def test_samlmu_ignores_masks_on_the_block_path() -> None:
     """A masked observation is dropped column by column, exactly as a NaN is."""
     block = _ragged_block()
-    masked = np.ma.masked_array(block, mask=block > 5.0)
-    np.testing.assert_array_equal(lmoments.samlmu(masked), lmoments.samlmu(masked.filled(np.nan)))
+    mask = block > 5.0
+    masked = np.ma.masked_array(block, mask=mask)
+    expected = np.stack([lmoments.samlmu(block[~mask[:, column], column]) for column in range(block.shape[1])], axis=1)
+    np.testing.assert_array_equal(lmoments.samlmu(masked), expected)
+
+
+def test_an_underflowed_gev_scale_is_unfit() -> None:
+    """A GEV scale that underflows to zero is invalid, as origin/main reported it."""
+    sample = np.array([0.0, 1e-270 * (1.0 - 1e-15), 1e-270, 1e-270])
+    with pytest.raises(ValueError, match="invalid L-moments"):
+        lmoments.fit_gev(sample)
+    assert not lmoments.fit_gev_spatial(sample[:, None])[3].any()
 
 
 def _gamma_ratio(alpha: float) -> float:
@@ -338,10 +348,12 @@ def test_fit_keeps_the_unrefined_pearson3_shape() -> None:
     sample = np.random.default_rng(1).gamma(5.0, 30.0, 60)
     tau3 = lmoments.samlmu(sample)[2]
     assert 0.0 < tau3 < 0.333333333
+    z = 3.0 * pi * tau3**2
+    alpha = (1.0 + 0.2906 * z) / (z + 0.1882 * z**2 + 0.0442 * z**3)
 
     skew = lmoments.fit(sample)["skew"]
 
-    assert skew == pytest.approx(lmoments._pe3_unrefined(*lmoments.samlmu(sample))[2], rel=1e-13)
+    assert skew == pytest.approx(2.0 / sqrt(alpha), rel=1e-13)
     assert skew != pytest.approx(lmoments.pelpe3(*lmoments.samlmu(sample))[2], rel=1e-9)
 
 
