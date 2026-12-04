@@ -14,6 +14,8 @@ How should scPDSI be computed over a large grid for the paper's demonstration, g
 
 ## Reproduce
 
+Use macOS or Linux for peak memory measurements. The sweep records the checked-out commit and whether tracked files have changes. Use a clean worktree for results that must match a commit.
+
 ```bash
 uv sync --extra aws --group dev
 uv run maturin develop --release
@@ -119,7 +121,7 @@ The failing cells have low AWC for the grid: 2.0 to 5.0 in, median 2.75 in again
 
 - **Wall time,** on this machine: 41 s of `prepare` with an empty AWC cache (input reading, 20 s of AWC harmonization, 7 s of PET), then 33 s of driver time with 10 processes. Writing the `.npz` and the outputs was not measured.
 - **Memory:** 11.1 GiB of input and output arrays held at once, plus about 0.16 GiB per worker (about 1.6 GiB for 10). Writing results in spatial chunks would lower it; that was not prototyped.
-- **Failure handling:** a failing cell is NaN in all four outputs and is listed with its coordinates, exception class and message. The driver does not retry it or substitute parameters. Any other exception aborts the run with no output. REFIMPL-37 ([#1639](https://github.com/monocongo/climate_indices/issues/1639)) has to publish that list with the product.
+- **Failure handling:** A failing cell has NaN in all four outputs. The report records its coordinates, failure class, and message. The driver records calibration failures, missing AWC, infinite precipitation or PET, and empty results. The JSON report uses `null` for missing AWC. The driver does not retry failures or substitute parameters. Any other exception stops the run without a new report. REFIMPL-37 ([#1639](https://github.com/monocongo/climate_indices/issues/1639)) has to publish the list with the product.
 
 ## Limits
 

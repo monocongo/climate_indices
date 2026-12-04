@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import sys
 from pathlib import Path
+from types import ModuleType
 
 import numpy as np
 import pytest
+import xarray as xr
 
 from climate_indices.drought import palmer
 from climate_indices.exceptions import ConvergenceError
@@ -51,10 +55,10 @@ def test_a_failing_cell_is_recorded_and_the_rest_still_run(
     awc[3] = np.nan
     real = palmer.scpdsi
 
-    def flaky(precips: np.ndarray, *args: object) -> object:
+    def flaky(precips: np.ndarray, pet: np.ndarray, awc: float, start: int, initial: int, final: int) -> object:
         if np.array_equal(precips, precip[:, 1]):
             raise ConvergenceError("no contracting fit", algorithm="duration_factors")
-        return real(precips, *args)
+        return real(precips, pet, awc, start, initial, final)
 
     monkeypatch.setattr(palmer, "scpdsi", flaky)
     outputs, failures = prototype.run_grid(precip, pet, awc, "serial", workers=1, chunk=2)
@@ -64,17 +68,97 @@ def test_a_failing_cell_is_recorded_and_the_rest_still_run(
 
 
 @pytest.mark.parametrize("mode", ["thread", "process"])
-def test_a_pooled_run_records_its_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
+def test_a_pooled_run_records_its_failures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, grid: tuple[np.ndarray, np.ndarray, np.ndarray], mode: str
+) -> None:
+    precip, pet, awc = grid
+    precip[2, 2] = np.inf
+    awc[3] = np.nan
     inputs = tmp_path / "subset.npz"
-    column = np.zeros((1, 1))
-    np.savez(inputs, precip=column, pet=column, awc=np.zeros(1), lat=np.array([40.0]), lon=np.array([-100.0]))
-    failed = (np.full((len(prototype.OUTPUTS), 1, 1), np.nan), [(0, "ConvergenceError", "no fit")])
-    monkeypatch.setattr(palmer, "_native", object())
-    monkeypatch.setattr(prototype, "_quiet", lambda: None)
-    monkeypatch.setattr(prototype, "run_grid", lambda *args: failed)
+    np.savez(inputs, precip=precip, pet=pet, awc=awc, lat=40.0 + np.arange(CELLS), lon=-100.0 - np.arange(CELLS))
+    if palmer._native is None:
+        monkeypatch.setattr(palmer, "_native", ModuleType("unused_native"))
+    monkeypatch.setattr(prototype, "_rss_bytes", lambda **_: 0)
     record = prototype.run(inputs, mode, workers=2, repeat=1)
-    assert [(failure["cell"], failure["message"]) for failure in record["failures"]] == [(0, "no fit")]
-    assert record["failure_classes"] == {"ConvergenceError": 1}
+    assert json.loads(json.dumps(record, allow_nan=False))["failures"] == [
+        {
+            "cell": 2,
+            "lat": 42.0,
+            "lon": -102.0,
+            "awc_inches": float(awc[2]),
+            "class": "InfiniteClimateInput",
+            "message": "precipitation or PET contains infinity",
+        },
+        {
+            "cell": 3,
+            "lat": 43.0,
+            "lon": -103.0,
+            "awc_inches": None,
+            "class": "MissingAwc",
+            "message": "no available water capacity for this cell",
+        },
+    ]
+    assert record["failure_classes"] == {"InfiniteClimateInput": 1, "MissingAwc": 1}
+
+
+def test_serial_reports_an_all_failed_grid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    inputs = tmp_path / "failed.npz"
+    months = 12 * (prototype.END_YEAR - prototype.START_YEAR + 1)
+    column = np.zeros((months, 1))
+    np.savez(inputs, precip=column, pet=column, awc=[np.nan], lat=[40.0], lon=[-100.0])
+    monkeypatch.setattr(palmer, "_native", ModuleType("unused_native"))
+    monkeypatch.setattr(prototype, "_rss_bytes", lambda **_: 0)
+    record = prototype.run(inputs, "serial", workers=1, repeat=1)
+    assert record["failure_classes"] == {"MissingAwc": 1}
+    assert "extension_share" not in record
+
+
+def test_run_rejects_an_empty_grid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    inputs = tmp_path / "empty.npz"
+    empty = np.empty(0)
+    monthly = empty.reshape(12 * (prototype.END_YEAR - prototype.START_YEAR + 1), 0)
+    np.savez(inputs, precip=monthly, pet=monthly, awc=empty, lat=empty, lon=empty)
+    monkeypatch.setattr(palmer, "_native", ModuleType("unused_native"))
+    with pytest.raises(SystemExit, match="no land cells"):
+        prototype.run(inputs, "thread", workers=2, repeat=1)
+
+
+@pytest.mark.parametrize("bad_calendar", [False, True])
+def test_prepare_checks_months_and_records_missing_awc(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bad_calendar: bool
+) -> None:
+    time = np.arange("1981-01", "2025-01", dtype="datetime64[M]").astype("datetime64[D]")
+    if bad_calendar:
+        time[0] = time[1]
+        time[1] += np.timedelta64(1, "D")
+    coords = {"time": time, "lat": [40.0, 41.0], "lon": [-101.0, -100.0]}
+    values = np.full((time.size, 2, 2), 15.0)
+    precip, tavg, out = tmp_path / "prcp.nc", tmp_path / "tavg.nc", tmp_path / "subset.npz"
+    for name, units, path in [("prcp", "millimeter", precip), ("tavg", "degree_Celsius", tavg)]:
+        xr.DataArray(values, coords=coords, dims=tuple(coords), name=name, attrs={"units": units}).to_netcdf(path)
+    monkeypatch.setattr(prototype, "awc_raster", lambda _: precip)
+    monkeypatch.setattr(prototype, "harmonized_awc", lambda *_: (np.full((2, 2), np.nan), 0))
+    monkeypatch.setattr(prototype, "_rss_bytes", lambda: 0)
+    if bad_calendar:
+        with pytest.raises(SystemExit, match="expected consecutive months"):
+            prototype.prepare(precip, tavg, tmp_path, tmp_path, 1, out)
+        assert not out.exists()
+        return
+    prototype.prepare(precip, tavg, tmp_path, tmp_path, 1, out)
+    with np.load(out) as data:
+        provenance = json.loads(str(data["provenance"]))
+    assert provenance["awc_missing_cells"] == 4
+    assert provenance["awc_inches_quantiles"] == [None] * 5
+
+
+def test_cli_rejects_unsupported_memory_measurement(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "platform", "win32")
+        with pytest.raises(SystemExit, match="2"):
+            prototype.main(["run", "--mode", "serial", "--inputs", "data.npz", "--out", "result.json"])
+    assert "macOS and Linux only" in capsys.readouterr().err
 
 
 def test_awc_raster_is_the_one_load_aws_reads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
