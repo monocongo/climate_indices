@@ -37,13 +37,15 @@ import calendar
 import hashlib
 import json
 import os
+import re
 import sys
 import tarfile
 import zipfile
 from collections.abc import Callable, Iterator
+from contextlib import ExitStack
+from datetime import date
 from fractions import Fraction
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import NamedTuple, cast
 
 import numpy as np
@@ -61,6 +63,8 @@ ELEMENTS = (b"PRCP", b"TMAX", b"TMIN")
 MISSING = -9999
 DE_BILT_WMO = "06260"
 ANCHOR_FILE = "KNMI260.csv"
+STATION_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+SHA256 = re.compile(r"[a-f0-9]{64}")
 
 
 class Series(NamedTuple):
@@ -92,34 +96,59 @@ def parse_dly(data: bytes) -> tuple[np.ndarray, np.ndarray]:
 
     Values are integer tenths in the order of ``ELEMENTS``; every missing day is ``MISSING``.
     """
-    rows = [line for line in data.splitlines() if line[17:21] in ELEMENTS and int(line[11:15]) <= LAST_YEAR]
+    rows = []
+    months = []
+    for number, line in enumerate(data.splitlines(), start=1):
+        if line[17:21] not in ELEMENTS:
+            continue
+        year, month = _dly_date(line, number)
+        if year <= LAST_YEAR:
+            rows.append(line)
+            months.append(year * 12 + month - 1)
     if not rows:
         return np.empty(0, dtype=np.int64), np.empty((0, 3, 31), dtype=np.int64)
+    station = rows[0][:11].decode("ascii", errors="replace")
     if any(len(row) < 268 for row in rows):  # the last source flag may be trimmed
-        raise SystemExit(f"{rows[0][:11].decode()}: short .dly record")
+        raise SystemExit(f"{station}: short .dly record")
     table = np.frombuffer(b"".join(row[:269].ljust(269) for row in rows), dtype=np.uint8).reshape(len(rows), 269)
     cells = table[:, 21:].reshape(len(rows), 31, 8)
-    values = np.ascontiguousarray(cells[:, :, :5]).view("S5")[:, :, 0].astype(np.int64)
+    try:
+        values = np.ascontiguousarray(cells[:, :, :5]).view("S5")[:, :, 0].astype(np.int64)
+    except ValueError as error:
+        raise SystemExit(f"{station}: invalid .dly daily value: {error}") from error
     element = np.array([ELEMENTS.index(row[17:21]) for row in rows])
     missing = cells[:, :, 6] != ord(" ")  # any quality flag
     missing |= (element == 0)[:, None] & (cells[:, :, 5] == ord("P"))  # missing presumed zero
     trace = (element == 0)[:, None] & (cells[:, :, 5] == ord("T"))
     values = np.where(missing, MISSING, np.where(trace & (values != MISSING), 0, values))
-    month = np.array([int(row[11:15]) * 12 + int(row[15:17]) - 1 for row in rows])
-    if len(np.unique(month * 3 + element)) != len(rows):
-        raise SystemExit(f"{rows[0][:11].decode()}: duplicate .dly record")
-    index, position = np.unique(month, return_inverse=True)
+    month_index = np.array(months)
+    if len(np.unique(month_index * 3 + element)) != len(rows):
+        raise SystemExit(f"{station}: duplicate .dly record")
+    index, position = np.unique(month_index, return_inverse=True)
     grid = np.full((len(index), 3, 31), MISSING, dtype=np.int64)
     grid[position, element] = values
     return index, grid
+
+
+def _dly_date(line: bytes, number: int) -> tuple[int, int]:
+    stamp = line[11:17]
+    if stamp.isdigit():
+        year, month = int(stamp[:4]), int(stamp[4:])
+        if year > 0 and 1 <= month <= 12:
+            return year, month
+    station = line[:11].decode("ascii", errors="replace")
+    raise SystemExit(f"{station}: invalid .dly date on line {number}")
 
 
 def _knmi_row(columns: list[str], line: str, number: int) -> tuple[int, int, list[int | None]] | None:
     """``(month index, day, [RH, TX, TN])`` of one data line; ``None`` after ``LAST_YEAR``."""
     try:
         row = dict(zip(columns, (field.strip() for field in line.split(",")), strict=True))
-        date = row["YYYYMMDD"]
-        year, month, day = int(date[:4]), int(date[4:6]), int(date[6:])
+        stamp = row["YYYYMMDD"]
+        if len(stamp) != 8 or not stamp.isdigit():
+            raise ValueError(f"invalid YYYYMMDD: {stamp!r}")
+        year, month, day = int(stamp[:4]), int(stamp[4:6]), int(stamp[6:])
+        date(year, month, day)
         if year > LAST_YEAR:
             return None
         values = [int(row[name]) if row[name] else None for name in ("RH", "TX", "TN")]
@@ -234,10 +263,13 @@ def prefilter(inventory: Path) -> set[str]:
     """Stations whose inventory years allow eligibility (a necessary condition; see the module docstring)."""
     years: dict[str, dict[str, tuple[int, int]]] = {}
     with inventory.open(encoding="ascii") as handle:
-        for line in handle:
+        for number, line in enumerate(handle, start=1):
             element = line[31:35]
             if element.encode() in ELEMENTS:
-                years.setdefault(line[:11], {})[element] = (int(line[36:40]), int(line[41:45]))
+                try:
+                    years.setdefault(line[:11], {})[element] = (int(line[36:40]), int(line[41:45]))
+                except ValueError as error:
+                    raise SystemExit(f"{inventory}: malformed inventory on line {number}: {error}") from error
     kept = set()
     for station, found in years.items():
         if len(found) < len(ELEMENTS):
@@ -251,17 +283,23 @@ def prefilter(inventory: Path) -> set[str]:
 
 def station_list(path: Path) -> dict[str, dict[str, object]]:
     """Metadata by ID from ``ghcnd-stations.txt``."""
+    stations: dict[str, dict[str, object]] = {}
     with path.open(encoding="utf-8") as handle:
-        return {
-            line[:11]: {
-                "name": line[41:71].strip(),
-                "latitude": float(line[12:20]),
-                "longitude": float(line[21:30]),
-                "elevation_m": float(line[31:37]),
-                "wmo_id": line[80:85].strip(),
-            }
-            for line in handle
-        }
+        for number, line in enumerate(handle, start=1):
+            station = line[:11]
+            if not STATION_ID.fullmatch(station):
+                raise SystemExit(f"{path}: invalid station ID on line {number}")
+            try:
+                stations[station] = {
+                    "name": line[41:71].strip(),
+                    "latitude": float(line[12:20]),
+                    "longitude": float(line[21:30]),
+                    "elevation_m": float(line[31:37]),
+                    "wmo_id": line[80:85].strip(),
+                }
+            except ValueError as error:
+                raise SystemExit(f"{path}: malformed station on line {number}: {error}") from error
+    return stations
 
 
 def _tar_members(source: Path, wanted: set[str]) -> Iterator[tuple[str, bytes]]:
@@ -325,12 +363,20 @@ def _knmi_bytes(path: Path) -> bytes:
             raise SystemExit(f"{path}: the zip has no etmgeg_260.txt") from error
 
 
-def build(ghcnd: Path, knmi: Path, selection: dict[str, object]) -> dict[str, str]:
+def build(ghcnd: Path, knmi: Path, selection: object) -> dict[str, str]:
     """CSV text by file name for the anchor and every selected station."""
-    classes = selection["classes"]
+    classes = selection.get("classes") if isinstance(selection, dict) else None
     if not isinstance(classes, list):
         raise SystemExit(f"{SELECTION_PATH}: classes is not a list")
-    wanted = {str(entry["id"]) for entry in classes if entry["id"] is not None}
+    wanted = set()
+    for entry in classes:
+        if not isinstance(entry, dict) or "id" not in entry:
+            raise SystemExit(f"{SELECTION_PATH}: class entry has no station ID")
+        station = entry["id"]
+        if station is not None:
+            if not isinstance(station, str) or not STATION_ID.fullmatch(station):
+                raise SystemExit(f"{SELECTION_PATH}: invalid station ID {station!r}")
+            wanted.add(station)
     files = {ANCHOR_FILE: to_csv(monthly(*parse_knmi(_knmi_bytes(knmi))))}
     for station, data in dly_files(ghcnd, wanted):
         files[f"{station}.csv"] = to_csv(monthly(*parse_dly(data)))
@@ -371,6 +417,21 @@ def _select(args: argparse.Namespace) -> int:
     return 0
 
 
+def _write_series(out: Path, files: dict[str, str]) -> None:
+    try:
+        out.mkdir()
+    except FileExistsError as error:
+        raise SystemExit(f"{out}: refusing to overwrite an existing path") from error
+    with ExitStack() as rollback:
+        rollback.callback(out.rmdir)
+        for name, text in files.items():
+            path = out / name
+            with path.open("xb") as handle:
+                rollback.callback(path.unlink)
+                handle.write(text.encode())
+        rollback.pop_all()
+
+
 def _prepare(args: argparse.Namespace) -> int:
     out: Path | None = args.out
     if out is not None:
@@ -379,13 +440,16 @@ def _prepare(args: argparse.Namespace) -> int:
         if not (out.parent.is_dir() and os.access(out.parent, os.W_OK)):
             raise SystemExit(f"{out.parent}: not a writable directory")
     try:
-        selection = json.loads(SELECTION_PATH.read_text())
+        selection = json.loads(SELECTION_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise SystemExit(f"{SELECTION_PATH}: cannot read the selection: {error}") from error
     try:
-        expected = json.loads(PROVENANCE_PATH.read_text())["checksum_sha256"]
-    except (OSError, ValueError, KeyError) as error:
+        provenance = json.loads(PROVENANCE_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
         raise SystemExit(f"{PROVENANCE_PATH}: cannot read the tier checksum: {error}") from error
+    expected = provenance.get("checksum_sha256") if isinstance(provenance, dict) else None
+    if not isinstance(expected, str) or not SHA256.fullmatch(expected):
+        raise SystemExit(f"{PROVENANCE_PATH}: invalid tier checksum")
     files = build(args.ghcnd, args.knmi, selection)
     for name in sorted(files):
         print(f"{hashlib.sha256(files[name].encode()).hexdigest()}  {name}")
@@ -396,12 +460,7 @@ def _prepare(args: argparse.Namespace) -> int:
         return 1
     print("tier digest matches inputs/t1b/provenance.json")
     if out is not None:
-        with TemporaryDirectory(dir=out.parent, prefix=".t1b-") as directory:
-            staged = Path(directory) / "series"
-            staged.mkdir()
-            for name, text in files.items():
-                (staged / name).write_bytes(text.encode())
-            os.rename(staged, out)
+        _write_series(out, files)
         print(f"wrote: {out}")
     return 0
 

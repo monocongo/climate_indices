@@ -13,6 +13,7 @@ import tarfile
 import zipfile
 from pathlib import Path
 from types import ModuleType
+from typing import IO, Any, cast
 
 import jsonschema
 import numpy as np
@@ -118,6 +119,13 @@ def test_data_after_december_2024_are_dropped() -> None:
 def test_duplicate_record_is_rejected() -> None:
     data = _month() + _month()
     with pytest.raises(SystemExit, match="duplicate"):
+        t1b.parse_dly(data)
+
+
+@pytest.mark.parametrize("stamp", [b"20XX02", b"200000", b"200013"])
+def test_invalid_dly_month_is_rejected(stamp: bytes) -> None:
+    data = _month().replace(b"200002", stamp, 1)
+    with pytest.raises(SystemExit, match=r"XX000000001: invalid \.dly date on line 1"):
         t1b.parse_dly(data)
 
 
@@ -241,6 +249,13 @@ def test_prefilter_boundaries(tmp_path: Path) -> None:
     assert t1b.prefilter(inventory) == {"XX000000001", "XX000000003"}
 
 
+def test_malformed_inventory_year_is_rejected(tmp_path: Path) -> None:
+    inventory = tmp_path / "inventory.txt"
+    inventory.write_text(f"XX000000001 {0.0:8.4f} {0.0:9.4f} PRCP xxxx 2024\n")
+    with pytest.raises(SystemExit, match="inventory.txt: malformed inventory on line 1"):
+        t1b.prefilter(inventory)
+
+
 def _knmi(days: list[tuple[int, str, str, str]]) -> bytes:
     rows = ["BRON: KNMI", "# STN,YYYYMMDD,   TN,   TX,   RH"]
     rows += [f"  260,{date},{tn:>5},{tx:>5},{rh:>5}" for date, tn, tx, rh in days]
@@ -263,6 +278,13 @@ def test_knmi_data_after_december_2024_are_dropped() -> None:
         _knmi([(20241231, "10", "50", "20"), (20250101, "x", "50", "20")])
     )  # a dropped row is not parsed
     assert index.tolist() == [2024 * 12 + 11]
+
+
+@pytest.mark.parametrize("stamp", [20000100, 20000132, 20000230, 20001301])
+def test_invalid_knmi_date_is_rejected(stamp: int) -> None:
+    data = _knmi([(stamp, "10", "50", "20")])
+    with pytest.raises(SystemExit, match="KNMI file: malformed row on line 3"):
+        t1b.parse_knmi(data)
 
 
 def test_knmi_bytes_reads_the_zip_member_or_exits(tmp_path: Path) -> None:
@@ -395,6 +417,21 @@ def test_select_names_an_inventory_station_that_is_not_listed(workspace: dict[st
         _select(workspace)
 
 
+def test_station_list_accepts_lowercase_hyphens_and_underscores(workspace: dict[str, Path]) -> None:
+    path = workspace["stations"]
+    path.write_text(path.read_text().replace("XX000000001", "XX00a_-0001"))
+    assert "XX00a_-0001" in t1b.station_list(path)
+
+
+@pytest.mark.parametrize(("start", "problem"), [(0, "invalid station ID"), (12, "malformed station")])
+def test_select_rejects_malformed_station_metadata(workspace: dict[str, Path], start: int, problem: str) -> None:
+    text = workspace["stations"].read_text()
+    workspace["stations"].write_text(text[:start] + "?" + text[start + 1 :])
+    with pytest.raises(SystemExit, match=rf"stations.txt: {problem} on line 1"):
+        _select(workspace)
+    assert not t1b.SELECTION_PATH.exists()
+
+
 def test_prepare_checks_its_paths_before_reading_the_data(workspace: dict[str, Path]) -> None:
     _select(workspace)
     argv = ["prepare", "--ghcnd", "absent", "--knmi", "absent"]
@@ -403,6 +440,26 @@ def test_prepare_checks_its_paths_before_reading_the_data(workspace: dict[str, P
         t1b.main([*argv, "--out", missing])
     with pytest.raises(SystemExit, match="tier checksum"):
         t1b.main(argv)
+
+
+@pytest.mark.parametrize("selection", [[], {"classes": [{}]}, {"classes": [{"id": "short"}]}])
+def test_prepare_rejects_an_invalid_selection_before_reading_data(
+    selection: object, workspace: dict[str, Path]
+) -> None:
+    t1b.SELECTION_PATH.write_text(json.dumps(selection))
+    t1b.PROVENANCE_PATH.write_text(json.dumps({"checksum_sha256": "0" * 64}))
+    with pytest.raises(SystemExit, match="selection.json"):
+        t1b.main(["prepare", "--ghcnd", "absent", "--knmi", "absent"])
+
+
+@pytest.mark.parametrize("provenance", [[], {"checksum_sha256": 0}, {"checksum_sha256": "short"}])
+def test_prepare_rejects_an_invalid_checksum_before_reading_data(
+    provenance: object, workspace: dict[str, Path]
+) -> None:
+    t1b.SELECTION_PATH.write_text(json.dumps({"classes": []}))
+    t1b.PROVENANCE_PATH.write_text(json.dumps(provenance))
+    with pytest.raises(SystemExit, match="tier checksum"):
+        t1b.main(["prepare", "--ghcnd", "absent", "--knmi", "absent"])
 
 
 def test_prepare_publishes_only_a_matching_digest(workspace: dict[str, Path]) -> None:
@@ -419,6 +476,39 @@ def test_prepare_publishes_only_a_matching_digest(workspace: dict[str, Path]) ->
     assert (out / "XX000000001.csv").read_text() == files["XX000000001.csv"]
     with pytest.raises(SystemExit, match="refusing"):
         t1b.main(argv)
+
+
+@pytest.mark.parametrize("occupied", [False, True])
+def test_prepare_preserves_an_occupied_destination_and_rolls_back_failed_publication(
+    workspace: dict[str, Path], monkeypatch: pytest.MonkeyPatch, occupied: bool
+) -> None:
+    out = workspace["root"] / "series"
+    files = {"first.csv": "first\n", "second.csv": "second\n"}
+    digest = t1b.listing_digest(files)
+    t1b.SELECTION_PATH.write_text(json.dumps({"classes": []}))
+    t1b.PROVENANCE_PATH.write_text(json.dumps({"checksum_sha256": digest}))
+
+    def build(*_: object) -> dict[str, str]:
+        if occupied:
+            out.mkdir()
+        return files
+
+    original_open = Path.open
+
+    def open_path(path: Path, *args: Any, **kwargs: Any) -> IO[Any]:
+        if path == out / "second.csv":
+            raise OSError(errno.ENOSPC, "no space left")
+        return cast(IO[Any], original_open(path, *args, **kwargs))
+
+    monkeypatch.setattr(t1b, "build", build)
+    if not occupied:
+        monkeypatch.setattr(Path, "open", open_path)
+    with pytest.raises(SystemExit, match="refusing" if occupied else "no space"):
+        t1b.main(["prepare", "--ghcnd", "unused", "--knmi", "unused", "--out", str(out)])
+    if occupied:
+        assert list(out.iterdir()) == []
+    else:
+        assert not out.exists()
 
 
 def test_t1b_records_validate_and_agree_with_the_committed_series_and_inputs_doc() -> None:

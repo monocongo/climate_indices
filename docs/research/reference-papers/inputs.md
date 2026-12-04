@@ -258,12 +258,20 @@ the committed series are then the pinned copy.
 uv run python intercomparison/t1b_stations.py prepare --ghcnd "$DATA_DIR/ghcnd_all.tar.gz" --knmi "$DATA_DIR/etmgeg_260.zip"
 ```
 
-This checks the tier digest. To write the series too, add `--out "$DATA_DIR/series"`; that path must not exist.
+This checks the rebuilt series against the tier digest. It does not check the raw download digests in `sources.json`.
+To check a retained download against that file, run `shasum -a 256` on the raw file and compare the recorded digest.
+To write the series too, add `--out "$DATA_DIR/series"`; that path must not exist.
+Wait for `prepare` to succeed before using the output directory. An abrupt stop can leave an incomplete directory.
 
-**Verify.** This prints the tier digest, `9410e7347c2827a6b266197a2a7d830156a7ef99834d1a59340747f7d15bea1a`:
+**Verify.** Run this command with only the five pinned CSV files in `series/`.
+It prints the tier digest, `9410e7347c2827a6b266197a2a7d830156a7ef99834d1a59340747f7d15bea1a`:
 
 ```bash
-(cd intercomparison/inputs/t1b/series && LC_ALL=C shasum -a 256 *.csv | shasum -a 256)
+(
+  cd intercomparison/inputs/t1b/series || exit
+  export LC_ALL=C
+  shasum -a 256 *.csv | shasum -a 256
+)
 ```
 
 ## T2: regional grids
