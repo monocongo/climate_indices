@@ -57,7 +57,7 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CE_API_KEY", raising=False)
 
 
-def _response(body: dict[str, Any], dates: tuple[str, ...] = ("2000-01-30", "2000-02-29")) -> dict[str, Any]:
+def _response(body: dict[str, Any], dates: tuple[str | None, ...] = ("2000-01-30", "2000-02-29")) -> dict[str, Any]:
     """The recorded response shape: one block per coordinate, -9999 for a missing observation."""
     return {
         "Data": [
@@ -161,6 +161,43 @@ def test_cap_spans_requests_and_a_partly_cached_plan_sends_the_rest(monkeypatch:
     assert [body["coordinates"] for body in bodies] == [_plan()[1].body["coordinates"]]
 
 
+def test_successful_retry_can_spend_the_cap_before_the_next_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    plan = _plan()
+    calls = []
+
+    def answer(request: Any, timeout: float) -> Any:
+        body = json.loads(request.data)
+        calls.append(body)
+        if len(calls) < 3:
+            raise urllib.error.HTTPError(request.full_url, 503, "busy", {}, None)  # type: ignore[arg-type]
+        return io.BytesIO(json.dumps(_response(body)).encode())
+
+    monkeypatch.setattr(pilot, "_open_request", answer)
+    monkeypatch.setenv("CE_API_KEY", SECRET)
+    with pytest.raises(providers.BudgetExceededError, match="cap of 3.*is reached"):
+        providers.fetch_requests(plan, cap=3)
+    assert calls == [plan[0].body] * 3
+    assert [request.path.exists() for request in plan] == [True, False]
+
+
+def test_overlapping_fetches_have_independent_caps(monkeypatch: pytest.MonkeyPatch) -> None:
+    outer = _plan(("spi",))[:1]
+    inner = _plan(("spei",))[:1]
+    variables = []
+
+    def answer(request: Any, timeout: float) -> Any:
+        body = json.loads(request.data)
+        variables.append(body["variable"])
+        if body["variable"] == "spi":
+            assert providers.fetch_requests(inner, cap=1) == 1
+        return io.BytesIO(json.dumps(_response(body)).encode())
+
+    monkeypatch.setattr(pilot, "_open_request", answer)
+    monkeypatch.setenv("CE_API_KEY", SECRET)
+    assert providers.fetch_requests(outer, cap=1) == 1
+    assert variables == ["spi", "spei"]
+
+
 def test_unreadable_body_on_the_last_allowed_request_does_not_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     waits: list[float] = []
     monkeypatch.setattr(pilot, "_open_request", lambda *_: io.BytesIO(b'{"Data": ['))
@@ -229,6 +266,17 @@ def test_missing_key_is_reported() -> None:
         providers.fetch_requests(plan, cap=2)
 
 
+@pytest.mark.parametrize("dates", [("2000-01-30", "2000-01-30"), ("2000-01-30", None), ("2000-01-30", "2000-02-30")])
+def test_cache_refuses_unusable_provider_dates(monkeypatch: pytest.MonkeyPatch, dates: tuple[str | None, ...]) -> None:
+    planned = _plan()[:1]
+    answer = _response(planned[0].body, dates)
+    monkeypatch.setattr(pilot, "_open_request", lambda *_: io.BytesIO(json.dumps(answer).encode()))
+    monkeypatch.setenv("CE_API_KEY", SECRET)
+    with pytest.raises(RuntimeError, match="valid and unique"):
+        providers.fetch_requests(planned, cap=1)
+    assert not planned[0].path.exists()
+
+
 @pytest.mark.parametrize(
     ("key", "answer", "message"),
     [
@@ -282,10 +330,12 @@ def test_climate_engine_adapter_writes_one_series_per_point(tmp_path: Path, monk
     assert sampled[0] == values[0]
     assert np.isnan(sampled[1:]).all()
     monkeypatch.delenv("CE_API_KEY")
-    positions["request_cap"] = 0
+    positions.update(request_cap=0, plotting_position="tukey")
     assert climate_engine.main(_write_request(tmp_path, "spi", positions)) == 0
     again = contract.read_result(tmp_path / "out" / "result.json")
     assert again["effective_method"]["values_sha256"] == result["effective_method"]["values_sha256"]
+    (warning,) = contract.diff_method(positions, again["effective_method"])
+    assert "'plotting_position'" in warning
 
 
 @pytest.mark.parametrize(
@@ -302,6 +352,8 @@ def test_climate_engine_adapter_writes_one_series_per_point(tmp_path: Path, monk
         {"calibration_years": [1981.0, 2016]},
         {"comparison_years": [1981]},
         {"points": [[10**400, 30.7]]},
+        {"points": ["12", "34"]},
+        {"points": [[True, 30.7]]},
     ],
 )
 def test_climate_engine_adapter_refuses_bad_positions(tmp_path: Path, change: dict[str, Any]) -> None:
@@ -446,6 +498,8 @@ def test_gridmet_drought_adapter_reads_once_then_from_cache(tmp_path: Path, monk
         {"pentad_shift_days": 5},
         {"bbox": [-83.0, 29.5, -85.0, 35.0]},
         {"bbox": [-181.0, 29.5, -83.0, 35.0]},
+        {"bbox": [-(10**400), 29.5, -83.0, 35.0]},
+        {"bbox": "0123"},
     ],
 )
 def test_gridmet_drought_adapter_refuses_bad_positions(tmp_path: Path, change: dict[str, Any]) -> None:
@@ -455,12 +509,27 @@ def test_gridmet_drought_adapter_refuses_bad_positions(tmp_path: Path, change: d
         gridmet_drought.main(argv)
 
 
-def test_altered_field_cache_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("change", ["value", "coordinates", "request", "legacy"])
+def test_altered_field_cache_is_refused(monkeypatch: pytest.MonkeyPatch, change: str) -> None:
     _earth_engine(monkeypatch)
     providers.read_gridmet_inputs(pilot.PILOT_BBOX)
-    (path,) = (providers.CACHE_DIR / "earthengine").glob("*.nc")
+    directory = providers.CACHE_DIR / "earthengine"
+    (path,) = directory.glob("*.nc")
+    if change == "request":
+        other_bbox = (-86.0, 29.5, -83.3, 35.0)
+        providers.read_gridmet_inputs(other_bbox)
+        (other_path,) = set(directory.glob("*.nc")) - {path}
+        other_path.write_bytes(path.read_bytes())
+        with pytest.raises(RuntimeError, match="does not match its recorded SHA-256"):
+            providers.read_gridmet_inputs(other_bbox)
+        return
     altered = xr.load_dataset(path, engine="h5netcdf")
-    altered["precipitation"][1, 1, 1] += 1
+    if change == "coordinates":
+        altered = altered.assign_coords(x=altered.x + 0.1)
+    elif change == "legacy":
+        altered.attrs.pop("cache_sha256")
+    else:
+        altered["precipitation"][1, 1, 1] += 1
     altered.to_netcdf(path, engine="h5netcdf")
     with pytest.raises(RuntimeError, match="does not match its recorded SHA-256"):
         providers.read_gridmet_inputs(pilot.PILOT_BBOX)

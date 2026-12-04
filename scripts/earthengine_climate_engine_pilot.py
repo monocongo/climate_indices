@@ -56,7 +56,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.message import Message
@@ -354,22 +354,17 @@ def grids_match(left: dict[str, Any], right: dict[str, Any]) -> bool:
     )
 
 
-def check_monthly_totals(values: Any, name: str) -> None:
-    """Reject negative or implausibly small or large monthly totals.
-
-    Earth Engine does not carry band units into the xarray attributes, so the
-    source unit is taken from the catalog (millimetres per day) instead of being
-    read back. These wide bands catch the two silent failures that matter: a
-    metres-versus-millimetres scaling, which is three orders of magnitude low, and
-    a per-day value that was never summed.
-    """
-    low, high = MONTHLY_TOTAL_BANDS[name]
+def check_monthly_totals(values: Any, name: str, *, check_pilot_mean: bool = True) -> None:
+    """Validate monthly totals and, for the pilot region, check the mean for unit errors."""
     finite = np.asarray(values, dtype="float64")
     finite = finite[np.isfinite(finite)]
     if finite.size == 0:
         raise RuntimeError(f"{name} holds no finite values")
     if finite.min() < 0.0:
         raise RuntimeError(f"{name} holds negative values, which no monthly total of this band can be")
+    if not check_pilot_mean:
+        return
+    low, high = MONTHLY_TOTAL_BANDS[name]
     domain_mean = float(np.mean(finite))
     if not low <= domain_mean <= high:
         raise RuntimeError(
@@ -425,7 +420,7 @@ def open_monthly_gridmet(
     dataset = dataset.assign_coords(time=("time", [month.last_day for month in months]))
     dataset = dataset.rename({"pr": "precipitation", "eto": "reference_et", "etr": "alfalfa_et"})
     for name in ("precipitation", "reference_et", "alfalfa_et"):
-        check_monthly_totals(dataset[name].values, name)
+        check_monthly_totals(dataset[name].values, name, check_pilot_mean=bbox == PILOT_BBOX)
     dataset["precipitation"].attrs.update(
         units="mm",
         long_name="precipitation total",
@@ -737,7 +732,13 @@ def _http_error_retry(error: urllib.error.HTTPError, attempt: int, wait: float) 
     return message, max(wait, _retry_after_seconds(headers.get("Retry-After", "")))
 
 
-def climate_engine_request(endpoint: str, body: dict[str, Any], key: str) -> dict[str, Any]:
+def climate_engine_request(
+    endpoint: str,
+    body: dict[str, Any],
+    key: str,
+    *,
+    open_request: Callable[[urllib.request.Request, float], Any] | None = None,
+) -> dict[str, Any]:
     """POST one request to the Climate Engine API and return the decoded JSON.
 
     The request uses at most :data:`CE_ATTEMPTS` attempts in total after transport
@@ -755,11 +756,13 @@ def climate_engine_request(endpoint: str, body: dict[str, Any], key: str) -> dic
         headers={"Authorization": key, "Content-Type": "application/json"},
         method="POST",
     )
+    if open_request is None:
+        open_request = _open_request
     decoded: Any = None
     for attempt in range(1, CE_ATTEMPTS + 1):
         wait = CE_RETRY_DELAY_SECONDS * 2 ** (attempt - 1)
         try:
-            with _open_request(request, HTTP_TIMEOUT_SECONDS) as response:
+            with open_request(request, HTTP_TIMEOUT_SECONDS) as response:
                 decoded = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
             message, wait = _http_error_retry(error, attempt, wait)
@@ -869,7 +872,9 @@ def parse_climate_engine_points(payload: dict[str, Any], variable: str) -> dict[
         if not records:
             raise RuntimeError(f"no records for point {label!r}")
         value_column = _value_column(records[0], variable)
-        index = pd.to_datetime([record["Date"] for record in records])
+        index = pd.to_datetime([record["Date"] for record in records], format="%Y-%m-%d", errors="coerce")
+        if index.hasnans or not index.is_unique:
+            raise RuntimeError("the response dates must be valid and unique for each point")
         values = np.asarray([record[value_column] for record in records], dtype="float64")
         series = pd.Series(values, index=index, name=variable)
         point = (float(coordinates[0]), float(coordinates[1]))

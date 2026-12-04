@@ -33,17 +33,16 @@ MAX_PENTAD_SHIFT_DAYS = 4  # a pentad stamp is at most this far from the other e
 
 def _region(positions: dict[str, Any]) -> tuple[list[float], list[tuple[float, float]]]:
     bbox = positions.get("bbox")
-    try:
-        west, south, east, north = (float(v) for v in bbox)  # type: ignore[union-attr]
-    except (TypeError, ValueError) as error:
-        raise contract.ContractError(f"bbox: expected [west, south, east, north], not {bbox!r}") from error
+    if not isinstance(bbox, list) or len(bbox) != 4 or any(type(v) not in (int, float) for v in bbox):
+        raise contract.ContractError(f"bbox: expected [west, south, east, north], not {bbox!r}")
+    west, south, east, north = bbox
     if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
         raise contract.ContractError(f"bbox: {bbox!r} is empty or not in degrees")
     points = providers.parse_points(positions.get("points"))
     # the nearest cell of a point outside the region would be an edge cell, silently somewhere else
     if not all(west <= x <= east and south <= y <= north for x, y in points):
         raise contract.ContractError(f"points: every point must lie inside bbox {bbox!r}")
-    return [west, south, east, north], points
+    return [float(v) for v in bbox], points
 
 
 def compute(request: dict[str, Any], inputs: dict[str, Any]) -> dict[str, Any]:

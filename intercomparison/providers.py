@@ -22,7 +22,7 @@ import os
 import sys
 import tempfile
 import urllib.error
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -128,10 +128,8 @@ def _raise_attempt_failure(error: Exception, sent: int, cap: int) -> NoReturn:
     raise BudgetExceededError(f"{failure} on the last request the cap of {cap} allows") from None
 
 
-@contextlib.contextmanager
-def _attempt_cap(cap: int) -> Iterator[Callable[[], int]]:
-    """Count every HTTP attempt of the pilot's retry loop and stop at ``cap``: a retry spends quota too."""
-    original = pilot._open_request
+def _attempt_cap(cap: int) -> tuple[Callable[[Any, float], Any], Callable[[], int]]:
+    """Return a request opener and attempt count specific to this fetch."""
     sent = 0
 
     def counted(request: Any, timeout: float) -> Any:
@@ -140,7 +138,7 @@ def _attempt_cap(cap: int) -> Iterator[Callable[[], int]]:
             raise BudgetExceededError(f"the cap of {cap} Climate Engine requests is reached; cached responses are kept")
         sent += 1
         try:
-            with original(request, timeout) as response:
+            with pilot._open_request(request, timeout) as response:
                 body = response.read()
             if sent >= cap:
                 json.loads(body.decode("utf-8"))  # the pilot retries an unreadable body too
@@ -148,11 +146,7 @@ def _attempt_cap(cap: int) -> Iterator[Callable[[], int]]:
             _raise_attempt_failure(error, sent, cap)
         return io.BytesIO(body)
 
-    pilot._open_request = counted
-    try:
-        yield lambda: sent
-    finally:
-        pilot._open_request = original
+    return counted, lambda: sent
 
 
 def _points_of(request: PlannedRequest, response: dict[str, Any]) -> dict[Point, pd.Series]:
@@ -184,23 +178,23 @@ def fetch_requests(plan: Sequence[PlannedRequest], cap: int) -> int:
     key = os.environ.get("CE_API_KEY", "").strip()
     if not key:
         raise SystemExit(f"CE_API_KEY is not set and {len(pending)} Climate Engine requests are not cached")
-    with _attempt_cap(cap) as sent:
-        for number, request in enumerate(pending, start=1):
-            response = pilot.climate_engine_request(pilot.CE_ENDPOINT, request.body, key)
-            # compared as escaped JSON: a quote or backslash in the key is escaped in the dump too
-            if json.dumps(key)[1:-1] in json.dumps(response):
-                raise RuntimeError("the response echoes the API key; nothing is cached")
-            points = _points_of(request, response)  # an unusable response must not become a cache hit
-            document = {
-                "endpoint": pilot.CE_ENDPOINT,
-                "body": request.body,
-                "fetched_utc": datetime.now(UTC).isoformat(),
-                "response": response,
-                "values_sha256": values_sha256(points),
-            }
-            _install_first(request.path, functools.partial(contract.write_json, document=document))
-            print(f"cached Climate Engine request {number} of {len(pending)}", file=sys.stderr)
-        return sent()
+    open_request, sent = _attempt_cap(cap)
+    for number, request in enumerate(pending, start=1):
+        response = pilot.climate_engine_request(pilot.CE_ENDPOINT, request.body, key, open_request=open_request)
+        # compared as escaped JSON: a quote or backslash in the key is escaped in the dump too
+        if json.dumps(key)[1:-1] in json.dumps(response):
+            raise RuntimeError("the response echoes the API key; nothing is cached")
+        points = _points_of(request, response)  # an unusable response must not become a cache hit
+        document = {
+            "endpoint": pilot.CE_ENDPOINT,
+            "body": request.body,
+            "fetched_utc": datetime.now(UTC).isoformat(),
+            "response": response,
+            "values_sha256": values_sha256(points),
+        }
+        _install_first(request.path, functools.partial(contract.write_json, document=document))
+        print(f"cached Climate Engine request {number} of {len(pending)}", file=sys.stderr)
+    return sent()
 
 
 def cached_points(request: PlannedRequest) -> tuple[dict[Point, pd.Series], str]:
@@ -233,11 +227,26 @@ def _earth_engine() -> tuple[Any, dict[str, Any]]:
     return ee, daily
 
 
+def _field_cache_hash(dataset: xr.Dataset, request_sha256: str, meta: Mapping[str, Any]) -> str:
+    # Keep the pilot's value digest comparable to the published report.
+    return request_hash(
+        {
+            "request_sha256": request_sha256,
+            "metadata": meta,
+            "grid": {dim: dataset[dim].values.tolist() for dim in ("x", "y")},
+            "band_dims": {name: list(band.dims) for name, band in dataset.data_vars.items()},
+        }
+    )
+
+
 def _cached_field(
-    collection: str, document: Mapping[str, Any], read: Callable[[Any, dict[str, Any]], tuple[xr.Dataset, dict]]
+    collection: str,
+    document: Mapping[str, Any],
+    read: Callable[[Any, dict[str, Any]], tuple[xr.Dataset, dict[str, Any]]],
 ) -> tuple[xr.Dataset, dict[str, Any]]:
     """A gridded read, from the cache or from Earth Engine, with its revision and value checksum."""
-    name = f"{collection.replace('/', '_')}-{request_hash({'collection': collection, **document})}.nc"
+    request_sha256 = request_hash({"collection": collection, **document})
+    name = f"{collection.replace('/', '_')}-{request_sha256}.nc"
     path = CACHE_DIR / "earthengine" / name
     if not path.exists():
         ee, native = _earth_engine()
@@ -246,14 +255,19 @@ def _cached_field(
         dataset, extra = read(ee, pilot.crop_grid_to_bbox(native, tuple(document["bbox"])))
         dataset = dataset.load()
         meta = {"revision": revision, "values_sha256": pilot.input_checksum(dataset), **extra}
-        dataset.attrs = {"provider_meta": json.dumps(meta)}
+        dataset.attrs = {
+            "provider_meta": json.dumps(meta),
+            "cache_sha256": _field_cache_hash(dataset, request_sha256, meta),
+        }
         for variable in dataset.variables.values():
             variable.encoding = {}
         _install_first(path, lambda target: dataset.to_netcdf(target, engine="h5netcdf"))
     dataset = xr.load_dataset(path, engine="h5netcdf")
     meta = json.loads(dataset.attrs["provider_meta"])
-    if pilot.input_checksum(dataset) != meta["values_sha256"]:
-        raise RuntimeError(f"{path} does not match its recorded SHA-256; delete it to read the product again")
+    if pilot.input_checksum(dataset) != meta["values_sha256"] or dataset.attrs.get("cache_sha256") != _field_cache_hash(
+        dataset, request_sha256, meta
+    ):
+        raise RuntimeError(f"{path} does not match its recorded SHA-256; move it out of the cache before reading again")
     return dataset, meta
 
 
@@ -286,12 +300,14 @@ def read_drought_reference(bbox: Sequence[float], pentad_shift_days: int = 0) ->
 
 def parse_points(value: Any) -> list[Point]:
     """``[[longitude, latitude], ...]`` in degrees, without duplicates."""
-    try:
-        points = [(float(longitude), float(latitude)) for longitude, latitude in value]
-    except (TypeError, ValueError, OverflowError) as error:
-        raise contract.ContractError(f"points: expected [[longitude, latitude], ...], not {value!r}") from error
+    if not isinstance(value, list) or any(
+        not isinstance(point, list) or len(point) != 2 or any(type(v) not in (int, float) for v in point)
+        for point in value
+    ):
+        raise contract.ContractError(f"points: expected [[longitude, latitude], ...], not {value!r}")
+    if not all(-180 <= longitude <= 180 and -90 <= latitude <= 90 for longitude, latitude in value):
+        raise contract.ContractError(f"points: {value!r} is not longitude, latitude in degrees")
+    points = [(float(longitude), float(latitude)) for longitude, latitude in value]
     if not points or len(set(points)) != len(points):
         raise contract.ContractError("points: expected at least one point and no duplicates")
-    if not all(-180 <= longitude <= 180 and -90 <= latitude <= 90 for longitude, latitude in points):
-        raise contract.ContractError(f"points: {value!r} is not longitude, latitude in degrees")
     return points
