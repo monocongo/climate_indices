@@ -223,3 +223,13 @@ def test_a_result_file_is_never_overwritten(bench, tmp_path):
 
     assert out.read_text() == "kept"
     assert list(tmp_path.iterdir()) == [out]
+
+
+def test_a_full_grid_row_records_the_references_it_is_compared_with(bench, monkeypatch, tmp_path):
+    monkeypatch.setattr(bench, "spawn", lambda spec: {"digest": f"{spec['backend']}-{spec['index']}"})
+
+    rows = [row for row, *_ in bench.grid_jobs(tmp_path, months=12, cells=64, workloads=("pdsi", "scpdsi"))]
+
+    recorded = {(row["index"], row["backend"]): row["reference_sha256"] for row in rows}
+    assert recorded["pdsi", "rust"] == {"python": "python-pdsi", "rust": "rust-pdsi"}
+    assert recorded["scpdsi", "rust"] == {"rust": "rust-scpdsi"}  # no python reference at this scale

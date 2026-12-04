@@ -715,6 +715,11 @@ def grid_jobs(work: Path, months: int, cells: int, workloads: Sequence[str] = WO
                 }
                 if mode == "pool":
                     row.update(threads=threads, blocks=blocks)
+                if workload != "subset":
+                    # what this row is compared with; no python entry means the backend against itself
+                    row["reference_sha256"] = {
+                        b: references[b] for b in sorted(references.keys() & {"python", backend})
+                    }
                 jobs.append((row, job, n_cells, months))
     return jobs
 
@@ -996,7 +1001,7 @@ def benchmark(args: argparse.Namespace) -> int:
         "revision": revision(),
         "hardware": hardware(),
         "repetitions": args.repeat,
-        "equivalence": f"rtol = atol = {RTOL}; full grid: byte identity",
+        "equivalence": f"rtol = atol = {RTOL}; full grid: byte identity with each row's reference_sha256",
     }
     if args.command == "library":
         jobs = library_jobs(work)
