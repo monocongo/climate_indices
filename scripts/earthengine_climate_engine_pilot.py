@@ -501,7 +501,8 @@ def open_drought_reference(
         month_end_day = int(
             np.datetime64(comparison_months[position].last_day).astype("datetime64[ms]").astype("int64")
         )
-        anchor_days.append(int(month_end_day // milliseconds_per_day - int(stamps[int(index)]) // milliseconds_per_day))
+        stamp_day = int(stamps[int(index)]) // milliseconds_per_day + shift_days  # the day the selection read
+        anchor_days.append(int(month_end_day // milliseconds_per_day - stamp_day))
     anchor = {
         "pentads_read": float(len(chosen)),
         "anchor_days_before_month_end_min": float(min(anchor_days)),

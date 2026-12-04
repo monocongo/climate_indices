@@ -511,9 +511,15 @@ def test_drought_reference_selects_pentads_after_the_shift(
     bands = tuple(f"{index}{suffix}" for suffix in pilot.SCALES.values() for index in ("spi", "spei", "eddi"))
     monkeypatch.setattr(pilot.xr, "open_dataset", lambda *_, **__: _field(bands, pilot.COMPARISON_YEARS))
     ee = SimpleNamespace(ImageCollection=collection, List=_Images)
-    pilot.open_drought_reference(ee, months, {}, shift_days=shift_days)
+    _, anchor = pilot.open_drought_reference(ee, months, {}, shift_days=shift_days)
     # 31 January 1981 is the seventh pentad stamp: unshifted it ends January, four days later it does not
     assert chosen[0] == january
+    # offsets are measured from the shifted stamp, so a selected pentad never stands after its month end
+    offsets = [
+        (months[n].last_day - pd.Timestamp(stamps[i], unit="ms")).days - shift_days for n, i in enumerate(chosen)
+    ]
+    assert anchor["anchor_days_before_month_end_min"] == min(offsets) >= 0
+    assert anchor["anchor_days_before_month_end_max"] == max(offsets)
 
 
 def test_study_exit_code_follows_the_comparison(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
