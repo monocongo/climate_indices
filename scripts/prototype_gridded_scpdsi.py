@@ -234,8 +234,10 @@ def sweep(inputs: Path, workers: Sequence[int], repeat: int, out: Path) -> None:
             part = Path(scratch) / f"{mode}-{n}.json"
             command = [sys.executable, str(Path(__file__).resolve()), "run", "--inputs", str(inputs)]
             command += ["--mode", mode, "--workers", str(n), "--repeat", str(repeat), "--out", str(part)]
-            subprocess.run(command, check=True)  # nosec B603 # this interpreter, validated arguments
-            runs.append(json.loads(part.read_text(encoding="utf-8")))
+            # S8705: this interpreter and script, list argv with no shell, argparse-typed values.
+            subprocess.run(command, check=True)  # nosec B603 # NOSONAR (S8705)
+            # S8707: a fixed name inside this function's own temporary directory.
+            runs.append(json.loads(part.read_text(encoding="utf-8")))  # NOSONAR (S8707)
             print(f"{mode} x{n}: {runs[-1]['ms_per_cell']:.3f} ms/cell, {runs[-1]['failure_count']} failures")
     if len({entry["output_sha256"] for entry in runs}) != 1:
         raise SystemExit("the configurations did not produce identical outputs")
@@ -255,7 +257,8 @@ def sweep(inputs: Path, workers: Sequence[int], repeat: int, out: Path) -> None:
         "inputs": provenance,
         "runs": runs,
     }
-    out.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    # S8707: the operator's own --out path.
+    out.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")  # NOSONAR (S8707)
 
 
 def harmonized_awc(prcp0: xr.DataArray, raster_dir: Path, cache_dir: Path) -> tuple[np.ndarray, int]:
@@ -359,7 +362,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         prepare(args.prcp, args.tavg, args.usgs_awc_dir, args.awc_cache_dir, args.stride, args.out)
     elif args.command == "run":
         record = run(args.inputs, args.mode, args.workers, args.repeat)
-        args.out.write_text(json.dumps(record), encoding="utf-8")
+        # S8707: the --out path of the operator, or the one sweep() chose in its temporary directory.
+        args.out.write_text(json.dumps(record), encoding="utf-8")  # NOSONAR (S8707)
     else:
         sweep(args.inputs, args.workers, args.repeat, args.out)
     return 0
