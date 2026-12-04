@@ -2013,7 +2013,7 @@ divisions and subset: against an untimed reference of the same backend and
 against the Python reference, rtol = atol = 1e-10 with identical NaN positions
 and signs. Full-grid `pdsi()`: byte identity (SHA-256) with both references.
 Full-grid `scpdsi()`: byte identity with an untimed serial Rust reference; the
-backends are compared on the subset only.
+backends are compared on the subset only. Comparators:
 each against its own recipe's untimed run (byte identity for `pdi.f`,
 `jonking93` and `Sibada/scPDSI`; the 1e-10 tolerance for `ktripa`). Start-up rows compute no
 output, so they have no equivalence check; the `equivalence_passed` flag on them
@@ -2128,7 +2128,7 @@ resident memory is 12.0 to 13.2 GiB.
 | climate_indices, Python block | `pdsi` | 1.368 [1.339-1.376] | 0.038 | 1.322 | 0.715 | 293 |
 | climate_indices, Rust loop | `pdsi` | 0.0464 [0.0460-0.0470] | 0.0061 | 0.0114 | 0.715 | 218 |
 | climate_indices, Rust block | `pdsi` | 0.0264 [0.0260-0.0361] | 0.0118 | 0.0095 | 0.715 | 253 |
-| climate_indices, Python loop | `scpdsi` | 18.60 [18.57-19.02] | 10.63 | 5.52 | 0.715 | 217 |
+| climate_indices, Python loop | `scpdsi` | 18.60 [18.57-19.02] | 10.63 | 5.51 | 0.715 | 217 |
 | climate_indices, Rust loop | `scpdsi` | 0.1038 [0.0983-0.1047] | 0.0064 | 0.032 | 0.715 | 218 |
 
 Read each row with these limits:
