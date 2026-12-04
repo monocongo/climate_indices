@@ -86,7 +86,7 @@ class CalibrationPeriod:
         before all-leap conversion. Fitting-quality warnings remain independent.
         """
         time_index = pd.DatetimeIndex(time_values)
-        time_years = time_index.year.values
+        time_years = np.asarray(time_index.year)
         calibration_mask = (time_years >= self.start_year) & (time_years <= self.end_year)
         calibration_values = values[calibration_mask]
         if len(calibration_values) == 0:

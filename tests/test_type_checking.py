@@ -1,10 +1,10 @@
-"""Static type verification tests for mypy.
+"""Static type verification tests for ty.
 
-These tests use typing.assert_type() to verify that mypy correctly infers
-return types for the overloaded public API functions. assert_type() is a
-runtime no-op, so only mypy enforces them: the `lint` CI job runs
-`mypy src/ tests/test_type_checking.py`. The `meta` job also runs this module
-under pytest, which executes the call bodies but verifies no types.
+These tests use typing.assert_type() to verify that the type checker correctly
+infers return types for the overloaded public API functions. assert_type() is a
+runtime no-op, so only a type checker enforces them: the `lint` CI job runs
+`ty check`, whose configured paths include this module. The `meta` job also runs
+this module under pytest, which executes the call bodies but verifies no types.
 """
 
 from __future__ import annotations
@@ -131,7 +131,7 @@ def test_energy_xarray_return_types() -> None:
 
 
 def test_spi_numpy_return_type() -> None:
-    """Verify mypy infers np.ndarray for NumPy input."""
+    """Verify the checker infers np.ndarray for NumPy input."""
     # 40 years * 12 months = 480 values
     rng = np.random.default_rng(42)
     values = rng.gamma(shape=2.0, scale=50.0, size=480)
@@ -162,7 +162,7 @@ def test_fit_diagnostics_numpy_aggregation_type() -> None:
 
 
 def test_spi_xarray_return_type() -> None:
-    """Verify mypy infers xr.DataArray for xarray input."""
+    """Verify the checker infers xr.DataArray for xarray input."""
     time = pd.date_range("1980-01-01", "2019-12-01", freq="MS")
     rng = np.random.default_rng(42)
     values = xr.DataArray(
@@ -262,7 +262,7 @@ def test_pnp_legacy_keyword_types() -> None:
 
 
 def test_spei_numpy_return_type() -> None:
-    """Verify mypy infers np.ndarray for NumPy input."""
+    """Verify the checker infers np.ndarray for NumPy input."""
     # 40 years * 12 months = 480 values
     rng = np.random.default_rng(42)
     precips = rng.gamma(shape=2.0, scale=50.0, size=480)
@@ -281,7 +281,7 @@ def test_spei_numpy_return_type() -> None:
 
 
 def test_spei_xarray_return_type() -> None:
-    """Verify mypy infers xr.DataArray for xarray input."""
+    """Verify the checker infers xr.DataArray for xarray input."""
     time = pd.date_range("1980-01-01", "2019-12-01", freq="MS")
     rng = np.random.default_rng(42)
     precips = xr.DataArray(
@@ -315,12 +315,12 @@ def test_flood_xarray_return_types() -> None:
 
 
 def test_kbdi_numpy_return_type() -> None:
-    """Verify mypy infers np.ndarray for NumPy input.
+    """Verify the checker infers np.ndarray for NumPy input.
 
     Regression test: the xr.DataArray overload must be declared before the
     npt.ArrayLike overload. xr.DataArray implements __array__, so it
     satisfies npt.ArrayLike structurally -- if the ArrayLike overload came
-    first, mypy would match it for DataArray calls too, and the DataArray
+    first, a checker would match it for DataArray calls too, and the DataArray
     overload below would be unreachable.
     """
     rng = np.random.default_rng(42)
@@ -334,7 +334,7 @@ def test_kbdi_numpy_return_type() -> None:
 
 
 def test_kbdi_xarray_return_type() -> None:
-    """Verify mypy infers xr.DataArray for xarray input (see test_kbdi_numpy_return_type)."""
+    """Verify the checker infers xr.DataArray for xarray input (see test_kbdi_numpy_return_type)."""
     time = pd.date_range("2000-01-01", periods=100, freq="D")
     rng = np.random.default_rng(42)
     precipitation = xr.DataArray(rng.gamma(shape=2.0, scale=3.0, size=100), coords={"time": time}, dims=["time"])
@@ -344,13 +344,13 @@ def test_kbdi_xarray_return_type() -> None:
 
 
 def test_hdw_numpy_return_type() -> None:
-    """Verify mypy infers np.ndarray for NumPy input (see test_kbdi_numpy_return_type)."""
+    """Verify the checker infers np.ndarray for NumPy input (see test_kbdi_numpy_return_type)."""
     result = fire.hot_dry_windy([30.0, 26.0], [15.0, 30.0], [8.0, 12.0], [10.0, 400.0])
     assert_type(result, npt.NDArray[np.float64])
 
 
 def test_hdw_xarray_return_type() -> None:
-    """Verify mypy infers xr.DataArray for xarray input (see test_kbdi_numpy_return_type)."""
+    """Verify the checker infers xr.DataArray for xarray input (see test_kbdi_numpy_return_type)."""
     dims = ["level"]
     temperature = xr.DataArray([30.0, 26.0], dims=dims)
     humidity = xr.DataArray([15.0, 30.0], dims=dims)
@@ -361,13 +361,13 @@ def test_hdw_xarray_return_type() -> None:
 
 
 def test_haines_index_numpy_return_type() -> None:
-    """Verify mypy infers np.ndarray for NumPy input (see test_kbdi_numpy_return_type)."""
+    """Verify the checker infers np.ndarray for NumPy input (see test_kbdi_numpy_return_type)."""
     result = fire.haines_index([32.0, 20.0], [24.0, 5.0], [13.0, 0.0], variant="low")
     assert_type(result, npt.NDArray[np.float64])
 
 
 def test_haines_index_xarray_return_type() -> None:
-    """Verify mypy infers xr.DataArray for xarray input (see test_kbdi_numpy_return_type)."""
+    """Verify the checker infers xr.DataArray for xarray input (see test_kbdi_numpy_return_type)."""
     dims = ["level"]
     temperature_lower = xr.DataArray([32.0, 20.0], dims=dims)
     temperature_upper = xr.DataArray([24.0, 5.0], dims=dims)

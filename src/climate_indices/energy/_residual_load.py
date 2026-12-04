@@ -247,7 +247,7 @@ _wrapped_srli: Callable[..., npt.NDArray[np.float64] | xr.DataArray] = xarray_ad
         *STANDARDIZED_VALIDATORS,
     ),
     timescale_parameter="scale",
-    cf_metadata=CF_METADATA["srli"],  # type: ignore[arg-type]
+    cf_metadata=CF_METADATA["srli"],
     index_display_name="SRLI",
     calculation_metadata_keys=[
         "scale",

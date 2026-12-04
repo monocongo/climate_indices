@@ -2182,7 +2182,7 @@ The installed script names `climate_indices` and `process_climate_indices` both 
 | **Optional acceleration** | Rust (PyO3 bindings, built with maturin) |
 | **Logging** | structlog (structured logging) |
 | **Testing** | pytest, hypothesis (property-based), pytest-benchmark |
-| **Type checking** | mypy (strict) |
+| **Type checking** | ty |
 | **Linting and formatting** | ruff |
 | **Build** | Hatchling (PEP 517) |
 | **CI/CD** | GitHub Actions (`unit-tests-workflow.yml`, `release.yml`, `benchmarks.yml`, `bandit.yml`, `crate-release.yml`) |
@@ -2283,7 +2283,7 @@ uv run pytest
 uv run pytest --cov=src --cov-report=term
 
 # type checking (Python 3.12, the stack the CI lint job uses)
-uv run --python 3.12 mypy src/ tests/test_type_checking.py
+uv run --python 3.12 --locked ty check
 
 # linting and formatting
 uv run ruff check src/ tests/
@@ -2320,7 +2320,7 @@ See [CONTRIBUTING.md](https://github.com/monocongo/climate_indices/blob/main/CON
 
 ### Code patterns to follow
 
-1. **Type annotations**: public functions need full type hints. mypy runs in strict mode (`pyproject.toml`).
+1. **Type annotations**: public functions need full type hints. Ruff's `ANN` rules require them in `src/`; `ty check` then verifies the types (`pyproject.toml`).
 2. **Docstrings**: Google-style docstrings for public functions.
 3. **Error handling**: raise the specific exception types from `exceptions.py`, with their context attributes.
 4. **Logging**: use structlog with key-value pairs, and avoid string interpolation in log messages.
@@ -2380,7 +2380,7 @@ The **climate_indices** library implements a **layered library architecture** op
 1. **Scientific Correctness**: Implementations strictly follow peer-reviewed methodologies
 2. **Backward Compatibility**: Legacy numpy API remains stable across minor versions
 3. **Performance**: Optimized for gridded datasets with 10⁶+ cells
-4. **Type Safety**: Package-wide strict mypy checking configured in `pyproject.toml`
+4. **Type Safety**: Package-wide ty checking and required annotations, configured in `pyproject.toml`
 5. **Observability**: Structured logging with performance metrics
 
 ## Technology Stack
@@ -2403,7 +2403,7 @@ The **climate_indices** library implements a **layered library architecture** op
 | **hypothesis** | Property-based testing for invariants |
 | **pytest-benchmark** | Performance regression testing |
 | **pytest-cov** | Code coverage reporting |
-| **mypy** | Static type checking |
+| **ty** | Static type checking |
 | **ruff** | Linting and code formatting |
 | **sphinx** | Documentation generation |
 
@@ -2424,7 +2424,7 @@ The **climate_indices** library implements a **layered library architecture** op
 ├────────────────────────────────────────────────────────────────────┤
 │                      Public API Layer                              │
 ├────────────────────────────────────────────────────────────────────┤
-│  typed_public_api.py  │  Strict mypy, xarray wrappers            │
+│  typed_public_api.py  │  Typed overloads, xarray wrappers        │
 │  xarray_adapter.py    │  CF-compliant xarray interface           │
 │  validation.py        │  Shared input validation facade          │
 │  drought/indices.py    │  Legacy numpy API (backward compat)       │
@@ -2502,10 +2502,10 @@ process_climate_indices = "climate_indices.__main__:main"
 **Purpose**: User-facing interfaces for programmatic access.
 
 **Modules**:
-- **`typed_public_api.py`**: Modern xarray API with strict mypy compliance
+- **`typed_public_api.py`**: Modern xarray API with statically typed overloads
   - Type-safe wrappers for SPI and SPEI
   - Enforces keyword-only arguments
-  - Full mypy --strict compliance
+  - Fully annotated signatures, required by Ruff's `ANN` rules
 
 - **`xarray_adapter.py`**: CF-compliant xarray interface
   - Coordinate validation and alignment
@@ -3233,7 +3233,7 @@ climate_indices/
 ├── src/climate_indices/          # Main package directory
 │   ├── __init__.py               # Public API exports
 │   ├── __main__.py               # Full-featured CLI entry point
-│   ├── typed_public_api.py       # Strict mypy-compliant API
+│   ├── typed_public_api.py       # Statically typed API
 │   ├── xarray_adapter.py         # Modern xarray interface
 │   ├── validation.py             # Shared input validation facade
 │   ├── drought/                  # Drought, Palmer, and PET ownership
@@ -3415,7 +3415,7 @@ tests/
 │   ├── test_backward_compat.py      # API stability tests
 │   ├── test_xarray_equivalence.py   # numpy ↔ xarray parity
 │   ├── test_property_based.py       # Hypothesis invariant tests
-│   └── test_type_checking.py        # mypy runtime validation
+│   └── test_type_checking.py        # assert_type() checks for ty
 │
 ├── Validation and Error Handling
 │   ├── test_exceptions.py           # Exception hierarchy tests
@@ -3491,7 +3491,7 @@ Steps:
   1. Checkout code
   2. Setup Python + uv
   3. uv sync --locked --dev --no-build   # wheels only (Linux 3.15: source builds, no --no-build)
-  4. Run mypy src/   # Python 3.11 leg of test only (lint type-checks on 3.12)
+  4. Run ty check    # Python 3.11 leg of test only (lint type-checks on 3.12)
   5. Run pytest -n auto
 Rust jobs (every event; see "Rust in CI" under Optional Rust Backend):
   rust, test-native, native-wheel
@@ -3775,21 +3775,58 @@ ruff check --fix src/ tests/
 ruff format src/ tests/
 ```
 
-#### Type Checking with Mypy
+#### Type Checking with ty
 
-Run mypy on Python 3.12, the stack CI's lint job uses. The package-wide `strict`
-setting in `pyproject.toml` applies automatically, so no `--strict` flag is
-needed.
+[ty](https://docs.astral.sh/ty/) checks types and Ruff lints and formats. uv
+installs both from `uv.lock`:
 
 ```bash
-# Check the package and the type assertions pytest cannot see
-uv run --python 3.12 mypy src/ tests/test_type_checking.py
+uv sync --locked --dev
 
-# Check a specific module
-uv run --python 3.12 mypy src/climate_indices/typed_public_api.py
+# type check: CI's paths and settings, from [tool.ty] in pyproject.toml
+uv run --locked ty check
+
+# recheck on every file change
+uv run --locked ty check --watch
+
+# one module
+uv run --locked ty check src/climate_indices/typed_public_api.py
+
+# lint and format
+uv run ruff check src/ tests/
+uv run ruff format src/ tests/
 ```
 
-The release workflow runs mypy on every supported Python version.
+CI's `lint` job runs `ruff check`, `ruff format --check`, and `ty check` on
+Python 3.12, and the release workflow runs `ty check` on every supported Python
+version. ty analyzes the code as Python 3.11 on all of them.
+
+- ty does not require annotations. Ruff's `ANN` rules do, in `src/`.
+- Suppress one rule on one line with `# ty: ignore[rule]` and say why if it is
+  not obvious. ty does not honor a `# type: ignore[code]` comment that names a
+  code; a bare `# type: ignore` still suppresses every diagnostic on its line.
+
+Known gaps compared with the former mypy strict setup. `ty check` does not
+report:
+
+- comparisons between non-overlapping types (`strict_equality`);
+- unreachable statements, such as code after `return` (`warn_unreachable`); ty's
+  `redundant-condition` covers only conditions;
+- returning `Any` where the declared type itself contains `Any`, such as
+  `dict[str, Any]` (`warn_return_any`);
+- calls into unannotated functions (`disallow_untyped_calls`);
+- implicit re-exports (`no_implicit_reexport`) and subclassing `Any`
+  (`disallow_subclassing_any`).
+
+Ruff's `ANN` rules also accept an unannotated implementation behind `@overload`
+signatures, and do not require annotations in `tests/test_type_checking.py`.
+
+In PyCharm, add the project's uv environment (`.venv`) as the interpreter
+(**Add Interpreter → Add Local Interpreter → uv**, existing environment). Then
+enable ty under **Settings → Python → Tools → External Tools** (2026.2 and
+later) or **Settings → Python → Tools → ty** (2025.3 to 2026.1). PyCharm 2026.3
+looks for the executable in the project environment first, which is the locked
+version, and ty reads its settings from `pyproject.toml`.
 
 ### Building Documentation
 
@@ -3845,7 +3882,7 @@ climate_indices/
 | **Coverage report** | `uv run pytest --cov=src --cov-report=html` |
 | **Lint code** | `ruff check --fix src/ tests/` |
 | **Format code** | `ruff format src/ tests/` |
-| **Type check** | `uv run --python 3.12 mypy src/ tests/test_type_checking.py` |
+| **Type check** | `uv run --locked ty check` |
 | **Build docs** | `cd docs && make html` |
 | **Build package** | `uv run python -m build` |
 | **Update deps** | `uv lock` |
@@ -4123,7 +4160,7 @@ uv run maturin develop --release
 uv run python -c "import climate_indices._native"
 uv run ruff check src/ tests/
 uv run ruff format --check src/ tests/
-uv run --python 3.12 mypy src/ tests/test_type_checking.py
+uv run --python 3.12 --locked ty check
 CLIMATE_INDICES_REQUIRE_NATIVE=1 uv run pytest -n auto   # with the extension built
 uv run pytest -m validation -n auto  # external reference suites, per the RUST ticket
 rm -f src/climate_indices/_native.*.so src/climate_indices/_native.*.pyd && uv run pytest -n auto   # pure-Python fallback
@@ -4381,7 +4418,7 @@ uv run pytest --cov=src --cov-report=term
 # Code quality
 ruff check --fix src/ tests/
 ruff format src/ tests/
-mypy src/
+uv run --locked ty check
 ```
 
 ## Contribution Workflow
@@ -4450,7 +4487,7 @@ Before submitting:
 - [ ] Tests pass locally (`uv run pytest`)
 - [ ] Code is formatted (`ruff format`)
 - [ ] Linting passes (`ruff check --fix`)
-- [ ] Type checking passes (`mypy src/`)
+- [ ] Type checking passes (`uv run --locked ty check`)
 - [ ] Documentation is updated
 - [ ] Commit messages are clear
 - [ ] No unrelated changes included
@@ -4754,7 +4791,7 @@ The xarray API offers several key advantages over the traditional NumPy API:
 
 **Type safety**
 
-: IDE autocomplete and type checkers like mypy can narrow return types based on input types, catching potential errors at development time rather than runtime.
+: IDE autocomplete and type checkers like ty can narrow return types based on input types, catching potential errors at development time rather than runtime.
 
 ## Side-by-Side Comparison
 

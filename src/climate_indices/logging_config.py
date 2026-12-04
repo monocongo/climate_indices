@@ -60,7 +60,7 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     if level_str_upper not in VALID_LOG_LEVELS:
         level_str_upper = DEFAULT_LOG_LEVEL
 
-    resolved_level = logging.getLevelName(level_str_upper)
+    resolved_level = logging.getLevelNamesMapping()[level_str_upper]
 
     # build processor chain for structlog
     timestamper = structlog.processors.TimeStamper(fmt="iso", utc=True)

@@ -120,7 +120,7 @@ def _coordinates_match(left: xr.DataArray, right: xr.DataArray) -> bool:
         return bool(left.dims == right.dims and (left.data is right.data or left.data.name == right.data.name))
     if left_lazy or right_lazy:
         return False
-    return bool(left.dims == right.dims and left.variable.equals(right.variable))  # type: ignore[no-untyped-call]
+    return bool(left.dims == right.dims and left.variable.equals(right.variable))
 
 
 def _validate_shared_coordinates(primary: xr.DataArray, companion: xr.DataArray) -> None:

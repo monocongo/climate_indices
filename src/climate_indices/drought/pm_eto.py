@@ -329,7 +329,7 @@ def actual_vapor_pressure_from_rhmin_rhmax(
         Actual vapor pressure in kPa.
 
     """
-    return (np.asarray(e_tmin) * np.asarray(rh_max) / 100.0 + np.asarray(e_tmax) * np.asarray(rh_min) / 100.0) / 2.0  # type: ignore[no-any-return]
+    return (np.asarray(e_tmin) * np.asarray(rh_max) / 100.0 + np.asarray(e_tmax) * np.asarray(rh_min) / 100.0) / 2.0
 
 
 def actual_vapor_pressure_from_rhmax(
@@ -354,7 +354,7 @@ def actual_vapor_pressure_from_rhmax(
         Actual vapor pressure in kPa.
 
     """
-    return np.asarray(e_tmin) * np.asarray(rh_max) / 100.0  # type: ignore[no-any-return]
+    return np.asarray(e_tmin) * np.asarray(rh_max) / 100.0
 
 
 def actual_vapor_pressure_from_rhmean(
@@ -378,7 +378,7 @@ def actual_vapor_pressure_from_rhmean(
         Actual vapor pressure in kPa.
 
     """
-    return np.asarray(e_s) * np.asarray(rh_mean) / 100.0  # type: ignore[no-any-return]
+    return np.asarray(e_s) * np.asarray(rh_mean) / 100.0
 
 
 def actual_vapor_pressure_from_tmin(
@@ -547,7 +547,7 @@ def pm_eto(
     # denominator
     denominator = d + gam * (1.0 + 0.34 * u2)
 
-    return numerator / denominator  # type: ignore[no-any-return]
+    return numerator / denominator
 
 
 # ---------------------------------------------------------------------------
@@ -561,7 +561,7 @@ def _sunset_hour_angle(
 ) -> FloatOrArray:
     """Calculate the sunset hour angle (Eq 25), clipped to the arccos domain."""
     cosine = -np.tan(np.asarray(latitude_radians)) * np.tan(np.asarray(solar_declination_radians))
-    return np.arccos(np.clip(cosine, -1.0, 1.0))  # type: ignore[no-any-return]
+    return np.arccos(np.clip(cosine, -1.0, 1.0))
 
 
 def _inverse_relative_distance(day_of_year: FloatOrArray) -> FloatOrArray:
@@ -601,7 +601,7 @@ def extraterrestrial_radiation(
     day = np.asarray(day_of_year)
     declination = _solar_declination(day)
     sunset_hour_angle = _sunset_hour_angle(latitude, declination)
-    return (  # type: ignore[no-any-return]
+    return (
         (24.0 * 60.0 / np.pi)
         * SOLAR_CONSTANT
         * _inverse_relative_distance(day)
@@ -650,9 +650,7 @@ def clear_sky_solar_radiation(
         Clear-sky solar radiation in MJ m-2 day-1.
 
     """
-    return (0.75 + 2.0e-5 * np.asarray(elevation_m)) * np.asarray(  # type: ignore[no-any-return]
-        extraterrestrial_radiation_mj_m2_day
-    )
+    return (0.75 + 2.0e-5 * np.asarray(elevation_m)) * np.asarray(extraterrestrial_radiation_mj_m2_day)
 
 
 def net_shortwave_radiation(
@@ -673,7 +671,7 @@ def net_shortwave_radiation(
         Net shortwave radiation in MJ m-2 day-1.
 
     """
-    return (1.0 - np.asarray(albedo)) * np.asarray(solar_radiation_mj_m2_day)  # type: ignore[no-any-return]
+    return (1.0 - np.asarray(albedo)) * np.asarray(solar_radiation_mj_m2_day)
 
 
 def net_longwave_radiation(
@@ -711,7 +709,7 @@ def net_longwave_radiation(
         np.asarray(solar_radiation_mj_m2_day) / np.asarray(clear_sky_solar_radiation_mj_m2_day),
         1.0,
     )
-    return (  # type: ignore[no-any-return]
+    return (
         STEFAN_BOLTZMANN
         * ((tmax_kelvin**4 + tmin_kelvin**4) / 2.0)
         * (0.34 - 0.14 * np.sqrt(np.asarray(actual_vp_kpa)))
@@ -778,7 +776,7 @@ def solar_radiation_from_sunshine(
         Solar radiation in MJ m-2 day-1.
 
     """
-    return (0.25 + 0.50 * np.asarray(sunshine_hours) / np.asarray(daylight_hours_value)) * np.asarray(  # type: ignore[no-any-return]
+    return (0.25 + 0.50 * np.asarray(sunshine_hours) / np.asarray(daylight_hours_value)) * np.asarray(
         extraterrestrial_radiation_mj_m2_day
     )
 
@@ -813,9 +811,7 @@ def solar_radiation_from_temperature_range(
     """
     krs = 0.19 if coastal else 0.16
     temperature_range = np.maximum(np.asarray(tmax_celsius) - np.asarray(tmin_celsius), 0.0)
-    return (  # type: ignore[no-any-return]
-        krs * np.sqrt(temperature_range) * np.asarray(extraterrestrial_radiation_mj_m2_day)
-    )
+    return krs * np.sqrt(temperature_range) * np.asarray(extraterrestrial_radiation_mj_m2_day)
 
 
 def _validate_wind_measurement_height(measurement_height_m: FloatOrArray) -> np.ndarray:

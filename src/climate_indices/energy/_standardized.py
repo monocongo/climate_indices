@@ -259,7 +259,7 @@ _wrapped_srepi: Callable[..., npt.NDArray[np.float64] | xr.DataArray] = xarray_a
         *STANDARDIZED_INDEX_VALIDATORS,
     ),
     timescale_parameter="scale",
-    cf_metadata=CF_METADATA["srepi"],  # type: ignore[arg-type]
+    cf_metadata=CF_METADATA["srepi"],
     index_display_name="SREPI",
     calculation_metadata_keys=[
         "scale",
@@ -279,7 +279,7 @@ _wrapped_standardized_demand_index: Callable[..., npt.NDArray[np.float64] | xr.D
         *STANDARDIZED_INDEX_VALIDATORS,
     ),
     timescale_parameter="scale",
-    cf_metadata=CF_METADATA["standardized_demand_index"],  # type: ignore[arg-type]
+    cf_metadata=CF_METADATA["standardized_demand_index"],
     index_display_name="Standardized demand index",
     calculation_metadata_keys=[
         "scale",

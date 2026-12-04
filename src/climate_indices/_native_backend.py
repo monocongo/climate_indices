@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import sys
 import warnings
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from types import ModuleType
 
@@ -34,7 +34,7 @@ try:
     # without the extension every family runs its pure-Python implementation
     from climate_indices import _native as _extension
 except ImportError:
-    _extension = None  # type: ignore[assignment]
+    _extension = None
 
 #: The optional Rust extension, or None when this install is pure Python. It is
 #: typed as optional, so each family's fallback branch stays visible to the type
@@ -88,7 +88,7 @@ def takes(*arrays: np.ndarray) -> bool:
 
 
 @contextmanager
-def converging(native: ModuleType, algorithm: str) -> Iterator[None]:
+def converging(native: ModuleType, algorithm: str) -> Generator[None]:
     """Raise the extension's ``NoConvergenceError`` as the ``ConvergenceError`` the Python path raises."""
     try:
         yield
@@ -97,7 +97,7 @@ def converging(native: ModuleType, algorithm: str) -> Iterator[None]:
 
 
 @contextmanager
-def finite_results(native: ModuleType, index_type: str) -> Iterator[None]:
+def finite_results(native: ModuleType, index_type: str) -> Generator[None]:
     """Raise the extension's ``NonFiniteResultError`` as the error the Python recurrence driver raises."""
     try:
         yield

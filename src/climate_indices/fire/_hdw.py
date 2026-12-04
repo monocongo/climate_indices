@@ -194,7 +194,7 @@ def _hdw_xarray(
     result = result.transpose(*output_dims)
     result.attrs = build_output_attrs(
         temperature_celsius,
-        cf_metadata=CF_METADATA["hdw"],  # type: ignore[arg-type]
+        cf_metadata=CF_METADATA["hdw"],
         index_name="HDW",
         inputs={
             "temperature_celsius": temperature_celsius,

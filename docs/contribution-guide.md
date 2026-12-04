@@ -144,7 +144,7 @@ uv run pytest --cov=src --cov-report=term
 # Code quality
 ruff check --fix src/ tests/
 ruff format src/ tests/
-mypy src/
+uv run --locked ty check
 ```
 
 ## Contribution Workflow
@@ -213,7 +213,7 @@ Before submitting:
 - [ ] Tests pass locally (`uv run pytest`)
 - [ ] Code is formatted (`ruff format`)
 - [ ] Linting passes (`ruff check --fix`)
-- [ ] Type checking passes (`mypy src/`)
+- [ ] Type checking passes (`uv run --locked ty check`)
 - [ ] Documentation is updated
 - [ ] Commit messages are clear
 - [ ] No unrelated changes included

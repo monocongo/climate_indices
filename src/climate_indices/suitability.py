@@ -30,7 +30,7 @@ import math
 import secrets
 import warnings
 from collections.abc import Callable, Hashable, Mapping, Sequence
-from typing import Any, Literal, get_args
+from typing import Any, Literal, cast, get_args
 
 import numpy as np
 import scipy.special
@@ -260,7 +260,7 @@ def _resolve_candidates(index: str, candidates: Sequence[Distribution] | None) -
     if candidates is None:
         return allowed
     names = ", ".join(d.value for d in allowed)
-    if isinstance(candidates, str):  # type: ignore[unreachable]
+    if isinstance(candidates, str):
         raise _invalid("candidates must be a sequence of Distribution members.", "candidates", candidates, names)
     chosen = tuple(candidates)
     if not chosen:
@@ -1789,10 +1789,10 @@ def _label_best(labels: Sequence[str]) -> Any:
     """A transform from the core's candidate index (-1 for none) to the candidate's name."""
 
     def transform(code: xr.DataArray) -> xr.DataArray:
-        label: xr.DataArray = xr.where(code == 0, labels[0], _NO_BEST)  # type: ignore[no-untyped-call]
+        label: xr.DataArray = xr.where(code == 0, labels[0], _NO_BEST)
         for position, name in enumerate(labels[1:], start=1):
-            label = xr.where(code == position, name, label)  # type: ignore[no-untyped-call]
-        return label
+            label = xr.where(code == position, name, label)
+        return cast("xr.DataArray", label)
 
     return transform
 
@@ -2810,7 +2810,7 @@ def _compare_categories_xarray(
     if set(reference.xindexes) != set(alternative.xindexes):  # align would lend one side's labels to the other
         raise _invalid(
             "reference and alternative must share their coordinates: only one has an index "
-            f"for {sorted(set(reference.xindexes) ^ set(alternative.xindexes))}.",
+            f"for {sorted(set(reference.xindexes) ^ set(alternative.xindexes), key=str)}.",
             "alternative",
             "mismatch",
             "equal",

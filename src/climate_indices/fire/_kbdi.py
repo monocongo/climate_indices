@@ -326,7 +326,7 @@ def kbdi(
         initial_state=initial_state,
     )
     if detect_input_type(precipitation) != InputType.NUMPY:
-        # narrow for mypy: detect_input_type raises for anything but NUMPY/XARRAY
+        # narrow for the type checker: detect_input_type raises for anything but NUMPY/XARRAY
         assert isinstance(precipitation, xr.DataArray)
         assert isinstance(maximum_temperature, xr.DataArray)
         return _kbdi_xarray(
@@ -639,9 +639,9 @@ def _kbdi_xarray(
         call_initial_state = None
         call_initial_kbdi = None
         if seed_wet_block is not None:
-            gap = seed_gap_block.astype(np.int64)  # type: ignore[union-attr]
+            gap = seed_gap_block.astype(np.int64)  # ty: ignore[missing-union-attribute]
             call_initial_state = KBDIState(
-                kbdi=seed_kbdi_block.copy(),  # type: ignore[union-attr]
+                kbdi=seed_kbdi_block.copy(),  # ty: ignore[missing-union-attribute]
                 wet_spell_precipitation=seed_wet_block.copy(),
                 trailing_gap_days=None if np.all(gap < 0) else gap.copy(),
                 units=units,
@@ -662,7 +662,7 @@ def _kbdi_xarray(
             max_gap_days=max_gap_days,
         )
         assert isinstance(result, KBDIResult)
-        # narrow for mypy: precip_t/temp_t are plain ndarrays, so this call
+        # narrow for the type checker: precip_t/temp_t are plain ndarrays, so this call
         # always takes kbdi()'s NumPy path and result.values is never a DataArray
         assert isinstance(result.values, np.ndarray)
         values_out = np.moveaxis(result.values, 0, -1)
@@ -686,7 +686,7 @@ def _kbdi_xarray(
     cf_key = "kbdi_imperial" if units == "imperial" else "kbdi"
     values_result.attrs = build_output_attrs(
         precipitation,
-        cf_metadata=CF_METADATA[cf_key],  # type: ignore[arg-type]
+        cf_metadata=CF_METADATA[cf_key],
         # "units" is deliberately excluded here: it's a CF attribute the
         # registry entry above already sets ("mm" / "0.01 in"), and
         # build_output_attrs layers calculation_metadata *over* cf_metadata,

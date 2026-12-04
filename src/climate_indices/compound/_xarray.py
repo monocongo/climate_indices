@@ -21,7 +21,7 @@ import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from time import perf_counter
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -209,7 +209,7 @@ def _validate_chunks(
     for dim in core:
         validate_dask_chunks(array, dim)
     for dim in dims:
-        if array.chunks[array.dims.index(dim)] != reference.chunks[reference.dims.index(dim)]:  # type: ignore[index]
+        if array.chunks[array.dims.index(dim)] != reference.chunks[reference.dims.index(dim)]:  # ty: ignore[not-subscriptable]
             raise CoordinateValidationError(
                 f"Spatial dimension {dim!r} of {name!r} is chunked differently from the first input; "
                 f"rechunk explicitly with .chunk({{'{dim}': ...}}) so every input shares one boundary set. "
@@ -457,7 +457,7 @@ class _Prepared:
 
     names: tuple[str, ...]
     day: npt.NDArray[np.datetime64]
-    cadence: str
+    cadence: Cadence
     metadata: dict[str, Any]
     exceedance: xr.DataArray
     valid: xr.DataArray
@@ -466,7 +466,7 @@ class _Prepared:
     def standin(self) -> AlignedHazards:
         """Return a zero-cell :class:`AlignedHazards`: the NumPy core validates and describes it without any data."""
         empty = np.zeros((len(self.names), self.day.shape[0], 0), dtype=np.bool_)
-        return AlignedHazards(self.names, self.day, self.cadence, empty, empty, self.metadata)  # type: ignore[arg-type]
+        return AlignedHazards(self.names, self.day, self.cadence, empty, empty, self.metadata)
 
 
 def _prepare(dataset: xr.Dataset) -> _Prepared:
@@ -520,7 +520,7 @@ def _prepare(dataset: xr.Dataset) -> _Prepared:
             ) from exc
     # auxiliary and scalar coordinates are dropped for the same reason as in harmonize()
     exceedance, valid = (arrays[name].reset_coords(drop=True) for name in ("exceedance", "valid"))
-    return _Prepared(names, day, str(cadence), metadata, exceedance, valid, lazy)
+    return _Prepared(names, day, cast(Cadence, str(cadence)), metadata, exceedance, valid, lazy)
 
 
 @dataclass(frozen=True)
@@ -541,7 +541,7 @@ def _statistics_block(
     compute: Callable[..., Any],
     names: tuple[str, ...],
     time: npt.NDArray[np.datetime64],
-    cadence: str,
+    cadence: Cadence,
     metadata: Mapping[str, Any],
     groupby: str,
     fields: tuple[tuple[str, int], ...],
@@ -551,7 +551,7 @@ def _statistics_block(
     hazards = AlignedHazards(
         names,
         time,
-        cadence,  # type: ignore[arg-type]
+        cadence,
         np.moveaxis(exceedance, (-2, -1), (0, 1)),
         np.moveaxis(valid, (-2, -1), (0, 1)),
         metadata,

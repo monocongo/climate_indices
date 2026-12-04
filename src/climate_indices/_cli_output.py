@@ -140,9 +140,10 @@ def choose_netcdf_encoding(
         for key in _STALE_ENCODING_KEYS:
             variable.encoding.pop(key, None)
 
+        chosen: dict[str, Any]
         if float(largest.get(name, 0.0)) <= limit:
             packed.append(name)
-            chosen: dict[str, Any] = {
+            chosen = {
                 "dtype": "int16",
                 "scale_factor": scale,
                 "add_offset": 0.0,

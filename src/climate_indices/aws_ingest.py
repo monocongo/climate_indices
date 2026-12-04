@@ -891,7 +891,7 @@ def _overlap_weights(
         shape=(target_edges.size - 1, source_edges.size - 1),
     )
     totals = np.asarray(matrix.sum(axis=1)).ravel()
-    return sp.diags(1.0 / np.where(totals > 0.0, totals, 1.0)) @ matrix
+    return cast("sp.csr_matrix", sp.diags(1.0 / np.where(totals > 0.0, totals, 1.0)) @ matrix)
 
 
 # ---------------------------------------------------------------------------

@@ -178,7 +178,7 @@ def _as_finite_threshold(threshold: object) -> float:
     else:
         raw = threshold
     try:
-        value = float(raw)  # type: ignore[arg-type]  # raw is a scalar int, float, or NumPy scalar here
+        value = float(raw)  # ty: ignore[invalid-argument-type]  # raw is a scalar int, float, or NumPy scalar here
     except (TypeError, ValueError, OverflowError):
         raise _invalid_threshold(threshold) from None
     if not math.isfinite(value):

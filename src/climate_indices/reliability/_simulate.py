@@ -114,7 +114,7 @@ def _repair_distribution(spec: _Component) -> Any | None:
     if spec.repair_distribution == "exponential":
         return stats.expon(scale=spec.repair_time)
     # Compute in log space to avoid intermediate underflow for a representable median.
-    median = math.exp(math.log(spec.repair_time) - 0.5 * spec.repair_sigma * spec.repair_sigma)  # type: ignore[operator]
+    median = math.exp(math.log(spec.repair_time) - 0.5 * spec.repair_sigma * spec.repair_sigma)  # ty: ignore[unsupported-operator]
     return stats.lognorm(s=spec.repair_sigma, scale=median)
 
 
