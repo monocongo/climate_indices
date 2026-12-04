@@ -117,6 +117,11 @@ def equivalent(reference: np.ndarray, candidate: np.ndarray) -> bool:
     return bool(np.allclose(candidate, reference, rtol=RTOL, atol=ATOL, equal_nan=True))
 
 
+def untimed(sample: Sample) -> Sample:
+    """``sample`` without its clock readings, which a row that failed equivalence must not report."""
+    return {key: value for key, value in sample.items() if not key.endswith("_s")}
+
+
 def finish_row(
     row: dict[str, Any], samples: Sequence[Sample], passed: Sequence[bool | None], n_series: int, n_months: int
 ) -> dict[str, Any]:
@@ -130,7 +135,7 @@ def finish_row(
         **row,
         "n_series": n_series,
         "n_months": n_months,
-        "samples": list(samples),
+        "samples": [untimed(s) for s in samples] if verdict is False else list(samples),
         "equivalence_passed": verdict,
         "summary": None if verdict is False else summarize(samples, n_series, n_months),
     }
@@ -520,8 +525,18 @@ def run_jobs(
             sample, ok = job()
             samples[number].append(sample)
             passed[number].append(ok)
-            print(f"[{repetition + 1}/{repetitions}] {row} {sample['wall_s']:.4g} s equivalent={ok}", flush=True)
-            keep([{**job[0], "samples": samples[i], "checks": passed[i]} for i, job in enumerate(jobs)])
+            wall = "" if ok is False else f"{sample['wall_s']:.4g} s "
+            print(f"[{repetition + 1}/{repetitions}] {row} {wall}equivalent={ok}", flush=True)
+            keep(
+                [
+                    {
+                        **job[0],
+                        "samples": [untimed(s) for s in samples[i]] if False in passed[i] else samples[i],
+                        "checks": passed[i],
+                    }
+                    for i, job in enumerate(jobs)
+                ]
+            )
     return [
         finish_row(row, samples[number], passed[number], n_series, n_months)
         for number, (row, _, n_series, n_months) in enumerate(jobs)

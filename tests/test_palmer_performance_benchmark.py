@@ -74,6 +74,7 @@ def test_a_row_that_fails_equivalence_reports_no_timing(bench):
 
     assert row["equivalence_passed"] is False
     assert row["summary"] is None
+    assert row["samples"] == [{"ru_maxrss_raw": 1000, "ru_maxrss_unit": "KiB"}] * 3  # no clock readings
 
 
 def test_cell_digest_does_not_depend_on_the_block_partition(bench):
