@@ -539,22 +539,22 @@ def test_study_exit_code_follows_the_comparison(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(reproduce, "_HERE", tmp_path)
     monkeypatch.setattr(reproduce, "PUBLISHED", tmp_path / "published.json")
 
-    def publish(bias: float) -> None:
-        row = {"n": float(len(months)), "bias": bias}
+    def publish(bias_a: float, bias_b: float) -> None:
+        row = {"n": float(len(months)), "bias": bias_b}
         points = {f"{longitude},{latitude}": row for longitude, latitude in pilot.CE_POINTS}
         contract.write_json(
             tmp_path / "published.json",
             {
-                "reference_a": {"spi_1": {"bias": bias}},
+                "reference_a": {"spi_1": {"bias": bias_a}},
                 "reference_b": {
-                    "metrics": {key: {"bias": bias} for key in keys},
+                    "metrics": {key: {"bias": bias_b} for key in keys},
                     "detail": {key: {"points": points} for key in keys},
                 },
                 "collections": {"daily_input_sha256": "", "drought_input_sha256": ""},
             },
         )
 
-    publish(0.0)
+    publish(0.0, 0.0)
     # the tukey path sends nothing and writes no report
     assert reproduce.main(["--spi-spei-position", "tukey"]) == 0
     assert not (tmp_path / "reproduction.json").exists()
@@ -564,5 +564,8 @@ def test_study_exit_code_follows_the_comparison(tmp_path: Path, monkeypatch: pyt
     report = contract.read_json(tmp_path / "reproduction.json")
     assert report["climate_engine"]["attempts_this_run"] == 24
     assert report["reference_b"]["reproduced"]
-    publish(0.1)
+    publish(0.0, 0.1)
     assert reproduce.main([]) == 1
+    report = contract.read_json(tmp_path / "reproduction.json")
+    assert report["reference_a"]["reproduced"]
+    assert not report["reference_b"]["reproduced"]
