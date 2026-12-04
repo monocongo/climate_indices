@@ -66,6 +66,46 @@ uv run python intercomparison/synthetic.py manifest                             
 A change to the grid or the generator changes `manifest.json` and, for `grid.json`, the checksum in `inputs/t0/provenance.json`.
 `tests/test_intercomparison_synthetic.py` regenerates every case and compares its digest, on Linux and macOS in CI.
 
+## Provider adapters (Earth Engine and Climate Engine)
+
+REFIMPL-15, [#1617](https://github.com/monocongo/climate_indices/issues/1617). Both run in the repository environment and
+take a request whose `inputs` are empty, because the provider holds the data. Access, units, terms and credentials:
+[`docs/earthengine-climate-engine.md`](../docs/earthengine-climate-engine.md).
+
+```bash
+uv run --extra earthengine python intercomparison/adapters/gridmet_drought_adapter.py run <request.json> <out_dir>
+uv run --extra earthengine python intercomparison/adapters/climate_engine_adapter.py run <request.json> <out_dir>
+```
+
+| Adapter | Indices | Positions | Outputs per point `n` | Credential on a cache miss |
+| --- | --- | --- | --- | --- |
+| `gridmet_drought` | SPI, SPEI, EDDI | `scale` (1, 3, 6, 12 months), `bbox`, `points`, `pentad_shift_days` (0-4) | `drought_p<n>` (one pentad a month) and monthly `precipitation_p<n>`, `reference_et_p<n>`, `alfalfa_et_p<n>` in mm | `EE_PROJECT` and Earth Engine authentication |
+| `climate_engine` | SPI, SPEI, EDDI | `accumulation_days`, `points`, `calibration_years`, `comparison_years`, `distribution` (`nonparametric`), `request_cap` | `<index>_p<n>`, at the dates the provider returns | `CE_API_KEY` |
+
+`pentad_shift_days` 0 is the pilot's rule, the last pentad stamped on or before each month end; another value reads each
+stamp as that many days later. Which one matches the product's window, and what footprint a Climate Engine point reduces,
+are open in [#1570](https://github.com/monocongo/climate_indices/issues/1570); `grid_cells` in the `gridmet_drought`
+result gives the cell centres to request.
+
+**Call budget.** A request carries at most two coordinates, one variable and one accumulation (about 93-129 s each). The
+planner prints how many requests are cached and how many it will send, and refuses a plan over `request_cap` before
+sending any. The cap counts HTTP attempts, so retries spend it. The API allows 200 requests an hour, 300 a day and 3,000 a
+month; the cap is per run.
+
+**Cache.** `intercomparison/cache/` (git-ignored), keyed by the SHA-256 of the request, without the key. Provider
+responses are never committed. The products are live: a result records the Earth Engine asset revision, or the Climate
+Engine fetch date, and a SHA-256 over the values read, and a cached value stays as first read until its file is deleted.
+
+To reproduce the pilot's reference A (its bounding box) and reference B (its three points) through the adapters, 24
+Climate Engine requests on an empty cache and none afterwards:
+
+```bash
+uv run --extra earthengine python intercomparison/studies/refimpl-15-providers/reproduce.py
+```
+
+It writes derived figures to `studies/refimpl-15-providers/reproduction.json` and exits 1 on a difference over 1e-10 from
+the committed `pilot-metrics.json`.
+
 ## Metrics
 
 `metrics.py` implements the measures of the [evaluation protocol](../docs/research/reference-papers/protocol.md)

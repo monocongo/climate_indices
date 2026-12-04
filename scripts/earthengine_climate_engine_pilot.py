@@ -56,7 +56,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.message import Message
@@ -188,15 +188,17 @@ def month_ends(start_year: int, end_year: int) -> list[MonthEnd]:
     ]
 
 
-def last_pentad_index_per_month(stamps_ms: Any, months: list[MonthEnd]) -> list[int]:
+def last_pentad_index_per_month(stamps_ms: Any, months: list[MonthEnd], shift_days: int = 0) -> list[int]:
     """Index the pentad image that ends each calendar month.
 
     Each month takes the latest pentad whose timestamp is on or before that
     month's last day, so a month never borrows a pentad from the next one.
     Returns ``-1`` for a month with no pentad at all, which the caller reports
-    rather than interpolating.
+    rather than interpolating. ``shift_days`` reads each timestamp as standing
+    for that many days later, for a catalog that stamps the start of a window.
     """
     stamps = pd.DatetimeIndex(pd.to_datetime(np.asarray(stamps_ms, dtype="int64"), unit="ms")).normalize()
+    stamps += pd.Timedelta(days=shift_days)
     chosen: list[int] = []
     for month in months:
         candidates = np.nonzero(stamps <= month.last_day)[0]
@@ -453,6 +455,7 @@ def open_drought_reference(
     comparison_months: list[MonthEnd],
     grid: dict[str, Any],
     manifest: dict[str, Any] | None = None,
+    shift_days: int = 0,
 ) -> tuple[xr.Dataset, dict[str, float]]:
     """Open one pentad per month from ``GRIDMET/DROUGHT`` on the shared grid.
 
@@ -469,7 +472,7 @@ def open_drought_reference(
         .sort(TIME_START_PROPERTY)
     )
     stamps = collection.aggregate_array(TIME_START_PROPERTY).getInfo()
-    chosen = last_pentad_index_per_month(stamps, comparison_months)
+    chosen = last_pentad_index_per_month(stamps, comparison_months, shift_days)
     missing = [comparison_months[position].label for position, index in enumerate(chosen) if index < 0]
     if missing:
         raise RuntimeError(f"no pentad found for {len(missing)} months, first {missing[0]}")
@@ -770,6 +773,28 @@ def climate_engine_request(endpoint: str, body: dict[str, Any], key: str) -> dic
     return decoded
 
 
+def standard_index_body(
+    variable: str,
+    accumulation_days: int,
+    points: Sequence[tuple[float, float]] = CE_POINTS,
+    calibration_years: tuple[int, int] = CALIBRATION_YEARS,
+    comparison_years: tuple[int, int] = COMPARISON_YEARS,
+) -> dict[str, Any]:
+    """The ``timeseries/standard_index/coordinates`` request body for GRIDMET, non-parametric."""
+    return {
+        "coordinates": json.dumps([[lon, lat] for lon, lat in points]),
+        "area_reducer": "mean",
+        "dataset": "GRIDMET",
+        "variable": variable,
+        "distribution": "nonparametric",
+        "accumulation": str(accumulation_days),
+        "start_year": calibration_years[0],
+        "end_year": calibration_years[1],
+        "start_date": f"{comparison_years[0]}-01-01",
+        "end_date": f"{comparison_years[1]}-12-31",
+    }
+
+
 def climate_engine_series(key: str, scale: int, variable: str) -> dict[str, Any]:
     """Request one standard-index series from the Climate Engine API.
 
@@ -777,18 +802,7 @@ def climate_engine_series(key: str, scale: int, variable: str) -> dict[str, Any]
     the dataset's own unit (days for the daily GRIDMET dataset) and the
     calibration window is the catalog baseline.
     """
-    body = {
-        "coordinates": json.dumps([[lon, lat] for lon, lat in CE_POINTS]),
-        "area_reducer": "mean",
-        "dataset": "GRIDMET",
-        "variable": variable,
-        "distribution": "nonparametric",
-        "accumulation": str(SCALE_DAYS[scale]),
-        "start_year": CALIBRATION_YEARS[0],
-        "end_year": CALIBRATION_YEARS[1],
-        "start_date": f"{COMPARISON_YEARS[0]}-01-01",
-        "end_date": f"{COMPARISON_YEARS[1]}-12-31",
-    }
+    body = standard_index_body(variable, SCALE_DAYS[scale])
     return {"request": body, "response": climate_engine_request(CE_ENDPOINT, body, key)}
 
 
