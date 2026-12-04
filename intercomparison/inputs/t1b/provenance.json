@@ -2,7 +2,7 @@
   "source": "NOAA National Centers for Environmental Information, GHCN-Daily; Royal Netherlands Meteorological Institute (KNMI), daily data of station 260 De Bilt",
   "url": "https://www.ncei.noaa.gov/pub/data/ghcn/daily/",
   "download_date": "2026-12-04",
-  "subset_description": "Benchmark input tier T1b/stations: monthly precipitation (mm) and minimum, maximum and mean temperature (degrees C) through December 2024 for De Bilt (KNMI station 260, from https://cdn.knmi.nl/knmi/map/page/klimatologie/gegevens/daggegevens/etmgeg_260.zip) and GHCN-Daily stations USW00023155, RSM00031510, ASN00066062 and SW000002361, built from daily values by intercomparison/t1b_stations.py. One CSV per station in series/. checksum_sha256 is the SHA-256 of the shasum -a 256 listing of those CSV files by file name; raw file sizes, digests and retrieval times are in sources.json.",
+  "subset_description": "Benchmark input tier T1b/stations: monthly precipitation (mm) and minimum, maximum and mean temperature (degrees C) for De Bilt (KNMI station 260, from https://cdn.knmi.nl/knmi/map/page/klimatologie/gegevens/daggegevens/etmgeg_260.zip) and GHCN-Daily stations USW00023155, RSM00031510, ASN00066062 and SW000002361, built from daily values by intercomparison/t1b_stations.py. Data are cut off at December 2024; station endpoints vary. One CSV per station in series/. checksum_sha256 is the SHA-256 of the shasum -a 256 listing of those CSV files by file name; raw file sizes, digests and retrieval times are in sources.json.",
   "checksum_sha256": "9410e7347c2827a6b266197a2a7d830156a7ef99834d1a59340747f7d15bea1a",
   "fixture_version": "1.0.0",
   "validation_tolerance": {
