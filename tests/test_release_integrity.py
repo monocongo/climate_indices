@@ -561,9 +561,9 @@ def test_standalone_rust_job_checks_the_crate_without_python() -> None:
 
 
 def test_crate_license_matches_original_bytes() -> None:
-    """Match the pre-split root license from commit 150c7366."""
+    """Keep the pre-split root license from commit 150c7366, ahead of any later notices."""
     original = (ROOT / "tests/fixture/original_combined_license.txt").read_bytes()
-    assert (ROOT / "crates/climate-indices/LICENSE").read_bytes() == original
+    assert (ROOT / "crates/climate-indices/LICENSE").read_bytes().startswith(original)
 
 
 def test_primary_license_is_separate_and_all_original_notices_are_preserved() -> None:

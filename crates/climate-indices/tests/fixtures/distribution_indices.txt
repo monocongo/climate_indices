@@ -1,7 +1,7 @@
-# Source revision: f4cb938eb622a3ddf8b96c129337e0ebecd4121e
+# Source revision: d34ed6683351f33cce3ce1da1a5e7066487fa15a
 # Generation command: PYTHONPATH=src uv run python scripts/prepare_rust_distribution_fixtures.py
 # Classification: Python/SciPy regression, not independent scientific validation. No Rust output is used.
-# Runtime: Python 3.14.7, NumPy 2.4.2, SciPy 1.17.0
+# Runtime: Python 3.14.7, NumPy 2.4.6, SciPy 1.17.1
 # Units: rain/PNP/EDDI values and climatology/normals: mm; pads: count; ratios/PCI/probabilities/z: dimensionless (PNP is a ratio, not multiplied by 100)
 # Shapes: NAME ROWS COLUMNS followed by ROWS numeric lines, C order; nan, inf, -inf are explicit.
 # Tolerance: rtol=atol=1e-10; exact NaN masks and signed infinities.

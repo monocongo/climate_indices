@@ -1,9 +1,13 @@
 //! Generalized logistic (log-logistic, GLO) kernels behind SPEI's reference distribution.
 //!
-//! Reference: Hosking (1990); the parameter estimate is `PELGLO` and the CDF is
-//! `CDFGLO` from Hosking's IBM Research Report RC20525 (1996) as distributed in
-//! the R package `lmom`. Vicente-Serrano, Beguería, and López-Moreno (2010)
-//! define SPEI on it; ADR-0016 records the choice.
+//! Reference: the generalized logistic section of Appendix A in J. R. M. Hosking and
+//! J. R. Wallis, *Regional Frequency Analysis: An Approach Based on L-Moments*
+//! (Cambridge University Press, 1997). Vicente-Serrano, Beguería, and López-Moreno
+//! (2010) define SPEI on it; ADR-0016 records the choice.
+//!
+//! Provenance: unlike the L-moment and Pearson Type III kernels, the code here
+//! predates the clean-room rewrite of `climate_indices.lmoments` and has not been
+//! derived again; it computes `lmoments.pelglo` with a wider zero-shape cutoff.
 //!
 //! The Python implementations in `climate_indices.compute` and
 //! `climate_indices.lmoments` stay the reference oracle;
@@ -18,7 +22,7 @@ use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Zip};
 use crate::ClimateError;
 use crate::lmoments::sample_lmoments;
 
-/// A shape of at most this magnitude is the ordinary logistic, `SMALL` in `PELGLO`.
+/// A shape of at most this magnitude is the ordinary logistic, as in `lmoments.fit_glo`.
 const SHAPE_TOLERANCE: f64 = 1e-6;
 
 /// GLO fit of every column of a calibration block.
@@ -67,9 +71,11 @@ fn fit_column(column: ArrayView1<'_, f64>, sorted: &mut Vec<f64>) -> Option<[f64
 ///   values, a non-positive second L-moment, or `|shape| >= 1` (or a NaN
 ///   there) is invalid.
 /// - Numerics: `shape = -tau_3`; a shape of at most 1e-6 in magnitude is
-///   exactly zero (the ordinary logistic), otherwise `PELGLO`'s `gg`.
+///   exactly zero (the ordinary logistic), otherwise `scale = lambda_2 *
+///   sin(shape pi) / (shape pi)`.
 ///
-/// The fit uses Hosking's (1990, 1996) sample L-moments and `PELGLO` estimate.
+/// The fit uses sample L-moments and the generalized logistic estimate of Hosking
+/// and Wallis (1997), Appendix A.
 /// Values, locations, and scales share units, usually mm; shapes are dimensionless.
 /// Calendar columns follow [`crate`]; the caller selects the Calibration Period.
 /// Invalid columns, including empty and constant columns, retain zero parameters
@@ -119,7 +125,8 @@ pub fn loglogistic_parameters(calibration: ArrayView2<'_, f64>) -> LogLogisticFi
 /// shape of at most 1e-6 in magnitude, else `y = -ln(max(0, 1 - shape * z)) / shape`.
 /// A NaN input gives NaN. This is the bare formula: the caller decides which
 /// parameter sets are valid, as `compute._loglogistic_fit` does.
-/// This is Hosking's (1996) `CDFGLO` formula with the `PELGLO` small-shape limit.
+/// This is the Hosking and Wallis (1997) distribution function, with the fit's
+/// small-shape limit.
 /// `x`, `loc`, and `scale` share units; `shape` and the probability are dimensionless.
 /// This scalar function has no calendar interpretation or discrete zero mass.
 /// Zero is an ordinary value. For positive scale and `|shape| > 1e-6`, crossing
@@ -163,7 +170,7 @@ pub fn loglogistic_cdf(x: f64, loc: f64, scale: f64, shape: f64) -> f64 {
 /// Returns [`ClimateError::ShapeMismatch`] when a parameter's length is not the
 /// number of columns.
 ///
-/// Each element uses Hosking's [`loglogistic_cdf`], including its small-shape
+/// Each element uses [`loglogistic_cdf`], including its small-shape
 /// limit and unvalidated scale arithmetic. No fit-validity mask is applied.
 /// Values, locations, and scales share units; shapes and outputs are dimensionless.
 /// Calendar columns follow [`crate`]; no calendar selection occurs here.

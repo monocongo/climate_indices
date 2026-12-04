@@ -217,7 +217,7 @@ def test_normal_reduces_to_the_pooled_anomaly() -> None:
     np.testing.assert_allclose(result, np.clip(anomaly / scale, -3.09, 3.09).ravel(), rtol=0, atol=1e-12)
 
 
-@pytest.mark.parametrize(("distribution", "expected_sd"), [(PEARSON, 1.0361247952), (NORMAL, 0.8889721338)])
+@pytest.mark.parametrize(("distribution", "expected_sd"), [(PEARSON, 1.0361247971), (NORMAL, 0.8889721338)])
 def test_wet_season_clips_both_tails(distribution: indices.Distribution, expected_sd: float) -> None:
     values = _seasonal(seed=3)
     shape = (-1, 12)

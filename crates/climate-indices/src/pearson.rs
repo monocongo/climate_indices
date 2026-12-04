@@ -1,8 +1,10 @@
 //! Pearson Type III kernels behind SPI and SPEI when fitted to Pearson Type III.
 //!
-//! Reference: Hosking (1990) for the L-moment fit, and the `pearson3` subroutine
-//! of Hosking's IBM Research Report RC20525 (1996) for its parameter estimate;
-//! the CDF follows `scipy.stats.pearson3` (Vogel and McMartin, 1991).
+//! Provenance: the L-moment fit is a Rust rendering of `climate_indices.lmoments.pelpe3`,
+//! itself a clean-room implementation of the Pearson type III section of Appendix A in
+//! J. R. M. Hosking and J. R. Wallis, *Regional Frequency Analysis: An Approach Based
+//! on L-Moments* (Cambridge University Press, 1997). No GPL source was consulted.
+//! The CDF follows `scipy.stats.pearson3` (Vogel and McMartin, 1991).
 //!
 //! The Python implementations in `climate_indices.compute` and
 //! `climate_indices.lmoments` stay the reference oracle;
@@ -11,25 +13,20 @@
 //! goodness-of-fit checks, support-limit masks, zero placement, output scales,
 //! warnings, and logging all stay in Python.
 
-use std::f64::consts::PI;
+use std::f64::consts::{LN_2, PI};
 
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Zip};
 
 use crate::ClimateError;
 use crate::gamma::{gamma_cdf, gamma_sf};
 use crate::lmoments::sample_lmoments;
-use crate::special::{ndtr, poch};
+use crate::special::{find_root, incbet, ndtr, poch};
 
-/// Hosking `pearson3` coefficients (c1, c2, c3, d1, d2, d3, d4, d5, d6).
-const C1: f64 = 0.2906;
-const C2: f64 = 0.1882;
-const C3: f64 = 0.0442;
-const D1: f64 = 0.36067;
-const D2: f64 = -0.59567;
-const D3: f64 = 0.25361;
-const D4: f64 = -2.78861;
-const D5: f64 = 2.56096;
-const D6: f64 = -0.77045;
+/// `|tau_3|` at or below which the fit is the normal distribution.
+const NORMAL_LIMIT: f64 = 1e-8;
+
+/// Gamma shape from which the large-shape expansion replaces the incomplete-beta root.
+const ASYMPTOTIC_SHAPE: f64 = 1000.0;
 
 /// Fewest non-zero values a column needs for a Pearson Type III fit.
 const MIN_NON_ZERO_VALUES: usize = 4;
@@ -78,31 +75,58 @@ fn fit_column(column: ArrayView1<'_, f64>, sorted: &mut Vec<f64>) -> Option<[f64
     let [loc, second, skewness] = sample_lmoments(column.iter().filter(|&&x| x != 0.0), sorted)?;
     let t3 = skewness.abs();
     // negated so that a NaN L-moment is invalid
-    if !(second > 0.0 && t3 < 1.0) {
+    if !(loc.is_finite() && second.is_finite() && second > 0.0 && t3 < 1.0) {
         return None;
     }
 
-    let (scale, skew) = if t3 <= 1e-6 {
-        // skewness is effectively zero
+    let (scale, skew) = if t3 <= NORMAL_LIMIT {
         (second * PI.sqrt(), 0.0)
     } else {
-        let alpha = if t3 < 0.333_333_333 {
-            let t = PI * 3.0 * t3 * t3;
-            (1.0 + (C1 * t)) / (t * (1.0 + (t * (C2 + (t * C3)))))
-        } else {
-            let t = 1.0 - t3;
-            t * (D1 + (t * (D2 + (t * D3)))) / (1.0 + (t * (D4 + (t * (D5 + (t * D6))))))
-        };
-        let alpha_root = alpha.sqrt();
-        let beta = PI.sqrt() * second / poch(alpha, 0.5);
-        let skew = if skewness < 0.0 {
-            -2.0 / alpha_root
-        } else {
-            2.0 / alpha_root
-        };
-        (beta * alpha_root, skew)
+        let shape = gamma_shape(t3);
+        // poch(a, 1/2) = Gamma(a + 1/2) / Gamma(a), accurate where a difference of lgam cancels
+        let scale = second * (PI.sqrt() * (shape.sqrt() / poch(shape, 0.5)));
+        (scale, 2.0_f64.copysign(skewness) / shape.sqrt())
     };
-    Some([probability_of_zero, loc, scale, skew])
+    (scale.is_finite() && scale > 0.0 && skew.is_finite()).then_some([
+        probability_of_zero,
+        loc,
+        scale,
+        skew,
+    ])
+}
+
+/// Rational approximation of the gamma shape with L-skewness `t3`; good to about 3e-5.
+fn start_shape(t3: f64) -> f64 {
+    if t3 < 0.333_333_333 {
+        let z = 3.0 * PI * (t3 * t3);
+        (1.0 + 0.2906 * z) / (z + 0.1882 * (z * z) + 0.0442 * z.powf(3.0))
+    } else {
+        let z = 1.0 - t3;
+        (0.36067 * z - 0.59567 * (z * z) + 0.25361 * z.powf(3.0))
+            / (1.0 - 2.78861 * z + 2.56096 * (z * z) - 0.77045 * z.powf(3.0))
+    }
+}
+
+/// Gamma shape whose L-skewness is `t3`, for `0 < t3 < 1`, as `lmoments._pe3_gamma_shape`.
+fn gamma_shape(t3: f64) -> f64 {
+    // Near unit L-skewness, the incomplete beta loses the gap to 2/3. Invert its leading term.
+    let gap = 1.0 - t3;
+    if gap < 1e-8 {
+        return gap / (4.0 * LN_2);
+    }
+    // inverse of tau_3 = (1 + 11/216/a - 0.026138/a^2 ...) / sqrt(3 pi a)
+    let leading = 1.0 / (3.0 * PI * (t3 * t3));
+    if leading >= ASYMPTOTIC_SHAPE {
+        return leading + 11.0 / 108.0 - 0.060_056_6 / leading;
+    }
+    let start = start_shape(t3);
+    find_root(
+        |a| 6.0 * incbet(a, 2.0 * a, 1.0 / 3.0) - 3.0 - t3,
+        0.9 * start,
+        1.1 * start,
+    )
+    // a failed solve keeps the rational start, as lmoments._pe3_gamma_shape does
+    .unwrap_or(start)
 }
 
 /// L-moment Pearson Type III parameters and probability of zero for each column.
@@ -110,8 +134,8 @@ fn fit_column(column: ArrayView1<'_, f64>, sorted: &mut Vec<f64>) -> Option<[f64
 /// # Numerical contract
 ///
 /// - Python source: `compute._pearson_parameters_spatial` with
-///   `lmoments.fit_spatial`, which `compute.calculate_time_step_params` mirrors
-///   one time step at a time.
+///   `lmoments.fit_spatial` (`lmoments.pelpe3`), which `compute.calculate_time_step_params`
+///   mirrors one time step at a time.
 /// - Inputs: `calibration`, shaped (years, columns), one column per calendar step
 ///   (and grid cell), already restricted to the calibration years.
 /// - Outputs: a [`PearsonFit`] with one value per column.
@@ -120,12 +144,17 @@ fn fit_column(column: ArrayView1<'_, f64>, sorted: &mut Vec<f64>) -> Option<[f64
 /// - NaN semantics: NaN is missing. A column with fewer than four non-zero
 ///   values, fewer than four non-missing values, a non-positive second
 ///   L-moment, or `|tau_3| >= 1` (or a NaN there) is invalid.
-/// - Numerics: `scale` and `skew` follow Hosking's `pearson3`, with
-///   `gamma(alpha) / gamma(alpha + 0.5)` as the reciprocal of Cephes `poch`, which
-///   keeps a large `alpha` accurate. A near-zero `tau_3` (at most 1e-6) is a zero
-///   skew and `scale = lambda_2 * sqrt(pi)`.
+/// - Numerics: for `|tau_3| <= 1e-8` the fit is the normal distribution, a zero
+///   skew and `scale = lambda_2 * sqrt(pi)`. Otherwise the gamma shape `a` solves
+///   `6 I_{1/3}(a, 2a) - 3 = |tau_3|` from a rational start; from `a = 1000` a
+///   large-shape expansion replaces the root, and within 1e-8 of unit L-skewness
+///   the leading term does. `skew` is `2 / sqrt(a)` with the sign of `tau_3`, and
+///   `gamma(a + 1/2) / gamma(a)` in `scale` is Cephes `poch`, which keeps a large
+///   `a` accurate. The incomplete beta is Cephes `incbet` where Python calls
+///   `scipy.special.betainc`, so roots agree to rounding, not to the ulp.
 ///
-/// The fit uses Hosking's (1990, 1996) sample L-moments and `pearson3` estimate.
+/// The fit uses sample L-moments and the Pearson type III estimate of Hosking and
+/// Wallis (1997), Appendix A.
 /// Values, locations, and scales share units, usually mm; skews and zero masses are dimensionless.
 /// Calendar columns follow [`crate`]; the caller selects the Calibration Period.
 /// Invalid columns, including empty and constant columns, retain zero parameters
@@ -408,8 +437,8 @@ mod tests {
         assert_eq!(fit.probabilities_of_zero[0], 2.0 / 12.0);
         let expected = [
             ("loc", fit.locs[0], 10.2),
-            ("scale", fit.scales[0], 26.672_309_243_115_933),
-            ("skew", fit.skews[0], 5.910_576_578_609_104),
+            ("scale", fit.scales[0], 26.672_385_148_393_24),
+            ("skew", fit.skews[0], 5.910_598_965_306_007),
         ];
         for (name, actual, wanted) in expected {
             assert!(
@@ -444,9 +473,9 @@ mod tests {
         ];
         let expected = [
             // (loc, scale, skew)
-            (19.92, 10.997_734_974_299_528, 1.728_920_122_795_316),
-            (10.2, 26.672_309_243_115_933, 5.910_576_578_609_104),
-            (89.8, 26.672_309_243_116_08, -5.910_576_578_609_143_5),
+            (19.92, 10.997_738_692_995_553, 1.728_923_439_940_455),
+            (10.2, 26.672_385_148_393_24, 5.910_598_965_306_007),
+            (89.8, 26.672_385_148_393_47, -5.910_598_965_306_071),
         ];
         let fit = pearson_parameters(sample.view());
         for (column, (loc, scale, skew)) in expected.into_iter().enumerate() {
@@ -467,9 +496,9 @@ mod tests {
 
     #[test]
     fn fit_keeps_a_tiny_but_non_zero_skew() {
-        // tau_3 is about 1.6e-4: above the 1e-6 zero-skew cut-off, where alpha is
-        // about 1.2e6 and poch takes its asymptotic branch; reference from
-        // climate_indices.lmoments.fit
+        // tau_3 is about 1.6e-4: above the 1e-8 normal limit, where alpha is about
+        // 1.2e6, so the large-shape expansion applies and poch takes its asymptotic
+        // branch; reference from climate_indices.lmoments.fit
         let fit = pearson_parameters(array![[1.0], [2.0], [3.0], [4.001]].view());
         assert!(fit.valid[0]);
         assert!(fit.skews[0] > 0.0, "skew = {}", fit.skews[0]);

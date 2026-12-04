@@ -8,8 +8,8 @@ The parser uses only the Rust standard library; arrays use the existing `ndarray
 
 ## Source and regeneration
 
-The source revision is `f4cb938eb622a3ddf8b96c129337e0ebecd4121e` in
-[monocongo/climate_indices](https://github.com/monocongo/climate_indices/tree/f4cb938eb622a3ddf8b96c129337e0ebecd4121e).
+The source revision is `d34ed6683351f33cce3ce1da1a5e7066487fa15a` in
+[monocongo/climate_indices](https://github.com/monocongo/climate_indices/tree/d34ed6683351f33cce3ce1da1a5e7066487fa15a).
 Each text file also records the revision, runtime versions, units, format, and command.
 
 Run this optional command from the repository root:
@@ -49,10 +49,10 @@ Unusable Pearson and GLO fits retain zero parameters and an exact false validity
 
 - `compute.gamma_parameters` supplies gamma alpha and beta.
 - `compute._pearson_parameters_spatial` supplies Pearson locations, scales, and skews.
-  The generator excludes exact zeros before calling the pinned estimator, which predates
-  the correction in #1562. That masking keeps the expectation independent of the production
-  zero handling and lets the same generator run at the pinned revision, so it does not
-  detect a revert of the Python-side exclusion; `tests/test_pearson_zero_mass.py` does.
+  The generator excludes exact zeros before calling the pinned estimator, which applies
+  the same exclusion. That masking keeps the expectation independent of the production
+  zero handling, so the generator does not detect a revert of the Python-side exclusion;
+  `tests/test_pearson_zero_mass.py` does.
   `lmoments.fit_spatial` on that non-zero sample and the four-nonzero-observation guard supply its validity mask.
   Zero probabilities use the original sample's zero counts divided by its non-missing counts; invalid fits retain zero probabilities.
   The zero-mass column has `p0 = 1/3` and location `35/6`, checked independently in the generator.
