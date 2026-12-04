@@ -1,0 +1,131 @@
+"""R `SPEI` 1.8.1 adapter: SPI, SPEI and PET under the method positions SPEI supports (REFIMPL-13, issue 1615).
+
+Runs in the repository environment (standard library and contract.py only). The computation is R, in the
+container of the Dockerfile beside this file, started with ``--network none``; data pass by CSV file, never
+through an in-process bridge:
+
+    docker build -t climate-indices-intercomparison-r-spei:1.8.1 intercomparison/adapters/r_spei
+    python intercomparison/adapters/r_spei/adapter.py run <request.json> <out_dir>
+
+mapping.py turns the positions into arguments and the effective method; compute.R calls SPEI. README.md
+has the table.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import math
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+sys.path.insert(0, str(HERE))
+import contract  # type: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # noqa: E402
+import mapping  # type: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # noqa: E402
+
+IMAGE = "climate-indices-intercomparison-r-spei:1.8.1"
+COMPUTE_R = HERE / "compute.R"
+_R_VALUES = {"NA": math.nan, "NaN": math.nan, "Inf": math.inf, "-Inf": -math.inf}
+
+Inputs = dict[str, tuple[list[str], list[float]]]
+
+
+def _docker(*args: str) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(["docker", *args], capture_output=True, text=True, check=False)  # noqa: S603, S607
+    except FileNotFoundError as error:
+        raise contract.ContractError("r_spei: docker is not installed") from error
+
+
+def _image_id() -> str:
+    found = _docker("image", "inspect", "--format", "{{.Id}}", IMAGE)
+    if found.returncode != 0:
+        raise contract.ContractError(
+            f"r_spei: image {IMAGE} is not available ({found.stderr.strip()}); build it with: "
+            f"docker build -t {IMAGE} {HERE}"
+        )
+    return found.stdout.strip()
+
+
+def _to_float(text: str) -> float:
+    return _R_VALUES[text] if text in _R_VALUES else float(text)
+
+
+def _run_r(index: str, times: list[str], series: dict[str, list[float]], arguments: dict[str, str]) -> dict[str, Any]:
+    """Run compute.R in the container on one CSV file per series; return its output, warnings and versions."""
+    with tempfile.TemporaryDirectory(prefix="r_spei_") as scratch:
+        work = Path(scratch)
+        for name, values in series.items():
+            contract.write_series(work / f"{name}.csv", times, values)
+        (work / "out").mkdir()
+        user = ["--user", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
+        command = [
+            "run", "--rm", "--network", "none", *user,
+            "-v", f"{work}:/work", "-v", f"{COMPUTE_R}:/opt/compute.R:ro",
+            IMAGE, "Rscript", "/opt/compute.R", index, "/work", "/work/out",
+            *(f"{key}={value}" for key, value in arguments.items()),
+        ]  # fmt: skip
+        ran = _docker(*command)
+        if ran.returncode != 0:
+            raise contract.ContractError(f"r_spei: Rscript failed ({ran.returncode}): {ran.stderr.strip()}")
+        out = work / "out"
+        with (out / "series.csv").open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.reader(handle))
+        if rows[0] != ["time", "value"] or [row[0] for row in rows[1:]] != times:
+            raise contract.ContractError("r_spei: compute.R returned a series on another time axis")
+        versions = dict(
+            line.split("\t") for line in (out / "versions.tsv").read_text(encoding="utf-8").splitlines()[1:]
+        )
+        notes = [line for line in (out / "warnings.txt").read_text(encoding="utf-8").splitlines() if line]
+        return {"values": [_to_float(row[1]) for row in rows[1:]], "versions": versions, "notes": notes}
+
+
+def compute(request: dict[str, Any], inputs: Inputs) -> dict[str, Any]:
+    index = request["index"]
+    times = next(iter(inputs.values()))[0]
+    if any(series_times != times for series_times, _ in inputs.values()):
+        raise contract.ContractError("r_spei: the input series do not share one time axis")
+    units = {name: request["inputs"][name].get("units") for name in inputs}
+    series = {name: values for name, (_, values) in inputs.items()}
+    if index == "pet":
+        arguments, effective = mapping.pet_call(request["positions"])
+        mapping.check_inputs(index, times, units, arguments["pet_method"])
+        notes = []
+    else:
+        mapping.check_inputs(index, times, units)
+        arguments, effective = mapping.standardized_call(index, request["positions"])
+        notes = mapping.calibration_notes(times, arguments)
+        if index == "spei":  # SPEI takes the water balance
+            series = {"input": [p - e for p, e in zip(series["precip"], series["pet"], strict=True)]}
+        else:
+            series = {"input": series["precip"]}
+    image = _image_id()
+    ran = _run_r(index, times, series, arguments)
+    versions = ran["versions"]
+    if not any(math.isfinite(value) for value in ran["values"]):  # SPEI says nothing when every fit fails
+        notes.append("SPEI returned no finite value (README.md)")
+    return {
+        "version": versions["SPEI"],
+        "effective_method": effective,
+        "software": {
+            "R": versions["R"],
+            "lmom": versions["lmom"],
+            "TLMoments": versions["TLMoments"],
+            "lmomco": versions["lmomco"],
+            "image": IMAGE,
+            "image_id": image,
+            "compute_r_sha256": hashlib.sha256(COMPUTE_R.read_bytes()).hexdigest(),
+        },
+        "warnings": [*notes, *(f"R: {note}" for note in ran["notes"])],
+        "series": {index: (times, ran["values"])},
+    }
+
+
+if __name__ == "__main__":
+    raise SystemExit(contract.run_adapter("r_spei", compute, sys.argv[1:], index=("spi", "spei", "pet")))

@@ -1,0 +1,38 @@
+{
+  "comparator": "r_spei",
+  "effective_method": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "1981/2020",
+    "distribution": "gamma",
+    "estimator": "ub_pwm",
+    "fit_failure": "nan",
+    "inverse_normal": "exact",
+    "location_offset": "fixed_0",
+    "missing_data_minimum_sample": "nan_in_window_dropped_from_fit_needs_4",
+    "output_bound": "none",
+    "plotting_position": "not_applicable",
+    "scale": 1,
+    "zero_handling": "zeros_excluded_from_fit_p0_not_applied"
+  },
+  "outputs": {
+    "spi": {
+      "path": "spi.csv",
+      "sha256": "cc28ee12ee9c83808131b672b139669b3bc45f6c0d62ad9661e112492299466a"
+    }
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "schema_version": 1,
+  "software": {
+    "R": "4.6.2",
+    "TLMoments": "0.7.5.3",
+    "compute_r_sha256": "ef2c9a7500bec9a8e114395dc2135cef404be0715a1b328246ee54f726bd5834",
+    "image": "climate-indices-intercomparison-r-spei:1.8.1",
+    "image_id": "sha256:75fb72141258fcdea57c67f536ca8e3076ee419a0b0eada39eebeb14da476b5c",
+    "lmom": "3.3",
+    "lmomco": "2.5.8"
+  },
+  "version": "1.8.1",
+  "wall_time_s": 0.5999743340071291,
+  "warnings": []
+}

@@ -1,0 +1,27 @@
+{
+  "comparator": "r_spei",
+  "effective_method": {
+    "latitude": 34.6624,
+    "pet_method": "HG85"
+  },
+  "outputs": {
+    "pet": {
+      "path": "pet.csv",
+      "sha256": "5b991066567fd778feb92669ac197662c2260fc503a941df370d7ef5dbdd4c2c"
+    }
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "schema_version": 1,
+  "software": {
+    "R": "4.6.2",
+    "TLMoments": "0.7.5.3",
+    "compute_r_sha256": "ef2c9a7500bec9a8e114395dc2135cef404be0715a1b328246ee54f726bd5834",
+    "image": "climate-indices-intercomparison-r-spei:1.8.1",
+    "image_id": "sha256:75fb72141258fcdea57c67f536ca8e3076ee419a0b0eada39eebeb14da476b5c",
+    "lmom": "3.3",
+    "lmomco": "2.5.8"
+  },
+  "version": "1.8.1",
+  "wall_time_s": 0.6492286249995232,
+  "warnings": []
+}

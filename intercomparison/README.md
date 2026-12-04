@@ -18,7 +18,7 @@ Use an empty study directory or one with existing harness output. The driver rep
 manifest and bulk output. Do not use the same study directory for concurrent runs.
 
 One command per environment (each reads `<request.json>` and writes `<out_dir>/result.json`). The slice driver runs
-every row but `standard_precip`, which is explained below the table:
+every row but `standard_precip` and R `SPEI`, which are explained below the table:
 
 | Environment | Command |
 | --- | --- |
@@ -26,11 +26,13 @@ every row but `standard_precip`, which is explained below the table:
 | `xclim` 1.0.0 (own locked env; SPI, SPEI and PET, [details](adapters/xclim/README.md)) | `uv run --locked --project intercomparison/adapters/xclim python intercomparison/adapters/xclim/adapter.py run <request.json> <out_dir>` |
 | `spei` (Vonk) 0.8.3 (own locked env; SPI and SPEI, [details](adapters/vonk_spei/README.md)) | `uv run --locked --project intercomparison/adapters/vonk_spei python intercomparison/adapters/vonk_spei/adapter.py run <request.json> <out_dir>` |
 | `standard_precip` 2.0.0 (own locked env; SPI and SPEI, not in the slice: [details](adapters/standard_precip/README.md)) | `uv run --locked --project intercomparison/adapters/standard_precip python intercomparison/adapters/standard_precip/adapter.py run <request.json> <out_dir>` |
+| R `SPEI` 1.8.1 (own container; SPI, SPEI and PET, not in the slice: [details](adapters/r_spei/README.md)) | `python intercomparison/adapters/r_spei/adapter.py run <request.json> <out_dir>`, after building the image |
 
-The first run of each adapter builds its own `.venv` under `intercomparison/adapters/<adapter>/` from its `uv.lock`
+The first run of each Python adapter builds its own `.venv` under `intercomparison/adapters/<adapter>/` from its `uv.lock`
 (Python 3.12, network needed). `standard_precip` is not in the slice because the slice request names the Thom closed-form
 estimator, which it does not have, and it refuses the request; [`slice_ml.py`](adapters/standard_precip/slice_ml.py) runs
-the slice's input through it and `xclim` with a maximum-likelihood request instead.
+the slice's input through it and `xclim` with a maximum-likelihood request instead. R `SPEI` refuses the same estimator;
+its fixture `spi_slice_0101_gamma_ubpwm` runs the slice's input with unbiased PWMs.
 
 ## Outputs
 

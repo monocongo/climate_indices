@@ -1,0 +1,17 @@
+{
+  "index": "pet",
+  "inputs": {
+    "tas": {
+      "path": "tas.csv",
+      "sha256": "284a84d1360a94d6cf8457501bf37d0b56a6a1972fecb00e1cc5fcaec332be2b",
+      "units": "degC"
+    }
+  },
+  "positions": {
+    "latitude": 34.6624,
+    "pet_method": "TW48"
+  },
+  "schema_version": 1,
+  "study": "r_spei-fixture-pet_tw48_0101",
+  "unit": "0101"
+}
