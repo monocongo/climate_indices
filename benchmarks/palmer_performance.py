@@ -358,18 +358,11 @@ def _scpdsi_cells(precip: np.ndarray, pet: np.ndarray, years: tuple[int, ...]) -
     return tuple(outputs)
 
 
-def child_grid(spec: dict[str, Any]) -> Sample:
-    """T4 cells: ``pdsi()`` as a per-cell loop, one block or pooled blocks; ``scpdsi()`` per cell, serial or pooled."""
+def _grid_builder(
+    precip: np.ndarray, pet: np.ndarray, which: str, years: tuple[int, ...]
+) -> Callable[[np.ndarray | slice], Callable[[], Any]]:
+    """Cut the cells at ``index`` from ``(time, cells, 1)`` inputs now; the returned call only computes."""
     from climate_indices.drought import palmer
-
-    start = time.perf_counter()
-    prefix = "subset_" if spec["workload"] == "subset" else ""
-    precip = np.load(Path(spec["work"]) / f"{prefix}precip_in.npy")
-    pet = np.load(Path(spec["work"]) / f"{prefix}pet_in.npy")
-    load = time.perf_counter() - start
-    cells = precip.shape[1]
-    years = (GRID_START, *GRID_CALIBRATION)
-    which = spec.get("index", "pdsi")
 
     def build(index: np.ndarray | slice) -> Callable[[], Any]:
         if which == "scpdsi":
@@ -378,43 +371,74 @@ def child_grid(spec: dict[str, Any]) -> Sample:
         p, e = np.ascontiguousarray(precip[:, index]), np.ascontiguousarray(pet[:, index])
         return lambda: palmer.pdsi(p, e, GRID_AWC_INCHES, *years, spatial_time_major=True)[:4]
 
-    mode, threads = spec["mode"], spec.get("threads", 0)
+    return build
+
+
+def _pdsi_loop(
+    precip: np.ndarray, pet: np.ndarray, years: tuple[int, ...]
+) -> tuple[Callable[[], Any], Callable[[], Any]]:
+    """The per-cell ``pdsi()`` loop and its one-cell warm-up, over series cut before the timer."""
+    from climate_indices.drought import palmer
+
+    columns = [(precip[:, i, 0].copy(), pet[:, i, 0].copy()) for i in range(precip.shape[1])]
+
+    def one(p: np.ndarray, e: np.ndarray) -> tuple[np.ndarray, ...]:
+        return palmer.pdsi(p, e, GRID_AWC_INCHES, *years)[:4]
+
+    def run() -> Any:
+        return [tuple(a[:, None, None] for a in one(p, e)) for p, e in columns]
+
+    return run, lambda: one(*columns[0])
+
+
+def _timed_pool(
+    build: Callable[[np.ndarray | slice], Callable[[], Any]], cells: int, spec: dict[str, Any], which: str
+) -> tuple[Any, Sample]:
+    """Time disjoint blocks on a thread pool.
+
+    Stage seconds summed across threads are not a wall clock, so a pooled sample records none.
+    """
+    bench = _grid_module()
+    threads = spec["threads"]
     warm = build(slice(0, 1 if which == "scpdsi" else 64))
-    if mode == "loop" and which == "pdsi":
-        # contiguous series cut before the timer, as child_library does
-        columns = [(precip[:, i, 0].copy(), pet[:, i, 0].copy()) for i in range(cells)]
+    run = bench.pooled(build, cells, spec["blocks"], threads)
+    # warm up through the pool: a worker thread, not this one, must reach the kernels
+    pooled_warm = bench.pooled(lambda _: warm, threads, threads, threads)
+    with _backend(spec["backend"]):
+        if spec["backend"] == "rust":
+            _require_kernels(pooled_warm, f"palmer_{which}", which == "pdsi")
+        else:
+            pooled_warm()
+        start = time.perf_counter()
+        result = run()
+        return result, {"wall_s": time.perf_counter() - start, **own_maxrss()}
 
-        def run() -> Any:
-            return [tuple(a[:, None, None] for a in palmer.pdsi(p, e, GRID_AWC_INCHES, *years)[:4]) for p, e in columns]
 
-    elif mode != "pool":
-        eager = build(slice(None))
-
-        def run() -> Any:
-            return [eager()]
-
-    else:
-        run = _grid_module().pooled(build, cells, spec["blocks"], threads)
+def child_grid(spec: dict[str, Any]) -> Sample:
+    """T4 cells: ``pdsi()`` as a per-cell loop, one block or pooled blocks; ``scpdsi()`` per cell, serial or pooled."""
+    start = time.perf_counter()
+    prefix = "subset_" if spec["workload"] == "subset" else ""
+    precip = np.load(Path(spec["work"]) / f"{prefix}precip_in.npy")
+    pet = np.load(Path(spec["work"]) / f"{prefix}pet_in.npy")
+    load = time.perf_counter() - start
+    cells = precip.shape[1]
+    years = (GRID_START, *GRID_CALIBRATION)
+    which, mode = spec.get("index", "pdsi"), spec["mode"]
+    build = _grid_builder(precip, pet, which, years)
 
     if mode == "pool":
-        # stage seconds summed across threads are not a wall clock, so a pooled sample records none
-        # warm up through the pool: a worker thread, not this one, must reach the kernels
-        pooled_warm = _grid_module().pooled(lambda _: warm, threads, threads, threads)
-        with _backend(spec["backend"]):
-            if spec["backend"] == "rust":
-                _require_kernels(pooled_warm, f"palmer_{which}", which == "pdsi")
-            else:
-                pooled_warm()
-            start = time.perf_counter()
-            result = run()
-            sample = {"wall_s": time.perf_counter() - start, **own_maxrss()}
+        result, sample = _timed_pool(build, cells, spec, which)
     else:
+        if mode == "loop" and which == "pdsi":
+            run, warm = _pdsi_loop(precip, pet, years)
+        else:
+            eager = build(slice(None))
+            warm = build(slice(0, 1 if which == "scpdsi" else 64))
 
-        def first() -> Any:
-            return palmer.pdsi(*columns[0], GRID_AWC_INCHES, *years)
+            def run() -> Any:
+                return [eager()]
 
-        warm_up = first if mode == "loop" and which == "pdsi" else warm
-        result, sample = _timed_palmer(run, warm_up, spec["backend"], which, mode == "block")
+        result, sample = _timed_palmer(run, warm, spec["backend"], which, mode == "block")
     if which == "scpdsi":
         sample["failed_cells"] = sum(int(np.isnan(r[0]).all(axis=0).sum()) for r in result)
     if "out" in spec:
@@ -663,6 +687,56 @@ def prepare_grid(work: Path, prcp: Path, tavg: Path) -> dict[str, Any]:
     }
 
 
+def _grid_references(work: Path, base: dict[str, Any], backends: Sequence[str]) -> dict[str, Any]:
+    """Each backend's untimed reference: the subset's outputs, or a full grid's digest."""
+    references: dict[str, Any] = {}
+    for backend in backends:
+        spec = {**base, "mode": "block" if base["index"] == "pdsi" else "loop", "backend": backend}
+        if base["workload"] == "subset":
+            out = work / f"ref-subset-{base['index']}-{backend}.npy"
+            spawn({**spec, "mode": "loop", "out": str(out)})
+            references[backend] = np.load(out)
+        else:
+            references[backend] = spawn(spec)["digest"]
+    return references
+
+
+def _grid_job(
+    work: Path, base: dict[str, Any], references: dict[str, Any], backend: str, configuration: tuple[str, int, int]
+) -> tuple[dict[str, Any], Callable[[], tuple[Sample, bool]]]:
+    """One configuration's result row and the call that samples and checks it."""
+    mode, threads, blocks = configuration
+    subset = base["workload"] == "subset"
+    spec = {**base, "mode": mode, "threads": threads, "blocks": blocks, "backend": backend}
+    row: dict[str, Any] = {
+        "workload": base["workload"],
+        "implementation": "climate_indices",
+        "index": base["index"],
+        "mode": mode,
+        "backend": backend,
+    }
+    if mode == "pool":
+        row.update(threads=threads, blocks=blocks)
+    if subset:
+        spec["out"] = str(work / "timed.npy")
+    else:
+        # what this row is compared with; no python entry means the backend against itself
+        row["reference_sha256"] = {b: references[b] for b in sorted(references.keys() & {"python", backend})}
+
+    def job() -> tuple[Sample, bool]:
+        sample = spawn(spec)
+        # the Python reference where there is one, else the same backend's
+        own, other = references[backend], references.get("python", references[backend])
+        if subset:
+            result = np.load(spec["out"])
+            return sample, equivalent(own, result) and equivalent(other, result)
+        # a full-grid output is gigabytes: byte identity with the references, which
+        # palmer-rust-parity.md reports on macOS arm64. Elsewhere the Rust pdsi rows would fail here.
+        return sample, sample["digest"] == own == other
+
+    return row, job
+
+
 def grid_jobs(work: Path, months: int, cells: int, workloads: Sequence[str] = WORKLOADS) -> list[Job]:
     """``subset`` compares paths and backends; ``pdsi`` and ``scpdsi`` run the full grid."""
     pooled_pdsi = [("block", 0, 0)] + [("pool", t, b) for b in BLOCKS for t in THREADS]
@@ -680,46 +754,10 @@ def grid_jobs(work: Path, months: int, cells: int, workloads: Sequence[str] = WO
     for workload, index, backends, configurations in (group for name in workloads for group in groups[name]):
         n_cells = SUBSET_CELLS if workload == "subset" else cells
         base = {"child": "grid", "work": str(work), "workload": workload, "index": index}
-        references: dict[str, Any] = {}
-        for backend in backends:
-            spec = {**base, "mode": "block" if index == "pdsi" else "loop", "backend": backend}
-            if workload == "subset":
-                out = work / f"ref-subset-{index}-{backend}.npy"
-                spawn({**spec, "mode": "loop", "out": str(out)})
-                references[backend] = np.load(out)
-            else:
-                references[backend] = spawn(spec)["digest"]
-        for mode, threads, blocks in configurations:
+        references = _grid_references(work, base, backends)
+        for configuration in configurations:
             for backend in backends:
-                spec = {**base, "mode": mode, "threads": threads, "blocks": blocks, "backend": backend}
-                if workload == "subset":
-                    spec["out"] = str(work / "timed.npy")
-
-                def job(spec: dict[str, Any] = spec, refs: dict[str, Any] = references) -> tuple[Sample, bool]:
-                    sample = spawn(spec)
-                    # the Python reference where there is one, else the same backend's
-                    other = refs.get("python", refs[spec["backend"]])
-                    if spec["workload"] == "subset":
-                        result = np.load(spec["out"])
-                        return sample, equivalent(refs[spec["backend"]], result) and equivalent(other, result)
-                    # a full-grid output is gigabytes: byte identity with the references, which
-                    # palmer-rust-parity.md reports on macOS arm64. Elsewhere the Rust pdsi rows would fail here.
-                    return sample, sample["digest"] == refs[spec["backend"]] == other
-
-                row: dict[str, Any] = {
-                    "workload": workload,
-                    "implementation": "climate_indices",
-                    "index": index,
-                    "mode": mode,
-                    "backend": backend,
-                }
-                if mode == "pool":
-                    row.update(threads=threads, blocks=blocks)
-                if workload != "subset":
-                    # what this row is compared with; no python entry means the backend against itself
-                    row["reference_sha256"] = {
-                        b: references[b] for b in sorted(references.keys() & {"python", backend})
-                    }
+                row, job = _grid_job(work, base, references, backend, configuration)
                 jobs.append((row, job, n_cells, months))
     return jobs
 

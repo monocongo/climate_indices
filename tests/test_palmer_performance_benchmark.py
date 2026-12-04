@@ -40,8 +40,10 @@ def test_summary_reports_median_min_max_and_throughput(bench):
 
 
 def test_summary_refuses_fewer_than_three_repetitions(bench):
+    samples = [_sample(1.0), _sample(2.0)]
+
     with pytest.raises(ValueError, match="at least 3"):
-        bench.summarize([_sample(1.0), _sample(2.0)], n_series=1, n_months=12)
+        bench.summarize(samples, n_series=1, n_months=12)
 
 
 @pytest.mark.parametrize(("unit", "expected"), [("bytes", 100), ("KiB", 102400)])
@@ -132,8 +134,10 @@ def test_octave_timing_script_times_every_call_of_the_committed_driver(bench):
 def test_octave_timing_script_refuses_a_changed_driver(bench):
     driver = (bench.RECIPES / "palmer-jonking93/jk_run_all.m").read_text()
 
+    changed = driver.replace("[x, xm] = zPDSI(", "[a, b] = zPDSI(")
+
     with pytest.raises(SystemExit, match="changed"):
-        bench.jonking_timing_script(driver.replace("[x, xm] = zPDSI(", "[a, b] = zPDSI("))
+        bench.jonking_timing_script(changed)
 
 
 def _write_recipes(bench, root, divisions):

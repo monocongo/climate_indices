@@ -7,7 +7,7 @@
 args <- commandArgs(trailingOnly = TRUE)
 stopifnot(length(args) == 4, args[4] %in% c("pdsi", "scpdsi"))
 .libPaths(c(args[1], .libPaths()))
-suppressMessages(library(scPDSI, lib.loc = args[1]))  # never another installed copy
+pdsi <- getExportedValue(loadNamespace("scPDSI", lib.loc = args[1]), "pdsi")  # never another installed copy
 
 started <- Sys.time()
 read <- function(name) as.matrix(read.table(file.path(args[2], name))) * 25.4
