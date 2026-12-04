@@ -27,6 +27,7 @@ from collections.abc import Callable
 from typing import cast
 
 import numpy as np
+from numpy.typing import ArrayLike
 from scipy import special, stats
 from scipy.optimize import elementwise
 
@@ -69,10 +70,12 @@ _GLO_FIT_ZERO_SHAPE_LIMIT = 1e-6
 # expansion is good to 1e-12 and scipy.special.betainc is not
 _PE3_ASYMPTOTIC_SHAPE = 1000.0
 
-_Estimator = Callable[[np.ndarray, np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray, np.ndarray]]
+_FloatResult = np.ndarray | np.float64
+_Parameters = tuple[_FloatResult, _FloatResult, _FloatResult]
+_Estimator = Callable[[ArrayLike, ArrayLike, ArrayLike], _Parameters]
 
 
-def _raw_moments(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def _raw_moments(values: ArrayLike, *, center: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Sample size, l1, l2 and t3 along axis 0, without screening degenerate samples."""
     data: np.ndarray = np.ma.filled(np.ma.asarray(values, dtype=float), np.nan)
     # time goes last and contiguous, and one rank at a time is accumulated across every cell:
@@ -84,9 +87,21 @@ def _raw_moments(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray
     in_sample = rank < count
 
     sums = np.zeros(ordered.shape[:-1] + (3,))
+    offset: float | np.ndarray = 0.0
+    constant: bool | np.ndarray = False
+    if ordered.shape[-1]:
+        lowest = ordered[..., 0]
+        highest = np.take_along_axis(ordered, np.maximum(count - 1, 0), axis=-1)[..., 0]
+        constant = lowest == highest
+        if center:
+            # Center towards zero to preserve small spreads without increasing any magnitude.
+            offset = np.where(lowest > 0.0, lowest, np.where(highest < 0.0, highest, 0.0))
     with np.errstate(all="ignore"):
         for index in range(ordered.shape[-1]):
-            value = np.where(in_sample[..., index], ordered[..., index], 0.0)
+            value = ordered[..., index]
+            if center:
+                value = value - offset
+            value = np.where(in_sample[..., index], value, 0.0)
             sums[..., 0] += value
             term = value * index
             sums[..., 1] += term
@@ -102,13 +117,12 @@ def _raw_moments(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray
         l2 = 2.0 * sums[..., 1] - sums[..., 0]
         t3 = (sums[..., 0] - 6.0 * sums[..., 1] + 6.0 * sums[..., 2]) / l2
         # a constant sample has no spread; its sums can carry a rounding residue (#1583)
-        if ordered.shape[-1]:
-            highest = np.take_along_axis(ordered, np.maximum(count - 1, 0), axis=-1)[..., 0]
-            l2 = np.where(ordered[..., 0] == highest, 0.0, l2)
-    return count[..., 0], sums[..., 0], l2, t3
+        l2 = np.where(constant, 0.0, l2)
+        l1 = sums[..., 0] + offset if center else sums[..., 0]
+    return count[..., 0], l1, l2, t3
 
 
-def samlmu(values: np.ndarray) -> np.ndarray:
+def samlmu(values: ArrayLike) -> np.ndarray:
     """
     Sample L-moments of each column, from unbiased probability-weighted moments.
 
@@ -117,21 +131,21 @@ def samlmu(values: np.ndarray) -> np.ndarray:
     :return: array shaped (3, ``*cells``) holding l1, l2 and the L-skewness t3; all three
         are NaN for a column with fewer than four values, with non-finite moments, or with l2 <= 0
     """
-    count, l1, l2, t3 = _raw_moments(values)
+    count, l1, l2, t3 = _raw_moments(values, center=True)
     # an infinite observation, or a moment that overflowed, is not a usable sample
     finite = np.isfinite(l1) & np.isfinite(l2) & np.isfinite(t3)
     degenerate = (count < MIN_VALUES_FOR_LMOMENTS) | ~(l2 > 0.0) | ~finite
     return np.where(degenerate, np.nan, np.stack([l1, l2, t3]))
 
 
-def _screen(l1: np.ndarray, l2: np.ndarray, t3: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _screen(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Broadcast the L-moments, replacing every unusable set (l2 <= 0 or abs(t3) >= 1) with NaN."""
     l1, l2, t3 = np.broadcast_arrays(np.asarray(l1, float), np.asarray(l2, float), np.asarray(t3, float))
     valid = np.isfinite(l1) & np.isfinite(l2) & (l2 > 0.0) & (np.abs(t3) < 1.0)
     return np.where(valid, l1, np.nan), np.where(valid, l2, np.nan), np.where(valid, t3, np.nan)
 
 
-def pelglo(l1: np.ndarray, l2: np.ndarray, t3: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def pelglo(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
     """
     Generalized logistic parameters from L-moments.
 
@@ -143,12 +157,15 @@ def pelglo(l1: np.ndarray, l2: np.ndarray, t3: np.ndarray) -> tuple[np.ndarray, 
     l1, l2, t3 = _screen(l1, l2, t3)
     k = -t3
     with np.errstate(all="ignore"):
-        alpha = l2 * np.sinc(k)  # sin(k pi) / (k pi)
-        # 1/k - pi / sin(k pi) cancels for small k; its Laurent series does not
+        magnitude = np.abs(k)
+        # Reflect sin(pi*abs(k)) about pi/2 to retain the distance to unit shape.
+        gap = 1.0 - magnitude
+        ratio = np.sinc(np.minimum(magnitude, gap)) * np.where(magnitude > 0.5, gap / magnitude, 1.0)
+        alpha = l2 * ratio
+        # (l2 - alpha) / k cancels for small k; the series for the correction does not.
         angle = np.pi * k
-        series = -np.pi * (angle / 6.0 + 7.0 * angle**3 / 360.0 + 31.0 * angle**5 / 15120.0)
-        direct = 1.0 / k - np.pi / np.sin(angle)
-        xi = l1 - alpha * np.where(np.abs(k) < _GLO_SERIES_LIMIT, series, direct)
+        series = np.pi * (angle / 6.0 + 7.0 * angle**3 / 360.0 + 31.0 * angle**5 / 15120.0)
+        xi = l1 + np.where(magnitude < _GLO_SERIES_LIMIT, alpha * series, (l2 - alpha) / k)
     return xi[()], alpha[()], k[()]
 
 
@@ -156,8 +173,8 @@ def _gev_shape(t3: np.ndarray) -> np.ndarray:
     """Solve (1 - 3**-k) / (1 - 2**-k) = (3 + t3) / 2 for k > -1 by Newton-Raphson; NaN passes through."""
     c = 2.0 / (3.0 + t3) - _LN2 / _LN3
     k = 7.8590 * c + 2.9554 * c**2
-    target = (3.0 + t3) / 2.0
-    # the ratio is convex and decreasing in k; near t3 = -1 it is flat and takes about 40 steps
+    delta = _LN3 - _LN2
+    # The ratio decreases from 2 to 1. Work with the gap to each limit to retain tail precision.
     active = np.ones(np.shape(t3), dtype=bool)
     for _ in range(100):
         # exprel(x) = expm1(x) / x carries the k -> 0 limit
@@ -169,9 +186,16 @@ def _gev_shape(t3: np.ndarray) -> np.ndarray:
             (_LN2 - _LN3) / 2.0,
             _LN3 / np.expm1(away * _LN3) - _LN2 / np.expm1(away * _LN2),
         )
-        updated = np.maximum(k - (ratio - target) / (ratio * log_slope), (k - 1.0) / 2.0)
+        lower_gap = np.exp(-k * _LN2) * delta * special.exprel(-k * delta) / (_LN2 * special.exprel(-k * _LN2))
+        near_upper = k < -0.5
+        upper_k = np.where(near_upper, k, -0.5)
+        d = upper_k + 1.0
+        upper_gap = (4.0 * np.expm1(-d * _LN2) - 3.0 * np.expm1(-d * _LN3)) / np.expm1(-upper_k * _LN2)
+        residual = np.where(near_upper, (1.0 - t3) / 2.0 - upper_gap, lower_gap - (1.0 + t3) / 2.0)
+        updated = k - residual / (ratio * log_slope)
+        updated = np.where(updated <= -1.0, np.maximum((k - 1.0) / 2.0, np.nextafter(-1.0, 0.0)), updated)
         # a cell at float noise of the root oscillates between two neighbors; freeze it there
-        moved = (np.abs(updated - k) > 1e-15 * np.maximum(1.0, np.abs(k))) & (np.abs(ratio - target) > 1e-15)
+        moved = np.abs(updated - k) > 1e-15 * np.maximum(1.0, np.abs(k))
         # a converged cell is frozen, so its result does not depend on the rest of the block
         k = np.where(active, updated, k)
         active = active & moved
@@ -191,7 +215,7 @@ def _gamma_term(k: np.ndarray) -> np.ndarray:
     return cast("np.ndarray", np.where(near_zero, series, (1.0 - special.gamma(1.0 + away)) / away))
 
 
-def pelgev(l1: np.ndarray, l2: np.ndarray, t3: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def pelgev(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
     """
     Generalized extreme-value parameters from L-moments.
 
@@ -233,8 +257,11 @@ def _pe3_gamma_shape(abs_t3: np.ndarray) -> np.ndarray:
         expansion = leading + 11.0 / 108.0 - 0.0600566 / leading
 
     large = leading >= _PE3_ASYMPTOTIC_SHAPE
-    shape = np.where(large, expansion, shape)
-    solve = ~large & np.isfinite(shape)
+    # Near unit L-skewness, betainc loses the gap to 2/3. Invert its leading term instead.
+    gap = 1.0 - abs_t3
+    small = gap < 1e-8
+    shape = np.where(small, gap / (4.0 * _LN2), np.where(large, expansion, shape))
+    solve = ~(large | small) & np.isfinite(shape)
     if solve.any():
         start = shape[solve]
         root = elementwise.find_root(
@@ -242,31 +269,30 @@ def _pe3_gamma_shape(abs_t3: np.ndarray) -> np.ndarray:
             (0.9 * start, 1.1 * start),
             args=(np.asarray(abs_t3)[solve],),
         )
-        # within a few ulps of abs_t3 = 1 rounding can hide the sign change; keep the start there
         shape[solve] = np.where(root.success, root.x, start)
     return shape
 
 
 def _pe3_parameters(
-    l1: np.ndarray,
-    l2: np.ndarray,
-    t3: np.ndarray,
+    l1: ArrayLike,
+    l2: ArrayLike,
+    t3: ArrayLike,
     gamma_shape: Callable[[np.ndarray], np.ndarray],
     normal_limit: float,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> _Parameters:
     """Pearson III parameters, given how to find the gamma shape and where to take the normal limit."""
     l1, l2, t3 = _screen(l1, l2, t3)
     normal = np.abs(t3) <= normal_limit
     shape = gamma_shape(np.where(normal, np.nan, np.abs(t3)))
     with np.errstate(all="ignore"):
         # poch(a, 1/2) = Gamma(a + 1/2) / Gamma(a), accurate where a difference of gammaln cancels
-        sigma = l2 * np.sqrt(np.pi) * np.sqrt(shape) / special.poch(shape, 0.5)
-        sigma = np.where(normal, np.sqrt(np.pi) * l2, sigma)
+        scale_factor = np.sqrt(np.pi) * (np.sqrt(shape) / special.poch(shape, 0.5))
+        sigma = l2 * np.where(normal, np.sqrt(np.pi), scale_factor)
         gamma = np.where(normal, 0.0, np.sign(t3) * 2.0 / np.sqrt(shape))
     return l1[()], sigma[()], gamma[()]
 
 
-def pelpe3(l1: np.ndarray, l2: np.ndarray, t3: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def pelpe3(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
     """
     Pearson type III parameters from L-moments.
 
@@ -274,21 +300,28 @@ def pelpe3(l1: np.ndarray, l2: np.ndarray, t3: np.ndarray) -> tuple[np.ndarray, 
     :param l2: L-scale
     :param t3: L-skewness
     :return: mean mu, standard deviation sigma and skewness gamma; NaN where l2 <= 0
-        or abs(t3) >= 1
+        or abs(t3) >= 1. The fit uses the normal limit when abs(t3) <= 1e-8.
     """
     return _pe3_parameters(l1, l2, t3, _pe3_gamma_shape, _PE3_NORMAL_LIMIT)
 
 
-def _reduced_variate(x: np.ndarray, xi: np.ndarray, alpha: np.ndarray, k: np.ndarray) -> np.ndarray:
+def _reduced_variate(x: ArrayLike, xi: ArrayLike, alpha: ArrayLike, k: ArrayLike) -> np.ndarray:
     """-log(1 - k (x - xi) / alpha) / k, infinite outside the support; (x - xi) / alpha at k = 0."""
     x, xi, alpha, k = (np.asarray(item, float) for item in (x, xi, alpha, k))
     with np.errstate(all="ignore"):
-        z = (x - xi) / np.where(alpha > 0.0, alpha, np.nan)
-        # k == 0 is exact: the fits and transforms pass a literal zero shape
-        return cast("np.ndarray", np.where(k == 0.0, z, -np.log1p(np.maximum(-k * z, -1.0)) / k))  # NOSONAR (S1244)
+        scale = np.where(alpha > 0.0, alpha, np.nan)
+        delta = x - xi
+        z = delta / scale
+        overflow = np.isinf(delta) & np.isfinite(x) & np.isfinite(xi)
+        if np.any(overflow):
+            z = np.where(overflow, x / scale - xi / scale, z)
+        argument = -k * z
+        # Use the limit when the logarithm would lose the shape factor to rounding.
+        use_limit = (k == 0.0) | (np.abs(argument) < np.finfo(float).eps / 2.0)  # NOSONAR (S1244)
+        return cast("np.ndarray", np.where(use_limit, z, -np.log1p(np.maximum(argument, -1.0)) / k))
 
 
-def cdfglo(x: np.ndarray, xi: np.ndarray, alpha: np.ndarray, k: np.ndarray) -> np.ndarray:
+def cdfglo(x: ArrayLike, xi: ArrayLike, alpha: ArrayLike, k: ArrayLike) -> _FloatResult:
     """
     Generalized logistic cumulative distribution function.
 
@@ -298,10 +331,10 @@ def cdfglo(x: np.ndarray, xi: np.ndarray, alpha: np.ndarray, k: np.ndarray) -> n
     :param k: shape
     :return: non-exceedance probabilities, 0 or 1 beyond the bound of the support
     """
-    return cast("np.ndarray", special.expit(_reduced_variate(x, xi, alpha, k))[()])
+    return cast("_FloatResult", special.expit(_reduced_variate(x, xi, alpha, k))[()])
 
 
-def cdfgev(x: np.ndarray, xi: np.ndarray, alpha: np.ndarray, k: np.ndarray) -> np.ndarray:
+def cdfgev(x: ArrayLike, xi: ArrayLike, alpha: ArrayLike, k: ArrayLike) -> _FloatResult:
     """
     Generalized extreme-value cumulative distribution function.
 
@@ -312,10 +345,10 @@ def cdfgev(x: np.ndarray, xi: np.ndarray, alpha: np.ndarray, k: np.ndarray) -> n
     :return: non-exceedance probabilities, 0 or 1 beyond the bound of the support
     """
     with np.errstate(over="ignore"):
-        return cast("np.ndarray", np.exp(-np.exp(-_reduced_variate(x, xi, alpha, k)))[()])
+        return cast("_FloatResult", np.exp(-np.exp(-_reduced_variate(x, xi, alpha, k)))[()])
 
 
-def cdfpe3(x: np.ndarray, mu: np.ndarray, sigma: np.ndarray, gamma: np.ndarray) -> np.ndarray:
+def cdfpe3(x: ArrayLike, mu: ArrayLike, sigma: ArrayLike, gamma: ArrayLike) -> _FloatResult:
     """
     Pearson type III cumulative distribution function, evaluated by ``scipy.stats.pearson3``.
 
@@ -325,10 +358,11 @@ def cdfpe3(x: np.ndarray, mu: np.ndarray, sigma: np.ndarray, gamma: np.ndarray) 
     :param gamma: skewness; SciPy treats abs(gamma) below about 1.6e-5 as normal
     :return: non-exceedance probabilities
     """
-    return np.asarray(stats.pearson3.cdf(x, gamma, loc=mu, scale=sigma))[()]
+    scale = np.asarray(sigma, float)
+    return np.asarray(stats.pearson3.cdf(x, gamma, loc=mu, scale=np.where(scale > 0.0, scale, np.nan)))[()]
 
 
-def _pe3_unrefined(l1: np.ndarray, l2: np.ndarray, t3: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _pe3_unrefined(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
     """
     The Pearson III estimate behind fit() and fit_spatial(): the rational shape, without refinement.
 
@@ -338,7 +372,7 @@ def _pe3_unrefined(l1: np.ndarray, l2: np.ndarray, t3: np.ndarray) -> tuple[np.n
     return _pe3_parameters(l1, l2, t3, _pe3_start_shape, _PE3_FIT_NORMAL_LIMIT)
 
 
-def _glo_unrefined(l1: np.ndarray, l2: np.ndarray, t3: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _glo_unrefined(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
     """
     The GLO estimate behind fit_glo() and fit_glo_spatial(): pelglo with a negligible shape zeroed.
 
@@ -359,6 +393,9 @@ def _fit_series(
     require_finite: bool = False,
 ) -> dict[str, float]:
     """Fit one series, raising ValueError for a sample that has no valid L-moments."""
+    timeseries = np.asanyarray(timeseries)
+    if timeseries.ndim != 1:
+        raise ValueError(f"Expected one-dimensional timeseries, got shape {timeseries.shape}")
     count, l1, l2, t3 = _raw_moments(timeseries)
     if count < MIN_VALUES_FOR_LMOMENTS:
         message = (
@@ -382,7 +419,8 @@ def _fit_series(
 
 def _fit_cells(values: np.ndarray, estimator: _Estimator) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Fit every column, zeroing the parameters of a column that cannot be fitted."""
-    loc, scale, shape = estimator(*samlmu(values))
+    count, l1, l2, t3 = _raw_moments(values)
+    loc, scale, shape = estimator(l1, l2, np.where(count >= MIN_VALUES_FOR_LMOMENTS, t3, np.nan))
     valid = np.isfinite(loc) & np.isfinite(scale) & (scale > 0.0) & np.isfinite(shape)
     return np.where(valid, loc, 0.0), np.where(valid, scale, 0.0), np.where(valid, shape, 0.0), np.asarray(valid)
 
@@ -402,7 +440,8 @@ def fit(timeseries: np.ndarray) -> dict[str, float]:
 
     :param timeseries: 1-D observations; NaN and masked values are ignored
     :return: ``loc`` (mean), ``scale`` (standard deviation) and ``skew``
-    :raises ValueError: fewer than four values, non-finite moments, l2 <= 0, or abs(t3) >= 1
+    :raises ValueError: input is not one-dimensional, fewer than four values,
+        non-finite moments, l2 <= 0, or abs(t3) >= 1
     """
     return _fit_series(timeseries, _pe3_unrefined, "Pearson Type III", "skew", _PEARSON_REMEDY)
 
@@ -426,7 +465,8 @@ def fit_glo(timeseries: np.ndarray) -> dict[str, float]:
 
     :param timeseries: 1-D observations; NaN and masked values are ignored
     :return: ``loc``, ``scale`` and ``shape`` (Hosking's k)
-    :raises ValueError: fewer than four values, non-finite moments, l2 <= 0, or abs(t3) >= 1
+    :raises ValueError: input is not one-dimensional, fewer than four values,
+        non-finite moments, l2 <= 0, or abs(t3) >= 1
     """
     return _fit_series(timeseries, _glo_unrefined, "log-logistic", "shape", _PEARSON_REMEDY)
 
@@ -448,8 +488,8 @@ def fit_gev(timeseries: np.ndarray) -> dict[str, float]:
 
     :param timeseries: 1-D observations; NaN and masked values are ignored
     :return: ``loc``, ``scale`` and ``shape`` (Hosking's k)
-    :raises ValueError: fewer than four values, non-finite moments, l2 <= 0, abs(t3) >= 1, or a
-        non-finite or non-positive scale
+    :raises ValueError: input is not one-dimensional, fewer than four values,
+        non-finite moments, l2 <= 0, abs(t3) >= 1, or a non-finite or non-positive scale
     """
     return _fit_series(timeseries, pelgev, "GEV", "shape", "", require_finite=True)
 

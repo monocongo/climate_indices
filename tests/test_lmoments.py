@@ -37,6 +37,15 @@ def test_scalar_fit_minimum_excludes_masked_observations(
 
 
 @pytest.mark.parametrize("fitter", [lmoments.fit, lmoments.fit_glo, lmoments.fit_gev])
+@pytest.mark.parametrize("shape", [(6, 1), (6, 2)])
+def test_scalar_fit_rejects_spatial_blocks(
+    fitter: Callable[[np.ndarray], dict[str, float]], shape: tuple[int, int]
+) -> None:
+    with pytest.raises(ValueError, match="Expected one-dimensional timeseries"):
+        fitter(np.ones(shape))
+
+
+@pytest.mark.parametrize("fitter", [lmoments.fit, lmoments.fit_glo, lmoments.fit_gev])
 @pytest.mark.parametrize("constant", [990.1, -3.3])
 def test_constant_sample_is_invalid(fitter: Callable[[np.ndarray], dict[str, float]], constant: float) -> None:
     """A constant sample has a zero L-scale; the float residue of a non-integer value is not spread."""
@@ -77,6 +86,9 @@ def test_samlmu_ignores_masks_on_the_block_path() -> None:
 def test_an_underflowed_gev_scale_is_unfit() -> None:
     """A GEV scale that underflows to zero is invalid, as origin/main reported it."""
     sample = np.array([0.0, 1e-270 * (1.0 - 1e-15), 1e-270, 1e-270])
+    l1, l2, t3 = lmoments.samlmu(sample)
+    assert l2 > 0.0 and abs(t3) < 1.0
+    assert lmoments.pelgev(l1, l2, t3)[1] == 0.0
     with pytest.raises(ValueError, match="invalid L-moments"):
         lmoments.fit_gev(sample)
     assert not lmoments.fit_gev_spatial(sample[:, None])[3].any()
@@ -153,6 +165,20 @@ def test_samlmu_columns_match_one_dimensional_calls() -> None:
     expected = np.stack([lmoments.samlmu(block[:, i]) for i in range(block.shape[1])], axis=1)
     np.testing.assert_array_equal(lmoments.samlmu(block), expected)
     np.testing.assert_array_equal(lmoments.samlmu(block.reshape(40, 2, 3)), lmoments.samlmu(block).reshape(3, 2, 3))
+
+
+def test_samlmu_preserves_small_spread_after_a_location_shift() -> None:
+    sample = np.array([0.0, 1.0, 2.0, 8.0, np.nan])
+    offset = 1e15
+    moments = lmoments.samlmu(np.stack([sample, offset + sample], axis=1))
+    assert moments[0, 1] == offset + moments[0, 0]
+    np.testing.assert_allclose(moments[1:, 1], [25.0 / 12.0, 0.6], rtol=1e-14)
+
+
+def test_samlmu_keeps_representable_moments_for_large_signed_samples() -> None:
+    sample = np.array([-1e308, 0.0, 1e307, 1e307])
+    expected = [-2e307, (17.0 / 6.0) * 1e307, -15.0 / 17.0]
+    np.testing.assert_allclose(lmoments.samlmu(sample), expected, rtol=1e-14)
 
 
 def _glo(loc: float, scale: float, shape: float) -> stats.distributions.rv_frozen:
@@ -251,6 +277,12 @@ def test_pe3_shape_satisfies_the_exact_relation(tau3: float) -> None:
         assert tau3 == pytest.approx((1.0 + 11.0 / 216.0 / alpha) / sqrt(3.0 * pi * alpha), rel=1e-8)
 
 
+def test_pe3_scale_does_not_overflow_when_the_final_value_fits() -> None:
+    l2 = 1e303
+    _, sigma, _ = lmoments.pelpe3(0.0, l2, 1e-7)
+    assert sigma == pytest.approx(sqrt(pi) * l2, rel=1e-12)
+
+
 _CDF_GRID = np.linspace(-15.0, 35.0, 201)
 
 
@@ -286,6 +318,13 @@ def test_cdfs_propagate_nan(cdf: Callable[..., np.ndarray]) -> None:
         warnings.simplefilter("error")
         assert np.isnan(cdf(1.0, np.nan, 1.0, 0.1))
         assert np.isnan(cdf(np.nan, 0.0, 1.0, 0.1))
+
+
+def test_cdfpe3_rejects_non_positive_scales_without_warnings() -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        actual = lmoments.cdfpe3(1.0, 0.0, [0.0, -1.0, 1.0], 1.0)
+    np.testing.assert_allclose(actual, [np.nan, np.nan, stats.pearson3.cdf(1.0, 1.0)])
 
 
 _ESTIMATORS = [lmoments.pelglo, lmoments.pelgev, lmoments.pelpe3]
@@ -341,6 +380,55 @@ def test_estimators_are_continuous_at_their_limits(offset: float) -> None:
     np.testing.assert_allclose(glo, (5.0, 1.5, 0.0), rtol=0, atol=1e-8)
     np.testing.assert_allclose(gev, (5.0 - np.euler_gamma * scale, scale, 0.0), rtol=0, atol=1e-8)
     np.testing.assert_allclose(pe3, (5.0, 1.5 * sqrt(pi), 0.0), rtol=0, atol=1e-8)
+
+
+@pytest.mark.parametrize("sign", [-1.0, 1.0])
+def test_glo_scale_near_unit_shape(sign: float) -> None:
+    tau3 = sign * np.nextafter(1.0, 0.0)
+    _, scale, _ = lmoments.pelglo(0.0, 1.0, tau3)
+    # As abs(k) approaches one, sin(pi*k) / (pi*k) approaches (1 - abs(k)) / abs(k).
+    assert scale == pytest.approx((1.0 - abs(tau3)) / abs(tau3), rel=1e-14, abs=0.0)
+
+
+def test_gev_shape_preserves_the_l_skewness_gap_near_minus_one() -> None:
+    tau3 = np.nextafter(-1.0, 0.0)
+    _, _, shape = lmoments.pelgev(0.0, 1.0, tau3)
+    gap = 2.0 * (2.0**-shape - 3.0**-shape) / (1.0 - 2.0**-shape)
+    assert gap == pytest.approx(1.0 + tau3, rel=1e-12, abs=0.0)
+
+
+def test_gev_shape_near_positive_unit_l_skewness_stays_above_minus_one() -> None:
+    tau3 = np.nextafter(1.0, 0.0)
+    # The limiting slope of t3(k) at k = -1 is 2*(4*ln(2) - 3*ln(3)).
+    expected = -1.0 + (1.0 - tau3) / (2.0 * (3.0 * np.log(3.0) - 4.0 * np.log(2.0)))
+    assert lmoments.pelgev(0.0, 1.0, tau3)[2] == expected
+
+
+def test_pe3_shape_near_unit_l_skewness() -> None:
+    tau3 = 1.0 - 1e-14
+    skew = lmoments.pelpe3(0.0, 1.0, tau3)[2]
+    # In the small-gamma-shape limit, 1 - tau3 = 4 * ln(2) * shape + O(shape**2).
+    assert 4.0 / skew**2 == pytest.approx((1.0 - tau3) / (4.0 * np.log(2.0)), rel=1e-10, abs=0.0)
+
+
+@pytest.mark.parametrize("cdf", [lmoments.cdfglo, lmoments.cdfgev])
+@pytest.mark.parametrize("sign", [-1.0, 1.0])
+def test_cdf_near_zero_shape_when_the_log_argument_underflows(
+    cdf: Callable[..., np.ndarray | np.float64], sign: float
+) -> None:
+    shape = sign * np.nextafter(0.0, 1.0)
+    assert cdf(0.25, 0.0, 1.0, shape) == cdf(0.25, 0.0, 1.0, 0.0)
+
+
+def test_cdfs_standardize_finite_values_whose_difference_overflows() -> None:
+    x, xi, alpha, shape = 1e308, -1e308, 1e308, -0.5
+    assert lmoments.cdfglo(x, xi, alpha, shape) == pytest.approx(0.8)
+    assert lmoments.cdfgev(x, xi, alpha, shape) == pytest.approx(np.exp(-0.25))
+
+
+@pytest.mark.parametrize("cdf", [lmoments.cdfglo, lmoments.cdfgev])
+def test_cdfs_keep_infinite_endpoints_at_small_scales(cdf: Callable[..., np.ndarray | np.float64]) -> None:
+    np.testing.assert_array_equal(cdf([-np.inf, np.inf], 1.0, 1e-320, 0.0), [0.0, 1.0])
 
 
 def test_fit_keeps_the_unrefined_pearson3_shape() -> None:
