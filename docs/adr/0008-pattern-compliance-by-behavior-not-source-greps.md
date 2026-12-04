@@ -4,6 +4,12 @@
 
 Accepted.
 
+Note (2026-12-04, #1759): ty replaced mypy. Where this record names
+`uv run mypy src/ tests/test_type_checking.py`, run `uv run --locked ty check`.
+Three `percentage_of_normal` overloads suppress ty's
+`inconsistent-overload-implementation` check, because a decorator translates
+their legacy keywords before the implementation binds.
+
 v2.4.0 shipped NFR-PATTERN-COVERAGE — 42 compliance points, seven indices × six
 canonical patterns — checked by `tests/test_pattern_compliance.py`. That suite
 asserted on source text (`"calculation_started" in source`), AST node counts
