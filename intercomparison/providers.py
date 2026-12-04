@@ -168,7 +168,8 @@ def fetch_requests(plan: Sequence[PlannedRequest], cap: int) -> int:
     with _attempt_cap(cap) as sent:
         for number, request in enumerate(pending, start=1):
             response = pilot.climate_engine_request(pilot.CE_ENDPOINT, request.body, key)
-            if key in json.dumps(response):
+            # compared as escaped JSON: a quote or backslash in the key is escaped in the dump too
+            if json.dumps(key)[1:-1] in json.dumps(response):
                 raise RuntimeError("the response echoes the API key; nothing is cached")
             points = _points_of(request, response)  # an unusable response must not become a cache hit
             request.path.parent.mkdir(parents=True, exist_ok=True)

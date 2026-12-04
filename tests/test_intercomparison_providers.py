@@ -225,15 +225,18 @@ def test_missing_key_is_reported() -> None:
 
 
 @pytest.mark.parametrize(
-    ("answer", "message"),
+    ("key", "answer", "message"),
     [
-        ({"Data": []}, "did not return exactly the requested points"),
-        ({"Data": [], "echo": SECRET}, "echoes the API key"),
+        (SECRET, {"Data": []}, "did not return exactly the requested points"),
+        (SECRET, {"Data": [], "echo": SECRET}, "echoes the API key"),
+        ('not"a\\key', {"Data": [], "echo": 'saw not"a\\key'}, "echoes the API key"),
     ],
 )
-def test_unusable_response_is_not_cached(monkeypatch: pytest.MonkeyPatch, answer: dict[str, Any], message: str) -> None:
+def test_unusable_response_is_not_cached(
+    monkeypatch: pytest.MonkeyPatch, key: str, answer: dict[str, Any], message: str
+) -> None:
     monkeypatch.setattr(pilot, "_open_request", lambda *_: io.BytesIO(json.dumps(answer).encode()))
-    monkeypatch.setenv("CE_API_KEY", SECRET)
+    monkeypatch.setenv("CE_API_KEY", key)
     with pytest.raises(RuntimeError, match=message):
         providers.fetch_requests(_plan(), cap=2)
     assert not any(request.path.exists() for request in _plan())
