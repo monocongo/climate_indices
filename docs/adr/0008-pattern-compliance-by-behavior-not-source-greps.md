@@ -2,13 +2,11 @@
 
 ## Status
 
-Accepted.
-
-Note (2026-12-04, #1759): ty replaced mypy. Where this record names
-`uv run mypy src/ tests/test_type_checking.py`, run `uv run --locked ty check`.
-Three `percentage_of_normal` overloads suppress ty's
-`inconsistent-overload-implementation` check, because a decorator translates
-their legacy keywords before the implementation binds.
+Amended for [#1759](https://github.com/monocongo/climate_indices/issues/1759):
+ty replaced mypy as the type checker, so the overload checks this record relies on
+run under `uv run --locked ty check`. Three `percentage_of_normal` overloads
+suppress ty's `inconsistent-overload-implementation` check, because a decorator
+translates their legacy keywords before the implementation binds.
 
 v2.4.0 shipped NFR-PATTERN-COVERAGE — 42 compliance points, seven indices × six
 canonical patterns — checked by `tests/test_pattern_compliance.py`. That suite
@@ -47,7 +45,7 @@ Each pattern is now verified as follows:
 | Pattern | Verification |
 | --- | --- |
 | xarray adapter | `tests/test_typed_public_api.py`, `tests/test_xarray_adapter.py`, `tests/test_xarray_equivalence.py`, `tests/test_pci_xarray.py`, `tests/test_pnp_xarray.py` — DataArray in, DataArray out, values equal the NumPy path; `tests/test_spatial_kernel.py::TestSpatialPalmerKernel` covers `pdsi`'s Dataset output |
-| `typed_public_api` overloads | `tests/test_typed_public_api.py` exercises the NumPy and DataArray overloads for SPI and SPEI; `tests/test_pci_xarray.py` and `tests/test_pnp_xarray.py` exercise the PCI and PNP DataArray paths; the PET typed wrappers are exercised for callability only, in `tests/test_release_integrity.py`. `uv run mypy src/ tests/test_type_checking.py` rejects an overload set whose implementation is inconsistent, and the `assert_type()` calls in that file fail if an overload for SPI, SPEI, KBDI, or HWDI is deleted or reordered (#916). Overload sets without `assert_type()` coverage (EDDI, PNP, PCI, percentage-of-normal, the PET wrappers, `pdsi`) are still not caught — mypy only checks overloads that exist, and the deleted suite's AST count for "every index declares at least two" is deliberately not replaced |
+| `typed_public_api` overloads | `tests/test_typed_public_api.py` exercises the NumPy and DataArray overloads for SPI and SPEI; `tests/test_pci_xarray.py` and `tests/test_pnp_xarray.py` exercise the PCI and PNP DataArray paths; the PET typed wrappers are exercised for callability only, in `tests/test_release_integrity.py`. `uv run --locked ty check` rejects an overload set whose implementation is inconsistent, and the `assert_type()` calls in that file fail if an overload for SPI, SPEI, KBDI, or HWDI is deleted or reordered (#916). Overload sets without `assert_type()` coverage (EDDI, PNP, PCI, percentage-of-normal, the PET wrappers, `pdsi`) are still not caught — ty only checks overloads that exist, and the deleted suite's AST count for "every index declares at least two" is deliberately not replaced |
 | CF metadata registry | `tests/test_cf_metadata.py` (keys and required fields); `tests/test_xarray_adapter.py` asserts registry metadata lands on output DataArrays |
 | structlog lifecycle logging | `tests/test_observability.py` asserts `calculation_started`/`calculation_completed` are emitted with index context for SPI, SPEI, PNP, PET, PCI, ETo Hargreaves, EDDI, Palmer PDSI, and Palmer scPDSI, asserts the all-missing early-return paths complete, and asserts `calculation_failed` on the failure paths. These assert emitted events, not source text. Palmer's `calculation_failed` event carries only `duration_ms`, with no error context; that pre-existing divergence is not asserted. The #915 consolidation absorbed the two suites this row previously named |
 | structured exceptions | `tests/test_exceptions.py` (hierarchy and catchability) plus the per-index `InvalidArgumentError` assertions in `tests/test_input_validation.py`, `tests/test_indices.py`, and `tests/test_eto.py` |
@@ -65,7 +63,7 @@ met by ADR-0011.
 ## Consequences
 
 - A behavior-preserving rename or refactor no longer fails `uv run pytest`.
-- Pattern coverage is asserted where it matters: mypy for overload consistency,
+- Pattern coverage is asserted where it matters: ty for overload consistency,
   the xarray and CF-metadata suites for the API surface, Hypothesis for numeric
   properties.
 - No test fails when a new index omits a pattern. The CF-metadata contract gets a
