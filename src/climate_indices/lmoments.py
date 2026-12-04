@@ -201,7 +201,7 @@ def _gev_shape(t3: np.ndarray) -> np.ndarray:
         active = active & moved
         if not np.any(active):
             break
-    return cast("np.ndarray", k)
+    return cast(np.ndarray, k)
 
 
 def _gamma_term(k: np.ndarray) -> np.ndarray:
@@ -212,7 +212,7 @@ def _gamma_term(k: np.ndarray) -> np.ndarray:
     log_over_k = -np.euler_gamma - sum(special.zeta(n) * (-small) ** (n - 1) / n for n in range(2, 10))
     series = -log_over_k * special.exprel(small * log_over_k)
     away = np.where(near_zero, 1.0, k)
-    return cast("np.ndarray", np.where(near_zero, series, (1.0 - special.gamma(1.0 + away)) / away))
+    return cast(np.ndarray, np.where(near_zero, series, (1.0 - special.gamma(1.0 + away)) / away))
 
 
 def pelgev(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
@@ -318,7 +318,7 @@ def _reduced_variate(x: ArrayLike, xi: ArrayLike, alpha: ArrayLike, k: ArrayLike
         argument = -k * z
         # Use the limit when the logarithm would lose the shape factor to rounding.
         use_limit = (k == 0.0) | (np.abs(argument) < np.finfo(float).eps / 2.0)  # NOSONAR (S1244)
-        return cast("np.ndarray", np.where(use_limit, z, -np.log1p(np.maximum(argument, -1.0)) / k))
+        return cast(np.ndarray, np.where(use_limit, z, -np.log1p(np.maximum(argument, -1.0)) / k))
 
 
 def cdfglo(x: ArrayLike, xi: ArrayLike, alpha: ArrayLike, k: ArrayLike) -> _FloatResult:
