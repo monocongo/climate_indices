@@ -280,7 +280,7 @@ def parse_points(value: Any) -> list[Point]:
     """``[[longitude, latitude], ...]`` in degrees, without duplicates."""
     try:
         points = [(float(longitude), float(latitude)) for longitude, latitude in value]
-    except (TypeError, ValueError) as error:
+    except (TypeError, ValueError, OverflowError) as error:
         raise contract.ContractError(f"points: expected [[longitude, latitude], ...], not {value!r}") from error
     if not points or len(set(points)) != len(points):
         raise contract.ContractError("points: expected at least one point and no duplicates")

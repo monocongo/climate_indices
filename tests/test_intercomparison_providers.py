@@ -295,6 +295,7 @@ def test_climate_engine_adapter_writes_one_series_per_point(tmp_path: Path, monk
         {"calibration_years": [2016, 1981]},
         {"calibration_years": [1981.0, 2016]},
         {"comparison_years": [1981]},
+        {"points": [[10**400, 30.7]]},
     ],
 )
 def test_climate_engine_adapter_refuses_bad_positions(tmp_path: Path, change: dict[str, Any]) -> None:
