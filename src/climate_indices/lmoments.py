@@ -240,6 +240,7 @@ def _pe3_start_shape(abs_t3: np.ndarray) -> np.ndarray:
         high = (0.36067 * z_high - 0.59567 * z_high**2 + 0.25361 * z_high**3) / (
             1.0 - 2.78861 * z_high + 2.56096 * z_high**2 - 0.77045 * z_high**3
         )
+        # the cutoff crates/climate-indices/src/pearson.rs also applies to its start
         return np.asarray(np.where(abs_t3 < 0.333333333, low, high))
 
 
@@ -265,6 +266,7 @@ def _pe3_gamma_shape(abs_t3: np.ndarray) -> np.ndarray:
             (0.9 * start, 1.1 * start),
             args=(np.asarray(abs_t3)[solve],),
         )
+        # a failed solve keeps the rational start, as the Rust kernel's unwrap_or does
         shape[solve] = np.where(root.success, root.x, start)
     return shape
 

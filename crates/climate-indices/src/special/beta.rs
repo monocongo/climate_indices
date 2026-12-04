@@ -20,7 +20,7 @@ use super::{LANCZOS_G, MACHEP, MAXLOG, SQRT_2PI, lanczos_sum_expg_scaled, lgam, 
 
 /// Largest argument with a finite gamma function, Cephes `MAXGAM`.
 const MAXGAM: f64 = 171.624_376_956_302_725;
-/// log(2**-1022), Cephes `MINLOG`.
+/// log(2**-1075), the value xsf's `MINLOG` carries.
 const MINLOG: f64 = -7.451_332_191_019_412_076_235E2;
 
 // gamma.h: Gamma

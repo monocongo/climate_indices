@@ -125,6 +125,7 @@ fn gamma_shape(t3: f64) -> f64 {
         0.9 * start,
         1.1 * start,
     )
+    // a failed solve keeps the rational start, as lmoments._pe3_gamma_shape does
     .unwrap_or(start)
 }
 

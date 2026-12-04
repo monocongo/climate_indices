@@ -16,11 +16,14 @@
 //! `ndtri`, `ndtr`, `lgam`, and `poch` are ported; SciPy's `set_error` reporting is
 //! dropped, keeping its return values.
 //!
-//! The private `beta` module ports `incbet.h` and what it calls, and `root` ports
-//! SciPy's Chandrupatla root finder; the Pearson Type III shape uses both.
+//! The private `beta` module ports `incbet.h` and what it calls. The private
+//! `root` module ports SciPy's Chandrupatla root finder from SciPy 1.17.1, the
+//! release whose values NUMERICS.md records; the Cephes headers above are from
+//! the 1.17.0 sdist. The Pearson Type III shape uses both.
 //!
 //! Licensing: the original Cephes notices and the full xsf BSD-3-Clause and
-//! Boost Software License 1.0 texts are retained in this crate's LICENSE.
+//! Boost Software License 1.0 texts are retained in this crate's LICENSE, as
+//! is the full SciPy BSD-3-Clause text for the root finder.
 //! xsf is Copyright (c) 2024, SciPy. The Lanczos coefficients come from
 //! Boost.Math (`lanczos.hpp`, (C) Copyright John Maddock 2006).
 

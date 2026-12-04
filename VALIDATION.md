@@ -550,7 +550,11 @@ backend record, not external validation.
 
 On macOS arm64 with SciPy 1.17.1, native and Python sample L-moments are bit-identical,
 and monthly SPI and SPEI at Timescales 1, 3, 6, 12 and 24 on the committed precipitation
-series differ by at most `2.4e-12`. Two limits remain:
+series differ by at most `2.4e-12`. On the NumPy path the fit is slower: on 35 years of
+12 calendar steps and 3600 cells, `compute._pearson_parameters_spatial` took about 20 ms
+before the change and 146 ms after it, because each column now solves for its shape.
+
+Two limits remain:
 
 - For an L-skewness between about `0.99998` and `1 - 1e-8`, the shape is the root of a
   difference that cancels. Native and Python scale and skewness differ by up to
