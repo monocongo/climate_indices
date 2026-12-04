@@ -47,7 +47,8 @@ SPEIbase exactly in the tails a drought index cares about.
    parameters from the equations of Hosking & Wallis (1997), Appendix A
    (a clean-room implementation since #1744). The fitted parameters are `loc`, `scale`, and
    `shape`, and they are the `fitting_params` keys for this distribution. The
-   transform is a translation of `lmom::cdfglo`.
+   CDF transform is a clean-room implementation of the published GLO CDF
+   (Hosking & Wallis 1997, Appendix A).
 
 3. **Coverage is SPEI only.** `spei()` accepts `Distribution.loglogistic` on the
    NumPy, xarray/Dask, and CLI surfaces. `spi()`, `standardized_index()`, and

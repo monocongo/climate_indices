@@ -75,25 +75,37 @@ _Estimator = Callable[[np.ndarray, np.ndarray, np.ndarray], tuple[np.ndarray, np
 def _raw_moments(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Sample size, l1, l2 and t3 along axis 0, without screening degenerate samples."""
     data: np.ndarray = np.ma.filled(np.ma.asarray(values, dtype=float), np.nan)
-    # time goes last and contiguous so NumPy sums a column of a block exactly as it sums
-    # that series alone: the block and single-series paths then agree to the bit
+    # time goes last and contiguous, and one rank at a time is accumulated across every cell:
+    # each cell then sums in the same order as the single-series fit and the Rust kernel, so
+    # a block and a series agree to the bit and near-constant samples keep native parity
     ordered = np.sort(np.ascontiguousarray(np.moveaxis(data, 0, -1)), axis=-1)  # NaNs sort last
     count = np.count_nonzero(~np.isnan(ordered), axis=-1, keepdims=True)
     rank = np.arange(ordered.shape[-1], dtype=float)
+    in_sample = rank < count
 
+    sums = np.zeros(ordered.shape[:-1] + (3,))
     with np.errstate(all="ignore"):
-        # l2 and l3 do not depend on location; subtracting the minimum makes a constant
-        # sample give exactly zero instead of a rounding residue
-        minimum = ordered[..., :1].sum(axis=-1, keepdims=True)
-        shifted = np.where(rank < count, ordered - minimum, 0.0)
-        b0 = shifted.sum(axis=-1, keepdims=True) / count
-        b1 = (rank * shifted).sum(axis=-1, keepdims=True) / (count * (count - 1.0))
-        b2 = (rank * (rank - 1.0) * shifted).sum(axis=-1, keepdims=True) / (count * (count - 1.0) * (count - 2.0))
-        # the mean is summed from the observations themselves, which the shift would perturb
-        l1 = np.where(rank < count, ordered, 0.0).sum(axis=-1, keepdims=True) / count
-        l2 = 2.0 * b1 - b0
-        t3 = (6.0 * b2 - 6.0 * b1 + b0) / l2
-    return count[..., 0], l1[..., 0], l2[..., 0], t3[..., 0]
+        for index in range(ordered.shape[-1]):
+            value = np.where(in_sample[..., index], ordered[..., index], 0.0)
+            sums[..., 0] += value
+            term = value * index
+            sums[..., 1] += term
+            sums[..., 2] += term * (index - 1.0)
+
+        sample_size = count[..., 0]
+        sums[..., 0] /= sample_size
+        y = sample_size - 1.0
+        z = sample_size * y
+        sums[..., 1] /= z
+        sums[..., 2] /= z * (y - 1.0)
+        # Hosking's SAMLMR combination, in the operation order the Rust kernel uses
+        l2 = 2.0 * sums[..., 1] - sums[..., 0]
+        t3 = (sums[..., 0] - 6.0 * sums[..., 1] + 6.0 * sums[..., 2]) / l2
+        # a constant sample has no spread; its sums can carry a rounding residue (#1583)
+        if ordered.shape[-1]:
+            highest = np.take_along_axis(ordered, np.maximum(count - 1, 0), axis=-1)[..., 0]
+            l2 = np.where(ordered[..., 0] == highest, 0.0, l2)
+    return count[..., 0], sums[..., 0], l2, t3
 
 
 def samlmu(values: np.ndarray) -> np.ndarray:
@@ -106,7 +118,9 @@ def samlmu(values: np.ndarray) -> np.ndarray:
         are NaN for a column with fewer than four values or with l2 <= 0
     """
     count, l1, l2, t3 = _raw_moments(values)
-    degenerate = (count < MIN_VALUES_FOR_LMOMENTS) | (l2 <= 0.0)
+    # an infinite observation, or a moment that overflowed, is not a usable sample
+    finite = np.isfinite(l1) & np.isfinite(l2) & np.isfinite(t3)
+    degenerate = (count < MIN_VALUES_FOR_LMOMENTS) | ~(l2 > 0.0) | ~finite
     return np.where(degenerate, np.nan, np.stack([l1, l2, t3]))
 
 
@@ -156,7 +170,8 @@ def _gev_shape(t3: np.ndarray) -> np.ndarray:
             _LN3 / np.expm1(away * _LN3) - _LN2 / np.expm1(away * _LN2),
         )
         updated = np.maximum(k - (ratio - target) / (ratio * log_slope), (k - 1.0) / 2.0)
-        moved = np.abs(updated - k) > 1e-15 * np.maximum(1.0, np.abs(k))
+        # a cell at float noise of the root oscillates between two neighbors; freeze it there
+        moved = (np.abs(updated - k) > 1e-15 * np.maximum(1.0, np.abs(k))) & (np.abs(ratio - target) > 1e-15)
         # a converged cell is frozen, so its result does not depend on the rest of the block
         k = np.where(active, updated, k)
         active = active & moved
@@ -203,7 +218,9 @@ def _pe3_start_shape(abs_t3: np.ndarray) -> np.ndarray:
         high = (0.36067 * z_high - 0.59567 * z_high**2 + 0.25361 * z_high**3) / (
             1.0 - 2.78861 * z_high + 2.56096 * z_high**2 - 0.77045 * z_high**3
         )
-        return np.asarray(np.where(abs_t3 < 1.0 / 3.0, low, high))
+        # the cutoff is the Rust kernel's (crates/climate-indices/src/pearson.rs), so the
+        # unrefined fit stays comparable with it across the branch
+        return np.asarray(np.where(abs_t3 < 0.333333333, low, high))
 
 
 def _pe3_gamma_shape(abs_t3: np.ndarray) -> np.ndarray:
@@ -267,7 +284,8 @@ def _reduced_variate(x: np.ndarray, xi: np.ndarray, alpha: np.ndarray, k: np.nda
     x, xi, alpha, k = (np.asarray(item, float) for item in (x, xi, alpha, k))
     with np.errstate(all="ignore"):
         z = (x - xi) / np.where(alpha > 0.0, alpha, np.nan)
-        return cast("np.ndarray", np.where(k == 0.0, z, -np.log1p(np.maximum(-k * z, -1.0)) / k))
+        # k == 0 is exact: the fits and transforms pass a literal zero shape
+        return cast("np.ndarray", np.where(k == 0.0, z, -np.log1p(np.maximum(-k * z, -1.0)) / k))  # NOSONAR (S1244)
 
 
 def cdfglo(x: np.ndarray, xi: np.ndarray, alpha: np.ndarray, k: np.ndarray) -> np.ndarray:
@@ -351,9 +369,11 @@ def _fit_series(
         raise ValueError(message)
 
     loc, scale, shape = estimator(l1, l2, t3)
-    # an infinite observation gives NaN moments, which only a GEV fit rejects
-    invalid = l2 <= 0.0 or abs(t3) >= 1.0
-    if invalid or (require_finite and not np.isfinite([loc, scale, shape]).all()):
+    # an infinite observation gives non-finite moments
+    invalid = not np.isfinite([l1, l2, t3]).all() or l2 <= 0.0 or abs(t3) >= 1.0
+    # an underflowed scale is no more usable than a non-finite one
+    unfit = not np.isfinite([loc, scale, shape]).all() or scale <= 0.0
+    if invalid or (require_finite and unfit):
         message = f"Unable to calculate {distribution} parameters due to invalid L-moments"
         _logger.error(message)
         raise ValueError(message)
@@ -363,7 +383,7 @@ def _fit_series(
 def _fit_cells(values: np.ndarray, estimator: _Estimator) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Fit every column, zeroing the parameters of a column that cannot be fitted."""
     loc, scale, shape = estimator(*samlmu(values))
-    valid = np.isfinite(loc) & np.isfinite(scale) & np.isfinite(shape)
+    valid = np.isfinite(loc) & np.isfinite(scale) & (scale > 0.0) & np.isfinite(shape)
     return np.where(valid, loc, 0.0), np.where(valid, scale, 0.0), np.where(valid, shape, 0.0), np.asarray(valid)
 
 
@@ -402,6 +422,8 @@ def fit_glo(timeseries: np.ndarray) -> dict[str, float]:
     """
     Generalized logistic L-moment fit of a series.
 
+    Unlike :func:`pelglo`, abs(t3) <= 1e-6 is fitted as the plain logistic (``shape`` 0).
+
     :param timeseries: 1-D observations; NaN and masked values are ignored
     :return: ``loc``, ``scale`` and ``shape`` (Hosking's k)
     :raises ValueError: fewer than four values, l2 <= 0, or abs(t3) >= 1
@@ -411,7 +433,7 @@ def fit_glo(timeseries: np.ndarray) -> dict[str, float]:
 
 def fit_glo_spatial(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """
-    Generalized logistic L-moment fit of every column.
+    Generalized logistic L-moment fit of every column, estimated as :func:`fit_glo` does.
 
     :param values: observations shaped (time, ``*cells``)
     :return: location, scale, shape and validity, each shaped ``cells``;
@@ -426,7 +448,8 @@ def fit_gev(timeseries: np.ndarray) -> dict[str, float]:
 
     :param timeseries: 1-D observations; NaN and masked values are ignored
     :return: ``loc``, ``scale`` and ``shape`` (Hosking's k)
-    :raises ValueError: fewer than four values, l2 <= 0, abs(t3) >= 1, or a non-finite fit
+    :raises ValueError: fewer than four values, non-finite moments, l2 <= 0, abs(t3) >= 1, or a
+        non-finite or non-positive scale
     """
     return _fit_series(timeseries, pelgev, "GEV", "shape", "", require_finite=True)
 

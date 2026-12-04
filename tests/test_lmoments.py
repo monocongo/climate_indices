@@ -45,6 +45,16 @@ def test_constant_sample_is_invalid(fitter: Callable[[np.ndarray], dict[str, flo
         fitter(np.full(30, constant))
 
 
+@pytest.mark.parametrize("fitter", [lmoments.fit, lmoments.fit_glo, lmoments.fit_gev])
+def test_non_finite_observations_are_invalid(fitter: Callable[[np.ndarray], dict[str, float]]) -> None:
+    """An infinite observation, or a moment that overflowed, has no usable L-moments."""
+    for sample in (np.full(30, np.inf), np.array([0.0, 1e307, 2e307, 1e308])):
+        assert np.isnan(lmoments.samlmu(sample)).all()
+        with pytest.raises(ValueError, match="invalid L-moments"):
+            fitter(sample)
+    assert not lmoments.fit_gev_spatial(np.full((30, 1), np.inf))[3].any()
+
+
 def test_constant_cells_are_invalid_spatially() -> None:
     """A constant cell is marked invalid, and its varying neighbors are still fitted."""
     values = np.full((30, 3), 990.1)
@@ -53,6 +63,13 @@ def test_constant_cells_are_invalid_spatially() -> None:
     assert np.isnan(moments[:, [0, 2]]).all()
     assert moments[1, 1] > 0.0
     np.testing.assert_array_equal(lmoments.fit_spatial(values)[3], [False, True, False])
+
+
+def test_samlmu_ignores_masks_on_the_block_path() -> None:
+    """A masked observation is dropped column by column, exactly as a NaN is."""
+    block = _ragged_block()
+    masked = np.ma.masked_array(block, mask=block > 5.0)
+    np.testing.assert_array_equal(lmoments.samlmu(masked), lmoments.samlmu(masked.filled(np.nan)))
 
 
 def _gamma_ratio(alpha: float) -> float:
@@ -320,14 +337,31 @@ def test_fit_keeps_the_unrefined_pearson3_shape() -> None:
     """fit() stays at the rational approximation until the Rust kernel is refined with it (#1745)."""
     sample = np.random.default_rng(1).gamma(5.0, 30.0, 60)
     tau3 = lmoments.samlmu(sample)[2]
-    assert 0.0 < tau3 < 1.0 / 3.0
-    z = 3.0 * pi * tau3**2
-    alpha = (1.0 + 0.2906 * z) / (z + 0.1882 * z**2 + 0.0442 * z**3)
+    assert 0.0 < tau3 < 0.333333333
 
     skew = lmoments.fit(sample)["skew"]
 
-    assert skew == pytest.approx(2.0 / sqrt(alpha), rel=1e-13)
+    assert skew == pytest.approx(lmoments._pe3_unrefined(*lmoments.samlmu(sample))[2], rel=1e-13)
     assert skew != pytest.approx(lmoments.pelpe3(*lmoments.samlmu(sample))[2], rel=1e-9)
+
+
+def test_unrefined_pearson3_shape_stays_within_its_documented_error() -> None:
+    """The rational shape fit() uses is within about 1.5e-5, relative, of the refined shape."""
+    tau3 = np.linspace(1e-4, 0.9, 400)
+    unrefined = np.stack(lmoments._pe3_unrefined(0.0, 1.0, tau3))[2]
+    refined = np.stack(lmoments.pelpe3(0.0, 1.0, tau3))[2]
+    assert np.max(np.abs(unrefined / refined - 1.0)) <= 2e-5
+
+
+def test_pearson3_shape_branch_cutoff_matches_the_rust_kernel() -> None:
+    """The rational shape switches at 0.333333333, the Rust kernel's cutoff.
+
+    The window between 0.333333333 and 1/3 is 3e-10 wide, and the two branches differ there
+    by about 1e-5 relative, so the branch must follow crates/climate-indices/src/pearson.rs.
+    """
+    just_below_third = np.nextafter(1.0 / 3.0, 0.0)
+    assert 0.333333333 < just_below_third < 1.0 / 3.0
+    assert lmoments._pe3_start_shape(np.array([just_below_third]))[0] == pytest.approx(0.9999708654420393)
 
 
 @pytest.mark.parametrize(("bump", "normal"), [(3e-4, True), (2e-3, False)])
@@ -338,15 +372,22 @@ def test_fit_takes_the_normal_limit_up_to_its_cutoff(bump: float, normal: bool) 
     assert (lmoments.fit(sample)["skew"] == 0.0) is normal
 
 
-def test_fit_glo_zeroes_a_negligible_shape() -> None:
+@pytest.mark.parametrize(("bump", "zeroed"), [(3e-4, True), (2e-3, False)])
+def test_fit_glo_zeroes_a_negligible_shape(bump: float, zeroed: bool) -> None:
+    # abs(t3) <= 1e-6 is the plain logistic, the cutoff the Rust fitter and the
+    # log-logistic transforms apply; just above it the shape is kept
     sample = np.arange(1.0, 61.0)
-    sample[-1] += 3e-4
+    sample[-1] += bump
     l1, l2, t3 = lmoments.samlmu(sample)
-    assert 0.0 < abs(t3) <= 1e-6
+    assert bool(abs(t3) <= 1e-6) is zeroed
 
-    assert lmoments.fit_glo(sample) == {"loc": l1, "scale": l2, "shape": 0.0}
+    fitted = lmoments.fit_glo(sample)
     locs, scales, shapes, valid = lmoments.fit_glo_spatial(sample[:, None])
     assert valid.all()
-    assert (locs[0], scales[0], shapes[0]) == (l1, l2, 0.0)
-    # the public estimator keeps the shape
+    assert (locs[0], scales[0], shapes[0]) == pytest.approx(tuple(fitted.values()))
+    if zeroed:
+        assert fitted == {"loc": l1, "scale": l2, "shape": 0.0}
+    else:
+        assert fitted["shape"] == pytest.approx(-t3)
+    # the public estimator keeps the shape either way
     assert lmoments.pelglo(l1, l2, t3)[2] == -t3

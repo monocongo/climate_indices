@@ -77,9 +77,10 @@ def test_parameters_approach_the_gumbel_limit(tau3_offset: float) -> None:
     assert float(loc) == pytest.approx(lambda1 - np.euler_gamma * lambda2 / np.log(2.0), rel=1e-9)
 
 
-@pytest.mark.parametrize("switch", [-1e-2, 1e-2])
-def test_location_is_continuous_across_the_series_switch(switch: float) -> None:
+@pytest.mark.parametrize("sign", [-1.0, 1.0])
+def test_location_is_continuous_across_the_series_switch(sign: float) -> None:
     """The series used for small abs(k) and the direct form beyond it agree where they meet."""
+    switch = sign * lmoments._GAMMA_SERIES_LIMIT
     below, above = (
         lmoments.pelgev(10.0, 3.0, _theoretical_lmoments(0.0, 1.0, switch + offset)[2])[0] for offset in (-1e-9, 1e-9)
     )
