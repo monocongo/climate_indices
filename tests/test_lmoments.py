@@ -336,3 +336,17 @@ def test_fit_takes_the_normal_limit_up_to_its_cutoff(bump: float, normal: bool) 
     sample = np.arange(1.0, 61.0)
     sample[-1] += bump
     assert (lmoments.fit(sample)["skew"] == 0.0) is normal
+
+
+def test_fit_glo_zeroes_a_negligible_shape() -> None:
+    sample = np.arange(1.0, 61.0)
+    sample[-1] += 3e-4
+    l1, l2, t3 = lmoments.samlmu(sample)
+    assert 0.0 < abs(t3) <= 1e-6
+
+    assert lmoments.fit_glo(sample) == {"loc": l1, "scale": l2, "shape": 0.0}
+    locs, scales, shapes, valid = lmoments.fit_glo_spatial(sample[:, None])
+    assert valid.all()
+    assert (locs[0], scales[0], shapes[0]) == (l1, l2, 0.0)
+    # the public estimator keeps the shape
+    assert lmoments.pelglo(l1, l2, t3)[2] == -t3

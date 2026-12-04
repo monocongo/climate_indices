@@ -62,6 +62,9 @@ _GLO_SERIES_LIMIT = 1e-3
 _PE3_NORMAL_LIMIT = 1e-8
 # the cutoff of fit() and fit_spatial(), whose outputs predate the refined shape
 _PE3_FIT_NORMAL_LIMIT = 1e-6
+# |k| at or below which fit_glo() and fit_glo_spatial() return the plain logistic, the
+# cutoff the log-logistic transforms and the Rust fitter apply
+_GLO_FIT_ZERO_SHAPE_LIMIT = 1e-6
 # gamma shape from which the large-shape expansion replaces the incomplete-beta root: there the
 # expansion is good to 1e-12 and scipy.special.betainc is not
 _PE3_ASYMPTOTIC_SHAPE = 1000.0
@@ -317,6 +320,18 @@ def _pe3_unrefined(l1: np.ndarray, l2: np.ndarray, t3: np.ndarray) -> tuple[np.n
     return _pe3_parameters(l1, l2, t3, _pe3_start_shape, _PE3_FIT_NORMAL_LIMIT)
 
 
+def _glo_unrefined(l1: np.ndarray, l2: np.ndarray, t3: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """
+    The GLO estimate behind fit_glo() and fit_glo_spatial(): pelglo with a negligible shape zeroed.
+
+    SPEI outputs and the Rust kernel's parity rest on it; #1745 moves both backends to
+    :func:`pelglo` together.
+    """
+    xi, alpha, k = pelglo(l1, l2, t3)
+    zero = np.abs(k) <= _GLO_FIT_ZERO_SHAPE_LIMIT
+    return np.where(zero, l1, xi)[()], np.where(zero, l2, alpha)[()], np.where(zero, 0.0, k)[()]
+
+
 def _fit_series(
     timeseries: np.ndarray,
     estimator: _Estimator,
@@ -391,7 +406,7 @@ def fit_glo(timeseries: np.ndarray) -> dict[str, float]:
     :return: ``loc``, ``scale`` and ``shape`` (Hosking's k)
     :raises ValueError: fewer than four values, l2 <= 0, or abs(t3) >= 1
     """
-    return _fit_series(timeseries, pelglo, "log-logistic", "shape", _PEARSON_REMEDY)
+    return _fit_series(timeseries, _glo_unrefined, "log-logistic", "shape", _PEARSON_REMEDY)
 
 
 def fit_glo_spatial(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -402,7 +417,7 @@ def fit_glo_spatial(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndar
     :return: location, scale, shape and validity, each shaped ``cells``;
         parameters are zero where invalid
     """
-    return _fit_cells(values, pelglo)
+    return _fit_cells(values, _glo_unrefined)
 
 
 def fit_gev(timeseries: np.ndarray) -> dict[str, float]:

@@ -760,6 +760,25 @@ def test_pearson_scale_of_near_symmetric_samples_matches_python():
         np.testing.assert_allclose(rust_scales[index], lmoments.fit(columns[index])["scale"], rtol=RTOL, atol=ATOL)
 
 
+def test_loglogistic_fit_of_near_symmetric_samples_matches_python():
+    """Both backends zero a GLO shape of at most 1e-6, on either side of the cutoff."""
+    columns = []
+    for bump in np.logspace(-5, 1, 200):
+        column = np.arange(1.0, 61.0)
+        column[-1] += bump
+        columns.append(column)
+    block = np.stack(columns, axis=1)
+
+    locs, scales, shapes, valid = lmoments.fit_glo_spatial(block)
+    rust_locs, rust_scales, rust_shapes, rust_valid = native.loglogistic_parameters(block)
+    assert valid.all()
+    assert rust_valid.all()
+    assert (shapes == 0.0).any() and (shapes != 0.0).any(), "must straddle the cutoff"
+    np.testing.assert_allclose(rust_locs, locs, rtol=RTOL, atol=ATOL)
+    np.testing.assert_allclose(rust_scales, scales, rtol=RTOL, atol=ATOL)
+    np.testing.assert_allclose(rust_shapes, shapes, rtol=RTOL, atol=ATOL)
+
+
 def test_small_skew_cdf_is_the_normal_cdf_in_both_tails():
     """A zero skew is the normal CDF, i.e. Cephes ``ndtr``, including its far tails."""
     z = np.array([-40.0, -8.0, -1.0, -0.1, 0.0, 0.1, 1.0, 8.0, 40.0])
