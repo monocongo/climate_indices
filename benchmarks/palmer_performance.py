@@ -340,14 +340,18 @@ def child_library(spec: dict[str, Any]) -> Sample:
 
 
 def _scpdsi_cells(precip: np.ndarray, pet: np.ndarray, years: tuple[int, ...]) -> tuple[np.ndarray, ...]:
-    """``scpdsi()`` once per cell of a ``(time, cells, 1)`` block; a cell that cannot be calibrated stays NaN."""
+    """``scpdsi()`` once per cell of ``(cells, time)`` inputs, returned as ``(time, cells, 1)`` outputs.
+
+    Contiguous inputs make each cell's series a view, so the timed calls copy nothing. A cell that cannot
+    be calibrated stays NaN.
+    """
     from climate_indices.drought import palmer
     from climate_indices.exceptions import ConvergenceError, InsufficientDataError
 
-    outputs = np.full((4, *precip.shape), np.nan)
-    for cell in range(precip.shape[1]):
+    outputs = np.full((4, *precip.shape[::-1], 1), np.nan)
+    for cell, (p, e) in enumerate(zip(precip, pet, strict=True)):
         try:
-            result = palmer.scpdsi(precip[:, cell, 0].copy(), pet[:, cell, 0].copy(), GRID_AWC_INCHES, *years)
+            result = palmer.scpdsi(p, e, GRID_AWC_INCHES, *years)
         except (ConvergenceError, InsufficientDataError):
             continue
         outputs[:, :, cell, 0] = result[:4]
@@ -368,23 +372,20 @@ def child_grid(spec: dict[str, Any]) -> Sample:
     which = spec.get("index", "pdsi")
 
     def build(index: np.ndarray | slice) -> Callable[[], Any]:
-        p, e = np.ascontiguousarray(precip[:, index]), np.ascontiguousarray(pet[:, index])
         if which == "scpdsi":
-            return lambda: _scpdsi_cells(p, e, years)
+            series = [np.ascontiguousarray(a[:, index, 0].T) for a in (precip, pet)]
+            return lambda: _scpdsi_cells(*series, years)
+        p, e = np.ascontiguousarray(precip[:, index]), np.ascontiguousarray(pet[:, index])
         return lambda: palmer.pdsi(p, e, GRID_AWC_INCHES, *years, spatial_time_major=True)[:4]
 
     mode, threads = spec["mode"], spec.get("threads", 0)
     warm = build(slice(0, 1 if which == "scpdsi" else 64))
     if mode == "loop" and which == "pdsi":
+        # contiguous series cut before the timer, as child_library does
+        columns = [(precip[:, i, 0].copy(), pet[:, i, 0].copy()) for i in range(cells)]
 
         def run() -> Any:
-            return [
-                tuple(
-                    a[:, None, None]
-                    for a in palmer.pdsi(precip[:, i, 0].copy(), pet[:, i, 0].copy(), GRID_AWC_INCHES, *years)[:4]
-                )
-                for i in range(cells)
-            ]
+            return [tuple(a[:, None, None] for a in palmer.pdsi(p, e, GRID_AWC_INCHES, *years)[:4]) for p, e in columns]
 
     elif mode != "pool":
         eager = build(slice(None))
@@ -410,7 +411,7 @@ def child_grid(spec: dict[str, Any]) -> Sample:
     else:
 
         def first() -> Any:
-            return palmer.pdsi(precip[:, 0, 0].copy(), pet[:, 0, 0].copy(), GRID_AWC_INCHES, *years)
+            return palmer.pdsi(*columns[0], GRID_AWC_INCHES, *years)
 
         warm_up = first if mode == "loop" and which == "pdsi" else warm
         result, sample = _timed_palmer(run, warm_up, spec["backend"], which, mode == "block")

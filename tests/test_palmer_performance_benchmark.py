@@ -92,7 +92,7 @@ def test_a_cell_that_cannot_be_calibrated_stays_nan_beside_a_computed_one(bench,
     precip = np.load(fixture / "precips.npy").astype(np.float64)
     pet = np.load(fixture / "pet.npy").astype(np.float64)
     years = (1895, 1931, 1990)
-    block = np.stack([precip, precip + 1.0], axis=1)[:, :, None]
+    cells = np.stack([precip, precip + 1.0])
     real = palmer.scpdsi
     expected = real(precip, pet, bench.GRID_AWC_INCHES, *years)
 
@@ -103,7 +103,7 @@ def test_a_cell_that_cannot_be_calibrated_stays_nan_beside_a_computed_one(bench,
 
     monkeypatch.setattr(palmer, "scpdsi", fail_the_second_cell)
 
-    outputs = bench._scpdsi_cells(block, np.stack([pet, pet], axis=1)[:, :, None], years)
+    outputs = bench._scpdsi_cells(cells, np.stack([pet, pet]), years)
 
     np.testing.assert_array_equal(outputs[0][:, 0, 0], expected[0])  # same call, so bit for bit
     assert np.isnan(outputs[0][:, 1, 0]).all()
