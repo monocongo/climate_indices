@@ -173,7 +173,9 @@ def contract_report(runs: list[parity_registry.ParityRun], scalar_errors: dict[s
             "## Pearson Type III shape",
             "",
             "Both backends solve the gamma shape against its incomplete-beta relation (#1745).",
-            "The rows above do not probe two cases outside the 1e-10 contract; VALIDATION.md records their measured sizes.",
+            "The rows above do not probe two cases outside the 1e-10 contract; "
+            "[VALIDATION.md](https://github.com/monocongo/climate_indices/blob/main/VALIDATION.md)"
+            " records their measured sizes.",
             "For an L-skewness between about 0.99998 and 1 - 1e-8 the root cancels: neither backend fits scale",
             "and skewness to 1e-10, and the backends disagree by more than 1e-10.",
             "Near the fitted support bound one ulp of skewness can move a score by about 1e-10, so two daily",
