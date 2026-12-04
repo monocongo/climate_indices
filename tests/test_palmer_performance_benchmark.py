@@ -7,6 +7,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from climate_indices.drought import palmer
+
 
 @pytest.fixture
 def bench(monkeypatch):
@@ -80,3 +82,17 @@ def test_cell_digest_does_not_depend_on_the_block_partition(bench):
 
     assert bench.cell_digest([outputs]) == bench.cell_digest(split)
     assert bench.cell_digest([outputs]) != bench.cell_digest([(block, block)])
+
+
+def test_a_cell_that_cannot_be_calibrated_stays_nan_beside_a_computed_one(bench):
+    fixture = Path(__file__).resolve().parent / "fixture" / "palmer" / "0101"
+    precip = np.load(fixture / "precips.npy").astype(np.float64)
+    pet = np.load(fixture / "pet.npy").astype(np.float64)
+    years = (1895, 1931, 1990)
+    block = np.stack([precip, np.full_like(precip, np.nan)], axis=1)[:, :, None]
+
+    outputs = bench._scpdsi_cells(block, np.stack([pet, pet], axis=1)[:, :, None], years)
+
+    expected = palmer.scpdsi(precip, pet, bench.GRID_AWC_INCHES, *years)
+    np.testing.assert_array_equal(outputs[0][:, 0, 0], expected[0])  # same call, so bit for bit
+    assert np.isnan(outputs[0][:, 1, 0]).all()

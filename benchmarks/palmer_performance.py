@@ -2,7 +2,8 @@
 
 Three layers of speedup are measured separately: algorithmic vectorization (the per-cell loop
 against the spatial block), the compiled kernel (Python against Rust, one thread), and threading
-(disjoint cell blocks on a thread pool). External implementations are timed on the 344 divisions.
+(disjoint cell blocks on a thread pool). ``scpdsi()``, which stays per location (ADR-0011), is called once per cell. External
+implementations are timed on the 344 divisions.
 
 Measurement follows ``docs/research/reference-papers/protocol.md`` C7: a fresh child process per
 timed run, warm-up inside the child, at least three repetitions (median, minimum, maximum), the raw
@@ -28,6 +29,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import logging
 import os
 import platform
 import shutil
@@ -59,6 +61,7 @@ MM_PER_INCH = 25.4
 THREADS = (1, 2, 4, 8)
 BLOCKS = (8, 64)  # 8 reproduces the earlier run; 64 lets a pool balance cores of unequal speed
 SUBSET_CELLS = 1024
+WORKLOADS = ("subset", "pdsi", "scpdsi")  # of the grid command
 SEED = 1637
 BACKENDS = ("python", "rust")
 SINGLE_THREAD_ENV = {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "VECLIB_MAXIMUM_THREADS": "1"}
@@ -196,6 +199,8 @@ def _grid_module() -> Any:
 @contextmanager
 def _backend(backend: str) -> Iterator[None]:
     bench = _grid_module()
+    # two INFO events per call at the default level would be a large part of a Rust per-cell loop
+    logging.getLogger("climate_indices").setLevel(logging.WARNING)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         with bench.native_policy(), bench.python_backend() if backend == "python" else nullcontext():
@@ -307,8 +312,23 @@ def child_library(spec: dict[str, Any]) -> Sample:
     return {**sample, "load_s": load}
 
 
+def _scpdsi_cells(precip: np.ndarray, pet: np.ndarray, years: tuple[int, ...]) -> tuple[np.ndarray, ...]:
+    """``scpdsi()`` once per cell of a ``(time, cells, 1)`` block; a cell that cannot be calibrated stays NaN."""
+    from climate_indices.drought import palmer
+    from climate_indices.exceptions import ConvergenceError, InsufficientDataError
+
+    outputs = np.full((4, *precip.shape), np.nan)
+    for cell in range(precip.shape[1]):
+        try:
+            result = palmer.scpdsi(precip[:, cell, 0].copy(), pet[:, cell, 0].copy(), GRID_AWC_INCHES, *years)
+        except (ConvergenceError, InsufficientDataError):
+            continue
+        outputs[:, :, cell, 0] = result[:4]
+    return tuple(outputs)
+
+
 def child_grid(spec: dict[str, Any]) -> Sample:
-    """``pdsi()`` on T4 cells: a per-cell loop, one eager block, or blocks on a thread pool."""
+    """T4 cells: ``pdsi()`` as a per-cell loop, one block or pooled blocks; ``scpdsi()`` per cell, serial or pooled."""
     from climate_indices.drought import palmer
 
     start = time.perf_counter()
@@ -320,14 +340,17 @@ def child_grid(spec: dict[str, Any]) -> Sample:
     load = time.perf_counter() - start
     cells = precip.shape[1]
     years = (GRID_START, *GRID_CALIBRATION)
+    which = spec.get("index", "pdsi")
 
     def build(index: np.ndarray | slice) -> Callable[[], Any]:
         p, e = np.ascontiguousarray(precip[:, index]), np.ascontiguousarray(pet[:, index])
+        if which == "scpdsi":
+            return lambda: _scpdsi_cells(p, e, years)
         return lambda: palmer.pdsi(p, e, GRID_AWC_INCHES, *years, spatial_time_major=True)[:4]
 
     mode, threads = spec["mode"], spec.get("threads", 0)
-    warm = build(slice(0, 64))
-    if mode == "loop":
+    warm = build(slice(0, 1 if which == "scpdsi" else 64))
+    if mode == "loop" and which == "pdsi":
 
         def run() -> Any:
             return [
@@ -338,7 +361,7 @@ def child_grid(spec: dict[str, Any]) -> Sample:
                 for i in range(cells)
             ]
 
-    elif mode == "block":
+    elif mode != "pool":
         eager = build(slice(None))
 
         def run() -> Any:
@@ -351,7 +374,7 @@ def child_grid(spec: dict[str, Any]) -> Sample:
         # stage seconds summed across threads are not a wall clock, so a pooled sample records none
         with _backend(spec["backend"]):
             if spec["backend"] == "rust":
-                _require_kernels(warm, "palmer_pdsi", True)
+                _require_kernels(warm, f"palmer_{which}", which == "pdsi")
             else:
                 warm()
             start = time.perf_counter()
@@ -362,7 +385,10 @@ def child_grid(spec: dict[str, Any]) -> Sample:
         def first() -> Any:
             return palmer.pdsi(precip[:, 0, 0].copy(), pet[:, 0, 0].copy(), GRID_AWC_INCHES, *years)
 
-        result, sample = _timed_palmer(run, first if mode == "loop" else warm, spec["backend"], "pdsi", mode == "block")
+        warm_up = first if mode == "loop" and which == "pdsi" else warm
+        result, sample = _timed_palmer(run, warm_up, spec["backend"], which, mode == "block")
+    if which == "scpdsi":
+        sample["failed_cells"] = sum(int(np.isnan(r[0]).all(axis=0).sum()) for r in result)
     if "out" in spec:
         np.save(spec["out"], np.stack([np.concatenate([r[k] for r in result], axis=1) for k in range(4)]))
     return {**sample, "load_s": load, "digest": cell_digest(result), "n_cells": cells}
@@ -552,48 +578,53 @@ def prepare_grid(work: Path, prcp: Path, tavg: Path) -> dict[str, Any]:
     }
 
 
-def grid_jobs(work: Path, months: int, cells: int) -> list[Job]:
+def grid_jobs(work: Path, months: int, cells: int, workloads: Sequence[str] = WORKLOADS) -> list[Job]:
+    """``subset`` compares paths and backends; ``pdsi`` and ``scpdsi`` run the full grid."""
+    pooled_pdsi = [("block", 0, 0)] + [("pool", t, b) for b in BLOCKS for t in THREADS]
+    # name -> (cells to time, index, backends, configurations as (mode, threads, blocks))
+    groups = {
+        "subset": [
+            ("subset", "pdsi", BACKENDS, [("loop", 0, 0), ("block", 0, 0)]),
+            ("subset", "scpdsi", BACKENDS, [("loop", 0, 0)]),
+        ],
+        "pdsi": [("grid", "pdsi", BACKENDS, pooled_pdsi)],
+        # a full-grid scpdsi() on the Python path takes hours, so the backends are compared on the subset
+        "scpdsi": [("grid", "scpdsi", ("rust",), [("pool", t, max(BLOCKS)) for t in THREADS])],
+    }
     jobs: list[Job] = []
-    for workload, n_cells, configurations in (
-        ("subset", SUBSET_CELLS, [("loop", 0, 0), ("block", 0, 0)]),
-        ("grid", cells, [("block", 0, 0)] + [("pool", t, b) for b in BLOCKS for t in THREADS]),
-    ):
+    for workload, index, backends, configurations in (group for name in workloads for group in groups[name]):
+        n_cells = SUBSET_CELLS if workload == "subset" else cells
+        base = {"child": "grid", "work": str(work), "workload": workload, "index": index}
         references: dict[str, Any] = {}
-        for backend in BACKENDS:
-            spec = {"child": "grid", "work": str(work), "workload": workload, "mode": "block", "backend": backend}
+        for backend in backends:
+            spec = {**base, "mode": "block" if index == "pdsi" else "loop", "backend": backend}
             if workload == "subset":
-                out = work / f"ref-subset-{backend}.npy"
+                out = work / f"ref-subset-{index}-{backend}.npy"
                 spawn({**spec, "mode": "loop", "out": str(out)})
                 references[backend] = np.load(out)
             else:
                 references[backend] = spawn(spec)["digest"]
         for mode, threads, blocks in configurations:
-            for backend in BACKENDS:
-                spec = {
-                    "child": "grid",
-                    "work": str(work),
-                    "workload": workload,
-                    "mode": mode,
-                    "threads": threads,
-                    "blocks": blocks,
-                    "backend": backend,
-                }
+            for backend in backends:
+                spec = {**base, "mode": mode, "threads": threads, "blocks": blocks, "backend": backend}
                 if workload == "subset":
                     spec["out"] = str(work / "timed.npy")
 
                 def job(spec: dict[str, Any] = spec, refs: dict[str, Any] = references) -> tuple[Sample, bool]:
                     sample = spawn(spec)
+                    # the Python reference where there is one, else the same backend's
+                    other = refs.get("python", refs[spec["backend"]])
                     if spec["workload"] == "subset":
                         result = np.load(spec["out"])
-                        return sample, equivalent(refs[spec["backend"]], result) and equivalent(refs["python"], result)
-                    # a full-grid output is gigabytes: byte identity with both references, which
-                    # palmer-rust-parity.md reports on macOS arm64. Elsewhere the Rust rows would fail here.
-                    return sample, sample["digest"] == refs[spec["backend"]] == refs["python"]
+                        return sample, equivalent(refs[spec["backend"]], result) and equivalent(other, result)
+                    # a full-grid output is gigabytes: byte identity with the references, which
+                    # palmer-rust-parity.md reports on macOS arm64. Elsewhere the Rust pdsi rows would fail here.
+                    return sample, sample["digest"] == refs[spec["backend"]] == other
 
-                row = {
+                row: dict[str, Any] = {
                     "workload": workload,
                     "implementation": "climate_indices",
-                    "index": "pdsi",
+                    "index": index,
                     "mode": mode,
                     "backend": backend,
                 }
@@ -802,6 +833,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if name == "grid":
             command.add_argument("--prcp", type=Path, required=True)
             command.add_argument("--tavg", type=Path, required=True)
+            command.add_argument("--workloads", nargs="+", choices=WORKLOADS, default=list(WORKLOADS))
         if name == "comparators":
             command.add_argument("--recipes", type=Path, required=True)
     sub.add_parser("report").add_argument("paths", type=Path, nargs="+")
@@ -824,7 +856,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         jobs = library_jobs(work)
     elif args.command == "grid":
         record["inputs"] = prepare_grid(work, args.prcp, args.tavg)
-        jobs = grid_jobs(work, record["inputs"]["months"], record["inputs"]["land_cells"])
+        jobs = grid_jobs(work, record["inputs"]["months"], record["inputs"]["land_cells"], args.workloads)
     else:
         jobs = comparator_jobs(work, args.recipes.resolve())
     record["rows"] = run_jobs(jobs, args.repeat)
