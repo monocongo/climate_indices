@@ -17,7 +17,7 @@ import csv
 import hashlib
 import math
 import os
-import subprocess
+import subprocess  # nosec B404 # runs only docker, no shell
 import sys
 import tempfile
 from pathlib import Path
@@ -38,7 +38,7 @@ Inputs = dict[str, tuple[list[str], list[float]]]
 
 def _docker(*args: str) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(["docker", *args], capture_output=True, text=True, check=False)  # noqa: S603, S607
+        return subprocess.run(["docker", *args], capture_output=True, text=True, check=False)  # nosec B603 B607 # docker from PATH, argv built here, no shell
     except FileNotFoundError as error:
         raise contract.ContractError("r_spei: docker is not installed") from error
 
