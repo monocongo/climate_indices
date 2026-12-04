@@ -1,0 +1,58 @@
+{
+  "data_through": "2024-12",
+  "candidates_read": 8732,
+  "classes": [
+    {
+      "class": "arid, zero-heavy",
+      "id": "USW00023155",
+      "span_used": 960,
+      "eligible_stations": 3,
+      "span_months": 1047,
+      "valid_months": 1045,
+      "name": "BAKERSFIELD AP",
+      "latitude": 35.4342,
+      "longitude": -119.0553,
+      "elevation_m": 149.4,
+      "wmo_id": "72384"
+    },
+    {
+      "class": "monsoonal",
+      "id": "RSM00031510",
+      "span_used": 960,
+      "eligible_stations": 6,
+      "span_months": 1266,
+      "valid_months": 1256,
+      "name": "BLAGOVESCENSK",
+      "latitude": 50.25,
+      "longitude": 127.5,
+      "elevation_m": 130.0,
+      "wmo_id": "31510"
+    },
+    {
+      "class": "humid",
+      "id": "ASN00066062",
+      "span_used": 960,
+      "eligible_stations": 67,
+      "span_months": 1940,
+      "valid_months": 1917,
+      "name": "SYDNEY (OBSERVATORY HILL)",
+      "latitude": -33.8607,
+      "longitude": 151.205,
+      "elevation_m": 39.0,
+      "wmo_id": "94768"
+    },
+    {
+      "class": "high latitude",
+      "id": "SW000002361",
+      "span_used": 960,
+      "eligible_stations": 21,
+      "span_months": 1716,
+      "valid_months": 1707,
+      "name": "HARNOSAND",
+      "latitude": 62.6331,
+      "longitude": 17.9331,
+      "elevation_m": 15.0,
+      "wmo_id": "02361"
+    }
+  ]
+}

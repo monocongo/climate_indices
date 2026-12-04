@@ -4,7 +4,7 @@ REFIMPL-10, [#1612](https://github.com/monocongo/climate_indices/issues/1612).
 Status: [approved by the maintainer](https://github.com/monocongo/climate_indices/pull/1724) on 2026-11-30.
 The approval covers the thresholds in the `T1b` and `T3` selection rules and the `T3` sample design.
 A change to one of them needs a dated amendment.
-This version pins `T0`, `T1` and `T4`.
+This version pins `T0`, `T1`, `T1b` and `T4`.
 It fixes the rules for the other tiers, whose preparation scripts and provenance records are still open.
 
 Every study names its inputs as `<tier>/<subset>`, for example `T1/precip`.
@@ -28,7 +28,7 @@ A study records the checksum of each input it reads.
 | --- | --- | --- | --- |
 | `T0` | pinned | generator, grid, and manifest; no arrays | REFIMPL-11, [#1613](https://github.com/monocongo/climate_indices/issues/1613) |
 | `T1/precip`, `T1/pet`, `T1/temp`, `T1/awc` | pinned | yes | this ticket |
-| `T1b/stations` | to acquire | decided by licence | [#1718](https://github.com/monocongo/climate_indices/issues/1718) |
+| `T1b/stations` | pinned | yes | [#1718](https://github.com/monocongo/climate_indices/issues/1718) |
 | `T2/morocco-chirps3`, `T2/acf-gridmet` | digests recorded, no provenance record | no | [#1719](https://github.com/monocongo/climate_indices/issues/1719) |
 | `T3/speibase-divisions` | pinned | yes | existing fixture |
 | `T3/global-sample` | to acquire | decided at acquisition | [#1720](https://github.com/monocongo/climate_indices/issues/1720) |
@@ -173,7 +173,6 @@ An empty listing still hashes, so the line count is the check that the paths are
 ## T1b: long station records
 
 A small set of monthly station records that span regimes which area averages hide.
-Nothing is acquired yet.
 The licence and the redistribution terms are recorded at acquisition, for each station source.
 A series is committed only where those terms allow it.
 
@@ -221,6 +220,48 @@ The rule selects only precipitation and temperature. The De Bilt field `RH` meas
 `T1b` does not supply the full Penman-Monteith inputs for [#1623](https://github.com/monocongo/climate_indices/issues/1623).
 [#1723](https://github.com/monocongo/climate_indices/issues/1723) tracks the acquisition of radiation, humidity, and wind.
 Station records can contain inhomogeneities, which this rule does not test.
+
+**Acquired.** GHCN-Daily 3.35-upd-2026120218 and the KNMI file, retrieved 2026-12-04 (UTC).
+[`selection.json`](../../../intercomparison/inputs/t1b/selection.json) records the selected stations,
+[`sources.json`](../../../intercomparison/inputs/t1b/sources.json) the size, SHA-256 and retrieval time of each raw file,
+and [`provenance.json`](../../../intercomparison/inputs/t1b/provenance.json) the tier digest, citations and terms.
+Every class was filled at the 960-month span.
+
+| Class | Station | First to last valid month | Valid months | Eligible stations |
+| --- | --- | --- | --- | --- |
+| anchor | De Bilt, KNMI 260 (`KNMI260`) | 1906-01 to 2024-12 | 1,427 | not in a class |
+| arid, zero-heavy | Bakersfield AP, `USW00023155` | 1937-10 to 2024-12 | 1,045 | 3 |
+| monsoonal | Blagovescensk, `RSM00031510` | 1914-01 to 2019-06 | 1,256 | 6 |
+| humid | Sydney (Observatory Hill), `ASN00066062` | 1859-01 to 2020-08 | 1,917 | 67 |
+| high latitude | Harnosand, `SW000002361` | 1882-01 to 2024-12 | 1,707 | 21 |
+
+The series are committed in [`inputs/t1b/series/`](../../../intercomparison/inputs/t1b/series/), one CSV per station,
+with empty fields for an invalid month.
+
+**Terms.** The maintainer decided at acquisition to commit all five series.
+The series are monthly aggregates of the daily files, not original NOAA or KNMI data, and neither institute endorses them.
+
+- GHCN-Daily: no redistribution clause was found in the NCEI metadata record (`gov.noaa.ncdc:C00861`) or in `readme.txt`.
+  The CC0-1.0 statement of the NOAA Open Data Dissemination registry covers its own copy, which was not the copy retrieved.
+  Cite Menne et al. (2012), [doi:10.1175/JTECH-D-11-00103.1](https://doi.org/10.1175/JTECH-D-11-00103.1),
+  and the dataset, [doi:10.7289/V5D21VHZ](https://doi.org/10.7289/V5D21VHZ).
+- KNMI: the [KNMI copyright page](https://www.knmi.nl/copyright) places website content under CC0 unless stated otherwise
+  and asks for the attribution "bron: KNMI". No licence naming `etmgeg_260` was found.
+  KNMI states that the daily series are inhomogeneous and not suitable for trend analysis.
+
+**Rebuild.** The script docstring gives the downloads.
+NCEI and KNMI replace their files in place, so a later download may not reproduce the digest;
+the committed series are then the pinned copy.
+
+```bash
+uv run python intercomparison/t1b_stations.py prepare --ghcnd "$DATA_DIR/ghcnd_all.tar.gz" --knmi "$DATA_DIR/etmgeg_260.zip"
+```
+
+**Verify.** This prints the tier digest, `9410e7347c2827a6b266197a2a7d830156a7ef99834d1a59340747f7d15bea1a`:
+
+```bash
+(cd intercomparison/inputs/t1b/series && LC_ALL=C shasum -a 256 *.csv | shasum -a 256)
+```
 
 ## T2: regional grids
 

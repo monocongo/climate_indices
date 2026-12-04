@@ -1,0 +1,360 @@
+"""Tests for the T1b long station record tooling (issue #1718)."""
+
+from __future__ import annotations
+
+import calendar
+import importlib.util
+import io
+import json
+import re
+import sys
+import tarfile
+from pathlib import Path
+from types import ModuleType
+
+import jsonschema
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load() -> ModuleType:
+    path = ROOT / "intercomparison" / "t1b_stations.py"
+    spec = importlib.util.spec_from_file_location("t1b_stations", path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["t1b_stations"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+t1b = _load()
+
+
+def _dly_line(
+    station: str, year: int, month: int, element: str, days: dict[int, tuple[int, str, str]], fill: int
+) -> str:
+    """One fixed-width .dly record; ``days`` overrides (value, mflag, qflag) per day, other real days are ``fill``."""
+    length = calendar.monthrange(year, month)[1]
+    cells = []
+    for day in range(1, 32):
+        value, mflag, qflag = days.get(day, (fill if day <= length else -9999, " ", " "))
+        cells.append(f"{value:5d}{mflag}{qflag} ")
+    return f"{station}{year:4d}{month:02d}{element}" + "".join(cells)
+
+
+def _month(
+    year: int = 2000,
+    month: int = 2,
+    prcp: dict[int, tuple[int, str, str]] | None = None,
+    tmax: dict[int, tuple[int, str, str]] | None = None,
+    tmin: dict[int, tuple[int, str, str]] | None = None,
+) -> bytes:
+    lines = [
+        _dly_line("XX000000001", year, month, element, days or {}, fill)
+        for element, days, fill in (("PRCP", prcp, 10), ("TMAX", tmax, 200), ("TMIN", tmin, 100))
+    ]
+    return ("\n".join(lines) + "\n").encode()
+
+
+MISS = (-9999, " ", " ")
+
+
+def test_leap_february_sums_and_means() -> None:
+    series = t1b.monthly(*t1b.parse_dly(_month()))
+    assert series.month.tolist() == [2000 * 12 + 1]
+    assert series.prcp_tenths.tolist() == [290]  # 29 days of 1.0 mm
+    assert series.tmax.tolist() == [20.0]
+    assert series.tmin.tolist() == [10.0]
+
+
+@pytest.mark.parametrize("cell", [MISS, (500, " ", "I"), (0, "P", " ")])
+def test_one_missing_precipitation_day_invalidates_the_month(cell: tuple[int, str, str]) -> None:
+    assert t1b.monthly(*t1b.parse_dly(_month(prcp={5: cell}))).month.size == 0
+
+
+def test_trace_counts_as_zero_precipitation() -> None:
+    series = t1b.monthly(*t1b.parse_dly(_month(prcp={5: (0, "T", " ")})))
+    assert series.prcp_tenths.tolist() == [280]
+
+
+def test_p_measurement_flag_applies_to_precipitation_only() -> None:
+    series = t1b.monthly(*t1b.parse_dly(_month(tmax={5: (200, "P", " ")})))
+    assert series.tmax.tolist() == [20.0]
+
+
+@pytest.mark.parametrize("element", ["tmax", "tmin"])
+@pytest.mark.parametrize(("missing", "valid"), [(3, 1), (4, 0)])
+def test_temperature_day_allowance(element: str, missing: int, valid: int) -> None:
+    days = dict.fromkeys(range(1, missing + 1), (900, " ", "X"))  # flagged values must not enter the mean
+    series = t1b.monthly(*t1b.parse_dly(_month(**{element: days})))
+    assert series.month.size == valid
+    if valid:
+        assert getattr(series, element).tolist() == [20.0 if element == "tmax" else 10.0]
+
+
+def test_day_slots_beyond_the_month_length_are_ignored() -> None:
+    series = t1b.monthly(*t1b.parse_dly(_month(year=2001, prcp={29: (999, " ", " ")})))
+    assert series.prcp_tenths.tolist() == [280]
+
+
+def test_a_missing_element_record_invalidates_the_month() -> None:
+    two_records = b"\n".join(_month().split(b"\n")[:2])
+    assert t1b.monthly(*t1b.parse_dly(two_records)).month.size == 0
+
+
+def test_data_after_december_2024_are_dropped() -> None:
+    text = _month(year=2024, month=12) + _month(year=2025, month=1)
+    assert t1b.monthly(*t1b.parse_dly(text)).month.tolist() == [2024 * 12 + 11]
+
+
+def test_duplicate_record_is_rejected() -> None:
+    with pytest.raises(SystemExit, match="duplicate"):
+        t1b.parse_dly(_month() + _month())
+
+
+def _series(first_year: int, last_year: int, precip_mm: list[float] | float = 100.0, drop: tuple[int, ...] = ()):
+    index = np.arange(first_year * 12, last_year * 12 + 12)
+    index = index[~np.isin(index, drop)]
+    monthly = np.broadcast_to(np.asarray(precip_mm, dtype=float), (12,))
+    tenths = np.rint(monthly[index % 12] * 10).astype(np.int64)
+    temps = np.full(index.size, 10.0)
+    return t1b.Series(index, tenths, temps, temps, temps)
+
+
+def test_span_boundary_counts_both_ends() -> None:
+    full = _series(1941, 2020)
+    assert t1b.eligible(full, 960)
+    assert not t1b.eligible(_series(1941, 2020, drop=(1941 * 12,)), 960)
+
+
+def test_valid_fraction_boundary() -> None:
+    gaps = tuple(range(1945 * 12, 1945 * 12 + 48))  # 48 of 960 months: exactly 95% valid
+    assert t1b.eligible(_series(1941, 2020, drop=gaps), 960)
+    assert not t1b.eligible(_series(1941, 2020, drop=(*gaps, 1950 * 12)), 960)
+
+
+def test_calendar_month_needs_27_valid_years_in_normals() -> None:
+    januaries = tuple(year * 12 for year in (1995, 1996, 1997))
+    assert t1b.eligible(_series(1900, 2020, drop=januaries), 960)
+    assert not t1b.eligible(_series(1900, 2020, drop=(*januaries, 1998 * 12)), 960)
+
+
+def test_class_boundaries_and_hemisphere() -> None:
+    dry = [0.0] * 3 + [27.7] * 9  # 249.3 mm, exactly 25% zero months
+    assert t1b.classify(_series(1991, 2020, dry), 70.0) == "arid, zero-heavy"
+    northern = [0, 0, 0, 80, 80, 80, 80, 40, 40, 25, 25, 50]  # 500 mm, 80% April-September
+    assert t1b.classify(_series(1991, 2020, northern), 0.0) == "monsoonal"
+    assert t1b.classify(_series(1991, 2020, northern), -0.1) is None
+    southern = northern[6:] + northern[:6]
+    assert t1b.classify(_series(1991, 2020, southern), -10.0) == "monsoonal"
+    humid = [50.0] * 11 + [450.0]  # exactly 1000 mm, driest month exactly 50 mm
+    assert t1b.classify(_series(1991, 2020, humid), 65.0) == "humid"
+    assert t1b.classify(_series(1991, 2020, 30.0), -60.0) == "high latitude"
+    assert t1b.classify(_series(1991, 2020, 30.0), 59.9) is None
+
+
+def test_classification_ignores_months_outside_1991_2020() -> None:
+    series = _series(1941, 2020, 100.0)
+    series.prcp_tenths[series.month < 1991 * 12] = 0
+    assert t1b.classify(series, 10.0) == "humid"
+
+
+def _station(station: str, cls: str | None, first: int, last: int = 2020):
+    series = _series(first, last)
+    return t1b.Candidate(station, cls, t1b.record_stats(series))
+
+
+def test_pick_most_months_then_lowest_id_with_per_class_span_fallback() -> None:
+    picks = t1b.pick(
+        [
+            _station("B", "humid", 1900),
+            _station("A", "humid", 1900),
+            _station("C", "humid", 1920),
+            _station("D", "arid, zero-heavy", 1971),  # 600 months: only the 480 rung
+            _station("E", "monsoonal", 1956),  # 780 months: the 720 rung
+            _station("F", "monsoonal", 1976),
+        ]
+    )
+    assert {p["class"]: (p["id"], p["span_used"]) for p in picks} == {
+        "arid, zero-heavy": ("D", 480),
+        "monsoonal": ("E", 720),
+        "humid": ("A", 960),
+        "high latitude": (None, None),
+    }
+    assert [p["class"] for p in picks] == list(t1b.CLASSES)
+
+
+def test_prefilter_boundaries(tmp_path: Path) -> None:
+    def rows(station: str, first: int, last: int) -> str:
+        return "".join(f"{station} {0.0:8.4f} {0.0:9.4f} {e} {first} {last}\n" for e in ("PRCP", "TMAX", "TMIN"))
+
+    inventory = tmp_path / "inventory.txt"
+    inventory.write_text(
+        rows("XX000000001", 1900, 2017)  # exactly 27 normal years
+        + rows("XX000000002", 1900, 2016)  # 26
+        + rows("XX000000003", 1985, 2033)  # exactly 480 common months through 2024
+        + rows("XX000000004", 1986, 2033)  # 468
+    )
+    assert t1b.prefilter(inventory) == {"XX000000001", "XX000000003"}
+
+
+def _knmi(days: list[tuple[int, str, str, str]]) -> bytes:
+    rows = ["BRON: KNMI", "# STN,YYYYMMDD,   TN,   TX,   RH"]
+    rows += [f"  260,{date},{tn:>5},{tx:>5},{rh:>5}" for date, tn, tx, rh in days]
+    return ("\r\n".join(rows) + "\r\n").encode()
+
+
+def test_knmi_trace_blank_and_month_rule() -> None:
+    january = [(20000100 + d, "10", "50", "20") for d in range(1, 32)]
+    january[0] = (20000101, "", "50", "-1")  # trace, one blank TN
+    february = [(20000200 + d, "10", "50", "20") for d in range(1, 30)]
+    february[0] = (20000201, "10", "50", "")
+    series = t1b.monthly(*t1b.parse_knmi(_knmi(january + february)))
+    assert series.month.tolist() == [2000 * 12]
+    assert series.prcp_tenths.tolist() == [600]
+    assert series.tmin.tolist() == [1.0]
+
+
+def test_csv_keeps_gaps_as_empty_fields() -> None:
+    series = _series(2000, 2000, drop=(2000 * 12 + 1,))
+    lines = t1b.to_csv(series).splitlines()
+    assert lines[0] == "month,precip_mm,tmin_c,tmax_c,tmean_c"
+    assert lines[1] == "2000-01,100.0,10.0,10.0,10.0"
+    assert lines[2] == "2000-02,,,,"
+    assert len(lines) == 13
+
+
+def _tarball(path: Path, members: dict[str, bytes]) -> Path:
+    with tarfile.open(path, "w:gz") as tar:
+        for name, data in members.items():
+            info = tarfile.TarInfo(f"ghcnd_all/{name}.dly")
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return path
+
+
+@pytest.mark.parametrize("as_directory", [False, True])
+def test_dly_files_reads_a_tarball_or_directory(tmp_path: Path, as_directory: bool) -> None:
+    if as_directory:
+        source = tmp_path
+        (tmp_path / "AA.dly").write_bytes(b"a")
+        (tmp_path / "BB.dly").write_bytes(b"b")
+    else:
+        source = _tarball(tmp_path / "all.tar.gz", {"AA": b"a", "BB": b"b"})
+    assert dict(t1b.dly_files(source, {"BB"})) == {"BB": b"b"}
+    with pytest.raises(SystemExit, match="CC"):
+        dict(t1b.dly_files(source, {"BB", "CC"}))
+
+
+def _long_record(station: str, first: int) -> bytes:
+    lines = [
+        _dly_line(station, year, month, element, {}, fill)
+        for year in range(first, 2025)
+        for month in range(1, 13)
+        for element, fill in (("PRCP", 40), ("TMAX", 200), ("TMIN", 100))
+    ]
+    return ("\n".join(lines) + "\n").encode()
+
+
+@pytest.fixture
+def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
+    """One humid station (1.2 mm/day), De Bilt listed under its WMO ID, and a short KNMI file."""
+    records = tmp_path / "records"
+    records.mkdir()
+    ids = ("XX000000001", "NLM00006260")
+    for station in ids:
+        (records / f"{station}.dly").write_bytes(_long_record(station, 1930))
+    stations = tmp_path / "stations.txt"
+    stations.write_text(
+        f"{ids[0]} {10.0:8.4f} {20.0:9.4f} {5.0:6.1f}    {'TEST':30} {'':3} {'':3} {'':5}\n"
+        f"{ids[1]} {52.1:8.4f} {5.18:9.4f} {2.0:6.1f}    {'DE BILT':30} {'':3} {'':3} 06260\n"
+    )
+    inventory = tmp_path / "inventory.txt"
+    inventory.write_text(
+        "".join(f"{s} {0.0:8.4f} {0.0:9.4f} {e} 1930 2024\n" for s in ids for e in ("PRCP", "TMAX", "TMIN"))
+    )
+    knmi = tmp_path / "etmgeg_260.txt"
+    knmi.write_bytes(_knmi([(20000100 + d, "10", "50", "20") for d in range(1, 32)]))
+    monkeypatch.setattr(t1b, "SELECTION_PATH", tmp_path / "selection.json")
+    monkeypatch.setattr(t1b, "PROVENANCE_PATH", tmp_path / "provenance.json")
+    return {"records": records, "stations": stations, "inventory": inventory, "knmi": knmi, "root": tmp_path}
+
+
+def _select(ws: dict[str, Path]) -> int:
+    return t1b.main(
+        [
+            "select",
+            "--stations",
+            str(ws["stations"]),
+            "--inventory",
+            str(ws["inventory"]),
+            "--ghcnd",
+            str(ws["records"]),
+        ]
+    )
+
+
+def test_select_excludes_de_bilt_and_never_reselects(workspace: dict[str, Path]) -> None:
+    assert _select(workspace) == 0
+    selection = json.loads(t1b.SELECTION_PATH.read_text())
+    humid = next(p for p in selection["classes"] if p["class"] == "humid")
+    assert (humid["id"], humid["span_used"], humid["eligible_stations"]) == ("XX000000001", 960, 1)
+    assert selection["candidates_read"] == 1
+    with pytest.raises(SystemExit, match="already"):
+        _select(workspace)
+
+
+def test_prepare_publishes_only_a_matching_digest(workspace: dict[str, Path]) -> None:
+    _select(workspace)
+    out = workspace["root"] / "series"
+    argv = ["prepare", "--ghcnd", str(workspace["records"]), "--knmi", str(workspace["knmi"]), "--out", str(out)]
+    files = t1b.build(workspace["records"], workspace["knmi"], json.loads(t1b.SELECTION_PATH.read_text()))
+    assert sorted(files) == ["KNMI260.csv", "XX000000001.csv"]
+    t1b.PROVENANCE_PATH.write_text(json.dumps({"checksum_sha256": "0" * 64}))
+    assert t1b.main(argv) == 1
+    assert not out.exists()
+    t1b.PROVENANCE_PATH.write_text(json.dumps({"checksum_sha256": t1b.listing_digest(files)}))
+    assert t1b.main(argv) == 0
+    assert (out / "XX000000001.csv").read_text() == files["XX000000001.csv"]
+    with pytest.raises(SystemExit, match="refusing"):
+        t1b.main(argv)
+
+
+def test_t1b_records_validate_and_agree_with_the_committed_series_and_inputs_doc() -> None:
+    directory = ROOT / "intercomparison" / "inputs" / "t1b"
+    provenance = json.loads((directory / "provenance.json").read_text(encoding="utf-8"))
+    jsonschema.validate(provenance, json.loads((ROOT / "tests" / "fixture" / "provenance_schema.json").read_text()))
+    sources = json.loads((directory / "sources.json").read_text(encoding="utf-8"))
+    for name, entry in sources["files"].items():
+        assert re.fullmatch(r"[a-f0-9]{64}", entry["sha256"]), name
+        assert entry["size"] > 0, name
+    doc = (ROOT / "docs" / "research" / "reference-papers" / "inputs.md").read_text(encoding="utf-8")
+    assert sources["ghcn_daily_version"] in doc
+    assert provenance["checksum_sha256"] in doc
+
+    selection = json.loads((directory / "selection.json").read_text(encoding="utf-8"))
+    series = {path.name: path.read_bytes().decode() for path in (directory / "series").glob("*.csv")}
+    assert set(series) == {t1b.ANCHOR_FILE} | {f"{entry['id']}.csv" for entry in selection["classes"]}
+    assert t1b.listing_digest(series) == provenance["checksum_sha256"]
+    for entry in selection["classes"]:
+        assert entry["id"] in doc
+        rows = [line.split(",") for line in series[f"{entry['id']}.csv"].splitlines()[1:]]
+        valid = [row for row in rows if row[1]]
+        assert (len(rows), len(valid)) == (entry["span_months"], entry["valid_months"])
+        month = np.array([int(row[0][:4]) * 12 + int(row[0][5:]) - 1 for row in valid])
+        tenths = np.array([round(float(row[1]) * 10) for row in valid])
+        empty = np.zeros(len(valid))
+        records = t1b.Series(month, tenths, empty, empty, empty)
+        assert t1b.classify(records, entry["latitude"]) == entry["class"]
+        assert t1b.eligible(records, entry["span_used"])
+
+
+def test_listing_digest_matches_shasum_listing() -> None:
+    import hashlib
+
+    files = {"b.csv": "2\n", "B.csv": "1\n"}
+    listing = "".join(f"{hashlib.sha256(files[n].encode()).hexdigest()}  {n}\n" for n in ("B.csv", "b.csv"))
+    assert t1b.listing_digest(files) == hashlib.sha256(listing.encode()).hexdigest()

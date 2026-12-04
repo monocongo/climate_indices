@@ -8,6 +8,7 @@ tests/fixture/reliability_benchmarks/reference.json text eol=lf
 tests/fixture/palmer_literature/*.csv text eol=lf
 tests/fixture/flood_hickman/*.csv text eol=lf
 intercomparison/adapters/xclim/fixtures/**/*.csv text eol=lf
+intercomparison/inputs/t1b/series/*.csv text eol=lf
 
 # These two fixtures are stored as ordinary blobs, not as LFS objects, so the LFS clean
 # filter reports them as modified on a fresh checkout and `hatch_build.py` embeds a dirty

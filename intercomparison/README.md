@@ -49,6 +49,7 @@ Validate a manifest with `manifest.schema.json`.
 | --- | --- | --- |
 | `inputs/<tier>/provenance.json` | yes | where the tier's inputs came from, and what they do not cover |
 | `inputs/<tier>/checksums.json` | yes | per-subset file count and SHA-256 |
+| `inputs/t1b/series/*.csv` | yes | monthly station records, rebuilt by `t1b_stations.py`; terms in `inputs/t1b/provenance.json` |
 
 Here `checksum_sha256` is not the single-directory hash that [`tests/fixture/README.md`](../tests/fixture/README.md) defines: it covers a sorted `shasum` listing of every input file, by repository-relative path. `docs/research/reference-papers/inputs.md` gives the recipe.
 
