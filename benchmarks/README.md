@@ -1948,6 +1948,14 @@ Block), the compiled kernel (Python against Rust on one thread), and threading
 The manuscript table and figure specification is in
 `docs/research/reference-papers/palmer-performance.md`.
 
+These files predate fixes made to the script in review, and the affected runs have
+not been repeated ([#1753](https://github.com/monocongo/climate_indices/issues/1753)).
+In them, the per-cell loop times on the subset and the full-grid `scpdsi()` times
+include one input copy per cell; subset peak memory includes loading the whole grid;
+the `ktripa/scpdsi-tools` time includes a PET conversion per division, and only its
+`pdsi` and `zindex` outputs were compared; and full-grid rows record no reference
+digest.
+
 ### Commands
 
 The comparator runs need each recipe's work directory first. Upstream code is
