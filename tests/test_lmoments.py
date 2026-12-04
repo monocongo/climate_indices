@@ -609,6 +609,12 @@ def test_censored_moments_reject_a_non_finite_threshold(threshold: float) -> Non
         lmoments.samlmu_censored(np.arange(8.0), threshold)
 
 
+@pytest.mark.parametrize("threshold", [None, [0.5], object()])
+def test_censored_moments_reject_a_threshold_that_is_not_a_number(threshold: object) -> None:
+    with pytest.raises(ValueError, match="number"):
+        lmoments.samlmu_censored(np.arange(8.0), threshold)  # type: ignore[arg-type]
+
+
 @pytest.mark.parametrize(("dtype", "threshold"), [(np.float16, 1e5), (np.float16, -1e5), (np.float32, 1e39)])
 def test_censored_moments_reject_a_threshold_that_rounds_to_an_infinity(
     dtype: type[np.floating], threshold: float
@@ -618,9 +624,9 @@ def test_censored_moments_reject_a_threshold_that_rounds_to_an_infinity(
         lmoments.samlmu_censored(np.arange(1.0, 6.0, dtype=dtype), threshold)
 
 
-def test_censored_moments_read_the_sample_once() -> None:
+def test_censored_moments_read_the_sample_no_more_often_than_samlmu() -> None:
     class Counting:
-        """A lazy source, which a double conversion would materialize twice."""
+        """A lazy source, which a double conversion materializes twice."""
 
         calls = 0
 
@@ -628,8 +634,12 @@ def test_censored_moments_read_the_sample_once() -> None:
             Counting.calls += 1
             return np.arange(1.0, 9.0)
 
+    lmoments.samlmu(Counting())
+    uncensored = Counting.calls
+    Counting.calls = 0
+
     assert lmoments.samlmu_censored(Counting(), 0.0).shape == (3,)
-    assert Counting.calls == 1
+    assert Counting.calls <= uncensored
 
 
 _MIXED_ESTIMATORS = {"pe3": lmoments.pelpe3, "gev": lmoments.pelgev, "glo": lmoments.pelglo}

@@ -232,9 +232,9 @@ WMO and the report share the McKee method; any shared implementation lineage is 
 ## Censored and Zero-Inflated L-Moment Equations
 
 `lmoments.samlmu_censored` censors a value at or below the threshold `x0`. It still counts
-in the sample size `n` and keeps its rank `j`, but enters as zero. A non-finite observation
-is never censored: it makes its column NaN, as it does for `samlmu`. With `g(x) = x` above
-`x0` and 0 otherwise:
+in the sample size `n` and keeps its rank `j`, but enters as zero. An observation that is
+neither masked nor finite is never censored: it makes its column NaN, as it does for
+`samlmu`. With `g(x) = x` above `x0` and 0 otherwise:
 
 ```text
 b'_r = (1/n) sum_j [C(j - 1, r) / C(n - 1, r)] g(x_(j)),   r = 0, 1, 2
