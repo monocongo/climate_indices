@@ -12,7 +12,7 @@ START=$(uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO")
 UPSTREAM_SHA=10f8c3b20465fca0547f2df60e2759d61d3d66b3   # Sibada/scPDSI, version 0.1.3
 
 mkdir -p "$WORK/data" "$WORK/out" "$WORK/rlib"
-# Refuse to discard local changes in a reused checkout; ignored build artifacts are left in place.
+# Refuse to discard local changes in a reused checkout; the clean below removes build artifacts.
 if [[ -d "$WORK/upstream/.git" ]]; then
   if [[ -n "$(git -C "$WORK/upstream" status --porcelain --untracked-files=all)" ]]; then
     echo "error: $WORK/upstream has local changes; remove it or choose another work directory" >&2
@@ -36,4 +36,6 @@ for INDEX in pdsi scpdsi; do
   Rscript "$HERE/run.R" "$WORK/rlib" "$WORK/data" "$WORK/out/$INDEX.txt" "$INDEX"
 done
 uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO" "$WORK/out" "$START" \
-  "upstream_commit=$UPSTREAM_SHA" "r=$(Rscript -e 'cat(R.version.string)')"
+  "upstream_commit=$UPSTREAM_SHA" "r=$(Rscript -e 'cat(R.version.string)')" \
+  "rcpp=$(Rscript -e 'cat(as.character(packageVersion("Rcpp")))')" \
+  "cxx=$(R CMD config CXX)" "cxxflags=$(R CMD config CXXFLAGS)"
