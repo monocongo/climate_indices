@@ -195,7 +195,11 @@ def test_bad_pet_inputs_are_rejected(method: str, units: dict[str, str], match: 
 def test_dockerfile_verifies_the_locked_spei_tarball() -> None:
     lock = (ROOT / "docs/research/reference-papers/comparators.lock.yaml").read_text(encoding="utf-8")
     digest = lock.split("SPEI_1.8.1.tar.gz")[1].split("sha256:")[1].split()[0]
-    assert f"{digest}  /tmp/SPEI_1.8.1.tar.gz" in (ADAPTER_DIR / "Dockerfile").read_text(encoding="utf-8")
+    dockerfile = (ADAPTER_DIR / "Dockerfile").read_text(encoding="utf-8")
+    assert f"{digest}  /tmp/SPEI_1.8.1.tar.gz" in dockerfile
+    # the fits below were frozen with these versions, so a rebuild asserts them rather than recording a drift
+    for package, version in (("SPEI", "1.8.1"), ("lmom", "3.3"), ("TLMoments", "0.7.5.3"), ("lmomco", "2.5.8")):
+        assert f'v[["{package}"]] == "{version}"' in dockerfile
 
 
 # --- adapter.py without R ---
@@ -215,6 +219,8 @@ def _fake_docker(adapter: ModuleType, rows: list[str], inspect_status: int = 0, 
         assert adapter.IMAGE not in args
         assert args.index("timeout") < args.index("Rscript")
         assert timeout > adapter.R_SECONDS  # the container gives up before the client does
+        assert args[args.index("--cap-drop") + 1] == "ALL"
+        assert args[args.index("--security-opt") + 1] == "no-new-privileges"
         work = Path(next(a for a in args if a.endswith(":/work")).removesuffix(":/work"))
         docker.inputs = {path.stem: contract.read_series(path)[1] for path in work.glob("*.csv")}
         (work / "out" / "series.csv").write_text("\n".join(["time,value", *rows]) + "\n", encoding="utf-8")
@@ -263,9 +269,10 @@ def test_an_r_failure_and_a_malformed_series_are_contract_errors(monkeypatch: py
     monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, [], run_status=2))
     with pytest.raises(contract.ContractError, match="Rscript failed"):
         adapter.compute(*_spei_request())
-    monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, ["1981-01", "1981-02,1", "1981-03,2"]))
-    with pytest.raises(contract.ContractError, match="malformed series"):
-        adapter.compute(*_spei_request())
+    for rows in (["1981-01", "1981-02,1", "1981-03,2"], ["1981-01,0", "1981-02,0,0", "1981-03,0"]):
+        monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, rows))
+        with pytest.raises(contract.ContractError, match="malformed series"):
+            adapter.compute(*_spei_request())
 
 
 def test_missing_docker_and_a_colon_in_a_mount_path_are_contract_errors(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -306,6 +313,32 @@ def test_a_symlinked_container_output_is_refused(monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr(adapter, "_docker", docker)
     with pytest.raises(contract.ContractError, match="series.csv as a regular file"):
+        adapter.compute(*_spei_request())
+
+
+@pytest.mark.parametrize(
+    ("versions", "match"),
+    [
+        ("name version\n", "no versions.tsv header"),
+        ("name\tversion\nSPEI\n", "malformed version row"),
+        ("name\tversion\nSPEI\t1.8.1\n", "no version for"),
+    ],
+)
+def test_a_broken_versions_file_is_a_contract_error(monkeypatch: pytest.MonkeyPatch, versions: str, match: str) -> None:
+    """The result records these versions, so a corrupt file must not become empty metadata at exit 0."""
+    adapter = _adapter()
+
+    def docker(*args: str, timeout: float = 0) -> subprocess.CompletedProcess[str]:
+        if args[0] == "image":
+            return subprocess.CompletedProcess(args, 0, "sha256:abc linux/arm64\n", "")
+        work = Path(next(a for a in args if a.endswith(":/work")).removesuffix(":/work"))
+        (work / "out" / "series.csv").write_text("time,value\n1981-01,0\n1981-02,0\n1981-03,0\n", encoding="utf-8")
+        (work / "out" / "versions.tsv").write_text(versions, encoding="utf-8")
+        (work / "out" / "warnings.txt").write_text("", encoding="utf-8")
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(adapter, "_docker", docker)
+    with pytest.raises(contract.ContractError, match=match):
         adapter.compute(*_spei_request())
 
 

@@ -34,6 +34,7 @@ COMPUTE_R = HERE / "compute.R"
 DOCKER_SECONDS = 60  # a docker command that computes nothing
 R_SECONDS = 600  # one compute.R run, ended inside the container (exit 124) so it cannot outlive a killed client
 _R_VALUES = {"NA": math.nan, "NaN": math.nan, "Inf": math.inf, "-Inf": -math.inf}
+_VERSION_KEYS = ("R", "SPEI", "lmom", "TLMoments", "lmomco")  # every version a result records
 
 Inputs = dict[str, tuple[list[str], list[float]]]
 
@@ -110,10 +111,16 @@ def _run_r(
         if [row[0] for row in rows[1:]] != times:
             raise contract.ContractError("r_spei: compute.R returned a series on another time axis")
         written = _output(out / "versions.tsv", "versions.tsv").read_text(encoding="utf-8").splitlines()
+        if not written or written[0].split("\t") != ["name", "version"]:
+            raise contract.ContractError("r_spei: compute.R returned no versions.tsv header")
         versions: dict[str, str] = {}
         for line in written[1:]:
             name, _, version = line.partition("\t")
+            if not name or not version:
+                raise contract.ContractError(f"r_spei: compute.R returned a malformed version row {line!r}")
             versions[name] = version
+        if absent := sorted(set(_VERSION_KEYS) - versions.keys()):
+            raise contract.ContractError(f"r_spei: compute.R reported no version for {absent}")
         notes = [
             line
             for line in _output(out / "warnings.txt", "warnings.txt").read_text(encoding="utf-8").splitlines()
