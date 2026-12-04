@@ -90,7 +90,7 @@ def own_maxrss() -> dict[str, Any]:
     return {"ru_maxrss_raw": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, "ru_maxrss_unit": maxrss_unit()}
 
 
-def summarize(samples: Sequence[Sample], n_series: int, n_months: int) -> dict[str, float]:
+def summarize(samples: Sequence[Sample], n_series: int, n_months: int) -> dict[str, float | None]:
     """C7 summary of one configuration's repetitions."""
     if len(samples) < MIN_REPETITIONS:
         raise ValueError(f"need at least {MIN_REPETITIONS} repetitions, got {len(samples)}")
