@@ -522,6 +522,7 @@ def _partial_pwm(sample: list[float], threshold: float, order: int) -> Fraction:
     [
         ([-5.0, -3.0, -1.0, 2.0, 6.0], -4.0),  # negative threshold, negative values survive it
         ([-9.0, -7.0, -4.0, -2.0, -1.0], -8.0),  # every value negative
+        ([-9.0, -7.0, -4.0, -2.0, -1.0], -3.0),  # the zeros rank above the survivors: partial l2 < 0
         ([0.0, 0.0, 0.0, 1.5, 2.0, 7.0, 9.0], 0.0),  # zero-heavy
         ([1.0, 2.0, 2.0, 3.0, 5.0, 8.0], 2.0),  # ties at the threshold
         ([1e6 + 0.25, 1e6 + 0.5, 1e6 + 1.0, 1e6 + 2.0, 1e6 + 4.0], 1e6 + 0.25),  # large location

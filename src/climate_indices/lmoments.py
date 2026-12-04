@@ -167,12 +167,15 @@ def samlmu_censored(values: ArrayLike, threshold: float) -> np.ndarray:
     L-moments of the distribution, and :func:`pelglo`, :func:`pelgev` and :func:`pelpe3`
     must not be given them.
 
+    With a negative threshold the surviving negative values rank above the zeros that stand
+    for censored ones, so the partial l2 can be negative; t3 is unstable where it is near zero.
+
     :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
         NaN and masked observations are ignored column by column
     :param threshold: censoring bound, one value for every column
     :return: array shaped (3, ``*cells``) holding the partial l1, l2 and t3; all three are
         NaN for a column with fewer than four values, censored ones included, with
-        non-finite moments, or with l2 <= 0, as when every value is censored
+        non-finite moments, or with a partial l2 of zero, as when every value is censored
     :raises ValueError: the threshold is NaN
     """
     threshold = float(threshold)
@@ -186,7 +189,9 @@ def _screened_moments(values: ArrayLike, threshold: float | None = None) -> np.n
     count, l1, l2, t3 = _raw_moments(values, center=True, threshold=threshold)
     # an infinite observation, or a moment that overflowed, is not a usable sample
     finite = np.isfinite(l1) & np.isfinite(l2) & np.isfinite(t3)
-    degenerate = (count < MIN_VALUES_FOR_LMOMENTS) | ~(l2 > 0.0) | ~finite
+    # zeros ranked below negative survivors can give a censored series a negative partial l2
+    has_scale = l2 > 0.0 if threshold is None else l2 != 0.0
+    degenerate = (count < MIN_VALUES_FOR_LMOMENTS) | ~has_scale | ~finite
     return np.where(degenerate, np.nan, np.stack([l1, l2, t3]))
 
 
