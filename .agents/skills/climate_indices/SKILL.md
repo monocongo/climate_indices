@@ -96,20 +96,8 @@ Keep the subject concise, descriptive, and focused on one coherent change.
 
 ## Validation
 
-For source or test changes, run:
-
-```bash
-uv run ruff check src/ tests/
-uv run ruff format --check src/ tests/
-uv run --locked ty check
-uv run pytest
-```
-
-For packaging, release, or workflow changes, also run:
-
-```bash
-uv run pytest tests/test_release_integrity.py
-```
+Run the commands in [`AGENTS.md`](../../../AGENTS.md#validate-source-or-test-changes),
+including its additional check for packaging, release, or workflow changes.
 
 ## Feature Workflow
 
