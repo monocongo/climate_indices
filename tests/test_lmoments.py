@@ -698,6 +698,13 @@ def test_zero_inflated_fit_and_cdf_broadcast_over_cells() -> None:
     assert isinstance(lmoments.cdf_zero_inflated(2.0, 0.5, 1.0, 1.0, 0.0, "gev"), float)
 
 
+def test_zero_inflated_cdf_treats_a_masked_quantile_as_missing() -> None:
+    x = np.ma.array([0.0, 2.0, -9999.0], mask=[0, 0, 1])
+    result = lmoments.cdf_zero_inflated(x, 0.3, 1.0, 1.0, 0.0, "gev")
+    assert result[0] == 0.3
+    assert np.isnan(result[2])
+
+
 @pytest.mark.parametrize("negative", [-0.5, -np.inf])
 def test_zero_inflated_fit_rejects_negative_values(negative: float) -> None:
     with pytest.raises(ValueError, match="negative"):

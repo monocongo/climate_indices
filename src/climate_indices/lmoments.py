@@ -467,7 +467,7 @@ def cdf_zero_inflated(
     not truncated at zero, so where the fitted support reaches below zero the result steps up
     by ``(1 - p0) F(0)`` just above it.
 
-    :param x: quantiles
+    :param x: quantiles; a masked quantile is missing
     :param probability_of_zero: ``p0``, between 0 and 1
     :param loc: location of ``F``, as :func:`fit_zero_inflated` returns it
     :param scale: scale of ``F``
@@ -478,7 +478,8 @@ def cdf_zero_inflated(
     :raises ValueError: the distribution is unknown
     """
     _, cdf = _zero_inflated_functions(distribution)
-    x = np.asarray(x, float)
+    # a masked quantile is missing, as a masked observation is to the fit
+    x = np.ma.filled(np.ma.asarray(x, dtype=float), np.nan)
     p0 = np.asarray(probability_of_zero, float)
     p0 = np.where((p0 >= 0.0) & (p0 <= 1.0), p0, np.nan)
     mixed = np.where(p0 == 1.0, 1.0, p0 + (1.0 - p0) * cdf(x, loc, scale, shape))
