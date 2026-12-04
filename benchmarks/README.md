@@ -1935,9 +1935,17 @@ These are individual local measurements, not statistical estimates or cross-plat
 Three layers of speedup are reported separately, because one headline multiple
 would mix them: algorithmic vectorization (a per-cell loop against the spatial
 block), the compiled kernel (Python against Rust on one thread), and threading
-(disjoint cell blocks on a thread pool). Raw samples are in
-`benchmarks/results/palmer_performance_{comparators,library,grid}_*.json`; the
-manuscript table and figure specification is in
+(disjoint cell blocks on a thread pool). Raw samples are in four files under
+`benchmarks/results/`:
+
+| file | measured at | holds |
+|---|---|---|
+| `palmer_performance_comparators_20261204T151835Z.json` | `5f287904` | other implementations |
+| `palmer_performance_library_20261204T171918Z.json` | `43019ae1` | series and divisions |
+| `palmer_performance_grid_20261204T165206Z.json` | `5f287904` | full-grid `pdsi()`; its subset rows are superseded |
+| `palmer_performance_grid_20261204T175142Z.json` | `43019ae1` | 1024-cell subset and full-grid `scpdsi()` |
+
+The manuscript table and figure specification is in
 `docs/research/reference-papers/palmer-performance.md`.
 
 ### Commands
@@ -1959,7 +1967,8 @@ uv run benchmarks/palmer_performance.py grid --work /path/to/work/grid --prcp nc
 uv run benchmarks/palmer_performance.py report benchmarks/results/palmer_performance_*.json
 ```
 
-The grid run takes about 90 minutes and up to about 17 GiB of memory.
+The full `grid` run takes about two hours and up to about 17 GiB of memory;
+`--workloads subset pdsi scpdsi` selects parts of it.
 
 ### Method and hardware
 
@@ -1970,7 +1979,14 @@ interleaved repetitions, median with minimum and maximum, input read outside the
 timer, `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS`
 set to 1.
 
-This is a desktop, not an idle benchmark host, and it had about 17 GiB of swap
+Timed library calls run with the `climate_indices` logger at WARNING. At the
+default level each call emits two INFO events: in a separate check with output to
+a pipe, a Rust loop over the 344 divisions took 64 ms against 43 ms for `pdsi()`
+and 120 ms against 97 ms for `scpdsi()`. The two `5f287904` files were measured
+before that setting; their rows used here are other programs or full-grid
+`pdsi()` calls, at most 64 per sample.
+
+This is a desktop, not an idle benchmark host, and it had 12 to 17 GiB of swap
 in use from earlier work. A first pass on a heavily loaded machine (first
 repetition of the grid up to 6x slower than the others) was discarded and the
 whole set rerun after stopping the other work; the discarded files are not
@@ -1991,7 +2007,9 @@ Inputs:
 Every timed output passed its equivalence check. Library rows on series,
 divisions and subset: against an untimed reference of the same backend and
 against the Python reference, rtol = atol = 1e-10 with identical NaN positions
-and signs. Full grid: byte identity (SHA-256) with both references. Comparators:
+and signs. Full-grid `pdsi()`: byte identity (SHA-256) with both references.
+Full-grid `scpdsi()`: byte identity with an untimed serial Rust reference; the
+backends are compared on the subset only. Comparators:
 each against its own recipe's untimed run (byte identity for `pdi.f`,
 `jonking93` and `Sibada/scPDSI`; the 1e-10 tolerance for `ktripa`). These checks
 show that a timed run computed what that implementation computes. They do not
@@ -2004,40 +2022,43 @@ show that implementations agree with each other; see
 
 | workload | backend | per-cell loop | spatial block | loop / block |
 |---|---|---|---|---|
-| 344 divisions x 1536 months | Python | 46.16 s | 1.471 s | 31x |
-| 344 divisions x 1536 months | Rust | 0.0732 s | 0.0289 s | 2.5x |
-| 1024 T4 cells x 528 months | Python | 46.98 s | 0.749 s | 63x |
-| 1024 T4 cells x 528 months | Rust | 0.170 s | 0.0679 s | 2.5x |
+| 344 divisions x 1536 months | Python | 46.10 s | 1.357 s | 34x |
+| 344 divisions x 1536 months | Rust | 0.0479 s | 0.0260 s | 1.8x |
+| 1024 T4 cells x 528 months | Python | 44.34 s | 0.739 s | 60x |
+| 1024 T4 cells x 528 months | Rust | 0.104 s | 0.0665 s | 1.6x |
 
 ### Layer 2: compiled kernel (one thread, same code path)
 
 | workload | index | path | Python | Rust | Python / Rust |
 |---|---|---|---|---|---|
-| one series, 1536 months | `pdsi` | loop | 0.132 s | 0.218 ms | 603x |
-| one series, 1536 months | `scpdsi` | loop | 0.0580 s | 0.363 ms | 160x |
-| 344 divisions | `pdsi` | loop | 46.16 s | 0.0732 s | 631x |
-| 344 divisions | `scpdsi` | loop | 19.72 s | 0.129 s | 153x |
-| 344 divisions | `pdsi` | block | 1.471 s | 0.0289 s | 51x |
-| 1024 T4 cells | `pdsi` | loop | 46.98 s | 0.170 s | 277x |
-| 1024 T4 cells | `pdsi` | block | 0.749 s | 0.0679 s | 11x |
+| one series, 1536 months | `pdsi` | loop | 0.126 s | 0.137 ms | 918x |
+| one series, 1536 months | `scpdsi` | loop | 0.0526 s | 0.277 ms | 190x |
+| 344 divisions | `pdsi` | loop | 46.10 s | 0.0479 s | 962x |
+| 344 divisions | `scpdsi` | loop | 18.28 s | 0.101 s | 181x |
+| 344 divisions | `pdsi` | block | 1.357 s | 0.0260 s | 52x |
+| 1024 T4 cells | `pdsi` | loop | 44.34 s | 0.104 s | 427x |
+| 1024 T4 cells | `scpdsi` | loop | 19.84 s | 0.200 s | 99x |
+| 1024 T4 cells | `pdsi` | block | 0.739 s | 0.0665 s | 11x |
 | full T4 grid | `pdsi` | one eager block | 131.3 s | 25.96 s | 5.1x |
 
 The kernel's multiple falls from hundreds to single digits as the work in each
 Python-level operation grows. On the block path the two stages behave
-differently (seconds, median of each stage; calls outside both are not shown):
+differently (seconds, median of each stage; time outside both is not shown):
 
 | workload | water balance, Python / Rust | recursion, Python / Rust |
 |---|---|---|
-| 344 divisions | 0.040 / 0.012 | 1.416 / 0.0096 |
-| 1024 T4 cells | 0.022 / 0.044 | 0.719 / 0.016 |
+| 344 divisions | 0.038 / 0.011 | 1.311 / 0.0096 |
+| 1024 T4 cells | 0.020 / 0.043 | 0.708 / 0.016 |
 | full T4 grid | 7.47 / 11.44 | 115.3 / 6.73 |
 
 The block-path gain comes from the recursion. On both T4 workloads the Rust
 water balance is slower than the NumPy one.
 
-### Layer 3: threading (full T4 grid, `pdsi`)
+### Layer 3: threading (full T4 grid)
 
 Speedup and efficiency are relative to one thread at the same block count.
+
+**`pdsi()`**
 
 | blocks | threads | Python median [min-max] s | speedup | efficiency | Rust median [min-max] s | speedup | efficiency |
 |---|---|---|---|---|---|---|---|
@@ -2065,6 +2086,23 @@ the size of the penalty is not attributed. Python behaves differently: with 64
 blocks every added thread makes it slower. Interpreter lock contention between
 many small array operations is the likely cause; it was not measured.
 
+**`scpdsi()`**, one call per cell, Rust kernels, 64 blocks:
+
+| threads | median [min-max] s | speedup | efficiency |
+|---|---|---|---|
+| 1 | 88.01 [86.80-91.43] | 1.00 | 1.00 |
+| 2 | 101.9 [100.5-105.1] | 0.86 | 0.43 |
+| 4 | 133.1 [133.1-143.9] | 0.66 | 0.17 |
+| 8 | 156.4 [149.2-158.5] | 0.56 | 0.07 |
+
+Every added thread makes it slower. On the subset, the Rust water balance and
+recursion are 0.052 s of the 0.200 s loop, so most of a call is outside those two
+stages; interpreter lock contention is the likely cause and was not measured.
+With this AWC stand-in 333 of the 469,758 cells cannot be calibrated and stay
+NaN, the same count in every sample. Process pools were not timed here; see
+`docs/research/reference-papers/gridded-scpdsi-prototype.md` (REFIMPL-36). Peak
+resident memory is 12.0 to 13.2 GiB.
+
 ### Other implementations (344 divisions, one thread, identical PET)
 
 | implementation | index | median [min-max] s | water balance s | recursion s | start-up s (separate) | peak RSS MiB |
@@ -2074,12 +2112,12 @@ many small array operations is the likely cause; it was not measured.
 | `Sibada/scPDSI` 0.1.3 | `pdsi` | 0.236 [0.217-0.242] | not separable | not separable | 0.129 | 336 |
 | `Sibada/scPDSI` 0.1.3 | `scpdsi` | 0.742 [0.716-0.748] | not separable | not separable | 0.129 | 349 |
 | `ktripa/scpdsi-tools` | `scpdsi` | 6.78 [6.56-7.46] | 0.289 | not separated | 0.153 | 104 |
-| climate_indices, Python loop | `pdsi` | 46.16 [45.09-46.63] | 11.31 | 33.03 | 0.766 | 249 |
-| climate_indices, Python block | `pdsi` | 1.47 [1.34-1.47] | 0.040 | 1.416 | 0.766 | 308 |
-| climate_indices, Rust loop | `pdsi` | 0.0732 [0.0706-0.0754] | 0.0073 | 0.0124 | 0.766 | 250 |
-| climate_indices, Rust block | `pdsi` | 0.0289 [0.0272-0.0293] | 0.0118 | 0.0096 | 0.766 | 267 |
-| climate_indices, Python loop | `scpdsi` | 19.72 [18.69-19.72] | 11.16 | 5.76 | 0.766 | 249 |
-| climate_indices, Rust loop | `scpdsi` | 0.129 [0.127-0.132] | 0.0073 | 0.031 | 0.766 | 249 |
+| climate_indices, Python loop | `pdsi` | 46.10 [45.04-47.53] | 11.36 | 32.94 | 0.766 | 249 |
+| climate_indices, Python block | `pdsi` | 1.357 [1.352-1.377] | 0.038 | 1.311 | 0.766 | 309 |
+| climate_indices, Rust loop | `pdsi` | 0.0479 [0.0476-0.0483] | 0.0061 | 0.0111 | 0.766 | 249 |
+| climate_indices, Rust block | `pdsi` | 0.0260 [0.0256-0.0260] | 0.0112 | 0.0096 | 0.766 | 268 |
+| climate_indices, Python loop | `scpdsi` | 18.28 [18.25-19.14] | 10.46 | 5.37 | 0.766 | 249 |
+| climate_indices, Rust loop | `scpdsi` | 0.1012 [0.1007-0.1014] | 0.0062 | 0.030 | 0.766 | 249 |
 
 Read each row with these limits:
 
@@ -2097,7 +2135,8 @@ Read each row with these limits:
 ### Limits
 
 - One machine and one operating system. Other platforms are #1641.
-- No gridded `scpdsi()` timing: that workload waits on #1638.
+- Full-grid `scpdsi()` was not run on the Python path, and no process pool was
+  timed.
 - External implementations were timed on the divisions only, by the scope of
   #1637.
 - Three repetitions. Fixed sizes beyond protocol C7 are #1625's to set.
