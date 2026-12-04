@@ -51,7 +51,7 @@ Validate a manifest with `manifest.schema.json`.
 | `inputs/<tier>/checksums.json` | yes | per-subset file count and SHA-256 |
 | `inputs/t1b/series/*.csv` | yes | monthly station records, rebuilt by `t1b_stations.py`; terms in `inputs/t1b/provenance.json` |
 
-Here `checksum_sha256` is not the single-directory hash that [`tests/fixture/README.md`](../tests/fixture/README.md) defines: it covers a sorted `shasum` listing of every input file, by repository-relative path. `docs/research/reference-papers/inputs.md` gives the recipe.
+Here `checksum_sha256` is not the single-directory hash that [`tests/fixture/README.md`](../tests/fixture/README.md) defines: it covers a sorted `shasum` listing of every input file, by repository-relative path. For T1b the listing is by file name, taken inside `inputs/t1b/series/`. `docs/research/reference-papers/inputs.md` gives both recipes.
 
 ## Synthetic inputs (T0)
 

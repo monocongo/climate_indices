@@ -250,12 +250,15 @@ The series are monthly aggregates of the daily files, not original NOAA or KNMI 
   KNMI states that the daily series are inhomogeneous and not suitable for trend analysis.
 
 **Rebuild.** The script docstring gives the downloads.
+Set `DATA_DIR` to the download directory.
 NCEI and KNMI replace their files in place, so a later download may not reproduce the digest;
 the committed series are then the pinned copy.
 
 ```bash
 uv run python intercomparison/t1b_stations.py prepare --ghcnd "$DATA_DIR/ghcnd_all.tar.gz" --knmi "$DATA_DIR/etmgeg_260.zip"
 ```
+
+This checks the tier digest. To write the series too, add `--out "$DATA_DIR/series"`; that path must not exist.
 
 **Verify.** This prints the tier digest, `9410e7347c2827a6b266197a2a7d830156a7ef99834d1a59340747f7d15bea1a`:
 
