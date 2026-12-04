@@ -350,11 +350,9 @@ def child_grid(spec: dict[str, Any]) -> Sample:
     from climate_indices.drought import palmer
 
     start = time.perf_counter()
-    precip = np.load(Path(spec["work"]) / "precip_in.npy")
-    pet = np.load(Path(spec["work"]) / "pet_in.npy")
-    if spec["workload"] == "subset":
-        keep = np.sort(np.random.default_rng(SEED).choice(precip.shape[1], SUBSET_CELLS, replace=False))
-        precip, pet = np.ascontiguousarray(precip[:, keep]), np.ascontiguousarray(pet[:, keep])
+    prefix = "subset_" if spec["workload"] == "subset" else ""
+    precip = np.load(Path(spec["work"]) / f"{prefix}precip_in.npy")
+    pet = np.load(Path(spec["work"]) / f"{prefix}pet_in.npy")
     load = time.perf_counter() - start
     cells = precip.shape[1]
     years = (GRID_START, *GRID_CALIBRATION)
@@ -588,8 +586,12 @@ def prepare_grid(work: Path, prcp: Path, tavg: Path) -> dict[str, Any]:
             spatial_time_major=True,
         )
     precip_in = precip[:, land].astype(np.float64)[:, :, None] / MM_PER_INCH
-    np.save(work / "precip_in.npy", np.ascontiguousarray(precip_in))
-    np.save(work / "pet_in.npy", np.ascontiguousarray(pet / MM_PER_INCH))
+    # the subset's own files, so its children never load the grid: random cells touch nearly every
+    # page of a time-major file, so memory-mapping it would save nothing
+    keep = np.sort(np.random.default_rng(SEED).choice(precip_in.shape[1], SUBSET_CELLS, replace=False))
+    for name, values in (("precip_in", precip_in), ("pet_in", pet / MM_PER_INCH)):
+        np.save(work / f"{name}.npy", np.ascontiguousarray(values))
+        np.save(work / f"subset_{name}.npy", np.ascontiguousarray(values[:, keep]))
     return {
         "tier": "T4/nclimgrid",
         "content_sha256": found,
