@@ -2063,7 +2063,10 @@ water balance is slower than the NumPy one.
 
 ### Layer 3: threading (full T4 grid)
 
-Speedup and efficiency are relative to one thread at the same block count.
+Speedup and efficiency are relative to one thread at the same block count. Pool
+times are execution only: the blocks are cut and copied before the timer. The
+one-eager-block call has no such step, so a ratio of a pool row to it leaves that
+setup cost out.
 
 **`pdsi()`**
 

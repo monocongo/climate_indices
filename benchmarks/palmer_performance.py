@@ -170,7 +170,7 @@ def hardware() -> dict[str, Any]:
         "numpy": np.__version__,
         "logical_cpus": os.cpu_count(),
         "thread_environment": SINGLE_THREAD_ENV,
-        "input": "in memory (read before the timer)",
+        "input": "in memory (read, and cut into pool blocks, before the timer)",
     }
     if sys.platform == "darwin":
         record["processor"] = _output("sysctl", "-n", "machdep.cpu.brand_string")
