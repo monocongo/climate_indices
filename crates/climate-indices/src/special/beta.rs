@@ -1,0 +1,417 @@
+//! The regularized incomplete beta integral, Cephes `incbet`.
+//!
+//! Ported line by line from `include/xsf/cephes/{incbet,beta,gamma,rgamma,chbevl}.h`
+//! at the xsf revision the parent module names, for positive arguments only: the
+//! domain-error, negative-argument, and reflection branches are not ported.
+//! `scipy.special.betainc` evaluates Boost's `ibeta`, not this routine, so the two
+//! agree to rounding rather than to the ulp.
+//!
+//! One departure from `incbet.h`: where Cephes resorts to logarithms, it takes
+//! `x^a (1-x)^b / Beta(a, b)` from differences of `lgam`, which cancel and lose
+//! three to four digits for `a` near 1000. [`ln_power_term`] writes the same
+//! quantity through the parent module's Lanczos sum, as Boost's `ibeta` does.
+
+// incbet.h and beta.h read as their C originals
+#![allow(clippy::excessive_precision)]
+
+use std::f64::consts::E;
+
+use super::{LANCZOS_G, MACHEP, MAXLOG, SQRT_2PI, lanczos_sum_expg_scaled, lgam, polevl};
+
+/// Largest argument with a finite gamma function, Cephes `MAXGAM`.
+const MAXGAM: f64 = 171.624_376_956_302_725;
+/// log(2**-1022), Cephes `MINLOG`.
+const MINLOG: f64 = -7.451_332_191_019_412_076_235E2;
+
+// gamma.h: Gamma
+
+const GAMMA_P: [f64; 7] = [
+    1.601_195_224_767_518_614_07E-4,
+    1.191_351_470_065_863_849_13E-3,
+    1.042_137_975_617_615_699_35E-2,
+    4.763_678_004_571_372_314_64E-2,
+    2.074_482_276_484_359_751_50E-1,
+    4.942_148_268_014_970_997_53E-1,
+    9.999_999_999_999_999_967_96E-1,
+];
+const GAMMA_Q: [f64; 8] = [
+    -2.315_818_733_241_201_298_19E-5,
+    5.396_055_804_933_033_978_42E-4,
+    -4.456_419_138_517_972_404_94E-3,
+    1.181_397_852_220_604_355_52E-2,
+    3.582_363_986_054_986_533_73E-2,
+    -2.345_917_957_182_433_485_68E-1,
+    7.143_049_170_302_730_740_85E-2,
+    1.000_000_000_000_000_003_20,
+];
+const GAMMA_STIR: [f64; 5] = [
+    7.873_113_957_930_936_283_97E-4,
+    -2.295_499_616_133_781_263_80E-4,
+    -2.681_326_178_057_812_328_25E-3,
+    3.472_222_216_054_586_673_10E-3,
+    8.333_333_333_334_822_571_26E-2,
+];
+const MAXSTIR: f64 = 143.016_08;
+
+/// Gamma function by Stirling's formula, for `x > 33`.
+fn stirf(x: f64) -> f64 {
+    if x >= MAXGAM {
+        return f64::INFINITY;
+    }
+    let w = 1.0 / x;
+    let w = 1.0 + w * polevl(w, &GAMMA_STIR, 4);
+    let y = x.exp();
+    let y = if x > MAXSTIR {
+        // avoids overflow in pow()
+        let v = x.powf(0.5 * x - 0.25);
+        v * (v / y)
+    } else {
+        x.powf(x - 0.5) / y
+    };
+    SQRT_2PI * y * w
+}
+
+/// Cephes `Gamma` of a positive argument.
+fn gamma(mut x: f64) -> f64 {
+    if !x.is_finite() {
+        return x;
+    }
+    if x > 33.0 {
+        return stirf(x);
+    }
+    let mut z = 1.0;
+    while x >= 3.0 {
+        x -= 1.0;
+        z *= x;
+    }
+    while x < 2.0 {
+        if x < 1.0e-9 {
+            return z / ((1.0 + 0.577_215_664_901_532_9 * x) * x);
+        }
+        z /= x;
+        x += 1.0;
+    }
+    if x == 2.0 {
+        return z;
+    }
+    x -= 2.0;
+    z * polevl(x, &GAMMA_P, 6) / polevl(x, &GAMMA_Q, 7)
+}
+
+// rgamma.h and chbevl.h
+
+const RGAMMA_R: [f64; 16] = [
+    3.131_734_582_312_300_000_00E-17,
+    -6.707_186_064_779_080_000_00E-16,
+    2.200_390_781_722_595_500_00E-15,
+    2.476_916_303_482_541_326_00E-13,
+    -6.600_741_004_112_951_974_40E-12,
+    5.138_501_863_242_269_787_80E-11,
+    1.089_653_864_544_186_620_84E-9,
+    -3.339_646_306_868_369_425_56E-8,
+    2.689_759_964_405_954_836_19E-7,
+    2.960_011_775_188_016_966_39E-6,
+    -8.048_141_249_784_711_428_52E-5,
+    4.166_091_387_096_888_647_14E-4,
+    5.065_798_640_286_087_250_80E-3,
+    -6.419_254_361_091_588_228_10E-2,
+    -4.985_587_286_840_035_947_85E-3,
+    1.275_460_156_105_239_510_63E-1,
+];
+
+fn chbevl(x: f64, coef: &[f64]) -> f64 {
+    let (mut b0, mut b1, mut b2) = (coef[0], 0.0, 0.0);
+    for &c in &coef[1..] {
+        b2 = b1;
+        b1 = b0;
+        b0 = x * b1 - b2 + c;
+    }
+    0.5 * (b0 - b2)
+}
+
+/// Cephes `rgamma`, `1 / Gamma(x)`, of a positive argument.
+fn rgamma(x: f64) -> f64 {
+    if x > 4.0 {
+        return 1.0 / gamma(x);
+    }
+    let mut z = 1.0;
+    let mut w = x;
+    while w > 1.0 {
+        w -= 1.0;
+        z *= w;
+    }
+    if w == 1.0 {
+        return 1.0 / z;
+    }
+    w * (1.0 + chbevl(4.0 * w - 2.0, &RGAMMA_R)) / z
+}
+
+// beta.h
+
+const BETA_ASYMP_FACTOR: f64 = 1e6;
+
+/// `log Beta(a, b)` for `a` much larger than `b`.
+fn lbeta_asymp(a: f64, b: f64) -> f64 {
+    let mut r = lgam(b);
+    r -= b * a.ln();
+    r += b * (1.0 - b) / (2.0 * a);
+    r += b * (1.0 - b) * (1.0 - 2.0 * b) / (12.0 * a * a);
+    r += -b * b * (1.0 - b) * (1.0 - b) / (12.0 * a * a * a);
+    r
+}
+
+/// `(a, b)` ordered so that `a >= b`.
+fn descending(a: f64, b: f64) -> (f64, f64) {
+    if a < b { (b, a) } else { (a, b) }
+}
+
+/// `Beta(a, b)` from the three reciprocal and direct gamma values.
+fn beta_from_gammas(a: f64, b: f64) -> f64 {
+    let y = rgamma(a + b);
+    let a = gamma(a);
+    let b = gamma(b);
+    if y.is_infinite() {
+        return f64::INFINITY;
+    }
+    if ((a * y).abs() - 1.0).abs() > ((b * y).abs() - 1.0).abs() {
+        b * y * a
+    } else {
+        a * y * b
+    }
+}
+
+/// Cephes `beta` of positive arguments.
+fn beta(a: f64, b: f64) -> f64 {
+    let (a, b) = descending(a, b);
+    if a > BETA_ASYMP_FACTOR * b && a > BETA_ASYMP_FACTOR {
+        return lbeta_asymp(a, b).exp();
+    }
+    let y = a + b;
+    if y > MAXGAM || a > MAXGAM {
+        let y = lgam(a) + (lgam(b) - lgam(y));
+        return if y > MAXLOG { f64::INFINITY } else { y.exp() };
+    }
+    beta_from_gammas(a, b)
+}
+
+/// Cephes `lbeta` of positive arguments.
+fn lbeta(a: f64, b: f64) -> f64 {
+    let (a, b) = descending(a, b);
+    if a > BETA_ASYMP_FACTOR * b && a > BETA_ASYMP_FACTOR {
+        return lbeta_asymp(a, b);
+    }
+    let y = a + b;
+    if y > MAXGAM || a > MAXGAM {
+        return lgam(a) + (lgam(b) - lgam(y));
+    }
+    beta_from_gammas(a, b).ln()
+}
+
+/// `ln(x^a y^b / Beta(a, b))` for `y = 1 - x`, from the Lanczos form
+/// `Gamma(z) = (zgh / e)^(z - 1/2) S(z)` with `zgh = z + g - 1/2`.
+fn ln_power_term(a: f64, b: f64, x: f64, y: f64) -> f64 {
+    let c = a + b;
+    let agh = a + LANCZOS_G - 0.5;
+    let bgh = b + LANCZOS_G - 0.5;
+    let cgh = c + LANCZOS_G - 0.5;
+    let sums =
+        lanczos_sum_expg_scaled(c) / (lanczos_sum_expg_scaled(a) * lanczos_sum_expg_scaled(b));
+    // `x cgh / agh` and `y cgh / bgh` are near 1 at the mean: keep their offsets from 1
+    (sums * (agh * bgh / (cgh * E)).sqrt()).ln()
+        + a * ((x * b - y * agh) / agh).ln_1p()
+        + b * ((y * a - x * bgh) / bgh).ln_1p()
+}
+
+// incbet.h
+
+const BIG: f64 = 4.503_599_627_370_496e15;
+const BIG_INVERSE: f64 = 2.220_446_049_250_313_080_85e-16;
+
+/// Power series for the incomplete beta integral, for a small `b * x`.
+fn pseries(a: f64, b: f64, x: f64) -> f64 {
+    let ai = 1.0 / a;
+    let mut u = (1.0 - b) * x;
+    let mut v = u / (a + 1.0);
+    let t1 = v;
+    let mut t = u;
+    let mut n = 2.0;
+    let mut s = 0.0;
+    let z = MACHEP * ai;
+    while v.abs() > z {
+        u = (n - b) * x / n;
+        t *= u;
+        v = t / (a + n);
+        s += v;
+        n += 1.0;
+    }
+    s += t1;
+    s += ai;
+
+    let u = a * x.ln();
+    if a + b < MAXGAM && u.abs() < MAXLOG {
+        let t = 1.0 / beta(a, b);
+        return (s * t) * x.powf(a);
+    }
+    let t = -lbeta(a, b) + u + s.ln();
+    if t < MINLOG { 0.0 } else { t.exp() }
+}
+
+/// One of the two continued fractions: `step` advances the four coefficients that
+/// are not shared, which is all that distinguishes `incbcf` from `incbd`.
+fn continued_fraction(mut k: [f64; 8], increments: [f64; 8], x: f64) -> f64 {
+    let (mut pkm2, mut qkm2, mut pkm1, mut qkm1) = (0.0_f64, 1.0_f64, 1.0_f64, 1.0_f64);
+    let mut ans = 1.0_f64;
+    let mut r = 1.0_f64;
+    let thresh = 3.0 * MACHEP;
+    for _ in 0..300 {
+        let [k1, k2, k3, k4, k5, k6, k7, k8] = k;
+        let mut pk = 0.0;
+        let mut qk = 0.0;
+        for xk in [-(x * k1 * k2) / (k3 * k4), (x * k5 * k6) / (k7 * k8)] {
+            pk = pkm1 + pkm2 * xk;
+            qk = qkm1 + qkm2 * xk;
+            pkm2 = pkm1;
+            pkm1 = pk;
+            qkm2 = qkm1;
+            qkm1 = qk;
+        }
+        if qk != 0.0 {
+            r = pk / qk;
+        }
+        let t = if r != 0.0 {
+            let t = ((ans - r) / r).abs();
+            ans = r;
+            t
+        } else {
+            1.0
+        };
+        if t < thresh {
+            break;
+        }
+        for (value, increment) in k.iter_mut().zip(increments) {
+            *value += increment;
+        }
+        if qk.abs() + pk.abs() > BIG {
+            pkm2 *= BIG_INVERSE;
+            pkm1 *= BIG_INVERSE;
+            qkm2 *= BIG_INVERSE;
+            qkm1 *= BIG_INVERSE;
+        }
+        if qk.abs() < BIG_INVERSE || pk.abs() < BIG_INVERSE {
+            pkm2 *= BIG;
+            pkm1 *= BIG;
+            qkm2 *= BIG;
+            qkm1 *= BIG;
+        }
+    }
+    ans
+}
+
+/// Continued fraction expansion #1.
+fn incbcf(a: f64, b: f64, x: f64) -> f64 {
+    continued_fraction(
+        [a, a + b, a, a + 1.0, 1.0, b - 1.0, a + 1.0, a + 2.0],
+        [1.0, 1.0, 2.0, 2.0, 1.0, -1.0, 2.0, 2.0],
+        x,
+    )
+}
+
+/// Continued fraction expansion #2.
+fn incbd(a: f64, b: f64, x: f64) -> f64 {
+    continued_fraction(
+        [a, b - 1.0, a, a + 1.0, 1.0, a + b, a + 1.0, a + 2.0],
+        [1.0, -1.0, 2.0, 2.0, 1.0, 1.0, 2.0, 2.0],
+        x / (1.0 - x),
+    )
+}
+
+/// Regularized incomplete beta integral of positive `a` and `b`, for `0 <= x <= 1`;
+/// NaN outside that domain.
+pub(crate) fn incbet(aa: f64, bb: f64, xx: f64) -> f64 {
+    if !(aa > 0.0 && bb > 0.0 && (0.0..=1.0).contains(&xx)) {
+        return f64::NAN;
+    }
+    if xx == 0.0 || xx == 1.0 {
+        return xx;
+    }
+    if bb * xx <= 1.0 && xx <= 0.95 {
+        return pseries(aa, bb, xx);
+    }
+    let w = 1.0 - xx;
+    // reverse a and b if x is greater than the mean
+    let reversed = xx > aa / (aa + bb);
+    let (a, b, x, xc) = if reversed {
+        (bb, aa, w, xx)
+    } else {
+        (aa, bb, xx, w)
+    };
+    let t = if reversed && b * x <= 1.0 && x <= 0.95 {
+        pseries(a, b, x)
+    } else {
+        // choose the expansion with the better convergence
+        let w = if x * (a + b - 2.0) - (a - 1.0) < 0.0 {
+            incbcf(a, b, x)
+        } else {
+            incbd(a, b, x) / xc
+        };
+        // multiply by x^a (1-x)^b Gamma(a+b) / (a Gamma(a) Gamma(b))
+        let y = a * x.ln();
+        let t = b * xc.ln();
+        if a + b < MAXGAM && y.abs() < MAXLOG && t.abs() < MAXLOG {
+            let mut t = xc.powf(b);
+            t *= x.powf(a);
+            t /= a;
+            t *= w;
+            t * (1.0 / beta(a, b))
+        } else {
+            let y = ln_power_term(a, b, x, xc) + (w / a).ln();
+            if y < MINLOG { 0.0 } else { y.exp() }
+        }
+    };
+    if !reversed {
+        t
+    } else if t <= MACHEP {
+        1.0 - MACHEP
+    } else {
+        1.0 - t
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // (a, b, x, I_x(a, b)) from mpmath at 50 digits
+    #[test]
+    fn incbet_matches_high_precision_references_on_each_branch() {
+        let third = 1.0 / 3.0;
+        for (a, b, x, expected) in [
+            (3.6e-9, 7.2e-9, third, 0.666_666_665_003_113_4),
+            (0.5, 1.0, third, 0.577_350_269_189_625_7),
+            (10.0, 20.0, third, 0.517_250_563_357_317_1),
+            // either side of a + b = MAXGAM, where the prefactor changes form
+            (57.0, 114.0, third, 0.507_197_142_329_666_4),
+            (58.0, 116.0, third, 0.507_134_720_403_002_8),
+            (100.0, 200.0, third, 0.505_431_667_293_797_1),
+            (1000.0, 2000.0, third, 0.501_716_861_614_644_3),
+            (1100.0, 2200.0, third, 0.501_636_955_749_755_5),
+            (2.0, 3.0, 0.9, 0.9963),
+            (200.0, 50.0, 0.75, 0.028_690_132_045_521_965),
+        ] {
+            let actual = incbet(a, b, x);
+            assert!(
+                (actual - expected).abs() <= 5e-14 * expected,
+                "incbet({a}, {b}, {x}) = {actual:e}, expected {expected:e}"
+            );
+        }
+    }
+
+    #[test]
+    fn incbet_handles_its_endpoints_and_domain() {
+        assert_eq!(incbet(2.0, 3.0, 0.0), 0.0);
+        assert_eq!(incbet(2.0, 3.0, 1.0), 1.0);
+        for (a, b, x) in [(0.0, 1.0, 0.5), (1.0, 1.0, 1.5), (1.0, 1.0, f64::NAN)] {
+            assert!(incbet(a, b, x).is_nan());
+        }
+    }
+}

@@ -61,8 +61,6 @@ _GLO_SERIES_LIMIT = 1e-3
 
 # |tau_3| below which a Pearson III fit is the normal distribution; the skew dropped is below 1e-7
 _PE3_NORMAL_LIMIT = 1e-8
-# the cutoff of fit() and fit_spatial(), whose outputs predate the refined shape
-_PE3_FIT_NORMAL_LIMIT = 1e-6
 # |k| at or below which fit_glo() and fit_glo_spatial() return the plain logistic, the
 # cutoff the log-logistic transforms and the Rust fitter apply
 _GLO_FIT_ZERO_SHAPE_LIMIT = 1e-6
@@ -242,8 +240,6 @@ def _pe3_start_shape(abs_t3: np.ndarray) -> np.ndarray:
         high = (0.36067 * z_high - 0.59567 * z_high**2 + 0.25361 * z_high**3) / (
             1.0 - 2.78861 * z_high + 2.56096 * z_high**2 - 0.77045 * z_high**3
         )
-        # the cutoff is the Rust kernel's (crates/climate-indices/src/pearson.rs), so the
-        # unrefined fit stays comparable with it across the branch
         return np.asarray(np.where(abs_t3 < 0.333333333, low, high))
 
 
@@ -273,25 +269,6 @@ def _pe3_gamma_shape(abs_t3: np.ndarray) -> np.ndarray:
     return shape
 
 
-def _pe3_parameters(
-    l1: ArrayLike,
-    l2: ArrayLike,
-    t3: ArrayLike,
-    gamma_shape: Callable[[np.ndarray], np.ndarray],
-    normal_limit: float,
-) -> _Parameters:
-    """Pearson III parameters, given how to find the gamma shape and where to take the normal limit."""
-    l1, l2, t3 = _screen(l1, l2, t3)
-    normal = np.abs(t3) <= normal_limit
-    shape = gamma_shape(np.where(normal, np.nan, np.abs(t3)))
-    with np.errstate(all="ignore"):
-        # poch(a, 1/2) = Gamma(a + 1/2) / Gamma(a), accurate where a difference of gammaln cancels
-        scale_factor = np.sqrt(np.pi) * (np.sqrt(shape) / special.poch(shape, 0.5))
-        sigma = l2 * np.where(normal, np.sqrt(np.pi), scale_factor)
-        gamma = np.where(normal, 0.0, np.sign(t3) * 2.0 / np.sqrt(shape))
-    return l1[()], sigma[()], gamma[()]
-
-
 def pelpe3(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
     """
     Pearson type III parameters from L-moments.
@@ -302,7 +279,15 @@ def pelpe3(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
     :return: mean mu, standard deviation sigma and skewness gamma; NaN where l2 <= 0
         or abs(t3) >= 1. The fit uses the normal limit when abs(t3) <= 1e-8.
     """
-    return _pe3_parameters(l1, l2, t3, _pe3_gamma_shape, _PE3_NORMAL_LIMIT)
+    l1, l2, t3 = _screen(l1, l2, t3)
+    normal = np.abs(t3) <= _PE3_NORMAL_LIMIT
+    shape = _pe3_gamma_shape(np.where(normal, np.nan, np.abs(t3)))
+    with np.errstate(all="ignore"):
+        # poch(a, 1/2) = Gamma(a + 1/2) / Gamma(a), accurate where a difference of gammaln cancels
+        scale_factor = np.sqrt(np.pi) * (np.sqrt(shape) / special.poch(shape, 0.5))
+        sigma = l2 * np.where(normal, np.sqrt(np.pi), scale_factor)
+        gamma = np.where(normal, 0.0, np.sign(t3) * 2.0 / np.sqrt(shape))
+    return l1[()], sigma[()], gamma[()]
 
 
 def _reduced_variate(x: ArrayLike, xi: ArrayLike, alpha: ArrayLike, k: ArrayLike) -> np.ndarray:
@@ -362,21 +347,11 @@ def cdfpe3(x: ArrayLike, mu: ArrayLike, sigma: ArrayLike, gamma: ArrayLike) -> _
     return np.asarray(stats.pearson3.cdf(x, gamma, loc=mu, scale=np.where(scale > 0.0, scale, np.nan)))[()]
 
 
-def _pe3_unrefined(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
-    """
-    The Pearson III estimate behind fit() and fit_spatial(): the rational shape, without refinement.
-
-    SPI and SPEI outputs and the Rust kernel's parity rest on it; #1745 moves both
-    backends to :func:`pelpe3` together.
-    """
-    return _pe3_parameters(l1, l2, t3, _pe3_start_shape, _PE3_FIT_NORMAL_LIMIT)
-
-
 def _glo_unrefined(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
     """
     The GLO estimate behind fit_glo() and fit_glo_spatial(): pelglo with a negligible shape zeroed.
 
-    SPEI outputs and the Rust kernel's parity rest on it; #1745 moves both backends to
+    SPEI outputs and the Rust kernel's parity rest on it, so both backends must move to
     :func:`pelglo` together.
     """
     xi, alpha, k = pelglo(l1, l2, t3)
@@ -435,15 +410,14 @@ def fit(timeseries: np.ndarray) -> dict[str, float]:
     """
     Pearson type III L-moment fit of a series.
 
-    Unlike :func:`pelpe3`, the gamma shape is left at its rational approximation (skewness
-    within about 1.5e-5, relative) and abs(t3) <= 1e-6 is fitted as normal.
+    The estimate is :func:`pelpe3`, so abs(t3) <= 1e-8 is fitted as normal.
 
     :param timeseries: 1-D observations; NaN and masked values are ignored
     :return: ``loc`` (mean), ``scale`` (standard deviation) and ``skew``
     :raises ValueError: input is not one-dimensional, fewer than four values,
         non-finite moments, l2 <= 0, or abs(t3) >= 1
     """
-    return _fit_series(timeseries, _pe3_unrefined, "Pearson Type III", "skew", _PEARSON_REMEDY)
+    return _fit_series(timeseries, pelpe3, "Pearson Type III", "skew", _PEARSON_REMEDY)
 
 
 def fit_spatial(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -454,7 +428,7 @@ def fit_spatial(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray,
     :return: mean, standard deviation, skewness and validity, each shaped ``cells``;
         parameters are zero where invalid
     """
-    return _fit_cells(values, _pe3_unrefined)
+    return _fit_cells(values, pelpe3)
 
 
 def fit_glo(timeseries: np.ndarray) -> dict[str, float]:
