@@ -490,6 +490,7 @@ def cdf_zero_inflated(
     """
     _, cdf = _zero_inflated_functions(distribution)
     # a masked quantile or parameter is missing, as a masked observation is to the fit
+    p0: np.ndarray
     x, p0, loc, scale, shape = (
         np.ma.filled(np.ma.asarray(item, dtype=float), np.nan) for item in (x, probability_of_zero, loc, scale, shape)
     )
