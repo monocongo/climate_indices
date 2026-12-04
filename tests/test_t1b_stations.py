@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import calendar
+import errno
 import importlib.util
 import io
 import json
@@ -367,6 +368,21 @@ def test_select_excludes_de_bilt_and_never_reselects(workspace: dict[str, Path])
     assert selection["candidates_read"] == 1
     with pytest.raises(SystemExit, match="already"):
         _select(workspace)
+
+
+def test_select_leaves_no_file_behind_when_publishing_fails(
+    workspace: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*_: object) -> None:
+        raise OSError(errno.ENOSPC, "no space left")
+
+    before = set(workspace["root"].iterdir())
+    with monkeypatch.context() as patch:
+        patch.setattr(t1b.os, "link", full)
+        with pytest.raises(SystemExit, match="no space"):
+            _select(workspace)
+    assert set(workspace["root"].iterdir()) == before
+    assert _select(workspace) == 0
 
 
 def test_select_names_an_inventory_station_that_is_not_listed(workspace: dict[str, Path]) -> None:

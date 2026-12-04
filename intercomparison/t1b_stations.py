@@ -340,8 +340,12 @@ def _select(args: argparse.Namespace) -> int:
         print(entry)
     selection = {"data_through": f"{LAST_YEAR}-12", "candidates_read": len(candidates), "classes": picks}
     SELECTION_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with SELECTION_PATH.open("x", encoding="utf-8") as handle:
-        handle.write(json.dumps(selection, indent=2) + "\n")
+    partial = SELECTION_PATH.with_name(f".{SELECTION_PATH.name}.{os.getpid()}.tmp")
+    try:
+        partial.write_text(json.dumps(selection, indent=2) + "\n", encoding="utf-8")
+        os.link(partial, SELECTION_PATH)  # atomic, and fails if a selection already exists
+    finally:
+        partial.unlink(missing_ok=True)
     return 0
 
 
