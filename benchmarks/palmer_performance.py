@@ -881,32 +881,39 @@ def jonking_timing_script(driver: str) -> str:
     )
 
 
+def _measured_cells(row: dict[str, Any]) -> list[str]:
+    """A report row's timing, throughput, memory and stage columns."""
+    summary = row["summary"]
+    if summary is None:
+        return ["FAILED EQUIVALENCE"] + [""] * 7
+    keys = ("median_s", "min_s", "max_s", "series_per_s", "cell_months_per_s")
+    cells = ["" if summary[key] is None else f"{summary[key]:.4g}" for key in keys]
+    peak = summary["peak_rss_bytes_max"]
+    cells.append("" if peak is None else f"{peak / 2**20:.0f}")
+    for stage in ("water_balance_s", "recursion_s"):
+        values = [sample[stage] for sample in row["samples"] if stage in sample]
+        cells.append(f"{statistics.median(values):.4g}" if any(values) else "")
+    return cells
+
+
 def report(paths: Sequence[Path]) -> str:
-    """The rows of result files as one Markdown table, with each row's median, range and peak memory."""
+    """The rows of result files as one Markdown table, with each row's median, range, peak memory and the
+    qualifications its samples carry (what the clock covered, emulation)."""
     lines = [
         "| file | workload | implementation | index | mode | backend | threads | blocks | median s | min s | max s "
-        "| series/s | cell-months/s | peak RSS MiB | water balance s | recursion s |",
-        "|" + "---|" * 16,
+        "| series/s | cell-months/s | peak RSS MiB | water balance s | recursion s | notes |",
+        "|" + "---|" * 17,
     ]
     for path in paths:
         # audited: every report path came through path_arg
         for row in json.loads(path.read_text())["rows"]:  # NOSONAR (S8707)
-            summary = row["summary"]
             cells = [path.stem.removeprefix("palmer_performance_")]
             cells += [
                 str(row.get(key, ""))
                 for key in ("workload", "implementation", "index", "mode", "backend", "threads", "blocks")
             ]
-            if summary is None:
-                cells += ["FAILED EQUIVALENCE"] + [""] * 7
-            else:
-                keys = ("median_s", "min_s", "max_s", "series_per_s", "cell_months_per_s")
-                cells += ["" if summary[key] is None else f"{summary[key]:.4g}" for key in keys]
-                peak = summary["peak_rss_bytes_max"]
-                cells.append("" if peak is None else f"{peak / 2**20:.0f}")
-                for stage in ("water_balance_s", "recursion_s"):
-                    values = [s[stage] for s in row["samples"] if stage in s]
-                    cells.append(f"{statistics.median(values):.4g}" if values and any(values) else "")
+            notes = {s[key]: None for s in row["samples"] for key in ("stages", "emulation") if key in s}
+            cells += [*_measured_cells(row), "; ".join(notes)]
             lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 

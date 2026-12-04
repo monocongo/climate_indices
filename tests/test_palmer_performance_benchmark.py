@@ -183,3 +183,15 @@ def test_samples_completed_before_a_failure_stay_in_the_checkpoint(bench, tmp_pa
     assert kept["complete"] is False
     assert [sample["wall_s"] for sample in kept["rows"][0]["samples"]] == [1.0, 2.0]
     assert not out.exists()
+
+
+def test_the_report_keeps_each_row_s_timing_scope_and_emulation(bench, tmp_path):
+    sample = {**_sample(1.0), "stages": "wall clock includes text output", "emulation": "linux/amd64 image"}
+    row = bench.finish_row({"implementation": "x"}, [sample] * 3, [True] * 3, n_series=1, n_months=12)
+    results = tmp_path / "palmer_performance_x.json"
+    results.write_text(json.dumps({"rows": [row]}))
+
+    header, _, line = bench.report([results]).splitlines()
+
+    assert line.endswith("| wall clock includes text output; linux/amd64 image |")
+    assert line.count("|") == header.count("|")
