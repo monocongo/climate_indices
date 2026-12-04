@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import numpy as np
 import xarray as xr
 
@@ -60,7 +62,7 @@ def _api_block(
     *state: np.ndarray,
     k: float,
     spin_up: int,
-    nan_policy: str,
+    nan_policy: Literal["propagate", "bridge"],
     max_gap_days: int,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Run the NumPy recurrence on one Spatial Block, time on the last axis."""
@@ -83,7 +85,7 @@ def _api_block(
         initial_state=initial,
         return_state=True,
         spin_up=spin_up,
-        nan_policy=nan_policy,  # ty: ignore[invalid-argument-type]
+        nan_policy=nan_policy,
         max_gap_days=max_gap_days,
         spatial_time_major=True,
     )
@@ -104,7 +106,7 @@ def _api_xarray(
     initial_state: APIState | None,
     return_state: bool,
     spin_up: int,
-    nan_policy: str,
+    nan_policy: Literal["propagate", "bridge"],
     max_gap_days: int,
     time_dim: str,
 ) -> xr.DataArray | APIResult:
