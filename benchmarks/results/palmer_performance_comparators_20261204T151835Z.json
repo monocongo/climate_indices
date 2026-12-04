@@ -1,0 +1,380 @@
+{
+ "ticket": "REFIMPL-35, issue 1637",
+ "command": "comparators",
+ "started": "2026-12-04T15:11:57+00:00",
+ "revision": {
+  "commit": "5f287904807b9f06b1f80e0eeda5d6726ce4eb62",
+  "dirty": false
+ },
+ "hardware": {
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "python": "3.14.7",
+  "numpy": "2.4.6",
+  "logical_cpus": 10,
+  "thread_environment": {
+   "OMP_NUM_THREADS": "1",
+   "OPENBLAS_NUM_THREADS": "1",
+   "VECLIB_MAXIMUM_THREADS": "1"
+  },
+  "input": "in memory (read before the timer)",
+  "processor": "Apple M5",
+  "memory_bytes": 34359738368,
+  "core_levels": [
+   {
+    "name": "Super",
+    "physical_cores": 4
+   },
+   {
+    "name": "Efficiency",
+    "physical_cores": 6
+   }
+  ],
+  "power": "Now drawing from 'AC Power'"
+ },
+ "repetitions": 3,
+ "equivalence": "rtol = atol = 1e-10; full grid: byte identity",
+ "rows": [
+  {
+   "workload": "divisions",
+   "implementation": "ncei-pdi.f",
+   "index": "pdsi",
+   "mode": "program",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 1.4430629999842495,
+     "ru_maxrss_raw": 2801664,
+     "ru_maxrss_unit": "bytes",
+     "stages": "not separable; wall clock includes process start and text input and output"
+    },
+    {
+     "wall_s": 1.432115082978271,
+     "ru_maxrss_raw": 2801664,
+     "ru_maxrss_unit": "bytes",
+     "stages": "not separable; wall clock includes process start and text input and output"
+    },
+    {
+     "wall_s": 1.4177229589549825,
+     "ru_maxrss_raw": 2801664,
+     "ru_maxrss_unit": "bytes",
+     "stages": "not separable; wall clock includes process start and text input and output"
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 1.432115082978271,
+    "min_s": 1.4177229589549825,
+    "max_s": 1.4430629999842495,
+    "series_per_s": 240.20415962983012,
+    "cell_months_per_s": 368953.5891914191,
+    "peak_rss_bytes_max": 2801664
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "jonking93",
+   "index": "pdsi",
+   "mode": "loop",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 112.704654,
+     "water_balance_s": 45.692293,
+     "recursion_s": 66.617179,
+     "ru_maxrss_raw": 113492,
+     "ru_maxrss_unit": "KiB",
+     "emulation": "linux/amd64 image on the host"
+    },
+    {
+     "wall_s": 113.320651,
+     "water_balance_s": 45.960998,
+     "recursion_s": 66.928419,
+     "ru_maxrss_raw": 113412,
+     "ru_maxrss_unit": "KiB",
+     "emulation": "linux/amd64 image on the host"
+    },
+    {
+     "wall_s": 112.958421,
+     "water_balance_s": 45.631544,
+     "recursion_s": 66.9293,
+     "ru_maxrss_raw": 113364,
+     "ru_maxrss_unit": "KiB",
+     "emulation": "linux/amd64 image on the host"
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 112.958421,
+    "min_s": 112.704654,
+    "max_s": 113.320651,
+    "series_per_s": 3.045368348412023,
+    "cell_months_per_s": 4677.685783160868,
+    "peak_rss_bytes_max": 116215808
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "ktripa/scpdsi-tools",
+   "index": "scpdsi",
+   "mode": "loop",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 6.781777500058524,
+     "ru_maxrss_raw": 109395968,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.2887720804428682,
+     "load_s": 0.5402762920130044
+    },
+    {
+     "wall_s": 7.4632332500768825,
+     "ru_maxrss_raw": 109559808,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.3209835516754538,
+     "load_s": 0.275141374906525
+    },
+    {
+     "wall_s": 6.560449375072494,
+     "ru_maxrss_raw": 109494272,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.27422571822535247,
+     "load_s": 0.27455837500747293
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 6.781777500058524,
+    "min_s": 6.560449375072494,
+    "max_s": 7.4632332500768825,
+    "series_per_s": 50.724164866368945,
+    "cell_months_per_s": 77912.3172347427,
+    "peak_rss_bytes_max": 109559808
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "Sibada/scPDSI",
+   "index": "pdsi",
+   "mode": "loop",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.21663,
+     "ru_maxrss_raw": 350781440,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.530403,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 1.9049661249155179
+    },
+    {
+     "wall_s": 0.24231,
+     "ru_maxrss_raw": 351961088,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.54957,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 1.8927166670328006
+    },
+    {
+     "wall_s": 0.235697,
+     "ru_maxrss_raw": 350814208,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.546752,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 1.9279498750111088
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.235697,
+    "min_s": 0.21663,
+    "max_s": 0.24231,
+    "series_per_s": 1459.5009694650334,
+    "cell_months_per_s": 2241793.4890982914,
+    "peak_rss_bytes_max": 351961088
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "Sibada/scPDSI",
+   "index": "scpdsi",
+   "mode": "loop",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.748142,
+     "ru_maxrss_raw": 365658112,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.530106,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 2.434098083060235
+    },
+    {
+     "wall_s": 0.715704,
+     "ru_maxrss_raw": 365592576,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.542656,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 2.385607916978188
+    },
+    {
+     "wall_s": 0.742268,
+     "ru_maxrss_raw": 366133248,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.544316,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 2.4826343749882653
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.742268,
+    "min_s": 0.715704,
+    "max_s": 0.748142,
+    "series_per_s": 463.4444701913594,
+    "cell_months_per_s": 711850.7062139281,
+    "peak_rss_bytes_max": 366133248
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "climate_indices",
+   "index": "none",
+   "mode": "start-up",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 1.1395395830040798,
+     "ru_maxrss_raw": 164380672,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.7660841670585796,
+     "ru_maxrss_raw": 164413440,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.764507208019495,
+     "ru_maxrss_raw": 164216832,
+     "ru_maxrss_unit": "bytes"
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.7660841670585796,
+    "min_s": 0.764507208019495,
+    "max_s": 1.1395395830040798,
+    "series_per_s": 449.0368223126266,
+    "cell_months_per_s": 689720.5590721945,
+    "peak_rss_bytes_max": 164413440
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "ktripa/scpdsi-tools",
+   "index": "none",
+   "mode": "start-up",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.1491199170704931,
+     "ru_maxrss_raw": 77299712,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.15325912495609373,
+     "ru_maxrss_raw": 77119488,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.15685354103334248,
+     "ru_maxrss_raw": 77250560,
+     "ru_maxrss_unit": "bytes"
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.15325912495609373,
+    "min_s": 0.1491199170704931,
+    "max_s": 0.15685354103334248,
+    "series_per_s": 2244.564557565825,
+    "cell_months_per_s": 3447651.160421107,
+    "peak_rss_bytes_max": 77299712
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "Sibada/scPDSI",
+   "index": "none",
+   "mode": "start-up",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.11670920893084258,
+     "ru_maxrss_raw": 85344256,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.12898391706403345,
+     "ru_maxrss_raw": 85196800,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.1295833750627935,
+     "ru_maxrss_raw": 85180416,
+     "ru_maxrss_unit": "bytes"
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.12898391706403345,
+    "min_s": 0.11670920893084258,
+    "max_s": 0.1295833750627935,
+    "series_per_s": 2666.9991719139903,
+    "cell_months_per_s": 4096510.728059889,
+    "peak_rss_bytes_max": 85344256
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "jonking93",
+   "index": "none",
+   "mode": "start-up",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.4279240840114653,
+     "ru_maxrss_raw": 31375360,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.44722970796283334,
+     "ru_maxrss_raw": 31997952,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.4477496660547331,
+     "ru_maxrss_raw": 31703040,
+     "ru_maxrss_unit": "bytes"
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.44722970796283334,
+    "min_s": 0.4279240840114653,
+    "max_s": 0.4477496660547331,
+    "series_per_s": 769.1796718222213,
+    "cell_months_per_s": 1181459.975918932,
+    "peak_rss_bytes_max": 31997952
+   }
+  }
+ ]
+}

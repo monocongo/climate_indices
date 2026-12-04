@@ -1929,3 +1929,175 @@ The external process high-water resident size was **392.7188 MiB for Python and 
 Those process maxima include imports, input creation, warm-ups, and all four cases; they are not per-call allocation figures.
 The native run used more process memory despite its shorter grid wall time.
 These are individual local measurements, not statistical estimates or cross-platform performance guarantees.
+
+## Palmer family performance (REFIMPL-35, #1637)
+
+Three layers of speedup are reported separately, because one headline multiple
+would mix them: algorithmic vectorization (a per-cell loop against the spatial
+block), the compiled kernel (Python against Rust on one thread), and threading
+(disjoint cell blocks on a thread pool). Raw samples are in
+`benchmarks/results/palmer_performance_{comparators,library,grid}_*.json`; the
+manuscript table and figure specification is in
+`docs/research/reference-papers/palmer-performance.md`.
+
+### Commands
+
+The comparator runs need each recipe's work directory first. Upstream code is
+cloned or fetched at run time at pinned revisions and is never committed.
+
+```bash
+uv sync --no-build --all-groups
+uv run maturin develop --release
+C=docs/research/reference-papers/containers; W=/path/to/recipes
+$C/palmer-ncei-pdi/run.sh . $W/pdi_f-supplied-dp supplied-dp   # gfortran
+$C/palmer-jonking93/run.sh . $W/jonking93                      # docker
+$C/palmer-ktripa/run.sh . $W/ktripa
+$C/palmer-sibada/run.sh . $W/sibada                            # R and a C++ compiler
+uv run benchmarks/palmer_performance.py comparators --work /path/to/work --recipes $W
+uv run benchmarks/palmer_performance.py library --work /path/to/work
+uv run benchmarks/palmer_performance.py grid --work /path/to/work/grid --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc
+uv run benchmarks/palmer_performance.py report benchmarks/results/palmer_performance_*.json
+```
+
+The grid run takes about 90 minutes and up to about 17 GiB of memory.
+
+### Method and hardware
+
+Apple M5 (4 "Super" and 6 "Efficiency" cores), 32 GiB, AC power, macOS 27.2.1
+arm64, CPython 3.14.7, NumPy 2.4.6, release-mode extension; GNU Fortran 16.2.0,
+R 4.6.2. Protocol C7: a fresh process per sample, warm-up inside it, three
+interleaved repetitions, median with minimum and maximum, input read outside the
+timer, `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS`
+set to 1.
+
+This is a desktop, not an idle benchmark host, and it had about 17 GiB of swap
+in use from earlier work. A first pass on a heavily loaded machine (first
+repetition of the grid up to 6x slower than the others) was discarded and the
+whole set rerun after stopping the other work; the discarded files are not
+committed. Read the ranges, not only the medians.
+
+Inputs:
+
+- **Series and divisions**: the 344 climate-division fixtures, 1895-2022 (1536
+  months), the stored PET in `tests/fixture/palmer/<division>/pet.npy`,
+  calibration 1931-1990. "One series" is division 0101, mean of 20 calls.
+- **Grid**: the T4 nClimGrid tier (content SHA-256 `b8f5cad3...`), 469,758 land
+  cells x 528 months (1981-2024). One Thornthwaite PET is computed once and
+  supplied to every run. AWC is a constant 6 inches, a stand-in because no
+  pinned AWC exists at 5 km; calibration 1991-2020. The "subset" is 1024 land
+  cells drawn with seed 1637, because a per-cell loop over the full grid takes
+  hours.
+
+Every timed output passed its equivalence check. Library rows on series,
+divisions and subset: against an untimed reference of the same backend and
+against the Python reference, rtol = atol = 1e-10 with identical NaN positions
+and signs. Full grid: byte identity (SHA-256) with both references. Comparators:
+each against its own recipe's untimed run (byte identity for `pdi.f`,
+`jonking93` and `Sibada/scPDSI`; the 1e-10 tolerance for `ktripa`). These checks
+show that a timed run computed what that implementation computes. They do not
+show that implementations agree with each other; see
+`docs/research/reference-papers/palmer-recursion-divergence.md` for that.
+
+### Layer 1: vectorization (same backend, one thread)
+
+`pdsi()` only; `scpdsi()` is per location (ADR-0011).
+
+| workload | backend | per-cell loop | spatial block | loop / block |
+|---|---|---|---|---|
+| 344 divisions x 1536 months | Python | 46.16 s | 1.471 s | 31x |
+| 344 divisions x 1536 months | Rust | 0.0732 s | 0.0289 s | 2.5x |
+| 1024 T4 cells x 528 months | Python | 46.98 s | 0.749 s | 63x |
+| 1024 T4 cells x 528 months | Rust | 0.170 s | 0.0679 s | 2.5x |
+
+### Layer 2: compiled kernel (one thread, same code path)
+
+| workload | index | path | Python | Rust | Python / Rust |
+|---|---|---|---|---|---|
+| one series, 1536 months | `pdsi` | loop | 0.132 s | 0.218 ms | 603x |
+| one series, 1536 months | `scpdsi` | loop | 0.0580 s | 0.363 ms | 160x |
+| 344 divisions | `pdsi` | loop | 46.16 s | 0.0732 s | 631x |
+| 344 divisions | `scpdsi` | loop | 19.72 s | 0.129 s | 153x |
+| 344 divisions | `pdsi` | block | 1.471 s | 0.0289 s | 51x |
+| 1024 T4 cells | `pdsi` | loop | 46.98 s | 0.170 s | 277x |
+| 1024 T4 cells | `pdsi` | block | 0.749 s | 0.0679 s | 11x |
+| full T4 grid | `pdsi` | one eager block | 131.3 s | 25.96 s | 5.1x |
+
+The kernel's multiple falls from hundreds to single digits as the work in each
+Python-level operation grows. On the block path the two stages behave
+differently (seconds, median of each stage; calls outside both are not shown):
+
+| workload | water balance, Python / Rust | recursion, Python / Rust |
+|---|---|---|
+| 344 divisions | 0.040 / 0.012 | 1.416 / 0.0096 |
+| 1024 T4 cells | 0.022 / 0.044 | 0.719 / 0.016 |
+| full T4 grid | 7.47 / 11.44 | 115.3 / 6.73 |
+
+The block-path gain comes from the recursion. On both T4 workloads the Rust
+water balance is slower than the NumPy one.
+
+### Layer 3: threading (full T4 grid, `pdsi`)
+
+Speedup and efficiency are relative to one thread at the same block count.
+
+| blocks | threads | Python median [min-max] s | speedup | efficiency | Rust median [min-max] s | speedup | efficiency |
+|---|---|---|---|---|---|---|---|
+| 8 | 1 | 93.59 [92.47-98.12] | 1.00 | 1.00 | 15.71 [15.37-16.37] | 1.00 | 1.00 |
+| 8 | 2 | 60.34 [59.68-60.77] | 1.55 | 0.78 | 10.07 [9.85-11.20] | 1.56 | 0.78 |
+| 8 | 4 | 59.15 [58.53-59.43] | 1.58 | 0.40 | 12.43 [11.72-13.90] | 1.26 | 0.32 |
+| 8 | 8 | 87.29 [85.68-92.39] | 1.07 | 0.13 | 30.12 [27.11-31.95] | 0.52 | 0.07 |
+| 64 | 1 | 96.83 [96.82-141.8] | 1.00 | 1.00 | 13.17 [13.05-15.55] | 1.00 | 1.00 |
+| 64 | 2 | 147.0 [142.7-173.0] | 0.66 | 0.33 | 8.17 [7.60-8.74] | 1.61 | 0.81 |
+| 64 | 4 | 268.7 [267.5-282.7] | 0.36 | 0.09 | 6.26 [5.85-6.37] | 2.10 | 0.53 |
+| 64 | 8 | 357.2 [353.2-365.7] | 0.27 | 0.03 | 6.80 [5.91-8.06] | 1.94 | 0.24 |
+
+Splitting into blocks is itself faster than one eager call (Python 131.3 s,
+Rust 25.96 s, against the one-thread rows above: 1.4x for Python, 1.7x to 2.0x
+for Rust). Do not credit that part to threads. Peak resident memory across the
+grid rows is 11.5 to 16.8 GiB.
+
+**8 threads slower than 4** (first seen in the nClimGrid section of the RUST-011
+report above) reproduces with 8 blocks on both backends. With 64 blocks the Rust
+penalty largely goes away: 8 threads and 4 threads have overlapping ranges, and
+neither gains beyond about 2x. This fits unequal cores: 8 equal blocks on 8
+threads must put some blocks on Efficiency cores, and the slowest sets the wall
+clock. Core speed has not been isolated from memory pressure on this machine, so
+the size of the penalty is not attributed. Python behaves differently: with 64
+blocks every added thread makes it slower. Interpreter lock contention between
+many small array operations is the likely cause; it was not measured.
+
+### Other implementations (344 divisions, one thread, identical PET)
+
+| implementation | index | median [min-max] s | water balance s | recursion s | start-up s (separate) | peak RSS MiB |
+|---|---|---|---|---|---|---|
+| NCEI `pdi.f`, double precision | `pdsi` | 1.43 [1.42-1.44] | not separable | not separable | included | 3 |
+| `JonKing93/pdsi`, GNU Octave 9.2.0 | `pdsi` | 113.0 [112.7-113.3] | 45.7 | 66.9 | 0.447 | 111 |
+| `Sibada/scPDSI` 0.1.3 | `pdsi` | 0.236 [0.217-0.242] | not separable | not separable | 0.129 | 336 |
+| `Sibada/scPDSI` 0.1.3 | `scpdsi` | 0.742 [0.716-0.748] | not separable | not separable | 0.129 | 349 |
+| `ktripa/scpdsi-tools` | `scpdsi` | 6.78 [6.56-7.46] | 0.289 | not separated | 0.153 | 104 |
+| climate_indices, Python loop | `pdsi` | 46.16 [45.09-46.63] | 11.31 | 33.03 | 0.766 | 249 |
+| climate_indices, Python block | `pdsi` | 1.47 [1.34-1.47] | 0.040 | 1.416 | 0.766 | 308 |
+| climate_indices, Rust loop | `pdsi` | 0.0732 [0.0706-0.0754] | 0.0073 | 0.0124 | 0.766 | 250 |
+| climate_indices, Rust block | `pdsi` | 0.0289 [0.0272-0.0293] | 0.0118 | 0.0096 | 0.766 | 267 |
+| climate_indices, Python loop | `scpdsi` | 19.72 [18.69-19.72] | 11.16 | 5.76 | 0.766 | 249 |
+| climate_indices, Rust loop | `scpdsi` | 0.129 [0.127-0.132] | 0.0073 | 0.031 | 0.766 | 249 |
+
+Read each row with these limits:
+
+- `pdi.f` is a whole program: its figure includes process start and text input
+  and output, which every other row excludes.
+- `JonKing93/pdsi` runs in a linux/amd64 container under emulation, because no
+  arm64 image is published. Its time says nothing about Octave or MATLAB on
+  native hardware.
+- `Sibada/scPDSI` and `pdi.f` expose no boundary between water balance and
+  recursion without changing their code.
+- Rows labelled `pdsi` do not all compute the same recursion: the lineages
+  differ, and so do their outputs.
+- Start-up rows only load the runtime and package.
+
+### Limits
+
+- One machine and one operating system. Other platforms are #1641.
+- No gridded `scpdsi()` timing: that workload waits on #1638.
+- External implementations were timed on the divisions only, by the scope of
+  #1637.
+- Three repetitions. Fixed sizes beyond protocol C7 are #1625's to set.

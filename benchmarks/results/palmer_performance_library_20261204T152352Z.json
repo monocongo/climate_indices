@@ -1,0 +1,478 @@
+{
+ "ticket": "REFIMPL-35, issue 1637",
+ "command": "library",
+ "started": "2026-12-04T15:18:35+00:00",
+ "revision": {
+  "commit": "5f287904807b9f06b1f80e0eeda5d6726ce4eb62",
+  "dirty": false
+ },
+ "hardware": {
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "python": "3.14.7",
+  "numpy": "2.4.6",
+  "logical_cpus": 10,
+  "thread_environment": {
+   "OMP_NUM_THREADS": "1",
+   "OPENBLAS_NUM_THREADS": "1",
+   "VECLIB_MAXIMUM_THREADS": "1"
+  },
+  "input": "in memory (read before the timer)",
+  "processor": "Apple M5",
+  "memory_bytes": 34359738368,
+  "core_levels": [
+   {
+    "name": "Super",
+    "physical_cores": 4
+   },
+   {
+    "name": "Efficiency",
+    "physical_cores": 6
+   }
+  ],
+  "power": "Now drawing from 'AC Power'"
+ },
+ "repetitions": 3,
+ "equivalence": "rtol = atol = 1e-10; full grid: byte identity",
+ "rows": [
+  {
+   "workload": "series",
+   "implementation": "climate_indices",
+   "index": "pdsi",
+   "mode": "loop",
+   "backend": "python",
+   "n_series": 1,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.13032112710061483,
+     "ru_maxrss_raw": 190775296,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.031322814646409826,
+     "recursion_s": 0.09398380409693345,
+     "load_s": 0.0003072080435231328
+    },
+    {
+     "wall_s": 0.13863909374922515,
+     "ru_maxrss_raw": 190693376,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.03352749784826301,
+     "recursion_s": 0.09987534370156936,
+     "load_s": 0.00029808294493705034
+    },
+    {
+     "wall_s": 0.13171592289581896,
+     "ru_maxrss_raw": 190709760,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.03141166041023098,
+     "recursion_s": 0.09538034379947931,
+     "load_s": 0.0003011670196428895
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.13171592289581896,
+    "min_s": 0.13032112710061483,
+    "max_s": 0.13863909374922515,
+    "series_per_s": 7.592096521169673,
+    "cell_months_per_s": 11661.460256516617,
+    "peak_rss_bytes_max": 190775296
+   }
+  },
+  {
+   "workload": "series",
+   "implementation": "climate_indices",
+   "index": "pdsi",
+   "mode": "loop",
+   "backend": "rust",
+   "n_series": 1,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.00021838124957866966,
+     "ru_maxrss_raw": 190906368,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 2.066870220005512e-05,
+     "recursion_s": 2.6399904163554312e-05,
+     "load_s": 0.00029404100496321917
+    },
+    {
+     "wall_s": 0.00022089790436439217,
+     "ru_maxrss_raw": 190791680,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 2.0729150855913757e-05,
+     "recursion_s": 2.8943695360794665e-05,
+     "load_s": 0.00029720901511609554
+    },
+    {
+     "wall_s": 0.00021195834851823748,
+     "ru_maxrss_raw": 190971904,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 1.978329382836819e-05,
+     "recursion_s": 2.697305171750486e-05,
+     "load_s": 0.0002952500944957137
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.00021838124957866966,
+    "min_s": 0.00021195834851823748,
+    "max_s": 0.00022089790436439217,
+    "series_per_s": 4579.1477149679,
+    "cell_months_per_s": 7033570.890190695,
+    "peak_rss_bytes_max": 190971904
+   }
+  },
+  {
+   "workload": "series",
+   "implementation": "climate_indices",
+   "index": "scpdsi",
+   "mode": "loop",
+   "backend": "python",
+   "n_series": 1,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.05802512914524414,
+     "ru_maxrss_raw": 190758912,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.03274250619579107,
+     "recursion_s": 0.017281856545014306,
+     "load_s": 0.00030445808079093695
+    },
+    {
+     "wall_s": 0.05840678124804981,
+     "ru_maxrss_raw": 190709760,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.033570706291357055,
+     "recursion_s": 0.016911014495417476,
+     "load_s": 0.0003022500313818455
+    },
+    {
+     "wall_s": 0.05688897289801389,
+     "ru_maxrss_raw": 190611456,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.03237607916817069,
+     "recursion_s": 0.016743039549328386,
+     "load_s": 0.00030579196754842997
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.05802512914524414,
+    "min_s": 0.05688897289801389,
+    "max_s": 0.05840678124804981,
+    "series_per_s": 17.233912526017395,
+    "cell_months_per_s": 26471.28963996272,
+    "peak_rss_bytes_max": 190758912
+   }
+  },
+  {
+   "workload": "series",
+   "implementation": "climate_indices",
+   "index": "scpdsi",
+   "mode": "loop",
+   "backend": "rust",
+   "n_series": 1,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.00036109999637119473,
+     "ru_maxrss_raw": 191004672,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 2.0156195387244224e-05,
+     "recursion_s": 7.555432966910303e-05,
+     "load_s": 0.00030112499371171
+    },
+    {
+     "wall_s": 0.0003794374992139637,
+     "ru_maxrss_raw": 190922752,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 2.1124997874721885e-05,
+     "recursion_s": 7.898568874225021e-05,
+     "load_s": 0.00039379193913191557
+    },
+    {
+     "wall_s": 0.00036308750277385115,
+     "ru_maxrss_raw": 190955520,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 1.99354428332299e-05,
+     "recursion_s": 7.631895132362843e-05,
+     "load_s": 0.00028970802668482065
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.00036308750277385115,
+    "min_s": 0.00036109999637119473,
+    "max_s": 0.0003794374992139637,
+    "series_per_s": 2754.1570347653897,
+    "cell_months_per_s": 4230385.205399638,
+    "peak_rss_bytes_max": 191004672
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "climate_indices",
+   "index": "pdsi",
+   "mode": "loop",
+   "backend": "python",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 46.1560913749272,
+     "ru_maxrss_raw": 224575488,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 11.308047047350556,
+     "recursion_s": 33.033655840321444,
+     "load_s": 0.02880862494930625
+    },
+    {
+     "wall_s": 46.63080816692673,
+     "ru_maxrss_raw": 217645056,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 11.372639174223877,
+     "recursion_s": 33.468746337573975,
+     "load_s": 0.028443082934245467
+    },
+    {
+     "wall_s": 45.08974841597956,
+     "ru_maxrss_raw": 260816896,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 11.002683550934307,
+     "recursion_s": 32.3356118312804,
+     "load_s": 0.02666716603562236
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 46.1560913749272,
+    "min_s": 45.08974841597956,
+    "max_s": 46.63080816692673,
+    "series_per_s": 7.452970772712935,
+    "cell_months_per_s": 11447.763106887067,
+    "peak_rss_bytes_max": 260816896
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "climate_indices",
+   "index": "pdsi",
+   "mode": "loop",
+   "backend": "rust",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.07318570802453905,
+     "ru_maxrss_raw": 261144576,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.007285234285518527,
+     "recursion_s": 0.012410036637447774,
+     "load_s": 0.09653670899569988
+    },
+    {
+     "wall_s": 0.07541695795953274,
+     "ru_maxrss_raw": 261013504,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.007352084154263139,
+     "recursion_s": 0.013138933922164142,
+     "load_s": 0.09804145898669958
+    },
+    {
+     "wall_s": 0.07056658307556063,
+     "ru_maxrss_raw": 260947968,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.006904251407831907,
+     "recursion_s": 0.011699881870299578,
+     "load_s": 0.08820783300325274
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.07318570802453905,
+    "min_s": 0.07056658307556063,
+    "max_s": 0.07541695795953274,
+    "series_per_s": 4700.371278565172,
+    "cell_months_per_s": 7219770.283876104,
+    "peak_rss_bytes_max": 261144576
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "climate_indices",
+   "index": "pdsi",
+   "mode": "block",
+   "backend": "python",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 1.4715800419216976,
+     "ru_maxrss_raw": 323207168,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.04008991701994091,
+     "recursion_s": 1.4205561670241877,
+     "load_s": 0.028387082973495126
+    },
+    {
+     "wall_s": 1.4707944999681786,
+     "ru_maxrss_raw": 323190784,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.042684582993388176,
+     "recursion_s": 1.416027707979083,
+     "load_s": 0.028283082996495068
+    },
+    {
+     "wall_s": 1.3354585410561413,
+     "ru_maxrss_raw": 323338240,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.04030070803128183,
+     "recursion_s": 1.28604879102204,
+     "load_s": 0.03147087502293289
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 1.4707944999681786,
+    "min_s": 1.3354585410561413,
+    "max_s": 1.4715800419216976,
+    "series_per_s": 233.8871949870921,
+    "cell_months_per_s": 359250.73150017345,
+    "peak_rss_bytes_max": 323338240
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "climate_indices",
+   "index": "pdsi",
+   "mode": "block",
+   "backend": "rust",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.028937124996446073,
+     "ru_maxrss_raw": 280281088,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.012264916091226041,
+     "recursion_s": 0.010026667034253478,
+     "load_s": 0.0276184999383986
+    },
+    {
+     "wall_s": 0.029295874992385507,
+     "ru_maxrss_raw": 280248320,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.011755832936614752,
+     "recursion_s": 0.009560000034980476,
+     "load_s": 0.03250750002916902
+    },
+    {
+     "wall_s": 0.02717775001656264,
+     "ru_maxrss_raw": 280297472,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.011578208999708295,
+     "recursion_s": 0.009461042005568743,
+     "load_s": 0.029243084019981325
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.028937124996446073,
+    "min_s": 0.02717775001656264,
+    "max_s": 0.029295874992385507,
+    "series_per_s": 11887.843040462676,
+    "cell_months_per_s": 18259726.91015067,
+    "peak_rss_bytes_max": 280297472
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "climate_indices",
+   "index": "scpdsi",
+   "mode": "loop",
+   "backend": "python",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 19.721385707962327,
+     "ru_maxrss_raw": 260784128,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 11.265762379509397,
+     "recursion_s": 5.762916219071485,
+     "load_s": 0.027361375046893954
+    },
+    {
+     "wall_s": 19.718417500029318,
+     "ru_maxrss_raw": 260620288,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 11.16082950134296,
+     "recursion_s": 5.842002428718843,
+     "load_s": 0.027075375081039965
+    },
+    {
+     "wall_s": 18.69459858397022,
+     "ru_maxrss_raw": 260571136,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 10.70321816613432,
+     "recursion_s": 5.444427406531759,
+     "load_s": 0.026896917028352618
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 19.718417500029318,
+    "min_s": 18.69459858397022,
+    "max_s": 19.721385707962327,
+    "series_per_s": 17.44561905130006,
+    "cell_months_per_s": 26796.470862796894,
+    "peak_rss_bytes_max": 260784128
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "climate_indices",
+   "index": "scpdsi",
+   "mode": "loop",
+   "backend": "rust",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.13235658302437514,
+     "ru_maxrss_raw": 260964352,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.007320294273085892,
+     "recursion_s": 0.03278023737948388,
+     "load_s": 0.026950292056426406
+    },
+    {
+     "wall_s": 0.12932170799467713,
+     "ru_maxrss_raw": 261062656,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.007008461048826575,
+     "recursion_s": 0.031362045905552804,
+     "load_s": 0.0889125419780612
+    },
+    {
+     "wall_s": 0.12691837502643466,
+     "ru_maxrss_raw": 261160960,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.007515541976317763,
+     "recursion_s": 0.030661456403322518,
+     "load_s": 0.026888416963629425
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.12932170799467713,
+    "min_s": 0.12691837502643466,
+    "max_s": 0.13235658302437514,
+    "series_per_s": 2660.032915851676,
+    "cell_months_per_s": 4085810.5587481745,
+    "peak_rss_bytes_max": 261160960
+   }
+  }
+ ]
+}
