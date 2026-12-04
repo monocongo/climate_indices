@@ -174,7 +174,7 @@ An empty listing still hashes, so the line count is the check that the paths are
 
 A small set of monthly station records that span regimes which area averages hide.
 The licence and the redistribution terms are recorded at acquisition, for each station source.
-A series is committed only where those terms allow it.
+A series is committed where those terms allow it, or where the maintainer decides to commit it and the gap in the terms is recorded under **Terms.**
 
 **Selection rule.**
 
