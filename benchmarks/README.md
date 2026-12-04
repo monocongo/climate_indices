@@ -1933,8 +1933,8 @@ These are individual local measurements, not statistical estimates or cross-plat
 ## Palmer family performance (REFIMPL-35, #1637)
 
 Three layers of speedup are reported separately, because one headline multiple
-would mix them: algorithmic vectorization (a per-cell loop against the spatial
-block), the compiled kernel (Python against Rust on one thread), and threading
+would mix them: algorithmic vectorization (a per-cell loop against the Spatial
+Block), the compiled kernel (Python against Rust on one thread), and threading
 (disjoint cell blocks on a thread pool). Raw samples are in four files under
 `benchmarks/results/`:
 
@@ -2027,7 +2027,7 @@ show that implementations agree with each other; see
 
 `pdsi()` only; `scpdsi()` is per location (ADR-0011).
 
-| workload | backend | per-cell loop | spatial block | loop / block |
+| workload | backend | per-cell loop | Spatial Block | loop / block |
 |---|---|---|---|---|
 | 344 divisions x 1536 months | Python | 43.11 s | 1.368 s | 32x |
 | 344 divisions x 1536 months | Rust | 0.0464 s | 0.0264 s | 1.8x |

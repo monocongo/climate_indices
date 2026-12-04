@@ -1,7 +1,7 @@
 """Palmer family performance (REFIMPL-35, issue 1637).
 
 Three layers of speedup are measured separately: algorithmic vectorization (the per-cell loop
-against the spatial block), the compiled kernel (Python against Rust, one thread), and threading
+against the Spatial Block), the compiled kernel (Python against Rust, one thread), and threading
 (disjoint cell blocks on a thread pool). ``scpdsi()``, which stays per location (ADR-0011), is called once per cell. External
 implementations are timed on the 344 divisions.
 
@@ -294,7 +294,7 @@ def _timed_palmer(
 
 
 def child_library(spec: dict[str, Any]) -> Sample:
-    """One series, or the 344 divisions as a per-division loop or one spatial block."""
+    """One series, or the 344 divisions as a per-division loop or one Spatial Block."""
     from climate_indices.drought import palmer
 
     start = time.perf_counter()
