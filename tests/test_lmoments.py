@@ -1,12 +1,17 @@
-"""Tests for the L-moments Pearson Type III parameter estimate."""
+"""Tests for sample L-moments, the GLO, GEV and Pearson III estimators, and their CDFs.
+
+Oracles are closed forms, ``scipy.stats`` and numerical quadrature only (clean-room rule, #1744).
+"""
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from math import pi, sqrt
 
 import numpy as np
 import pytest
+from scipy import integrate, special, stats
 
 from climate_indices import lmoments
 
@@ -35,7 +40,7 @@ def test_scalar_fit_minimum_excludes_masked_observations(
 @pytest.mark.parametrize("constant", [990.1, -3.3])
 def test_constant_sample_is_invalid(fitter: Callable[[np.ndarray], dict[str, float]], constant: float) -> None:
     """A constant sample has a zero L-scale; the float residue of a non-integer value is not spread."""
-    np.testing.assert_array_equal(lmoments._estimate_lmoments(np.full(30, constant)), np.zeros(3))
+    assert np.isnan(lmoments.samlmu(np.full(30, constant))).all()
     with pytest.raises(ValueError, match="invalid L-moments"):
         fitter(np.full(30, constant))
 
@@ -44,10 +49,10 @@ def test_constant_cells_are_invalid_spatially() -> None:
     """A constant cell is marked invalid, and its varying neighbors are still fitted."""
     values = np.full((30, 3), 990.1)
     values[:, 1] = np.arange(30.0)
-    moments, valid = lmoments._estimate_lmoments_spatial(values)
-    np.testing.assert_array_equal(valid, [False, True, False])
-    np.testing.assert_array_equal(moments[:, 0], np.zeros(3))
+    moments = lmoments.samlmu(values)
+    assert np.isnan(moments[:, [0, 2]]).all()
     assert moments[1, 1] > 0.0
+    np.testing.assert_array_equal(lmoments.fit_spatial(values)[3], [False, True, False])
 
 
 def _gamma_ratio(alpha: float) -> float:
@@ -61,22 +66,273 @@ def _gamma_ratio(alpha: float) -> float:
     return sum(c / alpha**k for k, c in enumerate(coefficients)) / sqrt(alpha)
 
 
+@pytest.mark.parametrize("estimator", [lmoments.pelpe3, lmoments._pe3_unrefined])
 @pytest.mark.parametrize("tau3", [1e-3, -1e-4, 1e-5, 2e-6])
-def test_pearson3_scale_is_accurate_for_near_zero_skew(tau3: float) -> None:
+def test_pearson3_scale_is_accurate_for_near_zero_skew(tau3: float, estimator: Callable[..., tuple]) -> None:
     # a small L-skewness gives alpha between ~1e5 and ~3e10, where the former
     # exp(gammaln(alpha) - gammaln(alpha + 0.5)) lost up to 1e-4 relative accuracy
     second_lmoment = 2.5
-    moments = np.array([10.0, second_lmoment, tau3])
 
-    single = lmoments._estimate_pearson3_parameters(moments)
-    locs, scales, skews, valid = lmoments._estimate_pearson3_parameters_spatial(moments.reshape(3, 1), np.array([True]))
+    single = estimator(10.0, second_lmoment, tau3)
+    spatial = estimator(np.full(2, 10.0), np.full(2, second_lmoment), np.array([tau3, 0.4]))
 
-    for scale, skew in ((single["scale"], single["skew"]), (scales[0], skews[0])):
-        assert np.sign(skew) == np.sign(tau3)
-        alpha = 4.0 / skew**2
-        expected = sqrt(pi) * second_lmoment * sqrt(alpha) * _gamma_ratio(alpha)
-        assert scale == pytest.approx(expected, rel=1e-13)
-    assert valid[0]
-    assert locs[0] == single["loc"]
-    assert scales[0] == single["scale"]
-    assert skews[0] == single["skew"]
+    loc, scale, skew = single
+    assert loc == 10.0
+    assert np.sign(skew) == np.sign(tau3)
+    alpha = 4.0 / skew**2
+    expected = sqrt(pi) * second_lmoment * sqrt(alpha) * _gamma_ratio(alpha)
+    assert scale == pytest.approx(expected, rel=1e-13)
+    assert [item[0] for item in spatial] == list(single)
+
+
+def _brute_force_lmoments(sample: np.ndarray) -> list[float]:
+    """(l1, l2, t3) of one series, summing the probability-weighted moments term by term."""
+    ordered = sorted(sample[~np.isnan(sample)])
+    n = len(ordered)
+    b0 = sum(ordered) / n
+    b1 = sum((i - 1) * x for i, x in enumerate(ordered, 1)) / (n * (n - 1))
+    b2 = sum((i - 1) * (i - 2) * x for i, x in enumerate(ordered, 1)) / (n * (n - 1) * (n - 2))
+    l2 = 2 * b1 - b0
+    return [b0, l2, (6 * b2 - 6 * b1 + b0) / l2]
+
+
+def _ragged_block() -> np.ndarray:
+    """(time, cells) data whose columns hold different numbers of NaNs."""
+    rng = np.random.default_rng(3)
+    block = rng.gamma(2.0, 15.0, (40, 6)) - 10.0
+    for column, missing in enumerate((0, 1, 7, 20, 36)):
+        block[rng.choice(40, missing, replace=False), column] = np.nan
+    block[:, 5] = np.nan
+    return block
+
+
+@pytest.mark.parametrize("column", range(5))
+def test_samlmu_matches_the_brute_force_reference(column: int) -> None:
+    sample = _ragged_block()[:, column]
+    np.testing.assert_allclose(lmoments.samlmu(sample), _brute_force_lmoments(sample), rtol=1e-12)
+
+
+@pytest.mark.skipif(not hasattr(stats, "lmoment"), reason="SciPy has no stats.lmoment")
+@pytest.mark.parametrize("column", range(5))
+def test_samlmu_matches_scipy(column: int) -> None:
+    sample = _ragged_block()[:, column]
+    # standardized L-moments: the third entry is already t3
+    expected = stats.lmoment(sample[~np.isnan(sample)], order=[1, 2, 3])
+    np.testing.assert_allclose(lmoments.samlmu(sample), expected, rtol=1e-12)
+
+
+def test_samlmu_columns_match_one_dimensional_calls() -> None:
+    block = _ragged_block()
+    expected = np.stack([lmoments.samlmu(block[:, i]) for i in range(block.shape[1])], axis=1)
+    np.testing.assert_array_equal(lmoments.samlmu(block), expected)
+    np.testing.assert_array_equal(lmoments.samlmu(block.reshape(40, 2, 3)), lmoments.samlmu(block).reshape(3, 2, 3))
+
+
+def _glo(loc: float, scale: float, shape: float) -> stats.distributions.rv_frozen:
+    """The SciPy frozen distribution of GLO(loc, scale, shape) for shape < 0, or shape = 0."""
+    if shape == 0.0:
+        return stats.logistic(loc=loc, scale=scale)
+    assert shape < 0.0
+    return stats.fisk(c=-1.0 / shape, loc=loc + scale / shape, scale=-scale / shape)
+
+
+def _glo_ppf(probability: np.ndarray, loc: float, scale: float, shape: float) -> np.ndarray:
+    """GLO quantiles; a positive shape is the reflection of a negative one."""
+    if shape > 0.0:
+        return -_glo(-loc, scale, -shape).isf(probability)
+    return _glo(loc, scale, shape).ppf(probability)
+
+
+def _glo_cdf(x: np.ndarray, loc: float, scale: float, shape: float) -> np.ndarray:
+    if shape > 0.0:
+        return _glo(-loc, scale, -shape).sf(-x)
+    return _glo(loc, scale, shape).cdf(x)
+
+
+@pytest.mark.parametrize("estimator", [lmoments.pelglo, lmoments.pelgev, lmoments.pelpe3])
+def test_a_column_is_estimated_as_it_is_alone(estimator: Callable[..., tuple]) -> None:
+    """The iterative solves leave a column's result independent of its neighbors."""
+    tau3 = np.array([-0.999999, -0.4, 1e-6, 0.02, 0.3, 0.9, np.nan])
+    block = np.stack(estimator(1.0, 1.0, tau3))
+    alone = np.stack([np.stack(estimator(1.0, 1.0, value)) for value in tau3], axis=1)
+    np.testing.assert_array_equal(block, alone)
+
+
+@pytest.mark.parametrize("shape", [-0.3, -0.1, 0.1, 0.3])
+def test_glo_recovery(shape: float) -> None:
+    rng = np.random.default_rng(101)
+    sample = _glo_ppf(rng.uniform(size=400_000), 12.0, 3.0, shape)
+    np.testing.assert_allclose(lmoments.pelglo(*lmoments.samlmu(sample)), (12.0, 3.0, shape), rtol=0.02)
+
+
+@pytest.mark.parametrize("shape", [-0.25, -0.1, 0.1, 0.4])
+def test_gev_recovery(shape: float) -> None:
+    sample = stats.genextreme.rvs(shape, loc=12.0, scale=3.0, size=400_000, random_state=102)
+    np.testing.assert_allclose(lmoments.pelgev(*lmoments.samlmu(sample)), (12.0, 3.0, shape), rtol=0.03)
+
+
+@pytest.mark.parametrize("skew", [-2.0, -0.5, 0.5, 2.0])
+def test_pe3_recovery(skew: float) -> None:
+    sample = stats.pearson3.rvs(skew, loc=12.0, scale=3.0, size=400_000, random_state=103)
+    np.testing.assert_allclose(lmoments.pelpe3(*lmoments.samlmu(sample)), (12.0, 3.0, skew), rtol=0.03)
+
+
+def _population_lmoments(quantile: Callable[[float], float]) -> tuple[float, float, float]:
+    """(l1, l2, t3) by quadrature of x(F) against the shifted Legendre polynomials."""
+    polynomials = (lambda f: 1.0, lambda f: 2.0 * f - 1.0, lambda f: 6.0 * f**2 - 6.0 * f + 1.0)
+    moments = []
+    for polynomial in polynomials:
+
+        def integrand(f: float, weight: Callable[[float], float] = polynomial) -> float:
+            return quantile(f) * weight(f)
+
+        pieces = (
+            integrate.quad(integrand, lower, upper, epsabs=1e-14, epsrel=1e-14, limit=500)
+            for lower, upper in ((0.0, 0.5), (0.5, 1.0))
+        )
+        moments.append(sum(piece[0] for piece in pieces))
+    return moments[0], moments[1], moments[2] / moments[1]
+
+
+@pytest.mark.filterwarnings("ignore::scipy.integrate.IntegrationWarning")
+@pytest.mark.parametrize("shape", [-0.4, -0.15, 0.0, 0.15, 0.4])
+def test_glo_round_trip(shape: float) -> None:
+    moments = _population_lmoments(lambda f: _glo_ppf(f, 10.0, 3.0, shape))
+    np.testing.assert_allclose(lmoments.pelglo(*moments), (10.0, 3.0, shape), rtol=0, atol=1e-9)
+
+
+@pytest.mark.filterwarnings("ignore::scipy.integrate.IntegrationWarning")
+@pytest.mark.parametrize("shape", [-0.4, -0.15, 0.0, 0.15, 0.4, 1.5])
+def test_gev_round_trip(shape: float) -> None:
+    moments = _population_lmoments(lambda f: stats.genextreme.ppf(f, shape, loc=10.0, scale=3.0))
+    np.testing.assert_allclose(lmoments.pelgev(*moments), (10.0, 3.0, shape), rtol=0, atol=1e-9)
+
+
+@pytest.mark.filterwarnings("ignore::scipy.integrate.IntegrationWarning")
+@pytest.mark.parametrize("skew", [-4.0, -2.0, -0.5, -0.05, 0.0, 0.05, 0.5, 2.0, 4.0])
+def test_pe3_round_trip(skew: float) -> None:
+    moments = _population_lmoments(lambda f: stats.pearson3.ppf(f, skew, loc=10.0, scale=3.0))
+    np.testing.assert_allclose(lmoments.pelpe3(*moments), (10.0, 3.0, skew), rtol=0, atol=1e-8)
+
+
+@pytest.mark.parametrize("tau3", [1e-7, 1e-3, 0.0103, 0.0104, 0.2, 0.3333, 0.3334, 0.8, 0.999, 0.999999])
+def test_pe3_shape_satisfies_the_exact_relation(tau3: float) -> None:
+    alpha = 4.0 / lmoments.pelpe3(0.0, 1.0, tau3)[2] ** 2
+    if alpha < 2000.0:  # betainc is not accurate enough to check larger shapes
+        assert 6.0 * special.betainc(alpha, 2.0 * alpha, 1.0 / 3.0) - 3.0 == pytest.approx(tau3, rel=1e-10)
+    else:
+        assert tau3 == pytest.approx((1.0 + 11.0 / 216.0 / alpha) / sqrt(3.0 * pi * alpha), rel=1e-8)
+
+
+_CDF_GRID = np.linspace(-15.0, 35.0, 201)
+
+
+@pytest.mark.parametrize("shape", [-0.6, -0.2, -1e-6, 0.0, 1e-6, 0.2, 0.6])
+def test_cdfglo_matches_the_scipy_mapping(shape: float) -> None:
+    expected = _glo_cdf(_CDF_GRID, 10.0, 3.0, shape)
+    # fisk with a huge c loses digits to its large offset, so tiny shapes get a looser bound
+    tolerance = 1e-8 if abs(shape) == 1e-6 else 1e-12
+    np.testing.assert_allclose(lmoments.cdfglo(_CDF_GRID, 10.0, 3.0, shape), expected, rtol=0, atol=tolerance)
+
+
+@pytest.mark.parametrize("shape", [-0.6, -0.2, -1e-6, 0.0, 1e-6, 0.2, 0.6])
+def test_cdfgev_matches_scipy(shape: float) -> None:
+    expected = stats.genextreme.cdf(_CDF_GRID, shape, loc=10.0, scale=3.0)
+    np.testing.assert_allclose(lmoments.cdfgev(_CDF_GRID, 10.0, 3.0, shape), expected, rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("skew", [-2.0, -0.3, 0.0, 0.3, 2.0])
+def test_cdfpe3_matches_the_gamma_closed_form(skew: float) -> None:
+    mean, deviation = 10.0, 3.0
+    if skew == 0.0:
+        expected = special.ndtr((_CDF_GRID - mean) / deviation)
+    else:
+        alpha, beta = 4.0 / skew**2, deviation * abs(skew) / 2.0
+        reduced = np.maximum((_CDF_GRID - (mean - 2.0 * deviation / skew)) * np.sign(skew) / beta, 0.0)
+        expected = special.gammainc(alpha, reduced) if skew > 0 else special.gammaincc(alpha, reduced)
+    np.testing.assert_allclose(lmoments.cdfpe3(_CDF_GRID, mean, deviation, skew), expected, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("cdf", [lmoments.cdfglo, lmoments.cdfgev, lmoments.cdfpe3])
+def test_cdfs_propagate_nan(cdf: Callable[..., np.ndarray]) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert np.isnan(cdf(1.0, np.nan, 1.0, 0.1))
+        assert np.isnan(cdf(np.nan, 0.0, 1.0, 0.1))
+
+
+_ESTIMATORS = [lmoments.pelglo, lmoments.pelgev, lmoments.pelpe3]
+
+
+def test_degenerate_columns_are_nan_without_warnings() -> None:
+    columns = np.full((30, 5), np.nan)
+    columns[:, 1] = 990.1  # constant
+    columns[:3, 2] = [1.0, 2.0, 5.0]  # n < 4
+    columns[:, 3] = np.append(np.zeros(29), 1.0)  # t3 = 1
+    columns[:, 4] = np.arange(30.0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        moments = lmoments.samlmu(columns)
+        assert np.isnan(moments[:, :3]).all()
+        assert moments[2, 3] == pytest.approx(1.0)
+        assert np.isnan(lmoments.samlmu(columns[:0])).all()
+        assert np.isnan(lmoments.samlmu(columns[:, 0])).all()
+        for estimator in _ESTIMATORS:
+            parameters = np.stack(estimator(*moments))
+            assert np.isnan(parameters[:, :3]).all()
+            assert np.isfinite(parameters[:, 4]).all()
+
+
+@pytest.mark.parametrize("estimator", _ESTIMATORS)
+@pytest.mark.parametrize("tau3", [-1.5, -1.0, 1.0, 1.5, np.nan])
+def test_unusable_l_skewness_is_nan(estimator: Callable[..., tuple], tau3: float) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert np.isnan(estimator(1.0, 1.0, tau3)).all()
+        assert np.isnan(estimator(1.0, 0.0, 0.1)).all()
+
+
+@pytest.mark.parametrize("estimator", _ESTIMATORS)
+@pytest.mark.parametrize("tau3", [1.0 - 1e-6, 1.0 - 1e-12, np.nextafter(1.0, 0.0)])
+@pytest.mark.parametrize("sign", [-1.0, 1.0])
+def test_l_skewness_near_the_limit_is_finite(estimator: Callable[..., tuple], tau3: float, sign: float) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert np.isfinite(estimator(1.0, 1.0, sign * tau3)).all()
+
+
+@pytest.mark.parametrize("offset", [-1e-9, -1e-13, 0.0, 1e-13, 1e-9])
+def test_estimators_are_continuous_at_their_limits(offset: float) -> None:
+    """GLO k -> 0, GEV k -> 0 and PE3 t3 -> 0 approach the logistic, Gumbel and normal fits."""
+    gumbel_tau3 = 2.0 * np.log(3.0) / np.log(2.0) - 3.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        glo = lmoments.pelglo(5.0, 1.5, offset)
+        gev = lmoments.pelgev(5.0, 1.5, gumbel_tau3 + offset)
+        pe3 = lmoments.pelpe3(5.0, 1.5, offset)
+    scale = 1.5 / np.log(2.0)
+    np.testing.assert_allclose(glo, (5.0, 1.5, 0.0), rtol=0, atol=1e-8)
+    np.testing.assert_allclose(gev, (5.0 - np.euler_gamma * scale, scale, 0.0), rtol=0, atol=1e-8)
+    np.testing.assert_allclose(pe3, (5.0, 1.5 * sqrt(pi), 0.0), rtol=0, atol=1e-8)
+
+
+def test_fit_keeps_the_unrefined_pearson3_shape() -> None:
+    """fit() stays at the rational approximation until the Rust kernel is refined with it (#1745)."""
+    sample = np.random.default_rng(1).gamma(5.0, 30.0, 60)
+    tau3 = lmoments.samlmu(sample)[2]
+    assert 0.0 < tau3 < 1.0 / 3.0
+    z = 3.0 * pi * tau3**2
+    alpha = (1.0 + 0.2906 * z) / (z + 0.1882 * z**2 + 0.0442 * z**3)
+
+    skew = lmoments.fit(sample)["skew"]
+
+    assert skew == pytest.approx(2.0 / sqrt(alpha), rel=1e-13)
+    assert skew != pytest.approx(lmoments.pelpe3(*lmoments.samlmu(sample))[2], rel=1e-9)
+
+
+@pytest.mark.parametrize(("bump", "normal"), [(3e-4, True), (2e-3, False)])
+def test_fit_takes_the_normal_limit_up_to_its_cutoff(bump: float, normal: bool) -> None:
+    # raising the largest of 1..60 by b gives t3 of about 1.64e-3 b, either side of 1e-6
+    sample = np.arange(1.0, 61.0)
+    sample[-1] += bump
+    assert (lmoments.fit(sample)["skew"] == 0.0) is normal

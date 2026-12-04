@@ -13,10 +13,10 @@ What remains is a small residual dominated by a PET day-length convention
 difference — this test multiplies by leap-aware month lengths, matching the
 public SPEIbase ``R/functions.R``, while a near-uniform month matches the
 committed v2.11 grids more closely — plus the fit implementation and parameter
-rounding. ``climate_indices.lmoments.fit_glo`` is a port of the same ``lmom``
-PELGLO routine R SPEI uses, so this validates the port and the
-per-cell-to-division pipeline rather than an algorithmically independent
-estimator. The agreement floors are tight (correlation >= 0.97) rather than the
+rounding. ``climate_indices.lmoments.fit_glo`` implements the same published
+estimator R SPEI uses (the generalized logistic from unbiased-PWM L-moments),
+so this validates the implementation and the per-cell-to-division pipeline
+rather than an algorithmically independent estimator. The agreement floors are tight (correlation >= 0.97) rather than the
 loose plausibility floors in the sibling module.
 
 The compared series uses the corrected CRU TS units: precipitation is mm/month,

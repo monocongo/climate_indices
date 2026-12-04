@@ -43,9 +43,9 @@ SPEIbase exactly in the tails a drought index cares about.
    documentation; `glo` and `fisk` were the alternatives.
 
 2. **Parameter estimation is L-moments (`ub-pwm`).** `lmoments.fit_glo()`
-   estimates the first three sample L-moments with the existing SAMLMR
-   translation and converts them to GLO parameters with a translation of
-   `lmom`'s PELGLO subroutine. The fitted parameters are `loc`, `scale`, and
+   estimates the first three sample L-moments and converts them to GLO
+   parameters from the equations of Hosking & Wallis (1997), Appendix A
+   (a clean-room implementation since #1744). The fitted parameters are `loc`, `scale`, and
    `shape`, and they are the `fitting_params` keys for this distribution. The
    transform is a translation of `lmom::cdfglo`.
 

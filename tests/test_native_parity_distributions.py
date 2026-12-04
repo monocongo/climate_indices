@@ -752,7 +752,7 @@ def test_pearson_scale_of_near_symmetric_samples_matches_python():
     _, rust_scales, rust_skews, rust_valid = native.pearson_parameters(block)[1:]
     assert valid.all()
     assert rust_valid.all()
-    assert np.abs(lmoments._estimate_lmoments_spatial(block)[0][2]).min() < 1e-4, "must reach the small-skew range"
+    assert np.abs(lmoments.samlmu(block)[2]).min() < 1e-4, "must reach the small-skew range"
     np.testing.assert_allclose(rust_scales, scales, rtol=RTOL, atol=ATOL)
     np.testing.assert_allclose(rust_skews, skews, rtol=RTOL, atol=ATOL)
     # the single-series fit agrees on a few columns too
