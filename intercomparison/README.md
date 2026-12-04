@@ -105,7 +105,7 @@ Climate Engine requests on an empty cache and none afterwards:
 uv run --extra earthengine python intercomparison/studies/refimpl-15-providers/reproduce.py
 ```
 
-It writes derived figures to `studies/refimpl-15-providers/reproduction.json` and exits 1 on a difference over 1e-10 from
+It writes derived figures to `intercomparison/studies/refimpl-15-providers/reproduction.json` and exits 1 on a difference over 1e-10 from
 the committed `pilot-metrics.json`.
 
 ## Metrics
