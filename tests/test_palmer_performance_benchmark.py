@@ -163,3 +163,23 @@ def test_a_relative_argument_that_leaves_the_working_directory_is_refused(bench,
 
     with pytest.raises(SystemExit, match="outside the working directory"):
         bench.main(["report", "../elsewhere.json"])
+
+
+def test_samples_completed_before_a_failure_stay_in_the_checkpoint(bench, tmp_path):
+    done = iter([(_sample(1.0), True), (_sample(2.0), True)])
+
+    def job():
+        if (result := next(done, None)) is None:
+            raise SystemExit("child failed")
+        return result
+
+    checkpoint, out = tmp_path / "checkpoint.json", tmp_path / "out.json"
+    jobs = [({"name": "x"}, job, 1, 12)]
+
+    with pytest.raises(SystemExit, match="child failed"):
+        bench.run_and_publish({}, jobs, 3, checkpoint, out)
+
+    kept = json.loads(checkpoint.read_text())
+    assert kept["complete"] is False
+    assert [sample["wall_s"] for sample in kept["rows"][0]["samples"]] == [1.0, 2.0]
+    assert not out.exists()

@@ -488,8 +488,25 @@ def timed_process(command: Sequence[str], cwd: Path | None = None) -> tuple[str,
 Job = tuple[dict[str, Any], Callable[[], tuple[Sample, bool]], int, int]
 
 
-def run_jobs(jobs: Sequence[Job], repetitions: int) -> list[dict[str, Any]]:
-    """Repeat every job, interleaving configurations so clock and thermal drift favour none."""
+def write_json(path: Path, record: dict[str, Any]) -> None:
+    """Write ``record`` whole or not at all."""
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, suffix=".tmp", delete=False) as handle:
+        handle.write(json.dumps(record, indent=1) + "\n")
+    temporary = Path(handle.name)
+    try:
+        temporary.chmod(0o644)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def run_jobs(
+    jobs: Sequence[Job], repetitions: int, keep: Callable[[list[dict[str, Any]]], None] = lambda rows: None
+) -> list[dict[str, Any]]:
+    """Repeat every job, interleaving configurations so clock and thermal drift favour none.
+
+    ``keep`` receives the raw samples so far after each one, so a later failure loses none of them.
+    """
     if repetitions < MIN_REPETITIONS:
         raise SystemExit(f"--repeat must be at least {MIN_REPETITIONS}")
     samples: list[list[Sample]] = [[] for _ in jobs]
@@ -500,10 +517,27 @@ def run_jobs(jobs: Sequence[Job], repetitions: int) -> list[dict[str, Any]]:
             samples[number].append(sample)
             passed[number].append(ok)
             print(f"[{repetition + 1}/{repetitions}] {row} {sample['wall_s']:.4g} s equivalent={ok}", flush=True)
+            keep([{**job[0], "samples": samples[i], "checks": passed[i]} for i, job in enumerate(jobs)])
     return [
         finish_row(row, samples[number], passed[number], n_series, n_months)
         for number, (row, _, n_series, n_months) in enumerate(jobs)
     ]
+
+
+def run_and_publish(record: dict[str, Any], jobs: Sequence[Job], repetitions: int, checkpoint: Path, out: Path) -> None:
+    """Run the jobs into ``out``; until then ``checkpoint`` holds every completed sample, marked incomplete."""
+
+    def keep(rows: list[dict[str, Any]]) -> None:
+        write_json(checkpoint, {**record, "complete": False, "rows": rows})
+
+    try:
+        record["rows"] = run_jobs(jobs, repetitions, keep)
+        write_json(out, record)
+    except BaseException:
+        if checkpoint.exists():
+            print(f"completed samples are kept in {checkpoint}", file=sys.stderr)
+        raise
+    checkpoint.unlink(missing_ok=True)
 
 
 def library_jobs(work: Path) -> list[Job]:
@@ -920,10 +954,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         record["recipes"] = recipe_records(args.recipes)
         jobs = comparator_jobs(work, args.recipes)
-    record["rows"] = run_jobs(jobs, args.repeat)
     stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
     out = args.out or RESULTS / f"palmer_performance_{args.command}_{stamp}.json"
-    out.write_text(json.dumps(record, indent=1) + "\n")
+    checkpoint = work / f"checkpoint_{args.command}_{stamp}_{os.getpid()}.json"
+    run_and_publish(record, jobs, args.repeat, checkpoint, out)
     print(f"wrote {out}")
     failed = [row for row in record["rows"] if not row["equivalence_passed"]]
     if failed:
