@@ -16,6 +16,7 @@ import functools
 import hashlib
 import http.client
 import importlib.util
+import io
 import json
 import os
 import sys
@@ -129,14 +130,18 @@ def _attempt_cap(cap: int) -> Iterator[Callable[[], int]]:
             raise BudgetExceededError(f"the cap of {cap} Climate Engine requests is reached; cached responses are kept")
         sent += 1
         try:
-            return original(request, timeout)
-        except (OSError, http.client.HTTPException) as error:
+            with original(request, timeout) as response:
+                body = response.read()
+            if sent >= cap:
+                json.loads(body.decode("utf-8"))  # the pilot retries an unreadable body too
+        except (OSError, http.client.HTTPException, UnicodeDecodeError, json.JSONDecodeError) as error:
             # the pilot would wait to retry a request the cap no longer allows
             status = error.code if isinstance(error, urllib.error.HTTPError) else None
             if sent < cap or (status is not None and not pilot._retryable(status)):
                 raise
             failure = f"HTTP {status}" if status is not None else type(error).__name__
             raise BudgetExceededError(f"{failure} on the last request the cap of {cap} allows") from None
+        return io.BytesIO(body)
 
     pilot._open_request = counted
     try:

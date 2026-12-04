@@ -97,9 +97,10 @@ def test_loading_the_study_leaves_adapters_and_scripts_off_the_path() -> None:
         "print(*sorted(set(sys.path) - before), sep='\\n')"
     )
     run = subprocess.run([sys.executable, "-c", code, reproduce.__file__], capture_output=True, text=True, check=True)
-    added = run.stdout.split()
-    assert str(ROOT / "intercomparison") in added
-    assert not {str(ROOT / "intercomparison" / "adapters"), str(ROOT / "scripts")} & set(added)
+    added = {Path(line).resolve() for line in run.stdout.splitlines()}
+    root = ROOT.resolve()
+    assert root / "intercomparison" in added
+    assert not {root / "intercomparison" / "adapters", root / "scripts"} & added
 
 
 def test_plan_sends_at_most_two_coordinates() -> None:
@@ -157,6 +158,16 @@ def test_cap_spans_requests_and_a_partly_cached_plan_sends_the_rest(monkeypatch:
     bodies = _provider(monkeypatch)
     assert providers.fetch_requests(_plan(), cap=1) == 1
     assert [body["coordinates"] for body in bodies] == [_plan()[1].body["coordinates"]]
+
+
+def test_unreadable_body_on_the_last_allowed_request_does_not_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    waits: list[float] = []
+    monkeypatch.setattr(pilot, "_open_request", lambda *_: io.BytesIO(b'{"Data": ['))
+    monkeypatch.setattr(pilot.time, "sleep", waits.append)
+    monkeypatch.setenv("CE_API_KEY", SECRET)
+    with pytest.raises(providers.BudgetExceededError, match="JSONDecodeError.*cap of 1"):
+        providers.fetch_requests(_plan()[:1], cap=1)
+    assert not waits
 
 
 def test_error_the_pilot_does_not_retry_keeps_its_own_message(monkeypatch: pytest.MonkeyPatch) -> None:
