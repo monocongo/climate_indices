@@ -18,7 +18,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Literal, NoReturn, TypeVar, overload
+from typing import Literal, NoReturn, TypeVar, cast, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -461,7 +461,7 @@ def _first_output_shape(values: _RecurrenceValues) -> tuple[int, ...] | None:
     """Return the first recorded history's shape, or None when nothing was recorded."""
     for value in values:
         if value is not None:
-            return value.shape
+            return cast("tuple[int, ...]", value.shape)
     return None
 
 

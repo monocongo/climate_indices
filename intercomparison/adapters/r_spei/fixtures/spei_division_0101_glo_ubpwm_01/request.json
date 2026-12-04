@@ -1,0 +1,26 @@
+{
+  "index": "spei",
+  "inputs": {
+    "pet": {
+      "path": "pet.csv",
+      "sha256": "50b95ef2580a04089b76f7bcf31e776924b7e799cb59db9553e2f9eb543ea48f",
+      "units": "mm"
+    },
+    "precip": {
+      "path": "precip.csv",
+      "sha256": "88bcb248f0d44a551256e68d7e070747efe6f4722a86b6b5577fb0b700356da7",
+      "units": "mm"
+    }
+  },
+  "positions": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "1901/2022",
+    "distribution": "log_logistic",
+    "estimator": "ub_pwm",
+    "scale": 1
+  },
+  "schema_version": 1,
+  "study": "r_spei-fixture-spei_division_0101_glo_ubpwm_01",
+  "unit": "0101"
+}

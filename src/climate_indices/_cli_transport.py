@@ -19,7 +19,7 @@ from __future__ import annotations
 import multiprocessing
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 import numpy as np
 import xarray as xr
@@ -377,7 +377,7 @@ class Transport:
             dataset = dataset.drop_vars(names=[var_name])
 
         assert output_shape is not None, "No variables processed; output shape is unknown"
-        return output_shape
+        return cast("tuple[int, ...]", output_shape)
 
     def execute(
         self,

@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 from collections import Counter
 from dataclasses import fields
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
 import xarray as xr
 
 from climate_indices.compound._events import CompoundEventSet, EventMode, _compound_events
-from climate_indices.compound._harmonize import AlignedHazards, Cadence
+from climate_indices.compound._harmonize import AlignedHazards
 from climate_indices.compound._statistics import _validate_hazards
 from climate_indices.compound._xarray import _MANIFEST, _count, _dataset_attrs, _prepare, _Prepared, _route
 from climate_indices.exceptions import DimensionMismatchError, InputTypeError, InvalidArgumentError
@@ -189,7 +189,7 @@ def _validated_request(
         AlignedHazards(
             (first, second),
             prepared.day,
-            cast(Cadence, prepared.cadence),
+            prepared.cadence,
             np.zeros((2, prepared.day.size, 0), dtype=np.bool_),
             np.zeros((2, prepared.day.size, 0), dtype=np.bool_),
             prepared.metadata,

@@ -20,6 +20,7 @@ slice the Z-index series to the calibration window before calling.
 
 import math
 from collections import deque
+from typing import cast
 
 import numpy as np
 
@@ -181,7 +182,7 @@ def _highest_reasonable(sums: np.ndarray, sign: int) -> float:
             is_reasonable = (value / threshold) < _REASONABLE_TOLERANCE
         if is_reasonable and sign * value > sign * highest:
             highest = value
-    return highest
+    return cast("float", highest)
 
 
 def extreme_z_sum(z_values: np.ndarray, window_length: int | float, sign: int) -> float:

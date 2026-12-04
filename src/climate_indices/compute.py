@@ -7,7 +7,7 @@ import contextvars
 import functools
 import math
 import warnings
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -60,7 +60,7 @@ _FIT_WARNINGS_ENABLED: contextvars.ContextVar[bool] = contextvars.ContextVar(
 
 
 @contextlib.contextmanager
-def _fit_warnings_suppressed() -> Iterator[None]:
+def _fit_warnings_suppressed() -> Generator[None]:
     """Fit inside this block without the fit-quality warnings or the fit log events.
 
     The checks that raise the warnings are skipped as well, so a refit of simulated data also saves their cost.
@@ -230,7 +230,7 @@ def _require_periodicity(periodicity: Periodicity, operation: str, ndim: int | N
     """
     if isinstance(periodicity, Periodicity):
         return
-    if periodicity is None:  # type: ignore[unreachable]
+    if periodicity is None:
         reason = "missing_periodicity"
         shape = "1-D input" if ndim == 1 else "Input"
         message = f"{shape} array requires a corresponding periodicity argument, none provided"
@@ -257,7 +257,7 @@ def _validate_array(
     # validate (and possibly reshape) the input array
     if len(values.shape) == 1:
         if periodicity is None:
-            message = "1-D input array requires a corresponding periodicity argument, none provided"  # type: ignore[unreachable]
+            message = "1-D input array requires a corresponding periodicity argument, none provided"
             _logger.error(
                 "validation_error",
                 operation="validate_array",
@@ -272,7 +272,7 @@ def _validate_array(
             values = utils.reshape_to_2d(values, periodicity.period_length)
 
         else:
-            message = f"Unsupported periodicity argument: '{periodicity}'"  # type: ignore[unreachable]
+            message = f"Unsupported periodicity argument: '{periodicity}'"
             _logger.error(
                 "validation_error",
                 operation="validate_array",

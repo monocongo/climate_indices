@@ -41,7 +41,7 @@ from collections.abc import Callable
 from typing import Literal, cast
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 from scipy import special, stats
 from scipy.optimize import elementwise
 
@@ -98,7 +98,7 @@ def _raw_moments(
 
     With a ``threshold``, an observation at or below it keeps its rank and counts as zero.
     """
-    data: np.ndarray = np.ma.filled(np.ma.asarray(values, dtype=float), np.nan)
+    data: NDArray[np.float64] = np.ma.filled(np.ma.asarray(values, dtype=float), np.nan)
     # time goes last and contiguous, and one rank at a time is accumulated across every cell:
     # This keeps each cell's summation order independent of the block shape. The legacy
     # fits use uncentered values to match the Rust kernel; samlmu centers the values.

@@ -1,0 +1,39 @@
+{
+  "comparator": "r_spei",
+  "effective_method": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "1980/1991",
+    "distribution": "log_logistic",
+    "estimator": "ub_pwm",
+    "fit_failure": "nan",
+    "inverse_normal": "exact",
+    "location_offset": "fitted",
+    "missing_data_minimum_sample": "nan_in_window_dropped_from_fit_needs_4",
+    "output_bound": "none",
+    "plotting_position": "not_applicable",
+    "scale": 1,
+    "zero_handling": "none"
+  },
+  "outputs": {
+    "spei": {
+      "path": "spei.csv",
+      "sha256": "7d727a9953cbfb7518cdc6649f2c9b090d44614f1c9070df814e50c1fe2d86db"
+    }
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "schema_version": 1,
+  "software": {
+    "R": "4.6.2",
+    "TLMoments": "0.7.5.3",
+    "compute_r_sha256": "ef2c9a7500bec9a8e114395dc2135cef404be0715a1b328246ee54f726bd5834",
+    "container_platform": "linux/arm64",
+    "image": "climate-indices-intercomparison-r-spei:1.8.1",
+    "image_id": "sha256:75fb72141258fcdea57c67f536ca8e3076ee419a0b0eada39eebeb14da476b5c",
+    "lmom": "3.3",
+    "lmomco": "2.5.8"
+  },
+  "version": "1.8.1",
+  "wall_time_s": 0.5961173749528825,
+  "warnings": []
+}

@@ -61,7 +61,7 @@ Linux and, on macOS, the minimum and the newest Python whose dependencies all
 ship wheels (3.14), and `tests/test_release_integrity.py` enforces that the two never
 overlap and never drop a supported version.
 
-Single-owner jobs run once per event: `lint` (ruff, mypy), `docs`, `validation`
+Single-owner jobs run once per event: `lint` (ruff, ty), `docs`, `validation`
 (3.12), `meta` (repo checks, 3.11), `test-minimum-deps` (3.11), `notebooks`, and
 `security-audit`.
 
@@ -264,7 +264,7 @@ dependencies = [
 dev = [
     "pytest>=8.4.1",
     "ruff>=0.12.7",
-    "mypy",
+    "ty>=1.1.0",
 ]
 ```
 

@@ -4,7 +4,7 @@ import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import date, datetime
 from numbers import Integral, Real
-from typing import TypeAlias
+from typing import TypeAlias, cast
 
 import numpy as np
 import pandas as pd
@@ -439,7 +439,7 @@ def group_momentary_events(
     result.loc[grouped_positions, "grouped_momentary_event"] = True
     if operations is not None:
         result.loc[grouped_positions, "device_operations"] = pd.array(operation_totals, dtype="Int64")
-    return result.reset_index(drop=True)
+    return cast("pd.DataFrame", result.reset_index(drop=True))
 
 
 def _normalize_events(events: EventTable, *, total_customers: float, threshold_minutes: float = 5.0) -> pd.DataFrame:

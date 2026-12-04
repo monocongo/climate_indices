@@ -5,7 +5,7 @@ import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import ModuleType
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 import numpy as np
 from structlog.stdlib import BoundLogger
@@ -858,7 +858,7 @@ def _prepare_palmer_data(
     _calc_water_balances(prepared)
     if prepared.calibrate:
         _calc_cafec_coefficients(prepared)
-    return prepared, original_length
+    return prepared, cast("int", original_length)
 
 
 def _palmer_cafec_params(prepared: _PalmerPrepared) -> dict[str, Any]:
@@ -963,7 +963,7 @@ def _scpdsi_duration_factors(calibration_z: np.ndarray, sign: int) -> tuple[floa
         return self_calibration.duration_factors(calibration_z, sign)
     with _native_backend.converging(native, "scPDSI duration-factor least squares"):
         m, b = native.scpdsi_duration_factors(calibration_z, sign)
-    return m, b
+    return cast("tuple[float, float]", (m, b))
 
 
 def _record_ends(prepared: _PalmerPrepared, z: np.ndarray, original_length: int) -> np.ndarray:

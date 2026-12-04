@@ -82,10 +82,10 @@ dev = [
     "matplotlib>=3.10.3",
     # builds the optional Rust extension: `uv run maturin develop --release`
     "maturin>=1.9.4",
-    "mypy>=1.10.0",
     "pytest-testmon>=2.2.0",
     "ruff>=0.12.7",
     "twine>=6.1.0",
+    "ty>=1.1.0",
     "types-psutil>=5.9.0",
 ]
 docs = [
@@ -134,12 +134,14 @@ select = [
     "B",  # flake8-bugbear
     "C4", # flake8-comprehensions
     "UP", # pyupgrade
+    "ANN", # require annotations in src/, which ty does not
 ]
 ignore = [
     "E501",  # line too long, handled by ruff formatter
     "B008",  # do not perform function calls in argument defaults
+    "ANN401",  # `Any` is allowed where a type is genuinely dynamic
 ]
-per-file-ignores = {"__init__.py" = ["F401"], "tests/**/*" = ["B011"]}
+per-file-ignores = {"__init__.py" = ["F401"], "tests/**/*" = ["B011"], "!src/**/*" = ["ANN"]}
 
 [tool.uv]
 # Lock only for 3.11.5+: soupsieve>=4.0 (GHSA-mmhr-3c5m-f64f) needs it, and a split lock
@@ -152,67 +154,22 @@ constraint-dependencies = [
     "scipy<1.18; python_full_version < '3.15'",
 ]
 
-[tool.mypy]
-python_version = "3.11"
-# Strict applies to the whole package: mypy 2.x applies an override's `strict`
-# globally regardless of its `module` pattern, so state it here rather than in a
-# per-module override that does not actually scope it.
-strict = true
-warn_return_any = true
-warn_unused_configs = true
-disallow_untyped_defs = true
-disallow_incomplete_defs = true
-check_untyped_defs = true
-disallow_untyped_decorators = true
-no_implicit_optional = true
-warn_redundant_casts = true
-warn_unused_ignores = true
-warn_no_return = true
-warn_unreachable = true
-strict_equality = true
+[tool.ty.environment]
+python-version = "3.11"
 
-[[tool.mypy.overrides]]
-module = [
-    "scipy.*",
-    "structlog.*",
-    "netCDF4.*",
-    "xarray.*",
-    "dask.*",
-    "pandas.*",
-]
-ignore_missing_imports = true
+[tool.ty.src]
+# test_type_checking.py holds assert_type() calls that only a type checker enforces
+include = ["src", "tests/test_type_checking.py"]
 
-# Optional geospatial dependencies behind the `aws` extra; aws_ingest imports
-# them lazily, so they are absent from the default test environment.
-[[tool.mypy.overrides]]
-module = [
-    "rioxarray",
-    "rasterio.*",
-]
-ignore_missing_imports = true
+[tool.ty.analysis]
+# optional dependencies absent from the dev environment: the `aws` extra, and icechunk on Python 3.11
+allowed-unresolved-imports = ["rasterio.**", "rioxarray", "icechunk", "icechunk.**"]
 
-# Optional Earth Engine dependencies behind the `earthengine` extra. Neither ships
-# type information, and only the notebooks and scripts behind that extra import them.
-[[tool.mypy.overrides]]
-module = [
-    "ee",
-    "ee.*",
-    "xee",
-    "xee.*",
-]
-ignore_missing_imports = true
-
-# The `icechunk` extra needs Python 3.12 or later, so the 3.11 environment has no
-# icechunk to type-check against.
-[[tool.mypy.overrides]]
-module = ["icechunk", "icechunk.*"]
-ignore_missing_imports = true
-
-# Optional test-only dependency; its py3.12+ syntax breaks parsing under
-# python_version = "3.11", and no first-party code imports it.
-[[tool.mypy.overrides]]
-module = ["zarr.*"]
-follow_imports = "skip"
+[tool.ty.rules]
+# counterparts of mypy strict checks; docs/development-guide.md lists what ty does not cover
+unsound-return = "error"  # warn_return_any, only for return types containing no `Any`
+missing-type-argument = "error"  # disallow_any_generics
+dynamic-function-decorator-return = "error"  # disallow_untyped_decorators
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -321,7 +278,6 @@ dev = [
     "matplotlib>=3.10.3",
     # builds the optional Rust extension: `uv run maturin develop --release`
     "maturin>=1.9.4",
-    "mypy>=1.10.0",
     "myst-parser>=4.0",
     "pytest-testmon>=2.2.0",
     "ruff>=0.12.7",
@@ -329,6 +285,7 @@ dev = [
     "sphinx-autodoc-typehints>=3.0.1",
     "sphinx-rtd-theme>=1.0",
     "twine>=6.1.0",
+    "ty>=1.1.0",
     "types-psutil>=5.9.0",
 ]
 security = [

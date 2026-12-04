@@ -1,0 +1,21 @@
+{
+  "index": "spi",
+  "inputs": {
+    "precip": {
+      "path": "precip.csv",
+      "sha256": "70dd994c90ed8d56c1fd7a105eaf579c6bac070f6e43aa9c9ac441c3af6d3de5",
+      "units": "mm"
+    }
+  },
+  "positions": {
+    "accumulation": "sum",
+    "calendar_grouping": "calendar_month",
+    "calibration_period": "1981/2020",
+    "distribution": "gamma",
+    "estimator": "ub_pwm",
+    "scale": 1
+  },
+  "schema_version": 1,
+  "study": "r_spei-fixture-spi_gamma_zeros_ubpwm",
+  "unit": "synthetic"
+}

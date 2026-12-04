@@ -1,7 +1,7 @@
 """Typed public API for climate indices with NumPy/xarray overloads.
 
 This module provides statically-typed wrappers around the xarray-adapted index
-functions. The @overload signatures enable IDE autocomplete and mypy --strict
+functions. The @overload signatures enable IDE autocomplete and static type-checker
 correctness by narrowing return types based on input types:
 
 - spi(np.ndarray, ...) -> np.ndarray      (and likewise for spei, spai, eddi, percentage_of_normal, pci)
@@ -44,7 +44,7 @@ import numpy.typing as npt
 import xarray as xr
 
 from climate_indices import compute
-from climate_indices.cf_metadata_registry import CF_METADATA
+from climate_indices.cf_metadata_registry import CF_METADATA, CFAttributes
 from climate_indices.drought import indices, pm_eto
 from climate_indices.exceptions import BetaFeatureWarning
 from climate_indices.validation import InputType, detect_input_type
@@ -72,17 +72,17 @@ from climate_indices.xarray_adapter import (
 
 # the CF metadata each non-normal output scale swaps in for SPI and SPEI; the
 # default "normal" scale keeps the base entry, so it has no variant here
-_SPI_CF_METADATA_VARIANTS: dict[str, dict[str, str]] = {
-    "probability": CF_METADATA["spi_probability"],  # type: ignore[dict-item]
-    "bounded": CF_METADATA["spi_bounded"],  # type: ignore[dict-item]
+_SPI_CF_METADATA_VARIANTS: dict[str, CFAttributes] = {
+    "probability": CF_METADATA["spi_probability"],
+    "bounded": CF_METADATA["spi_bounded"],
 }
-_SPEI_CF_METADATA_VARIANTS: dict[str, dict[str, str]] = {
-    "probability": CF_METADATA["spei_probability"],  # type: ignore[dict-item]
-    "bounded": CF_METADATA["spei_bounded"],  # type: ignore[dict-item]
+_SPEI_CF_METADATA_VARIANTS: dict[str, CFAttributes] = {
+    "probability": CF_METADATA["spei_probability"],
+    "bounded": CF_METADATA["spei_bounded"],
 }
-_SPAI_CF_METADATA_VARIANTS: dict[str, dict[str, str]] = {
-    "probability": CF_METADATA["spai_probability"],  # type: ignore[dict-item]
-    "bounded": CF_METADATA["spai_bounded"],  # type: ignore[dict-item]
+_SPAI_CF_METADATA_VARIANTS: dict[str, CFAttributes] = {
+    "probability": CF_METADATA["spai_probability"],
+    "bounded": CF_METADATA["spai_bounded"],
 }
 
 # Validators mirror the NumPy core; run here before xarray builds a Dask graph.
@@ -119,7 +119,7 @@ _wrapped_spi = xarray_adapter(
     argument_validators=_SPI_VALIDATORS,
     timescale_parameter="scale",
     metadata_variant_parameter="output_scale",
-    cf_metadata=CF_METADATA["spi"],  # type: ignore[arg-type]
+    cf_metadata=CF_METADATA["spi"],
     cf_metadata_variants=_SPI_CF_METADATA_VARIANTS,
     index_display_name="SPI",
     calculation_metadata_keys=["scale", "distribution", "calibration_year_initial", "calibration_year_final"],
@@ -132,7 +132,7 @@ _wrapped_spei = xarray_adapter(
     argument_validators=_SPEI_VALIDATORS,
     timescale_parameter="scale",
     metadata_variant_parameter="output_scale",
-    cf_metadata=CF_METADATA["spei"],  # type: ignore[arg-type]
+    cf_metadata=CF_METADATA["spei"],
     cf_metadata_variants=_SPEI_CF_METADATA_VARIANTS,
     index_display_name="SPEI",
     calculation_metadata_keys=["scale", "distribution", "calibration_year_initial", "calibration_year_final"],
@@ -147,7 +147,7 @@ _wrapped_spai = xarray_adapter(
     argument_validators=_SPAI_VALIDATORS,
     timescale_parameter="scale",
     metadata_variant_parameter="output_scale",
-    cf_metadata=CF_METADATA["spai"],  # type: ignore[arg-type]
+    cf_metadata=CF_METADATA["spai"],
     cf_metadata_variants=_SPAI_CF_METADATA_VARIANTS,
     index_display_name="SPAI",
     calculation_metadata_keys=["scale", "distribution", "calibration_year_initial", "calibration_year_final"],
@@ -162,7 +162,7 @@ _wrapped_eddi = xarray_adapter(
     inferred_parameters=INFER_TIME_PARAMETERS,
     argument_validators=_TEMPORAL_VALIDATORS,
     timescale_parameter="scale",
-    cf_metadata=CF_METADATA["eddi"],  # type: ignore[arg-type]
+    cf_metadata=CF_METADATA["eddi"],
     index_display_name="EDDI",
     calculation_metadata_keys=["scale", "calibration_year_initial", "calibration_year_final"],
     spatial_kernel=True,
@@ -191,7 +191,7 @@ _wrapped_standardized_index = xarray_adapter(
     inferred_parameters=INFER_TIME_PARAMETERS,
     argument_validators=_STANDARDIZED_INDEX_VALIDATORS,
     timescale_parameter="scale",
-    cf_metadata=CF_METADATA["standardized_index"],  # type: ignore[arg-type]
+    cf_metadata=CF_METADATA["standardized_index"],
     index_display_name="Standardized index",
     calculation_metadata_keys=[
         "scale",
@@ -565,7 +565,7 @@ _wrapped_percentage_of_normal = xarray_adapter(
     argument_validators=_TEMPORAL_VALIDATORS,
     timescale_parameter="scale",
     deprecated_aliases=indices._translate_pnp_calibration_kwargs,
-    cf_metadata=CF_METADATA["percentage_of_normal"],  # type: ignore[arg-type]
+    cf_metadata=CF_METADATA["percentage_of_normal"],
     index_display_name="PNP",
     calculation_metadata_keys=["scale", "calibration_year_initial", "calibration_year_final"],
     spatial_kernel=True,
@@ -737,7 +737,7 @@ def pci(
     assert isinstance(rainfall_mm, xr.DataArray)
     result_values = indices.pci(rainfall_mm.values)
 
-    output_attrs = build_output_attrs(rainfall_mm, CF_METADATA["pci"], None, "PCI")  # type: ignore[arg-type]
+    output_attrs = build_output_attrs(rainfall_mm, CF_METADATA["pci"], None, "PCI")
     # Input validity limits describe the daily rainfall, not the computed index;
     # carrying them onto the scalar PCI result can contradict its value.
     for key in ("valid_min", "valid_max", "valid_range", "actual_range"):

@@ -941,7 +941,7 @@ For later source/test changes, run the repository's full gates before a draft PR
 ```bash
 uv run ruff check src/ tests/
 uv run ruff format --check src/ tests/
-uv run mypy src/ tests/test_type_checking.py
+uv run --locked ty check
 uv run pytest
 uv run --extra docs sphinx-build -E -b html -W --keep-going docs docs/_build/html
 uv run --extra docs sphinx-build -E -b doctest docs docs/_build/doctest

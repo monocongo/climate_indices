@@ -1,0 +1,29 @@
+{
+  "comparator": "r_spei",
+  "effective_method": {
+    "calibration_period": "whole_record",
+    "latitude": 34.6624,
+    "pet_method": "TW48"
+  },
+  "outputs": {
+    "pet": {
+      "path": "pet.csv",
+      "sha256": "aeb318474b57fc1e605b5d4eb43b762d9b5a0a59baba91e853719be8b5be4df3"
+    }
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "schema_version": 1,
+  "software": {
+    "R": "4.6.2",
+    "TLMoments": "0.7.5.3",
+    "compute_r_sha256": "ef2c9a7500bec9a8e114395dc2135cef404be0715a1b328246ee54f726bd5834",
+    "container_platform": "linux/arm64",
+    "image": "climate-indices-intercomparison-r-spei:1.8.1",
+    "image_id": "sha256:75fb72141258fcdea57c67f536ca8e3076ee419a0b0eada39eebeb14da476b5c",
+    "lmom": "3.3",
+    "lmomco": "2.5.8"
+  },
+  "version": "1.8.1",
+  "wall_time_s": 0.8437289589783177,
+  "warnings": []
+}

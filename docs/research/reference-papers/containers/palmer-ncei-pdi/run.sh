@@ -64,5 +64,6 @@ for u in 21 22 23 24; do
 done
 uv run --project "$REPO" python -I "$HERE/../_provenance.py" "$REPO" "$WORK/run" "$START" \
   "mode=$MODE" "pdi_f_sha256=$PDI_SHA256" "soilcnst_sha256=$SOIL_SHA256" \
+  "pdi_executable_sha256=$(shasum -a 256 pdi | cut -d ' ' -f 1)" \
   "gfortran=$(gfortran --version | head -n 1)" "gfortran_flags=-std=legacy -O0 -w ${FLAGS[*]-}"
 echo "ok: $WORK/run/fort.2[1-4] hold $NDIV x 128 rows each ($MODE)"

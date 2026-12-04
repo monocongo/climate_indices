@@ -150,7 +150,7 @@ class _FrozenDict(dict[str, Any]):
         """Reject clearing the manifest."""
         self._read_only()
 
-    def pop(self, key: str, default: Any = None) -> NoReturn:
+    def pop(self, key: str, default: Any = None) -> NoReturn:  # ty: ignore[incompatible-method-override]
         """Reject removing a manifest entry."""
         self._read_only()
 
@@ -166,7 +166,7 @@ class _FrozenDict(dict[str, Any]):
         """Reject merging entries into the manifest."""
         self._read_only()
 
-    def __ior__(self, other: Any) -> NoReturn:  # type: ignore[misc]
+    def __ior__(self, other: Any) -> NoReturn:
         """Reject in-place merging with ``|=``, which bypasses the overridden ``update``."""
         self._read_only()
 
@@ -433,7 +433,7 @@ def _densify(
 def _source_metadata(name: str, metadata: object) -> tuple[dict[str, Any], tuple[int, int] | None]:
     """Return a JSON-round-tripped copy of one source's metadata and its known Calibration Period."""
     try:
-        copied: dict[str, Any] = json.loads(json.dumps(dict(metadata) if metadata is not None else {}, allow_nan=False))  # type: ignore[call-overload]  # a non-mapping raises below
+        copied: dict[str, Any] = json.loads(json.dumps(dict(metadata) if metadata is not None else {}, allow_nan=False))  # ty: ignore[no-matching-overload]  # a non-mapping raises below
     except (TypeError, ValueError) as exc:
         raise InvalidArgumentError(
             f"source_metadata[{name!r}] must be a JSON-compatible mapping.",
