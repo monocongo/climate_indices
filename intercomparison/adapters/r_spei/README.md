@@ -9,7 +9,7 @@ docker build -t climate-indices-intercomparison-r-spei:1.8.1 intercomparison/ada
 python intercomparison/adapters/r_spei/adapter.py run intercomparison/adapters/r_spei/fixtures/spi_slice_0101_gamma_ubpwm/request.json /tmp/r_spei_slice
 ```
 
-The base image is pinned by digest. SPEI is the tarball of `comparators.lock.yaml`, checked against its sha256 and fetched from the CRAN Archive, where 1.8.1 moved when 1.9.0 appeared. Its dependencies come from the Posit Package Manager snapshot of 2026-12-01, and each `result.json` records the versions of R, `SPEI`, `lmom`, `TLMoments` and `lmomco`; the snapshot date fixes the rest of what `SPEI` imports. CI does not build the image: after changing `compute.R` or the Dockerfile, rebuild and rerun every fixture by hand.
+The base image is pinned by digest. SPEI is the tarball recorded in `docs/research/reference-papers/comparators.lock.yaml`, checked against its sha256 and fetched from the CRAN Archive, where 1.8.1 moved when 1.9.0 appeared. Its dependencies come from the Posit Package Manager snapshot of 2026-12-01, and each `result.json` records the versions of R, `SPEI`, `lmom`, `TLMoments` and `lmomco`; the snapshot date fixes the rest of what `SPEI` imports. CI does not build the image: after changing `compute.R` or the Dockerfile, rebuild and rerun every fixture by hand.
 
 ## Requests
 
