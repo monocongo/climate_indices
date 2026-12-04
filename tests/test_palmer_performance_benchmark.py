@@ -233,3 +233,13 @@ def test_a_full_grid_row_records_the_references_it_is_compared_with(bench, monke
     recorded = {(row["index"], row["backend"]): row["reference_sha256"] for row in rows}
     assert recorded["pdsi", "rust"] == {"python": "python-pdsi", "rust": "rust-pdsi"}
     assert recorded["scpdsi", "rust"] == {"rust": "rust-scpdsi"}  # no python reference at this scale
+
+
+def test_only_the_recipe_s_pinned_container_image_is_run(bench):
+    script = (bench.RECIPES / "palmer-jonking93/run.sh").read_text()
+    pinned = script.split("\nIMAGE=")[1].split("\n")[0]
+    foreign = {"extra": {"image": "example.invalid/other@sha256:00"}}
+
+    assert bench.pinned_image({"extra": {"image": pinned}}) == pinned
+    with pytest.raises(SystemExit, match="not the recipe's"):
+        bench.pinned_image(foreign)

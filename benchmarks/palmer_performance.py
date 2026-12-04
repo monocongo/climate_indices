@@ -748,6 +748,15 @@ def recipe_records(recipes: Path) -> dict[str, Any]:
     return records
 
 
+def pinned_image(provenance: Any) -> str:
+    """The committed jonking93 recipe's image; a run recording any other image is refused before docker."""
+    script = (RECIPES / "palmer-jonking93/run.sh").read_text()
+    pinned = next(line.removeprefix("IMAGE=") for line in script.splitlines() if line.startswith("IMAGE="))
+    if (found := _find(provenance, "image")) != pinned:
+        raise SystemExit(f"jonking93 provenance names image {found!r}, not the recipe's {pinned!r}")
+    return pinned
+
+
 def comparator_jobs(work: Path, recipes: Path) -> list[Job]:
     """The external implementations on the 344 divisions, each against its recipe's own untimed run."""
     jobs: list[Job] = []
@@ -775,8 +784,7 @@ def comparator_jobs(work: Path, recipes: Path) -> list[Job]:
     add("ncei-pdi.f", "pdsi", pdi_f, mode="program")
 
     jonking = recipes / "jonking93"
-    image = json.loads((jonking / "out/provenance.json").read_text())
-    image_name = _find(image, "image")
+    image_name = pinned_image(json.loads((jonking / "out/provenance.json").read_text()))
 
     def jonking93() -> tuple[Sample, bool]:
         out = work / "jonking"
