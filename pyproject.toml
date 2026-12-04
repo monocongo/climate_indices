@@ -166,8 +166,10 @@ include = ["src", "tests/test_type_checking.py"]
 allowed-unresolved-imports = ["rasterio.**", "rioxarray", "icechunk", "icechunk.**"]
 
 [tool.ty.rules]
-# reject returning `Any` or another unsound type where a narrower type is declared
-unsound-return = "error"
+# counterparts of mypy strict checks; docs/development-guide.md lists what ty does not cover
+unsound-return = "error"  # warn_return_any, only for return types containing no `Any`
+missing-type-argument = "error"  # disallow_any_generics
+dynamic-function-decorator-return = "error"  # disallow_untyped_decorators
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
