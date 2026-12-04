@@ -54,7 +54,7 @@ def differences(got: Mapping[str, Any], published: Mapping[str, Any]) -> dict[st
 
 def summarize(label: str, found: Mapping[str, Mapping[str, float]]) -> dict[str, Any]:
     flat = {f"{key} {name}": delta for key, row in found.items() for name, delta in row.items()}
-    over = {name: delta for name, delta in flat.items() if not delta <= TOLERANCE}
+    over = {name: delta for name, delta in flat.items() if math.isnan(delta) or delta > TOLERANCE}
     worst = max(flat.values(), default=math.inf)
     print(f"reference {label}: {len(flat)} figures, {len(over)} over {TOLERANCE:g}, largest difference {worst:.3g}")
     for name, delta in sorted(over.items(), key=lambda item: -item[1])[:10]:

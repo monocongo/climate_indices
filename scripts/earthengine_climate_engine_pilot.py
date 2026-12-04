@@ -727,6 +727,16 @@ def _retry_after_seconds(value: str) -> float:
     return max(0.0, delay)
 
 
+def _http_error_retry(error: urllib.error.HTTPError, attempt: int, wait: float) -> tuple[str, float]:
+    """Return the retry message and wait for an HTTP error, or raise when no retry is due."""
+    # A remote error body can echo request headers, including the key.
+    message = f"Climate Engine API returned HTTP {error.code}"
+    if not _retryable(error.code) or attempt == CE_ATTEMPTS:
+        raise ClimateEngineTransportError(message) from None
+    headers: Message | dict[str, str] = error.headers or {}
+    return message, max(wait, _retry_after_seconds(headers.get("Retry-After", "")))
+
+
 def climate_engine_request(endpoint: str, body: dict[str, Any], key: str) -> dict[str, Any]:
     """POST one request to the Climate Engine API and return the decoded JSON.
 
@@ -752,12 +762,7 @@ def climate_engine_request(endpoint: str, body: dict[str, Any], key: str) -> dic
             with _open_request(request, HTTP_TIMEOUT_SECONDS) as response:
                 decoded = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
-            # A remote error body can echo request headers, including the key.
-            message = f"Climate Engine API returned HTTP {error.code}"
-            if not _retryable(error.code) or attempt == CE_ATTEMPTS:
-                raise ClimateEngineTransportError(message) from None
-            headers: Message | dict[str, str] = error.headers or {}
-            wait = max(wait, _retry_after_seconds(headers.get("Retry-After", "")))
+            message, wait = _http_error_retry(error, attempt, wait)
         except (http.client.HTTPException, OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
             # A dropped connection, a TLS failure or a truncated body is a provider failure.
             # OSError covers resets, TLS, and read timeouts; the follow-up keeps the
@@ -827,6 +832,20 @@ def climate_engine_native(key: str, dataset: str, variable: str, start_date: str
     return {"request": body, "response": climate_engine_request(CE_NATIVE_ENDPOINT, body, key)}
 
 
+def _value_column(columns: dict[str, Any], variable: str) -> str:
+    """Name the record column that holds ``variable``.
+
+    The standard-index endpoint names the column after the variable; the native
+    endpoint appends the catalog unit, as in "pr (mm)".
+    """
+    if variable in columns:
+        return variable
+    found = next((name for name in columns if name.split(" ")[0] == variable and name != "Date"), "")
+    if not found:
+        raise RuntimeError(f"records carry {sorted(columns)}, none of them {variable!r}")
+    return found
+
+
 def parse_climate_engine_points(payload: dict[str, Any], variable: str) -> dict[tuple[float, float], pd.Series]:
     """Turn a Climate Engine time-series response into one dated Series per point.
 
@@ -849,14 +868,7 @@ def parse_climate_engine_points(payload: dict[str, Any], variable: str) -> dict[
         records = block["Data"]
         if not records:
             raise RuntimeError(f"no records for point {label!r}")
-        # The standard-index endpoint names the column after the variable; the
-        # native endpoint appends the catalog unit, as in "pr (mm)".
-        columns = records[0]
-        value_column = variable if variable in columns else ""
-        if not value_column:
-            value_column = next((name for name in columns if name.split(" ")[0] == variable and name != "Date"), "")
-        if not value_column:
-            raise RuntimeError(f"records carry {sorted(columns)}, none of them {variable!r}")
+        value_column = _value_column(records[0], variable)
         index = pd.to_datetime([record["Date"] for record in records])
         values = np.asarray([record[value_column] for record in records], dtype="float64")
         series = pd.Series(values, index=index, name=variable)

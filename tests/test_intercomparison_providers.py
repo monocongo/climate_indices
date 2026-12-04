@@ -11,7 +11,6 @@ import json
 import subprocess
 import sys
 import urllib.error
-from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -45,7 +44,7 @@ BBOX = list(pilot.PILOT_BBOX)
 
 
 @pytest.fixture(autouse=True)
-def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A temporary cache, no credential, and no network unless a test provides one."""
 
     def refuse(*_: Any, **__: Any) -> Any:
@@ -56,7 +55,6 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
     monkeypatch.setattr(pilot, "initialize_ee", refuse)
     monkeypatch.setattr(pilot.time, "sleep", lambda _: None)
     monkeypatch.delenv("CE_API_KEY", raising=False)
-    yield
 
 
 def _response(body: dict[str, Any], dates: tuple[str, ...] = ("2000-01-30", "2000-02-29")) -> dict[str, Any]:
@@ -117,8 +115,9 @@ def test_request_body_is_the_pilot_body() -> None:
 
 
 def test_plan_over_the_cap_is_refused_before_any_call(capsys: pytest.CaptureFixture[str]) -> None:
+    plan = _plan()
     with pytest.raises(providers.BudgetExceededError, match="2 requests.*cap of 1"):
-        providers.fetch_requests(_plan(), cap=1)
+        providers.fetch_requests(plan, cap=1)
     assert "2 to send" in capsys.readouterr().err
 
 
@@ -131,8 +130,9 @@ def test_retries_count_against_the_cap(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(pilot, "_open_request", busy)
     monkeypatch.setenv("CE_API_KEY", SECRET)
+    plan = _plan()
     with pytest.raises(providers.BudgetExceededError, match="cap of 2"):
-        providers.fetch_requests(_plan(), cap=2)
+        providers.fetch_requests(plan, cap=2)
     assert len(calls) == 2
 
 
@@ -149,8 +149,9 @@ def test_cap_spans_requests_and_a_partly_cached_plan_sends_the_rest(monkeypatch:
     monkeypatch.setattr(pilot, "_open_request", one_then_busy)
     monkeypatch.setattr(pilot.time, "sleep", waits.append)
     monkeypatch.setenv("CE_API_KEY", SECRET)
+    plan = _plan()
     with pytest.raises(providers.BudgetExceededError, match="HTTP 503.*cap of 2"):
-        providers.fetch_requests(_plan(), cap=2)
+        providers.fetch_requests(plan, cap=2)
     assert len(calls) == 2
     assert not waits, "no wait for a retry the cap forbids"
     assert [request.path.exists() for request in _plan()] == [True, False]
@@ -165,8 +166,9 @@ def test_unreadable_body_on_the_last_allowed_request_does_not_wait(monkeypatch: 
     monkeypatch.setattr(pilot, "_open_request", lambda *_: io.BytesIO(b'{"Data": ['))
     monkeypatch.setattr(pilot.time, "sleep", waits.append)
     monkeypatch.setenv("CE_API_KEY", SECRET)
+    plan = _plan()[:1]
     with pytest.raises(providers.BudgetExceededError, match="JSONDecodeError.*cap of 1"):
-        providers.fetch_requests(_plan()[:1], cap=1)
+        providers.fetch_requests(plan, cap=1)
     assert not waits
 
 
@@ -176,15 +178,17 @@ def test_error_the_pilot_does_not_retry_keeps_its_own_message(monkeypatch: pytes
 
     monkeypatch.setattr(pilot, "_open_request", forbidden)
     monkeypatch.setenv("CE_API_KEY", SECRET)
+    plan = _plan()[:1]
     with pytest.raises(pilot.ClimateEngineTransportError, match="HTTP 403"):
-        providers.fetch_requests(_plan()[:1], cap=1)
+        providers.fetch_requests(plan, cap=1)
 
 
 @pytest.mark.parametrize("key", ["first-half\nsecond-half", "first-half\u00e9second-half"])
 def test_malformed_key_is_refused_without_naming_it(monkeypatch: pytest.MonkeyPatch, key: str) -> None:
     monkeypatch.setenv("CE_API_KEY", key)
+    plan = _plan()
     with pytest.raises(pilot.ClimateEngineTransportError, match="control or non-ASCII") as error:
-        providers.fetch_requests(_plan(), cap=2)
+        providers.fetch_requests(plan, cap=2)
     assert "half" not in str(error.value)
 
 
@@ -220,8 +224,9 @@ def test_cache_hit_makes_no_call_and_holds_no_key(monkeypatch: pytest.MonkeyPatc
 
 
 def test_missing_key_is_reported() -> None:
+    plan = _plan()
     with pytest.raises(SystemExit, match="CE_API_KEY"):
-        providers.fetch_requests(_plan(), cap=2)
+        providers.fetch_requests(plan, cap=2)
 
 
 @pytest.mark.parametrize(
@@ -237,8 +242,9 @@ def test_unusable_response_is_not_cached(
 ) -> None:
     monkeypatch.setattr(pilot, "_open_request", lambda *_: io.BytesIO(json.dumps(answer).encode()))
     monkeypatch.setenv("CE_API_KEY", key)
+    plan = _plan()
     with pytest.raises(RuntimeError, match=message):
-        providers.fetch_requests(_plan(), cap=2)
+        providers.fetch_requests(plan, cap=2)
     assert not any(request.path.exists() for request in _plan())
 
 
@@ -307,8 +313,9 @@ def test_climate_engine_adapter_refuses_bad_positions(tmp_path: Path, change: di
         "distribution": "nonparametric",
         "request_cap": 2,
     } | change
+    argv = _write_request(tmp_path, "spi", positions)
     with pytest.raises(contract.ContractError):
-        climate_engine.main(_write_request(tmp_path, "spi", positions))
+        climate_engine.main(argv)
 
 
 def test_unknown_position_is_not_reported_as_applied(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -443,8 +450,9 @@ def test_gridmet_drought_adapter_reads_once_then_from_cache(tmp_path: Path, monk
 )
 def test_gridmet_drought_adapter_refuses_bad_positions(tmp_path: Path, change: dict[str, Any]) -> None:
     positions = {"scale": 1, "bbox": BBOX, "points": POINTS, "pentad_shift_days": 0} | change
+    argv = _write_request(tmp_path, "spi", positions)
     with pytest.raises(contract.ContractError):
-        gridmet_drought.main(_write_request(tmp_path, "spi", positions))
+        gridmet_drought.main(argv)
 
 
 def test_altered_field_cache_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:

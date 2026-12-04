@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, NoReturn
 
 import numpy as np
 import pandas as pd
@@ -118,6 +118,16 @@ def check_budget(plan: Sequence[PlannedRequest], cap: int) -> list[PlannedReques
     return pending
 
 
+def _raise_attempt_failure(error: Exception, sent: int, cap: int) -> NoReturn:
+    """Re-raise a failed attempt, as a budget error when the pilot would retry past the cap."""
+    # the pilot would wait to retry a request the cap no longer allows
+    status = error.code if isinstance(error, urllib.error.HTTPError) else None
+    if sent < cap or (status is not None and not pilot._retryable(status)):
+        raise error
+    failure = f"HTTP {status}" if status is not None else type(error).__name__
+    raise BudgetExceededError(f"{failure} on the last request the cap of {cap} allows") from None
+
+
 @contextlib.contextmanager
 def _attempt_cap(cap: int) -> Iterator[Callable[[], int]]:
     """Count every HTTP attempt of the pilot's retry loop and stop at ``cap``: a retry spends quota too."""
@@ -135,12 +145,7 @@ def _attempt_cap(cap: int) -> Iterator[Callable[[], int]]:
             if sent >= cap:
                 json.loads(body.decode("utf-8"))  # the pilot retries an unreadable body too
         except (OSError, http.client.HTTPException, UnicodeDecodeError, json.JSONDecodeError) as error:
-            # the pilot would wait to retry a request the cap no longer allows
-            status = error.code if isinstance(error, urllib.error.HTTPError) else None
-            if sent < cap or (status is not None and not pilot._retryable(status)):
-                raise
-            failure = f"HTTP {status}" if status is not None else type(error).__name__
-            raise BudgetExceededError(f"{failure} on the last request the cap of {cap} allows") from None
+            _raise_attempt_failure(error, sent, cap)
         return io.BytesIO(body)
 
     pilot._open_request = counted
