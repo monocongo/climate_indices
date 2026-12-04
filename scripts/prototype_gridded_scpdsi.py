@@ -210,11 +210,12 @@ def run(inputs: Path, mode: str, workers: int, repeat: int) -> dict[str, Any]:
         precip, pet, awc, lat, lon = (data[name] for name in ("precip", "pet", "awc", "lat", "lon"))
     run_grid(precip[:, :2], pet[:, :2], awc[:2], "serial", 1)  # warm-up: imports and first-call setup
     seconds = []
-    for _ in range(repeat):
-        outputs = np.empty(0)  # one result at a time: a full-grid result is gigabytes
+    for attempt in range(repeat):
         start = time.perf_counter()
         outputs, failures = run_grid(precip, pet, awc, mode, workers)
         seconds.append(time.perf_counter() - start)
+        if attempt < repeat - 1:
+            del outputs  # one result at a time: a full-grid result is gigabytes
     cells, best = precip.shape[1], min(seconds)
     result: dict[str, Any] = {
         "mode": mode,
