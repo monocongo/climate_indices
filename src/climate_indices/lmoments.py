@@ -79,8 +79,8 @@ def _raw_moments(values: ArrayLike, *, center: bool = False) -> tuple[np.ndarray
     """Sample size, l1, l2 and t3 along axis 0, without screening degenerate samples."""
     data: np.ndarray = np.ma.filled(np.ma.asarray(values, dtype=float), np.nan)
     # time goes last and contiguous, and one rank at a time is accumulated across every cell:
-    # each cell then sums in the same order as the single-series fit and the Rust kernel, so
-    # a block and a series agree to the bit and near-constant samples keep native parity
+    # This keeps each cell's summation order independent of the block shape. The legacy
+    # fits use uncentered values to match the Rust kernel; samlmu centers the values.
     ordered = np.sort(np.ascontiguousarray(np.moveaxis(data, 0, -1)), axis=-1)  # NaNs sort last
     count = np.count_nonzero(~np.isnan(ordered), axis=-1, keepdims=True)
     rank = np.arange(ordered.shape[-1], dtype=float)

@@ -2,7 +2,8 @@
 
 ## Status
 
-Amended by #1744. The parameter estimator now uses a clean-room implementation.
+Amended by [PR #1747](https://github.com/monocongo/climate_indices/pull/1747)
+for issue #1744. The parameter estimator now uses a clean-room implementation.
 
 The original implementation landed in
 [#106](https://github.com/monocongo/climate_indices/issues/106) as the

@@ -407,8 +407,9 @@ def test_gev_shape_near_positive_unit_l_skewness_stays_above_minus_one() -> None
 def test_pe3_shape_near_unit_l_skewness() -> None:
     tau3 = 1.0 - 1e-14
     skew = lmoments.pelpe3(0.0, 1.0, tau3)[2]
-    # In the small-gamma-shape limit, 1 - tau3 = 4 * ln(2) * shape + O(shape**2).
-    assert 4.0 / skew**2 == pytest.approx((1.0 - tau3) / (4.0 * np.log(2.0)), rel=1e-10, abs=0.0)
+    # Integrate the first-order coefficient of 1 - tau3 at gamma shape zero.
+    slope = 4.0 * integrate.quad(lambda u: 1.0 / (u * (1.0 - u)), 1.0 / 3.0, 0.5)[0]
+    assert 4.0 / skew**2 == pytest.approx((1.0 - tau3) / slope, rel=1e-10, abs=0.0)
 
 
 @pytest.mark.parametrize("cdf", [lmoments.cdfglo, lmoments.cdfgev])
