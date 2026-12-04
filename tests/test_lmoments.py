@@ -654,7 +654,9 @@ def test_zero_inflated_fit_follows_a_large_location_shift(distribution: str) -> 
 
     moved = lmoments.fit_zero_inflated(shifted, distribution)
     # adding 1e9 rounds each value to 1.2e-7, about 1e-8 of the sample spread
-    np.testing.assert_allclose(moved, (p0, loc + 1e9, scale, shape), rtol=1e-6)
+    np.testing.assert_allclose((moved[0], moved[2], moved[3]), (p0, scale, shape), rtol=1e-6)
+    # a relative tolerance on a location near 1e9 would pass an error of 1000
+    np.testing.assert_allclose(moved[1] - 1e9, loc, rtol=0.0, atol=1e-5)
 
 
 @pytest.mark.parametrize(
