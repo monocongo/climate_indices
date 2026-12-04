@@ -115,7 +115,7 @@ def samlmu(values: np.ndarray) -> np.ndarray:
     :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
         NaN and masked observations are ignored column by column
     :return: array shaped (3, ``*cells``) holding l1, l2 and the L-skewness t3; all three
-        are NaN for a column with fewer than four values or with l2 <= 0
+        are NaN for a column with fewer than four values, with non-finite moments, or with l2 <= 0
     """
     count, l1, l2, t3 = _raw_moments(values)
     # an infinite observation, or a moment that overflowed, is not a usable sample
@@ -402,7 +402,7 @@ def fit(timeseries: np.ndarray) -> dict[str, float]:
 
     :param timeseries: 1-D observations; NaN and masked values are ignored
     :return: ``loc`` (mean), ``scale`` (standard deviation) and ``skew``
-    :raises ValueError: fewer than four values, l2 <= 0, or abs(t3) >= 1
+    :raises ValueError: fewer than four values, non-finite moments, l2 <= 0, or abs(t3) >= 1
     """
     return _fit_series(timeseries, _pe3_unrefined, "Pearson Type III", "skew", _PEARSON_REMEDY)
 
@@ -426,7 +426,7 @@ def fit_glo(timeseries: np.ndarray) -> dict[str, float]:
 
     :param timeseries: 1-D observations; NaN and masked values are ignored
     :return: ``loc``, ``scale`` and ``shape`` (Hosking's k)
-    :raises ValueError: fewer than four values, l2 <= 0, or abs(t3) >= 1
+    :raises ValueError: fewer than four values, non-finite moments, l2 <= 0, or abs(t3) >= 1
     """
     return _fit_series(timeseries, _glo_unrefined, "log-logistic", "shape", _PEARSON_REMEDY)
 
