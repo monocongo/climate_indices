@@ -433,7 +433,7 @@ def child_ktripa(spec: dict[str, Any]) -> Sample:
     divisions = json.loads((fixtures / "nclimdiv/divisions.json").read_text())
     awc = json.loads((fixtures / "palmer_awc.json").read_text())
     inputs = [
-        (np.load(fixtures / "palmer" / d / "precips.npy").astype(float), np.load(fixtures / "palmer" / d / "pet.npy"))
+        tuple(np.load(fixtures / "palmer" / d / f"{name}.npy").astype(float) for name in ("precips", "pet"))
         for d in divisions
     ]
     dates = pd.date_range("1895-01-01", periods=1536, freq="MS")
@@ -443,7 +443,7 @@ def child_ktripa(spec: dict[str, Any]) -> Sample:
         p, e = inputs[i]
         return scpdsi_tools.scpdsi(
             p,
-            e.astype(float),
+            e,
             dates,
             awc[divisions[i]],
             "monthly",
