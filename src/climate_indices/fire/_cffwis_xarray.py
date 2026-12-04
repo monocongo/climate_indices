@@ -605,7 +605,7 @@ def _cffwis_variable_results(
         variable = result_arrays[position]
         variable.attrs = build_output_attrs(
             temperature_celsius,
-            cf_metadata=CF_METADATA[name],  # type: ignore[arg-type]
+            cf_metadata=CF_METADATA[name],
             calculation_metadata={"nan_policy": options.nan_policy},
             index_name=name.upper(),
             inputs=inputs,

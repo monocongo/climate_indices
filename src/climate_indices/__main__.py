@@ -2299,9 +2299,9 @@ def _energy_input(request: _IndexRequest) -> tuple[str, str]:
     :raise ValueError: if the request names no energy input
     """
     for netcdf_field, var_name_field in _ENERGY_INPUT_FIELDS:
-        netcdf_file = getattr(request, netcdf_field)
+        netcdf_file: str | None = getattr(request, netcdf_field)
         if netcdf_file is not None:
-            var_name = getattr(request, var_name_field)
+            var_name: str | None = getattr(request, var_name_field)
             if var_name is None:
                 raise ValueError("the input variable name was not validated")
             return netcdf_file, var_name
@@ -2346,13 +2346,14 @@ def _run_energy_index(
         index_values = transform(source)
 
         # name the output for its registry entry rather than its input variable
-        index_values.name = _ENERGY_OUTPUT_NAMES[index] + name_suffix
+        name = _ENERGY_OUTPUT_NAMES[index] + name_suffix
         if scale is not None:
-            index_values.name += "_" + str(scale).zfill(2)
+            name += "_" + str(scale).zfill(2)
             if request.periodicity is compute.Periodicity.hourly:
-                index_values.name += "_hourly"
+                name += "_hourly"
             if request.output_scale != "normal":
-                index_values.name += "_" + request.output_scale
+                name += "_" + request.output_scale
+        index_values.name = name
 
         _write_xarray_index(request, index_values, f"{request.output_file_base}_{index_values.name}.nc", source)
 

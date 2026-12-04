@@ -27,7 +27,7 @@ from climate_indices.xarray_adapter import (
 _wrapped_pe = xarray_adapter(
     calendar=Periodicity.daily,
     argument_validators=(),
-    cf_metadata=CF_METADATA["effective_precipitation"],  # type: ignore[arg-type]
+    cf_metadata=CF_METADATA["effective_precipitation"],
     index_display_name="Effective Precipitation",
     calculation_metadata_keys=["duration"],
     spatial_kernel=True,
@@ -37,7 +37,7 @@ _wrapped_edi = xarray_adapter(
     calendar=Periodicity.daily,
     inferred_parameters={k: v for k, v in INFER_TIME_PARAMETERS.items() if k != "periodicity"},
     argument_validators=(),
-    cf_metadata=CF_METADATA["edi"],  # type: ignore[arg-type]
+    cf_metadata=CF_METADATA["edi"],
     index_display_name="EDI",
     calculation_metadata_keys=["calibration_year_initial", "calibration_year_final"],
     spatial_kernel=True,
@@ -47,7 +47,7 @@ _wrapped_flood_index = xarray_adapter(
     calendar=Periodicity.daily,
     inferred_parameters={k: v for k, v in INFER_TIME_PARAMETERS.items() if k != "periodicity"},
     argument_validators=(),
-    cf_metadata=CF_METADATA["flood_index"],  # type: ignore[arg-type]
+    cf_metadata=CF_METADATA["flood_index"],
     index_display_name="Flood Index",
     calculation_metadata_keys=["year_start_month", "calibration_year_initial", "calibration_year_final"],
     spatial_kernel=True,
@@ -83,7 +83,7 @@ def _api_block(
         initial_state=initial,
         return_state=True,
         spin_up=spin_up,
-        nan_policy=nan_policy,  # type: ignore[arg-type]
+        nan_policy=nan_policy,  # ty: ignore[invalid-argument-type]
         max_gap_days=max_gap_days,
         spatial_time_major=True,
     )
@@ -144,7 +144,7 @@ def _api_xarray(
     values, api, gaps = adapter_output.outputs
     values.attrs = build_output_attrs(
         precipitation,
-        cf_metadata=CF_METADATA["antecedent_precipitation_index"],  # type: ignore[arg-type]
+        cf_metadata=CF_METADATA["antecedent_precipitation_index"],
         calculation_metadata={"k": k, "nan_policy": nan_policy, "max_gap_days": max_gap_days},
         index_name="API",
     )

@@ -466,7 +466,7 @@ def _check_lag_window(lag_window: object) -> tuple[int, int]:
             argument_value=repr(lag_window),
             valid_values="0 <= low <= high",
         )
-    return low, high
+    return cast("tuple[int, int]", (low, high))
 
 
 def _pair_indices(names: tuple[str, ...], given: object, target: object) -> tuple[int, int]:

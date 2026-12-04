@@ -82,8 +82,8 @@ jobs:
     - name: Check ruff formatting
       run: uv run --no-sync --no-build ruff format --check src/ tests/
 
-    - name: Run mypy type checker
-      run: uv run --no-sync --no-build mypy src/
+    - name: Run ty type checker
+      run: uv run --no-sync --no-build ty check
 
     - name: Run core tests
       run: uv run --no-sync --no-build pytest -n auto

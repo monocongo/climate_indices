@@ -204,7 +204,7 @@ def _validate_periodicity(periodicity: compute.Periodicity, *, allow_hourly: boo
             standardize hourly data
     """
     if not isinstance(periodicity, compute.Periodicity):
-        message = (  # type: ignore[unreachable]
+        message = (
             f"Invalid periodicity argument: {periodicity}. "
             f"Periodicity must be a Periodicity enum member. "
             f"Supported values: monthly, daily, hourly. "
@@ -1771,7 +1771,7 @@ def percentage_of_normal(
 
 
 @overload
-def percentage_of_normal(
+def percentage_of_normal(  # ty: ignore[inconsistent-overload-implementation]
     values: np.ndarray,
     scale: int,
     data_start_year: int,
@@ -1784,7 +1784,7 @@ def percentage_of_normal(
 
 
 @overload
-def percentage_of_normal(
+def percentage_of_normal(  # ty: ignore[inconsistent-overload-implementation]
     values: np.ndarray,
     scale: int,
     data_start_year: int,
@@ -1797,7 +1797,7 @@ def percentage_of_normal(
 
 
 @overload
-def percentage_of_normal(
+def percentage_of_normal(  # ty: ignore[inconsistent-overload-implementation]
     values: np.ndarray,
     scale: int,
     data_start_year: int,
@@ -1809,8 +1809,9 @@ def percentage_of_normal(
 ) -> np.ndarray: ...
 
 
-# The decorator translates legacy keywords before this canonical implementation binds.
-@_pnp_calibration_alias  # type: ignore[misc]
+# The decorator translates legacy keywords before this canonical implementation binds,
+# which is why the overloads above suppress ty's overload-implementation check.
+@_pnp_calibration_alias
 def percentage_of_normal(
     values: np.ndarray,
     scale: int,

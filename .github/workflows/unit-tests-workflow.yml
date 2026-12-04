@@ -47,10 +47,11 @@ jobs:
       - name: Check ruff formatting
         run: uv run --no-sync --no-build ruff format --check src/ tests/
 
-      # Also checks tests/test_type_checking.py, whose assert_type() calls are
-      # invisible to pytest; see that module's docstring.
-      - name: Run mypy type checker
-        run: uv run --no-sync --no-build mypy src/ tests/test_type_checking.py
+      # Paths come from [tool.ty.src] in pyproject.toml. They include
+      # tests/test_type_checking.py, whose assert_type() calls are invisible to
+      # pytest; see that module's docstring.
+      - name: Run ty type checker
+        run: uv run --no-sync --no-build ty check
 
       # Branch-protection drift must fail a required job, not only optional meta.
       - name: Check required status contexts
@@ -141,9 +142,9 @@ jobs:
 
       # release.yml type-checks every Python, but `lint` only sees 3.12, where
       # optional dependencies such as icechunk are installed.
-      - name: Run mypy type checker (Python 3.11)
+      - name: Run ty type checker (Python 3.11)
         if: matrix.python-version == '3.11'
-        run: uv run --no-sync --no-build mypy src/
+        run: uv run --no-sync --no-build ty check
 
       # Repo/meta checks are owned by the single `meta` job; validation by
       # the single `validation` job. Do not reintroduce them here: the

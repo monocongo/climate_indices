@@ -965,7 +965,7 @@ def cffwis(
                 "(both numpy arrays or both xr.DataArray)."
             )
     if is_xarray:
-        # narrow for mypy: the type check above guarantees all four are DataArrays
+        # narrow for the type checker: the type check above guarantees all four are DataArrays
         assert isinstance(temperature_celsius, xr.DataArray)
         assert isinstance(relative_humidity_percent, xr.DataArray)
         assert isinstance(wind_speed_meters_per_second, xr.DataArray)

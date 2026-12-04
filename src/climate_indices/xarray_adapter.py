@@ -195,7 +195,7 @@ def _infer_periodicity(time_coord: xr.DataArray) -> compute.Periodicity:
     if supported_periodicity is not None:
         return supported_periodicity
 
-    freq = xr.infer_freq(time_coord)  # type: ignore[no-untyped-call]
+    freq = xr.infer_freq(time_coord)
 
     if freq is None:
         raise CoordinateValidationError(
@@ -242,6 +242,7 @@ def _resolve_periodicity(
     signature = inspect.signature(func)
     if "periodicity" not in signature.parameters:
         return None
+    func_name: str = cast(Any, func).__name__
 
     periodicity = inferred_params.get("periodicity")
     if periodicity is None:
@@ -251,12 +252,12 @@ def _resolve_periodicity(
         except TypeError as error:
             _log().error(
                 "periodicity_resolution_failed",
-                function_name=func.__name__,
+                function_name=func_name,
                 reason="argument_binding_failed",
             )
             raise PeriodicityError(
                 message=(
-                    f"Could not resolve the periodicity for {func.__name__}: its arguments do not bind to its "
+                    f"Could not resolve the periodicity for {func_name}: its arguments do not bind to its "
                     "signature. Daily calendar conversion cannot be planned."
                 ),
             ) from error
@@ -265,7 +266,7 @@ def _resolve_periodicity(
     if not isinstance(periodicity, compute.Periodicity):
         _log().error(
             "periodicity_resolution_failed",
-            function_name=func.__name__,
+            function_name=func_name,
             reason="not_a_periodicity",
             periodicity_value=str(periodicity),
         )
@@ -1184,7 +1185,7 @@ _STALE_INPUT_ATTRS = ("dtype", "_Unsigned", "scale_factor", "add_offset", "_Fill
 
 def build_output_attrs(
     input_da: xr.DataArray,
-    cf_metadata: dict[str, str] | None = None,
+    cf_metadata: Mapping[str, Any] | None = None,
     calculation_metadata: dict[str, Any] | None = None,
     index_name: str | None = None,
     *,
@@ -1355,7 +1356,7 @@ def _collect_input_dataarrays(
     Returns:
         List of DataArrays to pass to apply_ufunc (primary + secondaries in order)
     """
-    input_dataarrays = [input_da]
+    input_dataarrays: list[xr.DataArray] = [input_da]
     if additional_input_names and resolved_secondaries:
         for name in additional_input_names:
             if name not in resolved_secondaries:
@@ -1372,11 +1373,11 @@ def _collect_input_dataarrays(
 
 
 def _resolve_cf_metadata(
-    cf_metadata: dict[str, str] | None,
-    cf_metadata_variants: dict[str, dict[str, str]] | None,
+    cf_metadata: Mapping[str, Any] | None,
+    cf_metadata_variants: Mapping[str, Mapping[str, Any]] | None,
     valid_kwargs: dict[str, Any],
     metadata_variant_parameter: str | None = None,
-) -> dict[str, str] | None:
+) -> Mapping[str, Any] | None:
     """Select the CF metadata for the requested output scale, layering it over the base entry.
 
     A variant is keyed by the value of the wrapped function's ``output_scale``
@@ -1414,8 +1415,8 @@ def _finalize_ufunc_result(
     input_da: xr.DataArray,
     valid_kwargs: dict[str, Any],
     *,
-    cf_metadata: dict[str, str] | None,
-    cf_metadata_variants: dict[str, dict[str, str]] | None = None,
+    cf_metadata: Mapping[str, Any] | None,
+    cf_metadata_variants: Mapping[str, Mapping[str, Any]] | None = None,
     metadata_variant_parameter: str | None = None,
     calculation_metadata_keys: list[str] | tuple[str, ...] | None,
     index_display_name: str | None,
@@ -1506,7 +1507,7 @@ def _finalize_ufunc_result(
 
 
 def _apply_spi_output_attributes(
-    output_attrs: dict[str, Any], valid_kwargs: dict[str, Any], cf_metadata: dict[str, str] | None
+    output_attrs: dict[str, Any], valid_kwargs: dict[str, Any], cf_metadata: Mapping[str, Any] | None
 ) -> None:
     """Apply SPI bounds and references without discarding a caller's distinct reference."""
     compute.validate_output_scale(valid_kwargs.get("output_scale", "normal"))
@@ -1539,8 +1540,8 @@ def xarray_adapter(
     deprecated_aliases: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     timescale_parameter: str | None = None,
     metadata_variant_parameter: str | None = None,
-    cf_metadata: dict[str, str] | None = None,
-    cf_metadata_variants: dict[str, dict[str, str]] | None = None,
+    cf_metadata: Mapping[str, Any] | None = None,
+    cf_metadata_variants: Mapping[str, Mapping[str, Any]] | None = None,
     time_dim: str = "time",
     infer_params: bool = True,
     calculation_metadata_keys: list[str] | tuple[str, ...] | None = None,
@@ -1674,18 +1675,20 @@ def xarray_adapter(
         signature = inspect.signature(func)
         declared = set(signature.parameters)
         data_parameter = next(iter(signature.parameters), "values")
-        implementation = f"{func.__module__}.{func.__qualname__}"
+        # Callable declares neither __name__ nor __qualname__
+        func_name: str = cast(Any, func).__name__
+        implementation = f"{func.__module__}.{cast(Any, func).__qualname__}"
         if isinstance(calendar, str) and calendar not in declared:
-            raise ValueError(f"Calendar parameter {calendar!r} is not accepted by {func.__name__}")
+            raise ValueError(f"Calendar parameter {calendar!r} is not accepted by {func_name}")
         unknown_inferences = set(inferred_parameters or {}) - declared
         if unknown_inferences:
-            raise ValueError(f"Inferred parameters not accepted by {func.__name__}: {sorted(unknown_inferences)}")
+            raise ValueError(f"Inferred parameters not accepted by {func_name}: {sorted(unknown_inferences)}")
         for contract_name in (timescale_parameter, metadata_variant_parameter):
             if contract_name is not None and contract_name not in declared:
-                raise ValueError(f"Declared parameter {contract_name!r} is not accepted by {func.__name__}")
+                raise ValueError(f"Declared parameter {contract_name!r} is not accepted by {func_name}")
         if cf_metadata_variants and metadata_variant_parameter is None:
             raise ValueError(
-                f"{func.__name__} declares cf_metadata_variants but no metadata_variant_parameter to select one"
+                f"{func_name} declares cf_metadata_variants but no metadata_variant_parameter to select one"
             )
 
         def validate_arguments(args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
@@ -1701,7 +1704,7 @@ def xarray_adapter(
         def wrapper(*args: Any, **kwargs: Any) -> np.ndarray[Any, Any] | xr.DataArray:
             # first positional argument is always the data
             if not args:
-                raise ValueError(f"{func.__name__} requires at least one positional argument (data)")
+                raise ValueError(f"{func_name} requires at least one positional argument (data)")
 
             if deprecated_aliases is not None:
                 kwargs = deprecated_aliases(kwargs)
@@ -1814,7 +1817,7 @@ def xarray_adapter(
                 if inferred_params:
                     _log().info(
                         "parameters_inferred",
-                        function_name=func.__name__,
+                        function_name=func_name,
                         **{k: str(v) for k, v in inferred_params.items()},
                     )
 
@@ -1829,7 +1832,7 @@ def xarray_adapter(
                     except TypeError as error:
                         raise PeriodicityError(
                             message=(
-                                f"Could not resolve the periodicity for {func.__name__}: its arguments do not bind "
+                                f"Could not resolve the periodicity for {func_name}: its arguments do not bind "
                                 f"to its signature: {error}. Daily calendar conversion cannot be planned."
                             )
                         ) from error
@@ -1913,7 +1916,7 @@ def xarray_adapter(
                     metadata_variant_parameter=metadata_variant_parameter,
                     calculation_metadata_keys=calculation_metadata_keys,
                     index_display_name=index_display_name,
-                    func_name=func.__name__,
+                    func_name=func_name,
                     is_spi=func is indices.spi,
                     time_dim=time_dim,
                     output_provenance=output_provenance,
@@ -1922,7 +1925,7 @@ def xarray_adapter(
                 # log completion (NaN metrics omitted for Dask—would trigger compute)
                 _log().info(
                     "xarray_adapter_completed",
-                    function_name=func.__name__,
+                    function_name=func_name,
                     input_shape=input_da.shape,
                     output_shape=result_da.shape,
                     inferred_params=infer_params,
@@ -1938,7 +1941,7 @@ def xarray_adapter(
             if nan_assessment["has_nan"]:
                 _log().info(
                     "nan_detected_in_input",
-                    function_name=func.__name__,
+                    function_name=func_name,
                     nan_count=nan_assessment["nan_count"],
                     nan_ratio=round(nan_assessment["nan_ratio"], 4),
                     total_values=nan_assessment["total_values"],
@@ -1981,7 +1984,7 @@ def xarray_adapter(
                 )
 
                 # call apply_ufunc without Dask support (in-memory execution)
-                result_da: xr.DataArray = xr.apply_ufunc(  # type: ignore[no-redef]
+                result_da: xr.DataArray = xr.apply_ufunc(
                     _numpy_func_wrapper,
                     *input_dataarrays,
                     input_core_dims=[[time_dim]] * len(input_dataarrays),
@@ -2000,7 +2003,7 @@ def xarray_adapter(
                     metadata_variant_parameter=metadata_variant_parameter,
                     calculation_metadata_keys=calculation_metadata_keys,
                     index_display_name=index_display_name,
-                    func_name=func.__name__,
+                    func_name=func_name,
                     is_spi=func is indices.spi,
                     time_dim=time_dim,
                     output_provenance=output_provenance,
@@ -2008,7 +2011,7 @@ def xarray_adapter(
 
                 # log completion
                 log_fields = {
-                    "function_name": func.__name__,
+                    "function_name": func_name,
                     "input_shape": input_da.shape,
                     "output_shape": result_da.shape,
                     "inferred_params": infer_params,
@@ -2078,7 +2081,7 @@ def xarray_adapter(
                 if not _verify_nan_propagation(nan_assessment["nan_positions"], result_values):
                     _log().warning(
                         "nan_propagation_violation",
-                        function_name=func.__name__,
+                        function_name=func_name,
                         message="Output missing NaN values present in input",
                     )
 
@@ -2092,7 +2095,7 @@ def xarray_adapter(
                 metadata_variant_parameter=metadata_variant_parameter,
                 calculation_metadata_keys=calculation_metadata_keys,
                 index_display_name=index_display_name,
-                func_name=func.__name__,
+                func_name=func_name,
                 is_spi=func is indices.spi,
                 time_dim=time_dim,
                 output_provenance=output_provenance,
@@ -2100,7 +2103,7 @@ def xarray_adapter(
 
             # log completion with NaN metrics
             log_fields = {
-                "function_name": func.__name__,
+                "function_name": func_name,
                 "input_shape": input_da.shape,
                 "output_shape": result_da.shape,
                 "inferred_params": infer_params,
@@ -2123,7 +2126,7 @@ class _SpatialOutput:
     """Declare a kernel output's core dimension, coordinate, and metadata."""
 
     core_dim: str | None
-    cf_metadata: dict[str, str]
+    cf_metadata: Mapping[str, Any]
     index_name: str
     coordinate: np.ndarray | None = None
     transform: Callable[[xr.DataArray], xr.DataArray] | None = None
@@ -2396,7 +2399,7 @@ def pet_thornthwaite(
         # delegate to indices.pet with explicit data_start_year requirement
         if data_start_year is None:
             raise ValueError("data_start_year is required for numpy inputs")
-        # narrow type for mypy
+        # narrow type for the type checker
         assert isinstance(temperature, np.ndarray)
         return indices.pet(temperature, lat_float, data_start_year)
 
@@ -2436,7 +2439,7 @@ def pet_thornthwaite(
         cell_params=(lat_for_ufunc,),
         kernel_kwargs={"data_start_year": data_start_year},
         spatial_kernel=use_spatial_kernel,
-        outputs=(_SpatialOutput(time_dim, CF_METADATA["pet_thornthwaite"], "PET Thornthwaite"),),  # type: ignore[arg-type]
+        outputs=(_SpatialOutput(time_dim, CF_METADATA["pet_thornthwaite"], "PET Thornthwaite"),),
         calculation_metadata={"latitude": _build_latitude_attr(lat_for_ufunc), "data_start_year": data_start_year},
         output_provenance=_OutputProvenance(
             inputs={"temperature": temp_da, "latitude": latitude},
@@ -2585,7 +2588,7 @@ def pet_hargreaves(
         # convert latitude to float if it's a numpy scalar
         lat_float = float(latitude) if isinstance(latitude, np.floating) else latitude
         # auto-derive tmean as per Hargreaves standard approach
-        # narrow types for mypy
+        # narrow types for the type checker
         assert isinstance(daily_tmin_celsius, np.ndarray)
         assert isinstance(daily_tmax_celsius, np.ndarray)
         tmean = (daily_tmin_celsius + daily_tmax_celsius) / 2.0
@@ -2639,7 +2642,7 @@ def pet_hargreaves(
         cell_params=(lat_for_ufunc,),
         spatial_kernel=use_spatial_kernel,
         calendar_plan=calendar_plan,
-        outputs=(_SpatialOutput(time_dim, CF_METADATA["pet_hargreaves"], "PET Hargreaves"),),  # type: ignore[arg-type]
+        outputs=(_SpatialOutput(time_dim, CF_METADATA["pet_hargreaves"], "PET Hargreaves"),),
         calculation_metadata={"latitude": _build_latitude_attr(lat_for_ufunc)},
         output_provenance=_OutputProvenance(
             inputs={
@@ -2709,7 +2712,7 @@ def _finalize_penman_monteith_result(
     calculation_metadata = {"latitude": _build_latitude_attr(latitude)}
     result.attrs = build_output_attrs(
         tmin_aligned,
-        CF_METADATA["pet_penman_monteith"],  # type: ignore[arg-type]
+        CF_METADATA["pet_penman_monteith"],
         calculation_metadata,
         "PET Penman-Monteith",
         inputs=inputs,
@@ -3258,8 +3261,7 @@ def palmer_pdsi(
         kernel_kwargs=provided,
         spatial_kernel=use_spatial_kernel,
         outputs=tuple(
-            _SpatialOutput(time_dim, CF_METADATA[name], display_name)  # type: ignore[arg-type]
-            for name, display_name in display_names.items()
+            _SpatialOutput(time_dim, CF_METADATA[name], display_name) for name, display_name in display_names.items()
         ),
         calculation_metadata=calculation_metadata,
         output_provenance=_OutputProvenance(
@@ -3646,7 +3648,7 @@ def fit_diagnostics(
             None,
             _FIT_DIAGNOSTICS_CF_METADATA["distribution_used"],
             "Fit diagnostics",
-            transform=lambda code: xr.where(code > 0, "pearson", "gamma"),  # type: ignore[no-untyped-call]
+            transform=lambda code: xr.where(code > 0, "pearson", "gamma"),
             drop_attrs=("units",),
         ),
     )

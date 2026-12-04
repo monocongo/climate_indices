@@ -321,7 +321,7 @@ def test_python_support_starts_at_311() -> None:
     assert "3.11.0" in constraint
     assert _declared_python_versions()[0] == "3.11"
     assert pyproject["tool"]["ruff"]["target-version"] == "py311"
-    assert pyproject["tool"]["mypy"]["python_version"] == "3.11"
+    assert pyproject["tool"]["ty"]["environment"]["python-version"] == "3.11"
 
 
 def test_uv_lock_matches_declared_python_constraint() -> None:

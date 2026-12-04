@@ -764,7 +764,7 @@ def _haines_xarray(
     }
     result.attrs = build_output_attrs(
         temperature_lower_celsius,
-        cf_metadata=CF_METADATA[f"haines_{variant}"],  # type: ignore[arg-type]
+        cf_metadata=CF_METADATA[f"haines_{variant}"],
         index_name="Haines Index",
         inputs={name: value for name, value in source_inputs.items() if value is not None},
         parameters={"variant": variant},
