@@ -487,7 +487,9 @@ def child_ktripa(spec: dict[str, Any]) -> Sample:
         )
 
     one(0)
-    with _stage_timers(scpdsi_tools, {"water_balance_s": ("_water_balance",)}) as seconds:
+    with _stage_timers(
+        scpdsi_tools, {"water_balance_s": ("_water_balance",), "recursion_s": ("_recursion",)}
+    ) as seconds:
         start = time.perf_counter()
         outputs = [one(i) for i in range(len(divisions))]
         wall = time.perf_counter() - start

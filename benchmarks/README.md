@@ -1953,8 +1953,8 @@ not been repeated ([#1753](https://github.com/monocongo/climate_indices/issues/1
 In them, the per-cell loop times on the subset and the full-grid `scpdsi()` times
 include one input copy per cell; subset peak memory includes loading the whole grid;
 the `ktripa/scpdsi-tools` time includes a PET conversion per division, and only its
-`pdsi` and `zindex` outputs were compared; full-grid rows record no reference
-digest; and no row records an output write time.
+`pdsi` and `zindex` outputs were compared, and its row has no recursion time;
+full-grid rows record no reference digest; and no row records an output write time.
 
 ### Commands
 
