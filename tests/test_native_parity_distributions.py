@@ -773,7 +773,8 @@ def test_loglogistic_fit_of_near_symmetric_samples_matches_python():
     rust_locs, rust_scales, rust_shapes, rust_valid = native.loglogistic_parameters(block)
     assert valid.all()
     assert rust_valid.all()
-    assert (shapes == 0.0).any() and (shapes != 0.0).any(), "must straddle the cutoff"
+    assert (shapes == 0.0).any(), "must straddle the cutoff"
+    assert (shapes != 0.0).any(), "must straddle the cutoff"
     np.testing.assert_allclose(rust_locs, locs, rtol=RTOL, atol=ATOL)
     np.testing.assert_allclose(rust_scales, scales, rtol=RTOL, atol=ATOL)
     np.testing.assert_allclose(rust_shapes, shapes, rtol=RTOL, atol=ATOL)

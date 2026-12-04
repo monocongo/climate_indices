@@ -87,7 +87,8 @@ def test_an_underflowed_gev_scale_is_unfit() -> None:
     """A GEV scale that underflows to zero is invalid, as origin/main reported it."""
     sample = np.array([0.0, 1e-270 * (1.0 - 1e-15), 1e-270, 1e-270])
     l1, l2, t3 = lmoments.samlmu(sample)
-    assert l2 > 0.0 and abs(t3) < 1.0
+    assert l2 > 0.0
+    assert abs(t3) < 1.0
     assert lmoments.pelgev(l1, l2, t3)[1] == 0.0
     with pytest.raises(ValueError, match="invalid L-moments"):
         lmoments.fit_gev(sample)
@@ -485,7 +486,7 @@ def test_fit_glo_zeroes_a_negligible_shape(bump: float, zeroed: bool) -> None:
     fitted = lmoments.fit_glo(sample)
     locs, scales, shapes, valid = lmoments.fit_glo_spatial(sample[:, None])
     assert valid.all()
-    assert (locs[0], scales[0], shapes[0]) == pytest.approx(tuple(fitted.values()))
+    assert tuple(fitted.values()) == pytest.approx((locs[0], scales[0], shapes[0]))
     if zeroed:
         assert fitted == {"loc": l1, "scale": l2, "shape": 0.0}
     else:
