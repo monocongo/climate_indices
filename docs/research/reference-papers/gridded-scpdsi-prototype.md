@@ -1,7 +1,7 @@
 # Gridded scPDSI: per-cell driver prototype
 
 **Ticket:** REFIMPL-36, [#1638](https://github.com/monocongo/climate_indices/issues/1638). **Map:** [#1602](https://github.com/monocongo/climate_indices/issues/1602).
-**Pinned version:** library `c2cb3862` (`origin/main`, 2026-12-03); script `fe304c51`, recorded in both result files.
+**Pinned version:** library `c2cb3862` (`origin/main`, 2026-12-03); script `abc3afbc`, recorded in both result files.
 **Status:** measured; the choice of option is the maintainer's and is not made here. Results: [`gridded-scpdsi-prototype-results.json`](gridded-scpdsi-prototype-results.json) (every 10th latitude and longitude) and [`gridded-scpdsi-prototype-full-grid-results.json`](gridded-scpdsi-prototype-full-grid-results.json) (full grid). No library behaviour changed.
 
 ## Question
@@ -46,33 +46,41 @@ One machine: Apple M5 (4 performance and 6 efficiency cores), 32 GB, macOS, Pyth
 
 | Mode | Workers | Wall time (s) | ms per cell | Speed-up over serial | Parent peak RSS (GiB) |
 | --- | --- | --- | --- | --- | --- |
-| serial | 1 | 123.3 | 0.262 | 1.0 | 7.5 |
-| thread pool | 4 | 202.5 | 0.431 | 0.61 | 8.7 |
-| thread pool | 10 | 250.2 | 0.533 | 0.49 | 9.0 |
-| process pool | 4 | 42.5 | 0.090 | 2.9 | 9.5 |
-| process pool | 10 | 31.0 | 0.066 | 4.0 | 9.7 |
+| serial | 1 | 121.5 | 0.259 | 1.0 | 10.1 |
+| thread pool | 4 | 219.7 | 0.468 | 0.55 | 9.3 |
+| thread pool | 10 | 253.3 | 0.539 | 0.48 | 8.4 |
+| process pool | 4 | 47.0 | 0.100 | 2.6 | 8.7 |
+| process pool | 10 | 33.0 | 0.070 | 3.7 | 10.3 |
 
-Each worker process peaked at about 0.16 GiB (the largest child). The wall time is the `scpdsi()` stage only, with inputs in memory; it excludes reading the NetCDF files, harmonizing AWC, computing PET, and writing outputs.
+The largest worker process peaked at about 0.16 GiB. The wall time covers the whole `run_grid` driver with inputs in memory: output allocation, pool start-up, chunk transfer and the `scpdsi()` calls. It excludes reading the NetCDF files, harmonizing AWC, computing PET, and writing outputs.
 
-**Memory.** The inputs (precipitation and PET as float64) and the four float64 outputs allocate 11.1 GiB by array size. The measured peak is lower; macOS memory compression is the likely reason, but that was not checked. Plan for the allocated figure plus the workers.
+**Memory.** The inputs (precipitation and PET as float64) and the four float64 outputs allocate 11.1 GiB by array size. The measured parent peaks are lower; macOS memory compression is the likely reason, but that was not checked. Plan for the allocated figure plus the workers.
 
-**Preparation.** With the harmonized AWC already cached, `prepare --stride 1` took 25 s wall clock and peaked at 8.6 GiB, of which Thornthwaite PET was 8.0 s. The first, uncached AWC harmonization ran inside the strided `prepare`, which took 36 s in total and peaked at 3.8 GiB.
+**Preparation.** Taken from the `prepare_seconds` and `prepare_peak_rss_bytes` provenance fields, which exclude writing the `.npz`.
+
+| `prepare` run | Total (s) | AWC (s) | Thornthwaite PET (s) | Peak RSS (GiB) |
+| --- | --- | --- | --- | --- |
+| full grid, empty AWC cache | 41.2 | 20.3 | 7.2 | 11.3 |
+| full grid, AWC cached | 21.4 | 0.1 | 6.8 | 10.5 |
+| every 10th, AWC cached | 12.0 | 0.1 | 0.05 | 0.55 |
+
+The two cached rows are in the result files under `inputs`. The empty-cache row comes from a run log that is not committed.
 
 ### Strided subset, 4,723 cells, best of three
 
 | Mode | Workers | ms per cell |
 | --- | --- | --- |
-| serial | 1 | 0.275 |
-| thread pool | 2 / 4 / 10 | 0.267 / 0.419 / 0.537 |
-| process pool | 2 / 4 / 10 | 0.308 / 0.292 / 0.427 |
+| serial | 1 | 0.249 |
+| thread pool | 2 / 4 / 10 | 0.261 / 0.413 / 0.522 |
+| process pool | 2 / 4 / 10 | 0.302 / 0.295 / 0.414 |
 
-The serial figure predicts the full grid well (129 s extrapolated, 123 s measured). The process-pool figures do not: at about 1.3 s of work, pool start-up dominates. Measure pools at full size.
+The serial figure predicts the full grid well (117 s extrapolated, 122 s measured). The process-pool figures do not: at about 1.2 s of serial work, pool start-up likely dominates (not timed separately). Measure pools at full size.
 
 ### Where the time goes
 
-On an evenly spaced sample of 200 cells in a serial run, 37% of the wall time was inside extension calls (0.369 on the full grid, 0.367 on the subset). The rest is Python and NumPy: input preparation and validation, the CAFEC coefficients, the percentile rescales between the Wells recursions, and the dispatch checks. The measurement does not split that remainder into overhead and arithmetic.
+On an evenly spaced sample of 200 cells in a serial run, 36 to 37% of the wall time was inside extension calls (0.363 on the full grid, 0.370 on the subset). The rest is Python and NumPy: input preparation and validation, the CAFEC coefficients, the percentile rescales between the Wells recursions, and the dispatch checks. The measurement does not split that remainder into overhead and arithmetic.
 
-This is consistent with the thread results. The bindings release the GIL, but only for the extension's share, and four or ten threads were slower than one.
+This is consistent with the thread results. Some bindings release the GIL, but `palmer_k_prime` and `palmer_raw_zindex` do not (`crates/climate-py/src/palmer.rs`), and four or ten threads were slower than one.
 
 ## Failures
 
@@ -80,8 +88,8 @@ This is consistent with the thread results. The bindings release the GIL, but on
 
 | Message | Cells |
 | --- | --- |
-| invalid fitted duration factors for the Wells recursion: `dryc` has magnitude >= 1 (values 1.0017 to 1.0503) | 26 |
-| invalid dry/wet percentile anchors | 1 (42.35 N, 71.10 W) |
+| `invalid fitted duration factors for the Wells recursion: dryc = <value> is non-finite or has magnitude >= 1` (values 1.0017 to 1.0503) | 26 |
+| `scPDSI calibration produced invalid dry/wet percentile anchors` | 1 (42.35 N, 71.10 W) |
 
 | Area (from the cell coordinates) | Cells |
 | --- | --- |
@@ -92,23 +100,24 @@ This is consistent with the thread results. The bindings release the GIL, but on
 | Eastern Massachusetts, 42.35 N, 71.10 W | 1 |
 | Northern California Coast Ranges, 39.27 N, 122.73 W | 1 |
 
-The failing cells have low AWC for the grid: 2.0 to 5.0 in, median 2.75 in against 5.38 in overall. That is an association in one run. No AWC, PET or calibration-period variation was run, so the failing set may well change with any of them. Every cell is in the result file with its coordinates and message.
+The failing cells have low AWC for the grid: 2.0 to 5.0 in, median 2.75 in against 5.38 in overall. That is an association in one run. No AWC, PET or calibration-period variation was run, so the failing set may well change with any of them. Every cell is in the full-grid result file with its coordinates, AWC and message.
 
 ## Options against the measurements
 
 | Option | What the numbers say |
 | --- | --- |
-| 1. Script-side driver | The full grid takes 31 s of `scpdsi()` time with a 10-process pool, about 2 minutes serial. Failures are isolated per cell with no library change. Threads are not worth using. |
+| 1. Script-side driver | The full grid takes 33 s of driver time with a 10-process pool, about 2 minutes serial. Failures are isolated per cell with no library change. Threads are not worth using. |
 | 2. Rust-side cell loop | A loop alone would not remove the Python and NumPy stages that sit between the kernel calls; those would have to move to Rust too. Even removing the whole non-extension share bounds the serial gain at about 2.7 times (estimate, not measured), before any parallelism. |
-| 3. Public block or xarray route | Revisits ADR-0011. Nothing measured here argues for it: per-cell isolation of the 27 failures is what a blocked call would have to rebuild. |
+| 3a. Per-location xarray wrapper (`apply_ufunc(vectorize=True)`) | ADR-0011 allows it. It is new public API, out of this ticket's scope, and was not measured. |
+| 3b. Blocked kernel | Revisits ADR-0011. Nothing measured here argues for it: per-cell isolation of the 27 failures is what a blocked call would have to rebuild. |
 
-**Recommendation:** option 1. It needs no library change and no superseding ADR, and its cost is already small next to preparing the inputs.
+**Recommendation:** option 1. It needs no library change and no superseding ADR. With 10 processes its cost is comparable to preparing the inputs (33 s against 41 s with an empty AWC cache, 21 s cached); serially it is several times that.
 
 ## Expected full-grid run, under option 1
 
-- **Wall time,** on this machine: 8 s of PET, 31 s of `scpdsi()` with 10 processes, plus input reading and AWC harmonization (both inside the 25 s and 36 s `prepare` timings above). Writing the outputs was not measured.
-- **Memory:** about 11 GiB for inputs and outputs held at once. Writing results in spatial chunks would lower it; that was not prototyped.
-- **Failure handling:** a failing cell is NaN in all four outputs and is listed with its coordinates, exception class and message. The driver does not retry it, substitute parameters, or abort. REFIMPL-37 ([#1639](https://github.com/monocongo/climate_indices/issues/1639)) has to publish that list with the product.
+- **Wall time,** on this machine: 41 s of `prepare` with an empty AWC cache (input reading, 20 s of AWC harmonization, 7 s of PET), then 33 s of driver time with 10 processes. Writing the `.npz` and the outputs was not measured.
+- **Memory:** 11.1 GiB of input and output arrays held at once, plus about 0.16 GiB per worker (about 1.6 GiB for 10). Writing results in spatial chunks would lower it; that was not prototyped.
+- **Failure handling:** a failing cell is NaN in all four outputs and is listed with its coordinates, exception class and message. The driver does not retry it or substitute parameters. Any other exception aborts the run with no output. REFIMPL-37 ([#1639](https://github.com/monocongo/climate_indices/issues/1639)) has to publish that list with the product.
 
 ## Limits
 
@@ -116,4 +125,5 @@ The failing cells have low AWC for the grid: 2.0 to 5.0 in, median 2.75 in again
 - Thornthwaite PET only. It is not the PET of the gridded products the library is compared with.
 - The gNATSGO release fills its own gaps upstream, and the published raster does not mark them. The column is 100 cm.
 - The AWC source here is the prototype's; the source for the published product is REFIMPL-37's decision.
-- Pool start-up uses macOS's default `spawn`. Linux `fork` would differ.
+- The script pins the `spawn` start method for process pools. Only macOS was measured.
+- Per-call overhead was not isolated. The non-extension share is only a ceiling on it, and the bound of about 2.7 times assumes extension time is unchanged.
