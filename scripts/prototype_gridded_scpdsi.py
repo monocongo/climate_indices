@@ -1,0 +1,347 @@
+"""Prototype gridded scPDSI as a per-cell driver over a subset of the T4 grid (REFIMPL-36, issue 1638).
+
+``scpdsi()`` stays per location (ADR-0011); this script only calls it, once per cell, and measures
+that. Nothing here is a public API.
+
+    uv run --extra aws python scripts/prototype_gridded_scpdsi.py prepare \\
+        --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc --usgs-awc-dir DIR --out subset.npz
+    uv run python scripts/prototype_gridded_scpdsi.py sweep --inputs subset.npz --out results.json
+
+``prepare`` applies the T4 selection rule, takes every ``--stride``-th latitude and longitude,
+computes Thornthwaite PET, and harmonizes the USGS/gNATSGO AWC raster onto the full-resolution
+grid before striding. ``sweep`` runs each (mode, workers) configuration in a fresh interpreter, so
+that one configuration's peak memory is not another's.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import logging
+import os
+import platform
+import resource
+import subprocess  # nosec B404 # only re-runs this interpreter with fixed arguments
+import sys
+import tempfile
+import time
+from collections import Counter
+from collections.abc import Sequence
+from concurrent.futures import Executor, ProcessPoolExecutor, ThreadPoolExecutor
+from contextlib import ExitStack
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import xarray as xr
+
+from climate_indices import _native_backend
+from climate_indices.drought import eto, palmer
+from climate_indices.exceptions import ConvergenceError, InsufficientDataError
+
+ROOT = Path(__file__).resolve().parents[1]
+
+START_YEAR, END_YEAR = 1981, 2024
+MM_PER_INCH = 25.4
+FULL_GRID_CELLS = 469_758
+OUTPUTS = ("pdsi", "phdi", "pmdi", "z")
+MODES = ("serial", "thread", "process")
+CHUNK_CELLS = 64
+AWC_BAND_ROWS = 25
+SHARE_CELLS = 200
+BIN_DEGREES = 5
+
+
+def run_chunk(
+    precip: np.ndarray, pet: np.ndarray, awc: np.ndarray, first: int
+) -> tuple[int, np.ndarray, list[tuple[int, str, str]]]:
+    """Call ``scpdsi()`` on each column of a ``(time, cells)`` chunk; record failures, never abort.
+
+    Returns the chunk's first cell index, an ``(output, time, cells)`` array that stays NaN for
+    a failed cell, and ``(cell, failure class, message)`` for each failure.
+    """
+    outputs = np.full((len(OUTPUTS), *precip.shape), np.nan)
+    failures: list[tuple[int, str, str]] = []
+    # a pool thread starts from NumPy's default error state, under which every call takes the Python path
+    with np.errstate(all="ignore"):
+        if palmer._native is not None and not _native_backend.policy_allows():
+            raise RuntimeError("the floating-point reporting policy keeps scpdsi() off the Rust kernels")
+        for cell in range(precip.shape[1]):
+            if not np.isfinite(awc[cell]):
+                failures.append((first + cell, "MissingAwc", "no available water capacity for this cell"))
+                continue
+            try:
+                *series, params = palmer.scpdsi(
+                    np.ascontiguousarray(precip[:, cell]),
+                    np.ascontiguousarray(pet[:, cell]),
+                    float(awc[cell]),
+                    START_YEAR,
+                    START_YEAR,
+                    END_YEAR,
+                )
+            except (ConvergenceError, InsufficientDataError) as error:
+                failures.append((first + cell, type(error).__name__, str(error)))
+                continue
+            if params is None:
+                failures.append((first + cell, "AllMissing", "scpdsi() returned no result"))
+                continue
+            outputs[:, :, cell] = series
+    return first, outputs, failures
+
+
+def run_grid(
+    precip: np.ndarray, pet: np.ndarray, awc: np.ndarray, mode: str, workers: int, chunk: int = CHUNK_CELLS
+) -> tuple[np.ndarray, list[tuple[int, str, str]]]:
+    """Drive :func:`run_chunk` over every cell, serially or through a thread or process pool."""
+    cells = precip.shape[1]
+    starts = range(0, cells, chunk)
+    columns = (
+        [precip[:, s : s + chunk] for s in starts],
+        [pet[:, s : s + chunk] for s in starts],
+        [awc[s : s + chunk] for s in starts],
+        list(starts),
+    )
+    outputs = np.full((len(OUTPUTS), precip.shape[0], cells), np.nan)
+    failures: list[tuple[int, str, str]] = []
+
+    def collect(results: Any) -> None:
+        for first, block, failed in results:
+            outputs[:, :, first : first + block.shape[2]] = block
+            failures.extend(failed)
+
+    if mode == "serial":
+        collect(map(run_chunk, *columns))
+    else:
+        pool: Executor
+        if mode == "thread":
+            pool = ThreadPoolExecutor(workers)
+        else:
+            pool = ProcessPoolExecutor(workers, initializer=_quiet)
+        with pool:
+            collect(pool.map(run_chunk, *columns))
+    return outputs, sorted(failures)
+
+
+def _quiet() -> None:
+    """Drop the library's two info events per call, which would otherwise be what is measured."""
+    logging.getLogger("climate_indices").setLevel(logging.WARNING)
+
+
+def failure_bins(lat: np.ndarray, lon: np.ndarray, failed: Sequence[int]) -> list[dict[str, float | int]]:
+    """Cells and failures per :data:`BIN_DEGREES` box, for the boxes that hold a failure."""
+    boxes = [
+        (int(np.floor(a / BIN_DEGREES) * BIN_DEGREES), int(np.floor(o / BIN_DEGREES) * BIN_DEGREES))
+        for a, o in zip(lat, lon, strict=True)
+    ]
+    total, bad = Counter(boxes), Counter(boxes[i] for i in failed)
+    return [{"lat": box[0], "lon": box[1], "cells": total[box], "failures": n} for box, n in sorted(bad.items())]
+
+
+def kernel_share(precip: np.ndarray, pet: np.ndarray, awc: np.ndarray) -> float:
+    """Fraction of a serial run's wall clock spent inside the extension's calls."""
+    sys.path[:0] = [str(ROOT), str(ROOT / "benchmarks")]
+    from rust_vs_python import KernelTimer  # type: ignore[import-not-found]
+
+    native = palmer._native
+    timer = KernelTimer(native)
+    palmer._native = timer
+    try:
+        start = time.perf_counter()
+        run_chunk(precip, pet, awc, 0)
+        elapsed = time.perf_counter() - start
+    finally:
+        palmer._native = native
+    if not timer.calls:
+        raise RuntimeError("no Rust kernel was called")
+    return float(timer.seconds / elapsed)
+
+
+def _digest(outputs: np.ndarray) -> str:
+    """SHA-256 of the outputs with one NaN bit pattern, hashed a time step at a time."""
+    digest = hashlib.sha256()
+    for series in outputs:
+        for step in series:
+            digest.update(np.where(np.isnan(step), np.nan, step).tobytes())
+    return digest.hexdigest()
+
+
+def _rss_bytes(who: int) -> int:
+    peak = resource.getrusage(who).ru_maxrss
+    return peak if sys.platform == "darwin" else peak * 1024
+
+
+def run(inputs: Path, mode: str, workers: int, repeat: int) -> dict[str, Any]:
+    """Measure one configuration over the prepared subset."""
+    if palmer._native is None:
+        raise SystemExit("the Rust extension is not built; run `uv run maturin develop --release`")
+    _quiet()
+    with np.load(inputs) as data:
+        precip, pet, awc, lat, lon = (data[name] for name in ("precip", "pet", "awc", "lat", "lon"))
+    run_grid(precip[:, :2], pet[:, :2], awc[:2], "serial", 1)  # warm-up: imports and first-call setup
+    seconds = []
+    for _ in range(repeat):
+        outputs = np.empty(0)  # one result at a time: a full-grid result is gigabytes
+        start = time.perf_counter()
+        outputs, failures = run_grid(precip, pet, awc, mode, workers)
+        seconds.append(time.perf_counter() - start)
+    cells, best = precip.shape[1], min(seconds)
+    result: dict[str, Any] = {
+        "mode": mode,
+        "workers": workers,
+        "cells": cells,
+        "months": precip.shape[0],
+        "seconds": seconds,
+        "ms_per_cell": 1000 * best / cells,
+        "cells_per_second": cells / best,
+        "full_grid_seconds_extrapolated": best / cells * FULL_GRID_CELLS,
+        "peak_rss_bytes": _rss_bytes(resource.RUSAGE_SELF),
+        "peak_child_rss_bytes": _rss_bytes(resource.RUSAGE_CHILDREN),
+        "output_sha256": _digest(outputs),
+        "failure_count": len(failures),
+    }
+    if mode == "serial":
+        # evenly spaced cells, so the share is not one region's
+        sample = np.linspace(0, cells - 1, min(SHARE_CELLS, cells)).astype(int)
+        result["extension_share"] = kernel_share(precip[:, sample], pet[:, sample], awc[sample])
+        result["failures"] = [
+            {"cell": cell, "lat": float(lat[cell]), "lon": float(lon[cell]), "class": kind, "message": message}
+            for cell, kind, message in failures
+        ]
+        result["failure_classes"] = dict(Counter(kind for _, kind, _ in failures))
+        result["failure_bins"] = failure_bins(lat, lon, [cell for cell, _, _ in failures])
+    return result
+
+
+def sweep(inputs: Path, workers: Sequence[int], repeat: int, out: Path) -> None:
+    """Run every configuration in its own interpreter and write one JSON record."""
+    configurations = [("serial", 1)] + [(mode, n) for mode in MODES[1:] for n in workers]
+    runs = []
+    with tempfile.TemporaryDirectory() as scratch:
+        for mode, n in configurations:
+            part = Path(scratch) / f"{mode}-{n}.json"
+            command = [sys.executable, str(Path(__file__).resolve()), "run", "--inputs", str(inputs)]
+            command += ["--mode", mode, "--workers", str(n), "--repeat", str(repeat), "--out", str(part)]
+            subprocess.run(command, check=True)  # nosec B603 # this interpreter, validated arguments
+            runs.append(json.loads(part.read_text(encoding="utf-8")))
+            print(f"{mode} x{n}: {runs[-1]['ms_per_cell']:.3f} ms/cell, {runs[-1]['failure_count']} failures")
+    if len({entry["output_sha256"] for entry in runs}) != 1:
+        raise SystemExit("the configurations did not produce identical outputs")
+    commit = subprocess.run(  # nosec B603 B607 # fixed arguments
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    with np.load(inputs) as data:
+        provenance = json.loads(str(data["provenance"]))
+    record = {
+        "commit": commit,
+        "machine": {
+            "platform": platform.platform(),
+            "cpus": os.cpu_count(),
+            "python": sys.version.split()[0],
+            "numpy": np.__version__,
+        },
+        "inputs": provenance,
+        "runs": runs,
+    }
+    out.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+
+
+def harmonized_awc(prcp0: xr.DataArray, raster_dir: Path, cache_dir: Path) -> tuple[np.ndarray, int]:
+    """USGS AWC in inches on the whole grid, a latitude band at a time.
+
+    The cells are the grid's own, not the strided ones. A band keeps the 90 m window in memory;
+    its one side effect is that a land hole is filled from within its band.
+    """
+    from climate_indices import aws_ingest
+
+    rows = prcp0.sizes["lat"]
+    awc = np.full((rows, prcp0.sizes["lon"]), np.nan)
+    filled = 0
+    for band in np.array_split(np.arange(rows), -(-rows // AWC_BAND_ROWS)):
+        climate = prcp0.isel(lat=band)
+        if not bool(climate.notnull().any()):
+            continue
+        result = aws_ingest.load_aws("usgs", climate, depth_mm="native", raw_dir=raster_dir, cache_dir=cache_dir)
+        awc[band] = aws_ingest.aws_mm_to_inches(result.aws.values)
+        filled += int(result.filled.values.sum())
+        print(f"AWC rows {band[0]}-{band[-1]} done", flush=True)
+    return awc, filled
+
+
+def prepare(prcp_path: Path, tavg_path: Path, raster_dir: Path, cache_dir: Path, stride: int, out: Path) -> None:
+    """Write the strided T4 subset, with its PET and AWC, as one ``.npz``."""
+    sys.path.insert(0, str(ROOT / "intercomparison"))
+    import t4_nclimgrid as tier  # type: ignore[import-not-found]
+
+    with ExitStack() as stack:
+        prcp, tavg = tier._window(stack, prcp_path, "prcp"), tier._window(stack, tavg_path, "tavg")
+        mask = tier.land_mask(prcp)
+        rows, cols = np.nonzero(mask[::stride, ::stride])
+        precip_mm = prcp.isel(lat=slice(None, None, stride), lon=slice(None, None, stride)).values[:, rows, cols]
+        tavg_c = tavg.isel(lat=slice(None, None, stride), lon=slice(None, None, stride)).values[:, rows, cols]
+        lat = prcp["lat"].values[::stride][rows]
+        lon = prcp["lon"].values[::stride][cols]
+        prcp0 = prcp.isel(time=0).load()
+    if precip_mm.shape[0] != 12 * (END_YEAR - START_YEAR + 1):
+        raise SystemExit(f"expected {START_YEAR}-{END_YEAR} monthly, got {precip_mm.shape[0]} steps")
+    awc_grid, filled = harmonized_awc(prcp0, raster_dir, cache_dir)
+    awc = awc_grid[::stride, ::stride][rows, cols]
+    with np.errstate(all="ignore"):
+        start = time.perf_counter()
+        pet_mm = eto.eto_thornthwaite(
+            np.ascontiguousarray(tavg_c[:, :, np.newaxis], dtype=np.float64),
+            lat[:, np.newaxis].astype(np.float64),
+            START_YEAR,
+            spatial_time_major=True,
+        )[:, :, 0]
+        pet_seconds = time.perf_counter() - start
+    precip = precip_mm.astype(np.float64) / MM_PER_INCH
+    pet = np.asarray(pet_mm, dtype=np.float64) / MM_PER_INCH
+    provenance = {
+        "stride": stride,
+        "cells": int(rows.size),
+        "prcp": tier.raw_identity(prcp_path),
+        "tavg": tier.raw_identity(tavg_path),
+        "usgs_awc": tier.raw_identity(raster_dir / "usgs_awc.tif"),
+        "awc_filled_cells_full_grid": filled,
+        "awc_missing_cells": int(np.isnan(awc).sum()),
+        "awc_inches_quantiles": [float(q) for q in np.nanquantile(awc, [0, 0.25, 0.5, 0.75, 1])],
+        "cells_with_nonfinite_precip": int((~np.isfinite(precip)).any(axis=0).sum()),
+        "cells_with_nonfinite_pet": int((~np.isfinite(pet)).any(axis=0).sum()),
+        "pet_seconds": pet_seconds,
+    }
+    np.savez(out, precip=precip, pet=pet, awc=awc, lat=lat, lon=lon, provenance=json.dumps(provenance))
+    print(json.dumps(provenance, indent=2))
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    p = commands.add_parser("prepare")
+    for name in ("--prcp", "--tavg", "--usgs-awc-dir", "--out"):
+        p.add_argument(name, type=Path, required=True)
+    p.add_argument("--awc-cache-dir", type=Path, default=Path.home() / ".cache" / "climate_indices" / "usgs-awc")
+    p.add_argument("--stride", type=int, default=10)
+    r = commands.add_parser("run")
+    r.add_argument("--mode", choices=MODES, required=True)
+    r.add_argument("--workers", type=int, default=1)
+    s = commands.add_parser("sweep")
+    s.add_argument("--workers", type=int, nargs="+", default=[2, 4, 10])
+    for sub in (r, s):
+        sub.add_argument("--inputs", type=Path, required=True)
+        sub.add_argument("--out", type=Path, required=True)
+        sub.add_argument("--repeat", type=int, default=3)
+    args = parser.parse_args(argv)
+    if args.command == "prepare":
+        _quiet()
+        prepare(args.prcp, args.tavg, args.usgs_awc_dir, args.awc_cache_dir, args.stride, args.out)
+    elif args.command == "run":
+        record = run(args.inputs, args.mode, args.workers, args.repeat)
+        args.out.write_text(json.dumps(record), encoding="utf-8")
+    else:
+        sweep(args.inputs, args.workers, args.repeat, args.out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
