@@ -364,7 +364,7 @@
       }
     ]
   },
-  "created_utc": "2026-12-04T04:15:45.979375+00:00",
+  "created_utc": "2026-12-04T04:21:28.439386+00:00",
   "earth_engine": {
     "daily": {
       "revision": "2026-12-03T23:04:50.303715Z",
@@ -391,7 +391,7 @@
   },
   "software": {
     "distribution": "climate_indices",
-    "git_commit": "9919c6280edb7e6081d293f9d69f91d1bd738142",
+    "git_commit": "dc718dbbf6cc177f4f11e299e2c952ccb15e20c6",
     "git_commit_source": "source-checkout",
     "git_dirty": false,
     "repository_url": "https://github.com/monocongo/climate_indices",
