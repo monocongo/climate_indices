@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import numpy as np
@@ -183,6 +184,64 @@ def test_dockerfile_verifies_the_locked_spei_tarball() -> None:
     assert f"{digest}  /tmp/SPEI_1.8.1.tar.gz" in (ADAPTER_DIR / "Dockerfile").read_text(encoding="utf-8")
 
 
+# --- adapter.py without R ---
+
+
+def _adapter() -> ModuleType:
+    return adapters.load_module("r_spei_adapter", ADAPTER_DIR / "adapter.py")
+
+
+def _fake_docker(adapter: ModuleType, rows: list[str], inspect_status: int = 0) -> Any:
+    """Stand in for `docker`: answer the image inspection, and write what compute.R would into the mount."""
+
+    def docker(*args: str) -> subprocess.CompletedProcess[str]:
+        if args[0] == "image":
+            return subprocess.CompletedProcess(args, inspect_status, "sha256:abc linux/arm64\n", "no such image")
+        assert "sha256:abc" in args  # the inspected image, not the tag
+        assert adapter.IMAGE not in args
+        work = Path(next(a for a in args if a.endswith(":/work")).removesuffix(":/work"))
+        docker.inputs = {path.stem: contract.read_series(path)[1] for path in work.glob("*.csv")}
+        (work / "out" / "series.csv").write_text("\n".join(["time,value", *rows]) + "\n", encoding="utf-8")
+        names = ("R", "SPEI", "lmom", "TLMoments", "lmomco")
+        versions = "".join(f"{name}\t9.{i}\n" for i, name in enumerate(names))
+        (work / "out" / "versions.tsv").write_text("name\tversion\n" + versions, encoding="utf-8")
+        (work / "out" / "warnings.txt").write_text("a warning\n", encoding="utf-8")
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    return docker
+
+
+def _spei_request() -> tuple[dict[str, Any], dict[str, tuple[list[str], list[float]]]]:
+    times = _months(3, 1981)
+    request = {"index": "spei", "positions": POSITIONS, "inputs": {"precip": {"units": "mm"}, "pet": {"units": "mm"}}}
+    return request, {"precip": (times, [10.0, 20.0, 30.0]), "pet": (times, [1.0, 25.0, 4.5])}
+
+
+def test_compute_passes_the_water_balance_and_reads_back_what_r_wrote(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = _adapter()
+    docker = _fake_docker(adapter, ["1981-01,NA", "1981-02,-Inf", "1981-03,-0.5"])
+    monkeypatch.setattr(adapter, "_docker", docker)
+    result = adapter.compute(*_spei_request())
+    assert docker.inputs == {"input": [9.0, -5.0, 25.5]}
+    np.testing.assert_array_equal(result["series"]["spei"][1], [math.nan, -math.inf, -0.5])
+    assert result["version"] == "9.1"
+    assert result["software"]["container_platform"] == "linux/arm64"
+    assert result["warnings"][-1] == "R: a warning"
+
+
+@pytest.mark.parametrize(
+    ("rows", "status", "match"),
+    [(["1981-02,0", "1981-03,0", "1981-04,0"], 0, "another time axis"), ([], 1, "is not available")],
+)
+def test_compute_rejects_a_shifted_series_and_a_missing_image(
+    monkeypatch: pytest.MonkeyPatch, rows: list[str], status: int, match: str
+) -> None:
+    adapter = _adapter()
+    monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, rows, status))
+    with pytest.raises(contract.ContractError, match=match):
+        adapter.compute(*_spei_request())
+
+
 # --- frozen outputs ---
 
 
@@ -242,8 +301,8 @@ def test_division_inputs_are_the_water_balance_the_committed_fixture_was_fitted_
     np.testing.assert_allclose(values, precip - pet + 1000.0, rtol=1e-13, atol=0)
 
 
-def _gamma_as_spei_fits_it(values: np.ndarray, scale: int) -> np.ndarray:
-    """SPEI 1.8.1's gamma path over a record that is its own reference period, written out independently.
+def _gamma_as_spei_fits_it(values: np.ndarray, scale: int, reference: np.ndarray) -> np.ndarray:
+    """SPEI 1.8.1's gamma path, written out independently: fit on the `reference` steps, transform them all.
 
     Per calendar month: drop the zeros, take unbiased PWMs, apply Hosking's PELGAM approximations, and
     return qnorm of the fitted CDF. SPEI computes the zero share and then overwrites the mixed result.
@@ -254,7 +313,7 @@ def _gamma_as_spei_fits_it(values: np.ndarray, scale: int) -> np.ndarray:
     for month in range(12):
         steps = np.arange(month, values.size, 12)
         steps = steps[np.isfinite(sums[steps])]
-        sample = np.sort(sums[steps][sums[steps] > 0])
+        sample = np.sort(sums[steps][reference[steps] & (sums[steps] > 0)])
         n = sample.size
         l1 = sample.mean()
         l2 = 2 * np.sum(np.arange(n) / (n - 1) * sample) / n - l1
@@ -269,13 +328,17 @@ def _gamma_as_spei_fits_it(values: np.ndarray, scale: int) -> np.ndarray:
     return out
 
 
-@pytest.mark.parametrize("case", ["spi_gamma_zeros_ubpwm", "spi_slice_0101_gamma_ubpwm"])
+@pytest.mark.parametrize(
+    "case", ["spi_gamma_zeros_ubpwm", "spi_gamma_zeros_ubpwm_1991_2010", "spi_slice_0101_gamma_ubpwm"]
+)
 def test_frozen_gamma_cases_match_an_independent_fit(case: str) -> None:
-    precip = adapters.read_inputs(FIXTURES, case)["precip"][1]
-    scale = contract.read_request(FIXTURES / case / "request.json")["positions"]["scale"]
+    times, precip = adapters.read_inputs(FIXTURES, case)["precip"]
+    positions = contract.read_request(FIXTURES / case / "request.json")["positions"]
+    first, last = mapping.calibration_years(positions["calibration_period"])
+    reference = np.array([first <= int(t[:4]) <= last for t in times])
     _, _, values = adapters.read_expected(FIXTURES, case)
     # lmom's Fortran PELGAM gives an alpha within 2e-8 of the same formulae in double precision: 2.6e-8 in z
-    np.testing.assert_allclose(values, _gamma_as_spei_fits_it(precip, scale), rtol=0, atol=1e-7)
+    np.testing.assert_allclose(values, _gamma_as_spei_fits_it(precip, positions["scale"], reference), rtol=0, atol=1e-7)
 
 
 def test_gamma_ignores_the_zero_share_so_every_zero_is_minus_infinity() -> None:
@@ -294,7 +357,8 @@ def test_pearson3_fits_the_positive_values_and_ignores_the_zero_share() -> None:
         l1, l2, t3 = lmoments.samlmu(sample[sample > 0])[:3]
         parameters = lmoments.pelpe3(l1, l2, t3)
         expected[month::12] = stats.norm.ppf(lmoments.cdfpe3(sample, *parameters))
-    np.testing.assert_array_equal(np.isneginf(values), np.isneginf(expected))
+    for kind in (np.isneginf, np.isposinf, np.isnan):
+        np.testing.assert_array_equal(kind(values), kind(expected))
     # this library refines PELPE3 where lmom uses Hosking's approximation: 2.3e-5 apart below |z| = 3, more
     # in the far tail. Applying the zero share would move every finite zero by at least 1.
     body = np.abs(values) < 3
@@ -366,7 +430,11 @@ def _image_present() -> bool:
     if shutil.which("docker") is None:
         return False
     image = "climate-indices-intercomparison-r-spei:1.8.1"
-    return subprocess.run(["docker", "image", "inspect", image], capture_output=True, check=False).returncode == 0
+    command = ["docker", "image", "inspect", image]
+    try:  # this runs at collection: a hung daemon must not hang the whole suite
+        return subprocess.run(command, capture_output=True, check=False, timeout=10).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
 
 
 needs_image = pytest.mark.skipif(
@@ -396,25 +464,40 @@ def test_live_rerun_matches_the_frozen_result(case: str, tmp_path: Path) -> None
     np.testing.assert_allclose(values, frozen, rtol=REFERENCE_ATOL, atol=REFERENCE_ATOL)
 
 
-@needs_image
-def test_live_missing_input_stays_missing_in_every_pet_method(tmp_path: Path) -> None:
-    """hargreaves with Pre writes 0 where an input is missing; compute.R keeps the step missing."""
-    times = _months(24)
-    values = {"tasmin": [5.0] * 24, "tasmax": [20.0] * 24, "pr": [40.0] * 24}
-    values["tasmin"][3] = math.nan
-    values["pr"][7] = math.nan
-    request = {"schema_version": 1, "study": "gap", "unit": "synthetic", "index": "pet"}
-    request["positions"] = {"pet_method": "DA02", "latitude": 35.0}
+def _run_series(tmp_path: Path, index: str, positions: dict[str, Any], values: dict[str, list[float]]) -> np.ndarray:
+    """One live request on 360 months of made-up values; return the output series."""
+    request = {"schema_version": 1, "study": "gap", "unit": "synthetic", "index": index, "positions": positions}
     request["inputs"] = {
         name: {
             "path": f"{name}.csv",
-            "sha256": contract.write_series(tmp_path / f"{name}.csv", times, series),
-            "units": "mm" if name == "pr" else "degC",
+            "sha256": contract.write_series(tmp_path / f"{name}.csv", _months(len(series), 1981), series),
+            "units": "mm" if name in ("pr", "precip") else "degC",
         }
         for name, series in values.items()
     }
     contract.write_json(tmp_path / "request.json", request)
     result = _run(tmp_path / "request.json", tmp_path / "out")
     ((name, entry),) = result["outputs"].items()
-    _, out = contract.read_entry_series(tmp_path / "out", entry, name)
+    return np.asarray(contract.read_entry_series(tmp_path / "out", entry, name)[1])
+
+
+@needs_image
+@pytest.mark.parametrize("method", ["TW48", "HG85", "DA02"])
+def test_live_missing_input_stays_missing_in_every_pet_method(method: str, tmp_path: Path) -> None:
+    """hargreaves with Pre writes 0 where an input is missing; compute.R keeps the step missing."""
+    levels = {"tas": 12.0, "tasmin": 5.0, "tasmax": 20.0, "pr": 40.0}
+    values = {name: [levels[name]] * 24 for name in mapping.PET_INPUTS[method]}
+    names = list(values)
+    values[names[0]][3] = math.nan
+    values[names[-1]][7] = math.nan
+    out = _run_series(tmp_path, "pet", {"pet_method": method, "latitude": 35.0}, values)
     assert np.flatnonzero(np.isnan(out)).tolist() == [3, 7]
+
+
+@needs_image
+def test_live_a_missing_month_blanks_only_the_windows_that_hold_it(tmp_path: Path) -> None:
+    precip = np.random.default_rng(1615).gamma(2.0, 30.0, 360)
+    precip[100] = math.nan
+    positions = POSITIONS | {"calibration_period": "1981/2010"}
+    out = _run_series(tmp_path, "spi", positions, {"precip": precip.tolist()})
+    assert np.flatnonzero(np.isnan(out)).tolist() == [0, 1, 100, 101, 102]

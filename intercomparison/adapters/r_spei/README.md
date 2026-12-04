@@ -60,7 +60,7 @@ The harness slice requests the `thom_closed_form` estimator, which SPEI does not
 Each directory of `fixtures/` holds a request, its inputs and the frozen result.
 
 - `spei_synthetic_*` and `spei_division_0101_*` reproduce `tests/fixture/spei_loglogistic/`. Their `precip` is the water balance `P - PET + 1000` that fixture was fitted on, and `pet` is zero. R 4.6.1 on macOS made the fixture and R 4.6.2 on Linux made these: they differ by at most 3.6e-13, not bit for bit.
-- `spi_gamma_zeros_ubpwm` and `spi_pearson3_zeros_ubpwm` hold the zero behaviour above.
+- `spi_gamma_zeros_ubpwm` and `spi_pearson3_zeros_ubpwm` hold the zero behaviour above. `spi_gamma_zeros_ubpwm_1991_2010` calibrates the same input on part of its record.
 - `spi_slice_0101_gamma_ubpwm` is the harness slice's input.
 - `spei_synthetic_glo_pppwm_all_missing` and `spei_synthetic_glo_ml_all_missing` hold the two estimators that return nothing.
 - `pet_*_0101` are 1981-2010 of climate division 0101. The division has no committed daily extremes, so `tasmin` and `tasmax` are its mean temperature minus and plus a synthetic seasonal half-range.
