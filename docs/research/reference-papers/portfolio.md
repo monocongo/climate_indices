@@ -26,7 +26,7 @@ It drafts no manuscript text, reports no new result, and upgrades no evidence st
 **Working claim.** The open Palmer implementation quantifies agreement with reference results, explains differences between recursion lineages, and gives equivalent Python and Rust results on tested release targets.
 This is a working claim, not a finding. The standard path follows NCEI `pdi.f`, and the self-calibrating path follows the Wells recursion.
 The standard-path PDSI comparison with operational nClimDiv gives a pooled median absolute difference of 0.0127 across 344 divisions (qualified external validation in [`VALIDATION.md`](../../../VALIDATION.md)).
-The cross-implementation comparison (#1633; the pre-registration file is merged in [PR #1716](https://github.com/monocongo/climate_indices/pull/1716), but its annotated tag `prereg/1633-1` does not exist yet, so under [protocol.md](protocol.md) it is not yet pre-registered; no hypothesis uses nClimDiv) has no result yet. No qualified external scPDSI product exists; a global comparison, characterization only, is owed (#1740, [decision](scpdsi-decisions.md)).
+The cross-implementation comparison (#1633; the pre-registration file is merged in [PR #1716](https://github.com/monocongo/climate_indices/pull/1716), but its annotated tag `prereg/1633-1` does not exist yet, so under [protocol.md](protocol.md) it is not yet pre-registered; no hypothesis uses nClimDiv) has no result yet. The project has not adopted an external scPDSI product for validation. A global comparison for characterization only is planned (#1740, [decision](scpdsi-decisions.md)).
 
 Three supporting results that exist today:
 

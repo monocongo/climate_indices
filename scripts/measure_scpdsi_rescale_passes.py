@@ -6,7 +6,8 @@ This is a descriptive measurement for a maintainer decision, not a pre-registere
 
 Run: ``uv run python scripts/measure_scpdsi_rescale_passes.py``
 (writes ``docs/research/reference-papers/scpdsi-rescale-passes.json``).
-Exits 1, writing nothing, if three passes do not reproduce ``scpdsi()`` and the committed oracle PDSI.
+Exits 1, writing nothing, unless the three-pass PDSI equals ``scpdsi()``'s PDSI
+and agrees with the committed oracle PDSI within ``ORACLE_ATOL``.
 """
 
 from __future__ import annotations

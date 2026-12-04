@@ -15,7 +15,7 @@ No library behaviour changes, so no ADR is needed.
 
 ## Question 1: external product
 
-No qualified external scPDSI product exists today.
+The project has not adopted an external scPDSI product for validation.
 
 - WestWide Drought Tracker: assessed and not adopted
   ([assessment](../dri-wrcc-scpdsi-assessment.md): newest files empty, no data

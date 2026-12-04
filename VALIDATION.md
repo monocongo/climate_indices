@@ -942,19 +942,17 @@ its 0.5 establishment threshold where Palmer's example and `pdi.f` use 1. This i
 excerpts, not a full-series validation, and it does not change the classification above.
 
 No further standard-Palmer external reference is required for this validation
-contract. No qualified scPDSI external product exists: the DRI/WRCC product was
-assessed and not adopted
-([assessment](docs/research/dri-wrcc-scpdsi-assessment.md)). A global-dataset
-comparison, characterization only, is planned in issue #1740.
+contract. The project has not adopted an external scPDSI product for validation.
+The project assessed the DRI/WRCC product and [did not adopt it](docs/research/dri-wrcc-scpdsi-assessment.md).
+Issue #1740 tracks a global-dataset comparison for characterization only.
 
 ## scPDSI Calibration-Anchor Measurement
 
-Wells' self-calibration methodology tunes each climate division's duration
-and K-prime factors so that, by construction, the calibration-period 2nd and
-98th percentiles of the resulting scPDSI series land at exactly -4.0000 and
-+4.0000. (`scpdsi()` takes those percentiles of the PDSI output and rescales
-the Z-index to match; the Z-index is the quantity adjusted, not the quantity
-anchored.) Measuring how closely `scpdsi()` reproduces that anchor across all
+Wells' self-calibration methodology targets -4 and +4 for the calibration-period
+2nd and 98th percentiles of the resulting scPDSI series. `scpdsi()` uses those
+percentiles of the PDSI output to rescale the Z-Index. The Z-Index is the quantity
+adjusted, but PDSI is the quantity with the percentile targets.
+Measuring how closely `scpdsi()` reaches those targets across all
 344 climate divisions (calibration period 1931-1990) verifies the
 self-calibration percentile-scaling step independently of the NOAA nClimDiv
 comparison in `tests/test_nclimdiv_reference.py` (see the "Per-Index Evidence"
@@ -966,21 +964,18 @@ uses different (fixed, national) K-factors.
 | 2nd (target -4.0000) | -4.0000 | -4.0142 | 0.0102 | 0.9730 | 74% | 93% |
 | 98th (target +4.0000) | +4.0000 | +3.9829 | 0.0130 | 1.5421 | 70% | 91% |
 
-The medians land on the target exactly while the maxima do not, because
-`scpdsi()` applies a fixed three rescaling passes rather than iterating to a
-fixed point. Divisions whose recursion has not settled within three passes
-retain the residual deviations shown above. The three passes are the Sibada
-port's, which generated the oracle fixtures; Wells et al. (2004) and the
-original C++ apply one. Repeating the rescale for up to 100 passes left 86 of
-the 344 divisions short of the convergence tolerance and enlarged the worst
-deviations, so three passes are kept
+At three passes, the median percentiles round to their targets at four decimal
+places, but individual percentiles can differ by the amounts shown above.
+The Sibada port uses three passes and generated the oracle fixtures. Wells et al. (2004) describes one
+pass, and the original C++ applies one. Within 100 passes, 86 of 344 divisions
+never reached the criterion of both percentiles within `1e-4` of their targets.
+The largest deviations at 100 passes also exceeded those at three passes.
+The library retains three passes to preserve agreement with the oracle
 ([REFIMPL-33 decision](docs/research/reference-papers/scpdsi-decisions.md)).
-That measurement was descriptive and not pre-registered; damped iteration was
-not tested, and the cause of the divergence was not analysed. The table's
-figures are regenerated and bounded by
-`test_scpdsi_calibration_anchor_lands_on_target` in
-`tests/test_nclimdiv_reference.py`, so they fail a test rather than rotting
-silently if the rescaling changes.
+The measurement was descriptive and not pre-registered. It did not test damped
+iteration or investigate the cause of divergence.
+`test_scpdsi_calibration_anchor_lands_on_target` in `tests/test_nclimdiv_reference.py`
+bounds the anchor deviations and the fractions within the two tolerances in the table.
 
 This is regression coverage over the committed fixture set, not independent
 scientific validation: it confirms the self-calibration percentile-scaling
