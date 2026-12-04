@@ -751,7 +751,7 @@ def jonking_timing_script(driver: str) -> str:
             "save('-ascii', '-double', '/work/out/supplied_pe_X.txt', 'X');",
             "save('-ascii', '-double', '/work/out/supplied_pe_Xm.txt', 'Xm');",
             "save('-ascii', '-double', '/work/out/supplied_pe_Z.txt', 'Zall');",
-            f'printf(\'{MARK}{{"wall_s": %.6f, "water_balance_s": %.6f, "recursion_s": %.6f, \' ...',
+            f'printf([\'{MARK}{{"wall_s": %.6f, "water_balance_s": %.6f, "recursion_s": %.6f, \' ...',
             '       \'"ru_maxrss_raw": %d, "ru_maxrss_unit": "KiB"}\\n\'], wall, t_wb, t_rec, peak);',
             "",
         ]
