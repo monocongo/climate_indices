@@ -22,7 +22,7 @@ def _grid() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return precip, pet, np.linspace(3.0, 9.0, CELLS)
 
 
-@pytest.mark.parametrize("mode", ["serial", "thread"])
+@pytest.mark.parametrize("mode", prototype.MODES)
 def test_driver_matches_direct_calls(grid: tuple[np.ndarray, np.ndarray, np.ndarray], mode: str) -> None:
     precip, pet, awc = grid
     outputs, failures = prototype.run_grid(precip, pet, awc, mode, workers=2, chunk=2)

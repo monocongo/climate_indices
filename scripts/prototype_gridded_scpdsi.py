@@ -19,10 +19,11 @@ import argparse
 import hashlib
 import json
 import logging
+import multiprocessing
 import os
 import platform
 import resource
-import subprocess  # nosec B404 # only re-runs this interpreter with fixed arguments
+import subprocess  # nosec B404 # re-runs this interpreter and reads git HEAD
 import sys
 import tempfile
 import time
@@ -56,7 +57,9 @@ BIN_DEGREES = 5
 def run_chunk(
     precip: np.ndarray, pet: np.ndarray, awc: np.ndarray, first: int
 ) -> tuple[int, np.ndarray, list[tuple[int, str, str]]]:
-    """Call ``scpdsi()`` on each column of a ``(time, cells)`` chunk; record failures, never abort.
+    """Call ``scpdsi()`` on each column of a ``(time, cells)`` chunk, recording the failing cells.
+
+    Calibration failures, missing AWC and empty results are recorded; any other exception aborts.
 
     Returns the chunk's first cell index, an ``(output, time, cells)`` array that stays NaN for
     a failed cell, and ``(cell, failure class, message)`` for each failure.
@@ -117,7 +120,9 @@ def run_grid(
         if mode == "thread":
             pool = ThreadPoolExecutor(workers)
         else:
-            pool = ProcessPoolExecutor(workers, initializer=_quiet)
+            # spawn everywhere: forkserver workers would be missing from the child peak memory
+            spawn = multiprocessing.get_context("spawn")
+            pool = ProcessPoolExecutor(workers, mp_context=spawn, initializer=_quiet)
         with pool:
             collect(pool.map(run_chunk, *columns))
     return outputs, sorted(failures)
@@ -205,7 +210,14 @@ def run(inputs: Path, mode: str, workers: int, repeat: int) -> dict[str, Any]:
         sample = np.linspace(0, cells - 1, min(SHARE_CELLS, cells)).astype(int)
         result["extension_share"] = kernel_share(precip[:, sample], pet[:, sample], awc[sample])
         result["failures"] = [
-            {"cell": cell, "lat": float(lat[cell]), "lon": float(lon[cell]), "class": kind, "message": message}
+            {
+                "cell": cell,
+                "lat": float(lat[cell]),
+                "lon": float(lon[cell]),
+                "awc_inches": float(awc[cell]),
+                "class": kind,
+                "message": message,
+            }
             for cell, kind, message in failures
         ]
         result["failure_classes"] = dict(Counter(kind for _, kind, _ in failures))
@@ -270,11 +282,15 @@ def harmonized_awc(prcp0: xr.DataArray, raster_dir: Path, cache_dir: Path) -> tu
 
 def prepare(prcp_path: Path, tavg_path: Path, raster_dir: Path, cache_dir: Path, stride: int, out: Path) -> None:
     """Write the strided T4 subset, with its PET and AWC, as one ``.npz``."""
+    began = time.perf_counter()
     sys.path.insert(0, str(ROOT / "intercomparison"))
     import t4_nclimgrid as tier  # type: ignore[import-not-found]
 
     with ExitStack() as stack:
         prcp, tavg = tier._window(stack, prcp_path, "prcp"), tier._window(stack, tavg_path, "tavg")
+        for coordinate in tier.DIMS:
+            if not np.array_equal(prcp[coordinate].values, tavg[coordinate].values):
+                raise SystemExit(f"prcp and tavg differ in {coordinate} over the window")
         mask = tier.land_mask(prcp)
         rows, cols = np.nonzero(mask[::stride, ::stride])
         precip_mm = prcp.isel(lat=slice(None, None, stride), lon=slice(None, None, stride)).values[:, rows, cols]
@@ -284,7 +300,9 @@ def prepare(prcp_path: Path, tavg_path: Path, raster_dir: Path, cache_dir: Path,
         prcp0 = prcp.isel(time=0).load()
     if precip_mm.shape[0] != 12 * (END_YEAR - START_YEAR + 1):
         raise SystemExit(f"expected {START_YEAR}-{END_YEAR} monthly, got {precip_mm.shape[0]} steps")
+    start = time.perf_counter()
     awc_grid, filled = harmonized_awc(prcp0, raster_dir, cache_dir)
+    awc_seconds = time.perf_counter() - start
     awc = awc_grid[::stride, ::stride][rows, cols]
     with np.errstate(all="ignore"):
         start = time.perf_counter()
@@ -309,7 +327,11 @@ def prepare(prcp_path: Path, tavg_path: Path, raster_dir: Path, cache_dir: Path,
         "cells_with_nonfinite_precip": int((~np.isfinite(precip)).any(axis=0).sum()),
         "cells_with_nonfinite_pet": int((~np.isfinite(pet)).any(axis=0).sum()),
         "pet_seconds": pet_seconds,
+        "awc_seconds": awc_seconds,
     }
+    # taken before the .npz is written, which a real driver would not do
+    provenance["prepare_seconds"] = time.perf_counter() - began
+    provenance["prepare_peak_rss_bytes"] = _rss_bytes(resource.RUSAGE_SELF)
     np.savez(out, precip=precip, pet=pet, awc=awc, lat=lat, lon=lon, provenance=json.dumps(provenance))
     print(json.dumps(provenance, indent=2))
 
