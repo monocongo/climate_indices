@@ -746,3 +746,6 @@ def test_zero_inflated_helpers_reject_an_unknown_distribution() -> None:
         lmoments.fit_zero_inflated(np.arange(8.0), "gamma")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="gamma"):
         lmoments.cdf_zero_inflated(1.0, 0.5, 1.0, 1.0, 0.0, "gamma")  # type: ignore[arg-type]
+    # an unhashable value is not a distribution name either
+    with pytest.raises(ValueError, match="pe3"):
+        lmoments.fit_zero_inflated(np.arange(8.0), ["pe3"])  # type: ignore[arg-type]

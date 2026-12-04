@@ -187,12 +187,12 @@ def samlmu_censored(values: ArrayLike, threshold: float) -> np.ndarray:
     threshold = float(threshold)
     if not np.isfinite(threshold):
         raise ValueError("The censoring threshold must be finite")
-    precision = np.asarray(values).dtype
-    if np.issubdtype(precision, np.floating):
+    data: np.ndarray = np.ma.asarray(values)
+    if np.issubdtype(data.dtype, np.floating):
         # compare in the data's own precision, as ``values <= threshold`` does
         with np.errstate(over="ignore"):
-            threshold = float(precision.type(threshold))
-    return _screened_moments(values, threshold)
+            threshold = float(data.dtype.type(threshold))
+    return _screened_moments(data, threshold)
 
 
 def _screened_moments(values: ArrayLike, threshold: float | None = None) -> np.ndarray:
@@ -428,7 +428,7 @@ _ZERO_INFLATED: dict[str, tuple[_Estimator, Callable[..., _FloatResult]]] = {
 
 def _zero_inflated_functions(distribution: str) -> tuple[_Estimator, Callable[..., _FloatResult]]:
     """The estimator and CDF of the continuous part."""
-    if distribution not in _ZERO_INFLATED:
+    if not isinstance(distribution, str) or distribution not in _ZERO_INFLATED:
         raise ValueError(f"Unknown distribution {distribution!r}; expected one of {', '.join(_ZERO_INFLATED)}")
     return _ZERO_INFLATED[distribution]
 
