@@ -205,6 +205,11 @@ curl -X POST "https://api.climateengine.org/timeseries/standard_index/coordinate
 The endpoint refuses a precomputed drought product as its input: use
 `GRIDMET`, not `GRIDMET_DROUGHT`, as the dataset.
 
+A `standard_index` request accepts at most two coordinates (three return HTTP 500, measured
+2026-11-11) and one variable and accumulation. The
+[intercomparison provider adapters](https://github.com/monocongo/climate_indices/blob/main/intercomparison/README.md#provider-adapters-earth-engine-and-climate-engine)
+plan requests within that limit under a stated cap and cache the responses locally.
+
 The standard-index endpoint returns indices, not raw precipitation or ET.
 Use `/timeseries/native/coordinates` to request raw inputs for a new calculation.
 The live response contains one `Data` block per point, labelled by `Metadata.DRI_OBJECTID`.

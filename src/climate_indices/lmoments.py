@@ -1,632 +1,505 @@
-"""Computation of L-moments used for Pearson Type-III distribution fitting"""
+"""Sample L-moments and L-moment parameter estimates for the GLO, GEV and Pearson III distributions.
+
+Provenance: a clean-room implementation of the equations in J. R. M. Hosking and
+J. R. Wallis, *Regional Frequency Analysis: An Approach Based on L-Moments*
+(Cambridge University Press, 1997), Appendix A, in the sections on the
+generalized logistic, generalized extreme-value and Pearson type III
+distributions. No GPL source was consulted.
+
+Parameters follow Hosking's conventions: location ``xi``, scale ``alpha`` and
+shape ``k`` for the generalized logistic (GLO) and generalized extreme-value
+(GEV) distributions, and mean ``mu``, standard deviation ``sigma`` and skewness
+``gamma`` for Pearson type III (PE3). They map to SciPy as follows:
+
+* GEV: ``scipy.stats.genextreme(c=k, loc=xi, scale=alpha)``; SciPy's ``c`` has
+  the sign of Hosking's ``k``.
+* PE3: ``scipy.stats.pearson3(skew=gamma, loc=mu, scale=sigma)``.
+* GLO, ``F(x) = 1 / (1 + y**(1/k))`` with ``y = 1 - k (x - xi) / alpha``, is not
+  ``scipy.stats.genlogistic``, which is a different family. For ``k < 0`` it is
+  ``scipy.stats.fisk(c=-1/k, loc=xi + alpha/k, scale=-alpha/k)``; for ``k > 0``
+  it is the reflection of that, since ``X ~ GLO(xi, alpha, k)`` exactly when
+  ``-X ~ GLO(-xi, alpha, -k)``; for ``k = 0`` it is
+  ``scipy.stats.logistic(loc=xi, scale=alpha)``.
+"""
 
 import logging
-from math import pi, sin, sqrt
+from collections.abc import Callable
+from typing import cast
 
 import numpy as np
-from scipy import special
+from numpy.typing import ArrayLike
+from scipy import special, stats
+from scipy.optimize import elementwise
 
-from climate_indices import utils
+__all__ = [
+    "MIN_VALUES_FOR_LMOMENTS",
+    "cdfgev",
+    "cdfglo",
+    "cdfpe3",
+    "fit",
+    "fit_gev",
+    "fit_gev_spatial",
+    "fit_glo",
+    "fit_glo_spatial",
+    "fit_spatial",
+    "pelgev",
+    "pelglo",
+    "pelpe3",
+    "samlmu",
+]
 
-# declare the function names that should be included in the public API for this module
-__all__ = ["fit"]
-
-# Retrieve logger and set desired logging level
-_logger = utils.get_logger(__name__, logging.WARN)
-
-# Configuration constants for L-moments computation
-# Minimum number of non-NaN values required for L-moments estimation
 MIN_VALUES_FOR_LMOMENTS = 4
 
-# Generalized logistic (GLO) parameter estimation treats a smaller |shape| than this
-# as exactly zero, matching the SMALL constant in Hosking's PELGLO subroutine
-_GLO_SMALL = 1e-6
+_logger = logging.getLogger(__name__)
 
-# Pearson Type III parameter-estimation coefficients from the Hosking RC20525
-# 'pearson3' subroutine, shared by the single-series and cell-axis fits
-# (c1, c2, c3, d1, d2, d3, d4, d5, d6)
-_PEARSON3_COEFFICIENTS = (
-    0.2906,
-    0.1882,
-    0.0442,
-    0.36067,
-    -0.59567,
-    0.25361,
-    -2.78861,
-    2.56096,
-    -0.77045,
+_LN2 = np.log(2.0)
+_LN3 = np.log(3.0)
+
+# |k| below which (1 - Gamma(1 + k)) / k and the GLO location term use their series
+_GAMMA_SERIES_LIMIT = 1e-2
+_GLO_SERIES_LIMIT = 1e-3
+
+# |tau_3| below which a Pearson III fit is the normal distribution; the skew dropped is below 1e-7
+_PE3_NORMAL_LIMIT = 1e-8
+# the cutoff of fit() and fit_spatial(), whose outputs predate the refined shape
+_PE3_FIT_NORMAL_LIMIT = 1e-6
+# |k| at or below which fit_glo() and fit_glo_spatial() return the plain logistic, the
+# cutoff the log-logistic transforms and the Rust fitter apply
+_GLO_FIT_ZERO_SHAPE_LIMIT = 1e-6
+# gamma shape from which the large-shape expansion replaces the incomplete-beta root: there the
+# expansion is good to 1e-12 and scipy.special.betainc is not
+_PE3_ASYMPTOTIC_SHAPE = 1000.0
+
+_FloatResult = np.ndarray | np.float64
+_Parameters = tuple[_FloatResult, _FloatResult, _FloatResult]
+_Estimator = Callable[[ArrayLike, ArrayLike, ArrayLike], _Parameters]
+
+
+def _raw_moments(values: ArrayLike, *, center: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Sample size, l1, l2 and t3 along axis 0, without screening degenerate samples."""
+    data: np.ndarray = np.ma.filled(np.ma.asarray(values, dtype=float), np.nan)
+    # time goes last and contiguous, and one rank at a time is accumulated across every cell:
+    # This keeps each cell's summation order independent of the block shape. The legacy
+    # fits use uncentered values to match the Rust kernel; samlmu centers the values.
+    ordered = np.sort(np.ascontiguousarray(np.moveaxis(data, 0, -1)), axis=-1)  # NaNs sort last
+    count = np.count_nonzero(~np.isnan(ordered), axis=-1, keepdims=True)
+    rank = np.arange(ordered.shape[-1], dtype=float)
+    in_sample = rank < count
+
+    sums = np.zeros(ordered.shape[:-1] + (3,))
+    offset: float | np.ndarray = 0.0
+    constant: bool | np.ndarray = False
+    if ordered.shape[-1]:
+        lowest = ordered[..., 0]
+        highest = np.take_along_axis(ordered, np.maximum(count - 1, 0), axis=-1)[..., 0]
+        constant = lowest == highest
+        if center:
+            # Center towards zero to preserve small spreads without increasing any magnitude.
+            offset = np.where(lowest > 0.0, lowest, np.where(highest < 0.0, highest, 0.0))
+    with np.errstate(all="ignore"):
+        for index in range(ordered.shape[-1]):
+            value = ordered[..., index]
+            if center:
+                value = value - offset
+            value = np.where(in_sample[..., index], value, 0.0)
+            sums[..., 0] += value
+            term = value * index
+            sums[..., 1] += term
+            sums[..., 2] += term * (index - 1.0)
+
+        sample_size = count[..., 0]
+        sums[..., 0] /= sample_size
+        y = sample_size - 1.0
+        z = sample_size * y
+        sums[..., 1] /= z
+        sums[..., 2] /= z * (y - 1.0)
+        # Hosking's SAMLMR combination, in the operation order the Rust kernel uses
+        l2 = 2.0 * sums[..., 1] - sums[..., 0]
+        t3 = (sums[..., 0] - 6.0 * sums[..., 1] + 6.0 * sums[..., 2]) / l2
+        # a constant sample has no spread; its sums can carry a rounding residue (#1583)
+        l2 = np.where(constant, 0.0, l2)
+        l1 = sums[..., 0] + offset if center else sums[..., 0]
+    return count[..., 0], l1, l2, t3
+
+
+def samlmu(values: ArrayLike) -> np.ndarray:
+    """
+    Sample L-moments of each column, from unbiased probability-weighted moments.
+
+    :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
+        NaN and masked observations are ignored column by column
+    :return: array shaped (3, ``*cells``) holding l1, l2 and the L-skewness t3; all three
+        are NaN for a column with fewer than four values, with non-finite moments, or with l2 <= 0
+    """
+    count, l1, l2, t3 = _raw_moments(values, center=True)
+    # an infinite observation, or a moment that overflowed, is not a usable sample
+    finite = np.isfinite(l1) & np.isfinite(l2) & np.isfinite(t3)
+    degenerate = (count < MIN_VALUES_FOR_LMOMENTS) | ~(l2 > 0.0) | ~finite
+    return np.where(degenerate, np.nan, np.stack([l1, l2, t3]))
+
+
+def _screen(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Broadcast the L-moments, replacing every unusable set (l2 <= 0 or abs(t3) >= 1) with NaN."""
+    l1, l2, t3 = np.broadcast_arrays(np.asarray(l1, float), np.asarray(l2, float), np.asarray(t3, float))
+    valid = np.isfinite(l1) & np.isfinite(l2) & (l2 > 0.0) & (np.abs(t3) < 1.0)
+    return np.where(valid, l1, np.nan), np.where(valid, l2, np.nan), np.where(valid, t3, np.nan)
+
+
+def pelglo(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
+    """
+    Generalized logistic parameters from L-moments.
+
+    :param l1: mean
+    :param l2: L-scale
+    :param t3: L-skewness
+    :return: location xi, scale alpha and shape k; NaN where l2 <= 0 or abs(t3) >= 1
+    """
+    l1, l2, t3 = _screen(l1, l2, t3)
+    k = -t3
+    with np.errstate(all="ignore"):
+        magnitude = np.abs(k)
+        # Reflect sin(pi*abs(k)) about pi/2 to retain the distance to unit shape.
+        gap = 1.0 - magnitude
+        ratio = np.sinc(np.minimum(magnitude, gap)) * np.where(magnitude > 0.5, gap / magnitude, 1.0)
+        alpha = l2 * ratio
+        # (l2 - alpha) / k cancels for small k; the series for the correction does not.
+        angle = np.pi * k
+        series = np.pi * (angle / 6.0 + 7.0 * angle**3 / 360.0 + 31.0 * angle**5 / 15120.0)
+        xi = l1 + np.where(magnitude < _GLO_SERIES_LIMIT, alpha * series, (l2 - alpha) / k)
+    return xi[()], alpha[()], k[()]
+
+
+def _gev_shape(t3: np.ndarray) -> np.ndarray:
+    """Solve (1 - 3**-k) / (1 - 2**-k) = (3 + t3) / 2 for k > -1 by Newton-Raphson; NaN passes through."""
+    c = 2.0 / (3.0 + t3) - _LN2 / _LN3
+    k = 7.8590 * c + 2.9554 * c**2
+    delta = _LN3 - _LN2
+    # The ratio decreases from 2 to 1. Work with the gap to each limit to retain tail precision.
+    active = np.ones(np.shape(t3), dtype=bool)
+    for _ in range(100):
+        # exprel(x) = expm1(x) / x carries the k -> 0 limit
+        ratio = _LN3 * special.exprel(-k * _LN3) / (_LN2 * special.exprel(-k * _LN2))
+        near_zero = np.abs(k) < 1e-6
+        away = np.where(near_zero, 1.0, k)
+        log_slope = np.where(
+            near_zero,
+            (_LN2 - _LN3) / 2.0,
+            _LN3 / np.expm1(away * _LN3) - _LN2 / np.expm1(away * _LN2),
+        )
+        lower_gap = np.exp(-k * _LN2) * delta * special.exprel(-k * delta) / (_LN2 * special.exprel(-k * _LN2))
+        near_upper = k < -0.5
+        upper_k = np.where(near_upper, k, -0.5)
+        d = upper_k + 1.0
+        upper_gap = (4.0 * np.expm1(-d * _LN2) - 3.0 * np.expm1(-d * _LN3)) / np.expm1(-upper_k * _LN2)
+        residual = np.where(near_upper, (1.0 - t3) / 2.0 - upper_gap, lower_gap - (1.0 + t3) / 2.0)
+        updated = k - residual / (ratio * log_slope)
+        updated = np.where(updated <= -1.0, np.maximum((k - 1.0) / 2.0, np.nextafter(-1.0, 0.0)), updated)
+        # a cell at float noise of the root oscillates between two neighbors; freeze it there
+        moved = np.abs(updated - k) > 1e-15 * np.maximum(1.0, np.abs(k))
+        # a converged cell is frozen, so its result does not depend on the rest of the block
+        k = np.where(active, updated, k)
+        active = active & moved
+        if not np.any(active):
+            break
+    return cast(np.ndarray, k)
+
+
+def _gamma_term(k: np.ndarray) -> np.ndarray:
+    """(1 - Gamma(1 + k)) / k, equal to the Euler constant at k = 0."""
+    near_zero = np.abs(k) < _GAMMA_SERIES_LIMIT
+    small = np.where(near_zero, k, 0.0)
+    # ln Gamma(1 + k) / k = -euler + sum over n >= 2 of -zeta(n) (-k)**(n - 1) / n
+    log_over_k = -np.euler_gamma - sum(special.zeta(n) * (-small) ** (n - 1) / n for n in range(2, 10))
+    series = -log_over_k * special.exprel(small * log_over_k)
+    away = np.where(near_zero, 1.0, k)
+    return cast(np.ndarray, np.where(near_zero, series, (1.0 - special.gamma(1.0 + away)) / away))
+
+
+def pelgev(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
+    """
+    Generalized extreme-value parameters from L-moments.
+
+    :param l1: mean
+    :param l2: L-scale
+    :param t3: L-skewness
+    :return: location xi, scale alpha and shape k; NaN where l2 <= 0 or abs(t3) >= 1
+    """
+    l1, l2, t3 = _screen(l1, l2, t3)
+    with np.errstate(all="ignore"):
+        k = _gev_shape(t3)
+        # k / (1 - 2**-k) = 1 / (ln 2 exprel(-k ln 2))
+        alpha = l2 / (_LN2 * special.exprel(-k * _LN2) * special.gamma(1.0 + k))
+        xi = l1 - alpha * _gamma_term(k)
+    return xi[()], alpha[()], k[()]
+
+
+def _pe3_start_shape(abs_t3: np.ndarray) -> np.ndarray:
+    """Rational approximation of the gamma shape with L-skewness ``abs_t3``; good to about 3e-5."""
+    with np.errstate(all="ignore"):
+        z = 3.0 * np.pi * abs_t3**2
+        low = (1.0 + 0.2906 * z) / (z + 0.1882 * z**2 + 0.0442 * z**3)
+        z_high = 1.0 - abs_t3
+        high = (0.36067 * z_high - 0.59567 * z_high**2 + 0.25361 * z_high**3) / (
+            1.0 - 2.78861 * z_high + 2.56096 * z_high**2 - 0.77045 * z_high**3
+        )
+        # the cutoff is the Rust kernel's (crates/climate-indices/src/pearson.rs), so the
+        # unrefined fit stays comparable with it across the branch
+        return np.asarray(np.where(abs_t3 < 0.333333333, low, high))
+
+
+def _pe3_gamma_shape(abs_t3: np.ndarray) -> np.ndarray:
+    """Gamma shape whose L-skewness is ``abs_t3``, for 0 < abs_t3 < 1; NaN passes through."""
+    shape = _pe3_start_shape(abs_t3)
+    with np.errstate(all="ignore"):
+        # inverse of tau_3 = (1 + 11/216/a - 0.026138/a**2 ...) / sqrt(3 pi a); the last
+        # coefficient was obtained numerically by high-precision quadrature
+        leading = 1.0 / (3.0 * np.pi * abs_t3**2)
+        expansion = leading + 11.0 / 108.0 - 0.0600566 / leading
+
+    large = leading >= _PE3_ASYMPTOTIC_SHAPE
+    # Near unit L-skewness, betainc loses the gap to 2/3. Invert its leading term instead.
+    gap = 1.0 - abs_t3
+    small = gap < 1e-8
+    shape = np.where(small, gap / (4.0 * _LN2), np.where(large, expansion, shape))
+    solve = ~(large | small) & np.isfinite(shape)
+    if solve.any():
+        start = shape[solve]
+        root = elementwise.find_root(
+            lambda a, target: 6.0 * special.betainc(a, 2.0 * a, 1.0 / 3.0) - 3.0 - target,
+            (0.9 * start, 1.1 * start),
+            args=(np.asarray(abs_t3)[solve],),
+        )
+        shape[solve] = np.where(root.success, root.x, start)
+    return shape
+
+
+def _pe3_parameters(
+    l1: ArrayLike,
+    l2: ArrayLike,
+    t3: ArrayLike,
+    gamma_shape: Callable[[np.ndarray], np.ndarray],
+    normal_limit: float,
+) -> _Parameters:
+    """Pearson III parameters, given how to find the gamma shape and where to take the normal limit."""
+    l1, l2, t3 = _screen(l1, l2, t3)
+    normal = np.abs(t3) <= normal_limit
+    shape = gamma_shape(np.where(normal, np.nan, np.abs(t3)))
+    with np.errstate(all="ignore"):
+        # poch(a, 1/2) = Gamma(a + 1/2) / Gamma(a), accurate where a difference of gammaln cancels
+        scale_factor = np.sqrt(np.pi) * (np.sqrt(shape) / special.poch(shape, 0.5))
+        sigma = l2 * np.where(normal, np.sqrt(np.pi), scale_factor)
+        gamma = np.where(normal, 0.0, np.sign(t3) * 2.0 / np.sqrt(shape))
+    return l1[()], sigma[()], gamma[()]
+
+
+def pelpe3(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
+    """
+    Pearson type III parameters from L-moments.
+
+    :param l1: mean
+    :param l2: L-scale
+    :param t3: L-skewness
+    :return: mean mu, standard deviation sigma and skewness gamma; NaN where l2 <= 0
+        or abs(t3) >= 1. The fit uses the normal limit when abs(t3) <= 1e-8.
+    """
+    return _pe3_parameters(l1, l2, t3, _pe3_gamma_shape, _PE3_NORMAL_LIMIT)
+
+
+def _reduced_variate(x: ArrayLike, xi: ArrayLike, alpha: ArrayLike, k: ArrayLike) -> np.ndarray:
+    """-log(1 - k (x - xi) / alpha) / k, infinite outside the support; (x - xi) / alpha at k = 0."""
+    x, xi, alpha, k = (np.asarray(item, float) for item in (x, xi, alpha, k))
+    with np.errstate(all="ignore"):
+        scale = np.where(alpha > 0.0, alpha, np.nan)
+        delta = x - xi
+        z = delta / scale
+        overflow = np.isinf(delta) & np.isfinite(x) & np.isfinite(xi)
+        if np.any(overflow):
+            z = np.where(overflow, x / scale - xi / scale, z)
+        argument = -k * z
+        # Use the limit when the logarithm would lose the shape factor to rounding.
+        use_limit = (k == 0.0) | (np.abs(argument) < np.finfo(float).eps / 2.0)  # NOSONAR (S1244)
+        return cast(np.ndarray, np.where(use_limit, z, -np.log1p(np.maximum(argument, -1.0)) / k))
+
+
+def cdfglo(x: ArrayLike, xi: ArrayLike, alpha: ArrayLike, k: ArrayLike) -> _FloatResult:
+    """
+    Generalized logistic cumulative distribution function.
+
+    :param x: quantiles
+    :param xi: location
+    :param alpha: scale, positive
+    :param k: shape
+    :return: non-exceedance probabilities, 0 or 1 beyond the bound of the support
+    """
+    return cast("_FloatResult", special.expit(_reduced_variate(x, xi, alpha, k))[()])
+
+
+def cdfgev(x: ArrayLike, xi: ArrayLike, alpha: ArrayLike, k: ArrayLike) -> _FloatResult:
+    """
+    Generalized extreme-value cumulative distribution function.
+
+    :param x: quantiles
+    :param xi: location
+    :param alpha: scale, positive
+    :param k: shape
+    :return: non-exceedance probabilities, 0 or 1 beyond the bound of the support
+    """
+    with np.errstate(over="ignore"):
+        return cast("_FloatResult", np.exp(-np.exp(-_reduced_variate(x, xi, alpha, k)))[()])
+
+
+def cdfpe3(x: ArrayLike, mu: ArrayLike, sigma: ArrayLike, gamma: ArrayLike) -> _FloatResult:
+    """
+    Pearson type III cumulative distribution function, evaluated by ``scipy.stats.pearson3``.
+
+    :param x: quantiles
+    :param mu: mean
+    :param sigma: standard deviation, positive
+    :param gamma: skewness; SciPy treats abs(gamma) below about 1.6e-5 as normal
+    :return: non-exceedance probabilities
+    """
+    scale = np.asarray(sigma, float)
+    return np.asarray(stats.pearson3.cdf(x, gamma, loc=mu, scale=np.where(scale > 0.0, scale, np.nan)))[()]
+
+
+def _pe3_unrefined(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
+    """
+    The Pearson III estimate behind fit() and fit_spatial(): the rational shape, without refinement.
+
+    SPI and SPEI outputs and the Rust kernel's parity rest on it; #1745 moves both
+    backends to :func:`pelpe3` together.
+    """
+    return _pe3_parameters(l1, l2, t3, _pe3_start_shape, _PE3_FIT_NORMAL_LIMIT)
+
+
+def _glo_unrefined(l1: ArrayLike, l2: ArrayLike, t3: ArrayLike) -> _Parameters:
+    """
+    The GLO estimate behind fit_glo() and fit_glo_spatial(): pelglo with a negligible shape zeroed.
+
+    SPEI outputs and the Rust kernel's parity rest on it; #1745 moves both backends to
+    :func:`pelglo` together.
+    """
+    xi, alpha, k = pelglo(l1, l2, t3)
+    zero = np.abs(k) <= _GLO_FIT_ZERO_SHAPE_LIMIT
+    return np.where(zero, l1, xi)[()], np.where(zero, l2, alpha)[()], np.where(zero, 0.0, k)[()]
+
+
+def _fit_series(
+    timeseries: np.ndarray,
+    estimator: _Estimator,
+    distribution: str,
+    shape_name: str,
+    remedy: str,
+    require_finite: bool = False,
+) -> dict[str, float]:
+    """Fit one series, raising ValueError for a sample that has no valid L-moments."""
+    timeseries = np.asanyarray(timeseries)
+    if timeseries.ndim != 1:
+        raise ValueError(f"Expected one-dimensional timeseries, got shape {timeseries.shape}")
+    count, l1, l2, t3 = _raw_moments(timeseries)
+    if count < MIN_VALUES_FOR_LMOMENTS:
+        message = (
+            "Insufficient number of values to perform sample L-moments estimation: "
+            f"{count} non-NaN values found (minimum {MIN_VALUES_FOR_LMOMENTS} required).{remedy}"
+        )
+        _logger.warning(message)
+        raise ValueError(message)
+
+    loc, scale, shape = estimator(l1, l2, t3)
+    # an infinite observation gives non-finite moments
+    invalid = not np.isfinite([l1, l2, t3]).all() or l2 <= 0.0 or abs(t3) >= 1.0
+    # an underflowed scale is no more usable than a non-finite one
+    unfit = not np.isfinite([loc, scale, shape]).all() or scale <= 0.0
+    if invalid or (require_finite and unfit):
+        message = f"Unable to calculate {distribution} parameters due to invalid L-moments"
+        _logger.error(message)
+        raise ValueError(message)
+    return {"loc": float(loc), "scale": float(scale), shape_name: float(shape)}
+
+
+def _fit_cells(values: np.ndarray, estimator: _Estimator) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Fit every column, zeroing the parameters of a column that cannot be fitted."""
+    count, l1, l2, t3 = _raw_moments(values)
+    loc, scale, shape = estimator(l1, l2, np.where(count >= MIN_VALUES_FOR_LMOMENTS, t3, np.nan))
+    valid = np.isfinite(loc) & np.isfinite(scale) & (scale > 0.0) & np.isfinite(shape)
+    return np.where(valid, loc, 0.0), np.where(valid, scale, 0.0), np.where(valid, shape, 0.0), np.asarray(valid)
+
+
+_PEARSON_REMEDY = (
+    " This commonly occurs in dry regions with extensive zero precipitation."
+    " Consider using Gamma distribution instead of Pearson Type III for such areas."
 )
 
 
 def fit(timeseries: np.ndarray) -> dict[str, float]:
     """
-    Returns the L-Moments fit (loc, scale, skew) corresponding to the
-    input array of values.
+    Pearson type III L-moment fit of a series.
 
-    :param timeseries:
-    :return:
+    Unlike :func:`pelpe3`, the gamma shape is left at its rational approximation (skewness
+    within about 1.5e-5, relative) and abs(t3) <= 1e-6 is fitted as normal.
+
+    :param timeseries: 1-D observations; NaN and masked values are ignored
+    :return: ``loc`` (mean), ``scale`` (standard deviation) and ``skew``
+    :raises ValueError: input is not one-dimensional, fewer than four values,
+        non-finite moments, l2 <= 0, or abs(t3) >= 1
     """
-
-    # estimate the L-moments of the values array
-    lmoments = _estimate_lmoments(timeseries)
-
-    # validate the L-Moments
-    if (lmoments[1] <= 0.0) or (abs(lmoments[2]) >= 1.0):
-        message = "Unable to calculate Pearson Type III parameters " + "due to invalid L-moments"
-        _logger.error(message)
-        raise ValueError(message)
-
-    return _estimate_pearson3_parameters(lmoments)
-
-
-def _estimate_pearson3_parameters(lmoments: np.ndarray) -> dict[str, float]:
-    """
-    Estimate parameters via L-moments for the Pearson Type III distribution,
-    based on Fortran code written for inclusion in IBM Research Report RC20525,
-    'FORTRAN ROUTINES FOR USE WITH THE METHOD OF L-MOMENTS, VERSION 3'
-    by J. R. M. Hosking, IBM Research Division, T. J. Watson Research Center,
-    Yorktown Heights, NY 10598
-
-    This is a Python translation of the original Fortran subroutine
-    named 'pearson3'.
-
-    :param lmoments: 3-element, 1-D (flat) array containing the first
-        three L-moments (lambda-1, lambda-2, and tau-3)
-    :return: the Pearson Type III parameters corresponding to the input L-moments
-    :rtype: a dictionary with the keys "loc", "scale", and "skew" (float values)
-    """
-
-    c1, c2, c3, d1, d2, d3, d4, d5, d6 = _PEARSON3_COEFFICIENTS
-    t3 = abs(lmoments[2])  # L-skewness?
-
-    # ensure the validity of the L-moments
-    if (lmoments[1] <= 0) or (t3 >= 1):
-        message = "Unable to calculate Pearson Type III parameters due to invalid L-moments"
-        _logger.error(message)
-        raise ValueError(message)
-
-    # initialize the output values
-    # loc, scale, skew
-
-    # the first Pearson Type III parameter is the same as the first L-moment
-    loc = lmoments[0]
-
-    if t3 <= 1e-6:
-        # skewness is effectively zero
-        scale = lmoments[1] * sqrt(pi)
-        skew = 0.0
-
-    else:
-        if t3 < 0.333333333:
-            t = pi * 3 * t3 * t3
-            alpha = (1.0 + (c1 * t)) / (t * (1.0 + (t * (c2 + (t * c3)))))
-        else:
-            t = 1.0 - t3
-            alpha = t * (d1 + (t * (d2 + (t * d3)))) / (1.0 + (t * (d4 + (t * (d5 + (t * d6))))))
-
-        alpha_root = sqrt(alpha)
-        # gamma(alpha) / gamma(alpha + 0.5) via poch: the gammaln difference cancels for large alpha
-        beta = sqrt(pi) * lmoments[1] / special.poch(alpha, 0.5)
-        scale = beta * alpha_root
-
-        # the sign of the third L-moment determines
-        # the sign of the third Pearson Type III parameter
-        if lmoments[2] < 0:
-            skew = -2.0 / alpha_root
-        else:
-            skew = 2.0 / alpha_root
-
-    return {"loc": loc, "skew": skew, "scale": scale}
+    return _fit_series(timeseries, _pe3_unrefined, "Pearson Type III", "skew", _PEARSON_REMEDY)
 
 
 def fit_spatial(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Returns the L-Moments fits (loc, scale, skew) for every cell of an array whose
-    first axis is the sample axis.
-
-    Cell-axis counterpart of :func:`fit`: instead of raising on the first cell whose
-    sample is too short or whose L-moments are invalid, the invalid cells are marked
-    in the returned validity mask so the caller can apply its own fallback.
-
-    Args:
-        values: Array of samples with shape (samples, *cells).
-
-    Returns:
-        Tuple of (loc, scale, skew, valid), each array shaped like values.shape[1:].
     """
-    lmoments, valid = _estimate_lmoments_spatial(values)
-    locs, scales, skews, valid = _estimate_pearson3_parameters_spatial(lmoments, valid)
-    return locs, scales, skews, valid
+    Pearson type III L-moment fit of every column, estimated as :func:`fit` does.
 
-
-def _estimate_pearson3_parameters_spatial(
-    lmoments: np.ndarray,
-    valid: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    :param values: observations shaped (time, ``*cells``)
+    :return: mean, standard deviation, skewness and validity, each shaped ``cells``;
+        parameters are zero where invalid
     """
-    Cell-axis counterpart of :func:`_estimate_pearson3_parameters`.
-
-    Every branch is evaluated for every cell with NumPy operations and the result is
-    masked by the validity of the cell's L-moments, rather than returning early. The
-    refined validity mask is returned so callers see the same cells the single-series
-    fit would reject.
-
-    :param lmoments: array of the first three L-moments, shaped (3, *cells)
-    :param valid: boolean array shaped (*cells) marking usable L-moments
-    :return: tuple of (loc, scale, skew, valid) arrays shaped (*cells); invalid cells
-        are zero and marked invalid
-    """
-    c1, c2, c3, d1, d2, d3, d4, d5, d6 = _PEARSON3_COEFFICIENTS
-    locs = lmoments[0]
-    second_lmoment = lmoments[1]
-    t3 = np.abs(lmoments[2])
-    valid = valid & (second_lmoment > 0) & (t3 < 1.0)
-
-    zero_skew = t3 <= 1e-6
-    low_skew = (~zero_skew) & (t3 < 0.333333333)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        t_low = pi * 3 * t3 * t3
-        alpha_low = (1.0 + (c1 * t_low)) / (t_low * (1.0 + (t_low * (c2 + (t_low * c3)))))
-        t_high = 1.0 - t3
-        alpha_high = (
-            t_high * (d1 + (t_high * (d2 + (t_high * d3)))) / (1.0 + (t_high * (d4 + (t_high * (d5 + (t_high * d6))))))
-        )
-        alpha = np.where(zero_skew, 0.0, np.where(low_skew, alpha_low, alpha_high))
-        alpha_root = np.sqrt(alpha)
-        beta = np.sqrt(pi) * second_lmoment / special.poch(alpha, 0.5)
-        scales = np.where(zero_skew, second_lmoment * sqrt(pi), beta * alpha_root)
-        skews = np.where(zero_skew, 0.0, np.where(lmoments[2] < 0, -2.0 / alpha_root, 2.0 / alpha_root))
-
-    return (
-        np.where(valid, locs, 0.0),
-        np.where(valid, scales, 0.0),
-        np.where(valid, skews, 0.0),
-        valid,
-    )
-
-
-def _estimate_lmoments_spatial(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Cell-axis counterpart of :func:`_estimate_lmoments`.
-
-    The per-series accumulator is a sequential loop over the sorted sample ranks; the
-    same loop runs here with every cell evaluated at once, so each cell's additions
-    happen in the same order as the single-series fit.
-
-    :param values: array of samples with shape (samples, *cells)
-    :return: tuple of (lmoments, valid) with lmoments shaped (3, *cells) and valid
-        shaped (*cells)
-    """
-    if np.ma.isMaskedArray(values):
-        values = np.ma.filled(values.astype(float), np.nan)
-    else:
-        values = np.asarray(values, dtype=float)
-    number_of_values = np.count_nonzero(~np.isnan(values), axis=0)
-    sorted_values = np.sort(values, axis=0)
-
-    sample_count, *cell_shape = values.shape
-    # a constant cell has no spread: the sums below can carry a floating-point residue
-    # for a constant that is not exactly representable, and reading it as an L-scale
-    # would fit a degenerate distribution (#1583)
-    constant = np.zeros(cell_shape, dtype=bool)
-    if sample_count:
-        highest = np.take_along_axis(sorted_values, np.maximum(number_of_values - 1, 0)[np.newaxis], axis=0)[0]
-        constant = sorted_values[0] == highest  # NOSONAR (S1244) exact equality defines "constant"
-    sums = np.zeros((3, *cell_shape))
-    ranks = np.arange(sample_count)
-    in_sample = ranks.reshape((sample_count,) + (1,) * len(cell_shape)) < number_of_values
-    for rank in ranks:
-        ranked_value = np.where(in_sample[rank], sorted_values[rank], 0.0)
-        sums[0] = sums[0] + ranked_value
-        first_term = ranked_value * rank
-        sums[1] = sums[1] + first_term
-        sums[2] = sums[2] + first_term * (rank - 1)
-
-    counts = number_of_values.astype(float)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        sums[0] = sums[0] / counts
-        y = counts - 1.0
-        z_val = counts * y
-        sums[1] = sums[1] / z_val
-        y = y - 1.0
-        z_val = z_val * y
-        sums[2] = sums[2] / z_val
-
-    k = 3
-    p0 = -1.0
-    for _ in range(2):
-        ak = float(k)
-        p0 = -p0
-        p = p0
-        temp = p * sums[0]
-        for i in range(1, k):
-            ai = float(i)
-            p = -p * (ak + ai - 1.0) * (ak - ai) / (ai * ai)
-            temp = temp + (p * sums[i])
-        sums[k - 1] = temp
-        k = k - 1
-
-    lmoments = np.zeros((3, *cell_shape))
-    valid = number_of_values >= MIN_VALUES_FOR_LMOMENTS
-    valid = valid & (sums[1] != 0) & ~constant
-    lmoments[0] = np.where(valid, sums[0], 0.0)
-    lmoments[1] = np.where(valid, sums[1], 0.0)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        lmoments[2] = np.where(valid, sums[2] / sums[1], 0.0)
-    return lmoments, valid
-
-
-_SHORT_SAMPLE_HINT = (
-    "This commonly occurs in dry regions with extensive zero precipitation. "
-    "Consider using Gamma distribution instead of Pearson Type III for such areas."
-)
-
-
-def _estimate_lmoments(
-    values: np.ndarray,
-    *,
-    hint: str = _SHORT_SAMPLE_HINT,
-) -> np.ndarray:
-    """
-    Estimate sample L-moments, based on Fortran code written for inclusion
-    in IBM Research Report RC20525,
-    'FORTRAN ROUTINES FOR USE WITH THE METHOD OF L-MOMENTS, VERSION 3'
-    by J. R. M. Hosking, IBM Research Division,
-    T. J. Watson Research Center, Yorktown Heights, NY 10598, Version 3 August 1996.
-
-    Documentation on the original Fortran routines found here:
-        https://rdrr.io/cran/nsRFA/man/HW.original.html
-
-    This is a Python translation of the original Fortran subroutine SAMLMR()
-    and which has been optimized for calculating only the first three L-moments.
-
-    :param values: 1-D (flattened) array of float values
-    :param hint: sentence appended to the error for a sample that is too short; the
-        default suggests the gamma fallback, which a caller with no such fallback
-        (the GEV fit) replaces
-    :return: an estimate of the first three sample L-moments
-    :rtype: 1-D numpy array of floats (the first three sample L-moments
-        corresponding to the input values)
-    """
-
-    if np.ma.isMaskedArray(values):
-        values = np.ma.compressed(values)
-
-    # we need to have at least four values in order
-    # to make a sample L-moments estimation
-    number_of_values = int(np.count_nonzero(~np.isnan(values)))
-    if number_of_values < MIN_VALUES_FOR_LMOMENTS:
-        message = (
-            "Insufficient number of values to perform sample L-moments estimation: "
-            f"{number_of_values} non-NaN values found (minimum {MIN_VALUES_FOR_LMOMENTS} required)."
-        )
-        if hint:
-            message += f" {hint}"
-        _logger.warning(message)
-        raise ValueError(message)
-
-    # sort the values into ascending order
-    values = np.sort(values)
-
-    # a constant sample has no spread: the sums below can carry a floating-point
-    # residue for a constant that is not exactly representable, and reading it as an
-    # L-scale would fit a degenerate distribution (#1583)
-    if values[0] == values[number_of_values - 1]:  # NOSONAR (S1244) exact equality defines "constant"
-        return np.zeros((3,))
-
-    sums = np.zeros((3,))
-
-    for i in range(1, number_of_values + 1):
-        z = i
-        term = values[i - 1]
-        sums[0] = sums[0] + term
-        for j in range(1, 3):
-            z -= 1
-            term = term * z
-            sums[j] = sums[j] + term
-
-    y = float(number_of_values)
-    z_val: float = float(number_of_values)
-    sums[0] = sums[0] / z_val
-    for j in range(1, 3):
-        y = y - 1.0
-        z_val = z_val * y
-        sums[j] = sums[j] / z_val
-
-    k = 3
-    p0 = -1.0
-    for _ in range(2):
-        ak = float(k)
-        p0 = -p0
-        p = p0
-        temp = p * sums[0]
-        for i in range(1, k):
-            ai = i
-            p = -p * (ak + ai - 1.0) * (ak - ai) / (ai * ai)
-            temp = temp + (p * sums[i])
-        sums[k - 1] = temp
-        k = k - 1
-
-    lmoments = np.zeros((3,))
-    if sums[1] != 0:
-        lmoments[0] = sums[0]
-        lmoments[1] = sums[1]
-        lmoments[2] = sums[2] / sums[1]
-
-    return lmoments
+    return _fit_cells(values, _pe3_unrefined)
 
 
 def fit_glo(timeseries: np.ndarray) -> dict[str, float]:
     """
-    Returns the generalized logistic (GLO) L-moments fit (loc, scale, shape)
-    corresponding to the input array of values.
+    Generalized logistic L-moment fit of a series.
 
-    This is the distribution R's ``SPEI`` package fits as ``"log-Logistic"``
-    (``lmom``'s PELGLO with unbiased-PWM L-moments), so it is what SPEIbase uses.
+    Unlike :func:`pelglo`, abs(t3) <= 1e-6 is fitted as the plain logistic (``shape`` 0).
 
-    :param timeseries: 1-D (flattened) array of float values
-    :return: a dictionary with the keys "loc", "scale", and "shape"
-    :rtype: dict[str, float]
+    :param timeseries: 1-D observations; NaN and masked values are ignored
+    :return: ``loc``, ``scale`` and ``shape`` (Hosking's k)
+    :raises ValueError: input is not one-dimensional, fewer than four values,
+        non-finite moments, l2 <= 0, or abs(t3) >= 1
     """
-    lmoments = _estimate_lmoments(timeseries)
-    if (lmoments[1] <= 0.0) or (abs(lmoments[2]) >= 1.0):
-        message = "Unable to calculate log-logistic parameters due to invalid L-moments"
-        _logger.error(message)
-        raise ValueError(message)
-    return _estimate_glo_parameters(lmoments)
-
-
-def _estimate_glo_parameters(lmoments: np.ndarray) -> dict[str, float]:
-    """
-    Estimate parameters via L-moments for the generalized logistic distribution,
-    a Python translation of the PELGLO subroutine from J. R. M. Hosking's
-    'FORTRAN ROUTINES FOR USE WITH THE METHOD OF L-MOMENTS, VERSION 3'
-    (IBM Research Report RC20525) as distributed in the R package ``lmom``.
-
-    :param lmoments: 3-element, 1-D (flat) array containing the first three
-        L-moments (lambda-1, lambda-2, and tau-3)
-    :return: the GLO parameters (loc, scale, shape)
-    :rtype: dict[str, float]
-    :raises ValueError: if the L-moments are invalid for a GLO fit
-    """
-    second_lmoment = float(lmoments[1])
-    shape = -float(lmoments[2])
-    if (second_lmoment <= 0.0) or (abs(shape) >= 1.0):
-        message = "Unable to calculate log-logistic parameters due to invalid L-moments"
-        _logger.error(message)
-        raise ValueError(message)
-
-    if abs(shape) <= _GLO_SMALL:
-        return {"loc": float(lmoments[0]), "scale": second_lmoment, "shape": 0.0}
-
-    gg = shape * pi / sin(shape * pi)
-    scale = second_lmoment / gg
-    return {
-        "loc": float(lmoments[0]) - scale * (1.0 - gg) / shape,
-        "scale": scale,
-        "shape": shape,
-    }
+    return _fit_series(timeseries, _glo_unrefined, "log-logistic", "shape", _PEARSON_REMEDY)
 
 
 def fit_glo_spatial(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Returns the GLO L-moments fits (loc, scale, shape) for every cell of an
-    array whose first axis is the sample axis.
-
-    Cell-axis counterpart of :func:`fit_glo`: a cell whose sample is too short or
-    whose L-moments are invalid is marked in the returned validity mask rather
-    than raising on the first one.
-
-    Args:
-        values: Array of samples with shape (samples, *cells).
-
-    Returns:
-        Tuple of (loc, scale, shape, valid), each array shaped like values.shape[1:].
     """
-    lmoments, valid = _estimate_lmoments_spatial(values)
-    locs, scales, shapes, valid = _estimate_glo_parameters_spatial(lmoments, valid)
-    return locs, scales, shapes, valid
+    Generalized logistic L-moment fit of every column, estimated as :func:`fit_glo` does.
 
-
-def _estimate_glo_parameters_spatial(
-    lmoments: np.ndarray,
-    valid: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    :param values: observations shaped (time, ``*cells``)
+    :return: location, scale, shape and validity, each shaped ``cells``;
+        parameters are zero where invalid
     """
-    Cell-axis counterpart of :func:`_estimate_glo_parameters`.
-
-    :param lmoments: array of the first three L-moments, shaped (3, *cells)
-    :param valid: boolean array shaped (*cells) marking usable L-moments
-    :return: tuple of (loc, scale, shape, valid) arrays shaped (*cells); invalid
-        cells are zero and marked invalid
-    """
-    second_lmoment = lmoments[1]
-    shape = -lmoments[2]
-    valid = valid & (second_lmoment > 0.0) & (np.abs(shape) < 1.0)
-
-    negligible = np.abs(shape) <= _GLO_SMALL
-    with np.errstate(divide="ignore", invalid="ignore"):
-        gg = shape * pi / np.sin(shape * pi)
-        scale = np.where(negligible, second_lmoment, second_lmoment / gg)
-        loc = np.where(negligible, lmoments[0], lmoments[0] - scale * (1.0 - gg) / shape)
-    return (
-        np.where(valid, loc, 0.0),
-        np.where(valid, scale, 0.0),
-        np.where(valid, np.where(negligible, 0.0, shape), 0.0),
-        valid,
-    )
-
-
-_LN2 = float(np.log(2.0))
-_LN3 = float(np.log(3.0))
-
-# the GEV shape k solving tau3(k) = tau3 lies in (-1, inf) for |tau3| < 1. A double
-# tau3 is at most 1.1e-16 above -1, which maps to k = 54, so this bound is never reached
-_GEV_SHAPE_UPPER_BOUND = 200.0
-
-# Newton's step ends when the shape moves by less than this, relative to max(1, |k|)
-_GEV_SHAPE_TOLERANCE = 1e-14
-_GEV_SHAPE_MAX_ITERATIONS = 60
-
-# Taylor coefficients c1..c5 of Gamma(1 + k) = 1 + c1 k + c2 k^2 + ... about k = 0,
-# from ln Gamma(1 + k) = -gamma_E k + sum_{n>=2} zeta(n) (-k)^n / n (tests re-derive
-# them). They give (1 - Gamma(1 + k)) / k below _GEV_GAMMA_SERIES_LIMIT, where
-# evaluating Gamma(1 + k) - 1 directly loses its digits to the rounding of 1 + k.
-# The truncation error there is below 1e-15 (rounding brings the series to about
-# 1.2e-15), and the direct form is accurate to a few 1e-13 above it.
-_GAMMA_TAYLOR = (-0.5772156649015329, 0.9890559953279725, -0.9074790760808862, 0.9817280868344002, -0.9819950689031453)
-_GEV_GAMMA_SERIES_LIMIT = 1e-3
-
-
-def _gev_tau3(shape: np.ndarray) -> np.ndarray:
-    """The GEV L-skewness for shape ``k``: ``2 (1 - 3^-k) / (1 - 2^-k) - 3``.
-
-    ``expm1`` keeps the ratio accurate as ``k`` approaches zero, where it tends to
-    the Gumbel value ``2 ln 3 / ln 2 - 3``.
-    """
-    with np.errstate(divide="ignore", invalid="ignore"):
-        ratio = np.expm1(-shape * _LN3) / np.expm1(-shape * _LN2)
-    gumbel = shape == 0.0  # NOSONAR (S1244) exact zero is the Gumbel limit, not a tolerance
-    result: np.ndarray = 2.0 * np.where(gumbel, _LN3 / _LN2, ratio) - 3.0
-    return result
-
-
-def _gev_shape(tau3: np.ndarray) -> np.ndarray:
-    """Solve ``_gev_tau3(k) = tau3`` for the GEV shape ``k``, for each element of ``tau3``.
-
-    The start is Hosking, Wallis and Wood's (1985) approximation
-    ``k = 7.8590 c + 2.9554 c**2`` with ``c = 2 / (3 + tau3) - ln 2 / ln 3``. Newton's
-    method then refines it, with the sign of each residual keeping a bracket around
-    the root, because the approximation is poor for strongly negative ``tau3`` (large
-    ``k``) and the L-skewness flattens there; a step that leaves the bracket is
-    replaced by its midpoint. ``tau3`` must satisfy ``|tau3| < 1``.
-
-    The solve stops when the shape moves by under ``1e-14`` relative to
-    ``max(1, |k|)``, which gives a round-trip shape error of about ``1e-14`` for
-    ``|k|`` up to 5 and a larger one beyond, where ``tau3`` is within ``1e-9`` of -1
-    and the float resolution of ``tau3`` limits it. No small ``|k|`` is snapped to the
-    Gumbel limit, because :func:`_gev_tau3` and the parameter formulas below are
-    stable near ``k = 0``; only ``k = 0`` exactly takes the limit branch.
-
-    :param tau3: sample L-skewness, an array with ``|tau3| < 1`` where it is used
-    :return: the shape, an array like ``tau3``
-    """
-    # ponytail: every iteration evaluates all elements until the slowest converges, so
-    # a converged cell keeps iterating and its last digits (about 1e-16 in k) can differ
-    # from fitting it alone; subset the unconverged cells if that shows up in a profile
-    tau3 = np.asarray(tau3, dtype=float)
-    c = 2.0 / (3.0 + tau3) - _LN2 / _LN3
-    shape = 7.8590 * c + 2.9554 * c * c
-    lower = np.full_like(tau3, -1.0)
-    upper = np.full_like(tau3, _GEV_SHAPE_UPPER_BOUND)
-    step = 1e-6
-    for _ in range(_GEV_SHAPE_MAX_ITERATIONS):
-        residual = _gev_tau3(shape) - tau3
-        # tau3(k) decreases in k: a positive residual means the root is above
-        lower = np.where(residual > 0.0, np.maximum(lower, shape), lower)
-        upper = np.where(residual > 0.0, upper, np.minimum(upper, shape))
-        slope = (_gev_tau3(shape + step) - _gev_tau3(shape - step)) / (2.0 * step)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            candidate = shape - residual / slope
-        # inclusive: Newton converges from one side, so on reaching the root the
-        # bracket end equals the iterate, and a strict test would reject the converged
-        # step and bisect away from it
-        inside = np.isfinite(candidate) & (candidate >= lower) & (candidate <= upper)
-        updated = np.where(inside, candidate, 0.5 * (lower + upper))
-        converged = np.abs(updated - shape) <= _GEV_SHAPE_TOLERANCE * np.maximum(1.0, np.abs(shape))
-        shape = updated
-        if bool(np.all(converged | ~np.isfinite(tau3))):
-            break
-    return shape
-
-
-def _gev_parameters(
-    first_lmoment: np.ndarray, second_lmoment: np.ndarray, tau3: np.ndarray
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """GEV (loc, scale, shape, valid) from L-moments, for scalars or arrays alike.
-
-    With Hosking's ``k = shape``, ``alpha = scale`` and ``xi = loc``:
-
-        ``alpha = lambda2 * k / ((1 - 2^-k) * Gamma(1 + k))``
-        ``xi = lambda1 - alpha * (1 - Gamma(1 + k)) / k``
-
-    and, in the Gumbel limit ``k = 0``, ``alpha = lambda2 / ln 2`` and
-    ``xi = lambda1 - gamma_E * alpha``. An element with a non-positive ``lambda2``, a
-    ``|tau3|`` of 1 or more, or a non-finite input is invalid; its outputs are zero.
-    """
-    first_lmoment = np.asarray(first_lmoment, dtype=float)
-    second_lmoment = np.asarray(second_lmoment, dtype=float)
-    tau3 = np.asarray(tau3, dtype=float)
-    valid = np.isfinite(first_lmoment) & np.isfinite(second_lmoment) & (second_lmoment > 0.0) & (np.abs(tau3) < 1.0)
-
-    shape = _gev_shape(np.where(valid, tau3, 0.0))
-    with np.errstate(divide="ignore", invalid="ignore", over="ignore", under="ignore"):
-        log_gamma = special.gammaln(1.0 + shape)
-        gamma_term = np.exp(log_gamma)
-        zero = shape == 0.0  # NOSONAR (S1244) exact zero is the Gumbel limit, not a tolerance
-        scale = np.where(
-            zero,
-            second_lmoment / _LN2,
-            second_lmoment * shape / (-np.expm1(-shape * _LN2) * gamma_term),
-        )
-        # (1 - Gamma(1 + k)) / k, which tends to the Euler constant as k -> 0
-        gamma_ratio = np.where(
-            np.abs(shape) < _GEV_GAMMA_SERIES_LIMIT,
-            -np.polyval(_GAMMA_TAYLOR[::-1], shape),
-            -np.expm1(log_gamma) / shape,
-        )
-        loc = first_lmoment - scale * gamma_ratio
-    valid = valid & np.isfinite(loc) & np.isfinite(scale) & (scale > 0.0)
-    return (
-        np.where(valid, loc, 0.0),
-        np.where(valid, scale, 0.0),
-        np.where(valid, shape, 0.0),
-        valid,
-    )
+    return _fit_cells(values, _glo_unrefined)
 
 
 def fit_gev(timeseries: np.ndarray) -> dict[str, float]:
     """
-    Returns the generalized extreme value (GEV) L-moments fit (loc, scale, shape)
-    corresponding to the input array of values, by Hosking's estimator.
+    Generalized extreme-value L-moment fit of a series.
 
-    The shape is Hosking's ``k``, which is SciPy's ``genextreme`` ``c``: positive
-    for a distribution bounded above, negative for a heavy upper tail.
-
-    :param timeseries: 1-D (flattened) array of float values
-    :return: a dictionary with the keys "loc", "scale", and "shape"
-    :rtype: dict[str, float]
-    :raises ValueError: if the sample is too short or its L-moments are invalid
-        for a GEV fit
+    :param timeseries: 1-D observations; NaN and masked values are ignored
+    :return: ``loc``, ``scale`` and ``shape`` (Hosking's k)
+    :raises ValueError: input is not one-dimensional, fewer than four values,
+        non-finite moments, l2 <= 0, abs(t3) >= 1, or a non-finite or non-positive scale
     """
-    # no gamma remedy in the error: SPEI has no gamma fallback for a GEV fit
-    lmoments = _estimate_lmoments(timeseries, hint="")
-    locs, scales, shapes, valid = _gev_parameters(lmoments[0], lmoments[1], lmoments[2])
-    if not bool(valid):
-        message = "Unable to calculate GEV parameters due to invalid L-moments"
-        _logger.error(message)
-        raise ValueError(message)
-    return {"loc": float(locs), "scale": float(scales), "shape": float(shapes)}
+    return _fit_series(timeseries, pelgev, "GEV", "shape", "", require_finite=True)
 
 
 def fit_gev_spatial(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Returns the GEV L-moments fits (loc, scale, shape) for every cell of an
-    array whose first axis is the sample axis.
-
-    Cell-axis counterpart of :func:`fit_gev`: a cell whose sample is too short or
-    whose L-moments are invalid is marked in the returned validity mask rather
-    than raising on the first one.
-
-    Args:
-        values: Array of samples with shape (samples, *cells).
-
-    Returns:
-        Tuple of (loc, scale, shape, valid), each array shaped like values.shape[1:].
     """
-    lmoments, valid = _estimate_lmoments_spatial(values)
-    locs, scales, shapes, gev_valid = _gev_parameters(lmoments[0], lmoments[1], lmoments[2])
-    valid = valid & gev_valid
-    return (
-        np.where(valid, locs, 0.0),
-        np.where(valid, scales, 0.0),
-        np.where(valid, shapes, 0.0),
-        valid,
-    )
+    Generalized extreme-value L-moment fit of every column.
+
+    :param values: observations shaped (time, ``*cells``)
+    :return: location, scale, shape and validity, each shaped ``cells``;
+        parameters are zero where invalid
+    """
+    return _fit_cells(values, pelgev)

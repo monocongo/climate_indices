@@ -1,0 +1,16 @@
+{
+  "source": "NOAA National Centers for Environmental Information, GHCN-Daily; Royal Netherlands Meteorological Institute (KNMI), daily data of station 260 De Bilt",
+  "url": "https://www.ncei.noaa.gov/pub/data/ghcn/daily/",
+  "download_date": "2026-12-04",
+  "subset_description": "Benchmark input tier T1b/stations: monthly precipitation (mm) and minimum, maximum and mean temperature (degrees C) for De Bilt (KNMI station 260, from https://cdn.knmi.nl/knmi/map/page/klimatologie/gegevens/daggegevens/etmgeg_260.zip) and GHCN-Daily stations USW00023155, RSM00031510, ASN00066062 and SW000002361, built from daily values by intercomparison/t1b_stations.py. Data are cut off at December 2024; station endpoints vary. One CSV per station in series/. checksum_sha256 is the SHA-256 of the shasum -a 256 listing of those CSV files by file name; raw file sizes, digests and retrieval times are in sources.json.",
+  "checksum_sha256": "9410e7347c2827a6b266197a2a7d830156a7ef99834d1a59340747f7d15bea1a",
+  "fixture_version": "1.0.0",
+  "validation_tolerance": {
+    "rtol": 0,
+    "atol": 0
+  },
+  "citation": "Menne, M.J., I. Durre, B. Korzeniewski, S. McNeill, K. Thomas, X. Yin, S. Anthony, R. Ray, R.S. Vose, B.E. Gleason, and T.G. Houston (2012): Global Historical Climatology Network - Daily (GHCN-Daily), Version 3, 3.35-upd-2026120218, stations USW00023155, RSM00031510, ASN00066062, SW000002361. NOAA National Climatic Data Center. doi:10.7289/V5D21VHZ. Accessed 2026-12-04. Menne, M.J., I. Durre, R.S. Vose, B.E. Gleason, and T.G. Houston (2012): An overview of the Global Historical Climatology Network-Daily Database. J. Atmos. Oceanic Technol., 29, 897-910, doi:10.1175/JTECH-D-11-00103.1. Bron: KNMI (daily data of De Bilt, accessed 2026-12-04).",
+  "doi": "10.7289/V5D21VHZ",
+  "license": "The series are monthly aggregates derived from the daily files, not original, unaltered NOAA or KNMI data, and no endorsement by or involvement of NOAA or KNMI is claimed. GHCN-Daily: the NCEI metadata record (gov.noaa.ncdc:C00861) gives citation, use-limitation and liability text, and no redistribution clause was found in it or in readme.txt; the CC0-1.0 statement in the NODD registry covers the NODD-disseminated copy, which was not the copy retrieved. KNMI: https://www.knmi.nl/copyright states that website content is CC0 unless stated otherwise and asks for the attribution 'bron: KNMI'; no licence naming etmgeg_260 was found. The maintainer decided at acquisition to commit all five series.",
+  "notes": "NCEI and KNMI revise their files in place, so a later download may not reproduce the digest; the committed series are the pinned copy. KNMI states that its daily series are inhomogeneous because of station relocations and changed observation techniques, and not suitable for trend analysis. The selection rule tests no station for inhomogeneity. ASN00066062 ends in 2020-08 and RSM00031510 in 2019-06."
+}

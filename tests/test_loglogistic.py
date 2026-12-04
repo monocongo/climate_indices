@@ -43,7 +43,7 @@ def test_glo_parameters_match_pelglo_closed_form() -> None:
     The expected values are independent of the implementation: they are the PELGLO
     output for (lambda-1, lambda-2, tau-3) = (10, 2, 0.4).
     """
-    params = lmoments._estimate_glo_parameters(np.array([10.0, 2.0, 0.4]))
+    params = dict(zip(("loc", "scale", "shape"), lmoments.pelglo(10.0, 2.0, 0.4), strict=True))
     assert params["loc"] == pytest.approx(8.7841336432)
     assert params["scale"] == pytest.approx(1.5136534573)
     assert params["shape"] == pytest.approx(-0.4)
@@ -51,7 +51,7 @@ def test_glo_parameters_match_pelglo_closed_form() -> None:
 
 def test_glo_parameters_zero_shape_is_the_logistic_limit() -> None:
     """A negligible L-skewness yields an ordinary logistic fit (shape 0)."""
-    params = lmoments._estimate_glo_parameters(np.array([5.0, 1.5, 0.0]))
+    params = dict(zip(("loc", "scale", "shape"), lmoments.pelglo(5.0, 1.5, 0.0), strict=True))
     assert params == {"loc": 5.0, "scale": 1.5, "shape": 0.0}
 
 

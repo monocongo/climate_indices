@@ -1,0 +1,51 @@
+{
+  "ghcn_daily_version": "3.35-upd-2026120218",
+  "ghcn_daily_version_basis": "ghcnd-version.txt, retrieved with the station list",
+  "retrieved_basis": "time recorded after the download completed",
+  "last_modified_basis": "server Last-Modified, copied to the local file by curl -R",
+  "versioning": "NCEI and KNMI replace these files in place, so a replaced file cannot be fetched again.",
+  "files": {
+    "ghcnd_all.tar.gz": {
+      "url": "https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd_all.tar.gz",
+      "retrieved": "2026-12-04T02:13:28Z",
+      "last_modified": "2026-12-03T10:48:35Z",
+      "size": 3828290712,
+      "sha256": "8a339de5a776d8489d3a0a5600ffa47e45c1429fc451d13b95eedece2d5b52e2"
+    },
+    "ghcnd-stations.txt": {
+      "url": "https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt",
+      "retrieved": "2026-12-04T02:02:29Z",
+      "last_modified": "2026-11-28T03:44:12Z",
+      "size": 11441526,
+      "sha256": "c0269123866a93632092b211a78aa8263a48ebcf8636e361b80351d1b6822056"
+    },
+    "ghcnd-inventory.txt": {
+      "url": "https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-inventory.txt",
+      "retrieved": "2026-12-04T02:02:29Z",
+      "last_modified": "2026-11-28T03:44:12Z",
+      "size": 36407482,
+      "sha256": "38e12232b249abb2448f562fd3d6c471ffb74048519ec67f826cbb1ad751f4af"
+    },
+    "ghcnd-version.txt": {
+      "url": "https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-version.txt",
+      "retrieved": "2026-12-04T02:02:29Z",
+      "last_modified": "2026-12-03T10:28:15Z",
+      "size": 270,
+      "sha256": "10f761632d17c592c24e6163d28708adcfc7a6f929892e663cbf2f0aa9c9c0a8"
+    },
+    "readme.txt": {
+      "url": "https://www.ncei.noaa.gov/pub/data/ghcn/daily/readme.txt",
+      "retrieved": "2026-12-04T02:02:29Z",
+      "last_modified": "2026-10-05T22:14:56Z",
+      "size": 29587,
+      "sha256": "0e4e6f0e6947cf1add884c328a01760f31c56ef5fb86b85ed57dd5dc4c4aeaa6"
+    },
+    "etmgeg_260.zip": {
+      "url": "https://cdn.knmi.nl/knmi/map/page/klimatologie/gegevens/daggegevens/etmgeg_260.zip",
+      "retrieved": "2026-12-04T02:02:29Z",
+      "last_modified": "2026-12-03T13:00:59Z",
+      "size": 2197906,
+      "sha256": "f2a692320666e44a6c23158b8ec0e96a87e6ecd73fd95cfb066874fa949b3278"
+    }
+  }
+}

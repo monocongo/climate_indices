@@ -204,12 +204,16 @@ def read_entry_series(base: Path, entry: Any, what: str) -> tuple[list[str], lis
     return read_series(path, expected)
 
 
-def read_request(path: Path) -> dict[str, Any]:
-    """Load a request and verify every input's SHA-256 against the file on disk."""
+def read_request(path: Path, *, needs_inputs: bool = True) -> dict[str, Any]:
+    """Load a request and verify every input's SHA-256 against the file on disk.
+
+    ``needs_inputs=False`` accepts an empty ``inputs`` object, for a provider adapter that reads
+    its own data.
+    """
     request = read_json(path)
     _require(request, _REQUEST_KEYS, "request")
     keys = ("positions", "inputs")
-    _require_mappings(request, keys, "request", nonempty=keys)
+    _require_mappings(request, keys, "request", nonempty=keys if needs_inputs else ("positions",))
     for name, entry in request["inputs"].items():
         _verify(path.parent, entry, f"input {name!r}")
     return request
@@ -274,6 +278,7 @@ def run_adapter(
     argv: Sequence[str],
     *,
     index: str | tuple[str, ...] = "spi",
+    needs_inputs: bool = True,
 ) -> int:
     """Shared command line: ``run <request.json> <out_dir>``.
 
@@ -283,12 +288,13 @@ def run_adapter(
     not in ``wall_time_s`` as long as the adapter imports its comparator at module level.
     Python warnings raised inside ``compute`` are recorded after the ones it returns.
     The adapter accepts requests for its declared ``index`` (one name or several) only.
+    ``needs_inputs`` is passed to :func:`read_request`.
     """
     if len(argv) != 3 or argv[0] != "run":
         print(f"usage: {comparator} run <request.json> <out_dir>", file=sys.stderr)
         return 2
     request_path, out_dir = path_arg(argv[1]), path_arg(argv[2])
-    request = read_request(request_path)
+    request = read_request(request_path, needs_inputs=needs_inputs)
     if request["index"] not in ((index,) if isinstance(index, str) else index):
         raise ContractError(f"{comparator}: only {index!r} is supported, not {request['index']!r}")
     inputs = {
