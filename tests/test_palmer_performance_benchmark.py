@@ -156,3 +156,10 @@ def test_recipe_runs_are_accepted_only_on_all_the_fixture_divisions(bench, tmp_p
     assert set(bench.recipe_records(tmp_path / "all")) == {"pdi_f-supplied-dp", "jonking93", "ktripa", "sibada"}
     with pytest.raises(SystemExit, match="PALMER_DIVISIONS"):
         bench.recipe_records(tmp_path / "some")
+
+
+def test_a_relative_argument_that_leaves_the_working_directory_is_refused(bench, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(SystemExit, match="outside the working directory"):
+        bench.main(["report", "../elsewhere.json"])

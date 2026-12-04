@@ -191,6 +191,14 @@ def revision() -> dict[str, Any]:
 # library children ----------------------------------------------------------
 
 
+def path_arg(value: str) -> Path:
+    """A command-line path through the intercomparison harness's guard (pythonsecurity:S8707)."""
+    sys.path.insert(0, str(ROOT / "intercomparison"))
+    import contract  # type: ignore[import-not-found]
+
+    return contract.path_arg(value)
+
+
 def _grid_module() -> Any:
     """``benchmarks/rust_vs_python.py``, whose backend switch, error policy and kernel recorder are reused."""
     sys.path.insert(0, str(ROOT / "benchmarks"))
@@ -845,7 +853,8 @@ def report(paths: Sequence[Path]) -> str:
         "|" + "---|" * 16,
     ]
     for path in paths:
-        for row in json.loads(path.read_text())["rows"]:
+        # audited: every report path came through path_arg
+        for row in json.loads(path.read_text())["rows"]:  # NOSONAR (S8707)
             summary = row["summary"]
             cells = [path.stem.removeprefix("palmer_performance_")]
             cells += [
@@ -876,22 +885,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("library", "grid", "comparators"):
         command = sub.add_parser(name)
-        command.add_argument("--work", type=Path, required=True, help="scratch directory for inputs and outputs")
+        command.add_argument("--work", type=path_arg, required=True, help="scratch directory for inputs and outputs")
         command.add_argument("--repeat", type=int, default=MIN_REPETITIONS)
-        command.add_argument("--out", type=Path)
+        command.add_argument("--out", type=path_arg)
         if name == "grid":
-            command.add_argument("--prcp", type=Path, required=True)
-            command.add_argument("--tavg", type=Path, required=True)
+            command.add_argument("--prcp", type=path_arg, required=True)
+            command.add_argument("--tavg", type=path_arg, required=True)
             command.add_argument("--workloads", nargs="+", choices=WORKLOADS, default=list(WORKLOADS))
         if name == "comparators":
-            command.add_argument("--recipes", type=Path, required=True)
-    sub.add_parser("report").add_argument("paths", type=Path, nargs="+")
+            command.add_argument("--recipes", type=path_arg, required=True)
+    sub.add_parser("report").add_argument("paths", type=path_arg, nargs="+")
     args = parser.parse_args(argv)
     if args.command == "report":
         print(report(args.paths))
         return 0
     args.work.mkdir(parents=True, exist_ok=True)
-    work = args.work.resolve()
+    work = args.work
     record: dict[str, Any] = {
         "ticket": "REFIMPL-35, issue 1637",
         "command": args.command,
@@ -907,8 +916,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         record["inputs"] = prepare_grid(work, args.prcp, args.tavg)
         jobs = grid_jobs(work, record["inputs"]["months"], record["inputs"]["land_cells"], args.workloads)
     else:
-        record["recipes"] = recipe_records(args.recipes.resolve())
-        jobs = comparator_jobs(work, args.recipes.resolve())
+        record["recipes"] = recipe_records(args.recipes)
+        jobs = comparator_jobs(work, args.recipes)
     record["rows"] = run_jobs(jobs, args.repeat)
     stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
     out = args.out or RESULTS / f"palmer_performance_{args.command}_{stamp}.json"
