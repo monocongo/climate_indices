@@ -1,6 +1,6 @@
 # Intercomparison harness: layout, environments, adapter contract, result store
 
-**Ticket:** REFIMPL-08, [#1610](https://github.com/monocongo/climate_indices/issues/1610). **Status:** the location decision (1) was approved by the maintainer on 2026-11-22; decisions 2 to 5 are proposed with the slice below.
+**Ticket:** REFIMPL-08, [#1610](https://github.com/monocongo/climate_indices/issues/1610). **Status:** the location decision (1) was approved by the maintainer on 2026-11-22; decisions 2 to 5 are proposed with the slice below, except the R dependency pin in decision 2, which the maintainer approved on 2026-12-04 with REFIMPL-13.
 
 **Question.** What is the smallest harness that runs every comparator on identical inputs, records exactly what each one did, and can be rerun by a reviewer?
 
