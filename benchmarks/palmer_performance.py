@@ -181,16 +181,15 @@ def hardware() -> dict[str, Any]:
     }
     if sys.platform == "darwin":
         record["processor"] = _output("sysctl", "-n", "machdep.cpu.brand_string")
-        record["memory_bytes"] = int(_output("sysctl", "-n", "hw.memsize"))
-        levels = int(_output("sysctl", "-n", "hw.nperflevels"))
+        memory = _output("sysctl", "-n", "hw.memsize")
+        record["memory_bytes"] = int(memory) if memory.isdecimal() else None
+        levels = _output("sysctl", "-n", "hw.nperflevels")
         record["core_levels"] = [
-            {
-                "name": _output("sysctl", "-n", f"hw.perflevel{level}.name"),
-                "physical_cores": int(_output("sysctl", "-n", f"hw.perflevel{level}.physicalcpu")),
-            }
-            for level in range(levels)
+            {"name": _output("sysctl", "-n", f"hw.perflevel{level}.name"), "physical_cores": int(cores)}
+            for level in range(int(levels) if levels.isdecimal() else 0)
+            if (cores := _output("sysctl", "-n", f"hw.perflevel{level}.physicalcpu")).isdecimal()
         ]
-        record["power"] = _output("pmset", "-g", "batt").splitlines()[0]
+        record["power"] = (_output("pmset", "-g", "batt").splitlines() or ["unknown"])[0]
     else:
         record["processor"] = platform.processor() or platform.machine()
         record["memory_bytes"] = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
@@ -198,9 +197,10 @@ def hardware() -> dict[str, Any]:
 
 
 def revision() -> dict[str, Any]:
+    status = _output("git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=no")
     return {
         "commit": _output("git", "-C", str(ROOT), "rev-parse", "HEAD"),
-        "dirty": bool(_output("git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=no")),
+        "dirty": None if status == "unknown" else bool(status),
     }
 
 
@@ -493,6 +493,8 @@ def child_ktripa(spec: dict[str, Any]) -> Sample:
         start = time.perf_counter()
         outputs = [one(i) for i in range(len(divisions))]
         wall = time.perf_counter() - start
+    if unreached := [name for name, value in seconds.items() if not value]:
+        raise SystemExit(f"ktripa stage timers recorded nothing: {unreached}")
     sample = {"wall_s": wall, **own_maxrss(), **seconds}
     output = np.stack([np.stack([o[k].to_numpy() for o in outputs]) for k in KTRIPA_OUTPUTS])
     return {**sample, "load_s": load, "write_s": timed_save(spec["out"], output)}
@@ -506,7 +508,7 @@ CHILDREN = {"library": child_library, "grid": child_grid, "ktripa": child_ktripa
 
 def spawn(spec: dict[str, Any]) -> Sample:
     """Run one child in a fresh interpreter and return the sample it prints."""
-    command = [sys.executable, str(Path(__file__).resolve()), "_child", json.dumps(spec)]
+    command = [sys.executable, "-B", str(Path(__file__).resolve()), "_child", json.dumps(spec)]
     done = subprocess.run(command, capture_output=True, text=True, env={**os.environ, **SINGLE_THREAD_ENV})  # nosec B603
     marked = [line for line in done.stdout.splitlines() if line.startswith(MARK)]
     if done.returncode or not marked:
@@ -646,15 +648,15 @@ def library_jobs(work: Path) -> list[Job]:
     return jobs
 
 
-def prepare_grid(work: Path, prcp: Path, tavg: Path) -> dict[str, Any]:
-    """Verify the T4 tier by its content digest and cache its land cells with one Thornthwaite PET for all runs."""
+def prepare_grid(cache: Path, work: Path, prcp: Path, tavg: Path) -> dict[str, Any]:
+    """Verify the T4 tier by its content digest and prepare its land cells with one Thornthwaite PET for all runs."""
     sys.path.insert(0, str(ROOT / "intercomparison"))
     import t4_nclimgrid  # type: ignore[import-not-found]
     import xarray as xr
 
     from climate_indices.drought import eto
 
-    tier = work / "tier.nc"
+    tier = cache / "tier.nc"
     if not tier.exists() and t4_nclimgrid.main(
         ["prepare", "--prcp", str(prcp), "--tavg", str(tavg), "--out", str(tier)]
     ):
@@ -664,19 +666,22 @@ def prepare_grid(work: Path, prcp: Path, tavg: Path) -> dict[str, Any]:
     if found != expected:
         raise SystemExit(f"{tier}: content digest {found} is not the recorded T4 digest {expected}")
     with xr.open_dataset(tier) as dataset:
-        precip = dataset["prcp"].values
-        temperature = dataset["tavg"].values
-        latitude = dataset["lat"].values.astype(np.float64)
-    land = np.isfinite(precip[0])
+        window = dataset[["prcp", "tavg"]].sel(time=slice(t4_nclimgrid.START, t4_nclimgrid.END))
+        window = window.transpose(*t4_nclimgrid.DIMS)
+        land = t4_nclimgrid.land_mask(window["prcp"])
+        latitude = window["lat"].values.astype(np.float64)
+
+        def land_values(name: str) -> np.ndarray:
+            values = window[name].values[:, land].astype("<f4")
+            values[~np.isfinite(values)] = np.nan
+            return values.astype(np.float64)[:, :, None]
+
+        precip_in = land_values("prcp") / MM_PER_INCH
+        temperature = land_values("tavg")
     cell_latitude = np.broadcast_to(latitude[:, None], land.shape)[land]
     with _backend("python"):
-        pet = eto.eto_thornthwaite(
-            temperature[:, land].astype(np.float64)[:, :, None],
-            cell_latitude[:, None],
-            GRID_START,
-            spatial_time_major=True,
-        )
-    precip_in = precip[:, land].astype(np.float64)[:, :, None] / MM_PER_INCH
+        pet = eto.eto_thornthwaite(temperature, cell_latitude[:, None], GRID_START, spatial_time_major=True)
+    del temperature
     # the subset's own files, so its children never load the grid: random cells touch nearly every
     # page of a time-major file, so memory-mapping it would save nothing
     keep = np.sort(np.random.default_rng(SEED).choice(precip_in.shape[1], SUBSET_CELLS, replace=False))
@@ -687,7 +692,7 @@ def prepare_grid(work: Path, prcp: Path, tavg: Path) -> dict[str, Any]:
         "tier": "T4/nclimgrid",
         "content_sha256": found,
         "land_cells": int(land.sum()),
-        "months": int(precip.shape[0]),
+        "months": int(precip_in.shape[0]),
         "non_finite_precip": int((~np.isfinite(precip_in)).sum()),
         "non_finite_pet": int((~np.isfinite(pet)).sum()),
         "pet": "Thornthwaite from the tier's tavg, computed once (Python path) and supplied to every run",
@@ -792,14 +797,58 @@ def recipe_records(recipes: Path) -> dict[str, Any]:
         records[name] = json.loads(provenance.read_text())
     if records["pdi_f-supplied-dp"].get("mode") != "supplied-dp":
         raise SystemExit("pdi_f-supplied-dp was not built in supplied-dp mode")
+    verify_recipe_artifacts(recipes, records)
     return records
+
+
+def _recipe_pin(name: str, key: str) -> str:
+    prefix = f"{key}="
+    script = RECIPES / f"palmer-{name}/run.sh"
+    pin = next(
+        (line.removeprefix(prefix).split() for line in script.read_text().splitlines() if line.startswith(prefix)), []
+    )
+    if not pin:
+        raise SystemExit(f"{script}: missing {key} pin")
+    return pin[0]
+
+
+def verify_recipe_artifacts(recipes: Path, records: dict[str, Any]) -> None:
+    """Refuse missing or changed executables and check live source trees against the committed pins."""
+    sys.path.insert(0, str(RECIPES))
+    from _provenance import artifact_sha256  # type: ignore[import-not-found]
+
+    for name in ("jonking93", "ktripa", "sibada"):
+        pin = _recipe_pin(name, "UPSTREAM_SHA")
+        if records[name].get("upstream_commit") != pin:
+            raise SystemExit(f"{name}: recorded upstream commit does not match the recipe pin; rerun the recipe")
+        if name != "sibada":
+            git = ("git", "-C", str(recipes / name / "upstream"))
+            if _output(*git, "rev-parse", "HEAD") != pin or _output(
+                *git, "status", "--porcelain", "--untracked-files=all", "--ignored"
+            ):
+                raise SystemExit(f"{name}: upstream checkout is not at the clean pinned revision; rerun the recipe")
+    for name, relative, field in (
+        ("pdi_f-supplied-dp", "run/pdi", "pdi_executable_sha256"),
+        ("sibada", "rlib/scPDSI", "scpdsi_artifact_sha256"),
+        ("sibada", "rlib/Rcpp", "rcpp_artifact_sha256"),
+    ):
+        path = recipes / name / relative
+        try:
+            matches = field in records[name] and artifact_sha256(path) == records[name][field]
+        except OSError:
+            matches = False
+        if not matches:
+            raise SystemExit(f"{path}: fingerprint missing or changed; rerun the recipe")
 
 
 def pinned_image(provenance: Any) -> str:
     """The committed jonking93 recipe's image; a run recording any other image is refused before docker."""
-    script = (RECIPES / "palmer-jonking93/run.sh").read_text()
-    pinned = next(line.removeprefix("IMAGE=") for line in script.splitlines() if line.startswith("IMAGE="))
-    if (found := _find(provenance, "image")) != pinned:
+    pinned = _recipe_pin("jonking93", "IMAGE")
+    try:
+        found = _find(provenance, "image")
+    except KeyError:
+        raise SystemExit("jonking93 provenance has no image pin; rerun the recipe") from None
+    if found != pinned:
         raise SystemExit(f"jonking93 provenance names image {found!r}, not the recipe's {pinned!r}")
     return pinned
 
@@ -880,6 +929,7 @@ def comparator_jobs(work: Path, recipes: Path) -> list[Job]:
             text, process = timed_process(
                 [
                     "Rscript",
+                    "--vanilla",
                     str(RECIPES / "palmer-sibada/run.R"),
                     str(sibada / "rlib"),
                     str(sibada / "data"),
@@ -896,8 +946,8 @@ def comparator_jobs(work: Path, recipes: Path) -> list[Job]:
     # start-up of each runtime, reported apart from the computation
     starts = {
         "climate_indices": [sys.executable, "-c", "import climate_indices.drought.palmer"],
-        "ktripa/scpdsi-tools": [sys.executable, "-c", f"import sys; sys.path.insert(0, {str(ktripa / 'upstream')!r}); import scpdsi_tools"],
-        "Sibada/scPDSI": ["Rscript", "-e", f"lib <- {json.dumps(str(sibada / 'rlib'))}; .libPaths(c(lib, .libPaths())); library(scPDSI, lib.loc = lib)"],
+        "ktripa/scpdsi-tools": [sys.executable, "-B", "-c", f"import sys; sys.path.insert(0, {str(ktripa / 'upstream')!r}); import scpdsi_tools"],
+        "Sibada/scPDSI": ["Rscript", "--vanilla", "-e", f"lib <- {json.dumps(str(sibada / 'rlib'))}; .libPaths(c(lib, .libPaths())); library(scPDSI, lib.loc = lib)"],
         "jonking93": [*DOCKER_RUN, image_name, "octave-cli", "--no-gui", "--eval", "1;"],
     }  # fmt: skip
     for implementation, command in starts.items():
@@ -916,8 +966,8 @@ def comparator_jobs(work: Path, recipes: Path) -> list[Job]:
 def _find(record: Any, key: str) -> str:
     """The value of ``key`` anywhere in a recipe's provenance record."""
     if isinstance(record, dict):
-        if key in record:
-            return record[key]
+        if isinstance(value := record.get(key), str):
+            return value
         record = list(record.values())
     if isinstance(record, list):
         for item in record:
@@ -930,8 +980,16 @@ def _find(record: Any, key: str) -> str:
 
 def jonking_timing_script(driver: str) -> str:
     """The recipe driver's own compute loop, with timers; its reading and writing stay outside them."""
-    head, rest = driver.split("X = nan(nDiv, nTime);", 1)
-    loop, _ = ("X = nan(nDiv, nTime);" + rest).split("% -double writes 16 digits", 1)
+    head, start_marker, rest = driver.partition("X = nan(nDiv, nTime);")
+    loop, end_marker, _ = rest.partition("% -double writes 16 digits")
+    if not start_marker or not end_marker:
+        raise SystemExit("jk_run_all.m changed: timing boundary marker missing")
+    loop = start_marker + loop
+    load_start, load_end = "Pin  = load(", "nDiv = size("
+    if load_start not in head or load_end not in head:
+        raise SystemExit("jk_run_all.m changed: input read boundary marker missing")
+    head = head.replace(load_start, f"t_load = tic;\n{load_start}", 1)
+    head = head.replace(load_end, f"load_s = toc(t_load);\n{load_end}", 1)
     found = [loop.count(text) for text in ("for k = 1:nDiv", "s = soilMoisture(", "[x, xm] = zPDSI(")]
     if found != [1, 3, 1]:
         raise SystemExit(f"jk_run_all.m changed: expected 1 loop, 3 soilMoisture and 1 zPDSI calls, found {found}")
@@ -942,6 +1000,8 @@ def jonking_timing_script(driver: str) -> str:
             line = f"  tw = tic; {stripped} t_wb = t_wb + toc(tw);"
         elif stripped.startswith("[x, xm] = zPDSI("):
             line = f"  tr = tic; {stripped} t_rec = t_rec + toc(tr);"
+        elif stripped.startswith("if mod(k, 50) == 0, printf("):
+            continue  # keep progress output outside the computation time
         body.append(line)
     loop = "\n".join(body)
     warm = loop.replace("for k = 1:nDiv", "for k = 1:1")
@@ -955,11 +1015,14 @@ def jonking_timing_script(driver: str) -> str:
             "wall = toc(t0);",
             "status = fileread('/proc/self/status');",
             "peak = str2double(regexp(status, 'VmHWM:\\s*(\\d+)', 'tokens', 'once'){1});",
+            "t_write = tic;",
             "save('-ascii', '-double', '/work/out/supplied_pe_X.txt', 'X');",
             "save('-ascii', '-double', '/work/out/supplied_pe_Xm.txt', 'Xm');",
             "save('-ascii', '-double', '/work/out/supplied_pe_Z.txt', 'Zall');",
+            "write_s = toc(t_write);",
             f'printf([\'{MARK}{{"wall_s": %.6f, "water_balance_s": %.6f, "recursion_s": %.6f, \' ...',
-            '       \'"ru_maxrss_raw": %d, "ru_maxrss_unit": "KiB"}\\n\'], wall, t_wb, t_rec, peak);',
+            '       \'"load_s": %.6f, "write_s": %.6f, "ru_maxrss_raw": %d, "ru_maxrss_unit": "KiB"}\\n\'], ...',
+            "       wall, t_wb, t_rec, load_s, write_s, peak);",
             "",
         ]
     )
@@ -990,7 +1053,10 @@ def report(paths: Sequence[Path]) -> str:
     ]
     for path in paths:
         # audited: every report path came through path_arg
-        for row in json.loads(path.read_text())["rows"]:  # NOSONAR (S8707)
+        record = json.loads(path.read_text())  # NOSONAR (S8707)
+        if record.get("complete") is False:
+            raise SystemExit(f"{path}: incomplete benchmark checkpoint; only complete results can be reported")
+        for row in record["rows"]:
             cells = [path.stem.removeprefix("palmer_performance_")]
             cells += [
                 str(row.get(key, ""))
@@ -998,7 +1064,8 @@ def report(paths: Sequence[Path]) -> str:
             ]
             notes = {s[key]: None for s in row["samples"] for key in ("stages", "emulation") if key in s}
             cells += [*_measured_cells(row), "; ".join(notes)]
-            lines.append("| " + " | ".join(cells) + " |")
+            escaped = [" ".join(cell.splitlines()).replace("|", r"\|") for cell in cells]
+            lines.append("| " + " | ".join(escaped) + " |")
     return "\n".join(lines)
 
 
@@ -1007,7 +1074,7 @@ def locked(work: Path) -> Iterator[None]:
     """Hold ``work`` for one run: two runs sharing it would overwrite each other's scratch outputs."""
     import fcntl
 
-    with (work / ".lock").open("w") as handle:
+    with (work / ".lock").open("a") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -1048,7 +1115,8 @@ def benchmark(args: argparse.Namespace) -> int:
     """One ``library``, ``grid`` or ``comparators`` run in a work directory this process holds."""
     if args.out and args.out.exists():
         raise SystemExit(f"{args.out} exists; results are never overwritten")
-    work = args.work
+    if args.repeat < MIN_REPETITIONS:
+        raise SystemExit(f"--repeat must be at least {MIN_REPETITIONS}")
     record: dict[str, Any] = {
         "ticket": "REFIMPL-35, issue 1637",
         "command": args.command,
@@ -1058,18 +1126,20 @@ def benchmark(args: argparse.Namespace) -> int:
         "repetitions": args.repeat,
         "equivalence": f"rtol = atol = {RTOL}; full grid: byte identity with each row's reference_sha256",
     }
-    if args.command == "library":
-        jobs = library_jobs(work)
-    elif args.command == "grid":
-        record["inputs"] = prepare_grid(work, args.prcp, args.tavg)
-        jobs = grid_jobs(work, record["inputs"]["months"], record["inputs"]["land_cells"], args.workloads)
-    else:
-        record["recipes"] = recipe_records(args.recipes)
-        jobs = comparator_jobs(work, args.recipes)
     stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
     out = args.out or RESULTS / f"palmer_performance_{args.command}_{stamp}.json"
-    checkpoint = work / f"checkpoint_{args.command}_{stamp}_{os.getpid()}.json"
-    run_and_publish(record, jobs, args.repeat, checkpoint, out)
+    checkpoint = args.work / f"checkpoint_{args.command}_{stamp}_{os.getpid()}.json"
+    with tempfile.TemporaryDirectory(prefix=".palmer-", dir=args.work) as scratch:
+        work = Path(scratch)
+        if args.command == "library":
+            jobs = library_jobs(work)
+        elif args.command == "grid":
+            record["inputs"] = prepare_grid(args.work, work, args.prcp, args.tavg)
+            jobs = grid_jobs(work, record["inputs"]["months"], record["inputs"]["land_cells"], args.workloads)
+        else:
+            record["recipes"] = recipe_records(args.recipes)
+            jobs = comparator_jobs(work, args.recipes)
+        run_and_publish(record, jobs, args.repeat, checkpoint, out)
     print(f"wrote {out}")
     failed = [row for row in record["rows"] if row["equivalence_passed"] is False]
     if failed:

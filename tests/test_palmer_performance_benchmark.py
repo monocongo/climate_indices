@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -111,6 +112,18 @@ def test_a_cell_that_cannot_be_calibrated_stays_nan_beside_a_computed_one(bench,
     assert np.isnan(outputs[0][:, 1, 0]).all()
 
 
+def test_a_pooled_grid_sample_counts_failed_cells_across_blocks(bench, tmp_path, monkeypatch):
+    inputs = np.zeros((3, 2, 1))
+    for name in ("precip", "pet"):
+        np.save(tmp_path / f"{name}_in.npy", inputs)
+    good, failed = np.zeros((3, 1, 1)), np.full((3, 1, 1), np.nan)
+    monkeypatch.setattr(bench, "_timed_pool", lambda *_: ([(good,) * 4, (failed,) * 4], _sample(1.0)))
+
+    sample = bench.child_grid({"workload": "grid", "work": str(tmp_path), "index": "scpdsi", "mode": "pool"})
+
+    assert sample["failed_cells"] == 1
+
+
 def test_a_start_up_row_has_no_throughput_or_client_memory(bench):
     summary = bench.summarize([{"wall_s": 1.0, "ru_maxrss_unit": "bytes"}] * 3, n_series=0, n_months=0)
 
@@ -140,14 +153,19 @@ def test_octave_timing_script_times_every_call_of_the_committed_driver(bench):
     assert script.count("tw = tic; s = soilMoisture(") == 6
     assert script.count("tr = tic; [x, xm] = zPDSI(") == 2
     assert script.count("for k = 1:1\n") == 1
+    assert script.index("t_load = tic;") < script.index("Pin  = load(") < script.index("load_s = toc(t_load);")
+    assert script.index("wall = toc(t0);") < script.index("t_write = tic;") < script.index("save('-ascii'")
+    assert script.rindex("save('-ascii'") < script.index("write_s = toc(t_write);")
+    assert "mod(k, 50)" not in script
     for name in ("X", "Xm", "Z"):
         assert f"/work/out/supplied_pe_{name}.txt" in script
 
 
-def test_octave_timing_script_refuses_a_changed_driver(bench):
+@pytest.mark.parametrize("piece", ["[x, xm] = zPDSI(", "% -double writes 16 digits"])
+def test_octave_timing_script_refuses_a_changed_driver(bench, piece):
     driver = (bench.RECIPES / "palmer-jonking93/jk_run_all.m").read_text()
 
-    changed = driver.replace("[x, xm] = zPDSI(", "[a, b] = zPDSI(")
+    changed = driver.replace(piece, "removed")
 
     with pytest.raises(SystemExit, match="changed"):
         bench.jonking_timing_script(changed)
@@ -166,7 +184,8 @@ def _write_recipes(bench, root, divisions):
         (root / name / listing / "divisions.json").write_text(json.dumps({"divisions": divisions}))
 
 
-def test_recipe_runs_are_accepted_only_on_all_the_fixture_divisions(bench, tmp_path):
+def test_recipe_runs_are_accepted_only_on_all_the_fixture_divisions(bench, tmp_path, monkeypatch):
+    monkeypatch.setattr(bench, "verify_recipe_artifacts", lambda *_: None)
     divisions = json.loads((bench.ROOT / "tests/fixture/nclimdiv/divisions.json").read_text())
     _write_recipes(bench, tmp_path / "all", divisions)
     _write_recipes(bench, tmp_path / "some", divisions[:3])
@@ -174,6 +193,105 @@ def test_recipe_runs_are_accepted_only_on_all_the_fixture_divisions(bench, tmp_p
     assert set(bench.recipe_records(tmp_path / "all")) == {"pdi_f-supplied-dp", "jonking93", "ktripa", "sibada"}
     with pytest.raises(SystemExit, match="PALMER_DIVISIONS"):
         bench.recipe_records(tmp_path / "some")
+
+
+def test_recipe_artifact_verification_refuses_a_changed_binary_or_checkout(bench, tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(bench.RECIPES))
+    from _provenance import artifact_sha256
+
+    pdi = tmp_path / "pdi_f-supplied-dp/run/pdi"
+    pdi.parent.mkdir(parents=True)
+    pdi.write_bytes(b"original")
+    records = {"pdi_f-supplied-dp": {"pdi_executable_sha256": artifact_sha256(pdi)}}
+    for name in ("jonking93", "ktripa", "sibada"):
+        records[name] = {"upstream_commit": bench._recipe_pin(name, "UPSTREAM_SHA")}
+    for package, field in (("scPDSI", "scpdsi_artifact_sha256"), ("Rcpp", "rcpp_artifact_sha256")):
+        directory = tmp_path / "sibada/rlib" / package
+        directory.mkdir(parents=True)
+        (directory / "DESCRIPTION").write_text(package)
+        records["sibada"][field] = artifact_sha256(directory)
+    modified = False
+
+    def git_output(*command):
+        name = Path(command[2]).parent.name
+        if command[3] == "rev-parse":
+            return records[name]["upstream_commit"]
+        return " M scpdsi_tools.py" if modified and name == "ktripa" else ""
+
+    monkeypatch.setattr(bench, "_output", git_output)
+    bench.verify_recipe_artifacts(tmp_path, records)
+    modified = True
+    with pytest.raises(SystemExit, match="clean pinned revision"):
+        bench.verify_recipe_artifacts(tmp_path, records)
+    modified = False
+    pdi.write_bytes(b"changed")
+    with pytest.raises(SystemExit, match="fingerprint missing or changed"):
+        bench.verify_recipe_artifacts(tmp_path, records)
+
+
+def test_cached_grid_uses_only_the_verified_window_and_dimension_order(bench, tmp_path, monkeypatch):
+    import xarray as xr
+
+    monkeypatch.syspath_prepend(str(bench.ROOT / "intercomparison"))
+    import t4_nclimgrid
+
+    from climate_indices.drought import eto
+
+    tier = tmp_path / "tier.nc"
+    xr.Dataset(
+        {
+            "prcp": (("lat", "lon", "time"), [[[0.0, 25.4, 50.8]]], {"units": "millimeter"}),
+            "tavg": (("time", "lat", "lon"), [[[0.0]], [[11.0]], [[12.0]]], {"units": "degree_Celsius"}),
+        },
+        coords={
+            "time": np.array(["1980-12", "1981-01", "1981-02"], dtype="datetime64[ns]"),
+            "lat": [40],
+            "lon": [-100],
+        },
+    ).to_netcdf(tier)
+    expected = t4_nclimgrid.tier_summary(tier, tier)["content_sha256"]
+    provenance = tmp_path / "tier-provenance.json"
+    provenance.write_text(json.dumps({"checksum_sha256": expected}))
+    monkeypatch.setattr(t4_nclimgrid, "PROVENANCE_PATH", provenance)
+    monkeypatch.setattr(bench, "SUBSET_CELLS", 1)
+    monkeypatch.setattr(bench, "_backend", lambda _: nullcontext())
+    monkeypatch.setattr(eto, "eto_thornthwaite", lambda temperature, *_, **__: temperature)
+    work = tmp_path / "scratch"
+    work.mkdir()
+
+    record = bench.prepare_grid(tmp_path, work, tier, tier)
+
+    assert record["months"] == 2
+    assert record["land_cells"] == 1
+    np.testing.assert_allclose(np.load(work / "precip_in.npy")[:, 0, 0], [1.0, 2.0])
+    np.testing.assert_allclose(np.load(work / "pet_in.npy")[:, 0, 0], np.array([11.0, 12.0]) / 25.4)
+
+
+def test_hardware_accepts_macos_without_core_levels(bench, monkeypatch):
+    monkeypatch.setattr(bench.sys, "platform", "darwin")
+    monkeypatch.setattr(bench, "_output", lambda *_: "unknown")
+
+    assert bench.hardware()["core_levels"] == []
+
+
+def test_benchmark_does_not_reuse_user_files_as_scratch(bench, tmp_path, monkeypatch):
+    pytest.importorskip("fcntl")
+    user_file = tmp_path / "timed.npy"
+    user_file.write_bytes(b"keep me")
+    scratch = []
+
+    def library_jobs(work):
+        scratch.append(work)
+        (work / "timed.npy").write_bytes(b"temporary")
+        return []
+
+    monkeypatch.setattr(bench, "library_jobs", library_jobs)
+    monkeypatch.setattr(bench, "hardware", dict)
+    out = tmp_path / "results.json"
+
+    assert bench.main(["library", "--work", str(tmp_path), "--out", str(out)]) == 0
+    assert user_file.read_bytes() == b"keep me"
+    assert not scratch[0].exists()
 
 
 def test_a_relative_argument_that_leaves_the_working_directory_is_refused(bench, tmp_path, monkeypatch):
@@ -201,18 +319,20 @@ def test_samples_completed_before_a_failure_stay_in_the_checkpoint(bench, tmp_pa
     assert kept["complete"] is False
     assert [sample["wall_s"] for sample in kept["rows"][0]["samples"]] == [1.0, 2.0]
     assert not out.exists()
+    with pytest.raises(SystemExit, match="incomplete benchmark checkpoint"):
+        bench.report([checkpoint])
 
 
 def test_the_report_keeps_each_row_s_timing_scope_and_emulation(bench, tmp_path):
-    sample = {**_sample(1.0), "stages": "wall clock includes text output", "emulation": "linux/amd64 image"}
+    sample = {**_sample(1.0), "stages": "wall clock includes\ntext output | example", "emulation": "linux/amd64 image"}
     row = bench.finish_row({"implementation": "x"}, [sample] * 3, [True] * 3, n_series=1, n_months=12)
     results = tmp_path / "palmer_performance_x.json"
     results.write_text(json.dumps({"rows": [row]}))
 
     header, _, line = bench.report([results]).splitlines()
 
-    assert line.endswith("| wall clock includes text output; linux/amd64 image |")
-    assert line.count("|") == header.count("|")
+    assert line.endswith(r"| wall clock includes text output \| example; linux/amd64 image |")
+    assert line.replace(r"\|", "").count("|") == header.count("|")
 
 
 def test_a_row_with_nothing_to_compare_is_recorded_as_unchecked(bench):
@@ -242,6 +362,14 @@ def test_a_result_file_is_never_overwritten(bench, tmp_path):
     assert list(tmp_path.iterdir()) == [out]
 
 
+def test_a_full_grid_row_rejects_a_mismatching_digest(bench, monkeypatch, tmp_path):
+    monkeypatch.setattr(bench, "spawn", lambda _: {"digest": "different"})
+    base = {"workload": "grid", "index": "pdsi"}
+    _, job = bench._grid_job(tmp_path, base, {"python": "reference"}, "python", ("block", 0, 0))
+
+    assert job()[1] is False
+
+
 def test_a_full_grid_row_records_the_references_it_is_compared_with(bench, monkeypatch, tmp_path):
     monkeypatch.setattr(bench, "spawn", lambda spec: {"digest": f"{spec['backend']}-{spec['index']}"})
 
@@ -258,5 +386,7 @@ def test_only_the_recipe_s_pinned_container_image_is_run(bench):
     foreign = {"extra": {"image": "example.invalid/other@sha256:00"}}
 
     assert bench.pinned_image({"extra": {"image": pinned}}) == pinned
+    with pytest.raises(SystemExit, match="no image pin"):
+        bench.pinned_image({})
     with pytest.raises(SystemExit, match="not the recipe's"):
         bench.pinned_image(foreign)

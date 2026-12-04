@@ -1958,8 +1958,12 @@ full-grid rows record no reference digest; and no row records an output write ti
 
 ### Commands
 
-The comparator runs need each recipe's work directory first. Upstream code is
-cloned or fetched at run time at pinned revisions and is never committed.
+Build each comparator recipe locally before running the benchmark. Use only
+recipe directories you trust, because the benchmark executes their code.
+The recipes fetch upstream code at pinned revisions and do not commit it.
+Rerun older recipes if their provenance lacks the executable or package
+fingerprints. The Sibada recipe installs the pinned Rcpp source in its own R
+library.
 
 ```bash
 uv sync --no-build --all-groups
@@ -1975,8 +1979,11 @@ uv run benchmarks/palmer_performance.py grid --work /path/to/work/grid --prcp nc
 uv run benchmarks/palmer_performance.py report benchmarks/results/palmer_performance_*.json
 ```
 
-The full `grid` run takes about two hours and up to about 17 GiB of memory;
-`--workloads subset pdsi scpdsi` selects parts of it.
+The full `grid` run takes about two hours and up to about 17 GiB of memory.
+Use `--workloads` with any of `subset`, `pdsi`, and `scpdsi` to select workloads.
+Each run uses private scratch space under `--work`. A cached `tier.nc` remains
+there for later grid runs. An interrupted run keeps its raw checkpoint there.
+The `report` command accepts only complete results.
 
 ### Method and hardware
 
@@ -1987,13 +1994,16 @@ GNU Fortran 16.2.0, R 4.6.2 with Rcpp 1.1.2 and `clang++ -O2`. Protocol C7: a
 fresh process per sample, warm-up inside it, three interleaved repetitions,
 median with minimum and maximum, input read outside the timer,
 `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` set to 1
-(also for the external programs and the container). Output writes are timed apart
-from computation as `write_s` in the raw samples of the series, divisions, subset
-and `ktripa` rows (`np.save` of the checked output, to the page cache without
-fsync). Full-grid rows write no output; they compare digests. Two departures: the
-`pdi.f`, `jonking93` and `Sibada/scPDSI` rows record no write time (`pdi.f` cannot
-separate it, and the other two scripts write after their timers), and `pdi.f` is
-warmed by a separate earlier run because each run is its own process.
+(also for the external programs and the container). The script records `load_s`
+and `write_s` separately from computation for the series, divisions, subset,
+`ktripa`, `jonking93`, and `Sibada/scPDSI` rows. Writes use the operating system's
+page cache without forcing data to disk. Full-grid rows record input read time
+but write no output. They compare digests. The `pdi.f` wall clock cannot separate
+input and output. Its warm-up is a separate run of the program.
+
+The library, `ktripa`, and `jonking93` read peak RSS after computation and before
+output serialization. The `pdi.f` and Sibada figures cover the full process,
+including output serialization.
 
 Timed library calls run with the `climate_indices` logger at WARNING. At the
 default level each call emits two INFO events: in a one-off check with output to

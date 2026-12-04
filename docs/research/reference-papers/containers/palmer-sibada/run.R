@@ -9,12 +9,12 @@ stopifnot(length(args) == 4, args[4] %in% c("pdsi", "scpdsi"))
 .libPaths(c(args[1], .libPaths()))
 pdsi <- getExportedValue(loadNamespace("scPDSI", lib.loc = args[1]), "pdsi")  # never another installed copy
 
-started <- Sys.time()
+started <- proc.time()[["elapsed"]]
 read <- function(name) as.matrix(read.table(file.path(args[2], name))) * 25.4
 precip <- read("precip_in.txt")
 pet <- read("pet_in.txt")
 awc <- read("awc.txt")
-load_s <- as.numeric(Sys.time() - started, units = "secs")
+load_s <- proc.time()[["elapsed"]] - started
 
 one <- function(i) {
   pdsi(precip[i, ], pet[i, ], AWC = awc[i], start = 1895, end = 2022, cal_start = 1931, cal_end = 1990,
@@ -22,14 +22,16 @@ one <- function(i) {
 }
 
 invisible(one(1))  # warm-up
-started <- Sys.time()
+started <- proc.time()[["elapsed"]]
 results <- lapply(seq_len(nrow(precip)), one)
-wall <- as.numeric(Sys.time() - started, units = "secs")
+wall <- proc.time()[["elapsed"]] - started
 
 # one row per division and output: X, PHDI, WPLM
 rows <- do.call(rbind, lapply(c("X", "PHDI", "WPLM"), function(name) {
   do.call(rbind, lapply(results, function(r) as.numeric(r[[name]])))
 }))
+started <- proc.time()[["elapsed"]]
 write.table(matrix(sprintf("%.17g", rows), nrow(rows)), args[3], quote = FALSE, row.names = FALSE, col.names = FALSE)
-cat(sprintf('RESULT {"wall_s": %.6f, "load_s": %.6f, "stages": "water balance and recursion not separable"}\n',
-            wall, load_s))
+write_s <- proc.time()[["elapsed"]] - started
+cat(sprintf(paste0('RESULT {"wall_s": %.6f, "load_s": %.6f, "write_s": %.6f, ',
+                   '"stages": "water balance and recursion not separable"}\n'), wall, load_s, write_s))
