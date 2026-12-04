@@ -56,7 +56,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.message import Message
@@ -188,15 +188,17 @@ def month_ends(start_year: int, end_year: int) -> list[MonthEnd]:
     ]
 
 
-def last_pentad_index_per_month(stamps_ms: Any, months: list[MonthEnd]) -> list[int]:
+def last_pentad_index_per_month(stamps_ms: Any, months: list[MonthEnd], shift_days: int = 0) -> list[int]:
     """Index the pentad image that ends each calendar month.
 
     Each month takes the latest pentad whose timestamp is on or before that
     month's last day, so a month never borrows a pentad from the next one.
     Returns ``-1`` for a month with no pentad at all, which the caller reports
-    rather than interpolating.
+    rather than interpolating. ``shift_days`` reads each timestamp as standing
+    for that many days later, for a catalog that stamps the start of a window.
     """
     stamps = pd.DatetimeIndex(pd.to_datetime(np.asarray(stamps_ms, dtype="int64"), unit="ms")).normalize()
+    stamps += pd.Timedelta(days=shift_days)
     chosen: list[int] = []
     for month in months:
         candidates = np.nonzero(stamps <= month.last_day)[0]
@@ -352,22 +354,17 @@ def grids_match(left: dict[str, Any], right: dict[str, Any]) -> bool:
     )
 
 
-def check_monthly_totals(values: Any, name: str) -> None:
-    """Reject negative or implausibly small or large monthly totals.
-
-    Earth Engine does not carry band units into the xarray attributes, so the
-    source unit is taken from the catalog (millimetres per day) instead of being
-    read back. These wide bands catch the two silent failures that matter: a
-    metres-versus-millimetres scaling, which is three orders of magnitude low, and
-    a per-day value that was never summed.
-    """
-    low, high = MONTHLY_TOTAL_BANDS[name]
+def check_monthly_totals(values: Any, name: str, *, check_pilot_mean: bool = True) -> None:
+    """Validate monthly totals and, for the pilot region, check the mean for unit errors."""
     finite = np.asarray(values, dtype="float64")
     finite = finite[np.isfinite(finite)]
     if finite.size == 0:
         raise RuntimeError(f"{name} holds no finite values")
     if finite.min() < 0.0:
         raise RuntimeError(f"{name} holds negative values, which no monthly total of this band can be")
+    if not check_pilot_mean:
+        return
+    low, high = MONTHLY_TOTAL_BANDS[name]
     domain_mean = float(np.mean(finite))
     if not low <= domain_mean <= high:
         raise RuntimeError(
@@ -423,7 +420,7 @@ def open_monthly_gridmet(
     dataset = dataset.assign_coords(time=("time", [month.last_day for month in months]))
     dataset = dataset.rename({"pr": "precipitation", "eto": "reference_et", "etr": "alfalfa_et"})
     for name in ("precipitation", "reference_et", "alfalfa_et"):
-        check_monthly_totals(dataset[name].values, name)
+        check_monthly_totals(dataset[name].values, name, check_pilot_mean=bbox == PILOT_BBOX)
     dataset["precipitation"].attrs.update(
         units="mm",
         long_name="precipitation total",
@@ -453,6 +450,7 @@ def open_drought_reference(
     comparison_months: list[MonthEnd],
     grid: dict[str, Any],
     manifest: dict[str, Any] | None = None,
+    shift_days: int = 0,
 ) -> tuple[xr.Dataset, dict[str, float]]:
     """Open one pentad per month from ``GRIDMET/DROUGHT`` on the shared grid.
 
@@ -469,7 +467,7 @@ def open_drought_reference(
         .sort(TIME_START_PROPERTY)
     )
     stamps = collection.aggregate_array(TIME_START_PROPERTY).getInfo()
-    chosen = last_pentad_index_per_month(stamps, comparison_months)
+    chosen = last_pentad_index_per_month(stamps, comparison_months, shift_days)
     missing = [comparison_months[position].label for position, index in enumerate(chosen) if index < 0]
     if missing:
         raise RuntimeError(f"no pentad found for {len(missing)} months, first {missing[0]}")
@@ -498,7 +496,8 @@ def open_drought_reference(
         month_end_day = int(
             np.datetime64(comparison_months[position].last_day).astype("datetime64[ms]").astype("int64")
         )
-        anchor_days.append(int(month_end_day // milliseconds_per_day - int(stamps[int(index)]) // milliseconds_per_day))
+        stamp_day = int(stamps[int(index)]) // milliseconds_per_day + shift_days  # the day the selection read
+        anchor_days.append(int(month_end_day // milliseconds_per_day - stamp_day))
     anchor = {
         "pentads_read": float(len(chosen)),
         "anchor_days_before_month_end_min": float(min(anchor_days)),
@@ -723,7 +722,23 @@ def _retry_after_seconds(value: str) -> float:
     return max(0.0, delay)
 
 
-def climate_engine_request(endpoint: str, body: dict[str, Any], key: str) -> dict[str, Any]:
+def _http_error_retry(error: urllib.error.HTTPError, attempt: int, wait: float) -> tuple[str, float]:
+    """Return the retry message and wait for an HTTP error, or raise when no retry is due."""
+    # A remote error body can echo request headers, including the key.
+    message = f"Climate Engine API returned HTTP {error.code}"
+    if not _retryable(error.code) or attempt == CE_ATTEMPTS:
+        raise ClimateEngineTransportError(message) from None
+    headers: Message | dict[str, str] = error.headers or {}
+    return message, max(wait, _retry_after_seconds(headers.get("Retry-After", "")))
+
+
+def climate_engine_request(
+    endpoint: str,
+    body: dict[str, Any],
+    key: str,
+    *,
+    open_request: Callable[[urllib.request.Request, float], Any] | None = None,
+) -> dict[str, Any]:
     """POST one request to the Climate Engine API and return the decoded JSON.
 
     The request uses at most :data:`CE_ATTEMPTS` attempts in total after transport
@@ -732,25 +747,25 @@ def climate_engine_request(endpoint: str, body: dict[str, Any], key: str) -> dic
     The key travels in the ``Authorization`` header and is never written to any
     output, logged, or embedded in an error message.
     """
+    if not (key.isascii() and key.isprintable()):
+        # http.client names the whole header value when it rejects one.
+        raise ClimateEngineTransportError("CE_API_KEY holds control or non-ASCII characters")
     request = urllib.request.Request(
         endpoint,
         data=json.dumps(body).encode("utf-8"),
         headers={"Authorization": key, "Content-Type": "application/json"},
         method="POST",
     )
+    if open_request is None:
+        open_request = _open_request
     decoded: Any = None
     for attempt in range(1, CE_ATTEMPTS + 1):
         wait = CE_RETRY_DELAY_SECONDS * 2 ** (attempt - 1)
         try:
-            with _open_request(request, HTTP_TIMEOUT_SECONDS) as response:
+            with open_request(request, HTTP_TIMEOUT_SECONDS) as response:
                 decoded = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
-            # A remote error body can echo request headers, including the key.
-            message = f"Climate Engine API returned HTTP {error.code}"
-            if not _retryable(error.code) or attempt == CE_ATTEMPTS:
-                raise ClimateEngineTransportError(message) from None
-            headers: Message | dict[str, str] = error.headers or {}
-            wait = max(wait, _retry_after_seconds(headers.get("Retry-After", "")))
+            message, wait = _http_error_retry(error, attempt, wait)
         except (http.client.HTTPException, OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
             # A dropped connection, a TLS failure or a truncated body is a provider failure.
             # OSError covers resets, TLS, and read timeouts; the follow-up keeps the
@@ -770,6 +785,28 @@ def climate_engine_request(endpoint: str, body: dict[str, Any], key: str) -> dic
     return decoded
 
 
+def standard_index_body(
+    variable: str,
+    accumulation_days: int,
+    points: Sequence[tuple[float, float]] = CE_POINTS,
+    calibration_years: tuple[int, int] = CALIBRATION_YEARS,
+    comparison_years: tuple[int, int] = COMPARISON_YEARS,
+) -> dict[str, Any]:
+    """The ``timeseries/standard_index/coordinates`` request body for GRIDMET, non-parametric."""
+    return {
+        "coordinates": json.dumps([[lon, lat] for lon, lat in points]),
+        "area_reducer": "mean",
+        "dataset": "GRIDMET",
+        "variable": variable,
+        "distribution": "nonparametric",
+        "accumulation": str(accumulation_days),
+        "start_year": calibration_years[0],
+        "end_year": calibration_years[1],
+        "start_date": f"{comparison_years[0]}-01-01",
+        "end_date": f"{comparison_years[1]}-12-31",
+    }
+
+
 def climate_engine_series(key: str, scale: int, variable: str) -> dict[str, Any]:
     """Request one standard-index series from the Climate Engine API.
 
@@ -777,18 +814,7 @@ def climate_engine_series(key: str, scale: int, variable: str) -> dict[str, Any]
     the dataset's own unit (days for the daily GRIDMET dataset) and the
     calibration window is the catalog baseline.
     """
-    body = {
-        "coordinates": json.dumps([[lon, lat] for lon, lat in CE_POINTS]),
-        "area_reducer": "mean",
-        "dataset": "GRIDMET",
-        "variable": variable,
-        "distribution": "nonparametric",
-        "accumulation": str(SCALE_DAYS[scale]),
-        "start_year": CALIBRATION_YEARS[0],
-        "end_year": CALIBRATION_YEARS[1],
-        "start_date": f"{COMPARISON_YEARS[0]}-01-01",
-        "end_date": f"{COMPARISON_YEARS[1]}-12-31",
-    }
+    body = standard_index_body(variable, SCALE_DAYS[scale])
     return {"request": body, "response": climate_engine_request(CE_ENDPOINT, body, key)}
 
 
@@ -807,6 +833,20 @@ def climate_engine_native(key: str, dataset: str, variable: str, start_date: str
         "end_date": end_date,
     }
     return {"request": body, "response": climate_engine_request(CE_NATIVE_ENDPOINT, body, key)}
+
+
+def _value_column(columns: dict[str, Any], variable: str) -> str:
+    """Name the record column that holds ``variable``.
+
+    The standard-index endpoint names the column after the variable; the native
+    endpoint appends the catalog unit, as in "pr (mm)".
+    """
+    if variable in columns:
+        return variable
+    found = next((name for name in columns if name.split(" ")[0] == variable and name != "Date"), "")
+    if not found:
+        raise RuntimeError(f"records carry {sorted(columns)}, none of them {variable!r}")
+    return found
 
 
 def parse_climate_engine_points(payload: dict[str, Any], variable: str) -> dict[tuple[float, float], pd.Series]:
@@ -831,18 +871,16 @@ def parse_climate_engine_points(payload: dict[str, Any], variable: str) -> dict[
         records = block["Data"]
         if not records:
             raise RuntimeError(f"no records for point {label!r}")
-        # The standard-index endpoint names the column after the variable; the
-        # native endpoint appends the catalog unit, as in "pr (mm)".
-        columns = records[0]
-        value_column = variable if variable in columns else ""
-        if not value_column:
-            value_column = next((name for name in columns if name.split(" ")[0] == variable and name != "Date"), "")
-        if not value_column:
-            raise RuntimeError(f"records carry {sorted(columns)}, none of them {variable!r}")
-        index = pd.to_datetime([record["Date"] for record in records])
+        value_column = _value_column(records[0], variable)
+        index = pd.to_datetime([record["Date"] for record in records], format="%Y-%m-%d", errors="coerce")
+        if index.hasnans or not index.is_unique:
+            raise RuntimeError("the response dates must be valid and unique for each point")
         values = np.asarray([record[value_column] for record in records], dtype="float64")
         series = pd.Series(values, index=index, name=variable)
-        points[(float(coordinates[0]), float(coordinates[1]))] = series.where(series > -9999.0)
+        point = (float(coordinates[0]), float(coordinates[1]))
+        if point in points:
+            raise RuntimeError(f"the response repeats point {label!r}")
+        points[point] = series.where(series > -9999.0)
     return points
 
 

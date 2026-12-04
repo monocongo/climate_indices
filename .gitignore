@@ -139,3 +139,5 @@ docs/research/reference-papers/*.json.tmp
 intercomparison/**/*.zarr/
 intercomparison/studies/*/work/
 intercomparison/inputs/t0/work/
+# Provider responses of the intercomparison harness (REFIMPL-15): live products, never committed
+intercomparison/cache/

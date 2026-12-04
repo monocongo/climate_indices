@@ -17,6 +17,7 @@ import ssl
 import urllib.error
 from email.message import Message
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -375,6 +376,12 @@ def test_parse_climate_engine_points_reads_every_block() -> None:
     assert first.index[0] == pd.Timestamp("2020-01-01"), "records keep their own dates"
 
 
+def test_parse_climate_engine_points_rejects_a_repeated_point() -> None:
+    block = {"Metadata": {"DRI_OBJECTID": "[-84.4, 33.0]"}, "Data": [{"Date": "2020-01-31", "spi": 0.0}]}
+    with pytest.raises(RuntimeError, match="repeats point"):
+        pilot.parse_climate_engine_points({"Data": [block, block]}, "spi")
+
+
 def test_parse_climate_engine_points_accepts_the_unit_suffixed_native_column() -> None:
     """The native endpoint names its column after the variable and the catalog unit."""
     payload = {
@@ -600,6 +607,35 @@ def test_compare_climate_engine_selects_dates_not_input_positions(monkeypatch: p
     for result in metrics.values():
         assert result["n"] == 12
         assert result["mae"] == 0.0
+
+
+@pytest.mark.parametrize("bbox", [pilot.PILOT_BBOX, (-117.0, 36.0, -116.0, 37.0)])
+def test_gridmet_applies_pilot_plausibility_limits_only_to_its_region(
+    monkeypatch: pytest.MonkeyPatch, bbox: tuple[float, float, float, float]
+) -> None:
+    class Collection:
+        def filterDate(self, *_: str) -> Collection:
+            return self
+
+        def filterBounds(self, *_: Any) -> Collection:
+            return self
+
+        def select(self, _: list[str]) -> Collection:
+            return self
+
+    ee = SimpleNamespace(ImageCollection=lambda _: Collection(), Geometry=SimpleNamespace(Rectangle=tuple))
+    times = [month.last_day for month in pilot.month_ends(*pilot.INPUT_YEARS)]
+    raw = xr.Dataset(
+        {band: ("time", np.full(len(times), 2.6)) for band in ("pr", "eto", "etr")}, coords={"time": times}
+    )
+    monkeypatch.setattr(pilot, "monthly_server_side", lambda _, collection, months: collection)
+    monkeypatch.setattr(xr, "open_dataset", lambda *_, **__: raw)
+    if bbox == pilot.PILOT_BBOX:
+        with pytest.raises(RuntimeError, match="outside the plausible"):
+            pilot.open_monthly_gridmet(ee, bbox, NATIVE_GRID)
+    else:
+        monthly = pilot.open_monthly_gridmet(ee, bbox, NATIVE_GRID)
+        np.testing.assert_array_equal(monthly["precipitation"], raw["pr"])
 
 
 def test_gridmet_filter_includes_the_final_day(monkeypatch: pytest.MonkeyPatch) -> None:
