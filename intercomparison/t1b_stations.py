@@ -44,7 +44,7 @@ from collections.abc import Callable, Iterator
 from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import numpy as np
 
@@ -268,7 +268,8 @@ def dly_files(source: Path, wanted: set[str]) -> Iterator[tuple[str, bytes]]:
                 station = Path(member.name).stem
                 if member.isfile() and member.name.endswith(".dly") and station in wanted:
                     handle = tar.extractfile(member)
-                    assert handle is not None
+                    if handle is None:
+                        raise SystemExit(f"{source}: cannot read {member.name}")
                     found.add(station)
                     yield station, handle.read()
     if absent := sorted(wanted - found):
@@ -310,7 +311,8 @@ def _knmi_bytes(path: Path) -> bytes:
 def build(ghcnd: Path, knmi: Path, selection: dict[str, object]) -> dict[str, str]:
     """CSV text by file name for the anchor and every selected station."""
     classes = selection["classes"]
-    assert isinstance(classes, list)
+    if not isinstance(classes, list):
+        raise SystemExit(f"{SELECTION_PATH}: classes is not a list")
     wanted = {str(entry["id"]) for entry in classes if entry["id"] is not None}
     files = {ANCHOR_FILE: to_csv(monthly(*parse_knmi(_knmi_bytes(knmi))))}
     for station, data in dly_files(ghcnd, wanted):
@@ -329,8 +331,7 @@ def _select(args: argparse.Namespace) -> int:
     candidates = []
     for station, data in dly_files(args.ghcnd, wanted):
         series = monthly(*parse_dly(data))
-        latitude = stations[station]["latitude"]
-        assert isinstance(latitude, float)
+        latitude = cast(float, stations[station]["latitude"])
         candidates.append(Candidate(station, classify(series, latitude), record_stats(series)))
     picks = pick(candidates)
     for entry in picks:
