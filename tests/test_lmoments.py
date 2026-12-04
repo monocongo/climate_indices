@@ -712,6 +712,15 @@ def test_zero_inflated_cdf_treats_a_masked_quantile_as_missing() -> None:
     assert np.isnan(result[2])
 
 
+@pytest.mark.parametrize("position", range(4))
+def test_zero_inflated_cdf_treats_a_masked_parameter_as_missing(position: int) -> None:
+    parameters: list[float | np.ma.MaskedArray] = [0.3, 1.0, 1.0, 0.0]
+    parameters[position] = np.ma.array([parameters[position]] * 2, mask=[0, 1])
+    result = lmoments.cdf_zero_inflated(np.array([2.0, 2.0]), *parameters, "gev")
+    assert np.isfinite(result[0])
+    assert np.isnan(result[1])
+
+
 @pytest.mark.parametrize("negative", [-0.5, -np.inf])
 def test_zero_inflated_fit_rejects_negative_values(negative: float) -> None:
     with pytest.raises(ValueError, match="negative"):
