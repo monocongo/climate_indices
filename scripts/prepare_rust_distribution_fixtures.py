@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "src/climate_indices"
 assert str(ROOT / "src") in sys.path, "Set PYTHONPATH=$PWD/src from the repository root."
 
-SOURCE_REVISION = "f4cb938eb622a3ddf8b96c129337e0ebecd4121e"
+SOURCE_REVISION = "d34ed6683351f33cce3ce1da1a5e7066487fa15a"
 
 
 def _require_pinned_source() -> None:

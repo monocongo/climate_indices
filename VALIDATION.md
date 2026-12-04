@@ -299,7 +299,7 @@ What the committed evidence does show:
   in 1961–2010 (`ddof=1`, no missing months; 2011–2020 excluded). Inverting the
   probability output before clipping gives wet-season extrema of about −7.91 and +6.86
   for Pearson, and −5.05 and +6.49 for normal. Clipping lowers the pooled SD from
-  1.26660 to 1.0361247952 for Pearson (`|sd - 1| = 0.0361247952`), and from 1.00083
+  1.26660 to 1.0361247971 for Pearson (`|sd - 1| = 0.0361247971`), and from 1.00083
   to 0.8889721338 for normal (`|sd - 1| = 0.1110278662`). The normal uncut sample SD
   is `sqrt(600/599)` because the fit uses the population SD. The `1e-9` SD tolerance
   permits floating-point variation and rounding of the ten-decimal regression pins.
@@ -537,6 +537,29 @@ floating-point policy. Scalar-only calls, float32 inputs, and the default
 NumPy error policy retain the Python path. `tests/test_native_pet_parity.py`
 checks dispatch as well as numerical parity. The cited harness measured 0.88×
 for its original daily workload and 1.12× on the rerun; neither is a speed guarantee.
+
+### Pearson Type III shape refinement (#1745)
+
+`lmoments.fit`, `lmoments.fit_spatial` and the Rust kernel solve the gamma shape against
+its incomplete-beta relation, as `lmoments.pelpe3` does, instead of stopping at the
+rational approximation. SPI, SPEI and SPAI fitted to Pearson Type III change. On the
+committed `spi_06_pearson3` fixture the scores move by at most `4.35e-5` (median
+`6.5e-7`); on `distribution_fits.txt` skewness moves by at most `1.29e-5` and scale by
+at most `2.85e-6`, relative. The fixtures pin the new values. This is a regression and
+backend record, not external validation.
+
+On macOS arm64 with SciPy 1.17.1, native and Python sample L-moments are bit-identical,
+and monthly SPI and SPEI at Timescales 1, 3, 6, 12 and 24 on the committed precipitation
+series differ by at most `2.4e-12`. Two limits remain:
+
+- For an L-skewness between about `0.99998` and `1 - 1e-8`, the shape is the root of a
+  difference that cancels. Native and Python scale and skewness differ by up to
+  `2.1e-7`, relative, beyond the `1e-10` contract. At `0.999999989`, against 50-digit
+  `mpmath`, Python is `8.0e-8` off and Rust `4.7e-8`.
+- An observation very close to the fitted support bound amplifies rounding in any
+  implementation. Two days of the daily 30-day parity case lie `2.4e-6` above it, where
+  one ulp of skewness moves the score by `1e-10`. `tests/test_native_parity_distributions.py`
+  compares those two values at `atol=1e-9`; they differ by `2.3e-10`.
 
 ## Flood Evidence Classification
 

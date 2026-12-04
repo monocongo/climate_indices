@@ -170,6 +170,15 @@ def contract_report(runs: list[parity_registry.ParityRun], scalar_errors: dict[s
     lines.extend(
         [
             "",
+            "## Pearson Type III shape",
+            "",
+            "Both backends solve the gamma shape against its incomplete-beta relation (#1745).",
+            "The rows above do not reach two limits of the 1e-10 contract, measured on macOS arm64 with SciPy 1.17.1.",
+            "For an L-skewness between about 0.99998 and 1 - 1e-8 the root cancels, and scale and skewness differ",
+            "by up to 2.1e-7, relative; neither backend is accurate to 1e-10 there.",
+            "An observation very close to the fitted support bound amplifies rounding: where one ulp of skewness",
+            "moves a score by 1e-10, two daily 30-day SPI values differ by 2.3e-10.",
+            "",
             "## Interpretation and reproduction",
             "",
             "Absolute error is `abs(rust - reference)`; relative error divides that error by `abs(reference)` for nonzero references.",

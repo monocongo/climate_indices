@@ -8,8 +8,8 @@ The parser uses only the Rust standard library; arrays use the existing `ndarray
 
 ## Source and regeneration
 
-The source revision is `f4cb938eb622a3ddf8b96c129337e0ebecd4121e` in
-[monocongo/climate_indices](https://github.com/monocongo/climate_indices/tree/f4cb938eb622a3ddf8b96c129337e0ebecd4121e).
+The source revision is `d34ed6683351f33cce3ce1da1a5e7066487fa15a` in
+[monocongo/climate_indices](https://github.com/monocongo/climate_indices/tree/d34ed6683351f33cce3ce1da1a5e7066487fa15a).
 Each text file also records the revision, runtime versions, units, format, and command.
 
 Run this optional command from the repository root:
