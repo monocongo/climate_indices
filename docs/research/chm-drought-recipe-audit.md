@@ -161,8 +161,9 @@ below are the recorded values in `VALIDATION.md` at `v3.1.0`.
 
 There is no upstream evidence for CHM_Drought itself, and none of the rows above
 supports a CHM parity claim. In particular, the R `SPEI` agreement is a
-cross-implementation check of a port: `lmoments.fit_glo` is a translation of the
-same `lmom` PELGLO routine R `SPEI` calls, so close agreement is expected.
+cross-implementation check of a clean-room estimator: `lmoments.fit_glo`
+implements the same published estimator R `SPEI` takes from `lmom`, so close
+agreement is expected.
 
 ## Input records
 
