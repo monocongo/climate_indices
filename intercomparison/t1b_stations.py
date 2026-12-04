@@ -114,6 +114,20 @@ def parse_dly(data: bytes) -> tuple[np.ndarray, np.ndarray]:
     return index, grid
 
 
+def _knmi_row(columns: list[str], line: str, number: int) -> tuple[int, int, list[int | None]] | None:
+    """``(month index, day, [RH, TX, TN])`` of one data line; ``None`` after ``LAST_YEAR``."""
+    try:
+        row = dict(zip(columns, (field.strip() for field in line.split(",")), strict=True))
+        date = row["YYYYMMDD"]
+        year, month, day = int(date[:4]), int(date[4:6]), int(date[6:])
+        if year > LAST_YEAR:
+            return None
+        values = [int(row[name]) if row[name] else None for name in ("RH", "TX", "TN")]
+    except (KeyError, ValueError) as error:
+        raise SystemExit(f"KNMI file: malformed row on line {number}: {error}") from error
+    return year * 12 + month - 1, day, values
+
+
 def parse_knmi(data: bytes) -> tuple[np.ndarray, np.ndarray]:
     """The ``parse_dly`` layout from a KNMI ``etmgeg`` text file (``RH``, ``TX``, ``TN``)."""
     columns: list[str] = []
@@ -122,18 +136,10 @@ def parse_knmi(data: bytes) -> tuple[np.ndarray, np.ndarray]:
         if line.startswith("# STN"):
             columns = [name.strip() for name in line.lstrip("# ").split(",")]
             continue
-        if not columns or not line.strip():
+        if not columns or not line.strip() or (parsed := _knmi_row(columns, line, number)) is None:
             continue
-        try:
-            row = dict(zip(columns, (field.strip() for field in line.split(",")), strict=True))
-            date = row["YYYYMMDD"]
-            year, month, day = int(date[:4]), int(date[4:6]), int(date[6:])
-            if year > LAST_YEAR:
-                continue
-            values = [int(row[name]) if row[name] else None for name in ("RH", "TX", "TN")]
-        except (KeyError, ValueError) as error:
-            raise SystemExit(f"KNMI file: malformed row on line {number}: {error}") from error
-        grid = months.setdefault(year * 12 + month - 1, np.full((3, 31), MISSING, dtype=np.int64))
+        month, day, values = parsed
+        grid = months.setdefault(month, np.full((3, 31), MISSING, dtype=np.int64))
         for element, value in enumerate(values):
             if value is not None:
                 grid[element, day - 1] = 0 if element == 0 and value == -1 else value
@@ -253,25 +259,31 @@ def station_list(path: Path) -> dict[str, dict[str, object]]:
         }
 
 
+def _tar_members(source: Path, wanted: set[str]) -> Iterator[tuple[str, bytes]]:
+    with tarfile.open(source, "r|gz") as tar:
+        for member in tar:
+            station = Path(member.name).stem
+            if member.isfile() and member.name.endswith(".dly") and station in wanted:
+                handle = tar.extractfile(member)
+                if handle is None:
+                    raise SystemExit(f"{source}: cannot read {member.name}")
+                yield station, handle.read()
+
+
+def _directory_members(source: Path, wanted: set[str]) -> Iterator[tuple[str, bytes]]:
+    for station in sorted(wanted):
+        path = source / f"{station}.dly"
+        if path.is_file():
+            yield station, path.read_bytes()
+
+
 def dly_files(source: Path, wanted: set[str]) -> Iterator[tuple[str, bytes]]:
     """``(station, bytes)`` for every wanted station in a tarball or directory; exits if one is absent."""
     found: set[str] = set()
-    if source.is_dir():
-        for station in sorted(wanted):
-            path = source / f"{station}.dly"
-            if path.is_file():
-                found.add(station)
-                yield station, path.read_bytes()
-    else:
-        with tarfile.open(source, "r|gz") as tar:
-            for member in tar:
-                station = Path(member.name).stem
-                if member.isfile() and member.name.endswith(".dly") and station in wanted:
-                    handle = tar.extractfile(member)
-                    if handle is None:
-                        raise SystemExit(f"{source}: cannot read {member.name}")
-                    found.add(station)
-                    yield station, handle.read()
+    members = _directory_members if source.is_dir() else _tar_members
+    for station, data in members(source, wanted):
+        found.add(station)
+        yield station, data
     if absent := sorted(wanted - found):
         raise SystemExit(f"{source}: {len(absent)} wanted stations are absent, first {absent[:3]}")
 
