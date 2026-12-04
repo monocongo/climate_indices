@@ -466,6 +466,14 @@ def test_altered_field_cache_is_refused(monkeypatch: pytest.MonkeyPatch) -> None
         providers.read_gridmet_inputs(pilot.PILOT_BBOX)
 
 
+def test_cache_install_keeps_the_first_stored_file(tmp_path: Path) -> None:
+    path = tmp_path / "cache" / "entry"
+    providers._install_first(path, lambda target: target.write_text("first"))
+    providers._install_first(path, lambda target: target.write_text("second"))
+    assert path.read_text() == "first"
+    assert list(path.parent.iterdir()) == [path]
+
+
 def test_reproduction_differences_fail_closed() -> None:
     nan = float("nan")
     found = reproduce.differences(

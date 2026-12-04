@@ -162,6 +162,20 @@ def _points_of(request: PlannedRequest, response: dict[str, Any]) -> dict[Point,
     return {point: points[point] for point in request.points}
 
 
+def _install_first(path: Path, write: Callable[[Path], None]) -> None:
+    """Write ``path`` through a temporary file and keep whichever run stored it first."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(dir=path.parent, suffix=".partial")
+    os.close(handle)
+    partial = Path(name)
+    try:
+        write(partial)
+        with contextlib.suppress(FileExistsError):  # a concurrent run stored it first; keep that value
+            os.link(partial, path)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
 def fetch_requests(plan: Sequence[PlannedRequest], cap: int) -> int:
     """Send what the cache lacks, at most ``cap`` HTTP attempts, and return the attempts made."""
     pending = check_budget(plan, cap)
@@ -177,17 +191,14 @@ def fetch_requests(plan: Sequence[PlannedRequest], cap: int) -> int:
             if json.dumps(key)[1:-1] in json.dumps(response):
                 raise RuntimeError("the response echoes the API key; nothing is cached")
             points = _points_of(request, response)  # an unusable response must not become a cache hit
-            request.path.parent.mkdir(parents=True, exist_ok=True)
-            contract.write_json(
-                request.path,
-                {
-                    "endpoint": pilot.CE_ENDPOINT,
-                    "body": request.body,
-                    "fetched_utc": datetime.now(UTC).isoformat(),
-                    "response": response,
-                    "values_sha256": values_sha256(points),
-                },
-            )
+            document = {
+                "endpoint": pilot.CE_ENDPOINT,
+                "body": request.body,
+                "fetched_utc": datetime.now(UTC).isoformat(),
+                "response": response,
+                "values_sha256": values_sha256(points),
+            }
+            _install_first(request.path, functools.partial(contract.write_json, document=document))
             print(f"cached Climate Engine request {number} of {len(pending)}", file=sys.stderr)
         return sent()
 
@@ -238,15 +249,7 @@ def _cached_field(
         dataset.attrs = {"provider_meta": json.dumps(meta)}
         for variable in dataset.variables.values():
             variable.encoding = {}
-        path.parent.mkdir(parents=True, exist_ok=True)
-        handle, name = tempfile.mkstemp(dir=path.parent, suffix=".partial")
-        os.close(handle)
-        partial = Path(name)
-        try:
-            dataset.to_netcdf(partial, engine="h5netcdf")
-            partial.replace(path)
-        finally:
-            partial.unlink(missing_ok=True)
+        _install_first(path, lambda target: dataset.to_netcdf(target, engine="h5netcdf"))
     dataset = xr.load_dataset(path, engine="h5netcdf")
     meta = json.loads(dataset.attrs["provider_meta"])
     if pilot.input_checksum(dataset) != meta["values_sha256"]:
