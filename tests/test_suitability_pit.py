@@ -199,6 +199,11 @@ def test_a_pearson_zero_mass_with_support_below_zero_is_accepted(zero_handling):
         output_scale="probability",
     )
 
+    # the premise: the marked probabilities carry the mass the fit puts below zero
+    zero_mass = 0.4 + 0.6 * scipy.stats.pearson3.cdf(0.0, 1.0, loc=5.0, scale=10.0)
+    expected = zero_mass if zero_handling == "classic" else zero_mass / 2
+    np.testing.assert_allclose(probabilities[:12], expected, atol=1e-14)
+
     result = _pit(
         probabilities,
         distribution=Distribution.pearson,
@@ -210,6 +215,46 @@ def test_a_pearson_zero_mass_with_support_below_zero_is_accepted(zero_handling):
     # one positive value per step, so K-S is max(u, 1 - u) of the continuous PIT u = F(x)
     u = scipy.stats.pearson3.cdf(5.0, 1.0, loc=5.0, scale=10.0)
     np.testing.assert_allclose(result.ks_statistic, max(u, 1.0 - u), atol=1e-14)
+
+
+def test_pearson_zero_masses_may_differ_between_calendar_steps_and_cells():
+    # two years of two cells: exact zeros in the first cell and traces in the second, then rain
+    precipitation = np.full((24, 2, 1), 5.0)
+    precipitation[:12, 0] = 0.0
+    precipitation[:12, 1] = 0.0003
+    shape = (12, 2, 1)
+    parameters = {
+        "prob_zero": np.full(shape, 0.4),
+        # every support starts below zero, and no two (step, cell) fits share an F(0)
+        "loc": np.linspace(2.0, 8.0, 24).reshape(shape),
+        "scale": np.full(shape, 10.0),
+        "skew": np.ones(shape),
+    }
+    probabilities = indices.spi(
+        precipitation,
+        1,
+        Distribution.pearson,
+        START,
+        START,
+        START + 1,
+        MONTHLY,
+        fitting_params=parameters,
+        output_scale="probability",
+    )[..., 0]
+    assert np.unique(probabilities[:12]).size == 24
+    accumulated = precipitation[..., 0]
+
+    result = _pit(
+        probabilities,
+        distribution=Distribution.pearson,
+        prob_zero=parameters["prob_zero"][..., 0],
+        zero_mask=accumulated < 0.0005,
+        trace_mask=(accumulated > 0) & (accumulated < 0.0005),
+        spatial_time_major=True,
+    )
+
+    np.testing.assert_array_equal(result.zero_share, np.tile([0.5, 0.0], (12, 1)))
+    np.testing.assert_array_equal(result.trace_share, np.tile([0.0, 0.5], (12, 1)))
 
 
 def test_pearson_marked_zeros_of_one_step_must_share_a_probability():
