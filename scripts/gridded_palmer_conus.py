@@ -43,6 +43,8 @@ START_YEAR, END_YEAR = prototype.START_YEAR, prototype.END_YEAR
 BLOCK_CELLS = 20_000
 ZARR_CHUNKS = (528, 100, 100)
 PARITY_STRIDE = 100
+# the pre-registered soil raster, the USGS gNATSGO available water capacity
+USGS_AWC_SHA256 = "d31bca9a73a3bd5cd68c8a769e35bf1948d17cb58e56e10dad5f1b71c91bf2b5"
 # nClimDiv fixtures start in January 1895 and end in December 2022
 NCLIMDIV = ROOT / "tests" / "fixture" / "nclimdiv"
 NCLIMDIV_START_YEAR, COMPARE_END_YEAR = 1895, 2022
@@ -233,6 +235,8 @@ def run(npz: Path, prcp_path: Path, tavg_path: Path, out_dir: Path, workers: int
         prepared = json.loads(str(data["provenance"]))
     if prepared["stride"] != 1 or prepared["cells"] != prototype.FULL_GRID_CELLS:
         raise SystemExit(f"{npz}: not the full grid; prepare it with --stride 1")
+    if prepared["usgs_awc"]["sha256"] != USGS_AWC_SHA256:
+        raise SystemExit(f"{npz}: the AWC raster is not the pre-registered gNATSGO file")
     for key, path in (("prcp", prcp_path), ("tavg", tavg_path)):
         if tier.raw_identity(path) != prepared[key]:
             raise SystemExit(f"{path}: not the file {npz} was prepared from")

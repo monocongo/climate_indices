@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import ModuleType
 
 import numpy as np
 import pytest
@@ -70,6 +71,42 @@ def test_run_writes_the_suite_and_lists_the_failing_cell(npz: Path, tmp_path: Pa
     assert set(manifest["outputs"]) == {*conus.STANDARD, *conus.SELF_CALIBRATED, "pet", "awc"}
     again = conus.run_suite(npz, LAT, LON, tmp_path / "again", {"content_sha256": "abc"}, workers=1, mode="serial")
     assert again["outputs"] == manifest["outputs"]
+
+
+@pytest.mark.parametrize(
+    ("fault", "message"),
+    [
+        ("stride", "not the full grid"),
+        ("precip file", "not the file"),
+        ("soil", "not the pre-registered gNATSGO file"),
+        ("tier digest", "content digest MISMATCH"),
+    ],
+)
+def test_run_refuses_unverified_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fault: str, message: str
+) -> None:
+    import t4_nclimgrid as tier  # type: ignore[import-not-found]
+
+    prcp, tavg = tmp_path / "prcp.nc", tmp_path / "tavg.nc"
+    prcp.write_bytes(b"prcp")
+    tavg.write_bytes(b"tavg")
+    prepared = {
+        "stride": 2 if fault == "stride" else 1,
+        "cells": prototype.FULL_GRID_CELLS,
+        "prcp": tier.raw_identity(prcp),
+        "tavg": tier.raw_identity(tavg),
+        "usgs_awc": {"sha256": "0" * 64 if fault == "soil" else conus.USGS_AWC_SHA256},
+    }
+    if fault == "precip file":
+        prcp.write_bytes(b"changed")
+    npz = tmp_path / "full.npz"
+    np.savez(npz, provenance=json.dumps(prepared))
+    monkeypatch.setattr(palmer, "_native", ModuleType("stand_in"))
+    monkeypatch.setattr(tier, "tier_summary", lambda *args: {"content_sha256": "wrong"})
+    monkeypatch.setattr(conus, "run_suite", lambda *args: pytest.fail("ran on unverified inputs"))
+
+    with pytest.raises(SystemExit, match=message):
+        conus.run(npz, prcp, tavg, tmp_path / "out", workers=1)
 
 
 def test_division_assignment_and_weighted_means() -> None:
