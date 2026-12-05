@@ -863,6 +863,12 @@ def _upper_integral(integrand: Callable[..., float], lower: float) -> float:
     return sum(integrate.quad(func=func, a=a, b=b, epsabs=0.0, epsrel=2e-14, limit=500)[0] for func, a, b in pieces)
 
 
+def _partial_lmoments(b0: float, b1: float, b2: float) -> np.ndarray:
+    """(l1, l2, t3) combined from partial PWMs, as ``samlmu_censored`` combines them."""
+    l2 = 2.0 * b1 - b0
+    return np.array([b0, l2, (6.0 * b2 - 6.0 * b1 + b0) / l2])
+
+
 _CENSORED_ROUND_TRIPS = [
     *(("gev", shape) for shape in (-0.4, -0.15, 0.0, 1e-4, 0.15, 0.4, 1.5)),
     *(("glo", shape) for shape in (-0.4, -0.15, 0.0, 1e-4, 0.15, 0.4)),
@@ -877,11 +883,13 @@ _CENSORED_ROUND_TRIPS = [
 @pytest.mark.parametrize(("distribution", "shape"), _CENSORED_ROUND_TRIPS)
 def test_censored_fit_round_trip(distribution: str, shape: float, censored_share: float, tolerance: float) -> None:
     quantile = _censored_quantile(distribution=distribution, shape=shape)
-    moments = [
+    betas = [
         _upper_integral(integrand=lambda f, v, r=r: quantile(f=f, v=v) * f**r, lower=censored_share) for r in range(3)
     ]
 
-    fitted = lmoments._fit_partial(moments=np.array(moments), censored_share=censored_share, distribution=distribution)
+    fitted = lmoments._fit_partial(
+        moments=_partial_lmoments(*betas), censored_share=censored_share, distribution=distribution
+    )
 
     np.testing.assert_allclose(fitted, (10.0, 3.0, shape), rtol=0, atol=tolerance)
 
@@ -933,6 +941,44 @@ def test_censored_fit_with_nothing_censored_matches_the_complete_fit(
     fitted = lmoments.fit_censored(values=block, threshold=threshold, distribution=distribution)
 
     np.testing.assert_allclose(fitted, estimator(*lmoments.samlmu(values=block)), rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize(("distribution", "estimator"), [("gev", lmoments.pelgev), ("glo", lmoments.pelglo)])
+@pytest.mark.parametrize(
+    ("sample", "threshold"),
+    [
+        (1e15 + np.array([0.0, 1.0, 2.0, 8.0, 13.0]), 0.0),  # far above the threshold
+        (np.array([1.0, 2.0, 3.0, 5.0, 8.0, 13.0]), -1e15),  # the threshold far below the data
+        (1e308 + 1e300 * np.arange(5.0) ** 2, 0.0),  # sums of l1 would overflow
+    ],
+)
+def test_censored_fit_keeps_the_spread_far_from_the_threshold(
+    distribution: str, estimator: Callable[..., tuple], sample: np.ndarray, threshold: float
+) -> None:
+    loc, scale, shape = estimator(*lmoments.samlmu(values=sample))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fitted = lmoments.fit_censored(values=sample, threshold=threshold, distribution=distribution)
+
+    # the location carries the rounding of values - threshold, 0.125 at 1e15
+    np.testing.assert_allclose(fitted[0], loc, rtol=1e-12, atol=0.5)
+    np.testing.assert_allclose(fitted[1:], (scale, shape), rtol=1e-9)
+
+
+@pytest.mark.parametrize(
+    ("sample", "threshold"),
+    [
+        ([1.0, 2.0, 2.0, 2.0001], 0.0),  # the complete fit has a shape of 13, above the bracket
+        ([1.0, 2.0, 3.0, 5.0, 8.0, 13.0], -1e20),  # every excess rounds to 1e20
+    ],
+)
+def test_censored_fit_is_nan_where_it_cannot_match_the_complete_fit(sample: list[float], threshold: float) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fitted = lmoments.fit_censored(values=np.array(sample), threshold=threshold, distribution="gev")
+
+    assert np.isnan(fitted).all()
 
 
 @pytest.mark.parametrize("shape", [-0.2, 0.2])

@@ -529,20 +529,23 @@ def _fit_partial(
     moments: np.ndarray, censored_share: ArrayLike, distribution: str
 ) -> tuple[_FloatResult, _FloatResult, _FloatResult]:
     """
-    Parameters whose population partial PWMs above ``censored_share`` are ``moments``.
+    Parameters whose population partial L-moments above ``censored_share`` are ``moments``.
 
-    :param moments: beta_0, beta_1 and beta_2, stacked along axis 0
+    :param moments: l1, l2 and t3, the partial PWMs combined as :func:`samlmu_censored` returns
+        them, stacked along axis 0
     :param censored_share: F(x0), the probability below the censoring point, in [0, 1)
     :param distribution: ``"gev"`` or ``"glo"``
     :return: location, scale and shape; NaN where the shape lies outside its bracket or the
         moments admit no positive scale
     """
     integral, bracket = _by_distribution(table=_CENSORED, distribution=distribution)
-    b0, b1, b2, share = np.broadcast_arrays(*np.asarray(moments, float), np.asarray(censored_share, float))
-    a0, a1, a2 = _indicator_moments(censored_share=share)
+    l1, l2, t3, share = np.broadcast_arrays(*np.asarray(moments, float), np.asarray(censored_share, float))
+    a0 = _indicator_moments(censored_share=share)[0]
     with np.errstate(all="ignore"):
-        difference = b1 * a0 - b0 * a1
-        target = (b2 * a0 - b0 * a2) / difference
+        # beta_1 A_0 - beta_0 A_1 and beta_2 A_0 - beta_0 A_2, written in the L-moments: a sum with
+        # a large l1 would round the spread away, and the l1 terms vanish when nothing is censored
+        difference = a0 * (l2 - share * l1) / 2.0
+        target = a0 * ((t3 + 3.0) * l2 - 2.0 * share * (1.0 + share) * l1) / 6.0 / difference
 
     def residual(k: np.ndarray, target: np.ndarray, share: np.ndarray) -> np.ndarray:
         e1, e2, _ = _censored_weights(shape=k, censored_share=share, integral=integral)
@@ -556,7 +559,7 @@ def _fit_partial(
             shape[solve] = np.where(root.success, root.x, np.nan)
         e1, _, h0 = _censored_weights(shape=shape, censored_share=share, integral=integral)
         scale = difference / e1
-        loc = (b0 - scale * h0) / a0
+        loc = (l1 - scale * h0) / a0
     valid = np.isfinite(loc) & np.isfinite(scale) & (scale > 0.0)
     loc, scale, shape = (np.where(valid, item, np.nan)[()] for item in (loc, scale, shape))
     return loc, scale, shape
@@ -572,7 +575,9 @@ def fit_censored(
     threshold, with censored observations at zero, are matched to their population values
     above F(threshold), which is taken to be the share of censored observations. Moving the
     data and the threshold together therefore moves only the location. With nothing censored
-    the result is :func:`pelgev` or :func:`pelglo` of :func:`samlmu`.
+    the result is :func:`pelgev` or :func:`pelglo` of :func:`samlmu`, for a shape inside the
+    bracket below and up to the rounding of ``values - threshold``; a threshold so far below
+    the data that the excesses round together gives NaN.
 
     The shape is solved in (-1, 10) for the GEV and (-1, 1) for the GLO. Its accuracy as a
     root falls as the censored share nears 1.
@@ -596,15 +601,13 @@ def fit_censored(
     with np.errstate(over="ignore"):
         excess = np.where(censored, 0.0, observations - threshold)
 
-    l1, l2, t3 = _screened_moments(values=excess, threshold=0.0)
+    moments = _screened_moments(values=excess, threshold=0.0)
     above = np.where(excess > 0.0, excess, np.nan)
     # without a spread above the threshold, only the error in the censored share gives a scale
     spread = np.fmin.reduce(above, axis=0, initial=np.inf) < np.fmax.reduce(above, axis=0, initial=-np.inf)
     usable = (np.count_nonzero(excess > 0.0, axis=0) >= MIN_VALUES_FOR_LMOMENTS) & spread
     observed = np.count_nonzero(~np.isnan(excess), axis=0)
     censored_share = np.count_nonzero(censored, axis=0) / np.maximum(observed, 1)
-    with np.errstate(invalid="ignore"):
-        moments = np.stack([l1, (l1 + l2) / 2.0, (t3 * l2 + 3.0 * l2 + 2.0 * l1) / 6.0])
 
     loc, scale, shape = _fit_partial(
         moments=np.where(usable, moments, np.nan), censored_share=censored_share, distribution=distribution
