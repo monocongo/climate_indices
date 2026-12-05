@@ -64,7 +64,7 @@ Anything else reported is exploratory and is marked so.
 | No. | Date | Change | Affects a number |
 | --- | --- | --- | --- |
 | A1 | 2026-12-04 | The first run at the tagged analysis code stopped before computing anything: the driver assumed ascending latitudes, and nClimGrid's run north to south. The analysis code is now `09e94a3e`. No output existed. | no |
-| A2 | 2026-12-04 | A code review after the results changed the analysis code, now `ba0f6fa4`: `run` also requires the pre-registered soil checksum; the records carry the software identity, environment and `uv.lock` checksum, with their inputs or the manifest of the run they read, which `divisions` now requires; the Zarr provenance record names the source files and the library version; the `pdsi()` outputs are released before `scpdsi()` runs. All four steps were run again: every output digest, the failure list, and every parity and divisional value are unchanged. | no |
+| A2 | 2026-12-04 | A code review after the results changed the analysis code, now `ba0f6fa4`: `run` also requires the pre-registered soil checksum; the records carry the software identity, environment and `uv.lock` checksum, with their inputs or the manifest of the run they read, which `divisions` now requires; `prepare` (`prototype_gridded_scpdsi.py`) records the software identity, and the parity and divisional records the calibration years; the Zarr provenance record names the source files and the library version; the `pdsi()` outputs are released before `scpdsi()` runs. All four steps were run again: every output digest, the failure list, and every parity and divisional value are unchanged. | no |
 
 ## Reproduce
 
