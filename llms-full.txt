@@ -793,7 +793,7 @@ Python scale and skewness differed by up to `2.1e-7`, relative, between about `0
 and `1 - 1e-8`. On macOS arm64, against a 90-digit `mpmath` inversion of the relation at
 the fitted `tau_3`, over `1 - |tau_3|` from `1e-15` to `1e-3`, native and Python skewness
 are identical and within `2.3e-16`, relative, and scale is within `7.0e-15`. From `1e-3`
-to `2e-3`, on the root, skewness is within `2.1e-12` of that reference, and native and
+to `2e-3`, on the root, skewness is within about `2.1e-12` of that reference, and native and
 Python parameters are within `2.1e-12` of each other. The error is for the `tau_3` the
 fit computes: near 1, one ulp of sample `tau_3` moves the shape by about
 `1e-16 / (1 - |tau_3|)`, relative.

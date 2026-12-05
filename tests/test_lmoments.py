@@ -6,6 +6,7 @@ this library's own Pearson III zero-mass fit only (clean-room rule, #1744).
 
 from __future__ import annotations
 
+import re
 import warnings
 from collections.abc import Callable
 from fractions import Fraction
@@ -314,8 +315,25 @@ def test_pe3_shape_satisfies_the_exact_relation(tau3: float) -> None:
 def test_pe3_shape_near_unit_l_skewness_matches_high_precision(
     tau3: float, shape: float, rtol: float, sign: float
 ) -> None:
-    skew = lmoments.pelpe3(0.0, 1.0, sign * tau3)[2]
-    assert skew == pytest.approx(sign * 2.0 / sqrt(shape), rel=rtol, abs=0.0)
+    _, sigma, skew = lmoments.pelpe3(0.0, 1.0, sign * tau3)
+    assert 4.0 / skew**2 == pytest.approx(shape, rel=rtol, abs=0.0)
+    assert np.sign(skew) == sign
+    # the scale factor of both backends, from the reference shape rather than the fitted one
+    assert sigma == pytest.approx(sqrt(pi) * sqrt(shape) / special.poch(shape, 0.5), rel=rtol, abs=0.0)
+
+
+def test_pe3_series_constants_match_the_rust_kernel() -> None:
+    """The switch and the six series coefficients are the same doubles in both backends.
+
+    Parity holds them only to 1e-10; the documented bit-identity of the skewness needs the
+    literals themselves to match, so a one-sided edit must fail here.
+    """
+    rust = (Path(__file__).parents[1] / "crates/climate-indices/src/pearson.rs").read_text(encoding="utf-8")
+    assert "const SERIES_GAP: f64 = 1e-3;" in rust
+    table = re.search(r"const SERIES_COEFFICIENTS: \[f64; 6\] = \[(.*?)\];", rust, re.DOTALL)
+    assert table is not None
+    literals = tuple(float(value.replace("_", "")) for value in re.findall(r"0\.\d[\d_]*", table.group(1)))
+    assert literals == lmoments._PE3_SERIES_COEFFICIENTS
 
 
 def test_pe3_gamma_shape_keeps_the_rational_start_when_the_root_fails(monkeypatch: pytest.MonkeyPatch) -> None:

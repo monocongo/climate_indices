@@ -64,9 +64,9 @@ def _spei(precips, pet, scale, distribution, **kwargs):
         (1.0, 136.708, 0.333333333, 0.3338),
         (1.0, 2460.0, 0.89, 0.91),
         (1e-9, 2.706e-5, 0.989, 0.991),
-        (1e-9, 2.70354e-4, 0.998989, 0.998991),  # either side of the series switch at 0.999
-        (1e-9, 2.7306e-4, 0.9989, 0.9991),
-        (1e-9, 2.75821e-4, 0.999009, 0.999011),
+        (1e-9, 2.70354e-4, 0.998989, 0.998991),  # the root side of the series switch at 0.999
+        (1e-9, 2.7306e-4, 0.9989, 0.9991),  # at the switch, where the branch depends on rounding
+        (1e-9, 2.75821e-4, 0.999009, 0.999011),  # the series side of the switch
         (1e-9, 2.73306e-3, 0.99989, 0.99991),
         (1e-9, 1.36664e-2, 0.999979, 0.999981),
         (1e-9, 0.248485, 0.9999988, 0.999999),

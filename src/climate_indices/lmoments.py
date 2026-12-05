@@ -88,8 +88,9 @@ _PE3_ASYMPTOTIC_SHAPE = 1000.0
 # root cancels there, with a relative error of a few 1e-15 / gap
 _PE3_SERIES_GAP = 1e-3
 # shape / gap in ascending powers of the gap: the exact relation, analytic at shape zero,
-# inverted as a Taylor series at 90 digits with mpmath. The first term is 1 / (4 ln 2) and the
-# truncation below _PE3_SERIES_GAP is under 2e-17, relative
+# inverted as a Taylor series at 90 digits with mpmath. The first term is 1 / (4 ln 2), and
+# below _PE3_SERIES_GAP the truncation and the rounded coefficients together are under 2e-17,
+# relative, of which the truncation is 2.3e-18
 _PE3_SERIES_COEFFICIENTS = (
     0.36067376022224085,
     0.4100394683313948,
@@ -342,12 +343,11 @@ def _pe3_gamma_shape(abs_t3: np.ndarray) -> np.ndarray:
         # coefficient was obtained numerically by high-precision quadrature
         leading = 1.0 / (3.0 * np.pi * abs_t3**2)
         expansion = leading + 11.0 / 108.0 - 0.0600566 / leading
-
-    large = leading >= _PE3_ASYMPTOTIC_SHAPE
-    # Near unit L-skewness, betainc loses the gap to 2/3. Sum the series in that gap instead.
-    gap = 1.0 - abs_t3
-    small = gap < _PE3_SERIES_GAP
-    series = gap * np.polynomial.polynomial.polyval(gap, _PE3_SERIES_COEFFICIENTS)
+        large = leading >= _PE3_ASYMPTOTIC_SHAPE
+        # Near unit L-skewness, betainc loses the gap to 2/3. Sum the series in that gap instead.
+        gap = 1.0 - abs_t3
+        small = gap < _PE3_SERIES_GAP
+        series = gap * np.polynomial.polynomial.polyval(gap, _PE3_SERIES_COEFFICIENTS)
     shape = np.where(small, series, np.where(large, expansion, shape))
     solve = ~(large | small) & np.isfinite(shape)
     if solve.any():
