@@ -1058,6 +1058,23 @@ def test_censored_fit_works_column_by_column_on_any_shape(distribution: str) -> 
     np.testing.assert_array_equal(fit(values=block.reshape(40, 2, 3)), expected.reshape(3, 2, 3))
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("distribution", ["gev", "glo"])
+def test_censored_fit_matches_exact_partial_moments(distribution: str, dtype: type[np.floating]) -> None:
+    # a missing value, four values tied at the threshold of 2 and six above it: F0 = 4 / 10
+    values = np.array([np.nan, 2.0, 2.0, 2.0, 2.0, 3.0, 4.0, 5.5, 7.0, 10.0, 15.0], dtype=dtype)
+    excess = [0.0] * 4 + [1.0, 2.0, 3.5, 5.0, 8.0, 13.0]
+    betas = [float(_partial_pwm(sample=excess, threshold=0.0, order=order)) for order in range(3)]
+    loc, scale, shape = lmoments._fit_partial(
+        moments=_partial_lmoments(*betas), censored_share=0.4, distribution=distribution
+    )
+
+    fitted = lmoments.fit_censored(values=values, threshold=2.0, distribution=distribution)
+
+    assert np.isfinite(fitted).all()
+    np.testing.assert_allclose(fitted, (loc + 2.0, scale, shape), rtol=1e-12)
+
+
 def test_censored_fit_returns_scalars_for_a_series() -> None:
     sample = np.array([0.0, 0.0, 1.0, 2.0, 3.5, 5.0, 8.0, 13.0])
     fitted = lmoments.fit_censored(values=sample, threshold=0.0, distribution="gev")
@@ -1074,6 +1091,7 @@ def test_censored_fit_censors_ties_at_a_decimal_threshold(dtype: type[np.floatin
     fitted = lmoments.fit_censored(values=values, threshold=0.1, distribution="gev")
     reference = lmoments.fit_censored(values=np.maximum(zeroed, dtype(0.1)), threshold=threshold, distribution="gev")
 
+    assert np.isfinite(fitted).all()
     np.testing.assert_array_equal(fitted, reference)
 
 
