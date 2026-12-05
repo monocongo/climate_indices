@@ -63,8 +63,8 @@ _START_YEAR = 2000
 # above timer noise, small enough for every CI runner
 _GUARD_GRID_SIDE = 16
 
-# timing repetitions per measurement (best-of, which filters CI noise)
-_REPEATS = 3
+# timing repetitions per path (best-of, which filters CI noise)
+_REPEATS = 5
 
 # decay constant for the Antecedent Precipitation Index benchmarks
 _API_DECAY = 0.9
@@ -89,26 +89,32 @@ def native() -> ModuleType:
     return conftest.import_native()
 
 
-def _measure(run: Callable[[], Any], repeats: int = _REPEATS) -> float:
-    """Return the best of ``repeats`` wall-clock timings of ``run``, in seconds."""
+def _measure(run: Callable[[], Any]) -> float:
+    """Return one wall-clock timing of ``run``, in seconds."""
     with np.errstate(all="ignore"):
-        run()  # warmup, excludes first-call allocation costs
-        best = float("inf")
-        for _ in range(repeats):
-            start = time.perf_counter()
-            run()
-            best = min(best, time.perf_counter() - start)
-    return best
+        run()  # warmup, excludes first-call and path-switch costs
+        start = time.perf_counter()
+        run()
+        return time.perf_counter() - start
 
 
 def _time_both_paths(
     monkeypatch: pytest.MonkeyPatch, native: ModuleType, run: Callable[[], Any]
 ) -> tuple[float, float]:
     """Return ``run``'s best seconds through the Rust kernels and on the Python path."""
-    monkeypatch.setattr(flood_native, "_native", native)
-    rust = _measure(run)
-    monkeypatch.setattr(flood_native, "_native", None)
-    python = _measure(run)
+    recorder = conftest.NativeRecorder(native)
+    monkeypatch.setattr(flood_native, "_native", recorder)
+    with np.errstate(all="ignore"):
+        run()
+    # a declined dispatch would time the Python path against itself
+    assert recorder.calls, "no Rust kernel ran"
+    rust = python = float("inf")
+    for _ in range(_REPEATS):
+        # alternate, so a slow spell on a shared runner reaches both paths
+        monkeypatch.setattr(flood_native, "_native", native)
+        rust = min(rust, _measure(run))
+        monkeypatch.setattr(flood_native, "_native", None)
+        python = min(python, _measure(run))
     return rust, python
 
 
