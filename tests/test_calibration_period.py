@@ -74,6 +74,25 @@ class TestCalibrationSample:
             period.validate_non_nan_sample_size(time.values, values)
         assert caught.value.required_count == 360
 
+    @pytest.mark.parametrize("index", ["eddi", "percentage_of_normal"])
+    def test_indices_without_a_fit_skip_the_fitting_preflight(self, index):
+        from climate_indices.exceptions import InsufficientDataError
+
+        # a 1991-2020 normal with one missing month: 29.9 non-NaN years
+        data = _monthly_precip(1991, 30)
+        data[5] = np.nan
+        calls = {
+            "eddi": (ci.eddi, indices.eddi),
+            "percentage_of_normal": (ci.percentage_of_normal, indices.percentage_of_normal),
+        }
+        xarray_call, numpy_call = calls[index]
+
+        result = xarray_call(data, 1, calibration_year_initial=1991, calibration_year_final=2020)
+
+        np.testing.assert_array_equal(result.values, numpy_call(data.values, 1, 1991, 1991, 2020, MONTHLY))
+        with pytest.raises(InsufficientDataError, match="29.9 effective years"):
+            ci.spi(data, 1, GAMMA, calibration_year_initial=1991, calibration_year_final=2020)
+
 
 class TestClamp:
     def resolve(self, start: int, end: int):
