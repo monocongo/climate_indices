@@ -18,7 +18,7 @@ Papers A, B and C are defined in [portfolio.md](portfolio.md).
 | Competing interests | The maintainer develops `climate_indices`; the maintainer worked on it earlier as a contractor or cooperative-institute employee supporting NOAA/NCEI, with no current tie |
 | Funding | No external funding |
 | Manuscript drafting | AI tools draft; the maintainer revises and takes responsibility |
-| Authors | The maintainer only for now ([portfolio decisions](portfolio.md#decisions)) |
+| Authors | The maintainer only for now (decided 2026-12-01, [portfolio decisions](portfolio.md#decisions)) |
 | Acknowledgments | Code contributors collectively, and data providers. Upstream names wait for REFIMPL-06 ([#1608](https://github.com/monocongo/climate_indices/issues/1608)) |
 | `AGENTS.md` | [One sentence added](#repository-attribution-and-manuscript-disclosure) |
 
@@ -45,8 +45,8 @@ AI use, quoted from [Author Disclosure and Obligations](https://www.ametsoc.org/
 > Authors who make substantive use of AI tools in the writing of a manuscript, production of images or graphical elements of the paper, or in the collection and analysis of data, must be transparent in disclosing in the appropriate data/methods/materials sections of the paper how the AI tool was used and which tool was used.
 
 Competing interests and funding: **not quoted**.
-A web-search summary of AMS pages says that all funding sources are identified in the manuscript, and that authors tell the editor about a financial arrangement with a research sponsor that could appear to be a conflict of interest.
-Confirm the wording and the placement of each statement on the page before submission.
+A web-search summary of AMS pages (pages and search date not recorded) says that all funding sources are identified in the manuscript, and that authors tell the editor about a financial arrangement with a research sponsor that could appear to be a conflict of interest.
+Confirm the wording and the placement of each statement on the AMS pages before submission.
 No AMS requirement for an author contribution section was retrieved.
 
 ### Paper B (Palmer)
@@ -54,15 +54,16 @@ No AMS requirement for an author contribution section was retrieved.
 **AI use** (data and methods section):
 
 > The author made substantive use of AI tools in this study.
-> Claude models (Anthropic) run in Claude Code, OpenAI GPT models, and DeepSeek and Kimi models were used to write and revise software and tests; to write and run data-preparation, analysis, and figure scripts; to transcribe tables printed by Palmer (1965); to search and check the literature; and to draft research notes and manuscript text.
+> Claude models (Anthropic) run in Claude Code, OpenAI GPT models, and DeepSeek and Kimi models were used to write and revise software and tests; to write and run data-preparation and analysis scripts; to transcribe tables printed by Palmer (1965), in two passes that were both made by AI tools; to search and check the literature; to review code, documents, and pull requests, and to resolve review findings and merge conflicts; and to draft research notes and manuscript text.
 > CodeRabbit, an AI review service, commented on pull requests.
 > The work followed a specification-driven workflow, using written tickets and committed protocol documents, the agent skill packs mattpocock/skills (https://github.com/mattpocock/skills) and superpowers (https://github.com/obra/superpowers), and skills written by the author, with repeated rounds of review and of resolving findings and merge conflicts until continuous integration passed.
+> The author revised the manuscript text drafted by AI tools.
 > The author directed the work, decided what to merge and which scientific claims to accept, and is responsible for the whole content of this article, including the parts produced by AI tools.
 
 **Competing interests:**
 
-> The author develops and maintains climate_indices, the software evaluated in this study, wrote the evaluation protocol, and ran the studies.
-> The author worked on an earlier version of the software as a contractor or cooperative-institute employee supporting NOAA's National Centers for Environmental Information (NCEI), whose Palmer program (pdi.f) and climate-division products serve here as comparators and references, and has no current affiliation with NOAA or NCEI.
+> The author develops and maintains climate_indices, the software evaluated in this study, is responsible for the evaluation protocol, and directed the studies.
+> The author worked on an earlier version of the software as a contractor or cooperative-institute employee supporting NOAA's National Centers for Environmental Information (NCEI), whose data, Palmer program (pdi.f), and climate-division products serve here as inputs, comparators, and references, and has no current affiliation with NOAA or NCEI.
 > The author declares no other competing interest.
 
 **Funding:**
@@ -82,14 +83,15 @@ No AMS requirement for an author contribution section was retrieved.
 **AI use** (data and methods section):
 
 > The author made substantive use of AI tools in this study.
-> Claude models (Anthropic) run in Claude Code, OpenAI GPT models, and DeepSeek and Kimi models were used to write and revise software, tests, and the adapters that run the compared packages; to write and run data-preparation, analysis, and figure scripts; to search and check the literature; and to draft research notes and manuscript text.
+> Claude models (Anthropic) run in Claude Code, OpenAI GPT models, and DeepSeek and Kimi models were used to write and revise software, tests, and the adapters that run the compared packages; to write and run data-preparation and analysis scripts; to search and check the literature; to review code, documents, and pull requests, and to resolve review findings and merge conflicts; and to draft research notes and manuscript text.
 > CodeRabbit, an AI review service, commented on pull requests.
 > The work followed a specification-driven workflow, using written tickets and committed protocol documents, the agent skill packs mattpocock/skills (https://github.com/mattpocock/skills) and superpowers (https://github.com/obra/superpowers), and skills written by the author, with repeated rounds of review and of resolving findings and merge conflicts until continuous integration passed.
+> The author revised the manuscript text drafted by AI tools.
 > The author directed the work, decided what to merge and which scientific claims to accept, and is responsible for the whole content of this article, including the parts produced by AI tools.
 
 **Competing interests:**
 
-> The author develops and maintains climate_indices, one of the software packages compared in this study, wrote the evaluation protocol, and ran the studies.
+> The author develops and maintains climate_indices, one of the software packages compared in this study, is responsible for the evaluation protocol, and directed the studies.
 > The author worked on an earlier version of that package as a contractor or cooperative-institute employee supporting NOAA's National Centers for Environmental Information (NCEI), whose data and index products serve here as inputs and references, and has no current affiliation with NOAA or NCEI.
 > The author declares no other competing interest.
 
@@ -141,12 +143,12 @@ The [GMD AI policy](https://www.geoscientific-model-development.net/policies/ai_
 > During manuscript registration, authors have to certify that they have described in the Methods section or in the Acknowledgements the generative use of AI tools.
 
 The [submission page](https://www.geoscientific-model-development.net/submission.html) is looser ("Should you have used AI tools to generate (parts of) your manuscript, please describe the usage either in the Methods section or the Acknowledgements").
-The maintainer did not rely on it and moved B to JHM.
+The maintainer moved B to JHM.
 
 ## Repository attribution and manuscript disclosure
 
 The [attribution rule](../../../AGENTS.md#branch-names-and-attribution) forbids crediting work to a tool in branches, commits, pull requests, issues and review comments.
-The AMS policy requires the paper to say which tools were used and how.
+For substantive AI use, the AMS policy requires the paper to say which tools were used and how.
 The two do not conflict, and `AGENTS.md` now says so in one sentence.
 
 ## Open items
@@ -156,5 +158,8 @@ The two do not conflict, and `AGENTS.md` now says so in one sentence.
 | Approve each statement | Maintainer, #1609 |
 | Quote the AMS competing-interest and funding wording | #1609 |
 | Upstream acknowledgments and any co-authors | [#1608](https://github.com/monocongo/climate_indices/issues/1608) |
-| Check that each statement is still true of the finished draft | #1643, #1644 |
-| Complete the JOSS statement, if C proceeds | #1645 |
+| Decide whether A's competing-interest statement cites the [protocol safeguards](protocol.md#safeguards), as #1609 asks, and name only those the finished studies met | Maintainer, #1609, #1643 |
+| Add or remove data providers in A's and B's acknowledgments (see the note after A's) | #1643, #1644 |
+| Confirm "is responsible for the evaluation protocol, and directed the studies". [protocol.md](protocol.md#safeguards) and [palmer-comparison-prereg.md](palmer-comparison-prereg.md) say the maintainer wrote the protocol and ran the studies; align them with the approved wording | Maintainer, #1609 |
+| Check that each statement is still true of the finished draft, including whether AI tools produced figures or figure scripts | #1643, #1644 |
+| Complete C's AI statement and draft its competing-interest, funding, authorship and acknowledgment statements, if C proceeds | #1645 |
