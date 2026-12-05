@@ -42,10 +42,10 @@ jobs:
         run: rustup toolchain install --no-self-update
 
       - name: Build the Rust extension
-        run: uv run --no-sync --no-build maturin develop --release
+        run: uv run --no-sync --no-build maturin develop --release --locked
 
       # The flood benchmarks compare the Rust kernels with Python, including the guards that fail
-      # when Rust is slower; without the extension they all skip.
+      # when Rust is slower; without the extension those comparisons and guards skip.
       - name: Run Rust flood benchmarks
         env:
           CLIMATE_INDICES_REQUIRE_NATIVE: '1'

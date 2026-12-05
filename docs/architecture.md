@@ -1160,7 +1160,7 @@ Steps:
   2. Setup Python + uv
   3. uv sync --group dev
   4. Run pytest -m benchmark --benchmark-enable --benchmark-json   # without the flood file; pure-Python paths
-  5. Install the Rust toolchain; maturin develop --release
+  5. Install the Rust toolchain; maturin develop --release --locked
   6. Run the flood benchmarks (Rust against Python) with CLIMATE_INDICES_REQUIRE_NATIVE=1
   7. Upload benchmark artifacts
   8. Compare against baseline when available
