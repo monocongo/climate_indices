@@ -1,0 +1,57 @@
+{
+  "stride": 100,
+  "cells": 4698,
+  "software": {
+    "distribution": "climate_indices",
+    "version": "3.3.0",
+    "repository_url": "https://github.com/monocongo/climate_indices",
+    "git_commit": "0c94b697758ad1560f110f2ee2dc367d0a2a4624",
+    "git_commit_source": "source-checkout",
+    "git_dirty": false
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "outputs": {
+    "pdsi": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "phdi": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "pmdi": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "zindex": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "scpdsi": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "scphdi": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "scpmdi": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "sczindex": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    }
+  },
+  "outcome_mismatches": [],
+  "failed_on_both_paths": {}
+}

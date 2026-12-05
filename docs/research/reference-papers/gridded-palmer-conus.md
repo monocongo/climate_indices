@@ -1,9 +1,12 @@
 # Gridded CONUS Palmer demonstration
 
 **Ticket:** REFIMPL-37, [#1639](https://github.com/monocongo/climate_indices/issues/1639). **Map:** [#1602](https://github.com/monocongo/climate_indices/issues/1602).
-**Protocol:** [`protocol.md`](protocol.md) version 1.1.0. **Tag:** `prereg/1639-1`.
-**Status:** pre-registered on 2026-12-04; no result yet.
+**Protocol:** [`protocol.md`](protocol.md) version 1.1.0. **Tag:** `prereg/1639-1` (commit `d38ba070`).
+**Status:** run on one machine on 2026-12-04; reproduction on a second machine is open.
 The maintainer of `climate_indices` wrote the protocol and runs the study.
+Records: [manifest](gridded-palmer-conus-manifest.json), [failing cells](gridded-palmer-conus-failures.json), [parity sample](gridded-palmer-conus-parity.json), [divisional measures](gridded-palmer-conus-divisions.json).
+
+The sections under [Pre-registration](#pre-registration) are as tagged. [Amendments](#amendments) lists what changed afterwards.
 
 ## Pre-registration
 
@@ -61,3 +64,157 @@ Anything else reported is exploratory and is marked so.
 | No. | Date | Change | Affects a number |
 | --- | --- | --- | --- |
 | A1 | 2026-12-04 | The first run at the tagged analysis code stopped before computing anything: the driver assumed ascending latitudes, and nClimGrid's run north to south. The analysis code is now `09e94a3e`. No output existed. | no |
+
+## Reproduce
+
+```bash
+uv sync --extra aws --group dev
+uv run maturin develop --release
+.venv/bin/python scripts/prototype_gridded_scpdsi.py prepare \
+    --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc --usgs-awc-dir AWC_DIR --stride 1 --out full.npz
+.venv/bin/python scripts/gridded_palmer_conus.py run \
+    --npz full.npz --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc --out-dir run1
+.venv/bin/python scripts/gridded_palmer_conus.py parity --npz full.npz --out parity.json
+.venv/bin/python scripts/gridded_palmer_conus.py divisions \
+    --npz full.npz --out-dir run1 --shapefile CONUS_CLIMATE_DIVISIONS.shp.zip --out divisions.json
+```
+
+Inputs:
+
+- **nClimGrid-Monthly** `prcp` and `tavg`. The files are mutable; `run` stops unless the 1981 to 2024 window has the tier's content digest. This run used retrieval `2026-11` of `intercomparison/inputs/t4/sources.json`.
+- **AWC.** `awc_gNATSGO_US.tif` from <https://doi.org/10.5066/P9TI3IS8>, saved as `AWC_DIR/usgs_awc.tif`: 1,107,534,422 bytes, SHA-256 as under [Fixed choices](#fixed-choices). The download is a browser step.
+- **Division polygons.** <https://www.ncei.noaa.gov/pub/data/cirs/climdiv/CONUS_CLIMATE_DIVISIONS.shp.zip> (redirects): 35,544,701 bytes, SHA-256 `edcfadfd390f41eafb8cd4e112d3ead7444a25e505f43fa29107f0c64516aeb3`. The copy used is dated 2026-12-01; on 2026-12-04 the live object had the same size, and it was not hashed.
+
+A reproduction compares `outputs` and `failures` in the two manifests, and the two failure lists. Timings and environment differ.
+
+## Run record
+
+- **Code:** `0c94b697`, clean tree (`09e94a3e` plus the commit that records A1).
+- **Machine:** Apple M5 (4 performance and 6 efficiency cores), 32 GB, macOS 27.2.1, Python 3.14.7, NumPy 2.4.6, release build of the extension, 10 worker processes for `scpdsi()`.
+- **Time:** `prepare` 37 s. `run` 101 s and 71 s by its own manifest (first and second run); the first took 116 s of wall time with a peak resident set of 11.9 GiB. `parity` took 6 minutes. `divisions` took 28 minutes of wall time for 45 s of user CPU time on a machine that was swapping; that is not a compute cost.
+
+## Data description
+
+`run1/palmer.zarr` (Zarr format 3, no consolidated metadata, 7.4 GiB on disk) on the nClimGrid grid, 596 latitudes (north to south) by 1385 longitudes, with 528 monthly steps from January 1981:
+
+| Variables | Dimensions | Units |
+| --- | --- | --- |
+| `awc` | lat, lon | inches |
+| `pet` | time, lat, lon | inches |
+| `pdsi`, `phdi`, `pmdi`, `zindex` (from `pdsi()`) | time, lat, lon | none |
+| `scpdsi`, `scphdi`, `scpmdi`, `sczindex` (from `scpdsi()`) | time, lat, lon | none |
+
+All are `float32` (computed in `float64`), NaN off the 469,758 land cells and in a failing cell. Each carries the record of [`docs/provenance.md`](../../provenance.md), and a `history` attribute saying that it is derived and modified from nClimGrid.
+
+The manifest holds two SHA-256 digests per variable, over the land cells in grid order, one time step at a time, with one NaN bit pattern: of the computed `float64` values and of the stored `float32` values. After the first run, the stored arrays were read back: all ten matched their `float32` digests and were NaN off the land cells.
+
+## Results
+
+### Hypotheses
+
+| Row | Result | Observed |
+| --- | --- | --- |
+| H1 | pass | all ten `float64` digests, the failure counts and the failure list are identical between the two runs |
+| H2 | pass | 4,698 cells: largest absolute difference 0.0 in all eight outputs; no NaN, sign or outcome mismatch. No sampled cell failed, so the failure paths were not compared |
+| H3 | pass | 27 failing cells, at the prototype's coordinates (compared to four decimals) |
+
+### Failing cells
+
+`pdsi()` failed on none of the 469,758 cells. `scpdsi()` raised `ConvergenceError` on 27: on 26 a fitted duration term (`dryc`, 1.002 to 1.050) had magnitude 1 or more, and on 1 the calibration gave invalid dry or wet percentile anchors. Their available water capacity is 2.05 to 5.02 in (median 2.75 in; 5.38 in over the grid). That is an association in one configuration. The convergence-failure map, as 5 degree boxes named by their south-west corner (every other box has no failure):
+
+| Box | Land cells | Failing |
+| --- | --- | --- |
+| 45° N, 125° W | 8,685 | 25 |
+| 35° N, 125° W | 7,086 | 1 |
+| 40° N, 75° W | 10,705 | 1 |
+
+### Divisional characterization
+
+469,748 cells fall in a division, 10 in none, and 1 in two (counted in the first, in fixture order). Every division has cells, from 26 to 6,685. All 344 divisions have 504 compared months in all eight series. The failing cells are absent from the `scpdsi()` division means.
+
+Distributions across the 344 divisions:
+
+#### Median absolute difference
+
+| Series | Min | p10 | Median | p90 | Max |
+| --- | --- | --- | --- | --- | --- |
+| `pdsi()` PDSI | 0.239 | 0.329 | 0.553 | 1.119 | 2.355 |
+| `pdsi()` PHDI | 0.222 | 0.365 | 0.689 | 1.333 | 2.676 |
+| `pdsi()` PMDI | 0.231 | 0.314 | 0.570 | 1.138 | 2.302 |
+| `pdsi()` Z-Index | 0.165 | 0.228 | 0.314 | 0.441 | 0.720 |
+| `scpdsi()` PDSI | 0.354 | 0.572 | 0.840 | 1.411 | 2.741 |
+| `scpdsi()` PHDI | 0.427 | 0.656 | 0.974 | 1.521 | 2.865 |
+| `scpdsi()` PMDI | 0.413 | 0.598 | 0.834 | 1.340 | 2.546 |
+| `scpdsi()` Z-Index | 0.167 | 0.252 | 0.373 | 0.611 | 0.774 |
+
+#### Mean difference, grid minus nClimDiv
+
+| Series | Min | p10 | Median | p90 | Max |
+| --- | --- | --- | --- | --- | --- |
+| `pdsi()` PDSI | -2.479 | -1.131 | -0.268 | 0.477 | 1.269 |
+| `pdsi()` PHDI | -2.486 | -1.186 | -0.316 | 0.537 | 1.483 |
+| `pdsi()` PMDI | -2.419 | -1.068 | -0.265 | 0.468 | 1.290 |
+| `pdsi()` Z-Index | -0.797 | -0.395 | -0.110 | 0.184 | 0.467 |
+| `scpdsi()` PDSI | -2.562 | -1.210 | -0.324 | 0.499 | 1.338 |
+| `scpdsi()` PHDI | -2.603 | -1.446 | -0.362 | 0.594 | 1.908 |
+| `scpdsi()` PMDI | -2.488 | -1.236 | -0.311 | 0.441 | 1.359 |
+| `scpdsi()` Z-Index | -0.800 | -0.441 | -0.121 | 0.184 | 0.540 |
+
+#### Share of months within 0.5
+
+| Series | Min | p10 | Median | p90 | Max |
+| --- | --- | --- | --- | --- | --- |
+| `pdsi()` PDSI | 0.026 | 0.261 | 0.470 | 0.666 | 0.760 |
+| `pdsi()` PHDI | 0.006 | 0.165 | 0.381 | 0.641 | 0.819 |
+| `pdsi()` PMDI | 0.004 | 0.192 | 0.446 | 0.706 | 0.887 |
+| `pdsi()` Z-Index | 0.286 | 0.566 | 0.708 | 0.820 | 0.911 |
+| `scpdsi()` PDSI | 0.069 | 0.175 | 0.305 | 0.447 | 0.603 |
+| `scpdsi()` PHDI | 0.042 | 0.127 | 0.260 | 0.391 | 0.554 |
+| `scpdsi()` PMDI | 0.052 | 0.169 | 0.306 | 0.423 | 0.575 |
+| `scpdsi()` Z-Index | 0.339 | 0.421 | 0.640 | 0.808 | 0.956 |
+
+#### Pearson r
+
+| Series | Min | p10 | Median | p90 | Max |
+| --- | --- | --- | --- | --- | --- |
+| `pdsi()` PDSI | 0.885 | 0.923 | 0.950 | 0.969 | 0.983 |
+| `pdsi()` PHDI | 0.907 | 0.949 | 0.968 | 0.981 | 0.990 |
+| `pdsi()` PMDI | 0.923 | 0.956 | 0.975 | 0.986 | 0.992 |
+| `pdsi()` Z-Index | 0.917 | 0.960 | 0.978 | 0.986 | 0.993 |
+| `scpdsi()` PDSI | 0.679 | 0.827 | 0.893 | 0.951 | 0.978 |
+| `scpdsi()` PHDI | 0.675 | 0.763 | 0.858 | 0.944 | 0.986 |
+| `scpdsi()` PMDI | 0.771 | 0.854 | 0.913 | 0.962 | 0.988 |
+| `scpdsi()` Z-Index | 0.919 | 0.961 | 0.977 | 0.986 | 0.993 |
+
+The two series differ in soil constants, Calibration Period, start of record (1981 against 1895), climate inputs, and order of operations (cells computed, then averaged). This study does not separate those causes; REFIMPL-32 ([#1634](https://github.com/monocongo/climate_indices/issues/1634)) is to vary the Calibration Period, the soil constant and the start of record one at a time. The difference is entry G37-DIV of the [discrepancy ledger](discrepancy-ledger.md).
+
+### Exploratory: the largest divisional differences
+
+Chosen after seeing the results, and not explained by any test here. The five divisions with the largest `pdsi()` PDSI median absolute difference are also the five largest for `scpdsi()`:
+
+| Division | Name | Cells | Median absolute difference | Mean difference | Pearson r |
+| --- | --- | --- | --- | --- | --- |
+| 3907 | South Dakota, East Central | 1,512 | 2.36 | -2.14 | 0.942 |
+| 3906 | South Dakota, Central | 1,732 | 2.21 | -2.48 | 0.896 |
+| 3209 | North Dakota, Southeast | 1,298 | 2.10 | -2.13 | 0.902 |
+| 3903 | South Dakota, Northeast | 1,323 | 2.05 | -1.93 | 0.919 |
+| 2502 | Nebraska, North Central | 3,085 | 2.03 | -1.84 | 0.916 |
+
+## Archiving and redistribution
+
+**Decision (maintainer, 2026-12-04):** archive the recipe and the checksums, not the dataset, and mint no DOI. The grid is not committed. The committed records hold digests, statistics, quantiles of the soil constant and the 27 failing cells with theirs.
+
+Terms of the inputs, should the dataset be deposited later. This is not legal advice.
+
+- **nClimGrid-Monthly.** [`nclimgrid-acquisition-and-redistribution.md`](../nclimgrid-acquisition-and-redistribution.md) records NOAA's terms: open data, no implied endorsement, and a modified dataset must not be presented as original NOAA data. Cite Vose et al. (2014), NOAA Monthly U.S. Climate Gridded Dataset (NClimGrid), Version 1, `prcp` and `tavg`, 1981 to 2024, DOI 10.7289/V5SX6B56, accessed 2026-11-12.
+- **Soil.** Boiko, Kagone and Senay (U.S. Geological Survey, 2021), "Soil properties dataset in the United States", <https://doi.org/10.5066/P9TI3IS8>. Checked on 2026-12-04: the DataCite record lists no rights; the ScienceBase item page refused an automated fetch (HTTP 403) and was not read. The metadata file in the download (`awc_metadata.xml`) gives access constraints "None. Please see 'Distribution Info' for details." and use constraints "None. Users are advised to read the dataset's metadata thoroughly to understand appropriate use and data limitations." USGS's [copyright policy](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits) says "USGS-authored or produced data and information are considered to be in the U.S. Public Domain" and asks for credit. Read the item page before any deposit.
+- **Division polygons** and the nClimDiv fixture are used for the comparison only; the polygons are not redistributed here.
+
+## Limits
+
+- One machine (macOS arm64). The second-machine reproduction stays open on [#1639](https://github.com/monocongo/climate_indices/issues/1639). [`palmer-rust-parity.md`](palmer-rust-parity.md) found that outputs are not bit-identical across platforms, so `float64` digests may differ elsewhere. Explaining that needs the arrays: the first grid is stored as `float32`, so it resolves differences only to `float32` spacing, and it has to be kept until the second run is compared.
+- Thornthwaite PET, one soil source with a 100 cm column, and a 1981 to 2024 Calibration Period. No variation was run.
+- The recursion starts in January 1981, so the first months carry the initial state.
+- The polygons' NAD 83 coordinates are used without reprojection.
+- This is a demonstration of scale. It is not a validated product and is not updated.
+- The figures are specified, not drawn; REFIMPL-40 ([#1642](https://github.com/monocongo/climate_indices/issues/1642)) owns the figure pipeline.

@@ -1,7 +1,7 @@
 # Discrepancy ledger
 
 **Ticket:** REFIMPL-24, [#1626](https://github.com/monocongo/climate_indices/issues/1626).
-**Status:** seeded by REFIMPL-29 ([#1631](https://github.com/monocongo/climate_indices/issues/1631)); REFIMPL-08 ([#1610](https://github.com/monocongo/climate_indices/issues/1610)) and the De Bilt SPI-3 isolation ([#1733](https://github.com/monocongo/climate_indices/issues/1733)) added their entries. REFIMPL-24 owns the format, the machine-readable copy, and the summary tables, and may restructure this file.
+**Status:** seeded by REFIMPL-29 ([#1631](https://github.com/monocongo/climate_indices/issues/1631)); REFIMPL-08 ([#1610](https://github.com/monocongo/climate_indices/issues/1610)), the De Bilt SPI-3 isolation ([#1733](https://github.com/monocongo/climate_indices/issues/1733)) and REFIMPL-37 ([#1639](https://github.com/monocongo/climate_indices/issues/1639)) added their entries. REFIMPL-24 owns the format, the machine-readable copy, and the summary tables, and may restructure this file.
 
 Dispositions follow the categories in #1626: method choice, undocumented convention, defect in `climate_indices`, defect in a comparator, numerical noise, unexplained. **Every disposition below is a proposal for the maintainer**; none has been decided. A default change is never decided here.
 
@@ -51,3 +51,12 @@ Study [#1733](https://github.com/monocongo/climate_indices/issues/1733), REFIMPL
 | DB-ACC | accumulation | `xclim` 1.0.0, location free, rolling mean (native) against the same precomputed three-month sums | 789 months, up to **1.24e-6** (1998-11) | xclim rolls a mean; spei and `standard_precip` sum. The two differ by a constant factor, which the numerical gamma fit need not absorb exactly | **Method choice**, already declared at axis `accumulation` of `method-matrix.json`; no material effect on this input |
 
 The location offset, the zero position and accumulation are the differences the adapters declare; together they do not explain the gap. Location accounts for at most 0.67 of the 2.09 and at least 0.535 of it at 1996-01 (the fit path accounts for the other 1.5552 there), the zero position for none of it, accumulation for at most 1.24e-6, and the larger part is the fit path, which the method matrix has no axis for.
+
+## Entries from REFIMPL-37
+
+Study [#1639](https://github.com/monocongo/climate_indices/issues/1639), the gridded CONUS Palmer demonstration: the nClimGrid grid (Thornthwaite PET, gNATSGO soil constant, calibration 1981 to 2024) aggregated to the 344 climate divisions, against the operational nClimDiv series, January 1981 to December 2022. Pinned commit `0c94b697`. Method, inputs and all eight series: [gridded-palmer-conus.md](gridded-palmer-conus.md). Characterization only.
+
+| ID | Class | Configuration | Size | Cause | Proposed disposition |
+| --- | --- | --- | --- | --- | --- |
+| G37-DIV | grid against divisional product | `pdsi()` PDSI against nClimDiv PDSI | median across divisions of the median absolute difference 0.55; largest **2.36** (division 3907, mean difference -2.14, r 0.942) | Not isolated: soil constants, Calibration Period, start of record, climate inputs and order of operations differ together | **Unexplained**; REFIMPL-32 ([#1634](https://github.com/monocongo/climate_indices/issues/1634)) is to vary the Calibration Period, soil constant and start of record |
+| G37-SC | grid against divisional product | `scpdsi()` PDSI against nClimDiv PDSI, which is not self-calibrated | median across divisions 0.84; largest **2.74** (division 3906, mean difference -2.56, r 0.899) | As G37-DIV, plus self-calibration; not separated | **Unexplained**; the self-calibration part is a **method choice** |
