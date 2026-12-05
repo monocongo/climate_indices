@@ -70,6 +70,22 @@ class Grid(NamedTuple):
     pet: np.ndarray
 
 
+def _check_variable(path: Path, dataset: xr.Dataset, name: str) -> None:
+    """Raise SystemExit unless ``name`` has the required dimensions, units, months and 0.5 degree grid."""
+    if name not in dataset or set(dataset[name].dims) != set(DIMS):
+        raise SystemExit(f"{path}: expected a variable {name} with dimensions {DIMS}")
+    units = dataset[name].attrs.get("units")
+    if units != UNITS[name]:
+        raise SystemExit(f"{path}: {name} has units {units!r}, expected {UNITS[name]!r}")
+    if not np.array_equal(dataset["time"].values.astype("datetime64[M]"), MONTHS):
+        raise SystemExit(f"{path}: the time axis is not every month 1901-01 through 2024-12")
+    for coordinate in ("lat", "lon"):
+        if not np.allclose(np.diff(dataset[coordinate].values), CELL_DEGREES, rtol=0, atol=1e-6):
+            raise SystemExit(f"{path}: {coordinate} is not an ascending 0.5 degree grid")
+    if np.abs(dataset["lon"].values).max() > 180:
+        raise SystemExit(f"{path}: longitude must run from -180 to 180")
+
+
 def load_grid(pre_path: Path, pet_path: Path) -> Grid:
     """Read both variables, requiring the distributed units, months and 0.5 degree grid.
 
@@ -86,18 +102,7 @@ def load_grid(pre_path: Path, pet_path: Path) -> Grid:
     arrays: dict[str, xr.DataArray] = {}
     for name, path in (("pre", pre_path), ("pet", pet_path)):
         with xr.open_dataset(path) as dataset:
-            if name not in dataset or set(dataset[name].dims) != set(DIMS):
-                raise SystemExit(f"{path}: expected a variable {name} with dimensions {DIMS}")
-            units = dataset[name].attrs.get("units")
-            if units != UNITS[name]:
-                raise SystemExit(f"{path}: {name} has units {units!r}, expected {UNITS[name]!r}")
-            if not np.array_equal(dataset["time"].values.astype("datetime64[M]"), MONTHS):
-                raise SystemExit(f"{path}: the time axis is not every month 1901-01 through 2024-12")
-            for coordinate in ("lat", "lon"):
-                if not np.allclose(np.diff(dataset[coordinate].values), CELL_DEGREES, rtol=0, atol=1e-6):
-                    raise SystemExit(f"{path}: {coordinate} is not an ascending 0.5 degree grid")
-            if np.abs(dataset["lon"].values).max() > 180:
-                raise SystemExit(f"{path}: longitude must run from -180 to 180")
+            _check_variable(path, dataset, name)
             # ponytail: both full grids are held in memory (about 6 GB peak); read by latitude slab if that stops fitting
             arrays[name] = dataset[name].transpose(*DIMS).load()
     pre, pet = arrays["pre"], arrays["pet"]
