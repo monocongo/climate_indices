@@ -178,10 +178,10 @@ there. `p0` as a fitted parameter, and the gates on it, are unchanged.
     `p0 + (1 − p0)·F(x)` made the mixed CDF jump by `(1 − p0)·F(0)` just above
     zero: it was not right-continuous, and nothing could score inside the gap.
     The mixture formula now holds at zero too, so the zero mass is
-    `m = p0 + (1 − p0)·F(0)`. A classic Pearson zero or trace scores `Φ⁻¹(m)`,
-    the non-classic modes use `m` in place of `p0` (a position moves where
-    `0 < p0 < 1` and `0 < m < 1`), and `lmoments.cdf_zero_inflated` returns
-    `H(0) = m`. Positive values keep their scores. `m = p0` where the fitted
+    `m = p0 + (1 − p0)·F(0)`. A classic Pearson zero or trace scores `Φ⁻¹(m)`
+    unless a support-limit mask overrides it (decision 2). The non-classic modes
+    place it within `m` and, as before, move it wherever `0 < p0 < 1`, including
+    where `m = 1`. `lmoments.cdf_zero_inflated` returns `H(0) = m`. Positive values keep their scores. `m = p0` where the fitted
     support starts at or above zero, and where there is no usable fit to give an
     `F(0)`. A gamma CDF is 0 at zero, so gamma and beta are unaffected. `p0`
     itself is unchanged: `prob_zero` is still the share of exact zeros.

@@ -621,6 +621,7 @@ def _place_zeros(
     output_scale: OutputScale = "normal",
     *,
     upper: bool = False,
+    movable: np.ndarray | None = None,
 ) -> np.ndarray:
     """
     Give the zero positions the score a zero-handling mode assigns.
@@ -654,13 +655,17 @@ def _place_zeros(
     :param zero_handling: the zero-handling mode
     :param output_scale: the scale ``fitted_values`` is on, one of ``OUTPUT_SCALES``
     :param upper: place the mass at 1 rather than the mass at 0
+    :param movable: the steps a mode moves, where ``probabilities_of_zero`` does not
+        decide that itself: Pearson Type III places within the enlarged zero mass,
+        which can be 1, but moves wherever ``0 < p0 < 1``
     :return: the values with their boundary positions moved
     """
     if zero_handling == "classic":
         return fitted_values
 
     probabilities_of_zero = np.asarray(probabilities_of_zero, dtype=float)
-    movable = (probabilities_of_zero > 0.0) & (probabilities_of_zero < 1.0)
+    if movable is None:
+        movable = (probabilities_of_zero > 0.0) & (probabilities_of_zero < 1.0)
     # a placeholder inside (0, 1) keeps the closed forms finite where no mass moves
     safe_probabilities = np.where(movable, probabilities_of_zero, 0.5)
     # the probability each mode places the value at: the centre of the mass, mirrored
@@ -1078,7 +1083,14 @@ def _pearson_fit(
 
             # a non-classic mode moves the zero and trace positions, overriding the
             # support-limit masks there (ADR-0015, decision 2)
-            fitted_values = _place_zeros(fitted_values, zero_mask, zero_masses, zero_handling, output_scale)
+            fitted_values = _place_zeros(
+                fitted_values,
+                zero_mask,
+                zero_masses,
+                zero_handling,
+                output_scale,
+                movable=(probabilities_of_zero > 0.0) & (probabilities_of_zero < 1.0),
+            )
 
         else:
             fitted_values = values
@@ -1278,13 +1290,13 @@ def transform_fitted_pearson(
         ``"classic"`` (the default) scores it ``Φ⁻¹(m)`` unless a support-limit
         mask overrides that score, ``"center_of_mass"`` ``Φ⁻¹(m / 2)``, and
         ``"mean_zero"`` ``−φ(Φ⁻¹(m)) / m``. Only steps whose effective ``p0``
-        and ``m`` lie between 0 and 1 are moved; a step whose fit failed, for
-        example with fewer than four non-zero calibration values, has ``p0`` reset
-        to 0 and keeps the classic score. A moved position overrides the
-        support-limit masks. Trace values move although ``p0`` counts only exact
-        zeros, so the modes' mean properties are approximate on this path. On the
-        probability and bounded scales both non-classic modes place it at
-        ``m / 2``. See ADR-0015.
+        satisfies ``0 < p0 < 1`` are moved; a step whose fit failed, for example
+        with fewer than four non-zero calibration values, has ``p0`` reset to 0
+        and keeps the classic score. A moved position overrides the support-limit
+        masks. Trace values move although ``p0`` counts only exact zeros, so the
+        modes' mean properties are approximate on this path. On the probability
+        and bounded scales both non-classic modes place it at ``m / 2``. See
+        ADR-0015.
     :return: 2-D array of transformed/fitted values, corresponding in size
              and shape of the input array
     :rtype: numpy.ndarray of floats
