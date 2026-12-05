@@ -243,8 +243,10 @@ only input.
 > "as is"; we found no licence statement for the file. The self-calibrating path
 > follows the recursion of Wells et al. (2004). It was written with reference to
 > the source of `Sibada/scPDSI` (GPL-3), a port of the authors' C++, and is not a
-> clean-room implementation. `climate_indices` is distributed under the
-> BSD-3-Clause licence. What reading that source means for the terms of the
+> clean-room implementation. The primary licence of `climate_indices` is
+> BSD-3-Clause; its Rust routines include third-party code, some under the Boost
+> Software License 1.0, so the distribution metadata reads
+> `BSD-3-Clause AND BSL-1.0`. What reading that source means for the terms of the
 > self-calibrating path has not been determined; a clean-room rewrite is tracked
 > in issue #1765.
 
