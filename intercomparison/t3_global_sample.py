@@ -71,7 +71,18 @@ class Grid(NamedTuple):
 
 
 def load_grid(pre_path: Path, pet_path: Path) -> Grid:
-    """Read both variables, requiring the distributed units, months and 0.5 degree grid."""
+    """Read both variables, requiring the distributed units, months and 0.5 degree grid.
+
+    Args:
+        pre_path: NetCDF file holding ``pre``.
+        pet_path: NetCDF file holding ``pet``.
+
+    Returns:
+        The shared coordinates and both (time, lat, lon) arrays.
+
+    Raises:
+        SystemExit: If a variable, its units, the months or the grid is not as required.
+    """
     arrays: dict[str, xr.DataArray] = {}
     for name, path in (("pre", pre_path), ("pet", pet_path)):
         with xr.open_dataset(path) as dataset:
@@ -101,6 +112,13 @@ def aridity_ratio(pre: np.ndarray, pet: np.ndarray) -> np.ndarray:
 
     Both arrays have the 1,488 months first. PET is in mm per day and is weighted by the days of each
     month. A cell is eligible when every month of both is finite and its 1981-2010 PET is above zero.
+
+    Args:
+        pre: Precipitation in mm per month.
+        pet: Potential evapotranspiration in mm per day, same shape as ``pre``.
+
+    Returns:
+        The aridity ratio of each cell, with the time axis removed.
     """
     finite = np.isfinite(pre).all(axis=0) & np.isfinite(pet).all(axis=0)
     days = DAYS[WINDOW].reshape(-1, *[1] * (pet.ndim - 1))
@@ -112,7 +130,14 @@ def aridity_ratio(pre: np.ndarray, pet: np.ndarray) -> np.ndarray:
 
 
 def stratum_index(ratio: np.ndarray) -> np.ndarray:
-    """Position in ``STRATA``, or -1 for NaN. A threshold value belongs to the wetter stratum."""
+    """Position in ``STRATA``, or -1 for NaN. A threshold value belongs to the wetter stratum.
+
+    Args:
+        ratio: Aridity ratios of any shape.
+
+    Returns:
+        An integer array of the same shape.
+    """
     index: np.ndarray = np.where(np.isnan(ratio), -1, np.searchsorted(LOWER_BOUNDS, ratio, side="right"))
     return index
 
@@ -122,12 +147,27 @@ def _cell_name(lat: float, lon: float) -> str:
 
 
 def hash_key(lat: float, lon: float) -> str:
-    """The rank key of a cell: SHA-256 of ``1612:<lat>:<lon>`` at two decimals."""
+    """The rank key of a cell: SHA-256 of ``1612:<lat>:<lon>`` at two decimals.
+
+    Args:
+        lat: Latitude of the cell centre in degrees north.
+        lon: Longitude of the cell centre in degrees east.
+
+    Returns:
+        The hexadecimal digest.
+    """
     return hashlib.sha256(f"{SEED}:{_cell_name(lat, lon)}".encode("ascii")).hexdigest()
 
 
 def cell_area_km2(lat: np.ndarray) -> np.ndarray:
-    """Area on a sphere of one 0.5 degree cell centred on each latitude."""
+    """Area on a sphere of one 0.5 degree cell centred on each latitude.
+
+    Args:
+        lat: Latitudes of cell centres in degrees north.
+
+    Returns:
+        Areas in km2, as float64.
+    """
     lat = np.asarray(lat, dtype=np.float64)  # CRU TS stores float32
     south, north = np.radians(lat - CELL_DEGREES / 2), np.radians(lat + CELL_DEGREES / 2)
     area: np.ndarray = EARTH_RADIUS_KM**2 * math.radians(CELL_DEGREES) * (np.sin(north) - np.sin(south))
@@ -135,7 +175,17 @@ def cell_area_km2(lat: np.ndarray) -> np.ndarray:
 
 
 def select_cells(pre: np.ndarray, pet: np.ndarray, lat: np.ndarray, lon: np.ndarray) -> dict[str, Any]:
-    """Apply the T3 selection rule to (time, lat, lon) grids and return the selection record."""
+    """Apply the T3 selection rule to (time, lat, lon) grids and return the selection record.
+
+    Args:
+        pre: Precipitation in mm per month.
+        pet: Potential evapotranspiration in mm per day.
+        lat: Latitudes of the grid's cell centres.
+        lon: Longitudes of the grid's cell centres.
+
+    Returns:
+        The rule's constants, the statistics of each stratum and its selected cells in rank order.
+    """
     index = stratum_index(aridity_ratio(pre, pet))
     area = cell_area_km2(lat)
     strata: dict[str, dict[str, float]] = {}
@@ -161,7 +211,15 @@ def select_cells(pre: np.ndarray, pet: np.ndarray, lat: np.ndarray, lon: np.ndar
 
 
 def extract(cells: dict[str, list[str]], grid: Grid) -> xr.Dataset:
-    """The ``cells`` that ``select_cells`` gave for ``grid`` as a (cell, time) dataset, in that order."""
+    """The ``cells`` that ``select_cells`` gave for ``grid`` as a (cell, time) dataset, in that order.
+
+    Args:
+        cells: Cell names of each stratum, as in a selection record.
+        grid: The grids the cells were selected from.
+
+    Returns:
+        ``pre`` and ``pet`` as float32, with ``time``, ``lat``, ``lon`` and ``stratum`` coordinates.
+    """
     lat_at = {f"{value:.2f}": i for i, value in enumerate(grid.lat)}
     lon_at = {f"{value:.2f}": i for i, value in enumerate(grid.lon)}
     strata = [name for name, members in cells.items() for _ in members]
@@ -186,7 +244,14 @@ def extract(cells: dict[str, list[str]], grid: Grid) -> xr.Dataset:
 
 
 def content_digest(tier: xr.Dataset) -> str:
-    """SHA-256 of the extracted coordinates and values, as defined in the module docstring."""
+    """SHA-256 of the extracted coordinates and values, as defined in the module docstring.
+
+    Args:
+        tier: A dataset from ``extract``.
+
+    Returns:
+        The hexadecimal digest.
+    """
     digest = hashlib.sha256()
     for name, dtype in (("lat", "<f8"), ("lon", "<f8"), ("pre", "<f4"), ("pet", "<f4")):
         digest.update(np.ascontiguousarray(tier[name].values, dtype=dtype).tobytes())
