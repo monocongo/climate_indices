@@ -26,6 +26,8 @@ LON = np.array([-100.0, -99.0, -98.0])
 # land cells as (lat index, lon index); (0, 2) and (1, 0) stay ocean
 CELLS = ((0, 0), (0, 1), (1, 1), (1, 2))
 ROWS, COLS = [row for row, _ in CELLS], [col for _, col in CELLS]
+# what prepare records about its inputs, with each file's key standing in for its checksum
+PREPARED = {"stride": 1, **{key: {"sha256": key} for key in ("prcp", "tavg", "usgs_awc")}}
 
 
 @pytest.fixture(name="npz")
@@ -43,7 +45,7 @@ def _npz(tmp_path: Path) -> Path:
         awc=awc,
         lat=LAT[[row for row, _ in CELLS]],
         lon=LON[[col for _, col in CELLS]],
-        provenance=json.dumps({"stride": 1}),
+        provenance=json.dumps(PREPARED),
     )
     return path
 
@@ -55,7 +57,14 @@ def test_run_writes_the_suite_and_lists_the_failing_cell(npz: Path, tmp_path: Pa
     with xr.open_zarr(out / "palmer.zarr", consolidated=False) as grid:
         assert set(grid.data_vars) == {*conus.STANDARD, *conus.SELF_CALIBRATED, "pet", "awc"}
         assert grid["pdsi"].shape == (MONTHS, LAT.size, LON.size)
-        assert provenance.read_provenance(grid)["operation"]["interface"] == "python"
+        recorded = provenance.read_provenance(grid["pdsi"])
+        assert recorded["operation"]["interface"] == "python"
+        assert [(entry["role"], entry["checksum"]["value"]) for entry in recorded["inputs"]] == [
+            ("precipitation", "prcp"),
+            ("pet", "tavg"),
+            ("awc", "usgs_awc"),
+        ]
+        assert grid["pdsi"].attrs[provenance.VERSION_ATTR] == recorded["software"]["version"]
         with np.load(npz) as inputs, np.errstate(all="ignore"):
             *standard, _ = palmer.pdsi(inputs["precip"][:, 3].copy(), inputs["pet"][:, 3].copy(), 7.0, 1981, 1981, 2024)
             *calibrated, _ = palmer.scpdsi(
@@ -279,7 +288,7 @@ def test_parity_of_a_sample_reports_the_largest_difference(npz: Path) -> None:
         pytest.skip("needs the Rust extension")
     record = conus.parity_sample(npz, stride=1)
     assert record["cells"] == 3  # the cell without AWC is not sampled
-    assert record["inputs"] == {"stride": 1}
+    assert record["inputs"] == PREPARED
     assert record["calibration_years"] == [1981, 2024]
     assert record["outcome_mismatches"] == []
     for name in (*conus.STANDARD, *conus.SELF_CALIBRATED):

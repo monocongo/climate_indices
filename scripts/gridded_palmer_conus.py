@@ -44,6 +44,7 @@ START_YEAR, END_YEAR = prototype.START_YEAR, prototype.END_YEAR
 BLOCK_CELLS = 20_000
 ZARR_CHUNKS = (528, 100, 100)
 PARITY_STRIDE = 100
+NCLIMGRID_DOI, AWC_DOI = "10.7289/V5SX6B56", "10.5066/P9TI3IS8"
 # the pre-registered soil raster, the USGS gNATSGO available water capacity
 USGS_AWC_SHA256 = "d31bca9a73a3bd5cd68c8a769e35bf1948d17cb58e56e10dad5f1b71c91bf2b5"
 # nClimDiv fixtures start in January 1895 and end in December 2022
@@ -190,9 +191,22 @@ def run_suite(
             "pet": "Thornthwaite",
             "input_tier": tier,
         },
-        inputs={"precipitation": precip, "pet": pet, "awc": awc},
+        # each array names the source file it was prepared from; PET was computed from tavg
+        inputs={
+            role: provenance.with_source(
+                xr.DataArray(values, dims=("time", "cell")[-values.ndim :]),
+                doi=doi,
+                checksum={"algorithm": "sha256", "value": inputs[key]["sha256"], "object": "source file"},
+            )
+            for role, values, key, doi in (
+                ("precipitation", precip, "prcp", NCLIMGRID_DOI),
+                ("pet", pet, "tavg", NCLIMGRID_DOI),
+                ("awc", awc, "usgs_awc", AWC_DOI),
+            )
+        },
     )
-    attrs["history"] = "derived and modified from NOAA nClimGrid-Monthly (DOI 10.7289/V5SX6B56); not original NOAA data"
+    attrs[provenance.VERSION_ATTR] = provenance.software_identity()["version"]
+    attrs["history"] = f"derived and modified from NOAA nClimGrid-Monthly (DOI {NCLIMGRID_DOI}); not original NOAA data"
     outputs: dict[str, dict[str, str]] = {}
     failures: dict[str, Failures] = {}
     seconds: dict[str, float] = {}
