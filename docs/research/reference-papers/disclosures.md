@@ -45,7 +45,7 @@ AI use, quoted from [Author Disclosure and Obligations](https://www.ametsoc.org/
 > Authors who make substantive use of AI tools in the writing of a manuscript, production of images or graphical elements of the paper, or in the collection and analysis of data, must be transparent in disclosing in the appropriate data/methods/materials sections of the paper how the AI tool was used and which tool was used.
 
 Competing interests and funding: **not quoted**.
-A web search on 2026-12-04, whose results included the AMS [Author Disclosure and Obligations](https://ametsoc.org/index.cfm/ams/publications/ethical-guidelines-and-ams-policies/plagiarism-and-self-plagiarism) page, summarized AMS rules; the summary says that all funding sources are identified in the manuscript, and that authors tell the editor about a financial arrangement with a research sponsor that could appear to be a conflict of interest.
+A web search on 2026-12-04, whose results included the AMS [plagiarism and self-plagiarism](https://ametsoc.org/index.cfm/ams/publications/ethical-guidelines-and-ams-policies/plagiarism-and-self-plagiarism) page, summarized AMS rules; the summary says that all funding sources are identified in the manuscript, and that authors tell the editor about a financial arrangement with a research sponsor that could appear to be a conflict of interest.
 Confirm the wording and the placement of each statement on the AMS pages before submission.
 No AMS requirement for an author contribution section was retrieved.
 
@@ -55,7 +55,7 @@ No AMS requirement for an author contribution section was retrieved.
 
 > The author made substantive use of AI tools in this study.
 > Claude models (Anthropic) run in Claude Code, OpenAI GPT models, and DeepSeek and Kimi models were used to write and revise software and tests; to write and run data-preparation and analysis scripts; to transcribe tables printed by Palmer (1965), in two passes that were both made by AI tools; to search and check the literature; to review code, documents, and pull requests, and to resolve review findings and merge conflicts; and to draft research notes and manuscript text.
-> CodeRabbit, an AI review service, commented on pull requests.
+> AI review services, including CodeRabbit, commented on pull requests.
 > The work followed a specification-driven workflow, using written tickets and committed protocol documents, the agent skill packs mattpocock/skills (https://github.com/mattpocock/skills) and superpowers (https://github.com/obra/superpowers), and skills written by the author, with repeated rounds of review and of resolving findings and merge conflicts until continuous integration passed.
 > The author revised the manuscript text drafted by AI tools.
 > The author directed the work, decided what to merge and which scientific claims to accept, and is responsible for the whole content of this article, including the parts produced by AI tools.
@@ -84,7 +84,7 @@ No AMS requirement for an author contribution section was retrieved.
 
 > The author made substantive use of AI tools in this study.
 > Claude models (Anthropic) run in Claude Code, OpenAI GPT models, and DeepSeek and Kimi models were used to write and revise software, tests, and the adapters that run the compared packages; to write and run data-preparation and analysis scripts; to search and check the literature; to review code, documents, and pull requests, and to resolve review findings and merge conflicts; and to draft research notes and manuscript text.
-> CodeRabbit, an AI review service, commented on pull requests.
+> AI review services, including CodeRabbit, commented on pull requests.
 > The work followed a specification-driven workflow, using written tickets and committed protocol documents, the agent skill packs mattpocock/skills (https://github.com/mattpocock/skills) and superpowers (https://github.com/obra/superpowers), and skills written by the author, with repeated rounds of review and of resolving findings and merge conflicts until continuous integration passed.
 > The author revised the manuscript text drafted by AI tools.
 > The author directed the work, decided what to merge and which scientific claims to accept, and is responsible for the whole content of this article, including the parts produced by AI tools.
@@ -110,6 +110,7 @@ No AMS requirement for an author contribution section was retrieved.
 
 Before submission, add the providers of any input or service that the paper uses and that is not named here ([#1719](https://github.com/monocongo/climate_indices/issues/1719), [#1720](https://github.com/monocongo/climate_indices/issues/1720), [#1723](https://github.com/monocongo/climate_indices/issues/1723), [#1622](https://github.com/monocongo/climate_indices/issues/1622)), and remove those it does not use.
 [inputs.md](inputs.md) holds the citations and licence terms for the data availability statement.
+It does not hold the T2 terms or a licence for the Wells and `pdi.f` sources; the open items below cover them.
 For B, do the same for the soil data ([#1639](https://github.com/monocongo/climate_indices/issues/1639)) and the global scPDSI product ([#1740](https://github.com/monocongo/climate_indices/issues/1740)).
 
 ## JOSS (C, deferred)
@@ -126,7 +127,7 @@ Quoted from the [JOSS policies](https://joss.readthedocs.io/en/latest/policies.h
 
 Draft:
 
-> Generative AI tools were used: Claude models (Anthropic) in Claude Code, OpenAI GPT models, DeepSeek and Kimi models, and the CodeRabbit review service.
+> Generative AI tools were used: Claude models (Anthropic) in Claude Code, OpenAI GPT models, DeepSeek and Kimi models, and AI review services, including CodeRabbit.
 > They were applied to code, tests, documentation, and this paper, for code generation, refactoring, test writing, review, and drafting.
 
 This draft is **not ready to paste**.
@@ -157,8 +158,13 @@ The two do not conflict, and `AGENTS.md` now says so in one sentence.
 | --- | --- |
 | Approve each statement | Maintainer, #1609 |
 | Quote the AMS competing-interest and funding wording | #1609 |
+| State one definite role and employer for the past NOAA/NCEI relationship, in place of "contractor or cooperative-institute employee" | Maintainer, #1609 |
+| Record the source of the T1 temperature subset | #1643, #1644 |
+| Record that both Palmer transcription passes were AI work, and how the second pass was kept from the first | Maintainer, #1609 |
+| Name every AI review service that commented on the pull requests, not CodeRabbit alone | #1609 |
+| Record the T2 (CHIRPS, gridMET) terms and the Wells and `pdi.f` licence status for the data availability statement | #1643, #1644 |
 | Upstream acknowledgments and any co-authors | [#1608](https://github.com/monocongo/climate_indices/issues/1608) |
-| Decide whether A's competing-interest statement cites the [protocol safeguards](protocol.md#safeguards), as #1609 asks, and name only those the finished studies met | Maintainer, #1609, #1643 |
+| Add the [protocol safeguards](protocol.md#safeguards) to A's competing-interest statement, which #1609 requires, and name only those the finished studies met | Maintainer, #1609, #1643 |
 | Add or remove data providers in A's and B's acknowledgments (see the note after A's) | #1643, #1644 |
 | Confirm "is responsible for the evaluation protocol, and directed the studies". [protocol.md](protocol.md#safeguards) and [palmer-comparison-prereg.md](palmer-comparison-prereg.md) say the maintainer wrote the protocol and ran the studies; align them with the approved wording | Maintainer, #1609 |
 | Check that each statement is still true of the finished draft, including whether AI tools produced figures or figure scripts | #1643, #1644 |
