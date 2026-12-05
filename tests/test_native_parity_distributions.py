@@ -1124,3 +1124,22 @@ def test_kernels_reject_unaligned_arrays(layout):
         arguments[position] = unaligned_like(arguments[position])
         with pytest.raises(ValueError, match="unaligned float64 array"):
             native.zero_inflated_cdf(*arguments, "pe3")
+
+
+def test_kernels_reject_another_dtype_or_rank():
+    """The three kernels take 2-D float64 blocks and one-dimensional float64 parameters."""
+    block = np.ones((5, 2))
+    parameters = np.ones(2)
+    for kernel, arguments in [
+        (native.samlmu_censored, [block, 3.0]),
+        (native.zero_inflated_parameters, [block, "pe3"]),
+        (native.zero_inflated_cdf, [block, parameters, parameters, parameters, parameters, "pe3"]),
+    ]:
+        for position, argument in enumerate(arguments):
+            if not isinstance(argument, np.ndarray):
+                continue
+            for broken in (argument.astype(np.float32), argument.reshape(-1)):
+                if broken.dtype == argument.dtype and broken.shape == argument.shape:
+                    continue
+                with pytest.raises(TypeError):
+                    kernel(*[broken if index == position else value for index, value in enumerate(arguments)])
