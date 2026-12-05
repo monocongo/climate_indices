@@ -51,7 +51,8 @@ inputs, and plot a histogram of finite `pit.sel(time=slice("1981", "2010"))`
 values at a representative cell. A roughly uniform histogram is an informal
 check of the fitted probabilities, **not** an independent validation result.
 Exact zeros (and Pearson trace values below 0.0005) usually create a
-probability mass at `p0` with classic zero placement; gamma resets an all-zero
+probability mass at `p0` with classic zero placement (for Pearson Type III, at
+`p0 + (1 - p0)·F(0)`); gamma resets an all-zero
 calibration step's `p0` to 0, and Pearson
 support-limit masking can override the score. A spike is expected where
 `prob_zero` is high.
