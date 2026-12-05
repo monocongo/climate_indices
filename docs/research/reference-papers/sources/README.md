@@ -45,8 +45,9 @@ state terms.
   vendored (`comparators.lock.yaml`).
 - Downloaded files are untrusted: one new directory each, hash it, never execute or
   compile it, and pass paths as arguments. The exception is a comparator or oracle run that the
-  maintainer approves: build and run it outside the repository and commit only numeric outputs with
-  provenance (`tests/fixture/palmer/provenance.json`).
+  maintainer approves: build and run it outside the repository, in a disposable environment with no
+  credentials or secrets available, and commit only numeric outputs with provenance
+  (`tests/fixture/palmer/provenance.json`).
 
 Default pytest discovery searches only `tests/` to avoid importing downloaded reference code.
 
