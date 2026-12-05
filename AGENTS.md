@@ -52,6 +52,9 @@ including an assigned session branch:
 - Never attribute work to an AI model, agent, or coding tool. Commits carry no
   `Co-Authored-By`, `Generated-by`, or session trailers naming one, and PR bodies,
   issue text, and review comments carry no "Generated with" line or footer.
+- These rules cover branches, commits, pull requests, issues, and review
+  comments; they do not limit the AI-use disclosure a journal requires (see
+  [`disclosures.md`](docs/research/reference-papers/disclosures.md)).
 
 ## Validate source or test changes
 

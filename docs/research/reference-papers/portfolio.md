@@ -1,15 +1,15 @@
 # Paper portfolio for the reference-implementation studies (REFIMPL-01)
 
 Issue: [REFIMPL-01](https://github.com/monocongo/climate_indices/issues/1603), part of the [reference-implementation map](https://github.com/monocongo/climate_indices/issues/1602).
-Status: **proposed**. The decisions below were given by the maintainer on 2026-12-01; the document takes effect when the maintainer approves it in writing (see [Status](#status)).
-Date: 2026-12-01.
+Status: **proposed**. The decisions below were given by the maintainer on 2026-12-01, except the change of venue B on 2026-12-04; the document takes effect when the maintainer approves it in writing (see [Status](#status)).
+Date: 2026-12-01; amended 2026-12-04.
 
 This document chooses the outputs, their claims, venues, authors and order.
 It drafts no manuscript text, reports no new result, and upgrades no evidence status in [`VALIDATION.md`](../../../VALIDATION.md).
 
 ## Decisions
 
-| Question | Decision (maintainer, 2026-12-01) |
+| Question | Decision (maintainer, 2026-12-01; venue B 2026-12-04) |
 | --- | --- |
 | Outputs | Paper A (intercomparison) and paper B (Palmer). The JOSS software paper (C) is deferred, see [Paper C](#paper-c-deferred) |
 | Order | B first, then A |
@@ -17,7 +17,7 @@ It drafts no manuscript text, reports no new result, and upgrades no evidence st
 | May A conclude that another package is preferable for an index? | Yes, for a stated use and against the relevant pre-registered criteria. Report each [criterion](protocol.md#criteria) separately, with no overall rank or score. |
 | Authors | The maintainer only for now; co-authors only for a substantive contribution, decided per paper after REFIMPL-06 (#1608) |
 | Open-access fees | Can be paid for both papers. Confirm the [applicable fees](#venue-policies) before submission. |
-| Venue B | *Geoscientific Model Development* (GMD); fallback *Journal of Hydrometeorology* (JHM) |
+| Venue B | *Journal of Hydrometeorology* (JHM); fallback *Journal of Applied Meteorology and Climatology* (JAMC). Changed on 2026-12-04 from *Geoscientific Model Development* (GMD), because of the [GMD AI policy](disclosures.md#gmd-considered-and-not-chosen) |
 | Venue A | JHM; fallback *Journal of Applied Meteorology and Climatology* (JAMC) |
 | AMS meeting poster | Optional complement for either paper, not a venue; see [Meeting poster](#meeting-poster) |
 
@@ -37,8 +37,8 @@ Three supporting results that exist today:
 Results still owed, with the ticket that owns each: the 344-division cross-implementation comparison (#1633), the sensitivity study (#1634), the global scPDSI comparison (#1740), the performance benchmark (#1637), and the gridded demonstration (#1638, #1639).
 The equation-to-code record (REFIMPL-26, #1628) and the legacy-issue triage (#1640) are done and supply provenance, not results.
 
-**Manuscript type.** GMD *development and technical paper*, or *model description paper* for a comprehensive description. [GMD requires](https://www.geoscientific-model-development.net/about/manuscript_types.html) the model name and version in the title of a single-model technical paper. A model description title must include the model name and the version or another unique identifier. A model description should include the main paper, a user manual and the source code. Choose the type when drafting starts (#1644).
-**Fallback.** JHM *Article* (7,500 words per a search summary of the AMS page; confirm before submission); a JHM *Data Technical Article* fits only the gridded dataset (#1639).
+**Manuscript type.** JHM *Article* (7,500 words per a search summary of the AMS page; confirm before submission); a JHM *Data Technical Article* fits only the gridded dataset (#1639).
+**Fallback.** JAMC *Article* (7,500 words per a search summary of the JAMC page; confirm against the journal page).
 **Authors.** The maintainer; co-authors per the Decisions table, after REFIMPL-06 ([#1608](https://github.com/monocongo/climate_indices/issues/1608)).
 
 ## Paper A: SPI, SPEI and PET intercomparison (submitted second)
@@ -58,7 +58,7 @@ Disclose that the maintainer develops one of the packages under comparison (REFI
 **Manuscript type.** JHM *Article* (7,500 words on body text, acknowledgments and appendixes, per a search summary of the AMS page; confirm before submission).
 **Fallback.** JAMC *Article* (7,500 words per a search summary of the JAMC page; confirm against the journal page).
 **Authors.** The maintainer; co-authors per the Decisions table, after REFIMPL-06 ([#1608](https://github.com/monocongo/climate_indices/issues/1608)).
-**Ordering rule.** [GMD requires a separate description](https://www.geoscientific-model-development.net/about/manuscript_types.html) for a stand-alone model evaluation. The description can already be under review. This requirement does not apply to A at JHM. The maintainer chose to submit B first, so A can cite B if it is available.
+**Ordering.** The maintainer chose to submit B first, so A can cite B if it is available.
 
 ## Paper C (deferred)
 
@@ -67,13 +67,13 @@ Revisit after B or A has a result to cite, or if the maintainer wants a citable 
 
 ## Venue policies
 
-Each row names the page it came from. "Read" means the page text was fetched. "Search" means a web-search summary of the page, because direct fetches of every `ametsoc.org` page returned HTTP 403; confirm those against the page before submission. Accessed 2026-12-01.
+Each row names the page it came from. "Read" means the page text was fetched. "Search" means a web-search summary of the page, because direct fetches of every `ametsoc.org` page returned HTTP 403; confirm those against the page before submission. Accessed 2026-12-01, except the AMS AI wording, which the maintainer copied from the page on 2026-12-04.
 
 | Venue | Manuscript type and length | Code and data policy | AI policy | Fees |
 | --- | --- | --- | --- | --- |
-| GMD (B) | [Seven types](https://www.geoscientific-model-development.net/about/manuscript_types.html), including model description and development and technical papers (read). No length limit found on that page. | Cite the frozen, precise versions of the associated code and data in a "Code and data availability" section. Use a persistent public archive; a DOI is usual but not required. A supplement can be appropriate for code fragments. The code licence should conform to the Open Source Definition. For material that cannot be archived publicly for reasons outside the authors' control, state the restrictions and give editors and reviewers confidential access. Archive the rest publicly. Access is due at preprint submission, with no embargo ([code and data policy](https://www.geoscientific-model-development.net/policies/code_and_data_policy.html), read). | [AI policy](https://www.geoscientific-model-development.net/policies/ai_policy.html) (read): assistive edits to sentence structure, readability, punctuation, grammar and spelling need no declaration. Generative AI is not permitted for manuscript text or interpretations. The policy permits illustrations and schematics if the authors cite the tool. Declare the tool, purpose and scope in Methods or Acknowledgements and certify the declaration at registration. | [APC page](https://www.geoscientific-model-development.net/about/article_processing_charges.html) (read): full-length articles submitted from 1 January 2025 have a list price of EUR 1,980 net, or EUR 1,782 for eligible EGU members at the standard country rate. The earlier EUR 1,600 rate was for submissions before 2025. Confirm the applicable fee at submission. |
-| JHM (B fallback, A) | [JHM Article](https://www.ametsoc.org/ams/publications/journals/journal-of-hydrometeorology/): 7,500 words for body text, acknowledgments and appendixes; Data Technical Articles for freely available datasets (search) | [AMS data and software policy](https://www.ametsoc.org/ams/publications/ethical-guidelines-and-ams-policies/data-and-software-policy-guidelines-for-ams-publications/): archive data and software in FAIR-aligned repositories, cite them with persistent identifiers in an Availability Statement after Acknowledgments (search) | [AMS author disclosure](https://www.ametsoc.org/ams/publications/ethical-guidelines-and-ams-policies/author-disclosure-and-obligations/): AI tools cannot be authors; substantive AI use in writing, figures, or data analysis must be disclosed with the tool and how it was used (search) | [Page charges](https://www.ametsoc.org/ams/publications/author-information/page-charges-waivers-and-fees/): USD 120 per typeset page plus USD 1,300 for Open Choice; a search summary said Data Technical Articles had no page charge or Open Choice fee for submissions through June 2026; that date has passed, so treat the waiver as not in force (search; all figures unconfirmed) |
-| JAMC (A fallback) | [JAMC Article](https://www.ametsoc.org/ams/publications/journals/journal-of-applied-meteorology-and-climatology/): 7,500 words for body text, acknowledgments and appendixes (search). Confirm directly. | [AMS data and software policy](https://www.ametsoc.org/ams/publications/ethical-guidelines-and-ams-policies/data-and-software-policy-guidelines-for-ams-publications/) applies across AMS journals (search). | [AMS author disclosure](https://www.ametsoc.org/ams/publications/ethical-guidelines-and-ams-policies/author-disclosure-and-obligations/) applies across AMS journals (search). | Not retrieved |
+| GMD (not chosen) | [Seven types](https://www.geoscientific-model-development.net/about/manuscript_types.html), including model description and development and technical papers (read). No length limit found on that page. | Cite the frozen, precise versions of the associated code and data in a "Code and data availability" section. Use a persistent public archive; a DOI is usual but not required. A supplement can be appropriate for code fragments. The code licence should conform to the Open Source Definition. For material that cannot be archived publicly for reasons outside the authors' control, state the restrictions and give editors and reviewers confidential access. Archive the rest publicly. Access is due at preprint submission, with no embargo ([code and data policy](https://www.geoscientific-model-development.net/policies/code_and_data_policy.html), read). | [AI policy](https://www.geoscientific-model-development.net/policies/ai_policy.html) (read): assistive edits to sentence structure, readability, punctuation, grammar and spelling need no declaration. Generative AI is not permitted for manuscript text or interpretations. The policy permits illustrations and schematics if the authors cite the tool. Declare the tool, purpose and scope in Methods or Acknowledgements and certify the declaration at registration. | [APC page](https://www.geoscientific-model-development.net/about/article_processing_charges.html) (read): full-length articles submitted from 1 January 2025 have a list price of EUR 1,980 net, or EUR 1,782 for eligible EGU members at the standard country rate. The earlier EUR 1,600 rate was for submissions before 2025. Confirm the applicable fee at submission. |
+| JHM (B, A) | [JHM Article](https://www.ametsoc.org/ams/publications/journals/journal-of-hydrometeorology/): 7,500 words for body text, acknowledgments and appendixes; Data Technical Articles for freely available datasets (search) | [AMS data and software policy](https://www.ametsoc.org/ams/publications/ethical-guidelines-and-ams-policies/data-and-software-policy-guidelines-for-ams-publications/): archive data and software in FAIR-aligned repositories, cite them with persistent identifiers in an Availability Statement after Acknowledgments (search) | [AMS author disclosure](https://www.ametsoc.org/ams/publications/ethical-guidelines-and-ams-policies/author-disclosure-and-obligations/): AI tools cannot be authors; substantive AI use in writing, images or graphical elements, or the collection and analysis of data must be disclosed with the tool and how it was used ([quoted](disclosures.md#policy)) | [Page charges](https://www.ametsoc.org/ams/publications/author-information/page-charges-waivers-and-fees/): USD 120 per typeset page plus USD 1,300 for Open Choice; a search summary said Data Technical Articles had no page charge or Open Choice fee for submissions through June 2026; that date has passed, so treat the waiver as not in force (search; all figures unconfirmed) |
+| JAMC (fallback for B and A) | [JAMC Article](https://www.ametsoc.org/ams/publications/journals/journal-of-applied-meteorology-and-climatology/): 7,500 words for body text, acknowledgments and appendixes (search). Confirm directly. | [AMS data and software policy](https://www.ametsoc.org/ams/publications/ethical-guidelines-and-ams-policies/data-and-software-policy-guidelines-for-ams-publications/) applies across AMS journals (search). | [AMS author disclosure](https://www.ametsoc.org/ams/publications/ethical-guidelines-and-ams-policies/author-disclosure-and-obligations/) applies across AMS journals ([quoted](disclosures.md#policy)). | Not retrieved |
 | JOSS (C) | [750 to 1,750 words](https://joss.readthedocs.io/en/latest/paper.html) recommended, with required Summary, Statement of need, State of the field, Software design, Research impact statement and AI usage disclosure (read) | OSI-open source; repository public for more than six months with active development ([submitting](https://joss.readthedocs.io/en/latest/submitting.html), read). Archive the submission repositories before acceptance. Reviewers must be able to reproduce any original analysis, including access to its data ([policies](https://joss.readthedocs.io/en/latest/policies.html), read). | [AI usage policy](https://joss.readthedocs.io/en/latest/policies.html) (read): state whether generative AI was used, with tools, versions, scope and a human verification confirmation. | No fees ([submitting](https://joss.readthedocs.io/en/latest/submitting.html), read). |
 
 ### Meeting poster
@@ -82,14 +82,13 @@ A search summary of the [2027 AMS Annual Meeting dates](https://annual.ametsoc.o
 
 ## Unverified
 
-- Direct confirmation of the JHM and JAMC Article types and length limits, AMS data and AI policies, fees, and the Data Technical Article waiver. The AMS pages returned HTTP 403. The table marks facts from search summaries.
+- Direct confirmation of the JHM and JAMC Article types and length limits, the AMS data policy, fees, and the Data Technical Article waiver. The AMS pages returned HTTP 403. The table marks facts from search summaries.
 - The 2027 AMS meeting dates and abstract deadline, and the AMS prior-publication policy for conference posters.
-- Any GMD length limit. The GMD manuscript-types page does not state one.
 
 ## Open risks for the maintainer
 
-- **GMD prohibits generative AI for manuscript text or interpretations.** Resolve whether the planned work for B meets this rule before drafting (REFIMPL-07, #1609). If it does not, use JHM as the primary venue after confirming its policy. A new fallback for B would need a decision.
-- **GMD requires code and data access when the preprint is submitted, with no embargo.** Prepare the archive and any required confidential access before submission, not at acceptance.
+- **B must fit a JHM *Article*.** Its planned scope is wide and the limit is 7,500 words (search summary). Check the limit before drafting; then cut, split, or submit over length with a justification and a request for Chief Editor approval (search summary, 2026-12-04) (#1644).
+- **AMS expects archived data and software with persistent identifiers** (search summary). Prepare the archive before submission (#1641).
 - If #1633 does not support the working claim, revise the claim for B. The maintainer's choice to submit B first still applies.
 
 ## Deferred pieces
@@ -98,7 +97,7 @@ A search summary of the [2027 AMS Annual Meeting dates](https://annual.ametsoc.o
 | --- | --- |
 | Manuscript text for A and B | #1643, #1644 |
 | JOSS paper, if pursued | #1645 |
-| Disclosure of AI assistance, authorship and conflict of interest | #1609 |
+| Disclosure of AI assistance, authorship and conflict of interest ([disclosures.md](disclosures.md)) | #1609 |
 | Co-author and reviewer invitations | #1608 |
 | Archive and persistent identifiers for Papers A and B | #1641 |
 | Reported results the claims name | #1619 to #1625, #1633, #1634, #1637 to #1639, #1740 |
