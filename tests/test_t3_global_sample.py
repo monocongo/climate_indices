@@ -358,6 +358,8 @@ def test_selects_in_one_process_do_not_share_a_staging_file(grid: list[str], mon
     [
         ({"units": "mm"}, "units"),
         ({"time": TIMES + pd.DateOffset(months=1)}, "1901-01 through 2024-12"),
+        ({"time": xr.date_range("1901-01-01", periods=1488, freq="MS", calendar="360_day")}, "Gregorian dates"),
+        ({"time": np.arange(-828, 660)}, "Gregorian dates"),  # month ordinals, not decoded dates
     ],
 )
 def test_a_wrong_grid_is_refused(grid: list[str], tmp_path: Path, overrides: dict[str, object], message: str) -> None:

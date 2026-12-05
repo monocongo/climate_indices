@@ -6,11 +6,9 @@ at up to 200 cells of 0.5 degrees in each of five aridity strata. The selection 
 ``docs/research/reference-papers/inputs.md``; this script applies it and changes nothing in it.
 A tier holds inputs only: the stored values keep the distributed units.
 
-Inputs, downloaded by hand into a directory outside the repository (about 765 MB):
-
-    B=https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.09/cruts.2503051245.v4.09
-    curl -fR -O $B/pre/cru_ts4.09.1901.2024.pre.dat.nc.gz -O $B/pet/cru_ts4.09.1901.2024.pet.dat.nc.gz
-    gunzip -k cru_ts4.09.1901.2024.pre.dat.nc.gz cru_ts4.09.1901.2024.pet.dat.nc.gz
+Use the download and verification commands in the T3 rebuild instructions in
+``docs/research/reference-papers/inputs.md``. The script opens the NetCDF files without
+checking their source digests. Use only files you have verified against ``inputs/t3/sources.json``.
 
 Usage:
     python intercomparison/t3_global_sample.py select  --pre PRE.nc --pet PET.nc
@@ -77,7 +75,10 @@ def _check_variable(path: Path, dataset: xr.Dataset, name: str) -> None:
     units = dataset[name].attrs.get("units")
     if units != UNITS[name]:
         raise SystemExit(f"{path}: {name} has units {units!r}, expected {UNITS[name]!r}")
-    if not np.array_equal(dataset["time"].values.astype("datetime64[M]"), MONTHS):
+    time = dataset["time"].values
+    if not np.issubdtype(time.dtype, np.datetime64):
+        raise SystemExit(f"{path}: the time axis must contain decoded Gregorian dates")
+    if not np.array_equal(time.astype("datetime64[M]"), MONTHS):
         raise SystemExit(f"{path}: the time axis is not every month 1901-01 through 2024-12")
     for coordinate in ("lat", "lon"):
         if not np.allclose(np.diff(dataset[coordinate].values), CELL_DEGREES, rtol=0, atol=1e-6):
