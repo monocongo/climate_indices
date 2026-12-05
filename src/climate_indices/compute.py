@@ -1293,13 +1293,13 @@ def transform_fitted_pearson(
         ``"classic"`` (the default) scores it ``Φ⁻¹(m)`` unless a support-limit
         mask overrides that score, ``"center_of_mass"`` ``Φ⁻¹(m / 2)``, and
         ``"mean_zero"`` ``−φ(Φ⁻¹(m)) / m``. Only steps whose effective ``p0``
-        satisfies ``0 < p0 < 1`` are moved; a step whose fit failed, for example
-        with fewer than four non-zero calibration values, has ``p0`` reset to 0
-        and keeps the classic score. A moved position overrides the support-limit
-        masks. Trace values move although ``p0`` counts only exact zeros, so the
-        modes' mean properties are approximate on this path. On the probability
-        and bounded scales both non-classic modes place it at ``m / 2``. See
-        ADR-0015.
+        itself satisfies ``0 < p0 < 1`` are moved, including where ``m = 1``; a
+        step whose fit failed, for example with fewer than four non-zero
+        calibration values, has ``p0`` reset to 0 and keeps the classic score. A
+        moved position overrides the support-limit masks. Trace values move
+        although ``p0`` counts only exact zeros, so the modes' mean properties are
+        approximate on this path. On the probability and bounded scales both
+        non-classic modes place it at ``m / 2``. See ADR-0015.
     :return: 2-D array of transformed/fitted values, corresponding in size
              and shape of the input array
     :rtype: numpy.ndarray of floats

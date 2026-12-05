@@ -29,7 +29,8 @@ SPI and `indices.standardized_index()` treat zero accumulations as a point mass
 of probability `p0` below the fitted gamma or Pearson Type III distribution:
 the transform computes `p0 + (1 − p0)·F(x)` and then `Φ⁻¹` of that. A zero
 normally scores `Φ⁻¹(p0)`, the **top** of the zero mass (Pearson's existing
-support-limit mask can override this score). Where `p0 ≥ 0.5` (arid
+support-limit mask can override this score, and decision 10 widens the Pearson
+zero mass to `p0 + (1 − p0)·F(0)`). Where `p0 ≥ 0.5` (arid
 cells, dry seasons, daily and short-timescale SPI) a completely dry period
 scores zero or higher. The series can never reach a drought threshold, and the
 index mean is biased high. Stagge et al. (2015) documented this and proposed

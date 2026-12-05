@@ -128,8 +128,9 @@ _PERIOD_LENGTHS = frozenset(periodicity.period_length for periodicity in Periodi
 
 #: Where a zero accumulation is placed within the probability mass at zero, see
 #: ADR-0015: "classic" scores it Φ⁻¹(p0), "center_of_mass" Φ⁻¹(p0 / 2), and
-#: "mean_zero" −φ(Φ⁻¹(p0)) / p0. For Pearson Type III the mass is
-#: p0 + (1 − p0)·F(0) (decision 10).
+#: "mean_zero" −φ(Φ⁻¹(p0)) / p0. For Pearson Type III read
+#: m = p0 + (1 − p0)·F(0) in place of p0, with m = p0 without a usable fit
+#: (decision 10).
 ZeroHandling = Literal["classic", "center_of_mass", "mean_zero"]
 
 _ZERO_HANDLING_MODES: tuple[str, ...] = get_args(ZeroHandling)

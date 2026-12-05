@@ -88,8 +88,9 @@ Normal scale:
 zero positions move: a value with a positive accumulation keeps its classic
 transform, and for Pearson Type III a trace value below 0.0005 shares a zero's
 position where `0 < p0 < 1`. On `output_scale="probability"` and `"bounded"` both
-non-classic modes place a zero at the centre of the mass, `p0 / 2`, mapped to the
-requested scale. A mode applies only where `0 < p0 < 1`: where the calibration
+non-classic modes place a zero at the centre of the mass, `p0 / 2` (for Pearson
+Type III, half of the zero mass `p0 + (1 − p0)·F(0)`), mapped to the requested
+scale. A mode applies only where `0 < p0 < 1`: where the calibration
 period holds no zero or is entirely zero, every mode keeps the classic result.
 SPEI is excluded, because its `P − PET` series is offset before fitting and has no
 physical zero mass. `standardized_index()` with `Distribution.beta` applies the mode
