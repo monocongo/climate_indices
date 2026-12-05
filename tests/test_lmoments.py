@@ -329,7 +329,9 @@ def test_pe3_series_constants_match_the_rust_kernel() -> None:
     literals themselves to match, so a one-sided edit must fail here.
     """
     rust = (Path(__file__).parents[1] / "crates/climate-indices/src/pearson.rs").read_text(encoding="utf-8")
-    assert "const SERIES_GAP: f64 = 1e-3;" in rust
+    switch = re.search(r"const SERIES_GAP: f64 = (.*?);", rust)
+    assert switch is not None
+    assert float(switch.group(1)) == lmoments._PE3_SERIES_GAP
     table = re.search(r"const SERIES_COEFFICIENTS: \[f64; 6\] = \[(.*?)\];", rust, re.DOTALL)
     assert table is not None
     literals = tuple(float(value.replace("_", "")) for value in re.findall(r"0\.\d[\d_]*", table.group(1)))
