@@ -106,21 +106,20 @@ pub(crate) fn centered_lmoments<'a>(
         return NONE;
     }
     sorted.sort_unstable_by(f64::total_cmp);
-    if let Some(threshold) = threshold {
-        // after the sort, so that ranks stay those of the observations; an infinite
-        // observation is not censored but left for the non-finite screen
+    let (lowest, highest) = if let Some(threshold) = threshold {
+        // Censor after sorting to retain the original ranks. The zeros can move out of order.
+        let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
         for value in sorted.iter_mut() {
             if value.is_finite() && *value <= threshold {
                 *value = 0.0;
             }
+            low = low.min(*value);
+            high = high.max(*value);
         }
-    }
-    // not the end values: censoring at a negative threshold leaves the zeros out of order
-    let (lowest, highest) = sorted
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), &x| {
-            (low.min(x), high.max(x))
-        });
+        (low, high)
+    } else {
+        (sorted[0], sorted[sorted.len() - 1])
+    };
     // a constant sample has no spread; its sums can carry a rounding residue
     if lowest == highest {
         return NONE;

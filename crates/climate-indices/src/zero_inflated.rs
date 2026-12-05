@@ -23,6 +23,7 @@
 //! `rtol = atol = 1e-10`.
 
 use std::f64::consts::{LN_2, PI};
+use std::sync::LazyLock;
 
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Zip};
 
@@ -128,9 +129,12 @@ fn gamma_term(k: f64) -> f64 {
         return (1.0 - gamma(1.0 + k)) / k;
     }
     // ln Gamma(1 + k) / k = -euler + sum over n >= 2 of -zeta(n) (-k)^(n - 1) / n
+    static ZETA_VALUES: LazyLock<[f64; 8]> =
+        LazyLock::new(|| std::array::from_fn(|i| zeta((i + 2) as f64, 1.0)));
     let sum: f64 = (2..10)
         .map(f64::from)
-        .map(|n| zeta(n, 1.0) * (-k).powf(n - 1.0) / n)
+        .zip(*ZETA_VALUES)
+        .map(|(n, zeta_n)| zeta_n * (-k).powf(n - 1.0) / n)
         .sum();
     let log_over_k = -EULER - sum;
     -log_over_k * exprel(k * log_over_k)
@@ -305,12 +309,17 @@ pub fn zero_inflated_parameters(
         .and(&mut fit.shapes)
         .and(values.columns())
         .for_each(|p0, loc, scale, shape, column| {
-            let observed = column.iter().filter(|x| !x.is_nan()).count();
-            let zeros = column.iter().filter(|&&x| x == 0.0).count();
+            let (mut observed, mut zeros) = (0, 0);
+            // Count observations in the same pass that collects the positive sample.
+            let positive = column.iter().filter(|&&x| {
+                let zero = x == 0.0;
+                observed += usize::from(!x.is_nan());
+                zeros += usize::from(zero);
+                !zero
+            });
+            let moments = centered_lmoments(positive, None, &mut sorted);
             // 0 / 0 is the NaN of a column without observations
             *p0 = zeros as f64 / observed as f64;
-            let positive = column.iter().filter(|&&x| x != 0.0);
-            let moments = centered_lmoments(positive, None, &mut sorted);
             [*loc, *scale, *shape] = match distribution {
                 Distribution::Pe3 => pelpe3(moments),
                 Distribution::Gev => pelgev(moments),
