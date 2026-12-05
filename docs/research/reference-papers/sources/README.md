@@ -34,20 +34,20 @@ Under `external/<id>/`, keep upstream file names unchanged. Papers: `<surnames>-
 
 ## What may be committed
 
-No third-party source file is committed (REFIMPL-27, #1629, maintainer 2026-12-04). Commit page-cited
+This folder contains no tracked third-party source files (REFIMPL-27, #1629, maintainer 2026-12-04). Commit page-cited
 notes with short quotes; keep files under `local/` or `external/`. Every manifest entry is
 `committable: 'no'`. Quote `'yes'` and `'no'` to keep them YAML strings. A later `'yes'` needs a new
 maintainer decision and a recorded `license_evidence`; revisit after REFIMPL-06 (#1608) if NCEI or NDMC
 state terms.
 
 - Publisher-copyright papers are not committed.
-- No GPL-3 source is copied into or vendored in this folder. Comparator code is never
-  vendored (`comparators.lock.yaml`).
-- Downloaded files are untrusted: one new directory each, hash it, never execute or
-  compile it, and pass paths as arguments. The exception is a comparator or oracle run that the
-  maintainer approves: build and run it outside the repository, in a disposable environment with no
-  credentials or secrets available, and commit only numeric outputs with provenance
-  (`tests/fixture/palmer/provenance.json`).
+- Keep local GPL-3 clones under `external/<id>/`. Do not commit or vendor comparator code
+  (`comparators.lock.yaml`).
+- Keep each untrusted download in a new directory. Hash each file. Pass paths as arguments.
+  Do not execute or compile the files unless the maintainer approves a comparator or oracle run.
+  For an approved run, build and run the code in an isolated, disposable environment outside the repository.
+  Give it no host credentials, secrets, or write access to the checkout.
+  Commit only numeric outputs and their provenance (for example, `tests/fixture/palmer/provenance.json`).
 
 Default pytest discovery searches only `tests/` to avoid importing downloaded reference code.
 

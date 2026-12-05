@@ -266,6 +266,7 @@ sources:
   - D2
   tickets:
   - REFIMPL-06
+  - REFIMPL-26
   - REFIMPL-29
   - REFIMPL-46
   notes: 'URL from maintainer; sha256 matches the pdi.f REFIMPL-30 (PR #1660) used; Last-Modified 2013-04-03.'
@@ -325,6 +326,7 @@ sources:
   - D6
   tickets:
   - REFIMPL-06
+  - REFIMPL-26
   - REFIMPL-27
   notes: 'Licence unknown (#1608, NDMC); read for the provenance record, not vendored; cran/scPDSI is the
     port, not this.'

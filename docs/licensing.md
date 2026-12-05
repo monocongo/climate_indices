@@ -34,9 +34,9 @@ file version is not confirmed.
 The self-calibrating path (`scpdsi()`, its calibration, and their Rust ports) was
 written with reference to the source of `Sibada/scPDSI` (GPL-3), a port of the
 Wells, Goddard and Hayes C++. It is not a clean-room implementation.
-No GPL-3 source file is distributed with this project, and this note decides no
-licence question. A clean-room rewrite is tracked in
-[#1765](https://github.com/monocongo/climate_indices/issues/1765).
+The project does not vendor the upstream `Sibada/scPDSI` source files.
+The licence terms for this project's self-calibrating implementation remain undetermined.
+Issue [#1765](https://github.com/monocongo/climate_indices/issues/1765) tracks a clean-room rewrite.
 The [Palmer provenance record](https://github.com/monocongo/climate_indices/blob/main/docs/algorithm_refs/palmer-provenance.md#provenance-and-licence-statement)
 gives the history and the evidence.
 

@@ -196,7 +196,7 @@ From `git log --follow` on the Palmer module and its successors.
 
 | Date | Commit | Event |
 | --- | --- | --- |
-| 2017-06-13 | `cccf6ff9` | Initial commit, with the NOAA public-domain notice as its `LICENSE`; the original Palmer module from NCEI code. `831f6da8` the same day changed the licence to GPL v2. |
+| 2017-06-13 | `cccf6ff9` | The initial commit includes the original Palmer module and the NOAA public-domain notice as its `LICENSE`. The maintainer recalls obtaining the code from NCEI or drought.gov. `831f6da8` changed the licence to GPL v2 on the same day. |
 | 2017-07-28 | `0b15ec8c` | "new translation of pdinew.f"; `c3b2d165` (2017-09-07) matches `pdinew.f` "&gt;99%"; `pdinew.py` was removed in `1957371d` (2018-05-15). |
 | 2018-01-16 | `2ffebdcd` | Licence changed to BSD-3-Clause. |
 | 2023-06-30 | `2c2d2e62` | Palmer code removed ([522]). |
@@ -224,7 +224,7 @@ changes no licence.
 | --- | --- | --- |
 | Standard (`pdsi()`: `drought/_palmer_pdi.py`, `drought/palmer.py`) | `cccf6ff9` carries the NOAA public-domain notice and commented MATLAB-syntax lines that load `NCDC_soilcnst.txt`. `0b15ec8c` is a "new translation of pdinew.f". `749ddf09` has docstrings "Translated from statement ... in NCEI's pdi.f". | The 2017 code was ported from code obtained from NCEI or drought.gov. The 2023 re-addition was translated from NCEI's `pdi.f`; the exact file version is not confirmed. |
 | Self-calibrating (`drought/self_calibration.py`, `drought/_palmer_wells.py`, `drought/_palmer_duration.py`, the scPDSI functions of `drought/palmer.py`) | `d0a3a401` says it was "Traced directly from the Wells, Goddard &amp; Hayes reference C++ implementation (`Sibada/scPDSI` on GitHub, GPLv3 — used here for algorithm reference only...)". The plan for `self_calibration.py` (`d61d4e5a`, also removed in `2ee0f18b`) says "Every function is a faithful port of the reference C++ (`Sibada/scPDSI`, GPLv3, algorithm reference only...)". `self_calibration.py` calls itself "a faithful port of the reference implementation" and names its C++ functions. D6, D7 and parts of row 24 are behaviour that the paper does not give. | Written by reading the `Sibada/scPDSI` source. |
-| Rust kernels | `257e2ea5`: "line-by-line ports of the Python reference". | Same standing as the Python they port. |
+| Rust kernels | `257e2ea5`: "line-by-line ports of the Python reference". | The ports share the source history of their respective Python paths. |
 | scPDSI oracle arrays | `tests/fixture/palmer/provenance.json`: produced by running the `Sibada/scPDSI` C++ outside the repository; only numeric arrays are committed. So the oracle comparison is not independent of the source the path was written from. | n/a |
 
 Where the design commit, `provenance.json` or the docstrings say "reference C++",
@@ -246,19 +246,17 @@ only input.
 > clean-room implementation. The primary licence of `climate_indices` is
 > BSD-3-Clause; its Rust routines include third-party code, some under the Boost
 > Software License 1.0, so the distribution metadata reads
-> `BSD-3-Clause AND BSL-1.0`. What reading that source means for the terms of the
-> self-calibrating path has not been determined; a clean-room rewrite is tracked
-> in issue #1765.
+> `BSD-3-Clause AND BSL-1.0`. The licence terms for the self-calibrating path
+> remain undetermined. Issue #1765 tracks a clean-room rewrite.
 
 ### Not established
 
 - The redistribution terms of NCEI's Fortran and the exact version followed
   (REFIMPL-06, [#1608](https://github.com/monocongo/climate_indices/issues/1608)).
 - The licence of the authors' original C++ (#1608).
-- What reading GPL-3 source means for the terms of the self-calibrating path.
-  This record does not decide it. A clean-room rewrite is
-  [#1765](https://github.com/monocongo/climate_indices/issues/1765); update the
-  statement when it lands.
+- The licence terms for the self-calibrating path given its use of `Sibada/scPDSI` as a source reference.
+  Issue [#1765](https://github.com/monocongo/climate_indices/issues/1765) tracks a clean-room rewrite.
+  Update this statement after the rewrite merges.
 
 ## Unresolved rows
 
