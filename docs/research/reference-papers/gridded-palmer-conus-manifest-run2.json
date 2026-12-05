@@ -1,0 +1,121 @@
+{
+  "software": {
+    "distribution": "climate_indices",
+    "version": "3.3.0",
+    "repository_url": "https://github.com/monocongo/climate_indices",
+    "git_commit": "0c94b697758ad1560f110f2ee2dc367d0a2a4624",
+    "git_commit_source": "source-checkout",
+    "git_dirty": false
+  },
+  "environment": {
+    "python": "3.14.7",
+    "numpy": "2.4.6",
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "native_extension": "0.1.1"
+  },
+  "tier": {
+    "months": 528,
+    "lat": 596,
+    "lon": 1385,
+    "land_cells": 469758,
+    "zero_land_cell_months": 2291008,
+    "content_sha256": "b8f5cad31c4ea3578bdd70d0cf53b7e04183a01a4eb346ef709e52a79c4433ce"
+  },
+  "inputs": {
+    "stride": 1,
+    "cells": 469758,
+    "prcp": {
+      "size": 1799212297,
+      "sha256": "cb0e87d5f6e054bafded01eea1d3154efb7f7b3b4a3aac4d05a469439327fb59",
+      "crc32": "j8L+aw=="
+    },
+    "tavg": {
+      "size": 1526010887,
+      "sha256": "26061ee94c6b1d7c3dc4f5a49574d6095d99a30077a0a4099a379c98b7d62a9a",
+      "crc32": "tXFodg=="
+    },
+    "usgs_awc": {
+      "size": 1107534422,
+      "sha256": "d31bca9a73a3bd5cd68c8a769e35bf1948d17cb58e56e10dad5f1b71c91bf2b5",
+      "crc32": "q6TDcg=="
+    },
+    "awc_filled_cells_full_grid": 6,
+    "awc_missing_cells": 0,
+    "awc_inches_quantiles": [
+      1.0,
+      4.341786639850982,
+      5.3750457024154965,
+      6.340051548769195,
+      21.977562077341332
+    ],
+    "cells_with_nonfinite_precip": 0,
+    "cells_with_nonfinite_pet": 0,
+    "pet_seconds": 5.1153228339971974,
+    "awc_seconds": 19.327060541021638,
+    "prepare_seconds": 37.24379583296832,
+    "prepare_peak_rss_bytes": 10063773696
+  },
+  "calibration_years": [
+    1981,
+    2024
+  ],
+  "driver": {
+    "mode": "process",
+    "workers": 10
+  },
+  "cells": 469758,
+  "outputs": {
+    "awc": {
+      "sha256_float64": "be4dd64464aa3ec21cfea218520cf0825449a2bc48191697d9413855cf9f982c",
+      "sha256_float32": "f4c5b43894263f9a0471b9992f79a5dd67d539e7d7359426c8ecc720028be1fa"
+    },
+    "pet": {
+      "sha256_float64": "c93584e07428735d8937ea27133a26810b384cfb42c9133aa1092e59af7d729e",
+      "sha256_float32": "a85c76051bc7c713da0cadd249c251dfeeb8a2c3959b80e79122d3d000c12352"
+    },
+    "pdsi": {
+      "sha256_float64": "d27a29af16da80e84d652dc9794fedaa7fa3616b79a4a57907168e0b271a784d",
+      "sha256_float32": "679f67728103bbe6cec1ed8cba9141c866eef8452ee437aa3070daa4aa2e5ddd"
+    },
+    "phdi": {
+      "sha256_float64": "68f347d91f2bc8894cd16fa90fbfbdac60761cf801275ed580314649f709d526",
+      "sha256_float32": "192d3d5ae8c8ad18e01104be746cbd11d9ec3c3c3e1b9602006bd9eb794176c1"
+    },
+    "pmdi": {
+      "sha256_float64": "e24d7a6c5d4c7533c87d8c0302e8a5ce6c8c8c25d550f39805f1ed0e8d1c8532",
+      "sha256_float32": "bfcca1a6396afcce3ca79e5eb3e6395c35a6bec2b90a1d68007a3aea190231e8"
+    },
+    "zindex": {
+      "sha256_float64": "02b0d757edda64e597a64eb2049575e9bf9c27553650f814b6a16d8c30e17d0f",
+      "sha256_float32": "faf8e9503afb92a2b4f978acc8059083786725b8e0c890d8d9d5adef712cfebe"
+    },
+    "scpdsi": {
+      "sha256_float64": "3a71027e10d443328ea8d8b184b55eeb167f8b4e12532cf4fa542b9022181c45",
+      "sha256_float32": "1c6691a7dbc5a66accd344833ee3091d8c6cf18559a297e598dd30d85f5e64f7"
+    },
+    "scphdi": {
+      "sha256_float64": "328490cf08361f43397b1a9f97294d8ef136a38bce918dfc950dcbc445b04e14",
+      "sha256_float32": "308fa8f7b9f9831ebb9bdde4715f1c1857b06f536317f808c07240640f745e83"
+    },
+    "scpmdi": {
+      "sha256_float64": "d685f4424aac2f230d60ea3cc0e0a5bfce121db104a016c5694779ed0dc6064f",
+      "sha256_float32": "d21778c58fd4f54db82f1fa17e6d04bf1d4d4c5f2e1e1eeeb809ea8841f7c5b7"
+    },
+    "sczindex": {
+      "sha256_float64": "a683e420665be675fa8edc6b961a6c51edb004f53f823123cd6c9a395903a883",
+      "sha256_float32": "e480e7c8715bee7259e83da2c516131733d91fabc8a9420ce9160639f7eb073f"
+    }
+  },
+  "failures": {
+    "pdsi": {},
+    "scpdsi": {
+      "ConvergenceError": 27
+    }
+  },
+  "seconds": {
+    "pdsi": 19.638659083051607,
+    "scpdsi": 22.847194208065048,
+    "total": 71.13866016606335
+  }
+}

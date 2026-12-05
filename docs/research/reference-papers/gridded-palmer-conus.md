@@ -4,7 +4,7 @@
 **Protocol:** [`protocol.md`](protocol.md) version 1.1.0. **Tag:** `prereg/1639-1` (commit `d38ba070`).
 **Status:** run on one machine on 2026-12-04; reproduction on a second machine is open.
 The maintainer of `climate_indices` wrote the protocol and runs the study.
-Records: [manifest](gridded-palmer-conus-manifest.json), [failing cells](gridded-palmer-conus-failures.json), [parity sample](gridded-palmer-conus-parity.json), [divisional measures](gridded-palmer-conus-divisions.json).
+Records: manifests of the [first run](gridded-palmer-conus-manifest.json), the [second run](gridded-palmer-conus-manifest-run2.json) and the [rerun after A2](gridded-palmer-conus-manifest-a2.json), [failing cells](gridded-palmer-conus-failures.json), [parity sample](gridded-palmer-conus-parity.json), [divisional measures](gridded-palmer-conus-divisions.json).
 
 The sections under [Pre-registration](#pre-registration) are as tagged. [Amendments](#amendments) lists what changed afterwards.
 
@@ -64,16 +64,20 @@ Anything else reported is exploratory and is marked so.
 | No. | Date | Change | Affects a number |
 | --- | --- | --- | --- |
 | A1 | 2026-12-04 | The first run at the tagged analysis code stopped before computing anything: the driver assumed ascending latitudes, and nClimGrid's run north to south. The analysis code is now `09e94a3e`. No output existed. | no |
+| A2 | 2026-12-04 | A code review after the results changed the analysis code, now `ba0f6fa4`: `run` also requires the pre-registered soil checksum; the records carry the software identity, environment and `uv.lock` checksum, with their inputs or the manifest of the run they read, which `divisions` now requires; the Zarr provenance record names the source files and the library version; the `pdsi()` outputs are released before `scpdsi()` runs. All four steps were run again: every output digest, the failure list, and every parity and divisional value are unchanged. | no |
 
 ## Reproduce
 
 ```bash
-uv sync --extra aws --group dev
+git checkout ba0f6fa4
+uv sync --locked --extra aws --group dev
 uv run maturin develop --release
 .venv/bin/python scripts/prototype_gridded_scpdsi.py prepare \
     --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc --usgs-awc-dir AWC_DIR --stride 1 --out full.npz
 .venv/bin/python scripts/gridded_palmer_conus.py run \
     --npz full.npz --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc --out-dir run1
+.venv/bin/python scripts/gridded_palmer_conus.py run \
+    --npz full.npz --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc --out-dir run2   # H1
 .venv/bin/python scripts/gridded_palmer_conus.py parity --npz full.npz --out parity.json
 .venv/bin/python scripts/gridded_palmer_conus.py divisions \
     --npz full.npz --out-dir run1 --shapefile CONUS_CLIMATE_DIVISIONS.shp.zip --out divisions.json
@@ -89,13 +93,16 @@ A reproduction compares `outputs` and `failures` in the two manifests, and the t
 
 ## Run record
 
-- **Code:** `0c94b697`, clean tree (`09e94a3e` plus the commit that records A1).
+- **Code:** the results were first computed at `0c94b697`, clean tree (`09e94a3e` plus the commit that records A1), with two runs for H1. After A2, all four steps were run again at `ba0f6fa4`, clean tree. The committed parity and divisional records are the rerun's. The failure list is byte-identical in all three runs (SHA-256 `139ab2939f466a712d113c25451add0929e5c012aa4e95acefcdd764797b70ed`).
+- **Protocol C6:** protocol 1.1.0; tag `prereg/1639-1` at `d38ba070`; no adapter configuration, because no comparator package is run. The dependency lock is `uv.lock`, the same file at both commits; the rerun's records hold its checksum. The period label is the calendar month, no output bound applies, the C4 zero-handling inputs do not apply to Palmer, and nothing is random, so there is no seed. The `0c94b697` manifests predate the recorded lock checksum and the identity of the code that ran `prepare`.
 - **Machine:** Apple M5 (4 performance and 6 efficiency cores), 32 GB, macOS 27.2.1, Python 3.14.7, NumPy 2.4.6, release build of the extension, 10 worker processes for `scpdsi()`.
-- **Time:** `prepare` 37 s. `run` 101 s and 71 s by its own manifest (first and second run); the first took 116 s of wall time with a peak resident set of 11.9 GiB. `parity` took 6 minutes. `divisions` took 28 minutes of wall time for 45 s of user CPU time on a machine that was swapping; that is not a compute cost.
+- **Time at `0c94b697`:** `prepare` 37 s. `run` 101 s and 71 s by its own manifest (first and second run); the first took 116 s of wall time with a peak resident set of 11.9 GiB. `parity` took 6 minutes. `divisions` took 28 minutes of wall time for 45 s of user CPU time on a machine that was swapping; that is not a compute cost.
+- **Time at `ba0f6fa4`:** `prepare` 36 s. `run` 103 s by its manifest, 116 s of wall time, peak resident set 11.8 GiB. `parity` 5 minutes. `divisions` 40 s.
+- Wall times and peak memory are observations from the operator's logs, which are not committed.
 
 ## Data description
 
-`run1/palmer.zarr` (Zarr format 3, no consolidated metadata, 7.4 GiB on disk) on the nClimGrid grid, 596 latitudes (north to south) by 1385 longitudes, with 528 monthly steps from January 1981:
+A run writes `palmer.zarr` (Zarr format 3, no consolidated metadata, 7.4 GiB on disk) on the nClimGrid grid, 596 latitudes (north to south) by 1385 longitudes, with 528 monthly steps from January 1981:
 
 | Variables | Dimensions | Units |
 | --- | --- | --- |
@@ -104,9 +111,9 @@ A reproduction compares `outputs` and `failures` in the two manifests, and the t
 | `pdsi`, `phdi`, `pmdi`, `zindex` (from `pdsi()`) | time, lat, lon | none |
 | `scpdsi`, `scphdi`, `scpmdi`, `sczindex` (from `scpdsi()`) | time, lat, lon | none |
 
-All are `float32` (computed in `float64`), NaN off the 469,758 land cells and in a failing cell. Each carries the record of [`docs/provenance.md`](../../provenance.md), and a `history` attribute saying that it is derived and modified from nClimGrid.
+All are `float32` (computed in `float64`) and NaN off the 469,758 land cells. A failing cell is also NaN in the four outputs of the entry point that failed (here `scpdsi()`). Each carries the record of [`docs/provenance.md`](../../provenance.md), and a `history` attribute saying that it is derived and modified from nClimGrid. In the rerun after A2 the record names each source file by checksum and DOI, and `climate_indices_version` is set; the stores of the first two runs lack both.
 
-The manifest holds two SHA-256 digests per variable, over the land cells in grid order, one time step at a time, with one NaN bit pattern: of the computed `float64` values and of the stored `float32` values. After the first run, the stored arrays were read back: all ten matched their `float32` digests and were NaN off the land cells.
+The manifest holds two SHA-256 digests per variable, over the land cells in grid order, one time step at a time, with one NaN bit pattern: of the computed `float64` values and of the stored `float32` values. As an operator check with no committed script, the stored arrays of the first run and of the rerun were read back: all ten matched their `float32` digests and were NaN off the land cells.
 
 ## Results
 
@@ -114,9 +121,9 @@ The manifest holds two SHA-256 digests per variable, over the land cells in grid
 
 | Row | Result | Observed |
 | --- | --- | --- |
-| H1 | pass | all ten `float64` digests, the failure counts and the failure list are identical between the two runs |
+| H1 | pass | all ten `float64` digests, the failure counts and the failure list are identical between the first and second run |
 | H2 | pass | 4,698 cells: largest absolute difference 0.0 in all eight outputs; no NaN, sign or outcome mismatch. No sampled cell failed, so the failure paths were not compared |
-| H3 | pass | 27 failing cells, at the prototype's coordinates (compared to four decimals) |
+| H3 | pass | 27 failing cells, at the prototype's coordinates (the coordinates are identical at full precision) |
 
 ### Failing cells
 
@@ -186,7 +193,7 @@ Distributions across the 344 divisions:
 | `scpdsi()` PMDI | 0.771 | 0.854 | 0.913 | 0.962 | 0.988 |
 | `scpdsi()` Z-Index | 0.919 | 0.961 | 0.977 | 0.986 | 0.993 |
 
-The two series differ in soil constants, Calibration Period, start of record (1981 against 1895), climate inputs, and order of operations (cells computed, then averaged). This study does not separate those causes; REFIMPL-32 ([#1634](https://github.com/monocongo/climate_indices/issues/1634)) is to vary the Calibration Period, the soil constant and the start of record one at a time. The difference is entry G37-DIV of the [discrepancy ledger](discrepancy-ledger.md).
+The two series differ in soil constants, Calibration Period, start of record (1981 against 1895), climate inputs, and order of operations (cells computed, then averaged). This study does not separate those causes; REFIMPL-32 ([#1634](https://github.com/monocongo/climate_indices/issues/1634)) is to vary the Calibration Period, the soil constant and the start of record one at a time. The differences are entries G37-DIV (`pdsi()`) and G37-SC (`scpdsi()`) of the [discrepancy ledger](discrepancy-ledger.md).
 
 ### Exploratory: the largest divisional differences
 
@@ -212,7 +219,7 @@ Terms of the inputs, should the dataset be deposited later. This is not legal ad
 
 ## Limits
 
-- One machine (macOS arm64). The second-machine reproduction stays open on [#1639](https://github.com/monocongo/climate_indices/issues/1639). [`palmer-rust-parity.md`](palmer-rust-parity.md) found that outputs are not bit-identical across platforms, so `float64` digests may differ elsewhere. Explaining that needs the arrays: the first grid is stored as `float32`, so it resolves differences only to `float32` spacing, and it has to be kept until the second run is compared.
+- One machine (macOS arm64). The second-machine reproduction stays open on [#1639](https://github.com/monocongo/climate_indices/issues/1639). [`palmer-rust-parity.md`](palmer-rust-parity.md) found that outputs are not bit-identical across platforms, so `float64` digests may differ elsewhere. Explaining that needs the arrays: the grids from this machine are stored as `float32`, so they resolve differences only to `float32` spacing, and one has to be kept until the second machine's run is compared.
 - Thornthwaite PET, one soil source with a 100 cm column, and a 1981 to 2024 Calibration Period. No variation was run.
 - The recursion starts in January 1981, so the first months carry the initial state.
 - The polygons' NAD 83 coordinates are used without reprojection.

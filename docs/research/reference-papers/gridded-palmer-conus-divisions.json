@@ -1,7 +1,28 @@
 {
+ "software": {
+  "distribution": "climate_indices",
+  "version": "3.3.0",
+  "repository_url": "https://github.com/monocongo/climate_indices",
+  "git_commit": "ba0f6fa4e3e00af108e6cb17a89424c6e6bcf71b",
+  "git_commit_source": "source-checkout",
+  "git_dirty": false
+ },
+ "environment": {
+  "python": "3.14.7",
+  "numpy": "2.4.6",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "native_extension": "0.1.1"
+ },
+ "uv_lock_sha256": "76d38ec4b6015904fad8a397a85a737b3e3f8c0f9162efe3e04d69b525689798",
+ "run_manifest_sha256": "d6352861d0e70eb1a7cf841aa76e77415c80fe807a414ceba9813143551396e2",
  "period": [
   "1981-01",
   "2022-12"
+ ],
+ "calibration_years": [
+  1981,
+  2024
  ],
  "shapefile": {
   "size": 35544701,
