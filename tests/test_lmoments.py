@@ -961,8 +961,10 @@ def test_censored_fit_keeps_the_spread_far_from_the_threshold(
         warnings.simplefilter("error")
         fitted = lmoments.fit_censored(values=sample, threshold=threshold, distribution=distribution)
 
-    # the location carries the rounding of values - threshold, 0.125 at 1e15
-    np.testing.assert_allclose(fitted[0], loc, rtol=1e-12, atol=0.5)
+    # no relative term, which would allow 1000 at 1e15: the location carries the rounding of
+    # values - threshold, 0.125 there, and is otherwise as good as the scale
+    tolerance = max(0.5, 1e-9 * scale, 4.0 * np.spacing(abs(loc)))
+    np.testing.assert_allclose(fitted[0], loc, rtol=0.0, atol=tolerance)
     np.testing.assert_allclose(fitted[1:], (scale, shape), rtol=1e-9)
 
 
