@@ -3120,8 +3120,8 @@ Which path an input takes, and why. Every row is asserted by
 The extension also exposes `samlmu_censored`, `zero_inflated_parameters`, and
 `zero_inflated_cdf`, matching `lmoments.samlmu_censored`, `fit_zero_inflated`, and
 `cdf_zero_inflated` on `(time, cells)` float64 blocks. Nothing in the library
-dispatches to them, since no index calls those helpers yet (#1755); their parity
-entries switch a stand-in module in `tests/parity_registry.py`.
+dispatches to them, since no index calls those helpers yet (#1755); their entries
+in `tests/parity_registry.py` switch a stand-in module defined in `tests/conftest.py`.
 
 The single-series gamma and Pearson goodness-of-fit checks batch sorted calibration
 CDFs and KS D statistics in `gamma::gamma_ks_statistics` and
