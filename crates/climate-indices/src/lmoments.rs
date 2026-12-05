@@ -11,7 +11,7 @@
 //! `tests/test_native_parity_distributions.py` checks these kernels against it at
 //! `rtol = atol = 1e-10`.
 
-use ndarray::{Array2, ArrayView2, Zip, arr1};
+use ndarray::{Array2, ArrayView2, Zip};
 
 use crate::ClimateError;
 
@@ -200,11 +200,10 @@ pub fn censored_lmoments(
     Zip::from(moments.columns_mut())
         .and(values.columns())
         .for_each(|mut out, column| {
-            out.assign(&arr1(&centered_lmoments(
-                column,
-                Some(threshold),
-                &mut sorted,
-            )));
+            let [l1, l2, t3] = centered_lmoments(column, Some(threshold), &mut sorted);
+            out[0] = l1;
+            out[1] = l2;
+            out[2] = t3;
         });
     Ok(moments)
 }
