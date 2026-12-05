@@ -61,16 +61,7 @@ _RADIATION_PATHWAYS = [
 ]
 
 
-class _Recorder:
-    """Stand-in for the extension module that records which kernels were called."""
-
-    def __init__(self, module: Any) -> None:
-        self._module = module
-        self.calls: set[str] = set()
-
-    def __getattr__(self, name: str) -> Any:
-        self.calls.add(name)
-        return getattr(self._module, name)
+_Recorder = conftest.NativeRecorder
 
 
 def _rust_and_python(
