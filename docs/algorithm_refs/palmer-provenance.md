@@ -6,8 +6,8 @@ Rust functions that realize it. It does not change or re-validate the algorithm;
 the validation status is in {doc}`palmer` and `VALIDATION.md`.
 
 Line numbers are at commit `46481c48`; function names are the stable handle.
-Source ids, URLs and the recorded SHA-256 digests (`pdi.f` among them) are in
-the manifest `docs/research/reference-papers/sources/sources.yaml`.
+Source ids, URLs and the SHA-256 digests of local copies (`pdi.f` among them) are
+in the manifest `docs/research/reference-papers/sources/sources.yaml`.
 `scpdsi.cpp` line numbers refer to the original C++ in `scPDSI.zip`, SHA-256
 `52ceeb4287396e969556548bd8c2c12baa95bf14f80a92e366f6aeaef24e30ba`
 (`docs/research/reference-papers/scpdsi-decisions.md`).
