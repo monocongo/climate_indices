@@ -494,6 +494,13 @@ def _indicator_moments(censored_share: np.ndarray) -> list[np.ndarray]:
     return [-np.expm1(order * log_share) / order for order in (1.0, 2.0, 3.0)]
 
 
+def _direct_weights(shape: np.ndarray, censored_share: np.ndarray, integral: _UpperIntegral) -> np.ndarray:
+    """The weights of :func:`_censored_weights` from their closed forms, undefined at k = 0."""
+    a0, a1, a2 = _indicator_moments(censored_share=censored_share)
+    c0, c1, c2 = (integral(order, shape, censored_share) for order in (0, 1, 2))
+    return np.stack([c0 * a1 - c1 * a0, c0 * a2 - c2 * a0, a0 - c0]) / shape
+
+
 def _censored_weights(shape: ArrayLike, censored_share: ArrayLike, integral: _UpperIntegral) -> np.ndarray:
     """
     Shape-dependent weights of the population partial PWMs, stacked as (E1, E2, H0).
@@ -504,25 +511,22 @@ def _censored_weights(shape: ArrayLike, censored_share: ArrayLike, integral: _Up
     that the A_0 A_r terms, which swamp C_r at a large shape, cancel on paper.
     """
     k, share = np.broadcast_arrays(np.asarray(shape, float), np.asarray(censored_share, float))
-    a0, a1, a2 = _indicator_moments(censored_share=share)
-
-    def direct(at: np.ndarray) -> np.ndarray:
-        c0, c1, c2 = (integral(order, at, share) for order in (0, 1, 2))
-        return np.stack([c0 * a1 - c1 * a0, c0 * a2 - c2 * a0, a0 - c0]) / at
-
     step = _CENSORED_SERIES_LIMIT
     small = np.abs(k) < step
-    weights = direct(at=np.where(small, step, k))
-    if not small.any():
-        return weights
-    far_low, low, high, far_high = (direct(at=np.full(k.shape, node * step)) for node in (-2.0, -1.0, 1.0, 2.0))
-    inner_even, outer_even = (low + high) / 2.0, (far_low + far_high) / 2.0
-    inner_odd, outer_odd = (high - low) / 2.0, (far_high - far_low) / 2.0
-    quadratic = (outer_even - inner_even) / 3.0
-    cubic = (outer_odd - 2.0 * inner_odd) / 6.0
-    t = k / step
-    interpolated = inner_even - quadratic + t * (inner_odd - cubic + t * (quadratic + t * cubic))
-    return np.where(small, interpolated, weights)
+    weights = _direct_weights(shape=np.where(small, step, k), censored_share=share, integral=integral)
+    if small.any():
+        near_share = share[small]
+        far_low, low, high, far_high = (
+            _direct_weights(shape=np.full(near_share.shape, node * step), censored_share=near_share, integral=integral)
+            for node in (-2.0, -1.0, 1.0, 2.0)
+        )
+        inner_even, outer_even = (low + high) / 2.0, (far_low + far_high) / 2.0
+        inner_odd, outer_odd = (high - low) / 2.0, (far_high - far_low) / 2.0
+        quadratic = (outer_even - inner_even) / 3.0
+        cubic = (outer_odd - 2.0 * inner_odd) / 6.0
+        t = k[small] / step
+        weights[:, small] = inner_even - quadratic + t * (inner_odd - cubic + t * (quadratic + t * cubic))
+    return weights
 
 
 def _fit_partial(
