@@ -13,6 +13,12 @@
 /// Fewest non-missing values a sample needs for L-moments, `MIN_VALUES_FOR_LMOMENTS`.
 pub(crate) const MIN_VALUES: usize = 4;
 
+/// Whether an estimator can take `[lambda_1, lambda_2, tau_3]`, as `lmoments._screen`:
+/// finite `lambda_1` and `lambda_2`, `lambda_2 > 0`, and `|tau_3| < 1`.
+pub(crate) fn usable([l1, l2, t3]: [f64; 3]) -> bool {
+    l1.is_finite() && l2.is_finite() && l2 > 0.0 && t3.abs() < 1.0
+}
+
 /// The first two sample L-moments and the L-skewness of one column, or `None`
 /// when the column cannot supply them.
 ///

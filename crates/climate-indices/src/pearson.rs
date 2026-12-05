@@ -19,7 +19,7 @@ use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Zip};
 
 use crate::ClimateError;
 use crate::gamma::{gamma_cdf, gamma_sf};
-use crate::lmoments::sample_lmoments;
+use crate::lmoments::{sample_lmoments, usable};
 use crate::special::{find_root, incbet, ndtr, poch};
 
 /// `|tau_3|` at or below which the fit is the normal distribution.
@@ -72,27 +72,34 @@ fn fit_column(column: ArrayView1<'_, f64>, sorted: &mut Vec<f64>) -> Option<[f64
         0.0
     };
 
-    let [loc, second, skewness] = sample_lmoments(column.iter().filter(|&&x| x != 0.0), sorted)?;
-    let t3 = skewness.abs();
-    // negated so that a NaN L-moment is invalid
-    if !(loc.is_finite() && second.is_finite() && second > 0.0 && t3 < 1.0) {
-        return None;
-    }
-
-    let (scale, skew) = if t3 <= NORMAL_LIMIT {
-        (second * PI.sqrt(), 0.0)
-    } else {
-        let shape = gamma_shape(t3);
-        // poch(a, 1/2) = Gamma(a + 1/2) / Gamma(a), accurate where a difference of lgam cancels
-        let scale = second * (PI.sqrt() * (shape.sqrt() / poch(shape, 0.5)));
-        (scale, 2.0_f64.copysign(skewness) / shape.sqrt())
-    };
+    let [loc, scale, skew] = pelpe3(sample_lmoments(
+        column.iter().filter(|&&x| x != 0.0),
+        sorted,
+    )?);
+    // NaN where the L-moments were unusable
     (scale.is_finite() && scale > 0.0 && skew.is_finite()).then_some([
         probability_of_zero,
         loc,
         scale,
         skew,
     ])
+}
+
+/// `[mean, standard deviation, skewness]` from `[lambda_1, lambda_2, tau_3]`, as
+/// `lmoments.pelpe3`; all NaN where the L-moments are not [`usable`].
+pub(crate) fn pelpe3(moments: [f64; 3]) -> [f64; 3] {
+    if !usable(moments) {
+        return [f64::NAN; 3];
+    }
+    let [loc, second, skewness] = moments;
+    let t3 = skewness.abs();
+    if t3 <= NORMAL_LIMIT {
+        return [loc, second * PI.sqrt(), 0.0];
+    }
+    let shape = gamma_shape(t3);
+    // poch(a, 1/2) = Gamma(a + 1/2) / Gamma(a), accurate where a difference of lgam cancels
+    let scale = second * (PI.sqrt() * (shape.sqrt() / poch(shape, 0.5)));
+    [loc, scale, 2.0_f64.copysign(skewness) / shape.sqrt()]
 }
 
 /// Rational approximation of the gamma shape with L-skewness `t3`; good to about 3e-5.
