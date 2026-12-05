@@ -4,7 +4,8 @@ The companion of ``test_native_parity.py`` for the L-moment distributions: SPI w
 Pearson Type III, and SPEI with Pearson Type III or the log-logistic (GLO). Each case
 runs once through the Rust kernels, proved by the recorder, and once through the
 pure-Python reference, at ``rtol = atol = 1e-10`` with matching NaN positions. The one
-exception is the documented near-unit L-skewness band, which names its own bound.
+exception is two daily 30-day SPI values near the fitted support bound, compared at
+``atol=1e-9``.
 
 Skipped when the extension is not built, unless ``CLIMATE_INDICES_REQUIRE_NATIVE=1``
 is set, as in CI's native legs (see ``test_native_parity.py``).
