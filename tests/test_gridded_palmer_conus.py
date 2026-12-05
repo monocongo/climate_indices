@@ -67,6 +67,7 @@ def test_run_writes_the_suite_and_lists_the_failing_cell(npz: Path, tmp_path: Pa
     for family in ("pdsi", "scpdsi"):
         assert [(cell["lat"], cell["lon"]) for cell in failures[family]["cells"]] == [(30.0, -99.0)]
     assert manifest == json.loads((out / "manifest.json").read_text())
+    assert {"software", "environment", "uv_lock_sha256"} <= set(manifest)
     assert manifest["tier"] == {"content_sha256": "abc"}
     assert set(manifest["outputs"]) == {*conus.STANDARD, *conus.SELF_CALIBRATED, "pet", "awc"}
     again = conus.run_suite(npz, LAT, LON, tmp_path / "again", {"content_sha256": "abc"}, workers=1, mode="serial")
@@ -145,11 +146,23 @@ def test_agreement_uses_only_finite_pairs() -> None:
     }
 
 
+def test_divisions_refuses_a_run_it_cannot_identify(npz: Path, tmp_path: Path) -> None:
+    run = tmp_path / "run"
+    run.mkdir()
+    with pytest.raises(SystemExit, match="did not finish"):
+        conus.divisions(npz, run, tmp_path / "z.zip", tmp_path / "d.json")
+    (run / "manifest.json").write_text(json.dumps({"inputs": {"stride": 2}}))
+    with pytest.raises(SystemExit, match="not the inputs of the run"):
+        conus.divisions(npz, run, tmp_path / "z.zip", tmp_path / "d.json")
+
+
 def test_parity_of_a_sample_reports_the_largest_difference(npz: Path) -> None:
     if palmer._native is None:
         pytest.skip("needs the Rust extension")
     record = conus.parity_sample(npz, stride=1)
     assert record["cells"] == 3  # the cell without AWC is not sampled
+    assert record["inputs"] == {"stride": 1}
+    assert record["calibration_years"] == [1981, 2024]
     assert record["outcome_mismatches"] == []
     for name in (*conus.STANDARD, *conus.SELF_CALIBRATED):
         # the Rust/Python registry bound for the Palmer kernels

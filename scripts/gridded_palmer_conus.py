@@ -13,6 +13,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import platform
@@ -112,6 +113,22 @@ def _digests(values: np.ndarray) -> dict[str, str]:
     return {"sha256_float64": prototype._digest(series), "sha256_float32": prototype._digest(series.astype(np.float32))}
 
 
+def _identity() -> dict[str, Any]:
+    """The code, lock file and environment that produced a record."""
+    native = palmer._native
+    return {
+        "software": provenance.software_identity(),
+        "environment": {
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+            "platform": platform.platform(),
+            "machine": platform.machine(),
+            "native_extension": None if native is None else getattr(native, "__version__", "unknown"),
+        },
+        "uv_lock_sha256": hashlib.sha256((ROOT / "uv.lock").read_bytes()).hexdigest(),
+    }
+
+
 def _failure_record(lat: np.ndarray, lon: np.ndarray, awc: np.ndarray, failures: Failures) -> dict[str, Any]:
     return {
         "cells": [
@@ -202,16 +219,8 @@ def run_suite(
 
     records = {family: _failure_record(lat, lon, awc, found) for family, found in failures.items()}
     (out_dir / "failures.json").write_text(json.dumps(records, indent=1, allow_nan=False) + "\n", encoding="utf-8")
-    native = palmer._native
     manifest = {
-        "software": provenance.software_identity(),
-        "environment": {
-            "python": platform.python_version(),
-            "numpy": np.__version__,
-            "platform": platform.platform(),
-            "machine": platform.machine(),
-            "native_extension": None if native is None else getattr(native, "__version__", "unknown"),
-        },
+        **_identity(),
         "tier": tier,
         "inputs": inputs,
         "calibration_years": [START_YEAR, END_YEAR],
@@ -335,6 +344,13 @@ def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
     codes = json.loads((NCLIMDIV / "divisions.json").read_text())
     with np.load(npz) as data:
         lat, lon = data["lat"], data["lon"]
+        inputs = json.loads(str(data["provenance"]))
+    try:
+        manifest = (out_dir / "manifest.json").read_bytes()
+    except FileNotFoundError:
+        raise SystemExit(f"{out_dir}: no manifest.json; the run did not finish") from None
+    if json.loads(manifest)["inputs"] != inputs:
+        raise SystemExit(f"{npz}: not the inputs of the run in {out_dir}")
     labels, shared = assign_divisions(lat, lon, _division_polygons(shapefile_zip, codes))
     cells = np.bincount(labels[labels >= 0], minlength=len(codes))
     months = 12 * (COMPARE_END_YEAR - START_YEAR + 1)
@@ -352,6 +368,8 @@ def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
                 summary[name] = _across(records)
                 per_division[name] = dict(zip(codes, records, strict=True))
     record = {
+        **_identity(),
+        "run_manifest_sha256": hashlib.sha256(manifest).hexdigest(),
         "period": [f"{START_YEAR}-01", f"{COMPARE_END_YEAR}-12"],
         "shapefile": tier.raw_identity(shapefile_zip),
         "nclimdiv_checksum_sha256": json.loads((NCLIMDIV / "provenance.json").read_text())["checksum_sha256"],
@@ -380,6 +398,7 @@ def parity_sample(npz: Path, stride: int = PARITY_STRIDE) -> dict[str, Any]:
         raise SystemExit("the parity check needs the Rust extension")
     with np.load(npz) as data:
         precip, pet, awc = data["precip"], data["pet"], data["awc"]
+        inputs = json.loads(str(data["provenance"]))
     cells = [cell for cell in range(0, awc.size, stride) if np.isfinite(awc[cell])]
     totals = {name: {"max_abs_difference": 0.0, "nan_mismatches": 0, "sign_mismatches": 0} for name in
               (*STANDARD, *SELF_CALIBRATED)}  # fmt: skip
@@ -414,8 +433,9 @@ def parity_sample(npz: Path, stride: int = PARITY_STRIDE) -> dict[str, Any]:
     return {
         "stride": stride,
         "cells": len(cells),
-        "software": provenance.software_identity(),
-        "platform": platform.platform(),
+        **_identity(),
+        "inputs": inputs,
+        "calibration_years": [START_YEAR, END_YEAR],
         "outputs": totals,
         "outcome_mismatches": mismatches,
         "failed_on_both_paths": dict(both_failed),

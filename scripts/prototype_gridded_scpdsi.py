@@ -47,6 +47,7 @@ import xarray as xr
 from climate_indices import _native_backend
 from climate_indices.drought import eto, palmer
 from climate_indices.exceptions import ConvergenceError, InsufficientDataError
+from climate_indices.provenance import software_identity
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -379,6 +380,7 @@ def prepare(prcp_path: Path, tavg_path: Path, raster_dir: Path, cache_dir: Path,
     pet = np.asarray(pet_mm, dtype=np.float64) / MM_PER_INCH
     finite_awc = awc[np.isfinite(awc)]
     provenance = {
+        "software": software_identity(),
         "stride": stride,
         "cells": int(rows.size),
         "prcp": tier.raw_identity(prcp_path),
