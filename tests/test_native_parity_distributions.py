@@ -891,6 +891,7 @@ def _censoring_block() -> np.ndarray:
         np.where(position < 3, gamma, np.nan),
         np.full(position.size, np.nan),
         np.zeros(position.size),
+        np.resize([1.0, 2.5, 4.0, 7.0, 9.0], position.size),  # tied with the 2.5 threshold
     ]
     return np.column_stack(columns)
 
@@ -900,7 +901,7 @@ def _shape_sweep() -> np.ndarray:
     ranks = (np.arange(40) + 0.5) / 40
     # the GEV shape is zero near tau_3 = 0.1699
     near_gumbel = scipy.optimize.brentq(lambda power: lmoments.samlmu(ranks**power)[2] - 0.17, 1.1, 5.0)
-    powers = [0.05, 0.5, 0.999, 1.0, 1.001, 1.1, near_gumbel, 2.0, 5.0, 20.0, 60.0]
+    powers = [0.05, 0.5, 0.999, 1.0, 1.0 + 2e-6, 1.001, 1.1, near_gumbel, 2.0, 5.0, 20.0, 60.0]
     columns = [ranks**power for power in powers]
     columns += [2.0 - column for column in columns]  # mirrored: the opposite L-skewness
     return np.column_stack(columns)
@@ -943,11 +944,19 @@ def test_censored_lmoments_keep_a_negative_partial_scale():
     _assert_parity(native.samlmu_censored(block, -1.0), expected)
 
 
+@pytest.mark.parametrize(("sign", "threshold"), [(1.0, 0.0), (-1.0, -2e12)])
+def test_censored_lmoments_match_python_for_a_small_spread_at_large_magnitude(sign, threshold):
+    block = sign * (1e12 + np.arange(40.0) * 1e-3)[:, None]
+    assert np.all(block > threshold)
+    _assert_parity(native.samlmu_censored(block, threshold), lmoments.samlmu_censored(block, threshold))
+
+
 def test_zero_inflated_shape_sweep_reaches_every_estimator_branch():
     l_skewness = lmoments.samlmu(_shape_sweep())[2]
     gev_shape = lmoments.pelgev(0.0, 1.0, l_skewness)[2]
-    # the GLO series and sine reflection
+    # the GLO series, including shapes that the SPEI log-logistic fit would zero, and sine reflection
     assert np.any(np.abs(l_skewness) < 1e-3)
+    assert np.any((np.abs(l_skewness) > 1e-8) & (np.abs(l_skewness) <= 1e-6))
     assert np.any(l_skewness > 0.5)
     assert np.any(l_skewness < -0.5)
     # the GEV upper-limit gap and the series of its location term
@@ -990,6 +999,7 @@ def test_zero_inflated_cdf_matches_python(distribution):
         (1.0, 2.0, 0.0),
         (1.0, 2.0, 1e-18),
         (5.0, 0.5, 2.5),
+        (50.0, 2.0, -0.5),  # lower support bound 46, above most quantiles
         (1.0, 0.0, 0.2),
         (1.0, -1.0, 0.2),
         (1.0, np.nan, 0.2),
@@ -1008,16 +1018,16 @@ def test_zero_inflated_cdf_matches_python(distribution):
     _assert_parity(native.zero_inflated_cdf(values, p0, loc, scale, shape, distribution), expected)
 
 
-def _error_message(run) -> str:
+def _error_outcome(run) -> tuple[type[BaseException], str]:
     with pytest.raises(ValueError) as caught:
         run()
-    return str(caught.value)
+    return type(caught.value), str(caught.value)
 
 
 @pytest.mark.parametrize("threshold", [np.nan, np.inf, -np.inf])
 def test_censored_kernel_rejects_a_non_finite_threshold_as_python_does(threshold):
     block = np.ones((5, 2))
-    assert _error_message(lambda: native.samlmu_censored(block, threshold)) == _error_message(
+    assert _error_outcome(lambda: native.samlmu_censored(block, threshold)) == _error_outcome(
         lambda: lmoments.samlmu_censored(block, threshold)
     )
 
@@ -1041,7 +1051,7 @@ def test_zero_inflated_kernels_raise_the_python_errors():
         ),
     ]
     for ours, wanted in cases:
-        assert _error_message(ours) == _error_message(wanted)
+        assert _error_outcome(ours) == _error_outcome(wanted)
 
 
 # --- the native boundary -------------------------------------------------------------
