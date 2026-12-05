@@ -1,8 +1,9 @@
 """Unit tests for the scPDSI self-calibration statistics module.
 
 Expected values are hand-derived from the Wells, Goddard & Hayes (2004)
-reference algorithm as implemented in the reference C++ (used for algorithm
-reference only). Each test's comment shows the derivation.
+algorithm as implemented in ``Sibada/scPDSI`` (GPL-3), a port of the authors'
+C++; see ``docs/algorithm_refs/palmer-provenance.md``. Each test's comment shows
+the derivation.
 """
 
 import ast
