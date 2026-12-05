@@ -17,7 +17,7 @@
 #   opened_in        Where the repo says it was read.
 #   license_class    us-gov-public-domain | publisher-copyright | gpl-3 | unknown
 #   license_evidence URL or note supporting the class; null until found. Not a legal opinion.
-#   committable      'yes' | 'no' | pending. Quote 'yes' and 'no' to keep them strings.
+#   committable      'yes' | 'no'. Quote both to keep them strings.
 #                    REFIMPL-27 (#1629, 2026-12-04): no third-party source file is committed, so every
 #                    entry is 'no'; page-cited notes are committed. 'yes' needs a new maintainer
 #                    decision, license_evidence, and a file under <family>/.

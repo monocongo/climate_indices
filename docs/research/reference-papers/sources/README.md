@@ -41,7 +41,7 @@ maintainer decision and a recorded `license_evidence`; revisit after REFIMPL-06 
 state terms.
 
 - Publisher-copyright papers are not committed.
-- GPL-3 code is read only; nothing is copied or vendored. Comparator code is never
+- No GPL-3 source is copied into or vendored in this folder. Comparator code is never
   vendored (`comparators.lock.yaml`).
 - Downloaded files are untrusted: one new directory each, hash it, never execute or
   compile it, and pass paths as arguments. The exception is a comparator or oracle run that the
