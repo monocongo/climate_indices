@@ -18,6 +18,7 @@ from climate_indices.drought import palmer
 from climate_indices.exceptions import ConvergenceError
 from scripts import gridded_palmer_conus as conus
 from scripts import prototype_gridded_scpdsi as prototype
+from tests import conftest
 
 MONTHS = 12 * (prototype.END_YEAR - prototype.START_YEAR + 1)
 # nClimGrid stores latitude north to south
@@ -92,12 +93,47 @@ def test_run_writes_the_suite_and_lists_the_failing_cell(npz: Path, tmp_path: Pa
     failures = json.loads((out / "failures.json").read_text())
     for family in ("pdsi", "scpdsi"):
         assert [(cell["lat"], cell["lon"]) for cell in failures[family]["cells"]] == [(30.0, -99.0)]
+        assert failures[family]["cells"][0]["awc_inches"] is None
+    assert manifest["failures"] == {family: {"MissingAwc": 1} for family in ("pdsi", "scpdsi")}
     assert manifest == json.loads((out / "manifest.json").read_text())
     assert {"software", "environment", "uv_lock_sha256"} <= set(manifest)
     assert manifest["tier"] == {"content_sha256": "abc"}
     assert set(manifest["outputs"]) == {*conus.STANDARD, *conus.SELF_CALIBRATED, "pet", "awc"}
     again = conus.run_suite(npz, LAT, LON, tmp_path / "again", {"content_sha256": "abc"}, workers=1, mode="serial")
     assert again["outputs"] == manifest["outputs"]
+
+
+def test_standard_palmer_covers_a_partial_last_block(npz: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with np.load(npz) as data:
+        precip, pet, awc = data["precip"], data["pet"], data["awc"]
+    monkeypatch.setattr(conus, "BLOCK_CELLS", 2)  # blocks of cells [0, 1] and [3]
+    outputs, _ = conus.standard_palmer(precip, pet, awc)
+    for cell in (0, 1, 3):
+        with np.errstate(all="ignore"):
+            *series, _ = palmer.pdsi(precip[:, cell].copy(), pet[:, cell].copy(), float(awc[cell]), 1981, 1981, 2024)
+        # the spatial and the one-location path of the same recursion
+        np.testing.assert_allclose(outputs[:, :, cell], series, rtol=0, atol=1e-10)
+
+
+def test_standard_palmer_records_each_failure(npz: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with np.load(npz) as data:
+        precip, pet, awc = data["precip"].copy(), data["pet"], data["awc"]
+    precip[5, 0], precip[0, 3] = np.inf, np.nan
+    monkeypatch.setattr(conus, "BLOCK_CELLS", 1)
+    outputs, failures = conus.standard_palmer(precip, pet, awc)
+    assert [(cell, reason) for cell, reason, _ in failures] == [
+        (0, "InfiniteClimateInput"),
+        (2, "MissingAwc"),
+        (3, "NotCalibrated"),
+    ]
+    assert np.isnan(outputs[:, :, [0, 2, 3]]).all()
+    assert np.isfinite(outputs[:, :, 1]).all()
+
+
+def test_cell_indices_rejects_a_value_off_the_grid() -> None:
+    for value in (30.5, 32.0):
+        with pytest.raises(ValueError, match="not on the supplied grid"):
+            conus.cell_indices(LAT, np.array([value]))
 
 
 @pytest.mark.parametrize(
@@ -170,6 +206,26 @@ def test_agreement_uses_only_finite_pairs() -> None:
         "share_within_0_5": None,
         "pearson_r": None,
     }
+
+
+def test_agreement_pins_the_absolute_median_the_bound_and_both_masks() -> None:
+    grid = np.array([0.0, 0.0, 0.0, np.nan, 5.0])
+    reference = np.array([0.5, 0.501, 2.0, 1.0, np.nan])
+    result = conus.agreement(grid, reference)
+    assert result["months"] == 3
+    assert result["median_abs_difference"] == pytest.approx(0.501)
+    assert result["mean_difference"] == pytest.approx(-3.001 / 3)
+    assert result["share_within_0_5"] == pytest.approx(1 / 3)  # 0.5 counts, 0.501 does not
+    assert result["pearson_r"] is None  # a constant series
+
+
+def test_assign_divisions_follows_the_outline_and_counts_a_shared_cell_once() -> None:
+    shapely = pytest.importorskip("shapely")
+    triangle, square = shapely.Polygon([(0, 0), (2, 0), (0, 2)]), shapely.box(0, 0, 1, 1)
+    # (1.5, 1.5) is inside the triangle's bounding box only
+    labels, shared = conus.assign_divisions(np.array([0.5, 1.5]), np.array([0.5, 1.5]), [triangle, square])
+    assert labels.tolist() == [0, -1]
+    assert shared == 1
 
 
 def test_divisions_refuses_a_run_it_cannot_identify(npz: Path, tmp_path: Path) -> None:
@@ -284,8 +340,7 @@ def test_parity_detects_a_divergence_and_a_one_sided_failure(npz: Path, monkeypa
 
 
 def test_parity_of_a_sample_reports_the_largest_difference(npz: Path) -> None:
-    if palmer._native is None:
-        pytest.skip("needs the Rust extension")
+    conftest.import_native()
     record = conus.parity_sample(npz, stride=1)
     assert record["cells"] == 3  # the cell without AWC is not sampled
     assert record["inputs"] == PREPARED
