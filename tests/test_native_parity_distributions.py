@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import scipy.optimize
 import scipy.special
 import scipy.stats
 import xarray as xr
@@ -869,6 +870,180 @@ def test_loglogistic_cdf_matches_the_numpy_formula():
     np.testing.assert_allclose(ours, expected, rtol=1e-10, atol=1e-10, equal_nan=True)
 
 
+# --- censored L-moments and zero-inflated mixtures (#1755) ---------------------------
+
+_ZERO_INFLATED = ["pe3", "gev", "glo"]
+
+
+def _censoring_block() -> np.ndarray:
+    """One column per censored-moment path, time on axis 0."""
+    rng = np.random.default_rng(1755)
+    position = np.arange(40)
+    gamma = rng.gamma(2.0, 3.0, position.size)
+    columns = [
+        gamma,
+        np.where(rng.random(position.size) < 0.3, np.nan, gamma),
+        rng.normal(0.0, 4.0, position.size),
+        -rng.gamma(2.0, 1.0, position.size),
+        np.full(position.size, 990.1),  # a constant whose sums leave a rounding residue
+        np.where(position == 3, np.inf, gamma),
+        np.where(position == 3, -np.inf, gamma),
+        np.where(position < 3, gamma, np.nan),
+        np.full(position.size, np.nan),
+        np.zeros(position.size),
+    ]
+    return np.column_stack(columns)
+
+
+def _shape_sweep() -> np.ndarray:
+    """Positive samples whose L-skewness runs from strongly negative to strongly positive."""
+    ranks = (np.arange(40) + 0.5) / 40
+    # the GEV shape is zero near tau_3 = 0.1699
+    near_gumbel = scipy.optimize.brentq(lambda power: lmoments.samlmu(ranks**power)[2] - 0.17, 1.1, 5.0)
+    powers = [0.05, 0.5, 0.999, 1.0, 1.001, 1.1, near_gumbel, 2.0, 5.0, 20.0, 60.0]
+    columns = [ranks**power for power in powers]
+    columns += [2.0 - column for column in columns]  # mirrored: the opposite L-skewness
+    return np.column_stack(columns)
+
+
+def _zero_inflated_block() -> np.ndarray:
+    """The shape sweep behind zeros of both signs and gaps, then the columns no fit accepts."""
+    sweep = _shape_sweep()
+    padding = np.full((12, sweep.shape[1]), np.nan)
+    padding[:6] = 0.0
+    padding[6] = -0.0
+    block = np.vstack([padding, sweep])
+    position = np.arange(block.shape[0])
+    gamma = np.random.default_rng(1756).gamma(0.8, 5.0, position.size)
+    columns = [
+        np.zeros(position.size),
+        np.where(position < 3, 1.0 + position, 0.0),  # three positive values
+        np.full(position.size, np.nan),  # no observations
+        np.where(position == 20, np.inf, gamma),
+        np.where(position % 3 == 0, 0.0, 990.1),  # a constant positive part
+        np.where(position % 4 == 0, 0.0, gamma),
+    ]
+    return np.column_stack([block, *columns])
+
+
+@pytest.mark.parametrize("threshold", [-3.0, -0.0, 0.0, 2.5, 990.1, 1e9])
+def test_censored_lmoments_match_python(threshold):
+    block = _censoring_block()
+    expected = lmoments.samlmu_censored(block, threshold)
+    _assert_parity(native.samlmu_censored(block, threshold), expected)
+    # neither time order nor memory layout may matter
+    _assert_parity(native.samlmu_censored(np.asfortranarray(block[::-1]), threshold), expected)
+
+
+def test_censored_lmoments_keep_a_negative_partial_scale():
+    """At a negative threshold the surviving negative values rank above the censored zeros."""
+    block = np.array([-5.0, -0.5, -0.4, -0.3, -0.2])[:, None]
+    expected = lmoments.samlmu_censored(block, -1.0)
+    assert expected[1, 0] < 0.0
+    _assert_parity(native.samlmu_censored(block, -1.0), expected)
+
+
+def test_zero_inflated_shape_sweep_reaches_every_estimator_branch():
+    l_skewness = lmoments.samlmu(_shape_sweep())[2]
+    gev_shape = lmoments.pelgev(0.0, 1.0, l_skewness)[2]
+    # the GLO series and sine reflection
+    assert np.any(np.abs(l_skewness) < 1e-3)
+    assert np.any(l_skewness > 0.5)
+    assert np.any(l_skewness < -0.5)
+    # the GEV upper-limit gap and the series of its location term
+    assert np.any(gev_shape < -0.5)
+    assert np.any(np.abs(gev_shape) < 1e-2)
+    # outside the documented Pearson III divergence band
+    assert np.max(np.abs(l_skewness)) < 0.9999
+
+
+@pytest.mark.parametrize("distribution", _ZERO_INFLATED)
+def test_zero_inflated_parameters_match_python(distribution):
+    block = _zero_inflated_block()
+    expected = lmoments.fit_zero_inflated(block, distribution)
+    actual = native.zero_inflated_parameters(block, distribution)
+    for ours, wanted in zip(actual, expected, strict=True):
+        _assert_parity(ours, wanted)
+
+
+@pytest.mark.parametrize("distribution", ["gev", "glo"])
+@pytest.mark.parametrize("tail", ["upper", "lower"])
+def test_zero_inflated_fit_matches_python_near_unit_l_skewness(distribution, tail):
+    sample = 1.0 + np.arange(40.0) * 1e-6
+    sample[-1] = 1e3
+    if tail == "lower":
+        sample = 1001.0 - sample
+    block = sample[:, None]
+    assert abs(lmoments.samlmu(block)[2, 0]) > 0.9999
+    expected = lmoments.fit_zero_inflated(block, distribution)
+    assert np.isfinite(expected).all()
+    for ours, wanted in zip(native.zero_inflated_parameters(block, distribution), expected, strict=True):
+        _assert_parity(ours, wanted)
+
+
+@pytest.mark.parametrize("distribution", _ZERO_INFLATED)
+def test_zero_inflated_cdf_matches_python(distribution):
+    quantiles = np.array([-np.inf, -1.0, -0.0, 0.0, 1e-300, 0.5, 1.0, 7.0, 50.0, 1.5e308, np.inf, np.nan])
+    parameter_sets = [  # location, scale, shape
+        (1.0, 2.0, 0.2),
+        (1.0, 2.0, -0.2),
+        (1.0, 2.0, 0.0),
+        (1.0, 2.0, 1e-18),
+        (5.0, 0.5, 2.5),
+        (1.0, 0.0, 0.2),
+        (1.0, -1.0, 0.2),
+        (1.0, np.nan, 0.2),
+        (1.0, 2.0, np.nan),
+        (np.nan, 2.0, 0.2),
+        (np.inf, 2.0, 0.2),
+        (1.0, np.inf, 0.2),
+        (-1.5e308, 1e308, 0.1),  # x - loc overflows
+    ]
+    zero_masses = [0.0, 0.3, 1.0, -0.1, 1.1, np.nan]
+    rows = [(zero_mass, *parameters) for zero_mass in zero_masses for parameters in parameter_sets]
+    p0, loc, scale, shape = (np.array(column) for column in zip(*rows, strict=True))
+    values = np.repeat(quantiles[:, None], p0.size, axis=1)
+    with np.errstate(all="ignore"):
+        expected = lmoments.cdf_zero_inflated(values, p0, loc, scale, shape, distribution)
+    _assert_parity(native.zero_inflated_cdf(values, p0, loc, scale, shape, distribution), expected)
+
+
+def _error_message(run) -> str:
+    with pytest.raises(ValueError) as caught:
+        run()
+    return str(caught.value)
+
+
+@pytest.mark.parametrize("threshold", [np.nan, np.inf, -np.inf])
+def test_censored_kernel_rejects_a_non_finite_threshold_as_python_does(threshold):
+    block = np.ones((5, 2))
+    assert _error_message(lambda: native.samlmu_censored(block, threshold)) == _error_message(
+        lambda: lmoments.samlmu_censored(block, threshold)
+    )
+
+
+def test_zero_inflated_kernels_raise_the_python_errors():
+    block = np.ones((5, 2))
+    negative = np.where(np.eye(5, 2) == 1.0, -1.0, block)
+    parameters = [np.ones(2)] * 4
+    cases = [
+        (
+            lambda: native.zero_inflated_parameters(negative, "pe3"),
+            lambda: lmoments.fit_zero_inflated(negative, "pe3"),
+        ),
+        (
+            lambda: native.zero_inflated_parameters(negative, "gamma"),
+            lambda: lmoments.fit_zero_inflated(negative, "gamma"),
+        ),
+        (
+            lambda: native.zero_inflated_cdf(block, *parameters, "gamma"),
+            lambda: lmoments.cdf_zero_inflated(block, *parameters, "gamma"),
+        ),
+    ]
+    for ours, wanted in cases:
+        assert _error_message(ours) == _error_message(wanted)
+
+
 # --- the native boundary -------------------------------------------------------------
 
 
@@ -877,6 +1052,7 @@ def test_loglogistic_cdf_matches_the_numpy_formula():
     [
         ("pearson_cdf", [np.ones((2, 12)), np.full(12, 0.5), np.zeros(12), np.ones(12)]),
         ("loglogistic_cdf", [np.ones((2, 12)), np.zeros(12), np.ones(12), np.full(12, 0.1)]),
+        ("zero_inflated_cdf", [np.ones((2, 12)), np.zeros(12), np.zeros(12), np.ones(12), np.zeros(12), "gev"]),
     ],
 )
 def test_cdf_kernels_reject_a_parameter_of_the_wrong_length(kernel, arguments):
@@ -899,6 +1075,11 @@ def test_kernels_accept_empty_blocks(shape):
     assert not valid.any()
     assert native.pearson_cdf(empty, parameters, parameters, parameters).shape == shape
     assert native.loglogistic_cdf(empty, parameters, parameters, parameters).shape == shape
+    _assert_parity(native.samlmu_censored(empty, 0.0), lmoments.samlmu_censored(empty, 0.0))
+    fitted = native.zero_inflated_parameters(empty, "gev")
+    for ours, wanted in zip(fitted, lmoments.fit_zero_inflated(empty, "gev"), strict=True):
+        _assert_parity(ours, wanted)
+    assert native.zero_inflated_cdf(empty, parameters, parameters, parameters, parameters, "glo").shape == shape
 
 
 @pytest.mark.parametrize("layout", ["packed", "offset"])
@@ -924,3 +1105,12 @@ def test_kernels_reject_unaligned_arrays(layout):
             arguments[position] = unaligned_like(arguments[position])
             with pytest.raises(ValueError, match="unaligned float64 array"):
                 kernel(*arguments)
+    with pytest.raises(ValueError, match="unaligned float64 array"):
+        native.samlmu_censored(unaligned_block, 0.0)
+    with pytest.raises(ValueError, match="unaligned float64 array"):
+        native.zero_inflated_parameters(unaligned_block, "pe3")
+    for position in range(5):
+        arguments = [block, parameters, parameters, parameters, parameters]
+        arguments[position] = unaligned_like(arguments[position])
+        with pytest.raises(ValueError, match="unaligned float64 array"):
+            native.zero_inflated_cdf(*arguments, "pe3")

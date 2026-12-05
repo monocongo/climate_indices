@@ -284,6 +284,96 @@ fn pci(rainfall: PyReadonlyArray1<'_, f64>) -> PyResult<f64> {
 
 /// Pearson Type III probability of zero, loc, scale, and skew per column of a
 /// (years, columns) calibration block, plus which columns could be fitted.
+/// Left-censored partial L-moments of a (time, cells) block, shaped (3, cells).
+#[pyfunction]
+fn samlmu_censored<'py>(
+    py: Python<'py>,
+    values: PyReadonlyArray2<'py, f64>,
+    threshold: f64,
+) -> PyResult<Bound<'py, PyArray2<f64>>> {
+    let values = checked_copy(&values)?;
+    py.detach(|| climate_indices::lmoments::censored_lmoments(values.view(), threshold))
+        .map(|moments| moments.into_pyarray(py))
+        .map_err(climate_error)
+}
+
+fn zero_inflated_distribution(
+    name: &str,
+) -> PyResult<climate_indices::zero_inflated::Distribution> {
+    use climate_indices::zero_inflated::Distribution;
+    match name {
+        "pe3" => Ok(Distribution::Pe3),
+        "gev" => Ok(Distribution::Gev),
+        "glo" => Ok(Distribution::Glo),
+        _ => Err(PyValueError::new_err(format!(
+            "Unknown distribution '{name}'; expected one of pe3, gev, glo"
+        ))),
+    }
+}
+
+/// Probability of zero, location, scale, and shape, one value per column.
+type ZeroInflatedArrays<'py> = (
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+);
+
+/// Zero-inflated fit of a (time, cells) block of non-negative values.
+#[pyfunction]
+fn zero_inflated_parameters<'py>(
+    py: Python<'py>,
+    values: PyReadonlyArray2<'py, f64>,
+    distribution: &str,
+) -> PyResult<ZeroInflatedArrays<'py>> {
+    let distribution = zero_inflated_distribution(distribution)?;
+    let values = checked_copy(&values)?;
+    let fit = py
+        .detach(|| {
+            climate_indices::zero_inflated::zero_inflated_parameters(values.view(), distribution)
+        })
+        .map_err(climate_error)?;
+    Ok((
+        fit.probabilities_of_zero.into_pyarray(py),
+        fit.locs.into_pyarray(py),
+        fit.scales.into_pyarray(py),
+        fit.shapes.into_pyarray(py),
+    ))
+}
+
+/// Zero-inflated CDF of a (time, cells) block, one parameter set per column.
+#[pyfunction]
+fn zero_inflated_cdf<'py>(
+    py: Python<'py>,
+    values: PyReadonlyArray2<'py, f64>,
+    probabilities_of_zero: PyReadonlyArray1<'py, f64>,
+    locs: PyReadonlyArray1<'py, f64>,
+    scales: PyReadonlyArray1<'py, f64>,
+    shapes: PyReadonlyArray1<'py, f64>,
+    distribution: &str,
+) -> PyResult<Bound<'py, PyArray2<f64>>> {
+    let distribution = zero_inflated_distribution(distribution)?;
+    let (values, probabilities_of_zero, locs, scales, shapes) = (
+        checked_copy(&values)?,
+        checked_copy(&probabilities_of_zero)?,
+        checked_copy(&locs)?,
+        checked_copy(&scales)?,
+        checked_copy(&shapes)?,
+    );
+    py.detach(|| {
+        climate_indices::zero_inflated::zero_inflated_cdf(
+            values.view(),
+            probabilities_of_zero.view(),
+            locs.view(),
+            scales.view(),
+            shapes.view(),
+            distribution,
+        )
+    })
+    .map(|cdf| cdf.into_pyarray(py))
+    .map_err(climate_error)
+}
+
 #[pyfunction]
 fn pearson_parameters<'py>(
     py: Python<'py>,
@@ -1077,6 +1167,9 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pnp_normals, m)?)?;
     m.add_function(wrap_pyfunction!(pnp_percentages, m)?)?;
     m.add_function(wrap_pyfunction!(pci, m)?)?;
+    m.add_function(wrap_pyfunction!(samlmu_censored, m)?)?;
+    m.add_function(wrap_pyfunction!(zero_inflated_parameters, m)?)?;
+    m.add_function(wrap_pyfunction!(zero_inflated_cdf, m)?)?;
     m.add_function(wrap_pyfunction!(pearson_parameters, m)?)?;
     m.add_function(wrap_pyfunction!(pearson_cdf, m)?)?;
     m.add_function(wrap_pyfunction!(pearson_ks_statistics, m)?)?;

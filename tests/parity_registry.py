@@ -35,7 +35,7 @@ import pytest
 import xarray as xr
 from hypothesis import strategies as st
 
-from climate_indices import compound, compute, fire, flood, runs
+from climate_indices import compound, compute, fire, flood, lmoments, runs
 from climate_indices.compound import _bootstrap as compound_bootstrap
 from climate_indices.drought import eto, indices, palmer, pm_eto
 from climate_indices.fire import _native as fire_native
@@ -253,6 +253,33 @@ def _pearson_ks(values: np.ndarray) -> Callable[[], Any]:
     scales = np.full(12, 30.0)
     skews = np.linspace(-2.0, 2.0, 12)
     return lambda: compute._pearson_ks_statistics(calibration, locs, scales, skews)
+
+
+def _direct(kernel: str, python: Callable[..., Any], *args: Any) -> Any:
+    """Call an undispatched ``kernel`` on its switch's extension, or its Python reference when switched off."""
+    extension = conftest.UNDISPATCHED._native
+    return python(*args) if extension is None else getattr(extension, kernel)(*args)
+
+
+def _lmoments_censored(values: np.ndarray) -> Callable[[], Any]:
+    calibration = values.reshape(-1, 12)
+    return lambda: _direct("samlmu_censored", lmoments.samlmu_censored, calibration, 5.0)
+
+
+def _zero_inflated(values: np.ndarray) -> Callable[[], Any]:
+    calibration = values.reshape(-1, 12)
+
+    def run() -> tuple[Any, ...]:
+        outcomes = []
+        for distribution in ("pe3", "gev", "glo"):
+            parameters = _direct("zero_inflated_parameters", lmoments.fit_zero_inflated, calibration, distribution)
+            probabilities = _direct(
+                "zero_inflated_cdf", lmoments.cdf_zero_inflated, calibration, *parameters, distribution
+            )
+            outcomes.append((*parameters, probabilities))
+        return tuple(outcomes)
+
+    return run
 
 
 def _spi(values: np.ndarray, distribution: indices.Distribution, **kwargs: Any) -> Callable[[], Any]:
@@ -605,6 +632,14 @@ ENTRIES: tuple[Entry, ...] = (
         _GAMMA_SPATIAL_KERNELS,
     ),
     Entry("spei_gamma", MONTHLY, compute, _spei, _GAMMA_KERNELS, _GAMMA_SPATIAL_KERNELS),
+    Entry("lmoments_censored", MONTHLY, conftest.UNDISPATCHED, _lmoments_censored, frozenset({"samlmu_censored"})),
+    Entry(
+        "zero_inflated",
+        MONTHLY,
+        conftest.UNDISPATCHED,
+        _zero_inflated,
+        frozenset({"zero_inflated_parameters", "zero_inflated_cdf"}),
+    ),
     Entry("percentage_of_normal", MONTHLY, compute, _pnp, frozenset({"pnp_normals", "pnp_percentages"})),
     Entry("empirical", MONTHLY, compute, _empirical, frozenset({"empirical_transform"})),
     Entry("empirical_spatial_block", BLOCK, compute, _empirical, frozenset({"empirical_transform"})),

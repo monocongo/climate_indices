@@ -10,7 +10,10 @@
 //! # Module overview
 //!
 //! - [`gamma`], [`pearson`], [`loglogistic`], and [`lmoments`] provide distribution
-//!   fits, probabilities, and goodness-of-fit statistics.
+//!   fits, probabilities, and goodness-of-fit statistics; [`lmoments`] also gives
+//!   left-censored sample L-moments.
+//! - [`zero_inflated`] fits zero-inflated Pearson Type III, generalized
+//!   extreme-value, and generalized logistic distributions and evaluates their CDFs.
 //! - [`empirical`] provides SEI plotting positions; [`eddi`] provides Tukey
 //!   plotting positions and the Hastings inverse normal.
 //! - [`aggregation`] provides trailing Timescale sums and means.
@@ -140,6 +143,7 @@ mod reduction;
 pub mod runs;
 pub mod self_calibration;
 pub mod special;
+pub mod zero_inflated;
 
 // compiles and runs the README example under `cargo test --doc`
 #[cfg(doctest)]
@@ -219,6 +223,11 @@ pub enum ClimateError {
         /// A diagnostic description, not a stable failure identifier.
         message: &'static str,
     },
+    /// An argument value a kernel does not accept.
+    InvalidInput {
+        /// A diagnostic description, not a stable failure identifier.
+        message: &'static str,
+    },
     /// A series too short (or too sparse) to fill a rolling window.
     InsufficientData {
         /// The minimum number of periods the window needs.
@@ -266,7 +275,9 @@ impl fmt::Display for ClimateError {
                 f,
                 "{argument} rows [{start}, {end}) are outside the {length} available rows"
             ),
-            Self::NoConvergence { message } => f.write_str(message),
+            Self::NoConvergence { message } | Self::InvalidInput { message } => {
+                f.write_str(message)
+            }
             Self::InsufficientData {
                 required,
                 available,

@@ -49,6 +49,7 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `flood_pe` | `effective_precipitation` | 4.547474e-13 | 2.780533e-16 |
 | `gamma_ks_statistics` | `gamma_ks_statistics` | 0.000000e+00 | 0.000000e+00 |
 | `hargreaves` | `hargreaves` | 4.440892e-16 | 1.974933e-16 |
+| `lmoments_censored` | `samlmu_censored` | 0.000000e+00 | 0.000000e+00 |
 | `palmer_pdsi` | `palmer_k_prime`, `palmer_pdi`, `palmer_raw_zindex`, `palmer_water_balance` | 0.000000e+00 | 0.000000e+00 |
 | `palmer_scpdsi` | `palmer_k_prime`, `palmer_raw_zindex`, `palmer_water_balance`, `palmer_wells`, `scpdsi_duration_factors` | 0.000000e+00 | 0.000000e+00 |
 | `pci` | `pci` | 0.000000e+00 | 0.000000e+00 |
@@ -64,6 +65,7 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `spi_gamma_spatial_block` | `gamma_parameters`, `gamma_probabilities`, `norm_ppf`, `trailing_sum` | 7.105427e-15 | 1.867507e-13 |
 | `spi_pearson` | `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 2.018385e-13 | 1.602151e-12 |
 | `thornthwaite` | `thornthwaite` | 2.842171e-14 | 2.207812e-16 |
+| `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 2.131628e-13 | 2.576885e-14 |
 
 These entries have no finite comparison on this corpus: `flood_api`.
 Those rows record only matching NaN positions or signed infinities, not a numeric error.
