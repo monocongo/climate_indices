@@ -42,8 +42,11 @@ def test_tukey_matches_eddi_rank_semantics_with_documented_numerical_differences
     eddi_probability[np.isnan(values)] = np.nan
     # Exact thirds versus NOAA's rounded constants differ by at most 0.0002 here.
     np.testing.assert_allclose(ours, eddi_probability, atol=0.0002, rtol=0, equal_nan=True)
-    native = compute._native_tukey_probabilities(calibration, values, np.zeros(1))
-    if native is not None:
+    if compute._native is not None:
+        # the kernel declines under NumPy's default floating-point reporting policy
+        with np.errstate(all="ignore"):
+            native = compute._native_tukey_probabilities(calibration, values, np.zeros(1))
+        assert native is not None
         np.testing.assert_allclose(native, eddi_probability, atol=1e-14, rtol=0, equal_nan=True)
     data = xr.DataArray(
         np.repeat(np.arange(36.0), 12),
