@@ -89,6 +89,8 @@ def test_pearson_parameters_across_the_shape_branches(unit, top, lowest, highest
     np.testing.assert_array_equal(valid, expected_valid)
     for actual, wanted in zip((locs, scales, skews), expected, strict=True):
         _assert_parity(np.asarray(actual), wanted)
+    # some of these scales are far below 1, where the absolute tolerance above would decide
+    np.testing.assert_allclose(np.asarray(scales), expected[1], rtol=RTOL, atol=0.0)
 
 
 # --- SPI with Pearson Type III -------------------------------------------------------
