@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
+import zipfile
 from pathlib import Path
 from types import ModuleType
 
@@ -12,6 +15,7 @@ import xarray as xr
 
 from climate_indices import provenance
 from climate_indices.drought import palmer
+from climate_indices.exceptions import ConvergenceError
 from scripts import gridded_palmer_conus as conus
 from scripts import prototype_gridded_scpdsi as prototype
 
@@ -21,6 +25,7 @@ LAT = np.array([31.0, 30.0])
 LON = np.array([-100.0, -99.0, -98.0])
 # land cells as (lat index, lon index); (0, 2) and (1, 0) stay ocean
 CELLS = ((0, 0), (0, 1), (1, 1), (1, 2))
+ROWS, COLS = [row for row, _ in CELLS], [col for _, col in CELLS]
 
 
 @pytest.fixture(name="npz")
@@ -62,6 +67,18 @@ def test_run_writes_the_suite_and_lists_the_failing_cell(npz: Path, tmp_path: Pa
         for name in (*conus.STANDARD, *conus.SELF_CALIBRATED):
             assert np.isnan(grid[name].values[:, 1, 1]).all()  # no AWC
             assert np.isnan(grid[name].values[:, 0, 2]).all()  # ocean
+        np.testing.assert_array_equal(grid["lat"].values, LAT)
+        np.testing.assert_array_equal(grid["lon"].values, LON)
+        assert grid.sizes["time"] == MONTHS
+        assert grid["time"].values[0] == np.datetime64("1981-01-01")
+        with np.load(npz) as inputs:
+            np.testing.assert_array_equal(grid["awc"].values[ROWS, COLS], inputs["awc"].astype(np.float32))
+            np.testing.assert_array_equal(grid["pet"].values[:, ROWS, COLS], inputs["pet"].astype(np.float32))
+        for name, digests in manifest["outputs"].items():
+            stored = grid[name].values[..., ROWS, COLS]
+            canonical = np.where(np.isnan(stored), np.float32(np.nan), stored)
+            assert hashlib.sha256(canonical.tobytes()).hexdigest() == digests["sha256_float32"], name
+    assert conus._digests(np.array([-np.nan])) == conus._digests(np.array([np.nan]))
 
     failures = json.loads((out / "failures.json").read_text())
     for family in ("pdsi", "scpdsi"):
@@ -154,6 +171,107 @@ def test_divisions_refuses_a_run_it_cannot_identify(npz: Path, tmp_path: Path) -
     (run / "manifest.json").write_text(json.dumps({"inputs": {"stride": 2}}))
     with pytest.raises(SystemExit, match="not the inputs of the run"):
         conus.divisions(npz, run, tmp_path / "z.zip", tmp_path / "d.json")
+
+
+def test_divisions_offsets_weights_and_pairs_each_series(
+    npz: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shapely = pytest.importorskip("shapely")
+    run = tmp_path / "run"
+    conus.run_suite(npz, LAT, LON, run, {}, workers=1, mode="serial")
+    rows, cols = [0, 0, 1], [0, 1, 2]  # the cells with a value
+    weights = np.cos(np.radians(LAT[rows]))
+    with xr.open_zarr(run / "palmer.zarr", consolidated=False) as grid:
+        means = {
+            name: np.average(grid[name].values[:504][:, rows, cols], axis=1, weights=weights)
+            for name in (*conus.STANDARD, *conus.SELF_CALIBRATED)
+        }
+    fixture = tmp_path / "nclimdiv"
+    fixture.mkdir()
+    (fixture / "divisions.json").write_text('["0101"]')
+    (fixture / "provenance.json").write_text('{"checksum_sha256": "x"}')
+    for offset, name in enumerate(conus.STANDARD, 1):
+        # January 1895 to December 2022; index 1032 is January 1981, and 99 exposes a wrong start
+        reference = np.full((1, 1536), 99.0)
+        reference[0, 1032:] = means[name] - offset
+        np.save(fixture / f"{name}.npy", reference)
+    monkeypatch.setattr(conus, "NCLIMDIV", fixture)
+    monkeypatch.setattr(conus, "_division_polygons", lambda *args: [shapely.box(-101, 29, -97, 32)])
+    shapefile_zip = tmp_path / "divisions.zip"
+    shapefile_zip.write_bytes(b"zip")
+
+    conus.divisions(npz, run, shapefile_zip, tmp_path / "divisions.json")
+
+    record = json.loads((tmp_path / "divisions.json").read_text())
+    assert record["cells"] == {"land": 4, "assigned": 4, "in_two_or_more": 0}
+    for offset, (name, calibrated) in enumerate(zip(conus.STANDARD, conus.SELF_CALIBRATED, strict=True), 1):
+        reference = means[name] - offset
+        # 1e-9 covers float64 rounding of the weighted means, which are of order 10
+        assert record["per_division"][name]["0101"]["months"] == 504
+        assert record["per_division"][name]["0101"]["mean_difference"] == pytest.approx(offset, abs=1e-9)
+        assert record["per_division"][calibrated]["0101"]["mean_difference"] == pytest.approx(
+            (means[calibrated] - reference).mean(), abs=1e-9
+        )
+        assert record["summary_across_divisions"][name]["mean_difference"]["median"] == pytest.approx(offset, abs=1e-9)
+
+
+def test_across_quantiles_skip_missing_measures() -> None:
+    measures = ("median_abs_difference", "mean_difference", "share_within_0_5")
+    records = [dict.fromkeys(measures, float(value)) | {"pearson_r": None} for value in range(11)]
+    summary = conus._across(records)
+    assert summary["mean_difference"] == {"min": 0, "p10": 1, "median": 5, "p90": 9, "max": 10, "divisions": 11}
+    assert "pearson_r" not in summary
+
+
+def test_division_polygons_follow_the_requested_order(tmp_path: Path) -> None:
+    shapefile = pytest.importorskip("shapefile")
+    pytest.importorskip("shapely")
+    parts = {suffix: io.BytesIO() for suffix in ("shp", "shx", "dbf")}
+    with shapefile.Writer(**parts) as writer:
+        writer.field("CLIMDIV", "N")
+        for code, west in ((101, 0), (4801, 5)):
+            writer.poly([[(west, 0), (west, 1), (west + 1, 1), (west + 1, 0), (west, 0)]])
+            writer.record(code)
+    zipped = tmp_path / "divisions.zip"
+    with zipfile.ZipFile(zipped, "w") as archive:
+        for suffix, part in parts.items():
+            archive.writestr(f"CONUS.shp.{suffix}", part.getvalue())
+
+    polygons = conus._division_polygons(zipped, ["4801", "0101"])
+
+    assert [polygon.bounds[0] for polygon in polygons] == [5.0, 0.0]
+    with pytest.raises(SystemExit, match="no polygon for divisions"):
+        conus._division_polygons(zipped, ["0102"])
+
+
+def test_parity_detects_a_divergence_and_a_one_sided_failure(npz: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    if palmer._native is None:
+        monkeypatch.setattr(palmer, "_native", ModuleType("stand_in"))
+
+    def pdsi(*args: object) -> tuple[object, ...]:
+        series = [np.ones(MONTHS) for _ in conus.STANDARD]
+        if palmer._native is None:  # the Python leg
+            series[0][10] += 1.0
+            series[1][11] = np.nan
+            series[2][12] = -1.0
+        return (*series, {})
+
+    def scpdsi(*args: object) -> tuple[object, ...]:
+        if palmer._native is None:
+            raise ConvergenceError("no fit")
+        return (*[np.ones(MONTHS) for _ in conus.SELF_CALIBRATED], {})
+
+    monkeypatch.setattr(palmer, "pdsi", pdsi)
+    monkeypatch.setattr(palmer, "scpdsi", scpdsi)
+
+    record = conus.parity_sample(npz, stride=1)
+
+    assert record["outputs"]["pdsi"]["max_abs_difference"] == 1.0
+    assert record["outputs"]["phdi"]["nan_mismatches"] == 3
+    assert record["outputs"]["pmdi"]["sign_mismatches"] == 3
+    assert [(m["family"], m["rust"], m["python"]) for m in record["outcome_mismatches"]] == [
+        ("scpdsi", None, "ConvergenceError")
+    ] * 3
 
 
 def test_parity_of_a_sample_reports_the_largest_difference(npz: Path) -> None:
