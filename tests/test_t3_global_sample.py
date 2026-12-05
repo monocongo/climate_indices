@@ -338,6 +338,21 @@ def test_select_does_not_replace_a_concurrent_selection(grid: list[str], monkeyp
     assert list(t3.SELECTION_PATH.parent.iterdir()) == [t3.SELECTION_PATH]
 
 
+def test_selects_in_one_process_do_not_share_a_staging_file(grid: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    link = t3.os.link
+
+    def run_another_select_first(source: Path, target: Path) -> None:
+        monkeypatch.setattr(t3.os, "link", link)
+        assert t3.main(["select", *grid]) == 0
+        link(source, target)
+
+    monkeypatch.setattr(t3.os, "link", run_another_select_first)
+    with pytest.raises(SystemExit, match="File exists"):
+        t3.main(["select", *grid])
+    assert json.loads(t3.SELECTION_PATH.read_text())["seed"] == 1612
+    assert list(t3.SELECTION_PATH.parent.iterdir()) == [t3.SELECTION_PATH]
+
+
 @pytest.mark.parametrize(
     ("overrides", "message"),
     [

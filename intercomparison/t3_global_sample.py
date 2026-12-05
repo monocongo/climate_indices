@@ -208,12 +208,10 @@ def _select(args: argparse.Namespace) -> int:
     for name, stats in selection["strata"].items():
         print(f"{name}: {stats}")
     SELECTION_PATH.parent.mkdir(parents=True, exist_ok=True)
-    partial = SELECTION_PATH.with_name(f".{SELECTION_PATH.name}.{os.getpid()}.tmp")
-    try:
-        partial.write_text(json.dumps(selection, indent=2) + "\n", encoding="utf-8")
-        os.link(partial, SELECTION_PATH)  # atomic, and fails if a selection already exists
-    finally:
-        partial.unlink(missing_ok=True)
+    with TemporaryDirectory(dir=SELECTION_PATH.parent, prefix=".t3-") as directory:
+        staged = Path(directory) / SELECTION_PATH.name
+        staged.write_text(json.dumps(selection, indent=2) + "\n", encoding="utf-8")
+        os.link(staged, SELECTION_PATH)  # atomic, and fails if a selection already exists
     return 0
 
 
