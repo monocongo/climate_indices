@@ -1,0 +1,25 @@
+{
+  "endpoint": "https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.09/cruts.2503051245.v4.09/",
+  "dataset": "CRU TS 4.09, run 2503051245",
+  "retrieved_basis": "UTC clock after the last byte had arrived and gzip -t had passed",
+  "files": {
+    "pre": {
+      "url": "https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.09/cruts.2503051245.v4.09/pre/cru_ts4.09.1901.2024.pre.dat.nc.gz",
+      "retrieved": "2026-12-05T02:44:02Z",
+      "last_modified": "2025-03-05T15:43:09Z",
+      "size": 692801358,
+      "sha256": "2b0a8dc6a2969c28de8bfa89cfc569d12c706db7417b686837d7dc7c09b70aa5",
+      "decompressed_size": 6171045636,
+      "decompressed_sha256": "f0a828b2a41effd671e64d77fed5153a5c2501337f0f254c53e36ce4467c6f49"
+    },
+    "pet": {
+      "url": "https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.09/cruts.2503051245.v4.09/pet/cru_ts4.09.1901.2024.pet.dat.nc.gz",
+      "retrieved": "2026-12-05T02:45:30Z",
+      "last_modified": "2025-03-05T21:08:07Z",
+      "size": 72360844,
+      "sha256": "068563688aa559a41ca923ea1769795221bbb750085b743cab243ac6934d8b77",
+      "decompressed_size": 1542770044,
+      "decompressed_sha256": "019a9c27795bc7119dc1479ffe3cbbe0b9302aff50daf85556c4375fe40002b9"
+    }
+  }
+}

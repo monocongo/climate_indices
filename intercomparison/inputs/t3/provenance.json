@@ -1,0 +1,43 @@
+{
+  "source": "Climatic Research Unit, University of East Anglia",
+  "url": "https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.09/cruts.2503051245.v4.09/",
+  "download_date": "2026-12-05",
+  "subset_description": "Benchmark input tier subset T3/global-sample: CRU TS 4.09 (run 2503051245) monthly precipitation (pre, mm/month) and FAO-56 Penman-Monteith potential evapotranspiration (pet, mm/day), January 1901 through December 2024 (1488 months), at 1000 cells of 0.5 degrees, 200 in each of five aridity strata, selected by the rule in docs/research/reference-papers/inputs.md. The cells are listed in selection.json; the arrays are not committed. checksum_sha256 is the content digest defined in intercomparison/t3_global_sample.py; raw file digests, sizes and retrieval times are in sources.json.",
+  "checksum_sha256": "8472cd2edd3d1be834fd59f2213c034515a8cc9cc057bf72af3f0689b4d52ffb",
+  "fixture_version": "1.0.0",
+  "validation_tolerance": {
+    "rtol": 0,
+    "atol": 0
+  },
+  "measured_stats": {
+    "hyper-arid": {
+      "eligible_cells": 4364,
+      "eligible_area_km2": 11570723.3,
+      "selected_cells": 200
+    },
+    "arid": {
+      "eligible_cells": 7156,
+      "eligible_area_km2": 18545927.5,
+      "selected_cells": 200
+    },
+    "semi-arid": {
+      "eligible_cells": 9768,
+      "eligible_area_km2": 23039534.2,
+      "selected_cells": 200
+    },
+    "dry sub-humid": {
+      "eligible_cells": 5344,
+      "eligible_area_km2": 10848896.7,
+      "selected_cells": 200
+    },
+    "humid": {
+      "eligible_cells": 39869,
+      "eligible_area_km2": 80249439.3,
+      "selected_cells": 200
+    }
+  },
+  "citation": "Harris, I., Osborn, T. J., Jones, P., and Lister, D. (2020). Version 4 of the CRU TS monthly high-resolution gridded multivariate climate dataset. Scientific Data 7, 109. https://doi.org/10.1038/s41597-020-0453-3. CRU TS 4.09, Climatic Research Unit (University of East Anglia) and Met Office.",
+  "doi": "10.1038/s41597-020-0453-3",
+  "license": "Open Government Licence v3 (http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Attribution requested on the CRU TS 4.09 page: \"Climatic Research Unit (University of East Anglia) and Met Office\". T3/global-sample is a subset extracted from the distributed files.",
+  "notes": "download_date is UTC. The arrays are not committed (maintainer decision 2026-12-04): prepare rebuilds them from the CRU TS 4.09 files and checks the digest. CRU TS is interpolated from stations; where station support is thin a cell can carry climatological values, and the selection rule does not filter such cells. eligible_area_km2 is the area of whole cells on a sphere of radius 6371.0088 km, including any water in a coastal cell. No eligible cell lies south of 55.75 S. The tier holds precipitation and computed PET only, so it does not serve experiment (b) of issue 1621 or the Penman-Monteith comparison of issue 1623."
+}

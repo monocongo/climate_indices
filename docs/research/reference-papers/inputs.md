@@ -4,7 +4,7 @@ REFIMPL-10, [#1612](https://github.com/monocongo/climate_indices/issues/1612).
 Status: [approved by the maintainer](https://github.com/monocongo/climate_indices/pull/1724) on 2026-11-30.
 The approval covers the thresholds in the `T1b` and `T3` selection rules and the `T3` sample design.
 A change to one of them needs a dated amendment.
-This version pins `T0`, `T1`, `T1b` and `T4`.
+This version pins `T0`, `T1`, `T1b`, `T3/global-sample` and `T4`.
 It fixes the rules for the other tiers, whose preparation scripts and provenance records are still open.
 
 Every study names its inputs as `<tier>/<subset>`, for example `T1/precip`.
@@ -31,7 +31,7 @@ A study records the checksum of each input it reads.
 | `T1b/stations` | pinned | yes | [#1718](https://github.com/monocongo/climate_indices/issues/1718) |
 | `T2/morocco-chirps3`, `T2/acf-gridmet` | digests recorded, no provenance record | no | [#1719](https://github.com/monocongo/climate_indices/issues/1719) |
 | `T3/speibase-divisions` | pinned | yes | existing fixture |
-| `T3/global-sample` | to acquire | decided at acquisition | [#1720](https://github.com/monocongo/climate_indices/issues/1720) |
+| `T3/global-sample` | pinned by raw-file digests and a tier content digest | records and cell list only; the data are not committed | [#1720](https://github.com/monocongo/climate_indices/issues/1720) |
 | `T4/nclimgrid` | pinned by raw-file digests and a tier content digest | records only; the data are not committed | [#1721](https://github.com/monocongo/climate_indices/issues/1721) |
 | Penman-Monteith meteorology (tier and subset not yet assigned) | to define | decided by licence | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
 
@@ -311,7 +311,7 @@ The data are under the Open Government Licence v3 (Harris et al. 2020, <https://
 - `T3/speibase-divisions`: the cells in CONUS divisions 0101, 3405, and 0205, January 1901 through December 2024, committed in `tests/fixture/speibase_cru_ts/` with its own `provenance.json`.
   `uv run scripts/prepare_speibase_cru_ts_inputs.py` rebuilds it from about 765 MB of downloads.
   The script also rewrites the fixtures and their measured statistics.
-- `T3/global-sample`: to acquire, over the same months.
+- `T3/global-sample`: a sample of cells from the global grid, over the same months, listed under **Acquired** below.
 
 **Regimes.** The three divisions are humid (0101), subhumid (3405), and arid (0205).
 The global sample covers the five aridity strata below.
@@ -341,6 +341,57 @@ It does not depend on a random number generator or its version.
   [#1723](https://github.com/monocongo/climate_indices/issues/1723) tracks the acquisition of the missing Penman-Monteith inputs.
 - CRU TS is interpolated from stations.
   Where station support is thin, a cell can carry climatological values, and this rule does not filter such cells.
+  The distributed `pre` file also holds a station count (`stn`) for each cell and month, which the tier does not store.
+
+**Acquired.** `T3/global-sample`: CRU TS 4.09 (run 2503051245), retrieved 2026-12-05 (UTC).
+[`selection.json`](../../../intercomparison/inputs/t3/selection.json) records the selected cells in rank order and each stratum's eligible cell count and area,
+[`sources.json`](../../../intercomparison/inputs/t3/sources.json) the size, SHA-256 and retrieval time of each raw file,
+and [`provenance.json`](../../../intercomparison/inputs/t3/provenance.json) the tier content digest, citation and terms.
+CRU asks for the attribution "Climatic Research Unit (University of East Anglia) and Met Office".
+66,501 cells are eligible, all between 55.75 S and 83.75 N, and every stratum filled its 200 cells.
+
+| Stratum | Eligible cells | Eligible area, million km² | Selected cells |
+| --- | --- | --- | --- |
+| hyper-arid | 4,364 | 11.57 | 200 |
+| arid | 7,156 | 18.55 | 200 |
+| semi-arid | 9,768 | 23.04 | 200 |
+| dry sub-humid | 5,344 | 10.85 | 200 |
+| humid | 39,869 | 80.25 | 200 |
+
+An area is the sum of whole 0.5 degree cells on a sphere of radius 6371.0088 km.
+A coastal cell counts in full, so an area is not a land area.
+13 of the 200 hyper-arid cells lie north of 80 N in Greenland.
+CRU TS 4.09 gives them 1.2 to 4.3 mm of precipitation a year in 1981-2010, against 121 to 218 mm of PET.
+The rule keeps them; a study of that stratum should check them.
+
+| File | Raw SHA-256 (`.gz`) |
+| --- | --- |
+| `cru_ts4.09.1901.2024.pre.dat.nc.gz` (692,801,358 bytes) | `2b0a8dc6a2969c28de8bfa89cfc569d12c706db7417b686837d7dc7c09b70aa5` |
+| `cru_ts4.09.1901.2024.pet.dat.nc.gz` (72,360,844 bytes) | `068563688aa559a41ca923ea1769795221bbb750085b743cab243ac6934d8b77` |
+
+**Committed.** Decided by the maintainer on 2026-12-04: the records and the cell list are committed, and the arrays are not.
+The Open Government Licence v3 would permit committing them.
+The tier content digest is `8472cd2edd3d1be834fd59f2213c034515a8cc9cc057bf72af3f0689b4d52ffb`;
+[`t3_global_sample.py`](../../../intercomparison/t3_global_sample.py) defines it.
+
+**Rebuild.** The two downloads are about 765 MB and expand to 7.7 GB, and `prepare` needs about 7 GB of memory.
+Set `DATA_DIR` to a directory outside the repository.
+
+```bash
+B=https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.09/cruts.2503051245.v4.09
+(
+  cd "${DATA_DIR:?set DATA_DIR to a directory outside the repository}" || exit
+  curl -fR -O "$B/pre/cru_ts4.09.1901.2024.pre.dat.nc.gz" -O "$B/pet/cru_ts4.09.1901.2024.pet.dat.nc.gz"
+  printf '%s  %s\n' 2b0a8dc6a2969c28de8bfa89cfc569d12c706db7417b686837d7dc7c09b70aa5 cru_ts4.09.1901.2024.pre.dat.nc.gz 068563688aa559a41ca923ea1769795221bbb750085b743cab243ac6934d8b77 cru_ts4.09.1901.2024.pet.dat.nc.gz | shasum -a 256 -c || exit
+  gunzip -k cru_ts4.09.1901.2024.pre.dat.nc.gz cru_ts4.09.1901.2024.pet.dat.nc.gz
+) &&
+uv run python intercomparison/t3_global_sample.py prepare --pre "$DATA_DIR/cru_ts4.09.1901.2024.pre.dat.nc" --pet "$DATA_DIR/cru_ts4.09.1901.2024.pet.dat.nc"
+```
+
+The `shasum` line checks the two downloads against the digests in `sources.json` before they are expanded, and `prepare` runs only if the steps in the parentheses succeed.
+`prepare` applies the selection rule again, requires the result to equal `selection.json`, and checks the tier content digest.
+To save the tier, add `--out "$DATA_DIR/tier.nc"` (about 12 MB; the path must not exist, and its filesystem must support hard links).
+If CRU stops serving these files, only a retained copy can rebuild the tier.
 
 ## T4: nClimGrid CONUS
 
