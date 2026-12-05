@@ -268,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
         argv: Arguments after the program name; ``None`` reads ``sys.argv``.
 
     Returns:
-        The exit status of the command: 0 on success, 1 on a digest mismatch.
+        The exit status of the command: 0 on success, 1 on a selection or content digest mismatch.
 
     Raises:
         SystemExit: On a usage error, or an input or output that cannot be used.
