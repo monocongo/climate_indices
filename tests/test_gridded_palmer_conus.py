@@ -15,7 +15,8 @@ from scripts import gridded_palmer_conus as conus
 from scripts import prototype_gridded_scpdsi as prototype
 
 MONTHS = 12 * (prototype.END_YEAR - prototype.START_YEAR + 1)
-LAT = np.array([30.0, 31.0])
+# nClimGrid stores latitude north to south
+LAT = np.array([31.0, 30.0])
 LON = np.array([-100.0, -99.0, -98.0])
 # land cells as (lat index, lon index); (0, 2) and (1, 0) stay ocean
 CELLS = ((0, 0), (0, 1), (1, 1), (1, 2))
@@ -63,7 +64,7 @@ def test_run_writes_the_suite_and_lists_the_failing_cell(npz: Path, tmp_path: Pa
 
     failures = json.loads((out / "failures.json").read_text())
     for family in ("pdsi", "scpdsi"):
-        assert [(cell["lat"], cell["lon"]) for cell in failures[family]["cells"]] == [(31.0, -99.0)]
+        assert [(cell["lat"], cell["lon"]) for cell in failures[family]["cells"]] == [(30.0, -99.0)]
     assert manifest == json.loads((out / "manifest.json").read_text())
     assert manifest["tier"] == {"content_sha256": "abc"}
     assert set(manifest["outputs"]) == {*conus.STANDARD, *conus.SELF_CALIBRATED, "pet", "awc"}

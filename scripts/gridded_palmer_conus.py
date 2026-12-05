@@ -85,6 +85,15 @@ def standard_palmer(precip: np.ndarray, pet: np.ndarray, awc: np.ndarray) -> tup
     return outputs, sorted(failures)
 
 
+def cell_indices(axis: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Where each of ``values`` sits on a grid axis of either order; every value must be on the axis."""
+    order = np.argsort(axis)
+    found = order[np.minimum(np.searchsorted(axis, values, sorter=order), axis.size - 1)]
+    if not np.array_equal(axis[found], values):
+        raise ValueError("the prepared cells are not on the supplied grid")
+    return found
+
+
 def _write(store: Path, name: str, values: np.ndarray, coords: dict[str, Any], attrs: dict[str, str]) -> None:
     dims = ("time", "lat", "lon")[-values.ndim :]
     chunks = tuple(min(chunk, size) for chunk, size in zip(ZARR_CHUNKS[-values.ndim :], values.shape, strict=True))
@@ -131,8 +140,8 @@ def run_suite(
     Args:
         npz: The ``prepare`` output: ``(time, cells)`` precipitation and PET in inches, AWC in
             inches, and the cells' latitudes and longitudes.
-        grid_lat: The grid's ascending latitudes.
-        grid_lon: The grid's ascending longitudes.
+        grid_lat: The grid's latitudes, in either order.
+        grid_lon: The grid's longitudes.
         out_dir: A directory that does not exist yet.
         tier: The identity of the input tier, copied into the manifest.
         workers: Pool size for the per-cell ``scpdsi()`` driver.
@@ -146,9 +155,7 @@ def run_suite(
         precip, pet, awc = data["precip"], data["pet"], data["awc"]
         lat, lon = data["lat"], data["lon"]
         inputs = json.loads(str(data["provenance"]))
-    rows, cols = np.searchsorted(grid_lat, lat), np.searchsorted(grid_lon, lon)
-    if not (np.array_equal(grid_lat[rows], lat) and np.array_equal(grid_lon[cols], lon)):
-        raise ValueError("the prepared cells are not on the supplied grid")
+    rows, cols = cell_indices(grid_lat, lat), cell_indices(grid_lon, lon)
     out_dir.mkdir(parents=True)
     store = out_dir / "palmer.zarr"
     months = np.arange(f"{START_YEAR}-01", f"{END_YEAR + 1}-01", dtype="datetime64[M]").astype("datetime64[ns]")
@@ -331,8 +338,7 @@ def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
     summary: dict[str, Any] = {}
     per_division: dict[str, Any] = {}
     with xr.open_zarr(out_dir / "palmer.zarr", consolidated=False) as grid:
-        rows = np.searchsorted(grid["lat"].values, lat)
-        cols = np.searchsorted(grid["lon"].values, lon)
+        rows, cols = cell_indices(grid["lat"].values, lat), cell_indices(grid["lon"].values, lon)
         for names in (STANDARD, SELF_CALIBRATED):
             for name, reference_name in zip(names, STANDARD, strict=True):
                 values = grid[name].isel(time=slice(0, months)).values[:, rows, cols].astype(np.float64)
