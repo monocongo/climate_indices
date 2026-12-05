@@ -672,7 +672,15 @@ def test_cffwis_returns_identical_outputs_for_every_subset(monkeypatch, outputs)
     run = _cffwis_run(columns, outputs=outputs, return_state=True)
 
     rust, python, calls = _rust_and_python(monkeypatch, run)
-    assert calls
+    # the three moisture codes always run; a derived kernel runs only for a selection that reads it
+    derived = {
+        "initial_spread_index": {"isi", "fwi", "dsr"},
+        "buildup_index": {"bui", "fwi", "dsr"},
+        "fwi": {"fwi", "dsr"},
+        "daily_severity_rating": {"dsr"},
+    }
+    expected = {"ffmc", "duff_moisture_code", "drought_code"}
+    assert calls == expected | {kernel for kernel, readers in derived.items() if readers & set(outputs)}
     _assert_parity(rust, python)
     for name in _ALL_COMPONENTS:
         assert (getattr(rust, name) is None) == (name not in outputs)
