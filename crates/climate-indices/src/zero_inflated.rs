@@ -225,10 +225,7 @@ fn mixture_cdf(
     if x < 0.0 {
         return 0.0;
     }
-    // the point mass sits at exact zero, and an all-zero series has no continuous part
-    if x == 0.0 {
-        return zero_mass;
-    }
+    // an all-zero series has no continuous part
     if zero_mass == 1.0 {
         return 1.0;
     }
@@ -236,6 +233,12 @@ fn mixture_cdf(
         Distribution::Pe3 => pearson_cdf(x, shape, loc, scale),
         Distribution::Gev => (-(-reduced_variate(x, loc, scale, shape)).exp()).exp(),
         Distribution::Glo => 1.0 / (1.0 + (-reduced_variate(x, loc, scale, shape)).exp()),
+    };
+    // without a usable fit there is no F(0) to add to the point mass
+    let continuous = if x == 0.0 && continuous.is_nan() {
+        0.0
+    } else {
+        continuous
     };
     zero_mass + (1.0 - zero_mass) * continuous
 }
@@ -282,7 +285,8 @@ fn mixture_cdf(
 ///     fit.shapes.view(),
 ///     Distribution::Gev,
 /// )?;
-/// assert_eq!(probabilities[[0, 0]], 0.2);
+/// // this fit reaches below zero, and the mass there joins the point mass
+/// assert!(probabilities[[0, 0]] > 0.2 && probabilities[[0, 0]] < probabilities[[1, 0]]);
 /// assert!(probabilities[[4, 0]] > 0.2 && probabilities[[4, 0]] < 1.0);
 /// # Ok::<(), climate_indices::ClimateError>(())
 /// ```
@@ -336,13 +340,14 @@ pub fn zero_inflated_parameters(
 /// - Python source: `lmoments.cdf_zero_inflated`.
 /// - Inputs: `values` shaped (time, cells); `probabilities_of_zero`, `locs`,
 ///   `scales`, and `shapes` with one value per column.
-/// - Outputs: non-exceedance probabilities shaped like `values`: 0 below zero, `p0`
-///   at zero, and `p0 + (1 - p0) F(x)` above it.
-/// - Zero semantics: the point mass sits at zero of either sign. `F` is not
-///   truncated there, so a fit whose support reaches below zero steps up just above it.
+/// - Outputs: non-exceedance probabilities shaped like `values`: 0 below zero and
+///   `p0 + (1 - p0) F(x)` from zero up.
+/// - Zero semantics: zero of either sign. `F` is not truncated there: where the
+///   fitted support reaches below zero, the mass below it joins the point mass, so
+///   `H(0) = p0 + (1 - p0) F(0)` exceeds `p0`.
 /// - NaN semantics: NaN for a NaN value, and for `p0` missing or outside [0, 1].
-/// - Invalid input: above zero, unusable parameters give NaN unless `p0` is 1. A
-///   scale that is not positive is unusable.
+/// - Invalid input: above zero, unusable parameters give NaN unless `p0` is 1; at
+///   zero they leave `p0`. A scale that is not positive is unusable.
 /// - Numerics: Pearson Type III is [`pearson_cdf`]. The generalized extreme-value
 ///   and logistic variate is `-ln_1p(-k z) / k`, or `z` where `|k z|` is below half
 ///   the float64 epsilon.
@@ -491,8 +496,11 @@ mod tests {
         let usable = [3.0, 2.0, 0.2];
         let cdf = |x, p0| mixture_cdf(Distribution::Gev, x, p0, usable);
         assert_eq!(cdf(-1.0, 0.3), 0.0);
-        assert_eq!(cdf(0.0, 0.3), 0.3);
-        assert_eq!(cdf(-0.0, 0.3), 0.3);
+        // the support reaches loc + scale / k below zero, so F(0) joins the point mass
+        let below_zero = mixture_cdf(Distribution::Gev, 0.0, 0.0, usable);
+        assert!(below_zero > 0.0);
+        assert_close(cdf(0.0, 0.3), 0.3 + 0.7 * below_zero, 1e-15);
+        assert_eq!(cdf(-0.0, 0.3), cdf(0.0, 0.3));
         // beyond the upper bound loc + scale / k = 13
         assert_eq!(cdf(14.0, 0.3), 1.0);
         for p0 in [f64::NAN, -0.1, 1.1] {
@@ -501,6 +509,7 @@ mod tests {
         assert!(cdf(f64::NAN, 0.3).is_nan());
         let unusable = [f64::NAN; 3];
         assert_eq!(mixture_cdf(Distribution::Glo, 1.0, 1.0, unusable), 1.0);
+        assert_eq!(mixture_cdf(Distribution::Glo, 0.0, 0.3, unusable), 0.3);
         assert!(mixture_cdf(Distribution::Glo, 1.0, 0.3, unusable).is_nan());
         assert!(mixture_cdf(Distribution::Gev, 1.0, 0.3, [3.0, 0.0, 0.2]).is_nan());
     }
