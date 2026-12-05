@@ -45,7 +45,7 @@ AI use, quoted from [Author Disclosure and Obligations](https://www.ametsoc.org/
 > Authors who make substantive use of AI tools in the writing of a manuscript, production of images or graphical elements of the paper, or in the collection and analysis of data, must be transparent in disclosing in the appropriate data/methods/materials sections of the paper how the AI tool was used and which tool was used.
 
 Competing interests and funding: **not quoted**.
-A web-search summary of AMS pages (pages and search date not recorded) says that all funding sources are identified in the manuscript, and that authors tell the editor about a financial arrangement with a research sponsor that could appear to be a conflict of interest.
+A web search on 2026-12-04, whose results included the AMS [Author Disclosure and Obligations](https://ametsoc.org/index.cfm/ams/publications/ethical-guidelines-and-ams-policies/plagiarism-and-self-plagiarism) page, summarized AMS rules; the summary says that all funding sources are identified in the manuscript, and that authors tell the editor about a financial arrangement with a research sponsor that could appear to be a conflict of interest.
 Confirm the wording and the placement of each statement on the AMS pages before submission.
 No AMS requirement for an author contribution section was retrieved.
 
