@@ -1027,10 +1027,12 @@ def _pearson_fit(
         trace_mask = np.logical_and((values < 0.0005), (probabilities_of_zero <= 0.0))
 
         # a zero position is scored at exactly zero, where the CDF is the fitted mass
-        # below zero; the copy leaves the caller's array alone. asanyarray keeps a masked
-        # array and unwraps a DataArray, which a 2-D boolean mask cannot assign into
-        values = np.asanyarray(values).copy()
-        values[zero_mask] = 0.0
+        # below zero; the copy, made only where there is one to score, leaves the caller's
+        # array alone. asanyarray keeps a masked array and unwraps a DataArray, which a
+        # 2-D boolean mask cannot assign into
+        if np.any(zero_mask):
+            values = np.asanyarray(values).copy()
+            values[zero_mask] = 0.0
 
         # get the Pearson Type III cumulative density function value, from the Rust
         # kernel when it can take the inputs
