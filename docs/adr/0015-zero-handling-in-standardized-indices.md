@@ -210,8 +210,8 @@ handling on SPEI would get classic output with nothing to say so.
   gamma, beta, and the Pearson-to-gamma fallback do not change. Saved Pearson
   parameters also give the new zero scores, because the change is in the
   transform. `suitability.pit_uniformity()` is not given `F(0)`, so for Pearson
-  it checks only that a calendar step's marked probabilities share one value of
-  at least `p0 / 2`, or equal 1. The Pearson likelihood and parametric bootstrap
+  with `0 < p0 < 1` it checks only that a calendar step's marked probabilities
+  share one value, either at least `p0` or between `p0 / 2` and 1/2, or equal 1. The Pearson likelihood and parametric bootstrap
   in `suitability` still give zero the mass `p0` and leave the fitted mass below
   zero where it is.
 - **Backward compatibility is narrower than "unchanged".** The `"classic"`

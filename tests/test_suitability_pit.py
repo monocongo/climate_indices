@@ -221,8 +221,16 @@ def test_pearson_marked_zeros_of_one_step_must_share_a_probability():
 
 @pytest.mark.parametrize(
     ("distribution", "p0", "probability"),
-    # a Pearson zero mass is at least p0, so no placement lies below p0 / 2
-    [(Distribution.gamma, 0.4, 0.9), (Distribution.pearson, 0.4, 0.1), (Distribution.gamma, 1.0, 0.5)],
+    # A Pearson zero mass m is at least p0, scored m or m / 2: nothing lies below p0 / 2 or between
+    # 1/2 and p0. At p0 = 1 only 1 is scored, and at p0 = 0 nothing is a point mass.
+    [
+        (Distribution.gamma, 0.4, 0.9),
+        (Distribution.gamma, 1.0, 0.5),
+        (Distribution.pearson, 0.4, 0.1),
+        (Distribution.pearson, 0.8, 0.6),
+        (Distribution.pearson, 1.0, 0.7),
+        (Distribution.pearson, 0.0, 0.6),
+    ],
 )
 @pytest.mark.parametrize("all_masked", [False, True])
 def test_incompatible_masked_probabilities_are_rejected(distribution, p0, probability, all_masked):

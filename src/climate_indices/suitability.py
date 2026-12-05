@@ -2171,11 +2171,13 @@ def _continuous_mixed_pit(
     # Probability-scale center_of_mass and mean_zero both use half the zero mass.
     centre = (p0 / 2).astype(sample.dtype, copy=False)
     if distribution is Distribution.pearson:
-        # The Pearson zero mass adds the fitted mass below zero to p0 (ADR-0015, decision 10), which
-        # this call does not receive: a step's marked probabilities must share one value of at least
-        # p0 / 2. A classic upper-support limit overrides it with 1.
+        # The Pearson zero mass m adds the fitted mass below zero to p0 (ADR-0015, decision 10), which
+        # this call does not receive. A step's marked probabilities share one value: m, at least p0,
+        # or m / 2, between p0 / 2 and 1/2. A classic upper-support limit overrides it with 1.
         lowest = np.where(valid & mass & (sample != 1), sample, np.inf).min(axis=0)
-        placement = (sample == 1) | ((sample >= centre) & (sample == lowest))
+        scored = (sample >= boundary) | ((sample >= centre) & (sample <= 0.5))
+        shared = (p0 > 0) & (p0 < 1) & (sample == lowest) & scored
+        placement = (sample == 1) | shared | ((p0 == 0) & (sample == 0))
     else:
         placement = (sample == boundary) | ((p0 > 0) & (p0 < 1) & (sample == centre))
         if distribution is Distribution.gamma:
@@ -2464,8 +2466,9 @@ def pit_uniformity(
             mass, including Pearson Type III traces scored inside the mass.
             Unmasked values of a mixed CDF are transformed to ``(p - p0)/(1 - p0)``.
             A Pearson Type III zero mass also holds the fitted mass below zero, so
-            its marked probabilities need only share one value per calendar step
-            and cell, at least ``p0 / 2``, or equal 1.
+            where ``0 < p0 < 1`` its marked probabilities must share one value per
+            calendar step and cell, either at least ``p0`` or between ``p0 / 2``
+            and 1/2. A marked 1 is also accepted.
         trace_mask: For Pearson Type III, mark the trace-only subset of
             ``zero_mask`` so the shares distinguish traces from exact zeros.
             If absent, every masked probability is counted as an exact zero.
