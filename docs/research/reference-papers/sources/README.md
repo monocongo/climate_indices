@@ -34,16 +34,20 @@ Under `external/<id>/`, keep upstream file names unchanged. Papers: `<surnames>-
 
 ## What may be committed
 
-Do not commit a source file under `<family>/` until its manifest entry has
-`committable: 'yes'` with a recorded `license_evidence`. Quote `'yes'` and `'no'` to keep them YAML strings.
-Until REFIMPL-27 (#1629)
-decides, every entry is `pending` or `no`, and files stay under `local/` or `external/`.
+This folder contains no tracked third-party source files (REFIMPL-27, #1629, maintainer 2026-12-04). Commit page-cited
+notes with short quotes; keep files under `local/` or `external/`. Every manifest entry is
+`committable: 'no'`. Quote `'yes'` and `'no'` to keep them YAML strings. A later `'yes'` needs a new
+maintainer decision and a recorded `license_evidence`; revisit after REFIMPL-06 (#1608) if NCEI or NDMC
+state terms.
 
 - Publisher-copyright papers are not committed.
-- GPL-3 code is read only; nothing is copied or vendored. Comparator code is never
-  vendored (`comparators.lock.yaml`).
-- Downloaded files are untrusted: one new directory each, hash it, never execute or
-  compile it, and pass paths as arguments.
+- Keep local GPL-3 clones under `external/<id>/`. Do not commit or vendor comparator code
+  (`comparators.lock.yaml`).
+- Keep each untrusted download in a new directory. Hash each file. Pass paths as arguments.
+  Do not execute or compile the files unless the maintainer approves a comparator or oracle run.
+  For an approved run, build and run the code in an isolated, disposable environment outside the repository.
+  Give it no host credentials, secrets, or write access to the checkout.
+  Commit only numeric outputs and their provenance (for example, `tests/fixture/palmer/provenance.json`).
 
 Default pytest discovery searches only `tests/` to avoid importing downloaded reference code.
 
@@ -61,30 +65,27 @@ Cite the id, point at `<family>/notes/<id>.md` when it exists, and name the prov
 rows or D-items the work is for. Example: "Using `heddinghaus-sabol-1991`, check
 provenance row 22 and D2; record the page in its notes file."
 
-`docs/algorithm_refs/palmer-provenance.md` (rows and D-items) is added by PR #1659; until it
-merges, those references point at a file not yet on `main`.
-
 ## Status
 
 <!-- Regenerate from sources.yaml: id, kind, status, committable. -->
 
 | id | kind | status | committable |
 | --- | --- | --- | --- |
-| `palmer-1965` | paper | opened | pending |
-| `alley-1984` | paper | opened | pending |
-| `karl-1986` | paper | opened | pending |
-| `wells-2004` | paper | opened | pending |
-| `heim-2002` | paper | opened | pending |
-| `ncei-divisional-readme` | data-doc | opened | pending |
+| `palmer-1965` | paper | opened | no |
+| `alley-1984` | paper | opened | no |
+| `karl-1986` | paper | opened | no |
+| `wells-2004` | paper | opened | no |
+| `heim-2002` | paper | opened | no |
+| `ncei-divisional-readme` | data-doc | opened | no |
 | `sibada-scpdsi-0.1.3` | code | opened | no |
-| `heddinghaus-sabol-1991` | paper | not-opened | pending |
-| `karl-knight-1985` | paper | not-opened | pending |
-| `jacobi-2013` | paper | opened | pending |
-| `ncei-pdi-f` | code | located | pending |
-| `ncei-spi-f` | code | located | pending |
-| `ncei-soilcnst-asc` | data | located | pending |
-| `wells-cpp-original` | code | not-opened | pending |
+| `heddinghaus-sabol-1991` | paper | not-opened | no |
+| `karl-knight-1985` | paper | not-opened | no |
+| `jacobi-2013` | paper | opened | no |
+| `ncei-pdi-f` | code | opened | no |
+| `ncei-spi-f` | code | located | no |
+| `ncei-soilcnst-asc` | data | located | no |
+| `wells-cpp-original` | code | opened | no |
 | `cran-scpdsi-0.1.3` | code | located | no |
-| `spade-2020` | paper | located | pending |
-| `dficklin-cageo-paper` | code | located | pending |
-| `jonking93-pdsi` | code | located | pending |
+| `spade-2020` | paper | located | no |
+| `dficklin-cageo-paper` | code | located | no |
+| `jonking93-pdsi` | code | located | no |

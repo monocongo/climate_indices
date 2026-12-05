@@ -6,10 +6,13 @@ Rust functions that realize it. It does not change or re-validate the algorithm;
 the validation status is in {doc}`palmer` and `VALIDATION.md`.
 
 Line numbers are at commit `46481c48`; function names are the stable handle.
-`pdi.f` and `scpdsi.cpp` line numbers refer to the files whose SHA-256 digests
-are listed, with URLs, in `docs/research/reference-papers/pdi-f-fidelity.md`.
-Source ids are in the manifest
-`docs/research/reference-papers/sources/sources.yaml`.
+Source ids, URLs and the SHA-256 digests of local copies (`pdi.f` among them) are
+in the manifest `docs/research/reference-papers/sources/sources.yaml`.
+`scpdsi.cpp` line numbers refer to the original C++ in `scPDSI.zip`, SHA-256
+`52ceeb4287396e969556548bd8c2c12baa95bf14f80a92e366f6aeaef24e30ba`
+(`docs/research/reference-papers/scpdsi-decisions.md`).
+Where and from what the two recursions were written, and what may be said about
+their terms, is in [Provenance and licence statement](#provenance-and-licence-statement).
 
 ## How to read the table
 
@@ -31,7 +34,7 @@ Source ids are in the manifest
 | Karl 1986 | Karl, T. R. (1986), The sensitivity of the Palmer Drought Severity Index and Palmer's Z-index to their calibration coefficients including potential evapotranspiration, *J. Climate Appl. Meteor.* 25, 77-86; scanned copy, read from page images. | local copy |
 | Wells 2004 | Wells, N., Goddard, S., and Hayes, M. J. (2004), A self-calibrating Palmer Drought Severity Index, *J. Climate* 17, 2335-2351; text and page images. | local copy |
 | Heim 2002 | Heim, R. R., Jr. (2002), A review of twentieth-century drought indices used in the United States, *Bull. Amer. Meteor. Soc.* 83, 1149-1165. A secondary source, used for the PMDI description only. | local copy |
-| Wells C++ (Sibada port) | `src/pdsi.cpp`, `src/pdsi_ext.cpp`, `src/pdsi.h` and `R/scpdsi.R` of `Sibada/scPDSI` 0.1.3 (GPL-3), commit `10f8c3b`. Read only; nothing copied. It is a port of the Wells, Goddard and Hayes C++, not the original. | `github.com/Sibada/scPDSI` |
+| Wells C++ (Sibada port) | `src/pdsi.cpp`, `src/pdsi_ext.cpp`, `src/pdsi.h` and `R/scpdsi.R` of `Sibada/scPDSI` 0.1.3 (GPL-3), commit `10f8c3b`. Read for this record; no source file is vendored. It is a port of the Wells, Goddard and Hayes C++, not the original. The self-calibrating path was written with reference to it (see the [statement](#provenance-and-licence-statement)). | `github.com/Sibada/scPDSI` |
 | NCEI readme | `divisional-readme.txt` of the nClimDiv monthly files: the PDSI, PHDI, PMDI definitions and the 1931-1990 calibration statement. | `ncei.noaa.gov/monitoring-content/data/us/climdiv/monthly/current/divisional-readme.txt` |
 | `pdi.f` | NCEI's public Fortran (2013-04-03, 899 lines), read in full and compiled outside the repository for the comparison in D9. drought.gov: "not an exact copy of what is run on NCEI's internal servers, but represents general use version approved for public release", furnished "as is"; no licence is stated. Not vendored. | `ncei.noaa.gov/pub/data/nidis/software/ncei/palmer/pdi.f` |
 | Wells C++ (original) | `src/scpdsi.cpp` (v2.0, 5,179 lines) and the manual, from the authors' distribution. Read only. No licence is stated in the zip or the manual. Its header says it derives from NCDC `pdsi.f` and `palmcode.f`. | `greenleaf.unl.edu/downloads/scPDSI.zip` |
@@ -160,8 +163,8 @@ D̄, and the code follows them. The difference is probably typographic; it is
 recorded so nobody "corrects" the code to Karl.
 
 **D9. `pdi.f` fidelity.** A line-by-line and numerical comparison with `pdi.f` is
-recorded in REFIMPL-46 ([#1661](https://github.com/monocongo/climate_indices/issues/1661)); the report is
-`docs/research/reference-papers/pdi-f-fidelity.md`.
+tracked in REFIMPL-46 ([#1661](https://github.com/monocongo/climate_indices/issues/1661)); its full report is
+not yet on `main`.
 
 - **Agreement before the flush fixes.** On the 344 fixture divisions, REFIMPL-46
   measured agreement within 1.2e-14 with a double-precision `pdi.f` build in every
@@ -193,9 +196,12 @@ From `git log --follow` on the Palmer module and its successors.
 
 | Date | Commit | Event |
 | --- | --- | --- |
-| 2017-06-13 | `cccf6ff9` | Initial commit; the original Palmer port. A "new translation of `pdinew.f`" followed in `0b15ec8c` (2017-07-28); `pdinew.py` was removed in `1957371d` (2018-05-15). |
+| 2017-06-13 | `cccf6ff9` | The initial commit includes the original Palmer module and the NOAA public-domain notice as its `LICENSE`. The maintainer recalls obtaining the code from NCEI or drought.gov. `831f6da8` changed the licence to GPL v2 on the same day. |
+| 2017-07-28 | `0b15ec8c` | "new translation of pdinew.f"; `c3b2d165` (2017-09-07) matches `pdinew.f` "&gt;99%"; `pdinew.py` was removed in `1957371d` (2018-05-15). |
+| 2018-01-16 | `2ffebdcd` | Licence changed to BSD-3-Clause. |
 | 2023-06-30 | `2c2d2e62` | Palmer code removed ([522]). |
-| 2023-12-12 | `749ddf09` | Palmer re-added with docstrings naming `pdi.f` statements; these docstrings were dropped on 2026-09-29. |
+| 2023-12-12 | `749ddf09` | Palmer re-added (Nathan Nayda) with docstrings naming `pdi.f` statements; these docstrings were dropped on 2026-09-29. |
+| 2026-08-08 | `d0a3a401` | scPDSI design: traced from the `Sibada/scPDSI` C++. Removed from `main` in `2ee0f18b` (2026-09-15). |
 | 2026-08-08 | `a4e3fc62` | scPDSI self-calibration order statistic (`self_calibration.py`). |
 | 2026-08-15 | `f1118052` | Self-calibrating Palmer index (`_palmer_wells.py`). |
 | 2026-09-16 | `050f3a2f` | One duration-factor contract and one CAFEC/Z-Index step shared (`_palmer_duration.py`). |
@@ -204,6 +210,53 @@ From `git log --follow` on the Palmer module and its successors.
 | 2026-10-08 | `fc27e35e`, `257e2ea5`, `140558f4` | Rust ports of the water balance, then the Z-Index, pdi, Wells and self-calibration kernels; Python dispatch and PyO3 bindings (RUST-008). |
 | 2026-10-19 | `87be2477` | Crate renamed from `climate-core` to `climate-indices`. |
 | 2026-11-03 | `a525f367` | Moved into the `drought` package. |
+
+## Provenance and licence statement
+
+REFIMPL-27 ([#1629](https://github.com/monocongo/climate_indices/issues/1629)).
+Status: **proposed** until the maintainer approves the wording. It records the
+history and the maintainer's account (2026-12-04). It gives no legal opinion and
+changes no licence.
+
+### Record
+
+| Path | Evidence in the repository | Maintainer's account |
+| --- | --- | --- |
+| Standard (`pdsi()`: `drought/_palmer_pdi.py`, `drought/palmer.py`) | `cccf6ff9` carries the NOAA public-domain notice and commented MATLAB-syntax lines that load `NCDC_soilcnst.txt`. `0b15ec8c` is a "new translation of pdinew.f". `749ddf09` has docstrings "Translated from statement ... in NCEI's pdi.f". | The 2017 code was ported from code obtained from NCEI or drought.gov. The 2023 re-addition was translated from NCEI's `pdi.f`; the exact file version is not confirmed. |
+| Self-calibrating (`drought/self_calibration.py`, `drought/_palmer_wells.py`, `drought/_palmer_duration.py`, the scPDSI functions of `drought/palmer.py`) | `d0a3a401` says it was "Traced directly from the Wells, Goddard &amp; Hayes reference C++ implementation (`Sibada/scPDSI` on GitHub, GPLv3 — used here for algorithm reference only...)". The plan for `self_calibration.py` (`d61d4e5a`, also removed in `2ee0f18b`) says "Every function is a faithful port of the reference C++ (`Sibada/scPDSI`, GPLv3, algorithm reference only...)". `self_calibration.py` calls itself "a faithful port of the reference implementation" and names its C++ functions. D6, D7 and parts of row 24 are behaviour that the paper does not give. | Written by reading the `Sibada/scPDSI` source. |
+| Rust kernels | `257e2ea5`: "line-by-line ports of the Python reference". | The ports share the source history of their respective Python paths. |
+| scPDSI oracle arrays | `tests/fixture/palmer/provenance.json`: produced by running the `Sibada/scPDSI` C++ outside the repository; only numeric arrays are committed. So the oracle comparison is not independent of the source the path was written from. | n/a |
+
+Where the design commit, `provenance.json` or the docstrings say "reference C++",
+the code meant is the Sibada port. It is not the authors' original C++, which the
+repository first records as read for this record (REFIMPL-26), after the
+self-calibrating path was written.
+`_palmer_wells.py` cites Wells et al. (2004) for the method; the paper was not the
+only input.
+
+### Statement for the paper
+
+> The standard Palmer path of `climate_indices` follows the NCEI `pdi.f` lineage.
+> It was ported in 2017 from code obtained from NCEI or drought.gov (including a
+> translation of `pdinew.f`) and re-added in 2023 as a translation of NCEI's
+> `pdi.f`; the exact file version is not confirmed. NCEI releases `pdi.f` publicly
+> "as is"; we found no licence statement for the file. The self-calibrating path
+> follows the recursion of Wells et al. (2004). It was written with reference to
+> the source of `Sibada/scPDSI` (GPL-3), a port of the authors' C++, and is not a
+> clean-room implementation. The primary licence of `climate_indices` is
+> BSD-3-Clause; its Rust routines include third-party code, some under the Boost
+> Software License 1.0, so the distribution metadata reads
+> `BSD-3-Clause AND BSL-1.0`. The licence terms for the self-calibrating path
+> remain undetermined. Issue #1765 tracks a clean-room rewrite.
+
+### Not established
+
+- The redistribution terms of NCEI's Fortran and the exact version followed
+  (REFIMPL-06, [#1608](https://github.com/monocongo/climate_indices/issues/1608)).
+- The licence of the authors' original C++ (#1608).
+- The licence terms for the self-calibrating path given its use of `Sibada/scPDSI` as a source reference.
+  Issue [#1765](https://github.com/monocongo/climate_indices/issues/1765) tracks a clean-room rewrite.
+  Update this statement after the rewrite merges.
 
 ## Unresolved rows
 
