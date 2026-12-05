@@ -282,8 +282,6 @@ fn pci(rainfall: PyReadonlyArray1<'_, f64>) -> PyResult<f64> {
         .ok_or_else(|| PyValueError::new_err("pci requires a 365- or 366-day year"))
 }
 
-/// Pearson Type III probability of zero, loc, scale, and skew per column of a
-/// (years, columns) calibration block, plus which columns could be fitted.
 /// Left-censored partial L-moments of a (time, cells) block, shaped (3, cells).
 #[pyfunction]
 fn samlmu_censored<'py>(
@@ -374,6 +372,8 @@ fn zero_inflated_cdf<'py>(
     .map_err(climate_error)
 }
 
+/// Pearson Type III probability of zero, loc, scale, and skew per column of a
+/// (years, columns) calibration block, plus which columns could be fitted.
 #[pyfunction]
 fn pearson_parameters<'py>(
     py: Python<'py>,
