@@ -855,7 +855,9 @@ no Rust toolchain, so they keep proving the fallback.
   `tests/test_native_backend.py` and skips on the 3.11 leg. It then runs the consolidated
   parity suite as a named step, so a leg that collected nothing from it fails visibly
   rather than passing silently, and writes the measured parity maxima
-  (`scripts/native_parity_maxima.py`, the table above) into the job summary.
+  (`scripts/native_parity_maxima.py`, the table above) into the job summary. Its 3.11
+  and 3.14 legs also install the `aws` extra, so the raster tests in
+  `tests/test_aws_ingest.py` run there.
 - `native-wheel`: `maturin build --release` on Linux and macOS at Python 3.11 and
   3.14, plus a Windows smoke build on 3.14. Python 3.15 is not in this matrix yet. Each wheel is installed
   into a fresh venv and imported from outside the checkout, and SPI must reach
@@ -1157,9 +1159,11 @@ Steps:
   1. Checkout code
   2. Setup Python + uv
   3. uv sync --group dev
-  4. Run pytest -m benchmark --benchmark-enable --benchmark-json
-  5. Upload benchmark artifact
-  6. Compare against baseline when available
+  4. Run pytest -m benchmark --benchmark-enable --benchmark-json   # without the flood file; pure-Python paths
+  5. Install the Rust toolchain; maturin develop --release
+  6. Run the flood benchmarks (Rust against Python) with CLIMATE_INDICES_REQUIRE_NATIVE=1
+  7. Upload benchmark artifacts
+  8. Compare against baseline when available
 ```
 
 ### Docker Container

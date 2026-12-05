@@ -1105,6 +1105,26 @@ def test_native_pytest_leg_builds_the_extension_and_cannot_skip_the_parity_suite
     assert 'scripts/native_parity_maxima.py >> "$GITHUB_STEP_SUMMARY"' in maxima
 
 
+def test_native_job_installs_the_aws_extra_for_the_raster_tests() -> None:
+    """Without rasterio and rioxarray the raster cases in `tests/test_aws_ingest.py` skip in every leg."""
+    assert "run: uv sync --locked --dev --extra aws --no-build\n" in _native_jobs()["test-native"]
+
+
+def test_benchmark_job_runs_the_flood_benchmarks_against_a_built_extension() -> None:
+    """Without the extension every Rust flood benchmark, speed guards included, skips.
+
+    The other benchmarks run first, before the build, so they keep measuring the pure-Python paths.
+    """
+    workflow = (ROOT / ".github" / "workflows" / "benchmarks.yml").read_text(encoding="utf-8")
+    job = _workflow_job(workflow, "benchmark")
+    others = job.index("--ignore=tests/test_benchmark_flood.py")
+    build = job.index("run: uv run --no-sync --no-build maturin develop --release")
+    flood = job.index("pytest tests/test_benchmark_flood.py -m benchmark --benchmark-enable")
+
+    assert others < build < flood
+    assert "CLIMATE_INDICES_REQUIRE_NATIVE: '1'" in job[build:flood]
+
+
 def test_native_wheel_job_checks_built_wheels_outside_the_checkout() -> None:
     """Development wheels are built at 3.11 and the newest wheel-covered Python on Linux and macOS, plus a Windows smoke build.
 
