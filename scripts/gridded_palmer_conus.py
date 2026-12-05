@@ -385,6 +385,7 @@ def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
         **_identity(),
         "run_manifest_sha256": hashlib.sha256(manifest).hexdigest(),
         "period": [f"{START_YEAR}-01", f"{COMPARE_END_YEAR}-12"],
+        "calibration_years": [START_YEAR, END_YEAR],
         "shapefile": tier.raw_identity(shapefile_zip),
         "nclimdiv_checksum_sha256": json.loads((NCLIMDIV / "provenance.json").read_text())["checksum_sha256"],
         "cells": {"land": int(lat.size), "assigned": int((labels >= 0).sum()), "in_two_or_more": shared},

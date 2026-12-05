@@ -269,6 +269,7 @@ def test_divisions_offsets_weights_and_pairs_each_series(
 
     record = json.loads((tmp_path / "divisions.json").read_text())
     assert record["cells"] == {"land": 4, "assigned": 4, "in_two_or_more": 0}
+    assert record["calibration_years"] == [1981, 2024]
     for offset, (name, calibrated) in enumerate(zip(conus.STANDARD, conus.SELF_CALIBRATED, strict=True), 1):
         reference = means[name] - offset
         # 1e-9 covers float64 rounding of the weighted means, which are of order 10
