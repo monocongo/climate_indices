@@ -546,17 +546,17 @@ def test_pdsi_shape_preservation(inputs: tuple[np.ndarray, np.ndarray], awc: flo
 )
 @settings(max_examples=5, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 def test_pdsi_awc_sensitivity(awc_low: float, awc_high: float) -> None:
-    """Verify higher AWC buffers drought severity (higher mean PDSI).
+    """Pin the direction of AWC sensitivity on one fixed record.
 
-    Property: Available Water Capacity represents soil moisture storage.
-    Higher AWC means the soil can retain more water, buffering against
-    drought. During dry periods, higher AWC should produce less negative
-    (less severe) PDSI values on average.
+    Regression pin, not a Palmer theorem: on this record the mean PDSI is higher
+    at a high Available Water Capacity than at a low one. Palmer calibrates on
+    the whole record, so the means are positive although precipitation stays
+    below PET. If this fails, check tests/fixture/nclimdiv and NCEI pdi.f before
+    changing code.
     """
-    # use fixed dry-period data to ensure drought conditions
     rng = np.random.default_rng(42)
     num_months = 120  # 10 years
-    # precipitation lower than PET to create drought conditions
+    # precipitation stays below PET in every month
     precip = rng.uniform(0.5, 2.0, num_months)
     pet = rng.uniform(2.5, 5.0, num_months)
 
@@ -581,14 +581,14 @@ def test_pdsi_awc_sensitivity(awc_low: float, awc_high: float) -> None:
             calibration_year_final=2009,
         )
 
-    # higher AWC should produce a higher mean PDSI on this fixed dry record
     valid_low = pdsi_low[np.isfinite(pdsi_low)]
     valid_high = pdsi_high[np.isfinite(pdsi_high)]
 
     assert valid_low.size and valid_high.size
-    assert np.mean(valid_high) >= np.mean(valid_low), (
-        f"Higher AWC ({awc_high}) did not buffer drought: "
-        f"mean PDSI high={np.mean(valid_high):.3f}, low={np.mean(valid_low):.3f}"
+    # strict, so a dropped or hard-coded AWC fails too
+    assert np.mean(valid_high) > np.mean(valid_low), (
+        f"Mean PDSI did not rise from AWC {awc_low} to {awc_high}: "
+        f"high={np.mean(valid_high):.3f}, low={np.mean(valid_low):.3f}"
     )
 
 
