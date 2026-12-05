@@ -252,6 +252,26 @@ def test_pearson_modes_stay_gated_on_p0_when_the_zero_mass_is_one(zero_handling:
     np.testing.assert_array_equal(computed, np.full((2, 12), expected))
 
 
+@pytest.mark.parametrize("zero_handling", ["center_of_mass", "mean_zero"])
+def test_a_float32_probability_of_zero_cannot_round_the_zero_mass_past_one(zero_handling: str) -> None:
+    """In float32, 1 - 0.4 rounds up, so p0 + (1 - p0) exceeds 1 and the placement would be NaN."""
+    computed = compute.transform_fitted_pearson(
+        np.zeros((2, 12)),
+        2000,
+        2000,
+        2001,
+        _MONTHLY,
+        probabilities_of_zero=np.full(12, 0.4, dtype=np.float32),
+        locs=np.full(12, -4.0),
+        scales=np.full(12, 2.0),
+        skews=np.full(12, -1.0),
+        zero_handling=zero_handling,
+    )
+
+    # the centre of a mass of 1 is the median, and the mean of the whole distribution is 0
+    np.testing.assert_array_equal(computed, np.zeros((2, 12)))
+
+
 def test_pearson_transform_still_takes_a_2d_data_array() -> None:
     """A DataArray cannot be assigned through a 2-D boolean mask, so the transform's copy must not be one."""
     values = np.tile(np.array([[0.0], [1.0], [2.0], [3.0]]), (1, 12))

@@ -1057,7 +1057,10 @@ def _pearson_fit(
         # the zero mass is p0 plus the fitted mass below zero (ADR-0015, decision 10);
         # without a usable fit F(0) is NaN and p0 alone remains
         values[zero_mask] = np.nan_to_num(values[zero_mask])
-        zero_masses = probabilities_of_zero + (1.0 - probabilities_of_zero) * np.where(zero_mask, values, 0.0)
+        # a float32 p0 can round the sum past 1
+        zero_masses = np.minimum(
+            probabilities_of_zero + (1.0 - probabilities_of_zero) * np.where(zero_mask, values, 0.0), 1.0
+        )
 
         # The normal-scale sentinels keep norm.ppf finite just inside the
         # distribution's support boundaries, where the CDF is exactly 0 or 1.
