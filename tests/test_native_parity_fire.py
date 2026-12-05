@@ -672,6 +672,7 @@ def test_cffwis_returns_identical_outputs_for_every_subset(monkeypatch, outputs)
     run = _cffwis_run(columns, outputs=outputs, return_state=True)
 
     rust, python, calls = _rust_and_python(monkeypatch, run)
+    assert calls
     _assert_parity(rust, python)
     for name in _ALL_COMPONENTS:
         assert (getattr(rust, name) is None) == (name not in outputs)
