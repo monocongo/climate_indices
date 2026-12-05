@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -399,8 +400,9 @@ def test_t3_records_validate_follow_the_rule_and_agree_with_the_inputs_doc() -> 
     assert set(sources["files"]) == {"pre", "pet"}
     for name, entry in sources["files"].items():
         assert entry["url"].startswith("https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.09/"), name
+        for key in ("sha256", "decompressed_sha256"):
+            assert re.fullmatch(r"[0-9a-f]{64}", entry[key]), f"{name} {key}"
         assert entry["sha256"] in doc, f"{name} digest missing from inputs.md"
-        assert len(entry["decompressed_sha256"]) == 64, name
 
 
 def test_the_rule_example_hashes_the_documented_string() -> None:
