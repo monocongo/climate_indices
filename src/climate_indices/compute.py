@@ -983,6 +983,30 @@ def _pearson_output_from_probabilities(
         ) from e
 
 
+def _pearson_cdf(values: np.ndarray, skew: np.ndarray, loc: np.ndarray, scale: np.ndarray) -> np.ndarray:
+    """The Pearson Type III CDF, from the Rust kernel when it can take the inputs."""
+    cdf_values = _native_pearson_cdf(values=values, skew=skew, loc=loc, scale=scale)
+    if cdf_values is not None:
+        return cdf_values
+    try:
+        result: np.ndarray = scipy.stats.pearson3.cdf(values, skew, loc, scale)
+        return result
+    except (ValueError, RuntimeError, FloatingPointError) as e:
+        raise DistributionFittingError(
+            f"Pearson Type III distribution CDF computation failed: {e}",
+            distribution_name="pearson3",
+            input_shape=values.shape,
+            parameters={
+                "skew": _summarize_array(skew, "skew"),
+                "loc": _summarize_array(loc, "loc"),
+                "scale": _summarize_array(scale, "scale"),
+                "values": _summarize_array(values, "values"),
+            },
+            suggestion="Try using gamma distribution instead",
+            underlying_error=e,
+        ) from e
+
+
 def _pearson_fit(
     values: np.ndarray,
     probabilities_of_zero: np.ndarray,
@@ -1034,27 +1058,7 @@ def _pearson_fit(
             values = np.asanyarray(values).copy()
             values[zero_mask] = 0.0
 
-        # get the Pearson Type III cumulative density function value, from the Rust
-        # kernel when it can take the inputs
-        cdf_values = _native_pearson_cdf(values, skew, loc, scale)
-        if cdf_values is None:
-            try:
-                cdf_values = scipy.stats.pearson3.cdf(values, skew, loc, scale)
-            except (ValueError, RuntimeError, FloatingPointError) as e:
-                raise DistributionFittingError(
-                    f"Pearson Type III distribution CDF computation failed: {e}",
-                    distribution_name="pearson3",
-                    input_shape=values.shape,
-                    parameters={
-                        "skew": _summarize_array(skew, "skew"),
-                        "loc": _summarize_array(loc, "loc"),
-                        "scale": _summarize_array(scale, "scale"),
-                        "values": _summarize_array(values, "values"),
-                    },
-                    suggestion="Try using gamma distribution instead",
-                    underlying_error=e,
-                ) from e
-        values = cdf_values
+        values = _pearson_cdf(values=values, skew=skew, loc=loc, scale=scale)
 
         # without a usable fit F(0) is NaN and p0 alone remains
         values[zero_mask] = np.nan_to_num(values[zero_mask])
