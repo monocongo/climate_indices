@@ -14,9 +14,9 @@ the value contract is in {doc}`data_requirements`.
 - Input that satisfies {doc}`data_requirements`: complete chronological months, the
   366-day daily layout or Gregorian coordinates, declared units, and the missing
   values marked.
-- The years the input actually covers, and how much of the calibration window is
-  non-missing — for a single-series in-memory xarray input that contains NaNs,
-  the API raises when the window holds fewer than 30 effective non-NaN years.
+- The years the input covers and the number of valid observations in the
+  calibration period. See [Calibration period](data_requirements.md#calibration-period)
+  for the xarray functions that check for 30 years of non-NaN data.
 - For a gridded fit, a sense of how zero-inflated the precipitation is.
 
 ## Choose the distribution
