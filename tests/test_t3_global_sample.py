@@ -194,6 +194,7 @@ def test_prepare_checks_the_documented_digest_and_writes_the_tier(grid: list[str
         assert "Climatic Research Unit (University of East Anglia) and Met Office" in tier.attrs["history"]
         np.testing.assert_array_equal(tier["pre"].isel(cell=4).values, pre["pre"].isel(lat=1, lon=1).values)
         np.testing.assert_array_equal(tier["time"].values, pre["time"].values)
+        assert t3.content_digest(tier) == digest
     assert not list(tmp_path.glob(".t3-*"))
     with pytest.raises(SystemExit, match="refusing to overwrite"):
         t3.main(["prepare", *grid, "--out", str(out)])
@@ -358,6 +359,7 @@ def test_selects_in_one_process_do_not_share_a_staging_file(grid: list[str], mon
     [
         ({"units": "mm"}, "units"),
         ({"time": TIMES + pd.DateOffset(months=1)}, "1901-01 through 2024-12"),
+        ({"time": TIMES.take([0, 0, *range(2, TIMES.size)])}, "1901-01 through 2024-12"),  # missing an interior month
         ({"time": xr.date_range("1901-01-01", periods=1488, freq="MS", calendar="360_day")}, "Gregorian dates"),
         ({"time": np.arange(-828, 660)}, "Gregorian dates"),  # month ordinals, not decoded dates
     ],
