@@ -55,3 +55,9 @@ Anything else reported is exploratory and is marked so.
 
 1. **Drought month.** CONUS maps of PDSI and scPDSI for July 2012 from the grid, with the nClimDiv divisional PDSI for the same month. One diverging colour scale, centred on 0, clipped at -6 and 6; failed cells in a distinct grey.
 2. **Divisional comparison.** A division map of the median absolute difference from nClimDiv, one panel for `pdsi()` and one for `scpdsi()` PDSI, on one sequential scale.
+
+## Amendments
+
+| No. | Date | Change | Affects a number |
+| --- | --- | --- | --- |
+| A1 | 2026-12-04 | The first run at the tagged analysis code stopped before computing anything: the driver assumed ascending latitudes, and nClimGrid's run north to south. The analysis code is now `09e94a3e`. No output existed. | no |
