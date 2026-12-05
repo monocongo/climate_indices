@@ -215,7 +215,7 @@ def run_suite(
         seconds[family] = time.perf_counter() - start
         for name, values in zip(names, block, strict=True):
             write(name, values)
-        del block
+        del block, values  # values views block, which would otherwise outlive the next driver
 
     records = {family: _failure_record(lat, lon, awc, found) for family, found in failures.items()}
     (out_dir / "failures.json").write_text(json.dumps(records, indent=1, allow_nan=False) + "\n", encoding="utf-8")
