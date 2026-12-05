@@ -91,11 +91,9 @@ def native() -> ModuleType:
 
 def _measure(run: Callable[[], Any]) -> float:
     """Return one wall-clock timing of ``run``, in seconds."""
-    with np.errstate(all="ignore"):
-        run()  # warmup, excludes first-call and path-switch costs
-        start = time.perf_counter()
-        run()
-        return time.perf_counter() - start
+    start = time.perf_counter()
+    run()
+    return time.perf_counter() - start
 
 
 def _time_both_paths(
@@ -103,18 +101,21 @@ def _time_both_paths(
 ) -> tuple[float, float]:
     """Return ``run``'s best seconds through the Rust kernels and on the Python path."""
     recorder = conftest.NativeRecorder(native)
-    monkeypatch.setattr(flood_native, "_native", recorder)
-    with np.errstate(all="ignore"):
-        run()
-    # a declined dispatch would time the Python path against itself
-    assert recorder.calls, "no Rust kernel ran"
     rust = python = float("inf")
-    for _ in range(_REPEATS):
-        # alternate, so a slow spell on a shared runner reaches both paths
-        monkeypatch.setattr(flood_native, "_native", native)
-        rust = min(rust, _measure(run))
+    with np.errstate(all="ignore"):
+        # one untimed run per path excludes first-call allocation costs
+        monkeypatch.setattr(flood_native, "_native", recorder)
+        run()
+        # a declined dispatch would time the Python path against itself
+        assert recorder.calls, "no Rust kernel ran"
         monkeypatch.setattr(flood_native, "_native", None)
-        python = min(python, _measure(run))
+        run()
+        for _ in range(_REPEATS):
+            # alternate, so a slow spell on a shared runner reaches both paths
+            monkeypatch.setattr(flood_native, "_native", native)
+            rust = min(rust, _measure(run))
+            monkeypatch.setattr(flood_native, "_native", None)
+            python = min(python, _measure(run))
     return rust, python
 
 
