@@ -1054,13 +1054,8 @@ def _pearson_fit(
                 ) from e
         values = cdf_values
 
-        # the zero mass is p0 plus the fitted mass below zero (ADR-0015, decision 10);
         # without a usable fit F(0) is NaN and p0 alone remains
         values[zero_mask] = np.nan_to_num(values[zero_mask])
-        # a float32 p0 can round the sum past 1
-        zero_masses = np.minimum(
-            probabilities_of_zero + (1.0 - probabilities_of_zero) * np.where(zero_mask, values, 0.0), 1.0
-        )
 
         # The normal-scale sentinels keep norm.ppf finite just inside the
         # distribution's support boundaries, where the CDF is exactly 0 or 1.
@@ -1086,14 +1081,19 @@ def _pearson_fit(
 
             # a non-classic mode moves the zero and trace positions, overriding the
             # support-limit masks there (ADR-0015, decision 2)
-            fitted_values = _place_zeros(
-                fitted_values,
-                zero_mask,
-                zero_masses,
-                zero_handling,
-                output_scale,
-                movable=(probabilities_of_zero > 0.0) & (probabilities_of_zero < 1.0),
-            )
+            if zero_handling != "classic":
+                # the zero mass is p0 plus the fitted mass below zero (ADR-0015, decision 10),
+                # one value per fit; a float32 p0 can round the sum past 1
+                below_zero = np.nan_to_num(scipy.stats.pearson3.cdf(x=0.0, skew=skew, loc=loc, scale=scale))
+                zero_masses = np.minimum(probabilities_of_zero + (1.0 - probabilities_of_zero) * below_zero, 1.0)
+                fitted_values = _place_zeros(
+                    fitted_values=fitted_values,
+                    zero_mask=zero_mask,
+                    probabilities_of_zero=zero_masses,
+                    zero_handling=zero_handling,
+                    output_scale=output_scale,
+                    movable=(probabilities_of_zero > 0.0) & (probabilities_of_zero < 1.0),
+                )
 
         else:
             fitted_values = values
