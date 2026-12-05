@@ -18,14 +18,15 @@ Usage:
 
 ``select`` writes ``inputs/t3/selection.json``: the selected cells, and the eligible cell count and
 area of each stratum, from which a global figure takes its weights. It refuses to run once that
-file exists. ``prepare`` extracts the selected cells and checks the tier content digest against
-``inputs/t3/provenance.json``; it exits 1 on a mismatch and publishes ``--out`` only after a match.
+file exists. ``prepare`` applies the rule again, requires the result to equal ``selection.json``,
+extracts the selected cells and checks the tier content digest against ``inputs/t3/provenance.json``;
+it exits 1 on either mismatch and publishes ``--out`` only after both match.
 
-The digest is the SHA-256 of the selected cells' latitudes and then longitudes (float64), then
-``pre`` and then ``pet`` as little-endian float32 in (cell, time) C order. Cells are in selection
-order: the strata from hyper-arid to humid, each in hash rank order. The digest does not depend on
-the NetCDF's chunking or compression. The months are not hashed; both commands require exactly
-1901-01 through 2024-12.
+The digest is the SHA-256 of the selected cells' latitudes and then longitudes (little-endian
+float64), then ``pre`` and then ``pet`` as little-endian float32 in (cell, time) C order. Cells are
+in selection order: the strata from hyper-arid to humid, each in hash rank order. The digest does
+not depend on the NetCDF's chunking or compression. The months are not hashed; both commands require
+exactly 1901-01 through 2024-12.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import numpy as np
 import xarray as xr
@@ -133,7 +134,7 @@ def cell_area_km2(lat: np.ndarray) -> np.ndarray:
     return area
 
 
-def select_cells(pre: np.ndarray, pet: np.ndarray, lat: np.ndarray, lon: np.ndarray) -> dict[str, object]:
+def select_cells(pre: np.ndarray, pet: np.ndarray, lat: np.ndarray, lon: np.ndarray) -> dict[str, Any]:
     """Apply the T3 selection rule to (time, lat, lon) grids and return the selection record."""
     index = stratum_index(aridity_ratio(pre, pet))
     area = cell_area_km2(lat)
@@ -159,24 +160,14 @@ def select_cells(pre: np.ndarray, pet: np.ndarray, lat: np.ndarray, lon: np.ndar
     }
 
 
-def extract(selection: object, grid: Grid) -> xr.Dataset:
-    """The selected cells as a (cell, time) dataset, in selection order."""
-    cells = selection.get("cells") if isinstance(selection, dict) else None
-    if not isinstance(cells, dict) or list(cells) != list(STRATA):
-        raise SystemExit(f"{SELECTION_PATH}: cells must list the strata {STRATA}")
+def extract(cells: dict[str, list[str]], grid: Grid) -> xr.Dataset:
+    """The ``cells`` that ``select_cells`` gave for ``grid`` as a (cell, time) dataset, in that order."""
     lat_at = {f"{value:.2f}": i for i, value in enumerate(grid.lat)}
     lon_at = {f"{value:.2f}": i for i, value in enumerate(grid.lon)}
-    rows, columns, strata = [], [], []
-    for name, members in cells.items():
-        for cell in members:
-            lat, _, lon = str(cell).partition(":")
-            if lat not in lat_at or lon not in lon_at:
-                raise SystemExit(f"{SELECTION_PATH}: cell {cell!r} is not in the grid")
-            rows.append(lat_at[lat])
-            columns.append(lon_at[lon])
-            strata.append(name)
-    if not rows:
-        raise SystemExit(f"{SELECTION_PATH}: no cell is selected")
+    strata = [name for name, members in cells.items() for _ in members]
+    pairs = [cell.split(":") for members in cells.values() for cell in members]
+    rows = np.array([lat_at[lat] for lat, _ in pairs], dtype=int)
+    columns = np.array([lon_at[lon] for _, lon in pairs], dtype=int)
     values = {
         name: (("cell", "time"), series[:, rows, columns].T.astype("<f4"), {"units": UNITS[name]})
         for name, series in (("pre", grid.pre), ("pet", grid.pet))
@@ -188,8 +179,8 @@ def extract(selection: object, grid: Grid) -> xr.Dataset:
         "stratum": ("cell", strata),
     }
     history = (
-        "cells of T3/global-sample extracted from CRU TS 4.09, Climatic Research Unit, University of East Anglia "
-        "(Open Government Licence v3; https://doi.org/10.1038/s41597-020-0453-3)"
+        "cells of T3/global-sample extracted from CRU TS 4.09, Climatic Research Unit (University of East Anglia) "
+        "and Met Office (Open Government Licence v3; https://doi.org/10.1038/s41597-020-0453-3)"
     )
     return xr.Dataset(values, coords, attrs={"history": history})
 
@@ -214,8 +205,8 @@ def _select(args: argparse.Namespace) -> int:
         raise SystemExit(f"{SELECTION_PATH}: cells are already selected; a later retrieval does not select again")
     grid = load_grid(args.pre, args.pet)
     selection = select_cells(grid.pre, grid.pet, grid.lat, grid.lon)
-    for name, members in dict(selection["strata"]).items():  # type: ignore[call-overload]
-        print(f"{name}: {members}")
+    for name, stats in selection["strata"].items():
+        print(f"{name}: {stats}")
     SELECTION_PATH.parent.mkdir(parents=True, exist_ok=True)
     partial = SELECTION_PATH.with_name(f".{SELECTION_PATH.name}.{os.getpid()}.tmp")
     try:
@@ -241,14 +232,23 @@ def _publish(tier: xr.Dataset, out: Path) -> None:
 
 def _prepare(args: argparse.Namespace) -> int:
     out: Path | None = args.out
-    if out is not None and (out.exists() or out.is_symlink()):
-        raise SystemExit(f"{out}: refusing to overwrite an existing file")
-    selection = _read_json(SELECTION_PATH)
+    if out is not None:
+        if out.exists() or out.is_symlink():
+            raise SystemExit(f"{out}: refusing to overwrite an existing file")
+        if not (out.parent.is_dir() and os.access(out.parent, os.W_OK)):
+            raise SystemExit(f"{out.parent}: not a writable directory")
+    recorded = _read_json(SELECTION_PATH)
     provenance = _read_json(PROVENANCE_PATH)
     expected = provenance.get("checksum_sha256") if isinstance(provenance, dict) else None
     if not isinstance(expected, str):
         raise SystemExit(f"{PROVENANCE_PATH}: no tier checksum")
-    tier = extract(selection, load_grid(args.pre, args.pet))
+    grid = load_grid(args.pre, args.pet)
+    selection = select_cells(grid.pre, grid.pet, grid.lat, grid.lon)
+    if selection != recorded:
+        print(f"selection MISMATCH: the rule gives a different record from {SELECTION_PATH}", file=sys.stderr)
+        return 1
+    print("selection matches inputs/t3/selection.json")
+    tier = extract(selection["cells"], grid)
     digest = content_digest(tier)
     print(f"cells: {tier.sizes['cell']}\ncontent_sha256: {digest}")
     if digest != expected:

@@ -360,6 +360,9 @@ CRU asks for the attribution "Climatic Research Unit (University of East Anglia)
 
 An area is the sum of whole 0.5 degree cells on a sphere of radius 6371.0088 km.
 A coastal cell counts in full, so an area is not a land area.
+13 of the 200 hyper-arid cells lie north of 80 N in Greenland.
+CRU TS 4.09 gives them 1.2 to 4.3 mm of precipitation a year in 1981-2010, against 121 to 218 mm of PET.
+The rule keeps them; a study of that stratum should check them.
 
 | File | Raw SHA-256 (`.gz`) |
 | --- | --- |
@@ -377,14 +380,16 @@ Set `DATA_DIR` to a directory outside the repository.
 ```bash
 B=https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.09/cruts.2503051245.v4.09
 (
-  cd "$DATA_DIR" || exit
+  cd "${DATA_DIR:?set DATA_DIR to a directory outside the repository}" || exit
   curl -fR -O "$B/pre/cru_ts4.09.1901.2024.pre.dat.nc.gz" -O "$B/pet/cru_ts4.09.1901.2024.pet.dat.nc.gz"
+  printf '%s  %s\n' 2b0a8dc6a2969c28de8bfa89cfc569d12c706db7417b686837d7dc7c09b70aa5 cru_ts4.09.1901.2024.pre.dat.nc.gz 068563688aa559a41ca923ea1769795221bbb750085b743cab243ac6934d8b77 cru_ts4.09.1901.2024.pet.dat.nc.gz | shasum -a 256 -c || exit
   gunzip -k cru_ts4.09.1901.2024.pre.dat.nc.gz cru_ts4.09.1901.2024.pet.dat.nc.gz
 )
 uv run python intercomparison/t3_global_sample.py prepare --pre "$DATA_DIR/cru_ts4.09.1901.2024.pre.dat.nc" --pet "$DATA_DIR/cru_ts4.09.1901.2024.pet.dat.nc"
 ```
 
-`prepare` extracts the listed cells and checks the tier content digest. It does not apply the selection rule again or check the raw digests in `sources.json`.
+The `shasum` line checks the two downloads against the digests in `sources.json` before they are expanded.
+`prepare` applies the selection rule again, requires the result to equal `selection.json`, and checks the tier content digest.
 To save the tier, add `--out "$DATA_DIR/tier.nc"` (about 12 MB; the path must not exist, and its filesystem must support hard links).
 If CRU stops serving these files, only a retained copy can rebuild the tier.
 
