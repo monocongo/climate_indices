@@ -88,10 +88,9 @@ The generator rejects missing, duplicated, or changed probe coordinates, includi
 
 ## Pearson Type III shape
 
-Both backends solve the gamma shape against its incomplete-beta relation (#1745).
-The rows above do not probe two cases outside the 1e-10 contract; [VALIDATION.md](https://github.com/monocongo/climate_indices/blob/main/VALIDATION.md) records their measured sizes.
-For an L-skewness between about 0.99998 and 1 - 1e-8 the root cancels: neither backend fits scale
-and skewness to 1e-10, and the backends disagree by more than 1e-10.
+Both backends solve the gamma shape against its incomplete-beta relation (#1745). Within 1e-3
+of unit L-skewness, where that root cancels, both sum the shape's series in 1 - |tau_3| (#1751).
+The rows above do not probe one case outside the 1e-10 contract; [VALIDATION.md](https://github.com/monocongo/climate_indices/blob/main/VALIDATION.md) records its measured size.
 Near the fitted support bound one ulp of skewness can move a score by about 1e-10, so two daily
 30-day SPI values exceed the contract and their parity test uses `atol=1e-9`.
 

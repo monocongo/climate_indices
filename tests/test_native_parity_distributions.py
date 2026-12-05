@@ -63,10 +63,14 @@ def _spei(precips, pet, scale, distribution, **kwargs):
         (1.0, 136.708, 0.333333333, 0.3338),
         (1.0, 2460.0, 0.89, 0.91),
         (1e-9, 2.706e-5, 0.989, 0.991),
+        (1e-9, 2.70354e-4, 0.998989, 0.998991),  # either side of the series switch at 0.999
         (1e-9, 2.7306e-4, 0.9989, 0.9991),
+        (1e-9, 2.75821e-4, 0.999009, 0.999011),
         (1e-9, 2.73306e-3, 0.99989, 0.99991),
-        # past about 0.99998 neither path resolves the shape to 1e-10 (NUMERICS.md),
-        # until the leading term takes over within 1e-8 of 1
+        (1e-9, 1.36664e-2, 0.999979, 0.999981),
+        (1e-9, 0.248485, 0.9999988, 0.999999),
+        (1e-9, 13.6667, 0.99999997, 0.99999999),
+        (1e-9, 19.243652116094836, 0.99999998, 1.0 - 1e-8),
         (1e-9, 1e6, 1.0 - 1e-8, 1.0),
     ],
 )
@@ -80,29 +84,10 @@ def test_pearson_parameters_across_the_shape_branches(unit, top, lowest, highest
     _, locs, scales, skews, valid = native.pearson_parameters(block)
     *expected, expected_valid = lmoments.fit_spatial(block)
 
+    assert np.asarray(valid).all()
     np.testing.assert_array_equal(valid, expected_valid)
     for actual, wanted in zip((locs, scales, skews), expected, strict=True):
         _assert_parity(np.asarray(actual), wanted)
-
-
-def test_pearson_shape_band_keeps_its_documented_divergence() -> None:
-    """Inside 0.99998 < |tau_3| < 1 - 1e-8 the 1e-10 contract is known not to hold.
-
-    VALIDATION.md records up to 2.1e-7 relative there and this case measures 8.6e-8. The
-    bound is looser than both so a platform difference does not fail it, and a further
-    order-of-magnitude widening still does.
-    """
-    sample = np.arange(1.0, 41.0) * 1e-9
-    sample[-1] += 19.243652116094836
-    block = sample[:, None]
-    assert 0.99998 < abs(lmoments.samlmu(block)[2, 0]) < 1.0 - 1e-8
-
-    _, locs, scales, skews, valid = native.pearson_parameters(block)
-    *expected, expected_valid = lmoments.fit_spatial(block)
-
-    np.testing.assert_array_equal(valid, expected_valid)
-    for actual, wanted in zip((locs, scales, skews), expected, strict=True):
-        np.testing.assert_allclose(np.asarray(actual), wanted, rtol=1e-6, atol=0.0)
 
 
 # --- SPI with Pearson Type III -------------------------------------------------------

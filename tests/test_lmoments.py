@@ -295,6 +295,29 @@ def test_pe3_shape_satisfies_the_exact_relation(tau3: float) -> None:
         assert tau3 == pytest.approx((1.0 + 11.0 / 216.0 / alpha) / sqrt(3.0 * pi * alpha), rel=1e-8)
 
 
+@pytest.mark.parametrize(
+    ("tau3", "shape", "rtol"),
+    [
+        # gamma shapes at these exact doubles, inverted from mpmath.betainc at 90 digits
+        (1.0 - 1e-14, 3.603854816791824e-15, 1e-13),
+        (1.0 - 5e-9, 1.8033688004022693e-09, 1e-13),
+        (1.0 - 2e-8, 7.213475364663753e-09, 1e-13),
+        (0.999999989, 3.9674114199818634e-09, 1e-13),
+        (1.0 - 1e-6, 3.606741702725543e-07, 1e-13),
+        (0.99998, 7.213639224029007e-06, 1e-13),
+        (0.99901, 0.0003574693624553919, 1e-13),
+        # the root side of the series switch at 1 - tau_3 = 1e-3, where betainc cancels
+        (0.99899, 0.00036469926770507383, 1e-11),
+    ],
+)
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+def test_pe3_shape_near_unit_l_skewness_matches_high_precision(
+    tau3: float, shape: float, rtol: float, sign: float
+) -> None:
+    skew = lmoments.pelpe3(0.0, 1.0, sign * tau3)[2]
+    assert skew == pytest.approx(sign * 2.0 / sqrt(shape), rel=rtol, abs=0.0)
+
+
 def test_pe3_gamma_shape_keeps_the_rational_start_when_the_root_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     """A failed solve keeps the rational start, the fallback the Rust kernel's `unwrap_or` also uses."""
 

@@ -84,6 +84,20 @@ _GLO_FIT_ZERO_SHAPE_LIMIT = 1e-6
 # gamma shape from which the large-shape expansion replaces the incomplete-beta root: there the
 # expansion is good to 1e-12 and scipy.special.betainc is not
 _PE3_ASYMPTOTIC_SHAPE = 1000.0
+# 1 - |tau_3| below which the gamma shape comes from its series in that gap: the incomplete-beta
+# root cancels there, with a relative error of a few 1e-15 / gap
+_PE3_SERIES_GAP = 1e-3
+# shape / gap in ascending powers of the gap: the exact relation, analytic at shape zero,
+# inverted as a Taylor series at 90 digits with mpmath. The first term is 1 / (4 ln 2) and the
+# truncation below _PE3_SERIES_GAP is under 2e-17, relative
+_PE3_SERIES_COEFFICIENTS = (
+    0.36067376022224085,
+    0.4100394683313948,
+    0.4736944846139083,
+    0.5481586914993117,
+    0.631558408343533,
+    0.7226182149896277,
+)
 
 _FloatResult = np.ndarray | np.float64
 _Parameters = tuple[_FloatResult, _FloatResult, _FloatResult]
@@ -330,10 +344,11 @@ def _pe3_gamma_shape(abs_t3: np.ndarray) -> np.ndarray:
         expansion = leading + 11.0 / 108.0 - 0.0600566 / leading
 
     large = leading >= _PE3_ASYMPTOTIC_SHAPE
-    # Near unit L-skewness, betainc loses the gap to 2/3. Invert its leading term instead.
+    # Near unit L-skewness, betainc loses the gap to 2/3. Sum the series in that gap instead.
     gap = 1.0 - abs_t3
-    small = gap < 1e-8
-    shape = np.where(small, gap / (4.0 * _LN2), np.where(large, expansion, shape))
+    small = gap < _PE3_SERIES_GAP
+    series = gap * np.polynomial.polynomial.polyval(gap, _PE3_SERIES_COEFFICIENTS)
+    shape = np.where(small, series, np.where(large, expansion, shape))
     solve = ~(large | small) & np.isfinite(shape)
     if solve.any():
         start = shape[solve]
