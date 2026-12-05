@@ -204,8 +204,8 @@ def samlmu_censored(values: ArrayLike, threshold: float) -> np.ndarray:
     for censored ones, so the partial l2 can be negative; t3 is unstable where it is near zero.
 
     :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
-        NaN and masked observations are ignored column by column, and an observation that is
-        neither masked nor finite makes its column NaN
+        NaN and masked observations are ignored column by column, and an unmasked infinite
+        observation makes its column NaN
     :param threshold: finite censoring bound, one value for every column, rounded to the
         precision of floating-point ``values``
     :return: array shaped (3, ``*cells``) holding the partial l1, l2 and t3; all three are
@@ -591,8 +591,8 @@ def fit_censored(
     observations censored is not fitted.
 
     :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
-        NaN and masked observations are ignored column by column, and an observation that is
-        neither masked nor finite makes its column NaN
+        NaN and masked observations are ignored column by column, and an unmasked infinite
+        observation makes its column NaN
     :param threshold: finite censoring bound, one value for every column, rounded to the
         precision of floating-point ``values``; an observation at or below it is censored
     :param distribution: ``"gev"`` or ``"glo"``
