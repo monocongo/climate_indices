@@ -1,6 +1,7 @@
 """Sample L-moments and L-moment parameter estimates for the GLO, GEV and Pearson III distributions.
 
-Left-censored (partial) sample L-moments and zero-inflated mixtures of the three are included.
+Left-censored (partial) sample L-moments, GEV and GLO fits to left-censored samples, and
+zero-inflated mixtures of the three are included.
 
 Provenance: a clean-room implementation of the equations in J. R. M. Hosking and
 J. R. Wallis, *Regional Frequency Analysis: An Approach Based on L-Moments*
@@ -11,14 +12,16 @@ distributions. No GPL source was consulted.
 :func:`samlmu_censored` uses the partial probability-weighted moments that Q. J.
 Wang defined in "Estimation of the GEV distribution from censored samples by
 method of partial probability weighted moments", *Journal of Hydrology* 120
-(1990) 103-114. The zero-inflated distribution ``H(x) = p0 + (1 - p0) F(x)``, with
-``p0`` the probability of zero and ``F`` fitted to the positive values, is the
-mixture of H. C. S. Thom, *Some Methods of Climatological Analysis* (WMO Technical
-Note 81, 1966), applied to drought indices by J. H. Stagge, L. M. Tallaksen, L.
-Gudmundsson, A. F. Van Loon and K. Stahl, "Candidate distributions for climatological
-drought indices (SPI and SPEI)", *International Journal of Climatology* 35 (2015)
-4027-4040. ``H(0) = p0`` is the classic zero handling; the centre-of-mass zero handling
-those authors propose is not applied.
+(1990) 103-114. :func:`fit_censored` matches those moments of the excess over the
+threshold to their population values, with the share of censored observations as the
+censoring probability; its equations are derived here from that definition. The
+zero-inflated distribution ``H(x) = p0 + (1 - p0) F(x)``, with ``p0`` the probability
+of zero and ``F`` fitted to the positive values, is the mixture of H. C. S. Thom,
+*Some Methods of Climatological Analysis* (WMO Technical Note 81, 1966), applied to
+drought indices by J. H. Stagge, L. M. Tallaksen, L. Gudmundsson, A. F. Van Loon and
+K. Stahl, "Candidate distributions for climatological drought indices (SPI and SPEI)",
+*International Journal of Climatology* 35 (2015) 4027-4040. ``H(0) = p0`` is the classic
+zero handling; the centre-of-mass zero handling those authors propose is not applied.
 
 Parameters follow Hosking's conventions: location ``xi``, scale ``alpha`` and
 shape ``k`` for the generalized logistic (GLO) and generalized extreme-value
@@ -38,7 +41,7 @@ shape ``k`` for the generalized logistic (GLO) and generalized extreme-value
 
 import logging
 from collections.abc import Callable
-from typing import Literal, cast
+from typing import Literal, TypeVar, cast
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -52,6 +55,7 @@ __all__ = [
     "cdfpe3",
     "cdf_zero_inflated",
     "fit",
+    "fit_censored",
     "fit_gev",
     "fit_gev_spatial",
     "fit_glo",
@@ -99,6 +103,12 @@ _PE3_SERIES_COEFFICIENTS = (
     0.631558408343533,
     0.7226182149896277,
 )
+
+# abs(k) below which the censored-fit weights, 0/0 at k = 0, are read from the cubic through
+# k = -2h, -h, h and 2h
+_CENSORED_SERIES_LIMIT = 1e-3
+# the shape bracket of a censored fit stops short of -1, where the mean stops existing
+_CENSORED_SHAPE_FLOOR = -1.0 + 1e-9
 
 _FloatResult = np.ndarray | np.float64
 _Parameters = tuple[_FloatResult, _FloatResult, _FloatResult]
@@ -185,7 +195,7 @@ def samlmu_censored(values: ArrayLike, threshold: float) -> np.ndarray:
     ``F(threshold)`` to 1. The three results combine those moments as L-moments are
     combined. With nothing censored they equal :func:`samlmu`; otherwise they are not the
     L-moments of the distribution, and :func:`pelglo`, :func:`pelgev` and :func:`pelpe3`
-    must not be given them.
+    must not be given them; :func:`fit_censored` fits the GEV and GLO to a censored sample.
 
     With a negative threshold the surviving negative values rank above the zeros that stand
     for censored ones, so the partial l2 can be negative; t3 is unstable where it is near zero.
@@ -201,11 +211,16 @@ def samlmu_censored(values: ArrayLike, threshold: float) -> np.ndarray:
     :raises ValueError: the threshold is not a number, or is not finite even after rounding
         to the precision of floating-point ``values``
     """
+    data: np.ndarray = np.ma.asarray(values)
+    return _screened_moments(values=data, threshold=_censoring_threshold(data=data, threshold=threshold))
+
+
+def _censoring_threshold(data: np.ndarray, threshold: float) -> float:
+    """The censoring bound as a finite float, in the precision of floating-point ``data``."""
     try:
         threshold = float(threshold)
     except (TypeError, ValueError) as error:
         raise ValueError(f"The censoring threshold must be a number, not {threshold!r}") from error
-    data: np.ndarray = np.ma.asarray(values)
     if np.issubdtype(data.dtype, np.floating):
         # compare in the data's own precision, as ``values <= threshold`` does
         with np.errstate(over="ignore"):
@@ -213,7 +228,7 @@ def samlmu_censored(values: ArrayLike, threshold: float) -> np.ndarray:
     # checked after the narrowing too: a coarse dtype turns a large threshold into an infinity
     if not np.isfinite(threshold):
         raise ValueError("The censoring threshold must be finite")
-    return _screened_moments(data, threshold)
+    return threshold
 
 
 def _screened_moments(values: ArrayLike, threshold: float | None = None) -> np.ndarray:
@@ -440,18 +455,168 @@ def cdfpe3(x: ArrayLike, mu: ArrayLike, sigma: ArrayLike, gamma: ArrayLike) -> _
     return np.asarray(stats.pearson3.cdf(x, gamma, loc=mu, scale=np.where(scale > 0.0, scale, np.nan)))[()]
 
 
+_Entry = TypeVar("_Entry")
+
+
+def _by_distribution(table: dict[str, _Entry], distribution: str) -> _Entry:
+    """The entry for a distribution name."""
+    if not isinstance(distribution, str) or distribution not in table:
+        raise ValueError(f"Unknown distribution {distribution!r}; expected one of {', '.join(table)}")
+    return table[distribution]
+
+
+def _gev_upper_integral(order: int, shape: np.ndarray, censored_share: np.ndarray) -> np.ndarray:
+    """Integral of (-log F)**k * F**r over censored_share < F < 1, for the GEV quantile; k > -1."""
+    with np.errstate(divide="ignore"):
+        limit = -(order + 1.0) * np.log(censored_share)
+    complete = np.exp(special.gammaln(1.0 + shape) - (1.0 + shape) * np.log(order + 1.0))
+    return cast(np.ndarray, complete * special.gammainc(1.0 + shape, limit))
+
+
+def _glo_upper_integral(order: int, shape: np.ndarray, censored_share: np.ndarray) -> np.ndarray:
+    """Integral of ((1 - F) / F)**k * F**r over censored_share < F < 1, for the GLO quantile; abs(k) < 1."""
+    first, second = order + 1.0 - shape, 1.0 + shape
+    return cast(np.ndarray, special.beta(first, second) * special.betaincc(first, second, censored_share))
+
+
+_UpperIntegral = Callable[[int, np.ndarray, np.ndarray], np.ndarray]
+# the integral of each distribution and the bracket its shape is solved in
+_CENSORED: dict[str, tuple[_UpperIntegral, tuple[float, float]]] = {
+    "gev": (_gev_upper_integral, (_CENSORED_SHAPE_FLOOR, 10.0)),
+    "glo": (_glo_upper_integral, (_CENSORED_SHAPE_FLOOR, -_CENSORED_SHAPE_FLOOR)),
+}
+
+
+def _indicator_moments(censored_share: np.ndarray) -> list[np.ndarray]:
+    """A_r, the integral of F**r over censored_share < F < 1, for r = 0, 1, 2."""
+    with np.errstate(divide="ignore"):
+        log_share = np.log(censored_share)
+    return [-np.expm1(order * log_share) / order for order in (1.0, 2.0, 3.0)]
+
+
+def _censored_weights(shape: ArrayLike, censored_share: ArrayLike, integral: _UpperIntegral) -> np.ndarray:
+    """
+    Shape-dependent weights of the population partial PWMs, stacked as (E1, E2, H0).
+
+    With the quantile x(F) = xi + alpha h(F), h = (1 - exp(k L(F))) / k, the partial PWMs are
+    beta_r = xi A_r + alpha H_r, where H_r = (A_r - C_r) / k and C_r is ``integral``. Removing
+    xi leaves beta_r A_0 - beta_0 A_r = alpha E_r with E_r = (C_0 A_r - C_r A_0) / k, written so
+    that the A_0 A_r terms, which swamp C_r at a large shape, cancel on paper.
+    """
+    k, share = np.broadcast_arrays(np.asarray(shape, float), np.asarray(censored_share, float))
+    a0, a1, a2 = _indicator_moments(censored_share=share)
+
+    def direct(at: np.ndarray) -> np.ndarray:
+        c0, c1, c2 = (integral(order, at, share) for order in (0, 1, 2))
+        return np.stack([c0 * a1 - c1 * a0, c0 * a2 - c2 * a0, a0 - c0]) / at
+
+    step = _CENSORED_SERIES_LIMIT
+    small = np.abs(k) < step
+    weights = direct(at=np.where(small, step, k))
+    if not small.any():
+        return weights
+    far_low, low, high, far_high = (direct(at=np.full(k.shape, node * step)) for node in (-2.0, -1.0, 1.0, 2.0))
+    inner_even, outer_even = (low + high) / 2.0, (far_low + far_high) / 2.0
+    inner_odd, outer_odd = (high - low) / 2.0, (far_high - far_low) / 2.0
+    quadratic = (outer_even - inner_even) / 3.0
+    cubic = (outer_odd - 2.0 * inner_odd) / 6.0
+    t = k / step
+    interpolated = inner_even - quadratic + t * (inner_odd - cubic + t * (quadratic + t * cubic))
+    return np.where(small, interpolated, weights)
+
+
+def _fit_partial(
+    moments: np.ndarray, censored_share: ArrayLike, distribution: str
+) -> tuple[_FloatResult, _FloatResult, _FloatResult]:
+    """
+    Parameters whose population partial PWMs above ``censored_share`` are ``moments``.
+
+    :param moments: beta_0, beta_1 and beta_2, stacked along axis 0
+    :param censored_share: F(x0), the probability below the censoring point, in [0, 1)
+    :param distribution: ``"gev"`` or ``"glo"``
+    :return: location, scale and shape; NaN where the shape lies outside its bracket or the
+        moments admit no positive scale
+    """
+    integral, bracket = _by_distribution(table=_CENSORED, distribution=distribution)
+    b0, b1, b2, share = np.broadcast_arrays(*np.asarray(moments, float), np.asarray(censored_share, float))
+    a0, a1, a2 = _indicator_moments(censored_share=share)
+    with np.errstate(all="ignore"):
+        difference = b1 * a0 - b0 * a1
+        target = (b2 * a0 - b0 * a2) / difference
+
+    def residual(k: np.ndarray, target: np.ndarray, share: np.ndarray) -> np.ndarray:
+        e1, e2, _ = _censored_weights(shape=k, censored_share=share, integral=integral)
+        return cast(np.ndarray, e2 / e1 - target)
+
+    shape = np.full(target.shape, np.nan)
+    solve = (difference > 0.0) & np.isfinite(target)
+    with np.errstate(all="ignore"):
+        if solve.any():
+            root = elementwise.find_root(residual, bracket, args=(target[solve], share[solve]))
+            shape[solve] = np.where(root.success, root.x, np.nan)
+        e1, _, h0 = _censored_weights(shape=shape, censored_share=share, integral=integral)
+        scale = difference / e1
+        loc = (b0 - scale * h0) / a0
+    valid = np.isfinite(loc) & np.isfinite(scale) & (scale > 0.0)
+    loc, scale, shape = (np.where(valid, item, np.nan)[()] for item in (loc, scale, shape))
+    return loc, scale, shape
+
+
+def fit_censored(
+    values: ArrayLike, threshold: float, distribution: Literal["gev", "glo"]
+) -> tuple[_FloatResult, _FloatResult, _FloatResult]:
+    """
+    Fit a GEV or GLO distribution to each column, left-censored at ``threshold``.
+
+    The estimate is by partial probability-weighted moments. Those of the excess over the
+    threshold, with censored observations at zero, are matched to their population values
+    above F(threshold), which is taken to be the share of censored observations. Moving the
+    data and the threshold together therefore moves only the location. With nothing censored
+    the result is :func:`pelgev` or :func:`pelglo` of :func:`samlmu`.
+
+    The shape is solved in (-1, 10) for the GEV and (-1, 1) for the GLO. Its accuracy as a
+    root falls as the censored share nears 1.
+
+    :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
+        NaN and masked observations are ignored column by column, and an observation that is
+        neither masked nor finite makes its column NaN
+    :param threshold: finite censoring bound, one value for every column, rounded to the
+        precision of floating-point ``values``; an observation at or below it is censored
+    :param distribution: ``"gev"`` or ``"glo"``
+    :return: location xi, scale alpha and shape k, each shaped ``cells``; all three are NaN
+        for a column with fewer than four values above the threshold, with all of those equal,
+        or whose moments fit no shape in the bracket
+    :raises ValueError: the threshold is not a finite number, or the distribution is unknown
+    """
+    _by_distribution(table=_CENSORED, distribution=distribution)
+    data: np.ndarray = np.ma.asarray(values)
+    threshold = _censoring_threshold(data=data, threshold=threshold)
+    observations: np.ndarray = np.ma.filled(np.ma.asarray(data, dtype=float), np.nan)
+    censored = np.isfinite(observations) & (observations <= threshold)
+    with np.errstate(over="ignore"):
+        excess = np.where(censored, 0.0, observations - threshold)
+
+    l1, l2, t3 = _screened_moments(values=excess, threshold=0.0)
+    above = np.where(excess > 0.0, excess, np.nan)
+    # without a spread above the threshold, only the error in the censored share gives a scale
+    spread = np.fmin.reduce(above, axis=0, initial=np.inf) < np.fmax.reduce(above, axis=0, initial=-np.inf)
+    usable = (np.count_nonzero(excess > 0.0, axis=0) >= MIN_VALUES_FOR_LMOMENTS) & spread
+    observed = np.count_nonzero(~np.isnan(excess), axis=0)
+    censored_share = np.count_nonzero(censored, axis=0) / np.maximum(observed, 1)
+    with np.errstate(invalid="ignore"):
+        moments = np.stack([l1, (l1 + l2) / 2.0, (t3 * l2 + 3.0 * l2 + 2.0 * l1) / 6.0])
+
+    loc, scale, shape = _fit_partial(
+        moments=np.where(usable, moments, np.nan), censored_share=censored_share, distribution=distribution
+    )
+    return cast("_FloatResult", loc + threshold), scale, shape
+
+
 _ZERO_INFLATED: dict[str, tuple[_Estimator, Callable[..., _FloatResult]]] = {
     "pe3": (pelpe3, cdfpe3),
     "gev": (pelgev, cdfgev),
     "glo": (pelglo, cdfglo),
 }
-
-
-def _zero_inflated_functions(distribution: str) -> tuple[_Estimator, Callable[..., _FloatResult]]:
-    """The estimator and CDF of the continuous part."""
-    if not isinstance(distribution, str) or distribution not in _ZERO_INFLATED:
-        raise ValueError(f"Unknown distribution {distribution!r}; expected one of {', '.join(_ZERO_INFLATED)}")
-    return _ZERO_INFLATED[distribution]
 
 
 def fit_zero_inflated(
@@ -474,7 +639,7 @@ def fit_zero_inflated(
         (``abs(t3) >= 1``)
     :raises ValueError: an observation is negative, or the distribution is unknown
     """
-    estimator, _ = _zero_inflated_functions(distribution)
+    estimator, _ = _by_distribution(table=_ZERO_INFLATED, distribution=distribution)
     data: np.ndarray = np.ma.filled(np.ma.asarray(values, dtype=float), np.nan)
     if np.any(data < 0.0):
         raise ValueError("A zero-inflated series cannot hold negative values")
@@ -510,7 +675,7 @@ def cdf_zero_inflated(
         outside [0, 1], and above zero for unusable parameters unless ``p0`` is 1
     :raises ValueError: the distribution is unknown
     """
-    _, cdf = _zero_inflated_functions(distribution)
+    _, cdf = _by_distribution(table=_ZERO_INFLATED, distribution=distribution)
     # a masked quantile or parameter is missing, as a masked observation is to the fit
     p0: np.ndarray
     x, p0, loc, scale, shape = (
