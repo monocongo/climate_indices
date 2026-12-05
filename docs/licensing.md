@@ -28,7 +28,9 @@ This keeps the crate's legal documents complete without requiring the repository
 
 ## Palmer provenance
 
-The standard Palmer path was translated from NCEI's Palmer Fortran.
+The standard Palmer path was ported in 2017 from code obtained from NCEI or
+drought.gov and re-added in 2023 as a translation of NCEI's `pdi.f`; the exact
+file version is not confirmed.
 The self-calibrating path (`scpdsi()`, its calibration, and their Rust ports) was
 written with reference to the source of `Sibada/scPDSI` (GPL-3), a port of the
 Wells, Goddard and Hayes C++. It is not a clean-room implementation.
