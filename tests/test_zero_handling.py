@@ -9,6 +9,7 @@ from unittest import mock
 import numpy as np
 import pytest
 import scipy.stats
+import xarray as xr
 
 from climate_indices import compute
 from climate_indices.drought import indices
@@ -222,6 +223,23 @@ def test_pearson_zero_mass_includes_the_fitted_mass_below_zero(zero_handling: st
     above = computed[2] - zero_mass
     assert np.all((above > 0.0) & (above < 1e-4))
     np.testing.assert_array_equal(values, original)
+
+
+def test_pearson_transform_still_takes_a_2d_data_array() -> None:
+    """A DataArray cannot be assigned through a 2-D boolean mask, so the transform's copy must not be one."""
+    values = np.tile(np.array([[0.0], [1.0], [2.0], [3.0]]), (1, 12))
+    parameters = {
+        "probabilities_of_zero": np.full(12, 0.25),
+        "locs": np.full(12, 5.0),
+        "scales": np.full(12, 10.0),
+        "skews": np.full(12, 1.0),
+    }
+    labelled = xr.DataArray(values, dims=("year", "month"))
+
+    computed = compute.transform_fitted_pearson(labelled, 2000, 2000, 2003, _MONTHLY, **parameters)
+
+    expected = compute.transform_fitted_pearson(values, 2000, 2000, 2003, _MONTHLY, **parameters)
+    np.testing.assert_array_equal(computed, expected)
 
 
 @pytest.mark.parametrize("zero_handling", _MODES)
