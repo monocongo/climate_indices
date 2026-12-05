@@ -109,6 +109,9 @@ _PE3_SERIES_COEFFICIENTS = (
 _CENSORED_SERIES_LIMIT = 1e-3
 # the shape bracket of a censored fit stops short of -1, where the mean stops existing
 _CENSORED_SHAPE_FLOOR = -1.0 + 1e-9
+# censored share above which a censored fit is refused: the weights cancel as it nears 1. Against
+# 60-digit arithmetic the shape is good to about 2e-5 here, and to only a few 1e-2 at 0.9999
+_CENSORED_SHARE_LIMIT = 0.999
 
 _FloatResult = np.ndarray | np.float64
 _Parameters = tuple[_FloatResult, _FloatResult, _FloatResult]
@@ -539,8 +542,8 @@ def _fit_partial(
         them, stacked along axis 0
     :param censored_share: F(x0), the probability below the censoring point, in [0, 1)
     :param distribution: ``"gev"`` or ``"glo"``
-    :return: location, scale and shape; NaN where the shape lies outside its bracket or the
-        moments admit no positive scale
+    :return: location, scale and shape; NaN where the censored share exceeds 0.999, the shape
+        lies outside its bracket or the moments admit no positive scale
     """
     integral, bracket = _by_distribution(table=_CENSORED, distribution=distribution)
     l1, l2, t3, share = np.broadcast_arrays(*np.asarray(moments, float), np.asarray(censored_share, float))
@@ -556,7 +559,7 @@ def _fit_partial(
         return cast(np.ndarray, e2 / e1 - target)
 
     shape = np.full(target.shape, np.nan)
-    solve = (difference > 0.0) & np.isfinite(target)
+    solve = (share <= _CENSORED_SHARE_LIMIT) & (difference > 0.0) & np.isfinite(target)
     with np.errstate(all="ignore"):
         if solve.any():
             root = elementwise.find_root(residual, bracket, args=(target[solve], share[solve]))
@@ -583,8 +586,9 @@ def fit_censored(
     bracket below and up to the rounding of ``values - threshold``; a threshold so far below
     the data that the excesses round together gives NaN.
 
-    The shape is solved in (-1, 10) for the GEV and (-1, 1) for the GLO. Its accuracy as a
-    root falls as the censored share nears 1.
+    The shape is solved in (-1, 10) for the GEV and (-1, 1) for the GLO. The root loses
+    precision as the censored share nears 1, so a column with more than 0.999 of its
+    observations censored is not fitted.
 
     :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
         NaN and masked observations are ignored column by column, and an observation that is
@@ -594,7 +598,7 @@ def fit_censored(
     :param distribution: ``"gev"`` or ``"glo"``
     :return: location xi, scale alpha and shape k, each shaped ``cells``; all three are NaN
         for a column with fewer than four values above the threshold, with all of those equal,
-        or whose moments fit no shape in the bracket
+        with a censored share above 0.999, or whose moments fit no shape in the bracket
     :raises ValueError: the threshold is not a finite number, or the distribution is unknown
     """
     _by_distribution(table=_CENSORED, distribution=distribution)

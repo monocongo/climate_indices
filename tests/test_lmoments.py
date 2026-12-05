@@ -926,7 +926,7 @@ def test_censored_weights_are_accurate_near_zero_shape(
 def test_censored_shape_ratio_decreases_across_its_bracket(distribution: str) -> None:
     integral, (lower, upper) = lmoments._CENSORED[distribution]
     shape = np.linspace(lower, upper, 2001)
-    for censored_share in (0.0, 0.05, 0.3, 0.6, 0.9, 0.99):
+    for censored_share in (0.0, 0.05, 0.3, 0.6, 0.9, 0.99, 0.999):
         e1, e2, _ = lmoments._censored_weights(shape=shape, censored_share=censored_share, integral=integral)
         assert (np.diff(e2 / e1) < 0.0).all(), censored_share
 
@@ -979,6 +979,18 @@ def test_censored_fit_is_nan_where_it_cannot_match_the_complete_fit(sample: list
         fitted = lmoments.fit_censored(values=np.array(sample), threshold=threshold, distribution="gev")
 
     assert np.isnan(fitted).all()
+
+
+@pytest.mark.parametrize("distribution", ["gev", "glo"])
+@pytest.mark.parametrize(("length", "fitted"), [(4000, True), (4005, False)])
+def test_censored_fit_refuses_a_censored_share_above_its_limit(distribution: str, length: int, fitted: bool) -> None:
+    # four values above the threshold: a censored share of 0.999 in 4000, and just over it in 4005
+    sample = np.zeros(length)
+    sample[:4] = [1.0, 2.0, 3.5, 6.0]
+
+    result = lmoments.fit_censored(values=sample, threshold=0.0, distribution=distribution)
+
+    assert (np.isfinite(result) if fitted else np.isnan(result)).all()
 
 
 @pytest.mark.parametrize("shape", [-0.2, 0.2])
