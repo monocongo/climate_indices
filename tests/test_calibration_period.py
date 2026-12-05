@@ -74,24 +74,32 @@ class TestCalibrationSample:
             period.validate_non_nan_sample_size(time.values, values)
         assert caught.value.required_count == 360
 
+    @pytest.mark.parametrize("n_years", [5, 30])
     @pytest.mark.parametrize("index", ["eddi", "percentage_of_normal"])
-    def test_indices_without_a_fit_skip_the_fitting_preflight(self, index):
-        from climate_indices.exceptions import InsufficientDataError
-
-        # a 1991-2020 normal with one missing month: 29.9 non-NaN years
-        data = _monthly_precip(1991, 30)
+    def test_indices_without_a_fit_skip_the_fitting_preflight(self, index, n_years):
+        data = _monthly_precip(1991, n_years)
         data[5] = np.nan
+        final_year = 1991 + n_years - 1
         calls = {
             "eddi": (ci.eddi, indices.eddi),
             "percentage_of_normal": (ci.percentage_of_normal, indices.percentage_of_normal),
         }
         xarray_call, numpy_call = calls[index]
 
-        result = xarray_call(data, 1, calibration_year_initial=1991, calibration_year_final=2020)
+        result = xarray_call(data, 1, calibration_year_initial=1991, calibration_year_final=final_year)
 
-        np.testing.assert_array_equal(result.values, numpy_call(data.values, 1, 1991, 1991, 2020, MONTHLY))
-        with pytest.raises(InsufficientDataError, match="29.9 effective years"):
+        np.testing.assert_array_equal(result.values, numpy_call(data.values, 1, 1991, 1991, final_year, MONTHLY))
+        assert np.count_nonzero(np.isfinite(result.values)) == data.size - 1
+
+    def test_spi_keeps_the_fitting_preflight(self):
+        from climate_indices.exceptions import InsufficientDataError
+
+        data = _monthly_precip(1991, 30)
+        data[5] = np.nan
+
+        with pytest.raises(InsufficientDataError, match="359 non-NaN values") as caught:
             ci.spi(data, 1, GAMMA, calibration_year_initial=1991, calibration_year_final=2020)
+        assert caught.value.required_count == 360
 
 
 class TestClamp:
