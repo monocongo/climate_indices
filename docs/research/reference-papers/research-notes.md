@@ -67,7 +67,7 @@ this list stays as the record of what was open when these notes were written.
 - The provenance of the repository's Thornthwaite PET fixture, `tests/fixture/pet_thornthwaite.npy`. [lineage.md](lineage.md) (REFIMPL-04) confirms that `climate_indices.eto` derives from `PyETo` and asks the maintainer about the fixture.
 - Whether the Climate Engine API and Earth Engine `GRIDMET/DROUGHT` terms permit committing derived outputs. REFIMPL-06.
 - Headless operation on Linux for every included comparator except NCL and the NDMC program, which ran in Linux containers (REFIMPL-03). REFIMPL-08.
-- Current AMS and *GMD* policy wording on AI-assisted work. REFIMPL-07.
+- Current AMS wording on competing interests and funding. REFIMPL-07. (The AMS and *GMD* wording on AI use is quoted in [disclosures.md](disclosures.md).)
 - That no prior systematic cross-package comparison exists. The closest found are the `spei` comparison notebook and Jacobi et al. (2013). REFIMPL-05 tests the novelty claim.
 
 ## Drift check, 2026-11-18, at `cb658a3`
