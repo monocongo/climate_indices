@@ -51,8 +51,10 @@ The SPI computation follows these steps:
    - Transform fitted values to cumulative probabilities using the distribution's CDF
    - Account for zero precipitation values in probability calculations. A zero
      accumulation cannot be transformed by the fitted continuous distribution, so it
-     carries the probability mass `p0` and the fitted value is `p = p0 + (1 − p0)·F(x)`;
-     where within that mass a zero is placed is set by `zero_handling` (see below).
+     carries the probability mass `p0` and the fitted value is `p = p0 + (1 − p0)·F(x)`.
+     For Pearson Type III the formula holds at zero too, so the zero mass is
+     `p0 + (1 − p0)·F(0)`, which exceeds `p0` where the fitted support reaches below
+     zero. Where within the mass a zero is placed is set by `zero_handling` (see below).
 
 5. **Inverse normal transformation**
 
@@ -72,7 +74,9 @@ The SPI computation follows these steps:
 ### Zero handling
 
 `spi()` and `standardized_index()` take a `zero_handling` argument that decides where
-within the zero mass a zero accumulation scores (ADR-0015). Normal scale:
+within the zero mass a zero accumulation scores (ADR-0015). For Pearson Type III, read
+`p0` in the scores below as the zero mass `p0 + (1 − p0)·F(0)` (ADR-0015, decision 10).
+Normal scale:
 
 | Value | A zero scores | Property |
 | --- | --- | --- |

@@ -107,7 +107,8 @@ does not, because its `P − PET` series has no physical zero mass (ADR-0015).
 
 - `"classic"` (the default) scores a zero at `Φ⁻¹(p0)`, the top of the zero mass.
   It matches NOAA/NCEI and SPEIbase output, so keep it whenever results are
-  compared with those products.
+  compared with those products. For Pearson Type III the zero mass in every mode
+  also holds any fitted probability below zero, `p0 + (1 − p0)·F(0)`.
 - Where zeros are common — arid cells, dry seasons, daily and short-timescale SPI
   — `p0` can exceed 0.5, and a completely dry period then scores `SPI ≥ 0`. Use
   `"center_of_mass"` or `"mean_zero"` there. `"center_of_mass"` (Stagge et al.,
