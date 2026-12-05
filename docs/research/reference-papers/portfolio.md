@@ -1,15 +1,15 @@
 # Paper portfolio for the reference-implementation studies (REFIMPL-01)
 
 Issue: [REFIMPL-01](https://github.com/monocongo/climate_indices/issues/1603), part of the [reference-implementation map](https://github.com/monocongo/climate_indices/issues/1602).
-Status: **proposed**. The decisions below were given by the maintainer on 2026-12-01; the document takes effect when the maintainer approves it in writing (see [Status](#status)).
-Date: 2026-12-01.
+Status: **proposed**. The decisions below were given by the maintainer on 2026-12-01, except the change of venue B on 2026-12-04; the document takes effect when the maintainer approves it in writing (see [Status](#status)).
+Date: 2026-12-01; amended 2026-12-04.
 
 This document chooses the outputs, their claims, venues, authors and order.
 It drafts no manuscript text, reports no new result, and upgrades no evidence status in [`VALIDATION.md`](../../../VALIDATION.md).
 
 ## Decisions
 
-| Question | Decision (maintainer, 2026-12-01) |
+| Question | Decision (maintainer, 2026-12-01; venue B 2026-12-04) |
 | --- | --- |
 | Outputs | Paper A (intercomparison) and paper B (Palmer). The JOSS software paper (C) is deferred, see [Paper C](#paper-c-deferred) |
 | Order | B first, then A |
