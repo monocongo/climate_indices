@@ -3,7 +3,10 @@
 The standard :mod:`climate_indices.drought.palmer` recursion follows NCEI's ``pdi.f``
 lineage.  Self-calibrating PDSI instead uses the spell-selection rules described
 by Wells, Goddard, and Hayes (2004), so the two state machines intentionally
-remain isolated.
+remain isolated.  The code was written with reference to the source of
+``Sibada/scPDSI`` (GPL-3), a port of the authors' C++, and not from the paper
+alone; see "Provenance and licence statement" in
+``docs/algorithm_refs/palmer-provenance.md``.
 """
 
 from dataclasses import dataclass

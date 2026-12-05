@@ -45,7 +45,9 @@ def test_every_family_reading_the_extension_has_a_test_switch() -> None:
         for path in package.rglob("*.py")
         if "_native_backend.EXTENSION" in path.read_text(encoding="utf-8")
     }
-    assert readers == {module.__name__ for module in conftest.NATIVE_FAMILIES.values()}
+    switched = {module.__name__ for module in conftest.NATIVE_FAMILIES.values()}
+    # the stand-in for undispatched kernels is not a library module, so no source file reads it
+    assert readers == switched - {conftest.UNDISPATCHED.__name__}
 
 
 def test_disable_native_switches_off_only_the_named_family(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -6,6 +6,7 @@ this library's own Pearson III zero-mass fit only (clean-room rule, #1744).
 
 from __future__ import annotations
 
+import re
 import warnings
 from collections.abc import Callable
 from fractions import Fraction
@@ -293,6 +294,48 @@ def test_pe3_shape_satisfies_the_exact_relation(tau3: float) -> None:
         assert 6.0 * special.betainc(alpha, 2.0 * alpha, 1.0 / 3.0) - 3.0 == pytest.approx(tau3, rel=1e-10)
     else:
         assert tau3 == pytest.approx((1.0 + 11.0 / 216.0 / alpha) / sqrt(3.0 * pi * alpha), rel=1e-8)
+
+
+@pytest.mark.parametrize(
+    ("tau3", "shape", "rtol"),
+    [
+        # gamma shapes at these exact doubles, inverted from mpmath.betainc at 90 digits
+        (1.0 - 1e-14, 3.603854816791824e-15, 1e-13),
+        (1.0 - 5e-9, 1.8033688004022693e-09, 1e-13),
+        (1.0 - 2e-8, 7.213475364663753e-09, 1e-13),
+        (0.999999989, 3.9674114199818634e-09, 1e-13),
+        (1.0 - 1e-6, 3.606741702725543e-07, 1e-13),
+        (0.99998, 7.213639224029007e-06, 1e-13),
+        (0.99901, 0.0003574693624553919, 1e-13),
+        # the root side of the series switch at 1 - tau_3 = 1e-3, where betainc cancels
+        (0.99899, 0.00036469926770507383, 1e-11),
+    ],
+)
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+def test_pe3_shape_near_unit_l_skewness_matches_high_precision(
+    tau3: float, shape: float, rtol: float, sign: float
+) -> None:
+    _, sigma, skew = lmoments.pelpe3(0.0, 1.0, sign * tau3)
+    assert 4.0 / skew**2 == pytest.approx(shape, rel=rtol, abs=0.0)
+    assert np.sign(skew) == sign
+    # the scale factor of both backends, from the reference shape rather than the fitted one
+    assert sigma == pytest.approx(sqrt(pi) * sqrt(shape) / special.poch(shape, 0.5), rel=rtol, abs=0.0)
+
+
+def test_pe3_series_constants_match_the_rust_kernel() -> None:
+    """The switch and the six series coefficients are the same doubles in both backends.
+
+    Parity holds them only to 1e-10; the documented bit-identity of the skewness needs the
+    literals themselves to match, so a one-sided edit must fail here.
+    """
+    rust = (Path(__file__).parents[1] / "crates/climate-indices/src/pearson.rs").read_text(encoding="utf-8")
+    switch = re.search(r"const SERIES_GAP: f64 = (.*?);", rust)
+    assert switch is not None
+    assert float(switch.group(1)) == lmoments._PE3_SERIES_GAP
+    table = re.search(r"const SERIES_COEFFICIENTS: \[f64; 6\] = \[(.*?)\];", rust, re.DOTALL)
+    assert table is not None
+    literals = tuple(float(value.replace("_", "")) for value in re.findall(r"0\.\d[\d_]*", table.group(1)))
+    assert literals == lmoments._PE3_SERIES_COEFFICIENTS
 
 
 def test_pe3_gamma_shape_keeps_the_rational_start_when_the_root_fails(monkeypatch: pytest.MonkeyPatch) -> None:

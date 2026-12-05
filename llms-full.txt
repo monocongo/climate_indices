@@ -787,12 +787,19 @@ series differ by at most `2.4e-12`. On the NumPy path the fit is slower: on 35 y
 12 calendar steps and 3600 cells, `compute._pearson_parameters_spatial` took about 20 ms
 before the change and 146 ms after it, because each column now solves for its shape.
 
-Two limits remain:
+Within `1e-3` of unit L-skewness that relation's root cancels, so both backends sum the
+series of the gamma shape in `1 - |tau_3|` there instead (#1751). Before, native and
+Python scale and skewness differed by up to `2.1e-7`, relative, between about `0.99998`
+and `1 - 1e-8`. On macOS arm64, against a 90-digit `mpmath` inversion of the relation at
+the fitted `tau_3`, over `1 - |tau_3|` from `1e-15` to `1e-3`, native and Python skewness
+are identical and within `2.3e-16`, relative, and scale is within `7.0e-15`. From `1e-3`
+to `2e-3`, on the root, skewness is within about `2.1e-12` of that reference, and native and
+Python parameters are within `2.1e-12` of each other. The error is for the `tau_3` the
+fit computes: near 1, one ulp of sample `tau_3` moves the shape by about
+`1e-16 / (1 - |tau_3|)`, relative.
 
-- For an L-skewness between about `0.99998` and `1 - 1e-8`, the shape is the root of a
-  difference that cancels. Native and Python scale and skewness differ by up to
-  `2.1e-7`, relative, beyond the `1e-10` contract. At `0.999999989`, against 50-digit
-  `mpmath`, Python is `8.0e-8` off and Rust `4.7e-8`.
+One limit remains:
+
 - An observation very close to the fitted support bound amplifies rounding in any
   implementation. Two days of the daily 30-day parity case lie `2.4e-6` above it, where
   one ulp of skewness moves the score by `1e-10`. `tests/test_native_parity_distributions.py`
@@ -3117,6 +3124,12 @@ Which path an input takes, and why. Every row is asserted by
 | `overflowing_lmoment_block` | Python fit | an infinity makes the L-moments NaN, which the two fits report differently |
 | `oversized_lmoment_block` | Python fit | a finite value above `1e100` exceeds the native L-moment safety bound |
 
+The extension also exposes `samlmu_censored`, `zero_inflated_parameters`, and
+`zero_inflated_cdf`, matching `lmoments.samlmu_censored`, `fit_zero_inflated`, and
+`cdf_zero_inflated` on `(time, cells)` float64 blocks. Nothing in the library
+dispatches to them, since no index calls those helpers yet (#1755); their entries
+in `tests/parity_registry.py` switch a stand-in module defined in `tests/conftest.py`.
+
 The single-series gamma and Pearson goodness-of-fit checks batch sorted calibration
 CDFs and KS D statistics in `gamma::gamma_ks_statistics` and
 `pearson::pearson_ks_statistics`. They share a private sorting and D-statistic helper.
@@ -3174,6 +3187,7 @@ are measured on macOS arm64
 | `hargreaves` | `hargreaves` | 4.441e-16 | 1.975e-16 |
 | `palmer_pdsi` | `palmer_k_prime`, `palmer_pdi`, `palmer_raw_zindex`, `palmer_water_balance` | 0.000e+00 | 0.000e+00 |
 | `palmer_scpdsi` | `palmer_k_prime`, `palmer_raw_zindex`, `palmer_water_balance`, `palmer_wells`, `scpdsi_duration_factors` | 0.000e+00 | 0.000e+00 |
+| `lmoments_censored` | `samlmu_censored` | 0.000e+00 | 0.000e+00 |
 | `pci` | `pci` | 0.000e+00 | 0.000e+00 |
 | `pearson_ks_statistics` | `pearson_ks_statistics` | 3.331e-16 | 1.830e-15 |
 | `penman_monteith` | `fao56_eto` | 8.882e-16 | 4.337e-16 |
@@ -3187,6 +3201,7 @@ are measured on macOS arm64
 | `spi_gamma_spatial_block` | `gamma_parameters`, `gamma_probabilities`, `norm_ppf`, `trailing_sum` | 7.105e-15 | 1.868e-13 |
 | `spi_pearson` | `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 8.604e-15 | 6.822e-14 |
 | `thornthwaite` | `thornthwaite` | 2.842e-14 | 2.208e-16 |
+| `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 2.132e-13 | 2.577e-14 |
 
 The largest measured absolute deviation is 4.547e-13 (`flood_pe`), more than two
 orders of magnitude inside `atol`. The arm64 FMA behavior described above is why the
