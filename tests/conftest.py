@@ -19,7 +19,7 @@ import structlog
 import xarray as xr
 from hypothesis import settings as hypothesis_settings
 
-from climate_indices import compute, logging_config, runs
+from climate_indices import _native_backend, compute, logging_config, runs
 from climate_indices.compound import _bootstrap as compound_bootstrap
 from climate_indices.drought import eto, palmer, pm_eto
 from climate_indices.fire import _native as fire_native
@@ -81,6 +81,16 @@ def python_backend(monkeypatch: pytest.MonkeyPatch) -> None:
     disable_native(monkeypatch)
 
 
+class _Undispatched(ModuleType):
+    """A stand-in dispatch module for kernels that no library module dispatches to yet (#1755)."""
+
+    _native: ModuleType | None = _native_backend.EXTENSION
+
+
+#: The switch of those kernels, which the parity registry and the benchmarks flip as a family's.
+UNDISPATCHED = _Undispatched("tests.undispatched_kernels")
+
+
 #: Each native family's dispatch module. Its ``_native`` attribute is the family's
 #: switch on the Rust kernels (``climate_indices._native_backend``): None keeps the
 #: family on its Python implementation, and a recorder instruments it, without
@@ -94,6 +104,7 @@ NATIVE_FAMILIES: dict[str, ModuleType] = {
     "flood": flood_native,
     "runs": runs,
     "compound": compound_bootstrap,
+    "undispatched": UNDISPATCHED,
 }
 
 

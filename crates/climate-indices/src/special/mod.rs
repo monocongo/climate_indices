@@ -46,7 +46,7 @@ const MAXLOG: f64 = 7.097_827_128_933_839_967_32E2;
 /// sqrt(2 pi), named `SQRTPI` in Cephes.
 const SQRT_2PI: f64 = 2.506_628_274_631_000_502_42E0;
 /// Euler-Mascheroni constant, xsf `SCIPY_EULER`.
-const EULER: f64 = 0.577_215_664_901_532_860_606_512_090_082_402_431;
+pub(crate) const EULER: f64 = 0.577_215_664_901_532_860_606_512_090_082_402_431;
 /// Iteration cap of `log1pmx`, Cephes `MAXITER`.
 const MAXITER: u64 = 500;
 
@@ -286,7 +286,7 @@ pub(crate) fn poch(a: f64, m: f64) -> f64 {
     (lgam(a + m) - lgam(a)).exp()
 }
 
-// zeta.h: Hurwitz zeta, only needed at q = 1 by lgam1p_taylor
+// zeta.h: Hurwitz zeta, only needed at q = 1
 
 /// (2k)! / B2k, the Euler-Maclaurin expansion coefficients.
 const ZETA_A: [f64; 12] = [
@@ -305,7 +305,7 @@ const ZETA_A: [f64; 12] = [
 ];
 
 /// Hurwitz zeta function for `q > 0`, Cephes `zeta`.
-fn zeta(x: f64, q: f64) -> f64 {
+pub(crate) fn zeta(x: f64, q: f64) -> f64 {
     debug_assert!(q > 0.0, "zeta is only ported for q > 0");
     if x == 1.0 {
         return f64::INFINITY;
