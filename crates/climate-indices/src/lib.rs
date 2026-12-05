@@ -223,17 +223,17 @@ pub enum ClimateError {
         /// A diagnostic description, not a stable failure identifier.
         message: &'static str,
     },
-    /// An argument value a kernel does not accept.
-    InvalidInput {
-        /// A diagnostic description, not a stable failure identifier.
-        message: &'static str,
-    },
     /// A series too short (or too sparse) to fill a rolling window.
     InsufficientData {
         /// The minimum number of periods the window needs.
         required: usize,
         /// The number of non-missing periods supplied.
         available: usize,
+    },
+    /// An argument value a kernel does not accept.
+    InvalidInput {
+        /// A diagnostic description, not a stable failure identifier.
+        message: &'static str,
     },
 }
 
