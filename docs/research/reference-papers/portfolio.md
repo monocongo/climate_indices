@@ -87,7 +87,7 @@ A search summary of the [2027 AMS Annual Meeting dates](https://annual.ametsoc.o
 
 ## Open risks for the maintainer
 
-- **B must fit a JHM *Article*.** Its planned scope is wide and the limit is 7,500 words (search summary). Check the limit and cut or split before drafting (#1644).
+- **B must fit a JHM *Article*.** Its planned scope is wide and the limit is 7,500 words (search summary). Check the limit before drafting; then cut, split, or submit over length with a justification and a request for Chief Editor approval (search summary, 2026-12-04) (#1644).
 - **AMS expects archived data and software with persistent identifiers** (search summary). Prepare the archive before submission (#1641).
 - If #1633 does not support the working claim, revise the claim for B. The maintainer's choice to submit B first still applies.
 
