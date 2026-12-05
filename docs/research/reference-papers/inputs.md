@@ -384,11 +384,11 @@ B=https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.09/cruts.2503051245.v4.09
   curl -fR -O "$B/pre/cru_ts4.09.1901.2024.pre.dat.nc.gz" -O "$B/pet/cru_ts4.09.1901.2024.pet.dat.nc.gz"
   printf '%s  %s\n' 2b0a8dc6a2969c28de8bfa89cfc569d12c706db7417b686837d7dc7c09b70aa5 cru_ts4.09.1901.2024.pre.dat.nc.gz 068563688aa559a41ca923ea1769795221bbb750085b743cab243ac6934d8b77 cru_ts4.09.1901.2024.pet.dat.nc.gz | shasum -a 256 -c || exit
   gunzip -k cru_ts4.09.1901.2024.pre.dat.nc.gz cru_ts4.09.1901.2024.pet.dat.nc.gz
-)
+) &&
 uv run python intercomparison/t3_global_sample.py prepare --pre "$DATA_DIR/cru_ts4.09.1901.2024.pre.dat.nc" --pet "$DATA_DIR/cru_ts4.09.1901.2024.pet.dat.nc"
 ```
 
-The `shasum` line checks the two downloads against the digests in `sources.json` before they are expanded.
+The `shasum` line checks the two downloads against the digests in `sources.json` before they are expanded, and `prepare` runs only if the steps in the parentheses succeed.
 `prepare` applies the selection rule again, requires the result to equal `selection.json`, and checks the tier content digest.
 To save the tier, add `--out "$DATA_DIR/tier.nc"` (about 12 MB; the path must not exist, and its filesystem must support hard links).
 If CRU stops serving these files, only a retained copy can rebuild the tier.
