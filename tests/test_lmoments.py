@@ -1,12 +1,15 @@
 """Tests for sample L-moments, the GLO, GEV and Pearson III estimators, and their CDFs.
 
-Oracles are closed forms, ``scipy.stats`` and numerical quadrature only (clean-room rule, #1744).
+Oracles are closed forms, exact rational arithmetic, ``scipy.stats``, numerical quadrature and
+this library's own Pearson III zero-mass fit only (clean-room rule, #1744).
 """
 
 from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
+from fractions import Fraction
+from itertools import combinations
 from math import pi, sqrt
 from pathlib import Path
 
@@ -14,7 +17,7 @@ import numpy as np
 import pytest
 from scipy import integrate, special, stats
 
-from climate_indices import lmoments
+from climate_indices import compute, lmoments
 
 
 @pytest.mark.parametrize("fitter", [lmoments.fit, lmoments.fit_glo, lmoments.fit_gev])
@@ -506,3 +509,276 @@ def test_fit_glo_zeroes_a_negligible_shape(bump: float, zeroed: bool) -> None:
         assert fitted["shape"] == pytest.approx(-t3)
     # the public estimator keeps the shape either way
     assert lmoments.pelglo(l1, l2, t3)[2] == -t3
+
+
+def _partial_pwm(sample: list[float], threshold: float, order: int) -> Fraction:
+    """Partial PWM as a U-statistic: the censored maximum of every subset of order + 1 values."""
+    maxima = [max(subset) for subset in combinations(sample, order + 1)]
+    return sum((Fraction(x) for x in maxima if x > threshold), Fraction(0)) / ((order + 1) * len(maxima))
+
+
+@pytest.mark.parametrize(
+    ("sample", "threshold"),
+    [
+        ([-5.0, -3.0, -1.0, 2.0, 6.0], -4.0),  # negative threshold, negative values survive it
+        ([-9.0, -7.0, -4.0, -2.0, -1.0], -8.0),  # every value negative
+        ([-9.0, -7.0, -4.0, -2.0, -1.0], -3.0),  # the zeros rank above the survivors: partial l2 < 0
+        ([0.0, 0.0, 0.0, 1.5, 2.0, 7.0, 9.0], 0.0),  # zero-heavy
+        ([1.0, 2.0, 2.0, 3.0, 5.0, 8.0], 2.0),  # ties at the threshold
+        ([1e6 + 0.25, 1e6 + 0.5, 1e6 + 1.0, 1e6 + 2.0, 1e6 + 4.0], 1e6 + 0.25),  # large location
+    ],
+)
+def test_censored_moments_match_exact_arithmetic(sample: list[float], threshold: float) -> None:
+    b0, b1, b2 = (_partial_pwm(sample, threshold, order) for order in range(3))
+    l2 = 2 * b1 - b0
+    expected = [float(b0), float(l2), float((6 * b2 - 6 * b1 + b0) / l2)]
+
+    shuffled = np.array([np.nan, *sample[::-1]])
+    # one sample has an exact t3 of zero, which needs an absolute floor above a few ulps
+    np.testing.assert_allclose(lmoments.samlmu_censored(shuffled, threshold), expected, rtol=1e-12, atol=1e-14)
+
+
+def test_censored_moments_are_unbiased_for_the_population_partial_moments() -> None:
+    parent = stats.gamma(2.0, scale=15.0)
+    threshold = 10.0
+    betas = [
+        integrate.quad(lambda f, r=r: parent.ppf(f) * f**r, parent.cdf(threshold), 1.0, limit=500)[0] for r in range(3)
+    ]
+    expected = (betas[0], 2.0 * betas[1] - betas[0], 6.0 * betas[2] - 6.0 * betas[1] + betas[0])
+
+    samples = parent.rvs((12, 100_000), random_state=104)
+    l1, l2, t3 = lmoments.samlmu_censored(samples, threshold)
+    # the first three partial L-moments are linear in the unbiased b'_r; t3 itself is a ratio
+    for estimate, population in zip((l1, l2, t3 * l2), expected, strict=True):
+        assert abs(estimate.mean() - population) < 4.0 * estimate.std() / sqrt(estimate.size)
+
+
+@pytest.mark.parametrize("threshold", [-11.0, -1e3])
+def test_censored_moments_equal_samlmu_when_nothing_is_censored(threshold: float) -> None:
+    block = _ragged_block()
+    np.testing.assert_array_equal(lmoments.samlmu_censored(block, threshold), lmoments.samlmu(block))
+
+
+def test_censored_moments_screen_unusable_columns() -> None:
+    block = np.column_stack(
+        [
+            np.arange(8.0),  # every value censored at 10
+            [11.0, 12.0, 13.0, *[np.nan] * 5],  # fewer than four values
+            np.full(8, np.nan),
+            [*np.arange(7.0) + 11.0, np.inf],
+            np.full(8, 990.1),  # constant, nothing censored
+            [*np.zeros(4), *np.full(4, 990.1)],  # constant above the threshold: the mass gives spread
+        ]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        moments = lmoments.samlmu_censored(block, 10.0)
+
+    assert np.isnan(moments[:, :5]).all()
+    assert np.isfinite(moments[:, 5]).all()
+
+
+def test_censored_moments_work_column_by_column_on_any_shape() -> None:
+    block = _ragged_block()
+    expected = np.stack([lmoments.samlmu_censored(block[:, i], 5.0) for i in range(block.shape[1])], axis=1)
+    masked = np.ma.array(np.where(np.isnan(block), -7.0, block), mask=np.isnan(block))
+
+    np.testing.assert_array_equal(lmoments.samlmu_censored(block, 5.0), expected)
+    np.testing.assert_array_equal(lmoments.samlmu_censored(masked, 5.0), expected)
+    np.testing.assert_array_equal(lmoments.samlmu_censored(block.reshape(40, 2, 3), 5.0), expected.reshape(3, 2, 3))
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_censored_moments_censor_ties_at_a_decimal_threshold(dtype: type[np.floating]) -> None:
+    # float32(0.1) exceeds the float64 0.1, yet it is a value recorded at the threshold
+    values = np.array([0.1, 0.1, 0.1, 1.0, 2.0, 5.0], dtype=dtype)
+    np.testing.assert_array_equal(lmoments.samlmu_censored(values, 0.1), lmoments.samlmu_censored(values, 0.5))
+
+
+def test_censored_moments_screen_an_infinite_observation() -> None:
+    sample = np.concatenate([[1.0, 2.0, 3.0, 4.0, 5.0], [1.0, 2.0, 3.0, 4.0, 5.0]])
+    for infinity in (-np.inf, np.inf):
+        with_infinity = np.append(sample, infinity)
+        assert np.isnan(lmoments.samlmu(with_infinity)).all()
+        assert np.isnan(lmoments.samlmu_censored(with_infinity, 0.0)).all()
+
+
+@pytest.mark.parametrize("threshold", [np.nan, np.inf, -np.inf])
+def test_censored_moments_reject_a_non_finite_threshold(threshold: float) -> None:
+    with pytest.raises(ValueError, match="finite"):
+        lmoments.samlmu_censored(np.arange(8.0), threshold)
+
+
+@pytest.mark.parametrize("threshold", [None, [0.5], object()])
+def test_censored_moments_reject_a_threshold_that_is_not_a_number(threshold: object) -> None:
+    with pytest.raises(ValueError, match="number"):
+        lmoments.samlmu_censored(np.arange(8.0), threshold)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(("dtype", "threshold"), [(np.float16, 1e5), (np.float16, -1e5), (np.float32, 1e39)])
+def test_censored_moments_reject_a_threshold_that_rounds_to_an_infinity(
+    dtype: type[np.floating], threshold: float
+) -> None:
+    # a coarse dtype makes a large finite threshold an infinity, which would censor everything
+    with pytest.raises(ValueError, match="finite"):
+        lmoments.samlmu_censored(np.arange(1.0, 6.0, dtype=dtype), threshold)
+
+
+def test_censored_moments_read_the_sample_no_more_often_than_samlmu() -> None:
+    class Counting:
+        """A lazy source, which a double conversion materializes twice."""
+
+        calls = 0
+
+        def __array__(self, dtype: object = None) -> np.ndarray:
+            Counting.calls += 1
+            return np.arange(1.0, 9.0)
+
+    lmoments.samlmu(Counting())
+    uncensored = Counting.calls
+    Counting.calls = 0
+
+    assert lmoments.samlmu_censored(Counting(), 0.0).shape == (3,)
+    assert Counting.calls <= uncensored
+
+
+_MIXED_ESTIMATORS = {"pe3": lmoments.pelpe3, "gev": lmoments.pelgev, "glo": lmoments.pelglo}
+
+
+def _zero_inflated_block() -> np.ndarray:
+    """Columns with no zeros, some zeros, only zeros, too few positives, and no observations."""
+    rng = np.random.default_rng(5)
+    block = rng.gamma(2.0, 15.0, (40, 5))
+    block[rng.choice(40, 12, replace=False), 1] = 0.0
+    block[:3, 1] = np.nan
+    block[:, 2] = 0.0
+    block[3:, 3] = 0.0
+    block[:, 4] = np.nan
+    return block
+
+
+@pytest.mark.parametrize("distribution", _MIXED_ESTIMATORS)
+def test_zero_inflated_fit_separates_the_zero_mass(distribution: str) -> None:
+    block = _zero_inflated_block()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        p0, *parameters = lmoments.fit_zero_inflated(block, distribution)
+
+    zeros = (block == 0.0).sum(axis=0)
+    np.testing.assert_array_equal(p0[:4], zeros[:4] / np.array([40, 37, 40, 40]))
+    assert np.isnan(p0[4])
+    for column in (0, 1):
+        positive = block[block[:, column] > 0.0, column]
+        expected = _MIXED_ESTIMATORS[distribution](*lmoments.samlmu(positive))
+        np.testing.assert_array_equal([parameter[column] for parameter in parameters], expected)
+        np.testing.assert_array_equal(
+            lmoments.fit_zero_inflated(block[:, column], distribution), [p0[column], *expected]
+        )
+    assert np.isnan(np.array(parameters)[:, 2:]).all()
+
+
+def test_zero_inflated_pe3_agrees_with_the_spi_fit() -> None:
+    rng = np.random.default_rng(6)
+    monthly = rng.gamma(2.0, 15.0, (40, 12))
+    monthly[rng.random(monthly.shape) < 0.3] = 0.0
+    expected = compute.pearson_parameters(monthly, 1981, 1981, 2020, compute.Periodicity.monthly)
+
+    # samlmu centers the sample and the SPI fit does not, so only rounding differs
+    np.testing.assert_allclose(lmoments.fit_zero_inflated(monthly, "pe3"), expected, rtol=1e-9)
+
+
+@pytest.mark.parametrize("distribution", _MIXED_ESTIMATORS)
+def test_zero_inflated_fit_follows_a_large_location_shift(distribution: str) -> None:
+    positive = np.random.default_rng(8).gamma(2.0, 15.0, 40)
+    series = np.concatenate([np.zeros(10), positive])
+    shifted = np.concatenate([np.zeros(10), positive + 1e9])
+    p0, loc, scale, shape = lmoments.fit_zero_inflated(series, distribution)
+
+    moved = lmoments.fit_zero_inflated(shifted, distribution)
+    # adding 1e9 rounds each value to 1.2e-7, about 1e-8 of the sample spread
+    np.testing.assert_allclose((moved[0], moved[2], moved[3]), (p0, scale, shape), rtol=1e-6)
+    # a relative tolerance on a location near 1e9 would pass an error of 1000
+    np.testing.assert_allclose(moved[1] - 1e9, loc, rtol=0.0, atol=1e-5)
+
+
+@pytest.mark.parametrize(
+    ("distribution", "parameters", "oracle"),
+    [
+        ("pe3", (20.0, 8.0, 1.2), lambda x: stats.pearson3.cdf(x, 1.2, loc=20.0, scale=8.0)),
+        ("gev", (20.0, 8.0, -0.2), lambda x: stats.genextreme.cdf(x, -0.2, loc=20.0, scale=8.0)),
+        ("gev", (20.0, 8.0, 1e-12), lambda x: stats.gumbel_r.cdf(x, loc=20.0, scale=8.0)),
+        ("glo", (20.0, 8.0, -0.2), lambda x: _glo_cdf(x, 20.0, 8.0, -0.2)),
+    ],
+)
+def test_zero_inflated_cdf_mixes_the_zero_mass(
+    distribution: str, parameters: tuple[float, float, float], oracle: Callable[[np.ndarray], np.ndarray]
+) -> None:
+    x = np.array([-1.0, 0.0, 1e-3, 15.0, 60.0, np.inf, np.nan])
+    expected = np.array([0.0, 0.3, *(0.3 + 0.7 * oracle(x[2:5])), 1.0, np.nan])
+
+    # 1e-10 covers the first-order effect of the 1e-12 shape against its Gumbel limit
+    np.testing.assert_allclose(lmoments.cdf_zero_inflated(x, 0.3, *parameters, distribution), expected, rtol=1e-10)
+
+
+@pytest.mark.parametrize("distribution", _MIXED_ESTIMATORS)
+def test_zero_inflated_cdf_without_a_continuous_fit(distribution: str) -> None:
+    x = np.array([-1.0, 0.0, 2.0, np.nan])
+    unfit = (np.nan, np.nan, np.nan)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        all_zero = lmoments.cdf_zero_inflated(x, 1.0, *unfit, distribution)
+        partial = lmoments.cdf_zero_inflated(x, 0.9, *unfit, distribution)
+
+    np.testing.assert_array_equal(all_zero, [0.0, 1.0, 1.0, np.nan])
+    np.testing.assert_array_equal(partial, [0.0, 0.9, np.nan, np.nan])
+
+
+@pytest.mark.parametrize("p0", [np.nan, -0.1, 1.1])
+def test_zero_inflated_cdf_is_missing_without_a_usable_zero_mass(p0: float) -> None:
+    result = lmoments.cdf_zero_inflated(np.array([-1.0, 0.0, 2.0]), p0, 1.0, 1.0, 0.0, "gev")
+    assert np.isnan(result).all()
+
+
+def test_zero_inflated_fit_and_cdf_broadcast_over_cells() -> None:
+    block = _zero_inflated_block()
+    probabilities = lmoments.cdf_zero_inflated(block, *lmoments.fit_zero_inflated(block, "gev"), "gev")
+
+    assert probabilities.shape == block.shape
+    np.testing.assert_array_equal(probabilities[block[:, 1] == 0.0, 1], 12 / 37)
+    assert ((probabilities[3:, :2] >= 0.0) & (probabilities[3:, :2] <= 1.0)).all()
+    assert isinstance(lmoments.cdf_zero_inflated(2.0, 0.5, 1.0, 1.0, 0.0, "gev"), float)
+
+
+def test_zero_inflated_cdf_treats_a_masked_quantile_as_missing() -> None:
+    x = np.ma.array([0.0, 2.0, -9999.0], mask=[0, 0, 1])
+    result = lmoments.cdf_zero_inflated(x, 0.3, 1.0, 1.0, 0.0, "gev")
+    assert result[0] == 0.3
+    assert np.isnan(result[2])
+
+
+@pytest.mark.parametrize("position", range(4))
+def test_zero_inflated_cdf_treats_a_masked_parameter_as_missing(position: int) -> None:
+    parameters: list[float | np.ma.MaskedArray] = [0.3, 1.0, 1.0, 0.0]
+    parameters[position] = np.ma.array([parameters[position]] * 2, mask=[0, 1])
+    result = lmoments.cdf_zero_inflated(np.array([2.0, 2.0]), *parameters, "gev")
+    assert np.isfinite(result[0])
+    assert np.isnan(result[1])
+
+
+@pytest.mark.parametrize("negative", [-0.5, -np.inf])
+def test_zero_inflated_fit_rejects_negative_values(negative: float) -> None:
+    with pytest.raises(ValueError, match="negative"):
+        lmoments.fit_zero_inflated(np.array([0.0, 1.0, 2.0, 3.0, negative]), "pe3")
+    # a masked negative is missing, not an observation
+    masked = np.ma.array([0.0, 1.0, 2.0, 3.0, 5.0, negative], mask=[0, 0, 0, 0, 0, 1])
+    assert lmoments.fit_zero_inflated(masked, "pe3")[0] == 0.2
+
+
+def test_zero_inflated_helpers_reject_an_unknown_distribution() -> None:
+    with pytest.raises(ValueError, match="gamma"):
+        lmoments.fit_zero_inflated(np.arange(8.0), "gamma")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="gamma"):
+        lmoments.cdf_zero_inflated(1.0, 0.5, 1.0, 1.0, 0.0, "gamma")  # type: ignore[arg-type]
+    # an unhashable value is not a distribution name either
+    with pytest.raises(ValueError, match="pe3"):
+        lmoments.fit_zero_inflated(np.arange(8.0), ["pe3"])  # type: ignore[arg-type]
