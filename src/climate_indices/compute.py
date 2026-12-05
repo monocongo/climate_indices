@@ -628,7 +628,8 @@ def _place_zeros(
     ``"classic"`` returns ``fitted_values`` unchanged. The other modes overwrite the
     positions in ``zero_mask`` with a score computed in closed form from each step's
     effective probability of zero ``p0``, the one the transform used after its
-    invalid-fit resets: on the normal scale ``Φ⁻¹(p0 / 2)`` for
+    invalid-fit resets (for Pearson Type III, the zero mass of ADR-0015,
+    decision 10): on the normal scale ``Φ⁻¹(p0 / 2)`` for
     ``"center_of_mass"`` and ``−φ(Φ⁻¹(p0)) / p0`` for ``"mean_zero"``. On the
     probability and bounded scales both modes place a zero at ``p0 / 2``, the centre
     of the zero mass, mapped to the requested scale; the ``"mean_zero"`` property
@@ -647,8 +648,9 @@ def _place_zeros(
         (years, time_steps) or (years, time_steps, ``*cells``)
     :param zero_mask: positions holding a zero (or, for Pearson Type III, a trace
         value, or for beta a one when ``upper``), broadcastable to ``fitted_values``
-    :param probabilities_of_zero: probability of the boundary value per step,
-        broadcastable to ``fitted_values`` along its trailing axes
+    :param probabilities_of_zero: probability mass of the boundary value per step
+        (for Pearson Type III, ``p0`` plus the fitted mass below zero),
+        broadcastable to ``fitted_values``
     :param zero_handling: the zero-handling mode
     :param output_scale: the scale ``fitted_values`` is on, one of ``OUTPUT_SCALES``
     :param upper: place the mass at 1 rather than the mass at 0
@@ -999,8 +1001,9 @@ def _pearson_fit(
         fitted cumulative probability and "bounded" returns ``2p - 1``, both without
         the inverse-normal transform
     :param zero_handling: where a zero or trace value (below 0.0005, where the
-        probability of zero is positive) is placed within the zero mass; a
-        non-classic mode overrides the support-limit masks at those positions
+        probability of zero is positive) is placed within the zero mass, which is
+        the probability of zero plus the fitted mass below zero; a non-classic mode
+        overrides the support-limit masks at those positions
     """
 
     # only fit to the distribution if the values array is valid/not missing
@@ -1017,6 +1020,11 @@ def _pearson_fit(
         # these sorts of values just fine given the proper parameters.
         zero_mask = np.logical_and((values < 0.0005), (probabilities_of_zero > 0.0))
         trace_mask = np.logical_and((values < 0.0005), (probabilities_of_zero <= 0.0))
+
+        # a zero position is scored at exactly zero, where the CDF is the fitted mass
+        # below zero; the copy leaves the caller's array alone
+        values = values.copy()
+        values[zero_mask] = 0.0
 
         # get the Pearson Type III cumulative density function value, from the Rust
         # kernel when it can take the inputs
@@ -1040,8 +1048,10 @@ def _pearson_fit(
                 ) from e
         values = cdf_values
 
-        # a zero value carries the point mass, in every mode
-        values[zero_mask] = 0.0
+        # the zero mass is p0 plus the fitted mass below zero (ADR-0015, decision 10);
+        # without a usable fit F(0) is NaN and p0 alone remains
+        values[zero_mask] = np.nan_to_num(values[zero_mask])
+        zero_masses = probabilities_of_zero + (1.0 - probabilities_of_zero) * np.where(zero_mask, values, 0.0)
 
         # The normal-scale sentinels keep norm.ppf finite just inside the
         # distribution's support boundaries, where the CDF is exactly 0 or 1.
@@ -1067,7 +1077,7 @@ def _pearson_fit(
 
             # a non-classic mode moves the zero and trace positions, overriding the
             # support-limit masks there (ADR-0015, decision 2)
-            fitted_values = _place_zeros(fitted_values, zero_mask, probabilities_of_zero, zero_handling, output_scale)
+            fitted_values = _place_zeros(fitted_values, zero_mask, zero_masses, zero_handling, output_scale)
 
         else:
             fitted_values = values
@@ -1261,17 +1271,19 @@ def transform_fitted_pearson(
         fitted cumulative probability, "bounded" returns ``2p - 1``, and "normal"
         (the default) returns the standard-normal z-score
     :param zero_handling: where a zero or trace value (below 0.0005, where the
-        probability of zero is positive) is placed within the zero mass:
-        ``"classic"`` (the default, and the existing behavior) scores it
-        ``Φ⁻¹(p0)`` unless a support-limit mask overrides that score,
-        ``"center_of_mass"`` ``Φ⁻¹(p0 / 2)``, and ``"mean_zero"``
-        ``−φ(Φ⁻¹(p0)) / p0``. Only steps whose effective ``p0`` satisfies
-        ``0 < p0 < 1`` are moved; a step whose fit failed, for example with fewer
-        than four non-zero calibration values, has ``p0`` reset to 0 and keeps the
-        classic score. A moved position overrides the support-limit masks. Trace
-        values move although ``p0`` counts only exact zeros, so the modes' mean
-        properties are approximate on this path. On the probability and bounded
-        scales both non-classic modes place it at ``p0 / 2``. See ADR-0015.
+        probability of zero is positive) is placed within the zero mass
+        ``m = p0 + (1 - p0) F(0)``, where ``F(0)`` is the fitted mass below zero
+        (0 where the fitted support starts at or above zero):
+        ``"classic"`` (the default) scores it ``Φ⁻¹(m)`` unless a support-limit
+        mask overrides that score, ``"center_of_mass"`` ``Φ⁻¹(m / 2)``, and
+        ``"mean_zero"`` ``−φ(Φ⁻¹(m)) / m``. Only steps whose effective ``p0``
+        and ``m`` lie between 0 and 1 are moved; a step whose fit failed, for
+        example with fewer than four non-zero calibration values, has ``p0`` reset
+        to 0 and keeps the classic score. A moved position overrides the
+        support-limit masks. Trace values move although ``p0`` counts only exact
+        zeros, so the modes' mean properties are approximate on this path. On the
+        probability and bounded scales both non-classic modes place it at
+        ``m / 2``. See ADR-0015.
     :return: 2-D array of transformed/fitted values, corresponding in size
              and shape of the input array
     :rtype: numpy.ndarray of floats

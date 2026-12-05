@@ -2168,14 +2168,19 @@ def _continuous_mixed_pit(
         raise ValueError("trace_mask must mark a subset of zero_mask.")
     # Compare at input precision so rounding the mixed CDF to float32 does not change the boundary.
     boundary = p0.astype(sample.dtype, copy=False)
-    # Probability-scale center_of_mass and mean_zero both use p0 / 2.
-    placement = (sample == boundary) | ((p0 > 0) & (p0 < 1) & (sample == (p0 / 2).astype(sample.dtype, copy=False)))
+    # Probability-scale center_of_mass and mean_zero both use half the zero mass.
+    centre = (p0 / 2).astype(sample.dtype, copy=False)
     if distribution is Distribution.pearson:
-        # A classic Pearson upper-support limit overrides the point mass with 1.
-        placement |= sample == 1
-    elif distribution is Distribution.gamma:
-        # Gamma SPI emits 0 for all-zero steps, but fit_diagnostics reports the fitted mass of 1.
-        placement |= (p0 == 1) & (sample == 0)
+        # The Pearson zero mass adds the fitted mass below zero to p0 (ADR-0015, decision 10), which
+        # this call does not receive: a step's marked probabilities must share one value of at least
+        # p0 / 2. A classic upper-support limit overrides it with 1.
+        lowest = np.where(valid & mass & (sample != 1), sample, np.inf).min(axis=0)
+        placement = (sample == 1) | ((sample >= centre) & (sample == lowest))
+    else:
+        placement = (sample == boundary) | ((p0 > 0) & (p0 < 1) & (sample == centre))
+        if distribution is Distribution.gamma:
+            # Gamma SPI emits 0 for all-zero steps, but fit_diagnostics reports the fitted mass of 1.
+            placement |= (p0 == 1) & (sample == 0)
     if np.any(valid & mass & (~np.isfinite(p0) | ~placement)):
         raise ValueError("zero_mask marks a probability incompatible with the point-mass placement.")
     continuous = valid & ~mass
@@ -2458,6 +2463,9 @@ def pit_uniformity(
         zero_mask: Boolean array matching probabilities. Mark the full point
             mass, including Pearson Type III traces scored inside the mass.
             Unmasked values of a mixed CDF are transformed to ``(p - p0)/(1 - p0)``.
+            A Pearson Type III zero mass also holds the fitted mass below zero, so
+            its marked probabilities need only share one value per calendar step
+            and cell, at least ``p0 / 2``, or equal 1.
         trace_mask: For Pearson Type III, mark the trace-only subset of
             ``zero_mask`` so the shares distinguish traces from exact zeros.
             If absent, every masked probability is counted as an exact zero.

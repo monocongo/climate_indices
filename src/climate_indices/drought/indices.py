@@ -1021,7 +1021,9 @@ def spi(
         unless a Pearson Type III support-limit mask overrides that score;
         ``"center_of_mass"`` scores it ``Φ⁻¹(p0 / 2)`` (Stagge et al., 2015); and
         ``"mean_zero"`` scores it ``−φ(Φ⁻¹(p0)) / p0`` (Allen and Otero, 2024), the
-        conditional mean of the zero mass. Only steps whose effective ``p0``
+        conditional mean of the zero mass. For Pearson Type III the mass these
+        scores use also holds the fitted probability below zero,
+        ``p0 + (1 - p0) F(0)``. Only steps whose effective ``p0``
         satisfies ``0 < p0 < 1`` are moved: a Pearson step with fewer than four
         non-zero calibration values has its ``p0`` reset to 0, so its zeros keep
         the classic score (-3.09 on the normal scale) in every mode. Pearson moves

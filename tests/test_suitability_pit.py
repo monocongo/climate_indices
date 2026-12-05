@@ -176,9 +176,53 @@ def test_pearson_trace_mask_must_include_point_mass_and_reports_both_shares():
     assert result.ks_statistic[0] == pytest.approx(1 - scipy.stats.gamma.cdf(3, a=4), abs=1e-14)
 
 
+@pytest.mark.parametrize("zero_handling", ["classic", "center_of_mass", "mean_zero"])
+def test_a_pearson_zero_mass_with_support_below_zero_is_accepted(zero_handling):
+    precipitation = np.full(24, 5.0)
+    precipitation[:12] = 0
+    parameters = {
+        "prob_zero": np.full(12, 0.4),
+        "loc": np.full(12, 5.0),
+        "scale": np.full(12, 10.0),
+        "skew": np.ones(12),
+    }
+    probabilities = indices.spi(
+        precipitation,
+        1,
+        Distribution.pearson,
+        START,
+        START,
+        START + 1,
+        MONTHLY,
+        fitting_params=parameters,
+        zero_handling=zero_handling,
+        output_scale="probability",
+    )
+
+    result = _pit(
+        probabilities,
+        distribution=Distribution.pearson,
+        prob_zero=parameters["prob_zero"],
+        zero_mask=precipitation == 0,
+    )
+
+    assert (result.zero_share == 0.5).all()
+    # one positive value per step, so K-S is max(u, 1 - u) of the continuous PIT u = F(x)
+    u = scipy.stats.pearson3.cdf(5.0, 1.0, loc=5.0, scale=10.0)
+    np.testing.assert_allclose(result.ks_statistic, max(u, 1.0 - u), atol=1e-14)
+
+
+def test_pearson_marked_zeros_of_one_step_must_share_a_probability():
+    values = np.full(24, 0.9)
+    values[12] = 0.8
+    with pytest.raises(ValueError, match="zero_mask.*incompatible"):
+        _pit(values, distribution=Distribution.pearson, prob_zero=np.full(12, 0.4), zero_mask=np.ones(24, dtype=bool))
+
+
 @pytest.mark.parametrize(
     ("distribution", "p0", "probability"),
-    [(Distribution.gamma, 0.4, 0.9), (Distribution.pearson, 0.4, 0.9), (Distribution.gamma, 1.0, 0.5)],
+    # a Pearson zero mass is at least p0, so no placement lies below p0 / 2
+    [(Distribution.gamma, 0.4, 0.9), (Distribution.pearson, 0.4, 0.1), (Distribution.gamma, 1.0, 0.5)],
 )
 @pytest.mark.parametrize("all_masked", [False, True])
 def test_incompatible_masked_probabilities_are_rejected(distribution, p0, probability, all_masked):

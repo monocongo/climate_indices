@@ -58,6 +58,18 @@ def _assert_each_months_zeros(computed: np.ndarray, values: np.ndarray, expected
         np.testing.assert_allclose(computed[zeros, month], expected_scores[month], atol=1e-12)
 
 
+def _zero_masses(values: np.ndarray, distribution: indices.Distribution, probabilities_of_zero: Any) -> np.ndarray:
+    """
+    Each month's zero mass: p0, to which Pearson adds the F(0) of its 1981-2020 fit,
+    evaluated with SciPy (ADR-0015, decision 10).
+    """
+    masses = np.broadcast_to(probabilities_of_zero, (12,)).astype(float)
+    if distribution is indices.Distribution.gamma:
+        return masses
+    _, loc, scale, skew = compute.pearson_parameters(values.copy(), 1981, 1981, 2020, _MONTHLY)
+    return np.asarray(masses + (1.0 - masses) * scipy.stats.pearson3.cdf(0.0, skew, loc=loc, scale=scale))
+
+
 def _spi(values: np.ndarray, distribution: indices.Distribution, **kwargs: Any) -> np.ndarray:
     """SPI-1 of a 1981-onward monthly series, calibrated on 1981-2020 unless told otherwise."""
     calibration = kwargs.pop("calibration", (1981, 2020))
@@ -103,12 +115,13 @@ def test_gamma_zero_scores_match_the_closed_forms(zero_handling: str) -> None:
 
 @pytest.mark.parametrize("zero_handling", ["center_of_mass", "mean_zero"])
 def test_pearson_zero_scores_match_the_closed_forms(zero_handling: str) -> None:
-    """A Pearson Type III zero takes the mode's score for the calibration zero fraction."""
+    """A Pearson Type III zero takes the mode's score for its month's zero mass."""
     values = _half_zero_monthly()
 
     computed = _spi(values, indices.Distribution.pearson, zero_handling=zero_handling).reshape(values.shape)
 
-    np.testing.assert_allclose(computed[values == 0], _zero_score(0.5, zero_handling), atol=1e-12)
+    masses = _zero_masses(values, indices.Distribution.pearson, 0.5)
+    _assert_each_months_zeros(computed, values, np.array([_zero_score(mass, zero_handling) for mass in masses]))
 
 
 @pytest.mark.parametrize("distribution", _DISTRIBUTIONS)
@@ -131,15 +144,15 @@ def test_non_zero_values_keep_their_classic_transform(distribution: indices.Dist
 def test_each_steps_zeros_take_the_score_of_that_steps_zero_mass(
     compute_index: Callable[..., np.ndarray], distribution: indices.Distribution, zero_handling: str
 ) -> None:
-    """Month m's zeros score the closed form for month m's own p0 = 2 * (m + 1) / 40."""
+    """Month m's zeros score the closed form for month m's own zero mass, from p0 = 2 * (m + 1) / 40."""
     values = _stepped_zero_monthly()
 
     computed = compute_index(
         values.flatten(), 1, distribution, 1981, 1981, 2020, _MONTHLY, zero_handling=zero_handling
     ).reshape(values.shape)
 
-    expected = [_zero_score(probability, zero_handling) for probability in _STEPPED_PROBABILITIES_OF_ZERO]
-    _assert_each_months_zeros(computed, values, np.array(expected))
+    masses = _zero_masses(values, distribution, _STEPPED_PROBABILITIES_OF_ZERO)
+    _assert_each_months_zeros(computed, values, np.array([_zero_score(mass, zero_handling) for mass in masses]))
 
 
 # supplied Pearson Type III parameters whose lower bound, loc - 2 * scale / skew = -15,
@@ -174,9 +187,59 @@ def test_the_transforms_and_fit_and_standardize_score_each_steps_zeros(zero_hand
         compute.fit_and_standardize(values, indices.Distribution.pearson, *arguments, pearson, **mode),
     )
 
-    expected = [_zero_score(probability, zero_handling or "classic") for probability in _STEPPED_PROBABILITIES_OF_ZERO]
-    for result in results:
-        _assert_each_months_zeros(result, values, np.array(expected))
+    # the Pearson support reaches below zero, so F(0) of the fit joins each zero mass
+    below_zero = scipy.stats.pearson3.cdf(0.0, 1.0, loc=5.0, scale=10.0)
+    pearson_masses = _STEPPED_PROBABILITIES_OF_ZERO + (1.0 - _STEPPED_PROBABILITIES_OF_ZERO) * below_zero
+    for masses, group in ((_STEPPED_PROBABILITIES_OF_ZERO, results[:2]), (pearson_masses, results[2:])):
+        expected = [_zero_score(probability, zero_handling or "classic") for probability in masses]
+        for result in group:
+            _assert_each_months_zeros(result, values, np.array(expected))
+
+
+@pytest.mark.parametrize(("zero_handling", "position"), [("classic", 1.0), ("center_of_mass", 0.5)])
+def test_pearson_zero_mass_includes_the_fitted_mass_below_zero(zero_handling: str, position: float) -> None:
+    """
+    With support below zero the zero mass is p0 + (1 - p0) F(0), so a classic zero is the
+    limit of the positive values from above and a moved zero sits inside that mass (#1758).
+    """
+    values = np.tile(np.array([[0.0], [0.0003], [0.001], [60.0]]), (1, 12))
+    parameters = {
+        "probabilities_of_zero": np.full(12, 0.25),
+        "locs": np.full(12, 5.0),
+        "scales": np.full(12, 10.0),
+        "skews": np.full(12, 1.0),
+    }
+    original = values.copy()
+
+    computed = compute.transform_fitted_pearson(
+        values, 2000, 2000, 2003, _MONTHLY, **parameters, output_scale="probability", zero_handling=zero_handling
+    )
+
+    zero_mass = 0.25 + 0.75 * scipy.stats.pearson3.cdf(0.0, 1.0, loc=5.0, scale=10.0)
+    # the exact zero and the trace share the position
+    np.testing.assert_allclose(computed[:2], position * zero_mass, atol=1e-12)
+    # 0.001 is above the trace floor: H rises by about 0.75 f(0) 0.001, some 3e-5
+    above = computed[2] - zero_mass
+    assert np.all((above > 0.0) & (above < 1e-4))
+    np.testing.assert_array_equal(values, original)
+
+
+@pytest.mark.parametrize("zero_handling", _MODES)
+def test_pearson_zero_keeps_p0_without_a_usable_fit(zero_handling: str) -> None:
+    """A zeroed parameter set has no F(0), so the zero mass is p0 alone."""
+    values = np.zeros((2, 12))
+    parameters = {
+        "probabilities_of_zero": np.full(12, 0.25),
+        "locs": np.zeros(12),
+        "scales": np.zeros(12),
+        "skews": np.zeros(12),
+    }
+
+    computed = compute.transform_fitted_pearson(
+        values, 2000, 2000, 2001, _MONTHLY, **parameters, zero_handling=zero_handling
+    )
+
+    np.testing.assert_allclose(computed, _zero_score(0.25, zero_handling), atol=1e-12)
 
 
 @pytest.mark.parametrize("zero_handling", ["center_of_mass", "mean_zero"])
@@ -192,9 +255,11 @@ def test_pearson_moves_trace_values_with_the_exact_zeros(zero_handling: str) -> 
     computed = _spi(values, indices.Distribution.pearson, zero_handling=zero_handling).reshape(values.shape)
 
     # 10 exact zeros in each month's 40 calibration values; the 10 traces are not zeros
-    expected = _zero_score(0.25, zero_handling)
-    np.testing.assert_allclose(computed[values == 0.0], expected, atol=1e-12)
-    np.testing.assert_allclose(computed[values == 0.0003], expected, atol=1e-12)
+    masses = _zero_masses(values, indices.Distribution.pearson, 0.25)
+    expected = np.array([_zero_score(mass, zero_handling) for mass in masses])
+    for boundary in (0.0, 0.0003):
+        rows = np.all(values == boundary, axis=1)
+        np.testing.assert_allclose(computed[rows], np.tile(expected, (10, 1)), atol=1e-12)
 
 
 def test_pearson_mode_overrides_the_support_limit_mask_at_zeros() -> None:
@@ -294,19 +359,20 @@ def test_the_probability_scales_place_a_moved_zero_at_the_centre_of_the_zero_mas
     zero_handling: str, distribution: indices.Distribution, output_scale: str
 ) -> None:
     """
-    On the probability scales a zero maps to p0 under "classic" and to p0 / 2 under both
-    other modes, "mean_zero" included (ADR-0015, decision 7); other values keep their
-    classic probability.
+    On the probability scales a zero maps to its zero mass under "classic" and to half
+    of it under both other modes, "mean_zero" included (ADR-0015, decision 7); other
+    values keep their classic probability.
     """
     values = _half_zero_monthly()
 
     classic = _spi(values, distribution, output_scale=output_scale)
     computed = _spi(values, distribution, output_scale=output_scale, zero_handling=zero_handling)
 
-    zero_probability = 0.5 if zero_handling == "classic" else 0.25
-    expected = zero_probability if output_scale == "probability" else (2.0 * zero_probability) - 1.0
+    masses = _zero_masses(values, distribution, 0.5)
+    probabilities = masses if zero_handling == "classic" else masses / 2.0
+    expected = probabilities if output_scale == "probability" else (2.0 * probabilities) - 1.0
+    _assert_each_months_zeros(computed.reshape(values.shape), values, expected)
     zeros = values.flatten() == 0
-    np.testing.assert_allclose(computed[zeros], expected, atol=1e-12)
     np.testing.assert_array_equal(computed[~zeros], classic[~zeros])
 
 
