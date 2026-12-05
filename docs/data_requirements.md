@@ -63,11 +63,11 @@ rejects unrecognized declarations.
   `ShortCalibrationWarning`, and more than 20% missing values inside the
   period emits a warning about fitting reliability.
 - When no calibration period is given, the xarray API uses the full input
-  range. For a single-series (1-D) in-memory input that contains NaNs and takes
-  `calibration_year_initial`/`calibration_year_final` (the fitting-based
-  indices), it raises `InsufficientDataError` when fewer than 30 effective
+  range. For a fitting-based index's single-series (1-D) in-memory input that
+  contains NaNs, it raises `InsufficientDataError` when fewer than 30 effective
   non-NaN years fall inside that range; a complete input shorter than 30 years proceeds with
-  only `ShortCalibrationWarning`.
+  only `ShortCalibrationWarning`. PNP, EDDI, SPAI, and the flood indices skip
+  this check.
 - That effective-year check reads input values and samples a single series, so
   it does not run on gridded (more than one dimension) or Dask-backed inputs:
   neither path enforces a per-cell 30-year non-NaN minimum, and a grid whose
