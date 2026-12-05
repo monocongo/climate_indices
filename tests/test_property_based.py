@@ -550,9 +550,9 @@ def test_pdsi_awc_sensitivity(awc_low: float, awc_high: float) -> None:
 
     Regression pin, not a Palmer theorem: on this record the mean PDSI is higher
     at a high Available Water Capacity than at a low one. Palmer calibrates on
-    the whole record, so the means are positive although precipitation stays
-    below PET. If this fails, check tests/fixture/nclimdiv and NCEI pdi.f before
-    changing code.
+    this same record, so precipitation below PET does not read as drought here:
+    both means are slightly positive. If this fails, check tests/fixture/nclimdiv
+    and NCEI pdi.f before changing code.
     """
     rng = np.random.default_rng(42)
     num_months = 120  # 10 years
