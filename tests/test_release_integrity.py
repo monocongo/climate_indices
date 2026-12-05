@@ -1107,22 +1107,46 @@ def test_native_pytest_leg_builds_the_extension_and_cannot_skip_the_parity_suite
 
 def test_native_job_installs_the_aws_extra_for_the_raster_tests() -> None:
     """Without rasterio and rioxarray the raster cases in `tests/test_aws_ingest.py` skip in every leg."""
-    assert "run: uv sync --locked --dev --extra aws --no-build\n" in _native_jobs()["test-native"]
+    # the whole step, so a commented-out line or a changed condition fails too
+    install = (
+        "\n      - name: Install dependencies\n"
+        "        run: uv sync --locked --dev --extra aws --no-build\n"
+        "        if: matrix.python-version != '3.15'\n"
+    )
+    assert install in _native_jobs()["test-native"]
 
 
 def test_benchmark_job_runs_the_flood_benchmarks_against_a_built_extension() -> None:
-    """Without the extension every Rust flood benchmark, speed guards included, skips.
+    """Without the extension the Rust flood benchmarks, speed guards included, skip.
 
     The other benchmarks run first, before the build, so they keep measuring the pure-Python paths.
     """
     workflow = (ROOT / ".github" / "workflows" / "benchmarks.yml").read_text(encoding="utf-8")
     job = _workflow_job(workflow, "benchmark")
-    others = job.index("--ignore=tests/test_benchmark_flood.py")
-    build = job.index("run: uv run --no-sync --no-build maturin develop --release")
-    flood = job.index("pytest tests/test_benchmark_flood.py -m benchmark --benchmark-enable")
 
-    assert others < build < flood
-    assert "CLIMATE_INDICES_REQUIRE_NATIVE: '1'" in job[build:flood]
+    def step(name: str) -> str:
+        # a step runs until the blank line that separates it from the next
+        return job.split(f"\n      - name: {name}\n")[1].split("\n\n")[0].rstrip()
+
+    order = [
+        job.index(f"\n      - name: {name}\n")
+        for name in ("Run benchmarks", "Build the Rust extension", "Run Rust flood benchmarks")
+    ]
+    assert order == sorted(order)
+    assert "--ignore=tests/test_benchmark_flood.py" in step("Run benchmarks")
+    # whole steps, so a commented-out line or an added condition fails too
+    assert (
+        step("Build the Rust extension")
+        == "        run: uv run --no-sync --no-build maturin develop --release --locked"
+    )
+    assert step("Run Rust flood benchmarks") == (
+        "        env:\n"
+        "          CLIMATE_INDICES_REQUIRE_NATIVE: '1'\n"
+        "        run: |\n"
+        "          uv run --no-sync --no-build pytest tests/test_benchmark_flood.py -m benchmark --benchmark-enable \\\n"
+        "            --benchmark-json=flood-benchmark-results.json \\\n"
+        "            --benchmark-columns=mean,stddev,rounds"
+    )
 
 
 def test_native_wheel_job_checks_built_wheels_outside_the_checkout() -> None:
