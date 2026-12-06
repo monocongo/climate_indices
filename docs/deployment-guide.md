@@ -140,7 +140,7 @@ git push origin vX.Y.Z
 5. Install the Rust toolchain and build the extension: `maturin develop --release --locked`
 6. Run the flood benchmarks, Rust against Python, with `CLIMATE_INDICES_REQUIRE_NATIVE=1`; results go to `flood-benchmark-results.json`
 7. Store both result files as an artifact
-8. Compare against baseline when `.benchmarks/baseline.json` exists
+8. Compare `benchmark-results.json` against baseline when `.benchmarks/baseline.json` exists; the flood results are stored but not compared
 
 **Benchmark Results**:
 - Stored in GitHub Actions artifacts

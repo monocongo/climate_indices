@@ -3576,7 +3576,7 @@ Steps:
   5. Install the Rust toolchain; maturin develop --release --locked
   6. Run the flood benchmarks (Rust against Python) with CLIMATE_INDICES_REQUIRE_NATIVE=1
   7. Upload benchmark artifacts
-  8. Compare against baseline when available
+  8. Compare benchmark-results.json against baseline when available (flood results are stored, not compared)
 ```
 
 ### Docker Container
