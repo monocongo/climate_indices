@@ -1143,9 +1143,10 @@ def test_pearson_fit_diagnostics_zero_mass_uses_the_cdf_kernel(monkeypatch, prec
     assert {"pearson_parameters", "pearson_cdf"} <= calls
     _assert_parity(rust.zero_mass, python.zero_mass)
     assert rust.fell_back_to_gamma == python.fell_back_to_gamma
-    # the full (period, cell) parameters would make the kernel decline, so the one-row layout is what reaches it
+    # the full (period, cell) parameters would make the kernel decline, so the one-row layout is what reaches it;
+    # it also declines under any floating-point policy but all-ignore, which _rust_and_python sets above
     recorder = _Recorder(native)
-    with monkeypatch.context() as patched:
+    with monkeypatch.context() as patched, np.errstate(all="ignore"):
         patched.setattr(compute, "_native", recorder)
         zero_mass = compute._pearson_zero_mass(
             np.full((12, 3), 0.25), np.full((12, 3), 5.0), np.full((12, 3), 10.0), np.full((12, 3), 1.0)
