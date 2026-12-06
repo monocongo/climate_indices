@@ -1538,6 +1538,8 @@ class _AdapterSpec:
 
     def __post_init__(self) -> None:
         """Reject a registration the wrapped function cannot satisfy, at decoration time."""
+        # a callable without __name__/__qualname__ fails here, as it did when the decorator read them eagerly
+        _ = (self.func_name, self.implementation)
         declared = set(self.signature.parameters)
         if isinstance(self.calendar, str) and self.calendar not in declared:
             raise ValueError(f"Calendar parameter {self.calendar!r} is not accepted by {self.func_name}")
