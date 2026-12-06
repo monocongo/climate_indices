@@ -1139,12 +1139,23 @@ def test_native_wheel_job_checks_built_wheels_outside_the_checkout() -> None:
     assert "climate_indices.spi(dataarray, 3, indices.Distribution.gamma)" in wheel_job
 
 
+_PY_HEREDOC = re.compile(
+    # a command line that ends with the quoted heredoc opener, through a terminator at the same indent
+    r"(?m)^(?P<indent>[ \t]*)[^\n]*<<'PY'[ \t]*\n(?P<body>.*?)^(?P=indent)PY[ \t]*$",
+    re.DOTALL,
+)
+
+
 def _smoke_script(job: str) -> ast.Module:
-    """The parsed wheel smoke script a job inlines: the `<<'PY'` heredoc that defines `class Recorder`."""
-    scripts = re.findall(r"<<'PY'\n(.*?)\n\s*PY\n", job, re.DOTALL)
-    script = next((textwrap.dedent(text) for text in scripts if "class Recorder" in text), None)
-    assert script is not None, "expected a <<'PY' heredoc that defines `class Recorder` in this job"
-    return ast.parse(source=script)
+    """The parsed wheel smoke script a job inlines: the `python - <<'PY'` heredoc that defines `Recorder`."""
+    scripts = [ast.parse(textwrap.dedent(match.group("body"))) for match in _PY_HEREDOC.finditer(job)]
+    smoke = [
+        script
+        for script in scripts
+        if any(isinstance(node, ast.ClassDef) and node.name == "Recorder" for node in script.body)
+    ]
+    assert len(smoke) == 1, f"expected one `<<'PY'` heredoc that defines `class Recorder`, found {len(smoke)}"
+    return smoke[0]
 
 
 def _smoke_recorder(job: str) -> type:
@@ -1181,8 +1192,8 @@ def test_smoke_dispatch_gate_counts_only_a_live_top_level_assertion() -> None:
     """A commented-out or unreachable gate must not satisfy the wheel-job integrity checks (#1781)."""
 
     def job(body: str) -> str:
-        indented = textwrap.indent(text=f"class Recorder:\n    pass\n\n{body}\n", prefix="          ")
-        return f"run: |\n  python - <<'PY'\n{indented}          PY\n"
+        indented = textwrap.indent(text=f"class Recorder:\n    pass\n\n{body}\n", prefix="    ")
+        return f"run: |\n  python - <<'PY'\n{indented}  PY\n"
 
     live = 'assert recorder.calls == {"norm_ppf"}, recorder.calls'
     assert _smoke_dispatch_gate(job=job(live)) == {"norm_ppf"}
@@ -1196,6 +1207,17 @@ def test_smoke_dispatch_gate_counts_only_a_live_top_level_assertion() -> None:
         workflow = job(body=body)
         with pytest.raises(AssertionError, match="expected one top-level|recorder.calls =="):
             _smoke_dispatch_gate(job=workflow)
+
+
+def test_smoke_script_ignores_a_decoy_heredoc() -> None:
+    """A second heredoc that defines `Recorder` must not satisfy the gate for the executed script (#1781)."""
+    decoy = (
+        "run: |\n  python - <<'PY'\n"
+        '  class Recorder:\n      pass\n  assert recorder.calls == {"norm_ppf"}, recorder.calls\n  PY\n'
+    )
+    executed = "  python - <<'PY'\n  class Recorder:\n      pass\n  assert recorder.calls == set()\n  PY\n"
+    with pytest.raises(AssertionError, match="one .*heredoc that defines"):
+        _smoke_dispatch_gate(job=decoy + executed)
 
 
 @pytest.mark.parametrize(
