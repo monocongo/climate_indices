@@ -3292,6 +3292,10 @@ _FIT_DIAGNOSTICS_STAGGE_2015 = (
     "Candidate distributions for climatological drought indices (SPI and SPEI). "
     "International Journal of Climatology, 35(13), 4027-4040. https://doi.org/10.1002/joc.4267"
 )
+_FIT_DIAGNOSTICS_ADR_0015 = (
+    "climate_indices ADR-0015, decision 10: zero handling in standardized indices "
+    "(docs/adr/0015-zero-handling-in-standardized-indices.md)."
+)
 _FIT_DIAGNOSTICS_MASSEY_1951 = (
     "Massey, F. J. (1951). The Kolmogorov-Smirnov test for goodness of fit. "
     "Journal of the American Statistical Association, 46(253), 68-78. "
@@ -3369,11 +3373,11 @@ _FIT_DIAGNOSTICS_CF_METADATA: dict[str, dict[str, str]] = {
         "long_name": "Zero mass including the fitted mass below zero",
         "units": "1",
         "description": (
-            "Probability a zero accumulation scores at: the probability of zero plus, for Pearson Type III, "
-            "the fitted mass below zero. It equals the probability of zero for gamma and where the "
-            "fitted Pearson Type III support starts at or above zero."
+            "Probability a zero accumulation scores at in the classic mode: the probability of zero plus, "
+            "for Pearson Type III, the fitted mass below zero. It equals the probability of zero for gamma, "
+            "where the fitted Pearson Type III support starts at or above zero, and where there is no usable fit."
         ),
-        "references": _FIT_DIAGNOSTICS_STAGGE_2015,
+        "references": _FIT_DIAGNOSTICS_ADR_0015,
     },
     "n_valid": {
         "long_name": "Valid calibration sample count",
