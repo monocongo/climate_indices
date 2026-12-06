@@ -1097,7 +1097,7 @@ def test_censored_fit_censors_ties_at_a_decimal_threshold(dtype: type[np.floatin
     np.testing.assert_array_equal(fitted, reference)
 
 
-@pytest.mark.parametrize("threshold", [np.nan, np.inf, None])
+@pytest.mark.parametrize("threshold", [np.nan, np.inf, None, 10**400])
 def test_censored_fit_rejects_an_unusable_threshold(threshold: object) -> None:
     with pytest.raises(ValueError, match="threshold"):
         lmoments.fit_censored(values=np.arange(8.0), threshold=threshold, distribution="gev")  # type: ignore[arg-type]

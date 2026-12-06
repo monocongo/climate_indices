@@ -224,6 +224,8 @@ def _censoring_threshold(data: np.ndarray, threshold: float) -> float:
         threshold = float(threshold)
     except (TypeError, ValueError) as error:
         raise ValueError(f"The censoring threshold must be a number, not {threshold!r}") from error
+    except OverflowError as error:
+        raise ValueError("The censoring threshold must be finite") from error
     if np.issubdtype(data.dtype, np.floating):
         # compare in the data's own precision, as ``values <= threshold`` does
         with np.errstate(over="ignore"):
