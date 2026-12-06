@@ -1018,8 +1018,19 @@ def _pearson_zero_mass(
     which a float32 ``p0`` can round past.
     """
     p0 = np.asarray(probabilities_of_zero)
+    # One row of columns is the layout the native kernel takes. The full (period, cell) parameters share the
+    # array's rank, so the kernel would decline them, and F(0) would then come from SciPy while the transform's
+    # F(0) comes from Rust, whose agreement is only contracted to 1e-10.
+    columns = (1, p0.size)
     with np.errstate(invalid="ignore", divide="ignore"):
-        below_zero = np.nan_to_num(_pearson_cdf(values=np.zeros(p0.shape), skew=skew, loc=loc, scale=scale))
+        below_zero = np.nan_to_num(
+            _pearson_cdf(
+                values=np.zeros(columns),
+                skew=np.reshape(np.broadcast_to(np.asarray(skew), p0.shape), columns),
+                loc=np.reshape(np.broadcast_to(np.asarray(loc), p0.shape), columns),
+                scale=np.reshape(np.broadcast_to(np.asarray(scale), p0.shape), columns),
+            )
+        ).reshape(p0.shape)
     below_zero = np.where(np.isfinite(skew) & np.isfinite(loc) & np.isfinite(scale), below_zero, 0.0)
     result: np.ndarray = np.minimum(p0 + (1.0 - p0) * below_zero, 1.0)
     return result
@@ -4417,14 +4428,6 @@ class FitDiagnostics:
     #: without calibration data, and the transform clamps an all-zero step's mass
     #: to 0, which this field reports as 1.0.
     prob_zero: np.ndarray
-    #: The probability the transform scores a zero accumulation at, per calendar step:
-    #: ``prob_zero`` for gamma, and for Pearson Type III ``prob_zero`` plus the fitted
-    #: mass below zero, ``p0 + (1 - p0) F(0)`` (ADR-0015, decision 10). It equals
-    #: ``prob_zero`` where the fitted support starts at or above zero and where there is
-    #: no usable fit. A classic zero at a support limit is pinned to the limit instead.
-    #: :func:`climate_indices.suitability.pit_uniformity` takes it for given parameters,
-    #: not for ones the library fitted from the data (ADR-0015).
-    zero_mass: np.ndarray
     #: Number of non-missing, non-zero calibration values entering the
     #: Kolmogorov-Smirnov test.
     n_valid: np.ndarray
@@ -4438,6 +4441,15 @@ class FitDiagnostics:
     ks_p_value: np.ndarray
     #: Whether a Pearson Type III fit fell back to gamma.
     fell_back_to_gamma: bool
+    #: The probability the transform scores a zero accumulation at, per calendar step:
+    #: ``prob_zero`` for gamma, and for Pearson Type III ``prob_zero`` plus the fitted
+    #: mass below zero, ``p0 + (1 - p0) F(0)`` (ADR-0015, decision 10). It equals
+    #: ``prob_zero`` where the fitted support starts at or above zero and where there is
+    #: no usable fit. A classic zero at a support limit is pinned to the limit instead.
+    #: It is last so that a positional construction keeps the fields it already passed.
+    #: :func:`climate_indices.suitability.pit_uniformity` takes it for given parameters,
+    #: not for ones the library fitted from the data (ADR-0015).
+    zero_mass: np.ndarray
 
 
 def _ks_fit_diagnostics(
@@ -4576,15 +4588,16 @@ def fit_diagnostics(
     zero_mass = (
         _pearson_zero_mass(parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"])
         if fitted.distribution is Distribution.pearson
-        else parameters["prob_zero"]
+        # a gamma zero mass is the probability of zero, copied so the two fields share no buffer
+        else parameters["prob_zero"].copy()
     )
     return FitDiagnostics(
         distribution=fitted.distribution,
         parameters=parameters,
         prob_zero=parameters["prob_zero"],
-        zero_mass=zero_mass,
         n_valid=n_valid,
         ks_statistic=ks_statistic,
         ks_p_value=ks_p_value,
         fell_back_to_gamma=fell_back_to_gamma,
+        zero_mass=zero_mass,
     )
