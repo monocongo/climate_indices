@@ -1556,7 +1556,9 @@ def _native_statistic_accepts(
     :param time_step_index: The time step under test
     :param valid_values: The time step's sample, after NaNs (and zeros for Pearson) are dropped
     """
-    critical = _ks_critical_value(sample_size=len(valid_values))
+    # positional on purpose: lru_cache keys a keyword call apart from the positional ones, so the
+    # critical value would be computed twice for one sample size
+    critical = _ks_critical_value(len(valid_values))
     parity_margin = 1e-10 * (1.0 + abs(critical)) + np.finfo(valid_values.dtype).eps
     return bool(native_statistics[time_step_index] < critical - parity_margin)
 
