@@ -25,6 +25,7 @@ Two tiers of tests:
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import fnmatch
 import importlib.util
@@ -33,10 +34,12 @@ import re
 import shlex
 import subprocess
 import sys
+import textwrap
 import tomllib
 from datetime import date
 from importlib.metadata import version as get_pkg_version
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -1128,10 +1131,52 @@ def test_native_wheel_job_checks_built_wheels_outside_the_checkout() -> None:
     assert "assert not Path(module.__file__).resolve().is_relative_to(workspace), module.__file__" in wheel_job
     assert (
         'assert recorder.calls == {"gamma_parameters", "gamma_probabilities", '
-        '"gamma_ks_statistics", "norm_ppf", "trailing_sum"}' in wheel_job
+        '"gamma_ks_statistics", "norm_ppf"}' in wheel_job
     )
     assert 'xr.DataArray(values, dims="time"' in wheel_job, "the smoke test must exercise the DataArray API"
     assert "climate_indices.spi(dataarray, 3, indices.Distribution.gamma)" in wheel_job
+
+
+def _smoke_recorder(job: str) -> type:
+    """The `Recorder` class from the wheel smoke script a job inlines, executed on its own."""
+    scripts = re.findall(r"<<'PY'\n(.*?)\n\s*PY\n", job, re.DOTALL)
+    script = next(textwrap.dedent(text) for text in scripts if "class Recorder" in text)
+    recorder = next(
+        node for node in ast.parse(script).body if isinstance(node, ast.ClassDef) and node.name == "Recorder"
+    )
+    namespace: dict[str, Any] = {}
+    exec(compile(ast.Module(body=[recorder], type_ignores=[]), "<wheel smoke>", "exec"), namespace)  # noqa: S102
+    return namespace["Recorder"]
+
+
+@pytest.mark.parametrize(
+    "load_job",
+    [
+        pytest.param(lambda: _native_jobs()["native-wheel"], id="native-wheel"),
+        pytest.param(
+            lambda: _workflow_job(
+                (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"), "wheel-check"
+            ),
+            id="wheel-check",
+        ),
+    ],
+)
+def test_wheel_smoke_recorder_counts_kernel_calls_not_dispatch_probes(load_job: Any) -> None:
+    """`_native_backend.kernels` probes each kernel with `hasattr`; only a call proves the Rust path ran (#1781)."""
+
+    class NoConvergenceError(Exception):
+        pass
+
+    module = SimpleNamespace(kernel=lambda value: value + 1, NoConvergenceError=NoConvergenceError)
+    recorder = _smoke_recorder(load_job())(module)
+
+    assert hasattr(recorder, "kernel")
+    assert recorder.calls == set(), "a dispatch probe is not a kernel call"
+    assert recorder.kernel(1) == 2
+    assert recorder.calls == {"kernel"}
+    assert recorder.NoConvergenceError is NoConvergenceError, "the extension's error must stay a class for `except`"
+    with pytest.raises(AttributeError):
+        recorder.missing_kernel  # noqa: B018 - a stale extension must still decline through hasattr
 
 
 def test_every_built_artifact_embeds_and_reports_its_source_commit() -> None:
@@ -1678,7 +1723,7 @@ def test_release_workflow_wheel_check_installs_every_published_wheel() -> None:
     assert "assert not Path(module.__file__).resolve().is_relative_to(workspace), module.__file__" in wheel_check
     assert (
         'assert recorder.calls == {"gamma_parameters", "gamma_probabilities", '
-        '"gamma_ks_statistics", "norm_ppf", "trailing_sum"}' in wheel_check
+        '"gamma_ks_statistics", "norm_ppf"}' in wheel_check
     )
     declared_scripts = " ".join(_read_toml(Path("pyproject.toml"))["project"]["scripts"])
     assert f"for entry_point in {declared_scripts}; do" in wheel_check
