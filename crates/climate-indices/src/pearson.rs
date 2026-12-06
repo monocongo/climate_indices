@@ -385,18 +385,19 @@ mod tests {
     fn ks_of_a_column_with_an_unusable_parameter_is_nan_for_that_column_only() {
         // every column holds 0.5, 1, 2
         let values = ndarray::Array2::from_shape_fn((3, 5), |(row, _)| [0.5, 1.0, 2.0][row]);
-        let skews = array![0.0, 0.0, 0.0, 0.0, f64::NAN];
+        let skews = array![0.0, 0.0, 0.0, f64::NAN, 0.0];
         // With a finite skew and a positive scale, an infinite location puts every value
         // at CDF 0 (D = 1) and an infinite scale at CDF 1/2 (D = 1/2), so only the guard
         // keeps those two columns NaN. A zero scale and a NaN skew are NaN through
         // `pearson_cdf` as well: those columns pin the documented contract, not the guard
-        let locs = array![1.0, f64::INFINITY, 1.0, 1.0, 1.0];
-        let scales = array![1.0, 1.0, f64::INFINITY, 0.0, 1.0];
+        let locs = array![f64::INFINITY, 1.0, 1.0, 1.0, 1.0];
+        let scales = array![1.0, f64::INFINITY, 0.0, 1.0, 1.0];
         let d =
             pearson_ks_statistics(values.view(), skews.view(), locs.view(), scales.view()).unwrap();
-        // N(1, 1) puts 0.5 at z = -0.5, and the largest gap is its CDF, ndtr(-0.5)
-        assert!((d[0] - 0.308_537_538_725_986_94).abs() < 1e-14, "{d:?}");
-        assert!(d.iter().skip(1).all(|x| x.is_nan()), "{d:?}");
+        assert!(d.iter().take(4).all(|x| x.is_nan()), "{d:?}");
+        // The valid column follows the invalid columns to check that the loop continues.
+        // For N(1, 1), the largest gap is the CDF at x = 0.5, ndtr(-0.5).
+        assert!((d[4] - 0.308_537_538_725_986_94).abs() < 1e-14, "{d:?}");
     }
 
     #[test]
@@ -583,39 +584,20 @@ mod tests {
     }
 
     #[test]
-    fn gamma_shape_below_one_percent_l_skewness_is_the_large_shape_expansion() {
-        // 1 / (3 pi t3^2) = 4244 is past the switch at 1000, so the large-shape expansion
-        // answers. It is plain arithmetic, the same doubles as lmoments._pe3_gamma_shape,
-        // so this pins each term: flipping the sign of the last one moves the value by 6.7e-9
-        let t3 = 0.005;
+    fn gamma_shape_at_one_percent_l_skewness_uses_the_large_shape_expansion() {
+        // The leading shape is 1061, above the switch at 1000. The expansion differs
+        // from the exact root by 5.4e-10, above the 1.1e-11 expansion tolerance.
+        let t3 = 0.01;
         let actual = gamma_shape(t3);
-        let expansion = 4_244.233_653_485_225;
-        let tolerance = 1e-14 * expansion;
+        let expansion = 1_061.134_749_195_808_8;
         assert!(
-            (actual - expansion).abs() <= tolerance,
+            (actual - expansion).abs() <= 1e-14 * expansion,
             "gamma_shape({t3}) = {actual:e}, expected {expansion:e}"
         );
-        // the branch is pinned only if the root-finding path it replaces falls outside
-        // that tolerance, so solve with the bracket gamma_shape would use and measure it:
-        // it lands 6.7e-8 away (relative 1.6e-11), about 1500 times the 4.2e-11 tolerance
-        let start = start_shape(t3);
-        let root_path = find_root(
-            |a| 6.0 * incbet(a, 2.0 * a, 1.0 / 3.0) - 3.0 - t3,
-            0.9 * start,
-            1.1 * start,
-        )
-        .unwrap();
-        let gap = (root_path - expansion).abs();
+        // mpmath betainc and findroot at 60 digits, with exact 1/3 and binary64 t3.
+        let root = 1_061.134_749_195_266_7;
         assert!(
-            gap > 100.0 * tolerance,
-            "root path {root_path:e} is {gap:e} from the expansion, {:.1}x the tolerance",
-            gap / tolerance
-        );
-        // and the expansion is the right answer: the root of 6 I_{1/3}(a, 2a) - 3 = t3
-        // from SciPy's betainc and brentq, which depends on the bracket at about 1e-9
-        let root = 4_244.233_653_542_101;
-        assert!(
-            (actual - root).abs() <= 1e-9 * root,
+            (actual - root).abs() <= 1e-12 * root,
             "{actual:e} != {root:e}"
         );
     }
@@ -699,12 +681,15 @@ mod tests {
         // SciPy switches to the normal CDF below |skew| = 1.6e-5, not at it, and
         // there the two differ by 1.06e-6 at the location. References are
         // scipy.stats.pearson3.cdf 1.17.0 at x = 0, loc = 0, scale = 1
-        let positive = pearson_cdf(0.0, NORMAL_TRANSITION_SKEW, 0.0, 1.0);
+        let cutoff = 1.6e-5_f64;
+        let below_cutoff = f64::from_bits(cutoff.to_bits() - 1);
+        assert_eq!(pearson_cdf(0.0, below_cutoff, 0.0, 1.0), 0.5);
+        let positive = pearson_cdf(0.0, cutoff, 0.0, 1.0);
         assert!(
             (positive - 0.500_001_063_846_081_1).abs() < 1e-12,
             "{positive:e}"
         );
-        let negative = pearson_cdf(0.0, -NORMAL_TRANSITION_SKEW, 0.0, 1.0);
+        let negative = pearson_cdf(0.0, -cutoff, 0.0, 1.0);
         assert!(
             (negative - 0.499_998_936_153_918_94).abs() < 1e-12,
             "{negative:e}"

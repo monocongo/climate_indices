@@ -269,11 +269,10 @@ mod tests {
 
     #[test]
     fn a_sample_away_from_zero_is_centered_on_its_nearest_extreme() {
-        // Nothing is at or below the threshold, so these are the plain L-moments. About
-        // the lowest value, 1, 2, 4, 8, 16 above a base have b0 = 31/5, b1 = 98/20 and
-        // b2 = 248/60, so lambda_1 = base + 6.2, lambda_2 = 3.6 and tau_3 = 4/9. On a
-        // base of 1e9 the spread of 15 survives only if the sums are centered: about
-        // zero they move lambda_2 by 2e-8 and tau_3 by 5e-8, against 2e-15 centered.
+        // Nothing is censored. Relative to the base, the positive sample has b0 = 31/5,
+        // b1 = 98/20 and b2 = 248/60. Thus lambda_1 = base + 6.2, lambda_2 = 3.6 and
+        // tau_3 = 4/9. Without centering, rounding at 1e9 exceeds the tolerance for
+        // lambda_2 and tau_3.
         const BASE: f64 = 1e9;
         let check = |moments: [f64; 3], sign: f64| {
             // lambda_1 is a double near 1e9, good to 1.2e-7
@@ -301,8 +300,12 @@ mod tests {
         // the rank-weighted sum behind tau_3 overflows (1.5 * f64::MAX) while the sums
         // behind lambda_1 and lambda_2 (about f64::MAX / 4 and 0.75 * f64::MAX) do not
         let column = [1.0, 2.0, 3.0, f64::MAX / 4.0];
-        let moments = centered_lmoments(&column, Some(0.5), &mut Vec::new());
+        let mut sorted = Vec::new();
+        let moments = centered_lmoments(&column, Some(0.5), &mut sorted);
         assert!(moments.iter().all(|x| x.is_nan()), "{moments:?}");
+        // The next column must not inherit values from the failed column.
+        let moments = centered_lmoments(&[1.0, 2.0, 3.0, 4.0], Some(0.5), &mut sorted);
+        assert_close(moments, [2.5, 5.0 / 6.0, 0.0]);
     }
 
     #[test]
