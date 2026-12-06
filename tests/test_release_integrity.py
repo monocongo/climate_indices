@@ -1188,6 +1188,12 @@ def test_benchmark_and_release_build_installs_are_locked_and_wheel_only() -> Non
     assert "\n    - name: Build package\n      run: uv run --no-sync --no-build python -m build\n" in build
     assert "\n    - name: Check package\n      run: uv run --no-sync --no-build twine check dist/*\n" in build
     assert "pip install" not in build
+    # `uv` is not on the runner: without this step, or with it after the install, the tag-time job fails.
+    # The SHA is matched by shape so a Dependabot bump of setup-uv does not break the test.
+    assert re.search(r"\n    - name: Install uv\n      uses: astral-sh/setup-uv@[0-9a-f]{40}  # v\S+\n\n", build)
+    steps = ("Set up Python", "Install uv", "Install build dependencies", "Build package", "Check package")
+    order = [build.index(f"\n    - name: {name}\n") for name in steps]
+    assert order == sorted(order)
 
 
 def test_native_wheel_job_checks_built_wheels_outside_the_checkout() -> None:
