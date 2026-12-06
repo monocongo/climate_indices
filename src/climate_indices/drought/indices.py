@@ -874,7 +874,7 @@ def fit_diagnostics(
     This is :func:`standardized_index` with the audit surface instead of the index
     values: it sums or averages the series over ``scale`` time steps, fits ``distribution``
     over the calibration period, and returns the fitted parameters, the probability of
-    zero, the number of valid calibration values, and the Kolmogorov-Smirnov D
+    zero, the zero mass, the number of valid calibration values, and the Kolmogorov-Smirnov D
     statistic and exact p-value for every calendar step. A Pearson Type III fit falls
     back to gamma under the same policy as ``standardized_index``, and the fall back is
     reported rather than applied silently.

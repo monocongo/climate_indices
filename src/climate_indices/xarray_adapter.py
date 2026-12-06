@@ -3366,16 +3366,19 @@ _FIT_DIAGNOSTICS_CF_METADATA: dict[str, dict[str, str]] = {
     "prob_zero": {
         "long_name": "Probability of zero accumulation",
         "units": "1",
-        "description": "Probability mass the fitted distribution places at a zero accumulation.",
+        "description": (
+            "Share of the calibration sample's finite values that are exact zeros. For Pearson Type III the "
+            "transform scores a zero at the higher zero_mass."
+        ),
         "references": _FIT_DIAGNOSTICS_STAGGE_2015,
     },
     "zero_mass": {
         "long_name": "Zero mass including the fitted mass below zero",
         "units": "1",
         "description": (
-            "Probability a zero accumulation scores at in the classic mode: the probability of zero plus, "
-            "for Pearson Type III, the fitted mass below zero. It equals the probability of zero for gamma, "
-            "where the fitted Pearson Type III support starts at or above zero, and where there is no usable fit."
+            "Probability a zero accumulation scores at in the classic mode: prob_zero plus (1 - prob_zero) "
+            "times, for Pearson Type III, the fitted mass below zero. It equals prob_zero for gamma, where "
+            "the fitted Pearson Type III support starts at or above zero, and where there is no usable fit."
         ),
         "references": _FIT_DIAGNOSTICS_ADR_0015,
     },
@@ -3567,7 +3570,8 @@ def fit_diagnostics(
         unweighted sum, not a time-integrated total;
         they have no ``units`` when the input has none. The shape-like parameters,
         ``prob_zero`` and ``zero_mass`` are ``"1"``. ``zero_mass`` is ``prob_zero`` for
-        gamma, and for Pearson Type III it adds the fitted mass below zero (ADR-0015,
+        gamma, and for Pearson Type III it adds ``(1 - prob_zero)`` times the fitted
+        mass below zero (ADR-0015,
         decision 10). A Pearson
         Type III request keeps both parameter families: the one that does not apply
         to a fitted block (its fit fell back to gamma) is NaN there, and

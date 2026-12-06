@@ -306,12 +306,13 @@ mass below zero, `m = p0 + (1 - p0) F(0)`, where `F(0)` is zero if the fitted
 support starts at or above zero. `fit_diagnostics()` reports it as
 `zero_mass`. Pass `zero_mass` when the parameters are given, as in a simulation.
 The marked probabilities of a calendar step and cell must then share one value,
-`m`, or `m / 2` in the other zero-handling modes. A classic zero below the
-support is pinned to the lower limit, so where `F(0)` is within 0.0005 of 0 the
-marked probability may instead lie between `p0` and `p0 + (1 - p0) * 0.0005`,
-and a marked 1 is accepted at an upper limit. A step with `m = 1` can have no
-unmarked probability and raises. The statistics of a matching model are then
-uniform. Without `zero_mass` the diagnostic takes `m = p0`, and those
+`m`, or `m / 2` in the other zero-handling modes, where `0 < p0 < 1`. A classic
+zero below the support is pinned to the lower limit, so where `F(0)` is within
+0.0005 of 0 the marked probability may instead lie between `p0` and
+`p0 + (1 - p0) * 0.0005`, and a marked 1 is accepted at an upper limit. Where
+`0 < p0 < 1`, a step with `m = 1` can have no unmarked probability and raises,
+and a step with `p0 = 1` accepts only a marked 1. The statistics of a matching
+model are then uniform. Without `zero_mass` the diagnostic takes `m = p0`, and those
 statistics are inflated where the fitted support reaches below zero, because the
 positive values then sit above `m` rather than above `p0`. Leave `zero_mass` out
 for parameters the library fitted from the data. That fit treats the positive

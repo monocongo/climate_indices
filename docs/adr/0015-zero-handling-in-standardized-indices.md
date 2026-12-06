@@ -212,16 +212,18 @@ handling on SPEI would get classic output with nothing to say so.
   parameters also give the new zero scores, because the change is in the
   transform. `fit_diagnostics()` reports `m` as `zero_mass`, and
   `suitability.pit_uniformity(zero_mass=...)` takes it (#1773): an unmarked
-  probability maps to `(p − m) / (1 − m)`, the PIT of a positive value, and a
-  step's marked probabilities must share one value, `m` or `m / 2`, or, where
-  `F(0)` is within 0.0005 of 0, the value where the transform pins a classic
-  zero to the lower support limit (between `p0` and `p0 + (1 − p0) · 0.0005`),
-  or 1 at an upper limit. That PIT is uniform when the parameters are given. Without `zero_mass`, `pit_uniformity()` takes `m = p0`:
+  probability maps to `(p − m) / (1 − m)`, the PIT of a positive value, and,
+  where `0 < p0 < 1`, a step's marked probabilities must share one value, `m`
+  or `m / 2`, or, where `F(0)` is within 0.0005 of 0, the value where the
+  transform pins a classic zero to the lower support limit (between `p0` and
+  `p0 + (1 − p0) · 0.0005`), or 1 at an upper limit. That PIT is uniform when the parameters are given. Without `zero_mass`, `pit_uniformity()` takes `m = p0`:
   for Pearson with `0 < p0 < 1`, a calendar step's marked probabilities must
   then share one value at or above `p0` or between `p0 / 2` and 1/2, a marked 1
   is also accepted, and an unmarked probability cannot fall below the lowest
   marked probability of the same step and cell. A fit with no exact zero
-  (`p0 = 0`) has no point mass, so none of this uses `F(0)` there.
+  (`p0 = 0`) has no point mass, so `pit_uniformity()` does not use `F(0)` there;
+  `fit_diagnostics()` still reports `m`, which is what the probability-scale
+  transform scores a zero at.
 - **The suitability statistics keep `p0` and `F(x)` for fitted Pearson
   parameters** (#1773). The library fits the positive values by L-moments as a
   complete sample, so `F(x)` is already near uniform over them, and the
