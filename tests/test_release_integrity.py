@@ -1171,7 +1171,9 @@ def _smoke_dispatch_gate(job: str) -> set[str]:
     ]
     assert len(gates) == 1, "expected one top-level `assert recorder.calls == {...}` in the smoke script"
     gate = gates[0].test
-    assert isinstance(gate, ast.Compare) and len(gate.ops) == 1 and isinstance(gate.ops[0], ast.Eq), ast.unparse(gate)
+    assert isinstance(gate, ast.Compare), ast.unparse(gate)
+    assert len(gate.ops) == 1, ast.unparse(gate)
+    assert isinstance(gate.ops[0], ast.Eq), ast.unparse(gate)
     return ast.literal_eval(node_or_string=gate.comparators[0])
 
 
@@ -1191,8 +1193,9 @@ def test_smoke_dispatch_gate_counts_only_a_live_top_level_assertion() -> None:
         'assert recorder.calls == {"norm_ppf"} or True',
         "pass",
     ):
+        workflow = job(body=body)
         with pytest.raises(AssertionError, match="expected one top-level|recorder.calls =="):
-            _smoke_dispatch_gate(job=job(body))
+            _smoke_dispatch_gate(job=workflow)
 
 
 @pytest.mark.parametrize(
