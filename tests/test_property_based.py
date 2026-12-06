@@ -238,11 +238,12 @@ def test_spi_boundedness(precip: np.ndarray, scale: int, distribution: indices.D
             calibration_year_final=1950 + len(precip) // 12 - 1,
         )
 
-    # check non-NaN values are bounded
+    # an all-NaN result has nothing to bound; reject it so a regression to
+    # all-NaN output cannot pass every example without a single assertion
     valid_values = result[~np.isnan(result)]
-    if len(valid_values) > 0:
-        assert np.all(valid_values >= indices._FITTED_INDEX_VALID_MIN), "SPI values below valid minimum"
-        assert np.all(valid_values <= indices._FITTED_INDEX_VALID_MAX), "SPI values above valid maximum"
+    assume(valid_values.size > 0)
+    assert np.all(valid_values >= indices._FITTED_INDEX_VALID_MIN), "SPI values below valid minimum"
+    assert np.all(valid_values <= indices._FITTED_INDEX_VALID_MAX), "SPI values above valid maximum"
 
 
 @given(precip=monthly_precipitation_array(), pet_array=monthly_precipitation_array(), scale=valid_scale())
@@ -279,11 +280,11 @@ def test_spei_boundedness(precip: np.ndarray, pet_array: np.ndarray, scale: int)
             calibration_year_final=1950 + min_length // 12 - 1,
         )
 
-    # check non-NaN values are bounded
+    # reject all-NaN results so a regression to all-NaN output cannot pass vacuously
     valid_values = result[~np.isnan(result)]
-    if len(valid_values) > 0:
-        assert np.all(valid_values >= indices._FITTED_INDEX_VALID_MIN), "SPEI values below valid minimum"
-        assert np.all(valid_values <= indices._FITTED_INDEX_VALID_MAX), "SPEI values above valid maximum"
+    assume(valid_values.size > 0)
+    assert np.all(valid_values >= indices._FITTED_INDEX_VALID_MIN), "SPEI values below valid minimum"
+    assert np.all(valid_values <= indices._FITTED_INDEX_VALID_MAX), "SPEI values above valid maximum"
 
 
 @given(temperature=monthly_temperature_array(), latitude=valid_latitude())
@@ -461,9 +462,11 @@ def test_spi_mean_approximately_zero(scale: int) -> None:
 
     # check mean is approximately zero (generous tolerance for random data)
     valid_values = result[~np.isnan(result)]
-    if len(valid_values) > 10:
-        mean_spi = np.mean(valid_values)
-        assert abs(mean_spi) < 0.5, f"SPI mean {mean_spi} is too far from zero"
+    # the input is fixed and 480 months long, so the 10 values the old guard asked
+    # for must always exist; an all-NaN result fails here instead of skipping
+    assert valid_values.size > 10, f"only {valid_values.size} finite SPI values for scale {scale}"
+    mean_spi = np.mean(valid_values)
+    assert abs(mean_spi) < 0.5, f"SPI mean {mean_spi} is too far from zero"
 
 
 @given(precip=monthly_precipitation_array(), scale=valid_scale())
