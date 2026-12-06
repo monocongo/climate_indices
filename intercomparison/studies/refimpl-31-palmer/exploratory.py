@@ -125,7 +125,8 @@ def pdi_per_process(work: Path, results: Path) -> dict[str, Any]:
     library = study.load_run(study.LIBRARY_PDSI, work, divisions)
     registered = study.load_run("pdi_f-supplied-dp", work, divisions)
     nclimdiv = study.load_run("nclimdiv", work, divisions)
-    assert library is not None and registered is not None and nclimdiv is not None
+    single = study.load_run("pdi_f-supplied-sp", work, divisions)
+    assert library is not None and registered is not None and nclimdiv is not None and single is not None
     document: dict[str, Any] = {
         "pdi_executable_sha256": digest,
         "harness": {k: study._provenance.environment(study.ROOT)[k] for k in ("git_commit", "git_dirty")},
@@ -137,6 +138,7 @@ def pdi_per_process(work: Path, results: Path) -> dict[str, Any]:
             "registered_single_process_vs_library": locate(registered[index], library[index]),
             "one_process_per_division_vs_library": locate(alone[index], library[index]),
             "registered_vs_one_process_per_division": locate(registered[index], alone[index]),
+            "registered_single_precision_vs_double_precision": locate(single[index], registered[index]),
             "registered_run_within_0.05_of_nclimdiv_where_it_differs_from_library": _closer_to_product(
                 library[index], registered[index], nclimdiv[index]
             ),
