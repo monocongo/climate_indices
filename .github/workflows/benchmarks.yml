@@ -67,7 +67,7 @@ jobs:
         run: |
           if [ -f .benchmarks/baseline.json ]; then
             uv run --no-sync --no-build pytest-benchmark compare \
-              .benchmarks/baseline.json benchmark-results.json \
+              .benchmarks/baseline.json benchmark-results.json flood-benchmark-results.json \
               --csv=comparison.csv
           else
             echo "No baseline found — skipping regression check"
