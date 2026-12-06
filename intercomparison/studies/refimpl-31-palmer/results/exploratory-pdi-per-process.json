@@ -1,6 +1,6 @@
 {
   "harness": {
-    "git_commit": "7f55d5829a8d6c03042ce0749a0ff52add50b52d",
+    "git_commit": "3ee0841867acfb4fdbcbd08bd138cc732940b1e5",
     "git_dirty": false
   },
   "pdi_executable_sha256": "ea7e69587f1671bc5f64f2e96553e51db97a8ef7b12b03a5ef8348d95fd74b47",
@@ -10,6 +10,7 @@
       "episodes": 51,
       "max_abs": 3.4171934492678435,
       "median_episode_months": 3.0,
+      "median_months_from_first_difference_to_end": 6.0,
       "months": 177,
       "months_in_last_24": 177
     },
@@ -23,6 +24,7 @@
       "episodes": 11119,
       "max_abs": 1.093886680693,
       "median_episode_months": 2.0,
+      "median_months_from_first_difference_to_end": 1471.0,
       "months": 37560,
       "months_in_last_24": 820
     },
@@ -31,6 +33,7 @@
       "episodes": 1198,
       "max_abs": 3.863365090014332,
       "median_episode_months": 6.0,
+      "median_months_from_first_difference_to_end": 1230.0,
       "months": 11667,
       "months_in_last_24": 271
     },
@@ -39,6 +42,7 @@
       "episodes": 1150,
       "max_abs": 3.8633650900139997,
       "median_episode_months": 6.0,
+      "median_months_from_first_difference_to_end": 1242.0,
       "months": 11491,
       "months_in_last_24": 95
     }
@@ -49,6 +53,7 @@
       "episodes": 14,
       "max_abs": 0.6191523727542891,
       "median_episode_months": 1.0,
+      "median_months_from_first_difference_to_end": 4.5,
       "months": 24,
       "months_in_last_24": 24
     },
@@ -62,6 +67,7 @@
       "episodes": 13530,
       "max_abs": 1.093886680693,
       "median_episode_months": 2.0,
+      "median_months_from_first_difference_to_end": 1483.0,
       "months": 48991,
       "months_in_last_24": 969
     },
@@ -70,6 +76,7 @@
       "episodes": 1135,
       "max_abs": 3.5537494834562855,
       "median_episode_months": 6.0,
+      "median_months_from_first_difference_to_end": 1228.0,
       "months": 12337,
       "months_in_last_24": 118
     },
@@ -78,6 +85,7 @@
       "episodes": 1121,
       "max_abs": 3.553749483457,
       "median_episode_months": 7.0,
+      "median_months_from_first_difference_to_end": 1228.0,
       "months": 12313,
       "months_in_last_24": 94
     }
@@ -88,6 +96,7 @@
       "episodes": 262,
       "max_abs": 5.544663097731861,
       "median_episode_months": 2.5,
+      "median_months_from_first_difference_to_end": 4.0,
       "months": 858,
       "months_in_last_24": 858
     },
@@ -101,6 +110,7 @@
       "episodes": 29332,
       "max_abs": 0.442535089293,
       "median_episode_months": 1.0,
+      "median_months_from_first_difference_to_end": 1519.0,
       "months": 78022,
       "months_in_last_24": 1392
     },
@@ -109,6 +119,7 @@
       "episodes": 2257,
       "max_abs": 5.544663097731861,
       "median_episode_months": 3.0,
+      "median_months_from_first_difference_to_end": 1304.0,
       "months": 16178,
       "months_in_last_24": 971
     },
@@ -117,6 +128,7 @@
       "episodes": 2003,
       "max_abs": 1.6994008689209998,
       "median_episode_months": 3.0,
+      "median_months_from_first_difference_to_end": 1316.0,
       "months": 15332,
       "months_in_last_24": 125
     }

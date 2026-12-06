@@ -15,7 +15,7 @@
 | 4. scPDSI K and duration factors differ only through documented choices | **holds as registered, which is narrow** | H4a and H4b pass; the verdict does not cover duration factors between the library and `scpdsi-tools` |
 
 - Every final-index difference above the reporting precision is attributed to a first differing stage; none is unattributed ([attribution](#attribution-to-a-stage)).
-- H2a failed for a reason the pre-registration did not give. Its stated reason, the end-of-record flush of [ADR-0030](../../adr/0030-palmer-end-of-record-flush.md), accounts for only part of the failing months. Most of them are mid-record differences that disappear when `pdi.f` is run one division per process. [Post hoc](#post-hoc-pdif-run-one-division-per-process), this study finds that the public `pdi.f` carries state from one division to the next, which the library does not.
+- H2a failed for a reason the pre-registration did not give. Its stated reason, the end-of-record flush of [ADR-0030](../../adr/0030-palmer-end-of-record-flush.md), accounts for only part of the failing months. Most of them are mid-record differences that disappear when `pdi.f` is run one division per process. [Post hoc](#post-hoc-pdif-run-one-division-per-process), this study finds that the output of the public `pdi.f` for a division differs between a 344-division process and a one-division process, which the library, computing each division on its own, does not show. That earlier divisions are the source is inferred, not measured.
 - `scpdsi()` matches the Wells-lineage oracle arrays within 9e-7 in every division (H1d, H2d, H4b), and the Rust path is identical to the Python path (`d` = 0 in every division) for both functions on this platform (H1b, H2c).
 
 ## Registered results
@@ -85,7 +85,7 @@ The medians are of per-division MAEs, not the pooled median absolute difference 
 
 ### Post hoc: `pdi.f` run one division per process
 
-**Why.** H2a failed in 310 divisions, but the registered explanation, ADR-0030's end-of-record flush, can only change months in the last pending window. Of the 11,667 PDSI months that differ by more than 1e-6, only 271 are in the last 24 months, and the median first differing month is about 1,230 months before the end of the record. The differences are 1,198 episodes (median 6 months). Where the library and `pdi.f` disagree, the library is within 0.05 of nClimDiv in 87.5% of the months and `pdi.f` in 30.5%.
+**Why.** H2a failed in 310 divisions, but the registered explanation, ADR-0030's end-of-record flush, can only change months in the last pending window. Of the 11,667 PDSI months that differ by more than 1e-6, only 271 are in the last 24 months, and in the median division the first differing month is 1,230 months before the end of the record. The differences are 1,198 episodes (median 6 months). Where the library and `pdi.f` disagree, the library is within 0.05 of nClimDiv in 87.5% of the months and `pdi.f` in 30.5%.
 
 **What was tried.** The recorded double-precision executable (SHA-256 `ea7e6958…`) was run again once per division, each in a fresh process, from the same inputs. This analysis was chosen after the verdicts were read, so it is post hoc, and it replaces nothing: the verdicts above come from the registered single-process run.
 
@@ -120,7 +120,7 @@ At the pinned commit its establishment, quiet-spell and abatement rules are the 
 - Own-PE experiments were not run, except the as-published `pdi.f`; the PE-method comparison belongs to REFIMPL-32 ([#1634](https://github.com/monocongo/climate_indices/issues/1634)).
 - No comparator's maintainers have reviewed these configurations (REFIMPL-06, [#1608](https://github.com/monocongo/climate_indices/issues/1608)).
 - The `jonking93` recipe printed `error: ignoring const execution_exception& while preparing to exit` after its own checks (528,384 of 528,384 months finite). It wrote all outputs and its provenance.
-- In the registered configuration the output of `pdi.f` for a division depends on the divisions before it in the process. The registered H2a verdict stands; the post hoc rerun shows why.
+- In the registered configuration (344 divisions in one process) the output of `pdi.f` for a division differs from its output in a one-division process (11,491 PDSI months). That the earlier divisions in the process are the source is inferred, not measured. The registered H2a verdict stands; the post hoc rerun shows where the months are.
 
 ## Reproduce
 
