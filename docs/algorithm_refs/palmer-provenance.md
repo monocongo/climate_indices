@@ -214,10 +214,10 @@ From `git log --follow` on the Palmer module and its successors.
 ## Provenance and licence statement
 
 REFIMPL-27 ([#1629](https://github.com/monocongo/climate_indices/issues/1629)).
-Status: **approved** by the maintainer on 2026-12-06, in the wording merged in
-[#1766](https://github.com/monocongo/climate_indices/pull/1766). It records the
-history and the maintainer's account (2026-12-04). It gives no legal opinion and
-changes no licence.
+Status: **approved**. The maintainer [approved the wording on 2026-12-06](https://github.com/monocongo/climate_indices/pull/1799).
+The wording matches [the statement merged in #1766](https://github.com/monocongo/climate_indices/blob/dc17ed37e1661af40e51352c574c0fcc36fecb39/docs/algorithm_refs/palmer-provenance.md#provenance-and-licence-statement), which still had status **proposed**.
+The statement records the history and the maintainer's account (2026-12-04).
+It gives no legal opinion and changes no licence.
 
 ### Record
 
