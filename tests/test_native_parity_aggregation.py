@@ -13,7 +13,7 @@ from tests import conftest
 native = conftest.import_native()
 
 
-def _compare(monkeypatch: pytest.MonkeyPatch, values: np.ndarray, scale: int) -> set[str]:
+def _compare(monkeypatch: pytest.MonkeyPatch, values: np.ndarray, scale: int, *, exact: bool = False) -> set[str]:
     recorder = conftest.NativeRecorder(native)
     with np.errstate(all="ignore"):
         monkeypatch.setattr(compute, "_native", recorder)
@@ -26,6 +26,9 @@ def _compare(monkeypatch: pytest.MonkeyPatch, values: np.ndarray, scale: int) ->
     # ADR-0017 requires both tolerances, including cancellation near zero.
     np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-10, equal_nan=True)
     np.testing.assert_array_equal(np.signbit(actual[actual == 0]), np.signbit(expected[expected == 0]))
+    if exact:
+        # subnormal addition is exact, and atol=1e-10 cannot see a value this small
+        np.testing.assert_array_equal(actual, expected)
     return recorder.calls
 
 
@@ -57,7 +60,7 @@ def test_window_parity(monkeypatch: pytest.MonkeyPatch, cells: int | None, scale
         values[:] = -0.0
     if cells is not None:
         values = np.broadcast_to(values[:, None, None], (values.size, cells, 1)).copy()
-    calls = _compare(monkeypatch, values, scale)
+    calls = _compare(monkeypatch, values, scale, exact=case == "underflow")
     # a one-dimensional series keeps np.convolve, whatever the Timescale
     assert calls == ({"trailing_sum"} if cells is not None else set())
 

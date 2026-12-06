@@ -300,34 +300,6 @@ class TestShortCalibrationWarning:
 class TestGoodnessOfFitWarning:
     """Test GoodnessOfFitWarning emission when distribution fit is poor."""
 
-    def test_gamma_parameters_warns_on_poor_fit(self) -> None:
-        """gamma_parameters should warn when KS test indicates poor gamma fit."""
-        # create data that poorly fits gamma (uniform distribution mixed with gamma)
-        np.random.seed(123)
-        # use uniform distribution which should not fit gamma well
-        values = np.random.uniform(0.1, 10, size=(40, 12))
-
-        with warnings.catch_warnings(record=True) as warning_list:
-            warnings.simplefilter("always")
-            compute.gamma_parameters(
-                values,
-                data_start_year=1980,
-                calibration_start_year=1980,
-                calibration_end_year=2019,
-                periodicity=compute.Periodicity.monthly,
-            )
-
-            # check if goodness-of-fit warning was emitted
-            fit_warnings = [w for w in warning_list if issubclass(w.category, GoodnessOfFitWarning)]
-            # this is a soft test - uniform data should often produce poor fit
-            # but we allow for cases where it doesn't by checking attributes if present
-            if len(fit_warnings) > 0:
-                warning = fit_warnings[0].message
-                assert warning.distribution_name == "gamma"
-                assert warning.threshold == pytest.approx(0.05)
-                assert warning.poor_fit_count > 0
-                assert warning.total_steps == 12
-
     def test_gamma_parameters_no_warn_on_good_fit(self) -> None:
         """gamma_parameters should not warn when gamma fit is good."""
         # create data that fits gamma well
@@ -349,25 +321,26 @@ class TestGoodnessOfFitWarning:
             assert len(fit_warnings) == 0
 
     def test_goodness_of_fit_warning_aggregates_across_time_steps(self) -> None:
-        """GoodnessOfFitWarning should aggregate poor fits to avoid warning floods."""
-        # create data with some poor fits
-        values_good = np.random.gamma(2, 2, size=(40, 6))
-        values_poor = np.random.exponential(2, size=(40, 6))
-        values = np.hstack([values_good, values_poor])
+        """GoodnessOfFitWarning should report all poor time steps in one warning."""
+        rng = np.random.default_rng(42)
+        good = rng.gamma(2.0, 2.0, (60, 6))
+        # strongly bimodal values do not fit a gamma distribution
+        poor = np.where(rng.random((60, 6)) < 0.5, rng.uniform(0.1, 0.5, (60, 6)), rng.uniform(90.0, 100.0, (60, 6)))
 
         with warnings.catch_warnings(record=True) as warning_list:
             warnings.simplefilter("always")
             compute.gamma_parameters(
-                values,
-                data_start_year=1980,
-                calibration_start_year=1980,
+                np.hstack([good, poor]),
+                data_start_year=1960,
+                calibration_start_year=1960,
                 calibration_end_year=2019,
                 periodicity=compute.Periodicity.monthly,
             )
 
-            fit_warnings = [w for w in warning_list if issubclass(w.category, GoodnessOfFitWarning)]
-            # should emit at most one aggregated warning, not 12 separate warnings
-            assert len(fit_warnings) <= 1
+        fit_warnings = [w for w in warning_list if issubclass(w.category, GoodnessOfFitWarning)]
+        assert len(fit_warnings) == 1
+        assert fit_warnings[0].message.poor_fit_count == 6
+        assert fit_warnings[0].message.total_steps == 12
 
     def test_pearson_parameters_warns_on_poor_fit(self) -> None:
         """pearson_parameters should warn for a clearly poor Pearson Type III fit."""
