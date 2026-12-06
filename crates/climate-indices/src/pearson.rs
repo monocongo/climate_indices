@@ -386,14 +386,15 @@ mod tests {
         // every column holds 0.5, 1, 2
         let values = ndarray::Array2::from_shape_fn((3, 5), |(row, _)| [0.5, 1.0, 2.0][row]);
         let skews = array![0.0, 0.0, 0.0, 0.0, f64::NAN];
-        // an infinite location puts every value at CDF 0 and D at 1, as the skew and
-        // scale alone would, so only the guard keeps that column NaN; an infinite
-        // scale puts every value at CDF 1/2
+        // With a finite skew and a positive scale, an infinite location puts every value
+        // at CDF 0 (D = 1) and an infinite scale at CDF 1/2 (D = 1/2), so only the guard
+        // keeps those two columns NaN. A zero scale and a NaN skew are NaN through
+        // `pearson_cdf` as well: those columns pin the documented contract, not the guard
         let locs = array![1.0, f64::INFINITY, 1.0, 1.0, 1.0];
         let scales = array![1.0, 1.0, f64::INFINITY, 0.0, 1.0];
         let d =
             pearson_ks_statistics(values.view(), skews.view(), locs.view(), scales.view()).unwrap();
-        // the largest gap is the CDF of 0.5 under the standard normal, ndtr(-0.5)
+        // N(1, 1) puts 0.5 at z = -0.5, and the largest gap is its CDF, ndtr(-0.5)
         assert!((d[0] - 0.308_537_538_725_986_94).abs() < 1e-14, "{d:?}");
         assert!(d.iter().skip(1).all(|x| x.is_nan()), "{d:?}");
     }
@@ -582,22 +583,30 @@ mod tests {
     }
 
     #[test]
-    fn gamma_shape_below_one_percent_l_skewness_matches_the_root() {
+    fn gamma_shape_below_one_percent_l_skewness_is_the_large_shape_expansion() {
         // 1 / (3 pi t3^2) = 4244 is past the switch at 1000, so the large-shape expansion
-        // answers. The reference is the root of 6 I_{1/3}(a, 2a) - 3 = t3 from SciPy's
-        // betainc and brentq in double precision: the expansion is within 1.4e-11 of it,
-        // while the smallest change to one of its terms moves it by 6.7e-9
-        let (t3, wanted) = (0.005, 4_244.233_653_542_101);
+        // answers. It is plain arithmetic, the same doubles as lmoments._pe3_gamma_shape,
+        // and the root-finding path lands about 1e-11 away, so this pins the branch and
+        // each term: flipping the sign of the last one moves the value by 6.7e-9
+        let t3 = 0.005;
         let actual = gamma_shape(t3);
+        let expansion = 4_244.233_653_485_225;
         assert!(
-            (actual - wanted).abs() <= 1e-10 * wanted,
-            "gamma_shape({t3}) = {actual:e}, expected {wanted:e}"
+            (actual - expansion).abs() <= 1e-14 * expansion,
+            "gamma_shape({t3}) = {actual:e}, expected {expansion:e}"
+        );
+        // and the expansion is the right answer: the root of 6 I_{1/3}(a, 2a) - 3 = t3
+        // from SciPy's betainc and brentq, which depends on the bracket at about 1e-9
+        let root = 4_244.233_653_542_101;
+        assert!(
+            (actual - root).abs() <= 1e-9 * root,
+            "{actual:e} != {root:e}"
         );
     }
 
     #[test]
     fn fit_rejects_a_column_whose_scale_overflows() {
-        // tau_3 is 1 - 1.3e-13, a gamma shape of 4.8e-14, and a scale of about
+        // tau_3 is 1 - 1.4e-13, a gamma shape of 4.9e-14, and a scale of about
         // lambda_2 / sqrt(shape) = 5e301 * 4.5e6, past f64::MAX; every sum stays finite.
         // `lmoments.fit_spatial` marks the same column invalid
         let sample = array![[2e302], [2e302], [2e302 * (1.0 + 1e-13)], [4e302]];
