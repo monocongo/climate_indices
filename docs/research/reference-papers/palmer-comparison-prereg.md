@@ -1,7 +1,7 @@
 # Pre-registration: Palmer cross-implementation comparison (REFIMPL-31)
 
 Issue: [REFIMPL-31](https://github.com/monocongo/climate_indices/issues/1633), part of the [reference-implementation map](https://github.com/monocongo/climate_indices/issues/1602).
-Date: 2026-11-30. Tag: `prereg/1633-1` (not yet created, see [Procedure](#procedure)).
+Date: 2026-11-30. Tag: `prereg/1633-1`, created 2026-12-06 on `7d09408a` ([Amendment 1](#amendments)).
 Protocol: [`protocol.md`](protocol.md) version 1.1.0.
 
 This file fixes the hypotheses, sample, configurations, and analysis code before the study runs.
@@ -172,4 +172,20 @@ bash $RECIPES/palmer-ktripa/run.sh . $WORK/ktripa
 
 ## Amendments
 
-None.
+Amendments 1 to 4 are dated 2026-12-06. They were made after the tag and before the study ran, and before any comparison output was opened. None changes a hypothesis, a threshold, the sample, or a number, so none is marked *post hoc*. A later amendment that affects a number will be.
+
+1. **The tag exists.** `prereg/1633-1` is an annotated tag on `7d09408abcdddbeb4ee7d423979d3ddaa3bf7a6d`, the merge of #1716. It was created and pushed on 2026-12-06. The header said "not yet created" because it was written before the tag. [Procedure](#procedure) steps 1 and 2 are done.
+2. **Changes after the tag.** The study runs from a descendant of the tag. These commits changed a file the run executes or reads (found with `git log prereg/1633-1..HEAD` over the study, `metrics.py`, `contract.py`, the recipes and `_provenance.py`, the Palmer sources the two public functions execute, `crates/`, the fixtures, `uv.lock` and `pyproject.toml`, then read as diffs). None changes a number:
+
+   | Commit | Change | Why no number changes |
+   | --- | --- | --- |
+   | `f94f37c8` | `palmer-ncei-pdi/run.sh` records `pdi_executable_sha256`; `palmer-ktripa/run.sh` runs Python with `-B`; `_provenance.py` gains an unused `--artifact` mode | one more provenance field; no bytecode written |
+   | `5275798f` | `contract.py` adapter request path (`needs_inputs`) | not called by the study |
+   | `3277d14c` | one line of `protocol.md` | text |
+   | `5acef732` | mypy replaced by ty: type-comment removals, `cast()` calls, `Generator` annotations, `np.asarray(time_index.year)` in the `DatetimeIndex` branch of `_calibration_period.py` | the study passes a start year, so that branch is not reached |
+   | `86b23825`, `b47dcb85` | docstrings in `_palmer_wells.py` and `self_calibration.py` | text |
+   | `5a4894e0`, `51b80ab5`, `5f599634` | dependency bumps; ty settings | numpy 2.4.6, scipy 1.17.1 and pandas 3.1.1 are the same at the tag and now |
+
+   The Rust sources of the Palmer kernels are unchanged. Other commits since the tag change `crates/climate-indices/src/lib.rs`, `special/` and `crates/climate-py/src/lib.rs` (the Pearson III and zero-inflated kernels, and a `ClimateError::InvalidInput` variant the Palmer kernels do not construct), so the extension is a different build from the tag's, with the same Palmer code. No Palmer source imports `special`. `compute.py` and the distribution fits are not executed by `pdsi()` or `scpdsi()`.
+3. **A verdict script.** `intercomparison/studies/refimpl-31-palmer/verdicts.py` is added before the run. After `compare` it reads `metrics.json` and `attribution.json` and applies the criteria of the [hypotheses table](#hypotheses) and the H3 text as written. It computes no new measure. It refuses a comparison that is not against this tag from a clean tree. Run it as `.venv/bin/python $STUDY/verdicts.py $WORK/results` after `compare`.
+4. **Where results are stored.** Under `intercomparison/studies/refimpl-31-palmer/results/`: `inputs.json`, `attribution.json`, `verdicts.json`, and `metrics.json` as `gzip -n -9` if the compressed file is at most 5 MB. If it is larger, the repository holds the rows 16 and 17 records and the SHA-256 of the full file, which is kept for a data deposit.

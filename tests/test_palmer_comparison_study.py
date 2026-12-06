@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import gzip
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -313,3 +315,149 @@ def test_a_checkout_that_changes_during_a_comparison_writes_nothing(
     with pytest.raises(SystemExit, match="changed during the comparison"):
         study.compare(tmp_path, ["0101"], None)
     assert not (tmp_path / "results").exists()
+
+
+# --- verdicts (issue 1633, Amendment 3): the registered criteria applied to a comparison's files ---
+
+verdicts = _load("refimpl31_verdicts", ROOT / "intercomparison/studies/refimpl-31-palmer/verdicts.py")
+_H3 = {"months": 528384, "disagreeing": 33373, "share": 33373 / 528384, "max_abs": 8.135}
+
+
+def _results(
+    tmp_path: Path,
+    *,
+    unit: dict[tuple[str, str, str], dict] | None = None,
+    mismatch: dict[tuple[str, str, str], float] | None = None,
+    drop: tuple[str, str, str] | None = None,
+    crosscheck: dict | None = None,
+    **changes: object,
+) -> Path:
+    """Every registered pair, stage and division equivalent, except the keys given as (pair label, stage, division)."""
+    unit, mismatch = unit or {}, mismatch or {}
+    records = []
+    for pair, stage in {(p, s) for rows in verdicts.HYPOTHESES.values() for p, s, _ in rows}:
+        label = " vs ".join(pair)
+        for division in study.all_divisions():
+            key = (label, stage, division)
+            if key == drop:
+                continue
+            options = {"stage": stage, "pair": label}
+            common = {"implementations": ["x", "y"], "unit": division, "options": options}
+            records.append({"row": 5, **common, "values": unit.get(key, {"class": "equivalent", "d": 1e-9})})
+            records.append({"row": 9, **common, "values": {"value": mismatch.get(key, 0.0)}})
+    (tmp_path / "inputs.json").write_text("{}")
+    document = {
+        "preregistration": {"tag": "prereg/1633-1", "commit": verdicts.TAG_COMMIT},
+        "harness": {"git_commit": "a" * 40, "git_dirty": False},
+        "manifest_sha256": study.contract.sha256_file(tmp_path / "inputs.json"),
+        "records": records,
+        **changes,
+    }
+    (tmp_path / "metrics.json").write_text(json.dumps(document))
+    attribution = {"H3 recursion cross-check": crosscheck or _H3}
+    (tmp_path / "attribution.json").write_text(json.dumps(attribution))
+    return tmp_path
+
+
+def test_every_registered_hypothesis_passes_when_all_divisions_agree(tmp_path: Path) -> None:
+    result = verdicts.verdicts(_results(tmp_path))
+    assert all(h["passed"] for h in result["hypotheses"].values())
+    assert {n: e["passed"] for n, e in result["expectations"].items()} == {"1": True, "2": True, "3": True, "4": True}
+    assert result["expectations"]["4"]["hypotheses"] == ["H4a", "H4b"]
+    assert {len(h["rows"]) for name, h in result["hypotheses"].items() if name != "H3"} <= {1, 2, 3, 6}
+
+
+def test_one_division_in_another_class_fails_its_row_and_nothing_else(tmp_path: Path) -> None:
+    key = ("library-python/pdsi vs pdi_f-supplied-dp", "pdsi", "0101")
+    result = verdicts.verdicts(_results(tmp_path, unit={key: {"class": "category-changing", "d": 0.6}}))
+    h2a = result["hypotheses"]["H2a"]
+    assert [row["passed"] for row in h2a["rows"]] == [False, True, True]
+    assert (h2a["rows"][0]["divisions_passing"], h2a["rows"][0]["max_d"]) == (343, 0.6)
+    assert [n for n, e in result["expectations"].items() if not e["passed"]] == ["2"]
+    assert result["hypotheses"]["H1a"]["passed"]  # the same pair, a different stage
+
+
+def test_a_month_present_on_one_side_only_fails_a_pair_that_is_otherwise_equivalent(tmp_path: Path) -> None:
+    key = ("library-python/scpdsi vs ktripa", "kprime", "0101")
+    result = verdicts.verdicts(_results(tmp_path, mismatch={key: 1 / 1536}))
+    assert [n for n, h in result["hypotheses"].items() if not h["passed"]] == ["H4a"]
+    assert result["hypotheses"]["H4a"]["rows"][0]["max_mask_mismatch"] == 1 / 1536
+
+
+def test_a_missing_division_fails_even_though_every_recorded_one_agrees(tmp_path: Path) -> None:
+    result = verdicts.verdicts(_results(tmp_path, drop=("library-python/scpdsi vs ktripa", "z", "0101")))
+    row = result["hypotheses"]["H1c"]["rows"][0]
+    assert (row["passed"], row["divisions_recorded"], row["divisions_passing"]) == (False, 343, 343)
+
+
+@pytest.mark.parametrize(
+    ("measured", "passes"),
+    [
+        ({"class": "category-changing", "d": 5e-5}, True),  # the oracle criterion reads d, not the class
+        ({"class": "equivalent", "d": 5.1e-5}, False),
+        ({"class": "no overlap", "d": None}, False),
+    ],
+)
+def test_the_oracle_criterion_is_an_absolute_tolerance_that_a_missing_d_cannot_meet(
+    tmp_path: Path, measured: dict, passes: bool
+) -> None:
+    key = ("library-python/scpdsi vs wells-oracle", "z_final", "0101")
+    result = verdicts.verdicts(_results(tmp_path, unit={key: measured}))
+    assert result["hypotheses"]["H1d"]["passed"] is passes
+
+
+@pytest.mark.parametrize(
+    ("share", "max_abs", "passes"),
+    [(0.0636, 8.1359, True), (0.0638, 8.135, False), (0.0626, 8.135, False), (0.06316, 8.1361, False)],
+)
+def test_h3_needs_the_rate_and_the_maximum_each_within_its_registered_distance(
+    tmp_path: Path, share: float, max_abs: float, passes: bool
+) -> None:
+    crosscheck = {"months": 528384, "disagreeing": 1, "share": share, "max_abs": max_abs}
+    assert verdicts.verdicts(_results(tmp_path, crosscheck=crosscheck))["hypotheses"]["H3"]["passed"] is passes
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"preregistration": None},
+        {"preregistration": {"tag": "prereg/1633-2", "commit": verdicts.TAG_COMMIT}},
+        {"preregistration": {"tag": "prereg/1633-1", "commit": "b" * 40}},
+        {"harness": {"git_commit": "a" * 40, "git_dirty": True}},
+        {"manifest_sha256": "0" * 64},
+    ],
+)
+def test_a_comparison_that_is_not_the_registered_one_gets_no_verdicts(tmp_path: Path, changes: dict) -> None:
+    with pytest.raises(SystemExit):
+        verdicts.verdicts(_results(tmp_path, **changes))
+
+
+def test_gzipped_metrics_give_the_same_verdicts_and_main_writes_them(tmp_path: Path) -> None:
+    results = _results(tmp_path)
+    expected = verdicts.verdicts(results)
+    (results / "metrics.json.gz").write_bytes(gzip.compress((results / "metrics.json").read_bytes()))
+    (results / "metrics.json").unlink()
+    assert verdicts.verdicts(results) == expected
+    verdicts.main([str(results)])
+    assert json.loads((results / "verdicts.json").read_text())["expectations"]["3"] == {
+        "hypotheses": ["H3"],
+        "passed": True,
+    }
+
+
+def test_attribution_summary_counts_the_divisions_with_a_final_difference_by_first_stage() -> None:
+    units = {
+        "0101": {"first_differing_stage": "kprime", "final_above_reporting_precision": ["pdsi", "pmdi"]},
+        "0102": {"first_differing_stage": "kprime", "final_above_reporting_precision": ["pdsi"]},
+        "0103": {"first_differing_stage": "z", "final_above_reporting_precision": []},
+        "0104": {"first_differing_stage": None, "final_above_reporting_precision": ["phdi"]},
+    }
+    entry = {"compared_stages": ["kprime", "z", "pdsi"], "units": units}
+    assert verdicts.attributions({"a vs b": entry, "H3 recursion cross-check": _H3}) == {
+        "a vs b": {
+            "compared_stages": ["kprime", "z", "pdsi"],
+            "divisions_with_final_difference": 3,
+            "unattributed": 1,
+            "by_first_differing_stage": {"kprime": 2},
+        }
+    }
