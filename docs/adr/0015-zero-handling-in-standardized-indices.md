@@ -24,6 +24,11 @@ L-moment sample. The Probability of Zero denominator and transform rules stay
 unchanged. This corrects the earlier fit, which counted zeros twice.
 Issue [#1758](https://github.com/monocongo/climate_indices/issues/1758)
 adds decision 10: the Pearson zero mass includes the fitted mass below zero.
+Issue [#1773](https://github.com/monocongo/climate_indices/issues/1773)
+reports that mass as `fit_diagnostics()` `zero_mass` and adds the opt-in
+`suitability.pit_uniformity(zero_mass=...)`. The suitability statistics of
+fitted Pearson parameters keep `p0` and `F(x)`; the Consequences give the
+reason.
 
 SPI and `indices.standardized_index()` treat zero accumulations as a point mass
 of probability `p0` below the fitted gamma or Pearson Type III distribution:
