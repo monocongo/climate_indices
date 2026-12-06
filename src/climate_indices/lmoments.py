@@ -1,7 +1,7 @@
 """Sample L-moments and L-moment parameter estimates for the GLO, GEV and Pearson III distributions.
 
-Left-censored (partial) sample L-moments, GEV and GLO fits to left-censored samples, and
-zero-inflated mixtures of the three are included.
+Left-censored (partial) sample L-moments, GEV, GLO and Pearson III fits to left-censored
+samples, and zero-inflated mixtures of the three are included.
 
 Provenance: a clean-room implementation of the equations in J. R. M. Hosking and
 J. R. Wallis, *Regional Frequency Analysis: An Approach Based on L-Moments*
@@ -14,7 +14,8 @@ Wang defined in "Estimation of the GEV distribution from censored samples by
 method of partial probability weighted moments", *Journal of Hydrology* 120
 (1990) 103-114. :func:`fit_censored` matches those moments of the excess over the
 threshold to their population values, with the share of censored observations as the
-censoring probability; its equations are derived here from that definition. The
+censoring probability; its equations are derived here from that definition, those of
+Pearson III by numerical integration over its gamma variate. The
 zero-inflated distribution ``H(x) = p0 + (1 - p0) F(x)``, with ``p0`` the probability
 of zero and ``F`` fitted to the positive values, is the mixture of H. C. S. Thom,
 *Some Methods of Climatological Analysis* (WMO Technical Note 81, 1966), applied to
@@ -42,11 +43,12 @@ shape ``k`` for the generalized logistic (GLO) and generalized extreme-value
 
 import logging
 from collections.abc import Callable
-from typing import Literal, TypeVar, cast
+from functools import partial
+from typing import Literal, NamedTuple, TypeVar, cast
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
-from scipy import special, stats
+from scipy import integrate, special, stats
 from scipy.optimize import elementwise
 
 __all__ = [
@@ -108,10 +110,17 @@ _PE3_SERIES_COEFFICIENTS = (
 # abs(k) below which the censored-fit weights, 0/0 at k = 0, are read from the cubic through
 # k = -2h, -h, h and 2h
 _CENSORED_SERIES_LIMIT = 1e-3
+# the same for Pearson III, whose incomplete gamma functions lose their tails as the gamma shape
+# 4 / skew**2 passes about 1.5e5 (abs(skew) 5e-3); the cubic is good to 1e-9 at this step
+_PE3_CENSORED_SERIES_LIMIT = 1e-2
+# abs(skew) of the bracket a Pearson III censored fit is solved in: a gamma shape of 0.04, past
+# a complete-sample L-skewness of 0.9
+_PE3_CENSORED_SKEW_LIMIT = 10.0
 # the shape bracket of a censored fit stops short of -1, where the mean stops existing
 _CENSORED_SHAPE_FLOOR = -1.0 + 1e-9
 # censored share above which a censored fit is refused: the weights cancel as it nears 1. Against
-# 60-digit arithmetic the shape is good to about 2e-5 here, and to only a few 1e-2 at 0.9999
+# 60-digit arithmetic the shape is good to about 2e-5 here, and to only a few 1e-2 at 0.9999;
+# the Pearson III skew is good to 4e-5 at 0.999 for a skew of -2
 _CENSORED_SHARE_LIMIT = 0.999
 
 _FloatResult = np.ndarray | np.float64
@@ -199,7 +208,7 @@ def samlmu_censored(values: ArrayLike, threshold: float) -> np.ndarray:
     ``F(threshold)`` to 1. The three results combine those moments as L-moments are
     combined. With nothing censored they equal :func:`samlmu`; otherwise they are not the
     L-moments of the distribution, and :func:`pelglo`, :func:`pelgev` and :func:`pelpe3`
-    must not be given them; :func:`fit_censored` fits the GEV and GLO to a censored sample.
+    must not be given them; :func:`fit_censored` fits the GEV, GLO and Pearson III to a censored sample.
 
     With a negative threshold the surviving negative values rank above the zeros that stand
     for censored ones, so the partial l2 can be negative; t3 is unstable where it is near zero.
@@ -490,11 +499,6 @@ def _glo_upper_integral(order: int, shape: np.ndarray, censored_share: np.ndarra
 
 
 _UpperIntegral = Callable[[int, np.ndarray, np.ndarray], np.ndarray]
-# the integral of each distribution and the bracket its shape is solved in
-_CENSORED: dict[str, tuple[_UpperIntegral, tuple[float, float]]] = {
-    "gev": (_gev_upper_integral, (_CENSORED_SHAPE_FLOOR, 10.0)),
-    "glo": (_glo_upper_integral, (_CENSORED_SHAPE_FLOOR, -_CENSORED_SHAPE_FLOOR)),
-}
 
 
 def _indicator_moments(censored_share: np.ndarray) -> list[np.ndarray]:
@@ -511,23 +515,110 @@ def _direct_weights(shape: np.ndarray, censored_share: np.ndarray, integral: _Up
     return np.stack([c0 * a1 - c1 * a0, c0 * a2 - c2 * a0, a0 - c0]) / shape
 
 
-def _censored_weights(shape: ArrayLike, censored_share: ArrayLike, integral: _UpperIntegral) -> np.ndarray:
+def _gamma_survival(order: np.ndarray, variate: np.ndarray, positive: np.ndarray) -> np.ndarray:
+    """S = 1 - F where the standardized Pearson III variable has the gamma ``variate``, tail of shape ``order``."""
+    return np.where(positive, special.gammaincc(order, variate), special.gammainc(order, variate))
+
+
+def _pe3_integrand(
+    variate: np.ndarray, power: np.ndarray, order: np.ndarray, positive: np.ndarray, a0: np.ndarray, f0: np.ndarray
+) -> np.ndarray:
+    """S (F - F_0) (1 + F + F_0)**power, with F = 1 - S, at a gamma ``variate``."""
+    s = _gamma_survival(order=order, variate=variate, positive=positive)
+    return s * (a0 - s) * (2.0 + f0 - s) ** power
+
+
+def _pe3_direct_weights(shape: np.ndarray, censored_share: np.ndarray) -> np.ndarray:
+    """
+    The Pearson III weights of :func:`_censored_weights` by quadrature, undefined at zero skew.
+
+    The standardized variable (mean 0, standard deviation 1, skewness ``shape``) is a gamma variate
+    of shape a = 4 / skew**2, scaled by 1 / sqrt(a) and reflected for a negative skew. Its partial
+    PWMs are beta_r = mu A_r + sigma H_r with H_r the integral of x(F) F**r above F_0, and
+    beta_r A_0 - beta_0 A_r = sigma E_r with E_r = A_0 H_r - A_r H_0. As A_0 F**r - A_r integrates to
+    zero over (F_0, 1), integrating by parts turns each E_r into an integral, over the variate z above
+    the threshold, of products of the survival probability S = 1 - F and F - F_0:
+
+        E_1 = A_0 / 2 integral of S (F - F_0) dz,   E_2 = A_0 / 3 integral of S (F - F_0) (1 + F + F_0) dz
+
+    Both integrands are positive, so nothing cancels, however large the censored share or the shape.
+    H_0 = sqrt(a) abs(S_{a+1}(t_0) - S_a(t_0)), with S_a the incomplete gamma tail and t_0 the gamma
+    variate at the threshold.
+
+    ``scipy.integrate.tanhsinh`` integrates over the gamma variate, from the threshold to the quantile
+    at the smallest normal probability. A column whose integrals do not converge is NaN.
+    """
+    k, share = np.broadcast_arrays(np.asarray(shape, float), np.asarray(censored_share, float))
+    gamma_shape = 4.0 / k**2
+    positive = k > 0.0
+    root = np.sqrt(gamma_shape)
+    a0 = _indicator_moments(censored_share=share)[0]
+
+    # The variate increases with z for a positive skew and decreases with it for a negative one, so
+    # the threshold is the lower limit of the integral in the first case and the upper in the second.
+    # It is read from the censored share itself, not from 1 - share.
+    tiny = np.full(k.shape, np.finfo(float).tiny)
+    probability = np.maximum(share, tiny)
+    lower = special.gammaincinv(gamma_shape, np.where(positive, probability, tiny))
+    upper = special.gammainccinv(gamma_shape, np.where(positive, tiny, probability))
+    threshold = np.where(positive, lower, upper)
+
+    power = np.array([0.0, 1.0]).reshape((2,) + (1,) * k.ndim)
+    result = integrate.tanhsinh(_pe3_integrand, lower, upper, args=(power, gamma_shape, positive, a0, share))
+    h0 = root * np.abs(
+        _gamma_survival(order=gamma_shape + 1.0, variate=threshold, positive=positive)
+        - _gamma_survival(order=gamma_shape, variate=threshold, positive=positive)
+    )
+    weights = np.stack([a0 * result.integral[0] / (2.0 * root), a0 * result.integral[1] / (3.0 * root), h0])
+    return np.where(result.success.all(axis=0), weights, np.nan)
+
+
+class _CensoredFamily(NamedTuple):
+    """What a censored fit needs of a distribution: its weights, their series step and shape bracket."""
+
+    weights: Callable[..., np.ndarray]
+    series_limit: float
+    bracket: tuple[float, float]
+
+
+# the shape bracket each distribution is solved in; for Pearson III the shape is the skewness
+_CENSORED: dict[str, _CensoredFamily] = {
+    "gev": _CensoredFamily(
+        partial(_direct_weights, integral=_gev_upper_integral), _CENSORED_SERIES_LIMIT, (_CENSORED_SHAPE_FLOOR, 10.0)
+    ),
+    "glo": _CensoredFamily(
+        partial(_direct_weights, integral=_glo_upper_integral),
+        _CENSORED_SERIES_LIMIT,
+        (_CENSORED_SHAPE_FLOOR, -_CENSORED_SHAPE_FLOOR),
+    ),
+    "pe3": _CensoredFamily(
+        _pe3_direct_weights, _PE3_CENSORED_SERIES_LIMIT, (-_PE3_CENSORED_SKEW_LIMIT, _PE3_CENSORED_SKEW_LIMIT)
+    ),
+}
+
+
+def _censored_weights(shape: ArrayLike, censored_share: ArrayLike, distribution: str) -> np.ndarray:
     """
     Shape-dependent weights of the population partial PWMs, stacked as (E1, E2, H0).
 
-    With the quantile x(F) = xi + alpha h(F), h = (1 - exp(k L(F))) / k, the partial PWMs are
-    beta_r = xi A_r + alpha H_r, where H_r = (A_r - C_r) / k and C_r is ``integral``. Removing
-    xi leaves beta_r A_0 - beta_0 A_r = alpha E_r with E_r = (C_0 A_r - C_r A_0) / k, written so
-    that the A_0 A_r terms, which swamp C_r at a large shape, cancel on paper.
+    With the quantile x(F) = xi + alpha h(F), h = (1 - exp(k L(F))) / k, the GEV and GLO partial
+    PWMs are beta_r = xi A_r + alpha H_r, where H_r = (A_r - C_r) / k and C_r is the integral of
+    :func:`_direct_weights`. Removing xi leaves beta_r A_0 - beta_0 A_r = alpha E_r with
+    E_r = (C_0 A_r - C_r A_0) / k, written so that the A_0 A_r terms, which swamp C_r at a large
+    shape, cancel on paper. Pearson III has the same form with xi, alpha and h its mean, standard
+    deviation and standardized quantile; see :func:`_pe3_direct_weights`.
+
+    The weights are 0/0 at zero shape. Within the family's series limit of it they are read from
+    the cubic through the direct weights at -2h, -h, h and 2h.
     """
+    direct, step, _ = _by_distribution(table=_CENSORED, distribution=distribution)
     k, share = np.broadcast_arrays(np.asarray(shape, float), np.asarray(censored_share, float))
-    step = _CENSORED_SERIES_LIMIT
     small = np.abs(k) < step
-    weights = _direct_weights(shape=np.where(small, step, k), censored_share=share, integral=integral)
+    weights = direct(shape=np.where(small, step, k), censored_share=share)
     if small.any():
         near_share = share[small]
         far_low, low, high, far_high = (
-            _direct_weights(shape=np.full(near_share.shape, node * step), censored_share=near_share, integral=integral)
+            direct(shape=np.full(near_share.shape, node * step), censored_share=near_share)
             for node in (-2.0, -1.0, 1.0, 2.0)
         )
         inner_even, outer_even = (low + high) / 2.0, (far_low + far_high) / 2.0
@@ -548,12 +639,13 @@ def _fit_partial(
     :param moments: l1, l2 and t3, the partial PWMs combined as :func:`samlmu_censored` returns
         them, stacked along axis 0
     :param censored_share: F(x0), the probability below the censoring point, in [0, 1)
-    :param distribution: ``"gev"`` or ``"glo"``
+    :param distribution: ``"gev"``, ``"glo"`` or ``"pe3"``
     :param origin: offset to restore to the fitted location
-    :return: location, scale and shape. The fit returns NaN for a censored share above 0.999,
-        a shape outside its bracket, a non-finite parameter, or a non-positive scale.
+    :return: location, scale and shape (mean, standard deviation and skewness for ``"pe3"``).
+        The fit returns NaN for a censored share above 0.999, a shape outside its bracket, a
+        non-finite parameter, or a non-positive scale.
     """
-    integral, bracket = _by_distribution(table=_CENSORED, distribution=distribution)
+    bracket = _by_distribution(table=_CENSORED, distribution=distribution).bracket
     l1, l2, t3, share = np.broadcast_arrays(*np.asarray(moments, float), np.asarray(censored_share, float))
     a0 = _indicator_moments(censored_share=share)[0]
     with np.errstate(all="ignore"):
@@ -563,7 +655,7 @@ def _fit_partial(
         target = a0 * ((t3 + 3.0) * l2 - 2.0 * share * (1.0 + share) * l1) / 6.0 / difference
 
     def residual(k: np.ndarray, target: np.ndarray, share: np.ndarray) -> np.ndarray:
-        e1, e2, _ = _censored_weights(shape=k, censored_share=share, integral=integral)
+        e1, e2, _ = _censored_weights(shape=k, censored_share=share, distribution=distribution)
         return cast(np.ndarray, e2 / e1 - target)
 
     shape = np.full(target.shape, np.nan)
@@ -572,7 +664,7 @@ def _fit_partial(
         if solve.any():
             root = elementwise.find_root(residual, bracket, args=(target[solve], share[solve]))
             shape[solve] = np.where(root.success, root.x, np.nan)
-        e1, _, h0 = _censored_weights(shape=shape, censored_share=share, integral=integral)
+        e1, _, h0 = _censored_weights(shape=shape, censored_share=share, distribution=distribution)
         scale = difference / e1
         loc = origin + (l1 - scale * h0) / a0
     valid = np.isfinite(loc) & np.isfinite(scale) & (scale > 0.0)
@@ -581,31 +673,35 @@ def _fit_partial(
 
 
 def fit_censored(
-    values: ArrayLike, threshold: float, distribution: Literal["gev", "glo"]
+    values: ArrayLike, threshold: float, distribution: Literal["gev", "glo", "pe3"]
 ) -> tuple[_FloatResult, _FloatResult, _FloatResult]:
     """
-    Fit a GEV or GLO distribution to each column, left-censored at ``threshold``.
+    Fit a GEV, GLO or Pearson III distribution to each column, left-censored at ``threshold``.
 
     The estimate matches the partial probability-weighted moments of the excess above the
     threshold, with censored observations at zero, to their population values. It uses the
     observed censored share as an estimate of F(threshold), not as a constraint on the fitted
     CDF. Moving the data and the threshold together moves only the location, up to rounding.
     When no observations are censored, the fit uses the original values and agrees with
-    :func:`pelgev` or :func:`pelglo` of :func:`samlmu` within the shape bracket below.
+    :func:`pelgev`, :func:`pelglo` or :func:`pelpe3` of :func:`samlmu` within the shape bracket below.
 
-    The shape is solved in (-1, 10) for the GEV and (-1, 1) for the GLO. The root loses
-    precision as the censored share nears 1, so a column with more than 0.999 of its
-    observations censored is not fitted.
+    The shape is solved in (-1, 10) for the GEV, (-1, 1) for the GLO and, for Pearson III, the
+    skewness in (-10, 10), a gamma shape of at least 0.04. The root loses precision as the censored
+    share nears 1, so a column with more than 0.999 of its observations censored is not fitted.
+    Pearson III has no closed-form partial moments; they are integrated numerically, and the skewness
+    is least precise for a strongly negative skew with a large censored share, where the observations
+    above the threshold crowd against the upper bound.
 
     :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
         NaN and masked observations are ignored column by column, and an unmasked infinite
         observation makes its column NaN
     :param threshold: one finite real censoring bound shared by all columns, rounded to the
         precision of floating-point ``values``. The fit censors observations at or below it.
-    :param distribution: ``"gev"`` or ``"glo"``
-    :return: location xi, scale alpha and shape k, each shaped ``cells``. All three are NaN
-        for a column with fewer than four values above the threshold, with no spread above it,
-        with a censored share above 0.999, or without a finite fit with positive scale in the bracket.
+    :param distribution: ``"gev"``, ``"glo"`` or ``"pe3"``
+    :return: location xi, scale alpha and shape k (mean mu, standard deviation sigma and skewness
+        gamma for ``"pe3"``), each shaped ``cells``. All three are NaN for a column with fewer
+        than four values above the threshold, with no spread above it, with a censored share
+        above 0.999, or without a finite fit with positive scale in the bracket.
     :raises ValueError: the threshold is not a finite number, or the distribution is unknown
     """
     _by_distribution(table=_CENSORED, distribution=distribution)
