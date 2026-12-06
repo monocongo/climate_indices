@@ -1036,83 +1036,81 @@ def _pearson_fit(
     """
 
     # only fit to the distribution if the values array is valid/not missing
-    if not np.all(np.isnan(values)):
-        # This is a misnomer of sorts. For positively skewed Pearson Type III
-        # distributions, there is a hard lower limit. For negatively skewed
-        # distributions, the limit is on the upper end.
-        minimums_possible = _minimum_possible(skew, loc, scale)
-        minimums_mask = (values <= minimums_possible) & (skew >= 0)
-        maximums_mask = (values >= minimums_possible) & (skew < 0)
+    if np.all(np.isnan(values)):
+        return values
 
-        # Not sure what the logic is here given that the inputs aren't
-        # standardized values and Pearson III distributions could handle
-        # these sorts of values just fine given the proper parameters.
-        zero_mask = np.asarray((values < 0.0005) & (probabilities_of_zero > 0.0))
-        trace_mask = np.logical_and((values < 0.0005), (probabilities_of_zero <= 0.0))
+    # This is a misnomer of sorts. For positively skewed Pearson Type III
+    # distributions, there is a hard lower limit. For negatively skewed
+    # distributions, the limit is on the upper end.
+    minimums_possible = _minimum_possible(skew, loc, scale)
+    minimums_mask = (values <= minimums_possible) & (skew >= 0)
+    maximums_mask = (values >= minimums_possible) & (skew < 0)
 
-        # a zero position is scored at exactly zero, where the CDF is the fitted mass
-        # below zero; the copy, made only where there is one to score, leaves the caller's
-        # array alone. asanyarray keeps a masked array and unwraps a DataArray, which a
-        # 2-D boolean mask cannot assign into
-        has_zeros = np.any(zero_mask)
-        if has_zeros:
-            values = np.asanyarray(values).copy()
-            values[zero_mask] = 0.0
+    # Not sure what the logic is here given that the inputs aren't
+    # standardized values and Pearson III distributions could handle
+    # these sorts of values just fine given the proper parameters.
+    zero_mask = np.asarray((values < 0.0005) & (probabilities_of_zero > 0.0))
+    trace_mask = np.logical_and((values < 0.0005), (probabilities_of_zero <= 0.0))
 
-        values = _pearson_cdf(values=values, skew=skew, loc=loc, scale=scale)
+    # a zero position is scored at exactly zero, where the CDF is the fitted mass
+    # below zero; the copy, made only where there is one to score, leaves the caller's
+    # array alone. asanyarray keeps a masked array and unwraps a DataArray, which a
+    # 2-D boolean mask cannot assign into
+    has_zeros = np.any(zero_mask)
+    if has_zeros:
+        values = np.asanyarray(values).copy()
+        values[zero_mask] = 0.0
 
-        # Without a usable fit, F(0) is NaN and p0 alone remains. Reuse the same
-        # CDF values for moved zeros before the support-limit masks can replace them.
-        zero_masses = None
-        if has_zeros:
-            values[zero_mask] = np.nan_to_num(values[zero_mask])
-            finite_fit = np.isfinite(skew) & np.isfinite(loc) & np.isfinite(scale)
-            if not np.all(finite_fit):
-                np.copyto(values, 0.0, where=zero_mask & ~finite_fit)
-            if zero_handling != "classic":
-                below_zero = np.max(values, axis=0, where=zero_mask, initial=0.0)
-                # A float32 p0 can round the sum past 1.
-                zero_masses = np.minimum(probabilities_of_zero + (1.0 - probabilities_of_zero) * below_zero, 1.0)
+    values = _pearson_cdf(values=values, skew=skew, loc=loc, scale=scale)
 
-        # The normal-scale sentinels keep norm.ppf finite just inside the
-        # distribution's support boundaries, where the CDF is exactly 0 or 1.
-        # On the probability scales the computed CDF is the result, so the
-        # boundaries are pinned to 0 and 1 instead of nudged inward (which would
-        # report a probability the fitted distribution never assigns).
-        if output_scale == "normal":
-            values[trace_mask] = 0.0005
-            values[minimums_mask] = 0.0005
-            values[maximums_mask] = 0.9995
-        else:
-            values[minimums_mask] = 0.0
-            values[maximums_mask] = 1.0
+    # Without a usable fit, F(0) is NaN and p0 alone remains. Reuse the same
+    # CDF values for moved zeros before the support-limit masks can replace them.
+    zero_masses = None
+    if has_zeros:
+        values[zero_mask] = np.nan_to_num(values[zero_mask])
+        finite_fit = np.isfinite(skew) & np.isfinite(loc) & np.isfinite(scale)
+        if not np.all(finite_fit):
+            np.copyto(values, 0.0, where=zero_mask & ~finite_fit)
+        if zero_handling != "classic":
+            below_zero = np.max(values, axis=0, where=zero_mask, initial=0.0)
+            # A float32 p0 can round the sum past 1.
+            zero_masses = np.minimum(probabilities_of_zero + (1.0 - probabilities_of_zero) * below_zero, 1.0)
 
-        if not np.all(np.isnan(values)):
-            # calculate the probability value, clipped between 0 and 1
-            probabilities = np.clip(
-                (probabilities_of_zero + ((1.0 - probabilities_of_zero) * values)),
-                0.0,
-                1.0,
-            )
-            fitted_values = _pearson_output_from_probabilities(probabilities, output_scale, skew, loc, scale)
-
-            # a non-classic mode moves the zero and trace positions, overriding the
-            # support-limit masks there (ADR-0015, decision 2)
-            if zero_masses is not None:
-                fitted_values = _place_zeros(
-                    fitted_values=fitted_values,
-                    zero_mask=zero_mask,
-                    probabilities_of_zero=zero_masses,
-                    zero_handling=zero_handling,
-                    output_scale=output_scale,
-                    movable=(probabilities_of_zero > 0.0) & (probabilities_of_zero < 1.0),
-                )
-
-        else:
-            fitted_values = values
-
+    # The normal-scale sentinels keep norm.ppf finite just inside the
+    # distribution's support boundaries, where the CDF is exactly 0 or 1.
+    # On the probability scales the computed CDF is the result, so the
+    # boundaries are pinned to 0 and 1 instead of nudged inward (which would
+    # report a probability the fitted distribution never assigns).
+    if output_scale == "normal":
+        values[trace_mask] = 0.0005
+        values[minimums_mask] = 0.0005
+        values[maximums_mask] = 0.9995
     else:
-        fitted_values = values
+        values[minimums_mask] = 0.0
+        values[maximums_mask] = 1.0
+
+    if np.all(np.isnan(values)):
+        return values
+
+    # calculate the probability value, clipped between 0 and 1
+    probabilities = np.clip(
+        (probabilities_of_zero + ((1.0 - probabilities_of_zero) * values)),
+        0.0,
+        1.0,
+    )
+    fitted_values = _pearson_output_from_probabilities(probabilities, output_scale, skew, loc, scale)
+
+    # a non-classic mode moves the zero and trace positions, overriding the
+    # support-limit masks there (ADR-0015, decision 2)
+    if zero_masses is not None:
+        fitted_values = _place_zeros(
+            fitted_values=fitted_values,
+            zero_mask=zero_mask,
+            probabilities_of_zero=zero_masses,
+            zero_handling=zero_handling,
+            output_scale=output_scale,
+            movable=(probabilities_of_zero > 0.0) & (probabilities_of_zero < 1.0),
+        )
 
     result: np.ndarray = fitted_values
     return result
