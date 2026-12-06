@@ -3292,6 +3292,10 @@ _FIT_DIAGNOSTICS_STAGGE_2015 = (
     "Candidate distributions for climatological drought indices (SPI and SPEI). "
     "International Journal of Climatology, 35(13), 4027-4040. https://doi.org/10.1002/joc.4267"
 )
+_FIT_DIAGNOSTICS_ADR_0015 = (
+    "climate_indices ADR-0015, decision 10: zero handling in standardized indices "
+    "(docs/adr/0015-zero-handling-in-standardized-indices.md)."
+)
 _FIT_DIAGNOSTICS_MASSEY_1951 = (
     "Massey, F. J. (1951). The Kolmogorov-Smirnov test for goodness of fit. "
     "Journal of the American Statistical Association, 46(253), 68-78. "
@@ -3365,6 +3369,16 @@ _FIT_DIAGNOSTICS_CF_METADATA: dict[str, dict[str, str]] = {
         "description": "Probability mass the fitted distribution places at a zero accumulation.",
         "references": _FIT_DIAGNOSTICS_STAGGE_2015,
     },
+    "zero_mass": {
+        "long_name": "Zero mass including the fitted mass below zero",
+        "units": "1",
+        "description": (
+            "Probability a zero accumulation scores at in the classic mode: the probability of zero plus, "
+            "for Pearson Type III, the fitted mass below zero. It equals the probability of zero for gamma, "
+            "where the fitted Pearson Type III support starts at or above zero, and where there is no usable fit."
+        ),
+        "references": _FIT_DIAGNOSTICS_ADR_0015,
+    },
     "n_valid": {
         "long_name": "Valid calibration sample count",
         "units": "1",
@@ -3395,7 +3409,7 @@ _FIT_DIAGNOSTICS_CF_METADATA: dict[str, dict[str, str]] = {
 #: block by block and the inapplicable family is then NaN.
 _FIT_DIAGNOSTICS_GAMMA_SLOTS: tuple[str, ...] = ("alpha", "beta")
 _FIT_DIAGNOSTICS_PEARSON_SLOTS: tuple[str, ...] = ("loc", "scale", "skew")
-_FIT_DIAGNOSTICS_FIELDS: tuple[str, ...] = ("prob_zero", "n_valid", "ks_statistic", "ks_p_value")
+_FIT_DIAGNOSTICS_FIELDS: tuple[str, ...] = ("prob_zero", "zero_mass", "n_valid", "ks_statistic", "ks_p_value")
 
 
 def _validate_diagnostics_fitting_params(
@@ -3507,7 +3521,7 @@ def fit_diagnostics(
 
     This is the audit surface of :func:`climate_indices.drought.indices.fit_diagnostics` as a
     CF-annotated ``xr.Dataset``: one variable per fitted parameter plus ``prob_zero``,
-    ``n_valid``, ``ks_statistic``, ``ks_p_value``, and ``distribution_used``, each over
+    ``zero_mass``, ``n_valid``, ``ks_statistic``, ``ks_p_value``, and ``distribution_used``, each over
     a calendar-step dimension (``month`` or ``dayofyear``) and the input's cell
     dimensions. It uses ``xr.apply_ufunc`` directly rather than the ``@xarray_adapter``
     decorator because a Dataset of variables, not the input shape, is the result.
@@ -3551,8 +3565,10 @@ def fit_diagnostics(
         dimensional parameters (``beta``, ``loc``, ``scale``) carry the input's ``units``
         string unchanged for both aggregations, so a ``sum`` of rate samples is their
         unweighted sum, not a time-integrated total;
-        they have no ``units`` when the input has none. The shape-like parameters and
-        ``prob_zero`` are ``"1"``. A Pearson
+        they have no ``units`` when the input has none. The shape-like parameters,
+        ``prob_zero`` and ``zero_mass`` are ``"1"``. ``zero_mass`` is ``prob_zero`` for
+        gamma, and for Pearson Type III it adds the fitted mass below zero (ADR-0015,
+        decision 10). A Pearson
         Type III request keeps both parameter families: the one that does not apply
         to a fitted block (its fit fell back to gamma) is NaN there, and
         ``distribution_used`` names the family that does apply. ``distribution_used``
