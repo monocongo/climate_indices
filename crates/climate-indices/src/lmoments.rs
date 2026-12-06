@@ -268,6 +268,28 @@ mod tests {
     }
 
     #[test]
+    fn a_sample_away_from_zero_is_centered_on_its_nearest_extreme() {
+        // nothing is at or below the threshold, so these are the plain L-moments;
+        // the offset (1, or -1 for the mirror) leaves the sums and returns to lambda_1
+        // sorted 1, 2, 4, 8, 16: b0 = 31/5, b1 = 98/20, b2 = 248/60
+        let positive = [16.0, 1.0, 8.0, 2.0, 4.0];
+        let moments = centered_lmoments(&positive, Some(0.5), &mut Vec::new());
+        assert_close(moments, [6.2, 3.6, 4.0 / 9.0]);
+        let negative = positive.map(|x| -x);
+        let moments = centered_lmoments(&negative, Some(-100.0), &mut Vec::new());
+        assert_close(moments, [-6.2, 3.6, -4.0 / 9.0]);
+    }
+
+    #[test]
+    fn a_column_with_only_a_non_finite_skewness_is_all_nan() {
+        // the rank-weighted sum behind tau_3 overflows (1.5 * f64::MAX) while the sums
+        // behind lambda_1 and lambda_2 (about f64::MAX / 4 and 0.75 * f64::MAX) do not
+        let column = [1.0, 2.0, 3.0, f64::MAX / 4.0];
+        let moments = centered_lmoments(&column, Some(0.5), &mut Vec::new());
+        assert!(moments.iter().all(|x| x.is_nan()), "{moments:?}");
+    }
+
+    #[test]
     fn unusable_censored_columns_are_all_nan() {
         let mut sorted = Vec::new();
         for column in [
