@@ -327,8 +327,12 @@ def _results(
     tmp_path: Path,
     *,
     unit: dict[tuple[str, str, str], dict] | None = None,
-    mismatch: dict[tuple[str, str, str], float] | None = None,
+    mismatch: dict[tuple[str, str, str], float | None] | None = None,
     drop: tuple[str, str, str] | None = None,
+    drop_mismatch: tuple[str, str, str] | None = None,
+    omit: tuple[str, str] | None = None,
+    only: tuple[str, str] | None = None,
+    extra_division: str | None = None,
     crosscheck: dict | None = None,
     **changes: object,
 ) -> Path:
@@ -337,14 +341,17 @@ def _results(
     records = []
     for pair, stage in {(p, s) for rows in verdicts.HYPOTHESES.values() for p, s, _ in rows}:
         label = " vs ".join(pair)
-        for division in study.all_divisions():
+        if omit == (label, stage) or (only and only != (label, stage)):
+            continue
+        for division in (*study.all_divisions(), *([extra_division] if extra_division else [])):
             key = (label, stage, division)
             if key == drop:
                 continue
             options = {"stage": stage, "pair": label}
             common = {"implementations": ["x", "y"], "unit": division, "options": options}
             records.append({"row": 5, **common, "values": unit.get(key, {"class": "equivalent", "d": 1e-9})})
-            records.append({"row": 9, **common, "values": {"value": mismatch.get(key, 0.0)}})
+            if key != drop_mismatch:
+                records.append({"row": 9, **common, "values": {"value": mismatch.get(key, 0.0)}})
     (tmp_path / "inputs.json").write_text("{}")
     document = {
         "preregistration": {"tag": "prereg/1633-1", "commit": verdicts.TAG_COMMIT},
@@ -357,6 +364,84 @@ def _results(
     attribution = {"H3 recursion cross-check": crosscheck or _H3}
     (tmp_path / "attribution.json").write_text(json.dumps(attribution))
     return tmp_path
+
+
+# The hypotheses table of docs/research/reference-papers/palmer-comparison-prereg.md at prereg/1633-1, written out by
+# hand. _results() is built from verdicts.HYPOTHESES, so only a literal copy can catch a wrong cell in that table.
+_PDI, _JON, _KTR, _WELLS = (
+    "library-python/pdsi vs pdi_f-supplied-dp",
+    "library-python/pdsi vs jonking93",
+    "library-python/scpdsi vs ktripa",
+    "library-python/scpdsi vs wells-oracle",
+)
+_BACKENDS = ("library-native/pdsi vs library-python/pdsi", "library-native/scpdsi vs library-python/scpdsi")
+_REGISTERED: dict[str, set[tuple[str, str, str]]] = {
+    "H1a": {(_PDI, "z", "class")},
+    "H1b": {(b, "z", "class") for b in _BACKENDS},
+    "H1c": {(_KTR, "z", "class")},
+    "H1d": {(_WELLS, "z_final", "oracle")},
+    "H2a": {(_PDI, i, "class") for i in ("pdsi", "phdi", "pmdi")},
+    "H2b": {(_JON, i, "class") for i in ("pdsi", "pmdi")},
+    "H2c": {(b, i, "class") for b in _BACKENDS for i in ("pdsi", "phdi", "pmdi")},
+    "H2d": {(_WELLS, i, "oracle") for i in ("pdsi", "phdi", "pmdi")},
+    "H4a": {(_KTR, i, "class") for i in ("kprime", "z")},
+    "H4b": {(_WELLS, "dur", "oracle")},
+}
+_ROWS = [(name, *row) for name, rows in _REGISTERED.items() for row in sorted(rows)]
+
+
+def test_the_hypotheses_table_is_the_registered_one() -> None:
+    table = {n: {(" vs ".join(p), s, c) for p, s, c in rows} for n, rows in verdicts.HYPOTHESES.items()}
+    assert table == _REGISTERED
+    assert verdicts.EXPECTATIONS == {
+        1: ("H1a", "H1b", "H1c", "H1d"),
+        2: ("H2a", "H2b", "H2c", "H2d"),
+        3: ("H3",),
+        4: ("H4a", "H4b"),
+    }
+
+
+def test_the_tag_and_its_commit_are_the_registered_ones() -> None:
+    assert (verdicts.TAG, verdicts.TAG_COMMIT) == ("prereg/1633-1", "7d09408abcdddbeb4ee7d423979d3ddaa3bf7a6d")
+    assert (verdicts.ORACLE_D, verdicts.H3_SHARE, verdicts.H3_SHARE_TOL) == (5e-5, 6.316, 0.05)
+    assert (verdicts.H3_MAX, verdicts.H3_MAX_TOL) == (8.135, 0.001)
+
+
+def test_every_registered_pair_and_stage_is_one_the_study_compares() -> None:
+    labels = {" vs ".join(pair) for pair in study.PAIRS}
+    assert {pair for _, pair, _, _ in _ROWS} <= labels
+    assert {stage for _, _, stage, _ in _ROWS} <= set(study.STAGES)
+
+
+@pytest.mark.parametrize(
+    ("measured", "passes_class", "passes_oracle"),
+    [
+        ({"class": "numerically identical", "d": 0.0}, True, True),
+        ({"class": "equivalent", "d": 1e-9}, True, True),
+        ({"class": "equivalent", "d": 5.1e-5}, True, False),  # the class criterion reads the class, the oracle d
+        ({"class": "category-changing", "d": 5e-5}, False, True),
+        ({"class": "above reporting precision", "d": 0.01}, False, False),
+        ({"class": "category-preserving", "d": 0.01}, False, False),
+        ({"class": "no overlap", "d": None}, False, False),
+    ],
+)
+@pytest.mark.parametrize(("name", "pair", "stage", "criterion"), _ROWS)
+def test_each_registered_row_applies_its_own_criterion(
+    tmp_path: Path,
+    name: str,
+    pair: str,
+    stage: str,
+    criterion: str,
+    measured: dict,
+    passes_class: bool,
+    passes_oracle: bool,
+) -> None:
+    results = _results(tmp_path, unit={(pair, stage, "0101"): measured}, only=(pair, stage))  # no other row is read
+    row = next(
+        r for r in verdicts.verdicts(results)["hypotheses"][name]["rows"] if (r["pair"], r["stage"]) == (pair, stage)
+    )
+    assert (row["criterion"], row["divisions_recorded"]) == (criterion, 344)
+    assert row["passed"] is (passes_oracle if criterion == "oracle" else passes_class)
 
 
 def test_every_registered_hypothesis_passes_when_all_divisions_agree(tmp_path: Path) -> None:
@@ -408,13 +493,43 @@ def test_the_oracle_criterion_is_an_absolute_tolerance_that_a_missing_d_cannot_m
 
 @pytest.mark.parametrize(
     ("share", "max_abs", "passes"),
-    [(0.0636, 8.1359, True), (0.0638, 8.135, False), (0.0626, 8.135, False), (0.06316, 8.1361, False)],
+    [
+        (0.0636, 8.1359, True),
+        (0.0638, 8.135, False),
+        (0.0626, 8.135, False),
+        (0.06316, 8.1361, False),
+        (0.06316, 8.1339, False),  # below the registered maximum by more than 0.001
+        (0.06316, 8.1341, True),
+    ],
 )
 def test_h3_needs_the_rate_and_the_maximum_each_within_its_registered_distance(
     tmp_path: Path, share: float, max_abs: float, passes: bool
 ) -> None:
     crosscheck = {"months": 528384, "disagreeing": 1, "share": share, "max_abs": max_abs}
     assert verdicts.verdicts(_results(tmp_path, crosscheck=crosscheck))["hypotheses"]["H3"]["passed"] is passes
+
+
+def test_h3_needs_months_to_compare() -> None:
+    assert not verdicts.h3({"months": 0, "disagreeing": 0, "share": 0.06316, "max_abs": 8.135})["passed"]
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "failing"),
+    [
+        ({"drop_mismatch": ("library-python/scpdsi vs ktripa", "z", "0101")}, ["H1c", "H4a"]),  # no mask measure
+        ({"mismatch": {("library-python/scpdsi vs ktripa", "z", "0101"): None}}, ["H1c", "H4a"]),  # an unmeasured one
+        ({"omit": ("library-python/pdsi vs jonking93", "pmdi")}, ["H2b"]),  # nothing recorded for the pair and stage
+        (
+            {"extra_division": "9999"},
+            [f"H{n}{x}" for n, x in ("1a", "1b", "1c", "1d", "2a", "2b", "2c", "2d", "4a", "4b")],
+        ),
+    ],
+)
+def test_a_pair_that_was_not_measured_in_the_registered_divisions_fails(
+    tmp_path: Path, kwargs: dict, failing: list[str]
+) -> None:
+    result = verdicts.verdicts(_results(tmp_path, **kwargs))
+    assert sorted(n for n, h in result["hypotheses"].items() if not h["passed"]) == sorted(failing)
 
 
 @pytest.mark.parametrize(
