@@ -53,6 +53,31 @@ def test_warning_text_categories_and_metadata_match(monkeypatch, poor):
         assert outcomes[0]
 
 
+def test_steps_with_unusable_parameters_or_no_valid_values_are_skipped(monkeypatch):
+    """Only the usable steps are tested, with or without the native statistics (#1792)."""
+    columns = 12
+    values = np.full((40, columns), 1000.0)  # a poor fit wherever the parameters are usable
+    values[:, 0] = np.nan
+    values[:, 1] = 0.0
+    locs, scales, skews = np.full(columns, 60.0), np.full(columns, 30.0), np.zeros(columns)
+    locs[2] = scales[2] = skews[2] = 0.0  # a failed fit is marked by all-zero parameters
+    locs[3] = np.inf
+    scales[4:7] = [0.0, np.inf, -1.0]
+    skews[7] = np.nan
+    usable = columns - 8  # columns 8-11
+    outcomes = []
+    for backend in (native, None):
+        monkeypatch.setattr(compute, "_native", backend)
+        with warnings.catch_warnings(record=True) as caught, np.errstate(all="ignore"):
+            warnings.simplefilter("always")
+            compute._check_goodness_of_fit_pearson(calibration_values=values, locs=locs, scales=scales, skews=skews)
+        outcomes.append([(item.category, str(item.message), vars(item.message)) for item in caught])
+    assert outcomes[0] == outcomes[1]
+    assert len(outcomes[0]) == 1
+    assert outcomes[0][0][2]["poor_fit_count"] == usable
+    assert outcomes[0][0][2]["total_steps"] == columns
+
+
 @pytest.mark.parametrize("policy", ["warn", "raise"])
 def test_special_reporting_policy_keeps_scipy(monkeypatch, policy):
     size = 2000
