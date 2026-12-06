@@ -1007,6 +1007,40 @@ def _pearson_cdf(values: np.ndarray, skew: np.ndarray, loc: np.ndarray, scale: n
         ) from e
 
 
+def _pearson_zero_mass(
+    probabilities_of_zero: np.ndarray,
+    loc: np.ndarray,
+    scale: np.ndarray,
+    skew: np.ndarray,
+    dtype: "np.typing.DTypeLike" = np.float64,
+) -> np.ndarray:
+    """The Pearson Type III zero mass ``m = p0 + (1 - p0) F(0)`` (ADR-0015, decision 10).
+
+    ``F(0)`` is the fitted mass below zero, which joins the point mass. It is the probability the
+    transform scores a zero at, from the same CDF, except that a classic zero at a support limit is pinned
+    to the limit instead. ``m = p0`` where there is no usable fit to give an ``F(0)``. The sum is held at 1,
+    which a float32 ``p0`` can round past. ``dtype`` is the values' dtype: the transform scores its zeros there, and
+    float32 values are also what keeps its CDF off the native kernel.
+    """
+    p0 = np.asarray(probabilities_of_zero)
+    # One row of columns is the layout the native kernel takes. The full (period, cell) parameters share the
+    # array's rank, so the kernel would decline them, and F(0) would then come from SciPy while the transform's
+    # F(0) comes from Rust, whose agreement is only contracted to 1e-10.
+    columns = (1, p0.size)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        below_zero = np.nan_to_num(
+            _pearson_cdf(
+                values=np.zeros(columns, dtype=dtype),
+                skew=np.reshape(np.broadcast_to(np.asarray(skew), p0.shape), columns),
+                loc=np.reshape(np.broadcast_to(np.asarray(loc), p0.shape), columns),
+                scale=np.reshape(np.broadcast_to(np.asarray(scale), p0.shape), columns),
+            )
+        ).reshape(p0.shape)
+    below_zero = np.where(np.isfinite(skew) & np.isfinite(loc) & np.isfinite(scale), below_zero, 0.0)
+    result: np.ndarray = np.minimum(p0 + (1.0 - p0) * below_zero, 1.0)
+    return result
+
+
 def _pearson_fit(
     values: np.ndarray,
     probabilities_of_zero: np.ndarray,
@@ -4375,6 +4409,18 @@ def fit_and_standardize(
     return standardized
 
 
+def _fitted_zero_mass(
+    distribution: "Distribution", parameters: dict[str, np.ndarray], dtype: "np.typing.DTypeLike" = np.float64
+) -> np.ndarray:
+    """The fitted mixed-CDF mass of a zero accumulation for ``FitDiagnostics.zero_mass``."""
+    if distribution is Distribution.pearson:
+        return _pearson_zero_mass(
+            parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"], dtype=dtype
+        )
+    # a gamma zero mass is the probability of zero, copied so the two fields share no buffer
+    return parameters["prob_zero"].copy()
+
+
 @dataclass(frozen=True, eq=False)
 class FitDiagnostics:
     """Per-calendar-step diagnostics for a fitted distribution.
@@ -4412,6 +4458,25 @@ class FitDiagnostics:
     ks_p_value: np.ndarray
     #: Whether a Pearson Type III fit fell back to gamma.
     fell_back_to_gamma: bool
+    #: The fitted mixed-CDF mass of a zero accumulation, per calendar step: ``prob_zero``
+    #: for gamma, and for Pearson Type III ``prob_zero`` plus the fitted mass below zero,
+    #: ``p0 + (1 - p0) F(0)`` (ADR-0015, decision 10). It equals ``prob_zero`` where the
+    #: fitted support starts at or above zero and where there is no usable fit. The
+    #: transform scores a zero there, with two exceptions: a classic zero at a support
+    #: limit is pinned to the limit, and an all-zero gamma step reports 1.0 here while
+    #: the transform scores its zeros at 0.
+    #: It is last and optional so that a construction without it keeps working: it is then
+    #: derived from ``parameters`` at float64, as :func:`fit_diagnostics` derives it at the
+    #: values' dtype.
+    #: :func:`climate_indices.suitability.pit_uniformity` takes it for given parameters,
+    #: not for ones the library fitted from the data (ADR-0015).
+    zero_mass: np.ndarray | None = None
+
+    def __post_init__(self) -> None:
+        """Derive the zero mass of a construction that omits it."""
+        if self.zero_mass is None:
+            # frozen: the one place the field is set after construction
+            object.__setattr__(self, "zero_mass", _fitted_zero_mass(self.distribution, self.parameters))
 
 
 def _ks_fit_diagnostics(
@@ -4555,4 +4620,5 @@ def fit_diagnostics(
         ks_statistic=ks_statistic,
         ks_p_value=ks_p_value,
         fell_back_to_gamma=fell_back_to_gamma,
+        zero_mass=_fitted_zero_mass(fitted.distribution, parameters, values.dtype),
     )

@@ -24,6 +24,11 @@ L-moment sample. The Probability of Zero denominator and transform rules stay
 unchanged. This corrects the earlier fit, which counted zeros twice.
 Issue [#1758](https://github.com/monocongo/climate_indices/issues/1758)
 adds decision 10: the Pearson zero mass includes the fitted mass below zero.
+Issue [#1773](https://github.com/monocongo/climate_indices/issues/1773)
+reports that mass as `fit_diagnostics()` `zero_mass` and adds the opt-in
+`suitability.pit_uniformity(zero_mass=...)`. The suitability statistics of
+fitted Pearson parameters keep `p0` and `F(x)`; the Consequences give the
+reason.
 
 SPI and `indices.standardized_index()` treat zero accumulations as a point mass
 of probability `p0` below the fitted gamma or Pearson Type III distribution:
@@ -210,12 +215,36 @@ handling on SPEI would get classic output with nothing to say so.
   zero** (decision 10), in every mode and on every output scale. Positive values,
   gamma, beta, and the Pearson-to-gamma fallback do not change. Saved Pearson
   parameters also give the new zero scores, because the change is in the
-  transform. `suitability.pit_uniformity()` does not receive `F(0)`. For Pearson
-  with `0 < p0 < 1`, a calendar step's marked probabilities must share one value
-  at or above `p0` or between `p0 / 2` and 1/2. The check also accepts a marked 1.
-  An unmarked probability cannot fall below the lowest marked probability of the
-  same step and cell. The Pearson likelihood and parametric bootstrap still give
-  zero the mass `p0` and do not move the fitted mass below zero.
+  transform. `fit_diagnostics()` reports `m` as `zero_mass`, and
+  `suitability.pit_uniformity(zero_mass=...)` takes it (#1773): an unmarked
+  probability maps to `(p − m) / (1 − m)`, the PIT of a positive value, and,
+  where `0 < p0 < 1`, a step's marked probabilities must share one value, `m`
+  or `m / 2`, or, where `F(0)` is within 0.0005 of 0, the value where the
+  transform pins a classic zero to the lower support limit (between `p0` and
+  `p0 + (1 − p0) · 0.0005`), or 1 at an upper limit. That PIT is uniform when the parameters are given. Without `zero_mass`, `pit_uniformity()` takes `m = p0`:
+  for Pearson with `0 < p0 < 1`, a calendar step's marked probabilities must
+  then share one value at or above `p0` or between `p0 / 2` and 1/2, a marked 1
+  is also accepted, and an unmarked probability cannot fall below the lowest
+  marked probability of the same step and cell. A fit with no exact zero
+  (`p0 = 0`) has no point mass, so `pit_uniformity()` does not use `F(0)` there;
+  `fit_diagnostics()` still reports `m`, which is what the probability-scale
+  transform scores a zero at.
+- **The suitability statistics keep `p0` and `F(x)` for fitted Pearson
+  parameters** (#1773). The library fits the positive values by L-moments as a
+  complete sample, so `F(x)` is already near uniform over them, and the
+  conditional PIT `(F(x) − F(0)) / (1 − F(0))` is not. On 4,800 simulated
+  calendar steps of 40 years with a zero share of 0.25, the K–S statistic of a
+  Pearson fit to positive values drawn from a Pearson Type III truncated at zero
+  rose by 0.04 to 0.08, of the order of `F(0)`, when the PIT was conditioned on
+  `m`: from 0.103 to 0.147 for a fitted `F(0)` in [0.05, 0.1) (1,331 steps), and
+  from 0.133 to 0.213 above 0.1 (33 steps). In a second run of 2,400 steps,
+  1,936 of them scored, drawing the bootstrap replicates from the mixed model at
+  `m` as well made the bootstrap K–S test reject 7.4% of the scored steps (A–D
+  11.7%), against 3.9% (5.7%) at `p0`, at a nominal 5%. So the goodness-of-fit
+  PIT and the parametric bootstrap still use `F(x)` and give zero the mass `p0`,
+  and the likelihood of the same mixed model keeps `p0` with them. Estimating
+  the parameters of the mixed model with the mass below zero in mind (a
+  censored fit, #1756) is the way to make `m` the better choice there.
 - **Backward compatibility is narrower than "unchanged".** The `"classic"`
   default originally left Pearson-transformed SPI outputs unchanged, but
   #1562 corrects the continuous fit by excluding exact zeros. Refitting a

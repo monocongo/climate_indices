@@ -293,18 +293,38 @@ july = seasonal.sel(month=7)
 ```
 
 For a mixed CDF the diagnostic removes the marked point mass and transforms
-the remaining probabilities to `(p - p0) / (1 - p0)`. For a Pearson Type III
+the remaining probabilities to `(p - m) / (1 - m)`, where `m` is the zero mass
+(`m = p0` unless you pass `zero_mass`). For a Pearson Type III
 fit with a zero mass, mark all accumulated values below 0.0005 where
 `p0 > 0` in `zero_mask`, and mark the nonzero subset in `trace_mask`.
 `zero_share` and `trace_share` count exact zeros and traces separately as
 fractions of finite probabilities. `n_valid` counts the probabilities that
-enter the statistics. An unmasked mixed-CDF probability below `p0` raises a
+enter the statistics. An unmasked mixed-CDF probability below `m` raises a
 mask error. A masked probability must match a supported point-mass placement
 at the input precision. A Pearson Type III zero mass is `p0` plus the fitted
-mass below zero, so where `0 < p0 < 1` the marked probabilities of a calendar
-step and cell must share one value, either at least `p0` or between `p0 / 2`
-and 1/2. An unmarked probability below the lowest marked probability of its
-step and cell also raises a mask error. For an all-zero gamma calibration step, the diagnostic
+mass below zero, `m = p0 + (1 - p0) F(0)`, where `F(0)` is zero if the fitted
+support starts at or above zero. `fit_diagnostics()` reports it as
+`zero_mass`. Pass `zero_mass` when the parameters are given, as in a simulation.
+The marked probabilities of a calendar step and cell must then share one value,
+`m`, or `m / 2` in the other zero-handling modes, where `0 < p0 < 1`. A classic
+zero below the support is pinned to the lower limit, so where `F(0)` is within
+0.0005 of 0 the marked probability may instead lie between `p0` and
+`p0 + (1 - p0) * 0.0005`, and a marked 1 is accepted at an upper limit. Where
+`0 < p0 < 1`, a step with `m = 1` raises on an unmarked probability and, with
+every probability marked, has no statistics, and a step with `p0 = 1` accepts
+only a marked 1. The retained PIT values of a matching model then have a uniform
+reference; the K–S and Anderson–Darling statistics computed from them are not
+uniform. For given parameters, leaving `zero_mass` out takes `m = p0`, and the
+statistics are inflated where the fitted support reaches below zero, because the
+positive values then sit above `m` rather than above `p0`. For parameters the
+library fitted from the data the opposite holds: leave `zero_mass` out. That fit treats the positive
+values as a complete sample, so `F(x)` is already near uniform, and subtracting
+`F(0)` raises the K–S statistic by an amount of the order of `F(0)` (ADR-0015). Without it, where
+`0 < p0 < 1` the marked probabilities of a calendar step and cell must share one
+value, either at least `p0` or between `p0 / 2` and 1/2, and an unmarked
+probability below the lowest marked probability of its step and cell raises a
+mask error. A step with `p0 = 0` has no point mass and does not use `zero_mass`.
+For an all-zero gamma calibration step, the diagnostic
 accepts a masked probability of 0 with `prob_zero=1`. That step has
 `zero_share=1`, `n_valid=0`, and missing test statistics. Pearson Type III also
 permits 1 at its upper support limit. Check `distribution_used` from
