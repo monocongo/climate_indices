@@ -2168,19 +2168,32 @@ def _continuous_mixed_pit(
         raise ValueError("trace_mask must mark a subset of zero_mask.")
     # Compare at input precision so rounding the mixed CDF to float32 does not change the boundary.
     boundary = p0.astype(sample.dtype, copy=False)
-    # Probability-scale center_of_mass and mean_zero both use p0 / 2.
-    placement = (sample == boundary) | ((p0 > 0) & (p0 < 1) & (sample == (p0 / 2).astype(sample.dtype, copy=False)))
+    # Probability-scale center_of_mass and mean_zero both use half the zero mass.
+    centre = (p0 / 2).astype(sample.dtype, copy=False)
+    pearson_floor = None
     if distribution is Distribution.pearson:
-        # A classic Pearson upper-support limit overrides the point mass with 1.
-        placement |= sample == 1
-    elif distribution is Distribution.gamma:
-        # Gamma SPI emits 0 for all-zero steps, but fit_diagnostics reports the fitted mass of 1.
-        placement |= (p0 == 1) & (sample == 0)
+        # The Pearson zero mass m adds the fitted mass below zero to p0 (ADR-0015, decision 10), which
+        # this call does not receive. A step's marked probabilities share one value: m, at least p0,
+        # or m / 2, between p0 / 2 and 1/2. A classic upper-support limit overrides it with 1.
+        lowest = np.min(sample, axis=0, where=valid & mass, initial=np.inf)
+        scored = (sample >= boundary) | ((sample >= centre) & (sample <= 0.5))
+        partial_mass = (p0 > 0) & (p0 < 1)
+        shared = partial_mass & (sample == lowest) & scored
+        placement = (sample == 1) | shared | ((p0 == 0) & (sample == 0))
+        pearson_floor = np.where(partial_mass & np.isfinite(lowest), lowest, 0.0)
+    else:
+        placement = (sample == boundary) | ((p0 > 0) & (p0 < 1) & (sample == centre))
+        if distribution is Distribution.gamma:
+            # Gamma SPI emits 0 for all-zero steps, but fit_diagnostics reports the fitted mass of 1.
+            placement |= (p0 == 1) & (sample == 0)
     if np.any(valid & mass & (~np.isfinite(p0) | ~placement)):
         raise ValueError("zero_mask marks a probability incompatible with the point-mass placement.")
     continuous = valid & ~mass
     if np.any(continuous & (sample < boundary)):
         raise ValueError("zero_mask misses a point-mass observation: an unmasked probability is below prob_zero.")
+    # Even when the mode is unknown, a continuous observation cannot fall below a marked zero.
+    if pearson_floor is not None and np.any(continuous & (sample < pearson_floor)):
+        raise ValueError("zero_mask contradicts the Pearson fit: an unmasked probability is below a marked zero.")
     if np.any(continuous & ~(p0 < 1)):
         raise ValueError("An unmasked probability requires finite prob_zero strictly below 1.")
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -2458,6 +2471,11 @@ def pit_uniformity(
         zero_mask: Boolean array matching probabilities. Mark the full point
             mass, including Pearson Type III traces scored inside the mass.
             Unmasked values of a mixed CDF are transformed to ``(p - p0)/(1 - p0)``.
+            A Pearson Type III zero mass also holds the fitted mass below zero, so
+            where ``0 < p0 < 1`` its marked probabilities must share one value per
+            calendar step and cell, either at least ``p0`` or between ``p0 / 2``
+            and 1/2. A marked 1 is also accepted. Unmarked probabilities must
+            not fall below the lowest marked probability of their step and cell.
         trace_mask: For Pearson Type III, mark the trace-only subset of
             ``zero_mask`` so the shares distinguish traces from exact zeros.
             If absent, every masked probability is counted as an exact zero.

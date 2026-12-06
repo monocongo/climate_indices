@@ -176,9 +176,116 @@ def test_pearson_trace_mask_must_include_point_mass_and_reports_both_shares():
     assert result.ks_statistic[0] == pytest.approx(1 - scipy.stats.gamma.cdf(3, a=4), abs=1e-14)
 
 
+@pytest.mark.parametrize("zero_handling", ["classic", "center_of_mass", "mean_zero"])
+def test_a_pearson_zero_mass_with_support_below_zero_is_accepted(zero_handling):
+    precipitation = np.full(24, 5.0)
+    precipitation[:12] = 0
+    parameters = {
+        "prob_zero": np.full(12, 0.4),
+        "loc": np.full(12, 5.0),
+        "scale": np.full(12, 10.0),
+        "skew": np.ones(12),
+    }
+    probabilities = indices.spi(
+        precipitation,
+        1,
+        Distribution.pearson,
+        START,
+        START,
+        START + 1,
+        MONTHLY,
+        fitting_params=parameters,
+        zero_handling=zero_handling,
+        output_scale="probability",
+    )
+
+    # the premise: the marked probabilities carry the mass the fit puts below zero
+    zero_mass = 0.4 + 0.6 * scipy.stats.pearson3.cdf(0.0, 1.0, loc=5.0, scale=10.0)
+    expected = zero_mass if zero_handling == "classic" else zero_mass / 2
+    np.testing.assert_allclose(probabilities[:12], expected, atol=1e-14)
+
+    result = _pit(
+        probabilities,
+        distribution=Distribution.pearson,
+        prob_zero=parameters["prob_zero"],
+        zero_mask=precipitation == 0,
+    )
+
+    assert (result.zero_share == 0.5).all()
+    # one positive value per step, so K-S is max(u, 1 - u) of the continuous PIT u = F(x)
+    u = scipy.stats.pearson3.cdf(5.0, 1.0, loc=5.0, scale=10.0)
+    np.testing.assert_allclose(result.ks_statistic, max(u, 1.0 - u), atol=1e-14)
+
+
+def test_pearson_zero_masses_may_differ_between_calendar_steps_and_cells():
+    # two years of two cells: exact zeros in the first cell and traces in the second, then rain
+    precipitation = np.full((24, 2, 1), 5.0)
+    precipitation[:12, 0] = 0.0
+    precipitation[:12, 1] = 0.0003
+    shape = (12, 2, 1)
+    parameters = {
+        "prob_zero": np.full(shape, 0.4),
+        # every support starts below zero, and no two (step, cell) fits share an F(0)
+        "loc": np.linspace(2.0, 8.0, 24).reshape(shape),
+        "scale": np.full(shape, 10.0),
+        "skew": np.ones(shape),
+    }
+    probabilities = indices.spi(
+        precipitation,
+        1,
+        Distribution.pearson,
+        START,
+        START,
+        START + 1,
+        MONTHLY,
+        fitting_params=parameters,
+        output_scale="probability",
+    )[..., 0]
+    assert np.unique(probabilities[:12]).size == 24
+    accumulated = precipitation[..., 0]
+
+    result = _pit(
+        probabilities,
+        distribution=Distribution.pearson,
+        prob_zero=parameters["prob_zero"][..., 0],
+        zero_mask=accumulated < 0.0005,
+        trace_mask=(accumulated > 0) & (accumulated < 0.0005),
+        spatial_time_major=True,
+    )
+
+    np.testing.assert_array_equal(result.zero_share, np.tile([0.5, 0.0], (12, 1)))
+    np.testing.assert_array_equal(result.trace_share, np.tile([0.0, 0.5], (12, 1)))
+
+
+def test_pearson_marked_zeros_of_one_step_must_share_a_probability():
+    values = np.full(24, 0.9)
+    values[12] = 0.8
+    with pytest.raises(ValueError, match="zero_mask.*incompatible"):
+        _pit(values, distribution=Distribution.pearson, prob_zero=np.full(12, 0.4), zero_mask=np.ones(24, dtype=bool))
+
+
+@pytest.mark.parametrize("marked_probability", [0.8, 1.0])
+def test_pearson_unmarked_probability_cannot_fall_below_a_marked_zero(marked_probability):
+    values = np.full((2, 12), marked_probability)
+    values[1, 0] = 0.5  # above p0 but below the observed zero score of the same month
+    zero_mask = np.zeros_like(values, dtype=bool)
+    zero_mask[0] = True
+    with pytest.raises(ValueError, match="unmasked probability is below a marked zero"):
+        _pit(values, distribution=Distribution.pearson, prob_zero=np.full(12, 0.4), zero_mask=zero_mask)
+
+
 @pytest.mark.parametrize(
     ("distribution", "p0", "probability"),
-    [(Distribution.gamma, 0.4, 0.9), (Distribution.pearson, 0.4, 0.9), (Distribution.gamma, 1.0, 0.5)],
+    # A Pearson zero mass m is at least p0, scored m or m / 2: nothing lies below p0 / 2 or between
+    # 1/2 and p0. At p0 = 1 only 1 is scored, and at p0 = 0 nothing is a point mass.
+    [
+        (Distribution.gamma, 0.4, 0.9),
+        (Distribution.gamma, 1.0, 0.5),
+        (Distribution.pearson, 0.4, 0.1),
+        (Distribution.pearson, 0.8, 0.6),
+        (Distribution.pearson, 1.0, 0.7),
+        (Distribution.pearson, 0.0, 0.6),
+    ],
 )
 @pytest.mark.parametrize("all_masked", [False, True])
 def test_incompatible_masked_probabilities_are_rejected(distribution, p0, probability, all_masked):

@@ -1021,14 +1021,17 @@ def spi(
         unless a Pearson Type III support-limit mask overrides that score;
         ``"center_of_mass"`` scores it ``Φ⁻¹(p0 / 2)`` (Stagge et al., 2015); and
         ``"mean_zero"`` scores it ``−φ(Φ⁻¹(p0)) / p0`` (Allen and Otero, 2024), the
-        conditional mean of the zero mass. Only steps whose effective ``p0``
-        satisfies ``0 < p0 < 1`` are moved: a Pearson step with fewer than four
-        non-zero calibration values has its ``p0`` reset to 0, so its zeros keep
-        the classic score (-3.09 on the normal scale) in every mode. Pearson moves
-        trace values below 0.0005 with the zeros although ``p0`` counts only exact
-        zeros, so the modes' mean properties are approximate there. A
-        normal-scale result is still clipped to [-3.09, 3.09]. On the probability
-        and bounded scales both non-classic modes place a zero at ``p0 / 2``.
+        conditional mean of the zero mass. In these three scores Pearson Type III
+        reads ``m = p0 + (1 - p0) F(0)`` in place of ``p0``, so its zero mass also
+        holds the fitted probability below zero. Only steps whose effective ``p0``
+        itself satisfies ``0 < p0 < 1`` are moved (including where ``m = 1``): a
+        Pearson step with fewer than four non-zero calibration values has its
+        ``p0`` reset to 0, so its zeros keep the classic score (-3.09 on the
+        normal scale) in every mode. Pearson moves trace values below 0.0005 with
+        the zeros although ``p0`` counts only exact zeros, so the modes' mean
+        properties are approximate there. A normal-scale result is still clipped
+        to [-3.09, 3.09]. On the probability and bounded scales both non-classic
+        modes place a zero at ``p0 / 2`` (``m / 2`` for Pearson Type III).
         See ADR-0015. A zero accumulation is an observation, not missing data.
         For an unfitted calendar step, a positive accumulation has no score
         unless the existing Pearson-to-gamma fallback supplies a valid fit.
