@@ -303,7 +303,8 @@ mask error. A masked probability must match a supported point-mass placement
 at the input precision. A Pearson Type III zero mass is `p0` plus the fitted
 mass below zero, so where `0 < p0 < 1` the marked probabilities of a calendar
 step and cell must share one value, either at least `p0` or between `p0 / 2`
-and 1/2. For an all-zero gamma calibration step, the diagnostic
+and 1/2. An unmarked probability below the lowest marked probability of its
+step and cell also raises a mask error. For an all-zero gamma calibration step, the diagnostic
 accepts a masked probability of 0 with `prob_zero=1`. That step has
 `zero_share=1`, `n_valid=0`, and missing test statistics. Pearson Type III also
 permits 1 at its upper support limit. Check `distribution_used` from

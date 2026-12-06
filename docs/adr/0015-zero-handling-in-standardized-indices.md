@@ -210,11 +210,12 @@ handling on SPEI would get classic output with nothing to say so.
   zero** (decision 10), in every mode and on every output scale. Positive values,
   gamma, beta, and the Pearson-to-gamma fallback do not change. Saved Pearson
   parameters also give the new zero scores, because the change is in the
-  transform. `suitability.pit_uniformity()` is not given `F(0)`, so for Pearson
-  with `0 < p0 < 1` it checks only that a calendar step's marked probabilities
-  share one value, either at least `p0` or between `p0 / 2` and 1/2, or equal 1. The Pearson likelihood and parametric bootstrap
-  in `suitability` still give zero the mass `p0` and leave the fitted mass below
-  zero where it is.
+  transform. `suitability.pit_uniformity()` does not receive `F(0)`. For Pearson
+  with `0 < p0 < 1`, a calendar step's marked probabilities must share one value
+  at or above `p0` or between `p0 / 2` and 1/2. The check also accepts a marked 1.
+  An unmarked probability cannot fall below the lowest marked probability of the
+  same step and cell. The Pearson likelihood and parametric bootstrap still give
+  zero the mass `p0` and do not move the fitted mass below zero.
 - **Backward compatibility is narrower than "unchanged".** The `"classic"`
   default originally left Pearson-transformed SPI outputs unchanged, but
   #1562 corrects the continuous fit by excluding exact zeros. Refitting a

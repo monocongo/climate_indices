@@ -264,6 +264,16 @@ def test_pearson_marked_zeros_of_one_step_must_share_a_probability():
         _pit(values, distribution=Distribution.pearson, prob_zero=np.full(12, 0.4), zero_mask=np.ones(24, dtype=bool))
 
 
+@pytest.mark.parametrize("marked_probability", [0.8, 1.0])
+def test_pearson_unmarked_probability_cannot_fall_below_a_marked_zero(marked_probability):
+    values = np.full((2, 12), marked_probability)
+    values[1, 0] = 0.5  # above p0 but below the observed zero score of the same month
+    zero_mask = np.zeros_like(values, dtype=bool)
+    zero_mask[0] = True
+    with pytest.raises(ValueError, match="unmasked probability is below a marked zero"):
+        _pit(values, distribution=Distribution.pearson, prob_zero=np.full(12, 0.4), zero_mask=zero_mask)
+
+
 @pytest.mark.parametrize(
     ("distribution", "p0", "probability"),
     # A Pearson zero mass m is at least p0, scored m or m / 2: nothing lies below p0 / 2 or between

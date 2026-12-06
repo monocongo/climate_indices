@@ -2170,14 +2170,17 @@ def _continuous_mixed_pit(
     boundary = p0.astype(sample.dtype, copy=False)
     # Probability-scale center_of_mass and mean_zero both use half the zero mass.
     centre = (p0 / 2).astype(sample.dtype, copy=False)
+    pearson_floor = None
     if distribution is Distribution.pearson:
         # The Pearson zero mass m adds the fitted mass below zero to p0 (ADR-0015, decision 10), which
         # this call does not receive. A step's marked probabilities share one value: m, at least p0,
         # or m / 2, between p0 / 2 and 1/2. A classic upper-support limit overrides it with 1.
-        lowest = np.where(valid & mass & (sample != 1), sample, np.inf).min(axis=0)
+        lowest = np.min(sample, axis=0, where=valid & mass, initial=np.inf)
         scored = (sample >= boundary) | ((sample >= centre) & (sample <= 0.5))
-        shared = (p0 > 0) & (p0 < 1) & (sample == lowest) & scored
+        partial_mass = (p0 > 0) & (p0 < 1)
+        shared = partial_mass & (sample == lowest) & scored
         placement = (sample == 1) | shared | ((p0 == 0) & (sample == 0))
+        pearson_floor = np.where(partial_mass & np.isfinite(lowest), lowest, 0.0)
     else:
         placement = (sample == boundary) | ((p0 > 0) & (p0 < 1) & (sample == centre))
         if distribution is Distribution.gamma:
@@ -2188,6 +2191,9 @@ def _continuous_mixed_pit(
     continuous = valid & ~mass
     if np.any(continuous & (sample < boundary)):
         raise ValueError("zero_mask misses a point-mass observation: an unmasked probability is below prob_zero.")
+    # Even when the mode is unknown, a continuous observation cannot fall below a marked zero.
+    if pearson_floor is not None and np.any(continuous & (sample < pearson_floor)):
+        raise ValueError("zero_mask contradicts the Pearson fit: an unmasked probability is below a marked zero.")
     if np.any(continuous & ~(p0 < 1)):
         raise ValueError("An unmasked probability requires finite prob_zero strictly below 1.")
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -2468,7 +2474,8 @@ def pit_uniformity(
             A Pearson Type III zero mass also holds the fitted mass below zero, so
             where ``0 < p0 < 1`` its marked probabilities must share one value per
             calendar step and cell, either at least ``p0`` or between ``p0 / 2``
-            and 1/2. A marked 1 is also accepted.
+            and 1/2. A marked 1 is also accepted. Unmarked probabilities must
+            not fall below the lowest marked probability of their step and cell.
         trace_mask: For Pearson Type III, mark the trace-only subset of
             ``zero_mask`` so the shares distinguish traces from exact zeros.
             If absent, every masked probability is counted as an exact zero.
