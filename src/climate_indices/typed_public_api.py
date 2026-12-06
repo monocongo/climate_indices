@@ -1134,7 +1134,7 @@ def fit_diagnostics(
     :class:`climate_indices.compute.FitDiagnostics` that
     :func:`climate_indices.drought.indices.fit_diagnostics` produces. For xarray inputs,
     temporal parameters are optional and inferred from the time coordinate, and the
-    return is an ``xr.Dataset`` of the fitted parameters, ``prob_zero``,
+    return is an ``xr.Dataset`` of the fitted parameters, ``prob_zero``, ``zero_mass``,
     ``n_valid``, ``ks_statistic``, ``ks_p_value``, and ``distribution_used`` over a
     ``month`` or ``dayofyear`` dimension plus the input's cell dimensions. A Pearson
     Type III request keeps both parameter families, with the inapplicable one NaN

@@ -1007,6 +1007,22 @@ def _pearson_cdf(values: np.ndarray, skew: np.ndarray, loc: np.ndarray, scale: n
         ) from e
 
 
+def _pearson_zero_mass(
+    probabilities_of_zero: np.ndarray, loc: np.ndarray, scale: np.ndarray, skew: np.ndarray
+) -> np.ndarray:
+    """The Pearson Type III zero mass ``m = p0 + (1 - p0) F(0)`` (ADR-0015, decision 10).
+
+    ``F(0)`` is the fitted mass below zero, which joins the point mass. It is the probability the
+    transform scores a classic zero at, from the same CDF. ``m = p0`` where there is no usable fit to
+    give an ``F(0)``. The sum is held at 1, which a float32 ``p0`` can round past.
+    """
+    p0 = np.asarray(probabilities_of_zero)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        below_zero = np.nan_to_num(_pearson_cdf(values=np.zeros(p0.shape), skew=skew, loc=loc, scale=scale))
+    result: np.ndarray = np.minimum(p0 + (1.0 - p0) * below_zero, 1.0)
+    return result
+
+
 def _pearson_fit(
     values: np.ndarray,
     probabilities_of_zero: np.ndarray,
@@ -4399,6 +4415,12 @@ class FitDiagnostics:
     #: without calibration data, and the transform clamps an all-zero step's mass
     #: to 0, which this field reports as 1.0.
     prob_zero: np.ndarray
+    #: The probability the transform scores a zero accumulation at, per calendar step:
+    #: ``prob_zero`` for gamma, and for Pearson Type III ``prob_zero`` plus the fitted
+    #: mass below zero, ``p0 + (1 - p0) F(0)`` (ADR-0015, decision 10). It equals
+    #: ``prob_zero`` where the fitted support starts at or above zero and where there is
+    #: no usable fit. Pass it to :func:`climate_indices.suitability.pit_uniformity`.
+    zero_mass: np.ndarray
     #: Number of non-missing, non-zero calibration values entering the
     #: Kolmogorov-Smirnov test.
     n_valid: np.ndarray
@@ -4547,10 +4569,16 @@ def fit_diagnostics(
         )
 
     ks_statistic, ks_p_value, n_valid, parameters = fitted.diagnostics(calibration_values)
+    zero_mass = (
+        _pearson_zero_mass(parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"])
+        if fitted.distribution is Distribution.pearson
+        else parameters["prob_zero"]
+    )
     return FitDiagnostics(
         distribution=fitted.distribution,
         parameters=parameters,
         prob_zero=parameters["prob_zero"],
+        zero_mass=zero_mass,
         n_valid=n_valid,
         ks_statistic=ks_statistic,
         ks_p_value=ks_p_value,

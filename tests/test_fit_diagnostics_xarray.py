@@ -13,6 +13,7 @@ import unittest.mock
 import numpy as np
 import pandas as pd
 import pytest
+import scipy.stats
 import xarray as xr
 
 from climate_indices import compute, fit_diagnostics, utils
@@ -146,6 +147,7 @@ def test_monthly_series_matches_numpy(scale: int) -> None:
         "alpha",
         "beta",
         "prob_zero",
+        "zero_mass",
         "n_valid",
         "ks_statistic",
         "ks_p_value",
@@ -153,7 +155,7 @@ def test_monthly_series_matches_numpy(scale: int) -> None:
     }
     assert result["alpha"].dims == ("month",)
     np.testing.assert_array_equal(result["month"].values, np.arange(1, 13))
-    for name in ("alpha", "beta", "prob_zero", "n_valid", "ks_statistic", "ks_p_value"):
+    for name in ("alpha", "beta", "prob_zero", "zero_mass", "n_valid", "ks_statistic", "ks_p_value"):
         np.testing.assert_allclose(result[name].values, _expected_array(expected, name), equal_nan=True)
     assert result["distribution_used"].item() == "gamma"
     assert result["distribution_used"].dtype.kind in "US"
@@ -303,11 +305,20 @@ def test_pearson_fallback_reports_the_gamma_fit_and_values() -> None:
         spatial_time_major=True,
     )
 
-    assert {"alpha", "beta", "prob_zero", "n_valid", "ks_statistic", "ks_p_value", "distribution_used"} <= set(
-        result.data_vars
-    )
+    assert {
+        "alpha",
+        "beta",
+        "prob_zero",
+        "zero_mass",
+        "n_valid",
+        "ks_statistic",
+        "ks_p_value",
+        "distribution_used",
+    } <= set(result.data_vars)
     assert result["alpha"].notnull().all()
-    for name in ("alpha", "beta", "prob_zero", "n_valid", "ks_statistic", "ks_p_value"):
+    # a gamma fall back has no mass below zero, so its zero mass is the probability of zero
+    np.testing.assert_array_equal(result["zero_mass"].values, result["prob_zero"].values)
+    for name in ("alpha", "beta", "prob_zero", "zero_mass", "n_valid", "ks_statistic", "ks_p_value"):
         np.testing.assert_allclose(result[name].values, _expected_array(expected, name), equal_nan=True)
     for name in ("loc", "scale", "skew"):
         assert result[name].isnull().all()
@@ -750,3 +761,121 @@ def test_units_on_every_adapter_path(build, has_units: bool) -> None:
         assert "units" not in result["beta"].attrs
     for name in ("alpha", "prob_zero", "n_valid", "ks_statistic", "ks_p_value"):
         assert result[name].attrs["units"] == "1", name
+
+
+# ---- the zero mass of a Pearson Type III fit with support below zero (#1773) -------------------------------
+
+# skew 1 starts the support at loc - 2 * scale = -15, so a third of the fitted law lies below zero
+_BELOW_ZERO_PARAMETERS = {"loc": 5.0, "scale": 10.0, "skew": 1.0}
+_F_ZERO = float(scipy.stats.pearson3.cdf(0.0, 1.0, loc=5.0, scale=10.0))
+
+
+def _zero_inflated_years() -> np.ndarray:
+    """The monthly record with every fourth year all zeros: a quarter of each calendar step is an exact zero."""
+    series = _MONTHLY_SERIES.copy()
+    series[::4] = 0.0
+    return series
+
+
+def _below_zero_fit() -> dict[str, np.ndarray]:
+    return {
+        "prob_zero": np.full(12, 0.25),
+        **{name: np.full(12, value) for name, value in _BELOW_ZERO_PARAMETERS.items()},
+    }
+
+
+def _pearson_diagnostics(fitting_params: dict[str, np.ndarray] | None = None) -> FitDiagnostics:
+    return indices.fit_diagnostics(
+        _zero_inflated_years(),
+        1,
+        Distribution.pearson,
+        _CALIBRATION_START_YEAR,
+        _CALIBRATION_START_YEAR,
+        _CALIBRATION_END_YEAR,
+        Periodicity.monthly,
+        fitting_params,
+    )
+
+
+def test_pearson_zero_mass_adds_the_fitted_mass_below_zero_to_the_probability_of_zero() -> None:
+    assert _F_ZERO > 0.3
+    result = _pearson_diagnostics(_below_zero_fit())
+
+    np.testing.assert_allclose(result.zero_mass, 0.25 + 0.75 * _F_ZERO, rtol=1e-14)
+    # prob_zero stays the share of exact zeros
+    np.testing.assert_array_equal(result.prob_zero, 0.25)
+
+
+def test_zero_mass_is_the_probability_the_transform_scores_a_zero_at() -> None:
+    result = _pearson_diagnostics(_below_zero_fit())
+    probabilities = indices.spi(
+        _zero_inflated_years().reshape(-1),
+        1,
+        Distribution.pearson,
+        _CALIBRATION_START_YEAR,
+        _CALIBRATION_START_YEAR,
+        _CALIBRATION_END_YEAR,
+        Periodicity.monthly,
+        fitting_params=result.parameters,
+        output_scale="probability",
+    )
+    marked = probabilities.reshape(_MONTHLY_YEARS, 12)[_zero_inflated_years() == 0.0].reshape(-1, 12)
+    assert marked.shape[0] == _MONTHLY_YEARS // 4
+    np.testing.assert_allclose(marked, np.broadcast_to(result.zero_mass, marked.shape), atol=1e-14)
+
+
+def test_gamma_zero_mass_is_the_probability_of_zero() -> None:
+    result = indices.fit_diagnostics(
+        _zero_inflated_years(),
+        1,
+        Distribution.gamma,
+        _CALIBRATION_START_YEAR,
+        _CALIBRATION_START_YEAR,
+        _CALIBRATION_END_YEAR,
+        Periodicity.monthly,
+    )
+    assert (result.prob_zero > 0).all()
+    np.testing.assert_array_equal(result.zero_mass, result.prob_zero)
+
+
+def test_pearson_zero_mass_is_the_probability_of_zero_without_a_usable_fit() -> None:
+    parameters = _below_zero_fit()
+    parameters["skew"][3] = np.nan
+    parameters["scale"][5] = 0.0
+    zero_mass = compute._pearson_zero_mass(
+        parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"]
+    )
+    expected = np.full(12, 0.25 + 0.75 * _F_ZERO)
+    expected[[3, 5]] = 0.25
+    np.testing.assert_allclose(zero_mass, expected, rtol=1e-14)
+
+
+def test_pearson_zero_mass_does_not_pass_one() -> None:
+    # a float32 probability of zero can round the sum past 1
+    zero_mass = compute._pearson_zero_mass(
+        np.array([1.0, 0.9999999], dtype=np.float32), np.array([5.0, 5.0]), np.array([10.0, 10.0]), np.array([1.0, 1.0])
+    )
+    assert (zero_mass <= 1.0).all()
+    assert zero_mass[0] == 1.0
+
+
+def test_zero_mass_variable_matches_numpy_and_is_described() -> None:
+    series = _zero_inflated_years()
+    time = pd.date_range("1981-01-01", periods=series.size, freq="MS")
+    data = xr.DataArray(series.reshape(-1), coords={"time": time}, dims=["time"], attrs={"units": "mm"})
+    parameters = _below_zero_fit()
+
+    result = fit_diagnostics(
+        data,
+        1,
+        Distribution.pearson,
+        calibration_year_initial=_CALIBRATION_START_YEAR,
+        calibration_year_final=_CALIBRATION_END_YEAR,
+        fitting_params=parameters,
+    )
+
+    expected = _pearson_diagnostics(parameters)
+    assert result["zero_mass"].dims == ("month",)
+    np.testing.assert_allclose(result["zero_mass"].values, expected.zero_mass, rtol=1e-14)
+    assert result["zero_mass"].attrs["units"] == "1"
+    assert "below zero" in result["zero_mass"].attrs["description"]
