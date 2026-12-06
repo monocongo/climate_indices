@@ -627,6 +627,7 @@ def test_locate_counts_the_differing_months_their_episodes_and_the_last_months()
         "months_in_last_24": 2,
         "episodes": 3,
         "median_episode_months": 2.0,
+        "median_months_from_first_difference_to_end": 19.5,  # division 0 from month 3 (37), division 1 from month 38 (2)
     }
 
 

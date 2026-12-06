@@ -79,6 +79,7 @@ def locate(a: np.ndarray, b: np.ndarray) -> dict[str, Any]:
         raise ValueError("the two arrays do not have the same months")
     bad = np.abs(a - b) > TOLERANCE
     episodes = [len(run) for row in bad for run in "".join("x" if v else " " for v in row).split()]
+    to_end = [bad.shape[1] - int(row.argmax()) for row in bad if row.any()]  # first differing month to the record's end
     return {
         "months": int(bad.sum()),
         "divisions": int(bad.any(axis=1).sum()),
@@ -86,6 +87,7 @@ def locate(a: np.ndarray, b: np.ndarray) -> dict[str, Any]:
         "months_in_last_24": int(bad[:, -END:].sum()),
         "episodes": len(episodes),
         "median_episode_months": float(np.median(episodes)) if episodes else None,
+        "median_months_from_first_difference_to_end": float(np.median(to_end)) if to_end else None,
     }
 
 
