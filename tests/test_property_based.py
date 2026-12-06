@@ -781,9 +781,10 @@ def test_pnp_non_negative_for_non_negative_input(precip: np.ndarray, scale: int)
         periodicity=compute.Periodicity.monthly,
     )
 
+    # reject all-NaN results so a regression to all-NaN output cannot pass vacuously
     valid_values = result[~np.isnan(result)]
-    if len(valid_values) > 0:
-        assert np.all(valid_values >= 0.0), "PNP contains negative values for non-negative input"
+    assume(valid_values.size > 0)
+    assert np.all(valid_values >= 0.0), "PNP contains negative values for non-negative input"
 
 
 def test_pnp_uniform_precipitation_yields_approximately_one() -> None:
@@ -859,13 +860,15 @@ def test_pnp_scales_linearly_with_input(multiplier: float) -> None:
 
     # both should be identical (scale-invariant when calibration period == data period)
     valid_mask = ~np.isnan(result_base) & ~np.isnan(result_scaled)
-    if np.any(valid_mask):
-        np.testing.assert_allclose(
-            result_scaled[valid_mask],
-            result_base[valid_mask],
-            rtol=1e-10,
-            err_msg="PNP should be scale-invariant when calibration == data period",
-        )
+    # the input is fixed and 420 months long, so finite values must exist at both
+    # scalings; an all-NaN result fails here instead of skipping the comparison
+    assert valid_mask.any(), "PNP produced no finite values to compare"
+    np.testing.assert_allclose(
+        result_scaled[valid_mask],
+        result_base[valid_mask],
+        rtol=1e-10,
+        err_msg="PNP should be scale-invariant when calibration == data period",
+    )
 
 
 # ============================================================================
