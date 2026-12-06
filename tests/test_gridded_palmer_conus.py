@@ -340,6 +340,13 @@ def test_parity_detects_a_divergence_and_a_one_sided_failure(npz: Path, monkeypa
     ] * 3
 
 
+@pytest.mark.parametrize("stride", [0, -1])
+def test_parity_rejects_a_stride_below_one(npz: Path, stride: int) -> None:
+    # a negative stride samples no cell and a zero stride raises inside range(); neither may pass for a comparison
+    with pytest.raises(SystemExit, match="--stride must be at least 1"):
+        conus.parity_sample(npz, stride=stride)
+
+
 def test_parity_of_a_sample_reports_the_largest_difference(npz: Path) -> None:
     conftest.import_native()
     record = conus.parity_sample(npz, stride=1)

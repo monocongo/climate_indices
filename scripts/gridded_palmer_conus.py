@@ -408,6 +408,8 @@ def _outcome(call: Callable[[], Any]) -> tuple[np.ndarray | None, str | None]:
 
 def parity_sample(npz: Path, stride: int = PARITY_STRIDE) -> dict[str, Any]:
     """Run every ``stride``-th cell with a finite AWC on the Rust and the Python path and compare."""
+    if stride < 1:
+        raise SystemExit(f"--stride must be at least 1, not {stride}")
     native = palmer._native
     if native is None:
         raise SystemExit("the parity check needs the Rust extension")
