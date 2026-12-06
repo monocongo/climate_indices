@@ -930,6 +930,11 @@ dev = [
     { name = "zarr", version = "3.1.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "zarr", version = "3.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
+release = [
+    { name = "build" },
+    { name = "hatchling" },
+    { name = "twine" },
+]
 security = [
     { name = "cryptography" },
     { name = "pip-audit" },
@@ -1032,6 +1037,11 @@ dev = [
     { name = "ty", specifier = ">=1.1.0" },
     { name = "types-psutil", specifier = ">=5.9.0" },
     { name = "zarr", specifier = ">=3.1.0" },
+]
+release = [
+    { name = "build", specifier = ">=1.3.0" },
+    { name = "hatchling", specifier = ">=1.27.0" },
+    { name = "twine", specifier = ">=6.1.0" },
 ]
 security = [
     { name = "cryptography", specifier = ">=46.0.5" },

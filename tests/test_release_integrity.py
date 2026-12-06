@@ -747,9 +747,9 @@ def _job_needs(job: str) -> set[str]:
     return {scalar.group(1)} if scalar else set()
 
 
-def _job_steps(job: str) -> list[str]:
+def _job_steps(job: str, *, indent: int = 6) -> list[str]:
     """A job's steps, each kept whole so a check binds to the step that carries it."""
-    return re.split(r"^      - ", job, flags=re.MULTILINE)[1:]
+    return re.split(rf"^ {{{indent}}}- ", job, flags=re.MULTILINE)[1:]
 
 
 def _job_scripts(job: str) -> str:
@@ -1169,33 +1169,44 @@ def test_benchmark_job_runs_the_flood_benchmarks_against_a_built_extension() -> 
 
 
 def test_benchmark_and_release_build_installs_are_locked_and_wheel_only() -> None:
-    """The benchmark job and the release `build` job install from the lockfile with `--no-build` (#1789).
+    """Use locked wheels for third-party installs and the locked backend for the release build (#1789)."""
 
-    `build` and `twine` come from the locked dev group rather than an unpinned `pip install`, and run
-    with `--no-sync --no-build` so uv never re-resolves or builds an sdist. `--no-build` binds uv only:
-    `python -m build` still creates its own isolated environment and pip-installs the `[build-system]`
-    requirements (`hatchling`) there, outside the lock.
-    """
+    def step(job_steps: list[str], name: str) -> str:
+        (matched,) = [text for text in job_steps if text.startswith(f"name: {name}\n")]
+        return _uncommented(matched).rstrip()
+
     benchmark = _workflow_job(
         (ROOT / ".github" / "workflows" / "benchmarks.yml").read_text(encoding="utf-8"), "benchmark"
     )
-    # whole steps (each ends at the blank line that follows it), so a commented-out line, a changed flag
-    # or an added `if:`/`env:` line fails too
-    assert "\n      - name: Set up project\n        run: uv sync --locked --group dev --no-build\n\n" in benchmark
+    assert step(_job_steps(benchmark), "Set up project") == (
+        "name: Set up project\n        run: uv sync --locked --group dev --no-build"
+    )
+    setup_uv, install, run = [
+        benchmark.index(f"\n      - name: {name}\n") for name in ("Install uv", "Set up project", "Run benchmarks")
+    ]
+    assert setup_uv < install < run
 
     build = _workflow_job((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"), "build")
-    assert (
-        "\n    - name: Install build dependencies\n      run: uv sync --locked --dev --no-install-project --no-build\n\n"
-        in build
+    build_steps = _job_steps(build, indent=4)
+    assert step(build_steps, "Install build dependencies") == (
+        "name: Install build dependencies\n      run: uv sync --locked --only-group release --no-build"
     )
-    assert "\n    - name: Build package\n      run: uv run --no-sync --no-build python -m build\n\n" in build
-    assert "\n    - name: Check package\n      run: uv run --no-sync --no-build twine check dist/*\n\n" in build
-    assert "pip install" not in build
-    # `uv` is not on the runner: without this step, or with it after the install, the tag-time job fails.
-    # The SHA is matched by shape so a Dependabot bump of setup-uv does not break the test.
-    assert re.search(r"\n    - name: Install uv\n      uses: astral-sh/setup-uv@[0-9a-f]{40}  # v\S+\n\n", build)
+    assert step(build_steps, "Build package") == (
+        "name: Build package\n      run: uv run --no-sync --no-build python -m build --no-isolation"
+    )
+    assert step(build_steps, "Check package") == (
+        "name: Check package\n      run: uv run --no-sync --no-build twine check dist/*"
+    )
+    assert not re.search(r"^ +(?:run: )?(?:python -m )?pip install\b", build, re.MULTILINE)
+    # Match the SHA and version by shape so updates to either pin do not break the test.
+    assert re.fullmatch(
+        r"name: Install uv\n      uses: astral-sh/setup-uv@[0-9a-f]{40}  # v\S+\n"
+        r"      with:\n        version: '\d+\.\d+\.\d+'",
+        step(build_steps, "Install uv"),
+    )
     steps = ("Set up Python", "Install uv", "Install build dependencies", "Build package", "Check package")
-    order = [build.index(f"\n    - name: {name}\n") for name in steps]
+    names = [text.splitlines()[0] for text in build_steps]
+    order = [names.index(f"name: {name}") for name in steps]
     assert order == sorted(order)
 
 
