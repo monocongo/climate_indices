@@ -83,7 +83,7 @@ def test_near_threshold_keeps_scipy_decision(monkeypatch):
     )
     calls = []
 
-    def poor_fit(*args, **kwargs):
+    def poor_fit(*, sorted_values, cdf_values):
         calls.append(None)
         return 0.01
 
