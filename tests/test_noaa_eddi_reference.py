@@ -216,6 +216,9 @@ class TestEddiSelfConsistency:
             periodicity=compute.Periodicity.monthly,
         )
         valid = ~np.isnan(result)
+        # the input is fixed and 360 months long, so finite values must exist;
+        # an all-NaN result fails here instead of passing np.all on an empty selection
+        assert valid.any(), "EDDI has no finite values"
         assert np.all(result[valid] >= -3.09)
         assert np.all(result[valid] <= 3.09)
 
@@ -246,12 +249,15 @@ class TestEddiSelfConsistency:
         valid_1 = result_1[~np.isnan(result_1)]
         valid_6 = result_6[~np.isnan(result_6)]
 
-        if len(valid_1) > 0 and len(valid_6) > 0:
-            # variance of scale-6 should be <= scale-1 (smoothing effect)
-            # use a generous margin since this is stochastic
-            assert np.var(valid_6) <= np.var(valid_1) * 1.5, (
-                f"Scale-6 variance ({np.var(valid_6):.4f}) unexpectedly larger than scale-1 ({np.var(valid_1):.4f})"
-            )
+        # the input is fixed and 360 months long, so both scales have finite values;
+        # an all-NaN result fails here instead of skipping the comparison
+        assert valid_1.size > 0, "scale-1 EDDI has no finite values"
+        assert valid_6.size > 0, "scale-6 EDDI has no finite values"
+        # variance of scale-6 should be <= scale-1 (smoothing effect)
+        # use a generous margin since this is stochastic
+        assert np.var(valid_6) <= np.var(valid_1) * 1.5, (
+            f"Scale-6 variance ({np.var(valid_6):.4f}) unexpectedly larger than scale-1 ({np.var(valid_1):.4f})"
+        )
 
     def test_identical_input_produces_zero_eddi(self) -> None:
         """Constant PET input should produce EDDI near zero (all ranks tied)."""
@@ -265,9 +271,11 @@ class TestEddiSelfConsistency:
             periodicity=compute.Periodicity.monthly,
         )
         valid = result[~np.isnan(result)]
-        if len(valid) > 0:
-            # with constant input, all values have the same rank
-            # so all z-scores should be identical (and near the median = 0)
-            assert np.std(valid) < 0.01, (
-                f"Constant input should produce near-zero variance EDDI, got std={np.std(valid):.4f}"
-            )
+        # the input is fixed and 360 months long, so finite values must exist;
+        # an all-NaN result fails here instead of skipping the check
+        assert valid.size > 0, "constant PET produced no finite EDDI values"
+        # with constant input, all values have the same rank
+        # so all z-scores should be identical (and near the median = 0)
+        assert np.std(valid) < 0.01, (
+            f"Constant input should produce near-zero variance EDDI, got std={np.std(valid):.4f}"
+        )

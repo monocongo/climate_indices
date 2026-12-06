@@ -323,7 +323,9 @@ class TestGoodnessOfFitWarning:
     def test_goodness_of_fit_warning_aggregates_across_time_steps(self) -> None:
         """GoodnessOfFitWarning should report all poor time steps in one warning."""
         rng = np.random.default_rng(42)
-        good = rng.gamma(2.0, 2.0, (60, 6))
+        # evenly spaced gamma quantiles: a near-perfect fit that does not depend on a random draw
+        quantiles = scipy.stats.gamma.ppf((np.arange(60) + 0.5) / 60, a=2.0, scale=2.0)
+        good = np.tile(quantiles[:, np.newaxis], (1, 6))
         # strongly bimodal values do not fit a gamma distribution
         poor = np.where(rng.random((60, 6)) < 0.5, rng.uniform(0.1, 0.5, (60, 6)), rng.uniform(90.0, 100.0, (60, 6)))
 
@@ -610,3 +612,4 @@ class TestKolmogorovSmirnovParity:
         assert warning.distribution_name == "gamma"
         assert warning.poor_fit_count == 12
         assert warning.total_steps == 12
+        assert warning.threshold == pytest.approx(compute.GOODNESS_OF_FIT_P_VALUE_THRESHOLD)
