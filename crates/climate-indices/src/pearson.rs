@@ -562,6 +562,26 @@ mod tests {
     }
 
     #[test]
+    fn gamma_shape_for_moderate_l_skewness_matches_the_root() {
+        // the rational start for tau_3 >= 1/3 is good to about 2e-5, and the root finder
+        // brackets it by 10 percent. A wrong coefficient misses the root and the start
+        // comes back: 0.18 for tau_3 = 0.5. The references are SciPy brentq roots of
+        // 6 I_{1/3}(a, 2a) - 3 = tau_3, which agree across brackets to 1e-14
+        let cases = [
+            (0.4, 0.688_910_574_093_76),
+            (0.5, 0.421_828_528_099_88),
+            (0.6, 0.266_084_449_013_84),
+        ];
+        for (t3, wanted) in cases {
+            let actual = gamma_shape(t3);
+            assert!(
+                (actual - wanted).abs() <= 1e-11 * wanted,
+                "gamma_shape({t3}) = {actual:e}, expected {wanted:e}"
+            );
+        }
+    }
+
+    #[test]
     fn gamma_shape_below_one_percent_l_skewness_matches_the_root() {
         // 1 / (3 pi t3^2) = 4244 is past the switch at 1000, so the large-shape expansion
         // answers. The reference is the root of 6 I_{1/3}(a, 2a) - 3 = t3 from SciPy's
