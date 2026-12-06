@@ -236,7 +236,13 @@ def _kbdi_to_metric(
     mean_annual: npt.NDArray[np.float64],
     kbdi_value: npt.NDArray[np.float64],
     wet_spell: npt.NDArray[np.float64],
-) -> tuple[npt.NDArray[np.float64], ...]:
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+]:
     """Convert imperial inputs and state to the metric units the recurrence runs in.
 
     Returns precipitation, temperature, mean annual precipitation, KBDI, and
