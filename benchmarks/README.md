@@ -1984,10 +1984,13 @@ Apple M5 (4 "Super" and 6 "Efficiency" cores), 32 GiB, AC power, macOS 27.2.1
 arm64, CPython 3.14.7, NumPy 2.4.6, extension built in release mode. The
 comparator toolchains are in the recipe provenance inside the comparators file:
 GNU Fortran 16.2.0, R 4.6.2 with Rcpp 1.1.2 and `clang++ -O2`. Protocol C7: a
-fresh process per sample, warm-up inside it, five interleaved repetitions,
+fresh process per sample, warm-up inside it, five repetitions,
 median with minimum and maximum, input read outside the timer,
 `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` set to 1
-(also for the external programs and the container). The script records `load_s`
+(also for the external programs and the container). Each repetition runs every
+configuration once, always in the same order, so a configuration keeps its position
+and predecessor throughout and the published ratios do not balance execution order.
+The script records `load_s`
 and `write_s` separately from computation for the series, divisions, subset,
 `ktripa`, `jonking93`, and `Sibada/scPDSI` rows. Writes use the operating system's
 page cache without forcing data to disk. Full-grid rows record input read time
