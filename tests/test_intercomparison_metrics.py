@@ -880,9 +880,12 @@ def test_library_reproduces_the_pilot_comparison_metrics(seed: int) -> None:
 def test_library_reproduces_the_pilot_with_no_pair_or_one_pair(ours: list[float], theirs: list[float]) -> None:
     expected = pilot.comparison_metrics(ours, theirs)
     got = pilot.library_metrics(ours, theirs)
-    for name, value in expected.items():
-        if name in got:
-            assert got[name] == pytest.approx(value, nan_ok=True), name
+    # the library reports a subset of the pilot's figures; the pair count exists for any input,
+    # so an empty result fails here instead of comparing nothing
+    compared = sorted(expected.keys() & got.keys())
+    assert "n" in compared
+    for name in compared:
+        assert got[name] == pytest.approx(expected[name], nan_ok=True), name
 
 
 def _pilot_inputs(seed: int) -> tuple[dict[str, xr.DataArray], xr.Dataset]:
