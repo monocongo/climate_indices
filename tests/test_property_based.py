@@ -297,10 +297,10 @@ def test_pet_thornthwaite_non_negative(temperature: np.ndarray, latitude: float)
     """
     result = eto.eto_thornthwaite(temperature, latitude, data_start_year=1950)
 
-    # check non-NaN values are non-negative
+    # reject all-NaN results so a regression to all-NaN output cannot pass vacuously
     valid_values = result[~np.isnan(result)]
-    if len(valid_values) > 0:
-        assert np.all(valid_values >= 0.0), "PET Thornthwaite contains negative values"
+    assume(valid_values.size > 0)
+    assert np.all(valid_values >= 0.0), "PET Thornthwaite contains negative values"
 
 
 @given(temps=daily_temperature_triplet(), latitude=valid_latitude())
@@ -314,16 +314,14 @@ def test_pet_hargreaves_non_negative(temps: tuple[np.ndarray, np.ndarray, np.nda
 
     # hargreaves requires tmean + 17.8 > 0
     valid_indices = (tmean + 17.8) > 0
-    if not np.any(valid_indices):
-        # skip if no valid values
-        return
+    assume(np.any(valid_indices))
 
     result = eto.eto_hargreaves(tmin, tmax, tmean, latitude)
 
-    # check non-NaN values at valid indices are non-negative
+    # reject all-NaN results so a regression to all-NaN output cannot pass vacuously
     valid_values = result[valid_indices & ~np.isnan(result)]
-    if len(valid_values) > 0:
-        assert np.all(valid_values >= 0.0), "PET Hargreaves contains negative values at valid indices"
+    assume(valid_values.size > 0)
+    assert np.all(valid_values >= 0.0), "PET Hargreaves contains negative values at valid indices"
 
 
 # ============================================================================
