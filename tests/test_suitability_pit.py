@@ -571,20 +571,25 @@ def _below_zero_record(zero_handling="classic", p0=0.25, years=40, zeros=10):
     return probabilities, flat == 0, parameters["prob_zero"], np.full(12, p0 + (1 - p0) * _F_ZERO)
 
 
+@pytest.mark.parametrize(("dtype", "atol"), [(np.float64, 1e-12), (np.float32, 1e-6)])
 @pytest.mark.parametrize("zero_handling", ["classic", "center_of_mass", "mean_zero"])
-def test_pearson_pit_conditions_on_the_zero_mass_that_holds_the_fitted_mass_below_zero(zero_handling):
+def test_pearson_pit_conditions_on_the_zero_mass_that_holds_the_fitted_mass_below_zero(zero_handling, dtype, atol):
     probabilities, zero_mask, p0, zero_mass = _below_zero_record(zero_handling)
     result = _pit(
-        probabilities, distribution=Distribution.pearson, prob_zero=p0, zero_mask=zero_mask, zero_mass=zero_mass
+        probabilities.astype(dtype),
+        distribution=Distribution.pearson,
+        prob_zero=p0,
+        zero_mask=zero_mask,
+        zero_mass=zero_mass,
     )
 
     # 30 positives at the (j - 1/2) / 30 quantiles: the PIT (p - m) / (1 - m) is that grid, so K-S is 1 / 60
     np.testing.assert_array_equal(result.n_valid, 30)
     np.testing.assert_allclose(result.zero_share, 0.25)
-    np.testing.assert_allclose(result.ks_statistic, 1 / 60, atol=1e-12)
+    np.testing.assert_allclose(result.ks_statistic, 1 / 60, atol=atol)
     grid = (2 * np.arange(1, 31) - 1) / 60
     anderson_darling = -30 - np.sum((2 * np.arange(1, 31) - 1) * (np.log(grid) + np.log1p(-grid[::-1]))) / 30
-    np.testing.assert_allclose(result.ad_statistic, anderson_darling, atol=1e-10)
+    np.testing.assert_allclose(result.ad_statistic, anderson_darling, atol=100 * atol)
 
 
 @pytest.mark.parametrize("zero_handling", ["classic", "center_of_mass", "mean_zero"])
