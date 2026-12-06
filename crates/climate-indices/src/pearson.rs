@@ -670,6 +670,23 @@ mod tests {
     }
 
     #[test]
+    fn cdf_at_the_transition_skew_is_still_the_pearson_cdf() {
+        // SciPy switches to the normal CDF below |skew| = 1.6e-5, not at it, and
+        // there the two differ by 1.06e-6 at the location. References are
+        // scipy.stats.pearson3.cdf 1.17.0 at x = 0, loc = 0, scale = 1
+        let positive = pearson_cdf(0.0, NORMAL_TRANSITION_SKEW, 0.0, 1.0);
+        assert!(
+            (positive - 0.500_001_063_846_081_1).abs() < 1e-12,
+            "{positive:e}"
+        );
+        let negative = pearson_cdf(0.0, -NORMAL_TRANSITION_SKEW, 0.0, 1.0);
+        assert!(
+            (negative - 0.499_998_936_153_918_94).abs() < 1e-12,
+            "{negative:e}"
+        );
+    }
+
+    #[test]
     fn cdf_of_opposite_skews_reflects_about_the_location() {
         let positive = pearson_cdf(0.7, 0.8, 0.0, 1.0);
         let negative = pearson_cdf(-0.7, -0.8, 0.0, 1.0);
