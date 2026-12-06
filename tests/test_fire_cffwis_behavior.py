@@ -596,12 +596,14 @@ def test_numpy_input_requires_latitude_and_month(missing: str) -> None:
     assert raised.value.argument_value == "None"
 
 
+@pytest.mark.filterwarnings("error::RuntimeWarning")  # the overflow must surface as the error, not a NumPy warning
 def test_wind_overflowing_the_kilometers_per_hour_conversion_raises() -> None:
     weather = _reference_weather()
     weather = replace(weather, wind=np.full_like(weather.wind, 1e308))
     with pytest.raises(InvalidArgumentError, match="too large to convert to kilometers per hour") as raised:
         _run_orchestrator(weather)
     assert raised.value.argument_name == "wind_speed_meters_per_second"
+    assert raised.value.argument_value == "finite value that overflows the km/h conversion"
 
 
 # ------------------------------------------------------------------------------
