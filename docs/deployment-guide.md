@@ -70,8 +70,9 @@ fmt, clippy, and tests), `test-native` (the core suite with the extension built 
 `CLIMATE_INDICES_REQUIRE_NATIVE=1`, on Linux 3.11, 3.14 and 3.15 and macOS 3.14, a subset of the `test` legs), and
 `native-wheel` (maturin wheels at Python 3.11 and 3.14 on Linux and macOS, plus a
 Windows 3.14 smoke build, each installed and checked outside the checkout). They
-validate wheels but publish nothing. See `docs/architecture.md` § *Optional Rust
-Backend*.
+validate wheels but publish nothing. The `test-native` 3.11 and 3.14 legs also
+install the `aws` extra, so the raster tests run there. See `docs/architecture.md`
+§ *Optional Rust Backend*.
 
 **Steps** (each test leg):
 1. Checkout code
@@ -135,9 +136,11 @@ git push origin vX.Y.Z
 1. Checkout code
 2. Setup Python and uv
 3. Install dependencies: `uv sync --group dev`
-4. Run benchmarks: `pytest -m benchmark --benchmark-enable --benchmark-json=benchmark-results.json --benchmark-columns=mean,stddev,rounds`
-5. Store results as artifact
-6. Compare against baseline when `.benchmarks/baseline.json` exists
+4. Run benchmarks, excluding the flood file, on the pure-Python paths: `pytest -m benchmark --benchmark-enable --ignore=tests/test_benchmark_flood.py --benchmark-json=benchmark-results.json --benchmark-columns=mean,stddev,rounds`
+5. Install the Rust toolchain and build the extension: `maturin develop --release --locked`
+6. Run the flood benchmarks, Rust against Python, with `CLIMATE_INDICES_REQUIRE_NATIVE=1`; results go to `flood-benchmark-results.json`
+7. Store both result files as an artifact
+8. Compare both result files against baseline when `.benchmarks/baseline.json` exists
 
 **Benchmark Results**:
 - Stored in GitHub Actions artifacts
