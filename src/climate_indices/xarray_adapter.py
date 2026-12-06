@@ -3367,8 +3367,10 @@ _FIT_DIAGNOSTICS_CF_METADATA: dict[str, dict[str, str]] = {
         "long_name": "Probability of zero accumulation",
         "units": "1",
         "description": (
-            "Share of the calibration sample's finite values that are exact zeros. For Pearson Type III the "
-            "transform scores a zero at the higher zero_mass."
+            "Probability of a zero accumulation: the share of the calibration sample's finite values that are "
+            "exact zeros, or the prob_zero supplied in fitting_params. For Pearson Type III the classic transform "
+            "scores a zero at the higher zero_mass, except at a support limit; center_of_mass and mean_zero score "
+            "it at half of zero_mass on the probability scale."
         ),
         "references": _FIT_DIAGNOSTICS_STAGGE_2015,
     },
