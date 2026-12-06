@@ -225,8 +225,10 @@ def test_budget_policy_accepts_a_faster_and_rejects_a_slower_rust_path() -> None
 
 def test_timing_refuses_a_run_that_reaches_no_rust_kernel(monkeypatch: pytest.MonkeyPatch) -> None:
     """An extension that declines the dispatch must fail the timing, not time Python against itself."""
+    no_kernels = ModuleType("no_kernels")
+    run = _api_run(years=3, side=2)
     with pytest.raises(AssertionError, match="no Rust kernel ran"):
-        _time_both_paths(monkeypatch, ModuleType("no_kernels"), _api_run(3, 2))
+        _time_both_paths(monkeypatch=monkeypatch, native=no_kernels, run=run)
 
 
 @pytest.mark.benchmark
