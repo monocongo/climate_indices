@@ -711,6 +711,82 @@ def test_zero_mass_argument_validation(kwargs, error, match):
         _pit(np.full(24, 0.9), **arguments)
 
 
+@pytest.mark.parametrize(
+    ("parameters", "marked"),
+    [
+        # the support starts at -15, so F(0) = 0.35 and the pin window is closed: m alone is a placement
+        ({"loc": 5.0, "scale": 10.0, "skew": 1.0}, 0.4),
+        # the support starts at 5, so F(0) = 0 and the window is [0.4, 0.40035]: 1/2 lies outside it
+        ({"loc": 9.0, "scale": 2.0, "skew": 1.0}, 0.5),
+    ],
+    ids=["below-zero", "at-or-above-zero"],
+)
+def test_pearson_zero_mass_rejects_a_marked_probability_outside_the_pin_window(parameters, marked):
+    fitted = {"prob_zero": np.full(12, 0.4), **{key: np.full(12, value) for key, value in parameters.items()}}
+    zero_mass = compute._pearson_zero_mass(fitted["prob_zero"], fitted["loc"], fitted["scale"], fitted["skew"])
+    values = np.full(24, 0.9)
+    values[:12] = marked
+    mask = np.zeros(24, dtype=bool)
+    mask[:12] = True
+    with pytest.raises(ValueError, match="zero_mask.*incompatible"):
+        _pit(
+            values,
+            distribution=Distribution.pearson,
+            prob_zero=fitted["prob_zero"],
+            zero_mask=mask,
+            zero_mass=zero_mass,
+        )
+
+
+def test_pearson_zero_mass_rejects_a_step_that_mixes_the_mass_and_half_of_it():
+    # one calendar step, two calibration years: the first marks m, the second m / 2
+    values = np.full(24, 0.9)
+    values[0], values[12] = 0.6, 0.3
+    mask = np.zeros(24, dtype=bool)
+    mask[0] = mask[12] = True
+    with pytest.raises(ValueError, match="zero_mask.*incompatible"):
+        _pit(
+            values,
+            distribution=Distribution.pearson,
+            prob_zero=np.full(12, 0.4),
+            zero_mask=mask,
+            zero_mass=np.full(12, 0.6),
+        )
+
+
+def test_pearson_zero_mass_rejects_a_missing_mass_where_a_zero_is_marked():
+    values = np.full(24, 0.9)
+    values[:12] = 0.6
+    mask = np.zeros(24, dtype=bool)
+    mask[:12] = True
+    zero_mass = np.full(12, 0.6)
+    zero_mass[0] = np.nan
+    with pytest.raises(ValueError, match="zero_mass must be finite where zero_mask marks"):
+        _pit(
+            values,
+            distribution=Distribution.pearson,
+            prob_zero=np.full(12, 0.4),
+            zero_mask=mask,
+            zero_mass=zero_mass,
+        )
+
+
+def test_pearson_zero_mass_accepts_an_unmarked_probability_within_the_comparison_tolerance():
+    tolerance = 1e-12 + 2 * float(np.finfo(np.float64).eps)
+    values = np.full(24, 0.9)
+    kwargs = {
+        "distribution": Distribution.pearson,
+        "prob_zero": np.full(12, 0.4),
+        "zero_mask": np.zeros(24, dtype=bool),
+        "zero_mass": np.full(12, 0.6),
+    }
+    values[0] = 0.6 - 0.5 * tolerance  # below m, but inside the rounding a coarser mass copy can leave
+    assert _pit(values, **kwargs).n_valid[0] == 2
+    values[0] = 0.6 - 4 * tolerance
+    with pytest.raises(ValueError, match="unmasked probability is below zero_mass"):
+        _pit(values, **kwargs)
+
+
 @pytest.mark.parametrize("lazy", [False, True])
 def test_xarray_zero_mass_equals_numpy(lazy):
     probabilities, zero_mask, p0, zero_mass = _below_zero_record()

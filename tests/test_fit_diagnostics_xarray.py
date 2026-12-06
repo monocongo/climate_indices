@@ -400,7 +400,7 @@ def test_dataset_variables_cover_the_numpy_diagnostics_contract() -> None:
             calibration_year_final=_CALIBRATION_END_YEAR,
         )
 
-        assert {"prob_zero", "n_valid", "ks_statistic", "ks_p_value"} <= set(result.data_vars)
+        assert {"prob_zero", "zero_mass", "n_valid", "ks_statistic", "ks_p_value"} <= set(result.data_vars)
         assert set(probe.parameters) <= set(result.data_vars)
 
 

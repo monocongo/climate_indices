@@ -1131,3 +1131,25 @@ def test_kernels_reject_another_dtype_or_rank():
                     continue
                 with pytest.raises(TypeError):
                     kernel(*[broken if index == position else value for index, value in enumerate(arguments)])
+
+
+def test_pearson_fit_diagnostics_zero_mass_uses_the_cdf_kernel(monkeypatch, precips_mm_monthly):
+    """The zero mass is F(0) from the same kernel as the transform, not a SciPy fallback."""
+    block = _spatial_block(precips_mm_monthly, 20)
+    run = lambda: indices.fit_diagnostics(  # noqa: E731
+        block, 3, indices.Distribution.pearson, 1981, 1981, 2010, _MONTHLY, spatial_time_major=True
+    )
+    rust, python, calls = _rust_and_python(monkeypatch, run)
+    assert {"pearson_parameters", "pearson_cdf"} <= calls
+    _assert_parity(rust.zero_mass, python.zero_mass)
+    assert rust.fell_back_to_gamma == python.fell_back_to_gamma
+    # the full (period, cell) parameters would make the kernel decline, so the one-row layout is what reaches it
+    recorder = _Recorder(native)
+    with monkeypatch.context() as patched:
+        patched.setattr(compute, "_native", recorder)
+        zero_mass = compute._pearson_zero_mass(
+            np.full((12, 3), 0.25), np.full((12, 3), 5.0), np.full((12, 3), 10.0), np.full((12, 3), 1.0)
+        )
+    assert "pearson_cdf" in recorder.calls
+    expected = 0.25 + 0.75 * scipy.stats.pearson3.cdf(0.0, 1.0, loc=5.0, scale=10.0)
+    np.testing.assert_allclose(zero_mass, expected, rtol=1e-10, atol=1e-10)
