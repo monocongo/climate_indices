@@ -1125,16 +1125,32 @@ def test_benchmark_job_runs_the_flood_benchmarks_against_a_built_extension() -> 
     job = _workflow_job(workflow, "benchmark")
 
     def step(name: str) -> str:
-        # a step runs until the blank line that separates it from the next
-        return job.split(f"\n      - name: {name}\n")[1].split("\n\n")[0].rstrip()
+        # a step runs until the next one starts, so a condition added after a blank line still counts;
+        # the blank and comment lines that introduce the next step are not part of it
+        lines = job.split(f"\n      - name: {name}\n")[1].split("\n      - ")[0].split("\n")
+        while not lines[-1].strip() or lines[-1].lstrip().startswith("#"):
+            lines.pop()
+        return "\n".join(lines)
 
     order = [
         job.index(f"\n      - name: {name}\n")
-        for name in ("Run benchmarks", "Build the Rust extension", "Run Rust flood benchmarks")
+        for name in (
+            "Run benchmarks",
+            "Install Rust toolchain",
+            "Build the Rust extension",
+            "Run Rust flood benchmarks",
+        )
     ]
     assert order == sorted(order)
-    assert "--ignore=tests/test_benchmark_flood.py" in step("Run benchmarks")
     # whole steps, so a commented-out line or an added condition fails too
+    assert step("Run benchmarks") == (
+        "        run: |\n"
+        "          uv run --no-sync --no-build pytest -m benchmark --benchmark-enable \\\n"
+        "            --ignore=tests/test_benchmark_flood.py \\\n"
+        "            --benchmark-json=benchmark-results.json \\\n"
+        "            --benchmark-columns=mean,stddev,rounds"
+    )
+    assert step("Install Rust toolchain") == "        run: rustup toolchain install --no-self-update"
     assert (
         step("Build the Rust extension")
         == "        run: uv run --no-sync --no-build maturin develop --release --locked"
