@@ -110,9 +110,19 @@ _PE3_SERIES_COEFFICIENTS = (
 # abs(k) below which the censored-fit weights, 0/0 at k = 0, are read from the cubic through
 # k = -2h, -h, h and 2h
 _CENSORED_SERIES_LIMIT = 1e-3
-# the same for Pearson III, whose incomplete gamma functions lose their tails as the gamma shape
-# 4 / skew**2 passes about 1.5e5 (abs(skew) 5e-3); the cubic is good to 1e-9 at this step
+# the same for Pearson III, whose gamma shape 4 / skew**2 is infinite at zero skew and whose quadrature
+# stops converging for some columns below abs(skew) of about 3e-3 (a gamma shape of 4e5); the cubic
+# agrees with direct evaluation to 1e-9 and with the normal limit to 2e-9 at this step
 _PE3_CENSORED_SERIES_LIMIT = 1e-2
+# tanhsinh with its default minimum level of 2 converges falsely at isolated skews, giving an E_1 or E_2
+# wrong by up to 1e-2 with no warning (7 of 400,000 random skews without censoring were off by more than
+# 1e-9, the worst by 9e-6); from level 5 on, none of 1,600,000 was, against the closed form
+_PE3_QUADRATURE_MINLEVEL = 5
+# the quadrature stops where the survival probability is this fraction of A_0; the tail beyond it is
+# about this fraction of the integral
+_PE3_QUADRATURE_TAIL = 1e-17
+# columns per tanhsinh call, which holds about 100 kB per column; this bounds the memory of a large grid
+_PE3_QUADRATURE_CHUNK = 1024
 # abs(skew) of the bracket a Pearson III censored fit is solved in: a gamma shape of 0.04, past
 # a complete-sample L-skewness of 0.9
 _PE3_CENSORED_SKEW_LIMIT = 10.0
@@ -120,7 +130,7 @@ _PE3_CENSORED_SKEW_LIMIT = 10.0
 _CENSORED_SHAPE_FLOOR = -1.0 + 1e-9
 # censored share above which a censored fit is refused: the weights cancel as it nears 1. Against
 # 60-digit arithmetic the shape is good to about 2e-5 here, and to only a few 1e-2 at 0.9999;
-# the Pearson III skew is good to 4e-5 at 0.999 for a skew of -2
+# the Pearson III skew is good to 4e-5 at 0.999 for a skew of -2, from moments exact to 50 digits
 _CENSORED_SHARE_LIMIT = 0.999
 
 _FloatResult = np.ndarray | np.float64
@@ -532,12 +542,28 @@ def _pe3_direct_weights(shape: np.ndarray, censored_share: np.ndarray) -> np.nda
     """
     The Pearson III weights of :func:`_censored_weights` by quadrature, undefined at zero skew.
 
+    The columns are integrated in chunks, so the memory does not grow with the grid.
+    """
+    k, share = np.broadcast_arrays(np.asarray(shape, float), np.asarray(censored_share, float))
+    flat_shape, flat_share = k.ravel(), share.ravel()
+    weights = np.empty((3, flat_shape.size))
+    for start in range(0, flat_shape.size, _PE3_QUADRATURE_CHUNK):
+        chunk = slice(start, start + _PE3_QUADRATURE_CHUNK)
+        weights[:, chunk] = _pe3_chunk_weights(shape=flat_shape[chunk], censored_share=flat_share[chunk])
+    return weights.reshape((3, *k.shape))
+
+
+def _pe3_chunk_weights(shape: np.ndarray, censored_share: np.ndarray) -> np.ndarray:
+    """
+    The Pearson III weights of :func:`_pe3_direct_weights` for one chunk of columns.
+
     The standardized variable (mean 0, standard deviation 1, skewness ``shape``) is a gamma variate
     of shape a = 4 / skew**2, scaled by 1 / sqrt(a) and reflected for a negative skew. Its partial
     PWMs are beta_r = mu A_r + sigma H_r with H_r the integral of x(F) F**r above F_0, and
     beta_r A_0 - beta_0 A_r = sigma E_r with E_r = A_0 H_r - A_r H_0. As A_0 F**r - A_r integrates to
-    zero over (F_0, 1), integrating by parts turns each E_r into an integral, over the variate z above
-    the threshold, of products of the survival probability S = 1 - F and F - F_0:
+    zero over (F_0, 1), integrating by parts turns each E_r into an integral, over the standardized
+    variable z above the threshold (dz = dy / sqrt(a) for the gamma variate y), of products of the
+    survival probability S = 1 - F and F - F_0:
 
         E_1 = A_0 / 2 integral of S (F - F_0) dz,   E_2 = A_0 / 3 integral of S (F - F_0) (1 + F + F_0) dz
 
@@ -546,7 +572,8 @@ def _pe3_direct_weights(shape: np.ndarray, censored_share: np.ndarray) -> np.nda
     variate at the threshold.
 
     ``scipy.integrate.tanhsinh`` integrates over the gamma variate, from the threshold to the quantile
-    at the smallest normal probability. A column whose integrals do not converge is NaN.
+    where S is ``_PE3_QUADRATURE_TAIL`` of A_0, from at least ``_PE3_QUADRATURE_MINLEVEL`` levels on.
+    A column whose integrals do not converge is NaN.
     """
     k, share = np.broadcast_arrays(np.asarray(shape, float), np.asarray(censored_share, float))
     gamma_shape = 4.0 / k**2
@@ -557,14 +584,20 @@ def _pe3_direct_weights(shape: np.ndarray, censored_share: np.ndarray) -> np.nda
     # The variate increases with z for a positive skew and decreases with it for a negative one, so
     # the threshold is the lower limit of the integral in the first case and the upper in the second.
     # It is read from the censored share itself, not from 1 - share.
-    tiny = np.full(k.shape, np.finfo(float).tiny)
-    probability = np.maximum(share, tiny)
-    lower = special.gammaincinv(gamma_shape, np.where(positive, probability, tiny))
-    upper = special.gammainccinv(gamma_shape, np.where(positive, tiny, probability))
+    tail = np.maximum(a0 * _PE3_QUADRATURE_TAIL, np.finfo(float).tiny)
+    probability = np.maximum(share, np.finfo(float).tiny)
+    lower = special.gammaincinv(gamma_shape, np.where(positive, probability, tail))
+    upper = special.gammainccinv(gamma_shape, np.where(positive, tail, probability))
     threshold = np.where(positive, lower, upper)
 
     power = np.array([0.0, 1.0]).reshape((2,) + (1,) * k.ndim)
-    result = integrate.tanhsinh(_pe3_integrand, lower, upper, args=(power, gamma_shape, positive, a0, share))
+    result = integrate.tanhsinh(
+        _pe3_integrand,
+        lower,
+        upper,
+        args=(power, gamma_shape, positive, a0, share),
+        minlevel=_PE3_QUADRATURE_MINLEVEL,
+    )
     h0 = root * np.abs(
         _gamma_survival(order=gamma_shape + 1.0, variate=threshold, positive=positive)
         - _gamma_survival(order=gamma_shape, variate=threshold, positive=positive)
@@ -581,7 +614,8 @@ class _CensoredFamily(NamedTuple):
     bracket: tuple[float, float]
 
 
-# the shape bracket each distribution is solved in; for Pearson III the shape is the skewness
+# the weights of each distribution, the step of their near-zero cubic and the shape bracket it is
+# solved in; for Pearson III the shape is the skewness
 _CENSORED: dict[str, _CensoredFamily] = {
     "gev": _CensoredFamily(
         partial(_direct_weights, integral=_gev_upper_integral), _CENSORED_SERIES_LIMIT, (_CENSORED_SHAPE_FLOOR, 10.0)
@@ -688,9 +722,11 @@ def fit_censored(
     The shape is solved in (-1, 10) for the GEV, (-1, 1) for the GLO and, for Pearson III, the
     skewness in (-10, 10), a gamma shape of at least 0.04. The root loses precision as the censored
     share nears 1, so a column with more than 0.999 of its observations censored is not fitted.
-    Pearson III has no closed-form partial moments; they are integrated numerically, and the skewness
-    is least precise for a strongly negative skew with a large censored share, where the observations
-    above the threshold crowd against the upper bound.
+    Pearson III has no closed-form partial moments; they are integrated numerically, which takes about
+    2 to 4 ms per column, two orders of magnitude more than a GEV or GLO fit. The skewness is least
+    precise for a strongly negative skew with a large censored share, where the observations above
+    the threshold crowd against the upper bound and the partial L-moments in double precision carry
+    little information; such a column can be inaccurate or NaN.
 
     :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
         NaN and masked observations are ignored column by column, and an unmasked infinite

@@ -928,7 +928,7 @@ def _partial_lmoments(b0: float, b1: float, b2: float) -> np.ndarray:
 _CENSORED_ROUND_TRIPS = [
     *(("gev", shape) for shape in (-0.4, -0.15, 0.0, 1e-4, 0.15, 0.4, 1.5)),
     *(("glo", shape) for shape in (-0.4, -0.15, 0.0, 1e-4, 0.15, 0.4)),
-    # the skew, not Hosking's k; 5e-3 and 1e-4 are where scipy's incomplete gamma runs out of precision
+    # the skew, not Hosking's k; abs(skew) below 0.01 is where the weights come from a cubic
     *(("pe3", skew) for skew in (-2.0, -0.5, -5e-3, 0.0, 1e-4, 5e-3, 0.5, 2.0, 4.0)),
 ]
 # every distribution fit_censored takes, with the estimator it must equal when nothing is censored
@@ -992,8 +992,13 @@ def test_censored_weights_are_accurate_near_zero_shape(
 
 @pytest.mark.filterwarnings("ignore::scipy.integrate.IntegrationWarning")
 @pytest.mark.parametrize("censored_share", [0.0, 0.3, 0.9, 0.99])
-# across abs(skew) < 0.01, where the weights are read from a cubic, and the direct evaluation around it
-@pytest.mark.parametrize("skew", [-0.03, -0.015, -0.01, -5e-3, -1e-7, 0.0, 1e-7, 5e-3, 0.0099, 0.01, 0.015, 0.03])
+# across abs(skew) < 0.01, where the weights are read from a cubic, and the direct evaluation around it;
+# and three isolated skews where tanhsinh with its default minimum level returned a wrong E_1 or E_2
+# without warning: E_2 off by a factor of 90 at 0.204 without censoring, E_1 off by 2.5e-3 at 1.79528
+# for a share of 0.9, and by 2.4e-3 at 1.715 for a share of 0.99
+@pytest.mark.parametrize(
+    "skew", [-0.03, -0.015, -0.01, -5e-3, -1e-7, 0.0, 1e-7, 5e-3, 0.0099, 0.01, 0.015, 0.03, 0.204, 1.715, 1.79528]
+)
 def test_censored_pe3_weights_match_quadrature_of_the_quantile(skew: float, censored_share: float) -> None:
     quantile = _pearson3_quantile(skew=skew)
     # H_r, the integral of the standardized quantile times F**r above the censored share
@@ -1012,18 +1017,73 @@ def test_censored_pe3_weights_match_quadrature_of_the_quantile(skew: float, cens
     np.testing.assert_allclose(weights, (h1 * a0 - h0 * a1, h2 * a0 - h0 * a2, h0), rtol=1e-8, atol=1e-12)
 
 
+def _complete_pe3_l_moments(skew: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """lambda_2 and tau_3 of the standardized Pearson III: tau_3 = 6 I_{1/3}(a, 2a) - 3, reflected for a negative skew."""
+    gamma_shape = 4.0 / skew**2
+    l2 = special.poch(gamma_shape, 0.5) / np.sqrt(np.pi * gamma_shape)
+    return l2, np.sign(skew) * (6.0 * special.betainc(gamma_shape, 2.0 * gamma_shape, 1.0 / 3.0) - 3.0)
+
+
 @pytest.mark.parametrize("skew", [-5.0, -1.0, -0.05, 0.05, 1.0, 5.0])
 def test_complete_censored_pe3_weights_are_the_hosking_wallis_l_moments(skew: float) -> None:
-    gamma_shape = 4.0 / skew**2
-    # lambda_2 of the standardized variable, and tau_3 = 6 I_{1/3}(a, 2a) - 3 reflected for a negative skew
-    l2 = special.poch(gamma_shape, 0.5) / np.sqrt(np.pi * gamma_shape)
-    t3 = np.sign(skew) * (6.0 * special.betainc(gamma_shape, 2.0 * gamma_shape, 1.0 / 3.0) - 3.0)
+    l2, t3 = _complete_pe3_l_moments(np.array(skew))
 
     e1, e2, h0 = lmoments._censored_weights(shape=skew, censored_share=0.0, distribution="pe3")
 
     # E_1 = beta_1 = l2 / 2 and E_2 = beta_2 = (t3 + 3) l2 / 6 when the standardized mean is zero
     np.testing.assert_allclose([e1, e2], [l2 / 2.0, (t3 + 3.0) * l2 / 6.0], rtol=1e-9)
     assert abs(h0) < 1e-12
+
+
+def test_complete_censored_pe3_weights_are_the_hosking_wallis_l_moments_at_every_skew() -> None:
+    # the closed form is the oracle at every skew tried: a grid, and the isolated skews where tanhsinh
+    # with its default minimum level converged falsely (found among 2,000,000 random skews)
+    isolated = [0.204, 1.4875889, 1.7344107, 1.7620, 1.76203, 1.92083319, 0.5631549, 0.8176896, 1.1543436]
+    magnitude = np.concatenate([np.linspace(0.011, 10.0, 8001), isolated])
+    skew = np.concatenate([magnitude, -magnitude])
+    l2, t3 = _complete_pe3_l_moments(skew)
+
+    e1, e2, h0 = lmoments._censored_weights(shape=skew, censored_share=np.zeros_like(skew), distribution="pe3")
+
+    # a relative tolerance of 1e-8 bounds the quadrature, which the grid shows to be good to 1e-10
+    np.testing.assert_allclose(e1, l2 / 2.0, rtol=1e-8, atol=0.0)
+    np.testing.assert_allclose(e2, (t3 + 3.0) * l2 / 6.0, rtol=1e-8, atol=0.0)
+    assert np.abs(h0).max() < 1e-12
+
+
+@pytest.mark.parametrize("skew", [-9.5, -8.0, -5.0, 5.0, 8.0, 9.5, 9.99])
+def test_censored_pe3_fit_recovers_skews_near_its_bracket_without_censoring(skew: float) -> None:
+    # complete-sample moments of PE3(10, 3, skew) in closed form
+    l2, t3 = _complete_pe3_l_moments(np.array(skew))
+
+    fitted = lmoments._fit_partial(moments=np.array([10.0, 3.0 * l2, t3]), censored_share=0.0, distribution="pe3")
+
+    np.testing.assert_allclose(fitted, (10.0, 3.0, skew), rtol=0.0, atol=1e-9)
+
+
+@pytest.mark.filterwarnings("ignore::scipy.integrate.IntegrationWarning")
+@pytest.mark.parametrize(
+    ("skew", "censored_share"), [(-8.0, 0.2), (-5.0, 0.2), (-5.0, 0.5), (5.0, 0.5), (8.0, 0.9), (9.5, 0.9)]
+)
+def test_censored_pe3_fit_recovers_skews_near_its_bracket_with_censoring(skew: float, censored_share: float) -> None:
+    quantile = _pearson3_quantile(skew=skew)
+    betas = [
+        _upper_integral(integrand=lambda f, v, r=r: quantile(f=f, v=v) * f**r, lower=censored_share) for r in range(3)
+    ]
+
+    fitted = lmoments._fit_partial(moments=_partial_lmoments(*betas), censored_share=censored_share, distribution="pe3")
+
+    # a skew of -5 at a share of 0.5 is the least accurate, at 4e-10
+    np.testing.assert_allclose(fitted, (10.0, 3.0, skew), rtol=0.0, atol=1e-8)
+
+
+@pytest.mark.parametrize("skew", [-11.0, 11.0])
+def test_censored_pe3_fit_is_nan_beyond_its_skew_bracket(skew: float) -> None:
+    l2, t3 = _complete_pe3_l_moments(np.array(skew))
+
+    fitted = lmoments._fit_partial(moments=np.array([10.0, 3.0 * l2, t3]), censored_share=0.0, distribution="pe3")
+
+    assert np.isnan(fitted).all()
 
 
 @pytest.mark.parametrize("distribution", ["gev", "glo"])
@@ -1103,7 +1163,10 @@ def test_censored_fit_is_nan_when_the_complete_pe3_skew_is_outside_the_bracket()
     assert np.isnan(fitted).all()
 
 
-def test_censored_pe3_weights_are_nan_where_the_quadrature_does_not_converge(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("row", [0, 1], ids=["E_1", "E_2"])
+def test_censored_pe3_weights_are_nan_where_the_quadrature_does_not_converge(
+    monkeypatch: pytest.MonkeyPatch, row: int
+) -> None:
     skew = np.array([-2.0, 0.5, 2.0])
     share = np.array([0.3, 0.3, 0.3])
     expected = lmoments._pe3_direct_weights(shape=skew, censored_share=share)
@@ -1112,7 +1175,7 @@ def test_censored_pe3_weights_are_nan_where_the_quadrature_does_not_converge(mon
 
     def fail_the_middle_column(*args: object, **kwargs: object) -> object:
         result = real(*args, **kwargs)
-        result.success[..., 1] = False
+        result.success[row, 1] = False
         return result
 
     monkeypatch.setattr(lmoments.integrate, "tanhsinh", fail_the_middle_column)
