@@ -1169,10 +1169,12 @@ def test_benchmark_job_runs_the_flood_benchmarks_against_a_built_extension() -> 
 
 
 def test_benchmark_and_release_build_installs_are_locked_and_wheel_only() -> None:
-    """A source distribution's setup script must not run in the benchmark job or the release `build` job (#1789).
+    """The benchmark job and the release `build` job install from the lockfile with `--no-build` (#1789).
 
-    Both install from the lockfile with `--no-build`; `build` and `twine` come from the locked dev group
-    rather than an unpinned `pip install`, and run with `--no-sync --no-build` so uv never re-resolves.
+    `build` and `twine` come from the locked dev group rather than an unpinned `pip install`, and run
+    with `--no-sync --no-build` so uv never re-resolves or builds an sdist. `--no-build` binds uv only:
+    `python -m build` still creates its own isolated environment and pip-installs the `[build-system]`
+    requirements (`hatchling`) there, outside the lock.
     """
     benchmark = _workflow_job(
         (ROOT / ".github" / "workflows" / "benchmarks.yml").read_text(encoding="utf-8"), "benchmark"
