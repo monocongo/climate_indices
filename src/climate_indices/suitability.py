@@ -2546,8 +2546,10 @@ def pit_uniformity(
             (ADR-0015, decision 10). ``fit_diagnostics`` reports it as ``zero_mass``.
             Supply it with ``prob_zero`` and ``zero_mask``; it must be at least
             ``prob_zero``. Where the fitted support reaches below zero, only ``m``
-            makes the statistics of an exact fit uniform: unmasked probabilities map
-            to ``(p - m)/(1 - m)``, the PIT of a positive value. Where
+            gives the retained PIT values of an exact fit a uniform reference:
+            unmasked probabilities map to ``(p - m)/(1 - m)``, the PIT of a
+            positive value. The K-S and Anderson-Darling statistics computed from
+            those values are not themselves uniform. Where
             ``0 < p0 < 1`` the marked ones must be ``m`` or ``m / 2``, or, where
             ``F(0)`` is within 0.0005 of 0, a probability from ``p0`` to
             ``p0 + (1 - p0) * 0.0005``, where a classic zero is pinned to the lower
