@@ -2148,6 +2148,9 @@ def _fold_pit(values: np.ndarray, steps: int, fill: float | bool, positions: np.
 
 #: The ``pit_uniformity`` companions shaped ``(calendar step, *cells)``; the others match the probabilities.
 _STEP_INPUTS = ("prob_zero", "zero_mass")
+# The Pearson transform pins a classic zero below the support to the limit, and just inside it on the normal scale, to
+# this share of the continuous part.
+_SUPPORT_LIMIT_PIN = 0.0005
 
 
 def _checked_zero_mass(
@@ -2213,6 +2216,15 @@ def _continuous_mixed_pit(
             scored = (sample >= boundary) | ((sample >= centre) & (sample <= 0.5))
         else:
             scored = (np.abs(sample - point_mass) <= tolerance) | (np.abs(sample - point_mass / 2) <= tolerance)
+            # A classic zero below the support is pinned to the limit rather than scored at m, so where the fitted
+            # mass below zero is that small the pin is a placement too, up to the rounding of the limit. An upper limit
+            # pins to 1, which every placement accepts.
+            with np.errstate(invalid="ignore", divide="ignore"):
+                below_zero = (point_mass - p0) / (1 - p0)
+            lower_pin = p0 + (1 - p0) * _SUPPORT_LIMIT_PIN
+            scored |= (
+                (below_zero <= _SUPPORT_LIMIT_PIN) & (sample >= p0 - tolerance) & (sample <= lower_pin + tolerance)
+            )
         partial_mass = (p0 > 0) & (p0 < 1)
         shared = partial_mass & (sample == lowest) & scored
         placement = (sample == 1) | shared | ((p0 == 0) & (sample == 0))
@@ -2222,7 +2234,9 @@ def _continuous_mixed_pit(
         if distribution is Distribution.gamma:
             # Gamma SPI emits 0 for all-zero steps, but fit_diagnostics reports the fitted mass of 1.
             placement |= (p0 == 1) & (sample == 0)
-    if np.any(valid & mass & (~np.isfinite(point_mass) | ~placement)):
+    if np.any(valid & mass & ~np.isfinite(point_mass)):
+        raise ValueError(f"{limit_name} must be finite where zero_mask marks a probability.")
+    if np.any(valid & mass & ~placement):
         raise ValueError("zero_mask marks a probability incompatible with the point-mass placement.")
     continuous = valid & ~mass
     floor = boundary if zero_mass is None else point_mass - tolerance
@@ -2453,7 +2467,7 @@ def _pit_numpy(
     if values.ndim == 0 or values.size == 0:
         raise ValueError("probabilities must be a nonempty array with a time axis.")
     if any(isinstance(array, xr.DataArray) for array in inputs.values()):
-        raise ValueError("NumPy probabilities require NumPy masks and prob_zero.")
+        raise ValueError("NumPy probabilities require NumPy masks, prob_zero and zero_mass.")
     steps = periodicity.period_length
     folded = values.ndim == 2 and not spatial_time_major
     if folded and values.shape[1] != steps:
@@ -2529,13 +2543,20 @@ def pit_uniformity(
             Supply it with ``prob_zero`` and ``zero_mask``. Where the fitted support
             reaches below zero, only ``m`` makes the statistics of an exact fit
             uniform: unmasked probabilities map to ``(p - m)/(1 - m)``, the PIT of a
-            positive value, and the marked ones must be exactly ``m`` or ``m / 2``.
+            positive value, and the marked ones must be ``m`` or ``m / 2``, or where
+            ``F(0)`` is within 0.0005 of 0 a probability from ``p0`` to
+            ``p0 + (1 - p0) * 0.0005``, where a classic zero is pinned to the lower
+            support limit. A marked 1 is also accepted, as an upper support limit
+            pins to it. A step with ``m = 1`` can have no unmarked
+            probability and raises. Give ``prob_zero`` and ``zero_mass`` at the
+            precision of ``probabilities`` or finer: a coarser copy can differ from
+            the marked probabilities by more than the comparison allows.
             Without it, ``m`` is taken to be ``p0``, which holds only where the
             fitted support starts at or above zero. Use it for given parameters,
             as in a simulation. For parameters the library fitted from the data,
             leave it out: that fit treats the positive values as a complete
             sample, so ``F(x)`` is already near uniform and ``zero_mass`` raises
-            the K-S statistic by about ``F(0)`` (ADR-0015). Steps with ``p0 = 0``
+            the K-S statistic by an amount of the order of ``F(0)`` (ADR-0015). Steps with ``p0 = 0``
             have no point mass and do not use it. Gamma has no mass below zero.
         zero_mask: Boolean array matching probabilities. Mark the full point
             mass, including Pearson Type III traces scored inside the mass.

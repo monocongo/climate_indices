@@ -587,7 +587,7 @@ def test_pearson_pit_conditions_on_the_zero_mass_that_holds_the_fitted_mass_belo
     np.testing.assert_allclose(result.ad_statistic, anderson_darling, atol=1e-10)
 
 
-@pytest.mark.parametrize("zero_handling", ["classic", "center_of_mass"])
+@pytest.mark.parametrize("zero_handling", ["classic", "center_of_mass", "mean_zero"])
 def test_pearson_zero_mass_matches_every_zero_the_transform_marks(zero_handling):
     # the diagnostics' zero_mass is the one the transform scored: classic marks m, the other modes m / 2
     probabilities, zero_mask, _, zero_mass = _below_zero_record(zero_handling)
@@ -596,8 +596,10 @@ def test_pearson_zero_mass_matches_every_zero_the_transform_marks(zero_handling)
     np.testing.assert_allclose(marked, np.broadcast_to(expected, marked.shape), atol=1e-14)
 
 
-def test_pearson_zero_mass_equal_to_prob_zero_is_the_unchanged_pit():
-    # the support starts at loc - 2 * scale / skew = 5, so F(0) = 0 and m = p0: nothing moves
+@pytest.mark.parametrize("output_scale", ["probability", "normal"])
+def test_pearson_zero_mass_equal_to_prob_zero_is_the_unchanged_pit(output_scale):
+    # the support starts at loc - 2 * scale / skew = 5, so F(0) = 0 and m = p0: nothing moves. The transform pins
+    # the zero to the support limit there, to 0.0005 of the continuous part on the normal scale
     rng = np.random.default_rng(1773)
     sample = rng.uniform(size=(40 * 12, 3))
     exact_zero = rng.random(sample.shape) < 0.3
@@ -618,8 +620,12 @@ def test_pearson_zero_mass_equal_to_prob_zero_is_the_unchanged_pit():
         START + 39,
         MONTHLY,
         fitting_params=parameters,
-        output_scale="probability",
+        output_scale=output_scale,
     )[..., 0]
+    if output_scale == "normal":
+        probabilities = scipy.stats.norm.cdf(probabilities)
+    pinned = 0.3 + 0.7 * (0.0005 if output_scale == "normal" else 0.0)
+    np.testing.assert_allclose(probabilities[exact_zero], pinned, atol=1e-14)
     kwargs = {"prob_zero": np.full((12, 3), 0.3), "zero_mask": exact_zero, "spatial_time_major": True}
     plain = _pit(probabilities, distribution=Distribution.pearson, **kwargs)
     exact = _pit(probabilities, distribution=Distribution.pearson, zero_mass=np.full((12, 3), 0.3), **kwargs)
@@ -628,7 +634,7 @@ def test_pearson_zero_mass_equal_to_prob_zero_is_the_unchanged_pit():
 
 
 @pytest.mark.parametrize("marked", [0.6, 0.3])
-def test_pearson_zero_mass_accepts_only_the_mass_and_half_of_it(marked):
+def test_pearson_zero_mass_accepts_the_mass_and_half_of_it(marked):
     values = np.full(24, 0.9)
     values[:12] = marked
     mask = np.zeros(24, dtype=bool)
@@ -707,15 +713,125 @@ def test_xarray_zero_mass_equals_numpy(lazy):
     steps = {"month": np.arange(1, 13)}
     data = xr.DataArray(probabilities, dims="time", coords={"time": times})
     mask = data.copy(data=zero_mask)
+    prob_zero_da = xr.DataArray(p0, dims="month", coords=steps)
+    zero_mass_da = xr.DataArray(zero_mass, dims="month", coords=steps)
     if lazy:
         data, mask = data.chunk({"time": -1}), mask.chunk({"time": -1})
+        # chunking the calendar-step dimension of the companions must not change the result
+        prob_zero_da, zero_mass_da = prob_zero_da.chunk({"month": 4}), zero_mass_da.chunk({"month": 4})
     actual = suitability.pit_uniformity(
         data,
         1,
         distribution=Distribution.pearson,
-        prob_zero=xr.DataArray(p0, dims="month", coords=steps),
+        prob_zero=prob_zero_da,
         zero_mask=mask,
-        zero_mass=xr.DataArray(zero_mass, dims="month", coords=steps),
+        zero_mass=zero_mass_da,
     ).compute()
     np.testing.assert_allclose(actual.ks_statistic.values, 1 / 60, atol=1e-12)
     np.testing.assert_array_equal(actual.n_valid.values, 30)
+
+
+def test_pearson_zero_mass_is_ignored_where_prob_zero_is_zero():
+    # a step with no exact zero has no point mass, however much mass the fit holds below zero
+    p0 = np.concatenate([np.zeros(6), np.full(6, 0.4)])
+    zero_mass = np.concatenate([np.full(6, 0.35), np.full(6, 0.6)])
+    values = np.full(24, 0.9)
+    values[:6] = 0.5  # above m = 0.35, so the call is accepted whichever mass the p0 = 0 steps take
+    kwargs = {"distribution": Distribution.pearson, "prob_zero": p0, "zero_mask": np.zeros(24, dtype=bool)}
+    plain = _pit(values, **kwargs)
+    with_mass = _pit(values, zero_mass=zero_mass, **kwargs)
+    np.testing.assert_allclose(with_mass.ks_statistic[:6], plain.ks_statistic[:6], atol=1e-14)
+    np.testing.assert_allclose(with_mass.ks_statistic[:6], 0.5, atol=1e-14)  # the probability 0.5 itself, not 0.23
+
+
+@pytest.mark.parametrize("dtype", [np.float64, np.float32])
+@pytest.mark.parametrize("mass", [0.6, 0.3], ids=["m", "m / 2"])
+@pytest.mark.parametrize(("offset", "accepted"), [(0.0, True), (0.5, True), (-0.5, True), (4.0, False), (-4.0, False)])
+def test_pearson_zero_mass_placement_is_exact_to_the_rounding_of_the_probabilities(dtype, mass, offset, accepted):
+    # the marked probability may differ from m or m / 2 by 1e-12 plus two units of the input's rounding, no more
+    tolerance = 1e-12 + 2 * float(np.finfo(dtype).eps)
+    values = np.full(24, 0.9, dtype=dtype)
+    values[:12] = mass + offset * tolerance
+    marked = np.zeros(24, dtype=bool)
+    marked[:12] = True
+    kwargs = {
+        "distribution": Distribution.pearson,
+        "prob_zero": np.full(12, 0.4),
+        "zero_mask": marked,
+        "zero_mass": np.full(12, 0.6),
+    }
+    if accepted:
+        assert (_pit(values, **kwargs).zero_share == 0.5).all()
+    else:
+        with pytest.raises(ValueError, match="zero_mask.*incompatible"):
+            _pit(values, **kwargs)
+
+
+def _spi_probabilities(values, fitted, output_scale="probability"):
+    transformed = indices.spi(
+        values.reshape(-1),
+        1,
+        Distribution.pearson,
+        START,
+        START,
+        START + values.shape[0] - 1,
+        MONTHLY,
+        fitting_params=fitted,
+        output_scale=output_scale,
+    )
+    return transformed if output_scale == "probability" else scipy.stats.norm.cdf(transformed)
+
+
+@pytest.mark.parametrize("output_scale", ["probability", "normal"])
+@pytest.mark.parametrize(
+    ("parameters", "mass_range"),
+    [
+        # the support starts at loc - 2 * scale / skew = 5, above zero: F(0) = 0
+        ({"loc": 9.0, "scale": 2.0, "skew": 1.0}, (0.3, 0.3)),
+        # the support starts at 0 to rounding: the fitted F(0) of 5e-11 is not the pin at p0
+        ({"loc": 8.0, "scale": 10.0, "skew": 2.5}, (0.3 + 1e-12, 0.3 + 1e-8)),
+    ],
+    ids=["lower-limit-above-zero", "lower-limit-at-zero"],
+)
+def test_pearson_zero_mass_accepts_a_classic_zero_pinned_to_the_lower_support_limit(
+    output_scale, parameters, mass_range
+):
+    years = 40
+    values = np.zeros((years, 12))
+    values[10:] = np.linspace(8.0, 40.0, years - 10)[:, None]
+    fitted = {"prob_zero": np.full(12, 0.3), **{key: np.full(12, value) for key, value in parameters.items()}}
+    zero_mass = compute._pearson_zero_mass(fitted["prob_zero"], fitted["loc"], fitted["scale"], fitted["skew"])
+    assert mass_range[0] <= zero_mass.min() <= zero_mass.max() <= mass_range[1]
+    zero_mask = values.reshape(-1) == 0
+    result = _pit(
+        _spi_probabilities(values, fitted, output_scale),
+        distribution=Distribution.pearson,
+        prob_zero=fitted["prob_zero"],
+        zero_mask=zero_mask,
+        zero_mass=zero_mass,
+    )
+    np.testing.assert_allclose(result.zero_share, 0.25)
+    np.testing.assert_array_equal(result.n_valid, 30)
+
+
+def test_pearson_zero_mass_accepts_a_classic_zero_pinned_to_an_upper_support_limit():
+    # the support ends at loc - 2 * scale / skew = -6, below zero: F(0) = 1, so m = 1 and the zeros score 1
+    years = 40
+    values = np.zeros((years, 12))
+    fitted = {
+        "prob_zero": np.full(12, 0.3),
+        "loc": np.full(12, -10.0),
+        "scale": np.full(12, 2.0),
+        "skew": np.full(12, -1.0),
+    }
+    zero_mass = compute._pearson_zero_mass(fitted["prob_zero"], fitted["loc"], fitted["scale"], fitted["skew"])
+    np.testing.assert_array_equal(zero_mass, 1.0)
+    result = _pit(
+        _spi_probabilities(values, fitted),
+        distribution=Distribution.pearson,
+        prob_zero=fitted["prob_zero"],
+        zero_mask=np.ones(years * 12, dtype=bool),
+        zero_mass=zero_mass,
+    )
+    np.testing.assert_array_equal(result.zero_share, 1.0)
+    np.testing.assert_array_equal(result.n_valid, 0)
