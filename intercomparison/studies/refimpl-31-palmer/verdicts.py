@@ -80,7 +80,12 @@ def _index(records: list[dict[str, Any]]) -> dict[tuple[int, str, str], dict[str
     for record in records:
         if record["row"] in (5, 9) and record["unit"] is not None:
             options = record["options"]
-            index[record["row"], options["pair"], options["stage"]][record["unit"]] = record["values"]
+            by_unit = index[record["row"], options["pair"], options["stage"]]
+            if record["unit"] in by_unit:  # which of two records is the measure? study.compare writes one
+                raise SystemExit(
+                    f"two row {record['row']} records for {options['pair']} {options['stage']} {record['unit']}"
+                )
+            by_unit[record["unit"]] = record["values"]
     return index
 
 
@@ -112,23 +117,31 @@ def attributions(attribution: dict[str, Any]) -> dict[str, Any]:
     return summary
 
 
-def verdicts(results: Path) -> dict[str, Any]:
+def load_metrics(results: Path) -> dict[str, Any]:
+    """metrics.json (or .gz) of the registered comparison; refuses any other, or one beside a different manifest."""
     path = results / "metrics.json"
     document = json.loads(
         path.read_text() if path.exists() else gzip.decompress((results / "metrics.json.gz").read_bytes())
     )
-    if document["preregistration"] != {"tag": TAG, "commit": TAG_COMMIT}:
-        raise SystemExit(f"not a comparison against {TAG} at {TAG_COMMIT}: {document['preregistration']}")
+    if document.get("preregistration") != {"tag": TAG, "commit": TAG_COMMIT}:
+        raise SystemExit(f"not a comparison against {TAG} at {TAG_COMMIT}: {document.get('preregistration')}")
     if document["harness"]["git_dirty"]:
         raise SystemExit("the comparison ran from a modified working tree")
     if study.contract.sha256_file(results / study.INPUT_MANIFEST) != document["manifest_sha256"]:
         raise SystemExit(f"{study.INPUT_MANIFEST} is not the manifest this metrics.json records")
+    return document
+
+
+def verdicts(results: Path) -> dict[str, Any]:
+    document = load_metrics(results)
     index = _index(document["records"])
     hypotheses: dict[str, Any] = {}
     for name, rows in HYPOTHESES.items():
         measured = [_row(index[5, " vs ".join(p), s], index[9, " vs ".join(p), s], p, s, c) for p, s, c in rows]
         hypotheses[name] = {"passed": all(row["passed"] for row in measured), "rows": measured}
     attribution = json.loads((results / "attribution.json").read_text())
+    if H3_KEY not in attribution:
+        raise SystemExit(f"attribution.json has no {H3_KEY!r}, the measure of H3")
     hypotheses["H3"] = h3(attribution[H3_KEY])
     expectations = {
         str(number): {"hypotheses": list(names), "passed": all(hypotheses[n]["passed"] for n in names)}

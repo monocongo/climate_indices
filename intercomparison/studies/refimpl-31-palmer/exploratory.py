@@ -17,7 +17,6 @@ from __future__ import annotations
 import argparse
 import collections
 import concurrent.futures
-import gzip
 import json
 import os
 import subprocess  # nosec B404 # runs the recorded pdi.f executable and prep.py, with literal arguments and no shell
@@ -31,10 +30,12 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import study  # noqa: E402
+import verdicts  # noqa: E402
 
 TOLERANCE = 1e-6  # "equivalent" in the protocol: a difference above it is a difference
 END = 24  # months at the end of the record, where a spell can still be pending
 PRE = study.ROOT / "docs/research/reference-papers/containers/palmer-ncei-pdi"
+RECORDED = Path(__file__).resolve().parent / "results" / "inputs.json"  # the committed manifest of the registered run
 
 
 def _median(values: list[float | None]) -> float | None:
@@ -43,10 +44,7 @@ def _median(values: list[float | None]) -> float | None:
 
 
 def summary(results: Path) -> dict[str, Any]:
-    path = results / "metrics.json"
-    document = json.loads(
-        path.read_text() if path.exists() else gzip.decompress((results / "metrics.json.gz").read_bytes())
-    )
+    document = verdicts.load_metrics(results)
     collected: dict[tuple[str, str], dict[str, list[float | None]]] = collections.defaultdict(
         lambda: collections.defaultdict(list)
     )
@@ -77,6 +75,8 @@ def summary(results: Path) -> dict[str, Any]:
 
 def locate(a: np.ndarray, b: np.ndarray) -> dict[str, Any]:
     """Where, in the record, two (division, month) arrays differ by more than TOLERANCE."""
+    if not np.array_equal(np.isnan(a), np.isnan(b)):  # a month on one side only is not "equal", and NaN > x is False
+        raise ValueError("the two arrays do not have the same months")
     bad = np.abs(a - b) > TOLERANCE
     episodes = [len(run) for row in bad for run in "".join("x" if v else " " for v in row).split()]
     return {
@@ -116,7 +116,8 @@ def pdi_per_process(work: Path, results: Path) -> dict[str, Any]:
     run = study.run_directory("pdi_f-supplied-dp", work)
     provenance = study.contract.read_json(run / "provenance.json")
     executable, soil = run / "pdi", run / "../upstream/soilcnst_div.asc"
-    if (digest := study.contract.sha256_file(executable)) != provenance["pdi_executable_sha256"]:
+    recorded = study.contract.read_json(RECORDED)["runs"]["pdi_f-supplied-dp"]["pdi_executable_sha256"]
+    if (digest := study.contract.sha256_file(executable)) != recorded or digest != provenance["pdi_executable_sha256"]:
         raise SystemExit(f"{executable} is not the executable the registered run recorded ({digest})")
     divisions = study.all_divisions()
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
@@ -131,7 +132,7 @@ def pdi_per_process(work: Path, results: Path) -> dict[str, Any]:
         "pdi_executable_sha256": digest,
         "harness": {k: study._provenance.environment(study.ROOT)[k] for k in ("git_commit", "git_dirty")},
         "tolerance": TOLERANCE,
-        "z_max_abs_difference_to_library": float(np.nanmax(np.abs(alone["z"] - library["z"]))),
+        "z_max_abs_difference_to_library": locate(alone["z"], library["z"])["max_abs"],
     }
     for index in study.INDEXES:
         document[index] = {

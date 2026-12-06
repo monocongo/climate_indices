@@ -333,6 +333,8 @@ def _results(
     omit: tuple[str, str] | None = None,
     only: tuple[str, str] | None = None,
     extra_division: str | None = None,
+    duplicate: dict | None = None,
+    no_h3: bool = False,
     crosscheck: dict | None = None,
     **changes: object,
 ) -> Path:
@@ -352,6 +354,15 @@ def _results(
             records.append({"row": 5, **common, "values": unit.get(key, {"class": "equivalent", "d": 1e-9})})
             if key != drop_mismatch:
                 records.append({"row": 9, **common, "values": {"value": mismatch.get(key, 0.0)}})
+    records += [duplicate] if duplicate else []
+    _write_metrics(tmp_path, records, **changes)
+    attribution = {} if no_h3 else {"H3 recursion cross-check": crosscheck or _H3}
+    (tmp_path / "attribution.json").write_text(json.dumps(attribution))
+    return tmp_path
+
+
+def _write_metrics(tmp_path: Path, records: list[dict], **changes: object) -> Path:
+    """metrics.json of the registered comparison, beside the inputs.json it records."""
     (tmp_path / "inputs.json").write_text("{}")
     document = {
         "preregistration": {"tag": "prereg/1633-1", "commit": verdicts.TAG_COMMIT},
@@ -361,8 +372,6 @@ def _results(
         **changes,
     }
     (tmp_path / "metrics.json").write_text(json.dumps(document))
-    attribution = {"H3 recursion cross-check": crosscheck or _H3}
-    (tmp_path / "attribution.json").write_text(json.dumps(attribution))
     return tmp_path
 
 
@@ -532,6 +541,27 @@ def test_a_pair_that_was_not_measured_in_the_registered_divisions_fails(
     assert sorted(n for n, h in result["hypotheses"].items() if not h["passed"]) == sorted(failing)
 
 
+def test_two_records_for_one_division_are_refused_rather_than_the_later_one_used(tmp_path: Path) -> None:
+    pair, stage = "library-python/scpdsi vs ktripa", "z"
+    options = {"stage": stage, "pair": pair}
+    late = {
+        "row": 5,
+        "unit": "0101",
+        "implementations": ["x", "y"],
+        "options": options,
+        "values": {"class": "equivalent", "d": 0.0},
+    }
+    first_bad = {**late, "values": {"class": "category-changing", "d": 3.0}}
+    results = _results(tmp_path, unit={(pair, stage, "0101"): first_bad["values"]}, duplicate=late)
+    with pytest.raises(SystemExit, match="two row 5 records for library-python/scpdsi vs ktripa z 0101"):
+        verdicts.verdicts(results)
+
+
+def test_a_comparison_without_the_h3_cross_check_is_refused_with_a_message(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="H3 recursion cross-check"):
+        verdicts.verdicts(_results(tmp_path, no_h3=True))
+
+
 @pytest.mark.parametrize(
     "changes",
     [
@@ -612,17 +642,61 @@ def test_summary_gives_each_pair_and_index_its_medians_and_largest_difference(tm
         ]
     records.append({"row": 5, "unit": None, "options": options, "values": {"class": "x", "d": 99.0}})  # not a division
     records.append({"row": 5, "unit": "0101", "options": {"pair": "a vs b", "stage": "z"}, "values": {"d": 7.0}})
-    (tmp_path / "metrics.json").write_text(json.dumps({"records": records}))
+    records += [
+        {"row": 7, "unit": "0101", "options": options, "values": {"same_class": 0.9, "within_one": 1.0}},
+        {"row": 7, "unit": "0102", "options": options, "values": {"same_class": 0.7, "within_one": 0.8}},
+    ]
+    _write_metrics(tmp_path, records)
     (tmp_path / "attribution.json").write_text(json.dumps({"a vs b": {"class_counts": {"pdsi": {"x": 3}}}}))
-    assert exploratory.summary(tmp_path) == {
+    expected = {
         "a vs b": {
             "pdsi": {
                 "median_mae": 0.02,
                 "median_d": 0.2,
                 "median_share": 0.1,
+                "median_same_class": pytest.approx(0.8),
+                "median_within_one": pytest.approx(0.9),
                 "max_d": 0.5,
                 "divisions": 3,
                 "class_counts": {"x": 3},
             }
         }
     }
+    assert exploratory.summary(tmp_path) == expected
+    (tmp_path / "metrics.json.gz").write_bytes(gzip.compress((tmp_path / "metrics.json").read_bytes()))  # as stored
+    (tmp_path / "metrics.json").unlink()
+    assert exploratory.summary(tmp_path) == expected
+
+
+def test_summary_refuses_a_metrics_file_that_is_not_the_registered_comparison(tmp_path: Path) -> None:
+    _write_metrics(tmp_path, [], manifest_sha256="0" * 64)
+    (tmp_path / "attribution.json").write_text("{}")
+    with pytest.raises(SystemExit, match="not the manifest"):
+        exploratory.summary(tmp_path)
+
+
+def test_locate_refuses_arrays_that_do_not_have_the_same_months() -> None:
+    a = np.zeros((1, 30))
+    b = a.copy()
+    b[0, 5] = np.nan  # np.abs(a - b) > tolerance is False there, so the month would count as agreeing
+    with pytest.raises(ValueError, match="same months"):
+        exploratory.locate(a, b)
+
+
+def test_closer_to_product_gives_the_share_of_differing_months_within_005_of_it_for_each_array() -> None:
+    product = np.zeros((1, 8))
+    a = np.array([[0.0, 0.01, 0.2, 0.3, 0.04, 0.5, np.nan, 0.0]])  # the library
+    b = np.array([[0.0, 1.0, 0.0, 0.31, 0.9, 0.5, 1.0, np.nan]])  # the registered run
+    # months that differ by more than 1e-6 and are finite in all three: columns 1, 2, 3, 4 (0 and 5 agree)
+    assert exploratory._closer_to_product(a, b, product) == {"months": 4, "a_within_0.05": 0.5, "b_within_0.05": 0.25}
+    # a is within 0.05 of the product at columns 1 and 4, b only at column 2, neither at column 3
+
+
+def test_main_writes_the_summary_and_asks_for_what_a_command_needs(tmp_path: Path) -> None:
+    _write_metrics(tmp_path, [])
+    (tmp_path / "attribution.json").write_text("{}")
+    exploratory.main(["summary", str(tmp_path)])
+    assert json.loads((tmp_path / "exploratory.json").read_text()) == {}
+    for argv in (["summary"], ["pdi-per-process"]):
+        with pytest.raises(SystemExit, match="2"):
+            exploratory.main(argv)
