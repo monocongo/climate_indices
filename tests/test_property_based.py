@@ -348,11 +348,10 @@ def test_sum_to_scale_monotonicity(precip_pair: tuple[np.ndarray, np.ndarray], s
     sum_higher = compute.sum_to_scale(higher, scale)
 
     # check monotonicity is preserved
+    # reject all-NaN sums so a regression to all-NaN output cannot pass vacuously
     valid_indices = ~(np.isnan(sum_lower) | np.isnan(sum_higher))
-    if np.any(valid_indices):
-        assert np.all(sum_higher[valid_indices] >= sum_lower[valid_indices]), (
-            "sum_to_scale violated monotonicity property"
-        )
+    assume(np.any(valid_indices))
+    assert np.all(sum_higher[valid_indices] >= sum_lower[valid_indices]), "sum_to_scale violated monotonicity property"
 
 
 @given(
@@ -411,16 +410,19 @@ def test_pet_thornthwaite_increases_with_temperature(temp_base: np.ndarray) -> N
 
     # compare annual totals (sum over complete years only)
     num_complete_years = len(pet_base) // 12
-    if num_complete_years > 0:
-        # reshape to (years, 12) and sum over months
-        pet_base_annual = pet_base[: num_complete_years * 12].reshape(-1, 12).sum(axis=1)
-        pet_higher_annual = pet_higher[: num_complete_years * 12].reshape(-1, 12).sum(axis=1)
+    # the generated record spans 30-50 years, so a result with no complete year
+    # (e.g. an empty array) must fail here instead of skipping the comparison
+    assert num_complete_years > 0, "Thornthwaite returned fewer than 12 months"
 
-        # check that higher temperature produces higher annual PET
-        # use strict inequality since we added 5 degrees everywhere
-        assert np.all(pet_higher_annual > pet_base_annual), (
-            "Higher temperature did not produce higher annual PET (Thornthwaite)"
-        )
+    # reshape to (years, 12) and sum over months
+    pet_base_annual = pet_base[: num_complete_years * 12].reshape(-1, 12).sum(axis=1)
+    pet_higher_annual = pet_higher[: num_complete_years * 12].reshape(-1, 12).sum(axis=1)
+
+    # check that higher temperature produces higher annual PET
+    # use strict inequality since we added 5 degrees everywhere
+    assert np.all(pet_higher_annual > pet_base_annual), (
+        "Higher temperature did not produce higher annual PET (Thornthwaite)"
+    )
 
 
 # ============================================================================
