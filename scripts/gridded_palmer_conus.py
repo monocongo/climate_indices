@@ -176,7 +176,8 @@ def run_suite(
         lat, lon = data["lat"], data["lon"]
         inputs = json.loads(str(data["provenance"]))
     rows, cols = cell_indices(grid_lat, lat), cell_indices(grid_lon, lon)
-    out_dir.mkdir(parents=True)
+    # S8707: the operator's own --out-dir; it must not exist yet, so a run never writes into an earlier one.
+    out_dir.mkdir(parents=True)  # NOSONAR (S8707)
     store = out_dir / "palmer.zarr"
     months = np.arange(f"{START_YEAR}-01", f"{END_YEAR + 1}-01", dtype="datetime64[M]").astype("datetime64[ns]")
     coords = {"time": months, "lat": grid_lat, "lon": grid_lon}
@@ -400,7 +401,8 @@ def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
         "summary_across_divisions": summary,
         "per_division": per_division,
     }
-    out.write_text(json.dumps(record, indent=1, allow_nan=False) + "\n", encoding="utf-8")
+    # S8707: the operator's own --out path.
+    out.write_text(json.dumps(record, indent=1, allow_nan=False) + "\n", encoding="utf-8")  # NOSONAR (S8707)
     print(json.dumps({key: record[key] for key in ("cells", "divisions_without_cells", "summary_across_divisions")}))
 
 
