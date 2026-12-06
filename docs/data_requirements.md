@@ -59,15 +59,17 @@ rejects unrecognized declarations.
   and GEV fits, which emit `CalibrationPeriodClampedWarning`, and the
   xarray result's `calibration_year_initial` and `calibration_year_final`
   attributes name the years the fit used.
-- 30 years is the documented minimum. A shorter period emits
-  `ShortCalibrationWarning`, and more than 20% missing values inside the
-  period emits a warning about fitting reliability.
-- When no calibration period is given, the xarray API uses the full input
-  range. For a single-series (1-D) in-memory input that contains NaNs and takes
-  `calibration_year_initial`/`calibration_year_final` (the fitting-based
-  indices), it raises `InsufficientDataError` when fewer than 30 effective
-  non-NaN years fall inside that range; a complete input shorter than 30 years proceeds with
-  only `ShortCalibrationWarning`.
+- Distribution fitting can emit `ShortCalibrationWarning` for periods shorter
+  than 30 years. It can also warn about fitting reliability when more than 20%
+  of the calibration values are missing.
+- When no calibration period is given, the xarray API uses the full input range.
+- For a single in-memory xarray series with NaNs, `spi()`, `spei()`,
+  `standardized_index()`, `energy.srepi()`, `energy.standardized_demand_index()`,
+  and `energy.srli()` raise `InsufficientDataError` if the calibration period
+  contains fewer than 30 years' worth of non-NaN observations. This check also
+  applies to the empirical distribution for functions that accept it.
+  It does not reject a complete input shorter than 30 years. PNP, EDDI, SPAI,
+  and the flood indices skip this check.
 - That effective-year check reads input values and samples a single series, so
   it does not run on gridded (more than one dimension) or Dask-backed inputs:
   neither path enforces a per-cell 30-year non-NaN minimum, and a grid whose
@@ -157,7 +159,7 @@ rejects unrecognized declarations.
 | Time coordinate completeness, periodicity, and start month | Caller | Enforced | Caller |
 | Timesteps at least `scale` | Not enforced | Enforced | Not enforced |
 | Calibration length and missing-data warnings | Warned | Warned | Warned |
-| Calibration non-NaN sample size | Caller | Enforced when NaNs are present (in-memory 1-D fitting-based input) | Caller |
+| Calibration non-NaN sample size | Caller | Index-specific for in-memory 1-D input with NaNs (see [Calibration period](#calibration-period)) | Caller |
 | Calibration years inside data coverage | Partial (see note) | Partial (see note) | Partial (see note) |
 | Multi-variable alignment | Caller, by array size | Inner join with warning | Caller |
 | Units | Caller | Index-specific CF conversion | Converted and validated |
