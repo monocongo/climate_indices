@@ -1226,6 +1226,17 @@ units (the NCEI-lineage values are closer to NOAA operational data on 88% of
 those months; see `tests/fixture/palmer/provenance.json`), so neither series can
 serve as the other's tolerance oracle.
 
+**Cross-implementation comparison (REFIMPL-31).** `docs/research/reference-papers/palmer-comparison.md`
+reports a pre-registered, stage-by-stage comparison on the 344 divisions (tag `prereg/1633-1`). It leaves
+both classes above unchanged. For `pdsi()`, the Z-Index agrees with a double-precision build of NCEI's
+`pdi.f` to 4.2e-12 in every division, and PDSI, PHDI and PMDI differ only in 177, 24 and 858 months, all in
+the last 24 months of the record, when `pdi.f` runs one division per process (the end-of-record
+changes of ADR-0030). Run over several divisions in one process, the public `pdi.f` departs from the
+library in 310 divisions (a post hoc analysis whose mechanism is not isolated); in those months the
+library is the closer to nClimDiv. For `scpdsi()`, all four outputs and the duration factors match the
+Wells-lineage oracle within 9e-7 in every division, and the Rust and Python paths are identical on
+macOS arm64. The comparison adds no external-product reference for scPDSI.
+
 **Literature worked examples (Palmer 1965).** `tests/test_palmer_literature.py` checks each
 computation stage against numbers printed in Research Paper No. 45, a source older than every
 software lineage. One-month water-balance steps from the printed state agree within one print
