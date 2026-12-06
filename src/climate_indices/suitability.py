@@ -2554,8 +2554,9 @@ def pit_uniformity(
             ``F(0)`` is within 0.0005 of 0, a probability from ``p0`` to
             ``p0 + (1 - p0) * 0.0005``, where a classic zero is pinned to the lower
             support limit. A marked 1 is also accepted, as an upper support limit
-            pins to it. Where ``0 < p0 < 1``, a step with ``m = 1`` can have no
-            unmarked probability and raises. Give ``prob_zero`` and ``zero_mass`` at
+            pins to it. Where ``0 < p0 < 1``, a step with ``m = 1`` raises on an
+            unmarked probability and, with every probability marked, has no
+            statistics. Give ``prob_zero`` and ``zero_mass`` at
             the precision of ``probabilities`` or finer: a coarser copy can differ
             from the marked probabilities by more than the comparison allows.
             Without it, ``m`` is taken to be ``p0``, which holds only where the
