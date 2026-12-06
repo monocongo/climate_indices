@@ -156,6 +156,16 @@ def test_native_failure_is_not_swallowed(monkeypatch):
         compute._check_goodness_of_fit_gamma(np.ones((40, 1)), np.ones(1), np.ones(1))
 
 
+def test_a_failure_in_the_native_acceptance_test_skips_the_step(monkeypatch):
+    """The acceptance test sits inside the step's handler, so a bad native statistic skips the step (#1792)."""
+    # no statistic for the step: reading it raises IndexError, where the data are a poor fit that would warn
+    monkeypatch.setattr(compute, "_native", SimpleNamespace(gamma_ks_statistics=lambda *args: np.empty(0)))
+    with warnings.catch_warnings(record=True) as caught, np.errstate(all="ignore"):
+        warnings.simplefilter("always")
+        compute._check_goodness_of_fit_gamma(np.ones((40, 1)), np.ones(1), np.ones(1))
+    assert not [item for item in caught if issubclass(item.category, GoodnessOfFitWarning)]
+
+
 @pytest.mark.parametrize("parameter", ["alphas", "betas"])
 def test_binding_validates_shapes(parameter):
     arguments = {"values": np.ones((3, 2)), "alphas": np.ones(2), "betas": np.ones(2)}

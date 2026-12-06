@@ -111,3 +111,13 @@ def test_native_failure_is_not_swallowed_by_gof_exception_handler(monkeypatch):
         compute._check_goodness_of_fit_pearson(
             calibration_values=np.ones((35, 1)), locs=np.ones(1), scales=np.ones(1), skews=np.zeros(1)
         )
+
+
+def test_a_failure_in_the_native_acceptance_test_propagates(monkeypatch):
+    """Unlike the gamma check, the acceptance test sits outside the step's handler, so its failure propagates (#1792)."""
+    # no statistic for the step: reading it raises IndexError
+    monkeypatch.setattr(compute, "_native", SimpleNamespace(pearson_ks_statistics=lambda *args: np.empty(0)))
+    with np.errstate(all="ignore"), pytest.raises(IndexError):
+        compute._check_goodness_of_fit_pearson(
+            calibration_values=np.ones((35, 1)), locs=np.ones(1), scales=np.ones(1), skews=np.zeros(1)
+        )
