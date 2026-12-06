@@ -4409,6 +4409,18 @@ def fit_and_standardize(
     return standardized
 
 
+def _fitted_zero_mass(
+    distribution: "Distribution", parameters: dict[str, np.ndarray], dtype: "np.typing.DTypeLike" = np.float64
+) -> np.ndarray:
+    """The fitted mixed-CDF mass of a zero accumulation for ``FitDiagnostics.zero_mass``."""
+    if distribution is Distribution.pearson:
+        return _pearson_zero_mass(
+            parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"], dtype=dtype
+        )
+    # a gamma zero mass is the probability of zero, copied so the two fields share no buffer
+    return parameters["prob_zero"].copy()
+
+
 @dataclass(frozen=True, eq=False)
 class FitDiagnostics:
     """Per-calendar-step diagnostics for a fitted distribution.
@@ -4453,10 +4465,18 @@ class FitDiagnostics:
     #: transform scores a zero there, with two exceptions: a classic zero at a support
     #: limit is pinned to the limit, and an all-zero gamma step reports 1.0 here while
     #: the transform scores its zeros at 0.
-    #: It is last so that a positional construction keeps the fields it already passed.
+    #: It is last and optional so that a construction without it keeps working: it is then
+    #: derived from ``parameters`` at float64, as :func:`fit_diagnostics` derives it at the
+    #: values' dtype.
     #: :func:`climate_indices.suitability.pit_uniformity` takes it for given parameters,
     #: not for ones the library fitted from the data (ADR-0015).
-    zero_mass: np.ndarray
+    zero_mass: np.ndarray | None = None
+
+    def __post_init__(self) -> None:
+        """Derive the zero mass of a construction that omits it."""
+        if self.zero_mass is None:
+            # frozen: the one place the field is set after construction
+            object.__setattr__(self, "zero_mass", _fitted_zero_mass(self.distribution, self.parameters))
 
 
 def _ks_fit_diagnostics(
@@ -4592,14 +4612,6 @@ def fit_diagnostics(
         )
 
     ks_statistic, ks_p_value, n_valid, parameters = fitted.diagnostics(calibration_values)
-    zero_mass = (
-        _pearson_zero_mass(
-            parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"], dtype=values.dtype
-        )
-        if fitted.distribution is Distribution.pearson
-        # a gamma zero mass is the probability of zero, copied so the two fields share no buffer
-        else parameters["prob_zero"].copy()
-    )
     return FitDiagnostics(
         distribution=fitted.distribution,
         parameters=parameters,
@@ -4608,5 +4620,5 @@ def fit_diagnostics(
         ks_statistic=ks_statistic,
         ks_p_value=ks_p_value,
         fell_back_to_gamma=fell_back_to_gamma,
-        zero_mass=zero_mass,
+        zero_mass=_fitted_zero_mass(fitted.distribution, parameters, values.dtype),
     )

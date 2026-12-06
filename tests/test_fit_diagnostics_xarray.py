@@ -838,6 +838,38 @@ def test_gamma_zero_mass_is_the_probability_of_zero() -> None:
     np.testing.assert_array_equal(result.zero_mass, result.prob_zero)
 
 
+@pytest.mark.parametrize("fitting_params", [None, _below_zero_fit()], ids=["gamma", "pearson"])
+def test_a_construction_without_zero_mass_derives_it(fitting_params: dict[str, np.ndarray] | None) -> None:
+    # FitDiagnostics predates zero_mass: its seven original fields, positional or by keyword, still construct it
+    distribution = Distribution.gamma if fitting_params is None else Distribution.pearson
+    original = indices.fit_diagnostics(
+        _zero_inflated_years(),
+        1,
+        distribution,
+        _CALIBRATION_START_YEAR,
+        _CALIBRATION_START_YEAR,
+        _CALIBRATION_END_YEAR,
+        Periodicity.monthly,
+        fitting_params,
+    )
+    fields = [
+        original.distribution,
+        original.parameters,
+        original.prob_zero,
+        original.n_valid,
+        original.ks_statistic,
+        original.ks_p_value,
+        original.fell_back_to_gamma,
+    ]
+    rebuilt = FitDiagnostics(*fields)
+
+    np.testing.assert_array_equal(rebuilt.zero_mass, original.zero_mass)
+    assert rebuilt.zero_mass is not rebuilt.prob_zero
+    # a supplied zero_mass is kept as given
+    supplied = np.full(12, 0.5)
+    assert FitDiagnostics(*fields, zero_mass=supplied).zero_mass is supplied
+
+
 def test_pearson_zero_mass_is_the_probability_of_zero_without_a_usable_fit() -> None:
     parameters = _below_zero_fit()
     parameters["skew"][3] = np.nan
