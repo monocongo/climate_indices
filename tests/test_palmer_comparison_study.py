@@ -461,3 +461,53 @@ def test_attribution_summary_counts_the_divisions_with_a_final_difference_by_fir
             "by_first_differing_stage": {"kprime": 2},
         }
     }
+
+
+# --- exploratory analyses (issue 1633, Amendment 5, post hoc) ---
+
+exploratory = _load("refimpl31_exploratory", ROOT / "intercomparison/studies/refimpl-31-palmer/exploratory.py")
+
+
+def test_locate_counts_the_differing_months_their_episodes_and_the_last_months() -> None:
+    a = np.zeros((2, 40))
+    b = a.copy()
+    b[0, 3:6] = 1.0  # one episode of 3 months, far from the end
+    b[0, 10] = 1.0  # one of 1
+    b[1, -2:] = 2.0  # one of 2, in the last 24 months
+    b[1, 20] = 1e-7  # below the tolerance: not a difference
+    assert exploratory.locate(a, b) == {
+        "months": 6,
+        "divisions": 2,
+        "max_abs": 2.0,
+        "months_in_last_24": 2,
+        "episodes": 3,
+        "median_episode_months": 2.0,
+    }
+
+
+def test_summary_gives_each_pair_and_index_its_medians_and_largest_difference(tmp_path: Path) -> None:
+    options = {"pair": "a vs b", "stage": "pdsi"}
+    records: list[dict] = []
+    for unit, mae, d in (("0101", 0.01, 0.1), ("0102", 0.03, 0.5), ("0103", 0.02, 0.2)):
+        common = {"unit": unit, "options": options}
+        records += [
+            {"row": 4, **common, "values": {"mae": mae}},
+            {"row": 5, **common, "values": {"class": "x", "d": d}},
+            {"row": 6, **common, "values": {"share": 0.1}},
+        ]
+    records.append({"row": 5, "unit": None, "options": options, "values": {"class": "x", "d": 99.0}})  # not a division
+    records.append({"row": 5, "unit": "0101", "options": {"pair": "a vs b", "stage": "z"}, "values": {"d": 7.0}})
+    (tmp_path / "metrics.json").write_text(json.dumps({"records": records}))
+    (tmp_path / "attribution.json").write_text(json.dumps({"a vs b": {"class_counts": {"pdsi": {"x": 3}}}}))
+    assert exploratory.summary(tmp_path) == {
+        "a vs b": {
+            "pdsi": {
+                "median_mae": 0.02,
+                "median_d": 0.2,
+                "median_share": 0.1,
+                "max_d": 0.5,
+                "divisions": 3,
+                "class_counts": {"x": 3},
+            }
+        }
+    }
