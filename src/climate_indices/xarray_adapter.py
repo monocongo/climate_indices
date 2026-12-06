@@ -1097,13 +1097,9 @@ def _infer_temporal_parameters(
         parameters that are in the function signature and not already provided,
         and is empty when the arguments do not bind to the signature.
     """
-    inferred: dict[str, Any] = {}
-
     # skip if time dimension doesn't exist
     if time_dim not in input_da.dims:
-        return inferred
-
-    time_coord = input_da[time_dim]
+        return {}
 
     # use inspect to determine which parameters the function accepts
     sig = inspect.signature(func)
@@ -1113,44 +1109,29 @@ def _infer_temporal_parameters(
         # bind_partial allows missing parameters (we'll fill them)
         bound = sig.bind_partial(*modified_args, **modified_kwargs)
         bound.apply_defaults()
-        provided_params = set(bound.arguments.keys())
     except TypeError:
         # arguments do not bind (unknown keyword, duplicate argument, ...):
         # skip inference so fabricated values cannot override explicit ones
-        return inferred
+        return {}
 
-    # infer data_start_year if not provided
-    if "data_start_year" in sig.parameters and "data_start_year" not in provided_params:
-        inferred["data_start_year"] = _infer_data_start_year(time_coord)
+    # a parameter is inferred when the function accepts it and the caller left it unbound
+    missing = set(sig.parameters) - set(bound.arguments)
+    time_coord = input_da[time_dim]
+    inferred: dict[str, Any] = {}
+    if "data_start_year" in missing:
+        inferred["data_start_year"] = _infer_data_start_year(time_coord=time_coord)
+    if "periodicity" in missing:
+        inferred["periodicity"] = _infer_periodicity(time_coord=time_coord)
 
-    # infer periodicity if not provided
-    if "periodicity" in sig.parameters and "periodicity" not in provided_params:
-        inferred["periodicity"] = _infer_periodicity(time_coord)
-
-    # infer calibration period if either param is not provided
-    # SPI/SPEI use calibration_year_initial/calibration_year_final
-    needs_cal_initial = (
-        "calibration_year_initial" in sig.parameters and "calibration_year_initial" not in provided_params
-    )
-    needs_cal_final = "calibration_year_final" in sig.parameters and "calibration_year_final" not in provided_params
-
-    if needs_cal_initial or needs_cal_final:
-        cal_start, cal_end = _infer_calibration_period(time_coord)
-        if needs_cal_initial:
-            inferred["calibration_year_initial"] = cal_start
-        if needs_cal_final:
-            inferred["calibration_year_final"] = cal_end
-
-    # PNP uses calibration_start_year/calibration_end_year
-    needs_cal_start = "calibration_start_year" in sig.parameters and "calibration_start_year" not in provided_params
-    needs_cal_end = "calibration_end_year" in sig.parameters and "calibration_end_year" not in provided_params
-
-    if needs_cal_start or needs_cal_end:
-        cal_start, cal_end = _infer_calibration_period(time_coord)
-        if needs_cal_start:
-            inferred["calibration_start_year"] = cal_start
-        if needs_cal_end:
-            inferred["calibration_end_year"] = cal_end
+    # SPI/SPEI name the calibration period calibration_year_initial/final and PNP
+    # calibration_start_year/end_year; either name of a pair triggers one inference
+    for pair in (
+        ("calibration_year_initial", "calibration_year_final"),
+        ("calibration_start_year", "calibration_end_year"),
+    ):
+        if missing.intersection(pair):
+            years = _infer_calibration_period(time_coord=time_coord)
+            inferred.update({name: year for name, year in zip(pair, years, strict=True) if name in missing})
 
     return inferred
 
