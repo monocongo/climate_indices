@@ -2215,16 +2215,20 @@ def _continuous_mixed_pit(
         if zero_mass is None:
             scored = (sample >= boundary) | ((sample >= centre) & (sample <= 0.5))
         else:
-            scored = (np.abs(sample - point_mass) <= tolerance) | (np.abs(sample - point_mass / 2) <= tolerance)
+            # Bounded comparisons at input precision: abs() over the whole sample would promote it to float64.
+            scored = ((sample >= boundary - tolerance) & (sample <= boundary + tolerance)) | (
+                (sample >= centre - tolerance) & (sample <= centre + tolerance)
+            )
             # A classic zero below the support is pinned to the limit rather than scored at m, so where the fitted
             # mass below zero is that small the pin is a placement too, up to the rounding of the limit. An upper limit
             # pins to 1, which every placement accepts.
             with np.errstate(invalid="ignore", divide="ignore"):
                 below_zero = (point_mass - p0) / (1 - p0)
-            lower_pin = p0 + (1 - p0) * _SUPPORT_LIMIT_PIN
-            scored |= (
-                (below_zero <= _SUPPORT_LIMIT_PIN) & (sample >= p0 - tolerance) & (sample <= lower_pin + tolerance)
-            )
+            if np.any(below_zero <= _SUPPORT_LIMIT_PIN):
+                lower_pin = p0 + (1 - p0) * _SUPPORT_LIMIT_PIN
+                scored |= (
+                    (below_zero <= _SUPPORT_LIMIT_PIN) & (sample >= p0 - tolerance) & (sample <= lower_pin + tolerance)
+                )
         partial_mass = (p0 > 0) & (p0 < 1)
         shared = partial_mass & (sample == lowest) & scored
         placement = (sample == 1) | shared | ((p0 == 0) & (sample == 0))
@@ -2540,23 +2544,26 @@ def pit_uniformity(
         zero_mass: Pearson Type III only: the zero mass ``m = p0 + (1 - p0) F(0)`` by
             ``(calendar step, *cells)``, where ``F(0)`` is the fitted mass below zero
             (ADR-0015, decision 10). ``fit_diagnostics`` reports it as ``zero_mass``.
-            Supply it with ``prob_zero`` and ``zero_mask``. Where the fitted support
-            reaches below zero, only ``m`` makes the statistics of an exact fit
-            uniform: unmasked probabilities map to ``(p - m)/(1 - m)``, the PIT of a
-            positive value, and the marked ones must be ``m`` or ``m / 2``, or where
-            ``F(0)`` is within 0.0005 of 0 a probability from ``p0`` to
+            Supply it with ``prob_zero`` and ``zero_mask``; it must be at least
+            ``prob_zero``. Where the fitted support reaches below zero, only ``m``
+            makes the statistics of an exact fit uniform: unmasked probabilities map
+            to ``(p - m)/(1 - m)``, the PIT of a positive value. Where
+            ``0 < p0 < 1`` the marked ones must be ``m`` or ``m / 2``, or, where
+            ``F(0)`` is within 0.0005 of 0, a probability from ``p0`` to
             ``p0 + (1 - p0) * 0.0005``, where a classic zero is pinned to the lower
             support limit. A marked 1 is also accepted, as an upper support limit
-            pins to it. A step with ``m = 1`` can have no unmarked
-            probability and raises. Give ``prob_zero`` and ``zero_mass`` at the
-            precision of ``probabilities`` or finer: a coarser copy can differ from
-            the marked probabilities by more than the comparison allows.
+            pins to it. Where ``0 < p0 < 1``, a step with ``m = 1`` can have no
+            unmarked probability and raises. Give ``prob_zero`` and ``zero_mass`` at
+            the precision of ``probabilities`` or finer: a coarser copy can differ
+            from the marked probabilities by more than the comparison allows.
             Without it, ``m`` is taken to be ``p0``, which holds only where the
             fitted support starts at or above zero. Use it for given parameters,
             as in a simulation. For parameters the library fitted from the data,
-            leave it out: that fit treats the positive values as a complete
-            sample, so ``F(x)`` is already near uniform and ``zero_mass`` raises
-            the K-S statistic by an amount of the order of ``F(0)`` (ADR-0015). Steps with ``p0 = 0``
+            leave it out: it is still reported for them, but scoring that fit with
+            it inflates the statistics, because the fit treats the positive values
+            as a complete sample, so ``F(x)`` is already near uniform and
+            subtracting ``F(0)`` raises the K-S statistic by an amount of the order
+            of ``F(0)`` (ADR-0015). Steps with ``p0 = 0``
             have no point mass and do not use it. Gamma has no mass below zero.
         zero_mask: Boolean array matching probabilities. Mark the full point
             mass, including Pearson Type III traces scored inside the mass.
