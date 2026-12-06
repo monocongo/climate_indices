@@ -390,10 +390,17 @@ pub fn zero_inflated_cdf(
         .and(&scales)
         .and(&shapes)
         .for_each(|mut out, column, &p0, &loc, &scale, &shape| {
+            let parameters = [loc, scale, shape];
+            let mut at_zero = None;
             Zip::from(&mut out)
                 .and(&column)
                 .for_each(|probability, &x| {
-                    *probability = mixture_cdf(distribution, x, p0, [loc, scale, shape]);
+                    *probability = if x == 0.0 {
+                        *at_zero
+                            .get_or_insert_with(|| mixture_cdf(distribution, 0.0, p0, parameters))
+                    } else {
+                        mixture_cdf(distribution, x, p0, parameters)
+                    };
                 });
         });
     Ok(probabilities)
@@ -496,7 +503,7 @@ mod tests {
         let usable = [3.0, 2.0, 0.2];
         let cdf = |x, p0| mixture_cdf(Distribution::Gev, x, p0, usable);
         assert_eq!(cdf(-1.0, 0.3), 0.0);
-        // the support reaches loc + scale / k below zero, so F(0) joins the point mass
+        // The support extends below zero, so F(0) joins the point mass.
         let below_zero = mixture_cdf(Distribution::Gev, 0.0, 0.0, usable);
         assert!(below_zero > 0.0);
         assert_close(cdf(0.0, 0.3), 0.3 + 0.7 * below_zero, 1e-15);
