@@ -1232,8 +1232,9 @@ both classes above unchanged. For `pdsi()`, the Z-Index agrees with a double-pre
 `pdi.f` to 4.2e-12 in every division, and PDSI, PHDI and PMDI differ only in 177, 24 and 858 months, all in
 the last 24 months of the record, when `pdi.f` runs one division per process (the end-of-record
 changes of ADR-0030). Run over several divisions in one process, the public `pdi.f` departs from the
-library in 310 divisions (a post hoc analysis whose mechanism is not isolated); in those months the
-library is the closer to nClimDiv. For `scpdsi()`, all four outputs and the duration factors match the
+library in PDSI in 310 divisions (a post hoc analysis whose mechanism is not isolated); in the
+differing months the library is within 0.05 of nClimDiv in 87.5% of them and `pdi.f` in 30.5%.
+For `scpdsi()`, all four outputs and the duration factors match the
 Wells-lineage oracle within 9e-7 in every division, and the Rust and Python paths are identical on
 macOS arm64. The comparison adds no external-product reference for scPDSI.
 

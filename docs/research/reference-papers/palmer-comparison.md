@@ -55,7 +55,7 @@ Per division and pair, the first compared stage that is neither numerically iden
 | `library-python/pdsi` vs `pdi_f-published` | 341 | z 341 | its own Thornthwaite PE, so the water balance is not comparable; only Z onward is |
 | `library-python/pdsi` vs `jonking93` | 344 | pr 121, pl 110, beta 48, alpha 30, delta 27, gamma 8 | the water balance, then the coefficients; `trat`, `k`, `kprime`, `z` and the departure all differ |
 | `library-python/scpdsi` vs `ktripa` | 344 | dur 344 | K' and Z agree; the duration factors do not |
-| `ktripa` vs `wells-oracle` | 344 | dur 344 | the same |
+| `ktripa` vs `wells-oracle` | 344 | dur 344 | `dur` first differs; the oracle exposes no K' or unscaled Z, so the comparison starts there |
 | `library-python/scpdsi` vs `wells-oracle` | 0 | none | |
 | `library-native` vs `library-python`, both functions | 0 | none | |
 | any pair against `nclimdiv` | 344 | z 344 | nClimDiv exposes Z and the indices only |
@@ -119,7 +119,7 @@ At the pinned commit its establishment, quiet-spell and abatement rules are the 
 - One platform. The Python and native paths were compared on macOS arm64 only; the x86 path is not measured.
 - Own-PE experiments were not run, except the as-published `pdi.f`; the PE-method comparison belongs to REFIMPL-32 ([#1634](https://github.com/monocongo/climate_indices/issues/1634)).
 - No comparator's maintainers have reviewed these configurations (REFIMPL-06, [#1608](https://github.com/monocongo/climate_indices/issues/1608)).
-- The `jonking93` recipe printed `error: ignoring const execution_exception& while preparing to exit` after its own checks (528,384 of 528,384 months finite). It wrote all outputs and its provenance.
+- The `jonking93` recipe printed `error: ignoring const execution_exception& while preparing to exit` after its own checks (528,384 of 528,384 months finite). It wrote all outputs and its provenance. This is console output and is not stored.
 - In the registered configuration (344 divisions in one process) the output of `pdi.f` for a division differs from its output in a one-division process (11,491 PDSI months). That the earlier divisions in the process are the source is inferred, not measured. The registered H2a verdict stands; the post hoc rerun shows where the months are.
 
 ## Reproduce
