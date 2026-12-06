@@ -541,11 +541,11 @@ def test_pdsi_shape_preservation(inputs: tuple[np.ndarray, np.ndarray], awc: flo
 
 
 @pytest.mark.slow
-@given(
-    awc_low=st.floats(min_value=1.0, max_value=3.0, allow_nan=False, allow_infinity=False),
-    awc_high=st.floats(min_value=7.0, max_value=10.0, allow_nan=False, allow_infinity=False),
+# corners and middle of the capacity ranges this test used to draw (low 1-3, high 7-10)
+@pytest.mark.parametrize(
+    ("awc_low", "awc_high"),
+    [(1.0, 7.0), (1.0, 10.0), (2.0, 8.5), (3.0, 7.0), (3.0, 10.0)],
 )
-@settings(max_examples=5, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 def test_pdsi_awc_sensitivity(awc_low: float, awc_high: float) -> None:
     """Pin the direction of AWC sensitivity on one fixed record.
 
