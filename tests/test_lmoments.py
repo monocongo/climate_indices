@@ -935,7 +935,7 @@ _CENSORED_ROUND_TRIPS = [
 _CENSORED_FITS = [("gev", lmoments.pelgev), ("glo", lmoments.pelglo), ("pe3", lmoments.pelpe3)]
 
 
-@pytest.mark.parametrize("skew", [-2.0, -0.5, 0.0, 1e-4, 0.5, 2.0])
+@pytest.mark.parametrize("skew", [-8.0, -2.0, -0.5, 0.0, 1e-4, 0.5, 2.0, 9.5])
 def test_the_pearson3_oracle_matches_scipy(skew: float) -> None:
     f = np.array([1e-3, 0.2, 0.5, 0.8, 0.999])
 
@@ -1114,6 +1114,16 @@ def test_censored_fit_with_nothing_censored_matches_the_complete_fit(
     fitted = lmoments.fit_censored(values=block, threshold=threshold, distribution=distribution)
 
     np.testing.assert_allclose(fitted, estimator(*lmoments.samlmu(values=block)), rtol=0, atol=1e-9)
+
+
+def test_censored_pe3_without_censoring_uses_the_complete_normal_limit() -> None:
+    sample = np.array([-2.0, -1.0, 0.0, 1.0, 2.0 + 4e-8])
+    expected = lmoments.pelpe3(*lmoments.samlmu(sample))
+    assert expected[2] == 0.0
+
+    fitted = lmoments.fit_censored(values=sample, threshold=-3.0, distribution="pe3")
+
+    np.testing.assert_array_equal(fitted, expected)
 
 
 @pytest.mark.parametrize(("distribution", "estimator"), _CENSORED_FITS)

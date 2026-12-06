@@ -542,7 +542,7 @@ def _pe3_direct_weights(shape: np.ndarray, censored_share: np.ndarray) -> np.nda
     """
     The Pearson III weights of :func:`_censored_weights` by quadrature, undefined at zero skew.
 
-    The columns are integrated in chunks, so the memory does not grow with the grid.
+    The chunk size bounds the quadrature workspace. The output grows with the grid.
     """
     k, share = np.broadcast_arrays(np.asarray(shape, float), np.asarray(censored_share, float))
     flat_shape, flat_share = k.ravel(), share.ravel()
@@ -561,13 +561,13 @@ def _pe3_chunk_weights(shape: np.ndarray, censored_share: np.ndarray) -> np.ndar
     of shape a = 4 / skew**2, scaled by 1 / sqrt(a) and reflected for a negative skew. Its partial
     PWMs are beta_r = mu A_r + sigma H_r with H_r the integral of x(F) F**r above F_0, and
     beta_r A_0 - beta_0 A_r = sigma E_r with E_r = A_0 H_r - A_r H_0. As A_0 F**r - A_r integrates to
-    zero over (F_0, 1), integrating by parts turns each E_r into an integral, over the standardized
-    variable z above the threshold (dz = dy / sqrt(a) for the gamma variate y), of products of the
-    survival probability S = 1 - F and F - F_0:
+    zero over (F_0, 1), integration by parts gives these integrals over the standardized variable
+    z above the threshold, with S = 1 - F:
 
         E_1 = A_0 / 2 integral of S (F - F_0) dz,   E_2 = A_0 / 3 integral of S (F - F_0) (1 + F + F_0) dz
 
-    Both integrands are positive, so nothing cancels, however large the censored share or the shape.
+    The change to the gamma variate y reverses the limits for negative skew.
+    Both integrands are nonnegative. This avoids subtracting nearly equal moments to obtain E_r.
     H_0 = sqrt(a) abs(S_{a+1}(t_0) - S_a(t_0)), with S_a the incomplete gamma tail and t_0 the gamma
     variate at the threshold.
 
@@ -642,8 +642,8 @@ def _censored_weights(shape: ArrayLike, censored_share: ArrayLike, distribution:
     shape, cancel on paper. Pearson III has the same form with xi, alpha and h its mean, standard
     deviation and standardized quantile; see :func:`_pe3_direct_weights`.
 
-    The weights are 0/0 at zero shape. Within the family's series limit of it they are read from
-    the cubic through the direct weights at -2h, -h, h and 2h.
+    The direct formulas are undefined at zero shape. Within a family's series limit h, use the
+    cubic through the direct weights at -2h, -h, h and 2h.
     """
     direct, step, _ = _by_distribution(table=_CENSORED, distribution=distribution)
     k, share = np.broadcast_arrays(np.asarray(shape, float), np.asarray(censored_share, float))
@@ -693,15 +693,24 @@ def _fit_partial(
         return cast(np.ndarray, e2 / e1 - target)
 
     shape = np.full(target.shape, np.nan)
-    solve = (share <= _CENSORED_SHARE_LIMIT) & (difference > 0.0) & np.isfinite(target)
+    scale = np.full_like(shape, np.nan)
+    loc = np.full_like(shape, np.nan)
+    complete_pe3 = (distribution == "pe3") & (share == 0.0)  # NOSONAR (S1244) no observations were censored
+    solve = ~complete_pe3 & (share <= _CENSORED_SHARE_LIMIT) & (difference > 0.0) & np.isfinite(target)
     with np.errstate(all="ignore"):
         if solve.any():
             root = elementwise.find_root(residual, bracket, args=(target[solve], share[solve]))
             shape[solve] = np.where(root.success, root.x, np.nan)
-        e1, _, h0 = _censored_weights(shape=shape, censored_share=share, distribution=distribution)
-        scale = difference / e1
-        loc = origin + (l1 - scale * h0) / a0
-    valid = np.isfinite(loc) & np.isfinite(scale) & (scale > 0.0)
+            fitted = np.isfinite(shape)
+            e1, _, h0 = _censored_weights(shape=shape[fitted], censored_share=share[fitted], distribution=distribution)
+            scale[fitted] = difference[fitted] / e1
+            loc[fitted] = (l1[fitted] - scale[fitted] * h0) / a0[fitted]
+        if complete_pe3.any():
+            mean, sd, skew = pelpe3(l1[complete_pe3], l2[complete_pe3], t3[complete_pe3])
+            loc[complete_pe3], scale[complete_pe3] = mean, sd
+            shape[complete_pe3] = np.where((skew > bracket[0]) & (skew < bracket[1]), skew, np.nan)
+        loc = origin + loc
+    valid = np.isfinite(shape) & np.isfinite(loc) & np.isfinite(scale) & (scale > 0.0)
     loc, scale, shape = (np.where(valid, item, np.nan)[()] for item in (loc, scale, shape))
     return loc, scale, shape
 
@@ -722,11 +731,11 @@ def fit_censored(
     The shape is solved in (-1, 10) for the GEV, (-1, 1) for the GLO and, for Pearson III, the
     skewness in (-10, 10), a gamma shape of at least 0.04. The root loses precision as the censored
     share nears 1, so a column with more than 0.999 of its observations censored is not fitted.
-    Pearson III has no closed-form partial moments; they are integrated numerically, which takes about
-    2 to 4 ms per column, two orders of magnitude more than a GEV or GLO fit. The skewness is least
-    precise for a strongly negative skew with a large censored share, where the observations above
-    the threshold crowd against the upper bound and the partial L-moments in double precision carry
-    little information; such a column can be inaccurate or NaN.
+    For Pearson III, columns without censored observations use :func:`pelpe3` directly. Columns
+    with censored observations require numerical integration, which takes about 2 to 4 ms per column,
+    two orders of magnitude more than a GEV or GLO fit. For strongly negative skew with a large
+    censored share, the observations above the threshold are close to the upper bound. Their partial
+    L-moments can lose precision, and the fit can be inaccurate or NaN.
 
     :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
         NaN and masked observations are ignored column by column, and an unmasked infinite
