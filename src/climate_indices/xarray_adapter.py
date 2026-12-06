@@ -30,7 +30,7 @@ import warnings
 from collections.abc import Callable, Hashable, Mapping
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, TypeVar, cast
+from typing import Any, NamedTuple, TypeVar, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -1532,6 +1532,569 @@ INFER_TIME_PARAMETERS: dict[str, Callable[[xr.DataArray], Any]] = {
 }
 
 
+@dataclass(frozen=True)
+class _AdapterSpec:
+    """One ``xarray_adapter`` registration: its declared options bound to the wrapped function."""
+
+    func: Callable[..., np.ndarray[Any, Any]]
+    signature: inspect.Signature
+    calendar: compute.Periodicity | str | None
+    inferred_parameters: dict[str, Callable[[xr.DataArray], Any]] | None
+    argument_validators: tuple[Callable[[dict[str, Any]], None], ...]
+    deprecated_aliases: Callable[[dict[str, Any]], dict[str, Any]] | None
+    timescale_parameter: str | None
+    metadata_variant_parameter: str | None
+    cf_metadata: Mapping[str, Any] | None
+    cf_metadata_variants: Mapping[str, Mapping[str, Any]] | None
+    time_dim: str
+    infer_params: bool
+    calculation_metadata_keys: list[str] | tuple[str, ...] | None
+    index_display_name: str | None
+    additional_input_names: list[str] | None
+    skipna: bool
+    spatial_kernel: bool
+    validate_calibration_sample: bool
+
+    def __post_init__(self) -> None:
+        """Reject a registration the wrapped function cannot satisfy, at decoration time."""
+        declared = set(self.signature.parameters)
+        if isinstance(self.calendar, str) and self.calendar not in declared:
+            raise ValueError(f"Calendar parameter {self.calendar!r} is not accepted by {self.func_name}")
+        unknown_inferences = set(self.inferred_parameters or {}) - declared
+        if unknown_inferences:
+            raise ValueError(f"Inferred parameters not accepted by {self.func_name}: {sorted(unknown_inferences)}")
+        for contract_name in (self.timescale_parameter, self.metadata_variant_parameter):
+            if contract_name is not None and contract_name not in declared:
+                raise ValueError(f"Declared parameter {contract_name!r} is not accepted by {self.func_name}")
+        if self.cf_metadata_variants and self.metadata_variant_parameter is None:
+            raise ValueError(
+                f"{self.func_name} declares cf_metadata_variants but no metadata_variant_parameter to select one"
+            )
+
+    @property
+    def func_name(self) -> str:
+        """The wrapped function's name (Callable declares neither ``__name__`` nor ``__qualname__``)."""
+        name: str = cast(Any, self.func).__name__
+        return name
+
+    @property
+    def implementation(self) -> str:
+        """The wrapped function's qualified name, for the provenance record."""
+        return f"{self.func.__module__}.{cast(Any, self.func).__qualname__}"
+
+    @property
+    def data_parameter(self) -> str:
+        """The name of the primary data parameter, the wrapped function's first."""
+        return next(iter(self.signature.parameters), "values")
+
+
+class _AlignedInputs(NamedTuple):
+    """The call's arguments once secondary DataArrays are aligned to the primary input."""
+
+    input_da: xr.DataArray
+    args: list[Any]
+    kwargs: dict[str, Any]
+    secondaries: dict[str, tuple[int | None, Any]]
+
+
+@dataclass(frozen=True)
+class _PreparedCall:
+    """A validated xarray call, ready for the Dask, gridded or single-series execution path."""
+
+    input_da: xr.DataArray
+    args: list[Any]
+    kwargs: dict[str, Any]
+    secondaries: dict[str, tuple[int | None, Any]]
+    dataarrays: list[xr.DataArray]
+    call_kwargs: dict[str, Any]
+    calendar_plan: utils.CalendarPlan | None
+    provenance: _OutputProvenance
+
+    @property
+    def is_dask(self) -> bool:
+        """Whether any input is Dask-backed."""
+        return any(dataarray.chunks is not None for dataarray in self.dataarrays)
+
+
+def _validate_bound_arguments(spec: _AdapterSpec, *, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
+    """Run the declared argument validators over the call as the wrapped function binds it."""
+    try:
+        bound = spec.signature.bind(*args, **kwargs)
+    except TypeError:
+        return  # Keep the wrapped function's existing binding error.
+    bound.apply_defaults()
+    for validator in spec.argument_validators:
+        validator(bound.arguments)
+
+
+def _call_adapted(
+    spec: _AdapterSpec, *, args: tuple[Any, ...], kwargs: dict[str, Any]
+) -> np.ndarray[Any, Any] | xr.DataArray:
+    """Route a call to the NumPy passthrough or the xarray path."""
+    # first positional argument is always the data
+    if not args:
+        raise ValueError(f"{spec.func_name} requires at least one positional argument (data)")
+
+    if spec.deprecated_aliases is not None:
+        kwargs = spec.deprecated_aliases(kwargs)
+
+    # Run the same declared argument contract before NumPy dispatch or lazy graph creation.
+    if detect_input_type(data=args[0]) == InputType.NUMPY:
+        _validate_bound_arguments(spec=spec, args=args, kwargs=kwargs)
+        return spec.func(*args, **kwargs)
+
+    return _adapt_xarray(spec=spec, args=args, kwargs=kwargs)
+
+
+def _adapt_xarray(spec: _AdapterSpec, *, args: tuple[Any, ...], kwargs: dict[str, Any]) -> xr.DataArray:
+    """Run the xarray path: [resolve → align] → validate → infer → compute → rewrap → log."""
+    if spec.skipna:
+        raise NotImplementedError(
+            "skipna=True not yet implemented (FR-INPUT-004). NaN values are propagated through calculations by default."
+        )
+
+    aligned = _align_secondary_inputs(spec=spec, args=args, kwargs=kwargs)
+    if spec.infer_params:
+        _validate_time_coordinate(spec=spec, input_da=aligned.input_da)
+
+    # every input as the kernel consumes it (aligned), by parameter name, for the
+    # provenance record; the 1-D path replaces the secondaries with values later
+    provenance_inputs = _provenance_inputs(spec=spec, aligned=aligned)
+
+    dataarrays = _collect_input_dataarrays(
+        input_da=aligned.input_da,
+        additional_input_names=spec.additional_input_names,
+        resolved_secondaries=aligned.secondaries,
+        modified_args=aligned.args,
+        modified_kwargs=aligned.kwargs,
+    )
+    # validate chunking constraints for every Dask-backed time series
+    for dataarray in dataarrays:
+        if dataarray.chunks is not None:
+            validate_dask_chunks(data=dataarray, dim=spec.time_dim)
+
+    call_kwargs = {**aligned.kwargs, **_infer_declared_parameters(spec=spec, aligned=aligned)}
+    _validate_bound_arguments(spec=spec, args=tuple(aligned.args), kwargs=call_kwargs)
+    calendar_plan = _plan_calendar(spec=spec, aligned=aligned, call_kwargs=call_kwargs)
+    _validate_timescale_length(spec=spec, aligned=aligned, call_kwargs=call_kwargs, calendar_plan=calendar_plan)
+
+    # Validate before removing secondary arguments for apply_ufunc. Partial
+    # binding leaves missing-argument handling to the wrapped function.
+    spec.signature.bind_partial(*aligned.args, **call_kwargs)
+    prepared = _PreparedCall(
+        input_da=aligned.input_da,
+        args=aligned.args,
+        kwargs=aligned.kwargs,
+        secondaries=aligned.secondaries,
+        dataarrays=dataarrays,
+        call_kwargs=call_kwargs,
+        calendar_plan=calendar_plan,
+        provenance=_OutputProvenance(
+            inputs=provenance_inputs,
+            parameters=_effective_parameters(
+                signature=spec.signature,
+                valid_kwargs=call_kwargs,
+                input_names=set(provenance_inputs),
+                positional_args=tuple(aligned.args),
+            ),
+            implementation=spec.implementation,
+        ),
+    )
+    if prepared.is_dask:
+        return _run_dask(spec=spec, prepared=prepared)
+    return _run_in_memory(spec=spec, prepared=prepared)
+
+
+def _validate_calendars(*, time_dim: str, dataarrays: tuple[xr.DataArray, ...]) -> None:
+    """Reject an input whose time coordinate uses a calendar the NumPy core cannot represent."""
+    for dataarray in dataarrays:
+        if time_dim in dataarray.dims:
+            _validate_supported_calendar(time_coord=dataarray[time_dim])
+
+
+def _write_back_aligned(
+    *,
+    aligned_secondaries: dict[str, xr.DataArray],
+    secondaries: dict[str, tuple[int | None, Any]],
+    modified_args: list[Any],
+    modified_kwargs: dict[str, Any],
+) -> None:
+    """Replace each secondary argument, positional or keyword, with its aligned DataArray."""
+    for name, (pos_index, _) in secondaries.items():
+        if name not in aligned_secondaries:
+            continue
+        if pos_index is not None:
+            modified_args[pos_index] = aligned_secondaries[name]
+        else:
+            modified_kwargs[name] = aligned_secondaries[name]
+
+
+def _align_secondary_inputs(spec: _AdapterSpec, *, args: tuple[Any, ...], kwargs: dict[str, Any]) -> _AlignedInputs:
+    """Resolve secondary inputs and align their DataArrays to the primary on an inner join."""
+    input_da = args[0]
+    modified_args = list(args)
+    modified_kwargs = dict(kwargs)
+    if not spec.additional_input_names:
+        return _AlignedInputs(input_da=input_da, args=modified_args, kwargs=modified_kwargs, secondaries={})
+
+    # resolve secondary inputs from args/kwargs
+    secondaries = _resolve_secondary_inputs(
+        func=spec.func, args=args, kwargs=kwargs, additional_input_names=spec.additional_input_names
+    )
+    # numpy secondaries pass through unchanged
+    dataarray_secondaries = {name: value for name, (_, value) in secondaries.items() if isinstance(value, xr.DataArray)}
+    if not dataarray_secondaries:
+        return _AlignedInputs(input_da=input_da, args=modified_args, kwargs=modified_kwargs, secondaries=secondaries)
+
+    if spec.calendar is not None:
+        _validate_calendars(time_dim=spec.time_dim, dataarrays=(input_da, *dataarray_secondaries.values()))
+
+    aligned_primary, aligned_secondaries = _align_inputs(
+        primary=input_da, secondaries=dataarray_secondaries, time_dim=spec.time_dim
+    )
+    modified_args[0] = aligned_primary
+    _write_back_aligned(
+        aligned_secondaries=aligned_secondaries,
+        secondaries=secondaries,
+        modified_args=modified_args,
+        modified_kwargs=modified_kwargs,
+    )
+    return _AlignedInputs(input_da=aligned_primary, args=modified_args, kwargs=modified_kwargs, secondaries=secondaries)
+
+
+def _validate_time_coordinate(spec: _AdapterSpec, *, input_da: xr.DataArray) -> None:
+    """Check the time dimension exists, is a supported calendar, and is monotonic."""
+    validate_time_dimension(data=input_da, time_dim=spec.time_dim)
+    time_coord = input_da[spec.time_dim]
+    if spec.calendar is not None:
+        _validate_supported_calendar(time_coord=time_coord)
+    validate_time_monotonicity(time_coord=time_coord)
+
+
+def _provenance_inputs(spec: _AdapterSpec, *, aligned: _AlignedInputs) -> dict[str, Any]:
+    """Every input by parameter name, with DataArray secondaries as the kernel consumes them (aligned)."""
+    inputs: dict[str, Any] = {spec.data_parameter: aligned.input_da}
+    for name, (pos_index, value) in aligned.secondaries.items():
+        if isinstance(value, xr.DataArray):
+            value = aligned.args[pos_index] if pos_index is not None else aligned.kwargs[name]
+        inputs[name] = value
+    return inputs
+
+
+def _infer_declared_parameters(spec: _AdapterSpec, *, aligned: _AlignedInputs) -> dict[str, Any]:
+    """Infer the registration's missing parameters from the time coordinate; explicit values win."""
+    if not spec.infer_params:
+        return {}
+    inferred: dict[str, Any] = {}
+    if spec.time_dim in aligned.input_da.dims:
+        try:
+            bound = spec.signature.bind_partial(*aligned.args, **aligned.kwargs)
+            bound.apply_defaults()
+            inferred = {
+                name: infer(aligned.input_da[spec.time_dim])
+                for name, infer in (spec.inferred_parameters or {}).items()
+                if name not in bound.arguments
+            }
+        except TypeError:
+            pass  # Preserve the wrapped function's binding error.
+    # log which parameters were inferred and their values
+    if inferred:
+        _log().info(
+            "parameters_inferred",
+            function_name=spec.func_name,
+            **{name: str(value) for name, value in inferred.items()},
+        )
+    return inferred
+
+
+def _calendar_periodicity(spec: _AdapterSpec, *, args: list[Any], call_kwargs: dict[str, Any]) -> compute.Periodicity:
+    """Resolve the periodicity that drives daily or hourly calendar adaptation."""
+    calendar = spec.calendar
+    if not isinstance(calendar, str):
+        return cast(compute.Periodicity, calendar)
+    try:
+        bound = spec.signature.bind_partial(*args, **call_kwargs)
+        bound.apply_defaults()
+    except TypeError as error:
+        raise PeriodicityError(
+            message=(
+                f"Could not resolve the periodicity for {spec.func_name}: its arguments do not bind "
+                f"to its signature: {error}. Daily calendar conversion cannot be planned."
+            )
+        ) from error
+    periodicity = bound.arguments.get(calendar)
+    if not isinstance(periodicity, compute.Periodicity):
+        raise PeriodicityError(
+            message=f"Invalid periodicity argument: {periodicity}. Periodicity must be a Periodicity enum member. Supported values: monthly, daily, hourly. Use compute.Periodicity.monthly, compute.Periodicity.daily, or compute.Periodicity.hourly.",
+            periodicity_value=str(periodicity),
+        )
+    return periodicity
+
+
+def _plan_calendar(
+    spec: _AdapterSpec, *, aligned: _AlignedInputs, call_kwargs: dict[str, Any]
+) -> utils.CalendarPlan | None:
+    """Validate the calendar and plan the daily or hourly 366-day adaptation, if one applies."""
+    if not (spec.infer_params and spec.calendar is not None and spec.time_dim in aligned.input_da.dims):
+        return None
+    periodicity = _calendar_periodicity(spec=spec, args=aligned.args, call_kwargs=call_kwargs)
+    calendar_plan = _build_calendar_plan(time_coord=aligned.input_da[spec.time_dim], periodicity=periodicity)
+    _validate_calendar_secondary_inputs(
+        calendar_plan=calendar_plan, resolved_secondaries=aligned.secondaries, time_dim=spec.time_dim
+    )
+    return calendar_plan
+
+
+def _validate_timescale_length(
+    spec: _AdapterSpec,
+    *,
+    aligned: _AlignedInputs,
+    call_kwargs: dict[str, Any],
+    calendar_plan: utils.CalendarPlan | None,
+) -> None:
+    """Check the record is long enough for the requested timescale, when the registration declares one."""
+    if not (spec.infer_params and spec.timescale_parameter is not None and spec.time_dim in aligned.input_da.dims):
+        return
+    try:
+        bound = spec.signature.bind_partial(*aligned.args, **call_kwargs)
+        if spec.timescale_parameter in bound.arguments:
+            _validate_sufficient_data(
+                time_coord=aligned.input_da[spec.time_dim],
+                scale=bound.arguments[spec.timescale_parameter],
+                calendar_plan=calendar_plan,
+            )
+    except TypeError:
+        pass
+
+
+def _uses_spatial_kernel(spec: _AdapterSpec, *, input_da: xr.DataArray) -> bool:
+    """Whether the kernel takes the packed ``(time, *cells)`` block.
+
+    Spatial kernels read the core dimension first, with the cell dimensions ahead of it, so
+    apply_ufunc makes one call per non-core block instead of one call per cell. A 2-D input
+    has only a single dimension to broadcast over, which stays on the per-cell path.
+    """
+    return spec.spatial_kernel and input_da.ndim > 2
+
+
+def _finalize_result(
+    spec: _AdapterSpec,
+    *,
+    result: np.ndarray[Any, Any] | xr.DataArray,
+    prepared: _PreparedCall,
+    valid_kwargs: dict[str, Any],
+) -> xr.DataArray:
+    """Restore dims, attach metadata and copy coordinate attrs on a computed result."""
+    return _finalize_ufunc_result(
+        result=result,
+        input_da=prepared.input_da,
+        valid_kwargs=valid_kwargs,
+        cf_metadata=spec.cf_metadata,
+        cf_metadata_variants=spec.cf_metadata_variants,
+        metadata_variant_parameter=spec.metadata_variant_parameter,
+        calculation_metadata_keys=spec.calculation_metadata_keys,
+        index_display_name=spec.index_display_name,
+        func_name=spec.func_name,
+        is_spi=spec.func is indices.spi,
+        time_dim=spec.time_dim,
+        output_provenance=prepared.provenance,
+    )
+
+
+def _log_completion(
+    spec: _AdapterSpec,
+    *,
+    input_da: xr.DataArray,
+    result_da: xr.DataArray,
+    nan_assessment: dict[str, Any] | None = None,
+    **fields: Any,
+) -> None:
+    """Log ``xarray_adapter_completed``; NaN metrics are omitted when no assessment is given (Dask)."""
+    log_fields: dict[str, Any] = {
+        "function_name": spec.func_name,
+        "input_shape": input_da.shape,
+        "output_shape": result_da.shape,
+        "inferred_params": spec.infer_params,
+        **fields,
+    }
+    if nan_assessment is not None and nan_assessment["has_nan"]:
+        log_fields["input_nan_count"] = nan_assessment["nan_count"]
+        log_fields["input_nan_ratio"] = round(nan_assessment["nan_ratio"], 4)
+    _log().info("xarray_adapter_completed", **log_fields)
+
+
+def _apply_kernel(
+    spec: _AdapterSpec,
+    *,
+    prepared: _PreparedCall,
+    valid_kwargs: dict[str, Any],
+    parallel_dask: bool,
+) -> xr.DataArray:
+    """Broadcast the calendar-aware kernel over the input's cells with apply_ufunc, then finalize."""
+    use_spatial_kernel = _uses_spatial_kernel(spec=spec, input_da=prepared.input_da)
+    numpy_func_wrapper = _make_calendar_aware_numpy_wrapper(
+        func=spec.func,
+        valid_kwargs=valid_kwargs,
+        calendar_plan=prepared.calendar_plan,
+        core_axis_first=use_spatial_kernel,
+    )
+    result_da: xr.DataArray = xr.apply_ufunc(
+        numpy_func_wrapper,
+        *prepared.dataarrays,
+        input_core_dims=[[spec.time_dim]] * len(prepared.dataarrays),
+        output_core_dims=[[spec.time_dim]],
+        dask="parallelized" if parallel_dask else "forbidden",
+        vectorize=not use_spatial_kernel,
+        output_dtypes=[float],
+    )
+    return _finalize_result(spec=spec, result=result_da, prepared=prepared, valid_kwargs=valid_kwargs)
+
+
+def _run_dask(spec: _AdapterSpec, *, prepared: _PreparedCall) -> xr.DataArray:
+    """Dask execution: lazy ``apply_ufunc``; every secondary input name is dropped from the kernel kwargs."""
+    # secondaries are positional args to apply_ufunc, not kwargs
+    secondary_names = set(spec.additional_input_names or [])
+    valid_kwargs = {name: value for name, value in prepared.call_kwargs.items() if name not in secondary_names}
+    result_da = _apply_kernel(spec=spec, prepared=prepared, valid_kwargs=valid_kwargs, parallel_dask=True)
+    # NaN metrics are omitted for Dask: they would trigger a compute
+    _log_completion(spec=spec, input_da=prepared.input_da, result_da=result_da, dask_backed=True)
+    return result_da
+
+
+def _run_in_memory(spec: _AdapterSpec, *, prepared: _PreparedCall) -> xr.DataArray:
+    """In-memory execution: gridded inputs go through apply_ufunc, a single series straight to the kernel."""
+    input_da = prepared.input_da
+    nan_assessment = _assess_nan_density(data=input_da)
+    if nan_assessment["has_nan"]:
+        _log().info(
+            "nan_detected_in_input",
+            function_name=spec.func_name,
+            nan_count=nan_assessment["nan_count"],
+            nan_ratio=round(nan_assessment["nan_ratio"], 4),
+            total_values=nan_assessment["total_values"],
+        )
+
+    # DataArray secondaries are dropped here because apply_ufunc passes them positionally
+    # alongside the primary; numpy secondaries stay, as they are keyword-only
+    # inputs to the wrapped function.
+    positional_secondaries = {
+        name for name, (_, value) in prepared.secondaries.items() if isinstance(value, xr.DataArray)
+    }
+    valid_kwargs = {name: value for name, value in prepared.call_kwargs.items() if name not in positional_secondaries}
+
+    # a time dimension is required for apply_ufunc with input_core_dims
+    if input_da.ndim > 1 and spec.time_dim in input_da.dims:
+        # No whole-grid calibration preflight here (see #1156): a single
+        # sample cell can't stand in for a grid. Like Dask, this path
+        # does not enforce a per-cell 30-year non-NaN minimum.
+        result_da = _apply_kernel(spec=spec, prepared=prepared, valid_kwargs=valid_kwargs, parallel_dask=False)
+        use_spatial_kernel = _uses_spatial_kernel(spec=spec, input_da=input_da)
+        _log_completion(
+            spec=spec,
+            input_da=input_da,
+            result_da=result_da,
+            nan_assessment=nan_assessment,
+            vectorized=not use_spatial_kernel,
+            spatial_kernel=use_spatial_kernel,
+        )
+        return result_da
+
+    return _run_series(spec=spec, prepared=prepared, valid_kwargs=valid_kwargs, nan_assessment=nan_assessment)
+
+
+def _series_arguments(
+    prepared: _PreparedCall, *, valid_kwargs: dict[str, Any]
+) -> tuple[tuple[Any, ...], set[int], set[str]]:
+    """Extract NumPy values from the primary and any DataArray secondaries of a single series.
+
+    Keyword secondaries are written into ``valid_kwargs`` in place, as the kernel's keyword
+    inputs. Returns the positional arguments, plus the positions and keyword names that hold
+    time series, so a calendar plan converts exactly those.
+    """
+    numpy_args = list(prepared.args)
+    numpy_args[0] = prepared.input_da.values
+    time_series_arg_positions = {0}
+    time_series_kwarg_names: set[str] = set()
+    for name, (pos_index, value) in prepared.secondaries.items():
+        if not isinstance(value, xr.DataArray):
+            continue
+        # extract .values from the aligned DataArray
+        if pos_index is not None:
+            numpy_args[pos_index] = numpy_args[pos_index].values
+            time_series_arg_positions.add(pos_index)
+        else:
+            valid_kwargs[name] = prepared.kwargs[name].values
+            time_series_kwarg_names.add(name)
+    return tuple(numpy_args), time_series_arg_positions, time_series_kwarg_names
+
+
+def _check_calibration_sample(
+    input_da: xr.DataArray, *, values: np.ndarray[Any, Any], call_kwargs: dict[str, Any], time_dim: str
+) -> None:
+    """Require enough non-NaN data in the calibration period, when its years are inferred or provided."""
+    cal_initial = call_kwargs.get("calibration_year_initial")
+    cal_final = call_kwargs.get("calibration_year_final")
+    if cal_initial is None or cal_final is None:
+        return
+    time_coord = input_da[time_dim]
+    # the fit clamps a window the record does not cover, so check its years (#1050)
+    cal_initial, cal_final = _effective_calibration_years(time_coord=time_coord, initial=cal_initial, final=cal_final)
+    _validate_calibration_non_nan_sample_size(
+        time_coord=time_coord,
+        values=values,
+        calibration_year_initial=cal_initial,
+        calibration_year_final=cal_final,
+    )
+
+
+def _run_series(
+    spec: _AdapterSpec,
+    *,
+    prepared: _PreparedCall,
+    valid_kwargs: dict[str, Any],
+    nan_assessment: dict[str, Any],
+) -> xr.DataArray:
+    """Single-series execution: call the kernel on NumPy values, then rewrap the result."""
+    input_da = prepared.input_da
+    numpy_args, time_series_arg_positions, time_series_kwarg_names = _series_arguments(
+        prepared=prepared, valid_kwargs=valid_kwargs
+    )
+
+    # the calibration check requires .values, so it only runs in the in-memory path
+    if (
+        nan_assessment["has_nan"]
+        and spec.infer_params
+        and spec.validate_calibration_sample
+        and spec.time_dim in input_da.dims
+    ):
+        _check_calibration_sample(
+            input_da=input_da, values=numpy_args[0], call_kwargs=prepared.call_kwargs, time_dim=spec.time_dim
+        )
+
+    result_values = _compute_with_calendar_plan(
+        func=spec.func,
+        args=numpy_args,
+        kwargs=valid_kwargs,
+        calendar_plan=prepared.calendar_plan,
+        time_series_arg_positions=time_series_arg_positions,
+        time_series_kwarg_names=time_series_kwarg_names,
+    )
+
+    # verify NaN propagation contract
+    if nan_assessment["has_nan"] and not _verify_nan_propagation(
+        input_nan_mask=nan_assessment["nan_positions"], output_values=result_values
+    ):
+        _log().warning(
+            "nan_propagation_violation",
+            function_name=spec.func_name,
+            message="Output missing NaN values present in input",
+        )
+
+    result_da = _finalize_result(spec=spec, result=result_values, prepared=prepared, valid_kwargs=valid_kwargs)
+    _log_completion(spec=spec, input_da=input_da, result_da=result_da, nan_assessment=nan_assessment)
+    return result_da
+
+
 def xarray_adapter(
     *,  # NOSONAR (S107) the public decorator API declares each contract parameter explicitly
     calendar: compute.Periodicity | str | None = None,
@@ -1672,449 +2235,30 @@ def xarray_adapter(
     """
 
     def decorator(func: Callable[..., np.ndarray[Any, Any]]) -> Callable[..., np.ndarray[Any, Any] | xr.DataArray]:
-        signature = inspect.signature(func)
-        declared = set(signature.parameters)
-        data_parameter = next(iter(signature.parameters), "values")
-        # Callable declares neither __name__ nor __qualname__
-        func_name: str = cast(Any, func).__name__
-        implementation = f"{func.__module__}.{cast(Any, func).__qualname__}"
-        if isinstance(calendar, str) and calendar not in declared:
-            raise ValueError(f"Calendar parameter {calendar!r} is not accepted by {func_name}")
-        unknown_inferences = set(inferred_parameters or {}) - declared
-        if unknown_inferences:
-            raise ValueError(f"Inferred parameters not accepted by {func_name}: {sorted(unknown_inferences)}")
-        for contract_name in (timescale_parameter, metadata_variant_parameter):
-            if contract_name is not None and contract_name not in declared:
-                raise ValueError(f"Declared parameter {contract_name!r} is not accepted by {func_name}")
-        if cf_metadata_variants and metadata_variant_parameter is None:
-            raise ValueError(
-                f"{func_name} declares cf_metadata_variants but no metadata_variant_parameter to select one"
-            )
-
-        def validate_arguments(args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
-            try:
-                bound = signature.bind(*args, **kwargs)
-            except TypeError:
-                return  # Keep the wrapped function's existing binding error.
-            bound.apply_defaults()
-            for validator in argument_validators:
-                validator(bound.arguments)
+        spec = _AdapterSpec(
+            func=func,
+            signature=inspect.signature(func),
+            calendar=calendar,
+            inferred_parameters=inferred_parameters,
+            argument_validators=argument_validators,
+            deprecated_aliases=deprecated_aliases,
+            timescale_parameter=timescale_parameter,
+            metadata_variant_parameter=metadata_variant_parameter,
+            cf_metadata=cf_metadata,
+            cf_metadata_variants=cf_metadata_variants,
+            time_dim=time_dim,
+            infer_params=infer_params,
+            calculation_metadata_keys=calculation_metadata_keys,
+            index_display_name=index_display_name,
+            additional_input_names=additional_input_names,
+            skipna=skipna,
+            spatial_kernel=spatial_kernel,
+            validate_calibration_sample=validate_calibration_sample,
+        )
 
         @functools.wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> np.ndarray[Any, Any] | xr.DataArray:
-            # first positional argument is always the data
-            if not args:
-                raise ValueError(f"{func_name} requires at least one positional argument (data)")
-
-            if deprecated_aliases is not None:
-                kwargs = deprecated_aliases(kwargs)
-            data = args[0]
-            input_type = detect_input_type(data)
-
-            # Run the same declared argument contract before NumPy dispatch or lazy graph creation.
-            if input_type == InputType.NUMPY:
-                validate_arguments(args, kwargs)
-                return func(*args, **kwargs)
-
-            # xarray path: detect → [resolve → align] → validate → extract → infer → compute → rewrap → log
-            input_da = data
-
-            # check skipna parameter
-            if skipna:
-                raise NotImplementedError(
-                    "skipna=True not yet implemented (FR-INPUT-004). "
-                    "NaN values are propagated through calculations by default."
-                )
-
-            # resolve and align secondary inputs
-            modified_args = list(args)
-            modified_kwargs = dict(kwargs)
-            resolved_secondaries: dict[str, tuple[int | None, Any]] = {}
-
-            if additional_input_names:
-                # resolve secondary inputs from args/kwargs
-                resolved_secondaries = _resolve_secondary_inputs(func, args, kwargs, additional_input_names)
-
-                # filter to only DataArray secondaries for alignment
-                # (numpy secondaries pass through unchanged)
-                dataarray_secondaries = {
-                    name: value for name, (_, value) in resolved_secondaries.items() if isinstance(value, xr.DataArray)
-                }
-
-                if dataarray_secondaries:
-                    if calendar is not None:
-                        if time_dim in input_da.dims:
-                            _validate_supported_calendar(input_da[time_dim])
-                        for secondary in dataarray_secondaries.values():
-                            if time_dim in secondary.dims:
-                                _validate_supported_calendar(secondary[time_dim])
-
-                    # align primary + DataArray secondaries
-                    aligned_primary, aligned_secondaries = _align_inputs(input_da, dataarray_secondaries, time_dim)
-
-                    # update input_da to use aligned primary
-                    input_da = aligned_primary
-
-                    # replace args[0] with aligned primary
-                    modified_args[0] = aligned_primary
-
-                    # replace aligned secondaries in args/kwargs
-                    for name, (pos_index, _) in resolved_secondaries.items():
-                        if name in aligned_secondaries:
-                            if pos_index is not None:
-                                # replace positional arg
-                                modified_args[pos_index] = aligned_secondaries[name]
-                            else:
-                                # replace kwarg
-                                modified_kwargs[name] = aligned_secondaries[name]
-
-            # coordinate validation
-            if infer_params:
-                validate_time_dimension(input_da, time_dim)
-                time_coord = input_da[time_dim]
-                if calendar is not None:
-                    _validate_supported_calendar(time_coord)
-                validate_time_monotonicity(time_coord)
-
-            # every input as the kernel consumes it (aligned), by parameter name, for the
-            # provenance record; the 1-D path below replaces the secondaries with values
-            provenance_inputs: dict[str, Any] = {data_parameter: input_da}
-            for name, (pos_index, value) in resolved_secondaries.items():
-                if isinstance(value, xr.DataArray):
-                    value = modified_args[pos_index] if pos_index is not None else modified_kwargs[name]
-                provenance_inputs[name] = value
-
-            # detect Dask-backed arrays
-            input_dataarrays = _collect_input_dataarrays(
-                input_da,
-                additional_input_names,
-                resolved_secondaries,
-                modified_args,
-                modified_kwargs,
-            )
-            is_dask = any(dataarray.chunks is not None for dataarray in input_dataarrays)
-            if is_dask:
-                # validate chunking constraints for every Dask-backed time series
-                for dataarray in input_dataarrays:
-                    if dataarray.chunks is not None:
-                        validate_dask_chunks(dataarray, time_dim)
-
-            # infer temporal parameters if enabled (shared path)
-            inferred_params: dict[str, Any] = {}
-            if infer_params:
-                if time_dim in input_da.dims:
-                    try:
-                        bound = signature.bind_partial(*modified_args, **modified_kwargs)
-                        bound.apply_defaults()
-                        inferred_params = {
-                            name: infer(input_da[time_dim])
-                            for name, infer in (inferred_parameters or {}).items()
-                            if name not in bound.arguments
-                        }
-                    except TypeError:
-                        pass  # Preserve the wrapped function's binding error.
-                # log which parameters were inferred and their values
-                if inferred_params:
-                    _log().info(
-                        "parameters_inferred",
-                        function_name=func_name,
-                        **{k: str(v) for k, v in inferred_params.items()},
-                    )
-
-            call_kwargs = {**modified_kwargs, **inferred_params}
-            validate_arguments(tuple(modified_args), call_kwargs)
-            calendar_plan = None
-            if infer_params and calendar is not None and time_dim in input_da.dims:
-                if isinstance(calendar, str):
-                    try:
-                        bound = signature.bind_partial(*modified_args, **call_kwargs)
-                        bound.apply_defaults()
-                    except TypeError as error:
-                        raise PeriodicityError(
-                            message=(
-                                f"Could not resolve the periodicity for {func_name}: its arguments do not bind "
-                                f"to its signature: {error}. Daily calendar conversion cannot be planned."
-                            )
-                        ) from error
-                    periodicity = bound.arguments.get(calendar)
-                    if not isinstance(periodicity, compute.Periodicity):
-                        raise PeriodicityError(
-                            message=f"Invalid periodicity argument: {periodicity}. Periodicity must be a Periodicity enum member. Supported values: monthly, daily, hourly. Use compute.Periodicity.monthly, compute.Periodicity.daily, or compute.Periodicity.hourly.",
-                            periodicity_value=str(periodicity),
-                        )
-                else:
-                    periodicity = calendar
-                calendar_plan = _build_calendar_plan(input_da[time_dim], periodicity)
-                _validate_calendar_secondary_inputs(calendar_plan, resolved_secondaries, time_dim)
-            if infer_params and timescale_parameter is not None and time_dim in input_da.dims:
-                try:
-                    bound = signature.bind_partial(*modified_args, **call_kwargs)
-                    if timescale_parameter in bound.arguments:
-                        _validate_sufficient_data(
-                            input_da[time_dim], bound.arguments[timescale_parameter], calendar_plan
-                        )
-                except TypeError:
-                    pass
-
-            # Validate before removing secondary arguments for apply_ufunc. Partial
-            # binding leaves missing-argument handling to the wrapped function.
-            signature.bind_partial(*modified_args, **call_kwargs)
-            output_provenance = _OutputProvenance(
-                inputs=provenance_inputs,
-                parameters=_effective_parameters(signature, call_kwargs, set(provenance_inputs), tuple(modified_args)),
-                implementation=implementation,
-            )
-
-            # spatial kernels read the core dimension first, with the cell dimensions
-            # ahead of it, so apply_ufunc makes one call per non-core block instead of
-            # one call per cell. A 2-D input has only a single dimension to broadcast
-            # over, which stays on the per-cell path.
-            use_spatial_kernel = spatial_kernel and input_da.ndim > 2
-
-            # branch: Dask execution or in-memory execution
-            if is_dask:
-                # Dask execution path
-
-                # build call_kwargs from modified_kwargs + inferred params
-                call_kwargs = dict(modified_kwargs)
-                call_kwargs.update(inferred_params)
-
-                # exclude DataArray secondary names
-                # (secondaries are positional args to apply_ufunc, not kwargs)
-                secondary_names = set(additional_input_names or [])
-                valid_kwargs = {k: v for k, v in call_kwargs.items() if k not in secondary_names}
-
-                # collect input DataArrays for apply_ufunc in parameter order
-                # primary + aligned secondaries (reuse resolution from earlier in wrapper)
-                input_dataarrays = _collect_input_dataarrays(
-                    input_da, additional_input_names, resolved_secondaries, modified_args, modified_kwargs
-                )
-
-                # create a calendar-aware callable for apply_ufunc
-                _numpy_func_wrapper = _make_calendar_aware_numpy_wrapper(
-                    func, valid_kwargs, calendar_plan, core_axis_first=use_spatial_kernel
-                )
-
-                # call apply_ufunc with Dask support
-                result_da: xr.DataArray = xr.apply_ufunc(
-                    _numpy_func_wrapper,
-                    *input_dataarrays,
-                    input_core_dims=[[time_dim]] * len(input_dataarrays),
-                    output_core_dims=[[time_dim]],
-                    dask="parallelized",
-                    vectorize=not use_spatial_kernel,
-                    output_dtypes=[float],
-                )
-
-                # finalize result: restore dims, attach metadata, copy coord attrs
-                result_da = _finalize_ufunc_result(
-                    result_da,
-                    input_da,
-                    valid_kwargs,
-                    cf_metadata=cf_metadata,
-                    cf_metadata_variants=cf_metadata_variants,
-                    metadata_variant_parameter=metadata_variant_parameter,
-                    calculation_metadata_keys=calculation_metadata_keys,
-                    index_display_name=index_display_name,
-                    func_name=func_name,
-                    is_spi=func is indices.spi,
-                    time_dim=time_dim,
-                    output_provenance=output_provenance,
-                )
-
-                # log completion (NaN metrics omitted for Dask—would trigger compute)
-                _log().info(
-                    "xarray_adapter_completed",
-                    function_name=func_name,
-                    input_shape=input_da.shape,
-                    output_shape=result_da.shape,
-                    inferred_params=infer_params,
-                    dask_backed=True,
-                )
-
-                return result_da
-
-            # In-memory execution path (original logic)
-
-            # assess NaN density for diagnostics
-            nan_assessment = _assess_nan_density(input_da)
-            if nan_assessment["has_nan"]:
-                _log().info(
-                    "nan_detected_in_input",
-                    function_name=func_name,
-                    nan_count=nan_assessment["nan_count"],
-                    nan_ratio=round(nan_assessment["nan_ratio"], 4),
-                    total_values=nan_assessment["total_values"],
-                )
-
-            # build kwargs for the wrapped function
-            # start with explicitly provided kwargs (including extracted secondaries)
-            call_kwargs = dict(modified_kwargs)
-
-            # apply inferred params (already computed above before the branch)
-            call_kwargs.update(inferred_params)
-
-            # DataArray secondaries are dropped here because apply_ufunc passes them positionally
-            # alongside the primary; numpy secondaries stay, as they are keyword-only
-            # inputs to the wrapped function.
-            positional_secondaries = {
-                name for name, (_, value) in resolved_secondaries.items() if isinstance(value, xr.DataArray)
-            }
-            valid_kwargs = {k: v for k, v in call_kwargs.items() if k not in positional_secondaries}
-
-            # check if input is multi-dimensional (has spatial dims beyond time)
-            # and has a time dimension (required for apply_ufunc with input_core_dims)
-            if input_da.ndim > 1 and time_dim in input_da.dims:
-                # Multi-dimensional in-memory execution path
-                # use xr.apply_ufunc with vectorize=True to handle spatial broadcasting
-                # similar to Dask path but without dask="parallelized"
-
-                # No whole-grid calibration preflight here (see #1156): a single
-                # sample cell can't stand in for a grid. Like Dask, this path
-                # does not enforce a per-cell 30-year non-NaN minimum.
-
-                # collect input DataArrays for apply_ufunc in parameter order
-                input_dataarrays = _collect_input_dataarrays(
-                    input_da, additional_input_names, resolved_secondaries, modified_args, modified_kwargs
-                )
-
-                # create a calendar-aware callable for apply_ufunc
-                _numpy_func_wrapper = _make_calendar_aware_numpy_wrapper(
-                    func, valid_kwargs, calendar_plan, core_axis_first=use_spatial_kernel
-                )
-
-                # call apply_ufunc without Dask support (in-memory execution)
-                result_da: xr.DataArray = xr.apply_ufunc(
-                    _numpy_func_wrapper,
-                    *input_dataarrays,
-                    input_core_dims=[[time_dim]] * len(input_dataarrays),
-                    output_core_dims=[[time_dim]],
-                    vectorize=not use_spatial_kernel,
-                    output_dtypes=[float],
-                )
-
-                # finalize result: restore dims, attach metadata, copy coord attrs
-                result_da = _finalize_ufunc_result(
-                    result_da,
-                    input_da,
-                    valid_kwargs,
-                    cf_metadata=cf_metadata,
-                    cf_metadata_variants=cf_metadata_variants,
-                    metadata_variant_parameter=metadata_variant_parameter,
-                    calculation_metadata_keys=calculation_metadata_keys,
-                    index_display_name=index_display_name,
-                    func_name=func_name,
-                    is_spi=func is indices.spi,
-                    time_dim=time_dim,
-                    output_provenance=output_provenance,
-                )
-
-                # log completion
-                log_fields = {
-                    "function_name": func_name,
-                    "input_shape": input_da.shape,
-                    "output_shape": result_da.shape,
-                    "inferred_params": infer_params,
-                    "vectorized": not use_spatial_kernel,
-                    "spatial_kernel": use_spatial_kernel,
-                }
-                if nan_assessment["has_nan"]:
-                    log_fields["input_nan_count"] = nan_assessment["nan_count"]
-                    log_fields["input_nan_ratio"] = round(nan_assessment["nan_ratio"], 4)
-
-                _log().info("xarray_adapter_completed", **log_fields)
-                return result_da
-
-            # 1D in-memory execution path
-
-            # extract numpy values from primary
-            numpy_values = input_da.values
-
-            # extract numpy values from secondary DataArrays (if any)
-            time_series_arg_positions = {0}
-            time_series_kwarg_names: set[str] = set()
-            if additional_input_names:
-                for name, (pos_index, value) in resolved_secondaries.items():
-                    if isinstance(value, xr.DataArray):
-                        # extract .values from aligned DataArray
-                        if pos_index is not None:
-                            modified_args[pos_index] = modified_args[pos_index].values
-                            time_series_arg_positions.add(pos_index)
-                        else:
-                            secondary_values = modified_kwargs[name].values
-                            modified_kwargs[name] = secondary_values
-                            valid_kwargs[name] = secondary_values
-                            time_series_kwarg_names.add(name)
-
-            # validate calibration period has sufficient non-NaN data
-            # this validation requires .values, so it only runs in the in-memory path
-            if nan_assessment["has_nan"] and infer_params and validate_calibration_sample and time_dim in input_da.dims:
-                time_coord = input_da[time_dim]
-                # check if we have calibration years (either inferred or provided)
-                cal_initial = call_kwargs.get("calibration_year_initial")
-                cal_final = call_kwargs.get("calibration_year_final")
-                if cal_initial is not None and cal_final is not None:
-                    # the fit clamps a window the record does not cover, so check its years (#1050)
-                    cal_initial, cal_final = _effective_calibration_years(time_coord, cal_initial, cal_final)
-                    _validate_calibration_non_nan_sample_size(
-                        time_coord,
-                        numpy_values,
-                        calibration_year_initial=cal_initial,
-                        calibration_year_final=cal_final,
-                    )
-
-            # call wrapped numpy function with extracted values
-            # replace first arg (DataArray) with numpy values
-            numpy_args = (numpy_values,) + tuple(modified_args[1:])
-
-            result_values = _compute_with_calendar_plan(
-                func,
-                numpy_args,
-                valid_kwargs,
-                calendar_plan,
-                time_series_arg_positions,
-                time_series_kwarg_names,
-            )
-
-            # verify NaN propagation contract
-            if nan_assessment["has_nan"]:
-                if not _verify_nan_propagation(nan_assessment["nan_positions"], result_values):
-                    _log().warning(
-                        "nan_propagation_violation",
-                        function_name=func_name,
-                        message="Output missing NaN values present in input",
-                    )
-
-            # rewrap result as DataArray with preserved coordinates/metadata
-            result_da = _finalize_ufunc_result(
-                result_values,
-                input_da,
-                valid_kwargs,
-                cf_metadata=cf_metadata,
-                cf_metadata_variants=cf_metadata_variants,
-                metadata_variant_parameter=metadata_variant_parameter,
-                calculation_metadata_keys=calculation_metadata_keys,
-                index_display_name=index_display_name,
-                func_name=func_name,
-                is_spi=func is indices.spi,
-                time_dim=time_dim,
-                output_provenance=output_provenance,
-            )
-
-            # log completion with NaN metrics
-            log_fields = {
-                "function_name": func_name,
-                "input_shape": input_da.shape,
-                "output_shape": result_da.shape,
-                "inferred_params": infer_params,
-            }
-            if nan_assessment["has_nan"]:
-                log_fields["input_nan_count"] = nan_assessment["nan_count"]
-                log_fields["input_nan_ratio"] = round(nan_assessment["nan_ratio"], 4)
-
-            _log().info("xarray_adapter_completed", **log_fields)
-
-            return result_da
+            return _call_adapted(spec=spec, args=args, kwargs=kwargs)
 
         return wrapper
 
