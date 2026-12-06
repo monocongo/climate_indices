@@ -311,12 +311,13 @@ zero below the support is pinned to the lower limit, so where `F(0)` is within
 0.0005 of 0 the marked probability may instead lie between `p0` and
 `p0 + (1 - p0) * 0.0005`, and a marked 1 is accepted at an upper limit. Where
 `0 < p0 < 1`, a step with `m = 1` raises on an unmarked probability and, with
-every probability marked, has no statistics, and a step with `p0 = 1` accepts only a marked 1. The retained PIT values of a matching
-model then have a uniform reference; the K–S and Anderson–Darling statistics
-computed from them are not uniform. Without `zero_mass` the diagnostic takes `m = p0`, and those
+every probability marked, has no statistics, and a step with `p0 = 1` accepts
+only a marked 1. The retained PIT values of a matching model then have a uniform
+reference; the K–S and Anderson–Darling statistics computed from them are not
+uniform. For given parameters, leaving `zero_mass` out takes `m = p0`, and the
 statistics are inflated where the fitted support reaches below zero, because the
-positive values then sit above `m` rather than above `p0`. Leave `zero_mass` out
-for parameters the library fitted from the data. That fit treats the positive
+positive values then sit above `m` rather than above `p0`. For parameters the
+library fitted from the data the opposite holds: leave `zero_mass` out. That fit treats the positive
 values as a complete sample, so `F(x)` is already near uniform, and subtracting
 `F(0)` raises the K–S statistic by an amount of the order of `F(0)` (ADR-0015). Without it, where
 `0 < p0 < 1` the marked probabilities of a calendar step and cell must share one
