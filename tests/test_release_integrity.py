@@ -1140,12 +1140,13 @@ def test_native_wheel_job_checks_built_wheels_outside_the_checkout() -> None:
 def _smoke_recorder(job: str) -> type:
     """The `Recorder` class from the wheel smoke script a job inlines, executed on its own."""
     scripts = re.findall(r"<<'PY'\n(.*?)\n\s*PY\n", job, re.DOTALL)
-    script = next(textwrap.dedent(text) for text in scripts if "class Recorder" in text)
+    script = next((textwrap.dedent(text) for text in scripts if "class Recorder" in text), None)
+    assert script is not None, "expected a <<'PY' heredoc that defines `class Recorder` in this job"
     recorder = next(
         node for node in ast.parse(script).body if isinstance(node, ast.ClassDef) and node.name == "Recorder"
     )
     namespace: dict[str, Any] = {}
-    exec(compile(ast.Module(body=[recorder], type_ignores=[]), "<wheel smoke>", "exec"), namespace)  # noqa: S102
+    exec(compile(ast.Module(body=[recorder], type_ignores=[]), "<wheel smoke>", "exec"), namespace)
     return namespace["Recorder"]
 
 
@@ -1175,8 +1176,7 @@ def test_wheel_smoke_recorder_counts_kernel_calls_not_dispatch_probes(load_job: 
     assert recorder.kernel(1) == 2
     assert recorder.calls == {"kernel"}
     assert recorder.NoConvergenceError is NoConvergenceError, "the extension's error must stay a class for `except`"
-    with pytest.raises(AttributeError):
-        recorder.missing_kernel  # noqa: B018 - a stale extension must still decline through hasattr
+    assert not hasattr(recorder, "missing_kernel"), "a stale extension must still decline through hasattr"
 
 
 def test_every_built_artifact_embeds_and_reports_its_source_commit() -> None:
