@@ -146,7 +146,8 @@ def test_spi_matches_the_committed_gamma_fixtures(
 def test_spi_with_zero_precipitation(monkeypatch, precips_mm_monthly, fraction, zero_handling):
     dry = _with_zeros(precips_mm_monthly, fraction, seed=1)
     run = _spi(dry, 3, 1981, 2010, zero_handling=zero_handling)
-    rust, python, _ = _rust_and_python(monkeypatch, run)
+    rust, python, calls = _rust_and_python(monkeypatch, run)
+    assert calls == _KERNELS
     _assert_parity(rust, python)
 
 
@@ -164,21 +165,24 @@ def test_spi_with_missing_values(monkeypatch, precips_mm_monthly):
     rng = np.random.default_rng(2)
     gappy[rng.random(gappy.size) < 0.15] = np.nan
     gappy[:30] = np.nan
-    rust, python, _ = _rust_and_python(monkeypatch, _spi(gappy, 6, 1981, 2010))
+    rust, python, calls = _rust_and_python(monkeypatch, _spi(gappy, 6, 1981, 2010))
+    assert calls == _KERNELS
     _assert_parity(rust, python)
 
 
 @pytest.mark.parametrize(
-    "series",
+    ("series", "fits_in_rust"),
     [
-        pytest.param(np.zeros(240), id="all-zero"),
-        pytest.param(np.full(240, 25.0), id="constant"),
-        pytest.param(25.0 + 1e-9 * np.arange(240), id="near-constant"),
-        pytest.param(np.r_[np.full(239, np.nan), 5.0], id="one-value"),
+        pytest.param(np.zeros(240), False, id="all-zero"),
+        pytest.param(np.full(240, 25.0), True, id="constant"),
+        pytest.param(25.0 + 1e-9 * np.arange(240), True, id="near-constant"),
+        pytest.param(np.r_[np.full(239, np.nan), 5.0], False, id="one-value"),
     ],
 )
-def test_spi_on_degenerate_series(monkeypatch, series):
-    rust, python, _ = _rust_and_python(monkeypatch, _spi(series, 1, 1895, 1914))
+def test_spi_on_degenerate_series(monkeypatch, series, fits_in_rust):
+    rust, python, calls = _rust_and_python(monkeypatch, _spi(series, 1, 1895, 1914))
+    # with fit warnings on, a calendar month with no positive value keeps the gamma fit in Python
+    assert calls == (_KERNELS if fits_in_rust else _KERNELS - {"gamma_parameters"})
     _assert_parity(rust, python)
 
 
@@ -207,7 +211,8 @@ def test_spi_series_shorter_than_scale_raises_on_both_paths(monkeypatch):
     ],
 )
 def test_spi_calibration_periods(monkeypatch, precips_mm_monthly, start, end):
-    rust, python, _ = _rust_and_python(monkeypatch, _spi(precips_mm_monthly, 3, start, end))
+    rust, python, calls = _rust_and_python(monkeypatch, _spi(precips_mm_monthly, 3, start, end))
+    assert calls == _KERNELS
     _assert_parity(rust, python)
 
 

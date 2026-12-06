@@ -17,6 +17,7 @@ from scipy.stats import norm
 from climate_indices import compute
 from climate_indices.drought import indices
 from scripts import earthengine_climate_engine_pilot as pilot
+from tests import conftest
 
 
 def test_tukey_known_ranks_ties_edges_and_missing() -> None:
@@ -42,9 +43,6 @@ def test_tukey_matches_eddi_rank_semantics_with_documented_numerical_differences
     eddi_probability[np.isnan(values)] = np.nan
     # Exact thirds versus NOAA's rounded constants differ by at most 0.0002 here.
     np.testing.assert_allclose(ours, eddi_probability, atol=0.0002, rtol=0, equal_nan=True)
-    native = compute._native_tukey_probabilities(calibration, values, np.zeros(1))
-    if native is not None:
-        np.testing.assert_allclose(native, eddi_probability, atol=1e-14, rtol=0, equal_nan=True)
     data = xr.DataArray(
         np.repeat(np.arange(36.0), 12),
         dims="time",
@@ -54,6 +52,19 @@ def test_tukey_matches_eddi_rank_semantics_with_documented_numerical_differences
     expected = indices.eddi(data.values, 1, 1981, 1981, 2016, compute.Periodicity.monthly)
     # NOAA's rounded constants and Hastings approximation change z by under 0.005.
     np.testing.assert_allclose(result.values, expected, atol=0.005, rtol=0)
+
+
+def test_native_tukey_matches_eddi_plotting_positions() -> None:
+    conftest.import_native()
+    calibration = np.arange(36.0)[:, None]
+    values = np.array([[0.0], [12.0], [35.0], [np.nan]])
+    # The integer samples equal their counts of strictly smaller calibration values.
+    expected = (values + 0.66) / 36.33
+    # The kernel declines under NumPy's default floating-point reporting policy.
+    with np.errstate(all="ignore"):
+        native = compute._native_tukey_probabilities(calibration, values, np.zeros(1))
+    assert native is not None
+    np.testing.assert_allclose(native, expected, atol=1e-14, rtol=0, equal_nan=True)
 
 
 def test_compute_indices_sei_is_unchanged_and_eddi_is_identical(monkeypatch: pytest.MonkeyPatch) -> None:
