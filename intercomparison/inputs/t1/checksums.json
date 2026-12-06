@@ -1,6 +1,6 @@
 {
   "precip": {"files": 344, "sha256": "04fd5f31287506f03403637ca067f58c842c70adedc5c790f678587d0c0b9e7a"},
   "pet": {"files": 344, "sha256": "68000036bb3c00d1b1cf834a172870cae1953e4bbe2309d18b4a64c887b5cc5a"},
-  "temp": {"files": 344, "sha256": "bacdcd598e5042f42d4fc8c20047b7c2f258bb5399998082b3e9e5a0e826b75e"},
+  "temp": {"files": 344, "sha256": "169511adae1b7ecb03350f2ce8f998ae4456c0734a338ac5d628350861c9ca5a"},
   "awc": {"files": 1, "sha256": "4cbd780b664e85ce38e74adb6b1791eba8220e82a3da7439ea3a6e0f99746b9b"}
 }
