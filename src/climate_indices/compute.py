@@ -1047,21 +1047,29 @@ def _pearson_fit(
         # Not sure what the logic is here given that the inputs aren't
         # standardized values and Pearson III distributions could handle
         # these sorts of values just fine given the proper parameters.
-        zero_mask = np.logical_and((values < 0.0005), (probabilities_of_zero > 0.0))
+        zero_mask = np.asarray((values < 0.0005) & (probabilities_of_zero > 0.0))
         trace_mask = np.logical_and((values < 0.0005), (probabilities_of_zero <= 0.0))
 
         # a zero position is scored at exactly zero, where the CDF is the fitted mass
         # below zero; the copy, made only where there is one to score, leaves the caller's
         # array alone. asanyarray keeps a masked array and unwraps a DataArray, which a
         # 2-D boolean mask cannot assign into
-        if np.any(zero_mask):
+        has_zeros = np.any(zero_mask)
+        if has_zeros:
             values = np.asanyarray(values).copy()
             values[zero_mask] = 0.0
 
         values = _pearson_cdf(values=values, skew=skew, loc=loc, scale=scale)
 
-        # without a usable fit F(0) is NaN and p0 alone remains
-        values[zero_mask] = np.nan_to_num(values[zero_mask])
+        # Without a usable fit, F(0) is NaN and p0 alone remains. Reuse the same
+        # CDF values for moved zeros before the support-limit masks can replace them.
+        zero_masses = None
+        if has_zeros:
+            values[zero_mask] = np.nan_to_num(values[zero_mask])
+            if zero_handling != "classic":
+                below_zero = np.max(values, axis=0, where=zero_mask, initial=0.0)
+                # A float32 p0 can round the sum past 1.
+                zero_masses = np.minimum(probabilities_of_zero + (1.0 - probabilities_of_zero) * below_zero, 1.0)
 
         # The normal-scale sentinels keep norm.ppf finite just inside the
         # distribution's support boundaries, where the CDF is exactly 0 or 1.
@@ -1087,11 +1095,7 @@ def _pearson_fit(
 
             # a non-classic mode moves the zero and trace positions, overriding the
             # support-limit masks there (ADR-0015, decision 2)
-            if zero_handling != "classic":
-                # the zero mass is p0 plus the fitted mass below zero (ADR-0015, decision 10),
-                # one value per fit; a float32 p0 can round the sum past 1
-                below_zero = np.nan_to_num(scipy.stats.pearson3.cdf(x=0.0, skew=skew, loc=loc, scale=scale))
-                zero_masses = np.minimum(probabilities_of_zero + (1.0 - probabilities_of_zero) * below_zero, 1.0)
+            if zero_masses is not None:
                 fitted_values = _place_zeros(
                     fitted_values=fitted_values,
                     zero_mask=zero_mask,

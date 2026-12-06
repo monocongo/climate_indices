@@ -198,7 +198,9 @@ def test_the_transforms_and_fit_and_standardize_score_each_steps_zeros(zero_hand
 
 
 @pytest.mark.parametrize(("zero_handling", "position"), [("classic", 1.0), ("center_of_mass", 0.5)])
-def test_pearson_zero_mass_includes_the_fitted_mass_below_zero(zero_handling: str, position: float) -> None:
+def test_pearson_zero_mass_includes_the_fitted_mass_below_zero(
+    zero_handling: compute.ZeroHandling, position: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """
     With support below zero the zero mass is p0 + (1 - p0) F(0), so a classic zero is the
     limit of the positive values from above and a moved zero sits inside that mass (#1758).
@@ -212,9 +214,12 @@ def test_pearson_zero_mass_includes_the_fitted_mass_below_zero(zero_handling: st
     }
     original = values.copy()
 
-    computed = compute.transform_fitted_pearson(
-        values, 2000, 2000, 2003, _MONTHLY, **parameters, output_scale="probability", zero_handling=zero_handling
-    )
+    monkeypatch.setattr(compute, "_native", None)
+    with mock.patch.object(scipy.stats.pearson3, "cdf", wraps=scipy.stats.pearson3.cdf) as cdf:
+        computed = compute.transform_fitted_pearson(
+            values, 2000, 2000, 2003, _MONTHLY, **parameters, output_scale="probability", zero_handling=zero_handling
+        )
+    cdf.assert_called_once()
 
     zero_mass = 0.25 + 0.75 * scipy.stats.pearson3.cdf(0.0, 1.0, loc=5.0, scale=10.0)
     # the exact zero and the trace share the position
@@ -272,7 +277,8 @@ def test_a_float32_probability_of_zero_cannot_round_the_zero_mass_past_one(zero_
     np.testing.assert_array_equal(computed, np.zeros((2, 12)))
 
 
-def test_pearson_transform_still_takes_a_2d_data_array() -> None:
+@pytest.mark.parametrize("zero_handling", ["classic", "center_of_mass"])
+def test_pearson_transform_still_takes_a_2d_data_array(zero_handling: compute.ZeroHandling) -> None:
     """A DataArray cannot be assigned through a 2-D boolean mask, so the transform's copy must not be one."""
     values = np.tile(np.array([[0.0], [1.0], [2.0], [3.0]]), (1, 12))
     parameters = {
@@ -283,9 +289,13 @@ def test_pearson_transform_still_takes_a_2d_data_array() -> None:
     }
     labelled = xr.DataArray(values, dims=("year", "month"))
 
-    computed = compute.transform_fitted_pearson(labelled, 2000, 2000, 2003, _MONTHLY, **parameters)
+    computed = compute.transform_fitted_pearson(
+        labelled, 2000, 2000, 2003, _MONTHLY, **parameters, zero_handling=zero_handling
+    )
 
-    expected = compute.transform_fitted_pearson(values, 2000, 2000, 2003, _MONTHLY, **parameters)
+    expected = compute.transform_fitted_pearson(
+        values, 2000, 2000, 2003, _MONTHLY, **parameters, zero_handling=zero_handling
+    )
     np.testing.assert_array_equal(computed, expected)
 
 
