@@ -25,6 +25,7 @@ Two tiers of tests:
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import fnmatch
 import importlib.util
@@ -33,10 +34,12 @@ import re
 import shlex
 import subprocess
 import sys
+import textwrap
 import tomllib
 from datetime import date
 from importlib.metadata import version as get_pkg_version
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -1105,6 +1108,66 @@ def test_native_pytest_leg_builds_the_extension_and_cannot_skip_the_parity_suite
     assert 'scripts/native_parity_maxima.py >> "$GITHUB_STEP_SUMMARY"' in maxima
 
 
+def test_native_job_installs_the_aws_extra_for_the_raster_tests() -> None:
+    """Without rasterio and rioxarray the raster cases in `tests/test_aws_ingest.py` skip in every leg."""
+    # the whole step, so a commented-out line or a changed condition fails too
+    install = (
+        "\n      - name: Install dependencies\n"
+        "        run: uv sync --locked --dev --extra aws --no-build\n"
+        "        if: matrix.python-version != '3.15'\n"
+    )
+    assert install in _native_jobs()["test-native"]
+
+
+def test_benchmark_job_runs_the_flood_benchmarks_against_a_built_extension() -> None:
+    """Without the extension the Rust flood benchmarks, speed guards included, skip.
+
+    The other benchmarks run first, before the build, so they keep measuring the pure-Python paths.
+    """
+    workflow = (ROOT / ".github" / "workflows" / "benchmarks.yml").read_text(encoding="utf-8")
+    job = _workflow_job(workflow, "benchmark")
+
+    def step(name: str) -> str:
+        # a step runs until the next one starts, so a condition added after a blank line still counts;
+        # the blank and comment lines that introduce the next step are not part of it
+        lines = job.split(f"\n      - name: {name}\n")[1].split("\n      - ")[0].split("\n")
+        while not lines[-1].strip() or lines[-1].lstrip().startswith("#"):
+            lines.pop()
+        return "\n".join(lines)
+
+    order = [
+        job.index(f"\n      - name: {name}\n")
+        for name in (
+            "Run benchmarks",
+            "Install Rust toolchain",
+            "Build the Rust extension",
+            "Run Rust flood benchmarks",
+        )
+    ]
+    assert order == sorted(order)
+    # whole steps, so a commented-out line or an added condition fails too
+    assert step("Run benchmarks") == (
+        "        run: |\n"
+        "          uv run --no-sync --no-build pytest -m benchmark --benchmark-enable \\\n"
+        "            --ignore=tests/test_benchmark_flood.py \\\n"
+        "            --benchmark-json=benchmark-results.json \\\n"
+        "            --benchmark-columns=mean,stddev,rounds"
+    )
+    assert step("Install Rust toolchain") == "        run: rustup toolchain install --no-self-update"
+    assert (
+        step("Build the Rust extension")
+        == "        run: uv run --no-sync --no-build maturin develop --release --locked"
+    )
+    assert step("Run Rust flood benchmarks") == (
+        "        env:\n"
+        "          CLIMATE_INDICES_REQUIRE_NATIVE: '1'\n"
+        "        run: |\n"
+        "          uv run --no-sync --no-build pytest tests/test_benchmark_flood.py -m benchmark --benchmark-enable \\\n"
+        "            --benchmark-json=flood-benchmark-results.json \\\n"
+        "            --benchmark-columns=mean,stddev,rounds"
+    )
+
+
 def test_native_wheel_job_checks_built_wheels_outside_the_checkout() -> None:
     """Development wheels are built at 3.11 and the newest wheel-covered Python on Linux and macOS, plus a Windows smoke build.
 
@@ -1126,12 +1189,124 @@ def test_native_wheel_job_checks_built_wheels_outside_the_checkout() -> None:
     assert "*manylinux*" in wheel_job
     assert wheel_job.index("python -m venv") < wheel_job.index('cd "${RUNNER_TEMP}"') < wheel_job.index("<<'PY'")
     assert "assert not Path(module.__file__).resolve().is_relative_to(workspace), module.__file__" in wheel_job
-    assert (
-        'assert recorder.calls == {"gamma_parameters", "gamma_probabilities", '
-        '"gamma_ks_statistics", "norm_ppf", "trailing_sum"}' in wheel_job
-    )
+    assert _smoke_dispatch_gate(job=wheel_job) == {
+        "gamma_parameters",
+        "gamma_probabilities",
+        "gamma_ks_statistics",
+        "norm_ppf",
+    }
     assert 'xr.DataArray(values, dims="time"' in wheel_job, "the smoke test must exercise the DataArray API"
     assert "climate_indices.spi(dataarray, 3, indices.Distribution.gamma)" in wheel_job
+
+
+_PY_HEREDOC = re.compile(
+    # a command line that ends with the quoted heredoc opener, through a terminator at the same indent
+    r"(?m)^(?P<indent>[ \t]*)[^\n]*<<'PY'[ \t]*\n(?P<body>.*?)^(?P=indent)PY[ \t]*$",
+    re.DOTALL,
+)
+
+
+def _smoke_script(job: str) -> ast.Module:
+    """The parsed wheel smoke script a job inlines: the `python - <<'PY'` heredoc that defines `Recorder`."""
+    scripts = [ast.parse(textwrap.dedent(match.group("body"))) for match in _PY_HEREDOC.finditer(job)]
+    smoke = [
+        script
+        for script in scripts
+        if any(isinstance(node, ast.ClassDef) and node.name == "Recorder" for node in script.body)
+    ]
+    assert len(smoke) == 1, f"expected one `<<'PY'` heredoc that defines `class Recorder`, found {len(smoke)}"
+    return smoke[0]
+
+
+def _smoke_recorder(job: str) -> type:
+    """The `Recorder` class from the wheel smoke script a job inlines, executed on its own."""
+    recorder = next(
+        node for node in _smoke_script(job).body if isinstance(node, ast.ClassDef) and node.name == "Recorder"
+    )
+    namespace: dict[str, Any] = {}
+    exec(compile(ast.Module(body=[recorder], type_ignores=[]), "<wheel smoke>", "exec"), namespace)
+    return namespace["Recorder"]
+
+
+def _smoke_dispatch_gate(job: str) -> set[str]:
+    """The kernel set a smoke script's live `assert recorder.calls == {...}` requires.
+
+    Only a top-level assertion counts. A comment is gone from the AST, and an assertion nested
+    under `if False:` or inside a never-called function is not top-level, so none of them can
+    satisfy a check that claims the job still gates on the dispatch (#1781).
+    """
+    gates = [
+        node
+        for node in _smoke_script(job).body
+        if isinstance(node, ast.Assert) and ast.unparse(node.test).startswith("recorder.calls == ")
+    ]
+    assert len(gates) == 1, "expected one top-level `assert recorder.calls == {...}` in the smoke script"
+    gate = gates[0].test
+    assert isinstance(gate, ast.Compare), ast.unparse(gate)
+    assert len(gate.ops) == 1, ast.unparse(gate)
+    assert isinstance(gate.ops[0], ast.Eq), ast.unparse(gate)
+    return ast.literal_eval(node_or_string=gate.comparators[0])
+
+
+def test_smoke_dispatch_gate_counts_only_a_live_top_level_assertion() -> None:
+    """A commented-out or unreachable gate must not satisfy the wheel-job integrity checks (#1781)."""
+
+    def job(body: str) -> str:
+        indented = textwrap.indent(text=f"class Recorder:\n    pass\n\n{body}\n", prefix="    ")
+        return f"run: |\n  python - <<'PY'\n{indented}  PY\n"
+
+    live = 'assert recorder.calls == {"norm_ppf"}, recorder.calls'
+    assert _smoke_dispatch_gate(job=job(live)) == {"norm_ppf"}
+    for body in (
+        f"# {live}",
+        f"if False:\n    {live}",
+        f"def unused():\n    {live}",
+        'assert recorder.calls == {"norm_ppf"} or True',
+        "pass",
+    ):
+        workflow = job(body=body)
+        with pytest.raises(AssertionError, match="expected one top-level|recorder.calls =="):
+            _smoke_dispatch_gate(job=workflow)
+
+
+def test_smoke_script_ignores_a_decoy_heredoc() -> None:
+    """A second heredoc that defines `Recorder` must not satisfy the gate for the executed script (#1781)."""
+    decoy = (
+        "run: |\n  python - <<'PY'\n"
+        '  class Recorder:\n      pass\n  assert recorder.calls == {"norm_ppf"}, recorder.calls\n  PY\n'
+    )
+    executed = "  python - <<'PY'\n  class Recorder:\n      pass\n  assert recorder.calls == set()\n  PY\n"
+    with pytest.raises(AssertionError, match="one .*heredoc that defines"):
+        _smoke_dispatch_gate(job=decoy + executed)
+
+
+@pytest.mark.parametrize(
+    "load_job",
+    [
+        pytest.param(lambda: _native_jobs()["native-wheel"], id="native-wheel"),
+        pytest.param(
+            lambda: _workflow_job(
+                (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"), "wheel-check"
+            ),
+            id="wheel-check",
+        ),
+    ],
+)
+def test_wheel_smoke_recorder_counts_kernel_calls_not_dispatch_probes(load_job: Any) -> None:
+    """`_native_backend.kernels` probes each kernel with `hasattr`; only a call proves the Rust path ran (#1781)."""
+
+    class NoConvergenceError(Exception):
+        pass
+
+    module = SimpleNamespace(kernel=lambda value: value + 1, NoConvergenceError=NoConvergenceError)
+    recorder = _smoke_recorder(load_job())(module)
+
+    assert hasattr(recorder, "kernel")
+    assert recorder.calls == set(), "a dispatch probe is not a kernel call"
+    assert recorder.kernel(1) == 2
+    assert recorder.calls == {"kernel"}
+    assert recorder.NoConvergenceError is NoConvergenceError, "the extension's error must stay a class for `except`"
+    assert not hasattr(recorder, "missing_kernel"), "a stale extension must still decline through hasattr"
 
 
 def test_every_built_artifact_embeds_and_reports_its_source_commit() -> None:
@@ -1676,10 +1851,12 @@ def test_release_workflow_wheel_check_installs_every_published_wheel() -> None:
     assert '--report "${RUNNER_TEMP}/resolution.json"' in wheel_check
     assert 'assert "py3-none-any" not in resolved, resolved' in wheel_check
     assert "assert not Path(module.__file__).resolve().is_relative_to(workspace), module.__file__" in wheel_check
-    assert (
-        'assert recorder.calls == {"gamma_parameters", "gamma_probabilities", '
-        '"gamma_ks_statistics", "norm_ppf", "trailing_sum"}' in wheel_check
-    )
+    assert _smoke_dispatch_gate(job=wheel_check) == {
+        "gamma_parameters",
+        "gamma_probabilities",
+        "gamma_ks_statistics",
+        "norm_ppf",
+    }
     declared_scripts = " ".join(_read_toml(Path("pyproject.toml"))["project"]["scripts"])
     assert f"for entry_point in {declared_scripts}; do" in wheel_check
     assert 'xr.DataArray(values, dims="time"' in wheel_check, "the smoke test must exercise the DataArray API"

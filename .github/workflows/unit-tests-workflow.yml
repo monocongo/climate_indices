@@ -445,8 +445,10 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
 
+      # The `aws` extra (rasterio, rioxarray) is what lets tests/test_aws_ingest.py run its raster
+      # cases; the `dev` group has neither, so these legs are where they execute.
       - name: Install dependencies
-        run: uv sync --locked --dev --no-build
+        run: uv sync --locked --dev --extra aws --no-build
         if: matrix.python-version != '3.15'
 
       # pyyaml, numcodecs, h5py and lz4 publish no cp315 wheels yet, so this leg builds them from
@@ -575,8 +577,17 @@ jobs:
                   self.calls = set()
 
               def __getattr__(self, name):
-                  self.calls.add(name)
-                  return getattr(self.module, name)
+                  attribute = getattr(self.module, name)
+                  if isinstance(attribute, type):
+                      # the extension's error types must stay classes for `except`
+                      return attribute
+
+                  def record(*args, **kwargs):
+                      # a hasattr probe reads the attribute without calling it, so only a call counts
+                      self.calls.add(name)
+                      return attribute(*args, **kwargs)
+
+                  return record
 
 
           recorder = Recorder(_native)
@@ -585,7 +596,7 @@ jobs:
           with np.errstate(all="ignore"):
               result = indices.spi(values, 3, indices.Distribution.gamma, 1990, 1990, 2019, compute.Periodicity.monthly)
           assert np.isfinite(result[2:]).all() and np.isnan(result[:2]).all()
-          assert recorder.calls == {"gamma_parameters", "gamma_probabilities", "gamma_ks_statistics", "norm_ppf", "trailing_sum"}, recorder.calls
+          assert recorder.calls == {"gamma_parameters", "gamma_probabilities", "gamma_ks_statistics", "norm_ppf"}, recorder.calls
           # The Stable DataArray index API must import and run from the installed wheel.
           time = pd.date_range("1990-01-01", periods=values.size, freq="MS")
           dataarray = xr.DataArray(values, dims="time", coords={"time": time}, name="precipitation")

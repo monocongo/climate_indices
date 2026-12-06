@@ -238,11 +238,12 @@ def test_spi_boundedness(precip: np.ndarray, scale: int, distribution: indices.D
             calibration_year_final=1950 + len(precip) // 12 - 1,
         )
 
-    # check non-NaN values are bounded
+    # an all-NaN result has nothing to bound; reject it so a regression to
+    # all-NaN output cannot pass every example without a single assertion
     valid_values = result[~np.isnan(result)]
-    if len(valid_values) > 0:
-        assert np.all(valid_values >= indices._FITTED_INDEX_VALID_MIN), "SPI values below valid minimum"
-        assert np.all(valid_values <= indices._FITTED_INDEX_VALID_MAX), "SPI values above valid maximum"
+    assume(valid_values.size > 0)
+    assert np.all(valid_values >= indices._FITTED_INDEX_VALID_MIN), "SPI values below valid minimum"
+    assert np.all(valid_values <= indices._FITTED_INDEX_VALID_MAX), "SPI values above valid maximum"
 
 
 @given(precip=monthly_precipitation_array(), pet_array=monthly_precipitation_array(), scale=valid_scale())
@@ -279,11 +280,11 @@ def test_spei_boundedness(precip: np.ndarray, pet_array: np.ndarray, scale: int)
             calibration_year_final=1950 + min_length // 12 - 1,
         )
 
-    # check non-NaN values are bounded
+    # reject all-NaN results so a regression to all-NaN output cannot pass vacuously
     valid_values = result[~np.isnan(result)]
-    if len(valid_values) > 0:
-        assert np.all(valid_values >= indices._FITTED_INDEX_VALID_MIN), "SPEI values below valid minimum"
-        assert np.all(valid_values <= indices._FITTED_INDEX_VALID_MAX), "SPEI values above valid maximum"
+    assume(valid_values.size > 0)
+    assert np.all(valid_values >= indices._FITTED_INDEX_VALID_MIN), "SPEI values below valid minimum"
+    assert np.all(valid_values <= indices._FITTED_INDEX_VALID_MAX), "SPEI values above valid maximum"
 
 
 @given(temperature=monthly_temperature_array(), latitude=valid_latitude())
@@ -296,10 +297,10 @@ def test_pet_thornthwaite_non_negative(temperature: np.ndarray, latitude: float)
     """
     result = eto.eto_thornthwaite(temperature, latitude, data_start_year=1950)
 
-    # check non-NaN values are non-negative
+    # reject all-NaN results so a regression to all-NaN output cannot pass vacuously
     valid_values = result[~np.isnan(result)]
-    if len(valid_values) > 0:
-        assert np.all(valid_values >= 0.0), "PET Thornthwaite contains negative values"
+    assume(valid_values.size > 0)
+    assert np.all(valid_values >= 0.0), "PET Thornthwaite contains negative values"
 
 
 @given(temps=daily_temperature_triplet(), latitude=valid_latitude())
@@ -313,16 +314,14 @@ def test_pet_hargreaves_non_negative(temps: tuple[np.ndarray, np.ndarray, np.nda
 
     # hargreaves requires tmean + 17.8 > 0
     valid_indices = (tmean + 17.8) > 0
-    if not np.any(valid_indices):
-        # skip if no valid values
-        return
+    assume(np.any(valid_indices))
 
     result = eto.eto_hargreaves(tmin, tmax, tmean, latitude)
 
-    # check non-NaN values at valid indices are non-negative
+    # reject all-NaN results so a regression to all-NaN output cannot pass vacuously
     valid_values = result[valid_indices & ~np.isnan(result)]
-    if len(valid_values) > 0:
-        assert np.all(valid_values >= 0.0), "PET Hargreaves contains negative values at valid indices"
+    assume(valid_values.size > 0)
+    assert np.all(valid_values >= 0.0), "PET Hargreaves contains negative values at valid indices"
 
 
 # ============================================================================
@@ -349,11 +348,10 @@ def test_sum_to_scale_monotonicity(precip_pair: tuple[np.ndarray, np.ndarray], s
     sum_higher = compute.sum_to_scale(higher, scale)
 
     # check monotonicity is preserved
+    # reject all-NaN sums so a regression to all-NaN output cannot pass vacuously
     valid_indices = ~(np.isnan(sum_lower) | np.isnan(sum_higher))
-    if np.any(valid_indices):
-        assert np.all(sum_higher[valid_indices] >= sum_lower[valid_indices]), (
-            "sum_to_scale violated monotonicity property"
-        )
+    assume(np.any(valid_indices))
+    assert np.all(sum_higher[valid_indices] >= sum_lower[valid_indices]), "sum_to_scale violated monotonicity property"
 
 
 @given(
@@ -412,16 +410,19 @@ def test_pet_thornthwaite_increases_with_temperature(temp_base: np.ndarray) -> N
 
     # compare annual totals (sum over complete years only)
     num_complete_years = len(pet_base) // 12
-    if num_complete_years > 0:
-        # reshape to (years, 12) and sum over months
-        pet_base_annual = pet_base[: num_complete_years * 12].reshape(-1, 12).sum(axis=1)
-        pet_higher_annual = pet_higher[: num_complete_years * 12].reshape(-1, 12).sum(axis=1)
+    # the generated record spans 30-50 years, so a result with no complete year
+    # (e.g. an empty array) must fail here instead of skipping the comparison
+    assert num_complete_years > 0, "Thornthwaite returned fewer than 12 months"
 
-        # check that higher temperature produces higher annual PET
-        # use strict inequality since we added 5 degrees everywhere
-        assert np.all(pet_higher_annual > pet_base_annual), (
-            "Higher temperature did not produce higher annual PET (Thornthwaite)"
-        )
+    # reshape to (years, 12) and sum over months
+    pet_base_annual = pet_base[: num_complete_years * 12].reshape(-1, 12).sum(axis=1)
+    pet_higher_annual = pet_higher[: num_complete_years * 12].reshape(-1, 12).sum(axis=1)
+
+    # check that higher temperature produces higher annual PET
+    # use strict inequality since we added 5 degrees everywhere
+    assert np.all(pet_higher_annual > pet_base_annual), (
+        "Higher temperature did not produce higher annual PET (Thornthwaite)"
+    )
 
 
 # ============================================================================
@@ -461,9 +462,11 @@ def test_spi_mean_approximately_zero(scale: int) -> None:
 
     # check mean is approximately zero (generous tolerance for random data)
     valid_values = result[~np.isnan(result)]
-    if len(valid_values) > 10:
-        mean_spi = np.mean(valid_values)
-        assert abs(mean_spi) < 0.5, f"SPI mean {mean_spi} is too far from zero"
+    # the input is fixed and 480 months long, so the 10 values the old guard asked
+    # for must always exist; an all-NaN result fails here instead of skipping
+    assert valid_values.size > 10, f"only {valid_values.size} finite SPI values for scale {scale}"
+    mean_spi = np.mean(valid_values)
+    assert abs(mean_spi) < 0.5, f"SPI mean {mean_spi} is too far from zero"
 
 
 @given(precip=monthly_precipitation_array(), scale=valid_scale())
@@ -540,11 +543,11 @@ def test_pdsi_shape_preservation(inputs: tuple[np.ndarray, np.ndarray], awc: flo
 
 
 @pytest.mark.slow
-@given(
-    awc_low=st.floats(min_value=1.0, max_value=3.0, allow_nan=False, allow_infinity=False),
-    awc_high=st.floats(min_value=7.0, max_value=10.0, allow_nan=False, allow_infinity=False),
+# corners and middle of the capacity ranges this test used to draw (low 1-3, high 7-10)
+@pytest.mark.parametrize(
+    ("awc_low", "awc_high"),
+    [(1.0, 7.0), (1.0, 10.0), (2.0, 8.5), (3.0, 7.0), (3.0, 10.0)],
 )
-@settings(max_examples=5, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 def test_pdsi_awc_sensitivity(awc_low: float, awc_high: float) -> None:
     """Pin the direction of AWC sensitivity on one fixed record.
 
@@ -780,9 +783,10 @@ def test_pnp_non_negative_for_non_negative_input(precip: np.ndarray, scale: int)
         periodicity=compute.Periodicity.monthly,
     )
 
+    # reject all-NaN results so a regression to all-NaN output cannot pass vacuously
     valid_values = result[~np.isnan(result)]
-    if len(valid_values) > 0:
-        assert np.all(valid_values >= 0.0), "PNP contains negative values for non-negative input"
+    assume(valid_values.size > 0)
+    assert np.all(valid_values >= 0.0), "PNP contains negative values for non-negative input"
 
 
 def test_pnp_uniform_precipitation_yields_approximately_one() -> None:
@@ -858,13 +862,15 @@ def test_pnp_scales_linearly_with_input(multiplier: float) -> None:
 
     # both should be identical (scale-invariant when calibration period == data period)
     valid_mask = ~np.isnan(result_base) & ~np.isnan(result_scaled)
-    if np.any(valid_mask):
-        np.testing.assert_allclose(
-            result_scaled[valid_mask],
-            result_base[valid_mask],
-            rtol=1e-10,
-            err_msg="PNP should be scale-invariant when calibration == data period",
-        )
+    # the input is fixed and 420 months long, so finite values must exist at both
+    # scalings; an all-NaN result fails here instead of skipping the comparison
+    assert valid_mask.any(), "PNP produced no finite values to compare"
+    np.testing.assert_allclose(
+        result_scaled[valid_mask],
+        result_base[valid_mask],
+        rtol=1e-10,
+        err_msg="PNP should be scale-invariant when calibration == data period",
+    )
 
 
 # ============================================================================

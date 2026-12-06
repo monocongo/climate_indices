@@ -8,8 +8,8 @@ implementations are timed on the 344 divisions.
 Measurement follows ``docs/research/reference-papers/protocol.md`` C7: a fresh child process per
 timed run, warm-up inside the child, at least three repetitions (median, minimum, maximum), the raw
 ``ru_maxrss`` with its platform unit, and input read timed apart from the computation. Repetitions
-of all configurations are interleaved. A row whose output fails its equivalence check reports no
-timing.
+of all configurations are interleaved in a fixed order, so execution position is not balanced. A row
+whose output fails its equivalence check reports no timing.
 
 Run from the repository root with the extension built (``uv run maturin develop --release``)::
 
@@ -552,7 +552,10 @@ def write_json(path: Path, record: dict[str, Any], replace: bool = True) -> None
 def run_jobs(
     jobs: Sequence[Job], repetitions: int, keep: Callable[[list[dict[str, Any]]], None] = lambda rows: None
 ) -> list[dict[str, Any]]:
-    """Repeat every job, interleaving configurations so clock and thermal drift favour none.
+    """Repeat every job, running each once per repetition in the same fixed order.
+
+    Slow drift (clock, thermal) is spread across configurations, but each keeps its position and
+    predecessor in every repetition, so position effects are not balanced.
 
     ``keep`` receives the raw samples so far after each one, so a later failure loses none of them.
     """
