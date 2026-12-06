@@ -269,15 +269,31 @@ mod tests {
 
     #[test]
     fn a_sample_away_from_zero_is_centered_on_its_nearest_extreme() {
-        // nothing is at or below the threshold, so these are the plain L-moments;
-        // the offset (1, or -1 for the mirror) leaves the sums and returns to lambda_1
-        // sorted 1, 2, 4, 8, 16: b0 = 31/5, b1 = 98/20, b2 = 248/60
-        let positive = [16.0, 1.0, 8.0, 2.0, 4.0];
-        let moments = centered_lmoments(&positive, Some(0.5), &mut Vec::new());
-        assert_close(moments, [6.2, 3.6, 4.0 / 9.0]);
+        // Nothing is at or below the threshold, so these are the plain L-moments. About
+        // the lowest value, 1, 2, 4, 8, 16 above a base have b0 = 31/5, b1 = 98/20 and
+        // b2 = 248/60, so lambda_1 = base + 6.2, lambda_2 = 3.6 and tau_3 = 4/9. On a
+        // base of 1e9 the spread of 15 survives only if the sums are centered: about
+        // zero they move lambda_2 by 2e-8 and tau_3 by 5e-8, against 2e-15 centered.
+        const BASE: f64 = 1e9;
+        let check = |moments: [f64; 3], sign: f64| {
+            // lambda_1 is a double near 1e9, good to 1.2e-7
+            assert!(
+                (moments[0] - sign * (BASE + 6.2)).abs() < 1e-6,
+                "{moments:?}"
+            );
+            assert_close([0.0, moments[1], sign * moments[2]], [0.0, 3.6, 4.0 / 9.0]);
+        };
+        let positive = [16.0, 1.0, 8.0, 2.0, 4.0].map(|x| BASE + x);
+        check(
+            centered_lmoments(&positive, Some(0.5), &mut Vec::new()),
+            1.0,
+        );
+        // the mirror is centered on its highest value, -(BASE + 1)
         let negative = positive.map(|x| -x);
-        let moments = centered_lmoments(&negative, Some(-100.0), &mut Vec::new());
-        assert_close(moments, [-6.2, 3.6, -4.0 / 9.0]);
+        check(
+            centered_lmoments(&negative, Some(-1e12), &mut Vec::new()),
+            -1.0,
+        );
     }
 
     #[test]
