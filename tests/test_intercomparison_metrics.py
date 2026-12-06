@@ -881,9 +881,11 @@ def test_library_reproduces_the_pilot_with_no_pair_or_one_pair(ours: list[float]
     expected = pilot.comparison_metrics(ours, theirs)
     got = pilot.library_metrics(ours, theirs)
     # the library reports a subset of the pilot's figures; the pair count exists for any input,
-    # so an empty result fails here instead of comparing nothing
+    # so an empty result fails here instead of comparing nothing. With no pair only the count
+    # is left to compare; with one pair every library figure must be comparable.
     compared = sorted(expected.keys() & got.keys())
     assert "n" in compared
+    assert set(compared) == ({"n"} if not expected["n"] else set(got))
     for name in compared:
         assert got[name] == pytest.approx(expected[name], nan_ok=True), name
 

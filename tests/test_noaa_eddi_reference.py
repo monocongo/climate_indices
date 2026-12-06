@@ -216,6 +216,9 @@ class TestEddiSelfConsistency:
             periodicity=compute.Periodicity.monthly,
         )
         valid = ~np.isnan(result)
+        # the input is fixed and 360 months long, so finite values must exist;
+        # an all-NaN result fails here instead of passing np.all on an empty selection
+        assert valid.any(), "EDDI has no finite values"
         assert np.all(result[valid] >= -3.09)
         assert np.all(result[valid] <= 3.09)
 
