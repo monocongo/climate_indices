@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import warnings
 import zipfile
 from pathlib import Path
 from types import ModuleType
@@ -338,6 +339,22 @@ def test_parity_detects_a_divergence_and_a_one_sided_failure(npz: Path, monkeypa
     assert [(m["family"], m["rust"], m["python"]) for m in record["outcome_mismatches"]] == [
         ("scpdsi", None, "ConvergenceError")
     ] * 3
+
+
+def test_parity_stops_when_the_warning_policy_keeps_rust_off(npz: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    if palmer._native is None:
+        monkeypatch.setattr(palmer, "_native", ModuleType("stand_in"))
+    calls: list[object] = []
+    monkeypatch.setattr(palmer, "pdsi", lambda *args: calls.append(args))
+    monkeypatch.setattr(palmer, "scpdsi", lambda *args: calls.append(args))
+
+    # PYTHONWARNINGS=error::RuntimeWarning reaches the filters like this; both legs would then run Python
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        with pytest.raises(SystemExit, match="floating-point reporting policy"):
+            conus.parity_sample(npz, stride=1)
+
+    assert calls == []
 
 
 @pytest.mark.parametrize("stride", [0, -1])

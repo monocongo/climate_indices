@@ -33,7 +33,7 @@ import xarray as xr
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "intercomparison")]
 
-from climate_indices import provenance  # noqa: E402
+from climate_indices import _native_backend, provenance  # noqa: E402
 from climate_indices.drought import palmer  # noqa: E402
 from climate_indices.exceptions import ConvergenceError, InsufficientDataError  # noqa: E402
 from scripts import prototype_gridded_scpdsi as prototype  # noqa: E402
@@ -413,6 +413,10 @@ def parity_sample(npz: Path, stride: int = PARITY_STRIDE) -> dict[str, Any]:
     native = palmer._native
     if native is None:
         raise SystemExit("the parity check needs the Rust extension")
+    # under an error::RuntimeWarning filter both legs would take the Python path and agree trivially
+    with np.errstate(all="ignore"):
+        if not _native_backend.policy_allows():
+            raise SystemExit("the floating-point reporting policy keeps palmer off the Rust kernels")
     with np.load(npz) as data:
         precip, pet, awc = data["precip"], data["pet"], data["awc"]
         inputs = json.loads(str(data["provenance"]))
