@@ -1936,8 +1936,8 @@ Three layers of speedup are reported separately, because one headline multiple
 would mix them: algorithmic vectorization (a per-cell loop against the Spatial
 Block), the compiled kernel (Python against Rust on one thread), and threading
 (disjoint cell blocks on a thread pool). Raw samples are in three files under
-`benchmarks/results/`, all measured at `379c6962` with a clean tree and five
-repetitions per row ([#1753](https://github.com/monocongo/climate_indices/issues/1753)):
+`benchmarks/results/`, all measured at `379c6962` with no modified tracked files
+and five repetitions per row ([#1753](https://github.com/monocongo/climate_indices/issues/1753)):
 
 | file | holds |
 |---|---|
@@ -1989,7 +1989,8 @@ median with minimum and maximum, input read outside the timer,
 `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` set to 1
 (also for the external programs and the container). Each repetition runs every
 configuration once, always in the same order, so a configuration keeps its position
-and predecessor throughout and the published ratios do not balance execution order.
+and predecessor throughout and the published ratios do not balance execution order
+([#1785](https://github.com/monocongo/climate_indices/issues/1785)).
 The script records `load_s`
 and `write_s` separately from computation for the series, divisions, subset,
 `ktripa`, `jonking93`, and `Sibada/scPDSI` rows. Writes use the operating system's
@@ -2113,7 +2114,7 @@ setup cost out.
 Splitting into blocks is itself faster than one eager call (Python 119.7 s,
 Rust 20.38 s, against the one-thread rows above: 1.3x to 1.4x for Python, 1.4x to
 1.7x for Rust). Do not credit that part to threads. Peak resident memory across
-the grid rows is 15.3 to 20.2 GiB.
+the full-grid `pdsi()` rows is 15.3 to 20.2 GiB.
 
 **8 threads slower than 4** (first seen in the nClimGrid section of the RUST-011
 report above) reproduces with 8 blocks on both backends (Python 83.45 s against
@@ -2130,7 +2131,7 @@ measured. Two Rust Palmer kernels
 (`palmer_k_prime` and `palmer_raw_zindex`) keep the interpreter lock, so part of
 every pooled Rust call is serial; its share was not measured. Before timing, each
 pooled sample runs a warm-up call through the pool; on the Rust backend it also
-checks that the pool's worker threads reach the Rust kernels. Python behaves
+checks that a call through the pool reaches the Rust kernels. Python behaves
 differently: with 64
 blocks every added thread makes it slower. Interpreter lock contention between
 many small array operations is the likely cause; it was not measured.
@@ -2189,7 +2190,7 @@ Read each row with these limits:
   differ, and so do their outputs.
 - Start-up rows only load the runtime and package. They carry no throughput, and
   the Octave one no memory figure, since only the Docker client could be measured.
-  They are also the noisiest rows here: the `climate_indices` start-up ranges from
+  They are also the noisiest start-up rows here: the `climate_indices` start-up ranges from
   0.52 s to 1.12 s over its five samples, the first being the slowest.
 
 ### Limits
