@@ -300,13 +300,14 @@ def test_pearson_transform_still_takes_a_2d_data_array(zero_handling: compute.Ze
 
 
 @pytest.mark.parametrize("zero_handling", _MODES)
-def test_pearson_zero_keeps_p0_without_a_usable_fit(zero_handling: str) -> None:
-    """A zeroed parameter set has no F(0), so the zero mass is p0 alone."""
+@pytest.mark.parametrize("scale", [0.0, np.inf])
+def test_pearson_zero_keeps_p0_without_a_usable_fit(zero_handling: compute.ZeroHandling, scale: float) -> None:
+    """A nonpositive or nonfinite scale leaves the zero mass at p0."""
     values = np.zeros((2, 12))
     parameters = {
         "probabilities_of_zero": np.full(12, 0.25),
         "locs": np.zeros(12),
-        "scales": np.zeros(12),
+        "scales": np.full(12, scale),
         "skews": np.zeros(12),
     }
 

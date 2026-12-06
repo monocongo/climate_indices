@@ -782,9 +782,11 @@ def test_zero_inflated_cdf_is_right_continuous_at_zero(
 
 
 @pytest.mark.parametrize("distribution", _MIXED_ESTIMATORS)
-def test_zero_inflated_cdf_without_a_continuous_fit(distribution: str) -> None:
+@pytest.mark.parametrize(
+    "unfit", [(np.nan, np.nan, np.nan), (1.0, np.inf, 0.0), (np.inf, 2.0, 0.0), (1.0, 2.0, np.inf)]
+)
+def test_zero_inflated_cdf_without_a_continuous_fit(distribution: str, unfit: tuple[float, float, float]) -> None:
     x = np.array([-1.0, 0.0, 2.0, np.nan])
-    unfit = (np.nan, np.nan, np.nan)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         all_zero = lmoments.cdf_zero_inflated(x, 1.0, *unfit, distribution)

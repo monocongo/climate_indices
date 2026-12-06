@@ -1066,6 +1066,9 @@ def _pearson_fit(
         zero_masses = None
         if has_zeros:
             values[zero_mask] = np.nan_to_num(values[zero_mask])
+            finite_fit = np.isfinite(skew) & np.isfinite(loc) & np.isfinite(scale)
+            if not np.all(finite_fit):
+                np.copyto(values, 0.0, where=zero_mask & ~finite_fit)
             if zero_handling != "classic":
                 below_zero = np.max(values, axis=0, where=zero_mask, initial=0.0)
                 # A float32 p0 can round the sum past 1.

@@ -229,6 +229,9 @@ fn mixture_cdf(
     if zero_mass == 1.0 {
         return 1.0;
     }
+    if !(loc.is_finite() && scale.is_finite() && shape.is_finite() && scale > 0.0) {
+        return if x == 0.0 { zero_mass } else { f64::NAN };
+    }
     let continuous = match distribution {
         Distribution::Pe3 => pearson_cdf(x, shape, loc, scale),
         Distribution::Gev => (-(-reduced_variate(x, loc, scale, shape)).exp()).exp(),
@@ -347,7 +350,7 @@ pub fn zero_inflated_parameters(
 ///   `H(0) = p0 + (1 - p0) F(0)` exceeds `p0`.
 /// - NaN semantics: NaN for a NaN value, and for `p0` missing or outside [0, 1].
 /// - Invalid input: above zero, unusable parameters give NaN unless `p0` is 1; at
-///   zero they leave `p0`. A scale that is not positive is unusable.
+///   zero they leave `p0`. Nonfinite parameters and nonpositive scales are unusable.
 /// - Numerics: Pearson Type III is [`pearson_cdf`]. The generalized extreme-value
 ///   and logistic variate is `-ln_1p(-k z) / k`, or `z` where `|k z|` is below half
 ///   the float64 epsilon.

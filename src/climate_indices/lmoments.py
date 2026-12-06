@@ -509,7 +509,7 @@ def cdf_zero_inflated(
     :param distribution: ``"pe3"``, ``"gev"`` or ``"glo"``
     :return: non-exceedance probabilities; NaN for a NaN quantile, for ``p0`` missing or
         outside [0, 1], and above zero for unusable parameters unless ``p0`` is 1. Unusable
-        parameters leave ``p0`` at zero
+        parameters (including nonfinite parameters and nonpositive scale) leave ``p0`` at zero
     :raises ValueError: the distribution is unknown
     """
     _, cdf = _zero_inflated_functions(distribution)
@@ -519,7 +519,8 @@ def cdf_zero_inflated(
         np.ma.filled(np.ma.asarray(item, dtype=float), np.nan) for item in (x, probability_of_zero, loc, scale, shape)
     )
     p0 = np.where((p0 >= 0.0) & (p0 <= 1.0), p0, np.nan)
-    continuous = cdf(x, loc, scale, shape)
+    usable = np.isfinite(loc) & np.isfinite(scale) & np.isfinite(shape) & (scale > 0.0)
+    continuous = cdf(x, loc, np.where(usable, scale, np.nan), shape)
     # without a usable fit there is no F(0) to add to the point mass
     continuous = np.where((x == 0.0) & np.isnan(continuous), 0.0, continuous)  # NOSONAR (S1244) exact zero
     mixed = np.where(p0 == 1.0, 1.0, p0 + (1.0 - p0) * continuous)  # NOSONAR (S1244) all-zero series
