@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 from typing import Any
@@ -23,6 +24,7 @@ from climate_indices.exceptions import (
 )
 from climate_indices.fire import _kbdi
 from climate_indices.fire import _native as fire_native
+from climate_indices.provenance import PROVENANCE_ATTR
 from tests.conftest import NativeRecorder, import_native
 
 # the corrected Equation 18 contract, restated here so a test failure points at
@@ -522,6 +524,42 @@ def test_imperial_values_that_overflow_the_metric_conversion_raise() -> None:
         fire.kbdi([0.0, huge], [70.0, 70.0], 40.0, units="imperial")
     with pytest.raises(InvalidArgumentError, match="metric"):
         fire.kbdi(np.zeros(2), np.full(2, 70.0), huge, units="imperial")
+
+
+def test_imperial_state_that_overflows_the_metric_conversion_raises() -> None:
+    huge = np.finfo(np.float64).max / 25.0
+    state = fire.KBDIState(
+        kbdi=np.array(0.0), wet_spell_precipitation=np.array(huge), trailing_gap_days=None, units="imperial"
+    )
+    with pytest.raises(InvalidArgumentError, match="metric"):
+        fire.kbdi(np.zeros(2), np.full(2, 70.0), 40.0, units="imperial", initial_state=state)
+
+
+def test_imperial_state_is_returned_in_imperial_units_and_resumes_exactly() -> None:
+    """The final state is converted back to 0.01 in / inches, and resuming from it matches one run."""
+    rng = np.random.default_rng(1791)
+    precipitation = np.where(rng.random(60) < 0.3, rng.exponential(0.4, 60), 0.0)  # inches
+    precipitation[29] = precipitation[59] = 0.4  # rain on each segment's last day: a live wet-spell total
+    temperature = rng.uniform(55.0, 95.0, 60)  # degrees Fahrenheit
+    options: dict[str, Any] = {"units": "imperial", "return_state": True}
+
+    whole = fire.kbdi(precipitation, temperature, 40.0, **options)
+    first = fire.kbdi(precipitation[:30], temperature[:30], 40.0, **options)
+    second = fire.kbdi(precipitation[30:], temperature[30:], 40.0, initial_state=first.state, **options)
+    metric = fire.kbdi(precipitation * 25.4, (temperature - 32.0) * 5.0 / 9.0, 40.0 * 25.4, return_state=True)
+
+    assert whole.state.wet_spell_precipitation > 0.0
+    assert whole.state.kbdi > 0.0
+    # the resumed state is converted imperial -> metric -> imperial, so agreement is to rounding, not bitwise
+    np.testing.assert_allclose(np.concatenate([first.values, second.values]), whole.values, rtol=1e-12)
+    assert second.state.units == "imperial"
+    np.testing.assert_allclose(second.state.kbdi, whole.state.kbdi, rtol=1e-12)
+    np.testing.assert_allclose(second.state.wet_spell_precipitation, whole.state.wet_spell_precipitation, rtol=1e-12)
+    # one KBDI point is 0.254 mm; the wet-spell total is inches of rain, 25.4 mm each
+    np.testing.assert_allclose(whole.state.kbdi, metric.state.kbdi / 0.254, rtol=1e-12)
+    np.testing.assert_allclose(
+        whole.state.wet_spell_precipitation, metric.state.wet_spell_precipitation / 25.4, rtol=1e-12
+    )
 
 
 def test_huge_finite_imperial_temperature_is_not_treated_as_missing() -> None:
@@ -1028,6 +1066,33 @@ class TestKBDIXarrayUnitInference:
         assert result.attrs["source"] == "gridded-observations"
         assert result.attrs["units"] == "mm"
 
+    def test_provenance_records_whether_the_climatology_was_supplied_or_derived(self) -> None:
+        precip_da, temp_da, mean_annual_da, *_ = _gridded_dataarrays()
+        supplied = json.loads(
+            fire.kbdi(precip_da, temp_da, mean_annual_da, nan_policy="bridge", max_gap_days=2, spin_up=3).attrs[
+                PROVENANCE_ATTR
+            ]
+        )
+        assert supplied["operation"]["implementation"] == "climate_indices.fire.kbdi"
+        assert supplied["operation"]["index"] == "KBDI"
+        assert supplied["parameters"]["mean_annual_precipitation"] == "supplied"
+        assert (supplied["parameters"]["nan_policy"], supplied["parameters"]["max_gap_days"]) == ("bridge", 2)
+        assert (supplied["parameters"]["spin_up"], supplied["parameters"]["units"]) == (3, "metric")
+        assert [entry["role"] for entry in supplied["inputs"]] == [
+            "precipitation",
+            "maximum_temperature",
+            "mean_annual_precipitation",
+        ]
+
+        days = 30 * 365 + 5  # just over the 10,950-day minimum for deriving the climatology
+        rng = np.random.default_rng(1791)
+        time = pd.date_range("1990-01-01", periods=days, freq="D")
+        precip_long = xr.DataArray(rng.exponential(2.0, days), dims=["time"], coords={"time": time})
+        temp_long = xr.DataArray(20.0 + 5.0 * rng.standard_normal(days), dims=["time"], coords={"time": time})
+        derived = json.loads(fire.kbdi(precip_long, temp_long).attrs[PROVENANCE_ATTR])
+        assert derived["parameters"]["mean_annual_precipitation"] == "derived from precipitation"
+        assert [entry["role"] for entry in derived["inputs"]] == ["precipitation", "maximum_temperature"]
+
     def test_absent_units_attribute_is_trusted_as_is(self) -> None:
         """No `units` attribute means the raw values already match the `units=` scale."""
         precip_da, temp_da, mean_annual_da, precipitation, temperature, mean_annual = _gridded_dataarrays()
@@ -1114,6 +1179,13 @@ class TestKBDIXarrayDaskChunking:
         )
         with pytest.raises(InvalidArgumentError, match="units"):
             fire.kbdi(precip_dask, temp_dask, mean_annual_da, initial_state=state)
+
+    def test_invalid_numeric_initial_kbdi_raises_before_lazy_construction(self) -> None:
+        precip_da, temp_da, mean_annual_da, *_ = _gridded_dataarrays(days=40)
+        precip_dask = precip_da.chunk({"time": -1, "lat": 1, "lon": 1})
+        temp_dask = temp_da.chunk({"time": -1, "lat": 1, "lon": 1})
+        with pytest.raises(InvalidArgumentError, match="initial_kbdi"):
+            fire.kbdi(precip_dask, temp_dask, mean_annual_da, initial_kbdi=-1.0)
 
     def test_state_materialization_executes_the_recurrence_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """All three state fields must share one execution of the recurrence graph."""
