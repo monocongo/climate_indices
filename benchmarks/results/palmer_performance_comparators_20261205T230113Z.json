@@ -1,0 +1,579 @@
+{
+ "ticket": "REFIMPL-35, issue 1637",
+ "command": "comparators",
+ "started": "2026-12-05T23:01:13+00:00",
+ "revision": {
+  "commit": "379c696243f8a652a751aef09193df0803439606",
+  "dirty": false
+ },
+ "hardware": {
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "python": "3.14.7",
+  "numpy": "2.4.6",
+  "logical_cpus": 10,
+  "thread_environment": {
+   "OMP_NUM_THREADS": "1",
+   "OPENBLAS_NUM_THREADS": "1",
+   "VECLIB_MAXIMUM_THREADS": "1"
+  },
+  "input": "in memory (read, and cut into pool blocks, before the timer)",
+  "processor": "Apple M5",
+  "memory_bytes": 34359738368,
+  "core_levels": [
+   {
+    "name": "Super",
+    "physical_cores": 4
+   },
+   {
+    "name": "Efficiency",
+    "physical_cores": 6
+   }
+  ],
+  "power": "Now drawing from 'AC Power'"
+ },
+ "repetitions": 5,
+ "equivalence": "rtol = atol = 1e-10; full grid: byte identity with each row's reference_sha256",
+ "recipes": {
+  "pdi_f-supplied-dp": {
+   "git_commit": "379c696243f8a652a751aef09193df0803439606",
+   "git_dirty": false,
+   "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+   "python": "3.14.7",
+   "numpy": "2.4.6",
+   "scipy": "1.17.1",
+   "pandas": "3.1.1",
+   "uv_lock_sha256": "76d38ec4b6015904fad8a397a85a737b3e3f8c0f9162efe3e04d69b525689798",
+   "mode": "supplied-dp",
+   "pdi_f_sha256": "e0c58ccbdc5fe694e9218e317065cf14cb6095de329e1dd43087fab67f20cb9e",
+   "soilcnst_sha256": "40fc3a55a0c91aa1f83ce753b45950b2dbebad7c2fb7d23c9e829416cae588c2",
+   "pdi_executable_sha256": "ea7e69587f1671bc5f64f2e96553e51db97a8ef7b12b03a5ef8348d95fd74b47",
+   "gfortran": "GNU Fortran (Homebrew GCC 16.2.0) 16.2.0",
+   "gfortran_flags": "-std=legacy -O0 -w -fdefault-real-8 -fdefault-double-8"
+  },
+  "jonking93": {
+   "git_commit": "379c696243f8a652a751aef09193df0803439606",
+   "git_dirty": false,
+   "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+   "python": "3.14.7",
+   "numpy": "2.4.6",
+   "scipy": "1.17.1",
+   "pandas": "3.1.1",
+   "uv_lock_sha256": "76d38ec4b6015904fad8a397a85a737b3e3f8c0f9162efe3e04d69b525689798",
+   "upstream_commit": "9a636117577f476a93f206897fb91dc94d4eddc2",
+   "image": "gnuoctave/octave@sha256:100d394c57b86469748d26ddafcf73a1074338a66dabcababe2e4e05146772b9"
+  },
+  "ktripa": {
+   "git_commit": "379c696243f8a652a751aef09193df0803439606",
+   "git_dirty": false,
+   "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+   "python": "3.14.7",
+   "numpy": "2.4.6",
+   "scipy": "1.17.1",
+   "pandas": "3.1.1",
+   "uv_lock_sha256": "76d38ec4b6015904fad8a397a85a737b3e3f8c0f9162efe3e04d69b525689798",
+   "upstream_commit": "c73b22c89218236e766fbf2895f2a16ebd8f366e"
+  },
+  "sibada": {
+   "git_commit": "379c696243f8a652a751aef09193df0803439606",
+   "git_dirty": false,
+   "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+   "python": "3.14.7",
+   "numpy": "2.4.6",
+   "scipy": "1.17.1",
+   "pandas": "3.1.1",
+   "uv_lock_sha256": "76d38ec4b6015904fad8a397a85a737b3e3f8c0f9162efe3e04d69b525689798",
+   "upstream_commit": "10f8c3b20465fca0547f2df60e2759d61d3d66b3",
+   "r": "R version 4.6.2 (2026-10-29)",
+   "rcpp": "1.1.2",
+   "rcpp_sha256": "2746cf2fb188e5f0a84dbf5c8f68915b54564ed33e5754572f174e7b32e7f4f3",
+   "scpdsi_artifact_sha256": "ccc3f61e05d8b70e614a640836dccfb6b74a04a6c0fbee6e87cdd9ef5deaf98f",
+   "rcpp_artifact_sha256": "eaafcfcdcb8fddeceb37247162af7e6a8f0980bcd0794e542fcb1bd12c6b81c3",
+   "cxx": "clang++ -std=gnu++20",
+   "cxx_version": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+   "cxxflags": "-g -O2"
+  }
+ },
+ "rows": [
+  {
+   "workload": "divisions",
+   "implementation": "ncei-pdi.f",
+   "index": "pdsi",
+   "mode": "program",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 1.3501782499952242,
+     "ru_maxrss_raw": 2785280,
+     "ru_maxrss_unit": "bytes",
+     "stages": "not separable; wall clock includes process start and text input and output"
+    },
+    {
+     "wall_s": 1.4539504159474745,
+     "ru_maxrss_raw": 2801664,
+     "ru_maxrss_unit": "bytes",
+     "stages": "not separable; wall clock includes process start and text input and output"
+    },
+    {
+     "wall_s": 1.4719245840096846,
+     "ru_maxrss_raw": 2801664,
+     "ru_maxrss_unit": "bytes",
+     "stages": "not separable; wall clock includes process start and text input and output"
+    },
+    {
+     "wall_s": 1.6084238330367953,
+     "ru_maxrss_raw": 2834432,
+     "ru_maxrss_unit": "bytes",
+     "stages": "not separable; wall clock includes process start and text input and output"
+    },
+    {
+     "wall_s": 1.4523202079581097,
+     "ru_maxrss_raw": 2801664,
+     "ru_maxrss_unit": "bytes",
+     "stages": "not separable; wall clock includes process start and text input and output"
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 1.4539504159474745,
+    "min_s": 1.3501782499952242,
+    "max_s": 1.6084238330367953,
+    "series_per_s": 236.5967891524214,
+    "cell_months_per_s": 363412.6681381192,
+    "peak_rss_bytes_max": 2834432
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "jonking93",
+   "index": "pdsi",
+   "mode": "loop",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 111.666256,
+     "water_balance_s": 45.393178,
+     "recursion_s": 65.91901,
+     "load_s": 1.15978,
+     "write_s": 0.362962,
+     "ru_maxrss_raw": 112400,
+     "ru_maxrss_unit": "KiB",
+     "emulation": "linux/amd64 image on the host"
+    },
+    {
+     "wall_s": 112.851083,
+     "water_balance_s": 45.694782,
+     "recursion_s": 66.806794,
+     "load_s": 1.161156,
+     "write_s": 0.370402,
+     "ru_maxrss_raw": 112276,
+     "ru_maxrss_unit": "KiB",
+     "emulation": "linux/amd64 image on the host"
+    },
+    {
+     "wall_s": 111.983859,
+     "water_balance_s": 45.459239,
+     "recursion_s": 66.174246,
+     "load_s": 1.157646,
+     "write_s": 0.36091,
+     "ru_maxrss_raw": 112332,
+     "ru_maxrss_unit": "KiB",
+     "emulation": "linux/amd64 image on the host"
+    },
+    {
+     "wall_s": 162.821274,
+     "water_balance_s": 65.758663,
+     "recursion_s": 96.485328,
+     "load_s": 1.98942,
+     "write_s": 1.589715,
+     "ru_maxrss_raw": 112340,
+     "ru_maxrss_unit": "KiB",
+     "emulation": "linux/amd64 image on the host"
+    },
+    {
+     "wall_s": 114.522706,
+     "water_balance_s": 46.552693,
+     "recursion_s": 67.577056,
+     "load_s": 1.255866,
+     "write_s": 0.369125,
+     "ru_maxrss_raw": 112336,
+     "ru_maxrss_unit": "KiB",
+     "emulation": "linux/amd64 image on the host"
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 112.851083,
+    "min_s": 111.666256,
+    "max_s": 162.821274,
+    "series_per_s": 3.048264942215929,
+    "cell_months_per_s": 4682.134951243666,
+    "peak_rss_bytes_max": 115097600
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "ktripa/scpdsi-tools",
+   "index": "scpdsi",
+   "mode": "loop",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 6.52419325010851,
+     "ru_maxrss_raw": 111542272,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.2722745800856501,
+     "recursion_s": 5.8574790636776015,
+     "load_s": 0.5152303329668939,
+     "write_s": 0.0015538750449195504
+    },
+    {
+     "wall_s": 6.37573450000491,
+     "ru_maxrss_raw": 111575040,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.27100075501948595,
+     "recursion_s": 5.719500119565055,
+     "load_s": 0.11225254205055535,
+     "write_s": 0.001733458018861711
+    },
+    {
+     "wall_s": 6.636200750013813,
+     "ru_maxrss_raw": 111624192,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.28514186665415764,
+     "recursion_s": 5.946603826014325,
+     "load_s": 0.11168325005564839,
+     "write_s": 0.0017711659893393517
+    },
+    {
+     "wall_s": 13.140105332946405,
+     "ru_maxrss_raw": 111738880,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.5544815749162808,
+     "recursion_s": 11.522335204994306,
+     "load_s": 0.32430208299774677,
+     "write_s": 0.0024182499619200826
+    },
+    {
+     "wall_s": 6.474887541960925,
+     "ru_maxrss_raw": 111509504,
+     "ru_maxrss_unit": "bytes",
+     "water_balance_s": 0.27155771921388805,
+     "recursion_s": 5.818477684399113,
+     "load_s": 0.18060574994888157,
+     "write_s": 0.0017162089934572577
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 6.52419325010851,
+    "min_s": 6.37573450000491,
+    "max_s": 13.140105332946405,
+    "series_per_s": 52.726825649175645,
+    "cell_months_per_s": 80988.40419713379,
+    "peak_rss_bytes_max": 111738880
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "Sibada/scPDSI",
+   "index": "pdsi",
+   "mode": "loop",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.203,
+     "ru_maxrss_raw": 351387648,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.515,
+     "write_s": 0.868,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 1.7999847079627216
+    },
+    {
+     "wall_s": 0.204,
+     "ru_maxrss_raw": 351404032,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.497,
+     "write_s": 0.85,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 1.671459041070193
+    },
+    {
+     "wall_s": 0.221,
+     "ru_maxrss_raw": 351485952,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.529,
+     "write_s": 0.929,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 1.8094764170236886
+    },
+    {
+     "wall_s": 0.267,
+     "ru_maxrss_raw": 358563840,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.679,
+     "write_s": 1.034,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 2.1754117920063436
+    },
+    {
+     "wall_s": 0.22,
+     "ru_maxrss_raw": 351322112,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.534,
+     "write_s": 0.949,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 1.8325927921105176
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.22,
+    "min_s": 0.203,
+    "max_s": 0.267,
+    "series_per_s": 1563.6363636363637,
+    "cell_months_per_s": 2401745.4545454546,
+    "peak_rss_bytes_max": 358563840
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "Sibada/scPDSI",
+   "index": "scpdsi",
+   "mode": "loop",
+   "n_series": 344,
+   "n_months": 1536,
+   "samples": [
+    {
+     "wall_s": 0.745,
+     "ru_maxrss_raw": 366215168,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.497,
+     "write_s": 1.11,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 2.476659042062238
+    },
+    {
+     "wall_s": 0.72,
+     "ru_maxrss_raw": 366428160,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.497,
+     "write_s": 0.923,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 2.263876667013392
+    },
+    {
+     "wall_s": 0.683,
+     "ru_maxrss_raw": 366182400,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.499,
+     "write_s": 0.916,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 2.2245399589883164
+    },
+    {
+     "wall_s": 0.762,
+     "ru_maxrss_raw": 366166016,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.597,
+     "write_s": 1.065,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 2.5703162499703467
+    },
+    {
+     "wall_s": 1.022,
+     "ru_maxrss_raw": 367083520,
+     "ru_maxrss_unit": "bytes",
+     "load_s": 0.521,
+     "write_s": 1.776,
+     "stages": "water balance and recursion not separable",
+     "process_wall_s": 3.4533685829956084
+    }
+   ],
+   "equivalence_passed": true,
+   "summary": {
+    "median_s": 0.745,
+    "min_s": 0.683,
+    "max_s": 1.022,
+    "series_per_s": 461.744966442953,
+    "cell_months_per_s": 709240.2684563758,
+    "peak_rss_bytes_max": 367083520
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "climate_indices",
+   "index": "none",
+   "mode": "start-up",
+   "n_series": 0,
+   "n_months": 0,
+   "samples": [
+    {
+     "wall_s": 1.1177104159723967,
+     "ru_maxrss_raw": 164462592,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.517935166019015,
+     "ru_maxrss_raw": 164528128,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.5300755419302732,
+     "ru_maxrss_raw": 164593664,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.767253625090234,
+     "ru_maxrss_raw": 164593664,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.8170264590298757,
+     "ru_maxrss_raw": 164921344,
+     "ru_maxrss_unit": "bytes"
+    }
+   ],
+   "equivalence_passed": null,
+   "summary": {
+    "median_s": 0.767253625090234,
+    "min_s": 0.517935166019015,
+    "max_s": 1.1177104159723967,
+    "series_per_s": null,
+    "cell_months_per_s": null,
+    "peak_rss_bytes_max": 164921344
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "ktripa/scpdsi-tools",
+   "index": "none",
+   "mode": "start-up",
+   "n_series": 0,
+   "n_months": 0,
+   "samples": [
+    {
+     "wall_s": 0.14787345798686147,
+     "ru_maxrss_raw": 78282752,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.1443190419813618,
+     "ru_maxrss_raw": 78381056,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.14588420803193003,
+     "ru_maxrss_raw": 78397440,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.15401762502733618,
+     "ru_maxrss_raw": 78348288,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.19028004200663418,
+     "ru_maxrss_raw": 78774272,
+     "ru_maxrss_unit": "bytes"
+    }
+   ],
+   "equivalence_passed": null,
+   "summary": {
+    "median_s": 0.14787345798686147,
+    "min_s": 0.1443190419813618,
+    "max_s": 0.19028004200663418,
+    "series_per_s": null,
+    "cell_months_per_s": null,
+    "peak_rss_bytes_max": 78774272
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "Sibada/scPDSI",
+   "index": "none",
+   "mode": "start-up",
+   "n_series": 0,
+   "n_months": 0,
+   "samples": [
+    {
+     "wall_s": 0.11662687489297241,
+     "ru_maxrss_raw": 85295104,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.11316516599617898,
+     "ru_maxrss_raw": 85229568,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.1128279579570517,
+     "ru_maxrss_raw": 85213184,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.11691808304749429,
+     "ru_maxrss_raw": 85295104,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.22686950000934303,
+     "ru_maxrss_raw": 85278720,
+     "ru_maxrss_unit": "bytes"
+    }
+   ],
+   "equivalence_passed": null,
+   "summary": {
+    "median_s": 0.11662687489297241,
+    "min_s": 0.1128279579570517,
+    "max_s": 0.22686950000934303,
+    "series_per_s": null,
+    "cell_months_per_s": null,
+    "peak_rss_bytes_max": 85295104
+   }
+  },
+  {
+   "workload": "divisions",
+   "implementation": "jonking93",
+   "index": "none",
+   "mode": "start-up",
+   "n_series": 0,
+   "n_months": 0,
+   "samples": [
+    {
+     "wall_s": 0.280592167051509,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.27893616701476276,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.28822724998462945,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.3200442079687491,
+     "ru_maxrss_unit": "bytes"
+    },
+    {
+     "wall_s": 0.5132137089967728,
+     "ru_maxrss_unit": "bytes"
+    }
+   ],
+   "equivalence_passed": null,
+   "summary": {
+    "median_s": 0.28822724998462945,
+    "min_s": 0.27893616701476276,
+    "max_s": 0.5132137089967728,
+    "series_per_s": null,
+    "cell_months_per_s": null,
+    "peak_rss_bytes_max": null
+   }
+  }
+ ]
+}

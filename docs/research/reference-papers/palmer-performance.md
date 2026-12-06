@@ -2,9 +2,8 @@
 
 REFIMPL-35 ([#1637](https://github.com/monocongo/climate_indices/issues/1637)). Measurements, method and
 limits are in `benchmarks/README.md`, "Palmer family performance". Raw samples are in
-the four `benchmarks/results/palmer_performance_*.json` files listed there; every value comes from those files
-(`uv run benchmarks/palmer_performance.py report <files>`), without the subset rows of the `5f287904` grid file,
-which the report's file column identifies. Not rendered.
+the three `benchmarks/results/palmer_performance_*.json` files listed there; every value comes from those files
+(`uv run benchmarks/palmer_performance.py report <files>`). Not rendered.
 
 ## Table
 
@@ -16,7 +15,7 @@ One table, three blocks of rows, never combined into one multiple.
 | Compiled kernel | series, divisions, subset, grid; per index and path | Python median, Rust median, ratio |
 | Other implementations | 344 divisions | median, min, max, water balance, recursion, start-up |
 
-The caption states the hardware record, three repetitions, and the equivalence rule. Footnotes: `pdi.f`
+The caption states the hardware record, five repetitions, and the equivalence rule. Footnotes: `pdi.f`
 is built with `-O0` and includes process start and text input and output; Octave ran under amd64 emulation; "not separable" stays in
 the cell and is never left blank; implementations labelled `pdsi` differ in recursion lineage.
 
