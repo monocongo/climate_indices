@@ -1008,14 +1008,19 @@ def _pearson_cdf(values: np.ndarray, skew: np.ndarray, loc: np.ndarray, scale: n
 
 
 def _pearson_zero_mass(
-    probabilities_of_zero: np.ndarray, loc: np.ndarray, scale: np.ndarray, skew: np.ndarray
+    probabilities_of_zero: np.ndarray,
+    loc: np.ndarray,
+    scale: np.ndarray,
+    skew: np.ndarray,
+    dtype: "np.typing.DTypeLike" = np.float64,
 ) -> np.ndarray:
     """The Pearson Type III zero mass ``m = p0 + (1 - p0) F(0)`` (ADR-0015, decision 10).
 
     ``F(0)`` is the fitted mass below zero, which joins the point mass. It is the probability the
     transform scores a zero at, from the same CDF, except that a classic zero at a support limit is pinned
     to the limit instead. ``m = p0`` where there is no usable fit to give an ``F(0)``. The sum is held at 1,
-    which a float32 ``p0`` can round past.
+    which a float32 ``p0`` can round past. ``dtype`` is the values' dtype: the transform scores its zeros there, and
+    float32 values are also what keeps its CDF off the native kernel.
     """
     p0 = np.asarray(probabilities_of_zero)
     # One row of columns is the layout the native kernel takes. The full (period, cell) parameters share the
@@ -1025,7 +1030,7 @@ def _pearson_zero_mass(
     with np.errstate(invalid="ignore", divide="ignore"):
         below_zero = np.nan_to_num(
             _pearson_cdf(
-                values=np.zeros(columns),
+                values=np.zeros(columns, dtype=dtype),
                 skew=np.reshape(np.broadcast_to(np.asarray(skew), p0.shape), columns),
                 loc=np.reshape(np.broadcast_to(np.asarray(loc), p0.shape), columns),
                 scale=np.reshape(np.broadcast_to(np.asarray(scale), p0.shape), columns),
@@ -4588,7 +4593,9 @@ def fit_diagnostics(
 
     ks_statistic, ks_p_value, n_valid, parameters = fitted.diagnostics(calibration_values)
     zero_mass = (
-        _pearson_zero_mass(parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"])
+        _pearson_zero_mass(
+            parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"], dtype=values.dtype
+        )
         if fitted.distribution is Distribution.pearson
         # a gamma zero mass is the probability of zero, copied so the two fields share no buffer
         else parameters["prob_zero"].copy()

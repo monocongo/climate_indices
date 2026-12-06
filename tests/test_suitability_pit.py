@@ -601,6 +601,43 @@ def test_pearson_zero_mass_matches_every_zero_the_transform_marks(zero_handling)
     np.testing.assert_allclose(marked, np.broadcast_to(expected, marked.shape), atol=1e-14)
 
 
+def test_float32_pearson_zero_mass_accepts_the_zeros_the_transform_marks():
+    # the transform evaluates F(0) at the values' dtype, so the diagnostics' zero_mass must too (#1796)
+    years = 40
+    precipitation = np.random.default_rng(0).gamma(2.0, 0.5, size=(years, 12)).astype(np.float32)
+    precipitation[::4] = 0.0
+    parameters = {
+        name: np.full(12, value, dtype=np.float32)
+        for name, value in {"prob_zero": 0.25, "loc": 0.1, "scale": 0.3, "skew": 0.0}.items()
+    }
+    diagnostics = indices.fit_diagnostics(
+        precipitation, 1, Distribution.pearson, START, START, START + years - 1, MONTHLY, parameters
+    )
+    probabilities = indices.spi(
+        precipitation.reshape(-1),
+        1,
+        Distribution.pearson,
+        START,
+        START,
+        START + years - 1,
+        MONTHLY,
+        fitting_params=parameters,
+        output_scale="probability",
+    )
+    zero_mask = precipitation.reshape(-1) == 0
+    marked = probabilities[zero_mask].reshape(-1, 12)
+    np.testing.assert_allclose(marked, np.broadcast_to(diagnostics.zero_mass, marked.shape), atol=1e-14)
+
+    result = _pit(
+        probabilities,
+        distribution=Distribution.pearson,
+        prob_zero=diagnostics.prob_zero,
+        zero_mask=zero_mask,
+        zero_mass=diagnostics.zero_mass,
+    )
+    np.testing.assert_array_equal(result.n_valid, 30)
+
+
 @pytest.mark.parametrize("output_scale", ["probability", "normal"])
 def test_pearson_zero_mass_equal_to_prob_zero_is_the_unchanged_pit(output_scale):
     # the support starts at loc - 2 * scale / skew = 5, so F(0) = 0 and m = p0: nothing moves. The transform pins
