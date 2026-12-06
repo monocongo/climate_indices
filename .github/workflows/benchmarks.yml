@@ -28,7 +28,7 @@ jobs:
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
 
       - name: Set up project
-        run: uv sync --locked --group dev
+        run: uv sync --locked --group dev --no-build
 
       # These run before the extension is built, so they measure the pure-Python paths.
       - name: Run benchmarks
