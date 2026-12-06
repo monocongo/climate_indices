@@ -13,6 +13,7 @@ from fractions import Fraction
 from itertools import combinations
 from math import pi, sqrt
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import pytest
@@ -948,12 +949,13 @@ def test_censored_fit_with_nothing_censored_matches_the_complete_fit(
     ("sample", "threshold"),
     [
         (1e15 + np.array([0.0, 1.0, 2.0, 8.0, 13.0]), 0.0),  # far above the threshold
-        (np.array([1.0, 2.0, 3.0, 5.0, 8.0, 13.0]), -1e15),  # the threshold far below the data
-        (1e308 + 1e300 * np.arange(5.0) ** 2, 0.0),  # sums of l1 would overflow
+        (np.array([1.0, 2.0, 3.0, 5.0, 8.0, 13.0]), -1e15),
+        (np.array([-13.0, -8.0, -5.0, -3.0, -2.0, -1.0]), -1e20),  # subtraction would erase the spread
+        (1e308 + 1e300 * np.arange(5.0) ** 2, -1e308),  # subtraction would overflow
     ],
 )
 def test_censored_fit_keeps_the_spread_far_from_the_threshold(
-    distribution: str, estimator: Callable[..., tuple], sample: np.ndarray, threshold: float
+    distribution: Literal["gev", "glo"], estimator: Callable[..., tuple], sample: np.ndarray, threshold: float
 ) -> None:
     loc, scale, shape = estimator(*lmoments.samlmu(values=sample))
 
@@ -961,24 +963,32 @@ def test_censored_fit_keeps_the_spread_far_from_the_threshold(
         warnings.simplefilter("error")
         fitted = lmoments.fit_censored(values=sample, threshold=threshold, distribution=distribution)
 
-    # no relative term, which would allow 1000 at 1e15: the location carries the rounding of
-    # values - threshold, 0.125 there, and is otherwise as good as the scale
-    tolerance = max(0.5, 1e-9 * scale, 4.0 * np.spacing(abs(loc)))
+    # An absolute tolerance keeps the large location from hiding a loss of precision.
+    tolerance = max(1e-9 * scale, 4.0 * np.spacing(abs(loc)))
     np.testing.assert_allclose(fitted[0], loc, rtol=0.0, atol=tolerance)
     np.testing.assert_allclose(fitted[1:], (scale, shape), rtol=1e-9)
 
 
-@pytest.mark.parametrize(
-    ("sample", "threshold"),
-    [
-        ([1.0, 2.0, 2.0, 2.0001], 0.0),  # the complete fit has a shape of 13, above the bracket
-        ([1.0, 2.0, 3.0, 5.0, 8.0, 13.0], -1e20),  # every excess rounds to 1e20
-    ],
-)
-def test_censored_fit_is_nan_where_it_cannot_match_the_complete_fit(sample: list[float], threshold: float) -> None:
+def test_censored_fit_is_nan_when_the_complete_gev_shape_is_outside_the_bracket() -> None:
+    sample = np.array([1.0, 2.0, 2.0, 2.0001])
+    assert lmoments.pelgev(*lmoments.samlmu(values=sample))[2] > 10.0
+
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        fitted = lmoments.fit_censored(values=np.array(sample), threshold=threshold, distribution="gev")
+        fitted = lmoments.fit_censored(values=sample, threshold=0.0, distribution="gev")
+
+    assert np.isnan(fitted).all()
+
+
+def test_censored_fit_screens_a_location_that_overflows_after_restoring_the_threshold() -> None:
+    excess = 1e303 * np.array([0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    threshold = -np.finfo(float).max
+    relative_fit = lmoments.fit_censored(values=excess, threshold=0.0, distribution="gev")
+    assert np.isfinite(relative_fit).all()
+    assert relative_fit[0] < 0.0
+
+    with np.errstate(over="raise"):
+        fitted = lmoments.fit_censored(values=threshold + excess, threshold=threshold, distribution="gev")
 
     assert np.isnan(fitted).all()
 
@@ -1045,8 +1055,9 @@ def test_censored_fit_screens_unusable_columns(distribution: str) -> None:
 
 
 @pytest.mark.parametrize("distribution", ["gev", "glo"])
-def test_censored_fit_works_column_by_column_on_any_shape(distribution: str) -> None:
+def test_censored_fit_works_column_by_column_on_any_shape(distribution: Literal["gev", "glo"]) -> None:
     block = _ragged_block()
+    block[:, 0] += 50.0  # This column has no censored observations.
 
     def fit(values: np.ndarray) -> np.ndarray:
         return np.stack(lmoments.fit_censored(values=values, threshold=5.0, distribution=distribution))
@@ -1097,10 +1108,12 @@ def test_censored_fit_censors_ties_at_a_decimal_threshold(dtype: type[np.floatin
     np.testing.assert_array_equal(fitted, reference)
 
 
-@pytest.mark.parametrize("threshold", [np.nan, np.inf, None, 10**400])
+@pytest.mark.parametrize("threshold", [np.nan, np.inf, None, 10**400, np.array([0.0]), np.complex128(1j), np.ma.masked])
 def test_censored_fit_rejects_an_unusable_threshold(threshold: object) -> None:
-    with pytest.raises(ValueError, match="threshold"):
-        lmoments.fit_censored(values=np.arange(8.0), threshold=threshold, distribution="gev")  # type: ignore[arg-type]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="threshold"):
+            lmoments.fit_censored(values=np.arange(8.0), threshold=threshold, distribution="gev")  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("distribution", ["pe3", ["gev"]])

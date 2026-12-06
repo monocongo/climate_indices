@@ -244,10 +244,11 @@ l1 = b'_0,   l2 = 2 b'_1 - b'_0,   t3 = (6 b'_2 - 6 b'_1 + b'_0) / l2
 `b'_r` is the mean of `g(maximum)` over every subset of `r + 1` observations, divided by
 `r + 1`, so it is an unbiased estimate of the integral of `x(F) F**r` from `F(x0)` to 1.
 
-`lmoments.fit_censored` fits a GEV or GLO to the same censored sample. It takes the moments
-`b'_r` above of the excess `y = x - x0` (zero where censored), and `F0 = n0/n`, the censored
-share of the non-missing values. Using the excess makes the fit follow a common shift of
-data and threshold; at `x0 = 0` it equals `g(x)`. With the quantile
+`lmoments.fit_censored` fits a GEV or GLO to the same censored sample. It uses the moments
+`b'_r` of the excess `y = x - x0`, with zero for censored observations. It estimates `F0`
+from the censored share `n0/n` of non-missing observations. The fitted CDF at `x0` does not
+have to equal this share. Using excesses preserves scale and shape under a common shift of
+data and threshold, up to rounding. At `x0 = 0`, the excess equals `g(x)`. With the quantile
 `x(F) = xi + alpha (1 - exp(k L(F))) / k`, where `L = ln(-ln F)` for the GEV and
 `ln((1 - F) / F)` for the GLO:
 
@@ -266,13 +267,15 @@ xi = x0 + (b'_0 - alpha H_0) / A_0
 `P` is the regularized lower incomplete gamma function and `I` the regularized incomplete
 beta function. `E_r` and `H_0` are 0/0 at `k = 0`; for `|k| < 0.001` they are read from the
 cubic through `k = ±0.001` and `±0.002`. The shape is solved in `(-1, 10)` for the GEV and
-`(-1, 1)` for the GLO. A column is NaN where fewer than four values exceed the threshold, all
-of those are equal, `F0` is above 0.999, or no shape in the bracket fits; small, heavily
-censored samples often reach the last case with the GLO. The limit on `F0` is there because
-the root loses precision as `F0` nears 1: compared once with 60-digit arithmetic, not by a
-committed test, the shape was good to about 2e-5 at 0.999 and off by a few 1e-2 at 0.9999.
-The solver reads the numerator and denominator of the shape equation from the L-moments of
-the excess, which keeps the spread of data far from the threshold.
+`(-1, 1)` for the GLO. A column is NaN if fewer than four values exceed the threshold or
+if those values have no spread. It is also NaN if `F0` exceeds 0.999 or the column has no
+finite fit with positive scale in the bracket. Small, heavily censored samples often have
+no fit in the GLO bracket. The limit on `F0` is there because the root loses precision as
+`F0` nears 1: compared once with 60-digit arithmetic, not by a committed test, the shape
+was good to about 2e-5 at 0.999 and off by a few 1e-2 at 0.9999.
+The solver reads the numerator and denominator of the shape equation from the L-moments.
+If no observations are censored, it uses the original values without subtracting the
+threshold. This preserves the sample's spread when the threshold is far below it.
 
 `lmoments.fit_zero_inflated` takes `p0` as the number of zeros over the number of
 non-missing values and fits `F` to the positive values. `lmoments.cdf_zero_inflated`

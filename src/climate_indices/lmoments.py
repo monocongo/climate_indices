@@ -206,8 +206,8 @@ def samlmu_censored(values: ArrayLike, threshold: float) -> np.ndarray:
     :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
         NaN and masked observations are ignored column by column, and an unmasked infinite
         observation makes its column NaN
-    :param threshold: finite censoring bound, one value for every column, rounded to the
-        precision of floating-point ``values``
+    :param threshold: one finite real censoring bound shared by all columns, rounded to
+        the precision of floating-point ``values``
     :return: array shaped (3, ``*cells``) holding the partial l1, l2 and t3; all three are
         NaN for a column with fewer than four values, censored ones included, with
         non-finite moments, or with a partial l2 of zero, as when every value is censored
@@ -220,6 +220,10 @@ def samlmu_censored(values: ArrayLike, threshold: float) -> np.ndarray:
 
 def _censoring_threshold(data: np.ndarray, threshold: float) -> float:
     """The censoring bound as a finite float, in the precision of floating-point ``data``."""
+    if isinstance(threshold, (np.ndarray, np.complexfloating)) and (
+        threshold.ndim != 0 or np.iscomplexobj(threshold) or np.ma.is_masked(threshold)
+    ):
+        raise ValueError(f"The censoring threshold must be a real scalar, not {threshold!r}")
     try:
         threshold = float(threshold)
     except (TypeError, ValueError) as error:
@@ -535,7 +539,7 @@ def _censored_weights(shape: ArrayLike, censored_share: ArrayLike, integral: _Up
 
 
 def _fit_partial(
-    moments: np.ndarray, censored_share: ArrayLike, distribution: str
+    moments: np.ndarray, censored_share: ArrayLike, distribution: str, *, origin: float | np.ndarray = 0.0
 ) -> tuple[_FloatResult, _FloatResult, _FloatResult]:
     """
     Parameters whose population partial L-moments above ``censored_share`` are ``moments``.
@@ -544,8 +548,9 @@ def _fit_partial(
         them, stacked along axis 0
     :param censored_share: F(x0), the probability below the censoring point, in [0, 1)
     :param distribution: ``"gev"`` or ``"glo"``
-    :return: location, scale and shape; NaN where the censored share exceeds 0.999, the shape
-        lies outside its bracket or the moments admit no positive scale
+    :param origin: offset to restore to the fitted location
+    :return: location, scale and shape. The fit returns NaN for a censored share above 0.999,
+        a shape outside its bracket, a non-finite parameter, or a non-positive scale.
     """
     integral, bracket = _by_distribution(table=_CENSORED, distribution=distribution)
     l1, l2, t3, share = np.broadcast_arrays(*np.asarray(moments, float), np.asarray(censored_share, float))
@@ -568,7 +573,7 @@ def _fit_partial(
             shape[solve] = np.where(root.success, root.x, np.nan)
         e1, _, h0 = _censored_weights(shape=shape, censored_share=share, integral=integral)
         scale = difference / e1
-        loc = (l1 - scale * h0) / a0
+        loc = origin + (l1 - scale * h0) / a0
     valid = np.isfinite(loc) & np.isfinite(scale) & (scale > 0.0)
     loc, scale, shape = (np.where(valid, item, np.nan)[()] for item in (loc, scale, shape))
     return loc, scale, shape
@@ -580,13 +585,12 @@ def fit_censored(
     """
     Fit a GEV or GLO distribution to each column, left-censored at ``threshold``.
 
-    The estimate is by partial probability-weighted moments. Those of the excess over the
-    threshold, with censored observations at zero, are matched to their population values
-    above F(threshold), which is taken to be the share of censored observations. Moving the
-    data and the threshold together therefore moves only the location. With nothing censored
-    the result is :func:`pelgev` or :func:`pelglo` of :func:`samlmu`, for a shape inside the
-    bracket below and up to the rounding of ``values - threshold``; a threshold so far below
-    the data that the excesses round together gives NaN.
+    The estimate matches the partial probability-weighted moments of the excess above the
+    threshold, with censored observations at zero, to their population values. It uses the
+    observed censored share as an estimate of F(threshold), not as a constraint on the fitted
+    CDF. Moving the data and the threshold together moves only the location, up to rounding.
+    When no observations are censored, the fit uses the original values and agrees with
+    :func:`pelgev` or :func:`pelglo` of :func:`samlmu` within the shape bracket below.
 
     The shape is solved in (-1, 10) for the GEV and (-1, 1) for the GLO. The root loses
     precision as the censored share nears 1, so a column with more than 0.999 of its
@@ -595,12 +599,12 @@ def fit_censored(
     :param values: observations along axis 0, shaped (time,) or (time, ``*cells``);
         NaN and masked observations are ignored column by column, and an unmasked infinite
         observation makes its column NaN
-    :param threshold: finite censoring bound, one value for every column, rounded to the
-        precision of floating-point ``values``; an observation at or below it is censored
+    :param threshold: one finite real censoring bound shared by all columns, rounded to the
+        precision of floating-point ``values``. The fit censors observations at or below it.
     :param distribution: ``"gev"`` or ``"glo"``
-    :return: location xi, scale alpha and shape k, each shaped ``cells``; all three are NaN
-        for a column with fewer than four values above the threshold, with all of those equal,
-        with a censored share above 0.999, or whose moments fit no shape in the bracket
+    :return: location xi, scale alpha and shape k, each shaped ``cells``. All three are NaN
+        for a column with fewer than four values above the threshold, with no spread above it,
+        with a censored share above 0.999, or without a finite fit with positive scale in the bracket.
     :raises ValueError: the threshold is not a finite number, or the distribution is unknown
     """
     _by_distribution(table=_CENSORED, distribution=distribution)
@@ -608,21 +612,24 @@ def fit_censored(
     threshold = _censoring_threshold(data=data, threshold=threshold)
     observations: np.ndarray = np.ma.filled(np.ma.asarray(data, dtype=float), np.nan)
     censored = np.isfinite(observations) & (observations <= threshold)
+    censored_count = np.count_nonzero(censored, axis=0)
+    observed = np.count_nonzero(~np.isnan(observations), axis=0)
+    # An unused threshold can round away the spread or overflow the subtraction.
+    origin = np.where(censored_count > 0, threshold, 0.0)
     with np.errstate(over="ignore"):
-        excess = np.where(censored, 0.0, observations - threshold)
+        moment_values = np.where(censored, 0.0, observations - origin)
 
-    moments = _screened_moments(values=excess, threshold=0.0)
-    above = np.where(excess > 0.0, excess, np.nan)
+    moments = _screened_moments(values=moment_values)
+    above = np.where(censored, np.nan, moment_values)
     # without a spread above the threshold, only the error in the censored share gives a scale
     spread = np.fmin.reduce(above, axis=0, initial=np.inf) < np.fmax.reduce(above, axis=0, initial=-np.inf)
-    usable = (np.count_nonzero(excess > 0.0, axis=0) >= MIN_VALUES_FOR_LMOMENTS) & spread
-    observed = np.count_nonzero(~np.isnan(excess), axis=0)
-    censored_share = np.count_nonzero(censored, axis=0) / np.maximum(observed, 1)
-
-    loc, scale, shape = _fit_partial(
-        moments=np.where(usable, moments, np.nan), censored_share=censored_share, distribution=distribution
+    usable = (observed - censored_count >= MIN_VALUES_FOR_LMOMENTS) & spread
+    return _fit_partial(
+        moments=np.where(usable, moments, np.nan),
+        censored_share=censored_count / np.maximum(observed, 1),
+        distribution=distribution,
+        origin=origin,
     )
-    return cast("_FloatResult", loc + threshold), scale, shape
 
 
 _ZERO_INFLATED: dict[str, tuple[_Estimator, Callable[..., _FloatResult]]] = {
