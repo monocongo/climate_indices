@@ -972,6 +972,45 @@ class TestXarrayAdapterLogging:
         assert "periodicity" in str(inferred_log.message) or hasattr(inferred_log, "periodicity")
 
 
+class TestXarrayAdapterDispatchBranches:
+    """Pin dispatch branches that no other test reaches, ahead of splitting the wrapper (#1790)."""
+
+    def test_call_without_a_positional_argument_names_the_function(self):
+        """A keyword-only call has no data to route, so the wrapper rejects it by name."""
+
+        @xarray_adapter()
+        def identity(values: np.ndarray) -> np.ndarray:
+            return values
+
+        with pytest.raises(ValueError, match="identity requires at least one positional argument"):
+            identity(values=np.ones(3))
+
+    def test_logs_when_the_kernel_drops_an_input_nan(self, monthly_precip_with_nan, caplog, capsys):
+        """A kernel that fills an input NaN breaks the propagation contract: warn, still return."""
+
+        @xarray_adapter()
+        def fills_nan(values: np.ndarray) -> np.ndarray:
+            return np.zeros_like(values)
+
+        with caplog.at_level("WARNING"):
+            result = fills_nan(monthly_precip_with_nan)
+
+        assert not result.isnull().any()
+        log_output = TestXarrayAdapterLogging._combined_log_output(caplog, capsys)
+        assert "nan_propagation_violation" in log_output
+        assert "fills_nan" in log_output
+
+    def test_unbound_timescale_parameter_leaves_the_kernels_own_error(self, sample_monthly_precip_da):
+        """With no value to check, the length check is skipped and the kernel reports the missing argument."""
+
+        @xarray_adapter(timescale_parameter="scale")
+        def scaled(values: np.ndarray, scale: int) -> np.ndarray:
+            return values
+
+        with pytest.raises(TypeError, match="scale"):
+            scaled(sample_monthly_precip_da)
+
+
 class TestXarrayAdapterIntegration:
     """Integration tests with real SPI function."""
 
