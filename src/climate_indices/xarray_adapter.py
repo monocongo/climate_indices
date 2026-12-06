@@ -1640,8 +1640,7 @@ def _adapt_xarray(spec: _AdapterSpec, *, args: tuple[Any, ...], kwargs: dict[str
     if spec.infer_params:
         _validate_time_coordinate(spec=spec, input_da=aligned.input_da)
 
-    # every input as the kernel consumes it (aligned), by parameter name, for the
-    # provenance record; the 1-D path replaces the secondaries with values later
+    # every input as the kernel consumes it (aligned), by parameter name, for the provenance record
     provenance_inputs = _provenance_inputs(spec=spec, aligned=aligned)
 
     dataarrays = _collect_input_dataarrays(
@@ -1847,7 +1846,7 @@ def _validate_timescale_length(
                 calendar_plan=calendar_plan,
             )
     except TypeError:
-        pass
+        pass  # Preserve the wrapped function's binding error.
 
 
 def _uses_spatial_kernel(spec: _AdapterSpec, *, input_da: xr.DataArray) -> bool:
