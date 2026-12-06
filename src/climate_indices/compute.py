@@ -902,7 +902,7 @@ def pearson_parameters(
         )
 
     # check goodness-of-fit and emit warning if poor
-    _check_goodness_of_fit_pearson(calibration_values, probabilities_of_zero, locs, scales, skews)
+    _check_goodness_of_fit_pearson(calibration_values=calibration_values, locs=locs, scales=scales, skews=skews)
 
     log.info("distribution_fitting_completed", output_shape=str(probabilities_of_zero.shape))
     return probabilities_of_zero, locs, scales, skews
@@ -1884,7 +1884,6 @@ def _pearson_step_p_value(
 
 def _check_goodness_of_fit_pearson(
     calibration_values: np.ndarray,
-    probabilities_of_zero: np.ndarray,
     locs: np.ndarray,
     scales: np.ndarray,
     skews: np.ndarray,
@@ -1897,7 +1896,6 @@ def _check_goodness_of_fit_pearson(
 
     :param calibration_values: Calibration data with shape (years, time_steps),
         or (years, time_steps, ...) for spatial input
-    :param probabilities_of_zero: Probability of zero for each time step
     :param locs: Location parameters for Pearson Type III distribution
     :param scales: Scale parameters for Pearson Type III distribution
     :param skews: Skewness parameters for Pearson Type III distribution
@@ -1905,7 +1903,9 @@ def _check_goodness_of_fit_pearson(
     if not _FIT_WARNINGS_ENABLED.get():
         return
     if calibration_values.ndim > 2:
-        _check_goodness_of_fit_pearson_spatial(calibration_values, probabilities_of_zero, locs, scales, skews)
+        _check_goodness_of_fit_pearson_spatial(
+            calibration_values=calibration_values, locs=locs, scales=scales, skews=skews
+        )
         return
 
     native_statistics = _native_pearson_ks_statistics(calibration_values, locs, scales, skews)
@@ -1929,7 +1929,6 @@ def _check_goodness_of_fit_pearson(
 
 def _check_goodness_of_fit_pearson_spatial(
     calibration_values: np.ndarray,
-    probabilities_of_zero: np.ndarray,
     locs: np.ndarray,
     scales: np.ndarray,
     skews: np.ndarray,
@@ -1943,7 +1942,6 @@ def _check_goodness_of_fit_pearson_spatial(
     exact p-value.
 
     :param calibration_values: Calibration data with shape (years, time_steps, ...)
-    :param probabilities_of_zero: Probability of zero, shaped (time_steps, ...)
     :param locs: Location parameters, shaped (time_steps, ...)
     :param scales: Scale parameters, shaped (time_steps, ...)
     :param skews: Skewness parameters, shaped (time_steps, ...)

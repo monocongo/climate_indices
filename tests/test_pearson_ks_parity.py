@@ -46,7 +46,7 @@ def test_warning_text_categories_and_metadata_match(monkeypatch, poor):
         monkeypatch.setattr(compute, "_native", backend)
         with warnings.catch_warnings(record=True) as caught, np.errstate(all="ignore"):
             warnings.simplefilter("always")
-            compute._check_goodness_of_fit_pearson(values, np.zeros(12), locs, scales, skews)
+            compute._check_goodness_of_fit_pearson(calibration_values=values, locs=locs, scales=scales, skews=skews)
         outcomes.append([(item.category, str(item.message), vars(item.message)) for item in caught])
     assert outcomes[0] == outcomes[1]
     if poor:
@@ -70,7 +70,9 @@ def test_special_reporting_policy_keeps_scipy(monkeypatch, policy):
             scipy.special.errstate(underflow=policy),
         ):
             warnings.simplefilter("always")
-            compute._check_goodness_of_fit_pearson(values[:, None], np.zeros(1), np.zeros(1), scales, np.zeros(1))
+            compute._check_goodness_of_fit_pearson(
+                calibration_values=values[:, None], locs=np.zeros(1), scales=scales, skews=np.zeros(1)
+            )
         if recorder is not None:
             assert "pearson_ks_statistics" not in recorder.calls
         outcomes.append([(item.category, str(item.message)) for item in caught])
@@ -94,7 +96,9 @@ def test_near_threshold_keeps_oracle_cdf(monkeypatch):
 
     monkeypatch.setattr(scipy.stats.pearson3, "cdf", cdf)
     with np.errstate(all="ignore"):
-        compute._check_goodness_of_fit_pearson(values, np.zeros(1), np.full(1, 50.0), np.full(1, 30.0), np.zeros(1))
+        compute._check_goodness_of_fit_pearson(
+            calibration_values=values, locs=np.full(1, 50.0), scales=np.full(1, 30.0), skews=np.zeros(1)
+        )
     assert len(calls) == 1
 
 
@@ -104,4 +108,6 @@ def test_native_failure_is_not_swallowed_by_gof_exception_handler(monkeypatch):
 
     monkeypatch.setattr(compute, "_native", SimpleNamespace(pearson_ks_statistics=fail))
     with np.errstate(all="ignore"), pytest.raises(RuntimeError, match="native failure"):
-        compute._check_goodness_of_fit_pearson(np.ones((35, 1)), np.zeros(1), np.ones(1), np.ones(1), np.zeros(1))
+        compute._check_goodness_of_fit_pearson(
+            calibration_values=np.ones((35, 1)), locs=np.ones(1), scales=np.ones(1), skews=np.zeros(1)
+        )
