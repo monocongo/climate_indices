@@ -1168,6 +1168,28 @@ def test_benchmark_job_runs_the_flood_benchmarks_against_a_built_extension() -> 
     )
 
 
+def test_benchmark_and_release_build_installs_are_locked_and_wheel_only() -> None:
+    """A source distribution's setup script must not run in the benchmark job or the release `build` job (#1789).
+
+    Both install from the lockfile with `--no-build`; `build` and `twine` come from the locked dev group
+    rather than an unpinned `pip install`, and run with `--no-sync --no-build` so uv never re-resolves.
+    """
+    benchmark = _workflow_job(
+        (ROOT / ".github" / "workflows" / "benchmarks.yml").read_text(encoding="utf-8"), "benchmark"
+    )
+    assert "\n      - name: Set up project\n        run: uv sync --locked --group dev --no-build\n" in benchmark
+
+    build = _workflow_job((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"), "build")
+    # whole steps, so a commented-out line or a changed flag fails too
+    assert (
+        "\n    - name: Install build dependencies\n      run: uv sync --locked --dev --no-install-project --no-build\n"
+        in build
+    )
+    assert "\n    - name: Build package\n      run: uv run --no-sync --no-build python -m build\n" in build
+    assert "\n    - name: Check package\n      run: uv run --no-sync --no-build twine check dist/*\n" in build
+    assert "pip install" not in build
+
+
 def test_native_wheel_job_checks_built_wheels_outside_the_checkout() -> None:
     """Development wheels are built at 3.11 and the newest wheel-covered Python on Linux and macOS, plus a Windows smoke build.
 
