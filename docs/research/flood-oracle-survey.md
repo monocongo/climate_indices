@@ -31,14 +31,17 @@ classified as **exact reference**, **independent implementation**, **digitized
 figure**, or **regression source**. Those are the ticket's terms, not `VALIDATION.md`'s
 own: `VALIDATION.md` itself says "an exact oracle only for the 1968 integer table
 workflow" in the KBDI row and otherwise uses "characterization", "reference-reproduced",
-and "independent implementation cross-validation". It never uses "exact reference" at
-all, and it never uses "independent implementation" as a standalone label — only inside
-that one compound term. This survey uses the ticket's spelling and maps it to the
+and "independent-implementation comparison". It never uses "exact reference" at
+all. (When this survey was written, `VALIDATION.md` also called the scPDSI Wells-lineage
+comparison "independent implementation cross-validation". #1767 reclassified it as
+reference-reproduced, because the path was written with reference to the oracle's
+source.) This survey uses the ticket's spelling and maps it to the
 `VALIDATION.md` tiers as follows: a published
 worked example whose numbers are tabulated is an *exact reference*; a
 published-but-figure-only series is a *digitized figure* with a stated read-off
 uncertainty (the HDW / Srock et al. entry); a second implementation of the same
-algorithm is an *independent implementation* (the scPDSI Wells-lineage fixtures); and
+algorithm that this library's code was not written from is an *independent
+implementation* (`VALIDATION.md` classes the R `ahrapi` comparison for API this way); and
 fixtures generated from this library's own output are *regression coverage* only.
 
 Two rules keep the tiers honest. A figure-only source is never upgraded to "exact
@@ -626,7 +629,7 @@ Using `VALIDATION.md` vocabulary explicitly:
 - Because Byun & Wilhite (1999) is the originating group's own arithmetic, passing its
   Table 5 demonstrates reproduction of a published calculation, not independent
   correctness of the method. Say so in `VALIDATION.md`, exactly as the scPDSI entry
-  distinguishes independent-implementation cross-validation from external-product
+  distinguishes reproducing a reference from external-product
   validation.
 
 ## Sources

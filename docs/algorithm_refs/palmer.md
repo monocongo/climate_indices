@@ -141,8 +141,10 @@ gaps.
 
 `tests/test_scpdsi.py` compares the four self-calibrating index outputs and
 fitted duration factors against committed Wells-lineage reference fixtures for
-344 climate divisions at the same tolerance. That comparison is independent
-implementation cross-validation. The nClimDiv comparison for `scpdsi()` in
+344 climate divisions at the same tolerance. That comparison is reference
+reproduction, not independent implementation cross-validation: the fixtures were
+produced by `Sibada/scPDSI`, and the self-calibrating path was written with
+reference to that source ({doc}`palmer-provenance`). The nClimDiv comparison for `scpdsi()` in
 `tests/test_nclimdiv_reference.py` is characterization only, because nClimDiv
 applies standard Palmer's fixed national calibration; the NCEI Fortran and
 Wells C++ recursion lineages disagree on roughly 6.3% of months by up to 8
@@ -151,9 +153,9 @@ PDSI units (see `tests/fixture/palmer/provenance.json`).
 ## Release Decision
 
 Independent external-product validation for the standard Palmer family is
-satisfied by the nClimDiv comparison above. scPDSI has independent
-implementation cross-validation (Wells oracle) but no qualified
-external-product reference. DRI/WRCC scPDSI was assessed and not adopted, and a
+satisfied by the nClimDiv comparison above. scPDSI is reference-reproduced
+against the Wells oracle, which is not independent of the source the path was
+written from, and has no qualified external-product reference. DRI/WRCC scPDSI was assessed and not adopted, and a
 global-dataset comparison, characterization only, is planned (issue #1740).
 
 ## References
