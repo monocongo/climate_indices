@@ -1541,6 +1541,76 @@ def _warn_poor_fit(
     warnings.warn(warning, stacklevel=4)
 
 
+def _native_statistic_accepts(
+    *,
+    native_statistics: np.ndarray,
+    time_step_index: int,
+    valid_values: np.ndarray,
+) -> bool:
+    """Whether the native D statistic clearly accepts the fit, so SciPy's p-value can be skipped.
+
+    Candidates and near-boundary statistics return False and keep SciPy's exact
+    decision and warning text.
+
+    :param native_statistics: The batched native D statistic per time step
+    :param time_step_index: The time step under test
+    :param valid_values: The time step's sample, after NaNs (and zeros for Pearson) are dropped
+    """
+    critical = _ks_critical_value(sample_size=len(valid_values))
+    parity_margin = 1e-10 * (1.0 + abs(critical)) + np.finfo(valid_values.dtype).eps
+    return bool(native_statistics[time_step_index] < critical - parity_margin)
+
+
+def _gamma_step_p_value(
+    *,
+    calibration_values: np.ndarray,
+    alphas: np.ndarray,
+    betas: np.ndarray,
+    time_step_index: int,
+    native_statistics: np.ndarray | None,
+) -> float | None:
+    """The Kolmogorov-Smirnov p-value of one time step's gamma fit when the fit is poor, else None.
+
+    A step with no valid values or unusable parameters is skipped. A failure while
+    testing the step is ignored, as the check never raises on a bad fit; that covers
+    the native acceptance test too, which keeps the exception scope of the loop this
+    was extracted from.
+
+    :param calibration_values: Calibration data with shape (years, time_steps)
+    :param alphas: Shape parameters for gamma distribution
+    :param betas: Scale parameters for gamma distribution
+    :param time_step_index: The time step under test
+    :param native_statistics: The batched native D statistics, or None to use SciPy for every step
+    """
+    time_step_values = calibration_values[:, time_step_index]
+    # remove NaN values for KS test
+    valid_values = time_step_values[~np.isnan(time_step_values)]
+    if len(valid_values) == 0:
+        return None
+
+    alpha = alphas[time_step_index]
+    beta = betas[time_step_index]
+    # skip if parameters are invalid
+    if not (np.isfinite(alpha) and np.isfinite(beta) and alpha > 0 and beta > 0):
+        return None
+
+    # perform Kolmogorov-Smirnov test
+    try:
+        if native_statistics is not None and _native_statistic_accepts(
+            native_statistics=native_statistics, time_step_index=time_step_index, valid_values=valid_values
+        ):
+            return None
+        sorted_values = np.sort(valid_values)
+        # the regularized lower incomplete gamma function is the gamma CDF
+        return _ks_poor_fit_p_value(
+            sorted_values=sorted_values,
+            cdf_values=scipy.special.gammainc(float(alpha), sorted_values.astype(float) / float(beta)),
+        )
+    except Exception:
+        # ignore fitting errors during goodness-of-fit check
+        return None
+
+
 def _check_goodness_of_fit_gamma(
     calibration_values: np.ndarray,
     alphas: np.ndarray,
@@ -1572,37 +1642,15 @@ def _check_goodness_of_fit_gamma(
     poor_fit_steps = []
 
     for time_step_index in range(time_steps):
-        time_step_values = calibration_values[:, time_step_index]
-        # remove NaN values for KS test
-        valid_values = time_step_values[~np.isnan(time_step_values)]
-
-        if len(valid_values) > 0:
-            alpha = alphas[time_step_index]
-            beta = betas[time_step_index]
-
-            # skip if parameters are invalid
-            if not (np.isfinite(alpha) and np.isfinite(beta) and alpha > 0 and beta > 0):
-                continue
-
-            # perform Kolmogorov-Smirnov test
-            try:
-                if native_statistics is not None:
-                    critical = _ks_critical_value(len(valid_values))
-                    # Candidates and near-boundary statistics keep SciPy's exact decision.
-                    parity_margin = 1e-10 * (1.0 + abs(critical)) + np.finfo(valid_values.dtype).eps
-                    if native_statistics[time_step_index] < critical - parity_margin:
-                        continue
-                sorted_values = np.sort(valid_values)
-                # the regularized lower incomplete gamma function is the gamma CDF
-                p_value = _ks_poor_fit_p_value(
-                    sorted_values,
-                    scipy.special.gammainc(float(alpha), sorted_values.astype(float) / float(beta)),
-                )
-                if p_value is not None:
-                    poor_fit_steps.append((time_step_index, p_value))
-            except Exception:
-                # ignore fitting errors during goodness-of-fit check
-                continue
+        p_value = _gamma_step_p_value(
+            calibration_values=calibration_values,
+            alphas=alphas,
+            betas=betas,
+            time_step_index=time_step_index,
+            native_statistics=native_statistics,
+        )
+        if p_value is not None:
+            poor_fit_steps.append((time_step_index, p_value))
 
     _warn_poor_fit(poor_fit_steps, Distribution.gamma, time_steps)
 
@@ -1781,6 +1829,59 @@ def _pearson_ks_statistics(values: np.ndarray, locs: np.ndarray, scales: np.ndar
     return result
 
 
+def _pearson_step_p_value(
+    *,
+    calibration_values: np.ndarray,
+    locs: np.ndarray,
+    scales: np.ndarray,
+    skews: np.ndarray,
+    time_step_index: int,
+    native_statistics: np.ndarray | None,
+) -> float | None:
+    """The Kolmogorov-Smirnov p-value of one time step's Pearson Type III fit when the fit is poor, else None.
+
+    A step with unusable parameters or no valid values is skipped. Unlike the gamma
+    check, the native acceptance test sits outside the exception handler, so a
+    failure there propagates; only the SciPy test is guarded.
+
+    :param calibration_values: Calibration data with shape (years, time_steps)
+    :param locs: Location parameters for Pearson Type III distribution
+    :param scales: Scale parameters for Pearson Type III distribution
+    :param skews: Skewness parameters for Pearson Type III distribution
+    :param time_step_index: The time step under test
+    :param native_statistics: The batched native D statistics, or None to use SciPy for every step
+    """
+    time_step_values = calibration_values[:, time_step_index]
+    loc = locs[time_step_index]
+    scale = scales[time_step_index]
+    skew = skews[time_step_index]
+
+    # skip if parameters are invalid; a failed fit, marked by all-zero parameters, has scale == 0
+    if not (np.isfinite(loc) and np.isfinite(scale) and np.isfinite(skew) and scale > 0):
+        return None
+
+    # filter out NaN and zero values for non-zero distribution
+    valid_values = time_step_values[~np.isnan(time_step_values) & (time_step_values != 0)]
+    if len(valid_values) == 0:
+        return None
+
+    if native_statistics is not None and _native_statistic_accepts(
+        native_statistics=native_statistics, time_step_index=time_step_index, valid_values=valid_values
+    ):
+        return None
+
+    # perform Kolmogorov-Smirnov test
+    try:
+        sorted_values = np.sort(valid_values)
+        return _ks_poor_fit_p_value(
+            sorted_values=sorted_values,
+            cdf_values=scipy.stats.pearson3.cdf(sorted_values, skew, loc=loc, scale=scale),
+        )
+    except Exception:
+        # ignore fitting errors during goodness-of-fit check
+        return None
+
+
 def _check_goodness_of_fit_pearson(
     calibration_values: np.ndarray,
     probabilities_of_zero: np.ndarray,
@@ -1812,43 +1913,16 @@ def _check_goodness_of_fit_pearson(
     poor_fit_steps = []
 
     for time_step_index in range(time_steps):
-        time_step_values = calibration_values[:, time_step_index]
-        loc = locs[time_step_index]
-        scale = scales[time_step_index]
-        skew = skews[time_step_index]
-
-        # skip time steps where fitting failed (all parameters are zero)
-        if loc == 0 and scale == 0 and skew == 0:
-            continue
-
-        # filter out NaN and zero values for non-zero distribution
-        valid_values = time_step_values[~np.isnan(time_step_values) & (time_step_values != 0)]
-
-        if len(valid_values) > 0:
-            # skip if parameters are invalid
-            if not (np.isfinite(loc) and np.isfinite(scale) and np.isfinite(skew) and scale > 0):
-                continue
-
-            if native_statistics is not None:
-                critical = _ks_critical_value(len(valid_values))
-                # Only clearly acceptable fits skip SciPy; candidates and near-boundary
-                # statistics keep the oracle's exact decision and warning text.
-                parity_margin = 1e-10 * (1.0 + abs(critical)) + np.finfo(valid_values.dtype).eps
-                if native_statistics[time_step_index] < critical - parity_margin:
-                    continue
-
-            # perform Kolmogorov-Smirnov test
-            try:
-                sorted_values = np.sort(valid_values)
-                p_value = _ks_poor_fit_p_value(
-                    sorted_values,
-                    scipy.stats.pearson3.cdf(sorted_values, skew, loc=loc, scale=scale),
-                )
-                if p_value is not None:
-                    poor_fit_steps.append((time_step_index, p_value))
-            except Exception:
-                # ignore fitting errors during goodness-of-fit check
-                continue
+        p_value = _pearson_step_p_value(
+            calibration_values=calibration_values,
+            locs=locs,
+            scales=scales,
+            skews=skews,
+            time_step_index=time_step_index,
+            native_statistics=native_statistics,
+        )
+        if p_value is not None:
+            poor_fit_steps.append((time_step_index, p_value))
 
     _warn_poor_fit(poor_fit_steps, Distribution.pearson, time_steps)
 

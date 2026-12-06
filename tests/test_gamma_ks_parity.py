@@ -83,7 +83,7 @@ def test_near_threshold_keeps_scipy_decision(monkeypatch):
     )
     calls = []
 
-    def poor_fit(*args):
+    def poor_fit(*args, **kwargs):
         calls.append(None)
         return 0.01
 
@@ -94,7 +94,7 @@ def test_near_threshold_keeps_scipy_decision(monkeypatch):
 
 
 def test_clearly_acceptable_statistics_skip_scipy(monkeypatch):
-    def fail(*args):
+    def fail(*args, **kwargs):
         pytest.fail("An acceptable native D must skip the SciPy check")
 
     monkeypatch.setattr(compute, "_native", SimpleNamespace(gamma_ks_statistics=lambda *args: np.zeros(1)))
