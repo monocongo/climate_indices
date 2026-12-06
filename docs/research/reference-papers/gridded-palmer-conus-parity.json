@@ -5,7 +5,7 @@
     "distribution": "climate_indices",
     "version": "3.3.0",
     "repository_url": "https://github.com/monocongo/climate_indices",
-    "git_commit": "ba0f6fa4e3e00af108e6cb17a89424c6e6bcf71b",
+    "git_commit": "6f435f92bb1f2f03693f86364e41fe99eed41265",
     "git_commit_source": "source-checkout",
     "git_dirty": false
   },

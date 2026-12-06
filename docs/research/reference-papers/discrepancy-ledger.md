@@ -54,7 +54,7 @@ The location offset, the zero position and accumulation are the differences the 
 
 ## Entries from REFIMPL-37
 
-Study [#1639](https://github.com/monocongo/climate_indices/issues/1639), the gridded CONUS Palmer demonstration: the nClimGrid grid (Thornthwaite PET, gNATSGO soil constant, calibration 1981 to 2024) aggregated to the 344 climate divisions, against the operational nClimDiv series, January 1981 to December 2022. Pinned commit `ba0f6fa4` (amendment A2; the values equal those at `0c94b697`). Method, inputs and all eight series: [gridded-palmer-conus.md](gridded-palmer-conus.md). Characterization only.
+Study [#1639](https://github.com/monocongo/climate_indices/issues/1639), the gridded CONUS Palmer demonstration: the nClimGrid grid (Thornthwaite PET, gNATSGO soil constant, calibration 1981 to 2024) aggregated to the 344 climate divisions, against the operational nClimDiv series, January 1981 to December 2022. Pinned commit `6f435f92` (amendment A3; the values equal those at `0c94b697`). Method, inputs and all eight series: [gridded-palmer-conus.md](gridded-palmer-conus.md). Characterization only.
 
 | ID | Class | Configuration | Size | Cause | Proposed disposition |
 | --- | --- | --- | --- | --- | --- |
