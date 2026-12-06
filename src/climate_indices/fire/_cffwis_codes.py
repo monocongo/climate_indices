@@ -181,35 +181,26 @@ class DCResult:
     state: DCState
 
 
-def _initialize_single_value_state(
-    *,
-    seed: npt.ArrayLike | None,
-    seed_name: str,
+def _bound_description(minimum: float, maximum: float | None) -> str:
+    """Describe a code's valid range for an error message."""
+    return f"[{minimum:g}, {maximum:g}]" if maximum is not None else f"greater than or equal to {minimum:g}"
+
+
+def _outside_bounds(value: npt.NDArray[np.float64], minimum: float, maximum: float | None) -> bool:
+    """Whether any element lies below ``minimum`` or above ``maximum`` (NaN is neither)."""
+    return bool(np.any(value < minimum) or (maximum is not None and np.any(value > maximum)))
+
+
+def _resumed_single_value_state(
     initial_state: object,
+    *,
     state_type: type[DCState] | type[DMCState] | type[FFMCState],
     value_name: str,
-    default_seed: float,
     minimum: float,
     maximum: float | None,
     spatial_shape: tuple[int, ...],
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.int64]]:
-    """Resolve a seed or a supplied state into a recurrence's starting state."""
-    bound = f"[{minimum:g}, {maximum:g}]" if maximum is not None else f"greater than or equal to {minimum:g}"
-    if initial_state is None:
-        if seed is None:
-            value = np.full(spatial_shape, default_seed, dtype=np.float64)
-        else:
-            value = _static_spatial_array(seed, spatial_shape, seed_name)
-            outside = np.any(value < minimum) or (maximum is not None and np.any(value > maximum))
-            if np.any(~np.isfinite(value)) or outside:
-                raise InvalidArgumentError(
-                    f"{seed_name} must be finite and {bound}.",
-                    argument_name=seed_name,
-                    argument_value="non-finite or outside the valid range",
-                    valid_values=bound,
-                )
-        return value, np.full(spatial_shape, -1, dtype=np.int64)
-
+    """Validate a supplied state and return its value and trailing-gap arrays."""
     if not isinstance(initial_state, state_type):
         raise InvalidArgumentError(
             f"initial_state must be a {state_type.__name__}.",
@@ -224,8 +215,8 @@ def _initialize_single_value_state(
     else:
         trailing_gap_days = _validated_trailing_gaps(trailing, spatial_shape, "initial_state.trailing_gap_days")
 
-    outside = np.any(value < minimum) or (maximum is not None and np.any(value > maximum))
-    if np.any(~np.isfinite(value) & ~np.isnan(value)) or outside:
+    if np.any(~np.isfinite(value) & ~np.isnan(value)) or _outside_bounds(value, minimum, maximum):
+        bound = _bound_description(minimum, maximum)
         raise InvalidArgumentError(
             f"initial_state.{value_name} must be NaN or {bound}.",
             argument_name=f"initial_state.{value_name}",
@@ -240,6 +231,44 @@ def _initialize_single_value_state(
             valid_values="A finite value in a not-started cell; NaN only after a gap has started the cell",
         )
     return value, trailing_gap_days
+
+
+def _initialize_single_value_state(
+    *,
+    seed: npt.ArrayLike | None,
+    seed_name: str,
+    initial_state: object,
+    state_type: type[DCState] | type[DMCState] | type[FFMCState],
+    value_name: str,
+    default_seed: float,
+    minimum: float,
+    maximum: float | None,
+    spatial_shape: tuple[int, ...],
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.int64]]:
+    """Resolve a seed or a supplied state into a recurrence's starting state."""
+    if initial_state is not None:
+        return _resumed_single_value_state(
+            initial_state,
+            state_type=state_type,
+            value_name=value_name,
+            minimum=minimum,
+            maximum=maximum,
+            spatial_shape=spatial_shape,
+        )
+
+    if seed is None:
+        value = np.full(spatial_shape, default_seed, dtype=np.float64)
+    else:
+        value = _static_spatial_array(seed, spatial_shape, seed_name)
+        if np.any(~np.isfinite(value)) or _outside_bounds(value, minimum, maximum):
+            bound = _bound_description(minimum, maximum)
+            raise InvalidArgumentError(
+                f"{seed_name} must be finite and {bound}.",
+                argument_name=seed_name,
+                argument_value="non-finite or outside the valid range",
+                valid_values=bound,
+            )
+    return value, np.full(spatial_shape, -1, dtype=np.int64)
 
 
 def _run_cffwis_recurrence(
