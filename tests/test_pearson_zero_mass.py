@@ -137,12 +137,11 @@ def test_a_symmetric_nonzero_component_transforms_without_warnings() -> None:
             scales=scales,
             skews=skews,
         )
-    # Rows 0-3 hold 1.0-4.0 and row 4 is a zero, which keeps the whole mass at p0.
-    # The non-zero rows are the normal limit's CDF, mixed in above that mass.
+    # Rows 0-3 hold 1.0-4.0 and row 4 is a zero. Every row is the normal limit's CDF
+    # mixed in above p0, so a zero also takes the mass the limit puts below zero (#1758).
     p0 = 26 / 30
     scale = 5 / 6 * np.sqrt(np.pi)
-    np.testing.assert_allclose(pit[4, 0], p0, rtol=0, atol=1e-12)
-    for row, value in ((0, 1.0), (3, 4.0)):
+    for row, value in ((0, 1.0), (3, 4.0), (4, 0.0)):
         expected = p0 + (1 - p0) * stats.norm.cdf((value - 2.5) / scale)
         np.testing.assert_allclose(pit[row, 0], expected, rtol=1e-12, atol=1e-12)
 
@@ -206,9 +205,9 @@ def test_spi_uses_the_conditional_nonzero_cdf(monkeypatch: pytest.MonkeyPatch, s
         compute.Periodicity.monthly,
         output_scale="probability",
     )
-    # The nonzero sample is symmetric, so Pearson III reduces to this normal CDF.
+    # The nonzero sample is symmetric, so Pearson III reduces to this normal CDF,
+    # zeros included: its mass below zero is part of the zero mass (#1758).
     expected = 2 / 9 + 7 / 9 * stats.norm.cdf((values - 4) / (4 / 3 * np.sqrt(np.pi)))
-    expected[values == 0] = 2 / 9
     np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
 
 

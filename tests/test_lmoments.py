@@ -757,16 +757,36 @@ def test_zero_inflated_cdf_mixes_the_zero_mass(
     distribution: str, parameters: tuple[float, float, float], oracle: Callable[[np.ndarray], np.ndarray]
 ) -> None:
     x = np.array([-1.0, 0.0, 1e-3, 15.0, 60.0, np.inf, np.nan])
-    expected = np.array([0.0, 0.3, *(0.3 + 0.7 * oracle(x[2:5])), 1.0, np.nan])
+    # zero takes the mixture too, so any fitted mass below zero is part of H(0) (#1758)
+    expected = np.array([0.0, *(0.3 + 0.7 * oracle(x[1:5])), 1.0, np.nan])
 
     # 1e-10 covers the first-order effect of the 1e-12 shape against its Gumbel limit
     np.testing.assert_allclose(lmoments.cdf_zero_inflated(x, 0.3, *parameters, distribution), expected, rtol=1e-10)
 
 
+@pytest.mark.parametrize(
+    ("distribution", "parameters"),
+    [("pe3", (5.0, 10.0, 1.0)), ("gev", (20.0, 8.0, -0.2)), ("glo", (20.0, 8.0, -0.2))],
+)
+def test_zero_inflated_cdf_is_right_continuous_at_zero(
+    distribution: str, parameters: tuple[float, float, float]
+) -> None:
+    """Where the support reaches below zero, H(0) is the limit from above, not p0 (#1758)."""
+    # 5e-324 is lost against a location of order 10, so F takes the same value at all three
+    at_zero, negative_zero, just_above = lmoments.cdf_zero_inflated(
+        np.array([0.0, -0.0, 5e-324]), 0.3, *parameters, distribution
+    )
+
+    assert at_zero > 0.3
+    assert at_zero == negative_zero == just_above
+
+
 @pytest.mark.parametrize("distribution", _MIXED_ESTIMATORS)
-def test_zero_inflated_cdf_without_a_continuous_fit(distribution: str) -> None:
+@pytest.mark.parametrize(
+    "unfit", [(np.nan, np.nan, np.nan), (1.0, np.inf, 0.0), (np.inf, 2.0, 0.0), (1.0, 2.0, np.inf)]
+)
+def test_zero_inflated_cdf_without_a_continuous_fit(distribution: str, unfit: tuple[float, float, float]) -> None:
     x = np.array([-1.0, 0.0, 2.0, np.nan])
-    unfit = (np.nan, np.nan, np.nan)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         all_zero = lmoments.cdf_zero_inflated(x, 1.0, *unfit, distribution)
@@ -787,7 +807,10 @@ def test_zero_inflated_fit_and_cdf_broadcast_over_cells() -> None:
     probabilities = lmoments.cdf_zero_inflated(block, *lmoments.fit_zero_inflated(block, "gev"), "gev")
 
     assert probabilities.shape == block.shape
-    np.testing.assert_array_equal(probabilities[block[:, 1] == 0.0, 1], 12 / 37)
+    p0, loc, scale, shape = (parameter[1] for parameter in lmoments.fit_zero_inflated(block, "gev"))
+    at_zero = p0 + (1.0 - p0) * stats.genextreme.cdf(0.0, shape, loc=loc, scale=scale)
+    # 1e-12 covers the rounding between the two GEV CDF implementations
+    np.testing.assert_allclose(probabilities[block[:, 1] == 0.0, 1], at_zero, rtol=1e-12)
     assert ((probabilities[3:, :2] >= 0.0) & (probabilities[3:, :2] <= 1.0)).all()
     assert isinstance(lmoments.cdf_zero_inflated(2.0, 0.5, 1.0, 1.0, 0.0, "gev"), float)
 
@@ -795,7 +818,8 @@ def test_zero_inflated_fit_and_cdf_broadcast_over_cells() -> None:
 def test_zero_inflated_cdf_treats_a_masked_quantile_as_missing() -> None:
     x = np.ma.array([0.0, 2.0, -9999.0], mask=[0, 0, 1])
     result = lmoments.cdf_zero_inflated(x, 0.3, 1.0, 1.0, 0.0, "gev")
-    assert result[0] == 0.3
+    # the Gumbel F(0) with location 1 and scale 1 is exp(-e)
+    np.testing.assert_allclose(result[0], 0.3 + 0.7 * np.exp(-np.e), rtol=1e-12)
     assert np.isnan(result[2])
 
 

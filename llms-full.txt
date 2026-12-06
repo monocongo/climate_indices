@@ -451,13 +451,13 @@ evaluates:
 
 ```text
 H(x) = 0                      x < 0
-H(0) = p0
-H(x) = p0 + (1 - p0) F(x)     x > 0
+H(x) = p0 + (1 - p0) F(x)     x >= 0
 ```
 
-`H(0) = p0` is the classic zero handling
-([ADR-0015](https://github.com/monocongo/climate_indices/blob/main/docs/adr/0015-zero-handling-in-standardized-indices.md));
-the centre-of-mass zero handling of Stagge et al. (2015) is not applied. The sample estimator
+The formula holds at zero, so `H(0) = p0 + (1 - p0) F(0)` includes any fitted mass below
+zero, and a zero keeps `p0` where there is no usable fit
+([ADR-0015](https://github.com/monocongo/climate_indices/blob/main/docs/adr/0015-zero-handling-in-standardized-indices.md),
+decision 10); the centre-of-mass zero handling of Stagge et al. (2015) is not applied. The sample estimator
 of the partial moments is derived from the definition above, not from the text of Wang (1990),
 and the mixture follows Thom (1966); see [References](#references).
 
@@ -2141,7 +2141,7 @@ Application guides are available for selected families: [wildfire](docs/wildfire
 - **Periodicity**: monthly and daily series for most indices. Among the standardized indices, only the empirical routes (`standardized_index()`, `energy.srepi()`, `energy.standardized_demand_index()`, `energy.srli()`) accept hourly series. Cadence-independent elementwise routes, such as `fire.haines_index()`, also accept them. Weekly series are unsupported. See [Input Data Requirements](docs/data_requirements.md).
 - **Time scales**: for the standardized indices, monthly data accept scales of 1 to 72 months, and daily data accept scales of 1 to 2,196 days.
 - **Distributions**: SPI uses gamma or Pearson Type III. SPEI also accepts log-logistic (generalized logistic) and generalized extreme value (GEV). `standardized_index()` also accepts empirical and beta. SPAI uses a t location-scale, Pearson Type III, or normal fit to the pooled precipitation anomalies. See [Choosing Parameters](docs/choosing-parameters.md) and [Choosing a Distribution and Checking the Fit](docs/checking-distribution-fit.md).
-- **Calibration period**: the period used to fit the distribution. On the xarray routes it defaults to the full record. The NumPy functions, such as `drought.indices.spi()`, require both calibration years. A period shorter than 30 years triggers `ShortCalibrationWarning`; a single eager series that contains missing values also raises `InsufficientDataError` when its calibration window holds fewer than 30 years of non-NaN data. Gridded and Dask-backed inputs bypass that preflight.
+- **Calibration period**: the period used to fit the distribution. On the xarray routes it defaults to the full record. The NumPy functions, such as `drought.indices.spi()`, require both calibration years. A period shorter than 30 years can trigger `ShortCalibrationWarning`. See [Calibration period](docs/data_requirements.md#calibration-period) for the xarray functions that check for 30 years of non-NaN data in a single in-memory series.
 - **Output scale**: `output_scale` returns standard-normal scores (the default), fitted cumulative probabilities, or a bounded `[-1, 1]` scale. `zero_handling` selects how a zero accumulation is placed within the probability of zero.
 - **Command line**: a single `climate_indices` command computes indices from NetCDF files. See the [CLI reference](docs/reference.md#command-line-interface).
 
@@ -6551,8 +6551,10 @@ The SPI computation follows these steps:
    - Transform fitted values to cumulative probabilities using the distribution's CDF
    - Account for zero precipitation values in probability calculations. A zero
      accumulation cannot be transformed by the fitted continuous distribution, so it
-     carries the probability mass `p0` and the fitted value is `p = p0 + (1 − p0)·F(x)`;
-     where within that mass a zero is placed is set by `zero_handling` (see below).
+     carries the probability mass `p0` and the fitted value is `p = p0 + (1 − p0)·F(x)`.
+     For Pearson Type III the formula holds at zero too, so the zero mass is
+     `p0 + (1 − p0)·F(0)`, which exceeds `p0` where the fitted support reaches below
+     zero. Where within the mass a zero is placed is set by `zero_handling` (see below).
 
 5. **Inverse normal transformation**
 
@@ -6572,7 +6574,9 @@ The SPI computation follows these steps:
 ### Zero handling
 
 `spi()` and `standardized_index()` take a `zero_handling` argument that decides where
-within the zero mass a zero accumulation scores (ADR-0015). Normal scale:
+within the zero mass a zero accumulation scores (ADR-0015). For Pearson Type III, read
+`p0` in the scores below as the zero mass `p0 + (1 − p0)·F(0)` (ADR-0015, decision 10).
+Normal scale:
 
 | Value | A zero scores | Property |
 | --- | --- | --- |
@@ -6584,8 +6588,9 @@ within the zero mass a zero accumulation scores (ADR-0015). Normal scale:
 zero positions move: a value with a positive accumulation keeps its classic
 transform, and for Pearson Type III a trace value below 0.0005 shares a zero's
 position where `0 < p0 < 1`. On `output_scale="probability"` and `"bounded"` both
-non-classic modes place a zero at the centre of the mass, `p0 / 2`, mapped to the
-requested scale. A mode applies only where `0 < p0 < 1`: where the calibration
+non-classic modes place a zero at the centre of the mass, `p0 / 2` (for Pearson
+Type III, half of the zero mass `p0 + (1 − p0)·F(0)`), mapped to the requested
+scale. A mode applies only where `0 < p0 < 1`: where the calibration
 period holds no zero or is entirely zero, every mode keeps the classic result.
 SPEI is excluded, because its `P − PET` series is offset before fitting and has no
 physical zero mass. `standardized_index()` with `Distribution.beta` applies the mode

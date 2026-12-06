@@ -17,8 +17,9 @@ mixture of H. C. S. Thom, *Some Methods of Climatological Analysis* (WMO Technic
 Note 81, 1966), applied to drought indices by J. H. Stagge, L. M. Tallaksen, L.
 Gudmundsson, A. F. Van Loon and K. Stahl, "Candidate distributions for climatological
 drought indices (SPI and SPEI)", *International Journal of Climatology* 35 (2015)
-4027-4040. ``H(0) = p0`` is the classic zero handling; the centre-of-mass zero handling
-those authors propose is not applied.
+4027-4040. The formula holds at zero too, so ``H(0) = p0 + (1 - p0) F(0)`` includes any
+fitted mass below zero (ADR-0015, decision 10); the centre-of-mass zero handling those
+authors propose is not applied.
 
 Parameters follow Hosking's conventions: location ``xi``, scale ``alpha`` and
 shape ``k`` for the generalized logistic (GLO) and generalized extreme-value
@@ -496,9 +497,9 @@ def cdf_zero_inflated(
     """
     Cumulative distribution function of a zero-inflated distribution.
 
-    The result is 0 below zero, ``p0`` at zero and ``p0 + (1 - p0) F(x)`` above it. ``F`` is
-    not truncated at zero, so where the fitted support reaches below zero the result steps up
-    by ``(1 - p0) F(0)`` just above it.
+    The result is 0 below zero and ``p0 + (1 - p0) F(x)`` from zero up. ``F`` is not
+    truncated at zero: where the fitted support reaches below zero, the mass below it joins
+    the point mass, so ``H(0) = p0 + (1 - p0) F(0)`` exceeds ``p0``.
 
     :param x: quantiles; a masked quantile or parameter is missing
     :param probability_of_zero: ``p0``, between 0 and 1
@@ -507,7 +508,8 @@ def cdf_zero_inflated(
     :param shape: shape of ``F``
     :param distribution: ``"pe3"``, ``"gev"`` or ``"glo"``
     :return: non-exceedance probabilities; NaN for a NaN quantile, for ``p0`` missing or
-        outside [0, 1], and above zero for unusable parameters unless ``p0`` is 1
+        outside [0, 1], and above zero for unusable parameters unless ``p0`` is 1. Unusable
+        parameters (including nonfinite parameters and nonpositive scale) leave ``p0`` at zero
     :raises ValueError: the distribution is unknown
     """
     _, cdf = _zero_inflated_functions(distribution)
@@ -517,8 +519,11 @@ def cdf_zero_inflated(
         np.ma.filled(np.ma.asarray(item, dtype=float), np.nan) for item in (x, probability_of_zero, loc, scale, shape)
     )
     p0 = np.where((p0 >= 0.0) & (p0 <= 1.0), p0, np.nan)
-    mixed = np.where(p0 == 1.0, 1.0, p0 + (1.0 - p0) * cdf(x, loc, scale, shape))  # NOSONAR (S1244) all-zero series
-    mixed = np.where(x == 0.0, p0, mixed)  # NOSONAR (S1244) the point mass sits at exact zero
+    usable = np.isfinite(loc) & np.isfinite(scale) & np.isfinite(shape) & (scale > 0.0)
+    continuous = cdf(x, loc, np.where(usable, scale, np.nan), shape)
+    # without a usable fit there is no F(0) to add to the point mass
+    continuous = np.where((x == 0.0) & np.isnan(continuous), 0.0, continuous)  # NOSONAR (S1244) exact zero
+    mixed = np.where(p0 == 1.0, 1.0, p0 + (1.0 - p0) * continuous)  # NOSONAR (S1244) all-zero series
     mixed = np.where(x < 0.0, 0.0, mixed)
     return cast("_FloatResult", np.where(np.isnan(x) | np.isnan(p0), np.nan, mixed)[()])
 

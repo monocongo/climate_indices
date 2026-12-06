@@ -22,12 +22,15 @@ one lands. Issue [#1562](https://github.com/monocongo/climate_indices/issues/156
 amends the fitting contract: Pearson excludes exact zeros from its continuous
 L-moment sample. The Probability of Zero denominator and transform rules stay
 unchanged. This corrects the earlier fit, which counted zeros twice.
+Issue [#1758](https://github.com/monocongo/climate_indices/issues/1758)
+adds decision 10: the Pearson zero mass includes the fitted mass below zero.
 
 SPI and `indices.standardized_index()` treat zero accumulations as a point mass
 of probability `p0` below the fitted gamma or Pearson Type III distribution:
 the transform computes `p0 + (1 − p0)·F(x)` and then `Φ⁻¹` of that. A zero
 normally scores `Φ⁻¹(p0)`, the **top** of the zero mass (Pearson's existing
-support-limit mask can override this score). Where `p0 ≥ 0.5` (arid
+support-limit mask can override this score, and decision 10 widens the Pearson
+zero mass to `p0 + (1 − p0)·F(0)`). Where `p0 ≥ 0.5` (arid
 cells, dry seasons, daily and short-timescale SPI) a completely dry period
 scores zero or higher. The series can never reach a drought threshold, and the
 index mean is biased high. Stagge et al. (2015) documented this and proposed
@@ -38,6 +41,10 @@ the zero-inflated standardization epic
 asked by [#1185](https://github.com/monocongo/climate_indices/issues/1185).
 
 ## Decision
+
+Decision 10 amends the Pearson Type III zero mass: wherever the decisions below
+give a Pearson zero or trace a score in terms of `p0`, read the mass defined
+there. `p0` as a fitted parameter, and the gates on it, are unchanged.
 
 1. **Name and values.** The option is the keyword-only `zero_handling`, spelt
    the same way in `spi()`, `standardized_index()`, the xarray adapter, and the
@@ -165,6 +172,29 @@ asked by [#1185](https://github.com/monocongo/climate_indices/issues/1185).
    The non-classic modes append their reference (Stagge et al., 2015, or Allen
    and Otero, 2024) to the output's `references` attribute.
 
+10. **The Pearson zero mass includes the fitted mass below zero** (added in
+    #1758). A Pearson Type III fit to the positive values, like the other
+    zero-inflated L-moment fits in `lmoments`, can have support below zero, so
+    `F(0) > 0`. Scoring a zero at `p0` while a positive value scored
+    `p0 + (1 − p0)·F(x)` made the mixed CDF jump by `(1 − p0)·F(0)` just above
+    zero: it was not right-continuous, and nothing could score inside the gap.
+    The mixture formula now holds at zero too, so the zero mass is
+    `m = p0 + (1 − p0)·F(0)`. A classic Pearson zero or trace scores `Φ⁻¹(m)`
+    unless a support-limit mask overrides it (decision 2). The non-classic modes
+    place it within `m` and, as before, move it wherever `0 < p0 < 1`, including
+    where `m = 1`. `lmoments.cdf_zero_inflated` returns `H(0) = m`. Positive values keep their scores. `m = p0` where the fitted
+    support starts at or above zero, and where there is no usable fit to give an
+    `F(0)`. A gamma CDF is 0 at zero, so gamma and beta are unaffected. `p0`
+    itself is unchanged: `prob_zero` is still the share of exact zeros.
+
+    This keeps the fitted L-moments, and it is what a zero scores in R `SCI`
+    1.0.3 (`transformSCI` without `p0.center.mass`) and `standard_precip` 2.0.0.
+    R `SPEI` 1.8.1 contains the same mixing line, but the next line overwrites it
+    (see `intercomparison/adapters/r_spei/README.md`). Rejected: keeping
+    `H(0) = p0`, which is not a distribution function; and truncating `F` at
+    zero, `(F(x) − F(0)) / (1 − F(0))`, which keeps `H(0) = p0` but moves every
+    positive value and no longer matches the fitted L-moments.
+
 Rejected alternatives. `zero_placement` and `zero_method` as the parameter
 name: `zero_handling` is the name the epic and its sub-issues already use.
 Exempting moved zeros from the clip: that keeps the exact mean, but the CF
@@ -176,6 +206,16 @@ handling on SPEI would get classic output with nothing to say so.
 
 ## Consequences
 
+- **Pearson zero and trace scores rise where the fitted support reaches below
+  zero** (decision 10), in every mode and on every output scale. Positive values,
+  gamma, beta, and the Pearson-to-gamma fallback do not change. Saved Pearson
+  parameters also give the new zero scores, because the change is in the
+  transform. `suitability.pit_uniformity()` does not receive `F(0)`. For Pearson
+  with `0 < p0 < 1`, a calendar step's marked probabilities must share one value
+  at or above `p0` or between `p0 / 2` and 1/2. The check also accepts a marked 1.
+  An unmarked probability cannot fall below the lowest marked probability of the
+  same step and cell. The Pearson likelihood and parametric bootstrap still give
+  zero the mass `p0` and do not move the fitted mass below zero.
 - **Backward compatibility is narrower than "unchanged".** The `"classic"`
   default originally left Pearson-transformed SPI outputs unchanged, but
   #1562 corrects the continuous fit by excluding exact zeros. Refitting a

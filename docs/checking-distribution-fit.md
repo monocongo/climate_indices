@@ -51,7 +51,8 @@ inputs, and plot a histogram of finite `pit.sel(time=slice("1981", "2010"))`
 values at a representative cell. A roughly uniform histogram is an informal
 check of the fitted probabilities, **not** an independent validation result.
 Exact zeros (and Pearson trace values below 0.0005) usually create a
-probability mass at `p0` with classic zero placement; gamma resets an all-zero
+probability mass at `p0` with classic zero placement (for Pearson Type III, at
+`p0 + (1 - p0)·F(0)`); gamma resets an all-zero
 calibration step's `p0` to 0, and Pearson
 support-limit masking can override the score. A spike is expected where
 `prob_zero` is high.
@@ -299,7 +300,11 @@ fit with a zero mass, mark all accumulated values below 0.0005 where
 fractions of finite probabilities. `n_valid` counts the probabilities that
 enter the statistics. An unmasked mixed-CDF probability below `p0` raises a
 mask error. A masked probability must match a supported point-mass placement
-at the input precision. For an all-zero gamma calibration step, the diagnostic
+at the input precision. A Pearson Type III zero mass is `p0` plus the fitted
+mass below zero, so where `0 < p0 < 1` the marked probabilities of a calendar
+step and cell must share one value, either at least `p0` or between `p0 / 2`
+and 1/2. An unmarked probability below the lowest marked probability of its
+step and cell also raises a mask error. For an all-zero gamma calibration step, the diagnostic
 accepts a masked probability of 0 with `prob_zero=1`. That step has
 `zero_share=1`, `n_valid=0`, and missing test statistics. Pearson Type III also
 permits 1 at its upper support limit. Check `distribution_used` from

@@ -14,9 +14,9 @@ the value contract is in {doc}`data_requirements`.
 - Input that satisfies {doc}`data_requirements`: complete chronological months, the
   366-day daily layout or Gregorian coordinates, declared units, and the missing
   values marked.
-- The years the input actually covers, and how much of the calibration window is
-  non-missing — for a single-series in-memory xarray input that contains NaNs,
-  the API raises when the window holds fewer than 30 effective non-NaN years.
+- The years the input covers and the number of valid observations in the
+  calibration period. See [Calibration period](data_requirements.md#calibration-period)
+  for the xarray functions that check for 30 years of non-NaN data.
 - For a gridded fit, a sense of how zero-inflated the precipitation is.
 
 ## Choose the distribution
@@ -107,7 +107,8 @@ does not, because its `P − PET` series has no physical zero mass (ADR-0015).
 
 - `"classic"` (the default) scores a zero at `Φ⁻¹(p0)`, the top of the zero mass.
   It matches NOAA/NCEI and SPEIbase output, so keep it whenever results are
-  compared with those products.
+  compared with those products. For Pearson Type III the zero mass in every mode
+  also holds any fitted probability below zero, `p0 + (1 − p0)·F(0)`.
 - Where zeros are common — arid cells, dry seasons, daily and short-timescale SPI
   — `p0` can exceed 0.5, and a completely dry period then scores `SPI ≥ 0`. Use
   `"center_of_mass"` or `"mean_zero"` there. `"center_of_mass"` (Stagge et al.,

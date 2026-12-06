@@ -250,13 +250,13 @@ evaluates:
 
 ```text
 H(x) = 0                      x < 0
-H(0) = p0
-H(x) = p0 + (1 - p0) F(x)     x > 0
+H(x) = p0 + (1 - p0) F(x)     x >= 0
 ```
 
-`H(0) = p0` is the classic zero handling
-([ADR-0015](https://github.com/monocongo/climate_indices/blob/main/docs/adr/0015-zero-handling-in-standardized-indices.md));
-the centre-of-mass zero handling of Stagge et al. (2015) is not applied. The sample estimator
+The formula holds at zero, so `H(0) = p0 + (1 - p0) F(0)` includes any fitted mass below
+zero, and a zero keeps `p0` where there is no usable fit
+([ADR-0015](https://github.com/monocongo/climate_indices/blob/main/docs/adr/0015-zero-handling-in-standardized-indices.md),
+decision 10); the centre-of-mass zero handling of Stagge et al. (2015) is not applied. The sample estimator
 of the partial moments is derived from the definition above, not from the text of Wang (1990),
 and the mixture follows Thom (1966); see [References](#references).
 
