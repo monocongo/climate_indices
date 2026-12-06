@@ -2115,7 +2115,7 @@ the grid rows is 15.3 to 20.2 GiB.
 **8 threads slower than 4** (first seen in the nClimGrid section of the RUST-011
 report above) reproduces with 8 blocks on both backends (Python 83.45 s against
 53.63 s, Rust 18.22 s against 8.734 s). With 64 blocks the Rust penalty goes
-away: 8 threads are 13% faster than 4 (5.517 s against 6.321 s, ranges not
+away: 8 threads take 13% less time than 4 (5.517 s against 6.321 s, ranges not
 overlapping), and the speedup is 2.2x against 1.9x, so more threads gain little.
 This fits unequal cores: 8 equal blocks on 8 threads must put some blocks on
 Efficiency cores, and the slowest sets the wall clock. Core speed has not been
