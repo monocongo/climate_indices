@@ -1,0 +1,631 @@
+{
+  "attribution": {
+    "jonking93 vs nclimdiv": {
+      "by_first_differing_stage": {
+        "z": 344
+      },
+      "compared_stages": [
+        "z",
+        "pdsi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 344,
+      "unattributed": 0
+    },
+    "ktripa vs nclimdiv": {
+      "by_first_differing_stage": {
+        "z": 344
+      },
+      "compared_stages": [
+        "z",
+        "pdsi",
+        "phdi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 344,
+      "unattributed": 0
+    },
+    "ktripa vs wells-oracle": {
+      "by_first_differing_stage": {
+        "dur": 344
+      },
+      "compared_stages": [
+        "dur",
+        "z_final",
+        "pdsi",
+        "phdi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 344,
+      "unattributed": 0
+    },
+    "library-native/pdsi vs library-python/pdsi": {
+      "by_first_differing_stage": {},
+      "compared_stages": [
+        "pr",
+        "pro",
+        "pl",
+        "r",
+        "tl",
+        "et",
+        "ro",
+        "alpha",
+        "beta",
+        "gamma",
+        "delta",
+        "trat",
+        "d",
+        "kprime",
+        "k",
+        "z",
+        "dur",
+        "pdsi",
+        "phdi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 0,
+      "unattributed": 0
+    },
+    "library-native/scpdsi vs library-python/scpdsi": {
+      "by_first_differing_stage": {},
+      "compared_stages": [
+        "pr",
+        "pro",
+        "pl",
+        "r",
+        "tl",
+        "et",
+        "ro",
+        "alpha",
+        "beta",
+        "gamma",
+        "delta",
+        "trat",
+        "d",
+        "kprime",
+        "k",
+        "z",
+        "dur",
+        "z_final",
+        "pdsi",
+        "phdi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 0,
+      "unattributed": 0
+    },
+    "library-python/pdsi vs jonking93": {
+      "by_first_differing_stage": {
+        "alpha": 30,
+        "beta": 48,
+        "delta": 27,
+        "gamma": 8,
+        "pl": 110,
+        "pr": 121
+      },
+      "compared_stages": [
+        "pr",
+        "pro",
+        "pl",
+        "alpha",
+        "beta",
+        "gamma",
+        "delta",
+        "trat",
+        "d",
+        "kprime",
+        "k",
+        "z",
+        "pdsi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 344,
+      "unattributed": 0
+    },
+    "library-python/pdsi vs nclimdiv": {
+      "by_first_differing_stage": {
+        "z": 344
+      },
+      "compared_stages": [
+        "z",
+        "pdsi",
+        "phdi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 344,
+      "unattributed": 0
+    },
+    "library-python/pdsi vs pdi_f-published": {
+      "by_first_differing_stage": {
+        "z": 341
+      },
+      "compared_stages": [
+        "z",
+        "pdsi",
+        "phdi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 341,
+      "unattributed": 0
+    },
+    "library-python/pdsi vs pdi_f-supplied-dp": {
+      "by_first_differing_stage": {
+        "pdsi": 310,
+        "pmdi": 31
+      },
+      "compared_stages": [
+        "pr",
+        "pro",
+        "pl",
+        "r",
+        "tl",
+        "et",
+        "ro",
+        "alpha",
+        "beta",
+        "gamma",
+        "delta",
+        "trat",
+        "d",
+        "kprime",
+        "k",
+        "z",
+        "pdsi",
+        "phdi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 341,
+      "unattributed": 0
+    },
+    "library-python/pdsi vs pdi_f-supplied-sp": {
+      "by_first_differing_stage": {
+        "beta": 7,
+        "d": 184,
+        "pl": 2,
+        "pr": 53,
+        "ro": 57,
+        "trat": 16,
+        "z": 22
+      },
+      "compared_stages": [
+        "pr",
+        "pro",
+        "pl",
+        "r",
+        "tl",
+        "et",
+        "ro",
+        "alpha",
+        "beta",
+        "gamma",
+        "delta",
+        "trat",
+        "d",
+        "kprime",
+        "k",
+        "z",
+        "pdsi",
+        "phdi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 341,
+      "unattributed": 0
+    },
+    "library-python/scpdsi vs ktripa": {
+      "by_first_differing_stage": {
+        "dur": 344
+      },
+      "compared_stages": [
+        "pr",
+        "pro",
+        "pl",
+        "r",
+        "tl",
+        "et",
+        "ro",
+        "d",
+        "kprime",
+        "k",
+        "z",
+        "dur",
+        "z_final",
+        "pdsi",
+        "phdi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 344,
+      "unattributed": 0
+    },
+    "library-python/scpdsi vs nclimdiv": {
+      "by_first_differing_stage": {
+        "z": 344
+      },
+      "compared_stages": [
+        "z",
+        "pdsi",
+        "phdi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 344,
+      "unattributed": 0
+    },
+    "library-python/scpdsi vs wells-oracle": {
+      "by_first_differing_stage": {},
+      "compared_stages": [
+        "dur",
+        "z_final",
+        "pdsi",
+        "phdi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 0,
+      "unattributed": 0
+    },
+    "pdi_f-published vs nclimdiv": {
+      "by_first_differing_stage": {
+        "z": 344
+      },
+      "compared_stages": [
+        "z",
+        "pdsi",
+        "phdi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 344,
+      "unattributed": 0
+    },
+    "pdi_f-supplied-dp vs nclimdiv": {
+      "by_first_differing_stage": {
+        "z": 344
+      },
+      "compared_stages": [
+        "z",
+        "pdsi",
+        "phdi",
+        "pmdi"
+      ],
+      "divisions_with_final_difference": 344,
+      "unattributed": 0
+    }
+  },
+  "expectations": {
+    "1": {
+      "hypotheses": [
+        "H1a",
+        "H1b",
+        "H1c",
+        "H1d"
+      ],
+      "passed": true
+    },
+    "2": {
+      "hypotheses": [
+        "H2a",
+        "H2b",
+        "H2c",
+        "H2d"
+      ],
+      "passed": false
+    },
+    "3": {
+      "hypotheses": [
+        "H3"
+      ],
+      "passed": true
+    },
+    "4": {
+      "hypotheses": [
+        "H4a",
+        "H4b"
+      ],
+      "passed": true
+    }
+  },
+  "harness_commit": "4d266838037b1daeaa46fdd79430f75315774394",
+  "hypotheses": {
+    "H1a": {
+      "passed": true,
+      "rows": [
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 4.2161829583164945e-12,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/pdsi vs pdi_f-supplied-dp",
+          "passed": true,
+          "stage": "z"
+        }
+      ]
+    },
+    "H1b": {
+      "passed": true,
+      "rows": [
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 0.0,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-native/pdsi vs library-python/pdsi",
+          "passed": true,
+          "stage": "z"
+        },
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 0.0,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-native/scpdsi vs library-python/scpdsi",
+          "passed": true,
+          "stage": "z"
+        }
+      ]
+    },
+    "H1c": {
+      "passed": true,
+      "rows": [
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 8.881784197001252e-15,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/scpdsi vs ktripa",
+          "passed": true,
+          "stage": "z"
+        }
+      ]
+    },
+    "H1d": {
+      "passed": true,
+      "rows": [
+        {
+          "criterion": "oracle",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 5.994543519349804e-07,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/scpdsi vs wells-oracle",
+          "passed": true,
+          "stage": "z_final"
+        }
+      ]
+    },
+    "H2a": {
+      "passed": false,
+      "rows": [
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 34,
+          "divisions_recorded": 344,
+          "max_d": 3.863365090014332,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/pdsi vs pdi_f-supplied-dp",
+          "passed": false,
+          "stage": "pdsi"
+        },
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 39,
+          "divisions_recorded": 344,
+          "max_d": 3.5537494834562855,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/pdsi vs pdi_f-supplied-dp",
+          "passed": false,
+          "stage": "phdi"
+        },
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 3,
+          "divisions_recorded": 344,
+          "max_d": 5.544663097731861,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/pdsi vs pdi_f-supplied-dp",
+          "passed": false,
+          "stage": "pmdi"
+        }
+      ]
+    },
+    "H2b": {
+      "passed": false,
+      "rows": [
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 0,
+          "divisions_recorded": 344,
+          "max_d": 38.33889373890418,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/pdsi vs jonking93",
+          "passed": false,
+          "stage": "pdsi"
+        },
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 0,
+          "divisions_recorded": 344,
+          "max_d": 37.6866941708068,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/pdsi vs jonking93",
+          "passed": false,
+          "stage": "pmdi"
+        }
+      ]
+    },
+    "H2c": {
+      "passed": true,
+      "rows": [
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 0.0,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-native/pdsi vs library-python/pdsi",
+          "passed": true,
+          "stage": "pdsi"
+        },
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 0.0,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-native/pdsi vs library-python/pdsi",
+          "passed": true,
+          "stage": "phdi"
+        },
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 0.0,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-native/pdsi vs library-python/pdsi",
+          "passed": true,
+          "stage": "pmdi"
+        },
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 0.0,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-native/scpdsi vs library-python/scpdsi",
+          "passed": true,
+          "stage": "pdsi"
+        },
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 0.0,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-native/scpdsi vs library-python/scpdsi",
+          "passed": true,
+          "stage": "phdi"
+        },
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 0.0,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-native/scpdsi vs library-python/scpdsi",
+          "passed": true,
+          "stage": "pmdi"
+        }
+      ]
+    },
+    "H2d": {
+      "passed": true,
+      "rows": [
+        {
+          "criterion": "oracle",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 4.655550913668094e-07,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/scpdsi vs wells-oracle",
+          "passed": true,
+          "stage": "pdsi"
+        },
+        {
+          "criterion": "oracle",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 4.655550913668094e-07,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/scpdsi vs wells-oracle",
+          "passed": true,
+          "stage": "phdi"
+        },
+        {
+          "criterion": "oracle",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 8.915321467739545e-07,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/scpdsi vs wells-oracle",
+          "passed": true,
+          "stage": "pmdi"
+        }
+      ]
+    },
+    "H3": {
+      "disagreeing": 33213,
+      "max_abs": 8.135098871671575,
+      "months": 528384,
+      "passed": true,
+      "share": 0.06285769440406977,
+      "share_percent": 6.285769440406977
+    },
+    "H4a": {
+      "passed": true,
+      "rows": [
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 8.881784197001252e-16,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/scpdsi vs ktripa",
+          "passed": true,
+          "stage": "kprime"
+        },
+        {
+          "criterion": "class",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 8.881784197001252e-15,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/scpdsi vs ktripa",
+          "passed": true,
+          "stage": "z"
+        }
+      ]
+    },
+    "H4b": {
+      "passed": true,
+      "rows": [
+        {
+          "criterion": "oracle",
+          "divisions": 344,
+          "divisions_passing": 344,
+          "divisions_recorded": 344,
+          "max_d": 2.7001354263589405e-07,
+          "max_mask_mismatch": 0.0,
+          "pair": "library-python/scpdsi vs wells-oracle",
+          "passed": true,
+          "stage": "dur"
+        }
+      ]
+    }
+  },
+  "preregistration": {
+    "commit": "7d09408abcdddbeb4ee7d423979d3ddaa3bf7a6d",
+    "tag": "prereg/1633-1"
+  }
+}
