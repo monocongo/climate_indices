@@ -4441,11 +4441,13 @@ class FitDiagnostics:
     ks_p_value: np.ndarray
     #: Whether a Pearson Type III fit fell back to gamma.
     fell_back_to_gamma: bool
-    #: The probability the transform scores a zero accumulation at, per calendar step:
-    #: ``prob_zero`` for gamma, and for Pearson Type III ``prob_zero`` plus the fitted
-    #: mass below zero, ``p0 + (1 - p0) F(0)`` (ADR-0015, decision 10). It equals
-    #: ``prob_zero`` where the fitted support starts at or above zero and where there is
-    #: no usable fit. A classic zero at a support limit is pinned to the limit instead.
+    #: The fitted mixed-CDF mass of a zero accumulation, per calendar step: ``prob_zero``
+    #: for gamma, and for Pearson Type III ``prob_zero`` plus the fitted mass below zero,
+    #: ``p0 + (1 - p0) F(0)`` (ADR-0015, decision 10). It equals ``prob_zero`` where the
+    #: fitted support starts at or above zero and where there is no usable fit. The
+    #: transform scores a zero there, with two exceptions: a classic zero at a support
+    #: limit is pinned to the limit, and an all-zero gamma step reports 1.0 here while
+    #: the transform scores its zeros at 0.
     #: It is last so that a positional construction keeps the fields it already passed.
     #: :func:`climate_indices.suitability.pit_uniformity` takes it for given parameters,
     #: not for ones the library fitted from the data (ADR-0015).

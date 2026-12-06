@@ -3376,9 +3376,11 @@ _FIT_DIAGNOSTICS_CF_METADATA: dict[str, dict[str, str]] = {
         "long_name": "Zero mass including the fitted mass below zero",
         "units": "1",
         "description": (
-            "Probability a zero accumulation scores at in the classic mode: prob_zero plus (1 - prob_zero) "
-            "times, for Pearson Type III, the fitted mass below zero. It equals prob_zero for gamma, where "
-            "the fitted Pearson Type III support starts at or above zero, and where there is no usable fit."
+            "Fitted mixed-CDF mass of a zero accumulation: prob_zero plus (1 - prob_zero) times, for Pearson "
+            "Type III, the fitted mass below zero. It equals prob_zero for gamma, where the fitted Pearson "
+            "Type III support starts at or above zero, and where there is no usable fit. The classic transform "
+            "scores a zero there, except at a support limit, where it pins the zero to the limit, and for an "
+            "all-zero gamma step, which reports 1 here and scores 0."
         ),
         "references": _FIT_DIAGNOSTICS_ADR_0015,
     },
