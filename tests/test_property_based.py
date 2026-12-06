@@ -584,7 +584,8 @@ def test_pdsi_awc_sensitivity(awc_low: float, awc_high: float) -> None:
     valid_low = pdsi_low[np.isfinite(pdsi_low)]
     valid_high = pdsi_high[np.isfinite(pdsi_high)]
 
-    assert valid_low.size and valid_high.size
+    assert valid_low.size
+    assert valid_high.size
     # strict, so a dropped or hard-coded AWC fails too
     assert np.mean(valid_high) > np.mean(valid_low), (
         f"Mean PDSI did not rise from AWC {awc_low} to {awc_high}: "
