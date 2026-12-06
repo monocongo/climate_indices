@@ -851,12 +851,23 @@ def test_pearson_zero_mass_is_the_probability_of_zero_without_a_usable_fit() -> 
 
 
 def test_pearson_zero_mass_does_not_pass_one() -> None:
-    # a float32 probability of zero can round the sum past 1
-    zero_mass = compute._pearson_zero_mass(
-        np.array([1.0, 0.9999999], dtype=np.float32), np.array([5.0, 5.0]), np.array([10.0, 10.0]), np.array([1.0, 1.0])
-    )
+    # F(0) = 1 (the support ends below zero): a float32 probability of zero rounds the sum past 1 unless it is held
+    p0 = np.random.default_rng(1773).uniform(size=1000).astype(np.float32)
+    loc, scale, skew = np.full(p0.shape, -5.0), np.full(p0.shape, 1.0), np.full(p0.shape, -1.0)
+    unclamped = p0 + (1.0 - p0) * np.ones(p0.shape)  # the CDF is float64, so the sum is
+    assert (unclamped > 1.0).any()  # the input does overshoot, so the clamp is what is under test
+    zero_mass = compute._pearson_zero_mass(p0, loc, scale, skew)
     assert (zero_mass <= 1.0).all()
-    assert zero_mass[0] == 1.0
+    np.testing.assert_allclose(zero_mass, 1.0, atol=1e-7)
+
+
+def test_pearson_zero_mass_is_the_probability_of_zero_for_a_non_finite_fit() -> None:
+    # the transform scores a zero at p0 alone where a parameter is not finite, as it does without a usable fit
+    p0 = np.full(3, 0.3)
+    zero_mass = compute._pearson_zero_mass(
+        p0, np.array([5.0, 5.0, np.nan]), np.array([np.inf, 10.0, 10.0]), np.array([1.0, np.inf, 1.0])
+    )
+    np.testing.assert_array_equal(zero_mass, p0)
 
 
 def test_zero_mass_variable_matches_numpy_and_is_described() -> None:

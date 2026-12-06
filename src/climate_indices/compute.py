@@ -1013,12 +1013,14 @@ def _pearson_zero_mass(
     """The Pearson Type III zero mass ``m = p0 + (1 - p0) F(0)`` (ADR-0015, decision 10).
 
     ``F(0)`` is the fitted mass below zero, which joins the point mass. It is the probability the
-    transform scores a classic zero at, from the same CDF. ``m = p0`` where there is no usable fit to
-    give an ``F(0)``. The sum is held at 1, which a float32 ``p0`` can round past.
+    transform scores a zero at, from the same CDF, except that a classic zero at a support limit is pinned
+    to the limit instead. ``m = p0`` where there is no usable fit to give an ``F(0)``. The sum is held at 1,
+    which a float32 ``p0`` can round past.
     """
     p0 = np.asarray(probabilities_of_zero)
     with np.errstate(invalid="ignore", divide="ignore"):
         below_zero = np.nan_to_num(_pearson_cdf(values=np.zeros(p0.shape), skew=skew, loc=loc, scale=scale))
+    below_zero = np.where(np.isfinite(skew) & np.isfinite(loc) & np.isfinite(scale), below_zero, 0.0)
     result: np.ndarray = np.minimum(p0 + (1.0 - p0) * below_zero, 1.0)
     return result
 
@@ -4419,7 +4421,9 @@ class FitDiagnostics:
     #: ``prob_zero`` for gamma, and for Pearson Type III ``prob_zero`` plus the fitted
     #: mass below zero, ``p0 + (1 - p0) F(0)`` (ADR-0015, decision 10). It equals
     #: ``prob_zero`` where the fitted support starts at or above zero and where there is
-    #: no usable fit. Pass it to :func:`climate_indices.suitability.pit_uniformity`.
+    #: no usable fit. A classic zero at a support limit is pinned to the limit instead.
+    #: :func:`climate_indices.suitability.pit_uniformity` takes it for given parameters,
+    #: not for ones the library fitted from the data (ADR-0015).
     zero_mass: np.ndarray
     #: Number of non-missing, non-zero calibration values entering the
     #: Kolmogorov-Smirnov test.
