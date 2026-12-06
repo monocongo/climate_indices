@@ -382,6 +382,25 @@ mod tests {
     use ndarray::array;
 
     #[test]
+    fn ks_of_a_column_with_an_unusable_parameter_is_nan_for_that_column_only() {
+        // every column holds 0.5, 1, 2
+        let values = ndarray::Array2::from_shape_fn((3, 5), |(row, _)| [0.5, 1.0, 2.0][row]);
+        let skews = array![0.0, 0.0, 0.0, f64::NAN, 0.0];
+        // With a finite skew and a positive scale, an infinite location puts every value
+        // at CDF 0 (D = 1) and an infinite scale at CDF 1/2 (D = 1/2), so only the guard
+        // keeps those two columns NaN. A zero scale and a NaN skew are NaN through
+        // `pearson_cdf` as well: those columns pin the documented contract, not the guard
+        let locs = array![f64::INFINITY, 1.0, 1.0, 1.0, 1.0];
+        let scales = array![1.0, f64::INFINITY, 0.0, 1.0, 1.0];
+        let d =
+            pearson_ks_statistics(values.view(), skews.view(), locs.view(), scales.view()).unwrap();
+        assert!(d.iter().take(4).all(|x| x.is_nan()), "{d:?}");
+        // The valid column follows the invalid columns to check that the loop continues.
+        // For N(1, 1), the largest gap is the CDF at x = 0.5, ndtr(-0.5).
+        assert!((d[4] - 0.308_537_538_725_986_94).abs() < 1e-14, "{d:?}");
+    }
+
+    #[test]
     fn fit_of_a_symmetric_sample_has_zero_skew() {
         // 1..=7 has tau_3 = 0, so scale = lambda_2 * sqrt(pi)
         let sample = array![[1.0], [2.0], [3.0], [4.0], [5.0], [6.0], [7.0]];
@@ -545,6 +564,69 @@ mod tests {
     }
 
     #[test]
+    fn gamma_shape_for_moderate_l_skewness_matches_the_root() {
+        // the rational start for tau_3 >= 1/3 is good to about 2e-5, and the root finder
+        // brackets it by 10 percent. A wrong coefficient misses the root and the start
+        // comes back: 0.18 for tau_3 = 0.5. The references are SciPy brentq roots of
+        // 6 I_{1/3}(a, 2a) - 3 = tau_3, which agree across brackets to 1e-14
+        let cases = [
+            (0.4, 0.688_910_574_093_76),
+            (0.5, 0.421_828_528_099_88),
+            (0.6, 0.266_084_449_013_84),
+        ];
+        for (t3, wanted) in cases {
+            let actual = gamma_shape(t3);
+            assert!(
+                (actual - wanted).abs() <= 1e-11 * wanted,
+                "gamma_shape({t3}) = {actual:e}, expected {wanted:e}"
+            );
+        }
+    }
+
+    #[test]
+    fn gamma_shape_at_one_percent_l_skewness_uses_the_large_shape_expansion() {
+        // The leading shape is 1061, above the switch at 1000. The expansion differs
+        // from the exact root by 5.4e-10, above the 1.1e-11 expansion tolerance.
+        let t3 = 0.01;
+        let actual = gamma_shape(t3);
+        let expansion = 1_061.134_749_195_808_8;
+        assert!(
+            (actual - expansion).abs() <= 1e-14 * expansion,
+            "gamma_shape({t3}) = {actual:e}, expected {expansion:e}"
+        );
+        // mpmath betainc and findroot at 60 digits, with exact 1/3 and binary64 t3.
+        let root = 1_061.134_749_195_266_7;
+        assert!(
+            (actual - root).abs() <= 1e-12 * root,
+            "{actual:e} != {root:e}"
+        );
+    }
+
+    #[test]
+    fn fit_rejects_a_column_whose_scale_overflows() {
+        // tau_3 is 1 - 1.4e-13, a gamma shape of 4.9e-14, and a scale of about
+        // lambda_2 / sqrt(shape) = 5e301 * 4.5e6, past f64::MAX; every sum stays finite.
+        // `lmoments.fit_spatial` marks the same column invalid
+        let sample = array![[2e302], [2e302], [2e302 * (1.0 + 1e-13)], [4e302]];
+        let moments = sample_lmoments(sample.iter(), &mut Vec::new()).unwrap();
+        let [_, scale, skew] = pelpe3(moments);
+        assert_eq!(scale, f64::INFINITY);
+        assert!(skew.is_finite());
+
+        let fit = pearson_parameters(sample.view());
+        assert!(!fit.valid[0]);
+        assert_eq!(
+            (
+                fit.probabilities_of_zero[0],
+                fit.locs[0],
+                fit.scales[0],
+                fit.skews[0]
+            ),
+            (0.0, 0.0, 0.0, 0.0)
+        );
+    }
+
+    #[test]
     fn fit_keeps_a_tiny_but_non_zero_skew() {
         // tau_3 is about 1.6e-4: above the 1e-8 normal limit, where alpha is about
         // 1.2e6, so the large-shape expansion applies and poch takes its asymptotic
@@ -592,6 +674,26 @@ mod tests {
         assert_eq!(pearson_cdf(f64::NEG_INFINITY, -1.0, 0.0, 1.0), 0.0);
         // a near-zero skew is the normal CDF
         assert_eq!(pearson_cdf(0.0, 1e-6, 0.0, 1.0), 0.5);
+    }
+
+    #[test]
+    fn cdf_at_the_transition_skew_is_still_the_pearson_cdf() {
+        // SciPy switches to the normal CDF below |skew| = 1.6e-5, not at it, and
+        // there the two differ by 1.06e-6 at the location. References are
+        // scipy.stats.pearson3.cdf 1.17.0 at x = 0, loc = 0, scale = 1
+        let cutoff = 1.6e-5_f64;
+        let below_cutoff = f64::from_bits(cutoff.to_bits() - 1);
+        assert_eq!(pearson_cdf(0.0, below_cutoff, 0.0, 1.0), 0.5);
+        let positive = pearson_cdf(0.0, cutoff, 0.0, 1.0);
+        assert!(
+            (positive - 0.500_001_063_846_081_1).abs() < 1e-12,
+            "{positive:e}"
+        );
+        let negative = pearson_cdf(0.0, -cutoff, 0.0, 1.0);
+        assert!(
+            (negative - 0.499_998_936_153_918_94).abs() < 1e-12,
+            "{negative:e}"
+        );
     }
 
     #[test]
