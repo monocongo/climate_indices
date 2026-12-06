@@ -610,3 +610,4 @@ class TestKolmogorovSmirnovParity:
         assert warning.distribution_name == "gamma"
         assert warning.poor_fit_count == 12
         assert warning.total_steps == 12
+        assert warning.threshold == pytest.approx(compute.GOODNESS_OF_FIT_P_VALUE_THRESHOLD)
