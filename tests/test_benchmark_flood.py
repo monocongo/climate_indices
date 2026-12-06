@@ -221,6 +221,12 @@ def test_budget_policy_accepts_a_faster_and_rejects_a_slower_rust_path() -> None
     assert _within_budget(1.5, 1.0, budget=2.0)
 
 
+def test_timing_refuses_a_run_that_reaches_no_rust_kernel(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An extension that declines the dispatch must fail the timing, not time Python against itself."""
+    with pytest.raises(AssertionError, match="no Rust kernel ran"):
+        _time_both_paths(monkeypatch, ModuleType("no_kernels"), _api_run(3, 2))
+
+
 @pytest.mark.benchmark
 @pytest.mark.parametrize("side", [8, 32])
 def test_flood_events_scan_throughput(benchmark, side: int) -> None:
