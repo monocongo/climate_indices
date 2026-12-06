@@ -214,7 +214,8 @@ From `git log --follow` on the Palmer module and its successors.
 ## Provenance and licence statement
 
 REFIMPL-27 ([#1629](https://github.com/monocongo/climate_indices/issues/1629)).
-Status: **proposed** until the maintainer approves the wording. It records the
+Status: **approved** by the maintainer on 2026-12-06, in the wording merged in
+[#1766](https://github.com/monocongo/climate_indices/pull/1766). It records the
 history and the maintainer's account (2026-12-04). It gives no legal opinion and
 changes no licence.
 
