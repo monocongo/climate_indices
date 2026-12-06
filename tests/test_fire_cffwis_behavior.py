@@ -577,6 +577,33 @@ def test_empty_outputs_raise() -> None:
         _run_orchestrator(weather, outputs=[])
 
 
+def test_initial_state_of_the_wrong_type_raises() -> None:
+    state = fire.DMCState(dmc=np.array(10.0), trailing_gap_days=None)
+    with pytest.raises(InvalidArgumentError, match="initial_state must be a CFFWISState") as raised:
+        _run_orchestrator(_reference_weather(), initial_state=state)
+    assert raised.value.argument_name == "initial_state"
+    assert raised.value.argument_value == "DMCState"
+
+
+@pytest.mark.parametrize("missing", ["latitude_degrees_north", "month"])
+def test_numpy_input_requires_latitude_and_month(missing: str) -> None:
+    weather = _reference_weather()
+    arguments = {"latitude_degrees_north": weather.latitude, "month": weather.month}
+    arguments[missing] = None  # type: ignore[assignment]
+    with pytest.raises(InvalidArgumentError, match=f"{missing} is required for NumPy array input") as raised:
+        fire.cffwis(weather.temperature, weather.humidity, weather.wind, weather.precipitation, **arguments)
+    assert raised.value.argument_name == missing
+    assert raised.value.argument_value == "None"
+
+
+def test_wind_overflowing_the_kilometers_per_hour_conversion_raises() -> None:
+    weather = _reference_weather()
+    weather = replace(weather, wind=np.full_like(weather.wind, 1e308))
+    with pytest.raises(InvalidArgumentError, match="too large to convert to kilometers per hour") as raised:
+        _run_orchestrator(weather)
+    assert raised.value.argument_name == "wind_speed_meters_per_second"
+
+
 # ------------------------------------------------------------------------------
 # orchestrator: state and spin-up
 
