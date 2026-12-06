@@ -2516,6 +2516,18 @@ class TestXarrayAdapterMultiInput:
         assert isinstance(result, xr.DataArray)
         assert result.shape == sample_monthly_precip_da.shape
 
+    def test_primary_parameter_listed_as_a_secondary(self, sample_monthly_precip_da):
+        """Naming the primary parameter among the secondaries leaves the kernel's inputs unchanged (#1790)."""
+
+        @xarray_adapter(additional_input_names=["values"], infer_params=False)
+        def scale_by(values: np.ndarray, factor: int = 1) -> np.ndarray:
+            assert isinstance(values, np.ndarray)
+            return values * factor
+
+        result = scale_by(sample_monthly_precip_da, factor=2)
+
+        np.testing.assert_array_equal(result.values, sample_monthly_precip_da.values * 2)
+
     def test_cf_metadata_applied_with_multi_input(self, sample_monthly_precip_da, sample_monthly_pet_da):
         """CF metadata correctly applied with multiple inputs."""
 

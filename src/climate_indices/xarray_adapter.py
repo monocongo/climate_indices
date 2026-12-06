@@ -2001,7 +2001,8 @@ def _series_arguments(
             continue
         # extract .values from the aligned DataArray
         if pos_index is not None:
-            numpy_args[pos_index] = numpy_args[pos_index].values
+            # read the aligned DataArray, not numpy_args: position 0 already holds the primary's values
+            numpy_args[pos_index] = prepared.args[pos_index].values
             time_series_arg_positions.add(pos_index)
         else:
             valid_kwargs[name] = prepared.kwargs[name].values
