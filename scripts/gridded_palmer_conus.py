@@ -291,11 +291,15 @@ def assign_divisions(lat: np.ndarray, lon: np.ndarray, polygons: Sequence[Any]) 
 
 
 def division_means(values: np.ndarray, labels: np.ndarray, weights: np.ndarray, divisions: int) -> np.ndarray:
-    """Weighted mean of ``(time, cells)`` per division, over each month's finite cells; ``(time, divisions)``."""
+    """Weighted mean of ``(time, cells)`` per division, over each month's finite cells; ``(time, divisions)``.
+
+    ``values`` may be float32; each month is widened to float64 on its own, so no copy of the whole period is made.
+    """
     means = np.full((values.shape[0], divisions), np.nan)
     assigned = labels >= 0
-    labels, weights, values = labels[assigned], weights[assigned], values[:, assigned]
-    for month, row in enumerate(values):
+    labels, weights = labels[assigned], weights[assigned]
+    for month, series in enumerate(values):
+        row = series[assigned].astype(np.float64)
         finite = np.isfinite(row)
         total = np.bincount(labels[finite], weights[finite], divisions)
         summed = np.bincount(labels[finite], weights[finite] * row[finite], divisions)
@@ -372,10 +376,12 @@ def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
     summary: dict[str, Any] = {}
     per_division: dict[str, Any] = {}
     with xr.open_zarr(out_dir / "palmer.zarr", consolidated=False) as grid:
-        rows, cols = cell_indices(grid["lat"].values, lat), cell_indices(grid["lon"].values, lon)
+        rows_da = xr.DataArray(cell_indices(grid["lat"].values, lat), dims="cell")
+        cols_da = xr.DataArray(cell_indices(grid["lon"].values, lon), dims="cell")
         for names in (STANDARD, SELF_CALIBRATED):
             for name, reference_name in zip(names, STANDARD, strict=True):
-                values = grid[name].isel(time=slice(0, months)).values[:, rows, cols].astype(np.float64)
+                # pointwise on the lazy array: only the land cells of the compared months are read, as stored (float32)
+                values = grid[name].isel(time=slice(0, months), lat=rows_da, lon=cols_da).values
                 means = division_means(values, labels, np.cos(np.radians(lat)), len(codes))
                 reference = np.load(NCLIMDIV / f"{reference_name}.npy")[:, offset : offset + months]
                 records = [agreement(means[:, i], reference[i]) for i in range(len(codes))]

@@ -188,6 +188,9 @@ def test_division_assignment_and_weighted_means() -> None:
     np.testing.assert_allclose(means[0], [(w30 * 1.0 + w60 * 4.0) / (w30 + w60), 7.0], rtol=1e-12)
     assert means[1, 0] == pytest.approx(4.0)
     assert np.isnan(means[1, 1])
+    # the grid is read as stored, float32; widening each month inside the loop must not change a bit
+    stored = conus.division_means(values.astype(np.float32), labels, np.cos(np.radians(lat)), 2)
+    np.testing.assert_array_equal(stored, means)
 
 
 def test_agreement_uses_only_finite_pairs() -> None:
