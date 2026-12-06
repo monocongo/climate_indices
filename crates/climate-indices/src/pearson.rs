@@ -586,14 +586,30 @@ mod tests {
     fn gamma_shape_below_one_percent_l_skewness_is_the_large_shape_expansion() {
         // 1 / (3 pi t3^2) = 4244 is past the switch at 1000, so the large-shape expansion
         // answers. It is plain arithmetic, the same doubles as lmoments._pe3_gamma_shape,
-        // and the root-finding path lands about 1e-11 away, so this pins the branch and
-        // each term: flipping the sign of the last one moves the value by 6.7e-9
+        // so this pins each term: flipping the sign of the last one moves the value by 6.7e-9
         let t3 = 0.005;
         let actual = gamma_shape(t3);
         let expansion = 4_244.233_653_485_225;
+        let tolerance = 1e-14 * expansion;
         assert!(
-            (actual - expansion).abs() <= 1e-14 * expansion,
+            (actual - expansion).abs() <= tolerance,
             "gamma_shape({t3}) = {actual:e}, expected {expansion:e}"
+        );
+        // the branch is pinned only if the root-finding path it replaces falls outside
+        // that tolerance, so solve with the bracket gamma_shape would use and measure it:
+        // it lands 6.7e-8 away (relative 1.6e-11), about 1500 times the 4.2e-11 tolerance
+        let start = start_shape(t3);
+        let root_path = find_root(
+            |a| 6.0 * incbet(a, 2.0 * a, 1.0 / 3.0) - 3.0 - t3,
+            0.9 * start,
+            1.1 * start,
+        )
+        .unwrap();
+        let gap = (root_path - expansion).abs();
+        assert!(
+            gap > 100.0 * tolerance,
+            "root path {root_path:e} is {gap:e} from the expansion, {:.1}x the tolerance",
+            gap / tolerance
         );
         // and the expansion is the right answer: the root of 6 I_{1/3}(a, 2a) - 3 = t3
         // from SciPy's betainc and brentq, which depends on the bracket at about 1e-9
