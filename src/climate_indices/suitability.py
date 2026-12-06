@@ -2175,6 +2175,57 @@ def _checked_zero_mass(
     return checked
 
 
+def _point_mass_placement(
+    *,
+    sample: np.ndarray,
+    valid: np.ndarray,
+    mass: np.ndarray,
+    p0: np.ndarray,
+    point_mass: np.ndarray,
+    boundary: np.ndarray,
+    exact_mass: bool,
+    tolerance: float,
+    distribution: Distribution,
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """Where a marked probability may sit, and for Pearson the lowest marked value that bounds the unmasked ones.
+
+    ``exact_mass`` is true when the caller supplied the Pearson zero mass ``m``.
+    """
+    # Probability-scale center_of_mass and mean_zero both use half the zero mass.
+    centre = (point_mass / 2).astype(sample.dtype, copy=False)
+    if distribution is not Distribution.pearson:
+        placement = (sample == boundary) | ((p0 > 0) & (p0 < 1) & (sample == centre))
+        if distribution is Distribution.gamma:
+            # Gamma SPI emits 0 for all-zero steps, but fit_diagnostics reports the fitted mass of 1.
+            placement |= (p0 == 1) & (sample == 0)
+        return placement, None
+    # Without zero_mass, the Pearson zero mass m (p0 plus the fitted mass below zero) is unknown to this call: a
+    # step's marked probabilities share one value, m, at least p0, or m / 2, between p0 / 2 and 1/2. With it,
+    # they are m or m / 2 exactly. A classic upper-support limit overrides it with 1.
+    lowest = np.min(sample, axis=0, where=valid & mass, initial=np.inf)
+    if not exact_mass:
+        scored = (sample >= boundary) | ((sample >= centre) & (sample <= 0.5))
+    else:
+        # Bounded comparisons at input precision: abs() over the whole sample would promote it to float64.
+        scored = ((sample >= boundary - tolerance) & (sample <= boundary + tolerance)) | (
+            (sample >= centre - tolerance) & (sample <= centre + tolerance)
+        )
+        # A classic zero below the support is pinned to the limit rather than scored at m, so where the fitted
+        # mass below zero is that small the pin is a placement too, up to the rounding of the limit. An upper limit
+        # pins to 1, which every placement accepts.
+        with np.errstate(invalid="ignore", divide="ignore"):
+            below_zero = (point_mass - p0) / (1 - p0)
+        if np.any(below_zero <= _SUPPORT_LIMIT_PIN):
+            lower_pin = p0 + (1 - p0) * _SUPPORT_LIMIT_PIN
+            scored |= (
+                (below_zero <= _SUPPORT_LIMIT_PIN) & (sample >= p0 - tolerance) & (sample <= lower_pin + tolerance)
+            )
+    partial_mass = (p0 > 0) & (p0 < 1)
+    shared = partial_mass & (sample == lowest) & scored
+    placement = (sample == 1) | shared | ((p0 == 0) & (sample == 0))
+    return placement, np.where(partial_mass & np.isfinite(lowest), lowest, 0.0)
+
+
 def _continuous_mixed_pit(
     sample: np.ndarray,
     valid: np.ndarray,
@@ -2204,40 +2255,17 @@ def _continuous_mixed_pit(
         raise ValueError("trace_mask must mark a subset of zero_mask.")
     # Compare at input precision so rounding the mixed CDF to float32 does not change the boundary.
     boundary = point_mass.astype(sample.dtype, copy=False)
-    # Probability-scale center_of_mass and mean_zero both use half the zero mass.
-    centre = (point_mass / 2).astype(sample.dtype, copy=False)
-    pearson_floor = None
-    if distribution is Distribution.pearson:
-        # Without zero_mass, the Pearson zero mass m (p0 plus the fitted mass below zero) is unknown to this call: a
-        # step's marked probabilities share one value, m, at least p0, or m / 2, between p0 / 2 and 1/2. With it,
-        # they are m or m / 2 exactly. A classic upper-support limit overrides it with 1.
-        lowest = np.min(sample, axis=0, where=valid & mass, initial=np.inf)
-        if zero_mass is None:
-            scored = (sample >= boundary) | ((sample >= centre) & (sample <= 0.5))
-        else:
-            # Bounded comparisons at input precision: abs() over the whole sample would promote it to float64.
-            scored = ((sample >= boundary - tolerance) & (sample <= boundary + tolerance)) | (
-                (sample >= centre - tolerance) & (sample <= centre + tolerance)
-            )
-            # A classic zero below the support is pinned to the limit rather than scored at m, so where the fitted
-            # mass below zero is that small the pin is a placement too, up to the rounding of the limit. An upper limit
-            # pins to 1, which every placement accepts.
-            with np.errstate(invalid="ignore", divide="ignore"):
-                below_zero = (point_mass - p0) / (1 - p0)
-            if np.any(below_zero <= _SUPPORT_LIMIT_PIN):
-                lower_pin = p0 + (1 - p0) * _SUPPORT_LIMIT_PIN
-                scored |= (
-                    (below_zero <= _SUPPORT_LIMIT_PIN) & (sample >= p0 - tolerance) & (sample <= lower_pin + tolerance)
-                )
-        partial_mass = (p0 > 0) & (p0 < 1)
-        shared = partial_mass & (sample == lowest) & scored
-        placement = (sample == 1) | shared | ((p0 == 0) & (sample == 0))
-        pearson_floor = np.where(partial_mass & np.isfinite(lowest), lowest, 0.0)
-    else:
-        placement = (sample == boundary) | ((p0 > 0) & (p0 < 1) & (sample == centre))
-        if distribution is Distribution.gamma:
-            # Gamma SPI emits 0 for all-zero steps, but fit_diagnostics reports the fitted mass of 1.
-            placement |= (p0 == 1) & (sample == 0)
+    placement, pearson_floor = _point_mass_placement(
+        sample=sample,
+        valid=valid,
+        mass=mass,
+        p0=p0,
+        point_mass=point_mass,
+        boundary=boundary,
+        exact_mass=zero_mass is not None,
+        tolerance=tolerance,
+        distribution=distribution,
+    )
     if np.any(valid & mass & ~np.isfinite(point_mass)):
         raise ValueError(f"{limit_name} must be finite where zero_mask marks a probability.")
     if np.any(valid & mass & ~placement):
@@ -2504,7 +2532,7 @@ def _pit_numpy(
 
 
 def pit_uniformity(
-    probabilities: np.ndarray | xr.DataArray,
+    probabilities: np.ndarray | xr.DataArray,  # NOSONAR (S107) each public keyword is part of the contract
     scale: int,
     *,
     distribution: Distribution,
