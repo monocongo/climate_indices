@@ -581,15 +581,17 @@ def test_pdsi_awc_sensitivity(awc_low: float, awc_high: float) -> None:
             calibration_year_final=2009,
         )
 
-    valid_low = pdsi_low[np.isfinite(pdsi_low)]
-    valid_high = pdsi_high[np.isfinite(pdsi_high)]
+    # Compare the same complete set of months at both capacities.
+    assert pdsi_low.shape == precip.shape
+    assert pdsi_high.shape == precip.shape
+    assert np.isfinite(pdsi_low).all()
+    assert np.isfinite(pdsi_high).all()
 
-    assert valid_low.size
-    assert valid_high.size
+    mean_low = pdsi_low.mean()
+    mean_high = pdsi_high.mean()
     # strict, so a dropped or hard-coded AWC fails too
-    assert np.mean(valid_high) > np.mean(valid_low), (
-        f"Mean PDSI did not rise from AWC {awc_low} to {awc_high}: "
-        f"high={np.mean(valid_high):.3f}, low={np.mean(valid_low):.3f}"
+    assert mean_high > mean_low, (
+        f"Mean PDSI did not rise from AWC {awc_low} to {awc_high}: high={mean_high:.3f}, low={mean_low:.3f}"
     )
 
 
