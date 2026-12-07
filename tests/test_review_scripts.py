@@ -109,12 +109,20 @@ def test_spei_gamma_conditioning_perturbation_is_deterministic_and_preserves_zer
 
 
 def test_spei_gamma_conditioning_usdm_category_edges_match_protocol() -> None:
+    from climate_indices import suitability
+
     # Protocol upper-inclusive boundaries: <= -2.0 is D4 (5), ..., (-0.8, -0.5] is D0 (1), > -0.5 is none (0).
-    values = np.array([-2.5, -2.0, -1.999, -1.6, -1.3, -0.8, -0.5, -0.499, 0.0, np.nan])
-    expected = np.array([5, 5, 4, 4, 3, 2, 1, 0, 0, -1], dtype=np.int8)
+    values = np.array([-np.inf, -2.5, -2.0, -1.999, -1.6, -1.3, -0.8, -0.5, -0.499, 0.0, np.inf, np.nan])
+    expected = np.array([-1, 5, 5, 4, 4, 3, 2, 1, 0, 0, -1, -1], dtype=np.int8)
     np.testing.assert_array_equal(spei_gamma_conditioning.usdm_category(values), expected)
-    shifted = np.array([-2.5, -1.999, -1.999, -1.6, -1.3, -0.8, -0.499, -0.499, np.nan, 0.0])
-    # Only index 1 (D4 -> D3) and index 6 (D0 -> none) change among finite pairs.
+    # Cross-check against climate_indices.suitability.drought_category on finite edges and neighbors.
+    probe = np.array([-2.5, -2.0, -2.0 + 1e-12, -1.6, -1.3, -0.8, -0.5, -0.5 + 1e-12, 0.5])
+    np.testing.assert_array_equal(
+        spei_gamma_conditioning.usdm_category(probe),
+        suitability.drought_category(probe, output_scale="normal").astype(np.int8),
+    )
+    shifted = np.array([-np.inf, -2.5, -1.999, -1.999, -1.6, -1.3, -0.8, -0.499, -0.499, np.nan, np.inf, 0.0])
+    # Only index 2 (D4 -> D3) and index 7 (D0 -> none) change among finite pairs.
     assert spei_gamma_conditioning.count_usdm_class_changes(values, shifted) == 2
 
 
@@ -130,6 +138,8 @@ def test_spei_gamma_conditioning_summarize_dataset_stratifies_regimes() -> None:
             "ll_gap_norm": 40.0,
             "max_diff_rel1e14": 1.2,
             "usdm_changes_rel1e14": 3,
+            "non_finite_rel1e14": 0,
+            "mask_mismatch_rel1e14": 0,
         },
         {
             "unit": "0101",
@@ -137,10 +147,12 @@ def test_spei_gamma_conditioning_summarize_dataset_stratifies_regimes() -> None:
             "month": 2,
             "shape": 12.0,
             "shape_pert": 12.0,
-            "sd_ratio": 1.0,
+            "sd_ratio": None,
             "ll_gap_norm": 2.0,
             "max_diff_rel1e14": 1e-12,
             "usdm_changes_rel1e14": 0,
+            "non_finite_rel1e14": 1,
+            "mask_mismatch_rel1e14": 0,
         },
         {
             "unit": "0102",
@@ -152,8 +164,10 @@ def test_spei_gamma_conditioning_summarize_dataset_stratifies_regimes() -> None:
             "ll_gap_norm": -25.0,
             "max_diff_rel1e14": 0.02,
             "usdm_changes_rel1e14": 1,
+            "non_finite_rel1e14": 0,
+            "mask_mismatch_rel1e14": 0,
         },
-        {"unit": "0103", "scale": 3, "error": "base: FitError: synthetic"},
+        {"unit": "0103", "scale": 3, "error": "direct: FitError: synthetic"},
     ]
     summary = spei_gamma_conditioning.summarize_dataset(rows, n_units=3)
     assert len(summary["errors"]) == 1
@@ -165,6 +179,10 @@ def test_spei_gamma_conditioning_summarize_dataset_stratifies_regimes() -> None:
     assert s1["stalled_ll_below_norm_by_1"] == 1
     assert s1["stalled_with_shape_gt_50"] == 1
     assert s1["sd_ratio_off_by_15pct"] == 1
+    assert s1["max_sd_ratio"]["value"] == pytest.approx(2.1)
+    assert s1["min_ll_gap_norm"]["value"] == pytest.approx(-25.0)
+    assert s1["non_finite_excluded_rel1e14"] == 1
+    assert s1["mask_mismatch_rel1e14"] == 0
     assert s1["units_with_shape_gt_50"] == 1
     assert s1["units_with_shape_gt_50_and_rel1e14_gt_5e-3"] == 1
     assert s1["rel1e14"]["shape_gt_50"]["max"] == pytest.approx(0.02)
@@ -176,8 +194,129 @@ def test_spei_gamma_conditioning_summarize_dataset_stratifies_regimes() -> None:
     s12 = summary["by_scale"]["12"]
     assert s12["total_fits"] == 0
     assert s12["share_shape_gt_50"] is None
+    assert s12["max_sd_ratio"] is None
+    assert s12["min_ll_gap_norm"] is None
     assert s12["rel1e14"]["shape_gt_50"]["count"] == 0
     assert s12["rel1e14"]["shape_gt_50"]["median"] is None
+
+
+def test_spei_gamma_conditioning_analyze_unit_and_direct_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    import pandas as pd
+
+    monkeypatch.setattr(spei_gamma_conditioning, "SCALES", (1, 3))
+    values = [10.0 + (i % 7) + (i // 12) * 0.5 for i in range(48)]
+    # Month 1 (Jan) is constant 0.0 to exercise n_zeros > 0 and sd_ratio is None.
+    for i in range(0, 48, 12):
+        values[i] = 0.0
+
+    calls: list[int] = []
+
+    def fake_fit(
+        monthly: pd.Series, scale: int, *, verify_spi: bool = False
+    ) -> tuple[pd.Series, dict[int, tuple[float, float, float]]]:
+        calls.append(scale)
+        # Fail only on the direct-sum call (3rd call for scale=3: scale=1 on length 46).
+        if scale == 1 and len(monthly) == 46:
+            raise RuntimeError("direct-sum fit failed")
+        rolled = monthly.rolling(scale).sum().dropna()
+        out = pd.Series(np.linspace(-1.5, 1.5, len(rolled)), index=rolled.index, dtype=float)
+        params = {m: (10.0 + m, -2.0, 1.5) for m in range(1, 13)}
+        return out, params
+
+    monkeypatch.setattr(spei_gamma_conditioning, "_fit_spei_gamma", fake_fit)
+    rows = spei_gamma_conditioning._analyze_unit(("stub", values, "2000-01-01", False))
+    errors = [r for r in rows if "error" in r]
+    assert len(errors) == 1
+    assert errors[0]["scale"] == 3
+    assert "direct: RuntimeError: direct-sum fit failed" in errors[0]["error"]
+    jan_s1 = next(r for r in rows if "error" not in r and r["scale"] == 1 and r["month"] == 1)
+    assert jan_s1["n_zeros"] == 4
+    assert jan_s1["sd_ratio"] is None
+    assert jan_s1["max_diff_direct"] is None
+    feb_s3 = next(r for r in rows if "error" not in r and r["scale"] == 3 and r["month"] == 2)
+    assert feb_s3["max_diff_direct"] is None
+    assert feb_s3["shape_direct"] is None
+    assert feb_s3["max_accum_diff_direct"] is not None
+
+
+def test_spei_gamma_conditioning_main_guards_and_payload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import hashlib as hl
+
+    fake_csv = b"date,Prec [m/d] 260_DEBILT\n2000-01-01,0.001\n"
+    fake_sha = hl.sha256(fake_csv).hexdigest()
+    monkeypatch.setattr(spei_gamma_conditioning, "DEBILT_SHA256", fake_sha)
+    monkeypatch.setattr(spei_gamma_conditioning, "ROOT", tmp_path)
+    palmer_dir = tmp_path / "tests" / "fixture" / "palmer"
+    (palmer_dir / "0101").mkdir(parents=True)
+    monkeypatch.setattr(spei_gamma_conditioning, "PALMER_DIR", palmer_dir)
+    monkeypatch.setattr(spei_gamma_conditioning, "EXPECTED_PALMER_DIVISIONS", 2)
+    monkeypatch.setattr(spei_gamma_conditioning, "EXPECTED_PALMER_MONTHS", 4)
+    np.save(palmer_dir / "0101" / "precips.npy", np.array([1.0, 2.0, 3.0, 4.0]))
+
+    # Guard 1: wrong division count
+    with pytest.raises(SystemExit, match="expected 2 Palmer divisions"):
+        spei_gamma_conditioning.main(fake_csv)
+
+    # Guard 2: wrong array shape
+    (palmer_dir / "0102").mkdir(parents=True)
+    np.save(palmer_dir / "0102" / "precips.npy", np.array([1.0, 2.0]))
+    with pytest.raises(SystemExit, match="expected \\(4,\\)"):
+        spei_gamma_conditioning.main(fake_csv)
+
+    # Guard 3: T1/precip digest mismatch
+    np.save(palmer_dir / "0102" / "precips.npy", np.array([1.0, 2.0, 3.0, 4.0]))
+    checksums = tmp_path / "checksums.json"
+    checksums.write_text(json.dumps({"precip": {"files": 2, "sha256": "0" * 64}}), encoding="utf-8")
+    monkeypatch.setattr(spei_gamma_conditioning, "T1_CHECKSUMS", checksums)
+    with pytest.raises(SystemExit, match="does not match"):
+        spei_gamma_conditioning.main(fake_csv)
+
+    # Success path with matching digest and stubbed worker
+    good_digest = spei_gamma_conditioning.subset_digest(
+        [palmer_dir / "0101" / "precips.npy", palmer_dir / "0102" / "precips.npy"],
+        root=tmp_path,
+    )
+    checksums.write_text(json.dumps({"precip": {"files": 2, "sha256": good_digest}}), encoding="utf-8")
+    captured: list[dict[str, Any]] = []
+
+    def fake_worker(payload: dict[str, Any]) -> dict[str, Any]:
+        captured.append(payload)
+        return {
+            "software": {"platform": "test-os", "python": "3.12.13", "spei": "0.8.3"},
+            "debilt_months": 1,
+            "debilt_span": "2000-01 to 2000-01",
+            "debilt_rows": [],
+            "palmer_rows": [],
+            "unit_check_inches_vs_mm": {},
+        }
+
+    monkeypatch.setattr(spei_gamma_conditioning, "run_in_vonk_env", fake_worker)
+    report = spei_gamma_conditioning.main(fake_csv)
+    assert len(captured) == 1
+    assert captured[0]["debilt_csv_text"] == fake_csv.decode("utf-8")
+    assert report["inputs"]["debilt_sha256"] == fake_sha
+    assert report["inputs"]["palmer_precip_sha256"] == good_digest
+    assert report["inputs"]["palmer_divisions"] == 2
+    assert report["software"]["platform"] == "test-os"
+
+
+def test_spei_gamma_conditioning_run_in_vonk_env_argv_and_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    run = Mock(return_value=argparse.Namespace(stdout=b'log line\nRESULT {"ok": true}\n', stderr=b""))
+    monkeypatch.setattr(spei_gamma_conditioning.subprocess, "run", run)
+    result = spei_gamma_conditioning.run_in_vonk_env({"k": 1})
+    assert result == {"ok": True}
+    argv = run.call_args.args[0]
+    assert argv[:5] == ["uv", "run", "--locked", "--project", str(spei_gamma_conditioning.VONK_SPEI_PROJECT)]
+    assert argv[5:7] == ["python", "-I"]
+    assert argv[-1] == "--worker"
+
+    run.return_value = argparse.Namespace(stdout=b"RESULT {not-json}\n", stderr=b"")
+    with pytest.raises(SystemExit, match="invalid JSON"):
+        spei_gamma_conditioning.run_in_vonk_env({"k": 1})
+
+    run.return_value = argparse.Namespace(stdout=b"no marker here\n", stderr=b"")
+    with pytest.raises(SystemExit, match="emitted no RESULT line"):
+        spei_gamma_conditioning.run_in_vonk_env({"k": 1})
 
 
 @pytest.mark.parametrize(

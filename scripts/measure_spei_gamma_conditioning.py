@@ -5,9 +5,11 @@ Evaluates ``spei`` 0.8.3's default free-location gamma maximum-likelihood fit
 and SPI-12 on:
 
 1. The pinned De Bilt monthly precipitation record (``DEBILT.csv``, read from
-   stdin and verified by SHA-256 before invoking the comparator environment).
+   stdin, verified by SHA-256 before invoking the comparator environment, and
+   resampled to monthly totals inside that locked environment).
 2. All 344 CONUS climate divisions in ``tests/fixture/palmer/`` (``T1/precip``,
-   1,536 monthly values in inches, 1895-01 to 2022-12).
+   1,536 monthly values in inches, 1895-01 to 2022-12, verified against
+   ``intercomparison/inputs/t1/checksums.json``).
 3. A 32-division stride (every 11th division) comparing native inches against
    millimetres (``* 25.4``) to check scale-conversion sensitivity.
 
@@ -15,8 +17,9 @@ For every calendar-month fit, the script records the fitted shape, location,
 scale, fitted-to-sample standard-deviation ratio, log-likelihood relative to
 the closed-form normal MLE (the ``shape -> inf`` limit of a three-parameter
 gamma), sensitivity to a deterministic ``1e-14`` relative input perturbation
-(preserving exact zeros), and — for SPI-3 and SPI-12 — sensitivity to direct
-window summation versus pandas' running ``rolling().sum()``.
+(preserving exact zeros), non-finite/mask-mismatch counts, and — for SPI-3 and
+SPI-12 — sensitivity to direct window summation versus pandas' running
+``rolling().sum()``.
 
 Run with the pinned De Bilt CSV on stdin (not committed; MIT-licensed in
 ``martinvonk/spei``):
@@ -35,6 +38,7 @@ import importlib
 import io
 import json
 import os
+import platform
 import subprocess  # nosec B404 # Only uv runs, with module-built arguments and no shell.
 import sys
 from importlib.metadata import version
@@ -61,12 +65,20 @@ USDM_EDGES: tuple[float, ...] = (-2.0, -1.6, -1.3, -0.8, -0.5)
 
 ROOT = Path(__file__).resolve().parents[1]
 PALMER_DIR = ROOT / "tests" / "fixture" / "palmer"
+T1_CHECKSUMS = ROOT / "intercomparison" / "inputs" / "t1" / "checksums.json"
 VONK_SPEI_PROJECT = ROOT / "intercomparison" / "adapters" / "vonk_spei"
 
 
 def unit_seed(unit_name: str) -> int:
     """Derive a deterministic 32-bit integer seed from a unit name."""
     return int.from_bytes(hashlib.sha256(unit_name.encode("utf-8")).digest()[:4], "big")
+
+
+def subset_digest(paths: list[Path], *, root: Path = ROOT) -> str:
+    """Compute the T1 subset SHA-256 (matching ``tests/test_input_tiers.py``)."""
+    names = sorted(path.relative_to(root).as_posix() for path in paths)
+    listing = "".join(f"{hashlib.sha256((root / name).read_bytes()).hexdigest()}  {name}\n" for name in names)
+    return hashlib.sha256(listing.encode("utf-8")).hexdigest()
 
 
 def perturb_relative(
@@ -149,6 +161,8 @@ def summarize_regime(
     changes = [int(row.get(class_change_key, 0)) for row in valid]
     raw_shape_pert = worst.get(shape_pert_key)
     shape_pert = _clean_float(float(raw_shape_pert)) if raw_shape_pert is not None else None
+    raw_sd_ratio = worst.get("sd_ratio")
+    sd_ratio = _clean_float(float(raw_sd_ratio)) if raw_sd_ratio is not None else None
     return {
         "count": count,
         "median": float(np.median(diffs)),
@@ -160,7 +174,7 @@ def summarize_regime(
             "month": int(worst["month"]),
             "shape": float(worst["shape"]),
             "shape_perturbed": shape_pert,
-            "sd_ratio": _clean_float(float(worst.get("sd_ratio", float("nan")))),
+            "sd_ratio": sd_ratio,
             "ll_gap_norm": _clean_float(float(worst.get("ll_gap_norm", float("nan")))),
         },
         "above_1e-6": int(np.count_nonzero(diffs > 1e-6)),
@@ -176,6 +190,27 @@ def summarize_regime(
     }
 
 
+def _extreme_row(
+    rows: list[dict[str, Any]],
+    key: str,
+    *,
+    find_max: bool,
+) -> dict[str, Any] | None:
+    valid = [row for row in rows if row.get(key) is not None and np.isfinite(row[key])]
+    if not valid:
+        return None
+    chosen = max(valid, key=lambda r: float(r[key])) if find_max else min(valid, key=lambda r: float(r[key]))
+    raw_sd = chosen.get("sd_ratio")
+    return {
+        "value": float(chosen[key]),
+        "unit": chosen["unit"],
+        "month": int(chosen["month"]),
+        "shape": float(chosen["shape"]),
+        "sd_ratio": _clean_float(float(raw_sd)) if raw_sd is not None else None,
+        "ll_gap_norm": _clean_float(float(chosen.get("ll_gap_norm", float("nan")))),
+    }
+
+
 def summarize_dataset(rows: list[dict[str, Any]], *, n_units: int) -> dict[str, Any]:
     """Summarize prevalence and perturbation sensitivity by timescale and shape regime."""
     errors = [row for row in rows if "error" in row]
@@ -188,8 +223,25 @@ def summarize_dataset(rows: list[dict[str, Any]], *, n_units: int) -> dict[str, 
         interior = [row for row in sub if SHAPE_IRREGULAR_THRESHOLD <= float(row["shape"]) <= SHAPE_RIDGE_THRESHOLD]
         irregular = [row for row in sub if float(row["shape"]) < SHAPE_IRREGULAR_THRESHOLD]
         le_ridge = [row for row in sub if float(row["shape"]) <= SHAPE_RIDGE_THRESHOLD]
-        stalled = [row for row in sub if float(row["ll_gap_norm"]) < -LL_STALL_MARGIN]
-        bad_sd = [row for row in sub if abs(float(row["sd_ratio"]) - 1.0) > SD_RATIO_TOLERANCE]
+        stalled = [
+            row
+            for row in sub
+            if row.get("ll_gap_norm") is not None
+            and np.isfinite(row["ll_gap_norm"])
+            and float(row["ll_gap_norm"]) < -LL_STALL_MARGIN
+        ]
+        bad_sd = [
+            row
+            for row in sub
+            if row.get("sd_ratio") is not None
+            and np.isfinite(row["sd_ratio"])
+            and abs(float(row["sd_ratio"]) - 1.0) > SD_RATIO_TOLERANCE
+        ]
+        accum_diffs = [
+            float(row["max_accum_diff_direct"])
+            for row in sub
+            if row.get("max_accum_diff_direct") is not None and np.isfinite(row["max_accum_diff_direct"])
+        ]
 
         scale_summary: dict[str, Any] = {
             "total_fits": total,
@@ -210,6 +262,10 @@ def summarize_dataset(rows: list[dict[str, Any]], *, n_units: int) -> dict[str, 
             "share_stalled": round(len(stalled) / total, 6) if total else None,
             "stalled_with_shape_gt_50": sum(1 for row in stalled if float(row["shape"]) > SHAPE_RIDGE_THRESHOLD),
             "sd_ratio_off_by_15pct": len(bad_sd),
+            "max_sd_ratio": _extreme_row(sub, "sd_ratio", find_max=True),
+            "min_ll_gap_norm": _extreme_row(sub, "ll_gap_norm", find_max=False),
+            "non_finite_excluded_rel1e14": sum(int(row.get("non_finite_rel1e14", 0)) for row in sub),
+            "mask_mismatch_rel1e14": sum(int(row.get("mask_mismatch_rel1e14", 0)) for row in sub),
             "units_with_shape_gt_50": len({row["unit"] for row in ridge}),
             "units_with_shape_gt_50_and_rel1e14_gt_5e-3": len(
                 {
@@ -229,6 +285,9 @@ def summarize_dataset(rows: list[dict[str, Any]], *, n_units: int) -> dict[str, 
             },
         }
         if scale > 1:
+            scale_summary["non_finite_excluded_direct"] = sum(int(row.get("non_finite_direct", 0)) for row in sub)
+            scale_summary["mask_mismatch_direct"] = sum(int(row.get("mask_mismatch_direct", 0)) for row in sub)
+            scale_summary["max_accum_diff_direct"] = max(accum_diffs) if accum_diffs else None
             scale_summary["direct_sum"] = {
                 "all": summarize_regime(sub, "max_diff_direct", "usdm_changes_direct", "shape_direct"),
                 "shape_gt_50": summarize_regime(ridge, "max_diff_direct", "usdm_changes_direct", "shape_direct"),
@@ -274,6 +333,18 @@ def _fit_spei_gamma(
     return out, params
 
 
+def _pair_diagnostics(a: np.ndarray, b: np.ndarray) -> tuple[float | None, int, int, int]:
+    """Return ``(max_abs_diff, usdm_changes, non_finite_excluded, mask_mismatch)``."""
+    fin_a = np.isfinite(a)
+    fin_b = np.isfinite(b)
+    both = fin_a & fin_b
+    non_finite_excluded = int(np.count_nonzero(~both))
+    mask_mismatch = int(np.count_nonzero(fin_a ^ fin_b))
+    max_diff = float(np.max(np.abs(a[both] - b[both]))) if both.any() else None
+    changes = count_usdm_class_changes(a, b)
+    return max_diff, changes, non_finite_excluded, mask_mismatch
+
+
 def _analyze_unit(task: tuple[str, list[float], str, bool]) -> list[dict[str, Any]]:
     """Measure spei free-location gamma fits and perturbation sensitivity for one series."""
     name, values, start, verify_spi = task
@@ -298,6 +369,7 @@ def _analyze_unit(task: tuple[str, list[float], str, bool]) -> list[dict[str, An
         rolled = s_base.rolling(scale).sum().dropna()
         out_direct: pd.Series | None = None
         p_direct: dict[int, tuple[float, float, float]] | None = None
+        s_direct: pd.Series | None = None
         if scale > 1:
             direct_vals = np.full(len(arr), np.nan)
             for i in range(scale - 1, len(arr)):
@@ -305,7 +377,8 @@ def _analyze_unit(task: tuple[str, list[float], str, bool]) -> list[dict[str, An
             s_direct = pd.Series(direct_vals, index=idx, dtype=float).dropna()
             try:
                 out_direct, p_direct = _fit_spei_gamma(s_direct, scale=1)
-            except Exception:
+            except Exception as exc:
+                rows.append({"unit": name, "scale": scale, "error": f"direct: {type(exc).__name__}: {exc}"})
                 out_direct = None
                 p_direct = None
 
@@ -319,26 +392,31 @@ def _analyze_unit(task: tuple[str, list[float], str, bool]) -> list[dict[str, An
             m_mask = base_months == month
             vb = out_base[m_mask].to_numpy()
             vp = out_pert[m_mask].to_numpy()
-            both = np.isfinite(vb) & np.isfinite(vp)
-            max_diff = float(np.max(np.abs(vb[both] - vp[both]))) if both.any() else None
-            changes_rel = count_usdm_class_changes(vb, vp)
+            max_diff, changes_rel, non_fin_rel, mismatch_rel = _pair_diagnostics(vb, vp)
 
             direct_diff: float | None = None
             shape_direct: float | None = None
             changes_dir = 0
+            non_fin_dir = 0
+            mismatch_dir = 0
+            max_accum_diff: float | None = None
             if out_direct is not None and p_direct is not None and direct_months is not None:
                 shape_direct = p_direct[month][0]
                 vd = out_direct[direct_months == month].to_numpy()
-                both_d = np.isfinite(vb) & np.isfinite(vd)
-                if both_d.any():
-                    direct_diff = float(np.max(np.abs(vb[both_d] - vd[both_d])))
-                    changes_dir = count_usdm_class_changes(vb, vd)
+                direct_diff, changes_dir, non_fin_dir, mismatch_dir = _pair_diagnostics(vb, vd)
+            if s_direct is not None:
+                x_roll = rolled[rolled_months == month].to_numpy()
+                x_dir = s_direct[rolled_months == month].to_numpy()
+                if len(x_roll) == len(x_dir) and len(x_roll) > 0:
+                    max_accum_diff = float(np.max(np.abs(x_roll - x_dir)))
 
             x = rolled[rolled_months == month].to_numpy()
             sample_sd = float(np.std(x, ddof=1))
+            sd_ddof0 = float(np.std(x, ddof=0))
             fitted_sd = float(np.sqrt(shape) * sc)
             ll_gamma = float(scs.gamma.logpdf(x, shape, loc=loc, scale=sc).sum())
-            ll_norm = float(scs.norm.logpdf(x, loc=float(np.mean(x)), scale=float(np.std(x, ddof=0))).sum())
+            ll_norm = float(scs.norm.logpdf(x, loc=float(np.mean(x)), scale=sd_ddof0).sum()) if sd_ddof0 > 0 else None
+            ll_gap_norm = _clean_float(ll_gamma - ll_norm) if ll_norm is not None else None
             rows.append(
                 {
                     "unit": name,
@@ -354,13 +432,18 @@ def _analyze_unit(task: tuple[str, list[float], str, bool]) -> list[dict[str, An
                     "fitted_sd": fitted_sd,
                     "sample_sd": sample_sd,
                     "sd_ratio": fitted_sd / sample_sd if sample_sd > 0 else None,
-                    "ll_gamma": ll_gamma,
-                    "ll_norm": ll_norm,
-                    "ll_gap_norm": ll_gamma - ll_norm,
+                    "ll_gamma": _clean_float(ll_gamma),
+                    "ll_norm": _clean_float(ll_norm) if ll_norm is not None else None,
+                    "ll_gap_norm": ll_gap_norm,
                     "max_diff_rel1e14": max_diff,
                     "usdm_changes_rel1e14": changes_rel,
+                    "non_finite_rel1e14": non_fin_rel,
+                    "mask_mismatch_rel1e14": mismatch_rel,
                     "max_diff_direct": direct_diff,
                     "usdm_changes_direct": changes_dir,
+                    "non_finite_direct": non_fin_dir,
+                    "mask_mismatch_direct": mismatch_dir,
+                    "max_accum_diff_direct": max_accum_diff,
                 }
             )
     return rows
@@ -430,7 +513,12 @@ def _check_inches_vs_mm(div_paths: list[Path]) -> dict[str, Any]:
 def _worker_main() -> None:
     """Entry point executed inside the locked intercomparison/adapters/vonk_spei environment."""
     payload = json.load(sys.stdin)
-    debilt_rows = _analyze_unit(("debilt", payload["debilt_values"], payload["debilt_start"], True))
+    frame = pd.read_csv(io.StringIO(payload["debilt_csv_text"]), index_col=0, parse_dates=True)
+    monthly = frame[DEBILT_COLUMN].multiply(1e3).resample("ME").sum()
+    debilt_start = f"{monthly.index[0]:%Y-%m}-01"
+    debilt_span = f"{monthly.index[0]:%Y-%m} to {monthly.index[-1]:%Y-%m}"
+    debilt_rows = _analyze_unit(("debilt", [float(v) for v in monthly.to_numpy()], debilt_start, True))
+
     palmer_dir = Path(payload["palmer_dir"])
     div_dirs = sorted(p for p in palmer_dir.iterdir() if p.is_dir() and (p / "precips.npy").exists())
     tasks = [
@@ -447,12 +535,15 @@ def _worker_main() -> None:
     unit_check = _check_inches_vs_mm([d / "precips.npy" for d in div_dirs[::stride]])
     report = {
         "software": {
+            "platform": platform.platform(),
             "python": sys.version.split()[0],
             "spei": version("spei"),
             "numpy": version("numpy"),
             "pandas": version("pandas"),
             "scipy": version("scipy"),
         },
+        "debilt_months": len(monthly),
+        "debilt_span": debilt_span,
         "debilt_rows": debilt_rows,
         "palmer_rows": palmer_rows,
         "unit_check_inches_vs_mm": unit_check,
@@ -504,16 +595,19 @@ def main(debilt_bytes: bytes) -> dict[str, Any]:
         raise SystemExit(
             f"expected {EXPECTED_PALMER_DIVISIONS} Palmer divisions in {PALMER_DIR}, found {len(div_dirs)}"
         )
-    for div in div_dirs:
-        arr = np.load(div / "precips.npy")
+    precip_paths = [div / "precips.npy" for div in div_dirs]
+    for path in precip_paths:
+        arr = np.load(path)
         if arr.shape != (EXPECTED_PALMER_MONTHS,):
-            raise SystemExit(f"{div.name}: expected ({EXPECTED_PALMER_MONTHS},), found {arr.shape}")
+            raise SystemExit(f"{path.parent.name}: expected ({EXPECTED_PALMER_MONTHS},), found {arr.shape}")
 
-    frame = pd.read_csv(io.BytesIO(debilt_bytes), index_col=0, parse_dates=True)
-    monthly = frame[DEBILT_COLUMN].multiply(1e3).resample("ME").sum()
+    recorded_t1 = json.loads(T1_CHECKSUMS.read_text(encoding="utf-8"))["precip"]
+    palmer_digest = subset_digest(precip_paths, root=ROOT)
+    if palmer_digest != recorded_t1["sha256"]:
+        raise SystemExit(f"T1/precip: sha256 {palmer_digest} does not match {T1_CHECKSUMS} ({recorded_t1['sha256']})")
+
     payload = {
-        "debilt_start": f"{monthly.index[0]:%Y-%m}-01",
-        "debilt_values": [float(v) for v in monthly.to_numpy()],
+        "debilt_csv_text": debilt_bytes.decode("utf-8"),
         "palmer_dir": str(PALMER_DIR),
         "unit_check_stride": UNIT_CHECK_STRIDE,
     }
@@ -524,10 +618,11 @@ def main(debilt_bytes: bytes) -> dict[str, Any]:
     return {
         "inputs": {
             "debilt_sha256": digest,
-            "debilt_months": len(monthly),
-            "debilt_span": f"{monthly.index[0]:%Y-%m} to {monthly.index[-1]:%Y-%m}",
+            "debilt_months": raw["debilt_months"],
+            "debilt_span": raw["debilt_span"],
             "palmer_divisions": len(div_dirs),
             "palmer_months_per_division": EXPECTED_PALMER_MONTHS,
+            "palmer_precip_sha256": palmer_digest,
             "scales": list(SCALES),
             "rel_eps": REL_EPS,
             "seed": SEED,
@@ -550,5 +645,4 @@ if __name__ == "__main__":
     elif len(sys.argv) != 1 or sys.stdin.isatty():
         raise SystemExit(__doc__)
     else:
-        os.environ.setdefault("PYTHONUTF8", "1")
         print(json.dumps(main(sys.stdin.buffer.read()), indent=2, allow_nan=False))
