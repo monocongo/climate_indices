@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal, overload
+from typing import Any, Literal, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -181,6 +182,188 @@ def _validate_kbdi_configuration(
             valid_values="'metric', 'imperial'",
         )
     _validate_recurrence_options(nan_policy, max_gap_days, spin_up, "initial_kbdi", initial_kbdi, initial_state)
+
+
+def _kbdi_mean_annual(
+    mean_annual_precipitation: npt.ArrayLike | xr.DataArray | None,
+    precipitation: npt.NDArray[np.float64],
+    spatial_shape: tuple[int, ...],
+) -> npt.NDArray[np.float64]:
+    """Resolve the climatology: the supplied one, or the record's own mean annual total."""
+    if mean_annual_precipitation is None:
+        finite_precipitation = np.isfinite(precipitation)
+        valid_days = np.count_nonzero(finite_precipitation, axis=0)
+        if np.any(valid_days < _KBDI_MINIMUM_MEAN_ANNUAL_RECORD_DAYS):
+            raise InvalidArgumentError(
+                "Deriving mean_annual_precipitation requires at least 10,950 finite daily values per cell.",
+                argument_name="mean_annual_precipitation",
+                argument_value=f"minimum finite days {int(np.min(valid_days))}",
+                valid_values="An explicit climatology or at least 10,950 finite daily values per cell",
+            )
+        mean_annual = np.sum(np.where(finite_precipitation, precipitation, 0.0), axis=0) / valid_days * 365.25
+    else:
+        mean_annual = _static_spatial_array(mean_annual_precipitation, spatial_shape, "mean_annual_precipitation")
+    if np.any(np.isinf(mean_annual)) or np.any(np.isfinite(mean_annual) & (mean_annual <= 0.0)):
+        raise InvalidArgumentError(
+            "mean_annual_precipitation must be positive where finite.",
+            argument_name="mean_annual_precipitation",
+            argument_value="non-positive or infinite value",
+            valid_values="Positive finite values or NaN",
+        )
+    return mean_annual
+
+
+def _kbdi_initial_arrays(
+    initial_kbdi: npt.ArrayLike | xr.DataArray | None,
+    initial_state: KBDIState | None,
+    spatial_shape: tuple[int, ...],
+    units: Literal["metric", "imperial"],
+    maximum: float,
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64], npt.NDArray[np.int64]]:
+    """Resolve the starting KBDI, wet-spell and trailing-gap arrays from a seed or a state."""
+    if initial_state is not None:
+        return _kbdi_state_arrays(initial_state, spatial_shape, units, maximum)
+    if initial_kbdi is None:
+        kbdi_value = np.zeros(spatial_shape, dtype=np.float64)
+    else:
+        kbdi_value = _kbdi_initial_value(initial_kbdi, spatial_shape, maximum)
+    return kbdi_value, np.zeros(spatial_shape, dtype=np.float64), np.full(spatial_shape, -1, dtype=np.int64)
+
+
+def _kbdi_to_metric(
+    precipitation: npt.NDArray[np.float64],
+    temperature: npt.NDArray[np.float64],
+    mean_annual: npt.NDArray[np.float64],
+    kbdi_value: npt.NDArray[np.float64],
+    wet_spell: npt.NDArray[np.float64],
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+]:
+    """Convert imperial inputs and state to the metric units the recurrence runs in.
+
+    Returns precipitation, temperature, mean annual precipitation, KBDI, and
+    the wet-spell total, converted into new arrays.
+    """
+    with np.errstate(over="ignore"):
+        precipitation = precipitation * 25.4
+        # the factor is grouped so the intermediate product cannot overflow
+        temperature = (temperature - 32.0) * (5.0 / 9.0)
+        mean_annual = mean_annual * 25.4
+        kbdi_value = kbdi_value * _KBDI_MM_PER_POINT
+        wet_spell = wet_spell * 25.4
+    if (
+        np.any(np.isinf(precipitation))
+        or np.any(np.isinf(temperature))
+        or np.any(np.isinf(mean_annual))
+        or np.any(np.isinf(wet_spell))
+    ):
+        raise InvalidArgumentError(
+            "Imperial inputs must be representable in metric units: the conversion overflows float64.",
+            argument_name=(
+                "precipitation/maximum_temperature/mean_annual_precipitation/initial_state.wet_spell_precipitation"
+            ),
+            argument_value="finite value too large to convert to metric units",
+            valid_values="Finite values that do not overflow the metric conversion",
+        )
+    return precipitation, temperature, mean_annual, kbdi_value, wet_spell
+
+
+def _kbdi_build_step(
+    kbdi_value: npt.NDArray[np.float64],
+    precipitation_array: npt.NDArray[np.float64],
+    temperature_array: npt.NDArray[np.float64],
+    mean_annual: npt.NDArray[np.float64],
+    wet_spell: npt.NDArray[np.float64],
+) -> Callable[[int, npt.NDArray[np.bool_] | None], npt.NDArray[np.float64]]:
+    """Build the one-day KBDI update over the metric arrays.
+
+    The step reads the caller's state arrays in place and updates ``wet_spell``
+    in place, so the shared day loop, the native kernel and the final state
+    all see the same carried values.
+    """
+
+    def step(day: int, active: npt.NDArray[np.bool_] | None = None) -> npt.NDArray[np.float64]:
+        """Advance KBDI one day for the active cells, updating the wet-spell state."""
+        kbdi_state, precipitation_day, temperature_day, mean_annual_day, wet_state = _active_view(
+            active,
+            kbdi_value,
+            precipitation_array[day],
+            temperature_array[day],
+            mean_annual,
+            wet_spell,
+        )
+        wet_state = wet_state.copy()
+
+        rainy = precipitation_day > 0.0
+        event_total = wet_state + precipitation_day
+        crossing_threshold = rainy & (wet_state <= _KBDI_RAIN_THRESHOLD_MM) & (event_total > _KBDI_RAIN_THRESHOLD_MM)
+        continuing_wet_spell = rainy & (wet_state > _KBDI_RAIN_THRESHOLD_MM)
+        net_rain = np.zeros_like(precipitation_day)
+        net_rain[crossing_threshold] = event_total[crossing_threshold] - _KBDI_RAIN_THRESHOLD_MM
+        net_rain[continuing_wet_spell] = precipitation_day[continuing_wet_spell]
+        updated_wet_spell = np.where(rainy, event_total, 0.0)
+
+        after_rain = np.maximum(0.0, kbdi_state - net_rain)
+        drying = np.zeros_like(after_rain)
+        drought_day = (temperature_day >= _KBDI_DRYING_TEMPERATURE_CELSIUS) & (after_rain < _KBDI_MAX_MM)
+        with np.errstate(over="ignore"):
+            drying[drought_day] = (
+                (_KBDI_MAX_MM - after_rain[drought_day])
+                * (0.968 * np.exp(0.0875 * temperature_day[drought_day] + 1.5552) - 8.30)
+                / (1.0 + 10.88 * np.exp(-0.001736 * mean_annual_day[drought_day]))
+                * 1e-3
+            )
+        updated: npt.NDArray[np.float64] = np.minimum(_KBDI_MAX_MM, after_rain + np.maximum(drying, 0.0))
+
+        if active is None:
+            wet_spell[:] = updated_wet_spell
+        else:
+            wet_spell[active] = updated_wet_spell
+        return updated
+
+    return step
+
+
+def _kbdi_result(
+    values_array: npt.NDArray[np.float64],
+    state_gap_array: npt.NDArray[np.int64] | None,
+    kbdi_value: npt.NDArray[np.float64],
+    wet_spell: npt.NDArray[np.float64],
+    *,
+    spatial_shape: tuple[int, ...],
+    units: Literal["metric", "imperial"],
+    return_state: bool,
+) -> npt.NDArray[np.float64] | KBDIResult:
+    """Convert the values and carried state back to ``units`` and shape the return value."""
+    state_gap_days: npt.NDArray[np.int64] | None = (
+        None if state_gap_array is None else state_gap_array.reshape(spatial_shape).copy()
+    )
+
+    if units == "imperial":
+        returned_values = values_array / _KBDI_MM_PER_POINT
+        returned_kbdi = kbdi_value / _KBDI_MM_PER_POINT
+        returned_wet_spell = wet_spell / 25.4
+    else:
+        returned_values = values_array
+        returned_kbdi = kbdi_value
+        returned_wet_spell = wet_spell
+
+    result = returned_values.reshape(-1, *spatial_shape)
+    if not return_state:
+        return result
+    return KBDIResult(
+        values=result,
+        state=KBDIState(
+            kbdi=returned_kbdi.reshape(spatial_shape).copy(),
+            wet_spell_precipitation=returned_wet_spell.reshape(spatial_shape).copy(),
+            trailing_gap_days=state_gap_days,
+            units=units,
+        ),
+    )
 
 
 @overload
@@ -363,106 +546,16 @@ def kbdi(
     precipitation_array = precipitation_array.reshape(precipitation_array.shape[0], *internal_spatial_shape)
     temperature_array = temperature_array.reshape(precipitation_array.shape)
     maximum = 800.0 if units == "imperial" else _KBDI_MAX_MM
-    if mean_annual_precipitation is None:
-        finite_precipitation = np.isfinite(precipitation_array)
-        valid_days = np.count_nonzero(finite_precipitation, axis=0)
-        if np.any(valid_days < _KBDI_MINIMUM_MEAN_ANNUAL_RECORD_DAYS):
-            raise InvalidArgumentError(
-                "Deriving mean_annual_precipitation requires at least 10,950 finite daily values per cell.",
-                argument_name="mean_annual_precipitation",
-                argument_value=f"minimum finite days {int(np.min(valid_days))}",
-                valid_values="An explicit climatology or at least 10,950 finite daily values per cell",
-            )
-        mean_annual = np.sum(np.where(finite_precipitation, precipitation_array, 0.0), axis=0) / valid_days * 365.25
-    else:
-        mean_annual = _static_spatial_array(
-            mean_annual_precipitation, internal_spatial_shape, "mean_annual_precipitation"
-        )
-    if np.any(np.isinf(mean_annual)) or np.any(np.isfinite(mean_annual) & (mean_annual <= 0.0)):
-        raise InvalidArgumentError(
-            "mean_annual_precipitation must be positive where finite.",
-            argument_name="mean_annual_precipitation",
-            argument_value="non-positive or infinite value",
-            valid_values="Positive finite values or NaN",
-        )
-
-    if initial_state is None:
-        if initial_kbdi is None:
-            kbdi_value = np.zeros(internal_spatial_shape, dtype=np.float64)
-        else:
-            kbdi_value = _kbdi_initial_value(initial_kbdi, internal_spatial_shape, maximum)
-        wet_spell = np.zeros(internal_spatial_shape, dtype=np.float64)
-        trailing_gap_days = np.full(internal_spatial_shape, -1, dtype=np.int64)
-    else:
-        kbdi_value, wet_spell, trailing_gap_days = _kbdi_state_arrays(
-            initial_state,
-            internal_spatial_shape,
-            units,
-            maximum,
-        )
-
+    mean_annual = _kbdi_mean_annual(mean_annual_precipitation, precipitation_array, internal_spatial_shape)
+    kbdi_value, wet_spell, trailing_gap_days = _kbdi_initial_arrays(
+        initial_kbdi, initial_state, internal_spatial_shape, units, maximum
+    )
     if units == "imperial":
-        with np.errstate(over="ignore"):
-            precipitation_array = precipitation_array * 25.4
-            # the factor is grouped so the intermediate product cannot overflow
-            temperature_array = (temperature_array - 32.0) * (5.0 / 9.0)
-            mean_annual = mean_annual * 25.4
-            kbdi_value = kbdi_value * _KBDI_MM_PER_POINT
-            wet_spell = wet_spell * 25.4
-        if (
-            np.any(np.isinf(precipitation_array))
-            or np.any(np.isinf(temperature_array))
-            or np.any(np.isinf(mean_annual))
-            or np.any(np.isinf(wet_spell))
-        ):
-            raise InvalidArgumentError(
-                "Imperial inputs must be representable in metric units: the conversion overflows float64.",
-                argument_name=(
-                    "precipitation/maximum_temperature/mean_annual_precipitation/initial_state.wet_spell_precipitation"
-                ),
-                argument_value="finite value too large to convert to metric units",
-                valid_values="Finite values that do not overflow the metric conversion",
-            )
-
-    def step(day: int, active: npt.NDArray[np.bool_] | None = None) -> npt.NDArray[np.float64]:
-        """Advance KBDI one day for the active cells, updating the wet-spell state."""
-        kbdi_state, precipitation_day, temperature_day, mean_annual_day, wet_state = _active_view(
-            active,
-            kbdi_value,
-            precipitation_array[day],
-            temperature_array[day],
-            mean_annual,
-            wet_spell,
+        precipitation_array, temperature_array, mean_annual, kbdi_value, wet_spell = _kbdi_to_metric(
+            precipitation_array, temperature_array, mean_annual, kbdi_value, wet_spell
         )
-        wet_state = wet_state.copy()
 
-        rainy = precipitation_day > 0.0
-        event_total = wet_state + precipitation_day
-        crossing_threshold = rainy & (wet_state <= _KBDI_RAIN_THRESHOLD_MM) & (event_total > _KBDI_RAIN_THRESHOLD_MM)
-        continuing_wet_spell = rainy & (wet_state > _KBDI_RAIN_THRESHOLD_MM)
-        net_rain = np.zeros_like(precipitation_day)
-        net_rain[crossing_threshold] = event_total[crossing_threshold] - _KBDI_RAIN_THRESHOLD_MM
-        net_rain[continuing_wet_spell] = precipitation_day[continuing_wet_spell]
-        updated_wet_spell = np.where(rainy, event_total, 0.0)
-
-        after_rain = np.maximum(0.0, kbdi_state - net_rain)
-        drying = np.zeros_like(after_rain)
-        drought_day = (temperature_day >= _KBDI_DRYING_TEMPERATURE_CELSIUS) & (after_rain < _KBDI_MAX_MM)
-        with np.errstate(over="ignore"):
-            drying[drought_day] = (
-                (_KBDI_MAX_MM - after_rain[drought_day])
-                * (0.968 * np.exp(0.0875 * temperature_day[drought_day] + 1.5552) - 8.30)
-                / (1.0 + 10.88 * np.exp(-0.001736 * mean_annual_day[drought_day]))
-                * 1e-3
-            )
-        updated: npt.NDArray[np.float64] = np.minimum(_KBDI_MAX_MM, after_rain + np.maximum(drying, 0.0))
-
-        if active is None:
-            wet_spell[:] = updated_wet_spell
-        else:
-            wet_spell[active] = updated_wet_spell
-        return updated
-
+    step = _kbdi_build_step(kbdi_value, precipitation_array, temperature_array, mean_annual, wet_spell)
     weather_valid = np.isfinite(precipitation_array) & np.isfinite(temperature_array)
     # A cell whose static climatology is unavailable has no recurrence to
     # gap-manage: the shared ADR-0007 policy never marks it active and leaves
@@ -494,31 +587,14 @@ def kbdi(
         """Convert units and finalize the returned state inside the runner's guarded region."""
         values_array = values[0]
         assert values_array is not None
-        state_gap_array = gap_days[0]
-        state_gap_days: npt.NDArray[np.int64] | None = (
-            None if state_gap_array is None else state_gap_array.reshape(spatial_shape).copy()
-        )
-
-        if units == "imperial":
-            returned_values = values_array / _KBDI_MM_PER_POINT
-            returned_kbdi = kbdi_value / _KBDI_MM_PER_POINT
-            returned_wet_spell = wet_spell / 25.4
-        else:
-            returned_values = values_array
-            returned_kbdi = kbdi_value
-            returned_wet_spell = wet_spell
-
-        result = returned_values.reshape(-1, *spatial_shape)
-        if not return_state:
-            return result
-        return KBDIResult(
-            values=result,
-            state=KBDIState(
-                kbdi=returned_kbdi.reshape(spatial_shape).copy(),
-                wet_spell_precipitation=returned_wet_spell.reshape(spatial_shape).copy(),
-                trailing_gap_days=state_gap_days,
-                units=units,
-            ),
+        return _kbdi_result(
+            values_array,
+            gap_days[0],
+            kbdi_value,
+            wet_spell,
+            spatial_shape=spatial_shape,
+            units=units,
+            return_state=return_state,
         )
 
     return run_daily_recurrences(
@@ -531,6 +607,179 @@ def kbdi(
         fast_path=False,
         finalize=finalize,
         output_shape=(max(precipitation_array.shape[0] - spin_up, 0), *spatial_shape),
+    )
+
+
+def _validate_kbdi_seed_eagerly(
+    initial_kbdi: npt.ArrayLike | xr.DataArray | None,
+    initial_state: KBDIState | None,
+    spatial_shape: tuple[int, ...],
+    units: Literal["metric", "imperial"],
+    maximum: float,
+) -> None:
+    """Validate initial conditions eagerly: a bad seed must fail this call, not a later lazy evaluation.
+
+    The NumPy core revalidates per chunk.
+    """
+    if initial_state is not None:
+        _kbdi_state_arrays(initial_state, spatial_shape, units, maximum)
+    elif initial_kbdi is not None and not isinstance(initial_kbdi, xr.DataArray):
+        # a DataArray seed may be Dask-backed; validating it eagerly would compute it
+        _kbdi_initial_value(initial_kbdi, spatial_shape, maximum)
+
+
+def _kbdi_optional_operands(
+    mean_annual_precipitation: npt.ArrayLike | xr.DataArray | None,
+    initial_kbdi: npt.ArrayLike | xr.DataArray | None,
+    initial_state: KBDIState | None,
+    precip_target: Literal["mm", "inch"],
+    spatial_shape: tuple[int, ...],
+) -> list[npt.ArrayLike | xr.DataArray]:
+    """The optional operands the block receives, in the order ``_kbdi_block`` unpacks them.
+
+    A supplied mean annual precipitation comes first (unit-converted when it is
+    a DataArray), then either the state's KBDI, wet-spell total and trailing
+    gap days, or a bare KBDI seed.
+    """
+    operands: list[npt.ArrayLike | xr.DataArray] = []
+    if mean_annual_precipitation is not None:
+        mean_annual = mean_annual_precipitation
+        if isinstance(mean_annual, xr.DataArray):
+            mean_annual = _convert_precipitation_units(
+                mean_annual,
+                precip_target,
+                argument_name="mean_annual_precipitation.attrs['units']",
+                annual=True,
+            )
+        operands.append(mean_annual)
+    if initial_state is not None:
+        gap_source = (
+            initial_state.trailing_gap_days
+            if initial_state.trailing_gap_days is not None
+            else np.full(spatial_shape, -1, dtype=np.int64)
+        )
+        operands.extend((initial_state.kbdi, initial_state.wet_spell_precipitation, gap_source))
+    elif initial_kbdi is not None:
+        operands.append(initial_kbdi)
+    return operands
+
+
+def _kbdi_block_seed(
+    seed_kbdi_block: np.ndarray | None,
+    seed_wet_block: np.ndarray | None,
+    seed_gap_block: np.ndarray | None,
+    units: Literal["metric", "imperial"],
+) -> tuple[KBDIState | None, np.ndarray | None]:
+    """The ``(initial_state, initial_kbdi)`` pair a block resumes from; a full state wins over a bare seed."""
+    if seed_wet_block is not None:
+        gap = seed_gap_block.astype(np.int64)  # ty: ignore[missing-union-attribute]
+        state = KBDIState(
+            kbdi=seed_kbdi_block.copy(),  # ty: ignore[missing-union-attribute]
+            wet_spell_precipitation=seed_wet_block.copy(),
+            trailing_gap_days=None if np.all(gap < 0) else gap.copy(),
+            units=units,
+        )
+        return state, None
+    return None, seed_kbdi_block
+
+
+def _unpack_optional_blocks(
+    optional_blocks: tuple[np.ndarray, ...], include_mask: tuple[bool, ...]
+) -> tuple[np.ndarray | None, ...]:
+    """Spread the blocks that arrived over the optional slots, ``None`` where a slot was not supplied."""
+    blocks = iter(optional_blocks)
+    return tuple(next(blocks) if present else None for present in include_mask)
+
+
+def _kbdi_block_outputs(
+    result: KBDIResult | npt.NDArray[np.float64], block_spatial_shape: tuple[int, ...]
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Arrange a block's :func:`kbdi` result as values (time last), KBDI, wet spell, and gap days."""
+    assert isinstance(result, KBDIResult)
+    # narrow for the type checker: the block's inputs are plain ndarrays, so the call
+    # always takes kbdi()'s NumPy path and result.values is never a DataArray
+    assert isinstance(result.values, np.ndarray)
+    values_out = np.moveaxis(result.values, 0, -1)
+    gap_out = result.state.trailing_gap_days
+    if gap_out is None:
+        gap_out = np.full(block_spatial_shape, -1, dtype=np.int64)
+    return values_out, result.state.kbdi, result.state.wet_spell_precipitation, gap_out
+
+
+def _kbdi_output_attrs(
+    precipitation: xr.DataArray,
+    maximum_temperature: xr.DataArray,
+    mean_annual_precipitation: npt.ArrayLike | xr.DataArray | None,
+    *,
+    units: Literal["metric", "imperial"],
+    initial_kbdi: npt.ArrayLike | xr.DataArray | None,
+    initial_state: KBDIState | None,
+    spin_up: int,
+    nan_policy: Literal["propagate", "bridge"],
+    max_gap_days: int,
+) -> dict[str, Any]:
+    """CF metadata and provenance for the xarray result, from the inputs as the caller gave them."""
+    cf_key = "kbdi_imperial" if units == "imperial" else "kbdi"
+    return build_output_attrs(
+        precipitation,
+        cf_metadata=CF_METADATA[cf_key],
+        # "units" is deliberately excluded here: it's a CF attribute the
+        # registry entry above already sets ("mm" / "0.01 in"), and
+        # build_output_attrs layers calculation_metadata *over* cf_metadata,
+        # so including it here would silently overwrite the physical unit
+        # with the "metric"/"imperial" mode string.
+        calculation_metadata={"nan_policy": nan_policy},
+        index_name="KBDI",
+        # the inputs as given, before the unit conversion rewrote their units
+        inputs={
+            "precipitation": precipitation,
+            "maximum_temperature": maximum_temperature,
+            **({} if mean_annual_precipitation is None else {"mean_annual_precipitation": mean_annual_precipitation}),
+        },
+        parameters={
+            "units": units,
+            "initial_kbdi": initial_kbdi,
+            "initial_state": initial_state,
+            "spin_up": spin_up,
+            "nan_policy": nan_policy,
+            "max_gap_days": max_gap_days,
+            "mean_annual_precipitation": "derived from precipitation"
+            if mean_annual_precipitation is None
+            else "supplied",
+        },
+        implementation="climate_indices.fire.kbdi",
+    )
+
+
+def _kbdi_loaded_result(
+    values_result: xr.DataArray,
+    kbdi_result: xr.DataArray,
+    wet_result: xr.DataArray,
+    gap_result: xr.DataArray,
+    units: Literal["metric", "imperial"],
+) -> KBDIResult:
+    """Compute the values and the three state fields in one pass and package them as a result."""
+    # One compute for the values and all three state fields: they share the
+    # recurrence graph, so separate .values calls would each rerun it.
+    values_name = values_result.name
+    final_state = xr.Dataset(
+        {
+            "values": values_result,
+            "kbdi": kbdi_result,
+            "wet_spell_precipitation": wet_result,
+            "trailing_gap_days": gap_result,
+        }
+    ).load()
+    values_result = final_state["values"].rename(values_name)
+    final_gap: npt.NDArray[np.int64] = final_state["trailing_gap_days"].values
+    return KBDIResult(
+        values=values_result,
+        state=KBDIState(
+            kbdi=final_state["kbdi"].values,
+            wet_spell_precipitation=final_state["wet_spell_precipitation"].values,
+            trailing_gap_days=None if bool(np.all(final_gap < 0)) else final_gap,
+            units=units,
+        ),
     )
 
 
@@ -567,49 +816,19 @@ def _kbdi_xarray(
     maximum = 800.0 if units == "imperial" else _KBDI_MAX_MM
 
     def build_extra_inputs(alignment: StatefulAlignment) -> tuple[tuple[xr.DataArray, None], ...]:
-        spatial_dims = alignment.spatial_dims
-        spatial_shape = alignment.spatial_shape
-        chunks = alignment.spatial_chunks
-        # validate initial conditions eagerly: a bad seed must fail this call, not a later lazy
-        # evaluation (the NumPy core revalidates per chunk)
-        if initial_state is not None:
-            _kbdi_state_arrays(initial_state, alignment.internal_spatial_shape, units, maximum)
-        elif initial_kbdi is not None and not isinstance(initial_kbdi, xr.DataArray):
-            # a DataArray seed may be Dask-backed; validating it eagerly would compute it
-            _kbdi_initial_value(initial_kbdi, alignment.internal_spatial_shape, maximum)
-
-        extras: list[tuple[xr.DataArray, None]] = []
-        if mean_annual_precipitation is not None:
-            mean_annual = mean_annual_precipitation
-            if isinstance(mean_annual, xr.DataArray):
-                mean_annual = _convert_precipitation_units(
-                    mean_annual,
-                    precip_target,
-                    argument_name="mean_annual_precipitation.attrs['units']",
-                    annual=True,
-                )
-            extras.append((_wrap_spatial(mean_annual, spatial_shape, spatial_dims, chunks=chunks), None))
-        if initial_state is not None:
-            gap_source = (
-                initial_state.trailing_gap_days
-                if initial_state.trailing_gap_days is not None
-                else np.full(spatial_shape, -1, dtype=np.int64)
+        _validate_kbdi_seed_eagerly(initial_kbdi, initial_state, alignment.internal_spatial_shape, units, maximum)
+        operands = _kbdi_optional_operands(
+            mean_annual_precipitation, initial_kbdi, initial_state, precip_target, alignment.spatial_shape
+        )
+        return tuple(
+            (
+                _wrap_spatial(
+                    operand, alignment.spatial_shape, alignment.spatial_dims, chunks=alignment.spatial_chunks
+                ),
+                None,
             )
-            extras.extend(
-                (
-                    (_wrap_spatial(initial_state.kbdi, spatial_shape, spatial_dims, chunks=chunks), None),
-                    (
-                        _wrap_spatial(
-                            initial_state.wet_spell_precipitation, spatial_shape, spatial_dims, chunks=chunks
-                        ),
-                        None,
-                    ),
-                    (_wrap_spatial(gap_source, spatial_shape, spatial_dims, chunks=chunks), None),
-                )
-            )
-        elif initial_kbdi is not None:
-            extras.append((_wrap_spatial(initial_kbdi, spatial_shape, spatial_dims, chunks=chunks), None))
-        return tuple(extras)
+            for operand in operands
+        )
 
     # Which optional operands reach the block, in the order build_extra_inputs supplies them.
     include_mask = (
@@ -623,11 +842,9 @@ def _kbdi_xarray(
         precip_block: np.ndarray, temp_block: np.ndarray, *optional_blocks: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Compute one Dask chunk (or the whole array, eager): time axis last in, last out."""
-        it = iter(optional_blocks)
-        mean_annual_block = next(it) if include_mask[0] else None
-        seed_kbdi_block = next(it) if include_mask[1] else None
-        seed_wet_block = next(it) if include_mask[2] else None
-        seed_gap_block = next(it) if include_mask[3] else None
+        mean_annual_block, seed_kbdi_block, seed_wet_block, seed_gap_block = _unpack_optional_blocks(
+            optional_blocks, include_mask
+        )
 
         # apply_ufunc places core dims (time) last; kbdi()'s NumPy path is time-first.
         precip_t = time_first_block(precip_block)
@@ -636,18 +853,7 @@ def _kbdi_xarray(
         # fill and the state fields describe the block's broadcast spatial shape
         block_spatial_shape = np.broadcast_shapes(precip_block.shape[:-1], temp_block.shape[:-1])
 
-        call_initial_state = None
-        call_initial_kbdi = None
-        if seed_wet_block is not None:
-            gap = seed_gap_block.astype(np.int64)  # ty: ignore[missing-union-attribute]
-            call_initial_state = KBDIState(
-                kbdi=seed_kbdi_block.copy(),  # ty: ignore[missing-union-attribute]
-                wet_spell_precipitation=seed_wet_block.copy(),
-                trailing_gap_days=None if np.all(gap < 0) else gap.copy(),
-                units=units,
-            )
-        elif seed_kbdi_block is not None:
-            call_initial_kbdi = seed_kbdi_block
+        call_initial_state, call_initial_kbdi = _kbdi_block_seed(seed_kbdi_block, seed_wet_block, seed_gap_block, units)
 
         result = kbdi(
             precip_t,
@@ -661,15 +867,7 @@ def _kbdi_xarray(
             nan_policy=nan_policy,
             max_gap_days=max_gap_days,
         )
-        assert isinstance(result, KBDIResult)
-        # narrow for the type checker: precip_t/temp_t are plain ndarrays, so this call
-        # always takes kbdi()'s NumPy path and result.values is never a DataArray
-        assert isinstance(result.values, np.ndarray)
-        values_out = np.moveaxis(result.values, 0, -1)
-        gap_out = result.state.trailing_gap_days
-        if gap_out is None:
-            gap_out = np.full(block_spatial_shape, -1, dtype=np.int64)
-        return values_out, result.state.kbdi, result.state.wet_spell_precipitation, gap_out
+        return _kbdi_block_outputs(result, block_spatial_shape)
 
     adapter_output = stateful_recurrence_xarray(
         [("precipitation", precip_da), ("maximum_temperature", temp_da)],
@@ -683,60 +881,19 @@ def _kbdi_xarray(
     )
     values_result, kbdi_result, wet_result, gap_result = adapter_output.outputs
 
-    cf_key = "kbdi_imperial" if units == "imperial" else "kbdi"
-    values_result.attrs = build_output_attrs(
+    values_result.attrs = _kbdi_output_attrs(
         precipitation,
-        cf_metadata=CF_METADATA[cf_key],
-        # "units" is deliberately excluded here: it's a CF attribute the
-        # registry entry above already sets ("mm" / "0.01 in"), and
-        # build_output_attrs layers calculation_metadata *over* cf_metadata,
-        # so including it here would silently overwrite the physical unit
-        # with the "metric"/"imperial" mode string.
-        calculation_metadata={"nan_policy": nan_policy},
-        index_name="KBDI",
-        # the inputs as given, before the unit conversion rewrote their units
-        inputs={
-            "precipitation": precipitation,
-            "maximum_temperature": maximum_temperature,
-            **({} if mean_annual_precipitation is None else {"mean_annual_precipitation": mean_annual_precipitation}),
-        },
-        parameters={
-            "units": units,
-            "initial_kbdi": initial_kbdi,
-            "initial_state": initial_state,
-            "spin_up": spin_up,
-            "nan_policy": nan_policy,
-            "max_gap_days": max_gap_days,
-            "mean_annual_precipitation": "derived from precipitation"
-            if mean_annual_precipitation is None
-            else "supplied",
-        },
-        implementation="climate_indices.fire.kbdi",
+        maximum_temperature,
+        mean_annual_precipitation,
+        units=units,
+        initial_kbdi=initial_kbdi,
+        initial_state=initial_state,
+        spin_up=spin_up,
+        nan_policy=nan_policy,
+        max_gap_days=max_gap_days,
     )
 
     if not return_state:
         result_da: xr.DataArray = values_result
         return result_da
-
-    # One compute for the values and all three state fields: they share the
-    # recurrence graph, so separate .values calls would each rerun it.
-    values_name = values_result.name
-    final_state = xr.Dataset(
-        {
-            "values": values_result,
-            "kbdi": kbdi_result,
-            "wet_spell_precipitation": wet_result,
-            "trailing_gap_days": gap_result,
-        }
-    ).load()
-    values_result = final_state["values"].rename(values_name)
-    final_gap: npt.NDArray[np.int64] = final_state["trailing_gap_days"].values
-    return KBDIResult(
-        values=values_result,
-        state=KBDIState(
-            kbdi=final_state["kbdi"].values,
-            wet_spell_precipitation=final_state["wet_spell_precipitation"].values,
-            trailing_gap_days=None if bool(np.all(final_gap < 0)) else final_gap,
-            units=units,
-        ),
-    )
+    return _kbdi_loaded_result(values_result, kbdi_result, wet_result, gap_result, units)
