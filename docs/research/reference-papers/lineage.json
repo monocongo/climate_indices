@@ -3956,7 +3956,7 @@
               "class": "derived",
               "from": "climate_indices",
               "to": "ncei_pdi_f",
-              "configuration": "the 2023 re-addition of the standard path (749ddf09), whose docstrings name the pdi.f statement each function translates",
+              "configuration": "standard Palmer spell recursion; the exact NCEI pdi.f version used for the 2023 translation is not confirmed",
               "evidence": [
                 {
                   "source": "climate_indices",
@@ -3971,6 +3971,13 @@
                   "file": "src/climate_indices/palmer.py",
                   "line": "444",
                   "quote": "Translated from statement 210 in NCEI's pdi.f"
+                },
+                {
+                  "source": "climate_indices",
+                  "ref": "monocongo/climate_indices@a7235bf7",
+                  "file": "src/climate_indices/drought/_palmer_pdi.py",
+                  "line": "1",
+                  "quote": "NCEI pdi.f-lineage Palmer spell recursion for the standard PDSI family."
                 }
               ]
             },
