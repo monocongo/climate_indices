@@ -134,12 +134,13 @@ AWC ranges from 4 to 11 inches.
   Longer accumulation timescales come from the same monthly series.
 - `T1/temp` uses a legacy object dtype that mixes numbers and strings.
   Read each element as `float(str(value).split()[0])`.
-- Twelve `T1/temp` values for January 1936 end in ` -`, in divisions 2101, 2403, 2406, and 3201-3209.
-  In each, the February 1936 value is stored without a sign, while nearby divisions such as 2102 are below zero.
-  The `-` is most likely the February sign, split off in parsing; this is not checked against NCEI.
-  `float(str(value).split()[0])` drops it and leaves February positive.
-  A study that uses temperature states how it treats those 12 divisions; the pinned bytes are unchanged.
-  [#1722](https://github.com/monocongo/climate_indices/issues/1722) tracks the check.
+- Version 1.0.1 of T1 corrects `T1/temp` ([#1722](https://github.com/monocongo/climate_indices/issues/1722)).
+  Compared with NCEI `climdiv-tmpcdv-v1.0.0-20261105` (SHA-256 `89e86ca6...`), 47 values at or below -10.0 °F had lost their minus sign: 35 in January and 12 in February, in divisions 2101-2103, 2403, 2406, and 3201-3209.
+  Twelve January 1936 strings also ended in a stray ` -`, the February sign split off in parsing.
+  Version 1.0.0 had the digests `bacdcd59...` (`T1/temp`) and `3de80dbd...` (tier), recorded in the repository history for any result computed from it.
+  No value changed except those 47 and the 12 strings.
+  Another 2,691 of 528,384 values differ from the NCEI file by up to 2.2 °F (2,392 of them in 2022), which looks like later NCEI revisions, so `T1/temp` is not the current NCEI series.
+  Thornthwaite PE is zero at or below 32 °F, and every corrected value is a winter value far below it either way, so `T1/pet` and the Palmer inputs are not affected by the sign.
 - [`palmer-provenance.md`](../../algorithm_refs/palmer-provenance.md) records `T1/pet` as equal to the single-precision Thornthwaite PE of NCEI `pdi.f`.
   A study of PET methods does not treat it as method-free input.
 - The run that produced `T1/pet`, the source of `T1/temp`, and the retrieval date of all four subsets were not recorded.
