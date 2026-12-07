@@ -24,7 +24,7 @@ The paper labels every pair with its class, and the class decides the evidence w
 
 The library's L-moment code was rewritten from the published equations alone, so that it carries no GPL-3.0 code and the library stays BSD-3-Clause ([#1744](https://github.com/monocongo/climate_indices/issues/1744), [`LICENSE`](../../../LICENSE), [`docs/licensing.md`](../../licensing.md)).
 `src/climate_indices/lmoments.py` is "a clean-room implementation of the equations in" Hosking and Wallis (1997), Appendix A, and its docstring says "No GPL source was consulted".
-Hosking's Fortran, `lmoments3`, R `lmom` and R `lmomco` were not opened, depended on or used as oracles; the tests use closed forms, exact rational arithmetic, `scipy.stats`, numerical quadrature and the library's own Pearson III fit only (`tests/test_lmoments.py`, header).
+Hosking's Fortran, `lmoments3`, R `lmom` and R `lmomco` were not opened, depended on or used as oracles; the tests use closed forms, exact rational arithmetic, `scipy.stats`, numerical quadrature and the library's own Pearson III zero-mass fit only (`tests/test_lmoments.py`, header).
 The Rust kernels `lmoments.rs`, `pearson.rs` and `zero_inflated.rs` render that code and carry the same note.
 
 Paper A keeps what the rewrite bought, in two parts:
@@ -62,7 +62,7 @@ This file reclassifies nothing; the amendment is the next step (see [Not done](#
 2. Agreement between two implementations is reported as independent evidence only when `lineage.json` classes the pair *independent* (reader: [`independence_class`](../../../intercomparison/metrics.py)). The class is the strongest over all configurations ([`lineage.md`](lineage.md#amendments), amendment 6), so a study configuration that avoids a recorded relation does not make a pair independent. A pair classed *unknown* is never counted as independent.
 3. "Validated" is not used for a comparison between same-lineage implementations (REFIMPL-41, [#1643](https://github.com/monocongo/climate_indices/issues/1643)). A pair is same-lineage when `lineage.json` records a *derived* or *shared numerical routine* relation for it in any configuration, whatever its class; by amendment 8 a pair classed *validated against* can hold one. A *validated against* relation alone records that a comparison was made and does not say the two share code ([`lineage.md`](lineage.md#how-the-method-was-applied), Vocabulary; [finding 7](lineage.md#findings)), so it does not make a pair same-lineage, and under rule 2 it is not independent evidence either.
 4. `climate_indices` is a comparator like the others ([`protocol.md`](protocol.md#safeguards)): same adapter interface, no private argument, no unreleased branch.
-5. Pins of the other comparators come from `comparators.lock.yaml`; the library's pin is the commit of the FOCUS-06 pre-registration tag. A live service has no snapshot, so a run records the access date and the exact request, commits derived values only, and commits no raw response. Terms for committing provider output are not verified (REFIMPL-06, [#1608](https://github.com/monocongo/climate_indices/issues/1608); its contact table names Climate Engine but not Google/Earth Engine, per [`comparators.md`](comparators.md#deferred)).
+5. Pins of the other comparators come from `comparators.lock.yaml`; the library's pin is the commit of the FOCUS-06 pre-registration tag. A live service has no snapshot, so a run records the access date and the exact request, commits derived values only, and commits no raw response. Terms for committing provider output are not verified (REFIMPL-06, [#1608](https://github.com/monocongo/climate_indices/issues/1608); its contact table names Climate Engine but not Google/Earth Engine, per [`comparators.md`](comparators.md#deferred)), and SPEIbase v2.11 carries unresolved licensing terms (ODbL 1.0 share-alike on `spei.csic.es` vs. CC-BY 4.0 on Earth Engine; [`comparators.md`](comparators.md#services-and-products)).
 
 ## Tiers
 
@@ -91,6 +91,7 @@ Its EDDI comparisons are outside this file.
 | Supporting, product | SPEIbase v2.11 (`speibase`) | fixture of 2026-09-17 | SPEI | fixture |
 
 Excluded, as in [`comparators.md`](comparators.md#decision-summary): `precip-index`, `standaRdized`, the SPEI Global Drought Monitor, nClimGrid SPI and MATLAB SDAT.
+R `climatekit` is marked *provisional* in `comparators.md` because it is very new, only `ck_spi` was examined, and it has no calibration-period argument; FOCUS-06 decides whether it stays.
 The three study tickets for these indices, REFIMPL-17 ([#1619](https://github.com/monocongo/climate_indices/issues/1619)), REFIMPL-19 ([#1621](https://github.com/monocongo/climate_indices/issues/1621)) and REFIMPL-21 ([#1623](https://github.com/monocongo/climate_indices/issues/1623)), name only comparators in these tiers, except the optional stretch in #1621 against the SPEI Global Drought Monitor, which is excluded.
 REFIMPL-20 (#1622) names only the two secondary comparators and `climate_indices`.
 
@@ -170,7 +171,7 @@ PET (Thornthwaite, Hargreaves, FAO-56 Penman-Monteith; `pyet` and R `Evapotransp
 | R `Evapotranspiration` | independent | independent | independent |
 
 Four groups of classes in these tables rest on a non-default option or a fit that a study may not run ([`lineage.md`](lineage.md#amendments), amendment 6).
-The library's own shared-routine cells hold for its Pearson III, log-logistic and GEV fits; a gamma-only SPI comparison, with the library's Thom fit, shares no code with an L-moment package ([`lineage.md`](lineage.md#how-the-method-was-applied), Configurations).
+The library's own shared-routine cells hold for its Pearson III SPI fit and its Pearson III, log-logistic and GEV SPEI fits; a gamma-only SPI comparison, with the library's Thom fit, shares no code with an L-moment package ([`lineage.md`](lineage.md#how-the-method-was-applied), Configurations).
 xclim's *shared numerical routine* cells with R `SPEI`, R `SEI` and NCL (SPI) and with R `SEI` and SPEIbase v2.11 (SPEI) — and the `(+ shared routine)` relation on `climate_indices` / xclim (SPI, SPEI) and xclim / R `SPEI` (SPEI) — hold only when xclim runs `method = "PWM"`; its default is maximum likelihood, and the pinned `xclim` adapter on main lacks `lmoments3` and refuses `PWM`.
 R `SEI` shares the L-moment routines only with `method = "lmme"`; its default is maximum likelihood.
 SPI for R `SPEI` and R `SCI` is *shared numerical routine* through `lmomco` fallback paths only, which the study tickets do not use.
