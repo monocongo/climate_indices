@@ -85,7 +85,7 @@ The medians are of per-division MAEs, not the pooled median absolute difference 
 
 ### Post hoc: `pdi.f` run one division per process
 
-**Why.** H2a failed in 310 divisions, but the registered explanation, ADR-0030's end-of-record flush, can only change months in the last pending window. Of the 11,667 PDSI months that differ by more than 1e-6, only 271 are in the last 24 months, and in the median division the first differing month is 1,230 months before the end of the record. The differences are 1,198 episodes (median 6 months). Where the library and `pdi.f` disagree, the library is within 0.05 of nClimDiv in 87.5% of the months and `pdi.f` in 30.5%.
+**Why.** H2a failed in 310 divisions. The registered explanation is ADR-0030's end-of-record flush, which the public `pdi.f` runs on the last deferral run of a record. That run is usually near the end, but ADR-0030 (Consequences) says it can lie two or more years before it, so distance from the end does not by itself exclude the flush. Of the 11,667 PDSI months that differ by more than 1e-6, only 271 are in the last 24 months, and in the median division the first differing month is 1,230 months before the end of the record. The differences are 1,198 episodes (median 6 months). The one-process-per-division rerun below was made to separate the two readings. Where the library and `pdi.f` disagree, the library is within 0.05 of nClimDiv in 87.5% of the months and `pdi.f` in 30.5%.
 
 **What was tried.** The recorded double-precision executable (SHA-256 `ea7e6958…`) was run again once per division, each in a fresh process, from the same inputs. This analysis was chosen after the verdicts were read, so it is post hoc, and it replaces nothing: the verdicts above come from the registered single-process run.
 
