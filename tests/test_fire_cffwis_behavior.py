@@ -579,8 +579,9 @@ def test_empty_outputs_raise() -> None:
 
 def test_initial_state_of_the_wrong_type_raises() -> None:
     state = fire.DMCState(dmc=np.array(10.0), trailing_gap_days=None)
+    weather = _reference_weather()
     with pytest.raises(InvalidArgumentError, match="initial_state must be a CFFWISState") as raised:
-        _run_orchestrator(_reference_weather(), initial_state=state)
+        _run_orchestrator(weather, initial_state=state)
     assert raised.value.argument_name == "initial_state"
     assert raised.value.argument_value == "DMCState"
 
