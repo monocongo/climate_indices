@@ -15,6 +15,7 @@ It sets no threshold, sample or hypothesis (FOCUS-06 does), runs nothing, and ch
 The core comparators are xclim, R `SPEI` and `spei` (Vonk).
 The secondary comparators are the Climate Engine API and Earth Engine `GRIDMET/DROUGHT`.
 Every other comparator for SPI, SPEI or PET that `comparators.md` includes is a supporting comparator.
+R `climatekit`, the NDMC SPI Generator and NCL `dim_spi_n` are listed, not scheduled: Paper A runs them only if FOCUS-06 adds them to REFIMPL-17's list and each gets an adapter owner (see [Not done](#not-done)).
 No core pair is classed *independent* for SPI: [the first pair table](#climate_indices-and-the-core) shows none among `climate_indices`, xclim, `spei` and R `SPEI`.
 The paper therefore labels every pair with its class, and the class decides the evidence weight, whatever the tier.
 
@@ -29,7 +30,8 @@ The paper therefore labels every pair with its class, and the class decides the 
 ## Tiers
 
 Paper A compares SPI, SPEI and PET.
-EDDI and the CONUS-scale provider study belong to REFIMPL-20 ([#1622](https://github.com/monocongo/climate_indices/issues/1622)).
+The secondary comparators are run by REFIMPL-20 ([#1622](https://github.com/monocongo/climate_indices/issues/1622)), the CONUS-scale provider study, one of the studies that [`portfolio.md`](portfolio.md#paper-a-spi-spei-and-pet-intercomparison-submitted-second) counts in Paper A.
+Its EDDI comparisons are outside this file.
 
 | Tier | Implementation (`lineage.json` id) | Pin | Paper A indices | Adapter on main |
 | --- | --- | --- | --- | --- |
@@ -53,6 +55,7 @@ EDDI and the CONUS-scale provider study belong to REFIMPL-20 ([#1622](https://gi
 
 Excluded, as in [`comparators.md`](comparators.md#decision-summary): `precip-index`, `standaRdized`, the SPEI Global Drought Monitor, nClimGrid SPI and MATLAB SDAT.
 The three study tickets for these indices, REFIMPL-17 ([#1619](https://github.com/monocongo/climate_indices/issues/1619)), REFIMPL-19 ([#1621](https://github.com/monocongo/climate_indices/issues/1621)) and REFIMPL-21 ([#1623](https://github.com/monocongo/climate_indices/issues/1623)), name only comparators in these tiers, except the optional stretch in #1621 against the SPEI Global Drought Monitor, which is excluded.
+REFIMPL-20 (#1622) names only the two secondary comparators and `climate_indices`.
 
 ## Independence evidence
 
@@ -127,7 +130,8 @@ PET (Thornthwaite, Hargreaves, FAO-56 Penman-Monteith; `pyet` and R `Evapotransp
 | `PyETo` | derived (Thornthwaite, Hargreaves); independent (FAO-56) | independent | independent |
 | R `Evapotranspiration` | independent | independent | independent |
 
-Two groups of classes in these tables rest on a non-default option ([`lineage.md`](lineage.md#amendments), amendment 6).
+Three groups of classes in these tables rest on a non-default option ([`lineage.md`](lineage.md#amendments), amendment 6).
+xclim's cells with R `SPEI`, R `SEI` and NCL (SPI) and with R `SEI` and SPEIbase v2.11 (SPEI) are *shared numerical routine* only when xclim runs `method = "PWM"`; its default is maximum likelihood.
 R `SEI` shares the L-moment routines only with `method = "lmme"`; its default is maximum likelihood.
 SPI for R `SPEI` and R `SCI` is *shared numerical routine* through `lmomco` fallback paths only, which the study tickets do not use.
 
