@@ -873,14 +873,11 @@ def test_loglogistic_fit_matches_python_across_pelglo_branches(sign):
     # sinc; scale is proportional to 1 - |shape| ~ 6e-12, so this also relies on bitwise-identical
     # L-moments between sample_lmoments and _raw_moments (1 ulp of t3 moves scale by ~2e-5 relative).
     np.testing.assert_allclose(rust_scales, scales, rtol=RTOL, atol=0.0)
-    # Strided / Fortran-ordered layout agrees identically.
-    strided_locs, strided_scales, strided_shapes, strided_valid = native.loglogistic_parameters(
-        np.asfortranarray(block[::-1])
-    )
-    np.testing.assert_array_equal(strided_valid, rust_valid)
-    np.testing.assert_array_equal(strided_locs, rust_locs)
-    np.testing.assert_array_equal(strided_scales, rust_scales)
-    np.testing.assert_array_equal(strided_shapes, rust_shapes)
+    # Check the negative-stride view before asfortranarray copies it.
+    expected = rust_locs, rust_scales, rust_shapes, rust_valid
+    for view in (block[::-1], np.asfortranarray(block[::-1])):
+        for actual, wanted in zip(native.loglogistic_parameters(view), expected, strict=True):
+            np.testing.assert_array_equal(actual, wanted)
 
 
 def test_loglogistic_fit_rejects_invalid_columns_as_python_does():
