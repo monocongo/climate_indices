@@ -1,7 +1,7 @@
 # Discrepancy ledger
 
 **Ticket:** REFIMPL-24, [#1626](https://github.com/monocongo/climate_indices/issues/1626).
-**Status:** seeded by REFIMPL-29 ([#1631](https://github.com/monocongo/climate_indices/issues/1631)); REFIMPL-08 ([#1610](https://github.com/monocongo/climate_indices/issues/1610)), the De Bilt SPI-3 isolation ([#1733](https://github.com/monocongo/climate_indices/issues/1733)), the `spei` free-location gamma conditioning check ([#1734](https://github.com/monocongo/climate_indices/issues/1734)), and REFIMPL-31 ([#1633](https://github.com/monocongo/climate_indices/issues/1633)) added their entries. REFIMPL-24 owns the format, the machine-readable copy, and the summary tables, and may restructure this file.
+**Status:** seeded by REFIMPL-29 ([#1631](https://github.com/monocongo/climate_indices/issues/1631)); REFIMPL-08 ([#1610](https://github.com/monocongo/climate_indices/issues/1610)), the De Bilt SPI-3 isolation ([#1733](https://github.com/monocongo/climate_indices/issues/1733)), the `spei` free-location gamma conditioning check ([#1734](https://github.com/monocongo/climate_indices/issues/1734)), REFIMPL-31 ([#1633](https://github.com/monocongo/climate_indices/issues/1633)) and REFIMPL-37 ([#1639](https://github.com/monocongo/climate_indices/issues/1639)) added their entries. REFIMPL-24 owns the format, the machine-readable copy, and the summary tables, and may restructure this file.
 
 Dispositions follow the categories in #1626: method choice, undocumented convention, defect in `climate_indices`, defect in a comparator, numerical noise, unexplained. **Every disposition below is a proposal for the maintainer**; none has been decided. A default change is never decided here.
 
@@ -79,3 +79,12 @@ Study [#1633](https://github.com/monocongo/climate_indices/issues/1633), Palmer 
 
 - H3 reproduces the REFIMPL-29 rate and maximum (6.286% against 6.316%, 8.1351 against 8.135), so no change to `VALIDATION.md` figures is proposed; the "roughly 6.3%" there stands.
 - nClimDiv pairs are descriptive. The medians of per-division MAE, 0.033 for `pdsi()` and 0.037 for `pdi.f` supplied PE, are not a new disposition; the floor near 0.013 of `VALIDATION.md` is unchanged.
+
+## Entries from REFIMPL-37
+
+Study [#1639](https://github.com/monocongo/climate_indices/issues/1639), the gridded CONUS Palmer demonstration: the nClimGrid grid (Thornthwaite PET, gNATSGO soil constant, calibration 1981 to 2024) aggregated to the 344 climate divisions, against the operational nClimDiv series, January 1981 to December 2022. Pinned commit `6f435f92` (amendment A3; the values equal those at `0c94b697`). Method, inputs and all eight series: [gridded-palmer-conus.md](gridded-palmer-conus.md). Characterization only.
+
+| ID | Class | Configuration | Size | Cause | Proposed disposition |
+| --- | --- | --- | --- | --- | --- |
+| G37-DIV | grid against divisional product | `pdsi()` PDSI against nClimDiv PDSI | median across divisions of the median absolute difference 0.55; largest **2.36** (division 3907, mean difference -2.14, r 0.942) | Not isolated: soil constants, Calibration Period, start of record, climate inputs and order of operations differ together | **Unexplained**; REFIMPL-32 ([#1634](https://github.com/monocongo/climate_indices/issues/1634)) is to vary the Calibration Period, soil constant and start of record |
+| G37-SC | grid against divisional product | `scpdsi()` PDSI against nClimDiv PDSI, which is not self-calibrated | median across divisions 0.84; largest **2.74** (division 3906, mean difference -2.56, r 0.899) | As G37-DIV, plus self-calibration; not separated | **Unexplained**; the self-calibration part is a **method choice** |
