@@ -28,11 +28,10 @@ limitations. Then name one primary oracle per index and record the remaining gap
 
 The classification vocabulary is load-bearing. Issue #1101 asks for candidates to be
 classified as **exact reference**, **independent implementation**, **digitized
-figure**, or **regression source**. Those are the ticket's terms, not `VALIDATION.md`'s
-own: `VALIDATION.md` itself says "an exact oracle only for the 1968 integer table
-workflow" in the KBDI row and otherwise uses "characterization", "reference-reproduced",
-and "independent-implementation comparison". It never uses "exact reference" at
-all. (When this survey was written, `VALIDATION.md` also called the scPDSI Wells-lineage
+figure**, or **regression source**. These are the ticket's terms. Some overlap
+with the evidence labels in `VALIDATION.md`, which uses "exact reference" for
+NOAA CPC's published cooling degree-day example. (When this survey was written,
+`VALIDATION.md` also called the scPDSI Wells-lineage
 comparison "independent implementation cross-validation". #1767 reclassified it as
 reference-reproduced, because the path was written with reference to the oracle's
 source.) This survey uses the ticket's spelling and maps it to the
