@@ -122,10 +122,10 @@ Run release integrity checks before pushing a tag:
 uv run --no-sync --no-build pytest tests/test_release_integrity.py
 ```
 
-Build and inspect package artifacts when preparing the release PR:
+Use the locked build backend when you prepare artifacts for the release PR:
 
 ```bash
-uv run --no-sync --no-build python -m build
+uv run --no-sync --no-build python -m build --no-isolation
 uv run --no-sync --no-build twine check dist/*
 ```
 
