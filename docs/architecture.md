@@ -711,6 +711,12 @@ Which path an input takes, and why. Every row is asserted by
 | `overflowing_lmoment_block` | Python fit | an infinity makes the L-moments NaN, which the two fits report differently |
 | `oversized_lmoment_block` | Python fit | a finite value above `1e100` exceeds the native L-moment safety bound |
 
+The extension also exposes `samlmu_censored`, `zero_inflated_parameters`, and
+`zero_inflated_cdf`, matching `lmoments.samlmu_censored`, `fit_zero_inflated`, and
+`cdf_zero_inflated` on `(time, cells)` float64 blocks. Nothing in the library
+dispatches to them, since no index calls those helpers yet (#1755); their entries
+in `tests/parity_registry.py` switch a stand-in module defined in `tests/conftest.py`.
+
 The single-series gamma and Pearson goodness-of-fit checks batch sorted calibration
 CDFs and KS D statistics in `gamma::gamma_ks_statistics` and
 `pearson::pearson_ks_statistics`. They share a private sorting and D-statistic helper.
@@ -768,6 +774,7 @@ are measured on macOS arm64
 | `hargreaves` | `hargreaves` | 4.441e-16 | 1.975e-16 |
 | `palmer_pdsi` | `palmer_k_prime`, `palmer_pdi`, `palmer_raw_zindex`, `palmer_water_balance` | 0.000e+00 | 0.000e+00 |
 | `palmer_scpdsi` | `palmer_k_prime`, `palmer_raw_zindex`, `palmer_water_balance`, `palmer_wells`, `scpdsi_duration_factors` | 0.000e+00 | 0.000e+00 |
+| `lmoments_censored` | `samlmu_censored` | 0.000e+00 | 0.000e+00 |
 | `pci` | `pci` | 0.000e+00 | 0.000e+00 |
 | `pearson_ks_statistics` | `pearson_ks_statistics` | 3.331e-16 | 1.830e-15 |
 | `penman_monteith` | `fao56_eto` | 8.882e-16 | 4.337e-16 |
@@ -781,6 +788,7 @@ are measured on macOS arm64
 | `spi_gamma_spatial_block` | `gamma_parameters`, `gamma_probabilities`, `norm_ppf`, `trailing_sum` | 7.105e-15 | 1.868e-13 |
 | `spi_pearson` | `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 8.604e-15 | 6.822e-14 |
 | `thornthwaite` | `thornthwaite` | 2.842e-14 | 2.208e-16 |
+| `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 2.132e-13 | 2.577e-14 |
 
 The largest measured absolute deviation is 4.547e-13 (`flood_pe`), more than two
 orders of magnitude inside `atol`. The arm64 FMA behavior described above is why the
@@ -847,7 +855,9 @@ no Rust toolchain, so they keep proving the fallback.
   `tests/test_native_backend.py` and skips on the 3.11 leg. It then runs the consolidated
   parity suite as a named step, so a leg that collected nothing from it fails visibly
   rather than passing silently, and writes the measured parity maxima
-  (`scripts/native_parity_maxima.py`, the table above) into the job summary.
+  (`scripts/native_parity_maxima.py`, the table above) into the job summary. Its 3.11
+  and 3.14 legs also install the `aws` extra, so the raster tests in
+  `tests/test_aws_ingest.py` run there.
 - `native-wheel`: `maturin build --release` on Linux and macOS at Python 3.11 and
   3.14, plus a Windows smoke build on 3.14. Python 3.15 is not in this matrix yet. Each wheel is installed
   into a fresh venv and imported from outside the checkout, and SPI must reach
@@ -1149,9 +1159,11 @@ Steps:
   1. Checkout code
   2. Setup Python + uv
   3. uv sync --group dev
-  4. Run pytest -m benchmark --benchmark-enable --benchmark-json
-  5. Upload benchmark artifact
-  6. Compare against baseline when available
+  4. Run pytest -m benchmark --benchmark-enable --benchmark-json   # without the flood file; pure-Python paths
+  5. Install the Rust toolchain; maturin develop --release --locked
+  6. Run the flood benchmarks (Rust against Python) with CLIMATE_INDICES_REQUIRE_NATIVE=1
+  7. Upload benchmark artifacts
+  8. Compare both result files against baseline when available
 ```
 
 ### Docker Container

@@ -621,6 +621,7 @@ def _place_zeros(
     output_scale: OutputScale = "normal",
     *,
     upper: bool = False,
+    movable: np.ndarray | None = None,
 ) -> np.ndarray:
     """
     Give the zero positions the score a zero-handling mode assigns.
@@ -628,7 +629,8 @@ def _place_zeros(
     ``"classic"`` returns ``fitted_values`` unchanged. The other modes overwrite the
     positions in ``zero_mask`` with a score computed in closed form from each step's
     effective probability of zero ``p0``, the one the transform used after its
-    invalid-fit resets: on the normal scale ``Φ⁻¹(p0 / 2)`` for
+    invalid-fit resets (for Pearson Type III, the zero mass of ADR-0015,
+    decision 10): on the normal scale ``Φ⁻¹(p0 / 2)`` for
     ``"center_of_mass"`` and ``−φ(Φ⁻¹(p0)) / p0`` for ``"mean_zero"``. On the
     probability and bounded scales both modes place a zero at ``p0 / 2``, the centre
     of the zero mass, mapped to the requested scale; the ``"mean_zero"`` property
@@ -647,18 +649,23 @@ def _place_zeros(
         (years, time_steps) or (years, time_steps, ``*cells``)
     :param zero_mask: positions holding a zero (or, for Pearson Type III, a trace
         value, or for beta a one when ``upper``), broadcastable to ``fitted_values``
-    :param probabilities_of_zero: probability of the boundary value per step,
-        broadcastable to ``fitted_values`` along its trailing axes
+    :param probabilities_of_zero: probability mass of the boundary value per step
+        (for Pearson Type III, ``p0`` plus the fitted mass below zero),
+        broadcastable to ``fitted_values``
     :param zero_handling: the zero-handling mode
     :param output_scale: the scale ``fitted_values`` is on, one of ``OUTPUT_SCALES``
     :param upper: place the mass at 1 rather than the mass at 0
+    :param movable: the steps a mode moves, where ``probabilities_of_zero`` does not
+        decide that itself: Pearson Type III places within the enlarged zero mass,
+        which can be 1, but moves wherever ``0 < p0 < 1``
     :return: the values with their boundary positions moved
     """
     if zero_handling == "classic":
         return fitted_values
 
     probabilities_of_zero = np.asarray(probabilities_of_zero, dtype=float)
-    movable = (probabilities_of_zero > 0.0) & (probabilities_of_zero < 1.0)
+    if movable is None:
+        movable = (probabilities_of_zero > 0.0) & (probabilities_of_zero < 1.0)
     # a placeholder inside (0, 1) keeps the closed forms finite where no mass moves
     safe_probabilities = np.where(movable, probabilities_of_zero, 0.5)
     # the probability each mode places the value at: the centre of the mass, mirrored
@@ -976,6 +983,64 @@ def _pearson_output_from_probabilities(
         ) from e
 
 
+def _pearson_cdf(values: np.ndarray, skew: np.ndarray, loc: np.ndarray, scale: np.ndarray) -> np.ndarray:
+    """The Pearson Type III CDF, from the Rust kernel when it can take the inputs."""
+    cdf_values = _native_pearson_cdf(values=values, skew=skew, loc=loc, scale=scale)
+    if cdf_values is not None:
+        return cdf_values
+    try:
+        result: np.ndarray = scipy.stats.pearson3.cdf(values, skew, loc, scale)
+        return result
+    except (ValueError, RuntimeError, FloatingPointError) as e:
+        raise DistributionFittingError(
+            f"Pearson Type III distribution CDF computation failed: {e}",
+            distribution_name="pearson3",
+            input_shape=values.shape,
+            parameters={
+                "skew": _summarize_array(skew, "skew"),
+                "loc": _summarize_array(loc, "loc"),
+                "scale": _summarize_array(scale, "scale"),
+                "values": _summarize_array(values, "values"),
+            },
+            suggestion="Try using gamma distribution instead",
+            underlying_error=e,
+        ) from e
+
+
+def _pearson_zero_mass(
+    probabilities_of_zero: np.ndarray,
+    loc: np.ndarray,
+    scale: np.ndarray,
+    skew: np.ndarray,
+    dtype: "np.typing.DTypeLike" = np.float64,
+) -> np.ndarray:
+    """The Pearson Type III zero mass ``m = p0 + (1 - p0) F(0)`` (ADR-0015, decision 10).
+
+    ``F(0)`` is the fitted mass below zero, which joins the point mass. It is the probability the
+    transform scores a zero at, from the same CDF, except that a classic zero at a support limit is pinned
+    to the limit instead. ``m = p0`` where there is no usable fit to give an ``F(0)``. The sum is held at 1,
+    which a float32 ``p0`` can round past. ``dtype`` is the values' dtype: the transform scores its zeros there, and
+    float32 values are also what keeps its CDF off the native kernel.
+    """
+    p0 = np.asarray(probabilities_of_zero)
+    # One row of columns is the layout the native kernel takes. The full (period, cell) parameters share the
+    # array's rank, so the kernel would decline them, and F(0) would then come from SciPy while the transform's
+    # F(0) comes from Rust, whose agreement is only contracted to 1e-10.
+    columns = (1, p0.size)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        below_zero = np.nan_to_num(
+            _pearson_cdf(
+                values=np.zeros(columns, dtype=dtype),
+                skew=np.reshape(np.broadcast_to(np.asarray(skew), p0.shape), columns),
+                loc=np.reshape(np.broadcast_to(np.asarray(loc), p0.shape), columns),
+                scale=np.reshape(np.broadcast_to(np.asarray(scale), p0.shape), columns),
+            )
+        ).reshape(p0.shape)
+    below_zero = np.where(np.isfinite(skew) & np.isfinite(loc) & np.isfinite(scale), below_zero, 0.0)
+    result: np.ndarray = np.minimum(p0 + (1.0 - p0) * below_zero, 1.0)
+    return result
+
+
 def _pearson_fit(
     values: np.ndarray,
     probabilities_of_zero: np.ndarray,
@@ -999,81 +1064,87 @@ def _pearson_fit(
         fitted cumulative probability and "bounded" returns ``2p - 1``, both without
         the inverse-normal transform
     :param zero_handling: where a zero or trace value (below 0.0005, where the
-        probability of zero is positive) is placed within the zero mass; a
-        non-classic mode overrides the support-limit masks at those positions
+        probability of zero is positive) is placed within the zero mass, which is
+        the probability of zero plus the fitted mass below zero; a non-classic mode
+        overrides the support-limit masks at those positions
     """
 
     # only fit to the distribution if the values array is valid/not missing
-    if not np.all(np.isnan(values)):
-        # This is a misnomer of sorts. For positively skewed Pearson Type III
-        # distributions, there is a hard lower limit. For negatively skewed
-        # distributions, the limit is on the upper end.
-        minimums_possible = _minimum_possible(skew, loc, scale)
-        minimums_mask = (values <= minimums_possible) & (skew >= 0)
-        maximums_mask = (values >= minimums_possible) & (skew < 0)
+    if np.all(np.isnan(values)):
+        return values
 
-        # Not sure what the logic is here given that the inputs aren't
-        # standardized values and Pearson III distributions could handle
-        # these sorts of values just fine given the proper parameters.
-        zero_mask = np.logical_and((values < 0.0005), (probabilities_of_zero > 0.0))
-        trace_mask = np.logical_and((values < 0.0005), (probabilities_of_zero <= 0.0))
+    # This is a misnomer of sorts. For positively skewed Pearson Type III
+    # distributions, there is a hard lower limit. For negatively skewed
+    # distributions, the limit is on the upper end.
+    minimums_possible = _minimum_possible(skew, loc, scale)
+    minimums_mask = (values <= minimums_possible) & (skew >= 0)
+    maximums_mask = (values >= minimums_possible) & (skew < 0)
 
-        # get the Pearson Type III cumulative density function value, from the Rust
-        # kernel when it can take the inputs
-        cdf_values = _native_pearson_cdf(values, skew, loc, scale)
-        if cdf_values is None:
-            try:
-                cdf_values = scipy.stats.pearson3.cdf(values, skew, loc, scale)
-            except (ValueError, RuntimeError, FloatingPointError) as e:
-                raise DistributionFittingError(
-                    f"Pearson Type III distribution CDF computation failed: {e}",
-                    distribution_name="pearson3",
-                    input_shape=values.shape,
-                    parameters={
-                        "skew": _summarize_array(skew, "skew"),
-                        "loc": _summarize_array(loc, "loc"),
-                        "scale": _summarize_array(scale, "scale"),
-                        "values": _summarize_array(values, "values"),
-                    },
-                    suggestion="Try using gamma distribution instead",
-                    underlying_error=e,
-                ) from e
-        values = cdf_values
+    # Not sure what the logic is here given that the inputs aren't
+    # standardized values and Pearson III distributions could handle
+    # these sorts of values just fine given the proper parameters.
+    zero_mask = np.asarray((values < 0.0005) & (probabilities_of_zero > 0.0))
+    trace_mask = np.logical_and((values < 0.0005), (probabilities_of_zero <= 0.0))
 
-        # a zero value carries the point mass, in every mode
+    # a zero position is scored at exactly zero, where the CDF is the fitted mass
+    # below zero; the copy, made only where there is one to score, leaves the caller's
+    # array alone. asanyarray keeps a masked array and unwraps a DataArray, which a
+    # 2-D boolean mask cannot assign into
+    has_zeros = np.any(zero_mask)
+    if has_zeros:
+        values = np.asanyarray(values).copy()
         values[zero_mask] = 0.0
 
-        # The normal-scale sentinels keep norm.ppf finite just inside the
-        # distribution's support boundaries, where the CDF is exactly 0 or 1.
-        # On the probability scales the computed CDF is the result, so the
-        # boundaries are pinned to 0 and 1 instead of nudged inward (which would
-        # report a probability the fitted distribution never assigns).
-        if output_scale == "normal":
-            values[trace_mask] = 0.0005
-            values[minimums_mask] = 0.0005
-            values[maximums_mask] = 0.9995
-        else:
-            values[minimums_mask] = 0.0
-            values[maximums_mask] = 1.0
+    values = _pearson_cdf(values=values, skew=skew, loc=loc, scale=scale)
 
-        if not np.all(np.isnan(values)):
-            # calculate the probability value, clipped between 0 and 1
-            probabilities = np.clip(
-                (probabilities_of_zero + ((1.0 - probabilities_of_zero) * values)),
-                0.0,
-                1.0,
-            )
-            fitted_values = _pearson_output_from_probabilities(probabilities, output_scale, skew, loc, scale)
+    # Without a usable fit, F(0) is NaN and p0 alone remains. Reuse the same
+    # CDF values for moved zeros before the support-limit masks can replace them.
+    zero_masses = None
+    if has_zeros:
+        values[zero_mask] = np.nan_to_num(values[zero_mask])
+        finite_fit = np.isfinite(skew) & np.isfinite(loc) & np.isfinite(scale)
+        if not np.all(finite_fit):
+            np.copyto(values, 0.0, where=zero_mask & ~finite_fit)
+        if zero_handling != "classic":
+            below_zero = np.max(values, axis=0, where=zero_mask, initial=0.0)
+            # A float32 p0 can round the sum past 1.
+            zero_masses = np.minimum(probabilities_of_zero + (1.0 - probabilities_of_zero) * below_zero, 1.0)
 
-            # a non-classic mode moves the zero and trace positions, overriding the
-            # support-limit masks there (ADR-0015, decision 2)
-            fitted_values = _place_zeros(fitted_values, zero_mask, probabilities_of_zero, zero_handling, output_scale)
-
-        else:
-            fitted_values = values
-
+    # The normal-scale sentinels keep norm.ppf finite just inside the
+    # distribution's support boundaries, where the CDF is exactly 0 or 1.
+    # On the probability scales the computed CDF is the result, so the
+    # boundaries are pinned to 0 and 1 instead of nudged inward (which would
+    # report a probability the fitted distribution never assigns).
+    if output_scale == "normal":
+        values[trace_mask] = 0.0005
+        values[minimums_mask] = 0.0005
+        values[maximums_mask] = 0.9995
     else:
-        fitted_values = values
+        values[minimums_mask] = 0.0
+        values[maximums_mask] = 1.0
+
+    if np.all(np.isnan(values)):
+        return values
+
+    # calculate the probability value, clipped between 0 and 1
+    probabilities = np.clip(
+        (probabilities_of_zero + ((1.0 - probabilities_of_zero) * values)),
+        0.0,
+        1.0,
+    )
+    fitted_values = _pearson_output_from_probabilities(probabilities, output_scale, skew, loc, scale)
+
+    # a non-classic mode moves the zero and trace positions, overriding the
+    # support-limit masks there (ADR-0015, decision 2)
+    if zero_masses is not None:
+        fitted_values = _place_zeros(
+            fitted_values=fitted_values,
+            zero_mask=zero_mask,
+            probabilities_of_zero=zero_masses,
+            zero_handling=zero_handling,
+            output_scale=output_scale,
+            movable=(probabilities_of_zero > 0.0) & (probabilities_of_zero < 1.0),
+        )
 
     result: np.ndarray = fitted_values
     return result
@@ -1261,17 +1332,19 @@ def transform_fitted_pearson(
         fitted cumulative probability, "bounded" returns ``2p - 1``, and "normal"
         (the default) returns the standard-normal z-score
     :param zero_handling: where a zero or trace value (below 0.0005, where the
-        probability of zero is positive) is placed within the zero mass:
-        ``"classic"`` (the default, and the existing behavior) scores it
-        ``Φ⁻¹(p0)`` unless a support-limit mask overrides that score,
-        ``"center_of_mass"`` ``Φ⁻¹(p0 / 2)``, and ``"mean_zero"``
-        ``−φ(Φ⁻¹(p0)) / p0``. Only steps whose effective ``p0`` satisfies
-        ``0 < p0 < 1`` are moved; a step whose fit failed, for example with fewer
-        than four non-zero calibration values, has ``p0`` reset to 0 and keeps the
-        classic score. A moved position overrides the support-limit masks. Trace
-        values move although ``p0`` counts only exact zeros, so the modes' mean
-        properties are approximate on this path. On the probability and bounded
-        scales both non-classic modes place it at ``p0 / 2``. See ADR-0015.
+        probability of zero is positive) is placed within the zero mass
+        ``m = p0 + (1 - p0) F(0)``, where ``F(0)`` is the fitted mass below zero
+        (0 where the fitted support starts at or above zero):
+        ``"classic"`` (the default) scores it ``Φ⁻¹(m)`` unless a support-limit
+        mask overrides that score, ``"center_of_mass"`` ``Φ⁻¹(m / 2)``, and
+        ``"mean_zero"`` ``−φ(Φ⁻¹(m)) / m``. Only steps whose effective ``p0``
+        itself satisfies ``0 < p0 < 1`` are moved, including where ``m = 1``; a
+        step whose fit failed, for example with fewer than four non-zero
+        calibration values, has ``p0`` reset to 0 and keeps the classic score. A
+        moved position overrides the support-limit masks. Trace values move
+        although ``p0`` counts only exact zeros, so the modes' mean properties are
+        approximate on this path. On the probability and bounded scales both
+        non-classic modes place it at ``m / 2``. See ADR-0015.
     :return: 2-D array of transformed/fitted values, corresponding in size
              and shape of the input array
     :rtype: numpy.ndarray of floats
@@ -4336,6 +4409,18 @@ def fit_and_standardize(
     return standardized
 
 
+def _fitted_zero_mass(
+    distribution: "Distribution", parameters: dict[str, np.ndarray], dtype: "np.typing.DTypeLike" = np.float64
+) -> np.ndarray:
+    """The fitted mixed-CDF mass of a zero accumulation for ``FitDiagnostics.zero_mass``."""
+    if distribution is Distribution.pearson:
+        return _pearson_zero_mass(
+            parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"], dtype=dtype
+        )
+    # a gamma zero mass is the probability of zero, copied so the two fields share no buffer
+    return parameters["prob_zero"].copy()
+
+
 @dataclass(frozen=True, eq=False)
 class FitDiagnostics:
     """Per-calendar-step diagnostics for a fitted distribution.
@@ -4373,6 +4458,25 @@ class FitDiagnostics:
     ks_p_value: np.ndarray
     #: Whether a Pearson Type III fit fell back to gamma.
     fell_back_to_gamma: bool
+    #: The fitted mixed-CDF mass of a zero accumulation, per calendar step: ``prob_zero``
+    #: for gamma, and for Pearson Type III ``prob_zero`` plus the fitted mass below zero,
+    #: ``p0 + (1 - p0) F(0)`` (ADR-0015, decision 10). It equals ``prob_zero`` where the
+    #: fitted support starts at or above zero and where there is no usable fit. The
+    #: transform scores a zero there, with two exceptions: a classic zero at a support
+    #: limit is pinned to the limit, and an all-zero gamma step reports 1.0 here while
+    #: the transform scores its zeros at 0.
+    #: It is last and optional so that a construction without it keeps working: it is then
+    #: derived from ``parameters`` at float64, as :func:`fit_diagnostics` derives it at the
+    #: values' dtype.
+    #: :func:`climate_indices.suitability.pit_uniformity` takes it for given parameters,
+    #: not for ones the library fitted from the data (ADR-0015).
+    zero_mass: np.ndarray | None = None
+
+    def __post_init__(self) -> None:
+        """Derive the zero mass of a construction that omits it."""
+        if self.zero_mass is None:
+            # frozen: the one place the field is set after construction
+            object.__setattr__(self, "zero_mass", _fitted_zero_mass(self.distribution, self.parameters))
 
 
 def _ks_fit_diagnostics(
@@ -4516,4 +4620,5 @@ def fit_diagnostics(
         ks_statistic=ks_statistic,
         ks_p_value=ks_p_value,
         fell_back_to_gamma=fell_back_to_gamma,
+        zero_mass=_fitted_zero_mass(fitted.distribution, parameters, values.dtype),
     )

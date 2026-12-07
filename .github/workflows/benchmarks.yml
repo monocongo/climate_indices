@@ -30,10 +30,28 @@ jobs:
       - name: Set up project
         run: uv sync --locked --group dev
 
+      # These run before the extension is built, so they measure the pure-Python paths.
       - name: Run benchmarks
         run: |
           uv run --no-sync --no-build pytest -m benchmark --benchmark-enable \
+            --ignore=tests/test_benchmark_flood.py \
             --benchmark-json=benchmark-results.json \
+            --benchmark-columns=mean,stddev,rounds
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install --no-self-update
+
+      - name: Build the Rust extension
+        run: uv run --no-sync --no-build maturin develop --release --locked
+
+      # The flood benchmarks compare the Rust kernels with Python, including the guards that fail
+      # when Rust is slower; without the extension those comparisons and guards skip.
+      - name: Run Rust flood benchmarks
+        env:
+          CLIMATE_INDICES_REQUIRE_NATIVE: '1'
+        run: |
+          uv run --no-sync --no-build pytest tests/test_benchmark_flood.py -m benchmark --benchmark-enable \
+            --benchmark-json=flood-benchmark-results.json \
             --benchmark-columns=mean,stddev,rounds
 
       - name: Upload benchmark results
@@ -41,13 +59,15 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmark-results
-          path: benchmark-results.json
+          path: |
+            benchmark-results.json
+            flood-benchmark-results.json
 
       - name: Check for regressions
         run: |
           if [ -f .benchmarks/baseline.json ]; then
             uv run --no-sync --no-build pytest-benchmark compare \
-              .benchmarks/baseline.json benchmark-results.json \
+              .benchmarks/baseline.json benchmark-results.json flood-benchmark-results.json \
               --csv=comparison.csv
           else
             echo "No baseline found — skipping regression check"

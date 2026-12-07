@@ -5,13 +5,15 @@ procedure's statistical building blocks: the rolling-window extreme Z-index sum,
 the correlation-adaptive least-squares duration-factor fit, and the order
 statistic the reference implementation uses for percentile rescaling.
 
-Every function here is a faithful port of the reference algorithm, including
+Every function here is a faithful port of the reference implementation,
+``Sibada/scPDSI`` (GPL-3), a port of the authors' C++ (see "Provenance and
+licence statement" in ``docs/algorithm_refs/palmer-provenance.md``), including
 behaviours that differ from what an idiomatic numpy implementation would do
 (truncating 1-indexed order statistics rather than interpolating percentiles,
 an asymmetric outlier filter applied to the wet side only, and a regression
 intercept anchored on the most extreme residual rather than on the mean). Those
 divergences are deliberate and are noted at each site; changing them would break
-numeric parity with the published algorithm.
+numeric parity with that implementation.
 
 These functions are independent of the ``data``-dict machinery in
 ``climate_indices.drought.palmer`` and take no calibration-period arguments -- callers
@@ -193,7 +195,7 @@ def extreme_z_sum(z_values: np.ndarray, window_length: int | float, sign: int) -
     asymmetrically by spell sign: the dry side takes the single most negative
     rolling sum unfiltered, while the wet side discards freak anomalies first
     (see :func:`_highest_reasonable`). The asymmetry is a property of the
-    published algorithm, not an oversight.
+    reference implementation, not an oversight.
 
     Missing periods never enter the window: during the initial fill they are
     retried rather than consuming a slot, and during the slide they leave the
@@ -212,7 +214,7 @@ def extreme_z_sum(z_values: np.ndarray, window_length: int | float, sign: int) -
         The representative extreme rolling sum for this window length. On the
         wet side this is 0.0 when no rolling sum survives the anomaly filter
         (see :func:`_highest_reasonable`); that 0.0 is a real result of the
-        published algorithm, not a placeholder.
+        reference implementation, not a placeholder.
 
     Raises:
         InvalidArgumentError: If sign is invalid or window_length is not a

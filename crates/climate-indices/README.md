@@ -18,7 +18,10 @@ when to apply them and retain all calendar responsibilities.
 
 - `aggregation` provides trailing Timescale sums and means.
 - `gamma`, `pearson`, `loglogistic`, and `lmoments` provide distribution fits,
-  probabilities, and goodness-of-fit statistics.
+  probabilities, and goodness-of-fit statistics; `lmoments` also gives left-censored
+  sample L-moments.
+- `zero_inflated` fits zero-inflated Pearson Type III, generalized extreme-value, and
+  generalized logistic distributions and evaluates their CDFs.
 - `empirical` provides SEI plotting positions for signed climate and energy series.
 - `eddi` provides Tukey plotting positions and the Hastings inverse normal.
 - `eto` and `pm_eto` provide Thornthwaite, Hargreaves, and Penman-Monteith PET.

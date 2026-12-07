@@ -3946,9 +3946,41 @@
         {
           "a": "climate_indices",
           "b": "ncei_pdi_f",
-          "class": "shared numerical routine",
-          "direction": null,
+          "class": "derived",
+          "direction": {
+            "from": "climate_indices",
+            "to": "ncei_pdi_f"
+          },
           "relations": [
+            {
+              "class": "derived",
+              "from": "climate_indices",
+              "to": "ncei_pdi_f",
+              "configuration": "standard Palmer spell recursion; the exact NCEI pdi.f version used for the 2023 translation is not confirmed",
+              "evidence": [
+                {
+                  "source": "climate_indices",
+                  "ref": "monocongo/climate_indices@749ddf09 (2023-12-12)",
+                  "file": "src/climate_indices/palmer.py",
+                  "line": "426",
+                  "quote": "Translated from statement 220 in NCEI's pdi.f"
+                },
+                {
+                  "source": "climate_indices",
+                  "ref": "monocongo/climate_indices@749ddf09 (2023-12-12)",
+                  "file": "src/climate_indices/palmer.py",
+                  "line": "444",
+                  "quote": "Translated from statement 210 in NCEI's pdi.f"
+                },
+                {
+                  "source": "climate_indices",
+                  "ref": "monocongo/climate_indices@a7235bf7",
+                  "file": "src/climate_indices/drought/_palmer_pdi.py",
+                  "line": "1",
+                  "quote": "NCEI pdi.f-lineage Palmer spell recursion for the standard PDSI family."
+                }
+              ]
+            },
             {
               "class": "shared numerical routine",
               "from": null,
@@ -4461,9 +4493,9 @@
     }
   },
   "summary": {
-    "derived": 6,
+    "derived": 7,
     "validated against": 22,
-    "shared numerical routine": 33,
+    "shared numerical routine": 32,
     "independent": 66,
     "unknown": 50
   }

@@ -6,12 +6,14 @@ this library's own Pearson III zero-mass fit only (clean-room rule, #1744).
 
 from __future__ import annotations
 
+import re
 import warnings
 from collections.abc import Callable
 from fractions import Fraction
 from itertools import combinations
 from math import pi, sqrt
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import pytest
@@ -293,6 +295,48 @@ def test_pe3_shape_satisfies_the_exact_relation(tau3: float) -> None:
         assert 6.0 * special.betainc(alpha, 2.0 * alpha, 1.0 / 3.0) - 3.0 == pytest.approx(tau3, rel=1e-10)
     else:
         assert tau3 == pytest.approx((1.0 + 11.0 / 216.0 / alpha) / sqrt(3.0 * pi * alpha), rel=1e-8)
+
+
+@pytest.mark.parametrize(
+    ("tau3", "shape", "rtol"),
+    [
+        # gamma shapes at these exact doubles, inverted from mpmath.betainc at 90 digits
+        (1.0 - 1e-14, 3.603854816791824e-15, 1e-13),
+        (1.0 - 5e-9, 1.8033688004022693e-09, 1e-13),
+        (1.0 - 2e-8, 7.213475364663753e-09, 1e-13),
+        (0.999999989, 3.9674114199818634e-09, 1e-13),
+        (1.0 - 1e-6, 3.606741702725543e-07, 1e-13),
+        (0.99998, 7.213639224029007e-06, 1e-13),
+        (0.99901, 0.0003574693624553919, 1e-13),
+        # the root side of the series switch at 1 - tau_3 = 1e-3, where betainc cancels
+        (0.99899, 0.00036469926770507383, 1e-11),
+    ],
+)
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+def test_pe3_shape_near_unit_l_skewness_matches_high_precision(
+    tau3: float, shape: float, rtol: float, sign: float
+) -> None:
+    _, sigma, skew = lmoments.pelpe3(0.0, 1.0, sign * tau3)
+    assert 4.0 / skew**2 == pytest.approx(shape, rel=rtol, abs=0.0)
+    assert np.sign(skew) == sign
+    # the scale factor of both backends, from the reference shape rather than the fitted one
+    assert sigma == pytest.approx(sqrt(pi) * sqrt(shape) / special.poch(shape, 0.5), rel=rtol, abs=0.0)
+
+
+def test_pe3_series_constants_match_the_rust_kernel() -> None:
+    """The switch and the six series coefficients are the same doubles in both backends.
+
+    Parity holds them only to 1e-10; the documented bit-identity of the skewness needs the
+    literals themselves to match, so a one-sided edit must fail here.
+    """
+    rust = (Path(__file__).parents[1] / "crates/climate-indices/src/pearson.rs").read_text(encoding="utf-8")
+    switch = re.search(r"const SERIES_GAP: f64 = (.*?);", rust)
+    assert switch is not None
+    assert float(switch.group(1)) == lmoments._PE3_SERIES_GAP
+    table = re.search(r"const SERIES_COEFFICIENTS: \[f64; 6\] = \[(.*?)\];", rust, re.DOTALL)
+    assert table is not None
+    literals = tuple(float(value.replace("_", "")) for value in re.findall(r"0\.\d[\d_]*", table.group(1)))
+    assert literals == lmoments._PE3_SERIES_COEFFICIENTS
 
 
 def test_pe3_gamma_shape_keeps_the_rational_start_when_the_root_fails(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -714,16 +758,36 @@ def test_zero_inflated_cdf_mixes_the_zero_mass(
     distribution: str, parameters: tuple[float, float, float], oracle: Callable[[np.ndarray], np.ndarray]
 ) -> None:
     x = np.array([-1.0, 0.0, 1e-3, 15.0, 60.0, np.inf, np.nan])
-    expected = np.array([0.0, 0.3, *(0.3 + 0.7 * oracle(x[2:5])), 1.0, np.nan])
+    # zero takes the mixture too, so any fitted mass below zero is part of H(0) (#1758)
+    expected = np.array([0.0, *(0.3 + 0.7 * oracle(x[1:5])), 1.0, np.nan])
 
     # 1e-10 covers the first-order effect of the 1e-12 shape against its Gumbel limit
     np.testing.assert_allclose(lmoments.cdf_zero_inflated(x, 0.3, *parameters, distribution), expected, rtol=1e-10)
 
 
+@pytest.mark.parametrize(
+    ("distribution", "parameters"),
+    [("pe3", (5.0, 10.0, 1.0)), ("gev", (20.0, 8.0, -0.2)), ("glo", (20.0, 8.0, -0.2))],
+)
+def test_zero_inflated_cdf_is_right_continuous_at_zero(
+    distribution: str, parameters: tuple[float, float, float]
+) -> None:
+    """Where the support reaches below zero, H(0) is the limit from above, not p0 (#1758)."""
+    # 5e-324 is lost against a location of order 10, so F takes the same value at all three
+    at_zero, negative_zero, just_above = lmoments.cdf_zero_inflated(
+        np.array([0.0, -0.0, 5e-324]), 0.3, *parameters, distribution
+    )
+
+    assert at_zero > 0.3
+    assert at_zero == negative_zero == just_above
+
+
 @pytest.mark.parametrize("distribution", _MIXED_ESTIMATORS)
-def test_zero_inflated_cdf_without_a_continuous_fit(distribution: str) -> None:
+@pytest.mark.parametrize(
+    "unfit", [(np.nan, np.nan, np.nan), (1.0, np.inf, 0.0), (np.inf, 2.0, 0.0), (1.0, 2.0, np.inf)]
+)
+def test_zero_inflated_cdf_without_a_continuous_fit(distribution: str, unfit: tuple[float, float, float]) -> None:
     x = np.array([-1.0, 0.0, 2.0, np.nan])
-    unfit = (np.nan, np.nan, np.nan)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         all_zero = lmoments.cdf_zero_inflated(x, 1.0, *unfit, distribution)
@@ -744,7 +808,10 @@ def test_zero_inflated_fit_and_cdf_broadcast_over_cells() -> None:
     probabilities = lmoments.cdf_zero_inflated(block, *lmoments.fit_zero_inflated(block, "gev"), "gev")
 
     assert probabilities.shape == block.shape
-    np.testing.assert_array_equal(probabilities[block[:, 1] == 0.0, 1], 12 / 37)
+    p0, loc, scale, shape = (parameter[1] for parameter in lmoments.fit_zero_inflated(block, "gev"))
+    at_zero = p0 + (1.0 - p0) * stats.genextreme.cdf(0.0, shape, loc=loc, scale=scale)
+    # 1e-12 covers the rounding between the two GEV CDF implementations
+    np.testing.assert_allclose(probabilities[block[:, 1] == 0.0, 1], at_zero, rtol=1e-12)
     assert ((probabilities[3:, :2] >= 0.0) & (probabilities[3:, :2] <= 1.0)).all()
     assert isinstance(lmoments.cdf_zero_inflated(2.0, 0.5, 1.0, 1.0, 0.0, "gev"), float)
 
@@ -752,7 +819,8 @@ def test_zero_inflated_fit_and_cdf_broadcast_over_cells() -> None:
 def test_zero_inflated_cdf_treats_a_masked_quantile_as_missing() -> None:
     x = np.ma.array([0.0, 2.0, -9999.0], mask=[0, 0, 1])
     result = lmoments.cdf_zero_inflated(x, 0.3, 1.0, 1.0, 0.0, "gev")
-    assert result[0] == 0.3
+    # the Gumbel F(0) with location 1 and scale 1 is exp(-e)
+    np.testing.assert_allclose(result[0], 0.3 + 0.7 * np.exp(-np.e), rtol=1e-12)
     assert np.isnan(result[2])
 
 
@@ -782,3 +850,297 @@ def test_zero_inflated_helpers_reject_an_unknown_distribution() -> None:
     # an unhashable value is not a distribution name either
     with pytest.raises(ValueError, match="pe3"):
         lmoments.fit_zero_inflated(np.arange(8.0), ["pe3"])  # type: ignore[arg-type]
+
+
+def _censored_quantile(distribution: str, shape: float) -> Callable[..., np.ndarray]:
+    """
+    Quantiles of GEV(10, 3, shape) or GLO(10, 3, shape) at a probability ``f``.
+
+    Given the survival probability ``v = 1 - f`` too, the upper half is read from it, which
+    keeps the tail that ``f`` cannot resolve.
+    """
+
+    def frozen(sign: float) -> stats.distributions.rv_frozen:
+        if distribution == "gev":
+            return stats.genextreme(c=shape, loc=10.0, scale=3.0)
+        return _glo(loc=sign * 10.0, scale=3.0, shape=-abs(shape))
+
+    # a GLO of positive shape is the reflection of one of negative shape
+    reflected = distribution == "glo" and shape > 0.0
+    parent = frozen(sign=-1.0 if reflected else 1.0)
+
+    def quantile(f: np.ndarray, v: np.ndarray | None = None) -> np.ndarray:
+        v = 1.0 - f if v is None else v
+        if reflected:
+            return -np.where(v < 0.5, parent.ppf(v), parent.isf(f))
+        return np.where(v < 0.5, parent.isf(v), parent.ppf(f))
+
+    return quantile
+
+
+def _upper_integral(integrand: Callable[..., float], lower: float) -> float:
+    """Integral over lower < f < 1 of ``integrand(f, v)``, taken in v = 1 - f over the upper half."""
+    middle = (lower + 1.0) / 2.0
+    pieces = (
+        (lambda f: integrand(f=f, v=1.0 - f), lower, middle),
+        (lambda v: integrand(f=1.0 - v, v=v), 0.0, 1.0 - middle),
+    )
+    return sum(integrate.quad(func=func, a=a, b=b, epsabs=0.0, epsrel=2e-14, limit=500)[0] for func, a, b in pieces)
+
+
+def _partial_lmoments(b0: float, b1: float, b2: float) -> np.ndarray:
+    """(l1, l2, t3) combined from partial PWMs, as ``samlmu_censored`` combines them."""
+    l2 = 2.0 * b1 - b0
+    return np.array([b0, l2, (6.0 * b2 - 6.0 * b1 + b0) / l2])
+
+
+_CENSORED_ROUND_TRIPS = [
+    *(("gev", shape) for shape in (-0.4, -0.15, 0.0, 1e-4, 0.15, 0.4, 1.5)),
+    *(("glo", shape) for shape in (-0.4, -0.15, 0.0, 1e-4, 0.15, 0.4)),
+]
+
+
+@pytest.mark.filterwarnings("ignore::scipy.integrate.IntegrationWarning")
+# the tolerance grows as the censored share nears 1, where the shape ratio spans only 1 - F0
+@pytest.mark.parametrize(
+    ("censored_share", "tolerance"), [(0.0, 1e-8), (0.2, 1e-8), (0.5, 1e-8), (0.9, 1e-7), (0.99, 1e-4)]
+)
+@pytest.mark.parametrize(("distribution", "shape"), _CENSORED_ROUND_TRIPS)
+def test_censored_fit_round_trip(distribution: str, shape: float, censored_share: float, tolerance: float) -> None:
+    quantile = _censored_quantile(distribution=distribution, shape=shape)
+    betas = [
+        _upper_integral(integrand=lambda f, v, r=r: quantile(f=f, v=v) * f**r, lower=censored_share) for r in range(3)
+    ]
+
+    fitted = lmoments._fit_partial(
+        moments=_partial_lmoments(*betas), censored_share=censored_share, distribution=distribution
+    )
+
+    np.testing.assert_allclose(fitted, (10.0, 3.0, shape), rtol=0, atol=tolerance)
+
+
+@pytest.mark.filterwarnings("ignore::scipy.integrate.IntegrationWarning")
+@pytest.mark.parametrize("censored_share", [0.0, 0.3, 0.9])
+@pytest.mark.parametrize("shape", [-1.5e-3, -1e-3, -5e-4, -1e-7, 0.0, 1e-7, 5e-4, 1e-3, 1.5e-3])
+@pytest.mark.parametrize(
+    ("distribution", "log_variate"),
+    [("gev", lambda f, v: np.log(-np.log1p(-v))), ("glo", lambda f, v: np.log(v) - np.log(f))],
+)
+def test_censored_weights_are_accurate_near_zero_shape(
+    distribution: str, log_variate: Callable[..., float], shape: float, censored_share: float
+) -> None:
+    # H_r, the integral of (1 - exp(k L)) / k * F**r, in a form that does not cancel at k = 0
+    h0, h1, h2 = (
+        _upper_integral(
+            integrand=lambda f, v, r=r: -log_variate(f=f, v=v) * special.exprel(shape * log_variate(f=f, v=v)) * f**r,
+            lower=censored_share,
+        )
+        for r in range(3)
+    )
+    a0, a1, a2 = ((1.0 - censored_share ** (r + 1)) / (r + 1) for r in range(3))
+    integral = lmoments._CENSORED[distribution][0]
+
+    weights = lmoments._censored_weights(shape=shape, censored_share=censored_share, integral=integral)
+
+    # the cubic across abs(k) < 1e-3 and the closed forms around it are both good to 1e-8; the
+    # GLO H0 of an uncensored sample crosses zero at k = 0, hence the absolute floor
+    np.testing.assert_allclose(weights, (h1 * a0 - h0 * a1, h2 * a0 - h0 * a2, h0), rtol=1e-8, atol=1e-12)
+
+
+@pytest.mark.parametrize("distribution", ["gev", "glo"])
+def test_censored_shape_ratio_decreases_across_its_bracket(distribution: str) -> None:
+    integral, (lower, upper) = lmoments._CENSORED[distribution]
+    shape = np.linspace(lower, upper, 2001)
+    for censored_share in (0.0, 0.05, 0.3, 0.6, 0.9, 0.99, 0.999):
+        e1, e2, _ = lmoments._censored_weights(shape=shape, censored_share=censored_share, integral=integral)
+        assert (np.diff(e2 / e1) < 0.0).all(), censored_share
+
+
+@pytest.mark.parametrize(("distribution", "estimator"), [("gev", lmoments.pelgev), ("glo", lmoments.pelglo)])
+@pytest.mark.parametrize("threshold", [-50.0, -1e3])
+def test_censored_fit_with_nothing_censored_matches_the_complete_fit(
+    distribution: str, estimator: Callable[..., tuple], threshold: float
+) -> None:
+    block = stats.genextreme.rvs(c=0.1, loc=10.0, scale=3.0, size=(200, 3), random_state=106)
+
+    fitted = lmoments.fit_censored(values=block, threshold=threshold, distribution=distribution)
+
+    np.testing.assert_allclose(fitted, estimator(*lmoments.samlmu(values=block)), rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize(("distribution", "estimator"), [("gev", lmoments.pelgev), ("glo", lmoments.pelglo)])
+@pytest.mark.parametrize(
+    ("sample", "threshold"),
+    [
+        (1e15 + np.array([0.0, 1.0, 2.0, 8.0, 13.0]), 0.0),  # far above the threshold
+        (np.array([1.0, 2.0, 3.0, 5.0, 8.0, 13.0]), -1e15),
+        (np.array([-13.0, -8.0, -5.0, -3.0, -2.0, -1.0]), -1e20),  # subtraction would erase the spread
+        (1e308 + 1e300 * np.arange(5.0) ** 2, -1e308),  # subtraction would overflow
+    ],
+)
+def test_censored_fit_keeps_the_spread_far_from_the_threshold(
+    distribution: Literal["gev", "glo"], estimator: Callable[..., tuple], sample: np.ndarray, threshold: float
+) -> None:
+    loc, scale, shape = estimator(*lmoments.samlmu(values=sample))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fitted = lmoments.fit_censored(values=sample, threshold=threshold, distribution=distribution)
+
+    # An absolute tolerance keeps the large location from hiding a loss of precision.
+    tolerance = max(1e-9 * scale, 4.0 * np.spacing(abs(loc)))
+    np.testing.assert_allclose(fitted[0], loc, rtol=0.0, atol=tolerance)
+    np.testing.assert_allclose(fitted[1:], (scale, shape), rtol=1e-9)
+
+
+def test_censored_fit_is_nan_when_the_complete_gev_shape_is_outside_the_bracket() -> None:
+    sample = np.array([1.0, 2.0, 2.0, 2.0001])
+    assert lmoments.pelgev(*lmoments.samlmu(values=sample))[2] > 10.0
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fitted = lmoments.fit_censored(values=sample, threshold=0.0, distribution="gev")
+
+    assert np.isnan(fitted).all()
+
+
+def test_censored_fit_screens_a_location_that_overflows_after_restoring_the_threshold() -> None:
+    excess = 1e303 * np.array([0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    threshold = -np.finfo(float).max
+    relative_fit = lmoments.fit_censored(values=excess, threshold=0.0, distribution="gev")
+    assert np.isfinite(relative_fit).all()
+    assert relative_fit[0] < 0.0
+
+    with np.errstate(over="raise"):
+        fitted = lmoments.fit_censored(values=threshold + excess, threshold=threshold, distribution="gev")
+
+    assert np.isnan(fitted).all()
+
+
+@pytest.mark.parametrize("distribution", ["gev", "glo"])
+@pytest.mark.parametrize(("length", "fitted"), [(4000, True), (4005, False)])
+def test_censored_fit_refuses_a_censored_share_above_its_limit(distribution: str, length: int, fitted: bool) -> None:
+    # four values above the threshold: a censored share of 0.999 in 4000, and just over it in 4005
+    sample = np.zeros(length)
+    sample[:4] = [1.0, 2.0, 3.5, 6.0]
+
+    result = lmoments.fit_censored(values=sample, threshold=0.0, distribution=distribution)
+
+    assert (np.isfinite(result) if fitted else np.isnan(result)).all()
+
+
+@pytest.mark.parametrize("shape", [-0.2, 0.2])
+@pytest.mark.parametrize("distribution", ["gev", "glo"])
+def test_censored_fit_recovers_the_parent(distribution: str, shape: float) -> None:
+    quantile = _censored_quantile(distribution=distribution, shape=shape)
+    sample = quantile(f=np.random.default_rng(107).uniform(size=400_000))
+
+    fitted = lmoments.fit_censored(values=sample, threshold=float(quantile(f=0.3)), distribution=distribution)
+
+    np.testing.assert_allclose(fitted, (10.0, 3.0, shape), rtol=0.03)
+
+
+@pytest.mark.parametrize("distribution", ["gev", "glo"])
+def test_censored_fit_follows_a_change_of_location_and_scale(distribution: str) -> None:
+    # a small sample far from zero: only moments of the excess over the threshold are invariant
+    sample = stats.genextreme.rvs(c=0.1, loc=10.0, scale=3.0, size=40, random_state=108)
+    loc, scale, shape = lmoments.fit_censored(values=sample, threshold=9.0, distribution=distribution)
+
+    moved = lmoments.fit_censored(values=5.0 * sample + 1000.0, threshold=1045.0, distribution=distribution)
+
+    np.testing.assert_allclose(moved, (5.0 * loc + 1000.0, 5.0 * scale, shape), rtol=1e-9)
+
+
+@pytest.mark.parametrize("distribution", ["gev", "glo"])
+def test_censored_fit_screens_unusable_columns(distribution: str) -> None:
+    nan = np.nan
+    block = np.column_stack(
+        [
+            np.arange(12.0),  # every value censored
+            [*np.zeros(9), 21.0, 22.0, 24.0],  # three values above the threshold
+            np.full(12, nan),
+            [*np.arange(11.0) + 15.0, np.inf],
+            [*np.arange(11.0) + 15.0, -np.inf],
+            [*np.zeros(8), *np.full(4, 990.1)],  # no spread above the threshold
+            [*np.zeros(8), 21.0, 22.0, 24.0, 29.0],  # usable
+            # so far into the heavy tail that the shape would be -1
+            [*np.zeros(8), 21.0, 21.0 + 1e-9, 21.0 + 2e-9, 1e15],
+        ]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fitted = np.stack(lmoments.fit_censored(values=block, threshold=20.0, distribution=distribution))
+        empty = np.stack(lmoments.fit_censored(values=np.empty((0, 2)), threshold=20.0, distribution=distribution))
+
+    usable = np.arange(block.shape[1]) == 6
+    assert np.isfinite(fitted[:, usable]).all()
+    assert np.isnan(fitted[:, ~usable]).all()
+    assert np.isnan(empty).all()
+
+
+@pytest.mark.parametrize("distribution", ["gev", "glo"])
+def test_censored_fit_works_column_by_column_on_any_shape(distribution: Literal["gev", "glo"]) -> None:
+    block = _ragged_block()
+    block[:, 0] += 50.0  # This column has no censored observations.
+
+    def fit(values: np.ndarray) -> np.ndarray:
+        return np.stack(lmoments.fit_censored(values=values, threshold=5.0, distribution=distribution))
+
+    expected = np.stack([fit(values=block[:, i]) for i in range(block.shape[1])], axis=1)
+    masked = np.ma.array(np.where(np.isnan(block), 700.0, block), mask=np.isnan(block))
+
+    assert np.isfinite(expected).any()
+    np.testing.assert_array_equal(fit(values=block), expected)
+    np.testing.assert_array_equal(fit(values=masked), expected)
+    np.testing.assert_array_equal(fit(values=block.reshape(40, 2, 3)), expected.reshape(3, 2, 3))
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("distribution", ["gev", "glo"])
+def test_censored_fit_matches_exact_partial_moments(distribution: str, dtype: type[np.floating]) -> None:
+    # a missing value, four values tied at the threshold of 2 and six above it: F0 = 4 / 10
+    values = np.array([np.nan, 2.0, 2.0, 2.0, 2.0, 3.0, 4.0, 5.5, 7.0, 10.0, 15.0], dtype=dtype)
+    excess = [0.0] * 4 + [1.0, 2.0, 3.5, 5.0, 8.0, 13.0]
+    betas = [float(_partial_pwm(sample=excess, threshold=0.0, order=order)) for order in range(3)]
+    loc, scale, shape = lmoments._fit_partial(
+        moments=_partial_lmoments(*betas), censored_share=0.4, distribution=distribution
+    )
+
+    fitted = lmoments.fit_censored(values=values, threshold=2.0, distribution=distribution)
+
+    assert np.isfinite(fitted).all()
+    np.testing.assert_allclose(fitted, (loc + 2.0, scale, shape), rtol=1e-12)
+
+
+def test_censored_fit_returns_scalars_for_a_series() -> None:
+    sample = np.array([0.0, 0.0, 1.0, 2.0, 3.5, 5.0, 8.0, 13.0])
+    fitted = lmoments.fit_censored(values=sample, threshold=0.0, distribution="gev")
+    assert all(isinstance(value, float) for value in fitted)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_censored_fit_censors_ties_at_a_decimal_threshold(dtype: type[np.floating]) -> None:
+    # float32(0.1) exceeds the float64 0.1, yet it is a value recorded at the threshold
+    values = np.array([0.1, 0.1, 0.1, 1.0, 2.0, 3.0, 5.0, 9.0], dtype=dtype)
+    zeroed = np.array([0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 5.0, 9.0], dtype=dtype)
+    threshold = float(dtype(0.1))
+
+    fitted = lmoments.fit_censored(values=values, threshold=0.1, distribution="gev")
+    reference = lmoments.fit_censored(values=np.maximum(zeroed, dtype(0.1)), threshold=threshold, distribution="gev")
+
+    assert np.isfinite(fitted).all()
+    np.testing.assert_array_equal(fitted, reference)
+
+
+@pytest.mark.parametrize("threshold", [np.nan, np.inf, None, 10**400, np.array([0.0]), np.complex128(1j), np.ma.masked])
+def test_censored_fit_rejects_an_unusable_threshold(threshold: object) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="threshold"):
+            lmoments.fit_censored(values=np.arange(8.0), threshold=threshold, distribution="gev")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("distribution", ["pe3", ["gev"]])
+def test_censored_fit_rejects_an_unknown_distribution(distribution: object) -> None:
+    with pytest.raises(ValueError, match="gev, glo"):
+        lmoments.fit_censored(values=np.arange(8.0), threshold=1.0, distribution=distribution)  # type: ignore[arg-type]

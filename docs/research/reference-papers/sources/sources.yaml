@@ -2,15 +2,13 @@
 # The id is the file stem under local/ and <family>/, or the directory name under external/.
 # Record facts from the repo, cited tickets, verified upstream artifacts, or rights pages.
 # Identify the evidence in notes or license_evidence; null means "not known".
-# docs/algorithm_refs/palmer-provenance.md (every opened_in below) is added by PR #1659; until it
-# merges the path is a forward reference.
 #
 #   id               <surnames>-<year> for papers: one or two authors, all surnames (heddinghaus-sabol-1991);
 #                    three or more, the first author's (wells-2004). A short slug for code.
 #   kind             paper | code | data | data-doc
 #   family           palmer | spi | spei | pet | other
 #   citation         Full citation, only what the repo already carries: palmer-provenance.md's source
-#                    table (#1659), docs/algorithm-reference.md, cf_metadata_registry.py,
+#                    table, docs/algorithm-reference.md, cf_metadata_registry.py,
 #                    research-notes.md, or tests/fixture/ncei_spi/provenance.json.
 #   doi              Only from a verified source; never from memory.
 #   url              Where it can be obtained, if known.
@@ -19,9 +17,10 @@
 #   opened_in        Where the repo says it was read.
 #   license_class    us-gov-public-domain | publisher-copyright | gpl-3 | unknown
 #   license_evidence URL or note supporting the class; null until found. Not a legal opinion.
-#   committable      'yes' | 'no' | pending. Quote 'yes' and 'no' to keep them strings.
-#                    pending until REFIMPL-27 (#1629) decides.
-#                    'yes' requires license_evidence and a file under <family>/.
+#   committable      'yes' | 'no'. Quote both to keep them strings.
+#                    REFIMPL-27 (#1629, 2026-12-04): no third-party source file is committed, so every
+#                    entry is 'no'; page-cited notes are committed. 'yes' needs a new maintainer
+#                    decision, license_evidence, and a file under <family>/.
 #   local_path       Path relative to sources/ (local/, external/, or <family>/ once cleared).
 #   sha256           Of that local copy.
 #   supports         Provenance-table rows and D-items the source bears on.
@@ -39,7 +38,7 @@ sources:
   opened_in: docs/algorithm_refs/palmer-provenance.md
   license_class: unknown
   license_evidence: null
-  committable: pending
+  committable: 'no'
   local_path: null
   sha256: null
   supports:
@@ -63,7 +62,7 @@ sources:
   license_class: publisher-copyright
   license_evidence: 'https://www.ametsoc.org/ams/publications/ethical-guidelines-and-ams-policies/ams-licenses-for-journal-article-reuse/
     (AMS default: articles fall under the AMS Copyright Transfer Agreement; per-article licence not checked)'
-  committable: pending
+  committable: 'no'
   local_path: local/alley-1984.pdf
   sha256: f366353c8e6d2dfe018d7c9e8e05cfb8facebdf74f0b9bb3d0e60f3bcf21b15e
   supports:
@@ -88,7 +87,7 @@ sources:
   license_class: publisher-copyright
   license_evidence: 'https://www.ametsoc.org/ams/publications/ethical-guidelines-and-ams-policies/ams-licenses-for-journal-article-reuse/
     (AMS default: articles fall under the AMS Copyright Transfer Agreement; per-article licence not checked)'
-  committable: pending
+  committable: 'no'
   local_path: local/karl-1986.pdf
   sha256: d7f44584d865e3a0adfdc0eb0ceff0b7172874a66622a35e153435872b0c9939
   supports:
@@ -109,7 +108,7 @@ sources:
   license_class: publisher-copyright
   license_evidence: 'https://www.ametsoc.org/ams/publications/ethical-guidelines-and-ams-policies/ams-licenses-for-journal-article-reuse/
     (AMS default: articles fall under the AMS Copyright Transfer Agreement; per-article licence not checked)'
-  committable: pending
+  committable: 'no'
   local_path: local/wells-2004.pdf
   sha256: bbdd152d4fbdb129dd72aa0b9053d570696fd39c96619787e29d3548f1fb8389
   supports:
@@ -135,7 +134,7 @@ sources:
   license_class: publisher-copyright
   license_evidence: 'https://www.ametsoc.org/ams/publications/ethical-guidelines-and-ams-policies/ams-licenses-for-journal-article-reuse/
     (AMS default: articles fall under the AMS Copyright Transfer Agreement; per-article licence not checked)'
-  committable: pending
+  committable: 'no'
   local_path: local/heim-2002.pdf
   sha256: 5de646f75bc01cdfa358e2af8b2572ac494073a69fc677576f4503522e4629cf
   supports:
@@ -156,7 +155,7 @@ sources:
   license_class: us-gov-public-domain
   license_evidence: https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf
     (states NCEI data are public domain in the US)
-  committable: pending
+  committable: 'no'
   local_path: null
   sha256: null
   supports:
@@ -186,8 +185,8 @@ sources:
   tickets:
   - REFIMPL-26
   - REFIMPL-27
-  notes: Port of the Wells, Goddard and Hayes C++, not the original; read only, nothing copied; clone only under
-    external/.
+  notes: Port of the Wells, Goddard and Hayes C++, not the original; not vendored; the scPDSI path was written
+    with reference to it (#1629); clone only under external/.
 - id: heddinghaus-sabol-1991
   kind: paper
   family: palmer
@@ -199,7 +198,7 @@ sources:
   opened_in: null
   license_class: unknown
   license_evidence: null
-  committable: pending
+  committable: 'no'
   local_path: null
   sha256: null
   supports:
@@ -219,7 +218,7 @@ sources:
   opened_in: null
   license_class: unknown
   license_evidence: null
-  committable: pending
+  committable: 'no'
   local_path: null
   sha256: null
   supports:
@@ -239,7 +238,7 @@ sources:
   opened_in: docs/research/reference-papers/literature.md
   license_class: unknown
   license_evidence: null
-  committable: pending
+  committable: 'no'
   local_path: local/jacobi-2013.pdf
   sha256: 6675f31a86739c9ea7891e921c605d403bf2d2dc233cba969e0c710946dc1c73
   supports:
@@ -254,12 +253,12 @@ sources:
   citation: NCEI, Palmer drought index Fortran program pdi.f (nidis/software/ncei/palmer).
   doi: null
   url: https://www.ncei.noaa.gov/pub/data/nidis/software/ncei/palmer/pdi.f
-  status: located
-  opened_in: null
+  status: opened
+  opened_in: docs/algorithm_refs/palmer-provenance.md
   license_class: unknown
   license_evidence: https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf
     (states NCEI data are public domain in the US; applicability to this software file is not confirmed)
-  committable: pending
+  committable: 'no'
   local_path: external/ncei-pdi-f/pdi.f
   sha256: e0c58ccbdc5fe694e9218e317065cf14cb6095de329e1dd43087fab67f20cb9e
   supports:
@@ -267,10 +266,10 @@ sources:
   - D2
   tickets:
   - REFIMPL-06
+  - REFIMPL-26
   - REFIMPL-29
   - REFIMPL-46
-  notes: 'URL from maintainer; sha256 matches the pdi.f REFIMPL-30 (PR #1660) used; Last-Modified 2013-04-03; open
-    PRs #1660 and #1667 and the REFIMPL-46 report (issue #1661) read it; set opened when they merge.'
+  notes: 'URL from maintainer; sha256 matches the pdi.f REFIMPL-30 (PR #1660) used; Last-Modified 2013-04-03.'
 - id: ncei-spi-f
   kind: code
   family: spi
@@ -282,7 +281,7 @@ sources:
   license_class: unknown
   license_evidence: https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf
     (states NCEI data are public domain in the US; applicability to this software file is not confirmed)
-  committable: pending
+  committable: 'no'
   local_path: external/ncei-spi-f/spi.f
   sha256: bd7bb8ab38b50ee65a77c1ba8aa1fc4bd073cb8b7f9e392b126014ae220c5216
   supports: []
@@ -300,7 +299,7 @@ sources:
   license_class: unknown
   license_evidence: https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf
     (states NCEI data are public domain in the US; applicability to this software file is not confirmed)
-  committable: pending
+  committable: 'no'
   local_path: external/ncei-soilcnst-asc/soilcnst.asc
   sha256: 40fc3a55a0c91aa1f83ce753b45950b2dbebad7c2fb7d23c9e829416cae588c2
   supports: []
@@ -313,12 +312,12 @@ sources:
   family: palmer
   citation: Wells, Goddard and Hayes C++ scPDSI, University of Nebraska-Lincoln.
   doi: null
-  url: null
-  status: not-opened
-  opened_in: null
+  url: https://greenleaf.unl.edu/downloads/scPDSI.zip
+  status: opened
+  opened_in: docs/algorithm_refs/palmer-provenance.md
   license_class: unknown
   license_evidence: null
-  committable: pending
+  committable: 'no'
   local_path: null
   sha256: null
   supports:
@@ -327,9 +326,10 @@ sources:
   - D6
   tickets:
   - REFIMPL-06
+  - REFIMPL-26
   - REFIMPL-27
-  notes: 'Canonical source and licence unknown (#1608, NDMC); PR #1667 cites greenleaf.unl.edu scPDSI.zip; cran/scPDSI
-    is the port, not this.'
+  notes: 'Licence unknown (#1608, NDMC); read for the provenance record, not vendored; cran/scPDSI is the
+    port, not this.'
 - id: cran-scpdsi-0.1.3
   kind: code
   family: palmer
@@ -359,7 +359,7 @@ sources:
   opened_in: null
   license_class: unknown
   license_evidence: null
-  committable: pending
+  committable: 'no'
   local_path: null
   sha256: null
   supports: []
@@ -377,7 +377,7 @@ sources:
   opened_in: null
   license_class: unknown
   license_evidence: null
-  committable: pending
+  committable: 'no'
   local_path: null
   sha256: null
   supports: []
@@ -394,7 +394,7 @@ sources:
   opened_in: null
   license_class: unknown
   license_evidence: null
-  committable: pending
+  committable: 'no'
   local_path: null
   sha256: null
   supports: []

@@ -26,6 +26,20 @@ The standalone Rust crate retains its
 which includes the primary license, the original NOAA notice, and all these third-party notices.
 This keeps the crate's legal documents complete without requiring the repository or Python package.
 
+## Palmer provenance
+
+The standard Palmer path was ported in 2017 from code obtained from NCEI or
+drought.gov and re-added in 2023 as a translation of NCEI's `pdi.f`; the exact
+file version is not confirmed.
+The self-calibrating path (`scpdsi()`, its calibration, and their Rust ports) was
+written with reference to the source of `Sibada/scPDSI` (GPL-3), a port of the
+Wells, Goddard and Hayes C++. It is not a clean-room implementation.
+The project does not vendor the upstream `Sibada/scPDSI` source files.
+The licence terms for this project's self-calibrating implementation remain undetermined.
+Issue [#1765](https://github.com/monocongo/climate_indices/issues/1765) tracks a clean-room rewrite.
+The [Palmer provenance record](https://github.com/monocongo/climate_indices/blob/main/docs/algorithm_refs/palmer-provenance.md#provenance-and-licence-statement)
+gives the history and the evidence.
+
 ## Original NOAA public-domain notice
 
 ```text

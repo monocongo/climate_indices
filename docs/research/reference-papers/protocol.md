@@ -289,7 +289,7 @@ This protocol binds future validation work, so [ADR-0029](../../adr/0029-referen
 | The C5 stress inputs and expected outputs | REFIMPL-11, [#1613](https://github.com/monocongo/climate_indices/issues/1613), and REFIMPL-22, [#1624](https://github.com/monocongo/climate_indices/issues/1624) |
 | The sizes and hardware of the C7 benchmark | REFIMPL-23, [#1625](https://github.com/monocongo/climate_indices/issues/1625) |
 | How and when comparator maintainers are contacted | REFIMPL-06, [#1608](https://github.com/monocongo/climate_indices/issues/1608) |
-| The wording of the conflict-of-interest statement | REFIMPL-07, [#1609](https://github.com/monocongo/climate_indices/issues/1609) |
+| The wording of the conflict-of-interest statement (proposed in [disclosures.md](disclosures.md)) | REFIMPL-07, [#1609](https://github.com/monocongo/climate_indices/issues/1609) |
 | ~~Whether the harness lives here or in a sibling repository~~ Decided 2026-11-22: here, in `intercomparison/` ([harness-design.md](harness-design.md)) | REFIMPL-08, [#1610](https://github.com/monocongo/climate_indices/issues/1610) |
 | The metric implementations | REFIMPL-16, [#1618](https://github.com/monocongo/climate_indices/issues/1618) |
 

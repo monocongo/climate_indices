@@ -166,6 +166,8 @@ _wrapped_eddi = xarray_adapter(
     index_display_name="EDDI",
     calculation_metadata_keys=["scale", "calibration_year_initial", "calibration_year_final"],
     spatial_kernel=True,
+    # EDDI ranks rather than fits, so the fitting indices' 30-year preflight does not apply
+    validate_calibration_sample=False,
 )(indices.eddi)
 
 # the four families the generic seam fits, as asserted by indices.standardized_index
@@ -569,6 +571,8 @@ _wrapped_percentage_of_normal = xarray_adapter(
     index_display_name="PNP",
     calculation_metadata_keys=["scale", "calibration_year_initial", "calibration_year_final"],
     spatial_kernel=True,
+    # the normal is a nanmean, not a fit, so the fitting indices' 30-year preflight does not apply
+    validate_calibration_sample=False,
 )(indices.percentage_of_normal)
 
 
@@ -1134,7 +1138,7 @@ def fit_diagnostics(
     :class:`climate_indices.compute.FitDiagnostics` that
     :func:`climate_indices.drought.indices.fit_diagnostics` produces. For xarray inputs,
     temporal parameters are optional and inferred from the time coordinate, and the
-    return is an ``xr.Dataset`` of the fitted parameters, ``prob_zero``,
+    return is an ``xr.Dataset`` of the fitted parameters, ``prob_zero``, ``zero_mass``,
     ``n_valid``, ``ks_statistic``, ``ks_p_value``, and ``distribution_used`` over a
     ``month`` or ``dayofyear`` dimension plus the input's cell dimensions. A Pearson
     Type III request keeps both parameter families, with the inapplicable one NaN

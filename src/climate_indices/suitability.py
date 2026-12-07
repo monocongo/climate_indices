@@ -2146,10 +2146,91 @@ def _fold_pit(values: np.ndarray, steps: int, fill: float | bool, positions: np.
     return values.reshape(years, steps, *values.shape[1:])
 
 
+#: The ``pit_uniformity`` companions shaped ``(calendar step, *cells)``; the others match the probabilities.
+_STEP_INPUTS = ("prob_zero", "zero_mass")
+# The Pearson transform pins a classic zero below the support to the limit, and just inside it on the normal scale, to
+# this share of the continuous part.
+_SUPPORT_LIMIT_PIN = 0.0005
+
+
+def _checked_zero_mass(
+    zero_mass: np.ndarray, p0: np.ndarray, cell_shape: tuple[int, ...], tolerance: float
+) -> np.ndarray:
+    """Validate a Pearson zero mass ``m`` against ``p0`` and return the mass the point-mass checks use.
+
+    ``m = p0 + (1 - p0) F(0)`` is at least ``p0``. A step with no exact zero (``p0 = 0``) has no point mass, so ``m``
+    is not used there and its mass is 0.
+    """
+    mass = _bounded_pit_array(zero_mass, "zero_mass").astype(float, copy=False)
+    if mass.shape != p0.shape:
+        raise _invalid(
+            "zero_mass must match the (calendar step, *cells) shape.", "zero_mass", mass.shape, str(cell_shape)
+        )
+    with np.errstate(invalid="ignore"):
+        if np.any(mass < p0 - tolerance):
+            raise _invalid(
+                "zero_mass must lie between prob_zero and 1.", "zero_mass", "below prob_zero", "[prob_zero, 1]"
+            )
+    checked: np.ndarray = np.where(p0 > 0, np.maximum(mass, p0), p0)
+    return checked
+
+
+def _point_mass_placement(
+    *,
+    sample: np.ndarray,
+    valid: np.ndarray,
+    mass: np.ndarray,
+    p0: np.ndarray,
+    point_mass: np.ndarray,
+    boundary: np.ndarray,
+    exact_mass: bool,
+    tolerance: float,
+    distribution: Distribution,
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """Where a marked probability may sit, and for Pearson the lowest marked value that bounds the unmasked ones.
+
+    ``exact_mass`` is true when the caller supplied the Pearson zero mass ``m``.
+    """
+    # Probability-scale center_of_mass and mean_zero both use half the zero mass.
+    centre = (point_mass / 2).astype(sample.dtype, copy=False)
+    if distribution is not Distribution.pearson:
+        placement = (sample == boundary) | ((p0 > 0) & (p0 < 1) & (sample == centre))
+        if distribution is Distribution.gamma:
+            # Gamma SPI emits 0 for all-zero steps, but fit_diagnostics reports the fitted mass of 1.
+            placement |= (p0 == 1) & (sample == 0)
+        return placement, None
+    # Without zero_mass, the Pearson zero mass m (p0 plus the fitted mass below zero) is unknown to this call: a
+    # step's marked probabilities share one value, m, at least p0, or m / 2, between p0 / 2 and 1/2. With it,
+    # they are m or m / 2 exactly. A classic upper-support limit overrides it with 1.
+    lowest = np.min(sample, axis=0, where=valid & mass, initial=np.inf)
+    if not exact_mass:
+        scored = (sample >= boundary) | ((sample >= centre) & (sample <= 0.5))
+    else:
+        # Bounded comparisons at input precision: abs() over the whole sample would promote it to float64.
+        scored = ((sample >= boundary - tolerance) & (sample <= boundary + tolerance)) | (
+            (sample >= centre - tolerance) & (sample <= centre + tolerance)
+        )
+        # A classic zero below the support is pinned to the limit rather than scored at m, so where the fitted
+        # mass below zero is that small the pin is a placement too, up to the rounding of the limit. An upper limit
+        # pins to 1, which every placement accepts.
+        with np.errstate(invalid="ignore", divide="ignore"):
+            below_zero = (point_mass - p0) / (1 - p0)
+        if np.any(below_zero <= _SUPPORT_LIMIT_PIN):
+            lower_pin = p0 + (1 - p0) * _SUPPORT_LIMIT_PIN
+            scored |= (
+                (below_zero <= _SUPPORT_LIMIT_PIN) & (sample >= p0 - tolerance) & (sample <= lower_pin + tolerance)
+            )
+    partial_mass = (p0 > 0) & (p0 < 1)
+    shared = partial_mass & (sample == lowest) & scored
+    placement = (sample == 1) | shared | ((p0 == 0) & (sample == 0))
+    return placement, np.where(partial_mass & np.isfinite(lowest), lowest, 0.0)
+
+
 def _continuous_mixed_pit(
     sample: np.ndarray,
     valid: np.ndarray,
     prob_zero: np.ndarray,
+    zero_mass: np.ndarray | None,
     zero_mask: np.ndarray | None,
     trace_mask: np.ndarray | None,
     distribution: Distribution,
@@ -2162,35 +2243,53 @@ def _continuous_mixed_pit(
             p0.shape,
             str(sample.shape[1:]),
         )
+    # Probabilities are compared at input precision, with a few units of rounding for a mass computed elsewhere.
+    tolerance = 1e-12 + 2 * float(np.finfo(sample.dtype).eps)
+    # The mass of the point: p0, or for a Pearson Type III the zero mass m that also holds the fitted mass below zero
+    # (ADR-0015, decision 10), where the caller supplies it.
+    point_mass = p0 if zero_mass is None else _checked_zero_mass(zero_mass, p0, sample.shape[1:], tolerance)
+    limit_name = "prob_zero" if zero_mass is None else "zero_mass"
     mass = _pit_mask(zero_mask, sample.shape, "zero_mask")
     trace = np.asarray(False) if trace_mask is None else _pit_mask(trace_mask, sample.shape, "trace_mask")
     if np.any(trace & ~mass):
         raise ValueError("trace_mask must mark a subset of zero_mask.")
     # Compare at input precision so rounding the mixed CDF to float32 does not change the boundary.
-    boundary = p0.astype(sample.dtype, copy=False)
-    # Probability-scale center_of_mass and mean_zero both use p0 / 2.
-    placement = (sample == boundary) | ((p0 > 0) & (p0 < 1) & (sample == (p0 / 2).astype(sample.dtype, copy=False)))
-    if distribution is Distribution.pearson:
-        # A classic Pearson upper-support limit overrides the point mass with 1.
-        placement |= sample == 1
-    elif distribution is Distribution.gamma:
-        # Gamma SPI emits 0 for all-zero steps, but fit_diagnostics reports the fitted mass of 1.
-        placement |= (p0 == 1) & (sample == 0)
-    if np.any(valid & mass & (~np.isfinite(p0) | ~placement)):
+    boundary = point_mass.astype(sample.dtype, copy=False)
+    placement, pearson_floor = _point_mass_placement(
+        sample=sample,
+        valid=valid,
+        mass=mass,
+        p0=p0,
+        point_mass=point_mass,
+        boundary=boundary,
+        exact_mass=zero_mass is not None,
+        tolerance=tolerance,
+        distribution=distribution,
+    )
+    if np.any(valid & mass & ~np.isfinite(point_mass)):
+        raise ValueError(f"{limit_name} must be finite where zero_mask marks a probability.")
+    if np.any(valid & mass & ~placement):
         raise ValueError("zero_mask marks a probability incompatible with the point-mass placement.")
     continuous = valid & ~mass
-    if np.any(continuous & (sample < boundary)):
-        raise ValueError("zero_mask misses a point-mass observation: an unmasked probability is below prob_zero.")
-    if np.any(continuous & ~(p0 < 1)):
-        raise ValueError("An unmasked probability requires finite prob_zero strictly below 1.")
+    floor = boundary if zero_mass is None else point_mass - tolerance
+    if np.any(continuous & (sample < floor)):
+        raise ValueError(f"zero_mask misses a point-mass observation: an unmasked probability is below {limit_name}.")
+    # Even when the mode is unknown, a continuous observation cannot fall below a marked zero.
+    if pearson_floor is not None and np.any(continuous & (sample < pearson_floor)):
+        raise ValueError("zero_mask contradicts the Pearson fit: an unmasked probability is below a marked zero.")
+    if np.any(continuous & ~(point_mass < 1)):
+        raise ValueError(f"An unmasked probability requires finite {limit_name} strictly below 1.")
     with np.errstate(invalid="ignore", divide="ignore"):
-        pit = np.where(continuous, np.maximum(sample.astype(float, copy=False) - p0, 0) / (1 - p0), np.nan)
+        pit = np.where(
+            continuous, np.maximum(sample.astype(float, copy=False) - point_mass, 0) / (1 - point_mass), np.nan
+        )
     return pit, (valid & mass & ~trace).sum(axis=0), (valid & trace).sum(axis=0)
 
 
 def _seasonal_pit_statistics(
     sample: np.ndarray,
     prob_zero: np.ndarray | None,
+    zero_mass: np.ndarray | None,
     zero_mask: np.ndarray | None,
     trace_mask: np.ndarray | None,
     statistics: tuple[GofStatistic, ...],
@@ -2202,7 +2301,7 @@ def _seasonal_pit_statistics(
         zero_count = trace_count = np.zeros(sample.shape[1:], dtype=np.int64)
     else:
         pit, zero_count, trace_count = _continuous_mixed_pit(
-            sample, valid, prob_zero, zero_mask, trace_mask, distribution
+            sample, valid, prob_zero, zero_mass, zero_mask, trace_mask, distribution
         )
     ks, ad, count = _pit_statistics(pit, clip_endpoints=False, statistics=statistics)
     total = valid.sum(axis=0)
@@ -2241,17 +2340,15 @@ def _pit_companions(
     companions = []
     core_dims = [[time_dim]]
     for name, array in inputs.items():
-        core_dim = step_dim if name == "prob_zero" else time_dim
+        core_dim = step_dim if name in _STEP_INPUTS else time_dim
         if not isinstance(array, xr.DataArray) or set(array.dims) != {core_dim, *cell_dims}:
             raise _invalid(f"{name} must be a DataArray with matching dimensions.", name, type(array), str(core_dim))
-        dims = cell_dims if name == "prob_zero" else probabilities.dims
+        dims = cell_dims if name in _STEP_INPUTS else probabilities.dims
         _validate_pit_coordinates(probabilities, array, name, time_dim, dims)
         if core_dim == time_dim and array.chunks is not None:
             validate_dask_chunks(array, time_dim)
         if core_dim == step_dim and not np.array_equal(array[step_dim].values, steps):
-            raise _invalid(
-                f"prob_zero needs {step_dim} coordinates 1 to {len(steps)}.", name, "invalid steps", str(steps)
-            )
+            raise _invalid(f"{name} needs {step_dim} coordinates 1 to {len(steps)}.", name, "invalid steps", str(steps))
         companions.append(array.reset_coords(drop=True))
         core_dims.append([core_dim])
     return companions, core_dims
@@ -2290,10 +2387,15 @@ def _pit_xarray(
 
     def score(values: np.ndarray, *arrays: np.ndarray) -> tuple[np.ndarray, ...]:
         sample = fold(_bounded_pit_array(values, "probabilities"), np.nan)
-        kwargs: dict[str, np.ndarray | None] = {"prob_zero": None, "zero_mask": None, "trace_mask": None}
+        kwargs: dict[str, np.ndarray | None] = {
+            "prob_zero": None,
+            "zero_mass": None,
+            "zero_mask": None,
+            "trace_mask": None,
+        }
         for name, array in zip(input_names, arrays, strict=True):
             kwargs[name] = (
-                np.moveaxis(array, -1, 0) if name == "prob_zero" else fold(_pit_mask(array, values.shape, name), False)
+                np.moveaxis(array, -1, 0) if name in _STEP_INPUTS else fold(_pit_mask(array, values.shape, name), False)
             )
         result = _seasonal_pit_statistics(sample, **kwargs, statistics=statistics, distribution=distribution)
         return tuple(np.moveaxis(getattr(result, field), 0, -1) for field in fields)
@@ -2341,18 +2443,28 @@ def _pit_xarray(
 def _pit_inputs(
     distribution: Distribution,
     prob_zero: np.ndarray | xr.DataArray | None,
+    zero_mass: np.ndarray | xr.DataArray | None,
     zero_mask: np.ndarray | xr.DataArray | None,
     trace_mask: np.ndarray | xr.DataArray | None,
 ) -> dict[str, np.ndarray | xr.DataArray]:
     if (prob_zero is None) != (zero_mask is None) or (trace_mask is not None and zero_mask is None):
         raise ValueError("Supply prob_zero and zero_mask together, with an optional trace_mask.")
+    if zero_mass is not None and prob_zero is None:
+        raise ValueError("zero_mass needs prob_zero and zero_mask.")
     if trace_mask is not None and distribution is not Distribution.pearson:
         raise ValueError("trace_mask applies only to Pearson Type III.")
+    if zero_mass is not None and distribution is not Distribution.pearson:
+        raise ValueError("zero_mass applies only to Pearson Type III.")
     if prob_zero is not None and distribution not in _ZERO_MASS_FAMILIES:
         raise ValueError("prob_zero and zero_mask apply only to gamma or Pearson Type III.")
     return {
         name: array
-        for name, array in (("prob_zero", prob_zero), ("zero_mask", zero_mask), ("trace_mask", trace_mask))
+        for name, array in (
+            ("prob_zero", prob_zero),
+            ("zero_mass", zero_mass),
+            ("zero_mask", zero_mask),
+            ("trace_mask", trace_mask),
+        )
         if array is not None
     }
 
@@ -2387,7 +2499,7 @@ def _pit_numpy(
     if values.ndim == 0 or values.size == 0:
         raise ValueError("probabilities must be a nonempty array with a time axis.")
     if any(isinstance(array, xr.DataArray) for array in inputs.values()):
-        raise ValueError("NumPy probabilities require NumPy masks and prob_zero.")
+        raise ValueError("NumPy probabilities require NumPy masks, prob_zero and zero_mass.")
     steps = periodicity.period_length
     folded = values.ndim == 2 and not spatial_time_major
     if folded and values.shape[1] != steps:
@@ -2407,10 +2519,11 @@ def _pit_numpy(
             return None
         return select(_pit_mask(mask, values.shape, name), False)
 
-    prob_zero = inputs.get("prob_zero")
+    prob_zero, zero_mass = inputs.get("prob_zero"), inputs.get("zero_mass")
     return _seasonal_pit_statistics(
         select(values, np.nan),
         None if prob_zero is None else np.asanyarray(prob_zero),
+        None if zero_mass is None else np.asanyarray(zero_mass),
         fold_mask("zero_mask"),
         fold_mask("trace_mask"),
         statistics,
@@ -2419,11 +2532,12 @@ def _pit_numpy(
 
 
 def pit_uniformity(
-    probabilities: np.ndarray | xr.DataArray,
+    probabilities: np.ndarray | xr.DataArray,  # NOSONAR (S107) each public keyword is part of the contract
     scale: int,
     *,
     distribution: Distribution,
     prob_zero: np.ndarray | xr.DataArray | None = None,
+    zero_mass: np.ndarray | xr.DataArray | None = None,
     zero_mask: np.ndarray | xr.DataArray | None = None,
     trace_mask: np.ndarray | xr.DataArray | None = None,
     data_start_year: int | None = None,
@@ -2455,9 +2569,44 @@ def pit_uniformity(
         prob_zero: Fitted zero-mass probability by ``(calendar step, *cells)``.
             Supply it with ``zero_mask`` only for a mixed gamma or Pearson Type III CDF.
             For xarray, use a DataArray with 1-based ``month`` or ``dayofyear`` coordinates.
+        zero_mass: Pearson Type III only: the zero mass ``m = p0 + (1 - p0) F(0)`` by
+            ``(calendar step, *cells)``, where ``F(0)`` is the fitted mass below zero
+            (ADR-0015, decision 10). ``fit_diagnostics`` reports it as ``zero_mass``.
+            Supply it with ``prob_zero`` and ``zero_mask``; it must be at least
+            ``prob_zero``. Where the fitted support reaches below zero, only ``m``
+            gives the retained PIT values of an exact fit a uniform reference:
+            unmasked probabilities map to ``(p - m)/(1 - m)``, the PIT of a
+            positive value. The K-S and Anderson-Darling statistics computed from
+            those values are not themselves uniform. Where
+            ``0 < p0 < 1`` the marked ones must be ``m`` or ``m / 2``, or, where
+            ``F(0)`` is within 0.0005 of 0, a probability from ``p0`` to
+            ``p0 + (1 - p0) * 0.0005``, where a classic zero is pinned to the lower
+            support limit. A marked 1 is also accepted, as an upper support limit
+            pins to it. Where ``0 < p0 < 1``, a step with ``m = 1`` raises on an
+            unmarked probability and, with every probability marked, has no
+            statistics. Give ``prob_zero`` and ``zero_mass`` at
+            the precision of ``probabilities`` or finer: a coarser copy can differ
+            from the marked probabilities by more than the comparison allows.
+            Without it, ``m`` is taken to be ``p0``, which holds only where the
+            fitted support starts at or above zero. Use it for given parameters,
+            as in a simulation. For parameters the library fitted from the data,
+            leave it out: it is still reported for them, but scoring that fit with
+            it inflates the statistics, because the fit treats the positive values
+            as a complete sample, so ``F(x)`` is already near uniform and
+            subtracting ``F(0)`` raises the K-S statistic by an amount of the order
+            of ``F(0)`` (ADR-0015). Steps with ``p0 = 0``
+            have no point mass and do not use it. Gamma has no mass below zero.
         zero_mask: Boolean array matching probabilities. Mark the full point
             mass, including Pearson Type III traces scored inside the mass.
-            Unmasked values of a mixed CDF are transformed to ``(p - p0)/(1 - p0)``.
+            Unmasked values of a mixed CDF are transformed to ``(p - m)/(1 - m)``,
+            with ``m = p0`` unless ``zero_mass`` is given.
+            Without ``zero_mass``, a Pearson Type III zero mass can hold the fitted
+            mass below zero, so where ``0 < p0 < 1`` its marked probabilities must
+            share one value per calendar step and cell, either at least ``p0`` or
+            between ``p0 / 2`` and 1/2. A marked 1 is also accepted. Unmarked
+            probabilities must not fall below the lowest marked probability of
+            their step and cell. With ``zero_mass``, unmarked probabilities must
+            not fall below ``m``.
         trace_mask: For Pearson Type III, mark the trace-only subset of
             ``zero_mask`` so the shares distinguish traces from exact zeros.
             If absent, every masked probability is counted as an exact zero.
@@ -2491,7 +2640,7 @@ def pit_uniformity(
     selected = _validate_gof_statistics(statistics, name="statistics")
     if not selected:
         raise _invalid("Choose at least one statistic.", "statistics", statistics, "ks or ad")
-    inputs = _pit_inputs(distribution, prob_zero, zero_mask, trace_mask)
+    inputs = _pit_inputs(distribution, prob_zero, zero_mass, zero_mask, trace_mask)
     calibration_years = (calibration_year_initial, calibration_year_final)
     if isinstance(probabilities, xr.DataArray):
         if not probabilities.size:

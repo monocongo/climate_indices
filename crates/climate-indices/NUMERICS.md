@@ -49,6 +49,7 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `flood_pe` | `effective_precipitation` | 4.547474e-13 | 2.780533e-16 |
 | `gamma_ks_statistics` | `gamma_ks_statistics` | 0.000000e+00 | 0.000000e+00 |
 | `hargreaves` | `hargreaves` | 4.440892e-16 | 1.974933e-16 |
+| `lmoments_censored` | `samlmu_censored` | 0.000000e+00 | 0.000000e+00 |
 | `palmer_pdsi` | `palmer_k_prime`, `palmer_pdi`, `palmer_raw_zindex`, `palmer_water_balance` | 0.000000e+00 | 0.000000e+00 |
 | `palmer_scpdsi` | `palmer_k_prime`, `palmer_raw_zindex`, `palmer_water_balance`, `palmer_wells`, `scpdsi_duration_factors` | 0.000000e+00 | 0.000000e+00 |
 | `pci` | `pci` | 0.000000e+00 | 0.000000e+00 |
@@ -64,6 +65,7 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `spi_gamma_spatial_block` | `gamma_parameters`, `gamma_probabilities`, `norm_ppf`, `trailing_sum` | 7.105427e-15 | 1.867507e-13 |
 | `spi_pearson` | `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 2.018385e-13 | 1.602151e-12 |
 | `thornthwaite` | `thornthwaite` | 2.842171e-14 | 2.207812e-16 |
+| `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 2.131628e-13 | 2.576885e-14 |
 
 These entries have no finite comparison on this corpus: `flood_api`.
 Those rows record only matching NaN positions or signed infinities, not a numeric error.
@@ -88,10 +90,9 @@ The generator rejects missing, duplicated, or changed probe coordinates, includi
 
 ## Pearson Type III shape
 
-Both backends solve the gamma shape against its incomplete-beta relation (#1745).
-The rows above do not probe two cases outside the 1e-10 contract; [VALIDATION.md](https://github.com/monocongo/climate_indices/blob/main/VALIDATION.md) records their measured sizes.
-For an L-skewness between about 0.99998 and 1 - 1e-8 the root cancels: neither backend fits scale
-and skewness to 1e-10, and the backends disagree by more than 1e-10.
+Both backends solve the gamma shape against its incomplete-beta relation (#1745). Within 1e-3
+of unit L-skewness, where that root cancels, both sum the shape's series in 1 - |tau_3| (#1751).
+The rows above do not probe one case outside the 1e-10 contract; [VALIDATION.md](https://github.com/monocongo/climate_indices/blob/main/VALIDATION.md) records its measured size.
 Near the fitted support bound one ulp of skewness can move a score by about 1e-10, so two daily
 30-day SPI values exceed the contract and their parity test uses `atol=1e-9`.
 
