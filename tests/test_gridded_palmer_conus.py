@@ -39,17 +39,52 @@ def _npz(tmp_path: Path) -> Path:
     precip = rng.gamma(2.0, 1.2, size=(MONTHS, len(CELLS)))
     pet = 0.2 + 2.0 * season[:, np.newaxis] * rng.uniform(0.8, 1.2, size=(MONTHS, len(CELLS)))
     awc = np.array([3.0, 5.0, np.nan, 7.0])
+    arrays = {"precip": precip, "pet": pet, "awc": awc, "lat": LAT[ROWS], "lon": LON[COLS]}
+    digests = {name: prototype.prepared_array_digest(values) for name, values in arrays.items()}
     path = tmp_path / "inputs.npz"
-    np.savez(
-        path,
-        precip=precip,
-        pet=pet,
-        awc=awc,
-        lat=LAT[[row for row, _ in CELLS]],
-        lon=LON[[col for _, col in CELLS]],
-        provenance=json.dumps(PREPARED),
-    )
+    np.savez(path, **arrays, provenance=json.dumps(PREPARED | {"arrays_sha256": digests}))
     return path
+
+
+@pytest.fixture
+def stub_kernels(monkeypatch: pytest.MonkeyPatch) -> None:
+    native = ModuleType("stand_in")
+    for kernel in conus.PALMER_KERNELS:
+        setattr(native, kernel, object())
+    monkeypatch.setattr(palmer, "_native", native)
+
+
+def test_prepare_records_array_checksums(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import t4_nclimgrid as tier  # type: ignore[import-not-found]
+
+    raw = tmp_path / "source"
+    raw.write_bytes(b"source")
+    axes = {"time": conus._months(), "lat": LAT, "lon": LON}
+    climate = xr.DataArray(np.full((MONTHS, LAT.size, LON.size), 10.0), dims=tier.DIMS, coords=axes)
+    monkeypatch.setattr(tier, "_window", lambda *args: climate)
+    monkeypatch.setattr(prototype, "awc_raster", lambda path: raw)
+    monkeypatch.setattr(prototype, "harmonized_awc", lambda *args: (np.ones((LAT.size, LON.size)), 0))
+    output = tmp_path / "prepared.npz"
+    prototype.prepare(raw, raw, tmp_path, tmp_path, stride=1, out=output)
+
+    with np.load(output) as data:
+        expected = {}
+        for name in ("precip", "pet", "awc", "lat", "lon"):
+            values = data[name]
+            header = f"{values.dtype.str}:{values.shape}:".encode()
+            expected[name] = hashlib.sha256(header + values.tobytes()).hexdigest()
+        assert json.loads(str(data["provenance"]))["arrays_sha256"] == expected
+
+
+def test_run_suite_rejects_changed_prepared_values(npz: Path, tmp_path: Path) -> None:
+    with np.load(npz) as data:
+        arrays = dict(data)
+    arrays["awc"][0] += 1.0
+    np.savez(npz, **arrays)
+
+    with pytest.raises(SystemExit, match="prepared awc checksum mismatch"):
+        conus.run_suite(npz, LAT, LON, tmp_path / "run", {}, workers=1, mode="serial")
+    assert not (tmp_path / "run").exists()
 
 
 def test_run_writes_the_suite_and_lists_the_failing_cell(npz: Path, tmp_path: Path) -> None:
@@ -60,6 +95,7 @@ def test_run_writes_the_suite_and_lists_the_failing_cell(npz: Path, tmp_path: Pa
         assert set(grid.data_vars) == {*conus.STANDARD, *conus.SELF_CALIBRATED, "pet", "awc"}
         assert grid["pdsi"].shape == (MONTHS, LAT.size, LON.size)
         recorded = provenance.read_provenance(grid["pdsi"])
+        assert recorded is not None
         assert recorded["operation"]["interface"] == "python"
         assert [(entry["role"], entry["checksum"]["value"]) for entry in recorded["inputs"]] == [
             ("precipitation", "prcp"),
@@ -144,8 +180,10 @@ def test_cell_indices_rejects_a_value_off_the_grid() -> None:
         ("precip file", "not the file"),
         ("soil", "not the pre-registered gNATSGO file"),
         ("tier digest", "content digest MISMATCH"),
+        ("runtime policy", "floating-point reporting policy"),
     ],
 )
+@pytest.mark.usefixtures("stub_kernels")
 def test_run_refuses_unverified_inputs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fault: str, message: str
 ) -> None:
@@ -165,12 +203,14 @@ def test_run_refuses_unverified_inputs(
         prcp.write_bytes(b"changed")
     npz = tmp_path / "full.npz"
     np.savez(npz, provenance=json.dumps(prepared))
-    monkeypatch.setattr(palmer, "_native", ModuleType("stand_in"))
     monkeypatch.setattr(tier, "tier_summary", lambda *args: {"content_sha256": "wrong"})
     monkeypatch.setattr(conus, "run_suite", lambda *args: pytest.fail("ran on unverified inputs"))
 
-    with pytest.raises(SystemExit, match=message):
+    with warnings.catch_warnings(), pytest.raises(SystemExit, match=message):
+        if fault == "runtime policy":
+            warnings.simplefilter("error", RuntimeWarning)
         conus.run(npz, prcp, tavg, tmp_path / "out", workers=1)
+    assert not (tmp_path / "out").exists()
 
 
 def test_division_assignment_and_weighted_means() -> None:
@@ -242,8 +282,11 @@ def test_divisions_refuses_a_run_it_cannot_identify(npz: Path, tmp_path: Path) -
         conus.divisions(npz, run, tmp_path / "z.zip", tmp_path / "d.json")
 
 
+@pytest.mark.parametrize(
+    "fault", [None, "months", "values", "reference", "reference order", "reference IDs", "shapefile"]
+)
 def test_divisions_offsets_weights_and_pairs_each_series(
-    npz: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    npz: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fault: str | None
 ) -> None:
     shapely = pytest.importorskip("shapely")
     run = tmp_path / "run"
@@ -258,7 +301,6 @@ def test_divisions_offsets_weights_and_pairs_each_series(
     fixture = tmp_path / "nclimdiv"
     fixture.mkdir()
     (fixture / "divisions.json").write_text('["0101"]')
-    (fixture / "provenance.json").write_text('{"checksum_sha256": "x"}')
     for offset, name in enumerate(conus.STANDARD, 1):
         # January 1895 to December 2022; index 1032 is January 1981, and 99 exposes a wrong start
         reference = np.full((1, 1536), 99.0)
@@ -268,12 +310,42 @@ def test_divisions_offsets_weights_and_pairs_each_series(
     monkeypatch.setattr(conus, "_division_polygons", lambda *args: [shapely.box(-101, 29, -97, 32)])
     shapefile_zip = tmp_path / "divisions.zip"
     shapefile_zip.write_bytes(b"zip")
+    monkeypatch.setattr(conus, "DIVISION_POLYGONS_SHA256", hashlib.sha256(b"zip").hexdigest())
+    fixture_files = [*(fixture / f"{name}.npy" for name in conus.STANDARD), fixture / "divisions.json"]
+    fixture_digests = [hashlib.sha256(path.read_bytes()).hexdigest() for path in fixture_files]
+    monkeypatch.setattr(conus, "NCLIMDIV_ORDERED_SHA256", hashlib.sha256("".join(fixture_digests).encode()).hexdigest())
 
-    conus.divisions(npz, run, shapefile_zip, tmp_path / "divisions.json")
+    if fault == "months":
+        shifted = np.arange("1980-01", "2024-01", dtype="datetime64[M]")
+        xr.Dataset(coords={"time": shifted}).to_zarr(run / "palmer.zarr", mode="a", consolidated=False)
+    elif fault == "values":
+        grid = np.zeros((MONTHS, LAT.size, LON.size), dtype=np.float32)
+        xr.Dataset({"pdsi": (("time", "lat", "lon"), grid)}).to_zarr(run / "palmer.zarr", mode="a", consolidated=False)
+    elif fault == "reference":
+        np.save(fixture / "pdsi.npy", np.zeros((1, 1536)))
+    elif fault == "reference order":
+        pdsi, phdi = (fixture_files[i].read_bytes() for i in (0, 1))
+        fixture_files[0].write_bytes(phdi)
+        fixture_files[1].write_bytes(pdsi)
+    elif fault == "reference IDs":
+        (fixture / "divisions.json").write_text('["0102"]')
+    elif fault == "shapefile":
+        shapefile_zip.write_bytes(b"different archive")
 
-    record = json.loads((tmp_path / "divisions.json").read_text())
+    result = tmp_path / "divisions.json"
+    if fault:
+        with pytest.raises(SystemExit, match=f"{fault.split()[0]}.*(mismatch|do not match)"):
+            conus.divisions(npz, run, shapefile_zip, result)
+        assert not result.exists()
+        return
+    conus.divisions(npz, run, shapefile_zip, result)
+
+    record = json.loads(result.read_text())
     assert record["cells"] == {"land": 4, "assigned": 4, "in_two_or_more": 0}
     assert record["calibration_years"] == [1981, 2024]
+    assert (
+        record["nclimdiv_checksum_sha256"] == hashlib.sha256("".join(sorted(fixture_digests[:-1])).encode()).hexdigest()
+    )
     for offset, (name, calibrated) in enumerate(zip(conus.STANDARD, conus.SELF_CALIBRATED, strict=True), 1):
         reference = means[name] - offset
         # 1e-9 covers float64 rounding of the weighted means, which are of order 10
@@ -312,12 +384,14 @@ def test_division_polygons_follow_the_requested_order(tmp_path: Path) -> None:
     assert [polygon.bounds[0] for polygon in polygons] == [5.0, 0.0]
     with pytest.raises(SystemExit, match="no polygon for divisions"):
         conus._division_polygons(zipped, ["0102"])
+    with zipfile.ZipFile(zipped, "a") as archive:
+        archive.writestr("other.shp", b"")
+    with pytest.raises(SystemExit, match=r"expected one \.shp member"):
+        conus._division_polygons(zipped, ["0101"])
 
 
+@pytest.mark.usefixtures("stub_kernels")
 def test_parity_detects_a_divergence_and_a_one_sided_failure(npz: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    if palmer._native is None:
-        monkeypatch.setattr(palmer, "_native", ModuleType("stand_in"))
-
     def pdsi(*args: object) -> tuple[object, ...]:
         series = [np.ones(MONTHS) for _ in conus.STANDARD]
         if palmer._native is None:  # the Python leg
@@ -344,9 +418,21 @@ def test_parity_detects_a_divergence_and_a_one_sided_failure(npz: Path, monkeypa
     ] * 3
 
 
+@pytest.mark.usefixtures("stub_kernels")
+def test_parity_records_shared_failures(npz: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*args: object) -> None:
+        raise ConvergenceError("no fit")
+
+    monkeypatch.setattr(palmer, "pdsi", fail)
+    monkeypatch.setattr(palmer, "scpdsi", lambda *args: (*[np.full(MONTHS, np.nan)] * 4, None))
+    record = conus.parity_sample(npz, stride=1)
+    assert record["outcome_mismatches"] == []
+    assert record["failed_on_both_paths"] == {"pdsi:ConvergenceError": 3, "scpdsi:AllMissing": 3}
+    assert all(counts["finite_pairs"] == 0 for counts in record["outputs"].values())
+
+
+@pytest.mark.usefixtures("stub_kernels")
 def test_parity_stops_when_the_warning_policy_keeps_rust_off(npz: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    if palmer._native is None:
-        monkeypatch.setattr(palmer, "_native", ModuleType("stand_in"))
     calls: list[object] = []
     monkeypatch.setattr(palmer, "pdsi", lambda *args: calls.append(args))
     monkeypatch.setattr(palmer, "scpdsi", lambda *args: calls.append(args))
@@ -367,15 +453,56 @@ def test_parity_rejects_a_stride_below_one(npz: Path, stride: int) -> None:
         conus.parity_sample(npz, stride=stride)
 
 
+def test_parity_rejects_an_extension_without_palmer_kernels(npz: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(palmer, "_native", ModuleType("stale_extension"))
+    with pytest.raises(SystemExit, match="missing Rust Palmer kernels"):
+        conus.parity_sample(npz, stride=1)
+
+
+@pytest.mark.usefixtures("stub_kernels")
+@pytest.mark.parametrize(("name", "message"), [("precip", "needs float64"), ("awc", "sampled no cells")])
+def test_parity_rejects_inputs_that_cannot_compare_backends(npz: Path, name: str, message: str) -> None:
+    with np.load(npz) as data:
+        arrays = dict(data)
+    values = arrays[name].astype(np.float32) if name == "precip" else np.full(len(CELLS), np.nan)
+    inputs = json.loads(str(arrays["provenance"]))
+    inputs["arrays_sha256"][name] = prototype.prepared_array_digest(values)
+    arrays[name] = values
+    arrays["provenance"] = np.asarray(json.dumps(inputs))
+    np.savez(npz, **arrays)
+
+    with pytest.raises(SystemExit, match=message):
+        conus.parity_sample(npz, stride=1)
+
+
+def test_parity_counts_unequal_infinities() -> None:
+    counts = {
+        "max_abs_difference": 0.0,
+        "nan_mismatches": 0,
+        "sign_mismatches": 0,
+        "infinity_mismatches": 0,
+        "finite_pairs": 0,
+    }
+    conus._accumulate(
+        {"pdsi": counts}, ["pdsi"], np.array([[np.inf, np.inf, -np.inf]]), np.array([[1.0, -np.inf, -np.inf]])
+    )
+    assert counts["infinity_mismatches"] == 2
+
+
 def test_parity_of_a_sample_reports_the_largest_difference(npz: Path) -> None:
     conftest.import_native()
     record = conus.parity_sample(npz, stride=1)
     assert record["cells"] == 3  # the cell without AWC is not sampled
-    assert record["inputs"] == PREPARED
+    with np.load(npz) as data:
+        assert record["inputs"] == json.loads(str(data["provenance"]))
     assert record["calibration_years"] == [1981, 2024]
     assert record["outcome_mismatches"] == []
+    assert record["failed_on_both_paths"] == {}
     for name in (*conus.STANDARD, *conus.SELF_CALIBRATED):
         # the Rust/Python registry bound for the Palmer kernels
         assert record["outputs"][name]["max_abs_difference"] <= 1e-10
         assert record["outputs"][name]["nan_mismatches"] == 0
+        assert record["outputs"][name]["infinity_mismatches"] == 0
+        assert record["outputs"][name]["sign_mismatches"] == 0
+        assert record["outputs"][name]["finite_pairs"] == 3 * MONTHS
     assert palmer._native is not None

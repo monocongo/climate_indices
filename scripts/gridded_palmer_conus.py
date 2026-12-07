@@ -25,6 +25,7 @@ from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import numpy as np
@@ -47,9 +48,20 @@ PARITY_STRIDE = 100
 NCLIMGRID_DOI, AWC_DOI = "10.7289/V5SX6B56", "10.5066/P9TI3IS8"
 # the pre-registered soil raster, the USGS gNATSGO available water capacity
 USGS_AWC_SHA256 = "d31bca9a73a3bd5cd68c8a769e35bf1948d17cb58e56e10dad5f1b71c91bf2b5"
+DIVISION_POLYGONS_SHA256 = "edcfadfd390f41eafb8cd4e112d3ead7444a25e505f43fa29107f0c64516aeb3"
+PALMER_KERNELS = (
+    "palmer_water_balance",
+    "palmer_k_prime",
+    "palmer_raw_zindex",
+    "palmer_pdi",
+    "palmer_wells",
+    "scpdsi_duration_factors",
+)
 # nClimDiv fixtures start in January 1895 and end in December 2022
 NCLIMDIV = ROOT / "tests" / "fixture" / "nclimdiv"
 NCLIMDIV_START_YEAR, COMPARE_END_YEAR = 1895, 2022
+# Hash the file digests in STANDARD order, then divisions.json, to bind names and row order.
+NCLIMDIV_ORDERED_SHA256 = "244bd26a3deae10df54296b880b3b7b9d443be068a4dca53e965041688363f2c"
 
 Failures = list[tuple[int, str, str]]
 
@@ -114,6 +126,33 @@ def _digests(values: np.ndarray) -> dict[str, str]:
     return {"sha256_float64": prototype._digest(series), "sha256_float32": prototype._digest(series.astype(np.float32))}
 
 
+def _read_prepared(npz: Path, *names: str) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
+    with np.load(npz) as data:
+        inputs = json.loads(str(data["provenance"]))
+        digests = inputs.get("arrays_sha256", {})
+        arrays = {}
+        for name in names:
+            values = data[name]
+            if digests.get(name) != prototype.prepared_array_digest(values):
+                raise SystemExit(f"{npz}: prepared {name} checksum mismatch; rerun prepare")
+            arrays[name] = values
+    return arrays, inputs
+
+
+def _months() -> np.ndarray:
+    return np.arange(f"{START_YEAR}-01", f"{END_YEAR + 1}-01", dtype="datetime64[M]").astype("datetime64[ns]")
+
+
+def _require_native() -> ModuleType:
+    native = _native_backend.kernels(palmer._native, *PALMER_KERNELS)
+    if native is None:
+        raise SystemExit("missing Rust Palmer kernels; build the current Rust extension")
+    with np.errstate(all="ignore"):
+        if not _native_backend.policy_allows():
+            raise SystemExit("the floating-point reporting policy keeps palmer off the Rust kernels")
+    return native
+
+
 def _identity() -> dict[str, Any]:
     """The code, lock file and environment that produced a record."""
     native = palmer._native
@@ -171,16 +210,14 @@ def run_suite(
         The manifest, as written to ``out_dir/manifest.json``.
     """
     began = time.perf_counter()
-    with np.load(npz) as data:
-        precip, pet, awc = data["precip"], data["pet"], data["awc"]
-        lat, lon = data["lat"], data["lon"]
-        inputs = json.loads(str(data["provenance"]))
+    arrays, inputs = _read_prepared(npz, "precip", "pet", "awc", "lat", "lon")
+    precip, pet, awc = arrays["precip"], arrays["pet"], arrays["awc"]
+    lat, lon = arrays["lat"], arrays["lon"]
     rows, cols = cell_indices(grid_lat, lat), cell_indices(grid_lon, lon)
     # S8707: the operator's own --out-dir; it must not exist yet, so a run never writes into an earlier one.
     out_dir.mkdir(parents=True)  # NOSONAR (S8707)
     store = out_dir / "palmer.zarr"
-    months = np.arange(f"{START_YEAR}-01", f"{END_YEAR + 1}-01", dtype="datetime64[M]").astype("datetime64[ns]")
-    coords = {"time": months, "lat": grid_lat, "lon": grid_lon}
+    coords = {"time": _months(), "lat": grid_lat, "lon": grid_lon}
     attrs = provenance.provenance_attributes(
         index="Palmer",
         implementation="scripts.gridded_palmer_conus.run_suite",
@@ -228,9 +265,9 @@ def run_suite(
         start = time.perf_counter()
         block, failures[family] = driver()
         seconds[family] = time.perf_counter() - start
-        for name, values in zip(names, block, strict=True):
-            write(name, values)
-        del block, values  # values views block, which would otherwise outlive the next driver
+        for name, index in zip(names, range(len(block)), strict=True):
+            write(name, block[index])
+        del block
 
     records = {family: _failure_record(lat, lon, awc, found) for family, found in failures.items()}
     (out_dir / "failures.json").write_text(json.dumps(records, indent=1, allow_nan=False) + "\n", encoding="utf-8")
@@ -253,8 +290,7 @@ def run(npz: Path, prcp_path: Path, tavg_path: Path, out_dir: Path, workers: int
     """Verify the inputs against the pinned T4 tier, then :func:`run_suite` on the full grid."""
     import t4_nclimgrid as tier  # type: ignore[import-not-found]
 
-    if palmer._native is None:
-        raise SystemExit("the published run needs the Rust Palmer kernels")
+    _require_native()
     with np.load(npz) as data:
         prepared = json.loads(str(data["provenance"]))
     if prepared["stride"] != 1 or prepared["cells"] != prototype.FULL_GRID_CELLS:
@@ -339,17 +375,18 @@ def _division_polygons(shapefile_zip: Path, codes: Sequence[str]) -> list[Any]:
     from shapely.geometry import shape
 
     with zipfile.ZipFile(shapefile_zip) as archive:
-        parts = {
-            suffix: io.BytesIO(archive.read(name))
-            for suffix in ("shp", "dbf", "shx")
-            for name in archive.namelist()
-            if name.endswith(f".{suffix}")
-        }
-    reader = shapefile.Reader(**parts)
-    found = {
-        f"{record['CLIMDIV']:04d}": shape(geometry.__geo_interface__)
-        for record, geometry in zip(reader.records(), reader.shapes(), strict=True)
-    }
+        parts = {}
+        for suffix in ("shp", "dbf", "shx"):
+            matches = [name for name in archive.namelist() if name.endswith(f".{suffix}")]
+            if len(matches) != 1:
+                raise SystemExit(f"{shapefile_zip}: expected one .{suffix} member")
+            parts[suffix] = io.BytesIO(archive.read(matches[0]))
+    found = {}
+    with shapefile.Reader(shp=parts["shp"], dbf=parts["dbf"], shx=parts["shx"]) as reader:
+        for record, geometry in zip(reader.records(), reader.shapes(), strict=True):
+            if geometry is None:
+                raise SystemExit(f"{shapefile_zip}: missing geometry for division {record['CLIMDIV']}")
+            found[f"{record['CLIMDIV']:04d}"] = shape(dict(geometry.__geo_interface__))
     missing = sorted(set(codes) - set(found))
     if missing:
         raise SystemExit(f"{shapefile_zip}: no polygon for divisions {missing}")
@@ -360,16 +397,26 @@ def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
     """Aggregate the grid to the 344 climate divisions and compare with the nClimDiv fixture."""
     import t4_nclimgrid as tier  # type: ignore[import-not-found]
 
-    codes = json.loads((NCLIMDIV / "divisions.json").read_text())
-    with np.load(npz) as data:
-        lat, lon = data["lat"], data["lon"]
-        inputs = json.loads(str(data["provenance"]))
+    arrays, inputs = _read_prepared(npz, "lat", "lon")
+    lat, lon = arrays["lat"], arrays["lon"]
     try:
         manifest = (out_dir / "manifest.json").read_bytes()
     except FileNotFoundError:
         raise SystemExit(f"{out_dir}: no manifest.json; the run did not finish") from None
-    if json.loads(manifest)["inputs"] != inputs:
+    run_record = json.loads(manifest)
+    if run_record["inputs"] != inputs:
         raise SystemExit(f"{npz}: not the inputs of the run in {out_dir}")
+    shapefile_identity = tier.raw_identity(shapefile_zip)
+    if shapefile_identity["sha256"] != DIVISION_POLYGONS_SHA256:
+        raise SystemExit(f"{shapefile_zip}: shapefile checksum mismatch")
+    reference_files = {name: NCLIMDIV / f"{name}.npy" for name in STANDARD}
+    digests = [hashlib.sha256(path.read_bytes()).hexdigest() for path in reference_files.values()]
+    code_bytes = (NCLIMDIV / "divisions.json").read_bytes()
+    ordered = "".join(digests) + hashlib.sha256(code_bytes).hexdigest()
+    if hashlib.sha256(ordered.encode()).hexdigest() != NCLIMDIV_ORDERED_SHA256:
+        raise SystemExit(f"{NCLIMDIV}: reference fixture checksum mismatch")
+    reference_checksum = hashlib.sha256("".join(sorted(digests)).encode()).hexdigest()
+    codes = json.loads(code_bytes)
     labels, shared = assign_divisions(lat, lon, _division_polygons(shapefile_zip, codes))
     cells = np.bincount(labels[labels >= 0], minlength=len(codes))
     months = 12 * (COMPARE_END_YEAR - START_YEAR + 1)
@@ -377,14 +424,19 @@ def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
     summary: dict[str, Any] = {}
     per_division: dict[str, Any] = {}
     with xr.open_zarr(out_dir / "palmer.zarr", consolidated=False) as grid:
+        if not np.array_equal(grid["time"].values, _months()):
+            raise SystemExit(f"{out_dir}: grid months do not match the study period")
         rows_da = xr.DataArray(cell_indices(grid["lat"].values, lat), dims="cell")
         cols_da = xr.DataArray(cell_indices(grid["lon"].values, lon), dims="cell")
         for names in (STANDARD, SELF_CALIBRATED):
             for name, reference_name in zip(names, STANDARD, strict=True):
-                # pointwise on the lazy array: only the land cells of the compared months are read, as stored (float32)
-                values = grid[name].isel(time=slice(0, months), lat=rows_da, lon=cols_da).values
-                means = division_means(values, labels, np.cos(np.radians(lat)), len(codes))
-                reference = np.load(NCLIMDIV / f"{reference_name}.npy")[:, offset : offset + months]
+                # Read only the land cells; hash all months before using the comparison window.
+                values = grid[name].isel(lat=rows_da, lon=cols_da).values
+                if prototype._digest(values[np.newaxis]) != run_record["outputs"][name]["sha256_float32"]:
+                    raise SystemExit(f"{out_dir}: grid values checksum mismatch for {name}")
+                means = division_means(values[:months], labels, np.cos(np.radians(lat)), len(codes))
+                del values
+                reference = np.load(reference_files[reference_name])[:, offset : offset + months]
                 records = [agreement(means[:, i], reference[i]) for i in range(len(codes))]
                 summary[name] = _across(records)
                 per_division[name] = dict(zip(codes, records, strict=True))
@@ -393,8 +445,8 @@ def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
         "run_manifest_sha256": hashlib.sha256(manifest).hexdigest(),
         "period": [f"{START_YEAR}-01", f"{COMPARE_END_YEAR}-12"],
         "calibration_years": [START_YEAR, END_YEAR],
-        "shapefile": tier.raw_identity(shapefile_zip),
-        "nclimdiv_checksum_sha256": json.loads((NCLIMDIV / "provenance.json").read_text())["checksum_sha256"],
+        "shapefile": shapefile_identity,
+        "nclimdiv_checksum_sha256": reference_checksum,
         "cells": {"land": int(lat.size), "assigned": int((labels >= 0).sum()), "in_two_or_more": shared},
         "cells_per_division": dict(zip(codes, cells.tolist(), strict=True)),
         "divisions_without_cells": [code for code, count in zip(codes, cells, strict=True) if not count],
@@ -424,25 +476,30 @@ def _accumulate(totals: dict[str, dict[str, Any]], names: Sequence[str], rust: n
             total["max_abs_difference"] = max(total["max_abs_difference"], worst)
         total["nan_mismatches"] += int((np.isnan(a) != np.isnan(b)).sum())
         total["sign_mismatches"] += int((np.sign(a[finite]) != np.sign(b[finite])).sum())
+        total["infinity_mismatches"] += int(((np.isinf(a) | np.isinf(b)) & (a != b)).sum())
+        total["finite_pairs"] += int(finite.sum())
 
 
 def parity_sample(npz: Path, stride: int = PARITY_STRIDE) -> dict[str, Any]:
     """Run every ``stride``-th cell with a finite AWC on the Rust and the Python path and compare."""
     if stride < 1:
         raise SystemExit(f"--stride must be at least 1, not {stride}")
-    native = palmer._native
-    if native is None:
-        raise SystemExit("the parity check needs the Rust extension")
-    # under an error::RuntimeWarning filter both legs would take the Python path and agree trivially
-    with np.errstate(all="ignore"):
-        if not _native_backend.policy_allows():
-            raise SystemExit("the floating-point reporting policy keeps palmer off the Rust kernels")
-    with np.load(npz) as data:
-        precip, pet, awc = data["precip"], data["pet"], data["awc"]
-        inputs = json.loads(str(data["provenance"]))
+    native = _require_native()
+    arrays, inputs = _read_prepared(npz, "precip", "pet", "awc", "lat", "lon")
+    precip, pet, awc = arrays["precip"], arrays["pet"], arrays["awc"]
+    if precip.dtype != np.float64 or pet.dtype != np.float64:
+        raise SystemExit("parity needs float64 precipitation and PET for Rust dispatch")
     cells = [cell for cell in range(0, awc.size, stride) if np.isfinite(awc[cell])]
-    totals = {name: {"max_abs_difference": 0.0, "nan_mismatches": 0, "sign_mismatches": 0} for name in
-              (*STANDARD, *SELF_CALIBRATED)}  # fmt: skip
+    if not cells:
+        raise SystemExit("parity sampled no cells with finite AWC")
+    counts: dict[str, int | float] = {
+        "max_abs_difference": 0.0,
+        "nan_mismatches": 0,
+        "sign_mismatches": 0,
+        "infinity_mismatches": 0,
+        "finite_pairs": 0,
+    }
+    totals = {name: counts.copy() for name in (*STANDARD, *SELF_CALIBRATED)}
     mismatches: list[dict[str, Any]] = []
     both_failed: Counter[str] = Counter()
     for cell in cells:

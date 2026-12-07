@@ -66,8 +66,11 @@ Anything else reported is exploratory and is marked so.
 | A1 | 2026-12-04 | The first run at the tagged analysis code stopped before computing anything: the driver assumed ascending latitudes, and nClimGrid's run north to south. The analysis code is now `09e94a3e`. No output existed. | no |
 | A2 | 2026-12-04 | A code review after the results changed the analysis code, now `ba0f6fa4`: `run` also requires the pre-registered soil checksum; the records carry the software identity, environment and `uv.lock` checksum, with their inputs or the manifest of the run they read, which `divisions` now requires; `prepare` (`prototype_gridded_scpdsi.py`) records the software identity, and the parity and divisional records the calibration years; the Zarr provenance record names the source files and the library version; the `pdsi()` outputs are released before `scpdsi()` runs. All four steps were run again: every output digest, the failure list, and every parity and divisional value are unchanged. | no |
 | A3 | 2026-12-06 | A review of the pull request changed the analysis code, now `6f435f92`: `parity` rejects a `--stride` below 1, and stops when the floating-point reporting policy would keep `palmer` off the Rust kernels, in which case both legs run Python and agree trivially; `divisions` reads only the land cells, as stored, and widens one month at a time, which lowers its peak resident set from 8.1 GiB to 4.1 GiB; `run_suite` and `divisions` carry two comments for the static analysis. `parity` and `divisions` were run again: every parity and divisional value is unchanged. `prepare` and `run` were not, and differ from `ba0f6fa4` by one comment; the stored grid is the one computed at `ba0f6fa4`. | no |
+| A4 | 2026-12-06 | Later driver checks require the Rust Palmer kernels, verify the prepared arrays and the divisional inputs, and check the stored months and land-cell values. Parity records the number of finite pairs and differences involving infinities. | Full grid not rerun; published records unchanged |
 
 ## Reproduce
+
+The commands below pin the historical A3 reproduction. For a run with the A4 checks, use the current driver and repeat `prepare` to add the array checksums. These checks detect mismatches between local artifacts. They do not authenticate the prepared file.
 
 ```bash
 git checkout 6f435f92
@@ -94,7 +97,7 @@ A reproduction compares `outputs` and `failures` in the two manifests, and the t
 
 ## Run record
 
-- **Code:** the results were first computed at `0c94b697`, clean tree (`09e94a3e` plus the commit that records A1), with two runs for H1. After A2, all four steps were run again at `ba0f6fa4`, clean tree. After A3, `parity` and `divisions` were run again at `6f435f92`, clean tree, on the A2 inputs and grid; the committed parity and divisional records are that rerun's, and every value in them equals the A2 rerun's. The failure list is byte-identical in all three runs (SHA-256 `139ab2939f466a712d113c25451add0929e5c012aa4e95acefcdd764797b70ed`).
+- **Code:** the results were first computed at `0c94b697`, clean tree (`09e94a3e` plus the commit that records A1), with two runs for H1. After A2, all four steps were run again at `ba0f6fa4`, clean tree. After A3, `parity` and `divisions` were run again at `6f435f92`, clean tree, on the A2 inputs and grid; the committed parity and divisional records are that rerun's. Their data fields match the [A2 parity](https://github.com/monocongo/climate_indices/blob/8874198a/docs/research/reference-papers/gridded-palmer-conus-parity.json) and [A2 divisional](https://github.com/monocongo/climate_indices/blob/8874198a/docs/research/reference-papers/gridded-palmer-conus-divisions.json) records. Only the software identity changed. The failure list is byte-identical in all three runs (SHA-256 `139ab2939f466a712d113c25451add0929e5c012aa4e95acefcdd764797b70ed`).
 - **Protocol C6:** protocol 1.1.0; tag `prereg/1639-1` at `d38ba070`; no adapter configuration, because no comparator package is run. The dependency lock is `uv.lock`, the same file at both commits; the rerun's records hold its checksum. The period label is the calendar month, no output bound applies, the C4 zero-handling inputs do not apply to Palmer, and nothing is random, so there is no seed. The `0c94b697` manifests predate the recorded lock checksum and the identity of the code that ran `prepare`.
 - **Machine:** Apple M5 (4 performance and 6 efficiency cores), 32 GB, macOS 27.2.1, Python 3.14.7, NumPy 2.4.6, release build of the extension, 10 worker processes for `scpdsi()`.
 - **Time at `0c94b697`:** `prepare` 37 s. `run` 101 s and 71 s by its own manifest (first and second run); the first took 116 s of wall time with a peak resident set of 11.9 GiB. `parity` took 6 minutes. `divisions` took 28 minutes of wall time for 45 s of user CPU time on a machine that was swapping; that is not a compute cost.
@@ -124,7 +127,7 @@ The manifest holds two SHA-256 digests per variable, over the land cells in grid
 | Row | Result | Observed |
 | --- | --- | --- |
 | H1 | pass | all ten `float64` digests, the failure counts and the failure list are identical between the first and second run |
-| H2 | pass | 4,698 cells: largest absolute difference 0.0 in all eight outputs; no NaN, sign or outcome mismatch. No sampled cell failed, so the failure paths were not compared |
+| H2 | pass as recorded | 4,698 cells: largest absolute difference 0.0 in all eight outputs; no NaN, finite sign or outcome mismatch. No sampled cell failed. The historical record does not count finite pairs or check differences involving infinities. |
 | H3 | pass | 27 failing cells, at the prototype's coordinates (the coordinates are identical at full precision) |
 
 ### Failing cells
