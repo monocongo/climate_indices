@@ -12,12 +12,11 @@ from climate_indices import compute
 from climate_indices.exceptions import GoodnessOfFitWarning
 from tests import conftest
 
-native = conftest.import_native()
-
 
 @pytest.mark.parametrize("rows", [0, 1, 40, 1000])
 @pytest.mark.parametrize("columns", [12, 366])
 def test_statistics_match_scipy_with_missing_and_invalid_values(monkeypatch, rows, columns):
+    native = conftest.import_native()
     values = np.random.default_rng(1434).gamma(2.0, 30.0, (rows, columns))
     values.reshape(-1)[::13] = np.nan
     if rows:
@@ -48,6 +47,7 @@ def test_statistics_match_scipy_with_missing_and_invalid_values(monkeypatch, row
 @pytest.mark.parametrize("poor", [False, True])
 @pytest.mark.parametrize("columns", [12, 366])
 def test_warning_text_categories_and_metadata_match(monkeypatch, poor, columns):
+    native = conftest.import_native()
     quantiles = scipy.stats.gamma.ppf((np.arange(40) + 0.5) / 40, 2.0, scale=30.0)
     values = np.tile(quantiles[:, None], (1, columns))
     if poor:
@@ -83,7 +83,7 @@ def test_near_threshold_keeps_scipy_decision(monkeypatch):
     )
     calls = []
 
-    def poor_fit(*args):
+    def poor_fit(*, sorted_values, cdf_values):
         calls.append(None)
         return 0.01
 
@@ -94,7 +94,7 @@ def test_near_threshold_keeps_scipy_decision(monkeypatch):
 
 
 def test_clearly_acceptable_statistics_skip_scipy(monkeypatch):
-    def fail(*args):
+    def fail(*args, **kwargs):
         pytest.fail("An acceptable native D must skip the SciPy check")
 
     monkeypatch.setattr(compute, "_native", SimpleNamespace(gamma_ks_statistics=lambda *args: np.zeros(1)))
@@ -105,6 +105,7 @@ def test_clearly_acceptable_statistics_skip_scipy(monkeypatch):
 
 @pytest.mark.parametrize("policy", ["warn", "raise"])
 def test_special_reporting_policy_keeps_scipy(monkeypatch, policy):
+    native = conftest.import_native()
     outcomes = []
     for backend in (native, None):
         recorder = conftest.NativeRecorder(backend) if backend is not None else None
@@ -126,6 +127,7 @@ def test_special_reporting_policy_keeps_scipy(monkeypatch, policy):
 
 @pytest.mark.parametrize("kind", ["float32", "masked", "numpy-policy", "old-extension", "spatial", "parameter-shape"])
 def test_ineligible_inputs_keep_python(monkeypatch, kind):
+    native = conftest.import_native()
     values = np.ones((40, 1))
     alphas, betas = np.ones(1), np.ones(1)
     recorder = conftest.NativeRecorder(native)
@@ -156,8 +158,22 @@ def test_native_failure_is_not_swallowed(monkeypatch):
         compute._check_goodness_of_fit_gamma(np.ones((40, 1)), np.ones(1), np.ones(1))
 
 
+def test_a_failure_in_the_native_acceptance_test_skips_the_step(monkeypatch):
+    """The acceptance test sits inside the step's handler, so a bad native statistic skips the step (#1792)."""
+    # Both steps fit poorly, but only the first has a native statistic.
+    monkeypatch.setattr(compute, "_native", SimpleNamespace(gamma_ks_statistics=lambda *args: np.ones(1)))
+    with np.errstate(all="ignore"), pytest.warns(GoodnessOfFitWarning, match=r"step 0 \(") as caught:
+        compute._check_goodness_of_fit_gamma(np.ones((40, 2)), np.ones(2), np.ones(2))
+    assert len(caught) == 1
+    warning = caught[0].message
+    assert isinstance(warning, GoodnessOfFitWarning)
+    assert warning.poor_fit_count == 1
+    assert warning.total_steps == 2
+
+
 @pytest.mark.parametrize("parameter", ["alphas", "betas"])
 def test_binding_validates_shapes(parameter):
+    native = conftest.import_native()
     arguments = {"values": np.ones((3, 2)), "alphas": np.ones(2), "betas": np.ones(2)}
     arguments[parameter] = np.ones(1)
     with pytest.raises(ValueError, match=parameter):
