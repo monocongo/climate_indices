@@ -206,10 +206,11 @@ def test_run_refuses_unverified_inputs(
     monkeypatch.setattr(tier, "tier_summary", lambda *args: {"content_sha256": "wrong"})
     monkeypatch.setattr(conus, "run_suite", lambda *args: pytest.fail("ran on unverified inputs"))
 
-    with warnings.catch_warnings(), pytest.raises(SystemExit, match=message):
+    with warnings.catch_warnings():
         if fault == "runtime policy":
             warnings.simplefilter("error", RuntimeWarning)
-        conus.run(npz, prcp, tavg, tmp_path / "out", workers=1)
+        with pytest.raises(SystemExit, match=message):
+            conus.run(npz, prcp, tavg, tmp_path / "out", workers=1)
     assert not (tmp_path / "out").exists()
 
 

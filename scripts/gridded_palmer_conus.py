@@ -24,6 +24,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from functools import partial
+from itertools import product
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -502,25 +503,24 @@ def parity_sample(npz: Path, stride: int = PARITY_STRIDE) -> dict[str, Any]:
     totals = {name: counts.copy() for name in (*STANDARD, *SELF_CALIBRATED)}
     mismatches: list[dict[str, Any]] = []
     both_failed: Counter[str] = Counter()
-    for cell in cells:
-        for family, names in (("pdsi", STANDARD), ("scpdsi", SELF_CALIBRATED)):
-            series = (precip[:, cell].copy(), pet[:, cell].copy(), float(awc[cell]))
-            call = partial(getattr(palmer, family), *series, START_YEAR, START_YEAR, END_YEAR)
-            # the kernels do not implement NumPy's floating-point reporting policies
-            with np.errstate(all="ignore"):
-                rust, rust_error = _outcome(call)
-                try:
-                    palmer._native = None
-                    python, python_error = _outcome(call)
-                finally:
-                    palmer._native = native
-            if rust is None or python is None:
-                if rust_error != python_error:
-                    mismatches.append({"cell": cell, "family": family, "rust": rust_error, "python": python_error})
-                else:
-                    both_failed[f"{family}:{rust_error}"] += 1
-                continue
-            _accumulate(totals=totals, names=names, rust=rust, python=python)
+    for cell, (family, names) in product(cells, (("pdsi", STANDARD), ("scpdsi", SELF_CALIBRATED))):
+        series = (precip[:, cell].copy(), pet[:, cell].copy(), float(awc[cell]))
+        call = partial(getattr(palmer, family), *series, START_YEAR, START_YEAR, END_YEAR)
+        # the kernels do not implement NumPy's floating-point reporting policies
+        with np.errstate(all="ignore"):
+            rust, rust_error = _outcome(call)
+            try:
+                palmer._native = None
+                python, python_error = _outcome(call)
+            finally:
+                palmer._native = native
+        if rust is None or python is None:
+            if rust_error != python_error:
+                mismatches.append({"cell": cell, "family": family, "rust": rust_error, "python": python_error})
+            else:
+                both_failed[f"{family}:{rust_error}"] += 1
+            continue
+        _accumulate(totals=totals, names=names, rust=rust, python=python)
     return {
         "stride": stride,
         "cells": len(cells),
