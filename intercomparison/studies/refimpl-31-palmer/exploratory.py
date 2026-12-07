@@ -9,6 +9,8 @@ usage:
     exploratory.py pdi-per-process --work DIR [RESULTS_DIR]
         runs the recorded double-precision pdi.f executable once per division, each in a fresh process,
         and compares it with the library's pdsi() and with the registered single-process run;
+        stops before running anything unless the inputs, the executable, the soil file and the runs it
+        reads match the committed results/inputs.json;
         writes RESULTS_DIR/exploratory-pdi-per-process.json (RESULTS_DIR defaults to DIR/results)
 """
 
@@ -36,6 +38,8 @@ TOLERANCE = 1e-6  # "equivalent" in the protocol: a difference above it is a dif
 END = 24  # months at the end of the record, where a spell can still be pending
 PRE = study.ROOT / "docs/research/reference-papers/containers/palmer-ncei-pdi"
 RECORDED = Path(__file__).resolve().parent / "results" / "inputs.json"  # the committed manifest of the registered run
+DOUBLE, SINGLE = "pdi_f-supplied-dp", "pdi_f-supplied-sp"
+SOIL_HEADER_ROWS = 58  # rows of soilcnst.asc that run.sh drops (`tail -n +59`) to leave the 344 divisions
 
 
 def _median(values: list[float | None]) -> float | None:
@@ -114,22 +118,57 @@ def _one_process(executable: Path, soil: Path, fort14: Path, division: str) -> d
         return study.load_pdi_f_supplied(directory, [division])
 
 
+def registered_problems(work: Path, runs: dict[str, study.Stages | None], divisions: list[str]) -> list[str]:
+    """Why ``work`` and the checkout are not the registered run, by the committed manifest; empty when they are."""
+    recorded = study.contract.read_json(RECORDED)
+    current = study.input_manifest(divisions)
+    problems = [] if current["divisions"] == recorded["divisions"] else ["the division list differs"]
+    problems += [
+        f"input differs from the registered run: {path}"
+        for path, digest in current["inputs"].items()
+        if recorded["inputs"].get(path) != digest
+    ]
+    problems += [f"run absent: {name}" for name, stages in runs.items() if stages is None]
+    problems += [
+        f"{directory}: its provenance is not the registered one"
+        for directory, record in study.run_provenance(work, runs).items()
+        if record != recorded["runs"].get(directory)
+    ]
+    run = study.run_directory(DOUBLE, work)
+    upstream = run / "../upstream"
+    registered = recorded["runs"][DOUBLE]
+    for path, expected in (
+        (run / "pdi", registered["pdi_executable_sha256"]),
+        (upstream / "soilcnst.asc", registered["soilcnst_sha256"]),
+    ):
+        if not path.is_file() or study.contract.sha256_file(path) != expected:
+            problems.append(f"{path} is not the file the registered run recorded")
+    try:  # run.sh derives the division rows from soilcnst.asc and copies them to fort.14
+        rows = (upstream / "soilcnst.asc").read_bytes().splitlines(keepends=True)[SOIL_HEADER_ROWS:]
+        derived = b"".join(rows)
+        for name, path in (("soilcnst_div.asc", upstream / "soilcnst_div.asc"), ("fort.14", run / "fort.14")):
+            if path.read_bytes() != derived:
+                problems.append(f"{path} is not the {name} that soilcnst.asc gives")
+    except OSError as error:
+        problems.append(f"soil files unreadable: {error}")
+    return problems
+
+
 def pdi_per_process(work: Path, results: Path) -> dict[str, Any]:
-    run = study.run_directory("pdi_f-supplied-dp", work)
-    provenance = study.contract.read_json(run / "provenance.json")
-    executable, soil = run / "pdi", run / "../upstream/soilcnst_div.asc"
-    recorded = study.contract.read_json(RECORDED)["runs"]["pdi_f-supplied-dp"]["pdi_executable_sha256"]
-    if (digest := study.contract.sha256_file(executable)) != recorded or digest != provenance["pdi_executable_sha256"]:
-        raise SystemExit(f"{executable} is not the executable the registered run recorded ({digest})")
     divisions = study.all_divisions()
+    names = (study.LIBRARY_PDSI, DOUBLE, SINGLE, "nclimdiv")
+    runs = {name: study.load_run(name, work, divisions) for name in names}
+    if problems := registered_problems(work, runs, divisions):
+        raise SystemExit("not the registered run; nothing was run:\n  " + "\n  ".join(problems))
+    present = {name: stages for name, stages in runs.items() if stages is not None}
+    library, registered, single, nclimdiv = (present[name] for name in names)
+    run = study.run_directory(DOUBLE, work)
+    executable, soil = run / "pdi", run / "../upstream/soilcnst_div.asc"
+    digest = study.contract.sha256_file(executable)
+    results.mkdir(parents=True, exist_ok=True)  # after the checks, before 344 processes that would lose their output
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
         rows = list(pool.map(lambda d: _one_process(executable, soil, run / "fort.14", d), divisions))
     alone = {k: np.concatenate([row[k] for row in rows]) for k in ("z", "pdsi", "phdi", "pmdi")}
-    library = study.load_run(study.LIBRARY_PDSI, work, divisions)
-    registered = study.load_run("pdi_f-supplied-dp", work, divisions)
-    nclimdiv = study.load_run("nclimdiv", work, divisions)
-    single = study.load_run("pdi_f-supplied-sp", work, divisions)
-    assert library is not None and registered is not None and nclimdiv is not None and single is not None
     document: dict[str, Any] = {
         "pdi_executable_sha256": digest,
         "harness": {k: study._provenance.environment(study.ROOT)[k] for k in ("git_commit", "git_dirty")},

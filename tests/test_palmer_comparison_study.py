@@ -701,3 +701,21 @@ def test_main_writes_the_summary_and_asks_for_what_a_command_needs(tmp_path: Pat
     for argv in (["summary"], ["pdi-per-process"]):
         with pytest.raises(SystemExit, match="2"):
             exploratory.main(argv)
+
+
+def test_the_per_process_rerun_refuses_a_work_directory_that_is_not_the_registered_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recorded = json.loads(exploratory.RECORDED.read_text())
+    changed_input = next(iter(recorded["inputs"]))
+    recorded["inputs"][changed_input] = "0" * 64
+    manifest = tmp_path / "inputs.json"
+    manifest.write_text(json.dumps(recorded))
+    monkeypatch.setattr(exploratory, "RECORDED", manifest)
+    monkeypatch.setattr(exploratory, "_one_process", lambda *_: pytest.fail("a process ran before the checks"))
+    with pytest.raises(SystemExit) as refused:
+        exploratory.pdi_per_process(tmp_path / "work", tmp_path / "results")
+    message = str(refused.value)
+    assert f"input differs from the registered run: {changed_input}" in message
+    assert "run absent: pdi_f-supplied-dp" in message
+    assert not (tmp_path / "results").exists()  # nothing was written either
