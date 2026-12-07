@@ -558,8 +558,9 @@ def test_two_records_for_one_division_are_refused_rather_than_the_later_one_used
 
 
 def test_a_comparison_without_the_h3_cross_check_is_refused_with_a_message(tmp_path: Path) -> None:
+    results = _results(tmp_path, no_h3=True)
     with pytest.raises(SystemExit, match="H3 recursion cross-check"):
-        verdicts.verdicts(_results(tmp_path, no_h3=True))
+        verdicts.verdicts(results)
 
 
 @pytest.mark.parametrize(
@@ -573,8 +574,9 @@ def test_a_comparison_without_the_h3_cross_check_is_refused_with_a_message(tmp_p
     ],
 )
 def test_a_comparison_that_is_not_the_registered_one_gets_no_verdicts(tmp_path: Path, changes: dict) -> None:
+    results = _results(tmp_path, **changes)
     with pytest.raises(SystemExit):
-        verdicts.verdicts(_results(tmp_path, **changes))
+        verdicts.verdicts(results)
 
 
 def test_gzipped_metrics_give_the_same_verdicts_and_main_writes_them(tmp_path: Path) -> None:

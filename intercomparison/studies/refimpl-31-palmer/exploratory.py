@@ -40,6 +40,7 @@ PRE = study.ROOT / "docs/research/reference-papers/containers/palmer-ncei-pdi"
 RECORDED = Path(__file__).resolve().parent / "results" / "inputs.json"  # the committed manifest of the registered run
 DOUBLE, SINGLE = "pdi_f-supplied-dp", "pdi_f-supplied-sp"
 SOIL_HEADER_ROWS = 58  # rows of soilcnst.asc that run.sh drops (`tail -n +59`) to leave the 344 divisions
+FORT14 = "fort.14"  # the soil file pdi.f reads from its working directory
 
 
 def _median(values: list[float | None]) -> float | None:
@@ -68,13 +69,17 @@ def summary(results: Path) -> dict[str, Any]:
             "max_d": max(finite) if finite else None,
             "divisions": len(keys["d"]),
         }
+    _add_class_counts(pairs, results)
+    return pairs
+
+
+def _add_class_counts(pairs: dict[str, Any], results: Path) -> None:
     attribution = json.loads((results / "attribution.json").read_text())
     for pair, entry in attribution.items():
         if pair in pairs:
             for stage in study.INDEXES:
                 if stage in entry["class_counts"]:
                     pairs[pair][stage]["class_counts"] = entry["class_counts"][stage]
-    return pairs
 
 
 def locate(a: np.ndarray, b: np.ndarray) -> dict[str, Any]:
@@ -110,7 +115,7 @@ def _closer_to_product(a: np.ndarray, b: np.ndarray, product: np.ndarray) -> dic
 def _one_process(executable: Path, soil: Path, fort14: Path, division: str) -> dict[str, np.ndarray]:
     with tempfile.TemporaryDirectory() as scratch:
         directory = Path(scratch)
-        (directory / "fort.14").write_bytes(fort14.read_bytes())
+        (directory / FORT14).write_bytes(fort14.read_bytes())
         environment = {**os.environ, "PALMER_DIVISIONS": division}
         prepare = [sys.executable, "-I", str(PRE / "prep.py"), str(study.ROOT), str(soil), str(directory), "supplied"]
         subprocess.run(prepare, check=True, capture_output=True, env=environment)  # nosec B603
@@ -146,7 +151,7 @@ def registered_problems(work: Path, runs: dict[str, study.Stages | None], divisi
     try:  # run.sh derives the division rows from soilcnst.asc and copies them to fort.14
         rows = (upstream / "soilcnst.asc").read_bytes().splitlines(keepends=True)[SOIL_HEADER_ROWS:]
         derived = b"".join(rows)
-        for name, path in (("soilcnst_div.asc", upstream / "soilcnst_div.asc"), ("fort.14", run / "fort.14")):
+        for name, path in (("soilcnst_div.asc", upstream / "soilcnst_div.asc"), (FORT14, run / FORT14)):
             if path.read_bytes() != derived:
                 problems.append(f"{path} is not the {name} that soilcnst.asc gives")
     except OSError as error:
@@ -167,7 +172,7 @@ def pdi_per_process(work: Path, results: Path) -> dict[str, Any]:
     digest = study.contract.sha256_file(executable)
     results.mkdir(parents=True, exist_ok=True)  # after the checks, before 344 processes that would lose their output
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
-        rows = list(pool.map(lambda d: _one_process(executable, soil, run / "fort.14", d), divisions))
+        rows = list(pool.map(lambda d: _one_process(executable, soil, run / FORT14, d), divisions))
     alone = {k: np.concatenate([row[k] for row in rows]) for k in ("z", "pdsi", "phdi", "pmdi")}
     document: dict[str, Any] = {
         "pdi_executable_sha256": digest,
