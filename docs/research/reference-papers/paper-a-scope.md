@@ -4,6 +4,7 @@ Issue: [FOCUS-05](https://github.com/monocongo/climate_indices/issues/1805), par
 Status: **proposed**. The scope freezes when the maintainer merges this file; later changes go under [Amendments](#amendments).
 Date: 2026-12-06.
 Evidence: [`lineage.json`](lineage.json) and [`lineage.md`](lineage.md) (REFIMPL-04), [`comparators.md`](comparators.md) and [`comparators.lock.yaml`](comparators.lock.yaml) (REFIMPL-03), read at `fb8061e6`.
+`lineage.json` cites `climate_indices` at `a7235bf7`, not at `fb8061e6` (see [Not done](#not-done)).
 Consumer: [FOCUS-06](https://github.com/monocongo/climate_indices/issues/1806), the Paper A pre-registration.
 
 This file names the implementations that Paper A compares and says what each pair's independence class lets the paper claim.
@@ -72,8 +73,8 @@ The evidence for each class (file, line and quote at the pinned version) is in t
 `spei` has no PET method.
 What each non-independent class rests on:
 
-- **xclim and the library.** SPI: xclim's tests use reference values from the library (gamma, `APP`). SPEI: xclim changed its offset to reproduce the library. Both also share Hosking's L-moment routines as separate ports, when xclim runs `method = "PWM"` with an `lmoments3` distribution.
-- **R `SPEI` and the library.** SPI: both ports of Hosking's Fortran (the library's Pearson III fit; R `SPEI`'s default `pp-pwm` and `ub-pwm` fits). SPEI: the library was compared against R `SPEI` (log-logistic).
+- **xclim and the library.** SPI: xclim's tests use reference values from the library (gamma, `APP`). SPEI: xclim changed its offset to reproduce the library. At `a7235bf7` both also shared Hosking's L-moment routines as separate ports, when xclim runs `method = "PWM"` with an `lmoments3` distribution.
+- **R `SPEI` and the library.** SPI: at `a7235bf7`, both ports of Hosking's Fortran (the library's Pearson III fit; R `SPEI`'s default `pp-pwm` and `ub-pwm` fits). SPEI: the library was compared against R `SPEI` (log-logistic).
 - **xclim and `spei`.** Both call `scipy.stats` `rv_continuous.fit`, which is maximum likelihood, xclim's default.
 - **xclim and R `SPEI`.** SPI: separate ports of the same Fortran, only when xclim runs `PWM`; `lineage.json` records no other relation. SPEI: xclim's `fisk` maximum-likelihood tests use R `SPEI` reference values.
 - **`spei` and R `SPEI`.** SPI: `spei`'s documentation notebook compares the two, and the comparison is textual.
@@ -139,6 +140,7 @@ SPI for R `SPEI` and R `SCI` is *shared numerical routine* through `lmomco` fall
 
 ## Not done
 
+- **Library relations after the L-moment rewrite.** `lineage.json` cites the library at `a7235bf7`, where `lmoments.py` translated Hosking's Fortran. At `fb8061e6` that module is "a clean-room implementation of the equations in" Hosking and Wallis (1997), Appendix A (`src/climate_indices/lmoments.py`:6-10), and the Rust Pearson III kernel renders that code (`crates/climate-indices/src/pearson.rs`:3-6). The Rust log-logistic kernel "predates the clean-room rewrite" (`crates/climate-indices/src/loglogistic.rs`:8-10). Implementing the same published equations is not lineage (`lineage.md`, Method). If the translation relation lapses, five pairs that rest on it alone become *independent*: SPI `climate_indices` with R `SPEI`, `standard_precip` and NCL, and SPEI `climate_indices` with `standard_precip` and R `SEI`. In particular, the core SPI statements in [What this means](#what-this-means-for-paper-a) would change. This file reclassifies nothing; the relations need a `lineage.md` amendment, and no ticket owns it yet. FOCUS-06 should not tag the library before it is settled.
 - **Adapters for supporting comparators.** R `SCI` and R `SEI` belong to REFIMPL-13 ([#1615](https://github.com/monocongo/climate_indices/issues/1615)). That ticket also excludes R `climatekit` and R `Evapotranspiration` "unless REFIMPL-03 includes them", and REFIMPL-03 does, so they fall to it on its own wording. `pyet` and `PyETo` belong to REFIMPL-14 ([#1616](https://github.com/monocongo/climate_indices/issues/1616)). The NDMC SPI Generator and NCL have no adapter and no owning ticket.
 - **The SPI study list.** REFIMPL-17 (#1619) names R `SCI` and R `SEI` but not R `climatekit`, the NDMC SPI Generator or NCL. Adding them changes that ticket, so FOCUS-06 decides it. Without them, the independent SPI pairs in #1619's list are R `SCI` with xclim, `spei` and `standard_precip`, and R `SEI` with `spei`.
 - **Service classes.** Waiting on questions 1 and 2 of REFIMPL-06 (#1608), which the maintainer sends.
