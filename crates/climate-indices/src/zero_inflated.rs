@@ -11,32 +11,31 @@
 //! clean-room implementation of the generalized extreme-value and generalized logistic
 //! sections of Appendix A in J. R. M. Hosking and J. R. Wallis, *Regional Frequency
 //! Analysis: An Approach Based on L-Moments* (Cambridge University Press, 1997). The
-//! Pearson Type III estimate and CDF are those of [`pearson`](crate::pearson). No GPL
-//! source was consulted.
+//! Pearson Type III estimate and CDF are those of [`pearson`](crate::pearson), and
+//! the generalized logistic estimate is that of [`loglogistic`](crate::loglogistic).
+//! No GPL source was consulted.
 //!
 //! The generalized logistic here is `lmoments.pelglo` and `cdfglo`. The
-//! [`loglogistic`](crate::loglogistic) kernels behind SPEI keep their own wider
-//! zero-shape cutoff.
+//! [`loglogistic`](crate::loglogistic) kernels behind SPEI wrap that same `pelglo`
+//! with a wider zero-shape cutoff (`|k| <= 1e-6`).
 //!
 //! The Python implementations stay the reference oracle;
 //! `tests/test_native_parity_distributions.py` checks these kernels against them at
 //! `rtol = atol = 1e-10`.
 
-use std::f64::consts::{LN_2, PI};
+use std::f64::consts::LN_2;
 use std::sync::LazyLock;
 
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Zip};
 
 use crate::ClimateError;
 use crate::lmoments::{centered_lmoments, usable};
+use crate::loglogistic::pelglo;
 use crate::pearson::{pearson_cdf, pelpe3};
 use crate::special::{EULER, lgam, zeta};
 
 /// `|k|` below which `(1 - Gamma(1 + k)) / k` uses its series.
 const GAMMA_SERIES_LIMIT: f64 = 1e-2;
-
-/// `|k|` below which the generalized logistic location term uses its series.
-const GLO_SERIES_LIMIT: f64 = 1e-3;
 
 /// The continuous part of a zero-inflated distribution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,41 +150,6 @@ fn pelgev(moments: [f64; 3]) -> [f64; 3] {
     // k / (1 - 2^-k) = 1 / (ln 2 exprel(-k ln 2))
     let scale = l2 / (LN_2 * exprel(-k * LN_2) * gamma(1.0 + k));
     [l1 - scale * gamma_term(k), scale, k]
-}
-
-/// `sin(pi x) / (pi x)`, one at zero, as `numpy.sinc`.
-fn sinc(x: f64) -> f64 {
-    let y = PI * x;
-    if y == 0.0 { 1.0 } else { y.sin() / y }
-}
-
-/// `[location, scale, shape]` of the generalized logistic distribution from
-/// `[lambda_1, lambda_2, tau_3]`, as `lmoments.pelglo`; all NaN where unusable.
-fn pelglo(moments: [f64; 3]) -> [f64; 3] {
-    if !usable(moments) {
-        return [f64::NAN; 3];
-    }
-    let [l1, l2, t3] = moments;
-    let k = -t3;
-    let magnitude = k.abs();
-    // reflect sin(pi |k|) about pi / 2 to retain the distance to unit shape
-    let gap = 1.0 - magnitude;
-    let reflection = if magnitude > 0.5 {
-        gap / magnitude
-    } else {
-        1.0
-    };
-    let scale = l2 * (sinc(magnitude.min(gap)) * reflection);
-    // (l2 - scale) / k cancels for small k; the series for the correction does not
-    let correction = if magnitude < GLO_SERIES_LIMIT {
-        let angle = PI * k;
-        scale
-            * (PI
-                * (angle / 6.0 + 7.0 * angle.powf(3.0) / 360.0 + 31.0 * angle.powf(5.0) / 15120.0))
-    } else {
-        (l2 - scale) / k
-    };
-    [l1 + correction, scale, k]
 }
 
 /// `-ln(1 - k (x - loc) / scale) / k`, infinite outside the support and
@@ -411,6 +375,8 @@ pub fn zero_inflated_cdf(
 
 #[cfg(test)]
 mod tests {
+    use std::f64::consts::PI;
+
     use ndarray::{array, aview1};
 
     use super::*;
@@ -454,21 +420,6 @@ mod tests {
             assert_close(gamma_term(k), (1.0 - gamma(1.0 + k)) / k, 1e-12);
         }
         assert_close(gamma_term(0.0), EULER, 1e-15);
-    }
-
-    #[test]
-    fn glo_parameters_match_their_closed_forms() {
-        assert_eq!(pelglo([5.0, 2.0, 0.0]), [5.0, 2.0, 0.0]);
-        // sin(pi / 2) / (pi / 2) = 2 / pi, and xi = lambda_1 + (lambda_2 - alpha) / k
-        let [xi, alpha, k] = pelglo([5.0, 2.0, -0.5]);
-        assert_close(k, 0.5, 0.0);
-        assert_close(alpha, 4.0 / PI, 1e-15);
-        assert_close(xi, 5.0 + (2.0 - 4.0 / PI) / 0.5, 1e-15);
-        // the series joins the direct correction at its limit
-        let t3 = GLO_SERIES_LIMIT * (1.0 - 1e-9);
-        let [xi, alpha, k] = pelglo([0.0, 1.0, -t3]);
-        // (lambda_2 - alpha) / k cancels about six digits at |k| = 1e-3
-        assert_close(xi, (1.0 - alpha) / k, 1e-9);
     }
 
     #[test]

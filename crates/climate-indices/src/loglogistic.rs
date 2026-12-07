@@ -5,9 +5,11 @@
 //! (Cambridge University Press, 1997). Vicente-Serrano, Beguería, and López-Moreno
 //! (2010) define SPEI on it; ADR-0016 records the choice.
 //!
-//! Provenance: unlike the L-moment and Pearson Type III kernels, the code here
-//! predates the clean-room rewrite of `climate_indices.lmoments` and has not been
-//! derived again; it computes `lmoments.pelglo` with a wider zero-shape cutoff.
+//! Provenance: the L-moment fit is a Rust rendering of `climate_indices.lmoments.pelglo`
+//! (with the `|k| <= 1e-6` zero-shape cutoff of `lmoments.fit_glo`), itself a clean-room
+//! implementation of the generalized logistic section of Appendix A in Hosking and Wallis
+//! (1997). No GPL source was consulted. The CDF follows `compute._loglogistic_fit`,
+//! keeping that same `1e-6` small-shape cutoff.
 //!
 //! The Python implementations in `climate_indices.compute` and
 //! `climate_indices.lmoments` stay the reference oracle;
@@ -20,10 +22,13 @@ use std::f64::consts::PI;
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Zip};
 
 use crate::ClimateError;
-use crate::lmoments::sample_lmoments;
+use crate::lmoments::{sample_lmoments, usable};
 
 /// A shape of at most this magnitude is the ordinary logistic, as in `lmoments.fit_glo`.
 const SHAPE_TOLERANCE: f64 = 1e-6;
+
+/// `|k|` below which the generalized logistic location term uses its series.
+const GLO_SERIES_LIMIT: f64 = 1e-3;
 
 /// GLO fit of every column of a calibration block.
 ///
@@ -40,20 +45,52 @@ pub struct LogLogisticFit {
     pub valid: Array1<bool>,
 }
 
-/// `(loc, scale, shape)` of one column from its L-moments.
+/// `sin(pi x) / (pi x)`, one at zero, as `numpy.sinc`.
+fn sinc(x: f64) -> f64 {
+    let y = PI * x;
+    if y == 0.0 { 1.0 } else { y.sin() / y }
+}
+
+/// `[location, scale, shape]` of the generalized logistic distribution from
+/// `[lambda_1, lambda_2, tau_3]`, as `lmoments.pelglo`; all NaN where unusable.
+pub(crate) fn pelglo(moments: [f64; 3]) -> [f64; 3] {
+    if !usable(moments) {
+        return [f64::NAN; 3];
+    }
+    let [l1, l2, t3] = moments;
+    let k = -t3;
+    let magnitude = k.abs();
+    // reflect sin(pi |k|) about pi / 2 to retain the distance to unit shape
+    let gap = 1.0 - magnitude;
+    let reflection = if magnitude > 0.5 {
+        gap / magnitude
+    } else {
+        1.0
+    };
+    let scale = l2 * (sinc(magnitude.min(gap)) * reflection);
+    // (l2 - scale) / k cancels for small k; the series for the correction does not
+    let correction = if magnitude < GLO_SERIES_LIMIT {
+        let angle = PI * k;
+        scale
+            * (PI
+                * (angle / 6.0 + 7.0 * angle.powf(3.0) / 360.0 + 31.0 * angle.powf(5.0) / 15120.0))
+    } else {
+        (l2 - scale) / k
+    };
+    [l1 + correction, scale, k]
+}
+
+/// `(loc, scale, shape)` of one column from its L-moments, as `lmoments._glo_unrefined`.
 fn fit_column(column: ArrayView1<'_, f64>, sorted: &mut Vec<f64>) -> Option<[f64; 3]> {
-    let [first, second, skewness] = sample_lmoments(column, sorted)?;
-    let shape = -skewness;
-    // negated so that a NaN L-moment is invalid
-    if !(second > 0.0 && shape.abs() < 1.0) {
-        return None;
-    }
-    if shape.abs() <= SHAPE_TOLERANCE {
-        return Some([first, second, 0.0]);
-    }
-    let gg = shape * PI / (shape * PI).sin();
-    let scale = second / gg;
-    Some([first - scale * (1.0 - gg) / shape, scale, shape])
+    let moments = sample_lmoments(column, sorted)?;
+    let [loc, scale, shape] = pelglo(moments);
+    let [loc, scale, shape] = if shape.abs() <= SHAPE_TOLERANCE {
+        [moments[0], moments[1], 0.0]
+    } else {
+        [loc, scale, shape]
+    };
+    (loc.is_finite() && scale.is_finite() && scale > 0.0 && shape.is_finite())
+        .then_some([loc, scale, shape])
 }
 
 /// L-moment GLO location, scale, and shape for each column.
@@ -71,8 +108,9 @@ fn fit_column(column: ArrayView1<'_, f64>, sorted: &mut Vec<f64>) -> Option<[f64
 ///   values, a non-positive second L-moment, or `|shape| >= 1` (or a NaN
 ///   there) is invalid.
 /// - Numerics: `shape = -tau_3`; a shape of at most 1e-6 in magnitude is
-///   exactly zero (the ordinary logistic), otherwise `scale = lambda_2 *
-///   sin(shape pi) / (shape pi)`.
+///   exactly zero (the ordinary logistic), otherwise `pelglo` computes
+///   `scale = lambda_2 * sin(shape pi) / (shape pi)` via reflected `sinc` and
+///   evaluates the location correction by series below `|shape| < 1e-3`.
 ///
 /// The fit uses sample L-moments and the generalized logistic estimate of Hosking
 /// and Wallis (1997), Appendix A.
@@ -230,6 +268,56 @@ mod tests {
     use super::*;
     use ndarray::array;
 
+    fn assert_close(actual: f64, expected: f64, tolerance: f64) {
+        assert!(
+            (actual - expected).abs() <= tolerance * expected.abs().max(1.0),
+            "{actual} != {expected}"
+        );
+    }
+
+    #[test]
+    fn pelglo_matches_closed_forms_and_edge_branches() {
+        assert_eq!(pelglo([5.0, 2.0, 0.0]), [5.0, 2.0, 0.0]);
+        // sin(pi / 2) / (pi / 2) = 2 / pi, and xi = lambda_1 + (lambda_2 - alpha) / k
+        let [xi, alpha, k] = pelglo([5.0, 2.0, -0.5]);
+        assert_close(k, 0.5, 0.0);
+        assert_close(alpha, 4.0 / PI, 1e-15);
+        assert_close(xi, 5.0 + (2.0 - 4.0 / PI) / 0.5, 1e-15);
+        // the series joins the direct correction at its limit on both signs
+        for sign in [-1.0, 1.0] {
+            let t3 = sign * GLO_SERIES_LIMIT * (1.0 - 1e-9);
+            let [xi, alpha, k] = pelglo([0.0, 1.0, t3]);
+            // (lambda_2 - alpha) / k cancels about six digits at |k| = 1e-3
+            assert_close(xi, (1.0 - alpha) / k, 1e-9);
+        }
+        // reflected sinc retains precision near |k| = 1: for an exact dyadic gap = 2^-40,
+        // sin(pi * (1 - gap)) / (pi * (1 - gap)) = gap / (1 - gap) * (1 - O(gap^2))
+        for sign in [-1.0, 1.0] {
+            let gap = 2.0_f64.powi(-40);
+            let t3 = sign * (1.0 - gap);
+            let [_, alpha, k] = pelglo([0.0, 1.0, t3]);
+            let expected_scale = gap / (1.0 - gap);
+            assert_eq!(k, -t3);
+            // O(gap^2) ~ 8e-25 is below float64 rounding; relative tolerance of 1e-14 checks reflection
+            assert!(
+                (alpha - expected_scale).abs() <= 1e-14 * expected_scale,
+                "alpha={alpha:e}, expected={expected_scale:e}"
+            );
+        }
+        // unusable L-moments return all NaN
+        for moments in [
+            [f64::NAN, 1.0, 0.0],
+            [f64::INFINITY, 1.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, -1.0, 0.0],
+            [1.0, 1.0, 1.0],
+            [1.0, 1.0, -1.0],
+            [1.0, 1.0, f64::NAN],
+        ] {
+            assert!(pelglo(moments).iter().all(|x| x.is_nan()), "{moments:?}");
+        }
+    }
+
     #[test]
     fn fit_of_a_symmetric_sample_is_the_ordinary_logistic() {
         // tau_3 = 0, so shape = 0 and (loc, scale) = (lambda_1, lambda_2)
@@ -239,6 +327,40 @@ mod tests {
         assert_eq!(fit.shapes[0], 0.0);
         assert_eq!(fit.locs[0], 4.0);
         assert!((fit.scales[0] - 4.0 / 3.0).abs() < 1e-14);
+    }
+
+    #[test]
+    fn fit_zeroes_negligible_shape_and_uses_series_just_above_cutoff() {
+        // Raising the last element of a centered ramp 1..=60 by b gives |tau_3| ~ 1.64e-3 * b / step.
+        let mut below_cutoff = Array1::from_shape_fn(60, |i| ((i + 1) as f64 - 30.5) * 1e4);
+        below_cutoff[59] += 3.0; // |tau_3| ~ 4.9e-7 <= 1e-6
+        let mut above_cutoff = Array1::from_shape_fn(60, |i| ((i + 1) as f64 - 30.5) * 1e4);
+        above_cutoff[59] += 20.0; // |tau_3| ~ 3.3e-6, inside |k| < 1e-3 series
+
+        let mut block = Array2::zeros((60, 2));
+        block.column_mut(0).assign(&below_cutoff);
+        block.column_mut(1).assign(&above_cutoff);
+
+        let fit = loglogistic_parameters(block.view());
+        assert!(fit.valid[0] && fit.valid[1]);
+        // Column 0 is zeroed to the ordinary logistic.
+        let [l1_0, l2_0, t3_0] = sample_lmoments(below_cutoff.iter(), &mut Vec::new()).unwrap();
+        assert!(t3_0.abs() > 0.0 && t3_0.abs() <= SHAPE_TOLERANCE);
+        assert_eq!(fit.shapes[0], 0.0);
+        assert_eq!(fit.locs[0], l1_0);
+        assert_eq!(fit.scales[0], l2_0);
+        // Column 1 matches the first-order location expansion l1 + scale * (pi^2 / 6) * k
+        // to O(k^3) ~ 1e-16 * scale, well inside 1e-12 relative to l2.
+        let [l1_1, l2_1, t3_1] = sample_lmoments(above_cutoff.iter(), &mut Vec::new()).unwrap();
+        assert!(t3_1.abs() > SHAPE_TOLERANCE && t3_1.abs() < GLO_SERIES_LIMIT);
+        let k = -t3_1;
+        let expected_loc = l1_1 + fit.scales[1] * (PI * PI / 6.0) * k;
+        assert_eq!(fit.shapes[1], k);
+        assert!(
+            (fit.locs[1] - expected_loc).abs() <= 1e-12 * l2_1,
+            "loc={} != expected={expected_loc}",
+            fit.locs[1]
+        );
     }
 
     #[test]
