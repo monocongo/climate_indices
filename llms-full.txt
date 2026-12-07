@@ -1229,11 +1229,14 @@ serve as the other's tolerance oracle.
 **Cross-implementation comparison (REFIMPL-31).** `docs/research/reference-papers/palmer-comparison.md`
 reports a pre-registered, stage-by-stage comparison on the 344 divisions (tag `prereg/1633-1`). It leaves
 both classes above unchanged. For `pdsi()`, the Z-Index agrees with a double-precision build of NCEI's
-`pdi.f` to 4.2e-12 in every division, and PDSI, PHDI and PMDI differ only in 177, 24 and 858 months, all in
-the last 24 months of the record, when `pdi.f` runs one division per process (the end-of-record
-changes of ADR-0030). Run over several divisions in one process, the public `pdi.f` departs from the
-library in PDSI in 310 divisions (a post hoc analysis whose mechanism is not isolated); in the
-differing months the library is within 0.05 of nClimDiv in 87.5% of them and `pdi.f` in 30.5%.
+`pdi.f` to 4.2e-12 in every division. In the registered run, which puts all 344 divisions through one
+`pdi.f` process, the PDSI differs from the library in 310 divisions (hypothesis H2a, failed) and the
+mechanism is not isolated. A post hoc rerun of the same build, one division per process, leaves PDSI,
+PHDI and PMDI differing in only 177, 24 and 858 months, all in the last 24 months of the record. The
+PDSI count equals the number of months the end-of-record changes of ADR-0030 made, so those changes are
+the candidate explanation; the stored results keep counts, not the months, and do not confirm it. In the
+months where the registered run and the library differ, a post hoc count finds the library within 0.05 of
+nClimDiv in 87.5% of them and `pdi.f` in 30.5%.
 For `scpdsi()`, all four outputs and the duration factors match the
 Wells-lineage oracle within 9e-7 in every division, and the Rust and Python paths are identical on
 macOS arm64. The comparison adds no external-product reference for scPDSI.
