@@ -1,0 +1,149 @@
+# Paper A comparator scope (FOCUS-05)
+
+Issue: [FOCUS-05](https://github.com/monocongo/climate_indices/issues/1805), part of [FOCUS-00](https://github.com/monocongo/climate_indices/issues/1801).
+Status: **proposed**. The scope freezes when the maintainer merges this file; later changes go under [Amendments](#amendments).
+Date: 2026-12-06.
+Evidence: [`lineage.json`](lineage.json) and [`lineage.md`](lineage.md) (REFIMPL-04), [`comparators.md`](comparators.md) and [`comparators.lock.yaml`](comparators.lock.yaml) (REFIMPL-03), read at `fb8061e6`.
+Consumer: [FOCUS-06](https://github.com/monocongo/climate_indices/issues/1806), the Paper A pre-registration.
+
+This file names the implementations that Paper A compares and says what each pair's independence class lets the paper claim.
+It sets no threshold, sample or hypothesis (FOCUS-06 does), runs nothing, and changes no class in `lineage.json`.
+
+## Decision
+
+The core comparators are xclim, R `SPEI` and `spei` (Vonk).
+The secondary comparators are the Climate Engine API and Earth Engine `GRIDMET/DROUGHT`.
+Every other comparator for SPI, SPEI or PET that `comparators.md` includes is a supporting comparator.
+The core is not independent for SPI: [the first pair table](#climate_indices-and-the-core) shows no independent pair among `climate_indices`, xclim, `spei` and R `SPEI`.
+The paper therefore labels every pair with its class, and the class decides the evidence weight, whatever the tier.
+
+## Rules
+
+1. A tier sets run priority and how prominently a comparator is reported. It does not set evidence weight.
+2. Agreement between two implementations is reported as independent evidence only when `lineage.json` classes the pair *independent* (reader: [`independence_class`](../../../intercomparison/metrics.py)). The class is the strongest over all configurations ([`lineage.md`](lineage.md#amendments), amendment 6). A pair classed *unknown* is counted neither as independent nor as dependent.
+3. "Validated" is not used for a comparison between same-lineage implementations (REFIMPL-41, [#1643](https://github.com/monocongo/climate_indices/issues/1643)). Here same-lineage means a pair classed *derived*, *validated against* or *shared numerical routine*. The class *validated against* describes code ancestry and licenses nothing ([`lineage.md`](lineage.md#how-the-method-was-applied), Vocabulary).
+4. `climate_indices` is a comparator like the others ([`protocol.md`](protocol.md#safeguards)): same adapter interface, no private argument, no unreleased branch.
+5. Pins come from `comparators.lock.yaml`. A live service has no snapshot, so a run records the access date and the exact request, commits derived values only, and commits no raw response. Terms for committing provider output are not verified (REFIMPL-06, [#1608](https://github.com/monocongo/climate_indices/issues/1608)).
+
+## Tiers
+
+Paper A compares SPI, SPEI and PET.
+EDDI and the CONUS-scale provider study belong to REFIMPL-20 ([#1622](https://github.com/monocongo/climate_indices/issues/1622)).
+
+| Tier | Implementation (`lineage.json` id) | Pin | Paper A indices | Adapter on main |
+| --- | --- | --- | --- | --- |
+| Library | `climate_indices` (`climate_indices`) | the commit that FOCUS-06 tags | SPI, SPEI, PET | `climate_indices_adapter.py` |
+| Core | xclim (`xclim`) | 1.0.0 | SPI, SPEI, PET | `adapters/xclim/` |
+| Core | R `SPEI` (`r_spei`) | 1.8.1 | SPI, SPEI, PET | `adapters/r_spei/` |
+| Core | `spei` by Vonk (`spei`) | 0.8.3 | SPI, SPEI | `adapters/vonk_spei/` |
+| Secondary | Climate Engine API `standard_index` (`climate_engine`) | live, accessed 2026-11-18 | SPI, SPEI | `climate_engine_adapter.py` |
+| Secondary | Earth Engine `GRIDMET/DROUGHT` (`gridmet_drought`) | live, accessed 2026-11-18 | SPI, SPEI | `gridmet_drought_adapter.py` |
+| Supporting | `standard_precip` (`standard_precip`) | 2.0.0 | SPI, SPEI | `adapters/standard_precip/` |
+| Supporting | R `SCI` (`r_sci`) | 1.0-3 | SPI | none |
+| Supporting | R `SEI` (`r_sei`) | 0.2.0 | SPI, SPEI | none |
+| Supporting | R `climatekit` (`r_climatekit`), provisional | 0.2.3 | SPI | none |
+| Supporting | NDMC SPI Generator (`ndmc_spi`) | 1.7.6.0, zip sha256 `ce8f37bc` | SPI | none |
+| Supporting | NCL `dim_spi_n` (`ncl`) | 6.6.2, conda-forge linux-64 build `h7a63124_57` | SPI | none |
+| Supporting | `pyet` (`pyet`) | 1.5.0 | PET (Hargreaves, FAO-56) | none |
+| Supporting | `PyETo` (`pyeto`) | git `79ddd88d`, no release | PET | none |
+| Supporting | R `Evapotranspiration` (`r_evapotranspiration`) | 1.16 | PET (Hargreaves, FAO-56) | none |
+| Supporting, product | NCEI climdiv SPI (`ncei_climdiv_spi`) | fixture of 2026-09-12 | SPI | fixture |
+| Supporting, product | SPEIbase v2.11 (`speibase`) | fixture of 2026-09-17 | SPEI | fixture |
+
+Excluded, as in [`comparators.md`](comparators.md#decision-summary): `precip-index`, `standaRdized`, the SPEI Global Drought Monitor, nClimGrid SPI and MATLAB SDAT.
+The three study tickets for these indices, REFIMPL-17 ([#1619](https://github.com/monocongo/climate_indices/issues/1619)), REFIMPL-19 ([#1621](https://github.com/monocongo/climate_indices/issues/1621)) and REFIMPL-21 ([#1623](https://github.com/monocongo/climate_indices/issues/1623)), name only comparators in these tiers, except the optional stretch in #1621 against the SPEI Global Drought Monitor, which is excluded.
+
+## Independence evidence
+
+Classes are read from `lineage.json`.
+The evidence for each class (file, line and quote at the pinned version) is in the matching section of [`lineage.md`](lineage.md#pairs-by-index).
+
+### `climate_indices` and the core
+
+| Pair | SPI | SPEI | PET (all three methods) |
+| --- | --- | --- | --- |
+| `climate_indices` / xclim | validated against | validated against | independent |
+| `climate_indices` / `spei` | validated against | independent | n/a |
+| `climate_indices` / R `SPEI` | shared numerical routine | validated against | independent |
+| xclim / `spei` | shared numerical routine | shared numerical routine | n/a |
+| xclim / R `SPEI` | shared numerical routine | validated against | independent |
+| `spei` / R `SPEI` | validated against | independent | n/a |
+
+`spei` has no PET method.
+What each non-independent class rests on:
+
+- **xclim and the library.** SPI: xclim's tests use reference values from the library (gamma, `APP`). SPEI: xclim changed its offset to reproduce the library. Both also share Hosking's L-moment routines as separate ports, when xclim runs `method = "PWM"` with an `lmoments3` distribution.
+- **R `SPEI` and the library.** SPI: both ports of Hosking's Fortran (the library's Pearson III fit; R `SPEI`'s default `pp-pwm` and `ub-pwm` fits). SPEI: the library was compared against R `SPEI` (log-logistic).
+- **xclim and `spei`.** Both call `scipy.stats` `rv_continuous.fit`, which is maximum likelihood, xclim's default.
+- **xclim and R `SPEI`.** SPI: separate ports of the same Fortran, only when xclim runs `PWM`; `lineage.json` records no other relation. SPEI: xclim's `fisk` maximum-likelihood tests use R `SPEI` reference values.
+- **`spei` and R `SPEI`.** SPI: `spei`'s documentation notebook compares the two, and the comparison is textual.
+- **`spei` and the library.** SPI: `spei`'s `example04_package_comparison` notebook discusses the library, but its comparison code is commented out at v0.8.3.
+
+Because the class is the strongest over all configurations, a pair can have a weaker relation in the configuration a study runs.
+FOCUS-06 reads the `configuration` field of each relation before it states what a result means for a pair.
+
+### Services
+
+| Service | With `climate_indices` (SPI, SPEI) | With every other implementation, supporting ones included (SPI, SPEI) | Open question |
+| --- | --- | --- | --- |
+| Climate Engine API | validated against | unknown | [#1608](https://github.com/monocongo/climate_indices/issues/1608) question 1 |
+| Earth Engine `GRIDMET/DROUGHT` | validated against | unknown | [#1608](https://github.com/monocongo/climate_indices/issues/1608) question 2 |
+
+The two services are *unknown* against each other (questions 1 and 2).
+Their *validated against* class with the library comes from this repository's characterization pilot ([`lineage.md`](lineage.md#amendments), amendment 7).
+It records that a comparison was made, not that the code differs or that it is shared.
+
+### Supporting comparators
+
+Each cell is the class of the pair; the row's comparator is one member, the column's comparator the other.
+
+SPI:
+
+| Supporting | `climate_indices` | xclim | `spei` | R `SPEI` |
+| --- | --- | --- | --- | --- |
+| `standard_precip` | shared numerical routine | shared numerical routine | validated against | shared numerical routine |
+| R `SCI` | validated against | independent | independent | shared numerical routine |
+| R `SEI` | validated against | shared numerical routine | independent | shared numerical routine |
+| R `climatekit` | independent | independent | independent | independent |
+| NDMC SPI Generator | independent | independent | independent | independent |
+| NCL `dim_spi_n` | shared numerical routine | shared numerical routine | independent | shared numerical routine |
+| NCEI climdiv SPI | validated against | unknown | unknown | unknown |
+
+SPEI:
+
+| Supporting | `climate_indices` | xclim | `spei` | R `SPEI` |
+| --- | --- | --- | --- | --- |
+| `standard_precip` | shared numerical routine | shared numerical routine | shared numerical routine | shared numerical routine |
+| R `SEI` | shared numerical routine | shared numerical routine | independent | shared numerical routine |
+| SPEIbase v2.11 | validated against | shared numerical routine | independent | shared numerical routine |
+
+PET (Thornthwaite, Hargreaves, FAO-56 Penman-Monteith; `pyet` and R `Evapotranspiration` have no Thornthwaite):
+
+| Supporting | `climate_indices` | xclim | R `SPEI` |
+| --- | --- | --- | --- |
+| `pyet` | independent | independent | independent |
+| `PyETo` | derived (Thornthwaite, Hargreaves); independent (FAO-56) | independent | independent |
+| R `Evapotranspiration` | independent | independent | independent |
+
+Two groups of classes in these tables rest on a non-default option ([`lineage.md`](lineage.md#amendments), amendment 6).
+R `SEI` shares the L-moment routines only with `method = "lmme"`; its default is maximum likelihood.
+SPI for R `SPEI` and R `SCI` is *shared numerical routine* through `lmomco` fallback paths only, which the study tickets do not use.
+
+## What this means for Paper A
+
+- **SPI.** No pair among `climate_indices`, xclim, `spei` and R `SPEI` is independent. Independent SPI evidence against them comes only from supporting comparators: R `climatekit` and the NDMC SPI Generator (all four), R `SCI` (xclim and `spei`), R `SEI` and NCL `dim_spi_n` (`spei` only). None of these has an adapter.
+- **SPEI.** Two of the six core pairs are independent, `climate_indices` / `spei` and `spei` / R `SPEI`. No three of `climate_indices`, xclim, `spei` and R `SPEI` are mutually independent. Across every SPEI implementation in `lineage.json`, the only independent triple is `spei`, R `SEI` and SPEIbase v2.11.
+- **PET.** Every pair among `climate_indices`, xclim and R `SPEI` is independent for all three methods. `climate_indices` is *derived* from `PyETo` for Thornthwaite and Hargreaves, so that comparison measures drift from the ancestor, not agreement.
+- **Services.** Agreement with a service is reported with its class: *validated against* for the library, *unknown* for every package. It is not independent evidence until #1608 answers questions 1 and 2.
+
+## Not done
+
+- **Adapters for supporting comparators.** R `SCI` and R `SEI` belong to REFIMPL-13 ([#1615](https://github.com/monocongo/climate_indices/issues/1615)). That ticket also excludes R `climatekit` and R `Evapotranspiration` "unless REFIMPL-03 includes them", and REFIMPL-03 does, so they fall to it on its own wording. `pyet` and `PyETo` belong to REFIMPL-14 ([#1616](https://github.com/monocongo/climate_indices/issues/1616)). The NDMC SPI Generator and NCL have no adapter and no owning ticket.
+- **The SPI study list.** REFIMPL-17 (#1619) names R `SCI` and R `SEI` but not R `climatekit`, the NDMC SPI Generator or NCL. Adding them changes that ticket, so FOCUS-06 decides it. Without them, the independent SPI pairs in #1619's list are R `SCI` with xclim, `spei` and `standard_precip`, and R `SEI` with `spei`.
+- **Service classes.** Waiting on questions 1 and 2 of REFIMPL-06 (#1608), which the maintainer sends.
+- **Thresholds, sample, hypotheses and what a null result means.** FOCUS-06 ([#1806](https://github.com/monocongo/climate_indices/issues/1806)).
+- **Mapping each result to its configuration.** REFIMPL-09 ([#1611](https://github.com/monocongo/climate_indices/issues/1611)) and the study tickets.
+
+## Amendments
+
+None.
