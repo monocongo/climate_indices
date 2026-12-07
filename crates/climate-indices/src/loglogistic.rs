@@ -6,10 +6,11 @@
 //! (2010) define SPEI on it; ADR-0016 records the choice.
 //!
 //! Provenance: the L-moment fit is a Rust rendering of `climate_indices.lmoments.pelglo`
-//! (with the `|k| <= 1e-6` zero-shape cutoff of `lmoments.fit_glo`), itself a clean-room
-//! implementation of the generalized logistic section of Appendix A in Hosking and Wallis
-//! (1997). No GPL source was consulted. The CDF follows `compute._loglogistic_fit`,
-//! keeping that same `1e-6` small-shape cutoff.
+//! (with the `|k| <= 1e-6` zero-shape cutoff of `lmoments._glo_unrefined`, used by
+//! `lmoments.fit_glo` and `fit_glo_spatial`), itself a clean-room implementation of the
+//! generalized logistic section of Appendix A in Hosking and Wallis (1997). No GPL source
+//! was consulted. The CDF follows `compute._loglogistic_fit`, keeping its own `1e-6`
+//! small-shape cutoff (`compute._LOGLOGISTIC_SHAPE_TOLERANCE`).
 //!
 //! The Python implementations in `climate_indices.compute` and
 //! `climate_indices.lmoments` stay the reference oracle;
@@ -24,7 +25,7 @@ use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Zip};
 use crate::ClimateError;
 use crate::lmoments::{sample_lmoments, usable};
 
-/// A shape of at most this magnitude is the ordinary logistic, as in `lmoments.fit_glo`.
+/// A shape of at most this magnitude is the ordinary logistic, as in `lmoments._glo_unrefined`.
 const SHAPE_TOLERANCE: f64 = 1e-6;
 
 /// `|k|` below which the generalized logistic location term uses its series.
@@ -83,12 +84,10 @@ pub(crate) fn pelglo(moments: [f64; 3]) -> [f64; 3] {
 /// `(loc, scale, shape)` of one column from its L-moments, as `lmoments._glo_unrefined`.
 fn fit_column(column: ArrayView1<'_, f64>, sorted: &mut Vec<f64>) -> Option<[f64; 3]> {
     let moments = sample_lmoments(column, sorted)?;
+    if usable(moments) && moments[2].abs() <= SHAPE_TOLERANCE {
+        return Some([moments[0], moments[1], 0.0]);
+    }
     let [loc, scale, shape] = pelglo(moments);
-    let [loc, scale, shape] = if shape.abs() <= SHAPE_TOLERANCE {
-        [moments[0], moments[1], 0.0]
-    } else {
-        [loc, scale, shape]
-    };
     (loc.is_finite() && scale.is_finite() && scale > 0.0 && shape.is_finite())
         .then_some([loc, scale, shape])
 }
@@ -105,8 +104,9 @@ fn fit_column(column: ArrayView1<'_, f64>, sorted: &mut Vec<f64>) -> Option<[f64
 /// - Zero semantics: every value takes part in the fit, zeros included; unlike
 ///   gamma and Pearson Type III there is no separate zero mass.
 /// - NaN semantics: NaN is missing. A column with fewer than four non-missing
-///   values, a non-positive second L-moment, or `|shape| >= 1` (or a NaN
-///   there) is invalid.
+///   values, a non-finite `lambda_1` or `lambda_2`, a non-positive second
+///   L-moment, `|shape| >= 1` (or a NaN there), or non-finite/non-positive
+///   fitted parameters is invalid.
 /// - Numerics: `shape = -tau_3`; a shape of at most 1e-6 in magnitude is
 ///   exactly zero (the ordinary logistic), otherwise `pelglo` computes
 ///   `scale = lambda_2 * sin(shape pi) / (shape pi)` via reflected `sinc` and

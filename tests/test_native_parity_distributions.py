@@ -848,6 +848,8 @@ def test_loglogistic_fit_matches_python_across_pelglo_branches(sign):
     series_below_switch[-1] += 5.5e3  # |t3| ~ 9e-4, just below 1e-3
     direct_above_switch = centered.copy()
     direct_above_switch[-1] += 7.0e3  # |t3| ~ 1.1e-3, just above 1e-3
+    # Shift location away from zero so 1-ulp libm differences in sin(pi * k) stay well inside rtol * |loc|.
+    direct_above_switch += 5e4
 
     # Near |k| = 1: exposes sin(pi |k|) precision loss when not reflected about pi / 2.
     near_unit = np.full(60, 1.0)
@@ -867,7 +869,9 @@ def test_loglogistic_fit_matches_python_across_pelglo_branches(sign):
     np.testing.assert_array_equal(rust_valid, valid)
     for actual, wanted in zip((rust_locs, rust_scales, rust_shapes), (locs, scales, shapes), strict=True):
         _assert_parity(np.asarray(actual), wanted)
-    # Near unit shape, scale is ~1e-11, where atol=1e-10 would mask a relative error in sin(pi |k|).
+    # Near unit shape, scale is ~1e-10 (comparable to ATOL), so atol=0.0 is needed to check reflected
+    # sinc; scale is proportional to 1 - |shape| ~ 6e-12, so this also relies on bitwise-identical
+    # L-moments between sample_lmoments and _raw_moments (1 ulp of t3 moves scale by ~2e-5 relative).
     np.testing.assert_allclose(rust_scales, scales, rtol=RTOL, atol=0.0)
     # Strided / Fortran-ordered layout agrees identically.
     strided_locs, strided_scales, strided_shapes, strided_valid = native.loglogistic_parameters(

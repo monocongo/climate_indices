@@ -16,8 +16,8 @@
 //! No GPL source was consulted.
 //!
 //! The generalized logistic here is `lmoments.pelglo` and `cdfglo`. The
-//! [`loglogistic`](crate::loglogistic) kernels behind SPEI wrap that same `pelglo`
-//! with a wider zero-shape cutoff (`|k| <= 1e-6`).
+//! [`loglogistic`](crate::loglogistic) kernels behind SPEI add the `|k| <= 1e-6`
+//! zero-shape cutoff of `lmoments._glo_unrefined`.
 //!
 //! The Python implementations stay the reference oracle;
 //! `tests/test_native_parity_distributions.py` checks these kernels against them at
