@@ -63,6 +63,7 @@ UNIT_CHECK_STRIDE = 11
 EXPECTED_PALMER_DIVISIONS = 344
 EXPECTED_PALMER_MONTHS = 1536
 USDM_EDGES: tuple[float, ...] = (-2.0, -1.6, -1.3, -0.8, -0.5)
+PRECIP_FILE = "precips.npy"
 
 ROOT = Path(__file__).resolve().parents[1]
 PALMER_DIR = ROOT / "tests" / "fixture" / "palmer"
@@ -128,6 +129,15 @@ def _clean_float(value: float) -> float | None:
     return float(value) if np.isfinite(value) else None
 
 
+def _finite_value(row: dict[str, Any], key: str) -> bool:
+    """Return whether ``row[key]`` is present and finite."""
+    return row.get(key) is not None and bool(np.isfinite(row[key]))
+
+
+def _share(count: int, total: int) -> float | None:
+    return round(count / total, 6) if total else None
+
+
 def summarize_regime(
     rows: list[dict[str, Any]],
     diff_key: str,
@@ -135,7 +145,7 @@ def summarize_regime(
     shape_pert_key: str = "shape_pert",
 ) -> dict[str, Any]:
     """Summarize perturbation sensitivity across a subset of calendar-month fits."""
-    valid = [row for row in rows if row.get(diff_key) is not None and np.isfinite(row[diff_key])]
+    valid = [row for row in rows if _finite_value(row, diff_key)]
     count = len(valid)
     if count == 0:
         return {
@@ -197,7 +207,7 @@ def _extreme_row(
     *,
     find_max: bool,
 ) -> dict[str, Any] | None:
-    valid = [row for row in rows if row.get(key) is not None and np.isfinite(row[key])]
+    valid = [row for row in rows if _finite_value(row, key)]
     if not valid:
         return None
     chosen = max(valid, key=lambda r: float(r[key])) if find_max else min(valid, key=lambda r: float(r[key]))
@@ -212,91 +222,88 @@ def _extreme_row(
     }
 
 
+def _regime_summaries(
+    regimes: dict[str, list[dict[str, Any]]],
+    diff_key: str,
+    class_change_key: str,
+    shape_pert_key: str = "shape_pert",
+) -> dict[str, Any]:
+    return {
+        regime: summarize_regime(rows, diff_key, class_change_key, shape_pert_key) for regime, rows in regimes.items()
+    }
+
+
+def _summarize_scale(sub: list[dict[str, Any]], *, scale: int, n_units: int) -> dict[str, Any]:
+    """Summarize one timescale's calendar-month fits by shape regime."""
+    total = len(sub)
+    ridge = [row for row in sub if float(row["shape"]) > SHAPE_RIDGE_THRESHOLD]
+    interior = [row for row in sub if SHAPE_IRREGULAR_THRESHOLD <= float(row["shape"]) <= SHAPE_RIDGE_THRESHOLD]
+    irregular = [row for row in sub if float(row["shape"]) < SHAPE_IRREGULAR_THRESHOLD]
+    le_ridge = [row for row in sub if float(row["shape"]) <= SHAPE_RIDGE_THRESHOLD]
+    regimes = {
+        "all": sub,
+        "shape_gt_50": ridge,
+        "shape_le_50": le_ridge,
+        "shape_1_to_50": interior,
+        "shape_lt_1": irregular,
+    }
+    stalled = [row for row in sub if _finite_value(row, "ll_gap_norm") and float(row["ll_gap_norm"]) < -LL_STALL_MARGIN]
+    bad_sd = [
+        row for row in sub if _finite_value(row, "sd_ratio") and abs(float(row["sd_ratio"]) - 1.0) > SD_RATIO_TOLERANCE
+    ]
+    shape_gt_100 = sum(1 for row in sub if float(row["shape"]) > 100.0)
+    shape_gt_500 = sum(1 for row in sub if float(row["shape"]) > 500.0)
+
+    summary: dict[str, Any] = {
+        "total_fits": total,
+        "units_total": n_units,
+        "shape_gt_50": len(ridge),
+        "share_shape_gt_50": _share(len(ridge), total),
+        "shape_gt_100": shape_gt_100,
+        "share_shape_gt_100": _share(shape_gt_100, total),
+        "shape_gt_500": shape_gt_500,
+        "share_shape_gt_500": _share(shape_gt_500, total),
+        "shape_lt_1": len(irregular),
+        "share_shape_lt_1": _share(len(irregular), total),
+        "stalled_ll_below_norm_by_1": len(stalled),
+        "share_stalled": _share(len(stalled), total),
+        "stalled_with_shape_gt_50": sum(1 for row in stalled if float(row["shape"]) > SHAPE_RIDGE_THRESHOLD),
+        "sd_ratio_off_by_15pct": len(bad_sd),
+        "max_sd_ratio": _extreme_row(sub, "sd_ratio", find_max=True),
+        "min_ll_gap_norm": _extreme_row(sub, "ll_gap_norm", find_max=False),
+        "non_finite_excluded_rel1e14": sum(int(row.get("non_finite_rel1e14", 0)) for row in sub),
+        "mask_mismatch_rel1e14": sum(int(row.get("mask_mismatch_rel1e14", 0)) for row in sub),
+        "units_with_shape_gt_50": len({row["unit"] for row in ridge}),
+        "units_with_shape_gt_50_and_rel1e14_gt_5e-3": len(
+            {
+                row["unit"]
+                for row in ridge
+                if row.get("max_diff_rel1e14") is not None and float(row["max_diff_rel1e14"]) > 5e-3
+            }
+        ),
+        "units_with_stalled_fit": len({row["unit"] for row in stalled}),
+        "units_with_shape_lt_1": len({row["unit"] for row in irregular}),
+        "rel1e14": _regime_summaries(regimes, "max_diff_rel1e14", "usdm_changes_rel1e14"),
+    }
+    if scale > 1:
+        accum_diffs = [
+            float(row["max_accum_diff_direct"]) for row in sub if _finite_value(row, "max_accum_diff_direct")
+        ]
+        summary["non_finite_excluded_direct"] = sum(int(row.get("non_finite_direct", 0)) for row in sub)
+        summary["mask_mismatch_direct"] = sum(int(row.get("mask_mismatch_direct", 0)) for row in sub)
+        summary["max_accum_diff_direct"] = max(accum_diffs) if accum_diffs else None
+        summary["direct_sum"] = _regime_summaries(regimes, "max_diff_direct", "usdm_changes_direct", "shape_direct")
+    return summary
+
+
 def summarize_dataset(rows: list[dict[str, Any]], *, n_units: int) -> dict[str, Any]:
     """Summarize prevalence and perturbation sensitivity by timescale and shape regime."""
     errors = [row for row in rows if "error" in row]
     ok = [row for row in rows if "error" not in row]
-    by_scale: dict[str, Any] = {}
-    for scale in SCALES:
-        sub = [row for row in ok if int(row["scale"]) == scale]
-        total = len(sub)
-        ridge = [row for row in sub if float(row["shape"]) > SHAPE_RIDGE_THRESHOLD]
-        interior = [row for row in sub if SHAPE_IRREGULAR_THRESHOLD <= float(row["shape"]) <= SHAPE_RIDGE_THRESHOLD]
-        irregular = [row for row in sub if float(row["shape"]) < SHAPE_IRREGULAR_THRESHOLD]
-        le_ridge = [row for row in sub if float(row["shape"]) <= SHAPE_RIDGE_THRESHOLD]
-        stalled = [
-            row
-            for row in sub
-            if row.get("ll_gap_norm") is not None
-            and np.isfinite(row["ll_gap_norm"])
-            and float(row["ll_gap_norm"]) < -LL_STALL_MARGIN
-        ]
-        bad_sd = [
-            row
-            for row in sub
-            if row.get("sd_ratio") is not None
-            and np.isfinite(row["sd_ratio"])
-            and abs(float(row["sd_ratio"]) - 1.0) > SD_RATIO_TOLERANCE
-        ]
-        accum_diffs = [
-            float(row["max_accum_diff_direct"])
-            for row in sub
-            if row.get("max_accum_diff_direct") is not None and np.isfinite(row["max_accum_diff_direct"])
-        ]
-
-        scale_summary: dict[str, Any] = {
-            "total_fits": total,
-            "units_total": n_units,
-            "shape_gt_50": len(ridge),
-            "share_shape_gt_50": round(len(ridge) / total, 6) if total else None,
-            "shape_gt_100": sum(1 for row in sub if float(row["shape"]) > 100.0),
-            "share_shape_gt_100": round(sum(1 for row in sub if float(row["shape"]) > 100.0) / total, 6)
-            if total
-            else None,
-            "shape_gt_500": sum(1 for row in sub if float(row["shape"]) > 500.0),
-            "share_shape_gt_500": round(sum(1 for row in sub if float(row["shape"]) > 500.0) / total, 6)
-            if total
-            else None,
-            "shape_lt_1": len(irregular),
-            "share_shape_lt_1": round(len(irregular) / total, 6) if total else None,
-            "stalled_ll_below_norm_by_1": len(stalled),
-            "share_stalled": round(len(stalled) / total, 6) if total else None,
-            "stalled_with_shape_gt_50": sum(1 for row in stalled if float(row["shape"]) > SHAPE_RIDGE_THRESHOLD),
-            "sd_ratio_off_by_15pct": len(bad_sd),
-            "max_sd_ratio": _extreme_row(sub, "sd_ratio", find_max=True),
-            "min_ll_gap_norm": _extreme_row(sub, "ll_gap_norm", find_max=False),
-            "non_finite_excluded_rel1e14": sum(int(row.get("non_finite_rel1e14", 0)) for row in sub),
-            "mask_mismatch_rel1e14": sum(int(row.get("mask_mismatch_rel1e14", 0)) for row in sub),
-            "units_with_shape_gt_50": len({row["unit"] for row in ridge}),
-            "units_with_shape_gt_50_and_rel1e14_gt_5e-3": len(
-                {
-                    row["unit"]
-                    for row in ridge
-                    if row.get("max_diff_rel1e14") is not None and float(row["max_diff_rel1e14"]) > 5e-3
-                }
-            ),
-            "units_with_stalled_fit": len({row["unit"] for row in stalled}),
-            "units_with_shape_lt_1": len({row["unit"] for row in irregular}),
-            "rel1e14": {
-                "all": summarize_regime(sub, "max_diff_rel1e14", "usdm_changes_rel1e14"),
-                "shape_gt_50": summarize_regime(ridge, "max_diff_rel1e14", "usdm_changes_rel1e14"),
-                "shape_le_50": summarize_regime(le_ridge, "max_diff_rel1e14", "usdm_changes_rel1e14"),
-                "shape_1_to_50": summarize_regime(interior, "max_diff_rel1e14", "usdm_changes_rel1e14"),
-                "shape_lt_1": summarize_regime(irregular, "max_diff_rel1e14", "usdm_changes_rel1e14"),
-            },
-        }
-        if scale > 1:
-            scale_summary["non_finite_excluded_direct"] = sum(int(row.get("non_finite_direct", 0)) for row in sub)
-            scale_summary["mask_mismatch_direct"] = sum(int(row.get("mask_mismatch_direct", 0)) for row in sub)
-            scale_summary["max_accum_diff_direct"] = max(accum_diffs) if accum_diffs else None
-            scale_summary["direct_sum"] = {
-                "all": summarize_regime(sub, "max_diff_direct", "usdm_changes_direct", "shape_direct"),
-                "shape_gt_50": summarize_regime(ridge, "max_diff_direct", "usdm_changes_direct", "shape_direct"),
-                "shape_le_50": summarize_regime(le_ridge, "max_diff_direct", "usdm_changes_direct", "shape_direct"),
-                "shape_1_to_50": summarize_regime(interior, "max_diff_direct", "usdm_changes_direct", "shape_direct"),
-                "shape_lt_1": summarize_regime(irregular, "max_diff_direct", "usdm_changes_direct", "shape_direct"),
-            }
-        by_scale[str(scale)] = scale_summary
+    by_scale = {
+        str(scale): _summarize_scale([row for row in ok if int(row["scale"]) == scale], scale=scale, n_units=n_units)
+        for scale in SCALES
+    }
     return {"errors": errors, "by_scale": by_scale}
 
 
@@ -346,6 +353,122 @@ def _pair_diagnostics(a: np.ndarray, b: np.ndarray) -> tuple[float | None, int, 
     return max_diff, changes, non_finite_excluded, mask_mismatch
 
 
+def _error_row(name: str, scale: int, stage: str, exc: Exception) -> dict[str, Any]:
+    return {"unit": name, "scale": scale, "error": f"{stage}: {type(exc).__name__}: {exc}"}
+
+
+def _direct_window_sums(series: pd.Series, scale: int) -> pd.Series:
+    """Sum each ``scale``-month window directly, without pandas' running sum."""
+    arr = series.to_numpy()
+    direct_vals = np.full(len(arr), np.nan)
+    for i in range(scale - 1, len(arr)):
+        direct_vals[i] = float(np.sum(arr[i - scale + 1 : i + 1]))
+    return pd.Series(direct_vals, index=series.index, dtype=float).dropna()
+
+
+def _accumulation_diff(x_roll: np.ndarray, x_dir: np.ndarray) -> float | None:
+    if len(x_roll) == len(x_dir) and len(x_roll) > 0:
+        return float(np.max(np.abs(x_roll - x_dir)))
+    return None
+
+
+def _fit_quality(x: np.ndarray, shape: float, loc: float, sc: float) -> dict[str, Any]:
+    """Compare one gamma fit with the sample SD and the closed-form normal MLE log-likelihood."""
+    sample_sd = float(np.std(x, ddof=1))
+    sd_ddof0 = float(np.std(x, ddof=0))
+    fitted_sd = float(np.sqrt(shape) * sc)
+    ll_gamma = float(scs.gamma.logpdf(x, shape, loc=loc, scale=sc).sum())
+    ll_norm = float(scs.norm.logpdf(x, loc=float(np.mean(x)), scale=sd_ddof0).sum()) if sd_ddof0 > 0 else None
+    return {
+        "fitted_sd": fitted_sd,
+        "sample_sd": sample_sd,
+        "sd_ratio": fitted_sd / sample_sd if sample_sd > 0 else None,
+        "ll_gamma": _clean_float(ll_gamma),
+        "ll_norm": _clean_float(ll_norm) if ll_norm is not None else None,
+        "ll_gap_norm": _clean_float(ll_gamma - ll_norm) if ll_norm is not None else None,
+    }
+
+
+def _analyze_scale(
+    name: str,
+    s_base: pd.Series,
+    s_pert: pd.Series,
+    scale: int,
+    *,
+    verify_spi: bool,
+) -> list[dict[str, Any]]:
+    """Measure one timescale's calendar-month fits and perturbation sensitivity for one series."""
+    try:
+        out_base, p_base = _fit_spei_gamma(s_base, scale, verify_spi=verify_spi)
+    except Exception as exc:
+        return [_error_row(name, scale, "base", exc)]
+    try:
+        out_pert, p_pert = _fit_spei_gamma(s_pert, scale)
+    except Exception as exc:
+        return [_error_row(name, scale, "pert", exc)]
+
+    rows: list[dict[str, Any]] = []
+    rolled = s_base.rolling(scale).sum().dropna()
+    rolled_months = _series_months(rolled)
+    s_direct: pd.Series | None = None
+    direct_fit: tuple[pd.Series, dict[int, tuple[float, float, float]], np.ndarray] | None = None
+    if scale > 1:
+        s_direct = _direct_window_sums(s_base, scale)
+        try:
+            out_direct, p_direct = _fit_spei_gamma(s_direct, scale=1)
+        except Exception as exc:
+            rows.append(_error_row(name, scale, "direct", exc))
+        else:
+            direct_fit = (out_direct, p_direct, _series_months(out_direct))
+
+    base_months = _series_months(out_base)
+    for month in range(1, 13):
+        shape, loc, sc = p_base[month]
+        m_mask = base_months == month
+        vb = out_base[m_mask].to_numpy()
+        max_diff, changes_rel, non_fin_rel, mismatch_rel = _pair_diagnostics(vb, out_pert[m_mask].to_numpy())
+
+        direct_diff: float | None = None
+        shape_direct: float | None = None
+        changes_dir = non_fin_dir = mismatch_dir = 0
+        if direct_fit is not None:
+            d_out, d_params, d_months = direct_fit
+            shape_direct = d_params[month][0]
+            direct_diff, changes_dir, non_fin_dir, mismatch_dir = _pair_diagnostics(
+                vb, d_out[d_months == month].to_numpy()
+            )
+
+        x = rolled[rolled_months == month].to_numpy()
+        max_accum_diff = (
+            _accumulation_diff(x, s_direct[rolled_months == month].to_numpy()) if s_direct is not None else None
+        )
+        rows.append(
+            {
+                "unit": name,
+                "scale": scale,
+                "month": month,
+                "n": len(x),
+                "n_zeros": int((x == 0).sum()),
+                "shape": shape,
+                "loc": loc,
+                "scale_param": sc,
+                "shape_pert": p_pert[month][0],
+                "shape_direct": shape_direct,
+                **_fit_quality(x, shape, loc, sc),
+                "max_diff_rel1e14": max_diff,
+                "usdm_changes_rel1e14": changes_rel,
+                "non_finite_rel1e14": non_fin_rel,
+                "mask_mismatch_rel1e14": mismatch_rel,
+                "max_diff_direct": direct_diff,
+                "usdm_changes_direct": changes_dir,
+                "non_finite_direct": non_fin_dir,
+                "mask_mismatch_direct": mismatch_dir,
+                "max_accum_diff_direct": max_accum_diff,
+            }
+        )
+    return rows
+
+
 def _analyze_unit(task: tuple[str, list[float], str, bool]) -> list[dict[str, Any]]:
     """Measure spei free-location gamma fits and perturbation sensitivity for one series."""
     name, values, start, verify_spi = task
@@ -353,109 +476,21 @@ def _analyze_unit(task: tuple[str, list[float], str, bool]) -> list[dict[str, An
     idx = pd.date_range(start, periods=len(arr), freq="MS")
     s_base = pd.Series(arr, index=idx, dtype=float)
     s_pert = pd.Series(perturb_relative(arr, name), index=idx, dtype=float)
+    return [row for scale in SCALES for row in _analyze_scale(name, s_base, s_pert, scale, verify_spi=verify_spi)]
 
-    rows: list[dict[str, Any]] = []
-    for scale in SCALES:
-        try:
-            out_base, p_base = _fit_spei_gamma(s_base, scale, verify_spi=verify_spi)
-        except Exception as exc:
-            rows.append({"unit": name, "scale": scale, "error": f"base: {type(exc).__name__}: {exc}"})
-            continue
-        try:
-            out_pert, p_pert = _fit_spei_gamma(s_pert, scale)
-        except Exception as exc:
-            rows.append({"unit": name, "scale": scale, "error": f"pert: {type(exc).__name__}: {exc}"})
-            continue
 
-        rolled = s_base.rolling(scale).sum().dropna()
-        out_direct: pd.Series | None = None
-        p_direct: dict[int, tuple[float, float, float]] | None = None
-        s_direct: pd.Series | None = None
-        if scale > 1:
-            direct_vals = np.full(len(arr), np.nan)
-            for i in range(scale - 1, len(arr)):
-                direct_vals[i] = float(np.sum(arr[i - scale + 1 : i + 1]))
-            s_direct = pd.Series(direct_vals, index=idx, dtype=float).dropna()
-            try:
-                out_direct, p_direct = _fit_spei_gamma(s_direct, scale=1)
-            except Exception as exc:
-                rows.append({"unit": name, "scale": scale, "error": f"direct: {type(exc).__name__}: {exc}"})
-                out_direct = None
-                p_direct = None
-
-        base_months = _series_months(out_base)
-        direct_months = _series_months(out_direct) if out_direct is not None else None
-        rolled_months = _series_months(rolled)
-
-        for month in range(1, 13):
-            shape, loc, sc = p_base[month]
-            shape_p, _, _ = p_pert[month]
-            m_mask = base_months == month
-            vb = out_base[m_mask].to_numpy()
-            vp = out_pert[m_mask].to_numpy()
-            max_diff, changes_rel, non_fin_rel, mismatch_rel = _pair_diagnostics(vb, vp)
-
-            direct_diff: float | None = None
-            shape_direct: float | None = None
-            changes_dir = 0
-            non_fin_dir = 0
-            mismatch_dir = 0
-            max_accum_diff: float | None = None
-            if out_direct is not None and p_direct is not None and direct_months is not None:
-                shape_direct = p_direct[month][0]
-                vd = out_direct[direct_months == month].to_numpy()
-                direct_diff, changes_dir, non_fin_dir, mismatch_dir = _pair_diagnostics(vb, vd)
-            if s_direct is not None:
-                x_roll = rolled[rolled_months == month].to_numpy()
-                x_dir = s_direct[rolled_months == month].to_numpy()
-                if len(x_roll) == len(x_dir) and len(x_roll) > 0:
-                    max_accum_diff = float(np.max(np.abs(x_roll - x_dir)))
-
-            x = rolled[rolled_months == month].to_numpy()
-            sample_sd = float(np.std(x, ddof=1))
-            sd_ddof0 = float(np.std(x, ddof=0))
-            fitted_sd = float(np.sqrt(shape) * sc)
-            ll_gamma = float(scs.gamma.logpdf(x, shape, loc=loc, scale=sc).sum())
-            ll_norm = float(scs.norm.logpdf(x, loc=float(np.mean(x)), scale=sd_ddof0).sum()) if sd_ddof0 > 0 else None
-            ll_gap_norm = _clean_float(ll_gamma - ll_norm) if ll_norm is not None else None
-            rows.append(
-                {
-                    "unit": name,
-                    "scale": scale,
-                    "month": month,
-                    "n": len(x),
-                    "n_zeros": int((x == 0).sum()),
-                    "shape": shape,
-                    "loc": loc,
-                    "scale_param": sc,
-                    "shape_pert": shape_p,
-                    "shape_direct": shape_direct,
-                    "fitted_sd": fitted_sd,
-                    "sample_sd": sample_sd,
-                    "sd_ratio": fitted_sd / sample_sd if sample_sd > 0 else None,
-                    "ll_gamma": _clean_float(ll_gamma),
-                    "ll_norm": _clean_float(ll_norm) if ll_norm is not None else None,
-                    "ll_gap_norm": ll_gap_norm,
-                    "max_diff_rel1e14": max_diff,
-                    "usdm_changes_rel1e14": changes_rel,
-                    "non_finite_rel1e14": non_fin_rel,
-                    "mask_mismatch_rel1e14": mismatch_rel,
-                    "max_diff_direct": direct_diff,
-                    "usdm_changes_direct": changes_dir,
-                    "non_finite_direct": non_fin_dir,
-                    "mask_mismatch_direct": mismatch_dir,
-                    "max_accum_diff_direct": max_accum_diff,
-                }
-            )
-    return rows
+def _ll_stalled(x: np.ndarray, shape: float, loc: float, scale_param: float) -> bool:
+    """Return whether the gamma fit's log-likelihood trails the normal MLE by more than ``LL_STALL_MARGIN``."""
+    ll_gamma = scs.gamma.logpdf(x, shape, loc=loc, scale=scale_param).sum()
+    ll_norm = scs.norm.logpdf(x, loc=float(x.mean()), scale=float(x.std())).sum()
+    return bool(ll_gamma < ll_norm - LL_STALL_MARGIN)
 
 
 def _check_inches_vs_mm(div_paths: list[Path]) -> dict[str, Any]:
     """Compare native-inch vs millimetre (* 25.4) fits on a subset of Palmer divisions."""
     idx = pd.date_range("1895-01-01", periods=EXPECTED_PALMER_MONTHS, freq="MS")
-    summary: dict[str, Any] = {}
-    for scale in SCALES:
-        summary[str(scale)] = {
+    summary: dict[str, Any] = {
+        str(scale): {
             "units": len(div_paths),
             "fits": len(div_paths) * 12,
             "shape_gt_50_in": 0,
@@ -466,6 +501,8 @@ def _check_inches_vs_mm(div_paths: list[Path]) -> dict[str, Any]:
             "fits_gt_5e-3": 0,
             "usdm_class_changes": 0,
         }
+        for scale in SCALES
+    }
     for path in div_paths:
         arr = np.load(path).astype(np.float64)
         s_in = pd.Series(arr, index=idx)
@@ -483,31 +520,17 @@ def _check_inches_vs_mm(div_paths: list[Path]) -> dict[str, Any]:
             for month in range(1, 13):
                 si, li, sci = p_in[month]
                 sm, lm, scm = p_mm[month]
-                if si > SHAPE_RIDGE_THRESHOLD:
-                    bucket["shape_gt_50_in"] += 1
-                if sm > SHAPE_RIDGE_THRESHOLD:
-                    bucket["shape_gt_50_mm"] += 1
-                xi = r_in[rin_months == month].to_numpy()
-                xm = r_mm[rmm_months == month].to_numpy()
-                if (
-                    scs.gamma.logpdf(xi, si, li, sci).sum()
-                    < scs.norm.logpdf(xi, float(xi.mean()), float(xi.std())).sum() - LL_STALL_MARGIN
-                ):
-                    bucket["stalled_in"] += 1
-                if (
-                    scs.gamma.logpdf(xm, sm, lm, scm).sum()
-                    < scs.norm.logpdf(xm, float(xm.mean()), float(xm.std())).sum() - LL_STALL_MARGIN
-                ):
-                    bucket["stalled_mm"] += 1
-                vi = o_in[in_months == month].to_numpy()
-                vm = o_mm[mm_months == month].to_numpy()
-                both = np.isfinite(vi) & np.isfinite(vm)
-                if both.any():
-                    diff = float(np.max(np.abs(vi[both] - vm[both])))
+                bucket["shape_gt_50_in"] += int(si > SHAPE_RIDGE_THRESHOLD)
+                bucket["shape_gt_50_mm"] += int(sm > SHAPE_RIDGE_THRESHOLD)
+                bucket["stalled_in"] += int(_ll_stalled(r_in[rin_months == month].to_numpy(), si, li, sci))
+                bucket["stalled_mm"] += int(_ll_stalled(r_mm[rmm_months == month].to_numpy(), sm, lm, scm))
+                diff, changes, _, _ = _pair_diagnostics(
+                    o_in[in_months == month].to_numpy(), o_mm[mm_months == month].to_numpy()
+                )
+                if diff is not None:
                     bucket["max_abs_diff"] = max(bucket["max_abs_diff"], diff)
-                    if diff > 5e-3:
-                        bucket["fits_gt_5e-3"] += 1
-                    bucket["usdm_class_changes"] += count_usdm_class_changes(vi, vm)
+                    bucket["fits_gt_5e-3"] += int(diff > 5e-3)
+                    bucket["usdm_class_changes"] += changes
     return summary
 
 
@@ -521,9 +544,9 @@ def _worker_main() -> None:
     debilt_rows = _analyze_unit(("debilt", [float(v) for v in monthly.to_numpy()], debilt_start, True))
 
     palmer_dir = Path(payload["palmer_dir"])
-    div_dirs = sorted(p for p in palmer_dir.iterdir() if p.is_dir() and (p / "precips.npy").exists())
+    div_dirs = sorted(p for p in palmer_dir.iterdir() if p.is_dir() and (p / PRECIP_FILE).exists())
     tasks = [
-        (d.name, np.load(d / "precips.npy").astype(np.float64).tolist(), "1895-01-01", idx == 0)
+        (d.name, np.load(d / PRECIP_FILE).astype(np.float64).tolist(), "1895-01-01", idx == 0)
         for idx, d in enumerate(div_dirs)
     ]
     workers = min(os.cpu_count() or 4, 8)
@@ -533,7 +556,7 @@ def _worker_main() -> None:
             palmer_rows.extend(result)
 
     stride = int(payload["unit_check_stride"])
-    unit_check = _check_inches_vs_mm([d / "precips.npy" for d in div_dirs[::stride]])
+    unit_check = _check_inches_vs_mm([d / PRECIP_FILE for d in div_dirs[::stride]])
     report = {
         "software": {
             "platform": platform.platform(),
@@ -606,12 +629,12 @@ def main(debilt_bytes: bytes) -> dict[str, Any]:
     if digest != DEBILT_SHA256:
         raise SystemExit(f"stdin: sha256 {digest} is not the pinned input {DEBILT_SHA256}")
 
-    div_dirs = sorted(p for p in PALMER_DIR.iterdir() if p.is_dir() and (p / "precips.npy").exists())
+    div_dirs = sorted(p for p in PALMER_DIR.iterdir() if p.is_dir() and (p / PRECIP_FILE).exists())
     if len(div_dirs) != EXPECTED_PALMER_DIVISIONS:
         raise SystemExit(
             f"expected {EXPECTED_PALMER_DIVISIONS} Palmer divisions in {PALMER_DIR}, found {len(div_dirs)}"
         )
-    precip_paths = [div / "precips.npy" for div in div_dirs]
+    precip_paths = [div / PRECIP_FILE for div in div_dirs]
     for path in precip_paths:
         arr = np.load(path)
         if arr.shape != (EXPECTED_PALMER_MONTHS,):
