@@ -8,13 +8,13 @@ import pytest
 import scipy.stats
 
 from climate_indices import compute
+from climate_indices.exceptions import GoodnessOfFitWarning
 from tests import conftest
-
-native = conftest.import_native()
 
 
 @pytest.mark.parametrize("rows", [0, 1, 35, 1000])
 def test_statistics_match_scipy_with_missing_zero_and_invalid_parameters(monkeypatch, rows):
+    native = conftest.import_native()
     rng = np.random.default_rng(1281)
     values = rng.normal(60.0, 30.0, (rows, 12))
     values.reshape(-1)[::13] = np.nan
@@ -37,6 +37,7 @@ def test_statistics_match_scipy_with_missing_zero_and_invalid_parameters(monkeyp
 
 @pytest.mark.parametrize("poor", [False, True])
 def test_warning_text_categories_and_metadata_match(monkeypatch, poor):
+    native = conftest.import_native()
     values = np.random.default_rng(1281).normal(60.0, 30.0, (35, 12))
     if poor:
         values[:] = 1000.0
@@ -53,8 +54,11 @@ def test_warning_text_categories_and_metadata_match(monkeypatch, poor):
         assert outcomes[0]
 
 
-def test_steps_with_unusable_parameters_or_no_valid_values_are_skipped(monkeypatch):
+@pytest.mark.parametrize("use_native", [False, True], ids=["scipy", "native"])
+def test_steps_with_unusable_parameters_or_no_valid_values_are_skipped(monkeypatch, use_native):
     """Only the usable steps are tested, with or without the native statistics (#1792)."""
+    recorder = conftest.NativeRecorder(conftest.import_native()) if use_native else None
+    monkeypatch.setattr(compute, "_native", recorder)
     columns = 12
     values = np.full((40, columns), 1000.0)  # a poor fit wherever the parameters are usable
     values[:, 0] = np.nan
@@ -65,21 +69,29 @@ def test_steps_with_unusable_parameters_or_no_valid_values_are_skipped(monkeypat
     scales[4:7] = [0.0, np.inf, -1.0]
     skews[7] = np.nan
     usable = columns - 8  # columns 8-11
-    outcomes = []
-    for backend in (native, None):
-        monkeypatch.setattr(compute, "_native", backend)
-        with warnings.catch_warnings(record=True) as caught, np.errstate(all="ignore"):
-            warnings.simplefilter("always")
-            compute._check_goodness_of_fit_pearson(calibration_values=values, locs=locs, scales=scales, skews=skews)
-        outcomes.append([(item.category, str(item.message), vars(item.message)) for item in caught])
-    assert outcomes[0] == outcomes[1]
-    assert len(outcomes[0]) == 1
-    assert outcomes[0][0][2]["poor_fit_count"] == usable
-    assert outcomes[0][0][2]["total_steps"] == columns
+    cdf_sample_sizes = []
+    original_cdf = scipy.stats.pearson3.cdf
+
+    def cdf(sample, skew, *, loc, scale):
+        cdf_sample_sizes.append(sample.size)
+        return original_cdf(sample, skew, loc=loc, scale=scale)
+
+    monkeypatch.setattr(scipy.stats.pearson3, "cdf", cdf)
+    with np.errstate(all="ignore"), pytest.warns(GoodnessOfFitWarning) as caught:
+        compute._check_goodness_of_fit_pearson(calibration_values=values, locs=locs, scales=scales, skews=skews)
+    if recorder is not None:
+        assert "pearson_ks_statistics" in recorder.calls
+    assert cdf_sample_sizes == [values.shape[0]] * usable
+    assert len(caught) == 1
+    warning = caught[0].message
+    assert isinstance(warning, GoodnessOfFitWarning)
+    assert warning.poor_fit_count == usable
+    assert warning.total_steps == columns
 
 
 @pytest.mark.parametrize("policy", ["warn", "raise"])
 def test_special_reporting_policy_keeps_scipy(monkeypatch, policy):
+    native = conftest.import_native()
     size = 2000
     values = scipy.stats.norm.ppf((np.arange(size) + 0.5) / size)
     values[[0, -1]] = [-50.0, 50.0]
