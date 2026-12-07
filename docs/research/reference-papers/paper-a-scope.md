@@ -70,15 +70,15 @@ Paper A compares SPI, SPEI and PET.
 The secondary comparators are run by REFIMPL-20 ([#1622](https://github.com/monocongo/climate_indices/issues/1622)), the CONUS-scale provider study, one of the studies that [`portfolio.md`](portfolio.md#paper-a-spi-spei-and-pet-intercomparison-submitted-second) counts in Paper A.
 Its EDDI comparisons are outside this file.
 
-| Tier | Implementation (`lineage.json` id) | Pin | Paper A indices | Adapter on main |
+| Tier | Implementation (`lineage.json` id) | Pin | Paper A indices | Adapter on main (under `intercomparison/adapters/`) |
 | --- | --- | --- | --- | --- |
-| Library | `climate_indices` (`climate_indices`) | the commit of the FOCUS-06 pre-registration tag | SPI, SPEI, PET | `climate_indices_adapter.py`, gamma SPI only |
-| Core | xclim (`xclim`) | 1.0.0 | SPI, SPEI, PET | `adapters/xclim/` |
-| Core | R `SPEI` (`r_spei`) | 1.8.1 | SPI, SPEI, PET | `adapters/r_spei/`; PET without FAO-56 ([#1723](https://github.com/monocongo/climate_indices/issues/1723)) |
-| Core | `spei` by Vonk (`spei`) | 0.8.3 | SPI, SPEI | `adapters/vonk_spei/` |
-| Secondary | Climate Engine API `standard_index` (`climate_engine`) | live, accessed 2026-11-18 | SPI, SPEI | `climate_engine_adapter.py` |
+| Library | `climate_indices` (`climate_indices`) | the commit of the FOCUS-06 pre-registration tag | SPI, SPEI, PET | `climate_indices_adapter.py` (gamma SPI only) |
+| Core | xclim (`xclim`) | 1.0.0 | SPI, SPEI, PET | `xclim/` (no `PWM`; daily input required for `HG85`, `FAO_PM98`) |
+| Core | R `SPEI` (`r_spei`) | 1.8.1 | SPI, SPEI, PET | `r_spei/` (only `ub-pwm` returns values; PET without FAO-56, [#1723](https://github.com/monocongo/climate_indices/issues/1723)) |
+| Core | `spei` by Vonk (`spei`) | 0.8.3 | SPI, SPEI | `vonk_spei/` |
+| Secondary | Climate Engine API `standard_index` (`climate_engine`) | live, accessed 2026-11-18 | SPI, SPEI | `climate_engine_adapter.py` (non-parametric only) |
 | Secondary | Earth Engine `GRIDMET/DROUGHT` (`gridmet_drought`) | live, accessed 2026-11-18 | SPI, SPEI | `gridmet_drought_adapter.py` |
-| Supporting | `standard_precip` (`standard_precip`) | 2.0.0 | SPI, SPEI | `adapters/standard_precip/` |
+| Supporting | `standard_precip` (`standard_precip`) | 2.0.0 | SPI, SPEI | `standard_precip/` |
 | Supporting | R `SCI` (`r_sci`) | 1.0-3 | SPI | none |
 | Supporting | R `SEI` (`r_sei`) | 0.2.0 | SPI, SPEI | none |
 | Supporting | R `climatekit` (`r_climatekit`), provisional | 0.2.3 | SPI | none |
@@ -171,7 +171,7 @@ PET (Thornthwaite, Hargreaves, FAO-56 Penman-Monteith; `pyet` and R `Evapotransp
 
 Four groups of classes in these tables rest on a non-default option or a fit that a study may not run ([`lineage.md`](lineage.md#amendments), amendment 6).
 The library's own shared-routine cells hold for its Pearson III, log-logistic and GEV fits; a gamma-only SPI comparison, with the library's Thom fit, shares no code with an L-moment package ([`lineage.md`](lineage.md#how-the-method-was-applied), Configurations).
-xclim's cells with R `SPEI`, R `SEI` and NCL (SPI) and with R `SEI` and SPEIbase v2.11 (SPEI) are *shared numerical routine* only when xclim runs `method = "PWM"`; its default is maximum likelihood.
+xclim's *shared numerical routine* cells with R `SPEI`, R `SEI` and NCL (SPI) and with R `SEI` and SPEIbase v2.11 (SPEI) — and the `(+ shared routine)` relation on `climate_indices` / xclim (SPI, SPEI) and xclim / R `SPEI` (SPEI) — hold only when xclim runs `method = "PWM"`; its default is maximum likelihood, and the pinned `xclim` adapter on main lacks `lmoments3` and refuses `PWM`.
 R `SEI` shares the L-moment routines only with `method = "lmme"`; its default is maximum likelihood.
 SPI for R `SPEI` and R `SCI` is *shared numerical routine* through `lmomco` fallback paths only, which the study tickets do not use.
 
@@ -185,7 +185,7 @@ SPI for R `SPEI` and R `SCI` is *shared numerical routine* through `lmomco` fall
 ## Not done
 
 - **Amending the library's relations.** The table in [The library's L-moments are clean-room](#the-librarys-l-moments-are-clean-room) lists the ten cells that rest on the translation. No ticket owns the `lineage.md` amendment. It must re-check each row against the library at the pre-registration tag. The SPEI rows, except `climate_indices` with R `SEI`, wait on the Rust log-logistic re-derivation ([#1800](https://github.com/monocongo/climate_indices/issues/1800)). FOCUS-06 should not tag its pre-registration before the SPI rows are settled, or the paper keeps counting the library as same-lineage with packages it no longer shares code with.
-- **Library and core adapter coverage.** `climate_indices_adapter.py` runs gamma SPI only; Pearson III SPI, SPEI and PET need adapter work that no ticket owns. The R `SPEI` adapter offers Thornthwaite and Hargreaves PET but not FAO-56, whose meteorology is not acquired yet (#1723), so no FAO-56 comparison is ready to run.
+- **Library and core adapter coverage.** `intercomparison/adapters/climate_indices_adapter.py` runs gamma SPI only; Pearson III and empirical SPI, SPEI and PET need adapter work that no ticket owns. The `xclim` adapter refuses `PWM` (no `lmoments3` in its lockfile) and requires daily input for `HG85` and `FAO_PM98` PET. The R `SPEI` adapter exposes `ub-pwm`, `pp-pwm` and `max-lik`, but `pp-pwm` and `max-lik` return all-NA under the pinned R 4.6.2 environment (`intercomparison/adapters/r_spei/README.md`); it also offers Thornthwaite and Hargreaves PET but not FAO-56, whose meteorology is not acquired yet (#1723), so no FAO-56 comparison is ready to run.
 - **Adapters for supporting comparators.** R `SCI` and R `SEI` belong to REFIMPL-13 ([#1615](https://github.com/monocongo/climate_indices/issues/1615)). That ticket lists R `climatekit` and R `Evapotranspiration` as out of scope "unless REFIMPL-03 (#1605) includes them"; REFIMPL-03 does, so on that wording they may fall to it, though its deliverables do not yet name them. `pyet` and `PyETo` belong to REFIMPL-14 ([#1616](https://github.com/monocongo/climate_indices/issues/1616)). The NDMC SPI Generator and NCL have no adapter and no owning ticket.
 - **The SPI and SPEI study lists.** REFIMPL-17 (#1619) names R `SCI` and R `SEI` but not R `climatekit`, the NDMC SPI Generator or NCL. Adding them changes that ticket, so FOCUS-06 decides it. Without them, under `lineage.json` as it stands, the independent SPI pairs in #1619's list are R `SCI` with xclim, `spei` and `standard_precip`, and R `SEI` with `spei` — none involving `climate_indices` (amending `lineage.json` for the clean-room rewrite would add `climate_indices` with R `SPEI` and `standard_precip`). Similarly, REFIMPL-19 (#1621) does not yet name `standard_precip` for SPEI even though it is listed in the tiers and has an SPEI adapter on main, so FOCUS-06 decides whether to include it.
 - **Service and product classes.** Waiting on questions 1 and 2 of `lineage.md` through REFIMPL-06 (#1608) for the services, and question 4 for NCEI climdiv SPI. `#1608`'s contact table does not yet name Google/Earth Engine for Earth Engine terms ([`comparators.md`](comparators.md#deferred)) or carry question 2 for `GRIDMET/DROUGHT` SPI/SPEI, so both need adding before the maintainer sends it.
