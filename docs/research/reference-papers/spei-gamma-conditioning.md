@@ -169,10 +169,11 @@ that leaves [`protocol.md`](protocol.md) difference-class assignments unchanged:
 > more than 1.0 unit below the closed-form normal MLE on the same sample (optimizer stall), or has
 > `|fitted_sd / sample_sd - 1| > 0.15`; studies retain all flagged fits in the primary tables and protocol difference
 > classes (no result is dropped), report the count and share of each flag by timescale alongside the agreement metrics,
-> cite the measured `1e-14` conditioning noise floor (`#1734`: up to 0.011–0.032 at SPI-3 and 0.060–0.123 at SPI-12 on
-> `shape > 50` ridge fits, and up to 2.31 on `shape < 1` fits) as an attribution caveat rather than attributing those
-> residuals to a method choice, and report a stratified sensitivity summary separating unflagged interior fits from
-> flagged fits.
+> cite the within-comparator sensitivity observed for one `1e-14` perturbation realization on precipitation SPI
+> (`#1734`: up to 0.011–0.032 at SPI-3 and 0.060–0.123 at SPI-12 on `shape > 50` ridge fits, and up to 2.31 on
+> `shape < 1` fits) as context for flagged fits, not as a lower bound on between-implementation residuals or a rule for
+> attributing them (a genuine method-choice difference can be smaller than these maxima, including on a flagged fit),
+> and report a stratified sensitivity summary separating unflagged interior fits from flagged fits.
 
 ## Draft note for the spei maintainer
 
@@ -215,5 +216,6 @@ wants it sent (can be combined with the draft note from [`debilt-spi-fit-path.md
 - Run on a single platform (`macOS-27.2.1-arm64-arm-64bit`) and pinned stack (`scipy` 1.18.1, `spei` 0.8.3);
   cross-platform differences on the same ridge can be larger (as `intercomparison/adapters/vonk_spei/README.md`
   documents for Linux x86_64 vs macOS arm64, up to `0.027` on a 25-year series).
-- Uses one deterministic `1e-14` perturbation realization per series plus direct window summation; multiple random seeds
-  would raise the upper tail counts slightly where Nelder-Mead simplex paths bifurcate.
+- Uses one deterministic `1e-14` perturbation realization per series plus direct window summation; other seeds could
+  raise or lower the upper-tail counts where Nelder-Mead simplex paths bifurcate (a union across seeds could only
+  grow), by an amount not measured here.
