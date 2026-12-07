@@ -13,7 +13,7 @@ import weakref
 from pathlib import Path
 from types import ModuleType
 from typing import Any
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import numpy as np
 import pytest
@@ -301,22 +301,42 @@ def test_spei_gamma_conditioning_main_guards_and_payload(tmp_path: Path, monkeyp
 
 
 def test_spei_gamma_conditioning_run_in_vonk_env_argv_and_errors(monkeypatch: pytest.MonkeyPatch) -> None:
-    run = Mock(return_value=argparse.Namespace(stdout=b'log line\nRESULT {"ok": true}\n', stderr=b""))
-    monkeypatch.setattr(spei_gamma_conditioning.subprocess, "run", run)
+    process = MagicMock(pid=4321, returncode=0)
+    process.__enter__.return_value = process
+    process.communicate.return_value = (b'log line\nRESULT {"ok": true}\n', b"")
+    popen = Mock(return_value=process)
+    monkeypatch.setattr(spei_gamma_conditioning.subprocess, "Popen", popen)
     result = spei_gamma_conditioning.run_in_vonk_env({"k": 1})
     assert result == {"ok": True}
-    argv = run.call_args.args[0]
+    argv = popen.call_args.args[0]
     assert argv[:5] == ["uv", "run", "--locked", "--project", str(spei_gamma_conditioning.VONK_SPEI_PROJECT)]
     assert argv[5:7] == ["python", "-I"]
     assert argv[-1] == "--worker"
+    assert popen.call_args.kwargs["start_new_session"] is True
 
-    run.return_value = argparse.Namespace(stdout=b"RESULT {not-json}\n", stderr=b"")
+    process.communicate.return_value = (b"RESULT {not-json}\n", b"")
     with pytest.raises(SystemExit, match="invalid JSON"):
         spei_gamma_conditioning.run_in_vonk_env({"k": 1})
 
-    run.return_value = argparse.Namespace(stdout=b"no marker here\n", stderr=b"")
+    process.communicate.return_value = (b"no marker here\n", b"")
     with pytest.raises(SystemExit, match="emitted no RESULT line"):
         spei_gamma_conditioning.run_in_vonk_env({"k": 1})
+
+    process.returncode = 1
+    process.communicate.return_value = (b"", b"boom")
+    with pytest.raises(SystemExit, match="worker failed: boom"):
+        spei_gamma_conditioning.run_in_vonk_env({"k": 1})
+
+    # a timeout kills the whole session: uv, the worker, and its process pool
+    killpg = Mock()
+    monkeypatch.setattr(spei_gamma_conditioning.os, "killpg", killpg, raising=False)
+    process.communicate.side_effect = [
+        spei_gamma_conditioning.subprocess.TimeoutExpired(cmd="uv", timeout=600),
+        (b"", b""),
+    ]
+    with pytest.raises(SystemExit, match="exceeded 600 seconds"):
+        spei_gamma_conditioning.run_in_vonk_env({"k": 1})
+    killpg.assert_called_once_with(4321, spei_gamma_conditioning.signal.SIGKILL)
 
 
 @pytest.mark.parametrize(

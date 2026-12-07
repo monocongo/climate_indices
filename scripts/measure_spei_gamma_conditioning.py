@@ -39,6 +39,7 @@ import io
 import json
 import os
 import platform
+import signal
 import subprocess  # nosec B404 # Only uv runs, with module-built arguments and no shell.
 import sys
 from importlib.metadata import version
@@ -566,22 +567,32 @@ def run_in_vonk_env(payload: dict[str, Any]) -> dict[str, Any]:
     ]
     data = json.dumps(payload, allow_nan=False).encode("utf-8")
     try:
-        completed = subprocess.run(command, input=data, check=True, capture_output=True, timeout=600)  # nosec B603
-    except subprocess.CalledProcessError as error:
-        raise SystemExit(f"vonk_spei worker failed: {error.stderr[-2000:].decode(errors='replace')}") from error
-    except subprocess.TimeoutExpired as error:
-        raise SystemExit(f"vonk_spei worker exceeded {error.timeout} seconds") from error
+        # own session so a timeout can kill uv, the worker, and its process pool together
+        process = subprocess.Popen(  # nosec B603
+            command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
     except FileNotFoundError as error:
         raise SystemExit(f"could not start uv: {error}") from error
-    for line in reversed(completed.stdout.splitlines()):
+    with process:
+        try:
+            stdout, stderr = process.communicate(data, timeout=600)
+        except subprocess.TimeoutExpired as error:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+            raise SystemExit(f"vonk_spei worker exceeded {error.timeout} seconds") from error
+    if process.returncode != 0:
+        raise SystemExit(f"vonk_spei worker failed: {stderr[-2000:].decode(errors='replace')}")
+    for line in reversed(stdout.splitlines()):
         if line.startswith(b"RESULT "):
             try:
                 return cast(dict[str, Any], json.loads(line.removeprefix(b"RESULT ")))
             except json.JSONDecodeError as error:
                 raise SystemExit("vonk_spei worker returned invalid JSON") from error
-    raise SystemExit(
-        f"vonk_spei worker emitted no RESULT line: {completed.stdout[-500:]!r} {completed.stderr[-1500:]!r}"
-    )
+    raise SystemExit(f"vonk_spei worker emitted no RESULT line: {stdout[-500:]!r} {stderr[-1500:]!r}")
 
 
 def main(debilt_bytes: bytes) -> dict[str, Any]:
