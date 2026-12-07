@@ -14,14 +14,14 @@ It sets no threshold, sample or hypothesis (FOCUS-06 does), runs nothing, and ch
 The core comparators are xclim, R `SPEI` and `spei` (Vonk).
 The secondary comparators are the Climate Engine API and Earth Engine `GRIDMET/DROUGHT`.
 Every other comparator for SPI, SPEI or PET that `comparators.md` includes is a supporting comparator.
-The core is not independent for SPI: [the first pair table](#climate_indices-and-the-core) shows no independent pair among `climate_indices`, xclim, `spei` and R `SPEI`.
+No core pair is classed *independent* for SPI: [the first pair table](#climate_indices-and-the-core) shows none among `climate_indices`, xclim, `spei` and R `SPEI`.
 The paper therefore labels every pair with its class, and the class decides the evidence weight, whatever the tier.
 
 ## Rules
 
 1. A tier sets run priority and how prominently a comparator is reported. It does not set evidence weight.
-2. Agreement between two implementations is reported as independent evidence only when `lineage.json` classes the pair *independent* (reader: [`independence_class`](../../../intercomparison/metrics.py)). The class is the strongest over all configurations ([`lineage.md`](lineage.md#amendments), amendment 6). A pair classed *unknown* is counted neither as independent nor as dependent.
-3. "Validated" is not used for a comparison between same-lineage implementations (REFIMPL-41, [#1643](https://github.com/monocongo/climate_indices/issues/1643)). Here same-lineage means a pair classed *derived*, *validated against* or *shared numerical routine*. The class *validated against* describes code ancestry and licenses nothing ([`lineage.md`](lineage.md#how-the-method-was-applied), Vocabulary).
+2. Agreement between two implementations is reported as independent evidence only when `lineage.json` classes the pair *independent* (reader: [`independence_class`](../../../intercomparison/metrics.py)). The class is the strongest over all configurations ([`lineage.md`](lineage.md#amendments), amendment 6), so a study configuration that avoids a recorded relation does not make a pair independent. A pair classed *unknown* is never counted as independent.
+3. "Validated" is not used for a comparison between same-lineage implementations (REFIMPL-41, [#1643](https://github.com/monocongo/climate_indices/issues/1643)). A pair is same-lineage when `lineage.json` records a *derived* or *shared numerical routine* relation for it in any configuration, whatever its class; by amendment 8 a pair classed *validated against* can hold one. A *validated against* relation alone records that a comparison was made and does not say the two share code ([`lineage.md`](lineage.md#how-the-method-was-applied), Vocabulary; [finding 7](lineage.md#findings)), so it does not make a pair same-lineage, and under rule 2 it is not independent evidence either.
 4. `climate_indices` is a comparator like the others ([`protocol.md`](protocol.md#safeguards)): same adapter interface, no private argument, no unreleased branch.
 5. Pins come from `comparators.lock.yaml`. A live service has no snapshot, so a run records the access date and the exact request, commits derived values only, and commits no raw response. Terms for committing provider output are not verified (REFIMPL-06, [#1608](https://github.com/monocongo/climate_indices/issues/1608)).
 
@@ -79,8 +79,9 @@ What each non-independent class rests on:
 - **`spei` and R `SPEI`.** SPI: `spei`'s documentation notebook compares the two, and the comparison is textual.
 - **`spei` and the library.** SPI: `spei`'s `example04_package_comparison` notebook discusses the library, but its comparison code is commented out at v0.8.3.
 
-Because the class is the strongest over all configurations, a pair can have a weaker relation in the configuration a study runs.
-FOCUS-06 reads the `configuration` field of each relation before it states what a result means for a pair.
+Because the class is the strongest over all configurations, the configuration a study runs can exercise a weaker relation than the class names, or none.
+Under rules 2 and 3 that narrows what a result is said to show; it never makes a pair independent or removes its same-lineage label.
+FOCUS-06 reads the `configuration` field of each relation before it states what a result shows for a pair.
 
 ### Services
 
@@ -131,7 +132,7 @@ SPI for R `SPEI` and R `SCI` is *shared numerical routine* through `lmomco` fall
 
 ## What this means for Paper A
 
-- **SPI.** No pair among `climate_indices`, xclim, `spei` and R `SPEI` is independent. Independent SPI evidence against them comes only from supporting comparators: R `climatekit` and the NDMC SPI Generator (all four), R `SCI` (xclim and `spei`), R `SEI` and NCL `dim_spi_n` (`spei` only). None of these has an adapter.
+- **SPI.** No pair among `climate_indices`, xclim, `spei` and R `SPEI` is classed *independent*; `climate_indices` / `spei` and `spei` / R `SPEI` rest on a comparison alone and are not same-lineage. Independent SPI evidence against them comes only from supporting comparators: R `climatekit` and the NDMC SPI Generator (all four), R `SCI` (xclim and `spei`), R `SEI` and NCL `dim_spi_n` (`spei` only). None of these has an adapter.
 - **SPEI.** Two of the six core pairs are independent, `climate_indices` / `spei` and `spei` / R `SPEI`. No three of `climate_indices`, xclim, `spei` and R `SPEI` are mutually independent. Across every SPEI implementation in `lineage.json`, the only independent triple is `spei`, R `SEI` and SPEIbase v2.11.
 - **PET.** Every pair among `climate_indices`, xclim and R `SPEI` is independent for all three methods. `climate_indices` is *derived* from `PyETo` for Thornthwaite and Hargreaves, so that comparison measures drift from the ancestor, not agreement.
 - **Services.** Agreement with a service is reported with its class: *validated against* for the library, *unknown* for every package. It is not independent evidence until #1608 answers questions 1 and 2.
