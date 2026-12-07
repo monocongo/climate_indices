@@ -39,7 +39,7 @@ from concurrent.futures import (
 )
 from contextlib import ExitStack
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import xarray as xr
@@ -47,6 +47,7 @@ import xarray as xr
 from climate_indices import _native_backend
 from climate_indices.drought import eto, palmer
 from climate_indices.exceptions import ConvergenceError, InsufficientDataError
+from climate_indices.provenance import software_identity
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -197,6 +198,14 @@ def _digest(outputs: np.ndarray) -> str:
     for series in outputs:
         for step in series:
             digest.update(np.where(np.isnan(step), np.nan, step).tobytes())
+    return digest.hexdigest()
+
+
+def prepared_array_digest(values: np.ndarray) -> str:
+    """Hash dtype, shape and array bytes in C order without copying the full array."""
+    digest = hashlib.sha256(f"{values.dtype.str}:{values.shape}:".encode())
+    for block in np.nditer(values, flags=["buffered", "external_loop", "zerosize_ok"], order="C"):
+        digest.update(cast("np.ndarray", block).tobytes())
     return digest.hexdigest()
 
 
@@ -378,7 +387,10 @@ def prepare(prcp_path: Path, tavg_path: Path, raster_dir: Path, cache_dir: Path,
     precip = precip_mm.astype(np.float64) / MM_PER_INCH
     pet = np.asarray(pet_mm, dtype=np.float64) / MM_PER_INCH
     finite_awc = awc[np.isfinite(awc)]
+    arrays = {"precip": precip, "pet": pet, "awc": awc, "lat": lat, "lon": lon}
     provenance = {
+        "software": software_identity(),
+        "arrays_sha256": {name: prepared_array_digest(values) for name, values in arrays.items()},
         "stride": stride,
         "cells": int(rows.size),
         "prcp": tier.raw_identity(prcp_path),
@@ -397,7 +409,7 @@ def prepare(prcp_path: Path, tavg_path: Path, raster_dir: Path, cache_dir: Path,
     # taken before the .npz is written, which a real driver would not do
     provenance["prepare_seconds"] = time.perf_counter() - began
     provenance["prepare_peak_rss_bytes"] = _rss_bytes()
-    np.savez(out, precip=precip, pet=pet, awc=awc, lat=lat, lon=lon, provenance=json.dumps(provenance, allow_nan=False))
+    np.savez(out, **arrays, provenance=json.dumps(provenance, allow_nan=False))
     print(json.dumps(provenance, indent=2, allow_nan=False))
 
 
