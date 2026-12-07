@@ -535,8 +535,8 @@ def test_imperial_state_that_overflows_the_metric_conversion_raises() -> None:
         fire.kbdi(np.zeros(2), np.full(2, 70.0), 40.0, units="imperial", initial_state=state)
 
 
-def test_imperial_state_is_returned_in_imperial_units_and_resumes_exactly() -> None:
-    """The final state is converted back to 0.01 in / inches, and resuming from it matches one run."""
+def test_imperial_state_uses_imperial_units_and_resumes_within_roundoff() -> None:
+    """The final state uses 0.01 in / inches, and resuming agrees with one run within tolerance."""
     rng = np.random.default_rng(1791)
     precipitation = np.where(rng.random(60) < 0.3, rng.exponential(0.4, 60), 0.0)  # inches
     precipitation[29] = precipitation[59] = 0.4  # rain on each segment's last day: a live wet-spell total
