@@ -584,6 +584,11 @@ def run_in_vonk_env(payload: dict[str, Any]) -> dict[str, Any]:
             os.killpg(process.pid, signal.SIGKILL)
             process.communicate()
             raise SystemExit(f"vonk_spei worker exceeded {error.timeout} seconds") from error
+        except KeyboardInterrupt:
+            # the new session hides terminal SIGINT from the worker group, so stop it here
+            os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+            raise
     if process.returncode != 0:
         raise SystemExit(f"vonk_spei worker failed: {stderr[-2000:].decode(errors='replace')}")
     for line in reversed(stdout.splitlines()):

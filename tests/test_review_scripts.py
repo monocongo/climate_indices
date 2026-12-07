@@ -338,6 +338,13 @@ def test_spei_gamma_conditioning_run_in_vonk_env_argv_and_errors(monkeypatch: py
         spei_gamma_conditioning.run_in_vonk_env({"k": 1})
     killpg.assert_called_once_with(4321, spei_gamma_conditioning.signal.SIGKILL)
 
+    # Ctrl-C never reaches the detached session, so the parent kills the group and re-raises
+    killpg.reset_mock()
+    process.communicate.side_effect = [KeyboardInterrupt(), (b"", b"")]
+    with pytest.raises(KeyboardInterrupt):
+        spei_gamma_conditioning.run_in_vonk_env({"k": 1})
+    killpg.assert_called_once_with(4321, spei_gamma_conditioning.signal.SIGKILL)
+
 
 @pytest.mark.parametrize(
     "old,new",
