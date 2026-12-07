@@ -118,6 +118,10 @@ _PE3_CENSORED_SERIES_LIMIT = 1e-2
 # wrong by up to 1e-2 with no warning (7 of 400,000 random skews without censoring were off by more than
 # 1e-9, the worst by 9e-6); from level 5 on, none of 1,600,000 was, against the closed form
 _PE3_QUADRATURE_MINLEVEL = 5
+# scipy 1.15's tanhsinh error estimate, not yet clipped to the last difference, stalls a few large-skew
+# columns past its default maximum level of 10 on some CPUs (a skew of 4.98 needs 12); columns that
+# converge sooner are unchanged
+_PE3_QUADRATURE_MAXLEVEL = 12
 # the quadrature stops where the survival probability is this fraction of A_0; the tail beyond it is
 # about this fraction of the integral
 _PE3_QUADRATURE_TAIL = 1e-17
@@ -572,8 +576,8 @@ def _pe3_chunk_weights(shape: np.ndarray, censored_share: np.ndarray) -> np.ndar
     variate at the threshold.
 
     ``scipy.integrate.tanhsinh`` integrates over the gamma variate, from the threshold to the quantile
-    where S is ``_PE3_QUADRATURE_TAIL`` of A_0, from at least ``_PE3_QUADRATURE_MINLEVEL`` levels on.
-    A column whose integrals do not converge is NaN.
+    where S is ``_PE3_QUADRATURE_TAIL`` of A_0, from at least ``_PE3_QUADRATURE_MINLEVEL`` levels on,
+    to at most ``_PE3_QUADRATURE_MAXLEVEL``. A column whose integrals do not converge is NaN.
     """
     k, share = np.broadcast_arrays(np.asarray(shape, float), np.asarray(censored_share, float))
     gamma_shape = 4.0 / k**2
@@ -597,6 +601,7 @@ def _pe3_chunk_weights(shape: np.ndarray, censored_share: np.ndarray) -> np.ndar
         upper,
         args=(power, gamma_shape, positive, a0, share),
         minlevel=_PE3_QUADRATURE_MINLEVEL,
+        maxlevel=_PE3_QUADRATURE_MAXLEVEL,
     )
     h0 = root * np.abs(
         _gamma_survival(order=gamma_shape + 1.0, variate=threshold, positive=positive)

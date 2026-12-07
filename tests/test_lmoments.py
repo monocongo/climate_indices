@@ -1051,6 +1051,27 @@ def test_complete_censored_pe3_weights_are_the_hosking_wallis_l_moments_at_every
     assert np.abs(h0).max() < 1e-12
 
 
+def test_pe3_quadrature_converges_where_scipy_1_15_needs_more_than_ten_levels() -> None:
+    # limits an ulp off those of skew 4.975533, as x86 CI computed them: scipy 1.15 stops this E_1
+    # integral at its default maximum level of 10 and converges at level 12
+    skew = 4.975533
+    gamma_shape = 4.0 / skew**2
+    l2, t3 = _complete_pe3_l_moments(np.array(skew))
+
+    result = integrate.tanhsinh(
+        lmoments._pe3_integrand,
+        0.0,
+        float.fromhex("0x1.133c8a23a483ap+5"),
+        args=(np.array([0.0, 1.0]), np.array(gamma_shape), np.array(True), np.ones(()), np.zeros(())),
+        minlevel=lmoments._PE3_QUADRATURE_MINLEVEL,
+        maxlevel=lmoments._PE3_QUADRATURE_MAXLEVEL,
+    )
+
+    assert result.success.all()
+    weights = result.integral / (np.array([2.0, 3.0]) * np.sqrt(gamma_shape))
+    np.testing.assert_allclose(weights, [l2 / 2.0, (t3 + 3.0) * l2 / 6.0], rtol=1e-8)
+
+
 @pytest.mark.parametrize("skew", [-9.5, -8.0, -5.0, 5.0, 8.0, 9.5, 9.99])
 def test_censored_pe3_fit_recovers_skews_near_its_bracket_without_censoring(skew: float) -> None:
     # complete-sample moments of PE3(10, 3, skew) in closed form
