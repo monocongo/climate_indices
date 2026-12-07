@@ -105,8 +105,9 @@ fn fit_column(column: ArrayView1<'_, f64>, sorted: &mut Vec<f64>) -> Option<[f64
 ///   gamma and Pearson Type III there is no separate zero mass.
 /// - NaN semantics: NaN is missing. A column with fewer than four non-missing
 ///   values, a non-finite `lambda_1` or `lambda_2`, a non-positive second
-///   L-moment, `|shape| >= 1` (or a NaN there), or non-finite/non-positive
-///   fitted parameters is invalid.
+///   L-moment, `|shape| >= 1` (or a NaN there), a non-finite fitted location,
+///   scale, or shape, or a non-positive scale is invalid. Zero and negative
+///   locations and shapes are valid.
 /// - Numerics: `shape = -tau_3`; a shape of at most 1e-6 in magnitude is
 ///   exactly zero (the ordinary logistic), otherwise `pelglo` computes
 ///   `scale = lambda_2 * sin(shape pi) / (shape pi)` via reflected `sinc` and
