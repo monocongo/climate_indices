@@ -414,6 +414,18 @@ def _outcome(call: Callable[[], Any]) -> tuple[np.ndarray | None, str | None]:
     return (None, "AllMissing") if params is None else (np.array(series), None)
 
 
+def _accumulate(totals: dict[str, dict[str, Any]], names: Sequence[str], rust: np.ndarray, python: np.ndarray) -> None:
+    """Fold one cell's Rust-versus-Python differences into the running per-output totals."""
+    for name, a, b in zip(names, rust, python, strict=True):
+        finite = np.isfinite(a) & np.isfinite(b)
+        total = totals[name]
+        if finite.any():
+            worst = float(np.abs(a[finite] - b[finite]).max())
+            total["max_abs_difference"] = max(total["max_abs_difference"], worst)
+        total["nan_mismatches"] += int((np.isnan(a) != np.isnan(b)).sum())
+        total["sign_mismatches"] += int((np.sign(a[finite]) != np.sign(b[finite])).sum())
+
+
 def parity_sample(npz: Path, stride: int = PARITY_STRIDE) -> dict[str, Any]:
     """Run every ``stride``-th cell with a finite AWC on the Rust and the Python path and compare."""
     if stride < 1:
@@ -451,14 +463,7 @@ def parity_sample(npz: Path, stride: int = PARITY_STRIDE) -> dict[str, Any]:
                 else:
                     both_failed[f"{family}:{rust_error}"] += 1
                 continue
-            for name, a, b in zip(names, rust, python, strict=True):
-                finite = np.isfinite(a) & np.isfinite(b)
-                total = totals[name]
-                if finite.any():
-                    worst = float(np.abs(a[finite] - b[finite]).max())
-                    total["max_abs_difference"] = max(total["max_abs_difference"], worst)
-                total["nan_mismatches"] += int((np.isnan(a) != np.isnan(b)).sum())
-                total["sign_mismatches"] += int((np.sign(a[finite]) != np.sign(b[finite])).sum())
+            _accumulate(totals=totals, names=names, rust=rust, python=python)
     return {
         "stride": stride,
         "cells": len(cells),
