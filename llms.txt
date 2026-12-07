@@ -487,7 +487,7 @@ The shape equation above solves for `g`. The standardized variable is `(Y - a) /
 gamma variate `Y` of shape `a = 4 / g**2` when `g > 0`, and its negative when `g < 0`.
 The higher-order partial moments require numerical integration. The term `A_0 F**r - A_r`
 integrates to zero over `(F0, 1)`, so integration by parts gives the equations below, with
-`S = 1 - F` and integration over the standardized variable `z` above the threshold.
+`S = 1 - F` and integration over the standardized variable `z` above `q(F0)`, its quantile at the censored share.
 For negative skewness, the change to the gamma variate `y` reverses the integration limits:
 
 ```text
@@ -497,9 +497,10 @@ H_0 = sqrt(a) |R(a + 1, y0) - R(a, y0)|
 ```
 
 where `R` is the regularized upper incomplete gamma function for `g > 0` and the lower one for
-`g < 0`, and `y0` is the gamma variate at the threshold. Both integrands are nonnegative.
+`g < 0`, and `y0` is the gamma variate of `q(F0)`, found from `F0`, not from the physical threshold `x0`.
+Both integrands are nonnegative.
 This avoids subtracting nearly equal moments to obtain `E_r`. `scipy.integrate.tanhsinh` integrates over
-the gamma variate, from the threshold to the quantile where `S` is 1e-17 of `A_0`, from at least
+the gamma variate, from `y0` to the quantile where `S` is 1e-17 of `A_0`, from at least
 level 5 on, in chunks of 1024 columns that bound its memory. Its default minimum level of 2
 converged falsely at isolated skews and returned a wrong `E_1` or `E_2` without warning: 7 of
 400,000 random skews without censoring were off by more than 1e-9, the worst by 9e-6, and
