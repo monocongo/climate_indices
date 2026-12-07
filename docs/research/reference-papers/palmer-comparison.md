@@ -124,14 +124,24 @@ At the pinned commit its establishment, quiet-spell and abatement rules are the 
 
 ## Reproduce
 
+The registered run is made at the registered revision. `exploratory.py` and the committed `results/inputs.json` that it checks against were added after it, so the post hoc analyses are run from a later revision. `work/` is gitignored and so survives the switch.
+
 ```bash
+git switch --detach 4d266838
 STUDY=intercomparison/studies/refimpl-31-palmer
 WORK=$PWD/$STUDY/work
-# the "Analysis code" block of the pre-registration, at 4d266838, then
+```
+
+Run the "Analysis code" block of [the pre-registration](palmer-comparison-prereg.md) here, which builds `$WORK` from a clean tree. Then return to the revision you came from, which must contain `exploratory.py` (this report's branch, or `main` once it is merged):
+
+```bash
+git switch -
 .venv/bin/python $STUDY/verdicts.py $WORK/results
 .venv/bin/python $STUDY/exploratory.py summary $WORK/results
 .venv/bin/python $STUDY/exploratory.py pdi-per-process --work $WORK
 ```
+
+`study.py` and `_provenance.py` are the same at both revisions. `pdi-per-process` stops before it runs anything unless the fixture checksums, the recorded executable, the soil file and the three runs it reads match the committed `results/inputs.json`, so a `$WORK` that was rebuilt with a different library or fixtures is refused.
 
 The stored files are in [`intercomparison/studies/refimpl-31-palmer/results/`](https://github.com/monocongo/climate_indices/tree/main/intercomparison/studies/refimpl-31-palmer/results): `inputs.json` (checksums, provenance), `attribution.json`, `verdicts.json`, `exploratory.json`, `exploratory-pdi-per-process.json`, and `metrics.json.gz` (3.4 MB; the uncompressed file has SHA-256 `c6bcc95cb39be1b262628698b08501656fca2dcafc0acfbebcd100193be50b57`). `verdicts.py` reads the gzipped file directly.
 
