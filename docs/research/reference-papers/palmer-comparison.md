@@ -149,6 +149,8 @@ The stored files are in [`intercomparison/studies/refimpl-31-palmer/results/`](h
 
 Venue and framing are not decided here ([#1812](https://github.com/monocongo/climate_indices/issues/1812)). These are data specifications, not prose.
 
+Rendered by `uv run python intercomparison/figures/make.py` (REFIMPL-40, [#1642](https://github.com/monocongo/climate_indices/issues/1642)) into [`manuscript-2/`](manuscript-2/): tables 1 to 5 as LaTeX fragments, figures 1 and 3 as PDF, and the numbers ledger (`numbers.json`, `numbers.tex`) that `intercomparison/figures/check_numbers.py` holds manuscript text to. Figure 2 is not rendered until `exploratory.py` writes the month of each difference.
+
 **Tables**
 
 1. *Implementations and configurations.* One row per run: implementation, pin, rung, configuration. Source: [the pre-registration table](palmer-comparison-prereg.md#implementations-and-configurations) and `results/inputs.json`.

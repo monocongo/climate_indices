@@ -1,0 +1,175 @@
+"""The manuscript figure and table pipeline renders committed result stores reproducibly (REFIMPL-40)."""
+
+from __future__ import annotations
+
+import copy
+import gzip
+import importlib
+import importlib.util
+import json
+import shutil
+import sys
+from collections import defaultdict
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+pytest.importorskip("matplotlib")
+
+FIGURES = Path(__file__).resolve().parent.parent / "intercomparison" / "figures"
+
+
+def _load(name: str, filename: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, FIGURES / filename)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+make = _load("manuscript_figures_make", "make.py")  # puts intercomparison/figures on sys.path
+check_numbers = _load("manuscript_figures_check_numbers", "check_numbers.py")
+pipeline = sys.modules["_pipeline"]
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("manuscript-2")
+    make.build(out)
+    return out
+
+
+def _entries(out: Path) -> dict[str, Any]:
+    return json.loads((out / "numbers.json").read_text(encoding="utf-8"))["entries"]
+
+
+def test_committed_tables_and_ledger_are_current(built: Path) -> None:
+    """Ledger and tables are compared byte for byte; figures are left to the same-platform test below.
+
+    The ledger records the checksum of each source it reads, so editing palmer-comparison.md also
+    makes it stale.
+    """
+    stale = make.differences(make.OUT, built, figures=False)
+    assert stale == [], f"stale {stale}: run `uv run python intercomparison/figures/make.py`"
+
+
+def test_every_output_renders_byte_identically_twice(built: Path, tmp_path: Path) -> None:
+    make.build(tmp_path)
+    assert {"figures/figure1-stage-chain.pdf", "figures/figure3-max-d-ecdf.pdf"} <= {
+        path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*.pdf")
+    }
+    assert make.differences(built, tmp_path) == []
+
+
+def test_check_reports_a_stale_table_without_writing(tmp_path: Path) -> None:
+    out = tmp_path / "manuscript-2"
+    shutil.copytree(make.OUT, out)
+    table = out / "tables" / "table3-first-stage.tex"
+    stale = table.read_text(encoding="utf-8").replace("PDSI 310", "PDSI 311", 1)
+    table.write_text(stale, encoding="utf-8")
+    assert make.main(["--check", "--out", str(out)]) == 1
+    assert table.read_text(encoding="utf-8") == stale
+
+
+def test_ledger_max_d_agrees_with_the_per_division_metrics(built: Path) -> None:
+    """Table 4's maximum (exploratory.json) equals the largest row 5 ``d`` in metrics.json.gz, a separate store."""
+    metrics = json.loads(gzip.decompress((pipeline.RESULTS31 / "metrics.json.gz").read_bytes()))
+    largest: dict[str, float] = defaultdict(float)
+    for record in metrics["records"]:
+        if record["row"] == 5 and record["options"]["stage"] == "pdsi":
+            pair = record["options"]["pair"]
+            largest[pair] = max(largest[pair], record["values"]["d"])
+    entries = _entries(built)
+    assert set(largest) == set(pipeline.PAIRS31)
+    for pair, value in largest.items():
+        assert entries[f"agree-{pipeline.slug(pair)}-pdsi-max-d"]["value"] == value
+
+
+def test_ledger_entries_cite_hashed_sources_and_the_study_manifest(built: Path) -> None:
+    doc = json.loads((built / "numbers.json").read_text(encoding="utf-8"))
+    assert doc["entries"]["h3-share-percent"]["text"] == "6.286"
+    assert {entry["source"] for entry in doc["entries"].values()} <= set(doc["sources"])
+    study = doc["studies"][pipeline.STUDY31]
+    assert study["manifest_sha256"] == doc["sources"][study["manifest"]]["sha256"]
+    assert study["preregistration"]["tag"] == "prereg/1633-1"
+
+
+def test_ledger_refuses_bad_duplicate_and_unread_keys(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    source = pipeline.RESULTS31 / "verdicts.json"
+    with pytest.raises(SystemExit, match="was not read"):
+        ledger.add("h3-months", 1, "1", source, "hypotheses.H3.months")
+    ledger.json(source, pipeline.STUDY31)
+    ledger.add("h3-months", 1, "1", source, "hypotheses.H3.months")
+    with pytest.raises(SystemExit, match="duplicate"):
+        ledger.add("h3-months", 1, "1", source, "hypotheses.H3.months")
+    with pytest.raises(SystemExit, match="lower-case"):
+        ledger.add("H3_months", 1, "1", source, "hypotheses.H3.months")
+
+
+def test_table1_refuses_a_recorded_pin_the_preregistration_does_not_list(tmp_path: Path) -> None:
+    table1 = importlib.import_module("m2_table1_implementations")
+    ledger = pipeline.Ledger()
+    inputs = pipeline.RESULTS31 / "inputs.json"
+    changed = copy.deepcopy(ledger.json(inputs, pipeline.STUDY31))
+    changed["runs"]["ktripa"]["upstream_commit"] = "0" * 40
+    ledger._parsed[pipeline.rel(inputs)] = changed
+    with pytest.raises(SystemExit, match="does not list"):
+        table1.render(tmp_path, ledger)
+
+
+@pytest.mark.parametrize(
+    ("value", "digits", "text"),
+    [
+        (0.0, 3, "0"),
+        (0.0028041, 2, "0.0028"),
+        (9.996, 3, "10.0"),
+        (38.3389, 3, "38.3"),
+        (4.2162e-12, 3, r"$4.22\times10^{-12}$"),
+    ],
+)
+def test_sig(value: float, digits: int, text: str) -> None:
+    assert pipeline.sig(value, digits) == text
+
+
+@pytest.mark.parametrize(("share", "text"), [(0.0, "0"), (0.0032552, "0.33"), (0.972, "97.2"), (0.0683, "6.8")])
+def test_pct(share: float, text: str) -> None:
+    assert pipeline.pct(share) == text
+
+
+LEDGER = {
+    "h3-share-percent": {"text": "6.286"},
+    "months": {"text": "11,667"},
+    "tiny": {"text": r"$4.22\times10^{-12}$"},
+}
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (r"The rate is \ledger{h3-share-percent}\% (6.286\%) over 11,667 months~\citep{palmer1965}.", []),
+        (r"Section~\ref{sec:2} and Fig.~\ref{fig:3}, H1a, H2b and rung P0.", []),
+        ("% ledger-allow: 1931 1990\nCalibration Period 1931--1990.", []),
+        ("A comment % with 42 in it", []),
+        (r"\includegraphics[width=0.5\textwidth]{figures/figure3.pdf}", []),
+        (r"\ledger{nope}", ["line 1: unknown ledger key 'nope'"]),
+        ("ok\nthe largest difference is 3.87", ["line 2: 3.87 is not in the ledger"]),
+        (r"$4.22\times10^{-12}$ here, $4.2\times10^{-12}$ there", ["line 1: 4.2e-12 is not in the ledger"]),
+        ("12 months", ["line 1: 12 is not in the ledger"]),
+    ],
+)
+def test_check_numbers(text: str, expected: list[str]) -> None:
+    assert check_numbers.problems(text, LEDGER) == expected
+
+
+def test_check_numbers_exit_status(tmp_path: Path) -> None:
+    ledger = tmp_path / "numbers.json"
+    ledger.write_text(json.dumps({"entries": LEDGER}), encoding="utf-8")
+    good, bad = tmp_path / "good.tex", tmp_path / "bad.tex"
+    good.write_text(r"\ledger{months} months", encoding="utf-8")
+    bad.write_text("12 months", encoding="utf-8")
+    assert check_numbers.main([str(good), "--ledger", str(ledger)]) == 0
+    assert check_numbers.main([str(good), str(bad), "--ledger", str(ledger)]) == 1

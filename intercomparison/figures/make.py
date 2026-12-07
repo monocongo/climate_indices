@@ -1,0 +1,81 @@
+"""Render the manuscript figures, tables and numbers ledger from committed result stores (REFIMPL-40, issue 1642).
+
+    uv run python intercomparison/figures/make.py           # rewrite docs/research/reference-papers/manuscript-2/
+    uv run python intercomparison/figures/make.py --check   # exit 1 if a committed output differs
+
+Nothing here computes an index: each ``m2_*`` module reads stored results and writes one table
+(a LaTeX ``tabular`` fragment) or one figure (PDF). Every number a table shows goes into the
+ledger, ``numbers.json`` and ``numbers.tex``. A run replaces ``figures/`` and ``tables/`` under
+the output directory, so keep no hand-written files there.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _pipeline import ROOT, Ledger, study31  # noqa: E402
+
+OUT = ROOT / "docs/research/reference-papers/manuscript-2"
+MODULES = (
+    "m2_table1_implementations",
+    "m2_table2_hypotheses",
+    "m2_table3_first_stage",
+    "m2_table4_agreement",
+    "m2_table5_pdi_per_process",
+    "m2_fig1_stage_chain",
+    "m2_fig3_max_d_ecdf",
+)
+
+
+def build(out: Path) -> None:
+    for generated in ("figures", "tables"):
+        shutil.rmtree(out / generated, ignore_errors=True)
+    ledger = Ledger()
+    for name in MODULES:
+        importlib.import_module(name).render(out, ledger)
+    study31(ledger)
+    ledger.write(out)
+
+
+def differences(committed: Path, fresh: Path, *, figures: bool = True) -> list[str]:
+    """Paths under either directory that are missing from the other or differ in bytes."""
+
+    def files(root: Path) -> set[str]:
+        return {path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()}
+
+    names = sorted(files(committed) | files(fresh))
+    if not figures:
+        names = [name for name in names if not name.startswith("figures/")]
+    return [
+        name
+        for name in names
+        if not ((committed / name).is_file() and (fresh / name).is_file())
+        or (committed / name).read_bytes() != (fresh / name).read_bytes()
+    ]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--check", action="store_true", help="compare with the committed outputs; write nothing")
+    parser.add_argument("--out", type=Path, default=OUT, help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    if not args.check:
+        build(args.out)
+        return 0
+    with tempfile.TemporaryDirectory() as tmp:
+        build(Path(tmp))
+        stale = differences(args.out, Path(tmp))
+    if stale:
+        print(f"stale under {args.out}; run make.py: {', '.join(stale)}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

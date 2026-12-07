@@ -1,0 +1,55 @@
+"""Manuscript 2, Table 1: the implementations and configurations of the REFIMPL-31 runs.
+
+The rows are the pre-registration's table, checked against the provenance each run recorded
+in ``results/inputs.json``: every recorded upstream pin must appear in it.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from _pipeline import PREREG31, RESULTS31, STUDY31, Ledger, count, markdown_table, md_tex, tex, write_table
+
+HEADER = "| Run | Implementation and pin | Configuration | Rung |"
+PINS = ("upstream_commit", "image", "pdi_f_sha256", "soilcnst_sha256")
+
+
+def _run(cell: str) -> str:
+    """The run a pre-registration row names: ``library-python`` from "`library-python/pdsi`, `/scpdsi`"."""
+    match = re.match(r"`([^`/]+)", cell)
+    if match is None:
+        raise SystemExit(f"no run name in {cell!r}")
+    return match.group(1)
+
+
+def render(out: Path, ledger: Ledger) -> None:
+    rows = markdown_table(ledger.text(PREREG31, STUDY31), HEADER)
+    source = RESULTS31 / "inputs.json"
+    inputs = ledger.json(source, STUDY31)
+    registered = " ".join(" ".join(row) for row in rows)
+    named = {_run(row[0]) for row in rows}
+    for run, provenance in inputs["runs"].items():
+        if run not in named:
+            raise SystemExit(f"run {run} is in inputs.json but not in the pre-registration table")
+        for pin in PINS:
+            if pin in provenance and provenance[pin] not in registered:
+                raise SystemExit(
+                    f"run {run} recorded {pin} {provenance[pin]}, which the pre-registration does not list"
+                )
+    commits = {provenance["git_commit"] for provenance in inputs["runs"].values()}
+    if len(commits) != 1:
+        raise SystemExit(f"the runs come from more than one commit: {sorted(commits)}")
+    first, last = inputs["calibration_years"]
+    note = (
+        f"{ledger.add('divisions', len(inputs['divisions']), count(len(inputs['divisions'])), source, 'divisions')}"
+        f" divisions; Calibration Period"
+        f" {ledger.add('calibration-start', first, str(first), source, 'calibration_years.0')}--"
+        f"{ledger.add('calibration-end', last, str(last), source, 'calibration_years.1')};"
+        f" all {ledger.add('runs', len(inputs['runs']), count(len(inputs['runs'])), source, 'runs')}"
+        rf" runs from commit \texttt{{{commits.pop()[:8]}}} on {tex(inputs['compare']['platform'])}."
+    )
+    body = [[md_tex(run), md_tex(pin), md_tex(configuration), rung] for run, pin, configuration, rung in rows]
+    body.append([rf"\multicolumn{{4}}{{p{{14cm}}}}{{\footnotesize {note}}}"])
+    head = [r"Run & Implementation and pin & Configuration & Rung \\"]
+    write_table(out, "table1-implementations.tex", "p{3cm}p{5.4cm}p{4.6cm}l", head, body)
