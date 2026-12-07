@@ -4,7 +4,7 @@ Issue: [FOCUS-05](https://github.com/monocongo/climate_indices/issues/1805), par
 Status: **proposed**. The scope freezes when the maintainer merges this file; later changes go under [Amendments](#amendments).
 Date: 2026-12-06.
 Evidence: [`lineage.json`](lineage.json) and [`lineage.md`](lineage.md) (REFIMPL-04), [`comparators.md`](comparators.md) and [`comparators.lock.yaml`](comparators.lock.yaml) (REFIMPL-03), read at `fb8061e6`.
-`lineage.json` cites `climate_indices` at `a7235bf7`, not at `fb8061e6` (see [Not done](#not-done)).
+`lineage.json` cites `climate_indices` at `a7235bf7`, before its clean-room L-moment rewrite, not at `fb8061e6` (see [The library's L-moments are clean-room](#the-librarys-l-moments-are-clean-room)).
 Consumer: [FOCUS-06](https://github.com/monocongo/climate_indices/issues/1806), the Paper A pre-registration.
 
 This file names the implementations that Paper A compares and says what each pair's independence class lets the paper claim.
@@ -16,8 +16,45 @@ The core comparators are xclim, R `SPEI` and `spei` (Vonk).
 The secondary comparators are the Climate Engine API and Earth Engine `GRIDMET/DROUGHT`.
 Every other comparator for SPI, SPEI or PET that `comparators.md` includes is a supporting comparator.
 R `climatekit`, the NDMC SPI Generator and NCL `dim_spi_n` are listed, not scheduled: Paper A runs them only if FOCUS-06 adds them to REFIMPL-17's list and each gets an adapter owner (see [Not done](#not-done)).
-No core pair is classed *independent* for SPI: [the first pair table](#climate_indices-and-the-core) shows none among `climate_indices`, xclim, `spei` and R `SPEI`.
-The paper therefore labels every pair with its class, and the class decides the evidence weight, whatever the tier.
+No core pair is classed *independent* for SPI in `lineage.json` as it stands: [the first pair table](#climate_indices-and-the-core) shows none among `climate_indices`, xclim, `spei` and R `SPEI`.
+That record predates the library's clean-room L-moment rewrite, which the next section sets out; the rewrite is what would change the SPI answer.
+The paper labels every pair with its class, and the class decides the evidence weight, whatever the tier.
+
+## The library's L-moments are clean-room
+
+The library's L-moment code was rewritten from the published equations alone, so that it carries no GPL-3.0 code and the library stays BSD-3-Clause ([#1744](https://github.com/monocongo/climate_indices/issues/1744), [`LICENSE`](../../../LICENSE), [`docs/licensing.md`](../../licensing.md)).
+`src/climate_indices/lmoments.py` is "a clean-room implementation of the equations in" Hosking and Wallis (1997), Appendix A, and its docstring says "No GPL source was consulted".
+Hosking's Fortran, `lmoments3`, R `lmom` and R `lmomco` were not opened, depended on or used as oracles; the tests use closed forms, exact rational arithmetic, `scipy.stats`, numerical quadrature and the library's own Pearson III fit only (`tests/test_lmoments.py`, header).
+The Rust kernels `lmoments.rs`, `pearson.rs` and `zero_inflated.rs` render that code and carry the same note.
+
+Paper A keeps what the rewrite bought, in two parts:
+
+- **Licence.** The paper can state that the library's L-moment estimators are clean-room and BSD-3-Clause. The one exception is the Rust log-logistic fit behind SPEI: its GLO step "predates the clean-room rewrite of `climate_indices.lmoments` and has not been derived again" (`crates/climate-indices/src/loglogistic.rs`:8-10; [#1800](https://github.com/monocongo/climate_indices/issues/1800), open). The self-calibrating Palmer path is not clean-room (`docs/licensing.md`; [#1765](https://github.com/monocongo/climate_indices/issues/1765)) and is outside Paper A.
+- **Independence.** Implementing the same published equations is not lineage ([`lineage.md`](lineage.md#how-the-method-was-applied), Method). The library therefore shares no code with R `lmom`, `lmoments3` or any package that ports Hosking's Fortran, and agreement with those packages compares two independent codes for one published estimator. It shows that both implement the estimator the same way; it does not show that the estimator is right (`VALIDATION.md`).
+
+`lineage.json` has not caught up.
+It cites the library at `a7235bf7`, when `lmoments.py` was a translation (#1744 cites commit `edb06b36`, "replaced lmoments3 with equivalent code from new lmoments module"), so its relations for the library record code that main no longer has.
+Rule 2 reads that file.
+Until `lineage.md` is amended, Paper A would count the library as same-lineage with packages it no longer shares code with, and would lose the independent evidence the rewrite created.
+The cells that rest on the translation, by `lineage.json`:
+
+| Index | `climate_indices` with | Class in `lineage.json` | Without the `lmoments.py` relation | Same-lineage after |
+| --- | --- | --- | --- | --- |
+| SPI | R `SPEI` | shared numerical routine | independent | no |
+| SPI | `standard_precip` | shared numerical routine | independent | no |
+| SPI | NCL `dim_spi_n` | shared numerical routine | independent | no |
+| SPI | R `SEI` | validated against | validated against | no |
+| SPI | xclim | validated against | validated against | no |
+| SPEI | `standard_precip` | shared numerical routine | independent | no |
+| SPEI | R `SEI` | shared numerical routine | independent | no |
+| SPEI | R `SPEI` | validated against | validated against | no |
+| SPEI | SPEIbase v2.11 | validated against | validated against | no |
+| SPEI | xclim | validated against | validated against | no |
+
+The SPI rows use the Pearson III fit, whose Python and Rust forms are both clean-room.
+SPI `climate_indices` / R `SPEI`, a core pair, would be the first independent SPI pair in the core.
+The SPEI rows hold only once the Rust log-logistic fit is also clean-room (#1800), except `climate_indices` with R `SEI`: R `SEI`'s `lmme` fit excludes log-logistic, so that row does not wait on it.
+This file reclassifies nothing; the amendment is the next step (see [Not done](#not-done)).
 
 ## Rules
 
@@ -140,14 +177,14 @@ SPI for R `SPEI` and R `SCI` is *shared numerical routine* through `lmomco` fall
 
 ## What this means for Paper A
 
-- **SPI.** No pair among `climate_indices`, xclim, `spei` and R `SPEI` is classed *independent*; `climate_indices` / `spei` and `spei` / R `SPEI` rest on a comparison alone and are not same-lineage. Independent SPI evidence against them comes only from supporting comparators: R `climatekit` and the NDMC SPI Generator (all four), R `SCI` (xclim and `spei`), R `SEI` and NCL `dim_spi_n` (`spei` only). None of these has an adapter.
+- **SPI.** In `lineage.json` as it stands, no pair among `climate_indices`, xclim, `spei` and R `SPEI` is classed *independent*; `climate_indices` / `spei` and `spei` / R `SPEI` rest on a comparison alone and are not same-lineage. The library's clean-room rewrite would make `climate_indices` / R `SPEI` independent once the record is amended ([above](#the-librarys-l-moments-are-clean-room)). Independent SPI evidence against them comes only from supporting comparators: R `climatekit` and the NDMC SPI Generator (all four), R `SCI` (xclim and `spei`), R `SEI` and NCL `dim_spi_n` (`spei` only). None of these has an adapter.
 - **SPEI.** Two of the six core pairs are independent, `climate_indices` / `spei` and `spei` / R `SPEI`. No three of `climate_indices`, xclim, `spei` and R `SPEI` are mutually independent. Across every SPEI implementation in `lineage.json`, the only independent triple is `spei`, R `SEI` and SPEIbase v2.11.
 - **PET.** Every pair among `climate_indices`, xclim and R `SPEI` is independent for all three methods. `climate_indices` is *derived* from `PyETo` for Thornthwaite and Hargreaves, so that comparison measures drift from the ancestor, not agreement.
 - **Services.** Agreement with a service is reported with its class. Against the library the class is *validated against*, which rule 2 does not count as independent evidence. Against every package it is *unknown*, and stays so until REFIMPL-06 (#1608) answers questions 1 and 2 of `lineage.md`, with question 4 for the pairs with NCEI climdiv SPI.
 
 ## Not done
 
-- **Library relations after the L-moment rewrite.** `lineage.json` cites the library at `a7235bf7`, where `lmoments.py` translated Hosking's Fortran. At `fb8061e6` that module is "a clean-room implementation of the equations in" Hosking and Wallis (1997), Appendix A (`src/climate_indices/lmoments.py`:6-10), and the Rust Pearson III kernel renders that code (`crates/climate-indices/src/pearson.rs`:3-6). The Rust log-logistic kernel "predates the clean-room rewrite" (`crates/climate-indices/src/loglogistic.rs`:8-10). Implementing the same published equations is not lineage (`lineage.md`, Method). If the translation relation lapses, five pairs that rest on it alone become *independent*: SPI `climate_indices` with R `SPEI`, `standard_precip` and NCL, and SPEI `climate_indices` with `standard_precip` and R `SEI`. Five more pairs keep *validated against* but would stop being same-lineage under rule 3: SPI `climate_indices` with xclim and R `SEI`, and SPEI `climate_indices` with xclim, R `SPEI` and SPEIbase v2.11. For SPEI the Rust log-logistic kernel is the open case: it is not re-derived, so those relations may survive on that path, except `climate_indices` with R `SEI`, whose `lmme` fit excludes log-logistic. In particular, the core SPI statements in [What this means](#what-this-means-for-paper-a) would change. This file reclassifies nothing; the relations need a `lineage.md` amendment, and no ticket owns it yet. FOCUS-06 should not tag its pre-registration before it is settled.
+- **Amending the library's relations.** The table in [The library's L-moments are clean-room](#the-librarys-l-moments-are-clean-room) lists the ten cells that rest on the translation. No ticket owns the `lineage.md` amendment. It must re-check each row against the library at the pre-registration tag, and the SPEI rows wait on the Rust log-logistic re-derivation ([#1800](https://github.com/monocongo/climate_indices/issues/1800)). FOCUS-06 should not tag its pre-registration before the SPI rows are settled, or the paper keeps counting the library as same-lineage with packages it no longer shares code with.
 - **Adapters for supporting comparators.** R `SCI` and R `SEI` belong to REFIMPL-13 ([#1615](https://github.com/monocongo/climate_indices/issues/1615)). That ticket lists R `climatekit` and R `Evapotranspiration` as out of scope "unless REFIMPL-03 (#1605) includes them"; REFIMPL-03 does, so on that wording they may fall to it, though its deliverables do not yet name them. `pyet` and `PyETo` belong to REFIMPL-14 ([#1616](https://github.com/monocongo/climate_indices/issues/1616)). The NDMC SPI Generator and NCL have no adapter and no owning ticket.
 - **The SPI study list.** REFIMPL-17 (#1619) names R `SCI` and R `SEI` but not R `climatekit`, the NDMC SPI Generator or NCL. Adding them changes that ticket, so FOCUS-06 decides it. Without them, the independent SPI pairs in #1619's list are R `SCI` with xclim, `spei` and `standard_precip`, and R `SEI` with `spei`.
 - **Service and product classes.** Waiting on questions 1 and 2 of REFIMPL-06 (#1608) for the services, and question 4 for NCEI climdiv SPI. The maintainer sends them.
