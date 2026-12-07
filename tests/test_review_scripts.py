@@ -58,6 +58,10 @@ measure_compound_xarray_memory = _load_script(
 
 sync_required_checks = _load_script("sync_required_checks", "scripts/sync_required_checks.py")
 isolate_debilt = _load_script("isolate_debilt_spi_fit_path", "scripts/isolate_debilt_spi_fit_path.py")
+spei_gamma_conditioning = _load_script(
+    "measure_spei_gamma_conditioning",
+    "scripts/measure_spei_gamma_conditioning.py",
+)
 
 
 def test_debilt_rejects_unverified_data_before_starting_a_comparator(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -78,6 +82,102 @@ def test_debilt_agreement_reports_small_differences_and_paired_values() -> None:
     assert result["worst_month_values"] == [0.0, 1e-6]
     with pytest.raises(ValueError, match="same nonempty set"):
         isolate_debilt.agreement(first, {"2000-02": 1.0})
+
+
+def test_spei_gamma_conditioning_rejects_unverified_data_before_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    run = Mock()
+    monkeypatch.setattr(spei_gamma_conditioning, "run_in_vonk_env", run)
+    with pytest.raises(SystemExit, match="not the pinned input"):
+        spei_gamma_conditioning.main(b"not the De Bilt CSV")
+    run.assert_not_called()
+
+
+def test_spei_gamma_conditioning_perturbation_is_deterministic_and_preserves_zeros() -> None:
+    values = np.array([0.0, 1.5, 42.0, np.nan, 0.0, 120.25], dtype=np.float64)
+    first = spei_gamma_conditioning.perturb_relative(values, "0101")
+    second = spei_gamma_conditioning.perturb_relative(values, "0101")
+    other = spei_gamma_conditioning.perturb_relative(values, "0102")
+    assert np.array_equal(first, second, equal_nan=True)
+    assert first[0] == 0.0
+    assert first[4] == 0.0
+    assert np.isnan(first[3])
+    nonzero = np.array([1, 2, 5])
+    assert not np.array_equal(first[nonzero], other[nonzero])
+    rel_diff = np.abs(first[nonzero] - values[nonzero]) / np.abs(values[nonzero])
+    assert np.all(rel_diff <= spei_gamma_conditioning.REL_EPS * (1.0 + 1e-9))
+    assert np.any(rel_diff > 0.0)
+
+
+def test_spei_gamma_conditioning_usdm_category_edges_match_protocol() -> None:
+    # Protocol upper-inclusive boundaries: <= -2.0 is D4 (5), ..., (-0.8, -0.5] is D0 (1), > -0.5 is none (0).
+    values = np.array([-2.5, -2.0, -1.999, -1.6, -1.3, -0.8, -0.5, -0.499, 0.0, np.nan])
+    expected = np.array([5, 5, 4, 4, 3, 2, 1, 0, 0, -1], dtype=np.int8)
+    np.testing.assert_array_equal(spei_gamma_conditioning.usdm_category(values), expected)
+    shifted = np.array([-2.5, -1.999, -1.999, -1.6, -1.3, -0.8, -0.499, -0.499, np.nan, 0.0])
+    # Only index 1 (D4 -> D3) and index 6 (D0 -> none) change among finite pairs.
+    assert spei_gamma_conditioning.count_usdm_class_changes(values, shifted) == 2
+
+
+def test_spei_gamma_conditioning_summarize_dataset_stratifies_regimes() -> None:
+    rows: list[dict[str, Any]] = [
+        {
+            "unit": "0101",
+            "scale": 1,
+            "month": 1,
+            "shape": 0.6,
+            "shape_pert": 0.9,
+            "sd_ratio": 1.05,
+            "ll_gap_norm": 40.0,
+            "max_diff_rel1e14": 1.2,
+            "usdm_changes_rel1e14": 3,
+        },
+        {
+            "unit": "0101",
+            "scale": 1,
+            "month": 2,
+            "shape": 12.0,
+            "shape_pert": 12.0,
+            "sd_ratio": 1.0,
+            "ll_gap_norm": 2.0,
+            "max_diff_rel1e14": 1e-12,
+            "usdm_changes_rel1e14": 0,
+        },
+        {
+            "unit": "0102",
+            "scale": 1,
+            "month": 3,
+            "shape": 600.0,
+            "shape_pert": 610.0,
+            "sd_ratio": 2.1,
+            "ll_gap_norm": -25.0,
+            "max_diff_rel1e14": 0.02,
+            "usdm_changes_rel1e14": 1,
+        },
+        {"unit": "0103", "scale": 3, "error": "base: FitError: synthetic"},
+    ]
+    summary = spei_gamma_conditioning.summarize_dataset(rows, n_units=3)
+    assert len(summary["errors"]) == 1
+    s1 = summary["by_scale"]["1"]
+    assert s1["total_fits"] == 3
+    assert s1["shape_gt_50"] == 1
+    assert s1["shape_gt_500"] == 1
+    assert s1["shape_lt_1"] == 1
+    assert s1["stalled_ll_below_norm_by_1"] == 1
+    assert s1["stalled_with_shape_gt_50"] == 1
+    assert s1["sd_ratio_off_by_15pct"] == 1
+    assert s1["units_with_shape_gt_50"] == 1
+    assert s1["units_with_shape_gt_50_and_rel1e14_gt_5e-3"] == 1
+    assert s1["rel1e14"]["shape_gt_50"]["max"] == pytest.approx(0.02)
+    assert s1["rel1e14"]["shape_gt_50"]["above_1e-2"] == 1
+    assert s1["rel1e14"]["shape_gt_50"]["months_with_usdm_class_change"] == 1
+    assert s1["rel1e14"]["shape_lt_1"]["max"] == pytest.approx(1.2)
+    assert s1["rel1e14"]["shape_1_to_50"]["above_1e-6"] == 0
+    # Scale 12 has no rows: empty regimes report count=0 and None statistics.
+    s12 = summary["by_scale"]["12"]
+    assert s12["total_fits"] == 0
+    assert s12["share_shape_gt_50"] is None
+    assert s12["rel1e14"]["shape_gt_50"]["count"] == 0
+    assert s12["rel1e14"]["shape_gt_50"]["median"] is None
 
 
 @pytest.mark.parametrize(
