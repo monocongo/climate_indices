@@ -42,7 +42,9 @@ uv run --locked python scripts/measure_spei_gamma_conditioning.py < DEBILT.csv
 ```
 
 The script verifies both `DEBILT.csv` and `T1/precip` against their recorded SHA-256 digests before spawning the locked
-`vonk_spei` environment. It does not alter how the adapter fits.
+`vonk_spei` environment. The worker uses the verified data without reopening the input files.
+The script requires POSIX process groups to stop the worker and its child processes on timeout or interrupt.
+It exits with an error if a fit fails. It does not alter how the adapter fits.
 
 ## Prevalence of high-shape, stalled, and irregular fits
 
@@ -50,13 +52,17 @@ A three-parameter gamma distribution has strictly positive skewness `2 / sqrt(sh
 distribution as `shape -> +infinity` (`loc -> -infinity`). Because `spei` retains zeros in the fitted sample
 ([`intercomparison/adapters/vonk_spei/README.md`](../../../intercomparison/adapters/vonk_spei/README.md)), both
 `LL_gamma` and the closed-form normal MLE log-likelihood `LL_norm` are evaluated over the same complete calendar-month
-accumulation sample. Since the normal family is the `shape -> +infinity` limit of the three-parameter gamma, any true
-gamma MLE must satisfy `LL_gamma >= LL_norm`; a fit with `LL_gamma < LL_norm - 1` is therefore a confirmed optimizer
-stall. At the opposite boundary (`shape < 1`), the three-parameter gamma density diverges at `x = loc`, making the
-log-likelihood unbounded above as `loc -> min(x)^-`.
+accumulation sample. The fitted-to-sample standard deviation ratio uses the sample standard deviation (`ddof=1`).
+The normal MLE uses `ddof=0`.
 
-All 36 De Bilt fits, all 12,384 Palmer base and perturbed fits, and all 8,256 Palmer direct-sum fits completed with
-zero errors, zero excluded non-finite values, and zero mask mismatches.
+A fit with `LL_gamma < LL_norm - 1` is suboptimal: high-shape gamma fits can approach the normal MLE likelihood.
+The report uses *stalled* as a label for this likelihood gap, not as an observation of the optimizer's termination state.
+At the other boundary, any fixed `shape < 1` makes the log-likelihood diverge as `loc -> min(x)^-`.
+Thus the unrestricted three-parameter gamma has no finite global MLE, even when the optimizer returns `shape >= 1`.
+
+Each base and relative-perturbation run returned 36 De Bilt fits and 12,384 Palmer fits.
+The direct-sum run returned 24 De Bilt fits and 8,256 Palmer fits.
+These comparisons had zero fit errors, zero excluded non-finite values, and zero mask mismatches.
 
 ### De Bilt (12 calendar-month fits per scale)
 
@@ -149,9 +155,9 @@ Proposed for REFIMPL-24 ([#1626](https://github.com/monocongo/climate_indices/is
 
 - **Defect in a comparator** (proposed; not numerical noise). Numerical noise in [`protocol.md`](protocol.md) sits
   within the *equivalent* (`<= 1e-6`) or *numerically identical* (`<= 1e-10`) classes. Here a `1e-14` input
-  perturbation — or changing only the summation order or precipitation unit — is amplified by 10 to 12 orders of
-  magnitude on the `shape > 50` ridge (up to `0.1225`) and up to 14 orders on `shape < 1` fits (up to `2.3076`),
-  crossing the `0.005` two-decimal reporting limit and changing USDM drought categories. In addition, `13.4%` of
+  perturbation moves SPI by up to `0.1225` in `shape > 50` fits and `2.3076` in `shape < 1` fits.
+  Changes in summation order or precipitation units also move SPI by more than the `0.005` reporting threshold.
+  These comparisons include USDM drought category changes. In addition, `13.4%` of
   SPI-12 fits stop more than 1 log-likelihood unit below the normal-limit MLE.
 - **Root cause:** leaving the gamma location parameter free during SciPy's Nelder-Mead MLE from `scale=std(data)`
   without bounding `loc` or checking convergence against the normal boundary.
@@ -164,16 +170,15 @@ For inclusion in the pre-registrations of REFIMPL-17 ([#1619](https://github.com
 and REFIMPL-19 ([#1621](https://github.com/monocongo/climate_indices/issues/1621)), as a report-time conditioning flag
 that leaves [`protocol.md`](protocol.md) difference-class assignments unchanged:
 
-> For `spei` (Vonk) free-location gamma runs, every calendar-month fit is flagged as ill-conditioned if its fitted
-> shape exceeds 50 (near-normal flat ridge), is below 1 (unbounded lower-boundary likelihood), attains a log-likelihood
-> more than 1.0 unit below the closed-form normal MLE on the same sample (optimizer stall), or has
-> `|fitted_sd / sample_sd - 1| > 0.15`; studies retain all flagged fits in the primary tables and protocol difference
-> classes (no result is dropped), report the count and share of each flag by timescale alongside the agreement metrics,
-> cite the within-comparator sensitivity observed for one `1e-14` perturbation realization on precipitation SPI
-> (`#1734`: up to 0.011–0.032 at SPI-3 and 0.060–0.123 at SPI-12 on `shape > 50` ridge fits, and up to 2.31 on
-> `shape < 1` fits) as context for flagged fits, not as a lower bound on between-implementation residuals or a rule for
-> attributing them (a genuine method-choice difference can be smaller than these maxima, including on a flagged fit),
-> and report a stratified sensitivity summary separating unflagged interior fits from flagged fits.
+> For `spei` (Vonk) free-location gamma runs, report a conditioning warning if a calendar-month fit has
+> `shape > 50`, `shape < 1`, `LL_gamma < LL_norm - 1` on the same sample, or `|fitted_sd / sample_sd - 1| > 0.15`.
+> A warning identifies a fit to examine. It does not show that a particular perturbation changes SPI materially.
+> Retain all flagged fits in the primary tables and protocol difference classes. Report the count and share of each flag by timescale.
+> Use the observed within-comparator sensitivity as context, not as a lower bound on differences or a rule for attributing them.
+> For `shape > 50` fits at SPI-3, maxima were 0.011 for the relative perturbation and 0.032 for direct sums.
+> At SPI-12, these maxima were 0.123 and 0.060, respectively. At SPI-1, the relative perturbation moved `shape < 1` fits by up to 2.31.
+> An actual difference between methods can be smaller than these maxima, even on a flagged fit.
+> Report the sensitivity of flagged and unflagged fits separately.
 
 ## Draft note for the spei maintainer
 
@@ -201,18 +206,22 @@ wants it sent (can be combined with the draft note from [`debilt-spi-fit-path.md
 >    approaches the sample minimum and a `1e-14` relative perturbation moves SPI by up to `2.31` units (13 fits / 226
 >    division-months changing USDM class).
 >
-> Checking convergence against the normal-limit likelihood would catch stalled fits (regime 2) but would not address
-> flat-ridge sensitivity (regime 1) or `shape < 1` lower-boundary instability (regime 3, where `LL_gamma` can exceed
-> `LL_norm` by over 100 units). Fitting a two-parameter gamma (`floc=0`) on strictly positive observations while
-> keeping the separate `p0` zero-mass calculation and mixing would avoid all three regimes by construction (not tested
-> here; passing `floc=0` directly without filtering zeros fails on zero-containing groups such as De Bilt May). At
-> minimum, documenting the sensitivity of free-location gamma fits at longer timescales would help users interpret
-> second-decimal differences.
+> Comparing likelihoods would flag fits with `LL_gamma < LL_norm - 1` (regime 2).
+> It would not address flat-ridge sensitivity (regime 1) or lower-boundary instability (regime 3).
+> For example, when `shape < 1`, `LL_gamma` can exceed `LL_norm` by over 100 units.
+> One alternative is to fit a two-parameter gamma (`floc=0`) to strictly positive
+> observations and retain the separate `p0` zero-mass calculation and mixing. Fixing the location removes the
+> free-location ridge and the moving lower-boundary singularity. The normal-limit likelihood check does not apply
+> to this model, and this study did not measure its sensitivity. At minimum, documenting the sensitivity of
+> free-location gamma fits at longer timescales would help users interpret second-decimal differences.
 
 ## Limitations
 
 - Measures precipitation SPI only (one European station and 344 CONUS climate divisions); SPEI water-balance inputs
   with `dist=gamma` were not tested directly (though `spei`'s default SPEI distribution is `fisk`, not `gamma`).
+- The De Bilt daily data end on 2025-05-12. The main results retain the partial May total to match the upstream example.
+  Dropping it reduces the De Bilt SPI-3 high-shape count from 7 to 6 of 12 fits. It leaves the SPI-1 and SPI-12
+  high-shape counts and the maximum relative-perturbation differences at all three timescales unchanged.
 - Run on a single platform (`macOS-27.2.1-arm64-arm-64bit`) and pinned stack (`scipy` 1.18.1, `spei` 0.8.3);
   cross-platform differences on the same ridge can be larger (as `intercomparison/adapters/vonk_spei/README.md`
   documents for Linux x86_64 vs macOS arm64, up to `0.027` on a 25-year series).
