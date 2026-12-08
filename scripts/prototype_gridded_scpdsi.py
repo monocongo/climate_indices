@@ -63,12 +63,18 @@ BIN_DEGREES = 5
 
 
 def run_chunk(
-    precip: np.ndarray, pet: np.ndarray, awc: np.ndarray, first: int
+    precip: np.ndarray,
+    pet: np.ndarray,
+    awc: np.ndarray,
+    first: int,
+    *,
+    years: tuple[int, int, int] = (START_YEAR, START_YEAR, END_YEAR),
 ) -> tuple[int, np.ndarray, list[tuple[int, str, str]]]:
     """Call ``scpdsi()`` on each column of a ``(time, cells)`` chunk, recording the failing cells.
 
     Calibration failures, missing AWC, infinite climate inputs and empty results are recorded.
-    Any other exception aborts the run.
+    Any other exception aborts the run. ``years`` is the first data year and the first and last
+    years of the Calibration Period.
 
     Returns the chunk's first cell index, an ``(output, time, cells)`` array that stays NaN for
     a failed cell, and ``(cell, failure class, message)`` for each failure.
@@ -92,9 +98,7 @@ def run_chunk(
                     np.ascontiguousarray(precip[:, cell]),
                     np.ascontiguousarray(pet[:, cell]),
                     float(awc[cell]),
-                    START_YEAR,
-                    START_YEAR,
-                    END_YEAR,
+                    *years,
                 )
             except (ConvergenceError, InsufficientDataError) as error:
                 failures.append((first + cell, type(error).__name__, str(error)))
