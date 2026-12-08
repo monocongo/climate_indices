@@ -9,7 +9,10 @@ import importlib.util
 import json
 import logging
 import os
+import signal
+import subprocess
 import sys
+import time
 import weakref
 from pathlib import Path
 from types import ModuleType
@@ -358,6 +361,63 @@ def test_spei_gamma_conditioning_run_in_vonk_env_argv_and_errors(monkeypatch: py
     with pytest.raises(KeyboardInterrupt):
         spei_gamma_conditioning.run_in_vonk_env({"k": 1})
     killpg.assert_called_once_with(4321, spei_gamma_conditioning.signal.SIGKILL)
+
+
+# Stands in for `uv run`: starts a descendant that holds none of the worker's pipes, so
+# only a process-group kill (not the pipes closing) can end it, then waits to be killed.
+_GROUP_CHILD = """
+import os, subprocess, sys, time
+descendant = subprocess.Popen(
+    [sys.executable, "-c", "import time; time.sleep(30)"],
+    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+)
+with open(sys.argv[1] + ".tmp", "w") as handle:
+    handle.write(str(descendant.pid))
+os.replace(sys.argv[1] + ".tmp", sys.argv[1])
+time.sleep(30)
+"""
+
+
+def _exited(pid: int, *, within: float = 10.0) -> bool:
+    deadline = time.monotonic() + within
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+@pytest.mark.skipif(os.name != "posix", reason="The measurement worker requires POSIX process groups")
+@pytest.mark.parametrize("interrupt", [False, True], ids=["timeout", "interrupt"])
+def test_spei_gamma_conditioning_cleanup_terminates_worker_descendants(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interrupt: bool
+) -> None:
+    pid_file = tmp_path / "descendant.pid"
+
+    class GroupChild(subprocess.Popen):
+        # Swap only the command: the script's own Popen options, start_new_session included, still apply.
+        def __init__(self, args: Any, **kwargs: Any) -> None:
+            super().__init__([sys.executable, "-c", _GROUP_CHILD, str(pid_file)], **kwargs)
+
+        def communicate(self, input: Any = None, timeout: float | None = None) -> Any:
+            if input is None:  # the drain after cleanup; bounded so a surviving group fails fast
+                return super().communicate(timeout=10)
+            deadline = time.monotonic() + 10
+            while not pid_file.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if interrupt:
+                raise KeyboardInterrupt
+            return super().communicate(input, timeout=0.1)
+
+    monkeypatch.setattr(subprocess, "Popen", GroupChild)
+    with pytest.raises(KeyboardInterrupt if interrupt else SystemExit):
+        spei_gamma_conditioning.run_in_vonk_env({"k": 1})
+    descendant = int(pid_file.read_text())
+    if not _exited(descendant):
+        os.kill(descendant, signal.SIGKILL)
+        pytest.fail(f"worker descendant {descendant} survived cleanup")
 
 
 @pytest.mark.parametrize(
