@@ -133,9 +133,14 @@ class Ledger:
         return data
 
     def json(self, path: Path, study: str) -> Any:
+        """The parsed document; the harness commit it records, if any, is kept with its checksum."""
         key = rel(path)
         if key not in self._parsed:
-            self._parsed[key] = json.loads(self._read(path, study))
+            doc = self._parsed[key] = json.loads(self._read(path, study))
+            if isinstance(doc, dict) and (
+                commit := doc.get("harness_commit") or doc.get("harness", {}).get("git_commit")
+            ):
+                self.sources[key]["harness_commit"] = commit
         return self._parsed[key]
 
     def text(self, path: Path, study: str) -> str:
@@ -193,14 +198,17 @@ def study31(ledger: Ledger) -> None:
 
 
 def sig(x: float, digits: int) -> str:
-    """``x`` to ``digits`` significant figures; LaTeX scientific notation below 0.001 or from 100,000."""
+    """``x`` to ``digits`` significant figures; scientific notation below 0.001 or from 100,000.
+
+    Scientific notation is wrapped in ``\\ensuremath``, so ``\\ledger{key}`` works in text and in math.
+    """
     if x == 0:
         return "0"
     mantissa, exponent = f"{x:.{digits - 1}e}".split("e")
     power = int(exponent)
     if -3 <= power < 5:
         return f"{x:.{max(digits - 1 - power, 0)}f}"
-    return rf"${mantissa}\times10^{{{power}}}$"
+    return rf"\ensuremath{{{mantissa}\times10^{{{power}}}}}"
 
 
 def pct(share: float) -> str:

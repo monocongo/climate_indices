@@ -802,14 +802,14 @@
    "metric": "library-python/scpdsi vs wells-oracle.pdsi.median_mae",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
    "study": "refimpl-31-palmer",
-   "text": "$2.6\\times10^{-8}$",
+   "text": "\\ensuremath{2.6\\times10^{-8}}",
    "value": 2.643620934270003e-08
   },
   "agree-library-python-scpdsi--wells-oracle-pdsi-max-d": {
    "metric": "library-python/scpdsi vs wells-oracle.pdsi.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
    "study": "refimpl-31-palmer",
-   "text": "$4.66\\times10^{-7}$",
+   "text": "\\ensuremath{4.66\\times10^{-7}}",
    "value": 4.655550913668094e-07
   },
   "agree-library-python-scpdsi--wells-oracle-phdi-change": {
@@ -823,14 +823,14 @@
    "metric": "library-python/scpdsi vs wells-oracle.phdi.median_mae",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
    "study": "refimpl-31-palmer",
-   "text": "$3.2\\times10^{-8}$",
+   "text": "\\ensuremath{3.2\\times10^{-8}}",
    "value": 3.152288241196432e-08
   },
   "agree-library-python-scpdsi--wells-oracle-phdi-max-d": {
    "metric": "library-python/scpdsi vs wells-oracle.phdi.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
    "study": "refimpl-31-palmer",
-   "text": "$4.66\\times10^{-7}$",
+   "text": "\\ensuremath{4.66\\times10^{-7}}",
    "value": 4.655550913668094e-07
   },
   "agree-library-python-scpdsi--wells-oracle-pmdi-change": {
@@ -844,14 +844,14 @@
    "metric": "library-python/scpdsi vs wells-oracle.pmdi.median_mae",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
    "study": "refimpl-31-palmer",
-   "text": "$3.9\\times10^{-8}$",
+   "text": "\\ensuremath{3.9\\times10^{-8}}",
    "value": 3.8784753050119446e-08
   },
   "agree-library-python-scpdsi--wells-oracle-pmdi-max-d": {
    "metric": "library-python/scpdsi vs wells-oracle.pmdi.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
    "study": "refimpl-31-palmer",
-   "text": "$8.92\\times10^{-7}$",
+   "text": "\\ensuremath{8.92\\times10^{-7}}",
    "value": 8.915321467739545e-07
   },
   "agree-pdi-f-published--nclimdiv-pdsi-change": {
@@ -1425,7 +1425,7 @@
    "metric": "hypotheses.H1a.rows.0.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
    "study": "refimpl-31-palmer",
-   "text": "$4.22\\times10^{-12}$",
+   "text": "\\ensuremath{4.22\\times10^{-12}}",
    "value": 4.2161829583164945e-12
   },
   "h1a-z-pass": {
@@ -1467,7 +1467,7 @@
    "metric": "hypotheses.H1c.rows.0.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
    "study": "refimpl-31-palmer",
-   "text": "$8.88\\times10^{-15}$",
+   "text": "\\ensuremath{8.88\\times10^{-15}}",
    "value": 8.881784197001252e-15
   },
   "h1c-z-pass": {
@@ -1481,7 +1481,7 @@
    "metric": "hypotheses.H1d.rows.0.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
    "study": "refimpl-31-palmer",
-   "text": "$5.99\\times10^{-7}$",
+   "text": "\\ensuremath{5.99\\times10^{-7}}",
    "value": 5.994543519349804e-07
   },
   "h1d-z-final-pass": {
@@ -1649,7 +1649,7 @@
    "metric": "hypotheses.H2d.rows.0.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
    "study": "refimpl-31-palmer",
-   "text": "$4.66\\times10^{-7}$",
+   "text": "\\ensuremath{4.66\\times10^{-7}}",
    "value": 4.655550913668094e-07
   },
   "h2d-pdsi-pass": {
@@ -1663,7 +1663,7 @@
    "metric": "hypotheses.H2d.rows.1.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
    "study": "refimpl-31-palmer",
-   "text": "$4.66\\times10^{-7}$",
+   "text": "\\ensuremath{4.66\\times10^{-7}}",
    "value": 4.655550913668094e-07
   },
   "h2d-phdi-pass": {
@@ -1677,7 +1677,7 @@
    "metric": "hypotheses.H2d.rows.2.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
    "study": "refimpl-31-palmer",
-   "text": "$8.92\\times10^{-7}$",
+   "text": "\\ensuremath{8.92\\times10^{-7}}",
    "value": 8.915321467739545e-07
   },
   "h2d-pmdi-pass": {
@@ -1719,7 +1719,7 @@
    "metric": "hypotheses.H4a.rows.0.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
    "study": "refimpl-31-palmer",
-   "text": "$8.88\\times10^{-16}$",
+   "text": "\\ensuremath{8.88\\times10^{-16}}",
    "value": 8.881784197001252e-16
   },
   "h4a-kprime-pass": {
@@ -1733,7 +1733,7 @@
    "metric": "hypotheses.H4a.rows.1.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
    "study": "refimpl-31-palmer",
-   "text": "$8.88\\times10^{-15}$",
+   "text": "\\ensuremath{8.88\\times10^{-15}}",
    "value": 8.881784197001252e-15
   },
   "h4a-z-pass": {
@@ -1747,7 +1747,7 @@
    "metric": "hypotheses.H4b.rows.0.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
    "study": "refimpl-31-palmer",
-   "text": "$2.70\\times10^{-7}$",
+   "text": "\\ensuremath{2.70\\times10^{-7}}",
    "value": 2.7001354263589405e-07
   },
   "h4b-dur-pass": {
@@ -1929,14 +1929,14 @@
    "metric": "tolerance",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json",
    "study": "refimpl-31-palmer",
-   "text": "$1\\times10^{-6}$",
+   "text": "\\ensuremath{1\\times10^{-6}}",
    "value": 1e-06
   },
   "perproc-z-max-abs": {
    "metric": "z_max_abs_difference_to_library",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json",
    "study": "refimpl-31-palmer",
-   "text": "$4.2\\times10^{-12}$",
+   "text": "\\ensuremath{4.2\\times10^{-12}}",
    "value": 4.2161829583164945e-12
   },
   "runs": {
@@ -1963,6 +1963,7 @@
    "study": "refimpl-31-palmer"
   },
   "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json": {
+   "harness_commit": "3ee0841867acfb4fdbcbd08bd138cc732940b1e5",
    "sha256": "9c149cb05589f55edcda9491e3c6b67a1b3a82907649eeea0ba6094b2dcdf736",
    "study": "refimpl-31-palmer"
   },
@@ -1975,10 +1976,12 @@
    "study": "refimpl-31-palmer"
   },
   "intercomparison/studies/refimpl-31-palmer/results/metrics.json.gz": {
+   "harness_commit": "4d266838037b1daeaa46fdd79430f75315774394",
    "sha256": "c6bcc95cb39be1b262628698b08501656fca2dcafc0acfbebcd100193be50b57",
    "study": "refimpl-31-palmer"
   },
   "intercomparison/studies/refimpl-31-palmer/results/verdicts.json": {
+   "harness_commit": "4d266838037b1daeaa46fdd79430f75315774394",
    "sha256": "2ab922247acd00121db2b90f00c452efef690b775b576cb4c63b3a6ec4f98a2f",
    "study": "refimpl-31-palmer"
   }

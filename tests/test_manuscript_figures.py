@@ -108,6 +108,9 @@ def test_ledger_entries_cite_hashed_sources_and_the_study_manifest(built: Path) 
     study = doc["studies"][pipeline.STUDY31]
     assert study["manifest_sha256"] == doc["sources"][study["manifest"]]["sha256"]
     assert study["preregistration"]["tag"] == "prereg/1633-1"
+    # The post hoc per-process rerun ran at a later harness commit than the registered comparison.
+    per_process = doc["sources"][pipeline.rel(pipeline.RESULTS31 / "exploratory-pdi-per-process.json")]
+    assert per_process["harness_commit"] != study["harness_commit"]
 
 
 def test_study31_refuses_metrics_that_cite_another_manifest() -> None:
@@ -157,7 +160,7 @@ def test_table1_refuses_a_recorded_pin_the_preregistration_does_not_list(tmp_pat
         (0.0028041, 2, "0.0028"),
         (9.996, 3, "10.0"),
         (38.3389, 3, "38.3"),
-        (4.2162e-12, 3, r"$4.22\times10^{-12}$"),
+        (4.2162e-12, 3, r"\ensuremath{4.22\times10^{-12}}"),
     ],
 )
 def test_sig(value: float, digits: int, text: str) -> None:
@@ -172,7 +175,7 @@ def test_pct(share: float, text: str) -> None:
 LEDGER = {
     "h3-share-percent": {"text": "6.286"},
     "months": {"text": "11,667"},
-    "tiny": {"text": r"$4.22\times10^{-12}$"},
+    "tiny": {"text": r"\ensuremath{4.22\times10^{-12}}"},
 }
 
 
