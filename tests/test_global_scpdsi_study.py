@@ -30,7 +30,7 @@ def _load(name: str, path: Path) -> ModuleType:
 study = _load("refimpl47_study", ROOT / "intercomparison/studies/refimpl-47-global-scpdsi/study.py")
 contract = sys.modules["contract"]
 
-CELLS = {"arid": ["0.25:10.25"], "humid": ["-0.25:10.75"]}
+CELLS = {"arid": ["0.25:10.25"], "humid": ["-0.25:10.75", "0.25:10.75"]}
 LAT, LON = np.array([-0.25, 0.25]), np.array([10.25, 10.75])
 
 
@@ -89,8 +89,9 @@ def inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
     monkeypatch.setattr(study, "SELECTION_PATH", selection)
     months = study.MONTHS.size
     grid = np.arange(months * 4, dtype=np.float64).reshape(months, 2, 2)  # value encodes (month, lat, lon)
-    product = np.full((months - study.PRODUCT_START, 2, 2), 0.5)
-    product[:, 1, 1] = np.nan  # latitude -0.25 (stored second), longitude 10.75: masked
+    product = np.empty((months - study.PRODUCT_START, 2, 2))
+    product[:] = [[0.0, 1.0], [10.0, np.nan]]  # 10 * latitude index + longitude index
+    # latitude -0.25 (stored second), longitude 10.75 is masked; 0.25:10.75 is off the diagonal, so a swap shows
     paths = {
         "pre": _cru_ts(tmp_path / "pre.nc", "pre", "mm/month", grid),
         "pet": _cru_ts(tmp_path / "pet.nc", "pet", "mm/day", grid + 1),
@@ -104,18 +105,21 @@ def inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
 def test_prepare_extracts_the_selected_cells_in_inches(tmp_path: Path, inputs: dict[str, Path]) -> None:
     study.prepare(tmp_path / "work", inputs)
     arrays, digest = study.load_prepared(tmp_path / "work")
-    assert list(arrays["cell"]) == ["0.25:10.25", "-0.25:10.75"]
-    assert list(arrays["stratum"]) == ["arid", "humid"]
+    assert list(arrays["cell"]) == ["0.25:10.25", "-0.25:10.75", "0.25:10.75"]
+    assert list(arrays["stratum"]) == ["arid", "humid", "humid"]
     months = np.arange(study.MONTHS.size) * 4
     # (lat 0.25 -> index 1, lon 10.25 -> 0) and (lat -0.25 -> 0, lon 10.75 -> 1) in the CRU TS grid
     np.testing.assert_allclose(arrays["precip"][:, 0], (months + 2) / 25.4)
     np.testing.assert_allclose(arrays["precip"][:, 1], (months + 1) / 25.4)
+    np.testing.assert_allclose(arrays["precip"][:, 2], (months + 3) / 25.4)
     days = study.monthly_total(np.ones((study.MONTHS.size, 1)))[:, 0]
     np.testing.assert_allclose(arrays["pet"][:, 0], (months + 3) * days / 25.4)
-    assert np.all(arrays["product"][:, 0] == 0.5)
+    assert np.all(arrays["product"][:, 0] == 0.0)
     assert np.isnan(arrays["product"][:, 1]).all()
-    assert arrays["product"].shape == (1476, 2)
-    np.testing.assert_allclose(arrays["awc"], [(89 * 360 + 190 + 1) / 25.4, (90 * 360 + 190 + 1) / 25.4])
+    assert np.all(arrays["product"][:, 2] == 1.0)
+    assert arrays["product"].shape == (1476, 3)
+    north, south = (89 * 360 + 190 + 1) / 25.4, (90 * 360 + 190 + 1) / 25.4
+    np.testing.assert_allclose(arrays["awc"], [north, south, north])
     record = json.loads((tmp_path / "work/prepared.json").read_text())
     assert digest == record["prepared_sha256"]
     assert record["harness"]["git_commit"] == study._provenance.snapshot(study.ROOT).partition("+")[0]
