@@ -121,25 +121,28 @@ Anything else reported is exploratory and is marked so: for example maps, differ
 ### Reproduce
 
 The CRU files need no login; `wrroot.asc` needs an Earthdata login.
-Set `D` to an empty data directory, then:
+Set `D` to a data directory that holds only `wrroot.asc`. Then, from the repository root:
 
 ```bash
 B=https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.10/cruts.2604091129.v4.10
-cd "$D" || exit
-curl -fR -O "$B/pre/cru_ts4.10.1901.2025.pre.dat.nc.gz" -O "$B/pet/cru_ts4.10.1901.2025.pet.dat.nc.gz" || exit
-curl -fR -O https://crudata.uea.ac.uk/cru/data/drought/cru-ts4.10.1903-2025.scpdsi.nc || exit
-gunzip -k cru_ts4.10.1901.2025.pre.dat.nc.gz cru_ts4.10.1901.2025.pet.dat.nc.gz
-cd - || exit
-S=intercomparison/studies/refimpl-47-global-scpdsi/study.py
-uv run python "$S" prepare --work "$D/work" --pre "$D/cru_ts4.10.1901.2025.pre.dat.nc" --pet "$D/cru_ts4.10.1901.2025.pet.dat.nc" --product "$D/cru-ts4.10.1903-2025.scpdsi.nc" --awc "$D/wrroot.asc"
-uv run python "$S" run --work "$D/work" --name run-1
-uv run python "$S" run --work "$D/work" --name run-2
-uv run python "$S" compare --work "$D/work" --prereg-tag prereg/1740-1
+(
+  cd "${D:?set D to the data directory}" || exit
+  curl --fail-early -fR -O "$B/pre/cru_ts4.10.1901.2025.pre.dat.nc.gz" -O "$B/pet/cru_ts4.10.1901.2025.pet.dat.nc.gz" || exit
+  curl -fR -O https://crudata.uea.ac.uk/cru/data/drought/cru-ts4.10.1903-2025.scpdsi.nc || exit
+  gunzip -k cru_ts4.10.1901.2025.pre.dat.nc.gz cru_ts4.10.1901.2025.pet.dat.nc.gz
+) &&
+uv run maturin develop --release &&
+S=intercomparison/studies/refimpl-47-global-scpdsi/study.py &&
+.venv/bin/python "$S" prepare --work "$D/work" --pre "$D/cru_ts4.10.1901.2025.pre.dat.nc" --pet "$D/cru_ts4.10.1901.2025.pet.dat.nc" --product "$D/cru-ts4.10.1903-2025.scpdsi.nc" --awc "$D/wrroot.asc" &&
+.venv/bin/python "$S" run --work "$D/work" --name run-1 &&
+.venv/bin/python "$S" run --work "$D/work" --name run-2 &&
+.venv/bin/python "$S" compare --work "$D/work" --prereg-tag prereg/1740-1
 ```
 
 `wrroot.asc` comes from <https://data.ornldaac.earthdata.nasa.gov/protected/global_soil/WebbRosenzweig/data/wrroot.asc>.
 `prepare` stops unless every file matches the digest pinned in the study.
-`run` needs the Rust extension (`uv run maturin develop --release`).
+`run` needs the Rust extension that `maturin develop` builds; the steps after it use `.venv/bin/python`, because `uv run` can re-sync the environment and replace that build.
+A failed step stops the rest without closing the shell.
 
 ## Amendments
 
