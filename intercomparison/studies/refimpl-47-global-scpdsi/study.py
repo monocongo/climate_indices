@@ -144,8 +144,9 @@ def read_awc(path: Path, lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
 
 
 def prepared_digest(arrays: dict[str, np.ndarray]) -> str:
-    """SHA-256 of the cell names, then each array of PREPARED as little-endian float64."""
-    digest = hashlib.sha256("\n".join(map(str, arrays["cell"])).encode("ascii"))
+    """SHA-256 of each cell name and stratum, then each array of PREPARED as little-endian float64."""
+    labels = (f"{cell} {stratum}" for cell, stratum in zip(arrays["cell"], arrays["stratum"], strict=True))
+    digest = hashlib.sha256("\n".join(labels).encode("ascii"))
     for name in PREPARED:
         digest.update(np.ascontiguousarray(arrays[name], dtype="<f8").tobytes())
     return digest.hexdigest()

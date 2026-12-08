@@ -121,6 +121,17 @@ def test_prepare_extracts_the_selected_cells_in_inches(tmp_path: Path, inputs: d
     assert record["harness"]["git_commit"] == study._provenance.snapshot(study.ROOT).partition("+")[0]
 
 
+def test_load_prepared_refuses_relabelled_strata(tmp_path: Path, inputs: dict[str, Path]) -> None:
+    work = tmp_path / "work"
+    study.prepare(work, inputs)
+    with np.load(work / "prepared.npz") as stored:
+        arrays = {name: stored[name] for name in stored.files}
+    arrays["stratum"] = arrays["stratum"][::-1]
+    np.savez_compressed(work / "prepared.npz", **arrays)
+    with pytest.raises(SystemExit, match="prepare recorded"):
+        study.load_prepared(work)
+
+
 def test_prepare_refuses_a_file_that_is_not_pinned(tmp_path: Path, inputs: dict[str, Path]) -> None:
     study.PINNED["awc"] = "0" * 64
     with pytest.raises(SystemExit, match="not the pinned files"):
