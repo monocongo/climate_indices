@@ -13,8 +13,8 @@ the two entry points hold different validation status (see VALIDATION.md's
   operational inputs, which sets a practical agreement floor near 0.013.
 - ``scpdsi()`` self-calibrates duration and K-prime factors per division while
   nClimDiv does not, so the same comparison is characterization only --
-  expected divergence, not a defect. scPDSI's independent check is the
-  Wells-lineage oracle cross-validation in ``tests/test_scpdsi.py``.
+  expected divergence, not a defect. ``tests/test_scpdsi.py`` checks reference
+  reproduction against ``Sibada/scPDSI``, the source that informed this implementation.
 
 Unlike ``test_scpdsi.py::test_climate_division_matches_scpdsi_oracle``, these
 tests deliberately do not compare per-division, per-month values: NOAA's
@@ -200,9 +200,8 @@ def test_scpdsi_vs_noaa_nclimdiv_characterization(
     """Characterization only: nClimDiv applies standard Palmer's fixed national
     K-factors while ``scpdsi()`` self-calibrates duration and K-prime factors
     per division (Wells, Goddard, and Hayes 2004), so the two diverge by design
-    and its ceilings are correspondingly wider. scPDSI's independent evidence
-    is the Wells-lineage oracle cross-validation in ``tests/test_scpdsi.py``,
-    not this comparison.
+    and its ceilings are correspondingly wider. For the separate check of
+    reference reproduction against ``Sibada/scPDSI``, see ``tests/test_scpdsi.py``.
     """
     summary = _summarize_diffs("scpdsi", palmer_scpdsi_results, palmer_division_dirs, row_by_division, nclimdiv)
     _assert_ceilings(summary, _SCPDSI_CEILINGS)

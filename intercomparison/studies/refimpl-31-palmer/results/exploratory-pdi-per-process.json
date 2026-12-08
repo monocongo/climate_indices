@@ -1,0 +1,138 @@
+{
+  "harness": {
+    "git_commit": "3ee0841867acfb4fdbcbd08bd138cc732940b1e5",
+    "git_dirty": false
+  },
+  "pdi_executable_sha256": "ea7e69587f1671bc5f64f2e96553e51db97a8ef7b12b03a5ef8348d95fd74b47",
+  "pdsi": {
+    "one_process_per_division_vs_library": {
+      "divisions": 51,
+      "episodes": 51,
+      "max_abs": 3.4171934492678435,
+      "median_episode_months": 3.0,
+      "median_months_from_first_difference_to_end": 6.0,
+      "months": 177,
+      "months_in_last_24": 177
+    },
+    "registered_run_within_0.05_of_nclimdiv_where_it_differs_from_library": {
+      "a_within_0.05": 0.8746892945915831,
+      "b_within_0.05": 0.3051341390245993,
+      "months": 11667
+    },
+    "registered_single_precision_vs_double_precision": {
+      "divisions": 342,
+      "episodes": 11119,
+      "max_abs": 1.093886680693,
+      "median_episode_months": 2.0,
+      "median_months_from_first_difference_to_end": 1471.0,
+      "months": 37560,
+      "months_in_last_24": 820
+    },
+    "registered_single_process_vs_library": {
+      "divisions": 310,
+      "episodes": 1198,
+      "max_abs": 3.863365090014332,
+      "median_episode_months": 6.0,
+      "median_months_from_first_difference_to_end": 1230.0,
+      "months": 11667,
+      "months_in_last_24": 271
+    },
+    "registered_vs_one_process_per_division": {
+      "divisions": 307,
+      "episodes": 1150,
+      "max_abs": 3.8633650900139997,
+      "median_episode_months": 6.0,
+      "median_months_from_first_difference_to_end": 1242.0,
+      "months": 11491,
+      "months_in_last_24": 95
+    }
+  },
+  "phdi": {
+    "one_process_per_division_vs_library": {
+      "divisions": 14,
+      "episodes": 14,
+      "max_abs": 0.6191523727542891,
+      "median_episode_months": 1.0,
+      "median_months_from_first_difference_to_end": 4.5,
+      "months": 24,
+      "months_in_last_24": 24
+    },
+    "registered_run_within_0.05_of_nclimdiv_where_it_differs_from_library": {
+      "a_within_0.05": 0.854989057307287,
+      "b_within_0.05": 0.35786658020588474,
+      "months": 12337
+    },
+    "registered_single_precision_vs_double_precision": {
+      "divisions": 343,
+      "episodes": 13530,
+      "max_abs": 1.093886680693,
+      "median_episode_months": 2.0,
+      "median_months_from_first_difference_to_end": 1483.0,
+      "months": 48991,
+      "months_in_last_24": 969
+    },
+    "registered_single_process_vs_library": {
+      "divisions": 305,
+      "episodes": 1135,
+      "max_abs": 3.5537494834562855,
+      "median_episode_months": 6.0,
+      "median_months_from_first_difference_to_end": 1228.0,
+      "months": 12337,
+      "months_in_last_24": 118
+    },
+    "registered_vs_one_process_per_division": {
+      "divisions": 305,
+      "episodes": 1121,
+      "max_abs": 3.553749483457,
+      "median_episode_months": 7.0,
+      "median_months_from_first_difference_to_end": 1228.0,
+      "months": 12313,
+      "months_in_last_24": 94
+    }
+  },
+  "pmdi": {
+    "one_process_per_division_vs_library": {
+      "divisions": 262,
+      "episodes": 262,
+      "max_abs": 5.544663097731861,
+      "median_episode_months": 2.5,
+      "median_months_from_first_difference_to_end": 4.0,
+      "months": 858,
+      "months_in_last_24": 858
+    },
+    "registered_run_within_0.05_of_nclimdiv_where_it_differs_from_library": {
+      "a_within_0.05": 0.7946594140190382,
+      "b_within_0.05": 0.3158610458647546,
+      "months": 16178
+    },
+    "registered_single_precision_vs_double_precision": {
+      "divisions": 344,
+      "episodes": 29332,
+      "max_abs": 0.442535089293,
+      "median_episode_months": 1.0,
+      "median_months_from_first_difference_to_end": 1519.0,
+      "months": 78022,
+      "months_in_last_24": 1392
+    },
+    "registered_single_process_vs_library": {
+      "divisions": 341,
+      "episodes": 2257,
+      "max_abs": 5.544663097731861,
+      "median_episode_months": 3.0,
+      "median_months_from_first_difference_to_end": 1304.0,
+      "months": 16178,
+      "months_in_last_24": 971
+    },
+    "registered_vs_one_process_per_division": {
+      "divisions": 331,
+      "episodes": 2003,
+      "max_abs": 1.6994008689209998,
+      "median_episode_months": 3.0,
+      "median_months_from_first_difference_to_end": 1316.0,
+      "months": 15332,
+      "months_in_last_24": 125
+    }
+  },
+  "tolerance": 1e-06,
+  "z_max_abs_difference_to_library": 4.2161829583164945e-12
+}

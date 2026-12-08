@@ -363,6 +363,8 @@ class TestGoodnessOfFitWarning:
 
         fit_warnings = [w for w in warning_list if issubclass(w.category, GoodnessOfFitWarning)]
         assert len(fit_warnings) == 1
+        # For a direct 2-D fit, the warning points to this call site.
+        assert fit_warnings[0].filename == __file__
         warning = fit_warnings[0].message
         assert warning.distribution_name == "pearson3"
         assert warning.poor_fit_count == 12
@@ -608,6 +610,8 @@ class TestKolmogorovSmirnovParity:
 
         fit_warnings = [w for w in warning_list if issubclass(w.category, GoodnessOfFitWarning)]
         assert len(fit_warnings) == 1
+        # For a direct 2-D fit, the warning points to this call site.
+        assert fit_warnings[0].filename == __file__
         warning = fit_warnings[0].message
         assert warning.distribution_name == "gamma"
         assert warning.poor_fit_count == 12

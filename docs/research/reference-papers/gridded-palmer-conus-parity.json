@@ -1,0 +1,110 @@
+{
+  "stride": 100,
+  "cells": 4698,
+  "software": {
+    "distribution": "climate_indices",
+    "version": "3.3.0",
+    "repository_url": "https://github.com/monocongo/climate_indices",
+    "git_commit": "6f435f92bb1f2f03693f86364e41fe99eed41265",
+    "git_commit_source": "source-checkout",
+    "git_dirty": false
+  },
+  "environment": {
+    "python": "3.14.7",
+    "numpy": "2.4.6",
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "native_extension": "0.1.1"
+  },
+  "uv_lock_sha256": "76d38ec4b6015904fad8a397a85a737b3e3f8c0f9162efe3e04d69b525689798",
+  "inputs": {
+    "software": {
+      "distribution": "climate_indices",
+      "version": "3.3.0",
+      "repository_url": "https://github.com/monocongo/climate_indices",
+      "git_commit": "ba0f6fa4e3e00af108e6cb17a89424c6e6bcf71b",
+      "git_commit_source": "source-checkout",
+      "git_dirty": false
+    },
+    "stride": 1,
+    "cells": 469758,
+    "prcp": {
+      "size": 1799212297,
+      "sha256": "cb0e87d5f6e054bafded01eea1d3154efb7f7b3b4a3aac4d05a469439327fb59",
+      "crc32": "j8L+aw=="
+    },
+    "tavg": {
+      "size": 1526010887,
+      "sha256": "26061ee94c6b1d7c3dc4f5a49574d6095d99a30077a0a4099a379c98b7d62a9a",
+      "crc32": "tXFodg=="
+    },
+    "usgs_awc": {
+      "size": 1107534422,
+      "sha256": "d31bca9a73a3bd5cd68c8a769e35bf1948d17cb58e56e10dad5f1b71c91bf2b5",
+      "crc32": "q6TDcg=="
+    },
+    "awc_filled_cells_full_grid": 6,
+    "awc_missing_cells": 0,
+    "awc_inches_quantiles": [
+      1.0,
+      4.341786639850982,
+      5.3750457024154965,
+      6.340051548769195,
+      21.977562077341332
+    ],
+    "cells_with_nonfinite_precip": 0,
+    "cells_with_nonfinite_pet": 0,
+    "pet_seconds": 6.558943915995769,
+    "awc_seconds": 17.076682083075866,
+    "prepare_seconds": 36.25808037503157,
+    "prepare_peak_rss_bytes": 10500816896
+  },
+  "calibration_years": [
+    1981,
+    2024
+  ],
+  "outputs": {
+    "pdsi": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "phdi": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "pmdi": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "zindex": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "scpdsi": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "scphdi": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "scpmdi": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    },
+    "sczindex": {
+      "max_abs_difference": 0.0,
+      "nan_mismatches": 0,
+      "sign_mismatches": 0
+    }
+  },
+  "outcome_mismatches": [],
+  "failed_on_both_paths": {}
+}

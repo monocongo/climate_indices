@@ -760,6 +760,190 @@ def _resolve_outputs(outputs: Collection[_CFFWISComponent] | str | None) -> froz
     return frozenset(requested)
 
 
+_SEED_NAMES = ("initial_ffmc", "initial_dmc", "initial_dc")
+
+
+def _validate_cffwis_configuration(
+    *,
+    nan_policy: object,
+    max_gap_days: object,
+    spin_up: object,
+    seeds: tuple[npt.ArrayLike | None, ...],
+    initial_state: object,
+) -> None:
+    """Validate the recurrence options, each seed, and the combined state's type.
+
+    Runs before the NumPy/xarray dispatch so both routes reject bad
+    configuration eagerly and in the same order.
+    """
+    for seed_name, seed in zip(_SEED_NAMES, seeds, strict=True):
+        _validate_recurrence_options(nan_policy, max_gap_days, spin_up, seed_name, seed, initial_state)
+    if initial_state is not None and not isinstance(initial_state, CFFWISState):
+        raise InvalidArgumentError(
+            "initial_state must be a CFFWISState.",
+            argument_name="initial_state",
+            argument_value=type(initial_state).__name__,
+            valid_values="CFFWISState",
+        )
+
+
+def _uses_xarray_inputs(
+    temperature_celsius: object,
+    relative_humidity_percent: object,
+    wind_speed_meters_per_second: object,
+    precipitation_mm: object,
+) -> bool:
+    """Whether the four weather inputs are DataArrays; mixed types raise ``TypeError``."""
+    is_xarray = isinstance(temperature_celsius, xr.DataArray)
+    for argument_name, value in (
+        ("relative_humidity_percent", relative_humidity_percent),
+        ("wind_speed_meters_per_second", wind_speed_meters_per_second),
+        ("precipitation_mm", precipitation_mm),
+    ):
+        if isinstance(value, xr.DataArray) != is_xarray:
+            raise TypeError(
+                f"{argument_name} must be the same type as temperature_celsius. "
+                f"Got {argument_name}={type(value).__name__}, "
+                f"temperature_celsius={type(temperature_celsius).__name__}. "
+                "Convert all four weather inputs to the same type "
+                "(both numpy arrays or both xr.DataArray)."
+            )
+    return is_xarray
+
+
+def _wind_kilometers_per_hour(wind_meters_per_second: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """Convert wind to km/h, rejecting a value whose conversion overflows float64."""
+    with np.errstate(over="ignore"):
+        wind = wind_meters_per_second * _KILOMETERS_PER_HOUR_PER_METER_PER_SECOND
+    if np.any(np.isinf(wind)):
+        raise InvalidArgumentError(
+            "wind_speed_meters_per_second is too large to convert to kilometers per hour.",
+            argument_name="wind_speed_meters_per_second",
+            argument_value="finite value that overflows the km/h conversion",
+            valid_values="Finite values that do not overflow the km/h conversion",
+        )
+    return wind
+
+
+def _initial_moisture_states(
+    seeds: tuple[npt.ArrayLike | None, ...],
+    initial_state: CFFWISState | None,
+    spatial_shape: tuple[int, ...],
+) -> tuple[tuple[npt.NDArray[np.float64], npt.NDArray[np.int64]], ...]:
+    """Resolve each code's seed or resumed state, in FFMC, DMC, DC order."""
+    resumed = (None, None, None) if initial_state is None else (initial_state.ffmc, initial_state.dmc, initial_state.dc)
+    return tuple(
+        code.initialize_state(seed=seed, seed_name=seed_name, initial_state=state, spatial_shape=spatial_shape)
+        for code, seed_name, seed, state in zip(MOISTURE_CODES, _SEED_NAMES, seeds, resumed, strict=True)
+    )
+
+
+def _moisture_recurrences(
+    code_inputs: tuple[_CodeInputs, ...],
+    states: tuple[tuple[npt.NDArray[np.float64], npt.NDArray[np.int64]], ...],
+    spatial_shape: tuple[int, ...],
+    latitude_valid: npt.NDArray[np.bool_],
+) -> tuple[DailyRecurrence, ...]:
+    """Build the FFMC, DMC and DC recurrences that share one daily loop."""
+    recurrences: list[DailyRecurrence] = []
+    for code, inputs, (value, gaps) in zip(MOISTURE_CODES, code_inputs, states, strict=True):
+        weather_valid = code.validity(inputs)
+        # the FFMC has no latitude input, so every cell is static-valid for it
+        valid_cells = np.ones(spatial_shape, dtype=np.bool_) if inputs.day_length_band is None else latitude_valid
+        recurrences.append(
+            DailyRecurrence(
+                code.index_type,
+                value,
+                code.build_step(value, inputs),
+                weather_valid,
+                valid_cells,
+                gaps,
+                None,
+                moisture_code_recurrence(code, inputs, value, weather_valid, valid_cells, gaps, None),
+            )
+        )
+    return tuple(recurrences)
+
+
+def _derived_cffwis_indices(
+    selected: frozenset[_CFFWISComponent],
+    ffmc_values: npt.NDArray[np.float64] | None,
+    dmc_values: npt.NDArray[np.float64] | None,
+    dc_values: npt.NDArray[np.float64] | None,
+    wind_kilometers_per_hour: npt.NDArray[np.float64],
+) -> tuple[
+    npt.NDArray[np.float64] | None,
+    npt.NDArray[np.float64] | None,
+    npt.NDArray[np.float64] | None,
+    npt.NDArray[np.float64] | None,
+]:
+    """Derive ISI, BUI, FWI and DSR, computing only what a selected output needs.
+
+    A downstream name pulls its inputs, so ``"ffmc"`` alone skips the four
+    derived arrays entirely.
+    """
+    isi_values: npt.NDArray[np.float64] | None = None
+    bui_values: npt.NDArray[np.float64] | None = None
+    fwi_values: npt.NDArray[np.float64] | None = None
+    dsr_values: npt.NDArray[np.float64] | None = None
+    if selected & {"isi", "fwi", "dsr"}:
+        assert ffmc_values is not None
+        isi_values = _initial_spread_index(ffmc_values, wind_kilometers_per_hour)
+    if selected & {"bui", "fwi", "dsr"}:
+        assert dmc_values is not None and dc_values is not None
+        bui_values = _buildup_index(dmc_values, dc_values)
+    if selected & {"fwi", "dsr"}:
+        assert isi_values is not None and bui_values is not None
+        fwi_values = _cffwis_fwi(isi_values, bui_values)
+    if "dsr" in selected:
+        assert fwi_values is not None
+        dsr_values = _daily_severity_rating(fwi_values)
+    return isi_values, bui_values, fwi_values, dsr_values
+
+
+def _cffwis_final_state(
+    states: tuple[tuple[npt.NDArray[np.float64], npt.NDArray[np.int64]], ...],
+    gap_days: tuple[npt.NDArray[np.int64] | None, ...],
+    spatial_shape: tuple[int, ...],
+) -> CFFWISState:
+    """Package the carried code values and trailing-gap counters as the combined state.
+
+    ``states`` holds the arrays the recurrence updated in place; the values are
+    copied so the returned state does not alias them.
+    """
+    ffmc, dmc, dc = (value.reshape(spatial_shape).copy() for value, _ in states)
+    ffmc_gaps, dmc_gaps, dc_gaps = (None if gaps is None else gaps.reshape(spatial_shape) for gaps in gap_days)
+    return CFFWISState(
+        ffmc=FFMCState(ffmc=ffmc, trailing_gap_days=ffmc_gaps),
+        dmc=DMCState(dmc=dmc, trailing_gap_days=dmc_gaps),
+        dc=DCState(dc=dc, trailing_gap_days=dc_gaps),
+    )
+
+
+def _cffwis_result(
+    selected: frozenset[_CFFWISComponent],
+    values: dict[str, npt.NDArray[np.float64] | None],
+    spatial_shape: tuple[int, ...],
+    state: CFFWISState | None,
+) -> CFFWISResult:
+    """Reshape the selected components to the caller's spatial shape; the rest stay ``None``."""
+    fields = {
+        name: array.reshape(-1, *spatial_shape)
+        for name, array in values.items()
+        if name in selected and array is not None
+    }
+    return CFFWISResult(
+        ffmc=fields.get("ffmc"),
+        dmc=fields.get("dmc"),
+        dc=fields.get("dc"),
+        isi=fields.get("isi"),
+        bui=fields.get("bui"),
+        fwi=fields.get("fwi"),
+        dsr=fields.get("dsr"),
+        state=state,
+    )
+
+
 @overload
 def cffwis(
     temperature_celsius: xr.DataArray,  # NOSONAR (S107) the public API mirrors the per-code helpers
@@ -935,36 +1119,19 @@ def cffwis(
         input parallelizes over spatial chunks with the ``time`` dimension
         required to be a single chunk.
     """
-    for seed_name, seed in (
-        ("initial_ffmc", initial_ffmc),
-        ("initial_dmc", initial_dmc),
-        ("initial_dc", initial_dc),
-    ):
-        _validate_recurrence_options(nan_policy, max_gap_days, spin_up, seed_name, seed, initial_state)
-    if initial_state is not None and not isinstance(initial_state, CFFWISState):
-        raise InvalidArgumentError(
-            "initial_state must be a CFFWISState.",
-            argument_name="initial_state",
-            argument_value=type(initial_state).__name__,
-            valid_values="CFFWISState",
-        )
+    seeds = (initial_ffmc, initial_dmc, initial_dc)
+    _validate_cffwis_configuration(
+        nan_policy=nan_policy,
+        max_gap_days=max_gap_days,
+        spin_up=spin_up,
+        seeds=seeds,
+        initial_state=initial_state,
+    )
     selected = _resolve_outputs(outputs)
 
-    is_xarray = isinstance(temperature_celsius, xr.DataArray)
-    for argument_name, value in (
-        ("relative_humidity_percent", relative_humidity_percent),
-        ("wind_speed_meters_per_second", wind_speed_meters_per_second),
-        ("precipitation_mm", precipitation_mm),
+    if _uses_xarray_inputs(
+        temperature_celsius, relative_humidity_percent, wind_speed_meters_per_second, precipitation_mm
     ):
-        if isinstance(value, xr.DataArray) != is_xarray:
-            raise TypeError(
-                f"{argument_name} must be the same type as temperature_celsius. "
-                f"Got {argument_name}={type(value).__name__}, "
-                f"temperature_celsius={type(temperature_celsius).__name__}. "
-                "Convert all four weather inputs to the same type "
-                "(both numpy arrays or both xr.DataArray)."
-            )
-    if is_xarray:
         # narrow for the type checker: the type check above guarantees all four are DataArrays
         assert isinstance(temperature_celsius, xr.DataArray)
         assert isinstance(relative_humidity_percent, xr.DataArray)
@@ -1032,15 +1199,7 @@ def cffwis(
     months = months.reshape(temperature.shape)
     latitude = latitude.reshape(internal_spatial_shape)
     latitude_valid = latitude_valid.reshape(internal_spatial_shape)
-    with np.errstate(over="ignore"):
-        wind = wind.reshape(temperature.shape) * _KILOMETERS_PER_HOUR_PER_METER_PER_SECOND
-    if np.any(np.isinf(wind)):
-        raise InvalidArgumentError(
-            "wind_speed_meters_per_second is too large to convert to kilometers per hour.",
-            argument_name="wind_speed_meters_per_second",
-            argument_value="finite value that overflows the km/h conversion",
-            valid_values="Finite values that do not overflow the km/h conversion",
-        )
+    wind = _wind_kilometers_per_hour(wind.reshape(temperature.shape))
 
     code_inputs = (
         _CodeInputs(
@@ -1063,47 +1222,8 @@ def cffwis(
             day_length_band=_dc_day_length_band(latitude),
         ),
     )
-    ffmc_value, ffmc_trailing_gap_days = FFMC_CODE.initialize_state(
-        seed=initial_ffmc,
-        seed_name="initial_ffmc",
-        initial_state=None if initial_state is None else initial_state.ffmc,
-        spatial_shape=internal_spatial_shape,
-    )
-    dmc_value, dmc_trailing_gap_days = DMC_CODE.initialize_state(
-        seed=initial_dmc,
-        seed_name="initial_dmc",
-        initial_state=None if initial_state is None else initial_state.dmc,
-        spatial_shape=internal_spatial_shape,
-    )
-    dc_value, dc_trailing_gap_days = DC_CODE.initialize_state(
-        seed=initial_dc,
-        seed_name="initial_dc",
-        initial_state=None if initial_state is None else initial_state.dc,
-        spatial_shape=internal_spatial_shape,
-    )
-
-    code_values_init = (ffmc_value, dmc_value, dc_value)
-    code_gaps_init = (ffmc_trailing_gap_days, dmc_trailing_gap_days, dc_trailing_gap_days)
-    # the FFMC has no latitude input, so every cell is static-valid for it
-    component_list: list[DailyRecurrence] = []
-    for code, value, gaps, inputs in zip(MOISTURE_CODES, code_values_init, code_gaps_init, code_inputs, strict=True):
-        weather_valid = code.validity(inputs)
-        valid_cells = (
-            np.ones(internal_spatial_shape, dtype=np.bool_) if inputs.day_length_band is None else latitude_valid
-        )
-        component_list.append(
-            DailyRecurrence(
-                code.index_type,
-                value,
-                code.build_step(value, inputs),
-                weather_valid,
-                valid_cells,
-                gaps,
-                None,
-                moisture_code_recurrence(code, inputs, value, weather_valid, valid_cells, gaps, None),
-            )
-        )
-    components = tuple(component_list)
+    states = _initial_moisture_states(seeds, initial_state, internal_spatial_shape)
+    components = _moisture_recurrences(code_inputs, states, internal_spatial_shape, latitude_valid)
     # a code keeps its daily history only when a selected output reads it: the
     # direct name, or a derived index whose formula consumes the series
     code_consumers = {
@@ -1123,57 +1243,21 @@ def cffwis(
         record=record,
     )
     ffmc_values, dmc_values, dc_values = code_values
-    ffmc_gap_days, dmc_gap_days, dc_gap_days = code_gap_days
-
-    # derive only what was requested: a downstream name pulls its inputs, so
-    # "ffmc" alone skips the four derived arrays entirely
-    needs_isi = bool(selected & {"isi", "fwi", "dsr"})
-    needs_bui = bool(selected & {"bui", "fwi", "dsr"})
-    if needs_isi:
-        assert ffmc_values is not None
-        isi_values = _initial_spread_index(ffmc_values, wind[spin_up:])
-    else:
-        isi_values = None
-    if needs_bui:
-        assert dmc_values is not None and dc_values is not None
-        bui_values = _buildup_index(dmc_values, dc_values)
-    else:
-        bui_values = None
-    fwi_values: npt.NDArray[np.float64] | None = None
-    if selected & {"fwi", "dsr"}:
-        assert isi_values is not None and bui_values is not None
-        fwi_values = _cffwis_fwi(isi_values, bui_values)
-    dsr_values: npt.NDArray[np.float64] | None = None
-    if "dsr" in selected:
-        assert fwi_values is not None
-        dsr_values = _daily_severity_rating(fwi_values)
-
-    def finalize(values_array: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-        return values_array.reshape(-1, *spatial_shape)
-
-    result_state: CFFWISState | None = None
-    if return_state:
-        result_state = CFFWISState(
-            ffmc=FFMCState(
-                ffmc=ffmc_value.reshape(spatial_shape).copy(),
-                trailing_gap_days=None if ffmc_gap_days is None else ffmc_gap_days.reshape(spatial_shape),
-            ),
-            dmc=DMCState(
-                dmc=dmc_value.reshape(spatial_shape).copy(),
-                trailing_gap_days=None if dmc_gap_days is None else dmc_gap_days.reshape(spatial_shape),
-            ),
-            dc=DCState(
-                dc=dc_value.reshape(spatial_shape).copy(),
-                trailing_gap_days=None if dc_gap_days is None else dc_gap_days.reshape(spatial_shape),
-            ),
-        )
-    return CFFWISResult(
-        ffmc=finalize(ffmc_values) if "ffmc" in selected and ffmc_values is not None else None,
-        dmc=finalize(dmc_values) if "dmc" in selected and dmc_values is not None else None,
-        dc=finalize(dc_values) if "dc" in selected and dc_values is not None else None,
-        isi=finalize(isi_values) if "isi" in selected and isi_values is not None else None,
-        bui=finalize(bui_values) if "bui" in selected and bui_values is not None else None,
-        fwi=None if "fwi" not in selected or fwi_values is None else finalize(fwi_values),
-        dsr=None if "dsr" not in selected or dsr_values is None else finalize(dsr_values),
-        state=result_state,
+    isi_values, bui_values, fwi_values, dsr_values = _derived_cffwis_indices(
+        selected, ffmc_values, dmc_values, dc_values, wind[spin_up:]
+    )
+    result_state = _cffwis_final_state(states, code_gap_days, spatial_shape) if return_state else None
+    return _cffwis_result(
+        selected,
+        {
+            "ffmc": ffmc_values,
+            "dmc": dmc_values,
+            "dc": dc_values,
+            "isi": isi_values,
+            "bui": bui_values,
+            "fwi": fwi_values,
+            "dsr": dsr_values,
+        },
+        spatial_shape,
+        result_state,
     )
