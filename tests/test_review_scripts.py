@@ -378,6 +378,17 @@ time.sleep(30)
 """
 
 
+def _zombie(pid: int) -> bool:
+    # A killed orphan stays a zombie where PID 1 never reaps (e.g. pytest as a container's PID 1).
+    if Path("/proc/self/stat").exists():  # procfs: no `ps` needed in slim containers
+        try:
+            return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] == "Z"
+        except (OSError, IndexError):
+            return False
+    ps = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, check=False)
+    return ps.stdout.lstrip().startswith("Z")
+
+
 def _exited(pid: int, *, within: float = 10.0) -> bool:
     deadline = time.monotonic() + within
     while time.monotonic() < deadline:
@@ -385,8 +396,22 @@ def _exited(pid: int, *, within: float = 10.0) -> bool:
             os.kill(pid, 0)
         except ProcessLookupError:
             return True
+        if _zombie(pid):
+            return True
         time.sleep(0.05)
     return False
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Zombie processes are POSIX-only")
+def test_exited_counts_a_zombie_but_not_a_running_process() -> None:
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        assert not _exited(process.pid, within=0.2)
+        process.kill()  # left unreaped: a zombie that still answers os.kill(pid, 0)
+        assert _exited(process.pid)
+    finally:
+        process.kill()
+        process.wait()
 
 
 @pytest.mark.skipif(os.name != "posix", reason="The measurement worker requires POSIX process groups")
@@ -414,6 +439,7 @@ def test_spei_gamma_conditioning_cleanup_terminates_worker_descendants(
     monkeypatch.setattr(subprocess, "Popen", GroupChild)
     with pytest.raises(KeyboardInterrupt if interrupt else SystemExit):
         spei_gamma_conditioning.run_in_vonk_env({"k": 1})
+    monkeypatch.undo()  # _exited may shell out to `ps` through the real Popen
     descendant = int(pid_file.read_text())
     if not _exited(descendant):
         os.kill(descendant, signal.SIGKILL)
