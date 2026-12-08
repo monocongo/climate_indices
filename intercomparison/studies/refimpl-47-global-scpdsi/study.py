@@ -14,8 +14,8 @@ usage:
 ``prepared.json``. ``run`` calls ``scpdsi()`` once per cell, through the driver of
 ``scripts/prototype_gridded_scpdsi.py`` on the Rust kernels, and writes ``<name>/outputs.npz`` and
 ``<name>/manifest.json``. ``compare`` writes ``results/metrics.json`` and ``results/manifest.json``
-from ``run-1``; with ``--prereg-tag`` both runs must exist and come from the commit being compared,
-with a clean tree, and the manifest decides H1.
+from ``run-1``; with ``--prereg-tag`` ``prepare`` and both runs must come from the commit being
+compared, with a clean tree, and the manifest decides H1.
 """
 
 from __future__ import annotations
@@ -159,6 +159,7 @@ def _check_pinned(paths: dict[str, Path]) -> dict[str, str]:
 
 
 def prepare(work: Path, paths: dict[str, Path]) -> None:
+    started_at = _provenance.snapshot(ROOT)
     if (work / "prepared.npz").exists():
         raise SystemExit(f"{work / 'prepared.npz'}: refusing to overwrite")
     digests = _check_pinned(paths)
@@ -175,9 +176,17 @@ def prepare(work: Path, paths: dict[str, Path]) -> None:
         "awc": read_awc(paths["awc"], lat, lon),
         "product": read_product(paths["product"], lats, lons),
     }
+    if _provenance.snapshot(ROOT) != started_at:
+        raise SystemExit("the checkout changed during prepare; nothing written")
     work.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(work / "prepared.npz", **arrays)
-    record = {"inputs": digests, "prepared_sha256": prepared_digest(arrays), "cells": len(cells), "units": "inches"}
+    record = {
+        "inputs": digests,
+        "prepared_sha256": prepared_digest(arrays),
+        "cells": len(cells),
+        "units": "inches",
+        "harness": _provenance.environment(ROOT),
+    }
     contract.write_json(work / "prepared.json", record)
     print(f"{len(cells)} cells, prepared_sha256 {record['prepared_sha256']}")
 
@@ -333,22 +342,31 @@ def prereg_tag_argument(value: str) -> str:
     return f"prereg/1740-{int(match[1])}"
 
 
+def _checkout_problems(name: str, harness: dict[str, Any], environment: dict[str, Any]) -> list[str]:
+    problems = []
+    if harness["git_commit"] != environment["git_commit"]:
+        problems.append(f"{name}: made at {harness['git_commit']}, compared at {environment['git_commit']}")
+    if harness["git_dirty"]:
+        problems.append(f"{name}: made from a modified working tree")
+    return problems
+
+
 def registration_problems(
-    runs: dict[str, dict[str, Any] | None], prepared_sha256: str, environment: dict[str, Any]
+    runs: dict[str, dict[str, Any] | None], prepared: dict[str, Any], environment: dict[str, Any]
 ) -> list[str]:
-    """Why a comparison cannot be cited against the pre-registration tag; empty when it can."""
+    """Why a comparison cannot be cited against the pre-registration tag; empty when it can.
+
+    ``prepared`` is the record ``prepare`` wrote. ``prepare`` reads the product, so it must come from the
+    compared commit too.
+    """
     problems = ["comparing from a modified working tree"] if environment["git_dirty"] else []
+    problems += _checkout_problems("prepare", prepared["harness"], environment)
     for name, manifest in runs.items():
         if manifest is None:
             problems.append(f"run absent: {name}")
             continue
-        if manifest["harness"]["git_commit"] != environment["git_commit"]:
-            problems.append(
-                f"{name}: made at {manifest['harness']['git_commit']}, compared at {environment['git_commit']}"
-            )
-        if manifest["harness"]["git_dirty"]:
-            problems.append(f"{name}: made from a modified working tree")
-        if manifest["prepared_sha256"] != prepared_sha256:
+        problems += _checkout_problems(name, manifest["harness"], environment)
+        if manifest["prepared_sha256"] != prepared["prepared_sha256"]:
             problems.append(f"{name}: made from other prepared inputs")
     return problems
 
@@ -379,8 +397,9 @@ def compare(work: Path, prereg_tag: str | None) -> None:
     if first is None:
         raise SystemExit(f"{work / 'run-1'}: no run to compare")
     environment = _provenance.environment(ROOT)
+    prepared = contract.read_json(work / "prepared.json")
     registration = preregistration(prereg_tag)
-    if registration is not None and (problems := registration_problems(runs, digest, environment)):
+    if registration is not None and (problems := registration_problems(runs, prepared, environment)):
         raise SystemExit("not reportable against the pre-registration:\n  " + "\n  ".join(problems))
     if first["prepared_sha256"] != digest:
         raise SystemExit("run-1 was made from other prepared inputs")
@@ -388,7 +407,7 @@ def compare(work: Path, prereg_tag: str | None) -> None:
     excluded = exclusions(arrays, first["failures"])
     records = compare_cells(arrays, scpdsi, excluded)
     manifest = {
-        "prepared": contract.read_json(work / "prepared.json"),
+        "prepared": prepared,
         "years": list(YEARS),
         "windows": list(WINDOWS),
         "seed": SEED,

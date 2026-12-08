@@ -116,7 +116,9 @@ def test_prepare_extracts_the_selected_cells_in_inches(tmp_path: Path, inputs: d
     assert np.isnan(arrays["product"][:, 1]).all()
     assert arrays["product"].shape == (1476, 2)
     np.testing.assert_allclose(arrays["awc"], [(89 * 360 + 190 + 1) / 25.4, (90 * 360 + 190 + 1) / 25.4])
-    assert digest == json.loads((tmp_path / "work/prepared.json").read_text())["prepared_sha256"]
+    record = json.loads((tmp_path / "work/prepared.json").read_text())
+    assert digest == record["prepared_sha256"]
+    assert record["harness"]["git_commit"] == study._provenance.snapshot(study.ROOT).partition("+")[0]
 
 
 def test_prepare_refuses_a_file_that_is_not_pinned(tmp_path: Path, inputs: dict[str, Path]) -> None:
@@ -157,6 +159,9 @@ def test_compute_records_non_finite_input_without_calling_scpdsi(monkeypatch: py
     assert np.isnan(outputs[:, :, 1:]).all()
 
 
+CLEAN = {"git_commit": "0" * 40, "git_dirty": False}
+
+
 def _work(tmp_path: Path, shift: float) -> tuple[Path, dict[str, np.ndarray]]:
     """A prepared set of three cells and a run whose scPDSI is the product plus ``shift``."""
     rng = np.random.default_rng(1740)
@@ -177,7 +182,7 @@ def _work(tmp_path: Path, shift: float) -> tuple[Path, dict[str, np.ndarray]]:
     work.mkdir()
     np.savez_compressed(work / "prepared.npz", **arrays)
     digest = study.prepared_digest(arrays)
-    contract.write_json(work / "prepared.json", {"prepared_sha256": digest})
+    contract.write_json(work / "prepared.json", {"prepared_sha256": digest, "harness": CLEAN})
     scpdsi = np.vstack([np.zeros((24, 3)), np.nan_to_num(product, nan=0.0) + shift])
     _write_run(work, "run-1", scpdsi, digest)
     return work, arrays
@@ -192,7 +197,7 @@ def _write_run(work: Path, name: str, scpdsi: np.ndarray, digest: str) -> None:
         "prepared_sha256": digest,
         "output_sha256": study.prototype._digest(outputs),
         "failures": failures,
-        "harness": {"git_commit": "0" * 40, "git_dirty": False},
+        "harness": CLEAN,
     }
     contract.write_json(work / name / "manifest.json", manifest)
 
@@ -236,14 +241,19 @@ def test_compare_refuses_outputs_that_are_not_the_recorded_ones(tmp_path: Path) 
         study.compare(work, None)
 
 
-def test_registration_needs_both_runs_from_a_clean_compared_commit() -> None:
+def test_registration_needs_prepare_and_both_runs_from_a_clean_compared_commit() -> None:
     environment = {"git_commit": "a" * 40, "git_dirty": False}
     good = {"harness": {"git_commit": "a" * 40, "git_dirty": False}, "prepared_sha256": "p"}
-    assert study.registration_problems({"run-1": good, "run-2": good}, "p", environment) == []
+    assert study.registration_problems({"run-1": good, "run-2": good}, good, environment) == []
     stale = {**good, "harness": {"git_commit": "b" * 40, "git_dirty": True}}
-    problems = study.registration_problems({"run-1": stale, "run-2": None}, "q", {**environment, "git_dirty": True})
+    prepared = {**stale, "prepared_sha256": "q"}
+    problems = study.registration_problems(
+        {"run-1": stale, "run-2": None}, prepared, {**environment, "git_dirty": True}
+    )
     assert problems == [
         "comparing from a modified working tree",
+        f"prepare: made at {'b' * 40}, compared at {'a' * 40}",
+        "prepare: made from a modified working tree",
         f"run-1: made at {'b' * 40}, compared at {'a' * 40}",
         "run-1: made from a modified working tree",
         "run-1: made from other prepared inputs",
