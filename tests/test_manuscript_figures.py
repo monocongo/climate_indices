@@ -64,14 +64,27 @@ def test_every_output_renders_byte_identically_twice(built: Path, tmp_path: Path
     assert make.differences(built, tmp_path) == []
 
 
-def test_check_reports_a_stale_table_without_writing(tmp_path: Path) -> None:
+def test_check_reports_a_stale_or_missing_output_without_writing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     out = tmp_path / "manuscript-2"
     shutil.copytree(make.OUT, out)
+    assert make.main(["--check", "--out", str(out)]) == 0
     table = out / "tables" / "table3-first-stage.tex"
     stale = table.read_text(encoding="utf-8").replace("PDSI 310", "PDSI 311", 1)
     table.write_text(stale, encoding="utf-8")
+    (out / "numbers.tex").unlink()
     assert make.main(["--check", "--out", str(out)]) == 1
+    assert "numbers.tex, tables/table3-first-stage.tex" in capsys.readouterr().err
     assert table.read_text(encoding="utf-8") == stale
+    assert not (out / "numbers.tex").exists()
+
+
+def test_out_without_check_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "tables").mkdir()
+    with pytest.raises(SystemExit):
+        make.main(["--out", str(tmp_path)])
+    assert (tmp_path / "tables").is_dir()
 
 
 def test_ledger_max_d_agrees_with_the_per_division_metrics(built: Path) -> None:
@@ -95,6 +108,22 @@ def test_ledger_entries_cite_hashed_sources_and_the_study_manifest(built: Path) 
     study = doc["studies"][pipeline.STUDY31]
     assert study["manifest_sha256"] == doc["sources"][study["manifest"]]["sha256"]
     assert study["preregistration"]["tag"] == "prereg/1633-1"
+
+
+def test_study31_refuses_metrics_that_cite_another_manifest() -> None:
+    ledger = pipeline.Ledger()
+    ledger.json(pipeline.RESULTS31 / "metrics.json.gz", pipeline.STUDY31)["manifest_sha256"] = "0" * 64
+    with pytest.raises(SystemExit, match="does not cite"):
+        pipeline.study31(ledger)
+
+
+def test_table2_refuses_a_report_verdict_that_differs_from_verdicts_json(tmp_path: Path) -> None:
+    table2 = importlib.import_module("m2_table2_hypotheses")
+    ledger = pipeline.Ledger()
+    h3 = ledger.json(pipeline.RESULTS31 / "verdicts.json", pipeline.STUDY31)["hypotheses"]["H3"]
+    h3["passed"] = not h3["passed"]
+    with pytest.raises(SystemExit, match="differs from verdicts.json"):
+        table2.render(tmp_path, ledger)
 
 
 def test_ledger_refuses_bad_duplicate_and_unread_keys(tmp_path: Path) -> None:

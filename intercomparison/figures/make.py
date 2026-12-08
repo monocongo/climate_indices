@@ -37,17 +37,21 @@ def build(out: Path) -> None:
     for generated in ("figures", "tables"):
         shutil.rmtree(out / generated, ignore_errors=True)
     ledger = Ledger()
+    study31(ledger)  # refuse mismatched stores before anything is rendered
     for name in MODULES:
         importlib.import_module(name).render(out, ledger)
-    study31(ledger)
     ledger.write(out)
 
 
 def differences(committed: Path, fresh: Path) -> list[str]:
-    """Paths under either directory that are missing from the other or differ in bytes."""
+    """Paths under either directory that are missing from the other or differ in bytes; dotfiles are ignored."""
 
     def files(root: Path) -> set[str]:
-        return {path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()}
+        return {
+            path.relative_to(root).as_posix()
+            for path in root.rglob("*")
+            if path.is_file() and not path.name.startswith(".")
+        }
 
     names = sorted(files(committed) | files(fresh))
     return [
@@ -63,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true", help="compare with the committed outputs; write nothing")
     parser.add_argument("--out", type=Path, default=OUT, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.out != OUT and not args.check:
+        parser.error("--out is only for --check: a run deletes figures/ and tables/ under it")
     if not args.check:
         build(args.out)
         return 0
