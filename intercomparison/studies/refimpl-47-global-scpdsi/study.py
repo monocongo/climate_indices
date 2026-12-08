@@ -153,7 +153,8 @@ def prepared_digest(arrays: dict[str, np.ndarray]) -> str:
 
 
 def _check_pinned(paths: dict[str, Path]) -> dict[str, str]:
-    digests = {name: contract.sha256_file(path) for name, path in paths.items()}
+    # streamed: the decompressed pre file is 6.2 GB, and contract.sha256_file reads a file whole
+    digests = {name: _provenance.artifact_sha256(path) for name, path in paths.items()}
     if wrong := [f"{paths[n]}: {d}, pinned {PINNED[n]}" for n, d in digests.items() if d != PINNED[n]]:
         raise SystemExit("not the pinned files:\n  " + "\n  ".join(wrong))
     return digests
