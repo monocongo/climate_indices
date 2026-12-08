@@ -46,13 +46,13 @@ def _entries(out: Path) -> dict[str, Any]:
     return json.loads((out / "numbers.json").read_text(encoding="utf-8"))["entries"]
 
 
-def test_committed_tables_and_ledger_are_current(built: Path) -> None:
-    """Ledger and tables are compared byte for byte; figures are left to the same-platform test below.
+def test_committed_outputs_are_current(built: Path) -> None:
+    """Figures, tables and ledger are compared byte for byte.
 
     The ledger records the checksum of each source it reads, so editing palmer-comparison.md also
     makes it stale.
     """
-    stale = make.differences(make.OUT, built, figures=False)
+    stale = make.differences(make.OUT, built)
     assert stale == [], f"stale {stale}: run `uv run python intercomparison/figures/make.py`"
 
 

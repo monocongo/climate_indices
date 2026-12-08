@@ -88,6 +88,7 @@ RC = {
     "legend.fontsize": 6.5,
     "lines.linewidth": 1.0,
     "pdf.fonttype": 42,
+    "pdf.compression": 0,  # zlib builds differ (zlib-ng, Apple zlib); uncompressed streams do not
     "axes.prop_cycle": mpl.cycler(color=CATEGORICAL),
 }
 
@@ -277,7 +278,7 @@ def style() -> Iterator[None]:
 
 
 def save(fig: Figure, out: Path, name: str) -> None:
-    """Write ``fig`` as a PDF without timestamps, so a rerun gives the same bytes."""
+    """Write ``fig`` as a PDF without timestamps or version strings, so a rerun gives the same bytes."""
     path = out / "figures" / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, format="pdf", metadata={"CreationDate": None, "ModDate": None})
+    fig.savefig(path, format="pdf", metadata=dict.fromkeys(("Creator", "Producer", "CreationDate", "ModDate")))

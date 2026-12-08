@@ -43,15 +43,13 @@ def build(out: Path) -> None:
     ledger.write(out)
 
 
-def differences(committed: Path, fresh: Path, *, figures: bool = True) -> list[str]:
+def differences(committed: Path, fresh: Path) -> list[str]:
     """Paths under either directory that are missing from the other or differ in bytes."""
 
     def files(root: Path) -> set[str]:
         return {path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()}
 
     names = sorted(files(committed) | files(fresh))
-    if not figures:
-        names = [name for name in names if not name.startswith("figures/")]
     return [
         name
         for name in names
