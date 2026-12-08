@@ -338,3 +338,24 @@ def test_compare_against_the_tag_needs_a_clean_registered_run(
     document = study.metrics.read_metrics(work / "results/metrics.json")  # validates against the schema
     assert document["preregistration"] == {"tag": "prereg/1740-1", "commit": "b" * 40}
     assert json.loads((work / "results/manifest.json").read_text())["h1"]["passes"] is True
+
+
+def test_input_guards_stop_on_a_wrong_time_axis_or_a_missing_cell(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="not every month"):
+        study._months(study.MONTHS[1:], study.MONTHS, tmp_path)
+    with pytest.raises(SystemExit, match="not every month"):
+        study._months(study.MONTHS + 1, study.MONTHS, tmp_path)
+    with pytest.raises(SystemExit, match="no cell centred on"):
+        study._positions(np.array([0.25]), ["0.75"], "lat")
+
+
+@pytest.mark.parametrize(
+    ("command", "message"),
+    [(["prepare"], "prepare needs --pre, --pet, --product, --awc"), (["run"], "run needs --name")],
+)
+def test_main_names_the_missing_arguments(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: list[str], message: str
+) -> None:
+    with pytest.raises(SystemExit):
+        study.main([*command, "--work", str(tmp_path)])
+    assert message in capsys.readouterr().err
