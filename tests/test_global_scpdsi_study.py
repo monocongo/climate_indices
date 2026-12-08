@@ -301,3 +301,38 @@ def test_prereg_tag_argument_rejects_other_text(value: str) -> None:
 
 def test_prereg_tag_argument_accepts_this_ticket() -> None:
     assert study.prereg_tag_argument("prereg/1740-2") == "prereg/1740-2"
+
+
+def test_preregistration_looks_the_tag_up_without_passing_it_to_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def listing(*arguments: str) -> str:
+        calls.append(arguments)
+        return "prereg/1740-1 aaa bbb\nprereg/1740-2 ccc "
+
+    monkeypatch.setattr(study, "_git", listing)
+    assert study.preregistration("prereg/1740-1") == {"tag": "prereg/1740-1", "commit": "bbb"}  # annotated
+    assert study.preregistration("prereg/1740-2") == {"tag": "prereg/1740-2", "commit": "ccc"}  # lightweight
+    with pytest.raises(SystemExit, match="no such tag"):
+        study.preregistration("prereg/1740-3")
+    assert all("prereg/1740" not in argument for call in calls for argument in call)
+
+
+@pytest.mark.parametrize("dirty", [False, True])
+def test_compare_against_the_tag_needs_a_clean_registered_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dirty: bool
+) -> None:
+    work, arrays = _work(tmp_path, shift=0.25)
+    scpdsi = np.vstack([np.zeros((24, 3)), np.nan_to_num(arrays["product"], nan=0.0) + 0.25])
+    _write_run(work, "run-2", scpdsi, study.prepared_digest(arrays))
+    monkeypatch.setattr(study, "_git", lambda *arguments: f"prereg/1740-1 {'a' * 40} {'b' * 40}")
+    monkeypatch.setattr(study._provenance, "environment", lambda root: {**CLEAN, "git_dirty": dirty})
+    if dirty:
+        with pytest.raises(SystemExit, match="not reportable"):
+            study.compare(work, "prereg/1740-1")
+        assert not (work / "results").exists()
+        return
+    study.compare(work, "prereg/1740-1")
+    document = study.metrics.read_metrics(work / "results/metrics.json")  # validates against the schema
+    assert document["preregistration"] == {"tag": "prereg/1740-1", "commit": "b" * 40}
+    assert json.loads((work / "results/manifest.json").read_text())["h1"]["passes"] is True
