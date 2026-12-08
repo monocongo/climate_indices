@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import collections
 import importlib.util
 import json
 import sys
@@ -361,3 +362,18 @@ def test_main_names_the_missing_arguments(
     with pytest.raises(SystemExit):
         study.main([*command, "--work", str(tmp_path)])
     assert message in capsys.readouterr().err
+
+
+def test_compare_cells_adds_class_counts_and_matrices_over_cells() -> None:
+    product = np.round(np.random.default_rng(1740).normal(size=(1476, 2)) * 2, 4)
+    arrays = {"cell": np.array(["1.25:1.25", "2.25:2.25"]), "stratum": np.array(["arid", "arid"]), "product": product}
+    scpdsi = np.vstack([np.zeros((24, 2)), product + [0.25, 1.5]])
+    records, counts = study.compare_cells(arrays, scpdsi, {})
+    for window in study.WINDOWS:
+        cells = [r for r in records if r["unit"] is not None and r["options"]["window"] == window]
+        classes = collections.Counter(r["values"]["class"] for r in cells if r["row"] == 5)
+        matrix = sum(np.asarray(r["values"]["value"]) for r in cells if r["row"] == 8)
+        assert sum(classes.values()) == 2
+        for group in ("all", "arid"):
+            assert counts[window][group]["difference_class"] == dict(classes)
+            assert counts[window][group]["confusion_matrix"] == matrix.tolist()
