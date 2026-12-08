@@ -37,6 +37,7 @@ LAT, LON = np.array([-0.25, 0.25]), np.array([10.25, 10.75])
 def _awc_file(path: Path, *, cellsize: str = "1") -> Path:
     grid = np.arange(180 * 360, dtype=np.int64).reshape(180, 360) + 1  # row * 360 + col + 1
     grid[0, 1] = -9999
+    grid[0, 2] = 0  # no storage: missing, as the prereg registers
     header = f"ncols 360\nnrows 180\nxllcorner -180\nyllcorner -90\ncellsize {cellsize}\nNODATA_value -9999\n"
     path.write_text(header + "\n".join(" ".join(map(str, row)) for row in grid) + "\n", encoding="ascii")
     return path
@@ -44,12 +45,13 @@ def _awc_file(path: Path, *, cellsize: str = "1") -> Path:
 
 def test_read_awc_maps_each_centre_to_its_degree_cell_in_inches(tmp_path: Path) -> None:
     path = _awc_file(tmp_path / "wrroot.asc")
-    lat = np.array([89.75, -89.75, 0.25, -0.25, 89.25])
-    lon = np.array([-179.75, 179.75, 0.25, -0.25, -178.5])
+    lat = np.array([89.75, -89.75, 0.25, -0.25, 89.25, 89.75])
+    lon = np.array([-179.75, 179.75, 0.25, -0.25, -178.5, -177.75])
     expected_mm = [1, 179 * 360 + 359 + 1, 89 * 360 + 180 + 1, 90 * 360 + 179 + 1]
     awc = study.read_awc(path, lat, lon)
     np.testing.assert_array_equal(awc[:4], np.array(expected_mm) / 25.4)
     assert np.isnan(awc[4])  # NODATA at row 0, column 1
+    assert np.isnan(awc[5])  # 0 at row 0, column 2
 
 
 def test_read_awc_rejects_another_grid(tmp_path: Path) -> None:
