@@ -139,8 +139,11 @@ def test_run_chunk_passes_the_registered_years(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_compute_records_non_finite_input_without_calling_scpdsi(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = []
+
     def fake(precips: np.ndarray, pet: np.ndarray, awc: float, *years: int) -> tuple[Any, ...]:
         assert np.isfinite(precips).all()
+        seen.append(years)
         return (np.full_like(precips, awc),) * 4 + ({},)
 
     monkeypatch.setattr(study.prototype.palmer, "scpdsi", fake)
@@ -149,6 +152,7 @@ def test_compute_records_non_finite_input_without_calling_scpdsi(monkeypatch: py
     awc = np.array([1.0, 2.0, np.nan])
     outputs, failures = study.compute({"precip": precip, "pet": np.ones_like(precip), "awc": awc})
     assert [(cell, kind) for cell, kind, _ in failures] == [(1, "NonFiniteClimateInput"), (2, "MissingAwc")]
+    assert seen == [study.YEARS]  # the registered window, not run_chunk's REFIMPL-37 default
     assert np.all(outputs[:, :, 0] == 1.0)
     assert np.isnan(outputs[:, :, 1:]).all()
 
