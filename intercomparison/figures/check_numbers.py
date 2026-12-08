@@ -22,7 +22,9 @@ LEDGER = Path(__file__).resolve().parents[2] / "docs/research/reference-papers/m
 # LaTeX scientific notation, as _pipeline.sig writes it, becomes one token (4.22e-12), so the
 # exponent of a ledger value does not make its digits a known number.
 SCIENTIFIC = re.compile(r"(\d+(?:\.\d+)?)\s*\\times\s*10\^\{(-?\d+)\}")
-# A control word is dropped before scanning, so $\approx3.87$ and \pm0.05 show their numbers.
+# Other spellings of a minus sign become "-"; a control word is dropped before scanning, so
+# $\approx3.87$ and \pm0.05 show their numbers.
+MINUS = re.compile(r"\$-\$|\\textminus(?![a-zA-Z])\s*|\u2212")
 CONTROL = re.compile(r"\\[A-Za-z]+")
 NUMBER = re.compile(
     r"""(?:(?<![\w.-])-)?(?<![\w.])  # a minus sign counts unless it joins a word or a range (1931--1990)
@@ -41,7 +43,7 @@ SKIPPED = re.compile(
 
 
 def _tokens(text: str) -> str:
-    return CONTROL.sub(" ", SCIENTIFIC.sub(r"\1e\2", text))
+    return CONTROL.sub(" ", MINUS.sub("-", SCIENTIFIC.sub(r"\1e\2", text)))
 
 
 def problems(text: str, entries: dict[str, Any]) -> list[str]:
