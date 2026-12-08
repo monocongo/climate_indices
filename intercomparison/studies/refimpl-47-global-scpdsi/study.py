@@ -278,8 +278,8 @@ def cell_records(
     return records, [*scalars, (9, "mask_mismatch", mismatch)]
 
 
-def summary_records(scalars: dict[tuple[str, str, int, str], list[float]]) -> list[dict[str, Any]]:
-    """Rows 16 and 17 for each (window, group, row, scalar) over its units."""
+def summary_records(scalars: dict[tuple[str, str, int, str], np.ndarray]) -> list[dict[str, Any]]:
+    """Rows 16 and 17 for each (window, group, row, scalar) over its units; an excluded unit is NaN."""
     records = []
     common = {"implementations": list(IMPLEMENTATIONS), "unit": None, **COMMON}
     for (window, group, row, key), values in scalars.items():
@@ -295,12 +295,14 @@ def compare_cells(
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, dict[str, Any]]]]:
     """Per-cell records for every compared cell and window, then their summaries for all cells and by stratum.
 
-    ``scpdsi`` is the library's (month, cell) series over 1901-2025. The second result counts, per window and
-    group, the compared cells in each row 5 class and sums their row 8 matrices (protocol C3: counts, never an
-    average class).
+    ``scpdsi`` is the library's (month, cell) series over 1901-2025. An excluded cell enters the summaries as NaN,
+    so row 16's ``n_units`` is the sample and ``n_units_defined`` the cells compared. The second result counts,
+    per window and group, the compared cells in each row 5 class and sums their row 8 matrices (protocol C3:
+    counts, never an average class).
     """
     records: list[dict[str, Any]] = []
-    scalars: dict[tuple[str, str, int, str], list[float]] = {}
+    n = arrays["cell"].size
+    columns: dict[tuple[str, int, str], np.ndarray] = {}
     classes: dict[tuple[str, str], collections.Counter[str]] = collections.defaultdict(collections.Counter)
     matrices: dict[tuple[str, str], Any] = collections.defaultdict(int)
     library = scpdsi[PRODUCT_START:]
@@ -310,12 +312,19 @@ def compare_cells(
         for window, months in WINDOWS.items():
             cell_rows, values = cell_records(library[months, i], arrays["product"][months, i], cell=cell, window=window)
             records += cell_rows
+            for row, key, value in values:
+                columns.setdefault((window, row, key), np.full(n, np.nan))[i] = value
             by_row = {r["row"]: r["values"] for r in cell_rows}
             for group in ("all", str(arrays["stratum"][i])):
                 classes[window, group][by_row[5]["class"]] += 1
                 matrices[window, group] = matrices[window, group] + by_row[8]["value"]
-                for row, key, value in values:
-                    scalars.setdefault((window, group, row, key), []).append(value)
+    strata = arrays["stratum"].astype(str)
+    groups = {"all": np.ones(n, dtype=bool)} | {str(s): strata == s for s in dict.fromkeys(strata)}
+    scalars = {
+        (window, group, row, key): column[members]
+        for (window, row, key), column in columns.items()
+        for group, members in groups.items()
+    }
     counts: dict[str, dict[str, dict[str, Any]]] = collections.defaultdict(dict)
     for (window, group), counter in classes.items():
         counts[window][group] = {

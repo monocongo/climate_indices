@@ -218,8 +218,16 @@ def test_compare_writes_valid_records_for_the_compared_cells_only(tmp_path: Path
     assert next(r for r in per_cell if r["row"] == 9 and r["options"]["window"] == "1903-2025")["values"]["value"] == (
         pytest.approx(12 / 1476)
     )
-    summaries = {(r["options"]["window"], r["options"]["group"]) for r in document["records"] if r["row"] == 16}
-    assert summaries == {("1903-2025", "all"), ("1903-2025", "arid"), ("2025", "all"), ("2025", "arid")}
+    summaries = {
+        (r["options"]["window"], r["options"]["group"]): r["values"]
+        for r in document["records"]
+        if r["row"] == 16 and r["options"]["scalar"] == "bias"
+    }
+    # every sampled cell counts in n_units; only the compared one is defined (protocol: undefined values)
+    counted = {"all": (3, 1), "arid": (2, 1), "humid": (1, 0)}
+    assert {key: (s["n_units"], s["n_units_defined"]) for key, s in summaries.items()} == {
+        (window, group): units for window in study.WINDOWS for group, units in counted.items()
+    }
     assert all(r["implementations"] == ["climate_indices", "cru_scpdsi"] for r in document["records"])
     for window in study.WINDOWS:
         row = {r["row"]: r["values"] for r in per_cell if r["options"]["window"] == window}
