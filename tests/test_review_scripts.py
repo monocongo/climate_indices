@@ -8,6 +8,7 @@ import gc
 import importlib.util
 import json
 import logging
+import os
 import sys
 import weakref
 from pathlib import Path
@@ -272,34 +273,46 @@ def test_spei_gamma_conditioning_main_guards_and_payload(tmp_path: Path, monkeyp
         spei_gamma_conditioning.main(fake_csv)
 
     # Success path with matching digest and stubbed worker
-    good_digest = spei_gamma_conditioning.subset_digest(
-        [palmer_dir / "0101" / "precips.npy", palmer_dir / "0102" / "precips.npy"],
-        root=tmp_path,
-    )
+    precip_files = {path: path.read_bytes() for path in palmer_dir.glob("*/precips.npy")}
+    good_digest = spei_gamma_conditioning.subset_digest(precip_files, root=tmp_path)
     checksums.write_text(json.dumps({"precip": {"files": 2, "sha256": good_digest}}), encoding="utf-8")
     captured: list[dict[str, Any]] = []
+    worker_result: dict[str, Any] = {
+        "software": {"platform": "test-os", "python": "3.12.13", "spei": "0.8.3"},
+        "debilt_months": 1,
+        "debilt_span": "2000-01 to 2000-01",
+        "debilt_rows": [],
+        "palmer_rows": [],
+        "unit_check_inches_vs_mm": {},
+    }
+
+    changed_path = palmer_dir / "0101" / "precips.npy"
 
     def fake_worker(payload: dict[str, Any]) -> dict[str, Any]:
+        np.save(changed_path, np.zeros(4))
         captured.append(payload)
-        return {
-            "software": {"platform": "test-os", "python": "3.12.13", "spei": "0.8.3"},
-            "debilt_months": 1,
-            "debilt_span": "2000-01 to 2000-01",
-            "debilt_rows": [],
-            "palmer_rows": [],
-            "unit_check_inches_vs_mm": {},
-        }
+        return worker_result
 
     monkeypatch.setattr(spei_gamma_conditioning, "run_in_vonk_env", fake_worker)
     report = spei_gamma_conditioning.main(fake_csv)
     assert len(captured) == 1
     assert captured[0]["debilt_csv_text"] == fake_csv.decode("utf-8")
+    assert captured[0]["palmer_precip"] == {"0101": [1.0, 2.0, 3.0, 4.0], "0102": [1.0, 2.0, 3.0, 4.0]}
+    changed_path.write_bytes(precip_files[changed_path])
     assert report["inputs"]["debilt_sha256"] == fake_sha
     assert report["inputs"]["palmer_precip_sha256"] == good_digest
     assert report["inputs"]["palmer_divisions"] == 2
     assert report["software"]["platform"] == "test-os"
 
+    for dataset in ("debilt", "palmer"):
+        error_row = {"unit": dataset, "scale": 3, "error": "direct: FitError: synthetic"}
+        failed = {**worker_result, f"{dataset}_rows": [error_row]}
+        monkeypatch.setattr(spei_gamma_conditioning, "run_in_vonk_env", Mock(return_value=failed))
+        with pytest.raises(SystemExit, match=rf"fit failed for {dataset} at SPI-3: direct: FitError"):
+            spei_gamma_conditioning.main(fake_csv)
 
+
+@pytest.mark.skipif(os.name != "posix", reason="The measurement worker requires POSIX process groups")
 def test_spei_gamma_conditioning_run_in_vonk_env_argv_and_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     process = MagicMock(pid=4321, returncode=0)
     process.__enter__.return_value = process
@@ -338,8 +351,9 @@ def test_spei_gamma_conditioning_run_in_vonk_env_argv_and_errors(monkeypatch: py
         spei_gamma_conditioning.run_in_vonk_env({"k": 1})
     killpg.assert_called_once_with(4321, spei_gamma_conditioning.signal.SIGKILL)
 
-    # Ctrl-C never reaches the detached session, so the parent kills the group and re-raises
+    # Preserve Ctrl-C even if the detached group already exited before cleanup.
     killpg.reset_mock()
+    killpg.side_effect = ProcessLookupError
     process.communicate.side_effect = [KeyboardInterrupt(), (b"", b"")]
     with pytest.raises(KeyboardInterrupt):
         spei_gamma_conditioning.run_in_vonk_env({"k": 1})

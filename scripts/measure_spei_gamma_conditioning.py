@@ -42,6 +42,7 @@ import platform
 import signal
 import subprocess  # nosec B404 # Only uv runs, with module-built arguments and no shell.
 import sys
+from contextlib import suppress
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any, cast
@@ -76,10 +77,10 @@ def unit_seed(unit_name: str) -> int:
     return int.from_bytes(hashlib.sha256(unit_name.encode("utf-8")).digest()[:4], "big")
 
 
-def subset_digest(paths: list[Path], *, root: Path = ROOT) -> str:
+def subset_digest(files: dict[Path, bytes], *, root: Path = ROOT) -> str:
     """Compute the T1 subset SHA-256 (matching ``tests/test_input_tiers.py``)."""
-    names = sorted(path.relative_to(root).as_posix() for path in paths)
-    listing = "".join(f"{hashlib.sha256((root / name).read_bytes()).hexdigest()}  {name}\n" for name in names)
+    entries = sorted((path.relative_to(root).as_posix(), data) for path, data in files.items())
+    listing = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in entries)
     return hashlib.sha256(listing.encode("utf-8")).hexdigest()
 
 
@@ -373,7 +374,7 @@ def _accumulation_diff(x_roll: np.ndarray, x_dir: np.ndarray) -> float | None:
 
 
 def _fit_quality(x: np.ndarray, shape: float, loc: float, sc: float) -> dict[str, Any]:
-    """Compare one gamma fit with the sample SD and the closed-form normal MLE log-likelihood."""
+    """Use sample SD (n-1) for the ratio and MLE SD (n) for the normal likelihood."""
     sample_sd = float(np.std(x, ddof=1))
     sd_ddof0 = float(np.std(x, ddof=0))
     fitted_sd = float(np.sqrt(shape) * sc)
@@ -486,13 +487,13 @@ def _ll_stalled(x: np.ndarray, shape: float, loc: float, scale_param: float) -> 
     return bool(ll_gamma < ll_norm - LL_STALL_MARGIN)
 
 
-def _check_inches_vs_mm(div_paths: list[Path]) -> dict[str, Any]:
+def _check_inches_vs_mm(divisions: list[list[float]]) -> dict[str, Any]:
     """Compare native-inch vs millimetre (* 25.4) fits on a subset of Palmer divisions."""
     idx = pd.date_range("1895-01-01", periods=EXPECTED_PALMER_MONTHS, freq="MS")
     summary: dict[str, Any] = {
         str(scale): {
-            "units": len(div_paths),
-            "fits": len(div_paths) * 12,
+            "units": len(divisions),
+            "fits": len(divisions) * 12,
             "shape_gt_50_in": 0,
             "shape_gt_50_mm": 0,
             "stalled_in": 0,
@@ -503,8 +504,8 @@ def _check_inches_vs_mm(div_paths: list[Path]) -> dict[str, Any]:
         }
         for scale in SCALES
     }
-    for path in div_paths:
-        arr = np.load(path).astype(np.float64)
+    for values in divisions:
+        arr = np.asarray(values, dtype=np.float64)
         s_in = pd.Series(arr, index=idx)
         s_mm = pd.Series(arr * 25.4, index=idx)
         for scale in SCALES:
@@ -543,12 +544,8 @@ def _worker_main() -> None:
     debilt_span = f"{monthly.index[0]:%Y-%m} to {monthly.index[-1]:%Y-%m}"
     debilt_rows = _analyze_unit(("debilt", [float(v) for v in monthly.to_numpy()], debilt_start, True))
 
-    palmer_dir = Path(payload["palmer_dir"])
-    div_dirs = sorted(p for p in palmer_dir.iterdir() if p.is_dir() and (p / PRECIP_FILE).exists())
-    tasks = [
-        (d.name, np.load(d / PRECIP_FILE).astype(np.float64).tolist(), "1895-01-01", idx == 0)
-        for idx, d in enumerate(div_dirs)
-    ]
+    divisions = sorted(payload["palmer_precip"].items())
+    tasks = [(name, values, "1895-01-01", idx == 0) for idx, (name, values) in enumerate(divisions)]
     workers = min(os.cpu_count() or 4, 8)
     palmer_rows: list[dict[str, Any]] = []
     with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
@@ -556,7 +553,7 @@ def _worker_main() -> None:
             palmer_rows.extend(result)
 
     stride = int(payload["unit_check_stride"])
-    unit_check = _check_inches_vs_mm([d / PRECIP_FILE for d in div_dirs[::stride]])
+    unit_check = _check_inches_vs_mm([values for _, values in divisions[::stride]])
     report = {
         "software": {
             "platform": platform.platform(),
@@ -577,6 +574,8 @@ def _worker_main() -> None:
 
 def run_in_vonk_env(payload: dict[str, Any]) -> dict[str, Any]:
     """Run this script's worker inside the locked vonk_spei adapter environment."""
+    if os.name != "posix":
+        raise SystemExit("the conditioning study requires POSIX process-group support")
     command = [
         "uv",
         "run",
@@ -603,14 +602,13 @@ def run_in_vonk_env(payload: dict[str, Any]) -> dict[str, Any]:
     with process:
         try:
             stdout, stderr = process.communicate(data, timeout=600)
-        except subprocess.TimeoutExpired as error:
-            os.killpg(process.pid, signal.SIGKILL)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
+            # The detached group can exit before it receives the signal.
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
             process.communicate()
-            raise SystemExit(f"vonk_spei worker exceeded {error.timeout} seconds") from error
-        except KeyboardInterrupt:
-            # the new session hides terminal SIGINT from the worker group, so stop it here
-            os.killpg(process.pid, signal.SIGKILL)
-            process.communicate()
+            if isinstance(error, subprocess.TimeoutExpired):
+                raise SystemExit(f"vonk_spei worker exceeded {error.timeout} seconds") from error
             raise
     if process.returncode != 0:
         raise SystemExit(f"vonk_spei worker failed: {stderr[-2000:].decode(errors='replace')}")
@@ -634,25 +632,33 @@ def main(debilt_bytes: bytes) -> dict[str, Any]:
         raise SystemExit(
             f"expected {EXPECTED_PALMER_DIVISIONS} Palmer divisions in {PALMER_DIR}, found {len(div_dirs)}"
         )
-    precip_paths = [div / PRECIP_FILE for div in div_dirs]
-    for path in precip_paths:
-        arr = np.load(path)
+    precip_files: dict[Path, bytes] = {}
+    palmer_precip: dict[str, list[float]] = {}
+    for div in div_dirs:
+        path = div / PRECIP_FILE
+        data = precip_files[path] = path.read_bytes()
+        arr = np.load(io.BytesIO(data))
         if arr.shape != (EXPECTED_PALMER_MONTHS,):
-            raise SystemExit(f"{path.parent.name}: expected ({EXPECTED_PALMER_MONTHS},), found {arr.shape}")
+            raise SystemExit(f"{div.name}: expected ({EXPECTED_PALMER_MONTHS},), found {arr.shape}")
+        palmer_precip[div.name] = arr.astype(np.float64).tolist()
 
     recorded_t1 = json.loads(T1_CHECKSUMS.read_text(encoding="utf-8"))["precip"]
-    palmer_digest = subset_digest(precip_paths, root=ROOT)
+    palmer_digest = subset_digest(precip_files, root=ROOT)
     if palmer_digest != recorded_t1["sha256"]:
         raise SystemExit(f"T1/precip: sha256 {palmer_digest} does not match {T1_CHECKSUMS} ({recorded_t1['sha256']})")
 
     payload = {
         "debilt_csv_text": debilt_bytes.decode("utf-8"),
-        "palmer_dir": str(PALMER_DIR),
+        "palmer_precip": palmer_precip,
         "unit_check_stride": UNIT_CHECK_STRIDE,
     }
     raw = run_in_vonk_env(payload)
     debilt_rows = raw["debilt_rows"]
     palmer_rows = raw["palmer_rows"]
+    for rows in (debilt_rows, palmer_rows):
+        for row in rows:
+            if "error" in row:
+                raise SystemExit(f"fit failed for {row['unit']} at SPI-{row['scale']}: {row['error']}")
 
     return {
         "inputs": {
