@@ -90,6 +90,7 @@ This part has no hypothesis and no tolerance.
 - **Pair:** the library's scPDSI against the product's, over months where both are finite.
 - **Per cell and window:** pair agreement (row 4: bias as library minus product, MAE, RMSE, Pearson r, max absolute difference), difference class (row 5), class-change share (row 6), same-class and within-one share (row 7), confusion matrix (row 8) and mask mismatch (row 9). Class rows use the edges above.
 - **Across cells:** for each scalar of rows 4 to 7 and 9, the median with the 5th and 95th percentiles, `n_units` and `n_units_defined` (row 16), and a 95% bootstrap interval of the median (row 17, 10,000 draws, seed 1740). These are given for all cells and for each aridity stratum.
+- **Categorical, across cells:** row 5 classes and row 8 matrices are reported as counts and shares over the compared cells, never as an average class (protocol C3), per window, for all cells and for each aridity stratum: the number of cells in each difference class, and the row 8 matrices summed.
 - **Dependence:** the intervals treat cells as independent. Neighbouring cells share interpolated station data, so the intervals are narrower than that dependence warrants, and every interval reported says so in the same sentence.
 - **Precision:** the product's 4-decimal rounding alone can contribute up to 5e-5 in a month, so the classes *numerically identical* and *equivalent* are not expected.
 

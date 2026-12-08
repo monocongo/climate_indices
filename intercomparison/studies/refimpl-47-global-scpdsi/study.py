@@ -292,13 +292,17 @@ def summary_records(scalars: dict[tuple[str, str, int, str], list[float]]) -> li
 
 def compare_cells(
     arrays: dict[str, np.ndarray], scpdsi: np.ndarray, excluded: dict[int, list[str]]
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, dict[str, Any]]]]:
     """Per-cell records for every compared cell and window, then their summaries for all cells and by stratum.
 
-    ``scpdsi`` is the library's (month, cell) series over 1901-2025.
+    ``scpdsi`` is the library's (month, cell) series over 1901-2025. The second result counts, per window and
+    group, the compared cells in each row 5 class and sums their row 8 matrices (protocol C3: counts, never an
+    average class).
     """
     records: list[dict[str, Any]] = []
     scalars: dict[tuple[str, str, int, str], list[float]] = {}
+    classes: dict[tuple[str, str], collections.Counter[str]] = collections.defaultdict(collections.Counter)
+    matrices: dict[tuple[str, str], Any] = collections.defaultdict(int)
     library = scpdsi[PRODUCT_START:]
     for i, cell in enumerate(map(str, arrays["cell"])):
         if i in excluded:
@@ -306,10 +310,19 @@ def compare_cells(
         for window, months in WINDOWS.items():
             cell_rows, values = cell_records(library[months, i], arrays["product"][months, i], cell=cell, window=window)
             records += cell_rows
-            for row, key, value in values:
-                for group in ("all", str(arrays["stratum"][i])):
+            by_row = {r["row"]: r["values"] for r in cell_rows}
+            for group in ("all", str(arrays["stratum"][i])):
+                classes[window, group][by_row[5]["class"]] += 1
+                matrices[window, group] = matrices[window, group] + by_row[8]["value"]
+                for row, key, value in values:
                     scalars.setdefault((window, group, row, key), []).append(value)
-    return records + summary_records(scalars)
+    counts: dict[str, dict[str, dict[str, Any]]] = collections.defaultdict(dict)
+    for (window, group), counter in classes.items():
+        counts[window][group] = {
+            "difference_class": dict(counter),
+            "confusion_matrix": matrices[window, group].tolist(),
+        }
+    return records + summary_records(scalars), dict(counts)
 
 
 def _git(*arguments: str) -> str:
@@ -405,7 +418,7 @@ def compare(work: Path, prereg_tag: str | None) -> None:
         raise SystemExit("run-1 was made from other prepared inputs")
     scpdsi = _run_outputs(work, "run-1", first["output_sha256"])[0]
     excluded = exclusions(arrays, first["failures"])
-    records = compare_cells(arrays, scpdsi, excluded)
+    records, class_counts = compare_cells(arrays, scpdsi, excluded)
     manifest = {
         "prepared": prepared,
         "years": list(YEARS),
@@ -415,6 +428,7 @@ def compare(work: Path, prereg_tag: str | None) -> None:
         "n_units_compared": int(arrays["cell"].size - len(excluded)),
         "excluded": {str(arrays["cell"][i]): reasons for i, reasons in excluded.items()},
         "excluded_by_reason": dict(collections.Counter(r for reasons in excluded.values() for r in reasons)),
+        "class_counts": class_counts,
         "h1": rerun_hypothesis(runs),
         "compare": environment,
         "runs": runs,
