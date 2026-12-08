@@ -248,11 +248,13 @@ def test_compare_writes_valid_records_for_the_compared_cells_only(tmp_path: Path
     assert all(r["implementations"] == ["climate_indices", "cru_scpdsi"] for r in document["records"])
     for window in study.WINDOWS:
         row = {r["row"]: r["values"] for r in per_cell if r["options"]["window"] == window}
-        assert manifest["class_counts"][window].keys() == {"all", "arid"}
+        assert manifest["class_counts"][window].keys() == {"all", "arid", "humid"}
         for group in ("all", "arid"):
             counted = manifest["class_counts"][window][group]
             assert counted["difference_class"] == {row[5]["class"]: 1}
             assert counted["confusion_matrix"] == row[8]["value"]
+        humid = manifest["class_counts"][window]["humid"]  # no compared cell: zero counts, not absent
+        assert humid == {"difference_class": {}, "confusion_matrix": [[0] * 11] * 11}
 
 
 @pytest.mark.parametrize(("second_shift", "passes"), [(0.25, True), (0.5, False)])

@@ -327,13 +327,19 @@ def compare_cells(
         for (window, row, key), column in columns.items()
         for group, members in groups.items()
     }
-    counts: dict[str, dict[str, dict[str, Any]]] = collections.defaultdict(dict)
-    for (window, group), counter in classes.items():
-        counts[window][group] = {
-            "difference_class": dict(counter),
-            "confusion_matrix": matrices[window, group].tolist(),
+    # every group of the sample, as row 16 has: a stratum with no compared cell counts zero
+    zero = metrics.confusion_matrix(np.array([]), np.array([]), scale=PDSI_EDGES)
+    counts = {
+        window: {
+            group: {
+                "difference_class": dict(classes[window, group]),
+                "confusion_matrix": (matrices[window, group] + zero).tolist(),
+            }
+            for group in groups
         }
-    return records + summary_records(scalars), dict(counts)
+        for window in WINDOWS
+    }
+    return records + summary_records(scalars), counts
 
 
 def _git(*arguments: str) -> str:
