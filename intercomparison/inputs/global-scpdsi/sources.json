@@ -1,0 +1,38 @@
+{
+  "endpoint": "https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.10/cruts.2604091129.v4.10/",
+  "dataset": "CRU TS 4.10, run 2604091129; CRU scPDSI 1903-2025; Webb et al. (2000) root-zone water storage",
+  "retrieved_basis": "UTC clock after the last byte had arrived; for the product, the time curl -R set its modification time on completion",
+  "files": {
+    "pre": {
+      "url": "https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.10/cruts.2604091129.v4.10/pre/cru_ts4.10.1901.2025.pre.dat.nc.gz",
+      "retrieved": "2026-12-08T04:08:38Z",
+      "last_modified": "2026-06-07T00:06:19Z",
+      "size": 698006393,
+      "sha256": "b7e7a3b74e9887db74d8db62227800708ff89ebbabeed5b11f302c99a551edaa",
+      "decompressed_size": 6220812084,
+      "decompressed_sha256": "efe27c453101fd8b98b0544a198f457b872cf983a9cadb791ecd8e9cddbb3eae"
+    },
+    "pet": {
+      "url": "https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.10/cruts.2604091129.v4.10/pet/cru_ts4.10.1901.2025.pet.dat.nc.gz",
+      "retrieved": "2026-12-08T04:10:30Z",
+      "last_modified": "2026-06-07T09:36:47Z",
+      "size": 72951284,
+      "sha256": "fcc792b090a651d9a19187acf105cd726d680171d01ee48630f0a1a10816f013",
+      "decompressed_size": 1555211692,
+      "decompressed_sha256": "0bc9a1319f76d93a9f8fb8517ce82399b8c5f6e59dfcf26d802f0dbbd1e00715"
+    },
+    "product": {
+      "url": "https://crudata.uea.ac.uk/cru/data/drought/cru-ts4.10.1903-2025.scpdsi.nc",
+      "retrieved": "2026-12-08T03:48:11Z",
+      "last_modified": "2026-08-11T12:26:41Z",
+      "size": 355230575,
+      "sha256": "36a05706112b3d99910bf14ce298de55454a753554ab9ad1ba792944ec5bcd21"
+    },
+    "awc": {
+      "url": "https://data.ornldaac.earthdata.nasa.gov/protected/global_soil/WebbRosenzweig/data/wrroot.asc",
+      "downloaded": false,
+      "note": "needs an Earthdata login; the digest is the one ORNL DAAC publishes in wrroot.asc.sha256",
+      "sha256": "9d296e904990f587966d6220e9c3382248e4b948fd3ded1a2c580f1ef15df2c1"
+    }
+  }
+}

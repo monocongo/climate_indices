@@ -60,8 +60,8 @@ COMMON = {"rung": "P0", "independence": "unknown"}  # the product's code is not 
 SELECTION_PATH = ROOT / "intercomparison/inputs/t3/selection.json"
 # SHA-256 of each file prepare reads; the CRU TS digests are of the decompressed files
 PINNED = {
-    "pre": "PENDING",
-    "pet": "PENDING",
+    "pre": "efe27c453101fd8b98b0544a198f457b872cf983a9cadb791ecd8e9cddbb3eae",
+    "pet": "0bc9a1319f76d93a9f8fb8517ce82399b8c5f6e59dfcf26d802f0dbbd1e00715",
     "product": "36a05706112b3d99910bf14ce298de55454a753554ab9ad1ba792944ec5bcd21",
     "awc": "9d296e904990f587966d6220e9c3382248e4b948fd3ded1a2c580f1ef15df2c1",
 }
