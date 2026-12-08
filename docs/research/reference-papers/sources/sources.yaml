@@ -402,3 +402,111 @@ sources:
   - REFIMPL-06
   - REFIMPL-30
   notes: 'Lead from research-notes.md; REFIMPL-30 (PR #1660) ran it at 9a636117; licence not checked.'
+- id: cru-scpdsi-global-2025
+  kind: data
+  family: palmer
+  citation: 'Climatic Research Unit, University of East Anglia: global self-calibrating PDSI, 0.5 degree, January 1903
+    to December 2025, driven by CRU TS 4.10 (cru-ts4.10.1903-2025.scpdsi.nc).'
+  doi: null
+  url: https://crudata.uea.ac.uk/cru/data/drought/cru-ts4.10.1903-2025.scpdsi.nc
+  status: opened
+  opened_in: docs/research/reference-papers/global-scpdsi.md
+  license_class: unknown
+  license_evidence: 'https://crudata.uea.ac.uk/cru/data/drought/ (links the Open Database License 1.0,
+    http://opendatacommons.org/licenses/odbl/1.0/; ODbL is not a class of this manifest)'
+  committable: 'no'
+  local_path: null
+  sha256: null
+  supports: []
+  tickets:
+  - REFIMPL-47
+  notes: Metadata and land mask read only before the pre-registration; the file digest is pinned in the REFIMPL-47 study.
+- id: cru-scpdsi-readme-2025
+  kind: data-doc
+  family: palmer
+  citation: Climatic Research Unit, scpdsi.global2025.readme.txt, readme of the global scPDSI 1903-2025.
+  doi: null
+  url: https://crudata.uea.ac.uk/cru/data/drought/scpdsi.global2025.readme.txt
+  status: opened
+  opened_in: docs/research/reference-papers/global-scpdsi.md
+  license_class: unknown
+  license_evidence: null
+  committable: 'no'
+  local_path: null
+  sha256: null
+  supports: []
+  tickets:
+  - REFIMPL-47
+  notes: States the Python port of the earlier Fortran code, the spin-up change and the water holding capacity change.
+- id: vanderschrier-2013
+  kind: paper
+  family: palmer
+  citation: van der Schrier, G., Barichivich, J., Briffa, K. R., and Jones, P. D. (2013), A scPDSI-based global data set
+    of dry and wet spells for 1901-2009, J. Geophys. Res. Atmos. 118, 4025-4048.
+  doi: 10.1002/jgrd.50355
+  url: https://doi.org/10.1002/jgrd.50355
+  status: located
+  opened_in: null
+  license_class: unknown
+  license_evidence: null
+  committable: 'no'
+  local_path: null
+  sha256: null
+  supports: []
+  tickets:
+  - REFIMPL-47
+  notes: DOI from the CRU readme and the product file; on 2026-12-08 Wiley answered 403 and UEA eprints a bot check.
+- id: barichivich-2026
+  kind: paper
+  family: palmer
+  citation: Barichivich, J., Osborn, T. J., Friedman, A. R., Harris, I., van der Schrier, G., and Jones, P. D. (2026),
+    Monitoring global drought using the self-calibrating Palmer Drought Severity Index, in State of the Climate in
+    2025, Bull. Amer. Meteor. Soc. 107, S71-S72.
+  doi: 10.1175/BAMS-D-26-0141.1
+  url: https://doi.org/10.1175/BAMS-D-26-0141.1
+  status: located
+  opened_in: null
+  license_class: unknown
+  license_evidence: null
+  committable: 'no'
+  local_path: null
+  sha256: null
+  supports: []
+  tickets:
+  - REFIMPL-47
+  notes: Citation and DOI from the 2025 CRU readme; not read.
+- id: webb-2000
+  kind: data
+  family: palmer
+  citation: Webb, R. W., Rosenzweig, C. E., and Levine, E. R. (2000), Global Soil Texture and Derived Water-Holding
+    Capacities, ORNL DAAC.
+  doi: 10.3334/ORNLDAAC/548
+  url: https://daac.ornl.gov/cgi-bin/dsviewer.pl?ds_id=548
+  status: located
+  opened_in: null
+  license_class: unknown
+  license_evidence: null
+  committable: 'no'
+  local_path: null
+  sha256: null
+  supports: []
+  tickets:
+  - REFIMPL-47
+  notes: Guide and readme.txt read; wrroot.asc needs an Earthdata login and its published SHA-256 is pinned in the study.
+- id: dai-gdex-d299000
+  kind: data
+  family: palmer
+  citation: Dai Global Palmer Drought Severity Index (PDSI), NSF NCAR GDEX dataset d299000.
+  doi: 10.5065/D6QF8R93
+  url: https://gdex.ucar.edu/datasets/d299000/
+  status: opened
+  opened_in: docs/research/reference-papers/global-scpdsi.md
+  license_class: unknown
+  license_evidence: 'https://gdex.ucar.edu/datasets/d299000/ (states CC BY 4.0; not a class of this manifest)'
+  committable: 'no'
+  local_path: null
+  sha256: null
+  supports: []
+  tickets:
+  - REFIMPL-47
+  notes: 'Landing page read 2026-12-08: 2.5 degree, 1850-2018, sc_PDSI_pm; not used, by maintainer decision.'
