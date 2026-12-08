@@ -1,0 +1,259 @@
+"""REFIMPL-47 study driver (intercomparison/studies/refimpl-47-global-scpdsi/study.py), on synthetic inputs."""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import numpy as np
+import pytest
+import xarray as xr
+
+ROOT = Path(__file__).parent.parent
+
+
+def _load(name: str, path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+study = _load("refimpl47_study", ROOT / "intercomparison/studies/refimpl-47-global-scpdsi/study.py")
+contract = sys.modules["contract"]
+
+CELLS = {"arid": ["0.25:10.25"], "humid": ["-0.25:10.75"]}
+LAT, LON = np.array([-0.25, 0.25]), np.array([10.25, 10.75])
+
+
+def _awc_file(path: Path, *, cellsize: str = "1") -> Path:
+    grid = np.arange(180 * 360, dtype=np.int64).reshape(180, 360) + 1  # row * 360 + col + 1
+    grid[0, 1] = -9999
+    header = f"ncols 360\nnrows 180\nxllcorner -180\nyllcorner -90\ncellsize {cellsize}\nNODATA_value -9999\n"
+    path.write_text(header + "\n".join(" ".join(map(str, row)) for row in grid) + "\n", encoding="ascii")
+    return path
+
+
+def test_read_awc_maps_each_centre_to_its_degree_cell_in_inches(tmp_path: Path) -> None:
+    path = _awc_file(tmp_path / "wrroot.asc")
+    lat = np.array([89.75, -89.75, 0.25, -0.25, 89.25])
+    lon = np.array([-179.75, 179.75, 0.25, -0.25, -178.5])
+    expected_mm = [1, 179 * 360 + 359 + 1, 89 * 360 + 180 + 1, 90 * 360 + 179 + 1]
+    awc = study.read_awc(path, lat, lon)
+    np.testing.assert_array_equal(awc[:4], np.array(expected_mm) / 25.4)
+    assert np.isnan(awc[4])  # NODATA at row 0, column 1
+
+
+def test_read_awc_rejects_another_grid(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="1 degree global grid"):
+        study.read_awc(_awc_file(tmp_path / "half.asc", cellsize="0.5"), LAT, LON)
+
+
+def test_monthly_total_uses_the_days_of_each_month() -> None:
+    totals = study.monthly_total(np.ones((study.MONTHS.size, 1)))[:, 0]
+    assert totals[0] == 31  # January 1901
+    assert totals[1] == 28  # February 1901
+    assert totals[37] == 29  # February 1904
+    assert totals.size == 1500
+    assert totals.sum() == (np.datetime64("2026-01-01") - np.datetime64("1901-01-01")).astype(int)
+
+
+def _cru_ts(path: Path, name: str, units: str, values: np.ndarray) -> Path:
+    time = study.MONTHS.astype("datetime64[D]") + np.timedelta64(15, "D")
+    data = xr.DataArray(values, dims=("time", "lat", "lon"), coords={"time": time, "lat": LAT, "lon": LON})
+    xr.Dataset({name: data.assign_attrs(units=units)}).to_netcdf(path, engine="h5netcdf")
+    return path
+
+
+def _product(path: Path, values: np.ndarray) -> Path:
+    time = study.MONTHS[study.PRODUCT_START :].astype("datetime64[D]") + np.timedelta64(15, "D")
+    coords = {"time": time, "latitude": LAT[::-1], "longitude": LON}
+    data = xr.DataArray(values, dims=("time", "latitude", "longitude"), coords=coords)
+    encoding = {"scpdsi": {"_FillValue": -9999.0}, "time": {"units": "days since 1900-01-01 00:00:00"}}
+    xr.Dataset({"scpdsi": data}).to_netcdf(path, engine="h5netcdf", encoding=encoding)
+    return path
+
+
+@pytest.fixture
+def inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
+    selection = tmp_path / "selection.json"
+    selection.write_text(json.dumps({"cells": CELLS}), encoding="utf-8")
+    monkeypatch.setattr(study, "SELECTION_PATH", selection)
+    months = study.MONTHS.size
+    grid = np.arange(months * 4, dtype=np.float64).reshape(months, 2, 2)  # value encodes (month, lat, lon)
+    product = np.full((months - study.PRODUCT_START, 2, 2), 0.5)
+    product[:, 1, 1] = np.nan  # latitude -0.25 (stored second), longitude 10.75: masked
+    paths = {
+        "pre": _cru_ts(tmp_path / "pre.nc", "pre", "mm/month", grid),
+        "pet": _cru_ts(tmp_path / "pet.nc", "pet", "mm/day", grid + 1),
+        "product": _product(tmp_path / "scpdsi.nc", product),
+        "awc": _awc_file(tmp_path / "wrroot.asc"),
+    }
+    monkeypatch.setattr(study, "PINNED", {name: contract.sha256_file(path) for name, path in paths.items()})
+    return paths
+
+
+def test_prepare_extracts_the_selected_cells_in_inches(tmp_path: Path, inputs: dict[str, Path]) -> None:
+    study.prepare(tmp_path / "work", inputs)
+    arrays, digest = study.load_prepared(tmp_path / "work")
+    assert list(arrays["cell"]) == ["0.25:10.25", "-0.25:10.75"]
+    assert list(arrays["stratum"]) == ["arid", "humid"]
+    months = np.arange(study.MONTHS.size) * 4
+    # (lat 0.25 -> index 1, lon 10.25 -> 0) and (lat -0.25 -> 0, lon 10.75 -> 1) in the CRU TS grid
+    np.testing.assert_allclose(arrays["precip"][:, 0], (months + 2) / 25.4)
+    np.testing.assert_allclose(arrays["precip"][:, 1], (months + 1) / 25.4)
+    days = study.monthly_total(np.ones((study.MONTHS.size, 1)))[:, 0]
+    np.testing.assert_allclose(arrays["pet"][:, 0], (months + 3) * days / 25.4)
+    assert np.all(arrays["product"][:, 0] == 0.5)
+    assert np.isnan(arrays["product"][:, 1]).all()
+    assert arrays["product"].shape == (1476, 2)
+    np.testing.assert_allclose(arrays["awc"], [(89 * 360 + 190 + 1) / 25.4, (90 * 360 + 190 + 1) / 25.4])
+    assert digest == json.loads((tmp_path / "work/prepared.json").read_text())["prepared_sha256"]
+
+
+def test_prepare_refuses_a_file_that_is_not_pinned(tmp_path: Path, inputs: dict[str, Path]) -> None:
+    study.PINNED["awc"] = "0" * 64
+    with pytest.raises(SystemExit, match="not the pinned files"):
+        study.prepare(tmp_path / "work", inputs)
+    assert not (tmp_path / "work").exists()
+
+
+def test_run_chunk_passes_the_registered_years(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = []
+
+    def fake(precips: np.ndarray, pet: np.ndarray, awc: float, *years: int) -> tuple[Any, ...]:
+        seen.append(years)
+        return (np.zeros_like(precips),) * 4 + ({},)
+
+    monkeypatch.setattr(study.prototype.palmer, "scpdsi", fake)
+    study.prototype.run_chunk(np.ones((12, 1)), np.ones((12, 1)), np.ones(1), 0, years=study.YEARS)
+    assert seen == [(1901, 1901, 2025)]
+
+
+def test_compute_records_non_finite_input_without_calling_scpdsi(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake(precips: np.ndarray, pet: np.ndarray, awc: float, *years: int) -> tuple[Any, ...]:
+        assert np.isfinite(precips).all()
+        return (np.full_like(precips, awc),) * 4 + ({},)
+
+    monkeypatch.setattr(study.prototype.palmer, "scpdsi", fake)
+    precip = np.ones((study.MONTHS.size, 3))
+    precip[5, 1] = np.nan
+    awc = np.array([1.0, 2.0, np.nan])
+    outputs, failures = study.compute({"precip": precip, "pet": np.ones_like(precip), "awc": awc})
+    assert [(cell, kind) for cell, kind, _ in failures] == [(1, "NonFiniteClimateInput"), (2, "MissingAwc")]
+    assert np.all(outputs[:, :, 0] == 1.0)
+    assert np.isnan(outputs[:, :, 1:]).all()
+
+
+def _work(tmp_path: Path, shift: float) -> tuple[Path, dict[str, np.ndarray]]:
+    """A prepared set of three cells and a run whose scPDSI is the product plus ``shift``."""
+    rng = np.random.default_rng(1740)
+    product = np.round(rng.normal(size=(1476, 3)) * 2, 4)
+    product[:, 1] = np.nan  # masked in the product
+    product[:12, 0] = np.nan  # a partly masked cell
+    arrays = {
+        "cell": np.array(["1.25:1.25", "2.25:2.25", "3.25:3.25"]),
+        "stratum": np.array(["arid", "arid", "humid"]),
+        "lat": np.array([1.25, 2.25, 3.25]),
+        "lon": np.array([1.25, 2.25, 3.25]),
+        "precip": np.ones((1500, 3)),
+        "pet": np.ones((1500, 3)),
+        "awc": np.array([5.0, 5.0, 5.0]),
+        "product": product,
+    }
+    work = tmp_path / "work"
+    work.mkdir()
+    np.savez_compressed(work / "prepared.npz", **arrays)
+    digest = study.prepared_digest(arrays)
+    contract.write_json(work / "prepared.json", {"prepared_sha256": digest})
+    scpdsi = np.vstack([np.zeros((24, 3)), np.nan_to_num(product, nan=0.0) + shift])
+    _write_run(work, "run-1", scpdsi, digest)
+    return work, arrays
+
+
+def _write_run(work: Path, name: str, scpdsi: np.ndarray, digest: str) -> None:
+    outputs = np.stack([scpdsi] * len(study.prototype.OUTPUTS))
+    (work / name).mkdir()
+    np.savez_compressed(work / name / "outputs.npz", **dict(zip(study.prototype.OUTPUTS, outputs, strict=True)))
+    failures = [{"cell": "3.25:3.25", "index": 2, "class": "ConvergenceError", "message": "slope"}]
+    manifest = {
+        "prepared_sha256": digest,
+        "output_sha256": study.prototype._digest(outputs),
+        "failures": failures,
+        "harness": {"git_commit": "0" * 40, "git_dirty": False},
+    }
+    contract.write_json(work / name / "manifest.json", manifest)
+
+
+def test_compare_writes_valid_records_for_the_compared_cells_only(tmp_path: Path) -> None:
+    work, _ = _work(tmp_path, shift=0.25)
+    study.compare(work, None)
+    document = study.metrics.read_metrics(work / "results/metrics.json")  # validates against the schema
+    manifest = json.loads((work / "results/manifest.json").read_text())
+    assert manifest["excluded"] == {"2.25:2.25": ["ProductMasked"], "3.25:3.25": ["ConvergenceError"]}
+    assert manifest["n_units_compared"] == 1
+    assert manifest["h1"] is None
+    per_cell = [r for r in document["records"] if r["unit"] is not None]
+    assert {r["unit"] for r in per_cell} == {"1.25:1.25"}
+    agreement = next(r for r in per_cell if r["row"] == 4 and r["options"]["window"] == "1903-2025")
+    assert agreement["values"]["bias"] == pytest.approx(0.25)
+    assert agreement["values"]["n"] == 1476 - 12
+    assert next(r for r in per_cell if r["row"] == 9 and r["options"]["window"] == "1903-2025")["values"]["value"] == (
+        pytest.approx(12 / 1476)
+    )
+    summaries = {(r["options"]["window"], r["options"]["group"]) for r in document["records"] if r["row"] == 16}
+    assert summaries == {("1903-2025", "all"), ("1903-2025", "arid"), ("2025", "all"), ("2025", "arid")}
+    assert all(r["implementations"] == ["climate_indices", "cru_scpdsi"] for r in document["records"])
+
+
+@pytest.mark.parametrize(("second_shift", "passes"), [(0.25, True), (0.5, False)])
+def test_compare_decides_h1_from_the_two_runs(tmp_path: Path, second_shift: float, passes: bool) -> None:
+    work, arrays = _work(tmp_path, shift=0.25)
+    scpdsi = np.vstack([np.zeros((24, 3)), np.nan_to_num(arrays["product"], nan=0.0) + second_shift])
+    _write_run(work, "run-2", scpdsi, study.prepared_digest(arrays))
+    study.compare(work, None)
+    assert json.loads((work / "results/manifest.json").read_text())["h1"]["passes"] is passes
+
+
+def test_compare_refuses_outputs_that_are_not_the_recorded_ones(tmp_path: Path) -> None:
+    work, _ = _work(tmp_path, shift=0.25)
+    manifest = json.loads((work / "run-1/manifest.json").read_text())
+    manifest["output_sha256"] = "0" * 64
+    contract.write_json(work / "run-1/manifest.json", manifest)
+    with pytest.raises(SystemExit, match="not the outputs its manifest records"):
+        study.compare(work, None)
+
+
+def test_registration_needs_both_runs_from_a_clean_compared_commit() -> None:
+    environment = {"git_commit": "a" * 40, "git_dirty": False}
+    good = {"harness": {"git_commit": "a" * 40, "git_dirty": False}, "prepared_sha256": "p"}
+    assert study.registration_problems({"run-1": good, "run-2": good}, "p", environment) == []
+    stale = {**good, "harness": {"git_commit": "b" * 40, "git_dirty": True}}
+    problems = study.registration_problems({"run-1": stale, "run-2": None}, "q", {**environment, "git_dirty": True})
+    assert problems == [
+        "comparing from a modified working tree",
+        f"run-1: made at {'b' * 40}, compared at {'a' * 40}",
+        "run-1: made from a modified working tree",
+        "run-1: made from other prepared inputs",
+        "run absent: run-2",
+    ]
+
+
+@pytest.mark.parametrize(
+    "value", ["prereg/1740-0", "prereg/1740-01", "prereg/1633-1", "--upload-pack=x", "prereg/1740-1x"]
+)
+def test_prereg_tag_argument_rejects_other_text(value: str) -> None:
+    with pytest.raises(argparse.ArgumentTypeError):
+        study.prereg_tag_argument(value)
+
+
+def test_prereg_tag_argument_accepts_this_ticket() -> None:
+    assert study.prereg_tag_argument("prereg/1740-2") == "prereg/1740-2"
