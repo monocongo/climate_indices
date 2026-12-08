@@ -5,7 +5,8 @@
 A number in a ``.tex`` file passes when it is written as ``\\ledger{key}`` with a key the ledger
 holds, when it equals a value the ledger prints, or when the file lists it on a
 ``% ledger-allow:`` line (years, registered thresholds, counts of figures). Comments, citations,
-cross-references, labels, file inputs, package and environment names are not scanned.
+cross-references, labels, file inputs, package and environment names are not scanned, and
+``\\input`` and ``\\include`` are not followed: pass every ``.tex`` file of the manuscript.
 """
 
 from __future__ import annotations
@@ -21,18 +22,26 @@ LEDGER = Path(__file__).resolve().parents[2] / "docs/research/reference-papers/m
 # LaTeX scientific notation, as _pipeline.sig writes it, becomes one token (4.22e-12), so the
 # exponent of a ledger value does not make its digits a known number.
 SCIENTIFIC = re.compile(r"(\d+(?:\.\d+)?)\s*\\times\s*10\^\{(-?\d+)\}")
-NUMBER = re.compile(r"(?<![\w.])\d+(?:,\d{3})*(?:\.\d+)?(?:e-?\d+)?(?!\w)")
+# A control word is dropped before scanning, so $\approx3.87$ and \pm0.05 show their numbers.
+CONTROL = re.compile(r"\\[A-Za-z]+")
+NUMBER = re.compile(
+    r"""(?:(?<![\w.-])-)?(?<![\w.])  # a minus sign counts unless it joins a word or a range (1931--1990)
+    (?:(?:\d+(?:,\d{3})*)?\.\d+(?:e-?\d+)?(?!\d)  # a decimal, also .05; a suffix (2.5th) does not hide it
+    |\d+(?:,\d{3})*(?:e-?\d+)?(?!\w))  # an integer; one glued to letters (H1a, 4d266838) is a name""",
+    re.VERBOSE,
+)
 ALLOW = re.compile(r"^\s*%\s*ledger-allow:(.*)$")
 COMMENT = re.compile(r"(?<!\\)%.*")
 KEYED = re.compile(r"\\ledger\{([^}]*)\}")
 SKIPPED = re.compile(
-    r"\\(?:[a-zA-Z]*cite[a-zA-Z]*|[a-zA-Z]*ref|label|input|include|includegraphics|usepackage|documentclass"
+    r"\\hyperref\[[^\]]*\]"  # the label only: the link text is prose
+    r"|\\(?:[a-zA-Z]*cite[a-zA-Z]*|[a-zA-Z]*ref|label|input|include|includegraphics|usepackage|documentclass"
     r"|begin|end|url)(?![a-zA-Z])\*?(?:\[[^\]]*\])*(?:\{[^}]*\})?"
 )
 
 
 def _tokens(text: str) -> str:
-    return SCIENTIFIC.sub(r"\1e\2", text)
+    return CONTROL.sub(" ", SCIENTIFIC.sub(r"\1e\2", text))
 
 
 def problems(text: str, entries: dict[str, Any]) -> list[str]:

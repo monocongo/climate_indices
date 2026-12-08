@@ -188,6 +188,11 @@ LEDGER = {
         ("ok\nthe largest difference is 3.87", ["line 2: 3.87 is not in the ledger"]),
         (r"$4.22\times10^{-12}$ here, $4.2\times10^{-12}$ there", ["line 1: 4.2e-12 is not in the ledger"]),
         ("12 months", ["line 1: 12 is not in the ledger"]),
+        ("11,676 months", ["line 1: 11,676 is not in the ledger"]),
+        (r"differences reach $\approx3.87$", ["line 1: 3.87 is not in the ledger"]),
+        ("the 2.5th percentile, p < .05", ["line 1: 2.5 is not in the ledger", "line 1: .05 is not in the ledger"]),
+        ("$-6.286$ and -6.286", ["line 1: -6.286 is not in the ledger", "line 1: -6.286 is not in the ledger"]),
+        (r"\hyperref[tab:2]{a gap of 3.87}", ["line 1: 3.87 is not in the ledger"]),
     ],
 )
 def test_check_numbers(text: str, expected: list[str]) -> None:
