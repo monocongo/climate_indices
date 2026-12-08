@@ -21,7 +21,7 @@ The study changes no status in [`VALIDATION.md`](../../../VALIDATION.md).
 
 The product file was opened before this registration, for its attributes and its land mask only.
 No product value was read, compared or summarised, and `scpdsi()` has been run on only 3 of these cells, in the dry run below.
-Sources: the file's global attributes, the [2025 readme](https://crudata.uea.ac.uk/cru/data/drought/scpdsi.global2025.readme.txt), the [CRU drought page](https://crudata.uea.ac.uk/cru/data/drought/) and the [CRU TS 4.10 release notes](https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.10/Release_Notes_CRU_TS_4.10.txt), all read on 2026-12-08.
+Sources: the file's global attributes, the [2025 readme](https://crudata.uea.ac.uk/cru/data/drought/scpdsi.global2025.readme.txt), the [CRU drought page](https://crudata.uea.ac.uk/cru/data/drought/) and the [CRU TS 4.10 release notes](https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.10/Release_Notes_CRU_TS_4.10.txt), all read on 2026-12-08 UTC.
 
 | Item | Product | Source |
 | --- | --- | --- |
@@ -39,11 +39,11 @@ Sources: the file's global attributes, the [2025 readme](https://crudata.uea.ac.
 | Precision | rounded to 4 decimals | `history` |
 | Licence | Open Database License 1.0 | CRU drought page |
 
-- The method paper ([van der Schrier et al., 2013](https://doi.org/10.1002/jgrd.50355)) could not be read: on 2026-12-08 Wiley answered 403 and the UEA repository a bot check. Every method axis not in the table is unverified (protocol C3 and C6).
+- The method paper ([van der Schrier et al., 2013](https://doi.org/10.1002/jgrd.50355)) could not be read: on 2026-12-08 UTC Wiley answered 403 and the UEA repository a bot check. Every method axis not in the table is unverified (protocol C3 and C6).
 - The product's land mask over the sample, read before this registration: 227 of the 1,000 cells have no value in any month (hyper-arid 136, arid 15, semi-arid 18, dry sub-humid 27, humid 31), and 18 more have no value in some months (2, 6, 3, 4, 3).
 - A dry run before this registration read the pinned CRU TS 4.10 `pre` and `pet` at all 1,000 cells: none has a non-finite month. It ran `scpdsi()` on the first 3 hyper-arid cells with a stand-in soil value of 5 inches, not the registered soil: 2 raised `ConvergenceError` ("scPDSI K-prime calibration produced non-finite values"). Its outputs were not kept.
 - On NCEI's divisional inputs, `scpdsi()` differs from nClimDiv PDSI by a median absolute 0.4731 ([`tests/test_nclimdiv_reference.py`](../../../tests/test_nclimdiv_reference.py)). That comparison uses another product, other inputs and another calibration; it sets no expectation here.
-- The Dai sc_PDSI_pm product ([GDEX d299000](https://gdex.ucar.edu/datasets/d299000/): 2.5 degree, 1850 to 2018, CC BY 4.0) was read and is not included, by the maintainer's decision on 2026-12-07.
+- The Dai sc_PDSI_pm product ([GDEX d299000](https://gdex.ucar.edu/datasets/d299000/): 2.5 degree, 1850 to 2018, CC BY 4.0) was read and is not included: the maintainer had decided to leave it out before it was read.
 
 ### Fixed choices
 

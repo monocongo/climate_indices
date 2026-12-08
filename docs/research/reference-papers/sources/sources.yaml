@@ -455,7 +455,7 @@ sources:
   supports: []
   tickets:
   - REFIMPL-47
-  notes: DOI from the CRU readme and the product file; on 2026-12-08 Wiley answered 403 and UEA eprints a bot check.
+  notes: DOI from the CRU readme and the product file; on 2026-12-08 UTC Wiley answered 403 and UEA eprints a bot check.
 - id: barichivich-2026
   kind: paper
   family: palmer
@@ -509,4 +509,4 @@ sources:
   supports: []
   tickets:
   - REFIMPL-47
-  notes: 'Landing page read 2026-12-08: 2.5 degree, 1850-2018, sc_PDSI_pm; not used, by maintainer decision.'
+  notes: 'Landing page read 2026-12-08 UTC: 2.5 degree, 1850-2018, sc_PDSI_pm; not used, by maintainer decision.'
