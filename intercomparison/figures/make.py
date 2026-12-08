@@ -34,10 +34,10 @@ MODULES = (
 
 
 def build(out: Path) -> None:
+    ledger = Ledger()
+    study31(ledger)  # refuse mismatched stores before anything is deleted or rendered
     for generated in ("figures", "tables"):
         shutil.rmtree(out / generated, ignore_errors=True)
-    ledger = Ledger()
-    study31(ledger)  # refuse mismatched stores before anything is rendered
     for name in MODULES:
         importlib.import_module(name).render(out, ledger)
     ledger.write(out)
