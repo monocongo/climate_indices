@@ -836,6 +836,73 @@ def test_loglogistic_fit_of_near_symmetric_samples_matches_python():
     np.testing.assert_allclose(rust_shapes, shapes, rtol=RTOL, atol=ATOL)
 
 
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+def test_loglogistic_fit_matches_python_across_pelglo_branches(sign):
+    """Rust GLO fit matches clean-room pelglo in the small-shape series and near-unit reflection."""
+    # Centered ramp with large spread: exposes cancellation in (1 - gg) / k for 1e-6 < |k| < 1e-3
+    # where loc is near zero so relative and absolute tolerances both bite.
+    centered = (np.arange(1.0, 61.0) - 30.5) * 1e4
+    series_near_cutoff = centered.copy()
+    series_near_cutoff[-1] += 2e1  # |t3| ~ 3.3e-6, inside |k| < 1e-3 series
+    series_below_switch = centered.copy()
+    series_below_switch[-1] += 5.5e3  # |t3| ~ 9e-4, just below 1e-3
+    direct_above_switch = centered.copy()
+    direct_above_switch[-1] += 7.0e3  # |t3| ~ 1.1e-3, just above 1e-3
+    # Shift location away from zero so 1-ulp libm differences in sin(pi * k) stay well inside rtol * |loc|.
+    direct_above_switch += 5e4
+
+    # Near |k| = 1: exposes sin(pi |k|) precision loss when not reflected about pi / 2.
+    near_unit = np.full(60, 1.0)
+    near_unit += np.arange(60.0) * 1e-11
+    near_unit[-1] = 1e3
+
+    block = sign * np.column_stack([series_near_cutoff, series_below_switch, direct_above_switch, near_unit])
+    t3 = np.abs(lmoments._raw_moments(block)[3])
+    assert 1e-6 < t3[0] < 1e-5
+    assert 5e-4 < t3[1] < 1e-3
+    assert 1e-3 < t3[2] < 2e-3
+    assert 1.0 - t3[3] < 1e-10
+
+    locs, scales, shapes, valid = lmoments.fit_glo_spatial(block)
+    rust_locs, rust_scales, rust_shapes, rust_valid = native.loglogistic_parameters(block)
+    assert valid.all()
+    np.testing.assert_array_equal(rust_valid, valid)
+    for actual, wanted in zip((rust_locs, rust_scales, rust_shapes), (locs, scales, shapes), strict=True):
+        _assert_parity(np.asarray(actual), wanted)
+    # Near unit shape, scale is ~1e-10 (comparable to ATOL), so atol=0.0 is needed to check reflected
+    # sinc; scale is proportional to 1 - |shape| ~ 6e-12, so this also relies on bitwise-identical
+    # L-moments between sample_lmoments and _raw_moments (1 ulp of t3 moves scale by ~2e-5 relative).
+    np.testing.assert_allclose(rust_scales, scales, rtol=RTOL, atol=0.0)
+    # Check the negative-stride view before asfortranarray copies it.
+    expected = rust_locs, rust_scales, rust_shapes, rust_valid
+    for view in (block[::-1], np.asfortranarray(block[::-1])):
+        for actual, wanted in zip(native.loglogistic_parameters(view), expected, strict=True):
+            np.testing.assert_array_equal(actual, wanted)
+
+
+def test_loglogistic_fit_rejects_invalid_columns_as_python_does():
+    """Columns with unusable L-moments (|t3| >= 1, constant, infinite, short, -0.0) match Python."""
+    unit_skew = np.zeros(40)
+    unit_skew[-1] = 1e-320
+    unit_skew[-2] = 1e-322
+    block = np.column_stack(
+        [
+            unit_skew,
+            np.full(40, 990.1),
+            np.where(np.arange(40) == 0, np.inf, np.arange(40.0)),
+            np.where(np.arange(40) < 3, np.arange(40.0), np.nan),
+            np.full(40, -0.0),
+        ]
+    )
+    locs, scales, shapes, valid = lmoments.fit_glo_spatial(block)
+    rust_locs, rust_scales, rust_shapes, rust_valid = native.loglogistic_parameters(block)
+    assert not valid.any()
+    np.testing.assert_array_equal(rust_valid, valid)
+    np.testing.assert_array_equal(rust_locs, locs)
+    np.testing.assert_array_equal(rust_scales, scales)
+    np.testing.assert_array_equal(rust_shapes, shapes)
+
+
 def test_small_skew_cdf_is_the_normal_cdf_in_both_tails():
     """A zero skew is the normal CDF, i.e. Cephes ``ndtr``, including its far tails."""
     z = np.array([-40.0, -8.0, -1.0, -0.1, 0.0, 0.1, 1.0, 8.0, 40.0])
