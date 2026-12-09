@@ -1094,6 +1094,18 @@ class TestXarrayAdapterDispatchBranches:
         with pytest.raises(ValueError, match="identity requires at least one positional argument"):
             identity(values=np.ones(3))
 
+    def test_kernel_name_is_fixed_at_decoration(self):
+        """Renaming the kernel after decoration leaves the name in the errors it raised at decoration."""
+
+        def identity(values: np.ndarray) -> np.ndarray:
+            return values
+
+        wrapped = xarray_adapter()(identity)
+        identity.__name__ = "renamed"
+
+        with pytest.raises(ValueError, match="^identity requires at least one positional argument"):
+            wrapped(values=np.ones(3))
+
     def test_logs_when_the_kernel_drops_an_input_nan(self, monthly_precip_with_nan, caplog, capsys):
         """A kernel that fills an input NaN breaks the propagation contract: warn, still return."""
 

@@ -1538,7 +1538,8 @@ class _AdapterSpec:
 
     def __post_init__(self) -> None:
         """Reject a registration the wrapped function cannot satisfy, at decoration time."""
-        # a callable without __name__/__qualname__ fails here, as it did when the decorator read them eagerly
+        # read both once, here: a callable without __name__/__qualname__ fails at decoration, and a later
+        # rename of the function leaves the names the wrapper copied at decoration unchanged
         _ = (self.func_name, self.implementation)
         declared = set(self.signature.parameters)
         if isinstance(self.calendar, str) and self.calendar not in declared:
@@ -1554,15 +1555,15 @@ class _AdapterSpec:
                 f"{self.func_name} declares cf_metadata_variants but no metadata_variant_parameter to select one"
             )
 
-    @property
+    @functools.cached_property
     def func_name(self) -> str:
-        """The wrapped function's name (Callable declares neither ``__name__`` nor ``__qualname__``)."""
+        """The wrapped function's name at decoration (Callable declares neither ``__name__`` nor ``__qualname__``)."""
         name: str = cast(Any, self.func).__name__
         return name
 
-    @property
+    @functools.cached_property
     def implementation(self) -> str:
-        """The wrapped function's qualified name, for the provenance record."""
+        """The wrapped function's qualified name at decoration, for the provenance record."""
         return f"{self.func.__module__}.{cast(Any, self.func).__qualname__}"
 
     @property
