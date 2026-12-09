@@ -4231,9 +4231,13 @@ marshalling. A new family module also goes into `NATIVE_FAMILIES` in
 
 The index dispatch helper is named `_native_<kernel>`, lives next to the Python
 implementation it ports in `compute.py`, and is reached by its public callers in
-`drought/indices.py` as `compute._native_<kernel>`. It returns `None` when a routing
-condition fails, and its caller then runs the Python path (as
-`_native_gamma_probabilities` and `_native_gamma_parameters` do). The fire and flood
+`drought/indices.py` as `compute._native_<kernel>`. A migrated distribution family
+keeps its dispatch helpers in `_distributions/<family>.py` instead, reads
+`compute._native` as its switch, and calls them only from inside that module: in
+`_distributions/gamma.py`, `fit_parameters` (which `compute.gamma_parameters`
+delegates to) calls `_native_parameters`, and `transform` calls
+`_native_probabilities`. Each helper returns `None` when a routing condition fails,
+and its caller then runs the Python path. The fire and flood
 recurrences use a different pattern: `fire/_native.py` and `flood/_native.py` define
 functions such as `moisture_code_recurrence` and `api_recurrence`, which return a
 callable for the shared daily runner rather than a computed result. Dispatch takes

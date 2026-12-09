@@ -125,7 +125,8 @@ def test_fit_diagnostics_parity(monkeypatch: pytest.MonkeyPatch) -> None:
             compute.Periodicity.monthly,
         ),
     )
-    assert calls == {"gamma_parameters", "gamma_ks_statistics"}
+    # fit_diagnostics evaluates K-S through gamma's transform CDF (#1832), which dispatches to gamma_probabilities.
+    assert calls == {"gamma_parameters", "gamma_ks_statistics", "gamma_probabilities"}
     conftest.assert_native_parity(rust, python)
 
 
