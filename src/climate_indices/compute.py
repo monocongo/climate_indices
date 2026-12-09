@@ -16,7 +16,7 @@ import scipy.special
 import scipy.stats
 from structlog.stdlib import BoundLogger
 
-from climate_indices import _native_backend, lmoments, utils
+from climate_indices import _distributions, _native_backend, lmoments, utils
 from climate_indices._calibration_period import MIN_CALIBRATION_YEARS as MIN_CALIBRATION_YEARS
 from climate_indices._calibration_period import CalibrationPeriod, resolve_calibration_period
 from climate_indices.exceptions import (
@@ -3758,17 +3758,10 @@ def _validate_pool_window_days(
         )
 
 
-# canonical fitting-parameter keys every surface resolves through
+# canonical fitting-parameter keys every surface resolves through, read from the family table
 _PARAMETER_KEYS: dict[str, tuple[str, ...]] = {
-    "gamma": ("alpha", "beta", "prob_zero"),
-    "pearson": ("prob_zero", "loc", "scale", "skew"),
-    "loglogistic": ("loc", "scale", "shape"),
-    "gev": ("loc", "scale", "shape"),
-    "beta": ("alpha", "beta", "prob_zero", "prob_one"),
+    distribution.value: entry.keys for distribution, entry in _distributions.FAMILIES.items() if entry.keys
 }
-
-# the distributions fit_and_standardize() accepts: every keyed fit plus the empirical rank-based transform
-_SUPPORTED_DISTRIBUTIONS: tuple[str, ...] = (*_PARAMETER_KEYS, "empirical")
 
 
 def _broadcast_parameters(
@@ -3967,6 +3960,15 @@ class FittedDistribution:
     pool_window_days: int = 0
     scale: int = 1
 
+    @property
+    def family(self) -> "_distributions.Family":
+        """This fit's entry in the distribution family table."""
+        return _distributions.family(self.distribution)
+
+    def __post_init__(self) -> None:
+        """Reject a ``Distribution`` member with no table entry, instead of transforming it as log-logistic."""
+        _distributions.family(self.distribution)
+
     @classmethod
     def validate_supplied(cls, values: np.ndarray, distribution: "Distribution", params: dict[str, Any]) -> None:
         """Reject a partial or mis-shaped caller-supplied parameter set, before any fit.
@@ -3975,35 +3977,7 @@ class FittedDistribution:
         caller's argument error raises from every surface regardless of whether the
         values carry any data.
         """
-        kind = distribution.value
-        if kind in ("gamma", "beta"):
-            # gamma takes the probability of zero alone; beta takes both boundary masses
-            # and the shapes as one broadcast pair. A stray prob_one on a gamma fit stays
-            # ignored rather than newly rejected, as it has been (see api-changes.md).
-            supplied_prob_zero = params.get("prob_zero")
-            if supplied_prob_zero is not None:
-                _validate_probability_mass(values, supplied_prob_zero, "prob_zero")
-            alphas, betas = params.get("alpha"), params.get("beta")
-            if alphas is not None or betas is not None:
-                _validate_broadcastable_parameters(values.shape, (("alpha", alphas), ("beta", betas)))
-            if kind == "beta":
-                _validate_beta_parameters(values, params)
-            return
-
-        if kind == "empirical":
-            _validate_empirical_fitting_params(distribution, params)
-            return
-
-        keys = _PARAMETER_KEYS[kind]
-        supplied = [params.get(key) for key in keys]
-        if any(parameter is None for parameter in supplied) and not all(parameter is None for parameter in supplied):
-            label = {"pearson": "Pearson Type III", "gev": "gev"}.get(kind, "log-logistic")
-            raise ValueError(
-                f"At least one but not all of the {label} fitting parameters are specified -- "
-                "either none or all of these must be specified"
-            )
-        if not all(parameter is None for parameter in supplied):
-            _validate_pearson_parameter_cells(values, tuple(zip(keys, supplied, strict=True)))
+        _distributions.family(distribution).validate(values, params)
 
     @classmethod
     def resolve(
@@ -4028,12 +4002,11 @@ class FittedDistribution:
         Deprecated key aliases are normalized here. ``_validated`` lets an internal
         caller that already validated the supplied set skip the second validation.
         """
-        if getattr(distribution, "value", None) not in _SUPPORTED_DISTRIBUTIONS:
-            raise ValueError(f"Unsupported distribution: {distribution}")
+        entry = _distributions.family(distribution)
         _validate_pool_window_days(pool_window_days, periodicity, distribution, scale=scale)
         _validate_empirical_fitting_params(distribution, fitting_params)
         # Padding a masked partial year discards its mask, so fill before folding.
-        if distribution.value == "empirical" and np.ma.isMaskedArray(values):
+        if entry.keeps_sample and np.ma.isMaskedArray(values):
             values = np.ma.filled(values.astype(float), np.nan)
         # fold a 1-D series like the transforms do, so the period-axis validation and
         # the period-to-cell broadcast see the same shape the index pipeline uses
@@ -4041,31 +4014,12 @@ class FittedDistribution:
         params = _normalize_fitting_params(fitting_params) or {}
         if not _validated:
             cls.validate_supplied(values, distribution, params)
-        kind = distribution.value
-        if kind == "empirical":
-            calibration_values, _, _ = _calibration_block(
-                values, data_start_year, calibration_start_year, calibration_end_year, periodicity
-            )
-            return cls(distribution, {}, periodicity, calibration_values, pool_window_days, scale)
-        if kind == "gamma":
-            parameters = _resolve_gamma_parameters(
-                values, params, data_start_year, calibration_start_year, calibration_end_year, periodicity
-            )
-        elif kind == "beta":
-            parameters = _resolve_beta_parameters(
-                values, params, data_start_year, calibration_start_year, calibration_end_year, periodicity
-            )
-        elif kind == "pearson":
-            parameters = _resolve_pearson_parameters(
-                values, params, data_start_year, calibration_start_year, calibration_end_year, periodicity
-            )
-        elif kind in ("loglogistic", "gev"):
-            parameters = _resolve_location_scale_shape_parameters(
-                kind, values, params, data_start_year, calibration_start_year, calibration_end_year, periodicity
-            )
-        else:
-            raise ValueError(f"Unsupported distribution: {distribution}")
-        return cls(distribution, parameters, periodicity)
+        parameters, sample = entry.resolve(
+            values, params, data_start_year, calibration_start_year, calibration_end_year, periodicity
+        )
+        if sample is None:
+            return cls(distribution, parameters, periodicity)
+        return cls(distribution, parameters, periodicity, sample, pool_window_days, scale)
 
     def transform(
         self,
@@ -4075,8 +4029,7 @@ class FittedDistribution:
         zero_handling: ZeroHandling = "classic",
     ) -> np.ndarray:
         """Transform values through the resolved fit without re-entering public adapters."""
-        kind = self.distribution.value
-        if kind != "gamma":
+        if not self.family.early_missing_return:
             # A reused fit can see different cells. Reject a mismatch before the
             # all-missing return, as the public adapters' re-validation did, but after
             # their argument checks; gamma keeps its historical early return.
@@ -4091,7 +4044,8 @@ class FittedDistribution:
 
     def _validate_cell_layout(self, values: np.ndarray) -> np.ndarray | None:
         """Return the fit's Calibration Period sample aligned to ``values``, if it has one."""
-        if self.distribution.value == "empirical":
+        entry = self.family
+        if entry.keeps_sample:
             sample = self.calibration_values
             if sample is None:
                 raise ValueError("An empirical fit requires a Calibration Period sample")
@@ -4104,14 +4058,12 @@ class FittedDistribution:
                 )
             return sample
 
-        keys: tuple[str, ...]
-        if self.distribution.value in ("gamma", "beta"):
-            _validate_broadcastable_parameters(
-                values.shape, tuple((key, self.parameters[key]) for key in ("alpha", "beta"))
-            )
-            keys = ("prob_zero", "prob_one") if self.distribution.value == "beta" else ("prob_zero",)
-        else:
-            keys = _PARAMETER_KEYS.get(self.distribution.value, ())
+        keys = entry.keys
+        if entry.shapes_broadcast:
+            # the shape pair broadcasts against the block; only the boundary masses match its cells
+            shapes = tuple(key for key in keys if key not in entry.masses)
+            _validate_broadcastable_parameters(values.shape, tuple((key, self.parameters[key]) for key in shapes))
+            keys = entry.masses
         _validate_pearson_parameter_cells(values, tuple((key, self.parameters[key]) for key in keys))
         return None
 
@@ -4119,43 +4071,9 @@ class FittedDistribution:
         self, values: np.ndarray, output_scale: OutputScale, zero_handling: ZeroHandling, log: BoundLogger
     ) -> np.ndarray:
         """Broadcast once and run the private kernel for already-prepared values."""
-        kind = self.distribution.value
         sample = self._validate_cell_layout(values)
         parameters = _broadcast_parameters(values, self.parameters)
-        if kind == "gamma":
-            result = _gamma_fit(
-                values, parameters["alpha"], parameters["beta"], parameters["prob_zero"], output_scale, zero_handling
-            )
-        elif kind == "pearson":
-            result = _pearson_fit(
-                values,
-                parameters["prob_zero"],
-                parameters["skew"],
-                parameters["loc"],
-                parameters["scale"],
-                output_scale,
-                zero_handling,
-            )
-        elif kind == "beta":
-            result = _beta_fit(
-                values,
-                parameters["alpha"],
-                parameters["beta"],
-                parameters["prob_zero"],
-                parameters["prob_one"],
-                output_scale,
-                zero_handling,
-            )
-        elif kind == "empirical":
-            if sample is None:
-                raise ValueError("An empirical fit requires a Calibration Period sample")
-            result = _empirical_fit(
-                values, sample, output_scale, pool_window_days=self.pool_window_days, scale=self.scale
-            )
-        elif kind == "gev":
-            result = _gev_fit(values, parameters["loc"], parameters["scale"], parameters["shape"], output_scale)
-        else:
-            result = _loglogistic_fit(values, parameters["loc"], parameters["scale"], parameters["shape"], output_scale)
+        result = self.family.transform(self, values, parameters, sample, output_scale, zero_handling)
         log.info("distribution_transform_completed", output_shape=str(result.shape))
         return result
 
@@ -4168,33 +4086,16 @@ class FittedDistribution:
         to ``(periods, *cells)``, so they can be reported and fed back to reproduce the
         fit.
         """
-        if self.distribution.value not in ("gamma", "pearson"):
+        entry = self.family
+        cdf, usable = entry.cdf, entry.usable
+        if cdf is None or usable is None:
             raise ValueError(f"Unsupported distribution for diagnostics: {self.distribution}")
         parameters = _broadcast_parameters(calibration_values, self.parameters, full=True)
-        if self.distribution.value == "pearson":
-            locs, scales, skews = parameters["loc"], parameters["scale"], parameters["skew"]
-            parameters_valid = ~((locs == 0) & (scales == 0) & (skews == 0))
-            parameters_valid &= np.isfinite(locs) & np.isfinite(scales) & np.isfinite(skews) & (scales > 0)
-            statistics = _ks_fit_diagnostics(
-                calibration_values,
-                parameters_valid,
-                lambda sample, index: scipy.stats.pearson3.cdf(
-                    sample,
-                    float(skews[index]),
-                    loc=float(locs[index]),
-                    scale=float(scales[index]),
-                ),
-            )
-            return (*statistics, parameters)
-
-        alphas, betas = parameters["alpha"], parameters["beta"]
-        parameters_valid = np.isfinite(alphas) & np.isfinite(betas) & (alphas > 0) & (betas > 0)
+        shapes = tuple(key for key in entry.keys if key not in entry.masses)
         statistics = _ks_fit_diagnostics(
             calibration_values,
-            parameters_valid,
-            lambda sample, index: scipy.special.gammainc(
-                float(alphas[index]), sample.astype(float) / float(betas[index])
-            ),
+            usable(parameters),
+            lambda sample, index: cdf(sample, {key: float(parameters[key][index]) for key in shapes}),
         )
         return (*statistics, parameters)
 
@@ -4396,8 +4297,7 @@ def fit_and_standardize(
     # validate the distribution before any .value dereference, so a malformed or
     # unsupported input gets the ValueError documented above rather than an
     # AttributeError; the branches below need no further distribution check
-    if getattr(distribution, "value", None) not in _SUPPORTED_DISTRIBUTIONS:
-        raise ValueError(f"Unsupported distribution: {distribution}")
+    _distributions.family(distribution)
 
     # an hourly calendar step carries too few calibration values to fit, so only the
     # rank transform standardizes it; this seam is public, so the rule lives here as
