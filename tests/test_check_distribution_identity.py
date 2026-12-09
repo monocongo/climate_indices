@@ -1,0 +1,71 @@
+"""Tests for the before/after identity check of the distribution families (#1832)."""
+
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+import xarray as xr
+
+from scripts import check_distribution_identity as identity
+
+
+def _digest(value: object) -> str:
+    sha = hashlib.sha256()
+    identity._digest(value, sha.update)
+    return sha.hexdigest()
+
+
+def _write(path: Path, results: dict[str, str], *, extension: bool = True) -> Path:
+    path.write_text(json.dumps({"environment": {"extension": extension}, "results": results}), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    ("second", "extension", "expected"),
+    [
+        ({"a": "1", "b": "2"}, True, 0),
+        ({"a": "1", "b": "changed"}, True, 1),
+        ({"a": "1"}, True, 1),
+        ({"a": "1", "b": "2", "c": "3"}, True, 1),
+        ({"a": "1", "b": "2"}, False, 2),
+        ({}, True, 2),
+    ],
+    ids=["identical", "changed digest", "missing case", "extra case", "extension differs", "empty"],
+)
+def test_compare_flags_every_difference(tmp_path: Path, second: dict[str, str], extension: bool, expected: int) -> None:
+    first = _write(tmp_path / "first.json", {"a": "1", "b": "2"})
+    other = _write(tmp_path / "second.json", second, extension=extension)
+
+    assert identity.compare(first, other) == expected
+    assert identity.compare(other, first) == expected
+
+
+def test_a_result_is_compared_bit_for_bit_but_not_by_nan_payload() -> None:
+    quiet = np.array([np.nan, 1.0])
+    other_nan = quiet.view(np.uint64).copy()
+    other_nan[0] |= 1  # a different NaN payload
+    assert np.isnan(other_nan.view(np.float64)[0])
+
+    assert _digest(quiet) == _digest(other_nan.view(np.float64))
+    assert _digest(np.array([0.0])) != _digest(np.array([-0.0]))
+    assert _digest(np.array([1.0])) != _digest(np.array([np.nextafter(1.0, 2.0)]))
+    assert _digest(np.array([1.0])) != _digest(np.array([1.0], dtype=np.float32))
+
+
+def test_the_time_and_commit_of_a_run_are_not_compared() -> None:
+    def result(history: str, commit: str) -> xr.DataArray:
+        return xr.DataArray(
+            [1.0], dims="x", attrs={"history": history, "climate_indices_git_commit": commit, "units": "1"}
+        )
+
+    assert _digest(result("2026-12-09T10:00:00Z", "a" * 40)) == _digest(result("2026-12-10T11:00:00Z", "b" * 40))
+    assert _digest(result("t", "c")) != _digest(xr.DataArray([1.0], dims="x", attrs={"units": "2"}))
+
+
+def test_a_raised_error_is_an_outcome() -> None:
+    def fails() -> object:
+        raise ValueError("Unsupported distribution: x")
+
+    assert identity._outcome(fails) == "error ValueError: Unsupported distribution: x"

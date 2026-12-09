@@ -1,0 +1,407 @@
+"""Check that a refactor of the distribution families changes no output (#1832).
+
+``record`` runs a fixed set of fixed-seed cases through the public surfaces and the ``compute`` seams that
+the families sit behind, and stores a SHA-256 of every result. ``compare`` tests two recordings for equality.
+Record once on the base checkout and once on the branch, then compare:
+
+    uv run python scripts/check_distribution_identity.py record --out before.json
+    uv run python scripts/check_distribution_identity.py compare before.json after.json
+
+Every case runs under NumPy's default floating-point policy and under ``np.errstate(all="ignore")``, which
+the Rust kernels need, and with the Rust extension on and off. A case that raises is recorded by its
+exception type and message, so a changed error is a difference too. ``record`` needs the extension
+(``uv run maturin develop --release``) unless ``--pure-python`` is given. A NaN's payload is not compared:
+any NaN hashes the same; the sign of a zero and every other bit are compared. The ``history`` text, the git
+commit and the provenance record in a result's attributes are skipped, since they hold the time and the commit.
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import enum
+import hashlib
+import json
+import platform
+import sys
+import warnings
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import xarray as xr
+
+import climate_indices
+from climate_indices import compute, suitability
+from climate_indices.drought import indices
+from climate_indices.vocabulary import Distribution
+
+MONTHLY = compute.Periodicity.monthly
+START, CAL_START, CAL_END = 1981, 1991, 2015
+YEARS = 40
+OUTPUT_SCALES = ("normal", "probability", "bounded")
+ZERO_HANDLING = ("classic", "center_of_mass", "mean_zero")
+#: Attributes that carry the time of the run or the checkout's commit, which no refactor should be held to.
+VOLATILE = frozenset({"history", "climate_indices_git_commit", "climate_indices_provenance"})
+
+
+def _precip(seed: int, shape: tuple[int, ...] = ()) -> np.ndarray:
+    """Seasonal gamma monthly precipitation with exact zeros and a few missing values."""
+    rng = np.random.default_rng(seed)
+    season = np.tile(40.0 + 30.0 * np.sin(np.linspace(0, 2 * np.pi, 12, endpoint=False)), YEARS)
+    values = rng.gamma(2.0, season.reshape((-1,) + (1,) * len(shape)) / 2.0, (YEARS * 12, *shape))
+    values[rng.uniform(size=values.shape) < 0.08] = 0.0
+    values[rng.uniform(size=values.shape) < 0.01] = np.nan
+    return values
+
+
+def _bounded(seed: int, shape: tuple[int, ...] = ()) -> np.ndarray:
+    """A capacity-factor-like series with exact 0s and 1s."""
+    rng = np.random.default_rng(seed)
+    values = rng.uniform(0.02, 0.98, (YEARS * 12, *shape))
+    values[rng.uniform(size=values.shape) < 0.05] = 0.0
+    values[rng.uniform(size=values.shape) < 0.04] = 1.0
+    return values
+
+
+def _inputs() -> dict[str, np.ndarray]:
+    """The deterministic inputs; a fresh copy for every case, since a kernel may write into its input."""
+    precip = _precip(11)
+    season = 25.0 + 20.0 * np.sin(np.linspace(0, 2 * np.pi, 12, endpoint=False))
+    pet = np.tile(season, YEARS) + np.random.default_rng(12).normal(0.0, 2.0, YEARS * 12)
+    dry = _precip(13)
+    dry[0::12] = 0.0  # every January is zero: the all-zero calendar step
+    sparse = np.zeros(YEARS * 12)
+    sparse[::17] = 3.0  # too few non-zero values for a Pearson fit: the gamma fall back
+    grid = _precip(14, (2, 3))
+    grid[:, 0, 0] = np.nan  # an all-missing cell
+    return {
+        "precip": precip,
+        "precip32": precip.astype(np.float32),
+        "pet": pet,
+        "dry": dry,
+        "sparse": sparse,
+        "bounded": _bounded(15),
+        "grid_bounded": _bounded(16, (2, 3)),
+        "grid": grid,
+        "grid_pet": np.tile(pet.reshape(-1, 1, 1), (1, 2, 3)),
+        "masked": np.ma.masked_invalid(precip),
+    }
+
+
+def _digest(value: Any, update: Callable[[bytes], None]) -> None:
+    """Feed a canonical byte form of ``value`` to ``update``; raise on a type it does not know."""
+    if isinstance(value, np.ma.MaskedArray):
+        update(b"masked")
+        _digest(np.ma.getmaskarray(value), update)
+        _digest(np.ma.filled(value, 0), update)
+    elif isinstance(value, np.ndarray):
+        array = value
+        if array.dtype.kind in "fc":
+            array = np.where(np.isnan(array), np.nan, array)
+        update(f"{array.dtype.str}{array.shape}".encode())
+        update(np.ascontiguousarray(array).tobytes())
+    elif isinstance(value, xr.Dataset):
+        update(b"dataset")
+        for name in sorted(value.variables, key=str):
+            update(str(name).encode())
+            _digest(value[name], update)
+        _digest(dict(value.attrs), update)
+    elif isinstance(value, xr.DataArray):
+        update(f"dataarray{value.name}{value.dims}".encode())
+        _digest(value.values, update)
+        _digest(dict(value.attrs), update)
+        for name in sorted(value.coords, key=str):
+            _digest(value.coords[name].values, update)
+    elif dataclasses.is_dataclass(value) and not isinstance(value, type):
+        update(type(value).__name__.encode())
+        for field in dataclasses.fields(value):
+            update(field.name.encode())
+            _digest(getattr(value, field.name), update)
+    elif isinstance(value, dict):
+        for key in sorted(value, key=str):
+            if key in VOLATILE:
+                continue
+            update(str(key).encode())
+            _digest(value[key], update)
+    elif isinstance(value, (tuple, list)):
+        update(f"seq{len(value)}".encode())
+        for item in value:
+            _digest(item, update)
+    elif isinstance(value, enum.Enum):
+        update(str(value).encode())
+    elif value is None or isinstance(value, (bool, int, float, str, np.generic)):
+        update(repr(value).encode())
+    else:
+        raise TypeError(f"cannot hash a {type(value).__name__}")
+
+
+def _outcome(case: Callable[[], Any]) -> str:
+    """The SHA-256 of a case's result and warnings, or its exception."""
+    sha = hashlib.sha256()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            _digest(case(), sha.update)
+        except Exception as error:  # a raised error is an outcome to compare
+            return f"error {type(error).__name__}: {error}"
+    _digest(sorted((w.category.__name__, str(w.message)) for w in caught), sha.update)
+    return sha.hexdigest()
+
+
+def _cases() -> dict[str, Callable[[], Any]]:
+    """Every case, by name. Each takes its own copy of the inputs, since a kernel may write into them."""
+    data = _inputs()
+    cases: dict[str, Callable[[], Any]] = {}
+    gamma, pearson, loglogistic, gev, beta, empirical = (
+        Distribution.gamma,
+        Distribution.pearson,
+        Distribution.loglogistic,
+        Distribution.gev,
+        Distribution.beta,
+        Distribution.empirical,
+    )
+    window = (START, CAL_START, CAL_END)
+
+    def values(name: str) -> np.ndarray:
+        return data[name].copy()
+
+    # the public NumPy surfaces
+    handling_by_source = {
+        "precip": ZERO_HANDLING,
+        "dry": ZERO_HANDLING,
+        "sparse": ZERO_HANDLING,
+        "grid": ZERO_HANDLING,
+        "precip32": ("classic",),
+        "masked": ("classic",),
+    }
+    for source, handlings in handling_by_source.items():
+        for distribution in (gamma, pearson):
+            for output_scale in OUTPUT_SCALES:
+                for zero_handling in handlings:
+                    cases[f"spi/{source}/{distribution.value}/{output_scale}/{zero_handling}"] = (
+                        lambda s=source, d=distribution, o=output_scale, z=zero_handling: indices.spi(
+                            values(s),
+                            3,
+                            d,
+                            *window,
+                            MONTHLY,
+                            output_scale=o,
+                            zero_handling=z,
+                            spatial_time_major=s == "grid",
+                        )
+                    )
+    for source in ("precip", "grid"):
+        for distribution in (gamma, pearson, loglogistic, gev):
+            for output_scale in OUTPUT_SCALES:
+                for scale in (1, 3):
+                    cases[f"spei/{source}/{distribution.value}/{output_scale}/{scale}"] = (
+                        lambda s=source, d=distribution, o=output_scale, k=scale: indices.spei(
+                            values(s),
+                            values("grid_pet" if s == "grid" else "pet"),
+                            k,
+                            d,
+                            MONTHLY,
+                            *window,
+                            output_scale=o,
+                            spatial_time_major=s == "grid",
+                        )
+                    )
+    for distribution in (gamma, pearson, loglogistic, gev, beta, empirical):
+        source = "bounded" if distribution is beta else "precip"
+        for output_scale in OUTPUT_SCALES:
+            for zero_handling in ZERO_HANDLING:
+                cases[f"standardized_index/{source}/{distribution.value}/{output_scale}/{zero_handling}"] = (
+                    lambda s=source, d=distribution, o=output_scale, z=zero_handling: indices.standardized_index(
+                        values(s), 3, d, *window, MONTHLY, output_scale=o, zero_handling=z, aggregation="mean"
+                    )
+                )
+    for source, distribution in (
+        ("precip", gamma),
+        ("sparse", pearson),
+        ("precip", pearson),
+        ("bounded", beta),
+        ("precip", loglogistic),
+        ("precip", gev),
+        ("precip", empirical),
+    ):
+        cases[f"fit_diagnostics/{source}/{distribution.value}"] = lambda s=source, d=distribution: (
+            indices.fit_diagnostics(values(s), 3, d, *window, MONTHLY)
+        )
+
+    # the compute seams, on a folded (years, periods) block and a (years, periods, *cells) block
+    def folded(name: str) -> np.ndarray:
+        block = values(name)
+        return block.reshape(YEARS, 12, *block.shape[1:])
+
+    for source in ("precip", "grid"):
+        for distribution in (gamma, pearson, loglogistic, gev, beta, empirical):
+            for output_scale in OUTPUT_SCALES:
+                data_source = ("bounded" if source == "precip" else "grid_bounded") if distribution is beta else source
+                cases[f"fit_and_standardize/{source}/{distribution.value}/{output_scale}"] = (
+                    lambda s=data_source, d=distribution, o=output_scale: compute.fit_and_standardize(
+                        folded(s), d, *window, MONTHLY, output_scale=o, fallback_to_gamma=d is pearson
+                    )
+                )
+    fitters = {
+        "gamma_parameters": (compute.gamma_parameters, "precip"),
+        "pearson_parameters": (compute.pearson_parameters, "precip"),
+        "beta_parameters": (compute.beta_parameters, "bounded"),
+        "loglogistic_parameters": (compute.loglogistic_parameters, "precip"),
+        "gev_parameters": (compute.gev_parameters, "precip"),
+    }
+    for label, (function, source) in fitters.items():
+        cases[f"{label}/{source}"] = lambda f=function, s=source: f(values(s), *window, MONTHLY)
+    transforms = {
+        gamma: (compute.transform_fitted_gamma, "precip"),
+        pearson: (compute.transform_fitted_pearson, "precip"),
+        beta: (compute.transform_fitted_beta, "bounded"),
+        loglogistic: (compute.transform_fitted_loglogistic, "precip"),
+        gev: (compute.transform_fitted_gev, "precip"),
+        empirical: (compute.transform_fitted_empirical, "precip"),
+    }
+    for distribution, (function, source) in transforms.items():
+        for output_scale in OUTPUT_SCALES:
+            cases[f"transform_fitted/{distribution.value}/{output_scale}"] = (
+                lambda f=function, s=source, o=output_scale: f(values(s), *window, MONTHLY, output_scale=o)
+            )
+
+    # the fitted-distribution seam: a fit resolved once, transformed, and diagnosed
+    for distribution in (gamma, pearson, loglogistic, gev, beta, empirical):
+        source = "bounded" if distribution is beta else "precip"
+
+        def reuse(d: Distribution = distribution, s: str = source) -> Any:
+            block = folded(s)
+            fitted = compute.FittedDistribution.resolve(block, d, *window, MONTHLY)
+            return fitted.transform(block), fitted.parameters
+
+        cases[f"fitted_distribution/{distribution.value}"] = reuse
+    for distribution in (gamma, pearson):
+
+        def diagnose(d: Distribution = distribution) -> Any:
+            block = folded("precip")
+            return compute.FittedDistribution.resolve(block, d, *window, MONTHLY).diagnostics(block[10:35])
+
+        cases[f"fitted_distribution/diagnostics/{distribution.value}"] = diagnose
+
+    # the xarray route
+    def cube(name: str) -> xr.DataArray:
+        array = values(name)
+        time = xr.date_range(f"{START}-01-01", periods=array.shape[0], freq="MS")
+        dims, coords = ("time",), {"time": time}
+        if array.ndim == 3:
+            dims, coords = ("time", "lat", "lon"), {"time": time, "lat": [10.0, 20.0], "lon": [1.0, 2.0, 3.0]}
+        return xr.DataArray(array, dims=dims, coords=coords, attrs={"units": "mm"})
+
+    for source in ("precip", "grid"):
+        pet = "grid_pet" if source == "grid" else "pet"
+        for distribution in (gamma, pearson):
+            cases[f"xarray/spi/{source}/{distribution.value}"] = lambda s=source, d=distribution: climate_indices.spi(
+                cube(s), 3, d
+            )
+            cases[f"xarray/fit_diagnostics/{source}/{distribution.value}"] = lambda s=source, d=distribution: (
+                climate_indices.fit_diagnostics(cube(s), 3, d)
+            )
+        for distribution in (gamma, loglogistic, gev):
+            cases[f"xarray/spei/{source}/{distribution.value}"] = lambda s=source, p=pet, d=distribution: (
+                climate_indices.spei(cube(s), cube(p), 3, d)
+            )
+        for distribution in (gamma, pearson, empirical):
+            cases[f"xarray/standardized_index/{source}/{distribution.value}"] = lambda s=source, d=distribution: (
+                climate_indices.standardized_index(cube(s), 3, d)
+            )
+
+    # suitability reads the same table through FittedDistribution and _PARAMETER_KEYS
+    for index in ("spi", "spei"):
+        cases[f"suitability/{index}"] = lambda i=index: suitability.compare_distributions(
+            values("precip"),
+            3,
+            index=i,
+            data_start_year=START,
+            calibration_year_initial=CAL_START,
+            calibration_year_final=CAL_END,
+            periodicity=MONTHLY,
+            pet_mm=values("pet") if i == "spei" else None,
+            n_bootstrap=0,
+        )
+    return cases
+
+
+def _variants() -> list[tuple[str, str]]:
+    return [(policy, native) for policy in ("default", "ignore") for native in ("on", "off")]
+
+
+def record(out: Path, *, pure_python: bool) -> int:
+    """Run every case under every policy and backend and write the digests to ``out``."""
+    extension = compute._native is not None
+    if not extension and not pure_python:
+        print("The Rust extension is not built (uv run maturin develop --release); pass --pure-python to go without.")
+        return 2
+    cases = _cases()
+    results: dict[str, str] = {}
+    switch = compute._native
+    try:
+        for policy, native in _variants():
+            if native == "on" and not extension:
+                continue
+            compute._native = switch if native == "on" else None
+            with np.errstate(all="ignore") if policy == "ignore" else np.errstate():
+                for name, case in cases.items():
+                    results[f"{name}|policy={policy}|native={native}"] = _outcome(case)
+    finally:
+        compute._native = switch
+    report = {
+        "environment": {
+            "python": sys.version.split()[0],
+            "platform": platform.platform(),
+            "numpy": np.__version__,
+            "package": str(Path(climate_indices.__file__).parent),
+            "extension": extension,
+        },
+        "results": results,
+    }
+    out.write_text(json.dumps(report, indent=1, sort_keys=True), encoding="utf-8")
+    errors = sum(value.startswith("error") for value in results.values())
+    print(f"Recorded {len(results)} results ({errors} raised) from {report['environment']['package']} to {out}")
+    return 0
+
+
+def compare(first: Path, second: Path) -> int:
+    """0 when two recordings hold the same cases with the same digests, 1 for a difference, 2 for no data."""
+    reports = [json.loads(path.read_text(encoding="utf-8")) for path in (first, second)]
+    left, right = (report.get("results", {}) for report in reports)
+    if not left or not right:
+        print("A recording holds no results.")
+        return 2
+    if reports[0]["environment"]["extension"] != reports[1]["environment"]["extension"]:
+        print("The recordings differ in whether the Rust extension was available, so they are not comparable.")
+        return 2
+    different = sorted(name for name in left.keys() & right.keys() if left[name] != right[name])
+    only = sorted(left.keys() ^ right.keys())
+    for name in different[:25]:
+        print(f"DIFFERENT {name}\n  {first}: {left[name][:100]}\n  {second}: {right[name][:100]}")
+    for name in only[:25]:
+        print(f"ONLY IN ONE {name}")
+    shown = len(different) + len(only)
+    print(f"{len(left.keys() & right.keys()) - len(different)} of {len(left.keys() | right.keys())} cases identical")
+    return 1 if shown else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    recorder = commands.add_parser("record", help="run every case and store its digest")
+    recorder.add_argument("--out", type=Path, required=True)
+    recorder.add_argument("--pure-python", action="store_true", help="allow a build without the Rust extension")
+    comparer = commands.add_parser("compare", help="test two recordings for equality")
+    comparer.add_argument("first", type=Path)
+    comparer.add_argument("second", type=Path)
+    arguments = parser.parse_args(argv)
+    if arguments.command == "record":
+        return record(arguments.out, pure_python=arguments.pure_python)
+    return compare(arguments.first, arguments.second)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
