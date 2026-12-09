@@ -33,7 +33,7 @@ import numpy as np
 import xarray as xr
 
 import climate_indices
-from climate_indices import compute, suitability
+from climate_indices import _distributions, compute, suitability
 from climate_indices.drought import indices
 from climate_indices.vocabulary import Distribution
 
@@ -174,7 +174,7 @@ def _cases() -> dict[str, Callable[[], Any]]:
         "dry": ZERO_HANDLING,
         "sparse": ZERO_HANDLING,
         "grid": ZERO_HANDLING,
-        "precip32": ("classic",),
+        "precip32": ZERO_HANDLING,
         "masked": ("classic",),
     }
     for source, handlings in handling_by_source.items():
@@ -219,7 +219,16 @@ def _cases() -> dict[str, Callable[[], Any]]:
                     )
                 )
     for source, distribution in (
+    for zero_handling in ZERO_HANDLING:
+        for source, grid in (("bounded", False), ("grid_bounded", True)):
+            cases[f"standardized_index/{source}/beta/{zero_handling}/placed"] = (
+                lambda s=source, g=grid, z=zero_handling: indices.standardized_index(
+                    values(s), 3, beta, *window, MONTHLY, zero_handling=z, aggregation="mean", spatial_time_major=g
+                )
+            )
         ("precip", gamma),
+        ("precip32", gamma),
+        ("precip32", pearson),
         ("sparse", pearson),
         ("precip", pearson),
         ("bounded", beta),
@@ -246,6 +255,26 @@ def _cases() -> dict[str, Callable[[], Any]]:
                     )
                 )
     fitters = {
+    # supplied parameters: a fit's own parameters handed back, and a partial set that must be refused
+    for distribution in (gamma, pearson, loglogistic, gev, beta):
+        source = "bounded" if distribution is beta else "precip"
+
+        def supplied(d: Distribution = distribution, s: str = source) -> Any:
+            block = folded(s)
+            fitted = compute.FittedDistribution.resolve(block, d, *window, MONTHLY)
+            standardized = compute.fit_and_standardize(block, d, *window, MONTHLY, fitted.parameters)
+            return standardized, fitted.parameters
+
+        def partial(d: Distribution = distribution, s: str = source) -> Any:
+            parameters = dict(compute.FittedDistribution.resolve(folded(s), d, *window, MONTHLY).parameters)
+            parameters.pop(next(key for key in parameters if key not in _distributions.family(d).masses))
+            return compute.fit_and_standardize(folded(s), d, *window, MONTHLY, parameters)
+
+        cases[f"fitting_params/{distribution.value}/supplied"] = supplied
+        cases[f"fitting_params/{distribution.value}/partial"] = partial
+    cases["fitting_params/empirical/refused"] = lambda: compute.fit_and_standardize(
+        folded("precip"), empirical, *window, MONTHLY, {"alpha": np.ones(12)}
+    )
         "gamma_parameters": (compute.gamma_parameters, "precip"),
         "pearson_parameters": (compute.pearson_parameters, "precip"),
         "beta_parameters": (compute.beta_parameters, "bounded"),

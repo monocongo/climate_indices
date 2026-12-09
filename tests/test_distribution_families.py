@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import numpy as np
@@ -185,3 +186,22 @@ def test_the_table_can_be_imported_before_compute() -> None:
 
     assert done.returncode == 0, done.stderr
 
+
+def test_an_empirical_fit_hands_its_pool_window_and_scale_to_the_kernel(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only an hourly fit sets these, so the daily and monthly recordings of the identity script never reach them."""
+    seen: dict[str, object] = {}
+
+    def kernel(values: np.ndarray, sample: np.ndarray, output_scale: str, **keywords: int) -> np.ndarray:
+        seen.update(output_scale=output_scale, **keywords)
+        return values
+
+    monkeypatch.setattr(compute, "_empirical_fit", kernel)
+    fitted = types.SimpleNamespace(pool_window_days=5, scale=3)
+    values, sample = np.arange(4.0), np.arange(8.0)
+
+    result = _distributions.family(Distribution.empirical).transform(fitted, values, {}, sample, "bounded", "classic")
+
+    assert result is values
+    assert seen == {"output_scale": "bounded", "pool_window_days": 5, "scale": 3}
+    with pytest.raises(ValueError, match="requires a Calibration Period sample"):
+        _distributions.family(Distribution.empirical).transform(fitted, values, {}, None, "normal", "classic")
