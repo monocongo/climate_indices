@@ -393,7 +393,7 @@ def record(out: Path, *, pure_python: bool) -> int:
         },
         "results": results,
     }
-    out.write_text(json.dumps(report, indent=1, sort_keys=True), encoding="utf-8")
+    out.write_text(json.dumps(report, indent=1, sort_keys=True), encoding="utf-8")  # NOSONAR (S8707)
     errors = sum(value.startswith("error") for value in results.values())
     print(f"Recorded {len(results)} results ({errors} raised) from {report['environment']['package']} to {out}")
     return 0
@@ -406,7 +406,7 @@ _ENVIRONMENT = ("python", "platform", "numpy", "scipy", "extension")
 def _load(path: Path) -> dict[str, Any] | None:
     """The recording at ``path``, or ``None`` after saying why it cannot be read."""
     try:
-        report = json.loads(path.read_text(encoding="utf-8"))
+        report = json.loads(path.read_text(encoding="utf-8"))  # NOSONAR (S8707)
         if not isinstance(report["environment"], dict) or not isinstance(report["results"], dict):
             raise TypeError("environment and results must be objects")
         if not all(isinstance(digest, str) for digest in report["results"].values()):
