@@ -18,7 +18,7 @@ def _digest(value: object) -> str:
 
 
 def _write(path: Path, results: dict[str, str], *, extension: bool = True, numpy: str = "2.0") -> Path:
-    environment = {"extension": extension, "numpy": numpy, "scipy": "1.15"}
+    environment = {"python": "3.14.0", "platform": "test", "extension": extension, "numpy": numpy, "scipy": "1.15"}
     path.write_text(json.dumps({"environment": environment, "results": results}), encoding="utf-8")
     return path
 
@@ -62,6 +62,15 @@ def test_compare_exits_2_for_a_file_that_is_not_a_recording(tmp_path: Path, text
 
     assert identity.compare(good, bad) == 2
     assert identity.compare(good, tmp_path / "missing.json") == 2
+
+
+@pytest.mark.parametrize("environment", [{}, {"numpy": "2.0", "scipy": "1.15"}], ids=["empty", "incomplete"])
+def test_compare_refuses_two_recordings_whose_environment_is_incomplete(tmp_path: Path, environment: dict) -> None:
+    paths = [tmp_path / "first.json", tmp_path / "second.json"]
+    for path in paths:
+        path.write_text(json.dumps({"environment": environment, "results": {"a": "1"}}), encoding="utf-8")
+
+    assert identity.compare(*paths) == 2
 
 
 def test_a_result_is_compared_bit_for_bit_but_not_by_nan_payload() -> None:

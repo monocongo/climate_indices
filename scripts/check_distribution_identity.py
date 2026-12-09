@@ -414,6 +414,9 @@ def _load(path: Path) -> dict[str, Any] | None:
             raise TypeError("environment and results must be objects")
         if not all(isinstance(digest, str) for digest in report["results"].values()):
             raise TypeError("every result must be a string")
+        missing = [key for key in _ENVIRONMENT if key not in report["environment"]]
+        if missing:
+            raise ValueError(f"environment lacks {', '.join(missing)}")
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"{path} is not a recording: {type(error).__name__}: {error}")
         return None
