@@ -5,7 +5,7 @@ import pytest
 import scipy.stats
 
 from climate_indices import _distributions, _native_backend, compute
-from climate_indices._distributions import _scale
+from climate_indices._distributions import _mixture, _scale
 from climate_indices.vocabulary import Distribution
 
 
@@ -134,3 +134,27 @@ def test_a_failed_inverse_normal_becomes_the_familys_error(monkeypatch: pytest.M
         _scale.to_output_scale(_PROBABILITIES.copy(), "probability", inverse_normal="scipy", on_error=None),
         _PROBABILITIES,
     )
+
+
+@pytest.mark.parametrize("dtype", [np.float64, np.float32])
+def test_mix_is_the_expression_every_family_has_always_used(dtype: type[np.floating]) -> None:
+    """The mixture keeps its operation order and the caller's dtype, so every family stays bit-identical."""
+    rng = np.random.default_rng(1832)
+    p0 = rng.uniform(0.0, 0.6, (3, 12)).astype(dtype)
+    p1 = rng.uniform(0.0, 0.3, (3, 12)).astype(dtype)
+    cdf = rng.uniform(0.0, 1.0, (3, 12)).astype(dtype)
+
+    lower = _mixture.mix(p0, cdf)
+    both = _mixture.mix(p0, cdf, p1)
+
+    np.testing.assert_array_equal(lower, p0 + ((1 - p0) * cdf))
+    np.testing.assert_array_equal(both, p0 + (1.0 - p0 - p1) * cdf)
+    assert lower.dtype == both.dtype == dtype
+    # a beta fit with no upper mass is the gamma expression
+    np.testing.assert_array_equal(_mixture.mix(p0, cdf, 0.0), lower)
+
+
+def test_a_classic_zero_needs_no_placement() -> None:
+    scores = np.array([-1.0, 0.0, 2.0])
+
+    assert _mixture.place_zeros(scores, scores == 0.0, np.full(3, 0.4), "classic") is scores

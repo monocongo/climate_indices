@@ -19,7 +19,8 @@ from structlog.stdlib import BoundLogger
 from climate_indices import _distributions, _native_backend, lmoments, utils
 from climate_indices._calibration_period import MIN_CALIBRATION_YEARS as MIN_CALIBRATION_YEARS
 from climate_indices._calibration_period import CalibrationPeriod, resolve_calibration_period
-from climate_indices._distributions._scale import map_non_normal_scale, to_output_scale
+from climate_indices._distributions._mixture import missing_where_zero_mass_undefined, mix, place_zeros
+from climate_indices._distributions._scale import to_output_scale
 from climate_indices.exceptions import (
     CalibrationPeriodClampedWarning,
     DistributionFittingError,
@@ -601,78 +602,6 @@ def _validate_broadcastable_parameters(
             )
 
 
-def _place_zeros(
-    fitted_values: np.ndarray,
-    zero_mask: np.ndarray,
-    probabilities_of_zero: np.ndarray,
-    zero_handling: ZeroHandling,
-    output_scale: OutputScale = "normal",
-    *,
-    upper: bool = False,
-    movable: np.ndarray | None = None,
-) -> np.ndarray:
-    """
-    Give the zero positions the score a zero-handling mode assigns.
-
-    ``"classic"`` returns ``fitted_values`` unchanged. The other modes overwrite the
-    positions in ``zero_mask`` with a score computed in closed form from each step's
-    effective probability of zero ``p0``, the one the transform used after its
-    invalid-fit resets (for Pearson Type III, the zero mass of ADR-0015,
-    decision 10): on the normal scale ``Φ⁻¹(p0 / 2)`` for
-    ``"center_of_mass"`` and ``−φ(Φ⁻¹(p0)) / p0`` for ``"mean_zero"``. On the
-    probability and bounded scales both modes place a zero at ``p0 / 2``, the centre
-    of the zero mass, mapped to the requested scale; the ``"mean_zero"`` property
-    is defined on the normal scale only (ADR-0015, decision 7). Only steps with
-    ``0 < p0 < 1`` are moved; at ``p0 == 0`` or ``p0 == 1`` every mode keeps the
-    classic result (ADR-0015, decision 5).
-
-    ``upper=True`` places the beta distribution's mass at 1 instead of the mass at 0:
-    it mirrors every position about 1/2, because the mass sits at the top of the
-    support, so its centre of mass is ``1 − p1 / 2`` and the normal-scale mean of the
-    upper tail is ``+φ(Φ⁻¹(p1)) / p1``. The classic score needs no placement, as the
-    transform already leaves a one at ``1 − p1`` (ADR-0015 applied to the other
-    boundary; #1169).
-
-    :param fitted_values: transformed values on ``output_scale``, shape
-        (years, time_steps) or (years, time_steps, ``*cells``)
-    :param zero_mask: positions holding a zero (or, for Pearson Type III, a trace
-        value, or for beta a one when ``upper``), broadcastable to ``fitted_values``
-    :param probabilities_of_zero: probability mass of the boundary value per step
-        (for Pearson Type III, ``p0`` plus the fitted mass below zero),
-        broadcastable to ``fitted_values``
-    :param zero_handling: the zero-handling mode
-    :param output_scale: the scale ``fitted_values`` is on, one of ``OUTPUT_SCALES``
-    :param upper: place the mass at 1 rather than the mass at 0
-    :param movable: the steps a mode moves, where ``probabilities_of_zero`` does not
-        decide that itself: Pearson Type III places within the enlarged zero mass,
-        which can be 1, but moves wherever ``0 < p0 < 1``
-    :return: the values with their boundary positions moved
-    """
-    if zero_handling == "classic":
-        return fitted_values
-
-    probabilities_of_zero = np.asarray(probabilities_of_zero, dtype=float)
-    if movable is None:
-        movable = (probabilities_of_zero > 0.0) & (probabilities_of_zero < 1.0)
-    # a placeholder inside (0, 1) keeps the closed forms finite where no mass moves
-    safe_probabilities = np.where(movable, probabilities_of_zero, 0.5)
-    # the probability each mode places the value at: the centre of the mass, mirrored
-    # into the top mass's half of the support for an upper placement
-    if upper:
-        position = 1.0 - safe_probabilities / 2.0
-    else:
-        position = safe_probabilities / 2.0
-    zero_scores = map_non_normal_scale(position, output_scale)
-    if zero_scores is None and zero_handling == "center_of_mass":
-        zero_scores = scipy.stats.norm.ppf(position)
-    elif zero_scores is None:
-        tail_scores = -scipy.stats.norm.pdf(scipy.stats.norm.ppf(safe_probabilities)) / safe_probabilities
-        zero_scores = -tail_scores if upper else tail_scores
-
-    placed: np.ndarray = np.where(zero_mask & movable, zero_scores, fitted_values)
-    return placed
-
-
 def calculate_time_step_params(time_step_values: np.ndarray) -> tuple[float, float, float, float]:
     """
     Calculate Pearson Type III parameters from the non-zero values.
@@ -1007,7 +936,7 @@ def _pearson_zero_mass(
             )
         ).reshape(p0.shape)
     below_zero = np.where(np.isfinite(skew) & np.isfinite(loc) & np.isfinite(scale), below_zero, 0.0)
-    result: np.ndarray = np.minimum(p0 + (1.0 - p0) * below_zero, 1.0)
+    result: np.ndarray = np.minimum(mix(p0, below_zero), 1.0)
     return result
 
 
@@ -1078,7 +1007,7 @@ def _pearson_fit(
         if zero_handling != "classic":
             below_zero = np.max(values, axis=0, where=zero_mask, initial=0.0)
             # A float32 p0 can round the sum past 1.
-            zero_masses = np.minimum(probabilities_of_zero + (1.0 - probabilities_of_zero) * below_zero, 1.0)
+            zero_masses = np.minimum(mix(probabilities_of_zero, below_zero), 1.0)
 
     # The normal-scale sentinels keep norm.ppf finite just inside the
     # distribution's support boundaries, where the CDF is exactly 0 or 1.
@@ -1097,11 +1026,7 @@ def _pearson_fit(
         return values
 
     # calculate the probability value, clipped between 0 and 1
-    probabilities = np.clip(
-        (probabilities_of_zero + ((1.0 - probabilities_of_zero) * values)),
-        0.0,
-        1.0,
-    )
+    probabilities = np.clip(mix(probabilities_of_zero, values), 0.0, 1.0)
     fitted_values = to_output_scale(
         probabilities,
         output_scale,
@@ -1118,7 +1043,7 @@ def _pearson_fit(
     # a non-classic mode moves the zero and trace positions, overriding the
     # support-limit masks there (ADR-0015, decision 2)
     if zero_masses is not None:
-        fitted_values = _place_zeros(
+        fitted_values = place_zeros(
             fitted_values=fitted_values,
             zero_mask=zero_mask,
             probabilities_of_zero=zero_masses,
@@ -2664,16 +2589,6 @@ def prepare_scaled(
     return scaled_values
 
 
-def _missing_where_zero_mass_undefined(
-    transformed: np.ndarray, placement_mask: np.ndarray, undefined_zero_mass: np.ndarray
-) -> np.ndarray:
-    """Make the zeros of a step with no defined zero mass NaN (ADR-0015, decision 4)."""
-    if not np.any(undefined_zero_mass):
-        return transformed
-    marked: np.ndarray = np.where(placement_mask & undefined_zero_mass, np.nan, transformed)
-    return marked
-
-
 def transform_fitted_gamma(
     values: np.ndarray,
     data_start_year: int,
@@ -2808,7 +2723,7 @@ def _gamma_fit(
 
         # TODO explain this better
         # (normalize including the probability of zero, putting into the range [0..1]?)
-        probabilities = probabilities_of_zero + ((1 - probabilities_of_zero) * gamma_probabilities)
+        probabilities = mix(probabilities_of_zero, gamma_probabilities)
 
     # a negative value is below every zero, so it is placed with them
     placement_mask = values <= 0.0
@@ -2828,8 +2743,8 @@ def _gamma_fit(
             "Try using pearson3 distribution instead",
         ),
     )
-    scaled = _place_zeros(scaled, placement_mask, probabilities_of_zero, zero_handling, output_scale)
-    scaled = _missing_where_zero_mass_undefined(scaled, placement_mask, undefined_zero_mass)
+    scaled = place_zeros(scaled, placement_mask, probabilities_of_zero, zero_handling, output_scale)
+    scaled = missing_where_zero_mass_undefined(scaled, placement_mask, undefined_zero_mass)
     return scaled
 
 
@@ -2960,7 +2875,7 @@ def _beta_fit(
     interior_probabilities = np.where(zero_mask, 0.0, interior_probabilities)
     interior_probabilities = np.where(one_mask, 1.0, interior_probabilities)
 
-    probabilities = effective_zero + (1.0 - effective_zero - effective_one) * interior_probabilities
+    probabilities = mix(effective_zero, interior_probabilities, effective_one)
 
     # the fitted probability is the result on the probability and bounded scales; on the normal
     # scale it is the value at which a normal distribution's quantile function reaches it
@@ -2977,10 +2892,10 @@ def _beta_fit(
             "Check that the series lies within [0, 1] and that the shape parameters are positive",
         ),
     )
-    scaled = _place_zeros(scaled, zero_mask, effective_zero, zero_handling, output_scale)
-    scaled = _place_zeros(scaled, one_mask, effective_one, zero_handling, output_scale, upper=True)
-    scaled = _missing_where_zero_mass_undefined(scaled, zero_mask, undefined_zero_mass)
-    scaled = _missing_where_zero_mass_undefined(scaled, one_mask, undefined_one_mass)
+    scaled = place_zeros(scaled, zero_mask, effective_zero, zero_handling, output_scale)
+    scaled = place_zeros(scaled, one_mask, effective_one, zero_handling, output_scale, upper=True)
+    scaled = missing_where_zero_mass_undefined(scaled, zero_mask, undefined_zero_mass)
+    scaled = missing_where_zero_mass_undefined(scaled, one_mask, undefined_one_mass)
     return scaled
 
 
