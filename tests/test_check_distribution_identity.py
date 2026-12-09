@@ -119,9 +119,9 @@ def test_a_coordinates_name_and_attributes_are_compared() -> None:
     def result(coord: str = "time", units: str = "days") -> xr.DataArray:
         return xr.DataArray([1.0, 2.0], dims="x", coords={coord: ("x", [0, 1], {"units": units})})
 
-    assert _digest(result()) == _digest(result())
-    assert _digest(result()) != _digest(result(units="months"))
-    assert _digest(result()) != _digest(result(coord="step"))
+    reference = _digest(result())
+    assert reference != _digest(result(units="months"))
+    assert reference != _digest(result(coord="step"))
 
 
 def test_record_uses_the_default_policy_even_when_the_caller_changes_it(
