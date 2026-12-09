@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import scipy
 import xarray as xr
 
 import climate_indices
@@ -386,6 +387,7 @@ def record(out: Path, *, pure_python: bool) -> int:
             "python": sys.version.split()[0],
             "platform": platform.platform(),
             "numpy": np.__version__,
+            "scipy": scipy.__version__,
             "package": str(Path(climate_indices.__file__).parent),
             "extension": extension,
         },
@@ -397,25 +399,49 @@ def record(out: Path, *, pure_python: bool) -> int:
     return 0
 
 
+#: What must match for two recordings to be comparable; a difference there looks like a regression but is not.
+_ENVIRONMENT = ("python", "platform", "numpy", "scipy", "extension")
+
+
+def _load(path: Path) -> dict[str, Any] | None:
+    """The recording at ``path``, or ``None`` after saying why it cannot be read."""
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(report["environment"], dict) or not isinstance(report["results"], dict):
+            raise TypeError("environment and results must be objects")
+        if not all(isinstance(digest, str) for digest in report["results"].values()):
+            raise TypeError("every result must be a string")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"{path} is not a recording: {type(error).__name__}: {error}")
+        return None
+    return report
+
+
 def compare(first: Path, second: Path) -> int:
     """0 when two recordings hold the same cases with the same digests, 1 for a difference, 2 for no data."""
-    reports = [json.loads(path.read_text(encoding="utf-8")) for path in (first, second)]
-    left, right = (report.get("results", {}) for report in reports)
+    reports = [_load(path) for path in (first, second)]
+    if reports[0] is None or reports[1] is None:
+        return 2
+    left, right = reports[0]["results"], reports[1]["results"]
     if not left or not right:
         print("A recording holds no results.")
         return 2
-    if reports[0]["environment"]["extension"] != reports[1]["environment"]["extension"]:
-        print("The recordings differ in whether the Rust extension was available, so they are not comparable.")
+    unlike = [key for key in _ENVIRONMENT if reports[0]["environment"].get(key) != reports[1]["environment"].get(key)]
+    if unlike:
+        print(f"The recordings differ in {', '.join(unlike)}, so they are not comparable.")
         return 2
     different = sorted(name for name in left.keys() & right.keys() if left[name] != right[name])
     only = sorted(left.keys() ^ right.keys())
     for name in different[:25]:
-        print(f"DIFFERENT {name}\n  {first}: {left[name][:100]}\n  {second}: {right[name][:100]}")
+        print(f"DIFFERENT {name!r}\n  {first}: {left[name][:100]!r}\n  {second}: {right[name][:100]!r}")
     for name in only[:25]:
-        print(f"ONLY IN ONE {name}")
-    shown = len(different) + len(only)
-    print(f"{len(left.keys() & right.keys()) - len(different)} of {len(left.keys() | right.keys())} cases identical")
-    return 1 if shown else 0
+        print(f"ONLY IN ONE {name!r}")
+    same = left.keys() & right.keys()
+    raised = sum(left[name].startswith("error ") for name in same if left[name] == right[name])
+    print(
+        f"{len(same) - len(different)} of {len(left.keys() | right.keys())} cases identical, {raised} of them the same raised error"
+    )
+    return 1 if different or only else 0
 
 
 def main(argv: list[str] | None = None) -> int:

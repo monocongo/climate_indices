@@ -17,8 +17,9 @@ def _digest(value: object) -> str:
     return sha.hexdigest()
 
 
-def _write(path: Path, results: dict[str, str], *, extension: bool = True) -> Path:
-    path.write_text(json.dumps({"environment": {"extension": extension}, "results": results}), encoding="utf-8")
+def _write(path: Path, results: dict[str, str], *, extension: bool = True, numpy: str = "2.0") -> Path:
+    environment = {"extension": extension, "numpy": numpy, "scipy": "1.15"}
+    path.write_text(json.dumps({"environment": environment, "results": results}), encoding="utf-8")
     return path
 
 
@@ -40,6 +41,27 @@ def test_compare_flags_every_difference(tmp_path: Path, second: dict[str, str], 
 
     assert identity.compare(first, other) == expected
     assert identity.compare(other, first) == expected
+
+
+def test_compare_refuses_recordings_from_different_numpy_versions(tmp_path: Path) -> None:
+    first = _write(tmp_path / "first.json", {"a": "1"})
+    other = _write(tmp_path / "second.json", {"a": "1"}, numpy="2.1")
+
+    assert identity.compare(first, other) == 2
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "not json", "[]", '{"results": {"a": "1"}}', '{"environment": {}, "results": {"a": 1}}'],
+    ids=["empty", "not json", "not an object", "no environment", "digest not a string"],
+)
+def test_compare_exits_2_for_a_file_that_is_not_a_recording(tmp_path: Path, text: str) -> None:
+    good = _write(tmp_path / "good.json", {"a": "1"})
+    bad = tmp_path / "bad.json"
+    bad.write_text(text, encoding="utf-8")
+
+    assert identity.compare(good, bad) == 2
+    assert identity.compare(good, tmp_path / "missing.json") == 2
 
 
 def test_a_result_is_compared_bit_for_bit_but_not_by_nan_payload() -> None:
