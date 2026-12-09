@@ -9,6 +9,7 @@ This module tests Story 2.2 functionality:
 
 from __future__ import annotations
 
+import functools
 import logging
 import re
 from unittest.mock import patch
@@ -122,6 +123,11 @@ def test_registration_rejects_undeclared_contract_parameters() -> None:
     variant_decorator = xarray_adapter(cf_metadata_variants={"probability": {}})
     with pytest.raises(ValueError, match="metadata_variant_parameter"):
         variant_decorator(lambda values: values)
+    selector_decorator = xarray_adapter(
+        metadata_variant_parameter="output_scale", cf_metadata_variants={"probability": {}}
+    )
+    with pytest.raises(ValueError, match="Declared parameter 'output_scale' is not accepted"):
+        selector_decorator(lambda values: values)
 
 
 def test_calendar_registration_uses_declared_parameter(sample_daily_precip_da: xr.DataArray) -> None:
@@ -142,6 +148,14 @@ def test_registration_rejects_undeclared_inference() -> None:
     inference_decorator = xarray_adapter(inferred_parameters={"start_year": _infer_data_start_year})
     with pytest.raises(ValueError, match="not accepted"):
         inference_decorator(lambda values: values)
+
+
+def test_registration_rejects_a_callable_without_a_name() -> None:
+    """The wrapped function's name is read at decoration, so an unnamed callable fails there, not at its first call."""
+    unnamed = functools.partial(lambda values, factor: values * factor, factor=2)
+    decorator = xarray_adapter()
+    with pytest.raises(AttributeError, match="__name__"):
+        decorator(unnamed)
 
 
 def _standard_normal(size: int | tuple[int, ...]) -> np.ndarray:
@@ -843,6 +857,55 @@ class TestInferTemporalParameters:
         assert "calibration_year_initial" not in inferred
         assert "calibration_year_final" not in inferred
 
+    def test_infers_the_start_end_calibration_pair(self, sample_monthly_precip_da):
+        """A function that names its calibration window start/end gets both years inferred."""
+
+        def func_with_start_end(
+            values: np.ndarray, calibration_start_year: int, calibration_end_year: int
+        ) -> np.ndarray:
+            return values
+
+        inferred = _infer_temporal_parameters(
+            func_with_start_end,
+            sample_monthly_precip_da,
+            modified_args=[],
+            modified_kwargs={},
+            time_dim="time",
+        )
+
+        assert inferred == {"calibration_start_year": 1980, "calibration_end_year": 2019}
+
+    @pytest.mark.parametrize(
+        ("provided", "expected"),
+        [
+            ({"calibration_year_final": 2000}, {"calibration_year_initial": 1980}),
+            ({"calibration_year_initial": 1990}, {"calibration_year_final": 2019}),
+            ({"calibration_end_year": 2000}, {"calibration_start_year": 1980}),
+        ],
+    )
+    def test_infers_only_the_unprovided_half_of_a_calibration_pair(self, sample_monthly_precip_da, provided, expected):
+        """An explicit calibration year is kept; only its missing partner is inferred."""
+
+        def func_with_both_pairs(
+            values: np.ndarray,
+            calibration_year_initial: int,
+            calibration_year_final: int,
+            calibration_start_year: int,
+            calibration_end_year: int,
+        ) -> np.ndarray:
+            return values
+
+        inferred = _infer_temporal_parameters(
+            func_with_both_pairs,
+            sample_monthly_precip_da,
+            modified_args=[],
+            modified_kwargs=provided,
+            time_dim="time",
+        )
+
+        assert {k: v for k, v in inferred.items() if k in expected} == expected
+        assert not set(provided) & set(inferred)
+
     def test_returns_empty_dict_when_no_time_dim(self):
         """Return empty dict when time dimension doesn't exist."""
         # DataArray with no time dimension
@@ -970,6 +1033,131 @@ class TestXarrayAdapterLogging:
         inferred_log = [record for record in caplog.records if "parameters_inferred" in record.message][0]
         assert "data_start_year" in str(inferred_log.message) or hasattr(inferred_log, "data_start_year")
         assert "periodicity" in str(inferred_log.message) or hasattr(inferred_log, "periodicity")
+
+
+class TestXarrayAdapterCompletionFields:
+    """The fields of ``xarray_adapter_completed`` that identify the execution path (#1790)."""
+
+    @staticmethod
+    def _completion_event(kernel_input, caplog, **adapter_options) -> dict:
+        """The single ``xarray_adapter_completed`` event of an identity call, as its structured fields."""
+
+        @xarray_adapter(**adapter_options)
+        def identity(values: np.ndarray) -> np.ndarray:
+            return values
+
+        with caplog.at_level("INFO"):
+            identity(kernel_input)
+        events = [
+            record.msg
+            for record in caplog.records
+            if isinstance(record.msg, dict) and record.msg.get("event") == "xarray_adapter_completed"
+        ]
+        assert len(events) == 1
+        return events[0]
+
+    def test_series_with_nan_reports_the_nan_counts(self, monthly_precip_with_nan, caplog):
+        """A single in-memory series reports its NaN count and ratio, and no path markers."""
+        event = self._completion_event(monthly_precip_with_nan, caplog)
+
+        assert event["input_nan_count"] == 48
+        assert event["input_nan_ratio"] == pytest.approx(0.1)
+        assert "dask_backed" not in event
+        assert "vectorized" not in event
+
+    def test_gridded_input_reports_the_broadcast_mode(self, gridded_monthly_precip_3d, caplog):
+        """A gridded in-memory input reports a vectorized, non-spatial-kernel call."""
+        event = self._completion_event(gridded_monthly_precip_3d, caplog)
+
+        assert event["vectorized"] is True
+        assert event["spatial_kernel"] is False
+        assert "dask_backed" not in event
+
+    def test_dask_input_reports_dask_without_nan_metrics(self, dask_monthly_precip_3d, caplog):
+        """A Dask input reports dask_backed and leaves NaN metrics out, as they would trigger a compute."""
+        event = self._completion_event(dask_monthly_precip_3d, caplog)
+
+        assert event["dask_backed"] is True
+        assert "input_nan_count" not in event
+        assert "vectorized" not in event
+
+    def test_validator_that_loads_the_input_keeps_the_dask_route(self, dask_monthly_precip_3d, caplog):
+        """The route is decided before the validators run, so one that loads the input cannot change it."""
+
+        def load_in_place(arguments: dict) -> None:
+            arguments["values"].load()
+
+        # a copy, as load() converts the DataArray to NumPy in place and the fixture is session-scoped
+        kernel_input = dask_monthly_precip_3d.copy()
+        event = self._completion_event(kernel_input, caplog, argument_validators=(load_in_place,))
+
+        assert kernel_input.chunks is None  # the validator did load it
+        assert event["dask_backed"] is True
+
+
+class TestXarrayAdapterDispatchBranches:
+    """Pin dispatch branches that no other test reaches, ahead of splitting the wrapper (#1790)."""
+
+    def test_call_without_a_positional_argument_names_the_function(self):
+        """A keyword-only call has no data to route, so the wrapper rejects it by name."""
+
+        @xarray_adapter()
+        def identity(values: np.ndarray) -> np.ndarray:
+            return values
+
+        with pytest.raises(ValueError, match="identity requires at least one positional argument"):
+            identity(values=np.ones(3))
+
+    def test_kernel_name_is_fixed_at_decoration(self):
+        """Renaming the kernel after decoration leaves the name in the errors it raised at decoration."""
+
+        def identity(values: np.ndarray) -> np.ndarray:
+            return values
+
+        wrapped = xarray_adapter()(identity)
+        identity.__name__ = "renamed"
+
+        with pytest.raises(ValueError, match="^identity requires at least one positional argument"):
+            wrapped(values=np.ones(3))
+
+    def test_logs_when_the_kernel_drops_an_input_nan(self, monthly_precip_with_nan, caplog, capsys):
+        """A kernel that fills an input NaN breaks the propagation contract: warn, still return."""
+
+        @xarray_adapter()
+        def fills_nan(values: np.ndarray) -> np.ndarray:
+            return np.zeros_like(values)
+
+        with caplog.at_level("WARNING"):
+            result = fills_nan(monthly_precip_with_nan)
+
+        assert not result.isnull().any()
+        log_output = TestXarrayAdapterLogging._combined_log_output(caplog, capsys)
+        assert "nan_propagation_violation" in log_output
+        assert "fills_nan" in log_output
+
+    def test_no_violation_log_when_the_kernel_propagates_nan(self, monthly_precip_with_nan, caplog, capsys):
+        """A kernel that keeps the input NaNs satisfies the contract: no warning."""
+
+        @xarray_adapter()
+        def keeps_nan(values: np.ndarray) -> np.ndarray:
+            return values * 2
+
+        with caplog.at_level("INFO"):
+            keeps_nan(monthly_precip_with_nan)
+
+        log_output = TestXarrayAdapterLogging._combined_log_output(caplog, capsys)
+        assert "xarray_adapter_completed" in log_output  # the log pipeline is captured, so absence is meaningful
+        assert "nan_propagation_violation" not in log_output
+
+    def test_unbound_timescale_parameter_leaves_the_kernels_own_error(self, sample_monthly_precip_da):
+        """With no value to check, the length check is skipped and the kernel reports the missing argument."""
+
+        @xarray_adapter(timescale_parameter="scale")
+        def scaled(values: np.ndarray, scale: int) -> np.ndarray:
+            return values
+
+        with pytest.raises(TypeError, match=r"missing 1 required positional argument: 'scale'"):
+            scaled(sample_monthly_precip_da)
 
 
 class TestXarrayAdapterIntegration:
@@ -2418,6 +2606,20 @@ class TestXarrayAdapterMultiInput:
         # result should match aligned size (1985-2019 = 420 months)
         assert len(result) == 420
 
+    def test_alignment_warning_is_attributed_to_the_caller(
+        self, sample_monthly_precip_da, sample_monthly_pet_offset_da
+    ):
+        """A filter scoped to the caller's module sees the alignment warning, not an adapter-internal frame."""
+
+        @xarray_adapter(additional_input_names=["pet"])
+        def spei_func(precip: np.ndarray, pet: np.ndarray) -> np.ndarray:
+            return precip - pet
+
+        with pytest.warns(InputAlignmentWarning) as warning_list:
+            spei_func(sample_monthly_precip_da, sample_monthly_pet_offset_da)
+
+        assert warning_list[0].filename == __file__
+
     def test_numpy_secondary_passthrough(self, sample_monthly_precip_da):
         """Numpy secondary inputs pass through without alignment."""
 
@@ -2470,12 +2672,26 @@ class TestXarrayAdapterMultiInput:
 
         @xarray_adapter(additional_input_names=["pet"])
         def spei_func(precip: np.ndarray, pet: np.ndarray, scale: int = 3) -> np.ndarray:
+            assert isinstance(precip, np.ndarray)
+            assert isinstance(pet, np.ndarray)
             return precip - pet
 
         result = spei_func(sample_monthly_precip_da, pet=sample_monthly_pet_da)
 
         assert isinstance(result, xr.DataArray)
         assert result.shape == sample_monthly_precip_da.shape
+
+    def test_primary_parameter_listed_as_a_secondary(self, sample_monthly_precip_da):
+        """Naming the primary parameter among the secondaries leaves the kernel's inputs unchanged (#1790)."""
+
+        @xarray_adapter(additional_input_names=["values"], infer_params=False)
+        def scale_by(values: np.ndarray, factor: int = 1) -> np.ndarray:
+            assert isinstance(values, np.ndarray)
+            return values * factor
+
+        result = scale_by(sample_monthly_precip_da, factor=2)
+
+        np.testing.assert_array_equal(result.values, sample_monthly_precip_da.values * 2)
 
     def test_cf_metadata_applied_with_multi_input(self, sample_monthly_precip_da, sample_monthly_pet_da):
         """CF metadata correctly applied with multiple inputs."""
