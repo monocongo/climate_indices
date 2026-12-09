@@ -86,6 +86,15 @@ def test_the_time_and_commit_of_a_run_are_not_compared() -> None:
     assert _digest(result("t", "c")) != _digest(xr.DataArray([1.0], dims="x", attrs={"units": "2"}))
 
 
+def test_a_coordinates_name_and_attributes_are_compared() -> None:
+    def result(coord: str = "time", units: str = "days") -> xr.DataArray:
+        return xr.DataArray([1.0, 2.0], dims="x", coords={coord: ("x", [0, 1], {"units": units})})
+
+    assert _digest(result()) == _digest(result())
+    assert _digest(result()) != _digest(result(units="months"))
+    assert _digest(result()) != _digest(result(coord="step"))
+
+
 def test_a_raised_error_is_an_outcome() -> None:
     def fails() -> object:
         raise ValueError("Unsupported distribution: x")

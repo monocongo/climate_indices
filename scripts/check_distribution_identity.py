@@ -114,7 +114,10 @@ def _digest(value: Any, update: Callable[[bytes], None]) -> None:
         _digest(value.values, update)
         _digest(dict(value.attrs), update)
         for name in sorted(value.coords, key=str):
-            _digest(value.coords[name].values, update)
+            coord = value.coords[name]  # not recursed into as a DataArray: its own coords include itself
+            update(f"coord{name}{coord.dims}".encode())
+            _digest(coord.values, update)
+            _digest(dict(coord.attrs), update)
     elif dataclasses.is_dataclass(value) and not isinstance(value, type):
         update(type(value).__name__.encode())
         for field in dataclasses.fields(value):
