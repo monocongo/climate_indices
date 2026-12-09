@@ -69,3 +69,8 @@ def test_a_raised_error_is_an_outcome() -> None:
         raise ValueError("Unsupported distribution: x")
 
     assert identity._outcome(fails) == "error ValueError: Unsupported distribution: x"
+
+
+def test_a_result_that_cannot_be_hashed_stops_the_run() -> None:
+    with pytest.raises(TypeError, match="cannot hash a set"):
+        identity._outcome(lambda: {1, 2})

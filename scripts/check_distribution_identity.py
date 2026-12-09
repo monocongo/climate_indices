@@ -143,10 +143,11 @@ def _outcome(case: Callable[[], Any]) -> str:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
-            _digest(case(), sha.update)
+            result = case()
         except Exception as error:  # a raised error is an outcome to compare
             return f"error {type(error).__name__}: {error}"
     _digest(sorted((w.category.__name__, str(w.message)) for w in caught), sha.update)
+    _digest(result, sha.update)  # outside the try: a result that cannot be hashed must stop the run
     return sha.hexdigest()
 
 
