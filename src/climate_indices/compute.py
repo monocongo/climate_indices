@@ -4073,9 +4073,11 @@ def _fitted_zero_mass(
     entry = _distributions.family(distribution)
     if entry.zero_mass is not None:
         return entry.zero_mass(parameters, dtype)
-    return _pearson_zero_mass(
-        parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"], dtype=dtype
-    )
+    if entry.has_fallback:
+        return _pearson_zero_mass(
+            parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"], dtype=dtype
+        )
+    return parameters["prob_zero"].copy()
 
 
 @dataclass(frozen=True, eq=False)

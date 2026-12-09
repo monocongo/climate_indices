@@ -125,7 +125,8 @@ def with_finite_masses(
     def wrapped(parameters: Mapping[str, np.ndarray]) -> np.ndarray:
         ok = usable(parameters)
         for key in masses:
-            ok = ok & np.isfinite(parameters[key])
+            if key in parameters:
+                ok = ok & np.isfinite(parameters[key])
         result: np.ndarray = ok
         return result
 

@@ -86,21 +86,8 @@ class Family:
         return self.masses == ("prob_zero",)
 
 
-def _validate_shape_parameters(values: np.ndarray, params: dict[str, Any]) -> None:
-    """Gamma and beta: the zero mass alone, then the shape pair as one broadcast pair.
-
-    A stray ``prob_one`` on a gamma fit stays ignored rather than newly rejected (``api-changes.md``).
-    """
-    supplied_prob_zero = params.get("prob_zero")
-    if supplied_prob_zero is not None:
-        compute._validate_probability_mass(values, supplied_prob_zero, "prob_zero")
-    alphas, betas = params.get("alpha"), params.get("beta")
-    if alphas is not None or betas is not None:
-        compute._validate_broadcastable_parameters(values.shape, (("alpha", alphas), ("beta", betas)))
-
-
 def _validate_beta(values: np.ndarray, params: dict[str, Any]) -> None:
-    _validate_shape_parameters(values, params)
+    gamma.validate(values, params)
     compute._validate_beta_parameters(values, params)
 
 

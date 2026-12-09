@@ -148,6 +148,15 @@ def _fitting_method(distribution: Distribution) -> str:
     return _FITTING_METHODS[distribution]
 
 
+def _migrated_to_suitability(entry: _distributions.Family | None) -> bool:
+    """Whether ``entry`` has migrated its suitability math into ``_distributions/``.
+
+    Temporary bridge while Pearson Type III still carries only its diagnostics ``cdf`` and
+    ``usable`` in ``FAMILIES``; removed once PRs 3-5 migrate Pearson, log-logistic and GEV.
+    """
+    return entry is not None and entry.logpdf is not None and entry.ppf is not None
+
+
 # the log-logistic transform treats a shape within this of zero as the logistic limit
 _GLO_SHAPE_TOLERANCE = 1e-6
 
@@ -428,7 +437,7 @@ def _log_density(distribution: Distribution, sample: np.ndarray, p: dict[str, np
 def _usable(distribution: Distribution, p: dict[str, np.ndarray]) -> np.ndarray:
     """Where a fit has usable parameters, by the same predicates the existing fits use."""
     entry = _distributions.FAMILIES.get(distribution)
-    if entry is not None and entry.logpdf is not None and entry.usable is not None:
+    if _migrated_to_suitability(entry) and entry is not None and entry.usable is not None:
         return entry.usable(p)
     if distribution is Distribution.pearson:
         loc, scale, skew = p["loc"], p["scale"], p["skew"]
@@ -552,7 +561,7 @@ def _glo_ppf(u: np.ndarray, loc: np.ndarray, scale: np.ndarray, shape: np.ndarra
 def _continuous_cdf(distribution: Distribution, x: np.ndarray, p: dict[str, np.ndarray]) -> np.ndarray:
     """CDF of the continuous part of one family at its fitted parameters; NaN where ``x`` is NaN."""
     entry = _distributions.FAMILIES.get(distribution)
-    if entry is not None and entry.logpdf is not None and entry.cdf is not None:
+    if _migrated_to_suitability(entry) and entry is not None and entry.cdf is not None:
         with np.errstate(all="ignore"):
             return entry.cdf(x, p)
     with np.errstate(all="ignore"):

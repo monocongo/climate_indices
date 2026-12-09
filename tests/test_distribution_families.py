@@ -318,3 +318,52 @@ def test_gamma_module_can_be_imported_before_compute() -> None:
     )
     done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize(
+    ("alpha", "beta"),
+    [(np.inf, 1.0), (1.0, np.inf)],
+    ids=["inf-alpha", "inf-beta"],
+)
+def test_gamma_cdf_preserves_native_scipy_parity_at_positive_infinity(alpha: float, beta: float) -> None:
+    """Rust ``gamma_cdf`` matches SciPy at ``+inf`` parameters on both 1-D scalar and 2-D column paths."""
+    sample = np.array([-1.0, 0.0, 1.0, np.inf, -np.inf, np.nan])
+    expected = scipy.stats.gamma.cdf(sample, a=alpha, scale=beta)
+    with np.errstate(all="ignore"):
+        got_1d = gamma_family.cdf(sample, {"alpha": alpha, "beta": beta})
+        np.testing.assert_array_equal(got_1d, expected)
+
+        block = np.column_stack([sample, sample])
+        got_2d = gamma_family.cdf(block, {"alpha": np.array([alpha, -1.0]), "beta": np.array([beta, 1.0])})
+        np.testing.assert_array_equal(got_2d[:, 0], expected)
+        assert np.isnan(got_2d[:, 1]).all()
+
+
+def test_fit_diagnostics_preserves_prob_zero_fallback_for_non_pearson_families() -> None:
+    """Constructing ``FitDiagnostics`` for a family without a ``zero_mass`` callback copies ``prob_zero``."""
+    p0 = np.full(12, 0.2)
+    diag = compute.FitDiagnostics(
+        distribution=Distribution.beta,
+        parameters={"alpha": np.ones(12), "beta": np.ones(12), "prob_zero": p0, "prob_one": np.zeros(12)},
+        prob_zero=p0,
+        n_valid=np.full(12, 10),
+        ks_statistic=np.full(12, np.nan),
+        ks_p_value=np.full(12, np.nan),
+        fell_back_to_gamma=False,
+    )
+    assert diag.zero_mass is not None
+    np.testing.assert_array_equal(diag.zero_mass, p0)
+    assert diag.zero_mass is not p0
+
+
+def test_hand_constructed_gamma_fit_without_prob_zero_can_run_diagnostics() -> None:
+    """Omitting ``prob_zero`` on a direct ``FittedDistribution`` still evaluates gamma diagnostics cleanly."""
+    rng = np.random.default_rng(1832)
+    values = rng.gamma(2.0, 15.0, (20, 12))
+    fitted = compute.FittedDistribution(
+        Distribution.gamma, {"alpha": np.full(12, 2.0), "beta": np.full(12, 15.0)}, compute.Periodicity.monthly
+    )
+    ks, p_val, n_valid, _ = fitted.diagnostics(values)
+    assert np.isfinite(ks).all()
+    assert np.isfinite(p_val).all()
+    assert (n_valid == 20).all()

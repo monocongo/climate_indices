@@ -2,7 +2,8 @@
 
 Owns the gamma fit (Thom's 1958 closed-form approximation), its native Rust dispatch and gates,
 its continuous CDF, PPF, log-density and usability predicate, and the zero-inflated transform.
-``compute.gamma_parameters`` and ``compute.transform_fitted_gamma`` remain thin public wrappers.
+``compute.gamma_parameters`` delegates the fit to :func:`fit_parameters`, and
+``compute.transform_fitted_gamma`` remains a thin public wrapper.
 """
 
 from __future__ import annotations
@@ -126,7 +127,9 @@ def _native_continuous_cdf(values: np.ndarray, alphas: np.ndarray, betas: np.nda
             return None
         alpha_val = float(alphas)
         beta_val = float(betas)
-        if not (math.isfinite(alpha_val) and math.isfinite(beta_val) and alpha_val > 0.0 and beta_val > 0.0):
+        # Rust gamma_cdf already matches SciPy at +inf; only <= 0 or NaN needs guarding against
+        # gamma_probabilities's x == 0.0 shortcut.
+        if not (alpha_val > 0.0 and beta_val > 0.0):
             return np.full(values.shape, np.nan)
         probs: np.ndarray = native.gamma_probabilities(
             values[:, np.newaxis],
@@ -143,15 +146,13 @@ def _native_continuous_cdf(values: np.ndarray, alphas: np.ndarray, betas: np.nda
     if alpha_columns is None or beta_columns is None:
         return None
     zero_columns = np.zeros(alpha_columns.shape, dtype=np.float64)
-    probs = native.gamma_probabilities(_as_columns(values), alpha_columns, beta_columns, zero_columns).reshape(
-        values.shape
-    )
-    # Rust gamma_probabilities returns 0.0 at x == 0.0 even when parameters are invalid; the
-    # continuous gamma CDF is NaN everywhere for non-positive or non-finite parameters.
-    valid = np.isfinite(alpha_columns) & np.isfinite(beta_columns) & (alpha_columns > 0.0) & (beta_columns > 0.0)
-    if not np.all(valid):
-        probs = np.where(valid.reshape(values.shape[1:]), probs, np.nan)
-    return probs
+    probs_2d: np.ndarray = native.gamma_probabilities(_as_columns(values), alpha_columns, beta_columns, zero_columns)
+    # Rust gamma_probabilities returns 0.0 at x == 0.0 even when parameters are <= 0 or NaN;
+    # mutate only invalid columns in place on the fresh 2-D buffer before reshaping.
+    invalid = ~((alpha_columns > 0.0) & (beta_columns > 0.0))
+    if invalid.any():
+        probs_2d[:, invalid] = np.nan
+    return probs_2d.reshape(values.shape)
 
 
 def fit_parameters(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -283,9 +284,6 @@ def transform(
 
         probabilities = mix(probabilities_of_zero, gamma_probabilities)
 
-    # a negative value is below every zero, so it is placed with them
-    placement_mask = values <= 0.0
-
     # the fitted probability is the result on the probability and bounded scales; on the normal
     # scale it is the value at which a normal distribution's quantile function reaches it
     scaled = to_output_scale(
@@ -301,8 +299,11 @@ def transform(
             "Try using pearson3 distribution instead",
         ),
     )
-    scaled = place_zeros(scaled, placement_mask, probabilities_of_zero, zero_handling, output_scale)
-    scaled = missing_where_zero_mass_undefined(scaled, placement_mask, undefined_zero_mass)
+    if zero_handling != "classic" or np.any(undefined_zero_mass):
+        # a negative value is below every zero, so it is placed with them
+        placement_mask = values <= 0.0
+        scaled = place_zeros(scaled, placement_mask, probabilities_of_zero, zero_handling, output_scale)
+        scaled = missing_where_zero_mass_undefined(scaled, placement_mask, undefined_zero_mass)
     return scaled
 
 
@@ -338,7 +339,7 @@ def _continuous_usable(parameters: Mapping[str, np.ndarray]) -> np.ndarray:
     return result
 
 
-#: Continuous gamma parameters usable and zero mass finite.
+#: Continuous gamma parameters usable and zero mass finite (matches ``Family.masses`` in ``_distributions``).
 usable = with_finite_masses(_continuous_usable, ("prob_zero",))
 
 
