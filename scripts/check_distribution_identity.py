@@ -20,12 +20,14 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import enum
+import functools
 import hashlib
+import itertools
 import json
 import platform
 import sys
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +42,15 @@ from climate_indices.vocabulary import Distribution
 
 MONTHLY = compute.Periodicity.monthly
 START, CAL_START, CAL_END = 1981, 1991, 2015
+WINDOW = (START, CAL_START, CAL_END)
+GAMMA, PEARSON, LOGLOGISTIC, GEV, BETA, EMPIRICAL = (
+    Distribution.gamma,
+    Distribution.pearson,
+    Distribution.loglogistic,
+    Distribution.gev,
+    Distribution.beta,
+    Distribution.empirical,
+)
 YEARS = 40
 OUTPUT_SCALES = ("normal", "probability", "bounded")
 ZERO_HANDLING = ("classic", "center_of_mass", "mean_zero")
@@ -66,8 +77,9 @@ def _bounded(seed: int, shape: tuple[int, ...] = ()) -> np.ndarray:
     return values
 
 
+@functools.cache
 def _inputs() -> dict[str, np.ndarray]:
-    """The deterministic inputs; a fresh copy for every case, since a kernel may write into its input."""
+    """The deterministic inputs, built once; ``_values`` hands each case a copy, since a kernel may write into it."""
     precip = _precip(11)
     season = 25.0 + 20.0 * np.sin(np.linspace(0, 2 * np.pi, 12, endpoint=False))
     pet = np.tile(season, YEARS) + np.random.default_rng(12).normal(0.0, 2.0, YEARS * 12)
@@ -91,44 +103,65 @@ def _inputs() -> dict[str, np.ndarray]:
     }
 
 
-def _digest(value: Any, update: Callable[[bytes], None]) -> None:
-    """Feed a canonical byte form of ``value`` to ``update``; raise on a type it does not know."""
+def _digest_array(value: np.ndarray, update: Callable[[bytes], None]) -> None:
+    """Feed an array's dtype, shape and bytes, or a masked array's mask and filled values."""
     if isinstance(value, np.ma.MaskedArray):
         update(b"masked")
         _digest(np.ma.getmaskarray(value), update)
         _digest(np.ma.filled(value, 0), update)
-    elif isinstance(value, np.ndarray):
-        array = value
-        if array.dtype.kind in "fc":
-            array = np.where(np.isnan(array), np.nan, array)
-        update(f"{array.dtype.str}{array.shape}".encode())
-        update(np.ascontiguousarray(array).tobytes())
-    elif isinstance(value, xr.Dataset):
+        return
+    array = value
+    if array.dtype.kind in "fc":
+        array = np.where(np.isnan(array), np.nan, array)
+    update(f"{array.dtype.str}{array.shape}".encode())
+    update(np.ascontiguousarray(array).tobytes())
+
+
+def _digest_named(pairs: Iterable[tuple[Any, Any]], update: Callable[[bytes], None]) -> None:
+    """Feed each ``(name, item)`` as the name's text, then the item."""
+    for name, item in pairs:
+        update(str(name).encode())
+        _digest(item, update)
+
+
+def _fields(value: Any) -> list[tuple[str, Any]]:
+    """A dataclass instance's ``(name, value)`` pairs, in field order."""
+    return [(field.name, getattr(value, field.name)) for field in dataclasses.fields(value)]
+
+
+def _entries(value: dict[Any, Any]) -> list[tuple[Any, Any]]:
+    """A dict's pairs sorted by the text of the key, without the volatile attributes."""
+    return [(key, value[key]) for key in sorted(value, key=str) if key not in VOLATILE]
+
+
+def _digest_xarray(value: xr.Dataset | xr.DataArray, update: Callable[[bytes], None]) -> None:
+    """Feed a Dataset's variables or a DataArray's values, with attributes and coordinates."""
+    if isinstance(value, xr.Dataset):
         update(b"dataset")
-        for name in sorted(value.variables, key=str):
-            update(str(name).encode())
-            _digest(value[name], update)
+        _digest_named(((name, value[name]) for name in sorted(value.variables, key=str)), update)
         _digest(dict(value.attrs), update)
-    elif isinstance(value, xr.DataArray):
-        update(f"dataarray{value.name}{value.dims}".encode())
-        _digest(value.values, update)
-        _digest(dict(value.attrs), update)
-        for name in sorted(value.coords, key=str):
-            coord = value.coords[name]  # not recursed into as a DataArray: its own coords include itself
-            update(f"coord{name}{coord.dims}".encode())
-            _digest(coord.values, update)
-            _digest(dict(coord.attrs), update)
+        return
+    update(f"dataarray{value.name}{value.dims}".encode())
+    _digest(value.values, update)
+    _digest(dict(value.attrs), update)
+    for name in sorted(value.coords, key=str):
+        coord = value.coords[name]  # not recursed into as a DataArray: its own coords include itself
+        update(f"coord{name}{coord.dims}".encode())
+        _digest(coord.values, update)
+        _digest(dict(coord.attrs), update)
+
+
+def _digest(value: Any, update: Callable[[bytes], None]) -> None:
+    """Feed a canonical byte form of ``value`` to ``update``; raise on a type it does not know."""
+    if isinstance(value, np.ndarray):
+        _digest_array(value, update)
+    elif isinstance(value, (xr.Dataset, xr.DataArray)):
+        _digest_xarray(value, update)
     elif dataclasses.is_dataclass(value) and not isinstance(value, type):
         update(type(value).__name__.encode())
-        for field in dataclasses.fields(value):
-            update(field.name.encode())
-            _digest(getattr(value, field.name), update)
+        _digest_named(_fields(value), update)
     elif isinstance(value, dict):
-        for key in sorted(value, key=str):
-            if key in VOLATILE:
-                continue
-            update(str(key).encode())
-            _digest(value[key], update)
+        _digest_named(_entries(value), update)
     elif isinstance(value, (tuple, list)):
         update(f"seq{len(value)}".encode())
         for item in value:
@@ -155,24 +188,31 @@ def _outcome(case: Callable[[], Any]) -> str:
     return sha.hexdigest()
 
 
-def _cases() -> dict[str, Callable[[], Any]]:
-    """Every case, by name. Each takes its own copy of the inputs, since a kernel may write into them."""
-    data = _inputs()
-    cases: dict[str, Callable[[], Any]] = {}
-    gamma, pearson, loglogistic, gev, beta, empirical = (
-        Distribution.gamma,
-        Distribution.pearson,
-        Distribution.loglogistic,
-        Distribution.gev,
-        Distribution.beta,
-        Distribution.empirical,
-    )
-    window = (START, CAL_START, CAL_END)
+def _values(name: str) -> np.ndarray:
+    """A fresh copy of a named input, since a kernel may write into it."""
+    return _inputs()[name].copy()
 
-    def values(name: str) -> np.ndarray:
-        return data[name].copy()
 
-    # the public NumPy surfaces
+def _folded(name: str) -> np.ndarray:
+    """A named input folded to ``(years, periods, *cells)``."""
+    block = _values(name)
+    return block.reshape(YEARS, 12, *block.shape[1:])
+
+
+def _cube(name: str) -> xr.DataArray:
+    """A named input as a monthly DataArray, with a lat/lon grid when it has one."""
+    array = _values(name)
+    time = xr.date_range(f"{START}-01-01", periods=array.shape[0], freq="MS")
+    dims, coords = ("time",), {"time": time}
+    if array.ndim == 3:
+        dims, coords = ("time", "lat", "lon"), {"time": time, "lat": [10.0, 20.0], "lon": [1.0, 2.0, 3.0]}
+    return xr.DataArray(array, dims=dims, coords=coords, attrs={"units": "mm"})
+
+
+Cases = dict[str, Callable[[], Any]]
+
+
+def _spi_cases() -> Cases:
     handling_by_source = {
         "precip": ZERO_HANDLING,
         "dry": ZERO_HANDLING,
@@ -181,103 +221,126 @@ def _cases() -> dict[str, Callable[[], Any]]:
         "precip32": ZERO_HANDLING,
         "masked": ("classic",),
     }
+    cases: Cases = {}
     for source, handlings in handling_by_source.items():
-        for distribution in (gamma, pearson):
-            for output_scale in OUTPUT_SCALES:
-                for zero_handling in handlings:
-                    cases[f"spi/{source}/{distribution.value}/{output_scale}/{zero_handling}"] = (
-                        lambda s=source, d=distribution, o=output_scale, z=zero_handling: indices.spi(
-                            values(s),
-                            3,
-                            d,
-                            *window,
-                            MONTHLY,
-                            output_scale=o,
-                            zero_handling=z,
-                            spatial_time_major=s == "grid",
-                        )
-                    )
-    for source in ("precip", "grid"):
-        for distribution in (gamma, pearson, loglogistic, gev):
-            for output_scale in OUTPUT_SCALES:
-                for scale in (1, 3):
-                    cases[f"spei/{source}/{distribution.value}/{output_scale}/{scale}"] = (
-                        lambda s=source, d=distribution, o=output_scale, k=scale: indices.spei(
-                            values(s),
-                            values("grid_pet" if s == "grid" else "pet"),
-                            k,
-                            d,
-                            MONTHLY,
-                            *window,
-                            output_scale=o,
-                            spatial_time_major=s == "grid",
-                        )
-                    )
-    for distribution in (gamma, pearson, loglogistic, gev, beta, empirical):
-        source = "bounded" if distribution is beta else "precip"
-        for output_scale in OUTPUT_SCALES:
-            for zero_handling in ZERO_HANDLING:
-                cases[f"standardized_index/{source}/{distribution.value}/{output_scale}/{zero_handling}"] = (
-                    lambda s=source, d=distribution, o=output_scale, z=zero_handling: indices.standardized_index(
-                        values(s), 3, d, *window, MONTHLY, output_scale=o, zero_handling=z, aggregation="mean"
-                    )
-                )
-    for zero_handling in ZERO_HANDLING:
-        for source, grid in (("bounded", False), ("grid_bounded", True)):
-            cases[f"standardized_index/{source}/beta/{zero_handling}/placed"] = (
-                lambda s=source, g=grid, z=zero_handling: indices.standardized_index(
-                    values(s), 3, beta, *window, MONTHLY, zero_handling=z, aggregation="mean", spatial_time_major=g
+        for distribution, output_scale, zero_handling in itertools.product((GAMMA, PEARSON), OUTPUT_SCALES, handlings):
+            cases[f"spi/{source}/{distribution.value}/{output_scale}/{zero_handling}"] = (
+                lambda s=source, d=distribution, o=output_scale, z=zero_handling: indices.spi(
+                    _values(s),
+                    3,
+                    d,
+                    *WINDOW,
+                    MONTHLY,
+                    output_scale=o,
+                    zero_handling=z,
+                    spatial_time_major=s == "grid",
                 )
             )
-    for source, distribution in (
-        ("precip32", gamma),
-        ("precip32", pearson),
-        ("precip", gamma),
-        ("sparse", pearson),
-        ("precip", pearson),
-        ("bounded", beta),
-        ("precip", loglogistic),
-        ("precip", gev),
-        ("precip", empirical),
+    return cases
+
+
+def _spei_cases() -> Cases:
+    cases: Cases = {}
+    for source, distribution, output_scale, scale in itertools.product(
+        ("precip", "grid"), (GAMMA, PEARSON, LOGLOGISTIC, GEV), OUTPUT_SCALES, (1, 3)
     ):
-        cases[f"fit_diagnostics/{source}/{distribution.value}"] = lambda s=source, d=distribution: (
-            indices.fit_diagnostics(values(s), 3, d, *window, MONTHLY)
+        cases[f"spei/{source}/{distribution.value}/{output_scale}/{scale}"] = (
+            lambda s=source, d=distribution, o=output_scale, k=scale: indices.spei(
+                _values(s),
+                _values("grid_pet" if s == "grid" else "pet"),
+                k,
+                d,
+                MONTHLY,
+                *WINDOW,
+                output_scale=o,
+                spatial_time_major=s == "grid",
+            )
         )
+    return cases
 
-    # the compute seams, on a folded (years, periods) block and a (years, periods, *cells) block
-    def folded(name: str) -> np.ndarray:
-        block = values(name)
-        return block.reshape(YEARS, 12, *block.shape[1:])
 
-    for source in ("precip", "grid"):
-        for distribution in (gamma, pearson, loglogistic, gev, beta, empirical):
-            for output_scale in OUTPUT_SCALES:
-                data_source = ("bounded" if source == "precip" else "grid_bounded") if distribution is beta else source
-                cases[f"fit_and_standardize/{source}/{distribution.value}/{output_scale}"] = (
-                    lambda s=data_source, d=distribution, o=output_scale: compute.fit_and_standardize(
-                        folded(s), d, *window, MONTHLY, output_scale=o, fallback_to_gamma=d is pearson
-                    )
-                )
-    # supplied parameters: a fit's own parameters handed back, and a partial set that must be refused
-    for distribution in (gamma, pearson, loglogistic, gev, beta):
-        source = "bounded" if distribution is beta else "precip"
+def _standardized_index_cases() -> Cases:
+    cases: Cases = {}
+    for distribution, output_scale, zero_handling in itertools.product(
+        (GAMMA, PEARSON, LOGLOGISTIC, GEV, BETA, EMPIRICAL), OUTPUT_SCALES, ZERO_HANDLING
+    ):
+        source = "bounded" if distribution is BETA else "precip"
+        cases[f"standardized_index/{source}/{distribution.value}/{output_scale}/{zero_handling}"] = (
+            lambda s=source, d=distribution, o=output_scale, z=zero_handling: indices.standardized_index(
+                _values(s), 3, d, *WINDOW, MONTHLY, output_scale=o, zero_handling=z, aggregation="mean"
+            )
+        )
+    for zero_handling, (source, grid) in itertools.product(ZERO_HANDLING, (("bounded", False), ("grid_bounded", True))):
+        cases[f"standardized_index/{source}/beta/{zero_handling}/placed"] = lambda s=source, g=grid, z=zero_handling: (
+            indices.standardized_index(
+                _values(s), 3, BETA, *WINDOW, MONTHLY, zero_handling=z, aggregation="mean", spatial_time_major=g
+            )
+        )
+    return cases
+
+
+def _fit_diagnostics_cases() -> Cases:
+    pairs = (
+        ("precip32", GAMMA),
+        ("precip32", PEARSON),
+        ("precip", GAMMA),
+        ("sparse", PEARSON),
+        ("precip", PEARSON),
+        ("bounded", BETA),
+        ("precip", LOGLOGISTIC),
+        ("precip", GEV),
+        ("precip", EMPIRICAL),
+    )
+    return {
+        f"fit_diagnostics/{source}/{distribution.value}": (
+            lambda s=source, d=distribution: indices.fit_diagnostics(_values(s), 3, d, *WINDOW, MONTHLY)
+        )
+        for source, distribution in pairs
+    }
+
+
+def _fit_and_standardize_cases() -> Cases:
+    """The compute seam, on a folded ``(years, periods)`` block and a ``(years, periods, *cells)`` block."""
+    cases: Cases = {}
+    for source, distribution, output_scale in itertools.product(
+        ("precip", "grid"), (GAMMA, PEARSON, LOGLOGISTIC, GEV, BETA, EMPIRICAL), OUTPUT_SCALES
+    ):
+        bounded = "bounded" if source == "precip" else "grid_bounded"
+        data_source = bounded if distribution is BETA else source
+        cases[f"fit_and_standardize/{source}/{distribution.value}/{output_scale}"] = (
+            lambda s=data_source, d=distribution, o=output_scale: compute.fit_and_standardize(
+                _folded(s), d, *WINDOW, MONTHLY, output_scale=o, fallback_to_gamma=d is PEARSON
+            )
+        )
+    return cases
+
+
+def _supplied_parameter_cases() -> Cases:
+    """A fit's own parameters handed back, and a partial set that must be refused."""
+    cases: Cases = {}
+    for distribution in (GAMMA, PEARSON, LOGLOGISTIC, GEV, BETA):
+        source = "bounded" if distribution is BETA else "precip"
 
         def supplied(d: Distribution = distribution, s: str = source) -> Any:
-            block = folded(s)
-            fitted = compute.FittedDistribution.resolve(block, d, *window, MONTHLY)
-            standardized = compute.fit_and_standardize(block, d, *window, MONTHLY, fitted.parameters)
+            block = _folded(s)
+            fitted = compute.FittedDistribution.resolve(block, d, *WINDOW, MONTHLY)
+            standardized = compute.fit_and_standardize(block, d, *WINDOW, MONTHLY, fitted.parameters)
             return standardized, fitted.parameters
 
         def partial(d: Distribution = distribution, s: str = source) -> Any:
-            parameters = dict(compute.FittedDistribution.resolve(folded(s), d, *window, MONTHLY).parameters)
+            parameters = dict(compute.FittedDistribution.resolve(_folded(s), d, *WINDOW, MONTHLY).parameters)
             parameters.pop(next(key for key in parameters if key not in ("prob_zero", "prob_one")))
-            return compute.fit_and_standardize(folded(s), d, *window, MONTHLY, parameters)
+            return compute.fit_and_standardize(_folded(s), d, *WINDOW, MONTHLY, parameters)
 
         cases[f"fitting_params/{distribution.value}/supplied"] = supplied
         cases[f"fitting_params/{distribution.value}/partial"] = partial
     cases["fitting_params/empirical/refused"] = lambda: compute.fit_and_standardize(
-        folded("precip"), empirical, *window, MONTHLY, {"alpha": np.ones(12)}
+        _folded("precip"), EMPIRICAL, *WINDOW, MONTHLY, {"alpha": np.ones(12)}
     )
+    return cases
+
+
+def _fitter_and_transform_cases() -> Cases:
     fitters = {
         "gamma_parameters": (compute.gamma_parameters, "precip"),
         "pearson_parameters": (compute.pearson_parameters, "precip"),
@@ -285,81 +348,101 @@ def _cases() -> dict[str, Callable[[], Any]]:
         "loglogistic_parameters": (compute.loglogistic_parameters, "precip"),
         "gev_parameters": (compute.gev_parameters, "precip"),
     }
-    for label, (function, source) in fitters.items():
-        cases[f"{label}/{source}"] = lambda f=function, s=source: f(values(s), *window, MONTHLY)
     transforms = {
-        gamma: (compute.transform_fitted_gamma, "precip"),
-        pearson: (compute.transform_fitted_pearson, "precip"),
-        beta: (compute.transform_fitted_beta, "bounded"),
-        loglogistic: (compute.transform_fitted_loglogistic, "precip"),
-        gev: (compute.transform_fitted_gev, "precip"),
-        empirical: (compute.transform_fitted_empirical, "precip"),
+        GAMMA: (compute.transform_fitted_gamma, "precip"),
+        PEARSON: (compute.transform_fitted_pearson, "precip"),
+        BETA: (compute.transform_fitted_beta, "bounded"),
+        LOGLOGISTIC: (compute.transform_fitted_loglogistic, "precip"),
+        GEV: (compute.transform_fitted_gev, "precip"),
+        EMPIRICAL: (compute.transform_fitted_empirical, "precip"),
     }
+    cases: Cases = {}
+    for label, (function, source) in fitters.items():
+        cases[f"{label}/{source}"] = lambda f=function, s=source: f(_values(s), *WINDOW, MONTHLY)
     for distribution, (function, source) in transforms.items():
         for output_scale in OUTPUT_SCALES:
             cases[f"transform_fitted/{distribution.value}/{output_scale}"] = (
-                lambda f=function, s=source, o=output_scale: f(values(s), *window, MONTHLY, output_scale=o)
+                lambda f=function, s=source, o=output_scale: f(_values(s), *WINDOW, MONTHLY, output_scale=o)
             )
+    return cases
 
-    # the fitted-distribution seam: a fit resolved once, transformed, and diagnosed
-    for distribution in (gamma, pearson, loglogistic, gev, beta, empirical):
-        source = "bounded" if distribution is beta else "precip"
+
+def _fitted_distribution_cases() -> Cases:
+    """The fitted-distribution seam: a fit resolved once, transformed, and diagnosed."""
+    cases: Cases = {}
+    for distribution in (GAMMA, PEARSON, LOGLOGISTIC, GEV, BETA, EMPIRICAL):
+        source = "bounded" if distribution is BETA else "precip"
 
         def reuse(d: Distribution = distribution, s: str = source) -> Any:
-            block = folded(s)
-            fitted = compute.FittedDistribution.resolve(block, d, *window, MONTHLY)
+            block = _folded(s)
+            fitted = compute.FittedDistribution.resolve(block, d, *WINDOW, MONTHLY)
             return fitted.transform(block), fitted.parameters
 
         cases[f"fitted_distribution/{distribution.value}"] = reuse
-    for distribution in (gamma, pearson):
+    for distribution in (GAMMA, PEARSON):
 
         def diagnose(d: Distribution = distribution) -> Any:
-            block = folded("precip")
-            return compute.FittedDistribution.resolve(block, d, *window, MONTHLY).diagnostics(block[10:35])
+            block = _folded("precip")
+            return compute.FittedDistribution.resolve(block, d, *WINDOW, MONTHLY).diagnostics(block[10:35])
 
         cases[f"fitted_distribution/diagnostics/{distribution.value}"] = diagnose
+    return cases
 
-    # the xarray route
-    def cube(name: str) -> xr.DataArray:
-        array = values(name)
-        time = xr.date_range(f"{START}-01-01", periods=array.shape[0], freq="MS")
-        dims, coords = ("time",), {"time": time}
-        if array.ndim == 3:
-            dims, coords = ("time", "lat", "lon"), {"time": time, "lat": [10.0, 20.0], "lon": [1.0, 2.0, 3.0]}
-        return xr.DataArray(array, dims=dims, coords=coords, attrs={"units": "mm"})
 
+def _xarray_cases() -> Cases:
+    cases: Cases = {}
     for source in ("precip", "grid"):
         pet = "grid_pet" if source == "grid" else "pet"
-        for distribution in (gamma, pearson):
+        for distribution in (GAMMA, PEARSON):
             cases[f"xarray/spi/{source}/{distribution.value}"] = lambda s=source, d=distribution: climate_indices.spi(
-                cube(s), 3, d
+                _cube(s), 3, d
             )
             cases[f"xarray/fit_diagnostics/{source}/{distribution.value}"] = lambda s=source, d=distribution: (
-                climate_indices.fit_diagnostics(cube(s), 3, d)
+                climate_indices.fit_diagnostics(_cube(s), 3, d)
             )
-        for distribution in (gamma, loglogistic, gev):
+        for distribution in (GAMMA, LOGLOGISTIC, GEV):
             cases[f"xarray/spei/{source}/{distribution.value}"] = lambda s=source, p=pet, d=distribution: (
-                climate_indices.spei(cube(s), cube(p), 3, d)
+                climate_indices.spei(_cube(s), _cube(p), 3, d)
             )
-        for distribution in (gamma, pearson, empirical):
+        for distribution in (GAMMA, PEARSON, EMPIRICAL):
             cases[f"xarray/standardized_index/{source}/{distribution.value}"] = lambda s=source, d=distribution: (
-                climate_indices.standardized_index(cube(s), 3, d)
+                climate_indices.standardized_index(_cube(s), 3, d)
             )
+    return cases
 
-    # suitability reads the same table through FittedDistribution and _PARAMETER_KEYS
-    for index in ("spi", "spei"):
-        cases[f"suitability/{index}"] = lambda i=index: suitability.compare_distributions(
-            values("precip"),
+
+def _suitability_cases() -> Cases:
+    """Suitability reads the same table through FittedDistribution and _PARAMETER_KEYS."""
+    return {
+        f"suitability/{index}": lambda i=index: suitability.compare_distributions(
+            _values("precip"),
             3,
             index=i,
             data_start_year=START,
             calibration_year_initial=CAL_START,
             calibration_year_final=CAL_END,
             periodicity=MONTHLY,
-            pet_mm=values("pet") if i == "spei" else None,
+            pet_mm=_values("pet") if i == "spei" else None,
             n_bootstrap=0,
         )
-    return cases
+        for index in ("spi", "spei")
+    }
+
+
+def _cases() -> Cases:
+    """Every case, by name. Each takes its own copy of the inputs, since a kernel may write into them."""
+    return {
+        **_spi_cases(),
+        **_spei_cases(),
+        **_standardized_index_cases(),
+        **_fit_diagnostics_cases(),
+        **_fit_and_standardize_cases(),
+        **_supplied_parameter_cases(),
+        **_fitter_and_transform_cases(),
+        **_fitted_distribution_cases(),
+        **_xarray_cases(),
+        **_suitability_cases(),
+    }
 
 
 def _variants() -> list[tuple[str, str]]:
