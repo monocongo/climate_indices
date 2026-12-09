@@ -15,6 +15,7 @@ import structlog.stdlib
 
 from climate_indices import compute, lmoments
 from climate_indices._calibration_period import CalibrationPeriod, CalibrationPolicy, resolve_calibration_period
+from climate_indices._distributions._scale import map_non_normal_scale
 from climate_indices.drought import eto
 from climate_indices.exceptions import (
     BetaFeatureWarning,
@@ -1572,7 +1573,7 @@ def _spai(
             )
         probabilities = _spai_cdf(anomalies, distribution, parameters)
 
-        result = compute._map_non_normal_scale(probabilities, output_scale)
+        result = map_non_normal_scale(probabilities, output_scale)
         if result is None:
             bounded = np.clip(probabilities, _SPAI_PROBABILITY_EPSILON, 1.0 - _SPAI_PROBABILITY_EPSILON)
             result = _clip_fitted_values(scipy.stats.norm.ppf(bounded), output_scale)

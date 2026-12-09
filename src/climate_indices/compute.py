@@ -19,6 +19,7 @@ from structlog.stdlib import BoundLogger
 from climate_indices import _distributions, _native_backend, lmoments, utils
 from climate_indices._calibration_period import MIN_CALIBRATION_YEARS as MIN_CALIBRATION_YEARS
 from climate_indices._calibration_period import CalibrationPeriod, resolve_calibration_period
+from climate_indices._distributions._scale import map_non_normal_scale, to_output_scale
 from climate_indices.exceptions import (
     CalibrationPeriodClampedWarning,
     DistributionFittingError,
@@ -206,19 +207,6 @@ class DistributionFallbackStrategy:
 
 # Global fallback strategy instance
 _default_fallback_strategy = DistributionFallbackStrategy()
-
-
-def _map_non_normal_scale(probabilities: np.ndarray, output_scale: OutputScale) -> np.ndarray | None:
-    """Map fitted cumulative probabilities to the requested scale.
-
-    Returns None for the default "normal" scale, whose z-scores come from the
-    inverse-normal transform, so the caller keeps its own error handling there.
-    """
-    if output_scale == "probability":
-        return probabilities
-    if output_scale == "bounded":
-        return (2.0 * probabilities) - 1.0
-    return None
 
 
 def _require_periodicity(periodicity: Periodicity, operation: str, ndim: int | None = None) -> None:
@@ -674,7 +662,7 @@ def _place_zeros(
         position = 1.0 - safe_probabilities / 2.0
     else:
         position = safe_probabilities / 2.0
-    zero_scores = _map_non_normal_scale(position, output_scale)
+    zero_scores = map_non_normal_scale(position, output_scale)
     if zero_scores is None and zero_handling == "center_of_mass":
         zero_scores = scipy.stats.norm.ppf(position)
     elif zero_scores is None:
@@ -940,47 +928,29 @@ def _minimum_possible(
     return np.where(np.isinf(alpha), np.where(skew < 0, np.inf, -np.inf), result)
 
 
-def _pearson_output_from_probabilities(
+def _ppf_failure(
+    label: str,
+    distribution_name: str,
     probabilities: np.ndarray,
-    output_scale: OutputScale,
-    skew: np.ndarray,
-    loc: np.ndarray,
-    scale: np.ndarray,
-) -> np.ndarray:
-    """
-    Map fitted Pearson Type III cumulative probabilities onto the requested output scale.
+    parameters: dict[str, np.ndarray],
+    suggestion: str,
+) -> Callable[[Exception], DistributionFittingError]:
+    """The ``DistributionFittingError`` a family raises when the inverse normal of its probabilities fails."""
 
-    On the probability and bounded scales the fitted cumulative probability is
-    the result, so the inverse-normal transform is skipped; on the normal scale
-    the result is the normal distribution's quantile at each probability.
-
-    :param probabilities: fitted cumulative probabilities, clipped to [0, 1]
-    :param output_scale: one of ``compute.OUTPUT_SCALES``
-    :param skew: first Pearson Type III parameter, for error context only
-    :param loc: second Pearson Type III parameter, for error context only
-    :param scale: third Pearson Type III parameter, for error context only
-    """
-    scaled = _map_non_normal_scale(probabilities, output_scale)
-    if scaled is not None:
-        return scaled
-
-    try:
-        result: np.ndarray = scipy.stats.norm.ppf(probabilities)
-        return result
-    except (ValueError, RuntimeError, FloatingPointError) as e:
-        raise DistributionFittingError(
-            f"Normal distribution inverse CDF (ppf) computation failed during Pearson transformation: {e}",
-            distribution_name="pearson3",
+    def build(error: Exception) -> DistributionFittingError:
+        return DistributionFittingError(
+            f"Normal distribution inverse CDF (ppf) computation failed during {label} transformation: {error}",
+            distribution_name=distribution_name,
             input_shape=probabilities.shape,
             parameters={
                 "probabilities": _summarize_array(probabilities, "probabilities"),
-                "skew": _summarize_array(skew, "skew"),
-                "loc": _summarize_array(loc, "loc"),
-                "scale": _summarize_array(scale, "scale"),
+                **{name: _summarize_array(value, name) for name, value in parameters.items()},
             },
-            suggestion="Try using gamma distribution instead",
-            underlying_error=e,
-        ) from e
+            suggestion=suggestion,
+            underlying_error=error,
+        )
+
+    return build
 
 
 def _pearson_cdf(values: np.ndarray, skew: np.ndarray, loc: np.ndarray, scale: np.ndarray) -> np.ndarray:
@@ -1132,7 +1102,18 @@ def _pearson_fit(
         0.0,
         1.0,
     )
-    fitted_values = _pearson_output_from_probabilities(probabilities, output_scale, skew, loc, scale)
+    fitted_values = to_output_scale(
+        probabilities,
+        output_scale,
+        inverse_normal="scipy",
+        on_error=_ppf_failure(
+            "Pearson",
+            "pearson3",
+            probabilities,
+            {"skew": skew, "loc": loc, "scale": scale},
+            "Try using gamma distribution instead",
+        ),
+    )
 
     # a non-classic mode moves the zero and trace positions, overriding the
     # support-limit masks there (ADR-0015, decision 2)
@@ -2832,42 +2813,24 @@ def _gamma_fit(
     # a negative value is below every zero, so it is placed with them
     placement_mask = values <= 0.0
 
-    # on the probability and bounded scales the fitted cumulative probability is
-    # the result, so the inverse-normal transform is skipped
-    scaled = _map_non_normal_scale(probabilities, output_scale)
-    if scaled is not None:
-        scaled = _place_zeros(scaled, placement_mask, probabilities_of_zero, zero_handling, output_scale)
-        scaled = _missing_where_zero_mass_undefined(scaled, placement_mask, undefined_zero_mass)
-        return scaled
-
-    # the values we'll return are the values at which the probabilities of
-    # a normal distribution are less than or equal to the computed probabilities,
-    # as determined by the normal distribution's quantile (or inverse
-    # cumulative distribution) function
-    result_values: np.ndarray
-    native = _native_backend.kernels(_native, "norm_ppf") if _native_float64(probabilities) else None
-    if native is not None:
-        result_values = native.norm_ppf(probabilities)
-    else:
-        try:
-            result_values = scipy.stats.norm.ppf(probabilities)
-        except (ValueError, RuntimeError, FloatingPointError) as e:
-            raise DistributionFittingError(
-                f"Normal distribution inverse CDF (ppf) computation failed during gamma transformation: {e}",
-                distribution_name="gamma",
-                input_shape=probabilities.shape,
-                parameters={
-                    "probabilities": _summarize_array(probabilities, "probabilities"),
-                    "alphas": _summarize_array(alphas, "alphas"),
-                    "betas": _summarize_array(betas, "betas"),
-                },
-                suggestion="Try using pearson3 distribution instead",
-                underlying_error=e,
-            ) from e
-
-    result_values = _place_zeros(result_values, placement_mask, probabilities_of_zero, zero_handling)
-    result_values = _missing_where_zero_mass_undefined(result_values, placement_mask, undefined_zero_mass)
-    return result_values
+    # the fitted probability is the result on the probability and bounded scales; on the normal
+    # scale it is the value at which a normal distribution's quantile function reaches it
+    scaled = to_output_scale(
+        probabilities,
+        output_scale,
+        inverse_normal="native",
+        native=_native,
+        on_error=_ppf_failure(
+            "gamma",
+            "gamma",
+            probabilities,
+            {"alphas": alphas, "betas": betas},
+            "Try using pearson3 distribution instead",
+        ),
+    )
+    scaled = _place_zeros(scaled, placement_mask, probabilities_of_zero, zero_handling, output_scale)
+    scaled = _missing_where_zero_mass_undefined(scaled, placement_mask, undefined_zero_mass)
+    return scaled
 
 
 def transform_fitted_beta(
@@ -2999,46 +2962,26 @@ def _beta_fit(
 
     probabilities = effective_zero + (1.0 - effective_zero - effective_one) * interior_probabilities
 
-    # on the probability and bounded scales the fitted cumulative probability is
-    # the result, so the inverse-normal transform is skipped
-    scaled = _map_non_normal_scale(probabilities, output_scale)
-    if scaled is not None:
-        scaled = _place_zeros(scaled, zero_mask, effective_zero, zero_handling, output_scale)
-        scaled = _place_zeros(scaled, one_mask, effective_one, zero_handling, output_scale, upper=True)
-        scaled = _missing_where_zero_mass_undefined(scaled, zero_mask, undefined_zero_mass)
-        scaled = _missing_where_zero_mass_undefined(scaled, one_mask, undefined_one_mass)
-        return scaled
-
-    # the values we'll return are the values at which the probabilities of
-    # a normal distribution are less than or equal to the computed probabilities,
-    # as determined by the normal distribution's quantile (or inverse
-    # cumulative distribution) function
-    result_values: np.ndarray
-    native = _native_backend.kernels(_native, "norm_ppf") if _native_float64(probabilities) else None
-    if native is not None:
-        result_values = native.norm_ppf(probabilities)
-    else:
-        try:
-            result_values = scipy.stats.norm.ppf(probabilities)
-        except (ValueError, RuntimeError, FloatingPointError) as e:
-            raise DistributionFittingError(
-                f"Normal distribution inverse CDF (ppf) computation failed during beta transformation: {e}",
-                distribution_name="beta",
-                input_shape=probabilities.shape,
-                parameters={
-                    "probabilities": _summarize_array(probabilities, "probabilities"),
-                    "alphas": _summarize_array(alphas, "alphas"),
-                    "betas": _summarize_array(betas, "betas"),
-                },
-                suggestion="Check that the series lies within [0, 1] and that the shape parameters are positive",
-                underlying_error=e,
-            ) from e
-
-    result_values = _place_zeros(result_values, zero_mask, effective_zero, zero_handling)
-    result_values = _place_zeros(result_values, one_mask, effective_one, zero_handling, upper=True)
-    result_values = _missing_where_zero_mass_undefined(result_values, zero_mask, undefined_zero_mass)
-    result_values = _missing_where_zero_mass_undefined(result_values, one_mask, undefined_one_mass)
-    return result_values
+    # the fitted probability is the result on the probability and bounded scales; on the normal
+    # scale it is the value at which a normal distribution's quantile function reaches it
+    scaled = to_output_scale(
+        probabilities,
+        output_scale,
+        inverse_normal="native",
+        native=_native,
+        on_error=_ppf_failure(
+            "beta",
+            "beta",
+            probabilities,
+            {"alphas": alphas, "betas": betas},
+            "Check that the series lies within [0, 1] and that the shape parameters are positive",
+        ),
+    )
+    scaled = _place_zeros(scaled, zero_mask, effective_zero, zero_handling, output_scale)
+    scaled = _place_zeros(scaled, one_mask, effective_one, zero_handling, output_scale, upper=True)
+    scaled = _missing_where_zero_mass_undefined(scaled, zero_mask, undefined_zero_mass)
+    scaled = _missing_where_zero_mass_undefined(scaled, one_mask, undefined_one_mass)
+    return scaled
 
 
 # |shape| below this is treated as a zero-shape (ordinary logistic) GLO fit, matching
@@ -3188,9 +3131,7 @@ def _loglogistic_fit(
             probabilities = 1.0 / (1.0 + np.exp(-y))
         probabilities = np.clip(probabilities, 0.0, 1.0)
 
-    scaled = _map_non_normal_scale(probabilities, output_scale)
-    if scaled is None:
-        scaled = scipy.stats.norm.ppf(probabilities)
+    scaled = to_output_scale(probabilities, output_scale, inverse_normal="scipy")
     result: np.ndarray = np.where(valid, scaled, np.nan)
     return result
 
@@ -3370,9 +3311,7 @@ def _gev_fit(
     beyond_finite_end = shape_z >= 1.0
     probabilities = np.where(beyond_finite_end, np.where(shapes > 0.0, 1.0, 0.0), probabilities)
 
-    scaled = _map_non_normal_scale(probabilities, output_scale)
-    if scaled is None:
-        scaled = scipy.stats.norm.ppf(probabilities)
+    scaled = to_output_scale(probabilities, output_scale, inverse_normal="scipy")
     result: np.ndarray = np.where(valid, scaled, np.nan)
     return result
 
@@ -3512,10 +3451,8 @@ def _native_empirical_fit(
     result: np.ndarray = native.empirical_transform(
         _as_columns(calibration_values), _as_columns(values), output_scale == "normal"
     ).reshape(values.shape)
-    if output_scale == "bounded":
-        result *= 2.0
-        result -= 1.0
-    return result
+    # the kernel has already applied the inverse normal on the normal scale
+    return result if output_scale == "normal" else to_output_scale(result, output_scale, inverse_normal="ndtri")
 
 
 def _empirical_fit(
@@ -3560,13 +3497,7 @@ def _empirical_fit(
     counts /= valid_counts + 2.0
     counts[missing] = np.nan
 
-    if output_scale == "normal":
-        scipy.special.ndtri(counts, out=counts)
-    elif output_scale == "bounded":
-        counts *= 2.0
-        counts -= 1.0
-
-    return counts
+    return to_output_scale(counts, output_scale, inverse_normal="ndtri")
 
 
 def _pooled_empirical_counts(
