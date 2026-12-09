@@ -153,8 +153,9 @@ def test_registration_rejects_undeclared_inference() -> None:
 def test_registration_rejects_a_callable_without_a_name() -> None:
     """The wrapped function's name is read at decoration, so an unnamed callable fails there, not at its first call."""
     unnamed = functools.partial(lambda values, factor: values * factor, factor=2)
+    decorator = xarray_adapter()
     with pytest.raises(AttributeError, match="__name__"):
-        xarray_adapter()(unnamed)
+        decorator(unnamed)
 
 
 def _standard_normal(size: int | tuple[int, ...]) -> np.ndarray:
