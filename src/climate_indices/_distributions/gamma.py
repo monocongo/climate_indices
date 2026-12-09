@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
+import scipy.special
 import scipy.stats
 
 from climate_indices import _native_backend
@@ -314,8 +315,16 @@ def cdf(values: np.ndarray, parameters: Mapping[str, Any]) -> np.ndarray:
     native = _native_continuous_cdf(values, alphas, betas)
     if native is not None:
         return native
-    with np.errstate(all="ignore"):
-        result: np.ndarray = scipy.stats.gamma.cdf(values, a=alphas, scale=betas)
+    # Diagnostics call the CDF once per series with float64 scalar parameters.
+    # Avoid the distribution wrapper on that path and keep the caller's NumPy error policy.
+    if values.ndim == 1 and alphas.ndim == betas.ndim == 0 and alphas.dtype == betas.dtype == np.float64:
+        alpha, beta = float(alphas), float(betas)
+        if 0.0 < alpha < math.inf and 0.0 < beta < math.inf:
+            scaled = values.astype(float, copy=False) / beta
+            np.maximum(scaled, 0.0, out=scaled)
+            probability: np.ndarray = scipy.special.gammainc(alpha, scaled)
+            return probability
+    result: np.ndarray = scipy.stats.gamma.cdf(values, a=alphas, scale=betas)
     return result
 
 
