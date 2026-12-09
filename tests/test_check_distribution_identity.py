@@ -76,7 +76,7 @@ def test_compare_refuses_two_recordings_whose_environment_is_incomplete(tmp_path
 def test_a_result_is_compared_bit_for_bit_but_not_by_nan_payload() -> None:
     quiet = np.array([np.nan, 1.0])
     other_nan = quiet.view(np.uint64).copy()
-    other_nan[0] |= 1  # a different NaN payload
+    other_nan[0] |= np.uint64(1)  # a different NaN payload
     assert np.isnan(other_nan.view(np.float64)[0])
 
     assert _digest(quiet) == _digest(other_nan.view(np.float64))
