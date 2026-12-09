@@ -124,11 +124,13 @@ def test_a_failed_inverse_normal_becomes_the_familys_error(monkeypatch: pytest.M
 
     monkeypatch.setattr(scipy.stats.norm, "ppf", fail)
 
+    probabilities = _PROBABILITIES.copy()
     with pytest.raises(FloatingPointError, match="overflow"):
-        _scale.to_output_scale(_PROBABILITIES.copy(), "normal", inverse_normal="scipy")
+        _scale.to_output_scale(probabilities, "normal", inverse_normal="scipy")
+    probabilities = _PROBABILITIES.copy()
     with pytest.raises(KeyError, match="family error") as caught:
         _scale.to_output_scale(
-            _PROBABILITIES.copy(),
+            probabilities,
             "normal",
             inverse_normal="scipy",
             on_error=lambda error: KeyError("family error"),
@@ -199,9 +201,11 @@ def test_an_empirical_fit_hands_its_pool_window_and_scale_to_the_kernel(monkeypa
     fitted = types.SimpleNamespace(pool_window_days=5, scale=3)
     values, sample = np.arange(4.0), np.arange(8.0)
 
-    result = _distributions.family(Distribution.empirical).transform(fitted, values, {}, sample, "bounded", "classic")
+    empirical = _distributions.family(Distribution.empirical)
+
+    result = empirical.transform(fitted, values, {}, sample, "bounded", "classic")
 
     assert result is values
     assert seen == {"output_scale": "bounded", "pool_window_days": 5, "scale": 3}
     with pytest.raises(ValueError, match="requires a Calibration Period sample"):
-        _distributions.family(Distribution.empirical).transform(fitted, values, {}, None, "normal", "classic")
+        empirical.transform(fitted, values, {}, None, "normal", "classic")
