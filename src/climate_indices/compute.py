@@ -16,9 +16,11 @@ import scipy.special
 import scipy.stats
 from structlog.stdlib import BoundLogger
 
-from climate_indices import _native_backend, lmoments, utils
+from climate_indices import _distributions, _native_backend, lmoments, utils
 from climate_indices._calibration_period import MIN_CALIBRATION_YEARS as MIN_CALIBRATION_YEARS
 from climate_indices._calibration_period import CalibrationPeriod, resolve_calibration_period
+from climate_indices._distributions._mixture import missing_where_zero_mass_undefined, mix, place_zeros
+from climate_indices._distributions._scale import to_output_scale
 from climate_indices.exceptions import (
     CalibrationPeriodClampedWarning,
     DistributionFittingError,
@@ -206,19 +208,6 @@ class DistributionFallbackStrategy:
 
 # Global fallback strategy instance
 _default_fallback_strategy = DistributionFallbackStrategy()
-
-
-def _map_non_normal_scale(probabilities: np.ndarray, output_scale: OutputScale) -> np.ndarray | None:
-    """Map fitted cumulative probabilities to the requested scale.
-
-    Returns None for the default "normal" scale, whose z-scores come from the
-    inverse-normal transform, so the caller keeps its own error handling there.
-    """
-    if output_scale == "probability":
-        return probabilities
-    if output_scale == "bounded":
-        return (2.0 * probabilities) - 1.0
-    return None
 
 
 def _require_periodicity(periodicity: Periodicity, operation: str, ndim: int | None = None) -> None:
@@ -613,78 +602,6 @@ def _validate_broadcastable_parameters(
             )
 
 
-def _place_zeros(
-    fitted_values: np.ndarray,
-    zero_mask: np.ndarray,
-    probabilities_of_zero: np.ndarray,
-    zero_handling: ZeroHandling,
-    output_scale: OutputScale = "normal",
-    *,
-    upper: bool = False,
-    movable: np.ndarray | None = None,
-) -> np.ndarray:
-    """
-    Give the zero positions the score a zero-handling mode assigns.
-
-    ``"classic"`` returns ``fitted_values`` unchanged. The other modes overwrite the
-    positions in ``zero_mask`` with a score computed in closed form from each step's
-    effective probability of zero ``p0``, the one the transform used after its
-    invalid-fit resets (for Pearson Type III, the zero mass of ADR-0015,
-    decision 10): on the normal scale ``Φ⁻¹(p0 / 2)`` for
-    ``"center_of_mass"`` and ``−φ(Φ⁻¹(p0)) / p0`` for ``"mean_zero"``. On the
-    probability and bounded scales both modes place a zero at ``p0 / 2``, the centre
-    of the zero mass, mapped to the requested scale; the ``"mean_zero"`` property
-    is defined on the normal scale only (ADR-0015, decision 7). Only steps with
-    ``0 < p0 < 1`` are moved; at ``p0 == 0`` or ``p0 == 1`` every mode keeps the
-    classic result (ADR-0015, decision 5).
-
-    ``upper=True`` places the beta distribution's mass at 1 instead of the mass at 0:
-    it mirrors every position about 1/2, because the mass sits at the top of the
-    support, so its centre of mass is ``1 − p1 / 2`` and the normal-scale mean of the
-    upper tail is ``+φ(Φ⁻¹(p1)) / p1``. The classic score needs no placement, as the
-    transform already leaves a one at ``1 − p1`` (ADR-0015 applied to the other
-    boundary; #1169).
-
-    :param fitted_values: transformed values on ``output_scale``, shape
-        (years, time_steps) or (years, time_steps, ``*cells``)
-    :param zero_mask: positions holding a zero (or, for Pearson Type III, a trace
-        value, or for beta a one when ``upper``), broadcastable to ``fitted_values``
-    :param probabilities_of_zero: probability mass of the boundary value per step
-        (for Pearson Type III, ``p0`` plus the fitted mass below zero),
-        broadcastable to ``fitted_values``
-    :param zero_handling: the zero-handling mode
-    :param output_scale: the scale ``fitted_values`` is on, one of ``OUTPUT_SCALES``
-    :param upper: place the mass at 1 rather than the mass at 0
-    :param movable: the steps a mode moves, where ``probabilities_of_zero`` does not
-        decide that itself: Pearson Type III places within the enlarged zero mass,
-        which can be 1, but moves wherever ``0 < p0 < 1``
-    :return: the values with their boundary positions moved
-    """
-    if zero_handling == "classic":
-        return fitted_values
-
-    probabilities_of_zero = np.asarray(probabilities_of_zero, dtype=float)
-    if movable is None:
-        movable = (probabilities_of_zero > 0.0) & (probabilities_of_zero < 1.0)
-    # a placeholder inside (0, 1) keeps the closed forms finite where no mass moves
-    safe_probabilities = np.where(movable, probabilities_of_zero, 0.5)
-    # the probability each mode places the value at: the centre of the mass, mirrored
-    # into the top mass's half of the support for an upper placement
-    if upper:
-        position = 1.0 - safe_probabilities / 2.0
-    else:
-        position = safe_probabilities / 2.0
-    zero_scores = _map_non_normal_scale(position, output_scale)
-    if zero_scores is None and zero_handling == "center_of_mass":
-        zero_scores = scipy.stats.norm.ppf(position)
-    elif zero_scores is None:
-        tail_scores = -scipy.stats.norm.pdf(scipy.stats.norm.ppf(safe_probabilities)) / safe_probabilities
-        zero_scores = -tail_scores if upper else tail_scores
-
-    placed: np.ndarray = np.where(zero_mask & movable, zero_scores, fitted_values)
-    return placed
-
-
 def calculate_time_step_params(time_step_values: np.ndarray) -> tuple[float, float, float, float]:
     """
     Calculate Pearson Type III parameters from the non-zero values.
@@ -940,47 +857,29 @@ def _minimum_possible(
     return np.where(np.isinf(alpha), np.where(skew < 0, np.inf, -np.inf), result)
 
 
-def _pearson_output_from_probabilities(
+def _ppf_failure(
+    label: str,
+    distribution_name: str,
     probabilities: np.ndarray,
-    output_scale: OutputScale,
-    skew: np.ndarray,
-    loc: np.ndarray,
-    scale: np.ndarray,
-) -> np.ndarray:
-    """
-    Map fitted Pearson Type III cumulative probabilities onto the requested output scale.
+    parameters: dict[str, np.ndarray],
+    suggestion: str,
+) -> Callable[[Exception], DistributionFittingError]:
+    """The ``DistributionFittingError`` a family raises when the inverse normal of its probabilities fails."""
 
-    On the probability and bounded scales the fitted cumulative probability is
-    the result, so the inverse-normal transform is skipped; on the normal scale
-    the result is the normal distribution's quantile at each probability.
-
-    :param probabilities: fitted cumulative probabilities, clipped to [0, 1]
-    :param output_scale: one of ``compute.OUTPUT_SCALES``
-    :param skew: first Pearson Type III parameter, for error context only
-    :param loc: second Pearson Type III parameter, for error context only
-    :param scale: third Pearson Type III parameter, for error context only
-    """
-    scaled = _map_non_normal_scale(probabilities, output_scale)
-    if scaled is not None:
-        return scaled
-
-    try:
-        result: np.ndarray = scipy.stats.norm.ppf(probabilities)
-        return result
-    except (ValueError, RuntimeError, FloatingPointError) as e:
-        raise DistributionFittingError(
-            f"Normal distribution inverse CDF (ppf) computation failed during Pearson transformation: {e}",
-            distribution_name="pearson3",
+    def build(error: Exception) -> DistributionFittingError:
+        return DistributionFittingError(
+            f"Normal distribution inverse CDF (ppf) computation failed during {label} transformation: {error}",
+            distribution_name=distribution_name,
             input_shape=probabilities.shape,
             parameters={
                 "probabilities": _summarize_array(probabilities, "probabilities"),
-                "skew": _summarize_array(skew, "skew"),
-                "loc": _summarize_array(loc, "loc"),
-                "scale": _summarize_array(scale, "scale"),
+                **{name: _summarize_array(value, name) for name, value in parameters.items()},
             },
-            suggestion="Try using gamma distribution instead",
-            underlying_error=e,
-        ) from e
+            suggestion=suggestion,
+            underlying_error=error,
+        )
+
+    return build
 
 
 def _pearson_cdf(values: np.ndarray, skew: np.ndarray, loc: np.ndarray, scale: np.ndarray) -> np.ndarray:
@@ -1037,7 +936,7 @@ def _pearson_zero_mass(
             )
         ).reshape(p0.shape)
     below_zero = np.where(np.isfinite(skew) & np.isfinite(loc) & np.isfinite(scale), below_zero, 0.0)
-    result: np.ndarray = np.minimum(p0 + (1.0 - p0) * below_zero, 1.0)
+    result: np.ndarray = np.minimum(mix(p0, below_zero), 1.0)
     return result
 
 
@@ -1108,7 +1007,7 @@ def _pearson_fit(
         if zero_handling != "classic":
             below_zero = np.max(values, axis=0, where=zero_mask, initial=0.0)
             # A float32 p0 can round the sum past 1.
-            zero_masses = np.minimum(probabilities_of_zero + (1.0 - probabilities_of_zero) * below_zero, 1.0)
+            zero_masses = np.minimum(mix(probabilities_of_zero, below_zero), 1.0)
 
     # The normal-scale sentinels keep norm.ppf finite just inside the
     # distribution's support boundaries, where the CDF is exactly 0 or 1.
@@ -1127,17 +1026,24 @@ def _pearson_fit(
         return values
 
     # calculate the probability value, clipped between 0 and 1
-    probabilities = np.clip(
-        (probabilities_of_zero + ((1.0 - probabilities_of_zero) * values)),
-        0.0,
-        1.0,
+    probabilities = np.clip(mix(probabilities_of_zero, values), 0.0, 1.0)
+    fitted_values = to_output_scale(
+        probabilities,
+        output_scale,
+        inverse_normal="scipy",
+        on_error=_ppf_failure(
+            "Pearson",
+            "pearson3",
+            probabilities,
+            {"skew": skew, "loc": loc, "scale": scale},
+            "Try using gamma distribution instead",
+        ),
     )
-    fitted_values = _pearson_output_from_probabilities(probabilities, output_scale, skew, loc, scale)
 
     # a non-classic mode moves the zero and trace positions, overriding the
     # support-limit masks there (ADR-0015, decision 2)
     if zero_masses is not None:
-        fitted_values = _place_zeros(
+        fitted_values = place_zeros(
             fitted_values=fitted_values,
             zero_mask=zero_mask,
             probabilities_of_zero=zero_masses,
@@ -2683,16 +2589,6 @@ def prepare_scaled(
     return scaled_values
 
 
-def _missing_where_zero_mass_undefined(
-    transformed: np.ndarray, placement_mask: np.ndarray, undefined_zero_mass: np.ndarray
-) -> np.ndarray:
-    """Make the zeros of a step with no defined zero mass NaN (ADR-0015, decision 4)."""
-    if not np.any(undefined_zero_mass):
-        return transformed
-    marked: np.ndarray = np.where(placement_mask & undefined_zero_mass, np.nan, transformed)
-    return marked
-
-
 def transform_fitted_gamma(
     values: np.ndarray,
     data_start_year: int,
@@ -2827,47 +2723,29 @@ def _gamma_fit(
 
         # TODO explain this better
         # (normalize including the probability of zero, putting into the range [0..1]?)
-        probabilities = probabilities_of_zero + ((1 - probabilities_of_zero) * gamma_probabilities)
+        probabilities = mix(probabilities_of_zero, gamma_probabilities)
 
     # a negative value is below every zero, so it is placed with them
     placement_mask = values <= 0.0
 
-    # on the probability and bounded scales the fitted cumulative probability is
-    # the result, so the inverse-normal transform is skipped
-    scaled = _map_non_normal_scale(probabilities, output_scale)
-    if scaled is not None:
-        scaled = _place_zeros(scaled, placement_mask, probabilities_of_zero, zero_handling, output_scale)
-        scaled = _missing_where_zero_mass_undefined(scaled, placement_mask, undefined_zero_mass)
-        return scaled
-
-    # the values we'll return are the values at which the probabilities of
-    # a normal distribution are less than or equal to the computed probabilities,
-    # as determined by the normal distribution's quantile (or inverse
-    # cumulative distribution) function
-    result_values: np.ndarray
-    native = _native_backend.kernels(_native, "norm_ppf") if _native_float64(probabilities) else None
-    if native is not None:
-        result_values = native.norm_ppf(probabilities)
-    else:
-        try:
-            result_values = scipy.stats.norm.ppf(probabilities)
-        except (ValueError, RuntimeError, FloatingPointError) as e:
-            raise DistributionFittingError(
-                f"Normal distribution inverse CDF (ppf) computation failed during gamma transformation: {e}",
-                distribution_name="gamma",
-                input_shape=probabilities.shape,
-                parameters={
-                    "probabilities": _summarize_array(probabilities, "probabilities"),
-                    "alphas": _summarize_array(alphas, "alphas"),
-                    "betas": _summarize_array(betas, "betas"),
-                },
-                suggestion="Try using pearson3 distribution instead",
-                underlying_error=e,
-            ) from e
-
-    result_values = _place_zeros(result_values, placement_mask, probabilities_of_zero, zero_handling)
-    result_values = _missing_where_zero_mass_undefined(result_values, placement_mask, undefined_zero_mass)
-    return result_values
+    # the fitted probability is the result on the probability and bounded scales; on the normal
+    # scale it is the value at which a normal distribution's quantile function reaches it
+    scaled = to_output_scale(
+        probabilities,
+        output_scale,
+        inverse_normal="native",
+        native=_native,
+        on_error=_ppf_failure(
+            "gamma",
+            "gamma",
+            probabilities,
+            {"alphas": alphas, "betas": betas},
+            "Try using pearson3 distribution instead",
+        ),
+    )
+    scaled = place_zeros(scaled, placement_mask, probabilities_of_zero, zero_handling, output_scale)
+    scaled = missing_where_zero_mass_undefined(scaled, placement_mask, undefined_zero_mass)
+    return scaled
 
 
 def transform_fitted_beta(
@@ -2997,48 +2875,28 @@ def _beta_fit(
     interior_probabilities = np.where(zero_mask, 0.0, interior_probabilities)
     interior_probabilities = np.where(one_mask, 1.0, interior_probabilities)
 
-    probabilities = effective_zero + (1.0 - effective_zero - effective_one) * interior_probabilities
+    probabilities = mix(effective_zero, interior_probabilities, effective_one)
 
-    # on the probability and bounded scales the fitted cumulative probability is
-    # the result, so the inverse-normal transform is skipped
-    scaled = _map_non_normal_scale(probabilities, output_scale)
-    if scaled is not None:
-        scaled = _place_zeros(scaled, zero_mask, effective_zero, zero_handling, output_scale)
-        scaled = _place_zeros(scaled, one_mask, effective_one, zero_handling, output_scale, upper=True)
-        scaled = _missing_where_zero_mass_undefined(scaled, zero_mask, undefined_zero_mass)
-        scaled = _missing_where_zero_mass_undefined(scaled, one_mask, undefined_one_mass)
-        return scaled
-
-    # the values we'll return are the values at which the probabilities of
-    # a normal distribution are less than or equal to the computed probabilities,
-    # as determined by the normal distribution's quantile (or inverse
-    # cumulative distribution) function
-    result_values: np.ndarray
-    native = _native_backend.kernels(_native, "norm_ppf") if _native_float64(probabilities) else None
-    if native is not None:
-        result_values = native.norm_ppf(probabilities)
-    else:
-        try:
-            result_values = scipy.stats.norm.ppf(probabilities)
-        except (ValueError, RuntimeError, FloatingPointError) as e:
-            raise DistributionFittingError(
-                f"Normal distribution inverse CDF (ppf) computation failed during beta transformation: {e}",
-                distribution_name="beta",
-                input_shape=probabilities.shape,
-                parameters={
-                    "probabilities": _summarize_array(probabilities, "probabilities"),
-                    "alphas": _summarize_array(alphas, "alphas"),
-                    "betas": _summarize_array(betas, "betas"),
-                },
-                suggestion="Check that the series lies within [0, 1] and that the shape parameters are positive",
-                underlying_error=e,
-            ) from e
-
-    result_values = _place_zeros(result_values, zero_mask, effective_zero, zero_handling)
-    result_values = _place_zeros(result_values, one_mask, effective_one, zero_handling, upper=True)
-    result_values = _missing_where_zero_mass_undefined(result_values, zero_mask, undefined_zero_mass)
-    result_values = _missing_where_zero_mass_undefined(result_values, one_mask, undefined_one_mass)
-    return result_values
+    # the fitted probability is the result on the probability and bounded scales; on the normal
+    # scale it is the value at which a normal distribution's quantile function reaches it
+    scaled = to_output_scale(
+        probabilities,
+        output_scale,
+        inverse_normal="native",
+        native=_native,
+        on_error=_ppf_failure(
+            "beta",
+            "beta",
+            probabilities,
+            {"alphas": alphas, "betas": betas},
+            "Check that the series lies within [0, 1] and that the shape parameters are positive",
+        ),
+    )
+    scaled = place_zeros(scaled, zero_mask, effective_zero, zero_handling, output_scale)
+    scaled = place_zeros(scaled, one_mask, effective_one, zero_handling, output_scale, upper=True)
+    scaled = missing_where_zero_mass_undefined(scaled, zero_mask, undefined_zero_mass)
+    scaled = missing_where_zero_mass_undefined(scaled, one_mask, undefined_one_mass)
+    return scaled
 
 
 # |shape| below this is treated as a zero-shape (ordinary logistic) GLO fit, matching
@@ -3188,9 +3046,7 @@ def _loglogistic_fit(
             probabilities = 1.0 / (1.0 + np.exp(-y))
         probabilities = np.clip(probabilities, 0.0, 1.0)
 
-    scaled = _map_non_normal_scale(probabilities, output_scale)
-    if scaled is None:
-        scaled = scipy.stats.norm.ppf(probabilities)
+    scaled = to_output_scale(probabilities, output_scale, inverse_normal="scipy")
     result: np.ndarray = np.where(valid, scaled, np.nan)
     return result
 
@@ -3370,9 +3226,7 @@ def _gev_fit(
     beyond_finite_end = shape_z >= 1.0
     probabilities = np.where(beyond_finite_end, np.where(shapes > 0.0, 1.0, 0.0), probabilities)
 
-    scaled = _map_non_normal_scale(probabilities, output_scale)
-    if scaled is None:
-        scaled = scipy.stats.norm.ppf(probabilities)
+    scaled = to_output_scale(probabilities, output_scale, inverse_normal="scipy")
     result: np.ndarray = np.where(valid, scaled, np.nan)
     return result
 
@@ -3512,10 +3366,8 @@ def _native_empirical_fit(
     result: np.ndarray = native.empirical_transform(
         _as_columns(calibration_values), _as_columns(values), output_scale == "normal"
     ).reshape(values.shape)
-    if output_scale == "bounded":
-        result *= 2.0
-        result -= 1.0
-    return result
+    # the kernel has already applied the inverse normal on the normal scale
+    return result if output_scale == "normal" else to_output_scale(result, output_scale, inverse_normal="ndtri")
 
 
 def _empirical_fit(
@@ -3560,13 +3412,7 @@ def _empirical_fit(
     counts /= valid_counts + 2.0
     counts[missing] = np.nan
 
-    if output_scale == "normal":
-        scipy.special.ndtri(counts, out=counts)
-    elif output_scale == "bounded":
-        counts *= 2.0
-        counts -= 1.0
-
-    return counts
+    return to_output_scale(counts, output_scale, inverse_normal="ndtri")
 
 
 def _pooled_empirical_counts(
@@ -3758,17 +3604,10 @@ def _validate_pool_window_days(
         )
 
 
-# canonical fitting-parameter keys every surface resolves through
+# canonical fitting-parameter keys every surface resolves through, read from the family table
 _PARAMETER_KEYS: dict[str, tuple[str, ...]] = {
-    "gamma": ("alpha", "beta", "prob_zero"),
-    "pearson": ("prob_zero", "loc", "scale", "skew"),
-    "loglogistic": ("loc", "scale", "shape"),
-    "gev": ("loc", "scale", "shape"),
-    "beta": ("alpha", "beta", "prob_zero", "prob_one"),
+    distribution.value: entry.keys for distribution, entry in _distributions.FAMILIES.items() if entry.keys
 }
-
-# the distributions fit_and_standardize() accepts: every keyed fit plus the empirical rank-based transform
-_SUPPORTED_DISTRIBUTIONS: tuple[str, ...] = (*_PARAMETER_KEYS, "empirical")
 
 
 def _broadcast_parameters(
@@ -3967,6 +3806,15 @@ class FittedDistribution:
     pool_window_days: int = 0
     scale: int = 1
 
+    @property
+    def family(self) -> "_distributions.Family":
+        """This fit's entry in the distribution family table."""
+        return _distributions.family(self.distribution)
+
+    def __post_init__(self) -> None:
+        """Reject a ``Distribution`` member with no table entry, instead of transforming it as log-logistic."""
+        _distributions.family(self.distribution)
+
     @classmethod
     def validate_supplied(cls, values: np.ndarray, distribution: "Distribution", params: dict[str, Any]) -> None:
         """Reject a partial or mis-shaped caller-supplied parameter set, before any fit.
@@ -3975,35 +3823,7 @@ class FittedDistribution:
         caller's argument error raises from every surface regardless of whether the
         values carry any data.
         """
-        kind = distribution.value
-        if kind in ("gamma", "beta"):
-            # gamma takes the probability of zero alone; beta takes both boundary masses
-            # and the shapes as one broadcast pair. A stray prob_one on a gamma fit stays
-            # ignored rather than newly rejected, as it has been (see api-changes.md).
-            supplied_prob_zero = params.get("prob_zero")
-            if supplied_prob_zero is not None:
-                _validate_probability_mass(values, supplied_prob_zero, "prob_zero")
-            alphas, betas = params.get("alpha"), params.get("beta")
-            if alphas is not None or betas is not None:
-                _validate_broadcastable_parameters(values.shape, (("alpha", alphas), ("beta", betas)))
-            if kind == "beta":
-                _validate_beta_parameters(values, params)
-            return
-
-        if kind == "empirical":
-            _validate_empirical_fitting_params(distribution, params)
-            return
-
-        keys = _PARAMETER_KEYS[kind]
-        supplied = [params.get(key) for key in keys]
-        if any(parameter is None for parameter in supplied) and not all(parameter is None for parameter in supplied):
-            label = {"pearson": "Pearson Type III", "gev": "gev"}.get(kind, "log-logistic")
-            raise ValueError(
-                f"At least one but not all of the {label} fitting parameters are specified -- "
-                "either none or all of these must be specified"
-            )
-        if not all(parameter is None for parameter in supplied):
-            _validate_pearson_parameter_cells(values, tuple(zip(keys, supplied, strict=True)))
+        _distributions.family(distribution).validate(values, params)
 
     @classmethod
     def resolve(
@@ -4028,12 +3848,11 @@ class FittedDistribution:
         Deprecated key aliases are normalized here. ``_validated`` lets an internal
         caller that already validated the supplied set skip the second validation.
         """
-        if getattr(distribution, "value", None) not in _SUPPORTED_DISTRIBUTIONS:
-            raise ValueError(f"Unsupported distribution: {distribution}")
+        entry = _distributions.family(distribution)
         _validate_pool_window_days(pool_window_days, periodicity, distribution, scale=scale)
         _validate_empirical_fitting_params(distribution, fitting_params)
         # Padding a masked partial year discards its mask, so fill before folding.
-        if distribution.value == "empirical" and np.ma.isMaskedArray(values):
+        if entry.keeps_sample and np.ma.isMaskedArray(values):
             values = np.ma.filled(values.astype(float), np.nan)
         # fold a 1-D series like the transforms do, so the period-axis validation and
         # the period-to-cell broadcast see the same shape the index pipeline uses
@@ -4041,31 +3860,12 @@ class FittedDistribution:
         params = _normalize_fitting_params(fitting_params) or {}
         if not _validated:
             cls.validate_supplied(values, distribution, params)
-        kind = distribution.value
-        if kind == "empirical":
-            calibration_values, _, _ = _calibration_block(
-                values, data_start_year, calibration_start_year, calibration_end_year, periodicity
-            )
-            return cls(distribution, {}, periodicity, calibration_values, pool_window_days, scale)
-        if kind == "gamma":
-            parameters = _resolve_gamma_parameters(
-                values, params, data_start_year, calibration_start_year, calibration_end_year, periodicity
-            )
-        elif kind == "beta":
-            parameters = _resolve_beta_parameters(
-                values, params, data_start_year, calibration_start_year, calibration_end_year, periodicity
-            )
-        elif kind == "pearson":
-            parameters = _resolve_pearson_parameters(
-                values, params, data_start_year, calibration_start_year, calibration_end_year, periodicity
-            )
-        elif kind in ("loglogistic", "gev"):
-            parameters = _resolve_location_scale_shape_parameters(
-                kind, values, params, data_start_year, calibration_start_year, calibration_end_year, periodicity
-            )
-        else:
-            raise ValueError(f"Unsupported distribution: {distribution}")
-        return cls(distribution, parameters, periodicity)
+        parameters, sample = entry.resolve(
+            values, params, data_start_year, calibration_start_year, calibration_end_year, periodicity
+        )
+        if sample is None:
+            return cls(distribution, parameters, periodicity)
+        return cls(distribution, parameters, periodicity, sample, pool_window_days, scale)
 
     def transform(
         self,
@@ -4075,8 +3875,7 @@ class FittedDistribution:
         zero_handling: ZeroHandling = "classic",
     ) -> np.ndarray:
         """Transform values through the resolved fit without re-entering public adapters."""
-        kind = self.distribution.value
-        if kind != "gamma":
+        if not self.family.early_missing_return:
             # A reused fit can see different cells. Reject a mismatch before the
             # all-missing return, as the public adapters' re-validation did, but after
             # their argument checks; gamma keeps its historical early return.
@@ -4091,7 +3890,8 @@ class FittedDistribution:
 
     def _validate_cell_layout(self, values: np.ndarray) -> np.ndarray | None:
         """Return the fit's Calibration Period sample aligned to ``values``, if it has one."""
-        if self.distribution.value == "empirical":
+        entry = self.family
+        if entry.keeps_sample:
             sample = self.calibration_values
             if sample is None:
                 raise ValueError("An empirical fit requires a Calibration Period sample")
@@ -4104,14 +3904,12 @@ class FittedDistribution:
                 )
             return sample
 
-        keys: tuple[str, ...]
-        if self.distribution.value in ("gamma", "beta"):
-            _validate_broadcastable_parameters(
-                values.shape, tuple((key, self.parameters[key]) for key in ("alpha", "beta"))
-            )
-            keys = ("prob_zero", "prob_one") if self.distribution.value == "beta" else ("prob_zero",)
-        else:
-            keys = _PARAMETER_KEYS.get(self.distribution.value, ())
+        keys = entry.keys
+        if entry.shapes_broadcast:
+            # the shape pair broadcasts against the block; only the boundary masses match its cells
+            shapes = tuple(key for key in keys if key not in entry.masses)
+            _validate_broadcastable_parameters(values.shape, tuple((key, self.parameters[key]) for key in shapes))
+            keys = entry.masses
         _validate_pearson_parameter_cells(values, tuple((key, self.parameters[key]) for key in keys))
         return None
 
@@ -4119,43 +3917,9 @@ class FittedDistribution:
         self, values: np.ndarray, output_scale: OutputScale, zero_handling: ZeroHandling, log: BoundLogger
     ) -> np.ndarray:
         """Broadcast once and run the private kernel for already-prepared values."""
-        kind = self.distribution.value
         sample = self._validate_cell_layout(values)
         parameters = _broadcast_parameters(values, self.parameters)
-        if kind == "gamma":
-            result = _gamma_fit(
-                values, parameters["alpha"], parameters["beta"], parameters["prob_zero"], output_scale, zero_handling
-            )
-        elif kind == "pearson":
-            result = _pearson_fit(
-                values,
-                parameters["prob_zero"],
-                parameters["skew"],
-                parameters["loc"],
-                parameters["scale"],
-                output_scale,
-                zero_handling,
-            )
-        elif kind == "beta":
-            result = _beta_fit(
-                values,
-                parameters["alpha"],
-                parameters["beta"],
-                parameters["prob_zero"],
-                parameters["prob_one"],
-                output_scale,
-                zero_handling,
-            )
-        elif kind == "empirical":
-            if sample is None:
-                raise ValueError("An empirical fit requires a Calibration Period sample")
-            result = _empirical_fit(
-                values, sample, output_scale, pool_window_days=self.pool_window_days, scale=self.scale
-            )
-        elif kind == "gev":
-            result = _gev_fit(values, parameters["loc"], parameters["scale"], parameters["shape"], output_scale)
-        else:
-            result = _loglogistic_fit(values, parameters["loc"], parameters["scale"], parameters["shape"], output_scale)
+        result = self.family.transform(self, values, parameters, sample, output_scale, zero_handling)
         log.info("distribution_transform_completed", output_shape=str(result.shape))
         return result
 
@@ -4168,33 +3932,16 @@ class FittedDistribution:
         to ``(periods, *cells)``, so they can be reported and fed back to reproduce the
         fit.
         """
-        if self.distribution.value not in ("gamma", "pearson"):
+        entry = self.family
+        cdf, usable = entry.cdf, entry.usable
+        if cdf is None or usable is None:
             raise ValueError(f"Unsupported distribution for diagnostics: {self.distribution}")
         parameters = _broadcast_parameters(calibration_values, self.parameters, full=True)
-        if self.distribution.value == "pearson":
-            locs, scales, skews = parameters["loc"], parameters["scale"], parameters["skew"]
-            parameters_valid = ~((locs == 0) & (scales == 0) & (skews == 0))
-            parameters_valid &= np.isfinite(locs) & np.isfinite(scales) & np.isfinite(skews) & (scales > 0)
-            statistics = _ks_fit_diagnostics(
-                calibration_values,
-                parameters_valid,
-                lambda sample, index: scipy.stats.pearson3.cdf(
-                    sample,
-                    float(skews[index]),
-                    loc=float(locs[index]),
-                    scale=float(scales[index]),
-                ),
-            )
-            return (*statistics, parameters)
-
-        alphas, betas = parameters["alpha"], parameters["beta"]
-        parameters_valid = np.isfinite(alphas) & np.isfinite(betas) & (alphas > 0) & (betas > 0)
+        shapes = tuple(key for key in entry.keys if key not in entry.masses)
         statistics = _ks_fit_diagnostics(
             calibration_values,
-            parameters_valid,
-            lambda sample, index: scipy.special.gammainc(
-                float(alphas[index]), sample.astype(float) / float(betas[index])
-            ),
+            usable(parameters),
+            lambda sample, index: cdf(sample, {key: float(parameters[key][index]) for key in shapes}),
         )
         return (*statistics, parameters)
 
@@ -4396,8 +4143,7 @@ def fit_and_standardize(
     # validate the distribution before any .value dereference, so a malformed or
     # unsupported input gets the ValueError documented above rather than an
     # AttributeError; the branches below need no further distribution check
-    if getattr(distribution, "value", None) not in _SUPPORTED_DISTRIBUTIONS:
-        raise ValueError(f"Unsupported distribution: {distribution}")
+    _distributions.family(distribution)
 
     # an hourly calendar step carries too few calibration values to fit, so only the
     # rank transform standardizes it; this seam is public, so the rule lives here as
