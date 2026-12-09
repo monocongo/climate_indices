@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 import scipy.stats
 
-from climate_indices import compute, exceptions
+from climate_indices import _distributions, compute, exceptions
 from climate_indices.drought import indices
 from tests import conftest
 
@@ -338,7 +338,9 @@ def test_masked_gamma_parameter_resolver_normalizes_before_dispatch(monkeypatch,
     masked = np.ma.array(precips_mm_monthly, mask=mask)
 
     def run():
-        return compute._resolve_gamma_parameters(masked, {}, _DATA_START, 1981, 2010, compute.Periodicity.monthly)
+        return _distributions.family(indices.Distribution.gamma).resolve(
+            masked, {}, _DATA_START, 1981, 2010, compute.Periodicity.monthly
+        )[0]
 
     rust, python, calls = _rust_and_python(monkeypatch, run)
     assert calls == (set() if fully_masked else {"gamma_parameters", "gamma_ks_statistics"})
@@ -351,7 +353,9 @@ def test_masked_gamma_parameter_resolver_normalizes_before_dispatch(monkeypatch,
 
     # the documented guarantee: the resolver normalizes a mask to NaN before dispatch
     filled = np.ma.filled(masked.astype(float), np.nan)
-    oracle = compute._resolve_gamma_parameters(filled, {}, _DATA_START, 1981, 2010, compute.Periodicity.monthly)
+    oracle = _distributions.family(indices.Distribution.gamma).resolve(
+        filled, {}, _DATA_START, 1981, 2010, compute.Periodicity.monthly
+    )[0]
     for name in ("alpha", "beta", "prob_zero"):
         _assert_parity(python[name], oracle[name])
 

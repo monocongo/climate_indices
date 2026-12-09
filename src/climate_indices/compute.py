@@ -1091,18 +1091,18 @@ def _is_all_missing_input(
     fitting_params: dict[str, Any] | None,
 ) -> bool:
     """Report an all-missing parametric input, validating its shape and supplied set first."""
-    kind = distribution.value
-    if kind == "empirical":
+    entry = _distributions.family(distribution)
+    if entry.keeps_sample:
         return False
     try:
         all_missing = is_all_missing(values)
     except TypeError:
         # Preserve parameter-error precedence for unsupported input dtypes without
         # validating a numeric fit twice on the ordinary path.
-        if kind != "gamma" and fitting_params is not None:
+        if not entry.early_missing_return and fitting_params is not None:
             FittedDistribution.validate_supplied(_validate_array(values, periodicity), distribution, fitting_params)
         raise
-    if all_missing and kind != "gamma":
+    if all_missing and not entry.early_missing_return:
         validated = _validate_array(values, periodicity)
         if fitting_params is not None:
             FittedDistribution.validate_supplied(validated, distribution, fitting_params)
@@ -1120,8 +1120,9 @@ def _prepare_transform(
     """Prepare one transform; None preserves the adapter's original all-missing input."""
     validate_output_scale(output_scale)
     _validate_zero_handling(zero_handling)
+    entry = _distributions.family(distribution)
     kind = distribution.value
-    if kind == "gamma":
+    if entry.early_missing_return:
         _validate_hourly_distribution(periodicity, distribution)
     log = _logger.bind(
         operation=f"transform_fitted_{kind}",
@@ -1131,7 +1132,7 @@ def _prepare_transform(
         input_shape=str(values.shape),
     )
     log.info("distribution_transform_started")
-    if kind != "gamma":
+    if not entry.early_missing_return:
         _validate_hourly_distribution(periodicity, distribution)
 
     # Gamma historically returns before shape and parameter validation. The other
@@ -1946,46 +1947,6 @@ def _per_column(parameter: np.ndarray, values: np.ndarray) -> np.ndarray | None:
     return np.broadcast_to(parameter, values.shape[1:]).reshape(-1)
 
 
-def _native_gamma_parameters(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
-    """The Rust Thom (1958) closed-form gamma fit, shaped like the NumPy block it mirrors, or None.
-
-    np.nanmean emits an empty-slice warning even when floating-point errors are
-    ignored, so when fit warnings are enabled a column with no positive value
-    keeps the Python reductions. The warning-free bootstrap can use Rust for
-    those columns too, so empty columns cannot change how neighbours are fitted.
-    """
-    if not _native_float64(calibration_values):
-        return None
-    if _FIT_WARNINGS_ENABLED.get() and not np.all(np.any(calibration_values > 0.0, axis=0)):
-        return None
-    native = _native_backend.kernels(_native, "gamma_parameters")
-    if native is None:
-        return None
-    alphas, betas = native.gamma_parameters(_as_columns(calibration_values))
-    step_shape = calibration_values.shape[1:]
-    return alphas.reshape(step_shape), betas.reshape(step_shape)
-
-
-def _native_gamma_probabilities(
-    values: np.ndarray, alphas: np.ndarray, betas: np.ndarray, probabilities_of_zero: np.ndarray
-) -> np.ndarray | None:
-    """The Rust zero-inflated gamma CDF, or None where the Python implementation runs."""
-    if not _native_float64(values):
-        return None
-    alpha_columns = _per_column(alphas, values)
-    beta_columns = _per_column(betas, values)
-    zero_columns = _per_column(probabilities_of_zero, values)
-    if alpha_columns is None or beta_columns is None or zero_columns is None:
-        return None
-    native = _native_backend.kernels(_native, "gamma_probabilities")
-    if native is None:
-        return None
-    probabilities: np.ndarray = native.gamma_probabilities(
-        _as_columns(values), alpha_columns, beta_columns, zero_columns
-    )
-    return probabilities.reshape(values.shape)
-
-
 def _native_pnp_percentages(
     scale_sums: np.ndarray, calibration_sums: np.ndarray, period_length: int
 ) -> np.ndarray | None:
@@ -2236,17 +2197,7 @@ def gamma_parameters(
 
     # compute the gamma distribution's shape and scale parameters, alpha and beta
     # using Thom's (1958) closed-form approximation to the maximum-likelihood estimate
-    native_fit = _native_gamma_parameters(calibration_values)
-    if native_fit is not None:
-        alphas, betas = native_fit
-    else:
-        means = _nanmean_axis0(calibration_values)
-        log_means = np.log(means)
-        logs = np.log(calibration_values)
-        mean_logs = _nanmean_axis0(logs)
-        a = log_means - mean_logs
-        alphas = (1 + np.sqrt(1 + 4 * a / 3)) / (4 * a)
-        betas = means / alphas
+    alphas, betas = _distributions.gamma.fit_parameters(calibration_values)
 
     # check goodness-of-fit and emit warning if poor
     _check_goodness_of_fit_gamma(calibration_values, alphas, betas)
@@ -2661,91 +2612,6 @@ def transform_fitted_gamma(
         output_scale,
         zero_handling,
     )
-
-
-def _gamma_fit(
-    values: np.ndarray,
-    alphas: np.ndarray,
-    betas: np.ndarray,
-    probabilities_of_zero: np.ndarray,
-    output_scale: OutputScale,
-    zero_handling: ZeroHandling,
-) -> np.ndarray:
-    """Apply the gamma CDF, zero mass, and requested output scale."""
-
-    # a step whose mass is 1 (every calibration value zero) has no gamma fit, and a
-    # step without calibration data (or a supplied NaN) has no defined zero mass:
-    # both transform their non-zero values as with none, and their zeros are NaN below
-    all_zero_steps = probabilities_of_zero >= 1.0
-    undefined_zero_mass = np.isnan(probabilities_of_zero)
-
-    # If a time step has all zeros (probability of zero is 1.0), the resulting SPI
-    # would be +infinity (extreme wetness) which is incorrect for a dry region.
-    # We set probability_of_zero to 0.0 for these time steps, which means:
-    #   - gamma_parameters() will return NaN (since all values become NaN after
-    #     zero replacement)
-    #   - gamma.cdf() will return NaN
-    #   - gamma_probabilities[zero_mask] = 0.0 forces these to 0.0
-    #   - Final probability = 0.0 + (1.0 * 0.0) = 0.0
-    #   - norm.ppf(0.0) = -infinity (extreme drought)
-    # This is the correct interpretation: a location with 100% zero precipitation
-    # in the historical record is in extreme drought, not extreme wetness.
-    probabilities_of_zero = np.where(all_zero_steps | undefined_zero_mass, 0.0, probabilities_of_zero)
-
-    # the Rust kernel computes the same zero-inflated CDF when it can take the inputs
-    probabilities = _native_gamma_probabilities(values, alphas, betas, probabilities_of_zero)
-    if probabilities is None:
-        # Replace zeros with NaNs for the CDF (zeros are excluded from the gamma fit)
-        # and get mask of zero positions for later probability calculations
-        zero_mask, values_for_fitting = _replace_zeros_with_nan(values)
-
-        # find the gamma probability values using the gamma CDF
-        try:
-            gamma_probabilities = scipy.stats.gamma.cdf(values_for_fitting, a=alphas, scale=betas)
-        except (ValueError, RuntimeError, FloatingPointError) as e:
-            raise DistributionFittingError(
-                f"Gamma distribution CDF computation failed: {e}",
-                distribution_name="gamma",
-                input_shape=values_for_fitting.shape,
-                parameters={
-                    "alphas": _summarize_array(alphas, "alphas"),
-                    "betas": _summarize_array(betas, "betas"),
-                    "values": _summarize_array(values_for_fitting, "values"),
-                },
-                suggestion="Try using pearson3 distribution instead",
-                underlying_error=e,
-            ) from e
-
-        # where the input values were zero the CDF will have returned NaN, but since
-        # we're treating zeros as a separate probability mass we should treat the
-        # gamma probability for zeros as 0.0
-        gamma_probabilities[zero_mask] = 0.0
-
-        # TODO explain this better
-        # (normalize including the probability of zero, putting into the range [0..1]?)
-        probabilities = mix(probabilities_of_zero, gamma_probabilities)
-
-    # a negative value is below every zero, so it is placed with them
-    placement_mask = values <= 0.0
-
-    # the fitted probability is the result on the probability and bounded scales; on the normal
-    # scale it is the value at which a normal distribution's quantile function reaches it
-    scaled = to_output_scale(
-        probabilities,
-        output_scale,
-        inverse_normal="native",
-        native=_native,
-        on_error=_ppf_failure(
-            "gamma",
-            "gamma",
-            probabilities,
-            {"alphas": alphas, "betas": betas},
-            "Try using pearson3 distribution instead",
-        ),
-    )
-    scaled = place_zeros(scaled, placement_mask, probabilities_of_zero, zero_handling, output_scale)
-    scaled = missing_where_zero_mass_undefined(scaled, placement_mask, undefined_zero_mass)
-    return scaled
 
 
 def transform_fitted_beta(
@@ -3641,35 +3507,6 @@ def _broadcast_parameters(
     return prepared
 
 
-def _resolve_gamma_parameters(
-    values: np.ndarray,
-    params: dict[str, Any],
-    data_start_year: int,
-    calibration_start_year: int,
-    calibration_end_year: int,
-    periodicity: Periodicity,
-) -> dict[str, np.ndarray]:
-    """Fit or take the gamma parameters, resolving the probability of zero."""
-    # a mask is a missing marker, as the gamma transform treats it
-    if np.ma.isMaskedArray(values):
-        values = np.ma.filled(values.astype(float), np.nan)
-    alphas = params.get("alpha")
-    betas = params.get("beta")
-    if alphas is None or betas is None:
-        alphas, betas = gamma_parameters(
-            values, data_start_year, calibration_start_year, calibration_end_year, periodicity
-        )
-
-    probabilities_of_zero = params.get("prob_zero")
-    if probabilities_of_zero is None:
-        period = resolve_calibration_period(
-            data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
-        )
-        probabilities_of_zero = _calibration_probabilities_of_zero(values[period.rows, ...])
-
-    return {"alpha": alphas, "beta": betas, "prob_zero": probabilities_of_zero}
-
-
 def _resolve_pearson_parameters(
     values: np.ndarray,
     params: dict[str, Any],
@@ -3934,7 +3771,7 @@ class FittedDistribution:
         """
         entry = self.family
         cdf, usable = entry.cdf, entry.usable
-        if cdf is None or usable is None:
+        if not entry.supports_diagnostics or cdf is None or usable is None:
             raise ValueError(f"Unsupported distribution for diagnostics: {self.distribution}")
         parameters = _broadcast_parameters(calibration_values, self.parameters, full=True)
         shapes = tuple(key for key in entry.keys if key not in entry.masses)
@@ -4143,7 +3980,7 @@ def fit_and_standardize(
     # validate the distribution before any .value dereference, so a malformed or
     # unsupported input gets the ValueError documented above rather than an
     # AttributeError; the branches below need no further distribution check
-    _distributions.family(distribution)
+    entry = _distributions.family(distribution)
 
     # an hourly calendar step carries too few calibration values to fit, so only the
     # rank transform standardizes it; this seam is public, so the rule lives here as
@@ -4195,7 +4032,7 @@ def fit_and_standardize(
         FittedDistribution.validate_supplied(_validate_array(values, periodicity), distribution, params)
         return values
 
-    if distribution.value in ("gamma", "loglogistic", "gev", "beta"):
+    if not entry.has_fallback:
         # the GLO is the SPEI reference distribution, and the GEV a candidate for it: P−PET
         # is offset and has no physical zero mass, so neither has a zero-placement mode
         # and zero_handling is not applied on that branch (the transform ignores it).
@@ -4233,12 +4070,12 @@ def _fitted_zero_mass(
     distribution: "Distribution", parameters: dict[str, np.ndarray], dtype: "np.typing.DTypeLike" = np.float64
 ) -> np.ndarray:
     """The fitted mixed-CDF mass of a zero accumulation for ``FitDiagnostics.zero_mass``."""
-    if distribution is Distribution.pearson:
-        return _pearson_zero_mass(
-            parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"], dtype=dtype
-        )
-    # a gamma zero mass is the probability of zero, copied so the two fields share no buffer
-    return parameters["prob_zero"].copy()
+    entry = _distributions.family(distribution)
+    if entry.zero_mass is not None:
+        return entry.zero_mass(parameters, dtype)
+    return _pearson_zero_mass(
+        parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"], dtype=dtype
+    )
 
 
 @dataclass(frozen=True, eq=False)
@@ -4394,7 +4231,8 @@ def fit_diagnostics(
             Pearson ``fitting_params`` set is partial or does not carry the period
             (and cell) axes.
     """
-    if distribution.value not in ("gamma", "pearson"):
+    entry = _distributions.family(distribution)
+    if not entry.supports_diagnostics:
         raise ValueError(f"Unsupported distribution: {distribution}")
     # a mask is a missing marker: make it the explicit NaN the diagnostics read
     if np.ma.isMaskedArray(values):
@@ -4407,7 +4245,7 @@ def fit_diagnostics(
     calibration_values = values[period.rows, ...]
 
     fell_back_to_gamma = False
-    if distribution.value == "pearson":
+    if entry.has_fallback:
         fitted, _ = _resolve_pearson_with_fallback(
             values,
             distribution,

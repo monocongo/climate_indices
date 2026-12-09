@@ -14,14 +14,14 @@ imported first. The family PRs of #1832 move a kernel into its own module here a
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-import scipy.special
 import scipy.stats
 
+from climate_indices._distributions import gamma
 from climate_indices.vocabulary import Distribution, OutputScale, Periodicity, ZeroHandling
 
 __all__ = ["FAMILIES", "Family", "family"]
@@ -47,17 +47,43 @@ class Family:
     resolve: Callable[[np.ndarray, dict[str, Any], int, int, int, Periodicity], tuple[_Parameters, np.ndarray | None]]
     #: Run the kernel: ``(fitted, values, parameters, sample, output_scale, zero_handling)``.
     transform: Callable[[Any, np.ndarray, _Parameters, np.ndarray | None, OutputScale, ZeroHandling], np.ndarray]
-    #: The continuous CDF at one series' sample for scalar parameters, and the mask of usable fitted
-    #: parameters. Set only where ``fit_diagnostics`` supports the family. They are today's diagnostics
-    #: CDF and predicate, so the K-S statistics keep their bits until the family's own PR.
-    cdf: Callable[[np.ndarray, dict[str, float]], np.ndarray] | None = None
-    usable: Callable[[_Parameters], np.ndarray] | None = None
+    #: Continuous CDF, inverse CDF, log-density, and usability predicate. Migrated families supply all
+    #: four for ``suitability`` (and ``fit_diagnostics`` where ``supports_diagnostics`` is True); unmigrated
+    #: diagnostics families keep their legacy ``cdf``/``usable`` until their own PR.
+    cdf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
+    ppf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
+    logpdf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
+    usable: Callable[[Mapping[str, np.ndarray]], np.ndarray] | None = None
+    #: Extra per-sample usability predicate applied to parametric-bootstrap refits (e.g. Thom's fit).
+    refit_usable: Callable[[np.ndarray, Mapping[str, np.ndarray]], np.ndarray] | None = None
+    #: Fitted mixed-CDF mass of a zero accumulation for ``FitDiagnostics.zero_mass``.
+    zero_mass: Callable[[Mapping[str, np.ndarray], np.typing.DTypeLike], np.ndarray] | None = None
+    #: Estimator label recorded by ``suitability`` provenance.
+    fitting_method: str | None = None
+    #: Whether ``compute.fit_diagnostics`` and ``FittedDistribution.diagnostics`` accept this family.
+    supports_diagnostics: bool = False
+    #: Whether ``fit_and_standardize`` / ``fit_diagnostics`` may fall back from this family to gamma.
+    has_fallback: bool = False
     #: Gamma and beta shapes broadcast against the block; every other parameter must match its cells.
     shapes_broadcast: bool = False
     #: The fit is the Calibration Period sample, with no parameters.
     keeps_sample: bool = False
     #: A transform returns an all-missing input before checking the fit's cells (gamma's historical order).
     early_missing_return: bool = False
+    #: Continuous support is strictly positive (governs bootstrap lattice rounding at <= 0).
+    positive_support: bool = False
+    #: An all-zero step (p0 == 1) is scored at probability 0 in the transform (governs PIT placement).
+    clamps_all_zero_to_zero: bool = False
+
+    @property
+    def continuous_parameter_count(self) -> int:
+        """Free parameters of the continuous part, excluding boundary masses."""
+        return len(self.keys) - len(self.masses)
+
+    @property
+    def has_zero_mass(self) -> bool:
+        """Whether this family carries a single lower zero mass ``prob_zero`` (gamma, Pearson Type III)."""
+        return self.masses == ("prob_zero",)
 
 
 def _validate_shape_parameters(values: np.ndarray, params: dict[str, Any]) -> None:
@@ -98,12 +124,6 @@ def _validate_empirical(_values: np.ndarray, params: dict[str, Any]) -> None:
     compute._validate_empirical_fitting_params(Distribution.empirical, params)
 
 
-def _resolve_gamma(
-    values: np.ndarray, params: dict[str, Any], start: int, first: int, last: int, periodicity: Periodicity
-) -> tuple[_Parameters, np.ndarray | None]:
-    return compute._resolve_gamma_parameters(values, params, start, first, last, periodicity), None
-
-
 def _resolve_pearson(
     values: np.ndarray, params: dict[str, Any], start: int, first: int, last: int, periodicity: Periodicity
 ) -> tuple[_Parameters, np.ndarray | None]:
@@ -135,17 +155,6 @@ def _resolve_empirical(
 ) -> tuple[_Parameters, np.ndarray | None]:
     calibration_values, _, _ = compute._calibration_block(values, start, first, last, periodicity)
     return {}, calibration_values
-
-
-def _transform_gamma(
-    _fitted: Any,
-    values: np.ndarray,
-    p: _Parameters,
-    _sample: np.ndarray | None,
-    output_scale: OutputScale,
-    zero_handling: ZeroHandling,
-) -> np.ndarray:
-    return compute._gamma_fit(values, p["alpha"], p["beta"], p["prob_zero"], output_scale, zero_handling)
 
 
 def _transform_pearson(
@@ -207,20 +216,11 @@ def _transform_empirical(
     )
 
 
-def _gamma_cdf(sample: np.ndarray, p: dict[str, float]) -> np.ndarray:
-    return scipy.special.gammainc(p["alpha"], sample.astype(float) / p["beta"])
-
-
-def _gamma_usable(p: _Parameters) -> np.ndarray:
-    alphas, betas = p["alpha"], p["beta"]
-    return np.isfinite(alphas) & np.isfinite(betas) & (alphas > 0) & (betas > 0)
-
-
-def _pearson_cdf(sample: np.ndarray, p: dict[str, float]) -> np.ndarray:
+def _pearson_cdf(sample: np.ndarray, p: Mapping[str, Any]) -> np.ndarray:
     return scipy.stats.pearson3.cdf(sample, p["skew"], loc=p["loc"], scale=p["scale"])
 
 
-def _pearson_usable(p: _Parameters) -> np.ndarray:
+def _pearson_usable(p: Mapping[str, np.ndarray]) -> np.ndarray:
     locs, scales, skews = p["loc"], p["scale"], p["skew"]
     usable = ~((locs == 0) & (scales == 0) & (skews == 0))
     usable &= np.isfinite(locs) & np.isfinite(scales) & np.isfinite(skews) & (scales > 0)
@@ -232,13 +232,21 @@ FAMILIES: dict[Distribution, Family] = {
     Distribution.gamma: Family(
         keys=("alpha", "beta", "prob_zero"),
         masses=("prob_zero",),
-        validate=_validate_shape_parameters,
-        resolve=_resolve_gamma,
-        transform=_transform_gamma,
-        cdf=_gamma_cdf,
-        usable=_gamma_usable,
+        validate=gamma.validate,
+        resolve=gamma.resolve,
+        transform=gamma.transform,
+        cdf=gamma.cdf,
+        ppf=gamma.ppf,
+        logpdf=gamma.logpdf,
+        usable=gamma.usable,
+        refit_usable=gamma.refit_usable,
+        zero_mass=gamma.zero_mass,
+        fitting_method="thom_mle_approximation",
+        supports_diagnostics=True,
         shapes_broadcast=True,
         early_missing_return=True,
+        positive_support=True,
+        clamps_all_zero_to_zero=True,
     ),
     Distribution.pearson: Family(
         keys=("prob_zero", "loc", "scale", "skew"),
@@ -248,6 +256,8 @@ FAMILIES: dict[Distribution, Family] = {
         transform=_transform_pearson,
         cdf=_pearson_cdf,
         usable=_pearson_usable,
+        supports_diagnostics=True,
+        has_fallback=True,
     ),
     Distribution.loglogistic: Family(
         keys=("loc", "scale", "shape"),

@@ -9,13 +9,15 @@ placement only: each family keeps its own guards and masks.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
+
 import numpy as np
 import scipy.stats
 
 from climate_indices._distributions._scale import map_non_normal_scale
 from climate_indices.vocabulary import OutputScale, ZeroHandling
 
-__all__ = ["mix", "missing_where_zero_mass_undefined", "place_zeros"]
+__all__ = ["mix", "missing_where_zero_mass_undefined", "place_zeros", "with_finite_masses"]
 
 
 def mix(p0: np.ndarray, cdf: np.ndarray, p1: np.ndarray | None = None) -> np.ndarray:
@@ -112,3 +114,19 @@ def missing_where_zero_mass_undefined(
         return transformed
     marked: np.ndarray = np.where(placement_mask & undefined_zero_mass, np.nan, transformed)
     return marked
+
+
+def with_finite_masses(
+    usable: Callable[[Mapping[str, np.ndarray]], np.ndarray],
+    masses: tuple[str, ...],
+) -> Callable[[Mapping[str, np.ndarray]], np.ndarray]:
+    """Require every boundary mass in ``masses`` to be finite alongside the continuous fit."""
+
+    def wrapped(parameters: Mapping[str, np.ndarray]) -> np.ndarray:
+        ok = usable(parameters)
+        for key in masses:
+            ok = ok & np.isfinite(parameters[key])
+        result: np.ndarray = ok
+        return result
+
+    return wrapped

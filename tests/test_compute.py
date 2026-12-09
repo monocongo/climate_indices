@@ -1,3 +1,5 @@
+import contextlib
+import dataclasses
 import logging
 import warnings
 from unittest import mock
@@ -7,7 +9,7 @@ import pytest
 import scipy.special
 import scipy.stats
 
-from climate_indices import compute
+from climate_indices import _distributions, compute
 from climate_indices.drought import indices
 from climate_indices.exceptions import GoodnessOfFitWarning, PeriodicityError
 
@@ -1297,6 +1299,15 @@ def test_a_goodness_of_fit_warning_error_does_not_change_the_fitted_distribution
     gamma.assert_not_called()
 
 
+@contextlib.contextmanager
+def _patch_gamma_transform(**mock_kwargs):
+    """Replace the gamma family's transform entry in ``_distributions.FAMILIES``."""
+    gamma_mock = mock.MagicMock(**mock_kwargs)
+    entry = dataclasses.replace(_distributions.FAMILIES[indices.Distribution.gamma], transform=gamma_mock)
+    with mock.patch.dict(_distributions.FAMILIES, {indices.Distribution.gamma: entry}):
+        yield gamma_mock
+
+
 def test_fit_and_standardize_falls_back_when_pearson_leaves_excessive_nans():
     """
     A Pearson Type III result that is mostly missing counts as a fitting failure and
@@ -1305,7 +1316,7 @@ def test_fit_and_standardize_falls_back_when_pearson_leaves_excessive_nans():
     values = np.arange(1.0, 121.0).reshape(10, 12)
 
     with mock.patch("climate_indices.compute._pearson_fit", return_value=np.full(values.shape, np.nan)):
-        with mock.patch("climate_indices.compute._gamma_fit", return_value=np.ones(values.shape)) as gamma:
+        with _patch_gamma_transform(return_value=np.ones(values.shape)) as gamma:
             computed = compute.fit_and_standardize(
                 values,
                 indices.Distribution.pearson,
@@ -1319,7 +1330,7 @@ def test_fit_and_standardize_falls_back_when_pearson_leaves_excessive_nans():
     assert gamma.call_count == 1
     np.testing.assert_array_equal(computed, np.ones(values.shape))
     # the fall back refits the scaled input, not the Pearson result it is replacing
-    np.testing.assert_array_equal(gamma.call_args.args[0], values)
+    np.testing.assert_array_equal(gamma.call_args.args[1], values)
 
 
 def test_fit_and_standardize_does_not_count_missing_input_as_a_failed_pearson_fit():
@@ -1332,7 +1343,7 @@ def test_fit_and_standardize_does_not_count_missing_input_as_a_failed_pearson_fi
     pearson_result = np.where(np.isnan(values), np.nan, 0.5)
 
     with mock.patch("climate_indices.compute._pearson_fit", return_value=pearson_result):
-        with mock.patch("climate_indices.compute._gamma_fit") as gamma:
+        with _patch_gamma_transform() as gamma:
             computed = compute.fit_and_standardize(
                 values,
                 indices.Distribution.pearson,
@@ -1431,7 +1442,7 @@ def test_fit_and_standardize_falls_back_only_when_pearson_loses_over_half_of_the
     pearson_result.flat[np.flatnonzero(~np.isnan(values))[:lost]] = np.nan
 
     with mock.patch("climate_indices.compute._pearson_fit", return_value=pearson_result):
-        with mock.patch("climate_indices.compute._gamma_fit", return_value=np.ones(values.shape)) as gamma:
+        with _patch_gamma_transform(return_value=np.ones(values.shape)) as gamma:
             computed = compute.fit_and_standardize(
                 values,
                 indices.Distribution.pearson,
