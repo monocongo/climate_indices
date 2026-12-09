@@ -2,7 +2,7 @@
 
 ``record`` runs a fixed set of fixed-seed cases through the public surfaces and the ``compute`` seams that
 the families sit behind, and stores a SHA-256 of every result. ``compare`` tests two recordings for equality.
-Record once on the base checkout and once on the branch, then compare:
+Record once on the base checkout and once on the branch. Use a new output path for each recording:
 
     uv run python scripts/check_distribution_identity.py record --out before.json
     uv run python scripts/check_distribution_identity.py compare before.json after.json
@@ -380,7 +380,7 @@ def record(out: Path, *, pure_python: bool) -> int:
             if native == "on" and not extension:
                 continue
             compute._native = switch if native == "on" else None
-            with np.errstate(all="ignore") if policy == "ignore" else np.errstate():
+            with np.errstate(all="ignore") if policy == "ignore" else np.errstate(all="warn", under="ignore"):
                 for name, case in cases.items():
                     results[f"{name}|policy={policy}|native={native}"] = _outcome(case)
     finally:
@@ -391,19 +391,26 @@ def record(out: Path, *, pure_python: bool) -> int:
             "platform": platform.platform(),
             "numpy": np.__version__,
             "scipy": scipy.__version__,
+            "xarray": xr.__version__,
             "package": str(Path(climate_indices.__file__).parent),
             "extension": extension,
         },
         "results": results,
     }
-    out.write_text(json.dumps(report, indent=1, sort_keys=True), encoding="utf-8")  # NOSONAR (S8707)
+    try:
+        # S8707: the operator selects --out. Exclusive creation preserves existing files.
+        with out.open("x", encoding="utf-8") as handle:  # NOSONAR (S8707)
+            json.dump(report, handle, indent=1, sort_keys=True)
+    except OSError as error:
+        print(f"Cannot write recording to {out}: {error}", file=sys.stderr)
+        return 2
     errors = sum(value.startswith("error") for value in results.values())
     print(f"Recorded {len(results)} results ({errors} raised) from {report['environment']['package']} to {out}")
     return 0
 
 
 #: What must match for two recordings to be comparable; a difference there looks like a regression but is not.
-_ENVIRONMENT = ("python", "platform", "numpy", "scipy", "extension")
+_ENVIRONMENT = {"python": str, "platform": str, "numpy": str, "scipy": str, "xarray": str, "extension": bool}
 
 
 def _load(path: Path) -> dict[str, Any] | None:
@@ -417,7 +424,10 @@ def _load(path: Path) -> dict[str, Any] | None:
         missing = [key for key in _ENVIRONMENT if key not in report["environment"]]
         if missing:
             raise ValueError(f"environment lacks {', '.join(missing)}")
-    except (OSError, ValueError, KeyError, TypeError) as error:
+        for key, field_type in _ENVIRONMENT.items():
+            if not isinstance(report["environment"][key], field_type):
+                raise TypeError(f"environment field {key!r} must be {field_type.__name__}")
+    except (OSError, ValueError, KeyError, TypeError, RecursionError) as error:
         print(f"{path} is not a recording: {type(error).__name__}: {error}")
         return None
     return report
@@ -432,7 +442,7 @@ def compare(first: Path, second: Path) -> int:
     if not left or not right:
         print("A recording holds no results.")
         return 2
-    unlike = [key for key in _ENVIRONMENT if reports[0]["environment"].get(key) != reports[1]["environment"].get(key)]
+    unlike = [key for key in _ENVIRONMENT if reports[0]["environment"][key] != reports[1]["environment"][key]]
     if unlike:
         print(f"The recordings differ in {', '.join(unlike)}, so they are not comparable.")
         return 2
@@ -451,7 +461,7 @@ def compare(first: Path, second: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     recorder = commands.add_parser("record", help="run every case and store its digest")
     recorder.add_argument("--out", type=Path, required=True)

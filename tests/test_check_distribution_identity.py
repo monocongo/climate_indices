@@ -17,8 +17,17 @@ def _digest(value: object) -> str:
     return sha.hexdigest()
 
 
-def _write(path: Path, results: dict[str, str], *, extension: bool = True, numpy: str = "2.0") -> Path:
-    environment = {"python": "3.14.0", "platform": "test", "extension": extension, "numpy": numpy, "scipy": "1.15"}
+def _write(
+    path: Path, results: dict[str, str], *, extension: bool = True, numpy: str = "2.0", xarray: str = "2025.6.1"
+) -> Path:
+    environment = {
+        "python": "3.14.0",
+        "platform": "test",
+        "extension": extension,
+        "numpy": numpy,
+        "scipy": "1.15",
+        "xarray": xarray,
+    }
     path.write_text(json.dumps({"environment": environment, "results": results}), encoding="utf-8")
     return path
 
@@ -43,17 +52,18 @@ def test_compare_flags_every_difference(tmp_path: Path, second: dict[str, str], 
     assert identity.compare(other, first) == expected
 
 
-def test_compare_refuses_recordings_from_different_numpy_versions(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("numpy", "xarray"), [("2.1", "2025.6.1"), ("2.0", "2026.1.0")])
+def test_compare_refuses_recordings_from_different_versions(tmp_path: Path, numpy: str, xarray: str) -> None:
     first = _write(tmp_path / "first.json", {"a": "1"})
-    other = _write(tmp_path / "second.json", {"a": "1"}, numpy="2.1")
+    other = _write(tmp_path / "second.json", {"a": "1"}, numpy=numpy, xarray=xarray)
 
     assert identity.compare(first, other) == 2
 
 
 @pytest.mark.parametrize(
     "text",
-    ["", "not json", "[]", '{"results": {"a": "1"}}', '{"environment": {}, "results": {"a": 1}}'],
-    ids=["empty", "not json", "not an object", "no environment", "digest not a string"],
+    ["", "not json", "[]", '{"results": {"a": "1"}}', "[" * 10_000 + "]" * 10_000],
+    ids=["empty", "not json", "not an object", "no environment", "too deeply nested"],
 )
 def test_compare_exits_2_for_a_file_that_is_not_a_recording(tmp_path: Path, text: str) -> None:
     good = _write(tmp_path / "good.json", {"a": "1"})
@@ -71,6 +81,16 @@ def test_compare_refuses_two_recordings_whose_environment_is_incomplete(tmp_path
         path.write_text(json.dumps({"environment": environment, "results": {"a": "1"}}), encoding="utf-8")
 
     assert identity.compare(*paths) == 2
+
+
+@pytest.mark.parametrize(("section", "key", "value"), [("results", "a", 1), ("environment", "extension", 1)])
+def test_compare_refuses_a_field_of_the_wrong_type(tmp_path: Path, section: str, key: str, value: int) -> None:
+    report = _write(tmp_path / "report.json", {"a": "1"})
+    content = json.loads(report.read_text(encoding="utf-8"))
+    content[section][key] = value
+    report.write_text(json.dumps(content), encoding="utf-8")
+
+    assert identity.compare(report, report) == 2
 
 
 def test_a_result_is_compared_bit_for_bit_but_not_by_nan_payload() -> None:
@@ -102,6 +122,33 @@ def test_a_coordinates_name_and_attributes_are_compared() -> None:
     assert _digest(result()) == _digest(result())
     assert _digest(result()) != _digest(result(units="months"))
     assert _digest(result()) != _digest(result(coord="step"))
+
+
+def test_record_uses_the_default_policy_even_when_the_caller_changes_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    actual = []
+    monkeypatch.setattr(identity.compute, "_native", None)
+    monkeypatch.setattr(identity, "_cases", lambda: {"policy": lambda: actual.append(np.geterr())})
+
+    with np.errstate(all="raise"):
+        assert identity.record(tmp_path / "recording.json", pure_python=True) == 0
+        assert np.geterr() == dict.fromkeys(("divide", "over", "under", "invalid"), "raise")
+
+    assert actual == [
+        {"divide": "warn", "over": "warn", "under": "ignore", "invalid": "warn"},
+        {"divide": "ignore", "over": "ignore", "under": "ignore", "invalid": "ignore"},
+    ]
+
+
+def test_record_preserves_an_existing_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(identity.compute, "_native", None)
+    monkeypatch.setattr(identity, "_cases", lambda: {"example": lambda: np.ones(1)})
+    out = tmp_path / "recording.json"
+    out.write_text("previous recording", encoding="utf-8")
+
+    assert identity.record(out, pure_python=True) == 2
+    assert out.read_text(encoding="utf-8") == "previous recording"
 
 
 def test_a_raised_error_is_an_outcome() -> None:
