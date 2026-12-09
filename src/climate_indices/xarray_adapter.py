@@ -1590,14 +1590,10 @@ class _PreparedCall:
     kwargs: dict[str, Any]
     secondaries: dict[str, tuple[int | None, Any]]
     dataarrays: list[xr.DataArray]
+    is_dask: bool  # whether any input is Dask-backed, decided before the argument validators can load one
     call_kwargs: dict[str, Any]
     calendar_plan: utils.CalendarPlan | None
     provenance: _OutputProvenance
-
-    @property
-    def is_dask(self) -> bool:
-        """Whether any input is Dask-backed."""
-        return any(dataarray.chunks is not None for dataarray in self.dataarrays)
 
 
 def _validate_bound_arguments(spec: _AdapterSpec, *, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
@@ -1652,9 +1648,9 @@ def _adapt_xarray(spec: _AdapterSpec, *, args: tuple[Any, ...], kwargs: dict[str
         modified_kwargs=aligned.kwargs,
     )
     # validate chunking constraints for every Dask-backed time series
-    for dataarray in dataarrays:
-        if dataarray.chunks is not None:
-            validate_dask_chunks(data=dataarray, dim=spec.time_dim)
+    dask_backed = [dataarray for dataarray in dataarrays if dataarray.chunks is not None]
+    for dataarray in dask_backed:
+        validate_dask_chunks(data=dataarray, dim=spec.time_dim)
 
     call_kwargs = {**aligned.kwargs, **_infer_declared_parameters(spec=spec, aligned=aligned)}
     _validate_bound_arguments(spec=spec, args=tuple(aligned.args), kwargs=call_kwargs)
@@ -1670,6 +1666,7 @@ def _adapt_xarray(spec: _AdapterSpec, *, args: tuple[Any, ...], kwargs: dict[str
         kwargs=aligned.kwargs,
         secondaries=aligned.secondaries,
         dataarrays=dataarrays,
+        is_dask=bool(dask_backed),
         call_kwargs=call_kwargs,
         calendar_plan=calendar_plan,
         provenance=_OutputProvenance(

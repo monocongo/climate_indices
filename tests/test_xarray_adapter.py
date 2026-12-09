@@ -1080,6 +1080,19 @@ class TestXarrayAdapterCompletionFields:
         assert "input_nan_count" not in event
         assert "vectorized" not in event
 
+    def test_validator_that_loads_the_input_keeps_the_dask_route(self, dask_monthly_precip_3d, caplog):
+        """The route is decided before the validators run, so one that loads the input cannot change it."""
+
+        def load_in_place(arguments: dict) -> None:
+            arguments["values"].load()
+
+        # a copy, as load() converts the DataArray to NumPy in place and the fixture is session-scoped
+        kernel_input = dask_monthly_precip_3d.copy()
+        event = self._completion_event(kernel_input, caplog, argument_validators=(load_in_place,))
+
+        assert kernel_input.chunks is None  # the validator did load it
+        assert event["dask_backed"] is True
+
 
 class TestXarrayAdapterDispatchBranches:
     """Pin dispatch branches that no other test reaches, ahead of splitting the wrapper (#1790)."""
