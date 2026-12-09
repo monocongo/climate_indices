@@ -11,6 +11,7 @@ import scipy.stats
 
 from climate_indices import _distributions, _native_backend, compute
 from climate_indices._distributions import _mixture, _scale
+from climate_indices._distributions import gamma as gamma_family
 from climate_indices.vocabulary import Distribution
 
 
@@ -209,3 +210,111 @@ def test_an_empirical_fit_hands_its_pool_window_and_scale_to_the_kernel(monkeypa
     assert seen == {"output_scale": "bounded", "pool_window_days": 5, "scale": 3}
     with pytest.raises(ValueError, match="requires a Calibration Period sample"):
         empirical.transform(fitted, values, {}, None, "normal", "classic")
+
+
+def test_gamma_cdf_matches_scipy_including_negatives_and_invalid_parameters(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gamma's continuous CDF returns 0 for x < 0, NaN for invalid parameters, and matches SciPy on both backends."""
+    sample = np.array([-5.0, -0.0, 0.0, 0.5, 10.0, 120.0, np.nan])
+    params_scalar = {"alpha": 2.5, "beta": 20.0}
+    expected = scipy.stats.gamma.cdf(sample, a=2.5, scale=20.0)
+    assert expected[0] == 0.0
+
+    # Default policy (SciPy path)
+    np.testing.assert_array_equal(gamma_family.cdf(sample, params_scalar), expected)
+
+    # Native gate open (1-D scalar and 2-D column forms)
+    with np.errstate(all="ignore"):
+        got_1d = gamma_family.cdf(sample, params_scalar)
+        np.testing.assert_allclose(got_1d, expected, rtol=1e-10, atol=1e-10, equal_nan=True)
+        assert got_1d[0] == 0.0
+
+        block = np.column_stack([sample, sample * 2.0])
+        params_2d = {"alpha": np.array([2.5, -1.0]), "beta": np.array([20.0, 20.0])}
+        got_2d = gamma_family.cdf(block, params_2d)
+        expected_2d = scipy.stats.gamma.cdf(block, a=params_2d["alpha"], scale=params_2d["beta"])
+        np.testing.assert_allclose(got_2d, expected_2d, rtol=1e-10, atol=1e-10, equal_nan=True)
+        # Invalid column must stay NaN even at x == 0.0 (not 0.0 from gamma_probabilities's zero shortcut).
+        assert np.isnan(got_2d[:, 1]).all()
+
+        # Invalid scalar parameter on 1-D path also returns all-NaN (including at x == 0.0).
+        assert np.isnan(gamma_family.cdf(sample, {"alpha": np.nan, "beta": 20.0})).all()
+
+    # Switching off compute._native keeps gamma.cdf on SciPy even under all="ignore".
+    monkeypatch.setattr(compute, "_native", None)
+    with np.errstate(all="ignore"):
+        np.testing.assert_array_equal(gamma_family.cdf(sample, params_scalar), expected)
+
+
+def test_gamma_usable_requires_finite_prob_zero_in_fit_diagnostics() -> None:
+    """``isfinite(prob_zero)`` joins gamma's ``usable`` predicate (#1832), so NaN p0 marks diagnostics unusable."""
+    params = {
+        "alpha": np.array([2.0, 2.0, -1.0, np.nan]),
+        "beta": np.array([10.0, 10.0, 10.0, 10.0]),
+        "prob_zero": np.array([0.1, np.nan, 0.1, 0.1]),
+    }
+    np.testing.assert_array_equal(gamma_family.usable(params), [True, False, False, False])
+
+    rng = np.random.default_rng(1832)
+    values = rng.gamma(2.0, 15.0, (20, 12))
+    prob_zero = np.zeros(12)
+    prob_zero[3] = np.nan
+    diagnostics = compute.fit_diagnostics(
+        values,
+        Distribution.gamma,
+        2000,
+        2000,
+        2019,
+        compute.Periodicity.monthly,
+        fitting_params={"alpha": np.full(12, 2.0), "beta": np.full(12, 15.0), "prob_zero": prob_zero},
+    )
+    assert np.isnan(diagnostics.ks_statistic[3])
+    assert np.isnan(diagnostics.ks_p_value[3])
+    assert np.isfinite(diagnostics.ks_statistic[0])
+
+
+def test_gamma_fit_diagnostics_scores_negative_values_at_zero_cdf() -> None:
+    """Replacing ``gammainc`` with gamma's CDF moves K-S diagnostics at x < 0 from NaN to finite (#1832)."""
+    values = np.tile(np.linspace(-2.0, 30.0, 20)[:, None], (1, 12))
+    diagnostics = compute.fit_diagnostics(
+        values,
+        Distribution.gamma,
+        2000,
+        2000,
+        2019,
+        compute.Periodicity.monthly,
+        fitting_params={"alpha": np.full(12, 2.0), "beta": np.full(12, 10.0), "prob_zero": np.zeros(12)},
+    )
+    assert np.isfinite(diagnostics.ks_statistic).all()
+    assert np.isfinite(diagnostics.ks_p_value).all()
+
+
+def test_gamma_ppf_logpdf_and_zero_mass_match_definitions() -> None:
+    params = {"alpha": np.array([2.5]), "beta": np.array([20.0]), "prob_zero": np.array([0.15])}
+    u = np.linspace(0.05, 0.95, 19)
+    q = gamma_family.ppf(u, {"alpha": 2.5, "beta": 20.0})
+    np.testing.assert_allclose(gamma_family.cdf(q, {"alpha": 2.5, "beta": 20.0}), u, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(
+        gamma_family.logpdf(q, {"alpha": 2.5, "beta": 20.0}),
+        scipy.stats.gamma.logpdf(q, a=2.5, scale=20.0),
+        rtol=1e-14,
+        atol=1e-14,
+    )
+    zm = gamma_family.zero_mass(params)
+    np.testing.assert_array_equal(zm, params["prob_zero"])
+    assert zm is not params["prob_zero"]
+
+
+def test_gamma_module_can_be_imported_before_compute() -> None:
+    """Importing ``_distributions.gamma`` in a fresh interpreter must not trigger an import cycle."""
+    package = Path(_distributions.__file__).parent.parent
+    code = (
+        "import sys, types\n"
+        "package = types.ModuleType('climate_indices')\n"
+        f"package.__path__ = [{str(package)!r}]\n"
+        "sys.modules['climate_indices'] = package\n"
+        "import climate_indices._distributions.gamma as gamma\n"
+        "from climate_indices import compute\n"
+        "assert compute._distributions.FAMILIES[compute.Distribution.gamma].transform is gamma.transform\n"
+    )
+    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
