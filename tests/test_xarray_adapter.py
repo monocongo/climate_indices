@@ -2605,6 +2605,20 @@ class TestXarrayAdapterMultiInput:
         # result should match aligned size (1985-2019 = 420 months)
         assert len(result) == 420
 
+    def test_alignment_warning_is_attributed_to_the_caller(
+        self, sample_monthly_precip_da, sample_monthly_pet_offset_da
+    ):
+        """A filter scoped to the caller's module sees the alignment warning, not an adapter-internal frame."""
+
+        @xarray_adapter(additional_input_names=["pet"])
+        def spei_func(precip: np.ndarray, pet: np.ndarray) -> np.ndarray:
+            return precip - pet
+
+        with pytest.warns(InputAlignmentWarning) as warning_list:
+            spei_func(sample_monthly_precip_da, sample_monthly_pet_offset_da)
+
+        assert warning_list[0].filename == __file__
+
     def test_numpy_secondary_passthrough(self, sample_monthly_precip_da):
         """Numpy secondary inputs pass through without alignment."""
 

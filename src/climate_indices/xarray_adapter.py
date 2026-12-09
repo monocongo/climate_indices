@@ -813,6 +813,7 @@ def _align_inputs(
     time_dim: str = "time",
     *,
     warn_on_any_drop: bool = False,
+    stacklevel: int = 3,
 ) -> tuple[xr.DataArray, dict[str, xr.DataArray]]:
     """Align primary and secondary DataArrays using inner join on coordinates.
 
@@ -826,6 +827,8 @@ def _align_inputs(
         time_dim: Name of the time dimension to align on (default: "time")
         warn_on_any_drop: Warn when any input loses time steps, not only the primary.
             For inputs of equal standing, such as the PET tmin/tmax pair.
+        stacklevel: Frame depth the alignment warning is attributed to; the default is the
+            caller of this function's caller.
 
     Returns:
         Tuple of (aligned_primary, dict_of_aligned_secondaries)
@@ -922,7 +925,7 @@ def _align_inputs(
                     aligned_size=aligned_size,
                     dropped_count=dropped_count,
                 ),
-                stacklevel=3,
+                stacklevel=stacklevel,
             )
 
     return aligned_primary, aligned_secondaries
@@ -1729,8 +1732,10 @@ def _align_secondary_inputs(spec: _AdapterSpec, *, args: tuple[Any, ...], kwargs
     if spec.calendar is not None:
         _validate_calendars(time_dim=spec.time_dim, dataarrays=(input_da, *dataarray_secondaries.values()))
 
+    # 6 reaches the caller of the decorated function, past _align_inputs, this function,
+    # _adapt_xarray, _call_adapted and the wrapper
     aligned_primary, aligned_secondaries = _align_inputs(
-        primary=input_da, secondaries=dataarray_secondaries, time_dim=spec.time_dim
+        primary=input_da, secondaries=dataarray_secondaries, time_dim=spec.time_dim, stacklevel=6
     )
     modified_args[0] = aligned_primary
     _write_back_aligned(
