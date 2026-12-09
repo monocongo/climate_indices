@@ -1038,39 +1038,47 @@ class TestXarrayAdapterCompletionFields:
     """The fields of ``xarray_adapter_completed`` that identify the execution path (#1790)."""
 
     @staticmethod
-    def _completion_output(kernel_input, caplog, capsys) -> str:
-        @xarray_adapter()
+    def _completion_event(kernel_input, caplog, **adapter_options) -> dict:
+        """The single ``xarray_adapter_completed`` event of an identity call, as its structured fields."""
+
+        @xarray_adapter(**adapter_options)
         def identity(values: np.ndarray) -> np.ndarray:
             return values
 
         with caplog.at_level("INFO"):
             identity(kernel_input)
-        return TestXarrayAdapterLogging._combined_log_output(caplog, capsys)
+        events = [
+            record.msg
+            for record in caplog.records
+            if isinstance(record.msg, dict) and record.msg.get("event") == "xarray_adapter_completed"
+        ]
+        assert len(events) == 1
+        return events[0]
 
-    def test_series_with_nan_reports_the_nan_counts(self, monthly_precip_with_nan, caplog, capsys):
+    def test_series_with_nan_reports_the_nan_counts(self, monthly_precip_with_nan, caplog):
         """A single in-memory series reports its NaN count and ratio, and no path markers."""
-        output = self._completion_output(monthly_precip_with_nan, caplog, capsys)
+        event = self._completion_event(monthly_precip_with_nan, caplog)
 
-        assert re.search(r"input_nan_count\W+48\b", output)
-        assert re.search(r"input_nan_ratio\W+0\.1\b", output)
-        assert "dask_backed" not in output
-        assert "vectorized" not in output
+        assert event["input_nan_count"] == 48
+        assert event["input_nan_ratio"] == pytest.approx(0.1)
+        assert "dask_backed" not in event
+        assert "vectorized" not in event
 
-    def test_gridded_input_reports_the_broadcast_mode(self, gridded_monthly_precip_3d, caplog, capsys):
+    def test_gridded_input_reports_the_broadcast_mode(self, gridded_monthly_precip_3d, caplog):
         """A gridded in-memory input reports a vectorized, non-spatial-kernel call."""
-        output = self._completion_output(gridded_monthly_precip_3d, caplog, capsys)
+        event = self._completion_event(gridded_monthly_precip_3d, caplog)
 
-        assert re.search(r"vectorized\W+True", output)
-        assert re.search(r"spatial_kernel\W+False", output)
-        assert "dask_backed" not in output
+        assert event["vectorized"] is True
+        assert event["spatial_kernel"] is False
+        assert "dask_backed" not in event
 
-    def test_dask_input_reports_dask_without_nan_metrics(self, dask_monthly_precip_3d, caplog, capsys):
+    def test_dask_input_reports_dask_without_nan_metrics(self, dask_monthly_precip_3d, caplog):
         """A Dask input reports dask_backed and leaves NaN metrics out, as they would trigger a compute."""
-        output = self._completion_output(dask_monthly_precip_3d, caplog, capsys)
+        event = self._completion_event(dask_monthly_precip_3d, caplog)
 
-        assert re.search(r"dask_backed\W+True", output)
-        assert "input_nan_count" not in output
-        assert "vectorized" not in output
+        assert event["dask_backed"] is True
+        assert "input_nan_count" not in event
+        assert "vectorized" not in event
 
 
 class TestXarrayAdapterDispatchBranches:
