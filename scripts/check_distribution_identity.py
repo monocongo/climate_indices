@@ -146,8 +146,8 @@ def _outcome(case: Callable[[], Any]) -> str:
             result = case()
         except Exception as error:  # a raised error is an outcome to compare
             return f"error {type(error).__name__}: {error}"
-    _digest(sorted((w.category.__name__, str(w.message)) for w in caught), sha.update)
     _digest(result, sha.update)  # outside the try: a result that cannot be hashed must stop the run
+    _digest(sorted((w.category.__name__, str(w.message)) for w in caught), sha.update)
     return sha.hexdigest()
 
 
@@ -218,7 +218,6 @@ def _cases() -> dict[str, Callable[[], Any]]:
                         values(s), 3, d, *window, MONTHLY, output_scale=o, zero_handling=z, aggregation="mean"
                     )
                 )
-    for source, distribution in (
     for zero_handling in ZERO_HANDLING:
         for source, grid in (("bounded", False), ("grid_bounded", True)):
             cases[f"standardized_index/{source}/beta/{zero_handling}/placed"] = (
@@ -226,9 +225,10 @@ def _cases() -> dict[str, Callable[[], Any]]:
                     values(s), 3, beta, *window, MONTHLY, zero_handling=z, aggregation="mean", spatial_time_major=g
                 )
             )
-        ("precip", gamma),
+    for source, distribution in (
         ("precip32", gamma),
         ("precip32", pearson),
+        ("precip", gamma),
         ("sparse", pearson),
         ("precip", pearson),
         ("bounded", beta),
@@ -254,7 +254,6 @@ def _cases() -> dict[str, Callable[[], Any]]:
                         folded(s), d, *window, MONTHLY, output_scale=o, fallback_to_gamma=d is pearson
                     )
                 )
-    fitters = {
     # supplied parameters: a fit's own parameters handed back, and a partial set that must be refused
     for distribution in (gamma, pearson, loglogistic, gev, beta):
         source = "bounded" if distribution is beta else "precip"
@@ -275,6 +274,7 @@ def _cases() -> dict[str, Callable[[], Any]]:
     cases["fitting_params/empirical/refused"] = lambda: compute.fit_and_standardize(
         folded("precip"), empirical, *window, MONTHLY, {"alpha": np.ones(12)}
     )
+    fitters = {
         "gamma_parameters": (compute.gamma_parameters, "precip"),
         "pearson_parameters": (compute.pearson_parameters, "precip"),
         "beta_parameters": (compute.beta_parameters, "bounded"),
