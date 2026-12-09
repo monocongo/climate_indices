@@ -34,7 +34,7 @@ import scipy
 import xarray as xr
 
 import climate_indices
-from climate_indices import _distributions, compute, suitability
+from climate_indices import compute, suitability
 from climate_indices.drought import indices
 from climate_indices.vocabulary import Distribution
 
@@ -267,7 +267,7 @@ def _cases() -> dict[str, Callable[[], Any]]:
 
         def partial(d: Distribution = distribution, s: str = source) -> Any:
             parameters = dict(compute.FittedDistribution.resolve(folded(s), d, *window, MONTHLY).parameters)
-            parameters.pop(next(key for key in parameters if key not in _distributions.family(d).masses))
+            parameters.pop(next(key for key in parameters if key not in ("prob_zero", "prob_one")))
             return compute.fit_and_standardize(folded(s), d, *window, MONTHLY, parameters)
 
         cases[f"fitting_params/{distribution.value}/supplied"] = supplied
