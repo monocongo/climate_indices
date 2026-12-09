@@ -1,5 +1,9 @@
 """Tests for the private distribution family table (#1832)."""
 
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 import scipy.stats
@@ -158,3 +162,26 @@ def test_a_classic_zero_needs_no_placement() -> None:
     scores = np.array([-1.0, 0.0, 2.0])
 
     assert _mixture.place_zeros(scores, scores == 0.0, np.full(3, 0.4), "classic") is scores
+
+
+def test_the_table_can_be_imported_before_compute() -> None:
+    """``compute`` reads ``FAMILIES`` while it is imported, so ``_distributions`` must define it first.
+
+    The package's own ``__init__`` imports ``compute`` before anything here, so the order is exercised in a
+    fresh interpreter whose ``climate_indices`` package has not run its ``__init__``.
+    """
+    package = Path(_distributions.__file__).parent.parent
+    code = (
+        "import sys, types\n"
+        "package = types.ModuleType('climate_indices')\n"
+        f"package.__path__ = [{str(package)!r}]\n"
+        "sys.modules['climate_indices'] = package\n"
+        "import climate_indices._distributions as families\n"
+        "from climate_indices import compute\n"
+        "assert compute._PARAMETER_KEYS['pearson'] == families.FAMILIES[compute.Distribution.pearson].keys\n"
+    )
+
+    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
+
+    assert done.returncode == 0, done.stderr
+

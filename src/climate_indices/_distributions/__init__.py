@@ -7,8 +7,9 @@ log-logistic transform.
 
 Each entry still calls ``compute``'s kernels, resolvers and validators. They are looked up on ``compute``
 when called, not when this module is imported: ``compute`` imports this package, and the tests replace
-those names (and ``compute._native``) to instrument a family. The family PRs of #1832 move a kernel into
-its own module here and replace its entry.
+those names (and ``compute._native``) to instrument a family. ``compute`` reads ``FAMILIES`` while it is
+imported, so this module imports ``compute`` last, after ``FAMILIES`` exists, and either one can be
+imported first. The family PRs of #1832 move a kernel into its own module here and replace its entry.
 """
 
 from __future__ import annotations
@@ -21,7 +22,6 @@ import numpy as np
 import scipy.special
 import scipy.stats
 
-from climate_indices import compute  # attributes are read at call time only, see the module docstring
 from climate_indices.vocabulary import Distribution, OutputScale, Periodicity, ZeroHandling
 
 __all__ = ["FAMILIES", "Family", "family"]
@@ -292,3 +292,6 @@ def family(distribution: object) -> Family:
     if entry is None:
         raise ValueError(f"Unsupported distribution: {distribution}")
     return entry
+
+
+from climate_indices import compute  # noqa: E402  last: compute reads FAMILIES while it is imported
