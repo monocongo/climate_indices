@@ -510,16 +510,31 @@ def test_the_upper_tail_score_agrees_unclipped_to_2e_9_up_to_a_score_of_5(alpha,
     np.testing.assert_allclose(rust, python, rtol=0.0, atol=2e-9)
 
 
-def test_the_kernel_saturates_one_ulp_below_one_where_scipy_returns_exactly_one():
-    """The documented difference: after the index's +-3.09 clip the two scores are the same."""
-    x = np.array([[0.99999]])
-    rust = native.beta_cdf(x, np.array([2.0]), np.array([5.0]))
-    python = scipy.special.betainc(2.0, 5.0, x)
-    assert python[0, 0] == 1.0
-    assert rust[0, 0] == 1.0 - 2.0**-53
-    with np.errstate(all="ignore"):
-        assert np.isinf(scipy.special.ndtri(python[0, 0])) and np.isfinite(scipy.special.ndtri(rust[0, 0]))
-    np.testing.assert_array_equal(_clipped_scores(rust), _clipped_scores(python))
+@pytest.mark.parametrize(("x", "saturated"), [(0.99999, 1.0), (1e-160, 0.0)])
+def test_the_kernel_saturates_in_both_tails_as_scipy_does(x, saturated):
+    """SciPy gives exactly 1 in the upper tail and 0 for the denormal CDF of the lower tail, here at (2, 5)."""
+    column = np.array([[x]])
+    rust = native.beta_cdf(column, np.array([2.0]), np.array([5.0]))
+    python = scipy.special.betainc(2.0, 5.0, column)
+    assert python[0, 0] == saturated
+    np.testing.assert_array_equal(_bits(rust), _bits(python))
+
+
+def test_the_unclipped_transform_scores_a_saturated_probability_infinite_as_scipy_does(monkeypatch):
+    """``transform_fitted_beta`` does not clip, so a one-ulp saturation would show as a finite score (8.2, -38.2)."""
+    values = _bounded(years=40)
+    values[:, 0] = 0.99999
+    values[:, 1] = 1e-160
+    rust, python, calls = _rust_and_python(
+        monkeypatch,
+        lambda: compute.transform_fitted_beta(
+            values, 1900, 1900, 1939, _MONTHLY, np.full(12, 2.0), np.full(12, 5.0), np.zeros(12), np.zeros(12)
+        ),
+    )
+    assert "beta_cdf" in calls
+    assert np.isposinf(rust[:, 0]).all()
+    assert np.isneginf(rust[:, 1]).all()
+    _assert_parity(rust, python)
 
 
 # --- the binding -----------------------------------------------------------------------------

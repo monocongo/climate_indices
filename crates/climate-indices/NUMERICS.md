@@ -199,10 +199,17 @@ near b = 1e-3 (6,549 terms at (1000, 0.001), 22,460 at (1000, 1e-4)) and the CDF
 `NATIVE_SHAPE_FLOOR = 0.05`, the lower edge of every grid, therefore sends a block with a smaller shape, zero and
 negative included, to SciPy as well; the cost is the native speed-up on such a block.
 
-**Saturation.** Where SciPy returns exactly 1.0, `incbet` returns `1 - 2**-53`, the guard `1 - MACHEP` that
-Cephes keeps (48,385 points of grid A at shapes up to 500), and where SciPy flushes a result below the smallest
-normal number to 0 the kernel returns the denormal (288 points). Both differ from SciPy by under 1.2e-16, but the
-inverse normal turns the first into 8.2 against infinity and the clip hides it.
+**Saturation.** Cephes returns `1 - MACHEP` where the integral it subtracts from 1 is at most `MACHEP`, one ulp below
+the exactly 1 that Boost's `ibeta` gives, and the kernel kept a denormal where SciPy returns 0. The inverse normal
+turns each into a finite score against SciPy's infinite one, and `transform_fitted_beta`, which does not clip,
+reported them. `incbet` now returns `1 - t`, and `beta_cdf` flushes a result below the smallest normal number to 0. A
+scan of 60 by 60 shapes, log-spaced from 0.05 to 1000, with 300 values of x packed toward both ends of (0, 1)
+(1,080,000 points) compares the finite or infinite class of `ndtri` of the kernel and of `betainc`. Before the change,
+321,288 points had an infinite SciPy score against a finite kernel score in the upper tail and 1,736 in the lower, and
+4 had the reverse (a kernel 0 against SciPy's 5e-324). After it, 1 point has an infinite SciPy score against a finite
+kernel score (the kernel's 1 - 2**-53 against SciPy's 1), and 893 have the reverse: 8 where the kernel gives 1 against
+SciPy's 1 - 2**-53, and 885 where the kernel gives 0 against a SciPy denormal between 5e-324 and 2.2e-308. SciPy had
+returned 0, not a denormal, at the 1,736 lower-tail points.
 
 **The unclipped score.** `standardized_index` clips; `transform_fitted_beta` does not. For shapes from 0.05 to 1000, the
 unclipped score of the lower tail agrees to 3e-13 at every score down to -8.3, because a probability near 0 keeps its

@@ -164,8 +164,11 @@ pub fn beta_parameters(calibration: ArrayView2<'_, f64>) -> BetaFit {
 /// # Numerical contract
 ///
 /// `I_x(alpha, beta)` of `x` clamped to [0, 1], by the crate's Cephes `incbet`. A NaN value, a NaN or
-/// non-positive shape gives NaN; 0 gives 0 and 1 gives 1. This is the bare CDF: the caller places the
-/// boundary masses, as `_distributions.beta.transform` does.
+/// non-positive shape gives NaN; 0 gives 0 and 1 gives 1. A result below the smallest normal number
+/// is flushed to 0, and a result within rounding of 1 is exactly 1, so the inverse normal of a saturated
+/// probability is infinite where SciPy's is; SciPy keeps a denormal at some points that this flushes
+/// (`NUMERICS.md`, *Beta CDF*, *Saturation*). This is the bare CDF: the caller places the boundary masses,
+/// as `_distributions.beta.transform` does.
 /// It matches SciPy's Boost `ibeta` to `rtol = atol = 1e-10` for both shapes from 0.05 to 1000 (at most
 /// 1.8e-12, and 3.7e-11 after the inverse normal and the +-3.09 clip, over the probe grids). Above
 /// 1000 the error grows to 2e-8 at 1e6. Below 0.05 the probe grids stop: a quantile scan finds nothing
@@ -176,7 +179,13 @@ pub fn beta_parameters(calibration: ArrayView2<'_, f64>) -> BetaFit {
 /// See the `Measured accuracy` section in [`crate`], entry `standardized_index_beta`
 /// in `tests/parity_registry.py`. It measures a complete workflow, not this isolated CDF.
 pub fn beta_cdf(x: f64, alpha: f64, beta: f64) -> f64 {
-    incbet(alpha, beta, x.clamp(0.0, 1.0))
+    let probability = incbet(alpha, beta, x.clamp(0.0, 1.0));
+    // a NaN compares false and passes through
+    if probability < f64::MIN_POSITIVE {
+        0.0
+    } else {
+        probability
+    }
 }
 
 /// Beta CDF of each value, one `(alpha, beta)` per column.
@@ -346,6 +355,15 @@ mod tests {
     fn cdf_holds_the_extreme_pair_of_issue_1432() {
         let p = beta_cdf(0.99987, 397.2, 0.05);
         assert!((p - 0.116_449_871_618_195_4).abs() < 1e-13, "{p:e}");
+    }
+
+    // SciPy's Boost `ibeta` gives exactly 1 at 0.99999 and 0 at 1e-160, where the CDF is a denormal, so
+    // both inverse normals are infinite; Cephes's `1 - MACHEP` guard and the denormal made them finite
+    #[test]
+    fn cdf_saturates_to_exactly_one_and_zero_as_scipy_does() {
+        assert_eq!(beta_cdf(0.99999, 2.0, 5.0), 1.0);
+        assert_eq!(beta_cdf(1e-160, 2.0, 5.0), 0.0);
+        assert!(beta_cdf(f64::NAN, 2.0, 5.0).is_nan());
     }
 
     #[test]

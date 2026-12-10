@@ -6,13 +6,16 @@
 //! `scipy.special.betainc` evaluates Boost's `ibeta`, not this routine, so the two
 //! agree to rounding rather than to the ulp.
 //!
-//! Two departures from `incbet.h`. Where Cephes resorts to logarithms, it takes
+//! Three departures from `incbet.h`. Where Cephes resorts to logarithms, it takes
 //! `x^a (1-x)^b / Beta(a, b)` from differences of `lgam`, which cancel and lose
 //! three to four digits for `a` near 1000. [`ln_power_term`] writes the same
 //! quantity through the parent module's Lanczos sum, as Boost's `ibeta` does.
-//! And each continued fraction sums up to [`MAX_FRACTION_TERMS`] terms where
+//! Each continued fraction sums up to [`MAX_FRACTION_TERMS`] terms where
 //! Cephes stops at 300, which left a corner of large `a` and small `b` unconverged
-//! and off by up to 9e-10 (#1432; `NUMERICS.md`).
+//! and off by up to 9e-10 (#1432; `NUMERICS.md`). And where the integral `t` that
+//! is subtracted from 1 is at most `MACHEP`, Cephes returns `1 - MACHEP` however small
+//! `t` is, one ulp below the 1 that the rounded `1 - t` gives and that Boost's `ibeta`
+//! returns; the inverse normal turns that ulp into a finite score. This port returns `1 - t`.
 
 // incbet.h and beta.h read as their C originals
 #![allow(clippy::excessive_precision)]
@@ -394,13 +397,7 @@ fn incbet_impl(aa: f64, bb: f64, xx: f64, complement: bool) -> f64 {
     } else {
         incbet_fraction(a, b, x, xc)
     };
-    if reversed == complement {
-        t
-    } else if t <= MACHEP {
-        1.0 - MACHEP
-    } else {
-        1.0 - t
-    }
+    if reversed == complement { t } else { 1.0 - t }
 }
 
 /// Regularized incomplete beta integral of positive `a` and `b`, for `0 <= x <= 1`;
