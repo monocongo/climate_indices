@@ -13,6 +13,7 @@ import scipy.stats
 
 import climate_indices
 from climate_indices import compute, suitability
+from climate_indices._distributions import loglogistic as loglogistic_family
 from climate_indices.drought import indices
 from climate_indices.exceptions import (
     BetaFeatureWarning,
@@ -649,20 +650,24 @@ class TestGloDensity:
     @pytest.mark.parametrize("k", [0.0, 5e-7, -5e-7])
     def test_logistic_limit(self, k):
         x, one = np.linspace(-3.0, 3.0, 7), np.ones(1)
-        got = suitability._glo_logpdf(x, 0.5 * one, 2.0 * one, k * one)
+        got = loglogistic_family.logpdf(x, {"loc": 0.5 * one, "scale": 2.0 * one, "shape": k * one})
         np.testing.assert_allclose(got, scipy.stats.logistic.logpdf(x, 0.5, 2.0), rtol=1e-5)
 
     def test_outside_support_is_minus_infinity(self):
         one = np.ones(1)
         # k > 0 bounds the support above at loc + scale / k = 4.5
-        out = suitability._glo_logpdf(np.array([4.4, 4.5, 6.0]), 0.5 * one, 2.0 * one, 0.5 * one)
+        out = loglogistic_family.logpdf(
+            np.array([4.4, 4.5, 6.0]), {"loc": 0.5 * one, "scale": 2.0 * one, "shape": 0.5 * one}
+        )
         assert np.isfinite(out[0])
         assert np.isneginf(out[1:]).all()
 
     def test_negative_shape_bounds_the_support_below(self):
         one = np.ones(1)
         # k < 0 bounds the support below at loc + scale / k = -3.5
-        out = suitability._glo_logpdf(np.array([-4.0, -3.5, -3.0]), 0.5 * one, 2.0 * one, -0.5 * one)
+        out = loglogistic_family.logpdf(
+            np.array([-4.0, -3.5, -3.0]), {"loc": 0.5 * one, "scale": 2.0 * one, "shape": -0.5 * one}
+        )
         assert np.isneginf(out[:2]).all()
         assert np.isfinite(out[2])
 

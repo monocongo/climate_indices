@@ -5,7 +5,6 @@ Common classes and functions used to compute the various climate indices.
 import contextlib
 import contextvars
 import functools
-import math
 import warnings
 from collections.abc import Callable, Generator
 from dataclasses import dataclass
@@ -1653,47 +1652,6 @@ def _native_lmoment_input(calibration_values: np.ndarray) -> bool:
     )
 
 
-def _native_loglogistic_parameters(
-    calibration_values: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, int] | None:
-    """The Rust GLO fit, shaped like the NumPy block it mirrors, or None.
-
-    :return: loc, scale, and shape shaped (time_steps, ``*cells``), and the count of
-        (time step, cell) fits that failed; None where the Python fit runs
-    """
-    if not _native_lmoment_input(calibration_values):
-        return None
-    native = _native_backend.kernels(_native, "loglogistic_parameters")
-    if native is None:
-        return None
-    locs, scales, shapes, valid = native.loglogistic_parameters(_as_columns(calibration_values))
-    step_shape = calibration_values.shape[1:]
-    return (
-        locs.reshape(step_shape),
-        scales.reshape(step_shape),
-        shapes.reshape(step_shape),
-        int(np.count_nonzero(~valid)),
-    )
-
-
-def _native_loglogistic_cdf(
-    values: np.ndarray, locs: np.ndarray, scales: np.ndarray, shapes: np.ndarray
-) -> np.ndarray | None:
-    """The Rust GLO CDF clipped to [0, 1], or None where the Python implementation runs."""
-    if values.ndim < 2 or not _native_float64(values):
-        return None
-    loc_columns = _per_column(locs, values)
-    scale_columns = _per_column(scales, values)
-    shape_columns = _per_column(shapes, values)
-    if loc_columns is None or scale_columns is None or shape_columns is None:
-        return None
-    native = _native_backend.kernels(_native, "loglogistic_cdf")
-    if native is None:
-        return None
-    probabilities: np.ndarray = native.loglogistic_cdf(_as_columns(values), loc_columns, scale_columns, shape_columns)
-    return probabilities.reshape(values.shape)
-
-
 def _native_tukey_probabilities(climatology: np.ndarray, values: np.ndarray, pads: np.ndarray) -> np.ndarray | None:
     """The Rust rank count and Tukey plotting position, or None where the Python implementation runs."""
     if not _native_float64(climatology, values):
@@ -2386,11 +2344,6 @@ def _beta_fit(
     return scaled
 
 
-# |shape| below this is treated as a zero-shape (ordinary logistic) GLO fit, matching
-# PELGLO's SMALL constant in the R lmom package
-_LOGLOGISTIC_SHAPE_TOLERANCE = 1e-6
-
-
 def loglogistic_parameters(
     values: np.ndarray,
     data_start_year: int,
@@ -2434,31 +2387,9 @@ def loglogistic_parameters(
     )
     log = log.bind(calibration_period=f"{period.start_year}-{period.end_year}")
 
-    native_fit = _native_loglogistic_parameters(calibration_values)
-    if native_fit is not None:
-        locs, scales, shapes, failed_fitting_count = native_fit
-        total_fitting_count = math.prod(calibration_values.shape[1:])
-    elif calibration_values.ndim > 2:
-        locs, scales, shapes, failed_fitting_count = _loglogistic_parameters_spatial(calibration_values)
-        cell_count = int(np.prod(calibration_values.shape[2:], dtype=np.intp))
-        total_fitting_count = time_steps_per_year * cell_count
-    else:
-        locs = np.zeros((time_steps_per_year,))
-        scales = np.zeros((time_steps_per_year,))
-        shapes = np.zeros((time_steps_per_year,))
-        failed_fitting_count = 0
-
-        for time_step_index in range(time_steps_per_year):
-            try:
-                params = lmoments.fit_glo(calibration_values[:, time_step_index])
-                locs[time_step_index] = params["loc"]
-                scales[time_step_index] = params["scale"]
-                shapes[time_step_index] = params["shape"]
-            except ValueError:
-                # a step that cannot be fitted is marked invalid by its zeroed scale,
-                # and the transform reports NaN there rather than aborting the series
-                failed_fitting_count += 1
-        total_fitting_count = time_steps_per_year
+    locs, scales, shapes, failed_fitting_count, total_fitting_count = _distributions.loglogistic.fit_parameters(
+        calibration_values, time_steps_per_year
+    )
 
     if _default_fallback_strategy.should_warn_high_failure_rate(failed_fitting_count, total_fitting_count):
         # not log_high_failure_rate: its text names Pearson Type III and a Gamma remedy
@@ -2477,65 +2408,6 @@ def loglogistic_parameters(
 
     log.info("distribution_fitting_completed", output_shape=str(locs.shape))
     return locs, scales, shapes
-
-
-def _loglogistic_parameters_spatial(
-    calibration_values: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
-    """Fit every (time step, cell) of a (years, time_steps, ``*cells``) block at once.
-
-    :param calibration_values: calibration data with shape (years, time_steps, ``*cells``)
-    :return: three parameter arrays shaped (time_steps, ``*cells``) and the count of
-        failed (time step, cell) fits
-    """
-    locs, scales, shapes, valid = lmoments.fit_glo_spatial(calibration_values)
-    failed_fitting_count = int(np.count_nonzero(~valid))
-    return locs, scales, shapes, failed_fitting_count
-
-
-def _loglogistic_fit(
-    values: np.ndarray,
-    locs: np.ndarray,
-    scales: np.ndarray,
-    shapes: np.ndarray,
-    output_scale: OutputScale = "normal",
-) -> np.ndarray:
-    """Transform values through the fitted GLO cumulative distribution.
-
-    This is Hosking's ``cdfglo``: with parameters (loc, scale, shape) and
-    ``z = (x − loc) / scale``,
-
-        ``F(x) = 1 / (1 + exp(−y))``, where
-        ``y = z`` for ``shape = 0``, else ``y = −log(1 − shape·z) / shape``.
-
-    A position whose parameters are missing, non-finite, non-positive in scale, or
-    outside the GLO's ``|shape| < 1`` support is reported as NaN. A finite value
-    beyond the fitted support follows ``cdfglo``: it maps to a probability of 0 or 1,
-    whose normal-scale z is infinite and which the index layer clips to its range.
-
-    :param values: an array of values to transform
-    :param locs: location parameter, broadcastable to ``values``
-    :param scales: scale parameter, broadcastable to ``values``
-    :param shapes: shape parameter, broadcastable to ``values``
-    :param output_scale: one of ``compute.OUTPUT_SCALES``
-    :return: transformed values, shaped like the broadcast of the parameters
-    """
-    if np.all(np.isnan(values)):
-        return values
-
-    valid = np.isfinite(locs) & np.isfinite(scales) & np.isfinite(shapes) & (scales > 0.0) & (np.abs(shapes) < 1.0)
-    probabilities = _native_loglogistic_cdf(values, locs, scales, shapes)
-    if probabilities is None:
-        negligible_shape = np.abs(shapes) <= _LOGLOGISTIC_SHAPE_TOLERANCE
-        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-            z = (values - locs) / scales
-            y = np.where(negligible_shape, z, -np.log(np.maximum(0.0, 1.0 - (shapes * z))) / shapes)
-            probabilities = 1.0 / (1.0 + np.exp(-y))
-        probabilities = np.clip(probabilities, 0.0, 1.0)
-
-    scaled = to_output_scale(probabilities, output_scale, inverse_normal="scipy")
-    result: np.ndarray = np.where(valid, scaled, np.nan)
-    return result
 
 
 def transform_fitted_loglogistic(

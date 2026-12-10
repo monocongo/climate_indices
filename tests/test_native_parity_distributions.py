@@ -486,7 +486,9 @@ def test_zero_dimensional_values_and_oversized_parameters_keep_the_python_cdf(mo
             monkeypatch.setattr(compute, "_native", backend)
             with np.errstate(all="ignore"):
                 try:
-                    result = compute._loglogistic_fit(*arguments)
+                    values, locs, scales, shapes = arguments
+                    parameters = {"loc": locs, "scale": scales, "shape": shapes}
+                    result = _distributions.loglogistic.transform(None, values, parameters, None, "normal", "classic")
                     outcomes.append(("ok", result.shape))
                 except ValueError as error:
                     outcomes.append(("raises", type(error)))
