@@ -356,3 +356,6 @@ _Avoid_: Provenance (ambiguous alone — see also Fixture Provenance)
 Policy: library adapters that use `CF_METADATA` set `standard_name` only when the CF standard name table defines that quantity. Today, only heating degree days, cooling degree days, and hub-height wind speed have registered standard names. Other registered outputs (SPI, SPEI, PDSI, etc.) omit `standard_name`; these adapters never inherit the input's name.
 
 `build_output_attrs()` and the public `xarray_adapter` extension interface accept caller-supplied metadata without validating standard names. When `cf_metadata=None`, they preserve an input `standard_name`. These extension paths are outside the registry policy.
+
+**CF Range Omission**:
+Policy: `build_output_attrs()` never copies an input's `valid_min`, `valid_max`, `valid_range` or `actual_range` onto an output. They bound the input quantity (rainfall, temperature), and CF readers may mask every output value outside them, such as every negative SPEI. An output carries a range only when its `cf_metadata` or adapter declares one (SPI, PNP, the compound hazards, the CLI's `extra`). Unlike `standard_name`, the omission also holds on the `cf_metadata=None` extension path.
