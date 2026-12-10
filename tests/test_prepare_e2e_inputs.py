@@ -21,7 +21,8 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
 def _prepare_module(monkeypatch):
     monkeypatch.syspath_prepend(str(SCRIPTS_DIR))
     spec = importlib.util.spec_from_file_location("prepare_e2e_inputs_test", SCRIPTS_DIR / "prepare_e2e_inputs.py")
-    assert spec and spec.loader
+    assert spec
+    assert spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

@@ -197,8 +197,9 @@ def test_zero_joint_count_with_positive_marginals_is_zero_not_nan() -> None:
 def test_zero_marginal_makes_lmf_undefined_with_its_flag() -> None:
     """A hazard that never occurs leaves LMF undefined; no pseudocount rescues it."""
     hazard = np.array([[True, True, False, False], [False, False, False, False]])
+    aligned = align(hazard)
     with pytest.warns(ClimateIndicesWarning, match="zero marginal"):
-        result = compound.joint_statistics(align(hazard), groupby="pooled", min_samples=1)
+        result = compound.joint_statistics(aligned, groupby="pooled", min_samples=1)
     assert result.n_marginal.tolist() == [2, 0]
     assert float(result.independent_probability) == 0.0
     assert float(result.joint_probability) == 0.0
@@ -215,8 +216,9 @@ def test_zero_marginal_makes_lmf_undefined_with_its_flag() -> None:
 def test_short_support_keeps_counts_and_nans_the_estimates() -> None:
     """Below min_samples the counts survive and every estimate becomes NaN."""
     hazard = np.array([[True, False, True], [False, True, True]])
+    aligned = align(hazard)
     with pytest.warns(ClimateIndicesWarning, match="min_samples=30"):
-        result = compound.joint_statistics(align(hazard), groupby="pooled")
+        result = compound.joint_statistics(aligned, groupby="pooled")
     assert int(result.n_valid) == 3
     assert int(result.n_joint) == 1
     assert result.n_marginal.tolist() == [2, 2]
@@ -282,7 +284,8 @@ def test_marginals_never_exceed_the_shared_support(
 ) -> None:
     """``n_valid``, ``n_joint``, and every marginal come from one complete-case support."""
     result = compound.joint_statistics(align(np.array(exceedance), np.array(valid)), groupby="pooled", min_samples=1)
-    assert (int(result.n_valid), int(result.n_joint), *result.n_marginal.tolist()) == expected
+    counts = (int(result.n_valid), int(result.n_joint), *result.n_marginal.tolist())
+    assert counts == expected
     assert all(int(count) <= int(result.n_valid) for count in result.n_marginal)
     assert all(float(value) <= 1.0 for value in result.marginal_frequency)
 
@@ -297,8 +300,9 @@ def test_all_missing_cell_returns_zero_counts_without_failing_its_neighbor() -> 
     )
     valid = np.ones(hazard.shape, dtype=bool)
     valid[:, :, 1] = False
+    aligned = align(hazard, valid)
     with pytest.warns(ClimateIndicesWarning, match="fewer than 10 occurrences"):
-        result = compound.joint_statistics(align(hazard, valid), groupby="pooled", min_samples=1)
+        result = compound.joint_statistics(aligned, groupby="pooled", min_samples=1)
     assert result.n_valid.tolist() == [4, 0]
     assert result.n_joint.tolist() == [1, 0]
     assert result.n_marginal.tolist() == [[3, 0], [2, 0]]
@@ -322,8 +326,9 @@ def test_monthly_groups_recount_pooled_support_instead_of_averaging_lmf() -> Non
         second[year * 12 + 7] = True  # August
     hazard = np.array([first, second])
 
+    aligned = align(hazard)
     with pytest.warns(ClimateIndicesWarning, match="fewer than 10 occurrences"):
-        monthly_result = compound.joint_statistics(align(hazard), groupby="month", min_samples=1)
+        monthly_result = compound.joint_statistics(aligned, groupby="month", min_samples=1)
     strict = compound.joint_statistics(align(hazard), groupby="month")
     pooled = compound.joint_statistics(align(hazard), groupby="pooled", min_samples=1)
 
@@ -470,8 +475,9 @@ def test_daily_cadence_is_grouped_by_civil_month() -> None:
     steps = dates.shape[0]
     hazard = np.zeros((2, steps), dtype=bool)
     hazard[:, dates.astype("datetime64[M]") == np.datetime64("2000-02", "M")] = True
+    aligned = align(hazard, cadence="daily", start="2000-01-01")
     with pytest.warns(ClimateIndicesWarning):
-        result = compound.joint_statistics(align(hazard, cadence="daily", start="2000-01-01"), min_samples=1)
+        result = compound.joint_statistics(aligned, min_samples=1)
     assert result.n_valid.tolist() == [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
     assert result.n_joint.tolist() == [0, 29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     assert result.n_marginal[0].tolist() == [0, 29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -747,8 +753,9 @@ def test_rejects_a_manually_constructed_result_with_bad_arrays() -> None:
 
 def test_single_step_harmonization_is_accepted_not_rejected() -> None:
     """harmonize() can emit one shared step; the statistics boundary keeps its counts and flags."""
+    aligned = align(np.array([[True], [False]]))
     with pytest.warns(ClimateIndicesWarning):
-        result = compound.joint_statistics(align(np.array([[True], [False]])), groupby="pooled", min_samples=1)
+        result = compound.joint_statistics(aligned, groupby="pooled", min_samples=1)
     assert int(result.n_valid) == 1
     assert int(result.n_joint) == 0
     assert result.n_marginal.tolist() == [1, 0]
@@ -781,7 +788,8 @@ def test_never_mutates_the_input_arrays() -> None:
     compound.joint_statistics(align(hazard, valid), groupby="pooled", min_samples=1)
     assert np.array_equal(hazard, before[0])
     assert np.array_equal(valid, before[1])
-    assert hazard.flags.writeable and valid.flags.writeable
+    assert hazard.flags.writeable
+    assert valid.flags.writeable
 
 
 def test_lifecycle_events_are_emitted_on_success() -> None:

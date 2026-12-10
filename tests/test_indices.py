@@ -171,10 +171,12 @@ def test_pnp(
         compute.Periodicity.daily,
     )
 
+    daily_values = precips_mm_daily.flatten()
+
     # invalid periodicity argument should raise InvalidArgumentError
     with pytest.raises(InvalidArgumentError):
         indices.percentage_of_normal(
-            precips_mm_daily.flatten(),
+            daily_values,
             30,
             data_year_start_daily,
             calibration_year_start_daily,
@@ -185,7 +187,7 @@ def test_pnp(
     # invalid scale argument should raise InvalidArgumentError
     with pytest.raises(InvalidArgumentError):
         indices.percentage_of_normal(
-            precips_mm_daily.flatten(),
+            daily_values,
             -3,
             data_year_start_daily,
             calibration_year_start_daily,
@@ -194,7 +196,7 @@ def test_pnp(
         )
     with pytest.raises(InvalidArgumentError):
         indices.percentage_of_normal(
-            precips_mm_daily.flatten(),
+            daily_values,
             None,
             data_year_start_daily,
             calibration_year_start_daily,
@@ -501,10 +503,12 @@ def test_spi(
         compute.Periodicity.daily,
     )
 
+    monthly_values = precips_mm_monthly.flatten()
+
     # invalid periodicity argument should raise InvalidArgumentError
     with pytest.raises(InvalidArgumentError):
         indices.spi(
-            precips_mm_monthly.flatten(),
+            monthly_values,
             6,
             indices.Distribution.gamma,
             data_year_start_monthly,
@@ -516,7 +520,7 @@ def test_spi(
     # invalid distribution argument should raise InvalidArgumentError
     with pytest.raises(InvalidArgumentError):
         indices.spi(
-            precips_mm_monthly.flatten(),
+            monthly_values,
             6,
             None,
             data_year_start_monthly,
@@ -582,7 +586,7 @@ def test_spi(
     # invalid periodicity argument should raise InvalidArgumentError
     with pytest.raises(InvalidArgumentError):
         indices.spi(
-            precips_mm_monthly.flatten(),
+            monthly_values,
             6,
             indices.Distribution.pearson,
             data_year_start_monthly,

@@ -1368,8 +1368,9 @@ class TestKBDIXarrayInputValidation:
     def test_not_daily_time_coordinate_raises(self) -> None:
         precip_da, temp_da, mean_annual_da, *_ = _gridded_dataarrays(days=48)
         hourly = pd.date_range("2000-01-01", periods=48, freq="h")
+        hourly_precip = precip_da.assign_coords(time=hourly)
         with pytest.raises(CoordinateValidationError, match="daily"):
-            fire.kbdi(precip_da.assign_coords(time=hourly), temp_da, mean_annual_da)
+            fire.kbdi(hourly_precip, temp_da, mean_annual_da)
 
     def test_time_dimension_without_coordinate_is_supported(self) -> None:
         """A dimension-only time axis is aligned positionally, as before."""

@@ -624,22 +624,25 @@ def test_notebook_rejects_overlapping_output_and_input(e2e_data):
     data_root, _ = e2e_data
     output = data_root / "climate_indices_output.zarr"
     output.symlink_to(data_root / "current" / "cache_prepared_input.zarr", target_is_directory=True)
+    cells = _executable_cells()
     with pytest.raises(exceptions.InvalidArgumentError, match="must not overlap"):
-        _exec_cells({}, _executable_cells())
+        _exec_cells({}, cells)
     assert output.is_symlink()
 
 
 def test_notebook_missing_prepared_inputs_is_actionable(tmp_path, monkeypatch):
     monkeypatch.setenv("CLIMATE_INDICES_E2E_DATA", str(tmp_path))
+    cells = _executable_cells()
     with pytest.raises(FileNotFoundError, match="prepare_e2e_inputs"):
-        _exec_cells({}, _executable_cells())
+        _exec_cells({}, cells)
 
 
 def test_notebook_missing_manifest_is_actionable(e2e_data):
     data_root, _ = e2e_data
     (data_root / "current" / "manifest.json").unlink()
+    cells = _executable_cells()
     with pytest.raises(FileNotFoundError, match="prepare_e2e_inputs"):
-        _exec_cells({}, _executable_cells())
+        _exec_cells({}, cells)
 
 
 def test_notebook_rejects_stale_data_start_year(e2e_data):
@@ -669,8 +672,9 @@ def test_notebook_rejects_manifest_calibration_mismatch(e2e_data):
     manifest = json.loads(manifest_path.read_text())
     manifest["calibration_period"] = [1990, 2000]
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+    cells = _executable_cells()
     with pytest.raises(exceptions.InvalidArgumentError, match="Calibration Period"):
-        _exec_cells({}, _executable_cells())
+        _exec_cells({}, cells)
 
 
 def test_notebook_rejects_partially_missing_cells(tmp_path, monkeypatch):
@@ -680,8 +684,9 @@ def test_notebook_rejects_partially_missing_cells(tmp_path, monkeypatch):
     ds["pet"].values[100, 0, 0] = np.nan
     _publish_store(tmp_path, ds)
     monkeypatch.setenv("CLIMATE_INDICES_E2E_DATA", str(tmp_path))
+    cells = _executable_cells()
     with pytest.raises(exceptions.InvalidArgumentError):
-        _exec_cells({}, _executable_cells())
+        _exec_cells({}, cells)
 
 
 def test_notebook_rejects_mismatched_missingness(tmp_path, monkeypatch):
@@ -690,17 +695,19 @@ def test_notebook_rejects_mismatched_missingness(tmp_path, monkeypatch):
     ds["pet"].values[100, 0, 0] = np.nan  # PET missing where precip is present
     _publish_store(tmp_path, ds)
     monkeypatch.setenv("CLIMATE_INDICES_E2E_DATA", str(tmp_path))
+    cells = _executable_cells()
     with pytest.raises(exceptions.InvalidArgumentError):
-        _exec_cells({}, _executable_cells())
+        _exec_cells({}, cells)
 
 
 def test_notebook_rejects_discontinuous_prepared_store(tmp_path, monkeypatch):
     pytest.importorskip("zarr")
-    times = pd.date_range("1980-01-01", periods=372, freq="MS").delete(6).append(pd.DatetimeIndex(["2010-12-01"]))
+    times = pd.date_range("1980-01-01", periods=372, freq="MS").delete(6)
+    shape = (times.size, 1, 1)
     ds = xr.Dataset(
         {
-            "precip": (("time", "lat", "lon"), np.ones((372, 1, 1), dtype="float32")),
-            "pet": (("time", "lat", "lon"), np.ones((372, 1, 1), dtype="float32")),
+            "precip": (("time", "lat", "lon"), np.ones(shape, dtype="float32")),
+            "pet": (("time", "lat", "lon"), np.ones(shape, dtype="float32")),
         },
         coords={"time": times, "lat": [35.0], "lon": [-100.0]},
     )
@@ -708,8 +715,9 @@ def test_notebook_rejects_discontinuous_prepared_store(tmp_path, monkeypatch):
         ds[name].attrs["units"] = "mm"
     _publish_store(tmp_path, ds)
     monkeypatch.setenv("CLIMATE_INDICES_E2E_DATA", str(tmp_path))
-    with pytest.raises(exceptions.CoordinateValidationError):
-        _exec_cells({}, _executable_cells())
+    cells = _executable_cells()
+    with pytest.raises(exceptions.CoordinateValidationError, match="complete, chronological sequence"):
+        _exec_cells({}, cells)
 
 
 def test_failed_run_preserves_existing_output(e2e_data, monkeypatch):
