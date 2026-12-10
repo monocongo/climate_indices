@@ -1,7 +1,7 @@
 use std::hint::black_box;
 
 use climate_indices::recurrence::{MissingDayPolicy, RecurrenceInputs};
-use climate_indices::{eddi, empirical, eto, fire, flood, gamma, loglogistic, palmer};
+use climate_indices::{beta, eddi, empirical, eto, fire, flood, gamma, loglogistic, palmer};
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use ndarray::{Array1, Array2, Array3};
 
@@ -46,6 +46,9 @@ fn monthly(c: &mut Criterion) {
                 / YEARS as f64
         });
         let glo = loglogistic::loglogistic_parameters(water_balance_mm.view());
+        // rain as a fraction of 200 mm, with the exact 0s of the dry months and exact 1s past it
+        let bounded = rain_columns.mapv(|value| (value / 200.0).clamp(0.0, 1.0));
+        let beta_fit = beta::beta_parameters(bounded.view());
         let probabilities =
             gamma::gamma_probabilities(rain_columns, alphas.view(), betas.view(), p0.view())
                 .unwrap();
@@ -61,6 +64,13 @@ fn monthly(c: &mut Criterion) {
                 .all(|value| (0.0..=1.0).contains(value))
         );
         assert!(glo.valid.iter().all(|&valid| valid));
+        assert!(
+            beta_fit
+                .alphas
+                .iter()
+                .chain(beta_fit.betas.iter())
+                .all(|value| value.is_finite() && *value > 0.0)
+        );
         group.throughput(Throughput::Elements(rain_mm.len() as u64));
 
         group.bench_function(BenchmarkId::new("gamma_parameters", cells), |b| {
@@ -84,6 +94,21 @@ fn monthly(c: &mut Criterion) {
                 black_box(loglogistic::loglogistic_parameters(black_box(
                     water_balance_mm.view(),
                 )))
+            })
+        });
+        group.bench_function(BenchmarkId::new("beta_parameters", cells), |b| {
+            b.iter(|| black_box(beta::beta_parameters(black_box(bounded.view()))))
+        });
+        group.bench_function(BenchmarkId::new("beta_cdf", cells), |b| {
+            b.iter(|| {
+                black_box(
+                    beta::beta_cdf_block(
+                        black_box(bounded.view()),
+                        beta_fit.alphas.view(),
+                        beta_fit.betas.view(),
+                    )
+                    .unwrap(),
+                )
             })
         });
 

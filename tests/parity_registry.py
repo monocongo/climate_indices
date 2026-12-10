@@ -237,6 +237,7 @@ _GAMMA_KERNELS = _GAMMA_SPATIAL_KERNELS | {"gamma_ks_statistics"}
 # and GLO surfaces is the Python inverse normal, so `norm_ppf` is not among them.
 _PEARSON_KERNELS = frozenset({"pearson_parameters", "pearson_cdf"})
 _GLO_KERNELS = frozenset({"loglogistic_parameters", "loglogistic_cdf"})
+_BETA_KERNELS = frozenset({"beta_parameters", "beta_cdf"})
 _PALMER_WATER_BALANCE = frozenset({"palmer_water_balance", "palmer_k_prime", "palmer_raw_zindex"})
 
 
@@ -317,6 +318,27 @@ def _spei(values: np.ndarray, distribution: indices.Distribution = indices.Distr
         start,
         calibration_start,
         calibration_end,
+    )
+
+
+def _unit_interval(values: np.ndarray) -> np.ndarray:
+    """A drawn series as a bounded one: the exact 0s of the draw stay, and every value past 200 becomes an exact 1."""
+    return np.clip(values / 200.0, 0.0, 1.0)
+
+
+def _beta(values: np.ndarray) -> Callable[[], Any]:
+    start, calibration_start, calibration_end = _monthly_window(values)
+    bounded = _unit_interval(values)
+    return lambda: indices.standardized_index(
+        bounded,
+        1,
+        indices.Distribution.beta,
+        start,
+        calibration_start,
+        calibration_end,
+        compute.Periodicity.monthly,
+        aggregation="mean",
+        spatial_time_major=values.ndim > 1,
     )
 
 
@@ -632,6 +654,8 @@ ENTRIES: tuple[Entry, ...] = (
         lambda values: _spei(values, indices.Distribution.loglogistic),
         _GLO_KERNELS,
     ),
+    Entry("standardized_index_beta", MONTHLY, compute, _beta, _BETA_KERNELS),
+    Entry("standardized_index_beta_spatial_block", BLOCK, compute, _beta, _BETA_KERNELS),
     Entry(
         "spi_gamma_spatial_block",
         BLOCK,
@@ -710,6 +734,7 @@ def _routing_cases() -> tuple[RoutingCase, ...]:
     oversized = fitted.reshape(-1, 12).copy()
     oversized[2, 3] = 1e101
     strided_rainfall = np.nan_to_num(daily_values[:365])[::-1]
+    bounded_block = _unit_interval(values).reshape(-1, 12)
     temperatures = _temperatures(values)
     monthly = values.reshape(-1, 12)
     return (
@@ -776,6 +801,22 @@ def _routing_cases() -> tuple[RoutingCase, ...]:
             compute,
             lambda: compute.sum_to_scale(values, 3),
             forbidden=frozenset({"trailing_sum"}),
+        ),
+        RoutingCase(
+            "beta_shape_above_limit",
+            "a beta shape above 1000 keeps SciPy's CDF, where the kernel's Cephes arithmetic leaves the 1e-10 contract",
+            compute,
+            lambda: compute.transform_fitted_beta(
+                bounded_block,
+                start,
+                calibration_start,
+                calibration_end,
+                compute.Periodicity.monthly,
+                np.full(12, 1500.0),
+                np.full(12, 1500.0),
+            ),
+            expected=frozenset({"norm_ppf"}),
+            forbidden=frozenset({"beta_cdf"}),
         ),
         RoutingCase(
             "plain_daily_series",

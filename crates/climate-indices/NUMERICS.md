@@ -65,6 +65,8 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `spi_gamma_mean_zero` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998401e-15 | 4.764927e-14 |
 | `spi_gamma_spatial_block` | `gamma_parameters`, `gamma_probabilities`, `norm_ppf`, `trailing_sum` | 7.105427e-15 | 1.867507e-13 |
 | `spi_pearson` | `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 2.018385e-13 | 1.602151e-12 |
+| `standardized_index_beta` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 3.286260e-14 | 1.341290e-13 |
+| `standardized_index_beta_spatial_block` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 4.662937e-15 | 1.218679e-13 |
 | `thornthwaite` | `thornthwaite` | 2.842171e-14 | 2.207812e-16 |
 | `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 2.131628e-13 | 2.576885e-14 |
 
@@ -120,6 +122,64 @@ the gap is the incomplete gamma and beta noise that the equation amplifies. Scal
 [-18, 18], moves the 50% censored fits in the 292 GEV and 100 GLO columns above by up to 7.2e-9 and
 9.2e-9, against the kernel's 3.7e-9 and 4.5e-9, and moves the heavy-tailed GLO shape by up to 0.14
 relative, against 3.8e-2. Only a bit-identical `gammainc` and `betaincc` would close the gap.
+
+## Beta CDF
+
+`beta::beta_cdf_block` evaluates `incbet`, where `scipy.stats.beta.cdf` evaluates Boost's `ibeta` (#1432). Probe
+grids compare the kernel with `scipy.special.betainc` (SciPy 1.17.1 and 1.18.1 give identical numbers) after the
+`ndtri` of the CDF and the +-3.09 clip that `standardized_index` applies, since the inverse normal magnifies a
+probability error in the tails. The grids are 41 by 41 shapes from 0.05 to 500 with 120 x values spaced
+geometrically, linearly and mirrored toward 1 (A) or at probit-spaced quantiles (B); the corner a from 20 to 500 and
+b from 0.05 to 2 (C); the corner a from 300 to 500, b from 0.05 to 0.07 and p from 0.09 to 0.14 (D), where every
+earlier miss sat; and two quantile grids of shapes up to 1e6 (E and F), of which the table keeps the points with both
+shapes at most 1000. In all, 754,051 points have both shapes at most 1000.
+
+| Grid | Points | CDF max abs | Clipped z max abs |
+| --- | --- | --- | --- |
+| A | 201,720 | 3.9e-13 | 5.1e-12 |
+| B | 201,720 | 4.1e-13 | 7.4e-12 |
+| C | 207,360 | 5.6e-13 | 2.4e-12 |
+| D | 135,751 | 8.9e-13 | 4.5e-12 |
+| E, shapes at most 1000 | 2,400 | 1.6e-12 | 1.3e-11 |
+| F, shapes at most 1000 | 5,100 | 5.2e-13 | 8.4e-12 |
+
+No point on any grid leaves `rtol = atol = 1e-10`, so the kernel needs no tolerance exception.
+The pair #1432 reported (a = 397.2, b = 0.05, x = 0.99987) gives 0.11644987161823572, 4.0e-14 from SciPy's
+0.11644987161819538; a 50-digit `mpmath` reference gives 0.1164498716181954, so SciPy is the closer. The unmodified
+Cephes limit gave 0.11644987135790119, 2.6e-10 away and 1.3e-9 after the inverse normal.
+
+**Why the crate raises Cephes's term limit.** Cephes ends its continued fraction after 300 terms and returns the
+unconverged value. For a large first shape, a small second shape and x near 1, that is up to 8.9e-10 in the CDF and
+4.5e-9 after the inverse normal (grid D); on grid A the same kernel was 5.1e-11 and 2.7e-10 away at a = 397. The corner needs about 500 terms at a = 500, and the count grows with a. At a limit of 400 grid D agrees to
+1.1e-11 (5.5e-11 after the inverse normal), and from 500 on to 8.9e-13 (4.5e-12). The crate allows 1,000 terms, twice the
+need at the largest shape the dispatch sends it, and the same change applies to the Pearson III shape and the censored
+GLO fit wherever they reach the limit. `incbet_converges_where_cephes_stops_at_300_terms` pins five points to 1e-13
+against `mpmath` and fails at 300 terms.
+
+**Why the dispatch limits the shape.** Past that corner the error grows with the shape and is independent of the term
+limit, because the prefactor `x^a (1-x)^b / (a B(a, b))` is formed from terms of size proportional to the shape. The
+largest clipped-z difference by the larger shape, with the limit at 1,000, on grid E (grid F, at a finer spacing, gives
+the same pattern):
+
+| Larger shape | Smaller shape below 1 | Smaller shape at least 1 |
+| --- | --- | --- |
+| 500 to 1,000 | 1.3e-11 | 1.1e-12 |
+| 1,000 to 10,000 | 8.4e-11 | 3.7e-12 |
+| 10,000 to 100,000 | 3.0e-9 | 1.7e-10 |
+| 100,000 to 300,000 | 8.6e-9 | 7.7e-10 |
+| 300,000 to 1,000,000 | 2.2e-8 | 3.7e-10 |
+
+The first points above 1e-10 on the finer grid F sit at shapes of about 2,000 with a smaller shape below 1.
+`_distributions/beta.py` therefore sends a block with a shape above `NATIVE_SHAPE_LIMIT = 1000` to SciPy, a margin of
+two on that onset. The method of moments gives a shape that large only when a calendar step's variance is below about
+1/1,000 of `mean * (1 - mean)`.
+
+**Saturation.** Where SciPy returns exactly 1.0, `incbet` returns `1 - 2**-53`, the guard `1 - MACHEP` that
+Cephes keeps (48,385 points of grid A at shapes up to 500), and where SciPy flushes a result below the smallest
+normal number to 0 the kernel returns the denormal (288 points). Both differ from SciPy by under 1.2e-16, but the
+inverse normal turns the first into 8.2 against infinity and the clip hides it. Without the clip a beta
+transform agrees with SciPy only for scores below about 7.5 in magnitude, so the parity tests compare the clipped
+scale beyond that. `transform_fitted_beta` has no clip and keeps that difference.
 
 ## Interpretation and reproduction
 

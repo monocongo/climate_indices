@@ -37,6 +37,12 @@ type LogLogisticArrays<'py> = (
     Bound<'py, PyArray1<f64>>,
     Bound<'py, PyArray1<bool>>,
 );
+type BetaArrays<'py> = (
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+);
 
 type RunArrays<'py> = (
     Bound<'py, PyArray1<i64>>,
@@ -545,6 +551,41 @@ fn loglogistic_cdf<'py>(
     })
     .map(|cdf| cdf.into_pyarray(py))
     .map_err(|error| PyValueError::new_err(error.to_string()))
+}
+
+/// Beta shapes alpha and beta, and the masses at 0 and 1, per column of a (years, columns)
+/// calibration block.
+#[pyfunction]
+fn beta_parameters<'py>(
+    py: Python<'py>,
+    calibration: PyReadonlyArray2<'py, f64>,
+) -> PyResult<BetaArrays<'py>> {
+    let calibration = checked_copy(&calibration)?;
+    let fit = py.detach(|| climate_indices::beta::beta_parameters(calibration.view()));
+    Ok((
+        fit.alphas.into_pyarray(py),
+        fit.betas.into_pyarray(py),
+        fit.prob_zero.into_pyarray(py),
+        fit.prob_one.into_pyarray(py),
+    ))
+}
+
+/// Beta CDF of a (years, columns) block, one (alpha, beta) per column.
+#[pyfunction]
+fn beta_cdf<'py>(
+    py: Python<'py>,
+    values: PyReadonlyArray2<'py, f64>,
+    alphas: PyReadonlyArray1<'py, f64>,
+    betas: PyReadonlyArray1<'py, f64>,
+) -> PyResult<Bound<'py, PyArray2<f64>>> {
+    let (values, alphas, betas) = (
+        checked_copy(&values)?,
+        checked_copy(&alphas)?,
+        checked_copy(&betas)?,
+    );
+    py.detach(|| climate_indices::beta::beta_cdf_block(values.view(), alphas.view(), betas.view()))
+        .map(|cdf| cdf.into_pyarray(py))
+        .map_err(|error| PyValueError::new_err(error.to_string()))
 }
 
 /// SEI plotting positions, with an optional in-place inverse normal transform.
@@ -1215,6 +1256,8 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(gamma_ks_statistics, m)?)?;
     m.add_function(wrap_pyfunction!(loglogistic_parameters, m)?)?;
     m.add_function(wrap_pyfunction!(loglogistic_cdf, m)?)?;
+    m.add_function(wrap_pyfunction!(beta_parameters, m)?)?;
+    m.add_function(wrap_pyfunction!(beta_cdf, m)?)?;
     m.add_function(wrap_pyfunction!(norm_ppf, m)?)?;
     m.add_function(wrap_pyfunction!(empirical_transform, m)?)?;
     m.add_function(wrap_pyfunction!(tukey_probabilities, m)?)?;
