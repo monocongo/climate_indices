@@ -1005,3 +1005,10 @@ def test_gev_module_can_be_imported_before_compute() -> None:
     )
     done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize("distribution", list(_distributions.FAMILIES), ids=lambda distribution: distribution.value)
+def test_only_beta_validates_the_support_before_resolution(distribution: Distribution) -> None:
+    """``Family.validate_support`` replaced the beta-name branch in ``compute._prepare_transform``."""
+    entry = _distributions.FAMILIES[distribution]
+    assert (entry.validate_support is not None) is (distribution is Distribution.beta)
