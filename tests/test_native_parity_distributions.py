@@ -525,10 +525,23 @@ def test_pearson_cdf_kernel_runs_for_aligned_float64_parameters(monkeypatch, pre
 
 
 def test_float32_values_keep_the_python_pearson_cdf(monkeypatch, precips_mm_monthly):
+    """Both runs are Python here, so the gate is the whole test: no kernel means no backend to compare."""
     parameters = _supplied_pearson_parameters(precips_mm_monthly)
     rust, python, calls = _pearson_cdf_gate_outcomes(monkeypatch, precips_mm_monthly.astype(np.float32), parameters)
     assert "pearson_cdf" not in calls
-    _assert_parity(rust, python)
+    np.testing.assert_array_equal(rust, python)
+
+
+def test_a_labelled_series_keeps_the_python_pearson_cdf(monkeypatch):
+    """A 1-D ``DataArray`` declines before the column reshape, which a labelled array cannot take."""
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    sample = np.array([-5.0, 0.5, 10.0])
+    parameters = {"skew": 1.2, "loc": 30.0, "scale": 25.0}
+    with np.errstate(all="ignore"):
+        result = _distributions.pearson.cdf(xr.DataArray(sample, dims=["period"]), parameters)
+    assert not recorder.calls
+    np.testing.assert_array_equal(result, scipy.stats.pearson3.cdf(sample, 1.2, loc=30.0, scale=25.0))
 
 
 def test_year_varying_parameters_keep_the_python_pearson_cdf(monkeypatch, precips_mm_monthly):
@@ -1294,6 +1307,9 @@ def test_pearson_fit_diagnostics_zero_mass_uses_the_cdf_kernel(monkeypatch, prec
     rust, python, calls = _rust_and_python(monkeypatch, run)
     assert {"pearson_parameters", "pearson_cdf"} <= calls
     _assert_parity(rust.zero_mass, python.zero_mass)
+    # the diagnostics statistics read the same kernel, so they need the cross-backend check too
+    _assert_parity(rust.ks_statistic, python.ks_statistic)
+    _assert_parity(rust.ks_p_value, python.ks_p_value)
     assert rust.fell_back_to_gamma == python.fell_back_to_gamma
     # the full (period, cell) parameters would make the kernel decline, so the one-row layout is what reaches it;
     # it also declines under any floating-point policy but all-ignore, which _rust_and_python sets above

@@ -430,8 +430,9 @@ def cdf(values: np.ndarray, parameters: Mapping[str, Any]) -> np.ndarray:
     """
     skew, loc, scale = parameters["skew"], parameters["loc"], parameters["scale"]
     # the kernel takes a block only under the all-ignore policy, so the default policy goes straight to SciPy
-    # without building the arrays the kernel would need (diagnostics call this once per series)
-    if _native_backend.policy_allows():
+    # without building the arrays the kernel would need (diagnostics call this once per series). The reshape
+    # below needs a plain array: a labelled series cannot take the new axis, and its labels would be dropped.
+    if _native_backend.policy_allows() and _native_backend.plain_float64(values):
         column = values.ndim == 1
         native = _native_cdf(
             values[:, np.newaxis] if column else values, np.asanyarray(skew), np.asanyarray(loc), np.asanyarray(scale)
