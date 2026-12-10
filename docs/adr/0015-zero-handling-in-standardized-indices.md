@@ -28,7 +28,9 @@ Issue [#1773](https://github.com/monocongo/climate_indices/issues/1773)
 reports that mass as `fit_diagnostics()` `zero_mass` and adds the opt-in
 `suitability.pit_uniformity(zero_mass=...)`. The suitability statistics of
 fitted Pearson parameters keep `p0` and `F(x)`; the Consequences give the
-reason.
+reason. Issue [#1795](https://github.com/monocongo/climate_indices/issues/1795)
+revisited that after `lmoments.fit_censored` gained Pearson Type III
+([#1786](https://github.com/monocongo/climate_indices/issues/1786)) and kept it.
 
 SPI and `indices.standardized_index()` treat zero accumulations as a point mass
 of probability `p0` below the fitted gamma or Pearson Type III distribution:
@@ -242,9 +244,23 @@ handling on SPEI would get classic output with nothing to say so.
   `m` as well made the bootstrap K–S test reject 7.4% of the scored steps (A–D
   11.7%), against 3.9% (5.7%) at `p0`, at a nominal 5%. So the goodness-of-fit
   PIT and the parametric bootstrap still use `F(x)` and give zero the mass `p0`,
-  and the likelihood of the same mixed model keeps `p0` with them. Estimating
-  the parameters of the mixed model with the mass below zero in mind (a
-  censored fit, #1756) is the way to make `m` the better choice there.
+  and the likelihood of the same mixed model keeps `p0` with them.
+
+  The censored estimator (#1756, #1786) does not change that (#1795). Nothing in
+  the transform, `fit_diagnostics()` or the fit warning calls `fit_censored`:
+  they fit the positive values with `lmoments.fit`. And `fit_censored` takes every
+  observation at or below the threshold as censored, zeros included, so its
+  `F(0)` is the zero share, not a mass below zero on top of it. In a throwaway
+  simulation of 2,400 calendar steps of 40 years with a latent Pearson Type III at
+  `F(0) = 0.25`, recorded as 0 when at or below zero, the median censored `F(0)`
+  was 0.262 against a zero share of 0.250, so `m = p0 + (1 − p0)·F(0)` of those
+  parameters would be 0.441, which counts the zeros twice. The K–S statistic of the
+  positive values under that fit had a median of 0.299 against `F(x)` and 0.120
+  against the conditional PIT; the `lmoments.fit` of the same values had 0.099 and
+  0.112. The censored model therefore has to be scored on the conditional PIT,
+  with `F(0)` as the zero mass. Adopting it is a change to the transform, and
+  it must move the zero mass, `zero_mass`, the K–S statistic and the fit warning
+  together.
 - **Backward compatibility is narrower than "unchanged".** The `"classic"`
   default originally left Pearson-transformed SPI outputs unchanged, but
   #1562 corrects the continuous fit by excluding exact zeros. Refitting a
