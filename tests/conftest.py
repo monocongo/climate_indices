@@ -145,6 +145,27 @@ class NativeRecorder:
         return record
 
 
+@contextmanager
+def native_errstate() -> Iterator[None]:
+    """Ignore NumPy's floating-point errors so a run can reach the Rust kernels, or stop the test.
+
+    The kernels do not implement NumPy's floating-point reporting policies, so ``np.errstate``
+    is what lets dispatch reach them. It cannot lift the two warning policies that
+    ``_native_backend.policy_allows`` also declines on, a ``RuntimeWarning`` error filter
+    (``-W error::RuntimeWarning``) and Python 3.14 context-aware warnings. Under either, the
+    "Rust" run silently takes the Python path and every recorded-kernel check fails without
+    naming the cause, so the test stops here with the reason instead: a skip, or a failure under
+    ``CLIMATE_INDICES_REQUIRE_NATIVE=1`` so a native CI leg never passes by skipping.
+    """
+    with np.errstate(all="ignore"):
+        if not _native_backend.policy_allows():
+            reason = "a RuntimeWarning error filter or context-aware warnings keep native dispatch on Python"
+            if os.environ.get("CLIMATE_INDICES_REQUIRE_NATIVE") == "1":
+                pytest.fail(reason)
+            pytest.skip(reason)
+        yield
+
+
 def rust_and_python(
     monkeypatch: pytest.MonkeyPatch, dispatch: ModuleType, run: Callable[[], Any]
 ) -> tuple[Any, Any, set[str]]:
@@ -156,8 +177,7 @@ def rust_and_python(
     never Python against Python.
     """
     recorder = NativeRecorder(import_native())
-    # the Rust kernels do not implement NumPy's floating-point reporting policies
-    with np.errstate(all="ignore"):
+    with native_errstate():
         monkeypatch.setattr(dispatch, "_native", recorder)
         rust = run()
         monkeypatch.setattr(dispatch, "_native", None)

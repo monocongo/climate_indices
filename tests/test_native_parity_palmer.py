@@ -81,8 +81,7 @@ def _outcome(run: Callable[[], Any]) -> Any:
 
 def _rust_and_python(monkeypatch: pytest.MonkeyPatch, run: Callable[[], Any]) -> tuple[Any, Any, set[str]]:
     recorder = _Recorder(native)
-    # Native kernels do not implement NumPy's floating-point reporting policies.
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate():
         monkeypatch.setattr(palmer, "_native", recorder)
         rust = _outcome(run)
         monkeypatch.setattr(palmer, "_native", None)

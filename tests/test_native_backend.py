@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tracemalloc
+import warnings
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -357,12 +358,54 @@ def test_import_native_skips_when_the_extension_is_not_required(monkeypatch: pyt
         conftest.import_native()
 
 
+@pytest.mark.parametrize(
+    ("required", "outcome"),
+    [(False, pytest.skip.Exception), (True, pytest.fail.Exception)],
+    ids=["skips", "fails_when_native_is_required"],
+)
+def test_parity_helper_stops_visibly_when_a_warning_filter_keeps_python(
+    monkeypatch: pytest.MonkeyPatch, required: bool, outcome: type[BaseException]
+) -> None:
+    """A RuntimeWarning error filter keeps dispatch on Python, which errstate cannot lift (#1783).
+
+    Without the stop, the "Rust" run silently takes the Python path, the recorder stays empty and
+    every kernel assertion fails without naming the warning policy. The stop happens before the run.
+    """
+    conftest.import_native()
+    if required:
+        monkeypatch.setenv("CLIMATE_INDICES_REQUIRE_NATIVE", "1")
+    else:
+        monkeypatch.delenv("CLIMATE_INDICES_REQUIRE_NATIVE", raising=False)
+    runs: list[None] = []
+    with warnings.catch_warnings():
+        # what `-W error::RuntimeWarning` installs
+        warnings.simplefilter("error", RuntimeWarning)
+        with pytest.raises(outcome, match="keep native dispatch on Python"):
+            conftest.rust_and_python(monkeypatch, compute, lambda: runs.append(None))
+    assert runs == []
+
+
+def test_parity_helper_runs_both_paths_under_the_default_warning_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The stop is for a blocking policy only: a default policy must still reach the Rust kernels."""
+    conftest.import_native()
+    values = np.ones((30, 12))
+
+    def run() -> Any:
+        return compute.gamma_parameters(values, 1895, 1895, 1924, compute.Periodicity.monthly)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("default", RuntimeWarning)
+        _, _, calls = conftest.rust_and_python(monkeypatch, compute, run)
+    assert "gamma_parameters" in calls
+
+
 @pytest.mark.skipif(sys.version_info < (3, 14), reason="context-aware warnings require Python 3.14")
 def test_context_aware_warning_filters_stay_on_python():
     """Routing, not parity: with context-aware warnings, dispatch stays on Python.
 
     It lives here rather than in test_native_parity.py so that module has no skip other
-    than a missing extension, which the native CI legs turn into a failure.
+    than a missing extension, which the native CI legs turn into a failure, and the
+    warning-policy stop in ``conftest.native_errstate``, which they turn into one too.
     """
     conftest.import_native()
     result = subprocess.run(

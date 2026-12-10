@@ -876,10 +876,9 @@ def run_parity(monkeypatch: pytest.MonkeyPatch, entry: Entry, values: np.ndarray
     """Run one entry through the Rust kernels and the Python reference, and compare them."""
     drawn = SAMPLES[entry.family] if values is None else values
     recorder = conftest.NativeRecorder(conftest.import_native())
-    # the Rust kernels do not implement NumPy's floating-point reporting policies;
     # the context also restores every dispatch module, so one entry never leaves
     # another entry's module patched to None
-    with np.errstate(all="ignore"), monkeypatch.context() as patch:
+    with conftest.native_errstate(), monkeypatch.context() as patch:
         patch.setattr(entry.dispatch, "_native", recorder)
         rust = _outcome(entry.run(drawn))
         patch.setattr(entry.dispatch, "_native", None)
@@ -898,7 +897,7 @@ def run_parity(monkeypatch: pytest.MonkeyPatch, entry: Entry, values: np.ndarray
 def routing_calls(monkeypatch: pytest.MonkeyPatch, case: RoutingCase) -> frozenset[str]:
     """The kernels a routing case reached on its documented path."""
     recorder = conftest.NativeRecorder(conftest.import_native())
-    with np.errstate(all="ignore"), monkeypatch.context() as patch:
+    with conftest.native_errstate(), monkeypatch.context() as patch:
         patch.setattr(case.dispatch, "_native", recorder)
         case.run()
     return frozenset(recorder.calls)
