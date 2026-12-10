@@ -133,6 +133,16 @@ time-integrated window total. Only metadata changes; fitted
 values are identical. Code that assumed `units == "1"` on `beta`, `loc`, or `scale`
 should read `attrs.get("units")` instead. Unit conversion is out of scope.
 
+## Output range metadata
+
+Computed xarray outputs, including those that the KBDI CLI writes, omit the input
+variable's `valid_min`, `valid_max`, `valid_range`, and `actual_range` attributes.
+These attributes describe the input values and can cause CF readers to mask valid index values.
+This change does not alter the index values or coordinate attributes.
+
+To declare an output range in a custom `xarray_adapter` registration, use `cf_metadata`.
+An explicit `valid_range` replaces the default bounds for SPI and SPAI and the default lower bound for PNP.
+
 ## Upgrade considerations for 3.2.0
 
 Version 3.2.0 removes no public API and needs no function-call migration.

@@ -1749,8 +1749,6 @@ _PARAMETER_METADATA: dict[str, str] = {
 
 _NO_BEST = "none"
 _UNITLESS_FIELDS = frozenset({"fit_failed", "best"})
-# an input's valid range describes its own values, not a comparison of them
-_RANGE_ATTRS = ("valid_min", "valid_max", "valid_range", "actual_range")
 
 
 def _comparison_block(
@@ -1933,9 +1931,6 @@ def _comparison_dataset(
             bh_adjust=gof.bh_adjust,
             alpha=gof.alpha,
         )
-    for variable in data_vars.values():
-        for key in _RANGE_ATTRS:
-            variable.attrs.pop(key, None)
     return xr.Dataset(data_vars)
 
 
@@ -2433,8 +2428,6 @@ def _pit_xarray(
         parameters={**metadata, "statistics": statistics},
         implementation="climate_indices.suitability.pit_uniformity",
     )
-    for name in _RANGE_ATTRS:
-        attrs.pop(name, None)
     variable_attrs = {key: attrs[key] for key in provenance.OWN_ATTRS if key in attrs}
     return xr.Dataset(
         {
