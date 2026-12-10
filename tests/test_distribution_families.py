@@ -673,9 +673,13 @@ def test_the_shape_tolerance_is_inclusive_in_the_cdf_ppf_and_logpdf(monkeypatch:
     u = np.array([0.001, 0.5, 0.999])
     for shape in (tolerance, -tolerance):
         at = {**logistic, "shape": shape}
-        np.testing.assert_array_equal(loglogistic_family.cdf(x, at), scipy.special.expit((x - 0.5) / 2.0))
+        # the generalized branch differs from the logistic by about 1e-7 here, so 1e-12 still tells them apart without
+        # asking exp to agree to the last bit across NumPy's and SciPy's builds
+        np.testing.assert_allclose(loglogistic_family.cdf(x, at), scipy.special.expit((x - 0.5) / 2.0), rtol=1e-12)
         np.testing.assert_array_equal(loglogistic_family.ppf(u, at), 0.5 + 2.0 * scipy.special.logit(u))
-        np.testing.assert_allclose(loglogistic_family.logpdf(x, at), scipy.stats.logistic.logpdf(x, 0.5, 2.0))
+        np.testing.assert_allclose(
+            loglogistic_family.logpdf(x, at), scipy.stats.logistic.logpdf(x, 0.5, 2.0), rtol=1e-12
+        )
     past = {**logistic, "shape": 2 * tolerance}
     assert np.abs(loglogistic_family.cdf(x, past) - scipy.special.expit((x - 0.5) / 2.0)).max() > 1e-9
     assert np.abs(loglogistic_family.ppf(u, past) - (0.5 + 2.0 * scipy.special.logit(u))).max() > 1e-9
@@ -708,6 +712,28 @@ def test_an_all_missing_input_is_returned_as_it_is() -> None:
     parameters = {"loc": np.zeros(12), "scale": np.ones(12), "shape": np.zeros(12)}
     result = loglogistic_family.transform(None, values, parameters, None, "normal", "classic")
     assert result is values
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [{"shape": np.nan}, {"shape": np.inf}, {"loc": np.nan}, {"scale": np.nan}],
+    ids=["nan-shape", "inf-shape", "nan-loc", "nan-scale"],
+)
+def test_the_cdf_is_missing_where_a_parameter_is_not_finite(bad: dict[str, float]) -> None:
+    """The removed suitability copy returned an artefact 0 or 1 there; ``usable`` keeps those fits out of every score."""
+    parameters = {**_GLO, **bad}
+    x = np.array([-5.0, 0.3, 2.0, 12.0])
+    assert np.isnan(loglogistic_family.cdf(x, parameters)).all()
+    assert not loglogistic_family.usable({key: np.asarray(value) for key, value in parameters.items()}).any()
+
+
+def test_the_ppf_and_logpdf_follow_their_limits_at_the_ends_and_at_unusable_parameters() -> None:
+    # shape 0.2 bounds the support above at loc + scale / shape = 13 and leaves it open below
+    u = np.array([0.0, 1.0, np.nan, 1.5, -0.1])
+    np.testing.assert_array_equal(loglogistic_family.ppf(u, _GLO), [-np.inf, 13.0, np.nan, np.nan, np.nan])
+    x = np.array([-5.0, 0.3, 2.0])
+    for scale in (0.0, -1.0, np.nan):
+        assert not np.isfinite(loglogistic_family.logpdf(x, {**_GLO, "scale": scale})).any()
 
 
 def test_the_loglogistic_entry_has_no_zero_mass_or_fallback() -> None:

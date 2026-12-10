@@ -218,14 +218,12 @@ def cdf(values: np.ndarray, parameters: Mapping[str, Any]) -> np.ndarray:
     locs, scales, shapes = parameters["loc"], parameters["scale"], parameters["shape"]
     if _native_backend.policy_allows() and _native_backend.plain_float64(values):
         column = values.ndim == 1
-        native = _native_cdf(
-            values[:, np.newaxis] if column else values,
-            np.asanyarray(locs),
-            np.asanyarray(scales),
-            np.asanyarray(shapes),
-        )
-        if native is not None:
-            return native[:, 0] if column else native
+        arrays = (np.asanyarray(locs), np.asanyarray(scales), np.asanyarray(shapes))
+        # a series is one column, so a parameter with a leading axis of its own would lose it, where NumPy broadcasts it
+        if not column or all(array.ndim < 2 for array in arrays):
+            native = _native_cdf(values[:, np.newaxis] if column else values, *arrays)
+            if native is not None:
+                return native[:, 0] if column else native
     return _python_cdf(values, locs, scales, shapes)
 
 

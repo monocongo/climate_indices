@@ -23,7 +23,7 @@ import scipy.special
 import scipy.stats
 import xarray as xr
 
-from climate_indices import _distributions, compute, lmoments
+from climate_indices import _distributions, compute, lmoments, suitability
 from climate_indices.drought import indices
 from tests import conftest
 from tests.test_native_parity import _DATA_START, ATOL, RTOL, _assert_parity, _Recorder, _rust_and_python, _with_zeros
@@ -585,6 +585,48 @@ def test_array_subclass_parameters_keep_the_python_loglogistic_cdf_gate(
         parameters[position] = wrap(parameters[position])
         assert _distributions.loglogistic._native_cdf(precips_mm_monthly, *parameters) is None
     assert not recorder.calls
+
+
+def test_a_series_keeps_the_leading_axis_of_a_parameter_on_the_native_path(monkeypatch):
+    """A series is one column for the kernel; NumPy broadcasts a ``(1, 1)`` parameter to ``(1, n)``, so the kernel declines."""
+    sample = np.array([-5.0, 0.5, 10.0])
+    parameters = {key: np.array([[value]]) for key, value in {"loc": 3.0, "scale": 2.0, "shape": 0.2}.items()}
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with np.errstate(all="ignore"):
+        result = _distributions.loglogistic.cdf(sample, parameters)
+    assert not recorder.calls
+    assert result.shape == (1, 3)
+
+
+def test_suitability_scores_the_loglogistic_candidate_through_the_kernel(
+    monkeypatch, precips_mm_monthly, pet_thornthwaite_mm
+):
+    """``suitability`` enters the all-ignore policy itself, so a native build scores its PIT through ``loglogistic_cdf``."""
+
+    def run():
+        return suitability.compare_distributions(
+            precips_mm_monthly.flatten(),
+            3,
+            index="spei",
+            pet_mm=pet_thornthwaite_mm.flatten(),
+            candidates=(indices.Distribution.loglogistic,),
+            data_start_year=_DATA_START,
+            calibration_year_initial=1981,
+            calibration_year_final=2010,
+            periodicity=_MONTHLY,
+            n_bootstrap=0,
+        )
+
+    rust, python, calls = _rust_and_python(monkeypatch, run)
+    assert {"loglogistic_parameters", "loglogistic_cdf"} <= calls
+    assert rust.goodness_of_fit is not None
+    assert python.goodness_of_fit is not None
+    for field in ("ks_statistic", "ks_p_value_naive", "ad_statistic"):
+        _assert_parity(getattr(rust.goodness_of_fit, field), getattr(python.goodness_of_fit, field))
+    _assert_parity(rust.log_likelihood, python.log_likelihood)
+    # most steps score a finite statistic, so the comparison above is of numbers and not of missing values
+    assert np.count_nonzero(np.isfinite(python.goodness_of_fit.ks_statistic)) >= 6
 
 
 def test_numpy_error_policy_keeps_the_python_loglogistic_cdf(monkeypatch, precips_mm_monthly):
