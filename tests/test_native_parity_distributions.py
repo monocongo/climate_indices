@@ -1231,7 +1231,7 @@ _CENSORED_NATIVE = ["gev", "glo"]
 
 
 def _censored_fit_block() -> np.ndarray:
-    """Columns spanning valid GEV/GLO fits (including near-zero cubic bridge) and every NaN path."""
+    """Columns spanning valid GEV/GLO fits (including near-zero cubic bridge) and the NaN paths."""
     rng = np.random.default_rng(1787)
     rows = 40
     position = np.arange(rows, dtype=float)
@@ -1244,18 +1244,15 @@ def _censored_fit_block() -> np.ndarray:
         logistic,
         gamma,
         np.where(rng.random(rows) < 0.25, np.nan, gamma),
-        np.arange(rows, dtype=float),  # all censored at threshold >= 40
+        np.arange(rows, dtype=float),  # all censored once the threshold reaches 40
         np.where(position < 3, 25.0 + position, 0.0),  # fewer than four values above threshold
         np.where(position < 4, 990.1, 0.0),  # no spread above threshold (rounding residue)
         np.full(rows, np.nan),  # all missing
         np.where(position == 10, np.inf, gamma + 25.0),
         np.where(position == 10, -np.inf, gamma + 25.0),
         # extreme heavy tail: shape outside (-1, 10) / (-1, 1)
-        np.where(position < 4, [25.0, 25.0 + 1e-9, 25.0 + 2e-9, 1e15][0], 0.0),
+        np.concatenate(([25.0, 25.0 + 1e-9, 25.0 + 2e-9, 1e15], np.zeros(rows - 4))),
     ]
-    heavy_tail = np.zeros(rows)
-    heavy_tail[:4] = [25.0, 25.0 + 1e-9, 25.0 + 2e-9, 1e15]
-    extra[-1] = heavy_tail
     # GEV shape > 10 (outside upper bracket)
     steep_upper = np.full(rows, np.nan)
     steep_upper[:4] = [21.0, 22.0, 22.0, 22.0001]
@@ -1271,6 +1268,22 @@ def test_fit_censored_matches_python_across_shapes_and_nan_cases(monkeypatch, di
         monkeypatch, lmoments, lambda: lmoments.fit_censored(block, threshold, distribution)
     )
     assert calls == {"fit_censored"}
+    # parity of two all-NaN results would prove nothing, so the corpus must fit something
+    assert np.isfinite(np.asarray(python[0])).any()
+    for ours, wanted in zip(rust, python, strict=True):
+        _assert_parity(ours, wanted)
+
+
+@pytest.mark.parametrize("distribution", _CENSORED_NATIVE)
+def test_fit_censored_returns_nan_for_a_fully_censored_column(monkeypatch, distribution):
+    """A censored share of 1.0 is above the 0.999 limit, so both backends return NaN."""
+    block = np.zeros((40, 2))
+    block[:, 1] = np.linspace(0.0, 19.9, 40)
+    rust, python, calls = conftest.rust_and_python(
+        monkeypatch, lmoments, lambda: lmoments.fit_censored(block, 20.0, distribution)
+    )
+    assert calls == {"fit_censored"}
+    assert np.isnan(rust[0][1]) and np.isnan(python[0][1])
     for ours, wanted in zip(rust, python, strict=True):
         _assert_parity(ours, wanted)
 
@@ -1281,7 +1294,8 @@ def test_fit_censored_cubic_bridge_matches_python(monkeypatch, distribution):
 
     Gumbel and logistic samples have true shape 0, and a 60-value L-moment fit scatters about it
     with a standard deviation near 0.1, so about 1% of the columns of a large seeded block land
-    in the bridge. The test asserts that, so it cannot pass without exercising it.
+    in the bridge: this block puts 14 to 42 of its 4000 columns there, and the test asserts a
+    floor well below that, so it cannot pass without exercising the bridge.
 
     These are the fits on which the backends disagree. The weights are `(c0 a1 - c1 a0) / k`,
     whose numerator cancels by a factor near 5e3 at |k| = 1e-3, and this crate's `igam` sits up
@@ -1289,8 +1303,10 @@ def test_fit_censored_cubic_bridge_matches_python(monkeypatch, distribution):
     Measured over 100,000 gamma columns of 40 values per distribution: with nothing censored the
     fits are bit for bit equal, and with 14% censored all stay inside the 1e-10 contract; with
     50% censored the fits with |k| < 0.05 exceed it, by up to 23 times (about 2e-9) for
-    |k| < 1e-3, and those with |k| >= 0.05 stay inside. The whole test therefore uses
-    `rtol=1e-8, atol=1e-9`; the strict contract is held by the shape sweep and the registry.
+    |k| < 1e-3, and those with |k| >= 0.05 stay inside. This block shifts further right than that
+    corpus: its thresholds censor 0%, then 19% of the GEV columns and 38% of the GLO ones, then
+    49% and 58%. The whole test therefore uses `rtol=1e-8, atol=1e-9`; the strict contract is
+    held by the shape sweep and the registry.
     """
     draw = scipy.stats.gumbel_r if distribution == "gev" else scipy.stats.logistic
     block = draw.rvs(loc=10.0, scale=3.0, size=(60, 4000), random_state=np.random.default_rng(17870))
@@ -1299,7 +1315,7 @@ def test_fit_censored_cubic_bridge_matches_python(monkeypatch, distribution):
             monkeypatch, lmoments, lambda t=threshold: lmoments.fit_censored(block, t, distribution)
         )
         assert calls == {"fit_censored"}
-        assert np.count_nonzero(np.abs(python[2]) < 1e-3) >= 5
+        assert np.count_nonzero(np.abs(python[2]) < 1e-3) >= 10
         for ours, wanted in zip(rust, python, strict=True):
             np.testing.assert_allclose(ours, wanted, rtol=1e-8, atol=1e-9, equal_nan=True)
 
@@ -1312,8 +1328,13 @@ def test_fit_censored_high_censoring_boundary_matches_python(monkeypatch, distri
     At share 0.999 the shape equation is nearly flat: d(E2/E1)/dk is about -1e-4 against a
     float64 evaluation noise of about 1e-11, so the root is determined only to about 1e-7.
     SciPy's and this crate's gamma and beta kernels differ by a few ulp, which moves the root
-    by that much (measured: relative 7e-7 in `loc`, 8e-7 in `scale`, 1e-7 in `shape`). Hence
-    `rtol=1e-5`, with margin, instead of the 1e-10 of well-conditioned shares.
+    by that much. For a smoothly spread four-value tail the gap is small (measured: relative
+    7e-7 in `loc`, 8e-7 in `scale`, 1e-7 in `shape`), so that case uses `rtol=1e-5` with margin
+    instead of the 1e-10 of well-conditioned shares.
+
+    The gap is a property of the flat equation, not a bound on every sample: a heavy-tailed
+    four-value column moves the root further, by up to 3.8e-2 relative in the GLO shape, so the
+    heavy-tail case here uses `rtol=5e-2`. Neither backend's answer is more accurate there.
     """
     sample = np.zeros(length)
     sample[:4] = [1.0, 2.0, 3.5, 6.0]
@@ -1324,6 +1345,14 @@ def test_fit_censored_high_censoring_boundary_matches_python(monkeypatch, distri
     assert all(isinstance(value, float) for value in rust)
     for ours, wanted in zip(rust, python, strict=True):
         np.testing.assert_allclose(ours, wanted, rtol=1e-5, atol=0.0, equal_nan=True)
+    heavy_tail = np.zeros(length)
+    heavy_tail[:4] = [1.38913, 3.26944, 39.70134, 48.05745]
+    tail_rust, tail_python, calls = conftest.rust_and_python(
+        monkeypatch, lmoments, lambda: lmoments.fit_censored(heavy_tail, 0.0, distribution)
+    )
+    assert calls == {"fit_censored"}
+    for ours, wanted in zip(tail_rust, tail_python, strict=True):
+        np.testing.assert_allclose(ours, wanted, rtol=5e-2, atol=0.0, equal_nan=True)
 
 
 @pytest.mark.parametrize("distribution", _CENSORED_NATIVE)
@@ -1341,6 +1370,7 @@ def test_fit_censored_layouts_and_shapes_match_python(monkeypatch, distribution)
             monkeypatch, lmoments, lambda arr=array: lmoments.fit_censored(arr, threshold, distribution)
         )
         assert calls == {"fit_censored"}
+        assert np.isfinite(np.asarray(python[0])).any()
         for ours, wanted in zip(rust, python, strict=True):
             assert np.shape(ours) == np.shape(wanted)
             _assert_parity(ours, wanted)
