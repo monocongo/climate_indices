@@ -424,12 +424,11 @@ class TestZeroPrecipitationFix:
                     f"SPI output length mismatch for {pattern_name} with {distribution.value}"
                 )
 
-                # Check that we get some valid values
                 valid_spi = spi_values[~np.isnan(spi_values)]
-                if len(valid_spi) > 0:
-                    out_of_range = f"SPI values out of range for {pattern_name} with {distribution.value}"
-                    assert np.all(valid_spi >= -3.09), out_of_range
-                    assert np.all(valid_spi <= 3.09), out_of_range
+                assert valid_spi.size > 0, f"No valid SPI values for {pattern_name} with {distribution.value}"
+                out_of_range = f"SPI values out of range for {pattern_name} with {distribution.value}"
+                assert np.all(valid_spi >= -3.09), out_of_range
+                assert np.all(valid_spi <= 3.09), out_of_range
 
     def _create_seasonal_zero_pattern(self, years, months_per_year):
         """Create precipitation data with seasonal zero patterns."""
