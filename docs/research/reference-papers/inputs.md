@@ -33,7 +33,7 @@ A study records the checksum of each input it reads.
 | `T3/speibase-divisions` | pinned | yes | existing fixture |
 | `T3/global-sample` | pinned by raw-file digests and a tier content digest | records and cell list only; the data are not committed | [#1720](https://github.com/monocongo/climate_indices/issues/1720) |
 | `T4/nclimgrid` | pinned by raw-file digests and a tier content digest | records only; the data are not committed | [#1721](https://github.com/monocongo/climate_indices/issues/1721) |
-| Penman-Monteith meteorology (tier and subset not yet assigned) | to define | decided by licence | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
+| `T1b/era5-pm`, `T3/era5-pm` | rule committed 2026-12-09, not yet acquired | decided at acquisition, see [ERA5 meteorology](#era5-meteorology-t1bera5-pm-and-t3era5-pm) | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
 
 ## T0: synthetic series
 
@@ -219,7 +219,7 @@ A series is committed where those terms allow it, or where the maintainer decide
 They do not estimate how often a behavior occurs.
 The rule selects only precipitation and temperature. The De Bilt field `RH` measures daily precipitation, not relative humidity.
 `T1b` does not supply the full Penman-Monteith inputs for [#1623](https://github.com/monocongo/climate_indices/issues/1623).
-[#1723](https://github.com/monocongo/climate_indices/issues/1723) tracks the acquisition of radiation, humidity, and wind.
+The subset [`T1b/era5-pm`](#era5-meteorology-t1bera5-pm-and-t3era5-pm) ([#1723](https://github.com/monocongo/climate_indices/issues/1723)) supplies radiation, humidity, pressure, and wind.
 Station records can contain inhomogeneities, which this rule does not test.
 
 **Acquired.** GHCN-Daily 3.35-upd-2026120218 and the KNMI file, retrieved 2026-12-04 (UTC).
@@ -397,7 +397,7 @@ It does not depend on a random number generator or its version.
   A global figure needs weights from the eligible cell counts and areas, which the acquisition records for each stratum.
 - `T3` holds precipitation and computed PET, not the meteorology behind that PET.
   It cannot serve a study in which each package computes its own PET, such as experiment (b) of [#1621](https://github.com/monocongo/climate_indices/issues/1621) or the Penman-Monteith comparison of [#1623](https://github.com/monocongo/climate_indices/issues/1623).
-  [#1723](https://github.com/monocongo/climate_indices/issues/1723) tracks the acquisition of the missing Penman-Monteith inputs.
+  The subset [`T3/era5-pm`](#era5-meteorology-t1bera5-pm-and-t3era5-pm) ([#1723](https://github.com/monocongo/climate_indices/issues/1723)) supplies the missing Penman-Monteith inputs for the same cells.
 - CRU TS is interpolated from stations.
   Where station support is thin, a cell can carry climatological values, and this rule does not filter such cells.
   The distributed `pre` file also holds a station count (`stn`) for each cell and month, which the tier does not store.
@@ -526,3 +526,91 @@ There is no spatial sample.
 - A cell that is missing in 1981-01 and finite later is dropped.
 - The pinned bytes are already unobtainable from the endpoint (see Revisions).
 - The grid has no published soil constants, so a Palmer study on it must choose an AWC source.
+
+## ERA5 meteorology: `T1b/era5-pm` and `T3/era5-pm`
+
+REFIMPL-10 follow-up, [#1723](https://github.com/monocongo/climate_indices/issues/1723).
+Status: rule proposed 2026-12-09; nothing retrieved yet.
+This rule is committed before any request is made and before any PET or index is computed from these inputs.
+`T1b` holds precipitation and temperature, and `T3` holds precipitation and computed PET.
+Neither holds the radiation, humidity, pressure, and wind that FAO-56 Penman-Monteith needs.
+The consumers are [#1623](https://github.com/monocongo/climate_indices/issues/1623), experiment (b) of [#1621](https://github.com/monocongo/climate_indices/issues/1621), and [#1634](https://github.com/monocongo/climate_indices/issues/1634) where its inputs allow.
+Both subsets use the locations that the `T1b` and `T3` rules already fixed, so nothing here changes either rule.
+
+**Sources considered.** Read on 2026-12-09.
+
+| Source | What it provides | Checked | Decision |
+| --- | --- | --- | --- |
+| ERA5 hourly time series (CDS `reanalysis-era5-single-levels-timeseries`) | Hourly, 1940 to present, 0.25 degree atmospheric grid; a request for a point returns the nearest grid point. 23 variables, among them 2 m temperature, 2 m dewpoint, surface pressure, 10 m u and v wind, and surface solar radiation downwards. No wind speed, no daily maximum or minimum temperature. CC-BY-4.0 | dataset page, catalogue record, and request form | chosen |
+| ERA5 monthly means (CDS) | Monthly averages of hourly fields, 1940 to present | overview page and the start of the request form; the variable list was not read in full | not used: a monthly mean of the u and v components cannot give a mean wind speed, and no daily extremes are built |
+| CRU TS 4.09 (the source of `T3`) | Variables `pre`, `tmp`, `tmx`, `tmn`, `dtr`, `vap`, `cld`, `wet`, `frs`, `pet`; no wind series. Its PET uses a Penman-Monteith formula | CRU data page (v4.10 listing) and the Harris et al. (2020) text; the wind input and the radiation derivation were not found | not used: its PET cannot be rebuilt from published inputs |
+| KNMI `etmgeg_260` | De Bilt only. Daily global radiation `Q` (J/cm2), mean wind speed `FG` (0.1 m/s), mean relative humidity `UG` (%), `TN`, `TX`, and sea-level (not station) pressure `PG` | the file header | not used as the tier: one station |
+| NASA POWER | not confirmed: the page text read gave no start year, native grid, parameter names, or terms | methodology pages only | not used |
+
+CONUS gridMET and station soil water capacity belong to [#1622](https://github.com/monocongo/climate_indices/issues/1622) and [#1634](https://github.com/monocongo/climate_indices/issues/1634).
+
+**Locations.**
+
+- `T1b/era5-pm`: the five stations of `T1b/stations`.
+  The four GHCN-Daily stations use the latitude and longitude in [`selection.json`](../../../intercomparison/inputs/t1b/selection.json).
+  De Bilt has none there, so it is requested at 52.10 N, 5.18 E.
+  Those coordinates come from memory, not from a KNMI source.
+  Any point in the grid cell centred on 52.00 N, 5.25 E returns the same node.
+- `T3/era5-pm`: the 1,000 cells of `T3/global-sample`, at their centres.
+  Every centre is on a 0.25 degree node of the ERA5 grid.
+
+ERA5 returns the nearest node to each requested point, and the acquisition records the node's latitude and longitude.
+The node, not the requested point, is the location of the series.
+
+**Selection rule.** Every location above, and no other.
+The extent is the whole of each location's series, so there is nothing to choose and no output takes part in a choice.
+
+**Construction.** This is the tier's own step, as the monthly construction is for `T1b`.
+
+1. Request hourly UTC data from 1940-01-01 00:00 through 2025-01-02 23:00 for `2m_temperature`, `2m_dewpoint_temperature`, `surface_pressure`, `10m_u_component_of_wind`, `10m_v_component_of_wind`, and `surface_solar_radiation_downwards`.
+2. A day is a local mean solar day.
+   The offset from UTC is `floor(lon / 15 + 0.5)` hours, from the node's longitude.
+   A UTC day would split the afternoon maximum at Bakersfield (offset -8 h), where UTC midnight is 16:00 local time.
+   Local day *d* holds the hourly stamps 00:00 to 23:00 local time of *d* for the instantaneous variables.
+   ERA5 accumulates radiation over the hour that ends at the stamp, so it holds the stamps 01:00 local time of *d* to 00:00 of *d* + 1.
+3. Daily values:
+
+   | Name | Definition | Unit |
+   | --- | --- | --- |
+   | `tmax`, `tmin` | maximum, minimum of the 24 hourly 2 m temperatures | K |
+   | `d2m` | mean of the 24 hourly 2 m dewpoints | K |
+   | `sp` | mean of the 24 hourly surface pressures | Pa |
+   | `ws10` | mean of the 24 hourly values of the square root of u squared plus v squared, at 10 m | m s-1 |
+   | `ssrd` | sum of the 24 hourly accumulations | J m-2 |
+
+   Means add the 24 values in time order in float64 and divide by 24.
+   Each value is stored as float32.
+4. The days are the local dates 1940-01-02 through 2024-12-31 at every location.
+   1940-01-01 is incomplete east of Greenwich, so it is dropped everywhere.
+   A missing hour stops the construction with an error and nothing is filled.
+5. Units stay as distributed.
+   The conversion to degrees Celsius, the 10 m to 2 m wind adjustment, vapour pressures, and net radiation belong to the study configuration.
+
+**Limits.**
+
+- ERA5 is a reanalysis, not an observation.
+  A series is the value at the nearest 0.25 degree node, a cell about 28 km tall.
+  A coastal station such as Sydney or Harnosand can have a node that is part sea, and a `T3` cell is a 0.5 degree mean in CRU TS.
+- The daily maximum and minimum are taken from hourly values, so they understate a thermometer's.
+- `sp` is the pressure at the height of the ERA5 surface, not at a station's elevation.
+  The request form offers no surface geopotential, so the tier holds no model height.
+- The wind is at 10 m.
+- The observations that ERA5 assimilates change over time, so a trend or a step in a series is not necessarily climate.
+- CRU TS computes the `T3` PET from its own inputs.
+  A difference between `T3` PET and a PET computed from these inputs is not a difference between implementations, and #1623 must not read it as one.
+- `ssrd` is all-sky downward shortwave radiation.
+  The albedo and the longwave terms belong to the study.
+- No `T1` division series, no CONUS gridMET sample, and no station soil water capacity.
+
+**Terms.** CC-BY-4.0 on the dataset page and in its catalogue record.
+Downloading needs a CDS account that has accepted the licence.
+Cite Hersbach et al. (2020), [doi:10.1002/qj.3803](https://doi.org/10.1002/qj.3803), and the dataset DOI and the attribution notice that the licence prescribes, both of which the acquisition records.
+The series are values computed from the hourly data, not Copernicus's original files.
+
+**Committed.** Proposed, for the maintainer to confirm at acquisition, as for `T1b` and `T3`:
+the `T1b/era5-pm` daily series are committed if their size allows, and `T3/era5-pm` is committed as records and a node list only.
