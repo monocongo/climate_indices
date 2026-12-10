@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 
 import dask
@@ -66,6 +67,12 @@ def _unsupported_failure(raw: str, valid: str) -> tuple[str, str, str, str]:
     ("units", "flags", "expected"),
     [
         (42, {}, (f"Unsupported {_ARG}: 42 is not a CF units string.", _ARG, "42", _NOT_A_STRING_VALID)),
+        # repr and str differ, so a str() in the non-string check would show
+        (
+            Decimal("1"),
+            {},
+            (f"Unsupported {_ARG}: Decimal('1') is not a CF units string.", _ARG, "Decimal('1')", _NOT_A_STRING_VALID),
+        ),
         (
             ["mm"],
             {"annual": True},
@@ -75,8 +82,13 @@ def _unsupported_failure(raw: str, valid: str) -> tuple[str, str, str, str]:
         ("mm/day", {"annual": True}, _annual_rate_failure("mm/day")),
         ("kg m-2 s-1", {"monthly": True}, _monthly_rate_failure("kg m-2 s-1")),
         ("mm day-1", {"monthly": True}, _monthly_rate_failure("mm day-1")),
+        # the message and field keep the spelling as written, not its normalized form
+        ("  MM/Day ", {"annual": True}, _annual_rate_failure("  MM/Day ")),
+        ("Kg/M2/S", {"monthly": True}, _monthly_rate_failure("Kg/M2/S")),
         # annual is checked before monthly when both are declared
         ("mm/day", {"annual": True, "monthly": True}, _annual_rate_failure("mm/day")),
+        # an empty attribute is a wrong unit, not an absent one
+        ("", {}, _unsupported_failure("", _DEFAULT_VALID)),
         ("Furlongs", {}, _unsupported_failure("Furlongs", _DEFAULT_VALID)),
         ("Furlongs", {"annual": True}, _unsupported_failure("Furlongs", _ANNUAL_VALID)),
         ("Furlongs", {"monthly": True}, _unsupported_failure("Furlongs", _MONTHLY_VALID)),
@@ -110,10 +122,21 @@ def test_precipitation_unit_failures_stringify_a_str_subclass_attribute(units: s
     assert type(caught.value.argument_value) is str
 
 
-def test_precipitation_unit_failure_names_the_callers_argument() -> None:
-    data = xr.DataArray(np.array([1.0]), dims=("time",), attrs={"units": "Furlongs"})
+@pytest.mark.parametrize(
+    ("units", "flags", "message"),
+    [
+        ("Furlongs", {}, "Unsupported precipitation units attribute: 'Furlongs'."),
+        ("mm/day", {"annual": True}, "mean_annual_precipitation cannot use precipitation rate units: 'mm/day'."),
+        ("mm/day", {"monthly": True}, "pet.attrs['units'] is a per-day rate, not a monthly depth: 'mm/day'."),
+    ],
+)
+def test_precipitation_unit_failure_names_the_callers_argument(
+    units: str, flags: dict[str, bool], message: str
+) -> None:
+    data = xr.DataArray(np.array([1.0]), dims=("time",), attrs={"units": units})
     with pytest.raises(InvalidArgumentError) as caught:
-        _convert_precipitation_units(data, "mm", argument_name="pet.attrs['units']")
+        _convert_precipitation_units(data, "mm", argument_name="pet.attrs['units']", **flags)
+    assert str(caught.value) == message
     assert caught.value.argument_name == "pet.attrs['units']"
 
 
@@ -154,6 +177,7 @@ def test_absent_precipitation_units_are_trusted_to_match_the_target() -> None:
             42,
             ("Unsupported maximum_temperature.attrs['units']: 42 is not a CF units string.", "42", _NOT_A_STRING_VALID),
         ),
+        ("", ("Unsupported temperature units attribute: ''.", "", "K, kelvin, C/celsius, or F/fahrenheit")),
         (
             "rankine",
             ("Unsupported temperature units attribute: 'rankine'.", "rankine", "K, kelvin, C/celsius, or F/fahrenheit"),
