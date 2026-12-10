@@ -46,8 +46,8 @@ fn monthly(c: &mut Criterion) {
                 / YEARS as f64
         });
         let glo = loglogistic::loglogistic_parameters(water_balance_mm.view());
-        // rain as a fraction of 200 mm, with the exact 0s of the dry months and exact 1s past it
-        let bounded = rain_columns.mapv(|value| (value / 200.0).clamp(0.0, 1.0));
+        // rain as a fraction of 100 mm, the most it reaches: the dry months are exact 0s and the wettest is an exact 1
+        let bounded = rain_columns.mapv(|value| (value / 100.0).clamp(0.0, 1.0));
         let beta_fit = beta::beta_parameters(bounded.view());
         let probabilities =
             gamma::gamma_probabilities(rain_columns, alphas.view(), betas.view(), p0.view())

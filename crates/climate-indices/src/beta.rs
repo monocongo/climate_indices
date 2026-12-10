@@ -5,7 +5,7 @@
 //! and the CDF mirrors `_distributions.beta.cdf`, which is `scipy.stats.beta.cdf` of the value
 //! clipped to [0, 1]. SciPy evaluates Boost's `ibeta`; this crate evaluates its Cephes `incbet`
 //! port, with a longer continued fraction (see `special::beta` and the *Beta CDF* section of
-//! `NUMERICS.md`), so the two agree to 1e-10 for shapes up to 1000 and not beyond.
+//! `NUMERICS.md`), so the two agree to 1e-10 for both shapes from 0.05 to 1000 and not beyond.
 //!
 //! The Python implementations in `climate_indices._distributions.beta` stay the reference
 //! oracle; `tests/test_native_parity_beta.py` checks these kernels against them at
@@ -119,7 +119,9 @@ fn fit_column(column: ArrayView1<'_, f64>, columns: usize) -> [f64; 4] {
 ///   non-positive or non-finite shape from the moments, or a zero interior variance has NaN shapes.
 /// - Numerics: `common = mean (1 - mean) / variance - 1`, `alpha = mean common`, `beta = (1 - mean) common`,
 ///   with the interior mean and the sample (`ddof = 1`) variance. NumPy reduces a block of one column
-///   pairwise and a wider block row by row; the sums keep that order.
+///   pairwise and a wider block row by row; the sums keep that order for a C-ordered block. NumPy reduces a
+///   Fortran-ordered or transposed block column by column, which differs from this in the last few bits
+///   (1.4e-15 relative in the shapes, at most, measured).
 ///
 /// Values and shapes are dimensionless. Calendar columns follow [`crate`]; the caller selects the
 /// Calibration Period and rejects a value outside [0, 1].
@@ -164,10 +166,11 @@ pub fn beta_parameters(calibration: ArrayView2<'_, f64>) -> BetaFit {
 /// `I_x(alpha, beta)` of `x` clamped to [0, 1], by the crate's Cephes `incbet`. A NaN value, a NaN or
 /// non-positive shape gives NaN; 0 gives 0 and 1 gives 1. This is the bare CDF: the caller places the
 /// boundary masses, as `_distributions.beta.transform` does.
-/// It matches SciPy's Boost `ibeta` to `rtol = atol = 1e-10` for both shapes up to 1000 (at most 1.6e-12
-/// over 754,051 probe points, and 1.3e-11 after the inverse normal and the +-3.09 clip); the first points
-/// past 1e-10 appear near a shape of 2000 and the error grows to 2e-8 at 1e6, so the Python dispatch keeps
-/// SciPy above 1000 (`NUMERICS.md`, *Beta CDF*).
+/// It matches SciPy's Boost `ibeta` to `rtol = atol = 1e-10` for both shapes from 0.05 to 1000 (at most
+/// 1.8e-12, and 3.7e-11 after the inverse normal and the +-3.09 clip, over the probe grids). Above
+/// 1000 the error grows to 2e-8 at 1e6; below 0.05 the continued fraction needs thousands of terms and
+/// misses 1e-10 (1.5e-5 at `alpha` 1000, `beta` 1e-3). The Python dispatch keeps SciPy outside the
+/// range (`NUMERICS.md`, *Beta CDF*).
 /// `x` and the probability are dimensionless.
 /// See the `Measured accuracy` section in [`crate`], entry `standardized_index_beta`
 /// in `tests/parity_registry.py`. It measures a complete workflow, not this isolated CDF.
@@ -293,7 +296,9 @@ mod tests {
         let terms = [1e16, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, -1e16];
         assert_eq!(column_sum(8, 1, |row| terms[row]), 4.0);
         assert_eq!(column_sum(8, 2, |row| terms[row]), 0.0);
-        assert_eq!(column_sum(0, 1, |_| unreachable!()), -0.0);
+        // an empty sum is zero; its sign is no part of the contract (NumPy's reduction gives +0.0,
+        // `pairwise_sum` -0.0) and never reaches an output, since an empty column has a NaN variance
+        assert_eq!(column_sum(0, 1, |_| unreachable!()), 0.0);
         assert_eq!(column_sum(0, 2, |_| unreachable!()), 0.0);
     }
 
