@@ -239,9 +239,10 @@ def test_eddi_invalid_periodicity(
     calibration_year_end_monthly,
 ):
     """Test that invalid periodicity raises InvalidArgumentError."""
+    pet_values = pet_thornthwaite_mm.flatten()
     with pytest.raises(InvalidArgumentError, match="Invalid periodicity argument"):
         indices.eddi(
-            pet_values=pet_thornthwaite_mm.flatten(),
+            pet_values=pet_values,
             scale=6,
             data_start_year=data_year_start_monthly,
             calibration_year_initial=calibration_year_start_monthly,

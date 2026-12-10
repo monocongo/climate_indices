@@ -253,8 +253,9 @@ def test_a_malformed_crossref_response_is_a_lookup_failure(
     """A response that is not a work record raises the error the retry path handles."""
     opener = _Opener(payload)
     monkeypatch.setattr(verifier, "OPENER", opener)
+    fetch = cast(Any, verifier).fetch
     with pytest.raises(RuntimeError, match=reason):
-        cast(Any, verifier).fetch("10.1175/JAMC-D-19-0272.1")
+        fetch("10.1175/JAMC-D-19-0272.1")
     assert opener.calls
 
 
@@ -266,8 +267,9 @@ def test_a_response_larger_than_the_cap_is_a_lookup_failure(
     opener = _Opener(payload)
     monkeypatch.setattr(verifier, "OPENER", opener)
     monkeypatch.setattr(verifier, "MAX_RESPONSE", 64)
+    fetch = cast(Any, verifier).fetch
     with pytest.raises(RuntimeError, match="failed"):
-        cast(Any, verifier).fetch("10.1175/JAMC-D-19-0272.1")
+        fetch("10.1175/JAMC-D-19-0272.1")
     assert opener.calls
 
 

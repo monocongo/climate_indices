@@ -307,8 +307,9 @@ def test_interrupted_publication_keeps_the_published_manifest_recoverable(
 
     monkeypatch.setattr(Path, "replace", fail_on_metrics)
     for tag in ("two", "three"):
+        candidate = manifest(tag)
         with pytest.raises(OSError, match="interrupted"):
-            pilot._write_followup(tmp_path, {}, {"note": tag}, manifest(tag))
+            pilot._write_followup(tmp_path, {}, {"note": tag}, candidate)
         assert previous.read_bytes() == named, "a repeated interruption must not overwrite the recoverable manifest"
 
     monkeypatch.setattr(Path, "replace", real_replace)

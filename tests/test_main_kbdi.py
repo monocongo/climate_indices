@@ -115,16 +115,18 @@ class TestKBDIValidation:
         ],
     )
     def test_rejects_inapplicable_arguments(self, overrides, message):
+        arguments = _kbdi_arguments(**overrides)
         with pytest.raises(ValueError) as error:
-            cli_main._validate_args(_kbdi_arguments(**overrides))
+            cli_main._validate_args(arguments)
 
         assert str(error.value) == message
 
     def test_rejects_missing_temperature_variable(self, monkeypatch, kbdi_datasets):
         _patch_open_dataset(monkeypatch, kbdi_datasets)
 
+        arguments = _kbdi_arguments(var_name_temp="bogus")
         with pytest.raises(ValueError) as error:
-            cli_main._validate_args(_kbdi_arguments(var_name_temp="bogus"))
+            cli_main._validate_args(arguments)
 
         assert (
             str(error.value)
@@ -136,18 +138,20 @@ class TestKBDIValidation:
             time=kbdi_datasets["temp.nc"]["time"] + np.timedelta64(1, "D")
         )
         _patch_open_dataset(monkeypatch, kbdi_datasets)
+        arguments = _kbdi_arguments()
 
         with pytest.raises(ValueError) as error:
-            cli_main._validate_args(_kbdi_arguments())
+            cli_main._validate_args(arguments)
 
         assert str(error.value) == "Precipitation and temperature variables contain non-matching times"
 
     def test_rejects_time_dependent_temperature_dimensions(self, monkeypatch, kbdi_datasets):
         kbdi_datasets["temp.nc"] = kbdi_datasets["temp.nc"].expand_dims("division", axis=0)
         _patch_open_dataset(monkeypatch, kbdi_datasets)
+        arguments = _kbdi_arguments()
 
         with pytest.raises(ValueError) as error:
-            cli_main._validate_args(_kbdi_arguments())
+            cli_main._validate_args(arguments)
 
         assert str(error.value) == (
             "Invalid dimensions of the temperature variable: ('division', 'time') "

@@ -1,5 +1,6 @@
 """Wind-profile contracts; external numerical evidence lives in test_energy_reference."""
 
+from functools import partial
 from math import log, log1p
 from typing import Any, Literal
 from unittest import mock
@@ -233,15 +234,17 @@ def test_wind_calculation_failure_logs_and_propagates(method: Literal["power", "
     logger = mock.MagicMock()
     logger.bind.return_value = logger
     operation = "power" if method == "power" else "log"
+    calculation = (
+        partial(energy.wind_shear_exponent, [1], [2])
+        if method == "shear"
+        else partial(energy.hub_height_wind_speed, [1], 10, 100, method=method, roughness_length=0.03)
+    )
     with (
         mock.patch.object(_wind, "_logger", logger),
         mock.patch.object(np, operation, side_effect=MemoryError("synthetic failure")),
         pytest.raises(MemoryError, match="synthetic failure"),
     ):
-        if method == "shear":
-            energy.wind_shear_exponent([1], [2])
-        else:
-            energy.hub_height_wind_speed([1], 10, 100, method=method, roughness_length=0.03)
+        calculation()
     logger.info.assert_called_once_with("calculation_started")
     logger.error.assert_called_once()
     assert logger.error.call_args.args == ("calculation_failed",)

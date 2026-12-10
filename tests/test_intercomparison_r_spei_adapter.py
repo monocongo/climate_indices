@@ -97,8 +97,9 @@ def test_maximum_likelihood_is_log_logistic_only() -> None:
         "spei", {**POSITIONS, "distribution": "log_logistic", "estimator": "ml"}, _months(360, 1981)
     )
     assert arguments["fit"] == "max-lik"
+    times = _months(360, 1981)
     with pytest.raises(contract.ContractError, match="log_logistic only"):
-        mapping.standardized_call("spei", {**POSITIONS, "estimator": "ml"}, _months(360, 1981))
+        mapping.standardized_call("spei", {**POSITIONS, "estimator": "ml"}, times)
 
 
 @pytest.mark.parametrize(
@@ -113,15 +114,17 @@ def test_maximum_likelihood_is_log_logistic_only() -> None:
     ],
 )
 def test_positions_spei_cannot_realize_are_rejected(change: dict[str, Any], match: str) -> None:
+    times = _months(360, 1981)
     with pytest.raises(contract.ContractError, match=match):
-        mapping.standardized_call("spi", {**POSITIONS, **change}, _months(360, 1981))
+        mapping.standardized_call("spi", {**POSITIONS, **change}, times)
 
 
 @pytest.mark.parametrize("key", ["scale", "distribution", "estimator", "calibration_period"])
 def test_a_missing_required_position_is_rejected(key: str) -> None:
     positions = {k: v for k, v in POSITIONS.items() if k != key}
+    times = _months(360, 1981)
     with pytest.raises(contract.ContractError, match=key):
-        mapping.standardized_call("spi", positions, _months(360, 1981))
+        mapping.standardized_call("spi", positions, times)
 
 
 def _months(n: int, first_year: int = 2000) -> list[str]:
@@ -158,8 +161,9 @@ def test_the_effective_calibration_period_is_the_span_the_data_hold() -> None:
         (_months(354, 1981), "1981-01/2010-06"),
     ):
         assert mapping.standardized_call("spi", POSITIONS, times)[1]["calibration_period"] == applied
+    late_times = _months(120, 2011)
     with pytest.raises(contract.ContractError, match="shares no month with the data"):
-        mapping.standardized_call("spi", {**POSITIONS, "calibration_period": "1991/2000"}, _months(120, 2011))
+        mapping.standardized_call("spi", {**POSITIONS, "calibration_period": "1991/2000"}, late_times)
 
 
 @pytest.mark.parametrize(
@@ -188,8 +192,9 @@ def test_pet_positions_spei_cannot_realize_are_rejected(positions: dict[str, Any
     ],
 )
 def test_bad_pet_inputs_are_rejected(method: str, units: dict[str, str], match: str) -> None:
+    times = _months(24)
     with pytest.raises(contract.ContractError, match=match):
-        mapping.check_inputs("pet", _months(24), units, method)
+        mapping.check_inputs("pet", times, units, method)
 
 
 def test_dockerfile_verifies_the_locked_spei_tarball() -> None:
@@ -260,23 +265,26 @@ def test_compute_rejects_a_shifted_series_and_a_missing_image(
 ) -> None:
     adapter = _adapter()
     monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, rows, status))
+    spei_request = _spei_request()
     with pytest.raises(contract.ContractError, match=match):
-        adapter.compute(*_spei_request())
+        adapter.compute(*spei_request)
 
 
 def test_an_r_failure_and_a_malformed_series_are_contract_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     adapter = _adapter()
     monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, [], run_status=2))
+    spei_request = _spei_request()
     with pytest.raises(contract.ContractError, match="Rscript failed"):
-        adapter.compute(*_spei_request())
+        adapter.compute(*spei_request)
     for rows in (
         ["1981-01", "1981-02,1", "1981-03,2"],
         ["1981-01,0", "1981-02,0,0", "1981-03,0"],
         ["1981-01,0", "1981-02,x", "1981-03,0"],
     ):
         monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, rows))
+        spei_request = _spei_request()
         with pytest.raises(contract.ContractError, match="malformed series|not a number"):
-            adapter.compute(*_spei_request())
+            adapter.compute(*spei_request)
 
 
 def test_missing_docker_and_a_colon_in_a_mount_path_are_contract_errors(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -286,13 +294,15 @@ def test_missing_docker_and_a_colon_in_a_mount_path_are_contract_errors(monkeypa
         raise FileNotFoundError(command[0])
 
     monkeypatch.setattr(adapter.subprocess, "run", absent)
+    spei_request = _spei_request()
     with pytest.raises(contract.ContractError, match="docker is not installed"):
-        adapter.compute(*_spei_request())
+        adapter.compute(*spei_request)
     adapter = _adapter()
     monkeypatch.setattr(adapter, "_docker", _fake_docker(adapter, []))
     monkeypatch.setattr(adapter, "COMPUTE_R", ADAPTER_DIR / "a:b" / "compute.R")
+    spei_request = _spei_request()
     with pytest.raises(contract.ContractError, match="contains ':'"):
-        adapter.compute(*_spei_request())
+        adapter.compute(*spei_request)
 
 
 def test_compute_rejects_inputs_on_different_axes(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -316,8 +326,9 @@ def test_a_symlinked_container_output_is_refused(monkeypatch: pytest.MonkeyPatch
         return subprocess.CompletedProcess(args, 0, "", "")
 
     monkeypatch.setattr(adapter, "_docker", docker)
+    spei_request = _spei_request()
     with pytest.raises(contract.ContractError, match="series.csv as a regular file"):
-        adapter.compute(*_spei_request())
+        adapter.compute(*spei_request)
 
 
 @pytest.mark.parametrize(
@@ -344,8 +355,9 @@ def test_a_broken_versions_file_is_a_contract_error(monkeypatch: pytest.MonkeyPa
         return subprocess.CompletedProcess(args, 0, "", "")
 
     monkeypatch.setattr(adapter, "_docker", docker)
+    spei_request = _spei_request()
     with pytest.raises(contract.ContractError, match=match):
-        adapter.compute(*_spei_request())
+        adapter.compute(*spei_request)
 
 
 def test_a_container_output_that_is_not_utf8_is_a_contract_error(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -361,8 +373,9 @@ def test_a_container_output_that_is_not_utf8_is_a_contract_error(monkeypatch: py
         return subprocess.CompletedProcess(args, 0, "", "")
 
     monkeypatch.setattr(adapter, "_docker", docker)
+    spei_request = _spei_request()
     with pytest.raises(contract.ContractError, match="not UTF-8"):
-        adapter.compute(*_spei_request())
+        adapter.compute(*spei_request)
 
 
 def test_an_all_missing_pet_series_gets_no_fit_warning(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -381,8 +394,9 @@ def test_a_docker_command_that_hangs_is_a_contract_error(monkeypatch: pytest.Mon
 
     adapter = _adapter()
     monkeypatch.setattr(adapter.subprocess, "run", hang)
+    spei_request = _spei_request()
     with pytest.raises(contract.ContractError, match="docker image did not finish"):
-        adapter.compute(*_spei_request())
+        adapter.compute(*spei_request)
 
 
 # --- frozen outputs ---
