@@ -283,7 +283,8 @@ def test_marginals_never_exceed_the_shared_support(
 ) -> None:
     """``n_valid``, ``n_joint``, and every marginal come from one complete-case support."""
     result = compound.joint_statistics(align(np.array(exceedance), np.array(valid)), groupby="pooled", min_samples=1)
-    assert (int(result.n_valid), int(result.n_joint), *result.n_marginal.tolist()) == expected
+    counts = (int(result.n_valid), int(result.n_joint), *result.n_marginal.tolist())
+    assert counts == expected
     assert all(int(count) <= int(result.n_valid) for count in result.n_marginal)
     assert all(float(value) <= 1.0 for value in result.marginal_frequency)
 
@@ -606,7 +607,8 @@ def test_never_mutates_the_input_arrays() -> None:
     compound.joint_statistics(align(hazard, valid), groupby="pooled", min_samples=1)
     assert np.array_equal(hazard, before[0])
     assert np.array_equal(valid, before[1])
-    assert hazard.flags.writeable and valid.flags.writeable
+    assert hazard.flags.writeable
+    assert valid.flags.writeable
 
 
 def test_lifecycle_events_are_emitted_on_success() -> None:

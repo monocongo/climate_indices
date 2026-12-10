@@ -2005,7 +2005,8 @@ def test_ci_commands_use_fresh_lock_and_prepared_environment(workflow_path: Path
     exports = [command for command in commands if command.startswith(("run: uv export", "uv export"))]
     runs = [command for command in commands if "uv run " in command]
 
-    assert ordinary_syncs and all("--locked" in command for command in ordinary_syncs)
+    assert ordinary_syncs
+    assert all("--locked" in command for command in ordinary_syncs)
     assert all("--locked" in command for command in exports)
     assert "--frozen" not in workflow
     assert runs

@@ -172,11 +172,15 @@ def test_shear_requires_ordered_positive_heights(lower: float, upper: float) -> 
 
 def test_scalar_empty_and_custom_height_inputs() -> None:
     result = energy.hub_height_wind_speed(5, np.float64(20), np.int64(80), alpha=0.5)
-    assert isinstance(result, np.ndarray) and result.shape == () and result.dtype == np.float64
+    assert isinstance(result, np.ndarray)
+    assert result.shape == ()
+    assert result.dtype == np.float64
     assert result == 10
     np.testing.assert_array_equal(energy.hub_height_wind_speed([2], 2**70, 2**70), [2])
     shear = energy.wind_shear_exponent(5, 10, lower_height=20, upper_height=80)
-    assert isinstance(shear, np.ndarray) and shear.shape == () and shear.dtype == np.float64
+    assert isinstance(shear, np.ndarray)
+    assert shear.shape == ()
+    assert shear.dtype == np.float64
     assert shear == pytest.approx(0.5)
     assert energy.hub_height_wind_speed([], 10, 100).shape == (0,)
     assert energy.wind_shear_exponent([], []).shape == (0,)

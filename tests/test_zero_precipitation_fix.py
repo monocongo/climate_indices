@@ -331,9 +331,8 @@ class TestZeroPrecipitationFix:
 
         # Verify SPI values are within valid range
         valid_spi = valid_period[~np.isnan(valid_period)]
-        assert np.all(valid_spi >= -3.09) and np.all(valid_spi <= 3.09), (
-            "All SPI values should be within the valid range [-3.09, 3.09]"
-        )
+        assert np.all(valid_spi >= -3.09), "All SPI values should be within the valid range [-3.09, 3.09]"
+        assert np.all(valid_spi <= 3.09), "All SPI values should be within the valid range [-3.09, 3.09]"
 
         # Check that wet and dry seasons show expected SPI patterns
         # Wet season should have higher (less negative) SPI values on average
@@ -436,9 +435,9 @@ class TestZeroPrecipitationFix:
                 # Check that we get some valid values
                 valid_spi = spi_values[~np.isnan(spi_values)]
                 if len(valid_spi) > 0:
-                    assert np.all(valid_spi >= -3.09) and np.all(valid_spi <= 3.09), (
-                        f"SPI values out of range for {pattern_name} with {distribution.value}"
-                    )
+                    out_of_range = f"SPI values out of range for {pattern_name} with {distribution.value}"
+                    assert np.all(valid_spi >= -3.09), out_of_range
+                    assert np.all(valid_spi <= 3.09), out_of_range
 
     def _create_seasonal_zero_pattern(self, years, months_per_year):
         """Create precipitation data with seasonal zero patterns."""
