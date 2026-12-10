@@ -2207,3 +2207,67 @@ Read each row with these limits:
   hardware and versions recorded, and an equivalence check before a timing
   counts. Method is not matched across the two Palmer lineages, and nothing here
   compiles just in time or uses Dask.
+
+## Left-censored GEV and GLO fits (#1787)
+
+`lmoments.fit_censored` dispatches `"gev"` and `"glo"` fits of a plain float64 ndarray to the
+`fit_censored` kernel. It solves the same shape equation as the Python fit, one column at a time,
+and columns that share a censored share reuse its constants and bridge coefficients. The snippet
+runs the dispatched call on both backends, asserts that the kernel ran and that the fits agree at
+the documented tolerance (see `Censored GEV and GLO fits` in `crates/climate-indices/NUMERICS.md`),
+and times them. Build the extension first and keep the machine quiet; the Rust call includes the
+binding's copy of the block.
+
+```bash
+uv run maturin develop --release
+uv run python - <<'PY'
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path("benchmarks").resolve()))
+from rust_vs_python import measure_backends, native_policy
+from climate_indices import lmoments
+from tests import conftest
+
+block = np.random.default_rng(1787).gamma(2.0, 3.0, size=(40, 100_000))
+with native_policy(), pytest.MonkeyPatch.context() as patch:
+    for threshold in (-10.0, 2.0, 5.0):  # 0%, about 14%, and about 50% of the values censored
+        for distribution in ("gev", "glo"):
+            run = lambda: lmoments.fit_censored(block, threshold, distribution)
+            rust, python, calls = conftest.rust_and_python(patch, lmoments, run)
+            assert calls == {"fit_censored"}
+            for ours, wanted in zip(rust, python, strict=True):
+                np.testing.assert_allclose(ours, wanted, rtol=1e-8, atol=1e-9, equal_nan=True)
+            patch.undo()
+            rust_seconds, python_seconds = measure_backends(run, run, repeats=5)
+            print(f"{distribution} threshold={threshold:5.1f} python={python_seconds * 1e3:7.1f} ms "
+                  f"rust={rust_seconds * 1e3:7.1f} ms speedup={python_seconds / rust_seconds:.2f}x")
+PY
+```
+
+Measured on an Apple silicon laptop in a release build, 100,000 cells of 40 values drawn from
+`gamma(2.0, 3.0)`, best of five interleaved runs. The machine was shared at the time, so the
+figures are CPU time of the dispatched call, which equalled wall time on each run; a rerun on a
+quiet machine prints wall-clock figures.
+
+| Distribution | Threshold | Censored | Python (ms) | Rust (ms) | Speedup |
+| --- | --- | --- | --- | --- | --- |
+| GEV | -10.0 | 0% | 240.0 | 102.8 | 2.34x |
+| GEV | 2.0 | 14% | 773.1 | 770.8 | 1.00x |
+| GEV | 5.0 | 50% | 917.0 | 905.3 | 1.01x |
+| GLO | -10.0 | 0% | 198.3 | 68.0 | 2.92x |
+| GLO | 2.0 | 14% | 756.4 | 289.1 | 2.62x |
+| GLO | 5.0 | 50% | 1036.2 | 374.0 | 2.77x |
+
+The GLO fit gains at every censoring level; the GEV fit gains only with nothing censored. Each
+root iteration evaluates three incomplete integrals: `gammainc` for
+the GEV fit and `betaincc` for the GLO fit. A rough check of the crate's `igam` found it no faster
+than `scipy.special.gammainc` (1,000,000 calls through the `gamma_probabilities` kernel, which adds
+a little overhead of its own, took 111 ms against 79 ms), so the GEV port removes NumPy overhead and
+little else. That is the whole gain with nothing censored. The reason the GLO fit gains more was
+not isolated. A per-share table of sub-brackets gained about 15% on the censored GEV fit and was
+left out, because it made a column's iterates depend on how many columns with the same share
+preceded it.
