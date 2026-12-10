@@ -530,7 +530,7 @@ There is no spatial sample.
 ## ERA5 meteorology: `T1b/era5-pm` and `T3/era5-pm`
 
 REFIMPL-10 follow-up, [#1723](https://github.com/monocongo/climate_indices/issues/1723).
-Status: rule proposed 2026-12-09; nothing retrieved yet.
+Status: rule proposed 2026-12-09; one point, De Bilt, retrieved 2026-12-10 to test the request (see the amendment below); the rest not retrieved.
 This rule is committed before any request is made and before any PET or index is computed from these inputs.
 `T1b` holds precipitation and temperature, and `T3` holds precipitation and computed PET.
 Neither holds the radiation, humidity, pressure, and wind that FAO-56 Penman-Monteith needs.
@@ -585,9 +585,11 @@ The extent is the whole of each location's series, so there is nothing to choose
 
    Means add the 24 values in time order in float64 and divide by 24.
    Each value is stored as float32.
-4. The days are the local dates 1940-01-02 through 2024-12-31 at every location.
-   1940-01-01 is incomplete east of Greenwich, so it is dropped everywhere.
-   A missing hour stops the construction with an error and nothing is filled.
+4. The days are the local dates 1940-01-03 through 2024-12-31 at every location.
+   1940-01-01 is incomplete east of Greenwich, and ERA5 has no radiation accumulation for that UTC day, so a local day east of 22.5 E needs it on 1940-01-02.
+   Both days are dropped everywhere.
+   A missing hour or a value that is not finite in a local day stops the construction with an error, and nothing is filled.
+   Hours outside the local days are not read.
 5. Units stay as distributed.
    The conversion to degrees Celsius, the 10 m to 2 m wind adjustment, vapour pressures, and net radiation belong to the study configuration.
 
@@ -605,12 +607,20 @@ The extent is the whole of each location's series, so there is nothing to choose
   A difference between `T3` PET and a PET computed from these inputs is not a difference between implementations, and #1623 must not read it as one.
 - `ssrd` is all-sky downward shortwave radiation.
   The albedo and the longwave terms belong to the study.
+  It has a few hourly values just below zero (six at De Bilt, none below -6 J m-2, against a maximum of 3.2 MJ m-2).
+  The tier keeps them as distributed; clipping belongs to the study.
 - No `T1` division series, no CONUS gridMET sample, and no station soil water capacity.
 
 **Terms.** CC-BY-4.0 on the dataset page and in its catalogue record.
 Downloading needs a CDS account that has accepted the licence.
 Cite Hersbach et al. (2020), [doi:10.1002/qj.3803](https://doi.org/10.1002/qj.3803), and the dataset DOI and the attribution notice that the licence prescribes, both of which the acquisition records.
 The series are values computed from the hourly data, not Copernicus's original files.
+
+**Amendment, 2026-12-10.** The first retrieval, De Bilt (`KNMI260`), showed that `ssrd` is not finite for the 24 hours of 1940-01-01 and for no other hour; the other five variables are finite throughout.
+The rule had started every series on 1940-01-02, whose radiation window reaches back into 1940-01-01 at the locations east of 22.5 E, such as Blagovescensk and Sydney.
+The first day is now 1940-01-03.
+No PET or index had been computed from these inputs, and nothing else in the rule changed.
+That retrieval also confirmed, from the first and last non-zero `ssrd` stamps on the solstices at De Bilt, that ERA5 accumulates radiation over the hour that ends at the stamp: 04:00 to 20:00 UTC on 2018-06-21 and 08:00 to 16:00 UTC on 2003-12-21.
 
 **Committed.** Proposed, for the maintainer to confirm at acquisition, as for `T1b` and `T3`:
 the `T1b/era5-pm` daily series are committed if their size allows, and `T3/era5-pm` is committed as records and a node list only.

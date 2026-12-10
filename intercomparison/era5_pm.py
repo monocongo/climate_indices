@@ -2,7 +2,7 @@
 
 The rule is in ``docs/research/reference-papers/inputs.md`` under "ERA5 meteorology"; this module applies it
 and changes nothing in it. Hourly ERA5 single-level values at a point become daily values for the local mean
-solar days 1940-01-02 through 2024-12-31:
+solar days 1940-01-03 through 2024-12-31:
 
     tmax, tmin   K       maximum and minimum of the 24 hourly 2 m temperatures
     d2m          K       mean of the 24 hourly 2 m dewpoints
@@ -43,7 +43,7 @@ import numpy as np
 
 INPUTS_DIR = Path(__file__).resolve().parent / "inputs"
 
-FIRST_DAY = np.datetime64("1940-01-02")
+FIRST_DAY = np.datetime64("1940-01-03")  # ERA5 has no ssrd for 1940-01-01, which a day east of 22.5 E needs
 LAST_DAY = np.datetime64("2024-12-31")
 DAILY = ("tmax", "tmin", "d2m", "sp", "ws10", "ssrd")
 DATASET = "reanalysis-era5-single-levels-timeseries"
@@ -100,24 +100,29 @@ def daily_from_hourly(
         ``LAST_DAY``.
 
     Raises:
-        SystemExit: If an hour is missing, a value is not finite, or the series does not cover the local days.
+        SystemExit: If an hour is missing, a value in the local days is not finite, or the series does not cover them.
     """
     hours = np.asarray(hours, dtype="datetime64[h]")
     series = {"t2m": t2m, "d2m": d2m, "sp": sp, "u10": u10, "v10": v10, "ssrd": ssrd}
     if not np.all(np.diff(hours) == np.timedelta64(1, "h")):
         raise SystemExit("the hourly stamps are not consecutive: an hour is missing or repeated")
     for name, values in series.items():
-        if len(values) != len(hours) or not np.all(np.isfinite(values)):
-            raise SystemExit(f"{name}: the length differs from the stamps, or a value is not finite")
+        if len(values) != len(hours):
+            raise SystemExit(f"{name}: {len(values)} values for {len(hours)} stamps")
     days = int((LAST_DAY - FIRST_DAY).astype(np.int64)) + 1
     start = int(
         ((FIRST_DAY.astype("datetime64[h]") - np.timedelta64(utc_offset_hours(lon), "h")) - hours[0]).astype(np.int64)
     )
     if start < 0 or start + 1 + 24 * days > len(hours):
-        raise SystemExit("the hourly series does not cover every local day from 1940-01-02 to 2024-12-31")
+        raise SystemExit("the hourly series does not cover every local day from 1940-01-03 to 2024-12-31")
 
     def block(values: np.ndarray, shift: int = 0) -> np.ndarray:
-        return np.asarray(values, dtype=np.float64)[start + shift : start + shift + 24 * days].reshape(days, 24)
+        used = np.asarray(values, dtype=np.float64)[start + shift : start + shift + 24 * days]
+        if not np.all(np.isfinite(used)):
+            raise SystemExit(
+                "a value in the hours of the local days is not finite"
+            )  # the hours outside them are not read
+        return used.reshape(days, 24)
 
     t, u, v = block(t2m), block(u10), block(v10)
     out = {

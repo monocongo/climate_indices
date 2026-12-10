@@ -57,7 +57,7 @@ def test_utc_offset_rounds_half_up_to_whole_hours(lon: float, offset: int) -> No
 
 
 @pytest.mark.parametrize("lon", [-119.0553, 17.9331, 127.5, 180.0, -180.0])
-@pytest.mark.parametrize("day", ["1940-01-02", "1940-02-29", "1999-07-15", "2024-12-31"])
+@pytest.mark.parametrize("day", ["1940-01-03", "1940-02-29", "1999-07-15", "2024-12-31"])
 def test_daily_values_match_an_independent_selection_by_local_stamp(
     hourly: dict[str, np.ndarray], lon: float, day: str
 ) -> None:
@@ -86,8 +86,8 @@ def test_daily_values_match_an_independent_selection_by_local_stamp(
 def test_daily_series_cover_every_local_day_from_first_to_last(hourly: dict[str, np.ndarray]) -> None:
     daily = era5.daily_from_hourly(HOURS, lon=-119.0553, **hourly)
     assert set(daily) == set(era5.DAILY)
-    assert {len(values) for values in daily.values()} == {31046}
-    assert (era5.LAST_DAY - era5.FIRST_DAY).astype(np.int64) + 1 == 31046
+    assert {len(values) for values in daily.values()} == {31045}
+    assert (era5.LAST_DAY - era5.FIRST_DAY).astype(np.int64) + 1 == 31045
 
 
 def test_wind_speed_is_the_mean_of_speeds_not_the_speed_of_the_mean(hourly: dict[str, np.ndarray]) -> None:
@@ -106,7 +106,7 @@ def test_radiation_stamped_at_local_midnight_belongs_to_the_day_that_ends_there(
     daily = era5.daily_from_hourly(HOURS, lon=lon, **{**hourly, "ssrd": ssrd})
     first = int(era5.FIRST_DAY.astype("datetime64[D]").astype(np.int64))
     # The 00:00 stamp of day d + 1 is the last hour of day d.
-    assert np.array_equal(daily["ssrd"], np.arange(first + 1, first + 1 + 31046, dtype=np.float32))
+    assert np.array_equal(daily["ssrd"], np.arange(first + 1, first + 1 + 31045, dtype=np.float32))
 
 
 def test_a_missing_hour_stops_the_construction(hourly: dict[str, np.ndarray]) -> None:
@@ -123,12 +123,25 @@ def test_a_value_that_is_not_finite_stops_the_construction(hourly: dict[str, np.
         era5.daily_from_hourly(HOURS, lon=0.0, **{**hourly, "sp": bad})
 
 
+@pytest.mark.parametrize("lon", [-180.0, -119.0553, 0.0, 17.9331, 127.5, 151.205, 180.0])
+def test_the_radiation_that_ERA5_lacks_for_the_first_utc_day_is_never_read(
+    hourly: dict[str, np.ndarray], lon: float
+) -> None:
+    # The first retrieval had ssrd = NaN for all 24 hours of 1940-01-01 and nothing else.
+    lacking = hourly["ssrd"].copy()
+    lacking[:24] = np.nan
+    without = era5.daily_from_hourly(HOURS, lon=lon, **{**hourly, "ssrd": lacking})
+    with_all = era5.daily_from_hourly(HOURS, lon=lon, **hourly)
+    for name in era5.DAILY:
+        assert np.array_equal(without[name], with_all[name]), name
+
+
 @pytest.mark.parametrize(("lon", "cut"), [(-180.0, "end"), (180.0, "start")])
 def test_a_series_that_misses_a_local_day_stops_the_construction(
     hourly: dict[str, np.ndarray], lon: float, cut: str
 ) -> None:
-    # At -180 the last radiation stamp is 2025-01-01 12:00 UTC; at +180 the first local day starts 1940-01-01 12:00 UTC.
-    keep = slice(None, -36) if cut == "end" else slice(24, None)
+    # At -180 the last radiation stamp is 2025-01-01 12:00 UTC; at +180 the first local day starts 1940-01-02 12:00 UTC.
+    keep = slice(None, -36) if cut == "end" else slice(37, None)
     short = {name: values[keep] for name, values in hourly.items()}
     with pytest.raises(SystemExit, match="does not cover"):
         era5.daily_from_hourly(HOURS[keep], lon=lon, **short)
