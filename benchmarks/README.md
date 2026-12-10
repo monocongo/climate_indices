@@ -2270,3 +2270,67 @@ little else. That is the whole gain with nothing censored. The reason the GLO fi
 not isolated. A per-share table of sub-brackets gained about 15% on the censored GEV fit and was
 left out, because it made a column's iterates depend on how many columns with the same share
 preceded it.
+
+## Beta port (#1432)
+
+`_distributions/beta.py` dispatches the method-of-moments fit and the CDF behind
+`standardized_index(..., Distribution.beta)` to `beta::beta_parameters` and `beta::beta_cdf_block`.
+The CDF is the crate's Cephes `incbet`, not SciPy's Boost `ibeta`; the two agree to `1e-10`
+(see `Beta CDF` in `crates/climate-indices/NUMERICS.md`). The port was accepted for crate
+completeness, so a speedup was not the aim. The snippet runs the dispatched call on both
+backends, asserts that both kernels ran and that the indices agree at the contract, and times
+them. Build the extension first and keep the machine quiet.
+
+```bash
+uv run maturin develop --release
+uv run python - <<'PY'
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path("benchmarks").resolve()))
+from rust_vs_python import measure_backends, native_policy
+from climate_indices import compute
+from climate_indices.drought import indices
+from tests import conftest
+
+rng = np.random.default_rng(1432)
+args = (1, indices.Distribution.beta, 1950, 1951, 2009, compute.Periodicity.monthly)
+with native_policy(), pytest.MonkeyPatch.context() as patch:
+    for cells in (1, 64, 4096):
+        # 60 years of monthly bounded values with 5% exact zeros, as (time, cells, 1)
+        values = rng.beta(2.0, 3.0, size=(60 * 12, cells, 1))
+        values[rng.random(values.shape) < 0.05] = 0.0
+        run = lambda: indices.standardized_index(values, *args, aggregation="mean", spatial_time_major=True)
+        rust, python, calls = conftest.rust_and_python(patch, compute, run)
+        assert {"beta_cdf", "beta_parameters"} <= calls
+        np.testing.assert_allclose(rust, python, rtol=1e-10, atol=1e-10, equal_nan=True)
+        patch.undo()
+        rust_seconds, python_seconds = measure_backends(run, run, repeats=5)
+        print(f"cells={cells:5d} python={python_seconds * 1e3:8.2f} ms rust={rust_seconds * 1e3:8.2f} ms "
+              f"speedup={python_seconds / rust_seconds:.2f}x")
+PY
+```
+
+Measured on an Apple silicon laptop in a release build, 60 years of monthly values in (0, 1) with
+5% exact zeros per cell, a Timescale of 1, best of five interleaved runs. The machine was shared
+at the time (a one-minute load average of 10 on 10 cores), so each figure is the best of five and
+a quiet rerun can differ.
+
+| Cells | Python (ms) | Rust (ms) | Speedup |
+| --- | --- | --- | --- |
+| 1 | 0.47 | 0.30 | 1.59x |
+| 64 | 10.38 | 4.28 | 2.43x |
+| 4,096 | 581.79 | 265.40 | 2.19x |
+
+The registry's two entries (`standardized_index_beta`, a single 35-year series, and
+`standardized_index_beta_spatial_block`) measured 0.230 ms against 0.320 ms (1.39x) and 0.277 ms
+against 0.455 ms (1.64x) in `uv run benchmarks/rust_vs_python.py --repeat 7 --skip-sweep
+--skip-threads --skip-dask` under the same load. Per call the crate's Criterion benchmarks
+(`cargo bench -p climate-indices --bench kernels -- beta`, 40 years by 12 months per cell) take
+0.95 microseconds for the fit and 27.0 microseconds for the CDF of one cell, and 29.7 and 910
+microseconds for 32 cells. The Rust column includes the native inverse normal (`norm_ppf`), which the
+Python column replaces with SciPy's, and both columns include the boundary-mass mixing, which stays
+in Python, so the speedup is that of the whole call, not of the CDF kernel alone.

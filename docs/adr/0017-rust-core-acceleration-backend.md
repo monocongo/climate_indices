@@ -27,6 +27,12 @@ Amended again by [#1493](https://github.com/monocongo/climate_indices/pull/1493)
 item 4's operation-order rule for KBDI's complete-input path, which reorders the drying
 term within the `1e-10` contract; item 4 now names it.
 
+Amended a third time by [#1432](https://github.com/monocongo/climate_indices/issues/1432):
+item 7 now covers the routines SciPy takes from Boost Math, where the crate's Cephes
+`incbet` port stands in for `ibeta` and the measured gap is recorded in
+`crates/climate-indices/NUMERICS.md`. The beta CDF is ported on that basis, with no tolerance
+exception.
+
 ## Context
 
 The per-index computations behind `climate_indices` — distribution fits, inverse
@@ -134,6 +140,11 @@ contract more thoroughly than leaving the performance on the table.
    replaced with a generic crate implementation, because the generic versions do not
    hold the parity contract in the transformed tails. SciPy's own build-dependent
    multiply-add fusion is reproduced by `special::mul_add` on aarch64.
+   Where SciPy evaluates a Boost Math routine (`ibeta` behind `betainc`, `betaincc` and the beta
+   CDF), the crate uses its Cephes `incbet` and `incbetc` port, with the departures from the
+   Cephes source that the measurement requires, and records the measured gap in
+   `crates/climate-indices/NUMERICS.md`, as for the Pearson Type III shape, the censored GLO
+   fit and the beta CDF.
 
 8. **Hatchling stays the PEP 517 backend; maturin builds the extension for
    development.** The published sdist and wheel remain pure Python, install without
