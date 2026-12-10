@@ -5,7 +5,7 @@ import json
 import logging
 import multiprocessing
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ProcessPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
@@ -18,6 +18,7 @@ import pytest
 import structlog
 import xarray as xr
 from hypothesis import settings as hypothesis_settings
+from scipy import special as scipy_special
 
 from climate_indices import _native_backend, compute, logging_config, runs
 from climate_indices.compound import _bootstrap as compound_bootstrap
@@ -145,21 +146,40 @@ class NativeRecorder:
         return record
 
 
+#: The kernels whose guards also decline on SciPy's caller-requested special-function
+#: diagnostics (``compute._native_gamma_ks_statistics``, ``compute._native_pearson_ks_statistics``).
+SPECIAL_FUNCTION_KERNELS = frozenset({"gamma_ks_statistics", "pearson_ks_statistics"})
+
+
+def _blocked_policy_reason(kernels: Iterable[str]) -> str | None:
+    """Why ``kernels`` cannot reach Rust under the caller's reporting policy, or None."""
+    if not _native_backend.policy_allows():
+        return "a RuntimeWarning error filter or context-aware warnings keep native dispatch on Python"
+    if set(kernels) & SPECIAL_FUNCTION_KERNELS and any(
+        policy != "ignore" for name, policy in scipy_special.geterr().items() if name != "memory"
+    ):
+        return "a SciPy special-function error policy keeps the K-S statistics kernels on Python"
+    return None
+
+
 @contextmanager
-def native_errstate() -> Iterator[None]:
+def native_errstate(kernels: Iterable[str] = ()) -> Iterator[None]:
     """Ignore NumPy's floating-point errors so a run can reach the Rust kernels, or stop the test.
 
     The kernels do not implement NumPy's floating-point reporting policies, so ``np.errstate``
-    is what lets dispatch reach them. It cannot lift the two warning policies that
+    is what lets dispatch reach them. It cannot lift the warning policies that
     ``_native_backend.policy_allows`` also declines on, a ``RuntimeWarning`` error filter
     (``-W error::RuntimeWarning``) and Python 3.14 context-aware warnings. Under either, the
     "Rust" run silently takes the Python path and every recorded-kernel check fails without
     naming the cause, so the test stops here with the reason instead: a skip, or a failure under
     ``CLIMATE_INDICES_REQUIRE_NATIVE=1`` so a native CI leg never passes by skipping.
+
+    ``kernels`` names the kernels the run must reach, so the SciPy policy, which only the K-S
+    statistics guards consult, stops a run only where it can actually decline one.
     """
     with np.errstate(all="ignore"):
-        if not _native_backend.policy_allows():
-            reason = "a RuntimeWarning error filter or context-aware warnings keep native dispatch on Python"
+        reason = _blocked_policy_reason(kernels)
+        if reason is not None:
             if os.environ.get("CLIMATE_INDICES_REQUIRE_NATIVE") == "1":
                 pytest.fail(reason)
             pytest.skip(reason)

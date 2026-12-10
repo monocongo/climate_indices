@@ -877,7 +877,11 @@ def run_parity(monkeypatch: pytest.MonkeyPatch, entry: Entry, values: np.ndarray
     drawn = SAMPLES[entry.family] if values is None else values
     recorder = conftest.NativeRecorder(conftest.import_native())
     # an undispatched entry calls its kernels directly, so the warning policy cannot keep it on Python
-    guard = np.errstate(all="ignore") if entry.dispatch is conftest.UNDISPATCHED else conftest.native_errstate()
+    guard = (
+        np.errstate(all="ignore")
+        if entry.dispatch is conftest.UNDISPATCHED
+        else conftest.native_errstate(entry.kernels)
+    )
     # the context also restores every dispatch module, so one entry never leaves
     # another entry's module patched to None
     with guard, monkeypatch.context() as patch:
