@@ -212,13 +212,17 @@ def cdf(values: np.ndarray, parameters: Mapping[str, Any]) -> np.ndarray:
     """Continuous GLO CDF, using the Rust kernel when the native gate allows.
 
     The kernel takes a block only under the all-ignore NumPy error policy, so the default policy goes straight to
-    NumPy without building the arrays the kernel would need. The reshape below needs a plain array: a labelled
-    series cannot take the new axis, and its labels would be dropped.
+    NumPy without building the arrays the kernel would need. Labelled or masked operands stay on the Python path.
     """
     locs, scales, shapes = parameters["loc"], parameters["scale"], parameters["shape"]
-    if _native_backend.policy_allows() and _native_backend.plain_float64(values):
+    operands = (locs, scales, shapes)
+    if (
+        _native_backend.policy_allows()
+        and _native_backend.plain_float64(values)
+        and all(type(operand) is np.ndarray or np.isscalar(operand) for operand in operands)
+    ):
         column = values.ndim == 1
-        arrays = (np.asanyarray(locs), np.asanyarray(scales), np.asanyarray(shapes))
+        arrays = tuple(np.asarray(operand) for operand in operands)
         # a series is one column, so a parameter with a leading axis of its own would lose it, where NumPy broadcasts it
         if not column or all(array.ndim < 2 for array in arrays):
             native = _native_cdf(values[:, np.newaxis] if column else values, *arrays)

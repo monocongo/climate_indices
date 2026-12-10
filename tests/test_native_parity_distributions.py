@@ -541,6 +541,22 @@ def test_a_labelled_series_keeps_the_python_loglogistic_cdf(monkeypatch):
     np.testing.assert_allclose(np.asarray(result), expected, rtol=RTOL, atol=ATOL)
 
 
+def test_loglogistic_cdf_does_not_drop_parameter_coordinates(monkeypatch):
+    values = np.array([[-1.0, 1.0]])
+    dims = ("year", "period")
+    loc = xr.DataArray([[0.0, 0.0]], dims=dims, coords={"period": ["a", "b"]})
+    scale = xr.DataArray([[2.0, 1.0]], dims=dims, coords={"period": ["b", "a"]})
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with conftest.native_errstate():
+        _distributions.loglogistic.cdf(values, {"loc": loc.values, "scale": scale.values, "shape": 0.0})
+        assert recorder.calls == {"loglogistic_cdf"}
+        recorder.calls.clear()
+        result = _distributions.loglogistic.cdf(values, {"loc": loc, "scale": scale, "shape": 0.0})
+    assert not recorder.calls
+    np.testing.assert_allclose(result, scipy.special.expit([[-1.0, 0.5]]), rtol=RTOL, atol=ATOL)
+
+
 @pytest.mark.parametrize("varying", ["loc", "scale", "shape"])
 def test_year_varying_parameters_keep_the_python_loglogistic_cdf(monkeypatch, precips_mm_monthly, varying):
     """The transform rejects them, but the family CDF takes any caller's; the kernel takes one per step.
