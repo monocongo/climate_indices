@@ -1385,17 +1385,13 @@ def _resolve_cf_metadata(
 
 
 def _apply_output_range_attributes(output_attrs: dict[str, Any], func_name: str, valid_kwargs: dict[str, Any]) -> None:
-    """Declare the output range of PNP and ``_spai``.
-
-    ``build_output_attrs`` already omits the input's range. PNP is a ratio, so it
-    declares ``valid_min`` 0.0 with no finite upper bound, as the CLI path
-    (``_cli_output.build_index_attrs``) already does.
-    """
-    if func_name in {"percentage_of_normal", "_spai"}:
-        if func_name == "_spai":
-            output_attrs.update(standardized_output_bounds(valid_kwargs.get("output_scale", "normal")))
-        else:
-            output_attrs["valid_min"] = 0.0
+    """Declare default bounds for PNP and ``_spai`` unless ``valid_range`` is set."""
+    if "valid_range" in output_attrs:
+        return
+    if func_name == "_spai":
+        output_attrs.update(standardized_output_bounds(valid_kwargs.get("output_scale", "normal")))
+    elif func_name == "percentage_of_normal":
+        output_attrs["valid_min"] = 0.0
 
 
 def _finalize_ufunc_result(
@@ -1502,6 +1498,10 @@ def _apply_spi_output_attributes(
     spi_attrs = spi_output_attributes(
         valid_kwargs.get("zero_handling", "classic"), valid_kwargs.get("output_scale", "normal")
     )
+    # CF does not allow valid_min or valid_max alongside valid_range.
+    if "valid_range" in output_attrs:
+        del spi_attrs["valid_min"]
+        del spi_attrs["valid_max"]
     caller_references = (cf_metadata or {}).get("references")
     spi_references = spi_attrs["references"]
     if caller_references and isinstance(spi_references, str) and caller_references not in spi_references:

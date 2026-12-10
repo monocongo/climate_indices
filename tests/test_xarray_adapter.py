@@ -1856,6 +1856,29 @@ class TestEndToEndIntegration:
         if cf_metadata is not None:
             assert result.attrs["long_name"] == cf_metadata["long_name"]
 
+    @pytest.mark.parametrize(
+        ("kernel", "kwargs", "valid_range"),
+        [
+            (indices.spi, {"distribution": indices.Distribution.gamma}, [-3.09, 3.09]),
+            (indices._spai, {"distribution": indices.Distribution.normal}, [-3.09, 3.09]),
+            (indices.percentage_of_normal, {}, [0.0, 5.0]),
+        ],
+    )
+    def test_declared_valid_range_replaces_generated_bounds(
+        self, sample_monthly_precip_da, kernel, kwargs, valid_range
+    ):
+        wrapped = xarray_adapter(
+            calendar="periodicity",
+            inferred_parameters=INFER_TIME_PARAMETERS,
+            cf_metadata={"valid_range": valid_range},
+        )(kernel)
+
+        result = wrapped(sample_monthly_precip_da, scale=1, **kwargs)
+
+        assert isinstance(result, xr.DataArray)
+        assert result.attrs["valid_range"] == valid_range
+        assert not {"valid_min", "valid_max"} & result.attrs.keys()
+
     def test_spi_with_calculation_metadata_keys(self, sample_monthly_precip_da):
         """SPI with calculation_metadata_keys captures scale, distribution, and history."""
         # wrap SPI with calculation metadata capture

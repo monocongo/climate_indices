@@ -358,4 +358,8 @@ Policy: library adapters that use `CF_METADATA` set `standard_name` only when th
 `build_output_attrs()` and the public `xarray_adapter` extension interface accept caller-supplied metadata without validating standard names. When `cf_metadata=None`, they preserve an input `standard_name`. These extension paths are outside the registry policy.
 
 **CF Range Omission**:
-Policy: `build_output_attrs()` never copies an input's `valid_min`, `valid_max`, `valid_range` or `actual_range` onto an output. They bound the input quantity (rainfall, temperature), and CF readers may mask every output value outside them, such as every negative SPEI. An output carries a range only when its `cf_metadata` or adapter declares one (SPI, PNP, the compound hazards, the CLI's `extra`). Unlike `standard_name`, the omission also holds on the `cf_metadata=None` extension path.
+Policy: `build_output_attrs()` never copies an input's `valid_min`, `valid_max`, `valid_range`, or `actual_range` to an output.
+These attributes describe the input values. A CF reader can mask output values that fall outside the input's valid range.
+Unlike `standard_name`, these attributes are omitted even when `cf_metadata=None`.
+The output carries range attributes only when `cf_metadata` or the adapter declares them.
+An explicit `valid_range` replaces the default bounds for SPI and SPAI and the default lower bound for PNP.
