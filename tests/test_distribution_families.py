@@ -448,7 +448,7 @@ def test_pearson_cdf_runs_under_the_callers_numpy_error_policy(monkeypatch: pyte
 
 
 def test_pearson_cdf_skips_the_kernel_gate_outside_the_ignore_policy(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Diagnostics call the CDF once per series, so the default policy goes straight to SciPy (measured: ~2.6%)."""
+    """Diagnostics call the CDF once per series, so the default policy goes straight to SciPy (measured: a few percent)."""
     gate_calls: list[int] = []
 
     def gate(values: np.ndarray, *_arguments: object) -> None:
