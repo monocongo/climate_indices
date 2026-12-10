@@ -740,7 +740,9 @@ def test_the_loglogistic_entry_has_no_zero_mass_or_fallback() -> None:
     entry = _distributions.FAMILIES[Distribution.loglogistic]
     assert entry.masses == ()
     assert entry.fitting_method == "l_moments"
-    assert not (entry.supports_diagnostics or entry.has_fallback or entry.zero_mass)
+    assert not entry.supports_diagnostics
+    assert not entry.has_fallback
+    assert not entry.zero_mass
     assert all(function is not None for function in (entry.cdf, entry.ppf, entry.logpdf, entry.usable)), (
         "suitability reads all four"
     )
