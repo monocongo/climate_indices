@@ -247,20 +247,23 @@ handling on SPEI would get classic output with nothing to say so.
   and the likelihood of the same mixed model keeps `p0` with them.
 
   The censored estimator (#1756, #1786) does not change that (#1795). Nothing in
-  the transform, `fit_diagnostics()` or the fit warning calls `fit_censored`:
-  they fit the positive values with `lmoments.fit`. And `fit_censored` takes every
-  observation at or below the threshold as censored, zeros included, so its
-  `F(0)` is the zero share, not a mass below zero on top of it. In a throwaway
-  simulation of 2,400 calendar steps of 40 years with a latent Pearson Type III at
-  `F(0) = 0.25`, recorded as 0 when at or below zero, the median censored `F(0)`
-  was 0.262 against a zero share of 0.250, so `m = p0 + (1 − p0)·F(0)` of those
-  parameters would be 0.441, which counts the zeros twice. The K–S statistic of the
-  positive values under that fit had a median of 0.299 against `F(x)` and 0.120
-  against the conditional PIT; the `lmoments.fit` of the same values had 0.099 and
-  0.112. The censored model therefore has to be scored on the conditional PIT,
-  with `F(0)` as the zero mass. Adopting it is a change to the transform, and
-  it must move the zero mass, `zero_mass`, the K–S statistic and the fit warning
-  together.
+  the transform, `fit_diagnostics()` or the fit warning calls `fit_censored`: their
+  parameters come from a fit of the positive values only (the Rust kernel,
+  `lmoments.fit_spatial` or `lmoments.fit`) or from the caller's `fitting_params`.
+  And `fit_censored` takes every observation at or below the threshold as censored,
+  zeros included, so its `F(0)` estimates the zero share, not a mass below zero on
+  top of it. Parameters from `fit_censored` passed in `fitting_params` would be
+  scored on `F(x)` and mixed with `p0`, which counts the zeros twice. In a
+  throwaway simulation of 2,400 calendar steps of 40 years, with a latent Pearson
+  Type III of unit scale, skewness drawn from 0.3 to 2 and `F(0) = 0.25`, recorded
+  as 0 when at or below zero, the censored `F(0)` had a median of 0.262 against a
+  mean zero share of 0.250, and `m = p0 + (1 − p0)·F(0)` of those parameters had a
+  median of 0.441 over the steps. The K–S statistic of the positive values under
+  that fit had a median of 0.299 against `F(x)` and 0.120 against the conditional
+  PIT; `lmoments.fit` of the same values had 0.099 and 0.112. The censored model
+  therefore has to be scored on the conditional PIT, with `F(0)` as the zero mass.
+  Adopting it is a change to the transform, and it must move the zero mass,
+  `zero_mass`, the K–S statistic and the fit warning together.
 - **Backward compatibility is narrower than "unchanged".** The `"classic"`
   default originally left Pearson-transformed SPI outputs unchanged, but
   #1562 corrects the continuous fit by excluding exact zeros. Refitting a
