@@ -1223,19 +1223,20 @@ def test_rank_needs_ten_valid_calibration_values_at_a_step(monkeypatch: pytest.M
 def test_rank_writes_its_inverse_normal_into_the_counts_array(monkeypatch: pytest.MonkeyPatch) -> None:
     """Hourly blocks make the counts the widest allocation in the pipeline, so the transform reuses them."""
     monkeypatch.setattr(compute, "_native", None)
-    real = empirical_family.to_output_scale
-    seen: list[tuple[dict[str, object], bool]] = []
+    allocated: list[np.ndarray] = []
 
-    def spy(probabilities: np.ndarray, output_scale: str, **keywords: object) -> np.ndarray:
-        result = real(probabilities, output_scale, **keywords)
-        seen.append((keywords, result is probabilities))
-        return result
+    def zeros(*args: object, **keywords: object) -> np.ndarray:
+        array = np.zeros(*args, **keywords)  # type: ignore[call-overload]
+        allocated.append(array)
+        return array
 
-    monkeypatch.setattr(empirical_family, "to_output_scale", spy)
+    monkeypatch.setattr(empirical_family, "np", types.SimpleNamespace(**{**vars(np), "zeros": zeros}))
 
-    empirical_family.rank(np.full((1, 1), 4.5), _RANK_CALIBRATION, "normal")
+    result = empirical_family.rank(np.full((1, 1), 4.5), _RANK_CALIBRATION, "normal")
 
-    assert seen == [({"inverse_normal": "ndtri"}, True)]
+    # one input-sized array is allocated, and the result is that array, not a copy or a second one
+    assert len(allocated) == 1
+    assert result is allocated[0]
 
 
 def test_the_empirical_entry_takes_no_parameters_and_resolves_to_the_calibration_sample() -> None:
