@@ -551,15 +551,20 @@ def test_year_varying_parameters_keep_the_python_pearson_cdf(monkeypatch, precip
     ],
 )
 def test_array_subclass_parameters_keep_the_python_pearson_cdf(monkeypatch, precips_mm_monthly, wrap):
-    """A mask or labels mean something to the NumPy path; a bare buffer would drop them."""
-    prob_zero, locs, scales, skews = _supplied_pearson_parameters(precips_mm_monthly)
-    parameters = [prob_zero, *(wrap(a) for a in (locs, scales, skews))]
-    rust, python, calls = _pearson_cdf_gate_outcomes(monkeypatch, precips_mm_monthly, parameters)
-    assert "pearson_cdf" not in calls
-    if isinstance(python, type):
-        assert rust is python
-    else:
-        _assert_parity(np.asarray(rust), np.asarray(python))
+    """A mask or labels mean something to the NumPy path; a bare buffer would drop them.
+
+    Asked of the private CDF directly: the transform's own xarray arithmetic rejects a labelled parameter before
+    it gets there, so a transform-level case would pass whatever the gate did.
+    """
+    _, locs, scales, skews = _supplied_pearson_parameters(precips_mm_monthly)
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with np.errstate(all="ignore"):
+        assert _distributions.pearson._native_cdf(precips_mm_monthly, skews, locs, scales) is not None  # control
+        assert recorder.calls == {"pearson_cdf"}
+        recorder.calls.clear()
+        assert _distributions.pearson._native_cdf(precips_mm_monthly, wrap(skews), locs, scales) is None
+    assert not recorder.calls
 
 
 def test_numpy_error_policy_keeps_the_python_pearson_cdf(monkeypatch, precips_mm_monthly):
