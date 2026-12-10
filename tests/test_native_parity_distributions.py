@@ -590,13 +590,19 @@ def test_array_subclass_parameters_keep_the_python_loglogistic_cdf_gate(
 def test_a_series_keeps_the_leading_axis_of_a_parameter_on_the_native_path(monkeypatch):
     """A series is one column for the kernel; NumPy broadcasts a ``(1, 1)`` parameter to ``(1, n)``, so the kernel declines."""
     sample = np.array([-5.0, 0.5, 10.0])
-    parameters = {key: np.array([[value]]) for key, value in {"loc": 3.0, "scale": 2.0, "shape": 0.2}.items()}
+    scalars = {"loc": 3.0, "scale": 2.0, "shape": 0.2}
     recorder = _Recorder(native)
     monkeypatch.setattr(compute, "_native", recorder)
     with np.errstate(all="ignore"):
-        result = _distributions.loglogistic.cdf(sample, parameters)
+        # the control: the same series with scalar parameters reaches the kernel, so a blocked policy cannot pass this test
+        control = _distributions.loglogistic.cdf(sample, {key: np.array(value) for key, value in scalars.items()})
+        assert recorder.calls == {"loglogistic_cdf"}
+        recorder.calls.clear()
+        result = _distributions.loglogistic.cdf(sample, {key: np.array([[value]]) for key, value in scalars.items()})
     assert not recorder.calls
+    assert control.shape == (3,)
     assert result.shape == (1, 3)
+    np.testing.assert_allclose(result[0], control, rtol=1e-10)
 
 
 def test_suitability_scores_the_loglogistic_candidate_through_the_kernel(
