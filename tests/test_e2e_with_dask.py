@@ -702,11 +702,12 @@ def test_notebook_rejects_mismatched_missingness(tmp_path, monkeypatch):
 
 def test_notebook_rejects_discontinuous_prepared_store(tmp_path, monkeypatch):
     pytest.importorskip("zarr")
-    times = pd.date_range("1980-01-01", periods=372, freq="MS").delete(6).append(pd.DatetimeIndex(["2010-12-01"]))
+    times = pd.date_range("1980-01-01", periods=372, freq="MS").delete(6)
+    shape = (times.size, 1, 1)
     ds = xr.Dataset(
         {
-            "precip": (("time", "lat", "lon"), np.ones((372, 1, 1), dtype="float32")),
-            "pet": (("time", "lat", "lon"), np.ones((372, 1, 1), dtype="float32")),
+            "precip": (("time", "lat", "lon"), np.ones(shape, dtype="float32")),
+            "pet": (("time", "lat", "lon"), np.ones(shape, dtype="float32")),
         },
         coords={"time": times, "lat": [35.0], "lon": [-100.0]},
     )
@@ -715,7 +716,7 @@ def test_notebook_rejects_discontinuous_prepared_store(tmp_path, monkeypatch):
     _publish_store(tmp_path, ds)
     monkeypatch.setenv("CLIMATE_INDICES_E2E_DATA", str(tmp_path))
     cells = _executable_cells()
-    with pytest.raises(exceptions.CoordinateValidationError):
+    with pytest.raises(exceptions.CoordinateValidationError, match="complete, chronological sequence"):
         _exec_cells({}, cells)
 
 
