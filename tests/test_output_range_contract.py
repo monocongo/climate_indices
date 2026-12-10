@@ -3,11 +3,8 @@
 An input's ``valid_min``/``valid_max``/``valid_range``/``actual_range`` bound the input
 quantity (precipitation, temperature). Copied onto an index they misdescribe it, and CF
 readers may mask every value outside the copied bounds, such as every negative SPEI.
-``build_output_attrs`` is the one place every adapter's attributes pass through, so the
-guard lives there; the builder is checked directly, and one public entry point per
-adapter family is checked here so a caller that builds its attributes some other way
-cannot regress unnoticed. The energy, flood, Haines and HDW adapters rely on the builder
-check alone.
+These tests check the shared ``build_output_attrs`` guard directly and through
+selected public entry points.
 """
 
 from __future__ import annotations
@@ -22,7 +19,7 @@ import pytest
 import xarray as xr
 
 from climate_indices import eddi, fire, pdsi, pet_hargreaves, pet_penman_monteith, pet_thornthwaite, spei
-from climate_indices.indices import Distribution
+from climate_indices.drought.indices import Distribution
 from climate_indices.xarray_adapter import build_output_attrs
 
 # values no registry entry would declare, so a match can only be an inherited input range
@@ -37,18 +34,17 @@ _MONTHS = 12 * 30
 _DAYS = 150
 
 
-def _series(values: np.ndarray, *, start: str, freq: str, ranged: bool) -> xr.DataArray:
+def _series(values: np.ndarray, *, start: str, freq: str) -> xr.DataArray:
     time = pd.date_range(start, periods=len(values), freq=freq)
-    attrs = copy.deepcopy(SOURCE_RANGE) if ranged else {}
-    return xr.DataArray(values, dims="time", coords={"time": time}, attrs=attrs)
+    return xr.DataArray(values, dims="time", coords={"time": time}, attrs=copy.deepcopy(SOURCE_RANGE))
 
 
-def _monthly(values: np.ndarray, *, ranged: bool) -> xr.DataArray:
-    return _series(values, start="1980-01-01", freq="MS", ranged=ranged)
+def _monthly(values: np.ndarray) -> xr.DataArray:
+    return _series(values, start="1980-01-01", freq="MS")
 
 
-def _daily(values: np.ndarray, *, ranged: bool) -> xr.DataArray:
-    return _series(values, start="2000-01-01", freq="D", ranged=ranged)
+def _daily(values: np.ndarray) -> xr.DataArray:
+    return _series(values, start="2000-01-01", freq="D")
 
 
 def _seasonal_gamma(seed: int, *, shape: float, scale: float) -> np.ndarray:
@@ -60,73 +56,80 @@ def _rainy_days(rng: np.random.Generator) -> np.ndarray:
     return np.where(rng.random(_DAYS) < 0.3, rng.gamma(2.0, 3.0, _DAYS), 0.0)
 
 
-def _spei(*, ranged: bool) -> xr.DataArray:
+def _spei() -> xr.DataArray:
     return spei(
-        _monthly(_seasonal_gamma(1, shape=2.0, scale=40.0), ranged=ranged),
-        _monthly(_seasonal_gamma(2, shape=4.0, scale=20.0), ranged=ranged),
+        _monthly(_seasonal_gamma(1, shape=2.0, scale=40.0)),
+        _monthly(_seasonal_gamma(2, shape=4.0, scale=20.0)),
         scale=3,
         distribution=Distribution.gamma,
     )
 
 
-def _eddi(*, ranged: bool) -> xr.DataArray:
-    return eddi(_monthly(_seasonal_gamma(2, shape=4.0, scale=20.0), ranged=ranged), scale=3)
+def _eddi() -> xr.DataArray:
+    return eddi(_monthly(_seasonal_gamma(2, shape=4.0, scale=20.0)), scale=3)
 
 
-def _kbdi(*, ranged: bool) -> xr.DataArray:
+def _kbdi() -> xr.DataArray:
     rng = np.random.default_rng(3)
-    return fire.kbdi(
-        _daily(_rainy_days(rng), ranged=ranged),
-        _daily(rng.uniform(15.0, 35.0, _DAYS), ranged=ranged),
+    result = fire.kbdi(
+        _daily(_rainy_days(rng)),
+        _daily(rng.uniform(15.0, 35.0, _DAYS)),
         xr.DataArray(900.0),
     )
+    assert isinstance(result, xr.DataArray)
+    return result
 
 
-def _cffwis(*, ranged: bool) -> xr.Dataset:
+def _cffwis() -> xr.Dataset:
+    def noon(values: np.ndarray) -> xr.DataArray:
+        return _series(values, start="2000-01-01T12:00", freq="D")
+
     rng = np.random.default_rng(4)
-    return fire.cffwis(
-        _daily(rng.uniform(5.0, 30.0, _DAYS), ranged=ranged),
-        _daily(rng.uniform(20.0, 90.0, _DAYS), ranged=ranged),
-        _daily(rng.uniform(1.0, 20.0, _DAYS), ranged=ranged),
-        _daily(_rainy_days(rng), ranged=ranged),
+    result = fire.cffwis(
+        noon(rng.uniform(5.0, 30.0, _DAYS)),
+        noon(rng.uniform(20.0, 90.0, _DAYS)),
+        noon(rng.uniform(1.0, 20.0, _DAYS)),
+        noon(_rainy_days(rng)),
         latitude_degrees_north=45.0,
     )
+    assert isinstance(result, xr.Dataset)
+    return result
 
 
-def _penman_monteith(*, ranged: bool) -> xr.DataArray:
+def _penman_monteith() -> xr.DataArray:
     rng = np.random.default_rng(5)
     return pet_penman_monteith(
-        _daily(rng.uniform(5.0, 15.0, _DAYS), ranged=ranged),
-        _daily(rng.uniform(18.0, 32.0, _DAYS), ranged=ranged),
+        _daily(rng.uniform(5.0, 15.0, _DAYS)),
+        _daily(rng.uniform(18.0, 32.0, _DAYS)),
         latitude=45.0,
         elevation_m=100.0,
         wind_speed_m_s=2.0,
     )
 
 
-def _hargreaves(*, ranged: bool) -> xr.DataArray:
+def _hargreaves() -> xr.DataArray:
     rng = np.random.default_rng(5)
     return pet_hargreaves(
-        _daily(rng.uniform(5.0, 15.0, _DAYS), ranged=ranged),
-        _daily(rng.uniform(18.0, 32.0, _DAYS), ranged=ranged),
+        _daily(rng.uniform(5.0, 15.0, _DAYS)),
+        _daily(rng.uniform(18.0, 32.0, _DAYS)),
         latitude=45.0,
     )
 
 
-def _thornthwaite(*, ranged: bool) -> xr.DataArray:
+def _thornthwaite() -> xr.DataArray:
     temperature = 10.0 + 12.0 * np.sin(2 * np.pi * (np.arange(_MONTHS) - 3) / 12)
-    return pet_thornthwaite(_monthly(temperature, ranged=ranged), latitude=45.0, data_start_year=1980)
+    return pet_thornthwaite(_monthly(temperature), latitude=45.0, data_start_year=1980)
 
 
-def _palmer(*, ranged: bool) -> xr.Dataset:
+def _palmer() -> xr.Dataset:
     return pdsi(
-        _monthly(_seasonal_gamma(6, shape=2.0, scale=40.0), ranged=ranged),
-        _monthly(_seasonal_gamma(7, shape=4.0, scale=20.0), ranged=ranged),
+        _monthly(_seasonal_gamma(6, shape=2.0, scale=40.0)),
+        _monthly(_seasonal_gamma(7, shape=4.0, scale=20.0)),
         awc=5.0,
     )
 
 
-ENTRY_POINTS: dict[str, Callable[..., xr.DataArray | xr.Dataset]] = {
+ENTRY_POINTS: dict[str, Callable[[], xr.DataArray | xr.Dataset]] = {
     "spei": _spei,
     "eddi": _eddi,
     "kbdi": _kbdi,
@@ -146,7 +149,7 @@ def _attribute_sets(result: xr.DataArray | xr.Dataset) -> dict[str, dict[str, An
 
 @pytest.mark.parametrize("entry_point", ENTRY_POINTS)
 def test_output_never_inherits_the_inputs_valid_range(entry_point: str) -> None:
-    attribute_sets = _attribute_sets(ENTRY_POINTS[entry_point](ranged=True))
+    attribute_sets = _attribute_sets(ENTRY_POINTS[entry_point]())
 
     inherited = {
         name: sorted(
@@ -161,7 +164,7 @@ def test_output_never_inherits_the_inputs_valid_range(entry_point: str) -> None:
     "cf_metadata", [None, {"long_name": "Test index", "units": "1"}], ids=["no_registry", "registry"]
 )
 def test_builder_never_inherits_an_input_range(cf_metadata: dict[str, str] | None) -> None:
-    source = _monthly(_seasonal_gamma(1, shape=2.0, scale=40.0), ranged=True)
+    source = _monthly(_seasonal_gamma(1, shape=2.0, scale=40.0))
 
     attrs = build_output_attrs(source, cf_metadata)
 
@@ -169,7 +172,7 @@ def test_builder_never_inherits_an_input_range(cf_metadata: dict[str, str] | Non
 
 
 def test_builder_keeps_a_range_the_caller_declares() -> None:
-    source = _monthly(_seasonal_gamma(1, shape=2.0, scale=40.0), ranged=True)
+    source = _monthly(_seasonal_gamma(1, shape=2.0, scale=40.0))
 
     attrs = build_output_attrs(source, {"long_name": "Test index", "valid_min": -3.09, "valid_max": 3.09})
 
