@@ -942,7 +942,9 @@ def test_a_location_scale_shape_family_fits_only_when_nothing_is_supplied(
     ((passed, window),) = calls
     # a mask is a missing marker, so the fit sees NaN where the mask was and an ordinary array
     assert not np.ma.isMaskedArray(passed)
-    assert np.isnan(passed[0, 0]) and np.isnan(passed[1, 1]) and passed[0, 1] == 1.0
+    assert np.isnan(passed[0, 0])
+    assert np.isnan(passed[1, 1])
+    assert passed[0, 1] == 1.0
     assert window == (1990, 1991, 1992, monthly)
 
     supplied = {"loc": np.zeros(12), "scale": np.ones(12), "shape": np.zeros(12)}
@@ -972,7 +974,8 @@ def test_gev_fit_parameters_counts_its_fits_and_zeroes_a_step_it_cannot_fit() ->
     locs, scales, shapes, failed, total = gev_family.fit_parameters(block, 3)
     assert (failed, total) == (1, 3)
     assert locs[1] == scales[1] == shapes[1] == 0.0
-    assert scales[0] > 0.0 and scales[2] > 0.0
+    assert scales[0] > 0.0
+    assert scales[2] > 0.0
 
     spatial = np.stack([block, block], axis=-1)  # two identical cells: (years, steps, cells)
     cell_locs, cell_scales, cell_shapes, failed, total = gev_family.fit_parameters(spatial, 3)
