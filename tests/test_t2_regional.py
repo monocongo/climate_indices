@@ -1,0 +1,134 @@
+"""Tests for the T2 regional-grid input subset tooling (issue #1719)."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import jsonschema
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+T2_DIR = ROOT / "intercomparison" / "inputs" / "t2"
+INPUTS_DOC = ROOT / "docs" / "research" / "reference-papers" / "inputs.md"
+SUBSETS = ("morocco-chirps3", "acf-gridmet")
+
+
+def _load() -> ModuleType:
+    path = ROOT / "intercomparison" / "t2_regional.py"
+    spec = importlib.util.spec_from_file_location("t2_regional", path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["t2_regional"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+t2 = _load()
+
+
+def _record(subset: str) -> dict[str, Any]:
+    return json.loads((T2_DIR / subset / "provenance.json").read_text())
+
+
+@pytest.mark.parametrize("subset", SUBSETS)
+def test_t2_record_validates_and_names_its_terms(subset: str) -> None:
+    schema = json.loads((ROOT / "tests" / "fixture" / "provenance_schema.json").read_text())
+    record = _record(subset)
+    jsonschema.validate(record, schema)
+    # the ticket asks for the licence terms, and a citation to attribute under them
+    assert {"license", "citation", "doi"} <= set(record)
+    assert record["checksum_sha256"] in INPUTS_DOC.read_text(encoding="utf-8")
+
+
+def test_t2_digests_agree_with_the_earlier_records() -> None:
+    benchmarks = (ROOT / "benchmarks" / "README.md").read_text(encoding="utf-8")
+    assert _record("morocco-chirps3")["checksum_sha256"] in benchmarks
+    pilot = json.loads((ROOT / "docs" / "research" / "earthengine-pilot-results" / "pilot-metrics.json").read_text())
+    assert _record("acf-gridmet")["checksum_sha256"] == pilot["collections"]["daily_input_sha256"]
+
+
+def test_chirps_matches_only_the_recorded_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    good = tmp_path / "chirps.nc"
+    good.write_bytes(b"some bytes")
+    digest = hashlib.sha256(b"some bytes").hexdigest()
+    assert t2.file_sha256(good) == digest
+
+    monkeypatch.setattr(t2, "recorded_digest", lambda subset: digest)
+    assert t2.main(["verify", "--chirps", str(good)]) == 0
+    assert f"morocco-chirps3: MATCH {digest}" in capsys.readouterr().out
+
+    bad = tmp_path / "altered.nc"
+    bad.write_bytes(b"some bytez")
+    assert t2.main(["verify", "--chirps", str(bad)]) == 1
+    out = capsys.readouterr().out
+    assert f"MISMATCH, recorded {digest}" in out
+    assert hashlib.sha256(b"some bytez").hexdigest() in out
+
+
+def test_gridmet_compares_values_and_ignores_the_asset_revision(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    recorded = _record("acf-gridmet")["checksum_sha256"]
+    reads = {"revision": "2030-01-01T00:00:00Z", "values_sha256": recorded}
+    monkeypatch.setattr(t2, "read_gridmet_meta", lambda: reads)
+    assert t2.main(["verify", "--gridmet"]) == 0
+    out = capsys.readouterr().out
+    assert "acf-gridmet: MATCH" in out
+    assert "2030-01-01T00:00:00Z (not compared)" in out
+
+    reads["values_sha256"] = "0" * 64
+    assert t2.main(["verify", "--gridmet"]) == 1
+    assert "acf-gridmet: MISMATCH" in capsys.readouterr().out
+
+
+def test_one_mismatch_fails_a_check_of_both_subsets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    file = tmp_path / "chirps.nc"
+    file.write_bytes(b"x")
+    monkeypatch.setattr(
+        t2, "read_gridmet_meta", lambda: {"revision": "r", "values_sha256": _record("acf-gridmet")["checksum_sha256"]}
+    )
+    assert t2.main(["verify", "--chirps", str(file), "--gridmet"]) == 1
+    out = capsys.readouterr().out
+    assert "morocco-chirps3: MISMATCH" in out
+    assert "acf-gridmet: MATCH" in out
+
+
+def test_gridmet_read_goes_through_the_providers_cache_for_the_pilot_box(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(ROOT / "intercomparison"))
+    providers = importlib.import_module("providers")
+    seen: list[Any] = []
+
+    def fake(bbox: Any) -> tuple[None, dict[str, str]]:
+        seen.append(tuple(bbox))
+        return None, {"revision": "r", "values_sha256": "d"}
+
+    monkeypatch.setattr(providers, "read_gridmet_inputs", fake)
+    assert t2.read_gridmet_meta() == {"revision": "r", "values_sha256": "d"}
+    assert seen == [tuple(providers.pilot.PILOT_BBOX)]
+
+
+def test_a_subset_is_required_and_an_unreadable_input_or_record_stops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(SystemExit) as usage:
+        t2.main(["verify"])
+    assert usage.value.code == 2
+
+    with pytest.raises(SystemExit, match="No such file"):
+        t2.main(["verify", "--chirps", str(tmp_path / "missing.nc")])
+
+    monkeypatch.setattr(t2, "T2_DIR", tmp_path)
+    with pytest.raises(SystemExit, match="cannot read the provenance record"):
+        t2.recorded_digest("morocco-chirps3")
