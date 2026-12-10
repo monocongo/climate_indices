@@ -114,6 +114,12 @@ At the censored-share limit of 0.999 the equation is nearly flat, a slope near 1
 by up to 8e-7 relative, at `rtol=1e-5`. That figure is a property of the flat equation, not a bound on
 every sample: a heavy-tailed four-value column moves the root by up to 3.8e-2 relative in the GLO shape,
 and its parity test uses `rtol=5e-2`.
+Reproducing the Python method cannot close either gap: the kernel already solves the same equation, and
+the gap is the incomplete gamma and beta noise that the equation amplifies. Scaling each SciPy `gammainc`
+(GEV) or `betaincc` (GLO) call in the Python fit by `1 + n * 2**-53`, with `n` drawn uniformly from
+[-18, 18], moves the 50% censored fits in the 292 GEV and 100 GLO columns above by up to 7.2e-9 and
+9.2e-9, against the kernel's 3.7e-9 and 4.5e-9, and moves the heavy-tailed GLO shape by up to 0.14
+relative, against 3.8e-2. Only a bit-identical `gammainc` and `betaincc` would close the gap.
 
 ## Interpretation and reproduction
 
