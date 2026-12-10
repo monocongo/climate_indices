@@ -90,12 +90,30 @@ def validate(values: np.ndarray, params: dict[str, Any]) -> None:
     supplied_prob_zero = params.get("prob_zero")
     if supplied_prob_zero is not None and supplied_one is not None:
         # A partially supplied pair is checked after the resolver fits the other mass.
-        total = np.asarray(supplied_prob_zero, dtype=float) + np.asarray(supplied_one, dtype=float)
-        if np.any(total > 1.0):
+        if np.any(_total_boundary_mass(values, supplied_prob_zero, supplied_one) > 1.0):
             raise ValueError(
                 "Fitting parameters 'prob_zero' and 'prob_one' must not sum above 1, because the "
                 "interior values carry the remaining probability"
             )
+
+
+def _total_boundary_mass(values: np.ndarray, probabilities_of_zero: Any, probabilities_of_one: Any) -> np.ndarray:
+    """Sum the two masses on the block's own axes, so the check reads the pair the transform mixes."""
+    from climate_indices import compute
+
+    # a period-only mass lands on the period axis, not on a trailing cell axis, exactly as
+    # _broadcast_parameters places it before the transform. Summing the supplied arrays
+    # directly aligns a (periods,)-shaped mass with the cells once the other mass carries
+    # a cell axis, so a pair above 1 would pass the check and invert the transform. Two
+    # period-only masses already sum on the period axis, so only a mixed pair is aligned.
+    masses = {
+        "prob_zero": np.asarray(probabilities_of_zero, dtype=float),
+        "prob_one": np.asarray(probabilities_of_one, dtype=float),
+    }
+    if values.ndim > 2 and (masses["prob_zero"].ndim == 1) != (masses["prob_one"].ndim == 1):
+        masses = compute._broadcast_parameters(values, masses)
+    total: np.ndarray = masses["prob_zero"] + masses["prob_one"]
+    return total
 
 
 def validate_support(values: np.ndarray) -> None:
@@ -146,7 +164,7 @@ def resolve(
     # the interior values carry the rest of the probability, so a resolved mass pair
     # summing above 1 inverts the transform. A caller supplying only one mass reaches
     # this check here rather than in validate_supplied, which sees the pair unresolved.
-    if np.any(np.asarray(parameters["prob_zero"], dtype=float) + np.asarray(parameters["prob_one"], dtype=float) > 1.0):
+    if np.any(_total_boundary_mass(values, parameters["prob_zero"], parameters["prob_one"]) > 1.0):
         raise ValueError(
             "Fitting parameters 'prob_zero' and 'prob_one' must not sum above 1, because the "
             "interior values carry the remaining probability"

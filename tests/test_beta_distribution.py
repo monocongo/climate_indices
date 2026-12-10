@@ -245,6 +245,44 @@ def test_mass_sum_above_one_is_rejected() -> None:
         )
 
 
+def test_a_spatial_mass_pair_is_summed_on_the_block_axes() -> None:
+    """A period-only mass is checked on the period axis, so the pair the transform mixes is the pair rejected."""
+    ones = np.ones(12)
+    values = np.full((2, 12, 12), 0.5)
+    probabilities_of_zero = ones * 0.1
+    probabilities_of_zero[0] = 0.8
+    probabilities_of_one = np.zeros((12, 12))
+    probabilities_of_one[0, 1] = 0.6
+
+    # month 0 and cell 1 carry 0.8 + 0.6, which leaves the interior a negative probability
+    with pytest.raises(ValueError, match="must not sum above 1"):
+        compute.transform_fitted_beta(
+            values,
+            1900,
+            1900,
+            1901,
+            _MONTHLY,
+            ones * 2.0,
+            ones * 5.0,
+            probabilities_of_zero,
+            probabilities_of_one,
+        )
+
+    # the same call without the overlapping cell is accepted and scores monotonically
+    accepted = compute.transform_fitted_beta(
+        np.broadcast_to(np.array([0.25, 0.75])[:, None, None], (2, 12, 12)),
+        1900,
+        1900,
+        1901,
+        _MONTHLY,
+        ones * 2.0,
+        ones * 5.0,
+        probabilities_of_zero,
+        probabilities_of_one * 0.0,
+    )
+    assert np.all(np.diff(accepted[:, 0, 1]) > 0.0)
+
+
 def test_a_step_without_calibration_data_is_missing() -> None:
     """A calendar step with no calibration value has no defined mass, so it is NaN."""
     values = _bounded_monthly(years=40)
