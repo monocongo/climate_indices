@@ -469,6 +469,7 @@ def _continuous_usable(parameters: Mapping[str, np.ndarray]) -> np.ndarray:
 
 
 #: Continuous Pearson Type III parameters usable and zero mass finite (matches ``Family.masses`` in ``_distributions``).
+#: Diagnostics read it too, so a supplied fit with a non-finite ``prob_zero`` scores NaN there, as it does for gamma.
 usable = with_finite_masses(_continuous_usable, ("prob_zero",))
 
 
