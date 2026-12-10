@@ -4,7 +4,7 @@ REFIMPL-10, [#1612](https://github.com/monocongo/climate_indices/issues/1612).
 Status: [approved by the maintainer](https://github.com/monocongo/climate_indices/pull/1724) on 2026-11-30.
 The approval covers the thresholds in the `T1b` and `T3` selection rules and the `T3` sample design.
 A change to one of them needs a dated amendment.
-This version pins `T0`, `T1`, `T1b`, `T3/global-sample` and `T4`.
+This version pins `T0`, `T1`, `T1b`, `T2`, `T3/global-sample` and `T4`.
 It fixes the rules for the other tiers, whose preparation scripts and provenance records are still open.
 
 Every study names its inputs as `<tier>/<subset>`, for example `T1/precip`.
@@ -29,7 +29,7 @@ A study records the checksum of each input it reads.
 | `T0` | pinned | generator, grid, and manifest; no arrays | REFIMPL-11, [#1613](https://github.com/monocongo/climate_indices/issues/1613) |
 | `T1/precip`, `T1/pet`, `T1/temp`, `T1/awc` | pinned | yes | this ticket |
 | `T1b/stations` | pinned | yes | [#1718](https://github.com/monocongo/climate_indices/issues/1718) |
-| `T2/morocco-chirps3`, `T2/acf-gridmet` | digests recorded, no provenance record | no | [#1719](https://github.com/monocongo/climate_indices/issues/1719) |
+| `T2/morocco-chirps3`, `T2/acf-gridmet` | pinned by one digest each, with provenance records | records only; the data are not committed | [#1719](https://github.com/monocongo/climate_indices/issues/1719) |
 | `T3/speibase-divisions` | pinned | yes | existing fixture |
 | `T3/global-sample` | pinned by raw-file digests and a tier content digest | records and cell list only; the data are not committed | [#1720](https://github.com/monocongo/climate_indices/issues/1720) |
 | `T4/nclimgrid` | pinned by raw-file digests and a tier content digest | records only; the data are not committed | [#1721](https://github.com/monocongo/climate_indices/issues/1721) |
@@ -278,12 +278,70 @@ It prints the tier digest, `9410e7347c2827a6b266197a2a7d830156a7ef99834d1a593407
 ## T2: regional grids
 
 Used, not committed.
-Neither subset has a `provenance.json` yet, and the CHIRPS and gridMET terms are recorded at acquisition.
+Each subset has a provenance record with its source, terms, citation and one digest: [`morocco-chirps3/provenance.json`](../../../intercomparison/inputs/t2/morocco-chirps3/provenance.json) and [`acf-gridmet/provenance.json`](../../../intercomparison/inputs/t2/acf-gridmet/provenance.json).
+[`t2_regional.py`](../../../intercomparison/t2_regional.py) checks a copy against them.
+The initial digests come from the benchmark and the pilot. The selection rule below is unchanged.
+The records quote the terms: CHIRPS3 is licensed CC BY 4.0, and the Earth Engine catalog describes gridMET as public domain.
 
 | Subset | Content | Recorded identity |
 | --- | --- | --- |
 | `T2/morocco-chirps3` | CHIRPS v3 monthly precipitation, mm, January 1981 through December 2024, 165 by 244 cells, from [xclim issue 2091](https://github.com/Ouranosinc/xclim/issues/2091) | file SHA-256 `19e2f96275233cc88030639e641b2fe09d49937f315b5b1a3e97c819f6d28cea` ([`benchmarks/README.md`](../../../benchmarks/README.md)) |
-| `T2/acf-gridmet` | calendar-month sums, mm, of daily gridMET precipitation (`pr`), grass reference ET (`eto`), and alfalfa reference ET (`etr`) from Earth Engine `IDAHO_EPSCOR/GRIDMET`, 1980-2024, on the native 4 km grid, box -85.7, 29.5, -83.3, 35.0 (west, south, east, north) | `daily_input_sha256` and `daily_revision` in [`pilot-metrics.json`](../earthengine-pilot-results/pilot-metrics.json); despite its name, the digest is `input_checksum()` in the [pilot script](../../../scripts/earthengine_climate_engine_pilot.py) over the monthly arrays |
+| `T2/acf-gridmet` | calendar-month sums, mm, of daily gridMET precipitation (`pr`), grass reference ET (`eto`), and alfalfa reference ET (`etr`) from Earth Engine `IDAHO_EPSCOR/GRIDMET`, 1980-2024, on the native 4 km grid, box -85.7, 29.5, -83.3, 35.0 (west, south, east, north) | values digest `acbafbb5b9e6174a7c0c10bae0d0dc9f20e0eeb37ce9ce70c4e4b85e808ead4e` |
+
+The first gridMET digest comes from `daily_input_sha256` in [`pilot-metrics.json`](../earthengine-pilot-results/pilot-metrics.json).
+The [pilot script](../../../scripts/earthengine_climate_engine_pilot.py) uses `input_checksum()` to hash the monthly arrays, not the daily arrays.
+
+**Obtain and verify.**
+
+Run these commands from the repository root.
+The Morocco file is about 33 MB. The command stores it in `DATA_DIR` outside the checkout.
+The gridMET read is about 48 MB. The provider stores it in the git-ignored `intercomparison/cache/earthengine/` directory.
+
+```bash
+DATA_DIR=$(mktemp -d "$HOME/t2-regional.XXXXXX")
+curl -fL --max-filesize 40000000 --max-time 600 \
+  "https://drive.usercontent.google.com/download?id=1Px9dOCoqY7Ro-22Nl4pPKUOpJEb7AHsD&export=download&confirm=t" \
+  -o "${DATA_DIR:?mktemp failed}/mar_cli_chirps3_month1_1981_2024c.nc" &&
+  uv run python intercomparison/t2_regional.py verify --chirps "${DATA_DIR:?mktemp failed}/mar_cli_chirps3_month1_1981_2024c.nc"
+```
+
+`verify --chirps` hashes the file and compares it with `checksum_sha256` in `morocco-chirps3/provenance.json`.
+If Google Drive serves a page instead of the file, or the file has changed, the digest differs.
+
+If you do not have a cached read of the pilot box, `verify --gridmet` needs Earth Engine access.
+Set `EE_PROJECT` to a Google Cloud project that is registered for Earth Engine.
+Authenticate once with `uv run --extra earthengine earthengine authenticate`.
+
+```bash
+uv run --extra earthengine python intercomparison/t2_regional.py verify --gridmet
+```
+
+It reads the pilot box through `providers.read_gridmet_inputs` and compares the values digest with `acf-gridmet/provenance.json`.
+It prints the asset revision, as it was when the read was made, and does not compare it.
+The revision moved from 2026-11-11 (the revision the pilot recorded) to 2026-12-03 (the revision at its reproduction) while the values did not change, so a new revision is not evidence of a change.
+If the provider finds a cache file, it checks the file's integrity and does not contact Earth Engine.
+The verifier still compares the cached values digest with the provenance record.
+To check the live collection, move that cache file aside first.
+Both commands exit 1 on a mismatch.
+Only a `MISMATCH` line means one: any other failure, such as missing Earth Engine access, a cache file that `providers` rejects, or an unreadable record, prints an error and also exits non-zero.
+
+**When Earth Engine no longer matches.**
+A read whose values digest differs from the record is not `T2/acf-gridmet`: `verify --gridmet` exits 1, and no study may use that read as the subset.
+Results already computed keep the recorded digest and stay valid for the bytes they used.
+To adopt a new read, add a dated amendment to this file with the reason, the earlier digest, and the new digest.
+In the same commit, update the table above and `checksum_sha256` in the provenance record.
+Keep the earlier digest in the amendment so readers can identify inputs used in earlier results.
+Earth Engine cannot restore the earlier values, so the earlier subset exists only where a copy that matches its digest is kept (see Durable copies).
+
+**Durable copies.**
+Neither subset is committed.
+Both are candidate items for the reproducibility archive of [#1641](https://github.com/monocongo/climate_indices/issues/1641), where the terms allow it.
+CHIRPS3 is licensed CC BY 4.0.
+The Morocco file is a World Bank extract whose own terms were not found, and its metadata names no licence.
+Confirm those terms, and credit the extraction and the NCO changes, before archiving it.
+The Earth Engine catalog describes gridMET as public domain.
+No copy has been published.
+Until one is, the Morocco subset is the Google Drive file, and `T2/acf-gridmet` is the Earth Engine collection plus any cached read whose digest matches.
 
 **Selection rule.** Every time step, with missing cells kept.
 `T2/morocco-chirps3` is every cell of the file.
@@ -297,10 +355,10 @@ The gridMET box is a humid region.
 **Limits.**
 
 - A study that needs gridMET cells sampled across CONUS regimes, as [#1622](https://github.com/monocongo/climate_indices/issues/1622) does, has no subset here.
-- The Morocco file is a Google Drive download linked from the xclim issue and can disappear.
-  In that file, 59.9% of values are missing (the ocean mask).
+- The Morocco file is a Google Drive download linked from the xclim issue and can disappear (see Durable copies).
+  In that file, 59.9% of values are missing. Some inland cells have no data.
 - The Earth Engine collection is live, so a later read can differ.
-  The digest detects that change but cannot restore the earlier values.
+  The digest detects that change but cannot restore the earlier values (see When Earth Engine no longer matches).
 - The [benchmark](../../../benchmarks/README.md) replaces zeros with 0.01 mm and rolls the grid.
   Neither treatment is part of the tier.
 
