@@ -101,10 +101,15 @@ Near the fitted support bound one ulp of skewness can move a score by about 1e-1
 
 `fit_censored` solves a shape equation whose weights divide by the shape (#1787). Within |k| < 1e-3 a
 four-node cubic replaces the 0/0 weights. Its nodes cancel by a factor near 5e3, and this crate's `igam`
-sits up to 18 ulp from SciPy's `gammainc` there, so fits with |k| < 5e-3 differ by up to 4e-10 between
-the backends; their parity test uses `rtol=1e-8, atol=1e-9`. At the censored-share limit of 0.999 the
-equation is nearly flat, a slope near 1e-4 against a noise near 1e-11, so the shape is determined only
-to about 1e-7 and the fits differ by up to 8e-7 relative; that parity test uses `rtol=1e-5`.
+sits up to 18 ulp from SciPy's `gammainc` there, so the backends differ as 1/|k| and with the censored
+share. Over 100,000 gamma columns of 40 values per distribution, nothing censored is bit for bit equal and
+14% censored stays inside the 1e-10 contract. At 50% censored, fits with |k| < 0.05 exceed it, by up to
+23 times (about 2e-9) for |k| < 1e-3, in 292 GEV and 100 GLO columns; fits with |k| >= 0.05 stay inside.
+Their parity tests use `rtol=1e-8, atol=1e-9`, and the registry's property draws skip this entry: random
+zero-heavy draws break 1e-10 in about one 15-draw run in twelve (5 of 21,600 fits).
+At the censored-share limit of 0.999 the equation is nearly flat, a slope near 1e-4 against a noise near
+1e-11, so the shape is determined only to about 1e-7 and the fits differ by up to 8e-7 relative; that
+parity test uses `rtol=1e-5`.
 
 ## Interpretation and reproduction
 
