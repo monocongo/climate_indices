@@ -3227,7 +3227,7 @@ ndarray to the `fit_censored` kernel (#1787), one fit per cell of a `(time, cell
 block. `"pe3"`, masked arrays, other dtypes, and a non-ignoring floating-point error policy
 stay in Python. On 100,000 cells of 40 values (Apple silicon, release build, best of five;
 `benchmarks/README.md`, `Left-censored GEV and GLO fits`) the GLO fit runs 2.6 to 2.9 times
-faster than Python at every censoring level. The GEV fit runs 2.3 to 2.5 times faster with
+faster than Python at every censoring level. The GEV fit runs about 2.3 times faster with
 nothing censored, but at parity (1.0 times) with 14% or 50% of the values censored, where its
 root solve spends its time in an incomplete gamma that a rough check found no faster than SciPy's. Columns that
 share a censored share reuse its constants, cubic-bridge coefficients, and bracket-endpoint values.
