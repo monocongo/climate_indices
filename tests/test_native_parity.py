@@ -10,7 +10,10 @@ Skipped when the extension is not built (``uv run maturin develop --release``),
 unless ``CLIMATE_INDICES_REQUIRE_NATIVE=1`` is set, as in CI's native legs, where a
 missing extension is a collection error. This module deliberately has no other skip
 (the Python 3.14-only context-aware-warnings check lives in test_native_backend.py),
-so a native leg that skips anything here is a bug.
+so a native leg that skips anything here is a bug. The one stop besides that is
+``conftest.native_errstate``, which skips when a RuntimeWarning error filter or
+context-aware warnings keep dispatch on Python (#1783) and fails under
+``CLIMATE_INDICES_REQUIRE_NATIVE=1``, so a native leg still cannot pass by skipping.
 """
 
 import json
@@ -43,8 +46,7 @@ _Recorder = conftest.NativeRecorder
 
 def _rust_and_python(monkeypatch: pytest.MonkeyPatch, run: Callable[[], Any]) -> tuple[Any, Any, set[str]]:
     recorder = _Recorder(native)
-    # Native kernels do not implement NumPy's floating-point reporting policies.
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate():
         monkeypatch.setattr(compute, "_native", recorder)
         rust = run()
         monkeypatch.setattr(compute, "_native", None)

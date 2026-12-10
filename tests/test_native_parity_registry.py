@@ -25,11 +25,13 @@ is set, as in CI's native legs, where a missing extension is a collection error.
 from __future__ import annotations
 
 import re
+import warnings
 from pathlib import Path
 
 import pytest
 from hypothesis import given
 from hypothesis import settings as hypothesis_settings
+from scipy import special as scipy_special
 
 from tests import conftest, parity_registry
 from tests.parity_registry import ENTRIES, ROUTING, Entry, RoutingCase
@@ -46,6 +48,51 @@ _ROUTING_IDS = [case.name for case in ROUTING]
 def test_entry_parity(monkeypatch: pytest.MonkeyPatch, entry: Entry) -> None:
     """Each registered entry reaches its kernels and matches Python on the family sample."""
     parity_registry.run_parity(monkeypatch, entry)
+
+
+def test_direct_kernel_entries_run_under_a_blocking_warning_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Undispatched entries never consult the warning policy, so its stop must not skip them (#1783)."""
+    monkeypatch.setenv("CLIMATE_INDICES_REQUIRE_NATIVE", "1")  # a wrong stop fails instead of skipping
+    direct = [entry for entry in ENTRIES if entry.dispatch is conftest.UNDISPATCHED]
+    assert direct
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        for entry in direct:
+            parity_registry.run_parity(monkeypatch=monkeypatch, entry=entry)
+
+
+@pytest.mark.parametrize(
+    ("required", "outcome"),
+    [(False, pytest.skip.Exception), (True, pytest.fail.Exception)],
+    ids=["skips", "fails_when_native_is_required"],
+)
+def test_ks_entries_stop_visibly_under_a_scipy_special_policy(
+    monkeypatch: pytest.MonkeyPatch, required: bool, outcome: type[BaseException]
+) -> None:
+    """The K-S guards also decline on SciPy's special-function policy, which no errstate can lift.
+
+    Without the stop the entry fails as ``did not reach ['gamma_ks_statistics']``, the unnamed
+    cause #1783 removes from the report.
+    """
+    conftest.import_native()
+    if required:
+        monkeypatch.setenv("CLIMATE_INDICES_REQUIRE_NATIVE", "1")
+    else:
+        monkeypatch.delenv("CLIMATE_INDICES_REQUIRE_NATIVE", raising=False)
+    entry = next(entry for entry in ENTRIES if entry.name == "gamma_ks_statistics")
+    with warnings.catch_warnings(), scipy_special.errstate(all="raise"):
+        # an ambient `-W error::RuntimeWarning` would name the warning policy instead
+        warnings.resetwarnings()
+        with pytest.raises(outcome, match="SciPy special-function error policy"):
+            parity_registry.run_parity(monkeypatch, entry)
+
+
+def test_special_policy_stop_is_limited_to_the_ks_kernels() -> None:
+    """Only the K-S kernels consult SciPy's policy, so every other entry must still run."""
+    with warnings.catch_warnings(), scipy_special.errstate(all="raise"):
+        warnings.resetwarnings()
+        with conftest.native_errstate({"gamma_parameters"}):
+            pass
 
 
 def test_spatial_block_entries_return_a_block(monkeypatch: pytest.MonkeyPatch) -> None:
