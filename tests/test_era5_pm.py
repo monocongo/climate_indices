@@ -174,7 +174,7 @@ def test_t3_locations_are_the_selected_cells_on_era5_nodes_in_selection_order() 
 def test_the_rule_in_the_inputs_doc_names_what_the_module_builds() -> None:
     doc = INPUTS_DOC.read_text(encoding="utf-8").partition("## ERA5 meteorology")[2]
     assert doc, "inputs.md has no ERA5 meteorology section"
-    for name in era5.DAILY:
+    for name in (*era5.DAILY, *era5.VARIABLES):
         assert f"`{name}`" in doc, name
     for text in (
         str(era5.FIRST_DAY),
@@ -183,3 +183,21 @@ def test_the_rule_in_the_inputs_doc_names_what_the_module_builds() -> None:
         "1940-01-01 00:00 through 2025-01-02 23:00",
     ):
         assert text in doc, text
+
+
+def test_the_request_asks_for_the_whole_period_of_one_location_as_netcdf() -> None:
+    body = era5.request(52.0, 5.25)
+    assert body["location"] == {"longitude": 5.25, "latitude": 52.0}
+    assert body["date"] == ["1940-01-01/2025-01-02"]
+    assert body["data_format"] == "netcdf"
+    assert body["variable"] == list(era5.VARIABLES)
+
+
+def test_a_cell_name_makes_a_file_stem_without_a_colon() -> None:
+    assert era5.stem("27.75:37.75") == "27.75_37.75"
+    assert era5.stem("USW00023155") == "USW00023155"
+
+
+def test_fetch_refuses_a_location_that_is_not_in_the_subset() -> None:
+    with pytest.raises(SystemExit, match="not a location"):
+        era5.main(["fetch", "--subset", "t1b", "--out", "unused", "--only", "NOPE"])

@@ -18,13 +18,24 @@ The tier content digest is the SHA-256 of the nodes' latitude and longitude pair
 in location order), then, for each location in order, ``tmax``, ``tmin``, ``d2m``, ``sp``, ``ws10`` and
 ``ssrd`` as little-endian float32 in day order. Every mean adds the 24 values in time order in float64, so
 the digest does not depend on the platform's summation order.
+
+Usage, with CDS credentials in ``~/.cdsapirc`` and the ERA5 licence accepted on the dataset page:
+
+    uv run --with cdsapi==0.7.7 python intercomparison/era5_pm.py fetch --subset t1b --out DIR [--only NAME]
+
+``fetch`` makes one request per location, for the whole period, and keeps each answer unread as
+``DIR/<name>.download``; a file that exists is not requested again. The request shape (the ``location``
+keys) and the layout of the answer are read from the first retrieved file, not from the dataset form.
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import math
+import os
+import sys
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
@@ -35,6 +46,16 @@ INPUTS_DIR = Path(__file__).resolve().parent / "inputs"
 FIRST_DAY = np.datetime64("1940-01-02")
 LAST_DAY = np.datetime64("2024-12-31")
 DAILY = ("tmax", "tmin", "d2m", "sp", "ws10", "ssrd")
+DATASET = "reanalysis-era5-single-levels-timeseries"
+VARIABLES = (
+    "2m_temperature",
+    "2m_dewpoint_temperature",
+    "surface_pressure",
+    "10m_u_component_of_wind",
+    "10m_v_component_of_wind",
+    "surface_solar_radiation_downwards",
+)
+REQUEST_DATES = "1940-01-01/2025-01-02"  # the hourly request of the rule: through 2025-01-02 23:00 UTC
 DE_BILT = ("KNMI260", 52.10, 5.18)  # KNMI station 260; the rule records that these come from memory
 
 
@@ -146,3 +167,66 @@ def t3_locations() -> list[tuple[str, float, float]]:
     selection = json.loads((INPUTS_DIR / "t3" / "selection.json").read_text(encoding="utf-8"))
     cells = [name for stratum in selection["cells"].values() for name in stratum]
     return [(name, float(name.split(":")[0]), float(name.split(":")[1])) for name in cells]
+
+
+def request(lat: float, lon: float) -> dict[str, object]:
+    """The CDS request for one location: all six variables over the whole period, as NetCDF."""
+    return {
+        "variable": list(VARIABLES),
+        "location": {"longitude": lon, "latitude": lat},
+        "date": [REQUEST_DATES],
+        "data_format": "netcdf",
+    }
+
+
+def stem(name: str) -> str:
+    """The file stem of a location: a T3 cell name has a colon."""
+    return name.replace(":", "_")
+
+
+def fetch(locations: Iterable[tuple[str, float, float]], out: Path) -> int:
+    """Request every location that has no file in ``out`` yet, keeping each answer as ``<stem>.download``."""
+    import cdsapi  # not a dependency of the package: run with ``uv run --with cdsapi==0.7.7``
+
+    client = cdsapi.Client()
+    out.mkdir(parents=True, exist_ok=True)
+    for name, lat, lon in locations:
+        target = out / f"{stem(name)}.download"
+        if target.exists():
+            continue
+        partial = target.with_suffix(".part")
+        client.retrieve(DATASET, request(lat, lon), str(partial))
+        os.replace(partial, target)  # a file under its final name is complete
+        print(f"{name}: {target.stat().st_size} bytes", flush=True)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the ``fetch`` command of the ERA5 Penman-Monteith CLI.
+
+    Args:
+        argv: Arguments after the program name; ``None`` reads ``sys.argv``.
+
+    Returns:
+        The exit status, 0 on success.
+
+    Raises:
+        SystemExit: On a usage error or a location name that is not in the subset.
+    """
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    command = sub.add_parser("fetch")
+    command.add_argument("--subset", choices=("t1b", "t3"), required=True)
+    command.add_argument("--out", type=Path, required=True)
+    command.add_argument("--only", help="request just this location, to test the request")
+    args = parser.parse_args(argv)
+    locations = t1b_locations() if args.subset == "t1b" else t3_locations()
+    if args.only is not None:
+        locations = [location for location in locations if location[0] == args.only]
+        if not locations:
+            raise SystemExit(f"{args.only}: not a location of the {args.subset} subset")
+    return fetch(locations, args.out)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
