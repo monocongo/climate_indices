@@ -10,7 +10,7 @@ import pytest
 import scipy.special
 import scipy.stats
 
-from climate_indices import _distributions, _native_backend, compute
+from climate_indices import _distributions, _native_backend, compute, suitability
 from climate_indices._distributions import _mixture, _scale
 from climate_indices._distributions import gamma as gamma_family
 from climate_indices._distributions import loglogistic as loglogistic_family
@@ -762,3 +762,13 @@ def test_loglogistic_module_can_be_imported_before_compute() -> None:
     )
     done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
+
+
+def test_every_suitability_candidate_family_carries_its_math() -> None:
+    """``suitability`` reads each candidate's CDF, PPF, log-density, usability and estimator label from the table."""
+    candidates = {member for route in suitability._ROUTE_CANDIDATES.values() for member in route}
+    assert Distribution.gev in candidates, "the route table no longer names GEV, so this test guards nothing"
+    for member in candidates:
+        entry = _distributions.FAMILIES[member]
+        assert all(function is not None for function in (entry.cdf, entry.ppf, entry.logpdf, entry.usable)), member
+        assert entry.fitting_method is not None, member
