@@ -255,7 +255,7 @@ assert np.isfinite(result[2:]).all() and np.isnan(result[:2]).all()
 
 
 @pytest.mark.parametrize("backend", [None, SimpleNamespace()], ids=["absent", "stale"])
-@pytest.mark.parametrize("kernel", ["gamma_ks_statistics", "empirical_fit"])
+@pytest.mark.parametrize("kernel", ["gamma_ks_statistics", "empirical_transform"])
 def test_distribution_helpers_keep_python_without_native_kernels(
     monkeypatch: pytest.MonkeyPatch, backend: Any, kernel: str
 ) -> None:
