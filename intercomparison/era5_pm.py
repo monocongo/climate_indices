@@ -43,6 +43,7 @@ import io
 import json
 import math
 import os
+import re
 import sys
 import zipfile
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -324,6 +325,20 @@ def _publish(staged_writer: Callable[[Path], object], out: Path) -> None:
             raise SystemExit(f"{out}: cannot publish with a hard link: {error}") from error
 
 
+def _recorded_digest(path: Path) -> str | None:
+    """The tier digest in a ``provenance.json``, or ``None`` when there is no record yet."""
+    if not path.exists():
+        return None
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"{path}: cannot read the record: {error}") from error
+    digest = record.get("checksum_sha256") if isinstance(record, dict) else None
+    if not (isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)):
+        raise SystemExit(f"{path}: no valid tier checksum")
+    return digest
+
+
 def _check_new(path: Path | None) -> None:
     if path is not None and (path.exists() or path.is_symlink() or not os.access(path.parent, os.W_OK)):
         raise SystemExit(f"{path}: refusing to overwrite a file, or its directory is not writable")
@@ -334,9 +349,7 @@ def _prepare(args: argparse.Namespace) -> int:
     for path in (args.out, args.record):
         _check_new(path)
     provenance_path = INPUTS_DIR / "era5_pm" / args.subset / "provenance.json"
-    expected = (
-        json.loads(provenance_path.read_text(encoding="utf-8"))["checksum_sha256"] if provenance_path.exists() else None
-    )
+    expected = _recorded_digest(provenance_path)
     names: list[str] = []
     nodes: list[tuple[float, float]] = []
     kept: list[Mapping[str, np.ndarray]] = []

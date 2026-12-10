@@ -383,3 +383,24 @@ def test_fetch_stops_at_the_first_failure_and_names_the_location(
 def test_fetch_refuses_fewer_than_one_worker(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="at least 1"):
         era5.main(["fetch", "--subset", "t1b", "--out", str(tmp_path), "--workers", "0"])
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("[]", "no valid tier checksum"),
+        ('{"checksum_sha256": 0}', "no valid tier checksum"),
+        ('{"checksum_sha256": "short"}', "no valid tier checksum"),
+        ("{", "cannot read the record"),
+    ],
+)
+def test_prepare_refuses_a_record_without_a_valid_tier_checksum(
+    raw_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str, message: str
+) -> None:
+    monkeypatch.setattr(era5, "t1b_locations", lambda: [("FAKE", 52.1, 5.2)])
+    monkeypatch.setattr(era5, "INPUTS_DIR", tmp_path / "inputs")
+    record = tmp_path / "inputs" / "era5_pm" / "t1b" / "provenance.json"
+    record.parent.mkdir(parents=True)
+    record.write_text(text)
+    with pytest.raises(SystemExit, match=message):
+        era5.main(["prepare", "--subset", "t1b", "--raw", str(raw_dir)])
