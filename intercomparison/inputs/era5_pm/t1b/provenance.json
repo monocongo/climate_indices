@@ -1,0 +1,16 @@
+{
+  "source": "Copernicus Climate Change Service (C3S) Climate Data Store, ERA5 hourly time series on single levels from 1940 to present, produced by ECMWF",
+  "url": "https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels-timeseries",
+  "download_date": "2026-12-10",
+  "subset_description": "Benchmark input tier T1b/era5-pm: for the local mean solar days 1940-01-03 through 2024-12-31, the daily maximum and minimum 2 m temperature (K), mean 2 m dewpoint (K), mean surface pressure (Pa), mean 10 m wind speed (m s-1) and daily total surface solar radiation downwards (J m-2) at the ERA5 nodes nearest the five T1b stations KNMI260, USW00023155, RSM00031510, ASN00066062 and SW000002361, built from hourly values by intercomparison/era5_pm.py. The tier is identified by its content digest, which the script defines.",
+  "checksum_sha256": "90e4abb9cc1c97d5c7ac70da9b62d487da5637cbf3988510e06945154c2ea0d6",
+  "fixture_version": "1.0.0",
+  "validation_tolerance": {
+    "rtol": 0,
+    "atol": 0
+  },
+  "citation": "Hersbach, H., B. Bell, P. Berrisford, et al. (2020): The ERA5 global reanalysis. Quarterly Journal of the Royal Meteorological Society, 146(730), 1999-2049. doi:10.1002/qj.3803. ERA5 hourly time series data on single levels from 1940 to present, Copernicus Climate Change Service (C3S) Climate Data Store (CDS), doi:10.24381/1cf1ad76. Accessed 2026-12-10.",
+  "doi": "10.24381/1cf1ad76",
+  "license": "CC-BY-4.0, as the dataset page and its licence file state. The series are values computed from hourly ERA5 data, not Copernicus's original files. The pages read gave no attribution wording and no statement on sharing derived files in a public repository. The CDS terms say that content may only be used under the licence attributed to it, and that a registration, and the licence accepted under it, applies only to its named holder.",
+  "notes": "ERA5 is a reanalysis. Each series is the value at the nearest 0.25 degree node, not at the station; the Sydney node has a mean daily temperature range of 4.6 K and mean 10 m wind of 5.0 m/s against 6.6 K and 4.0 m/s at the De Bilt node, which is consistent with a node over or beside the sea. De Bilt is requested at 52.10 N, 5.18 E, coordinates that are not from a KNMI source. A later retrieval may differ if C3S reissues the data."
+}

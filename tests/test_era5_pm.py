@@ -5,12 +5,14 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import re
 import sys
 import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType
 
+import jsonschema
 import numpy as np
 import pytest
 import xarray as xr
@@ -404,3 +406,27 @@ def test_prepare_refuses_a_record_without_a_valid_tier_checksum(
     record.write_text(text)
     with pytest.raises(SystemExit, match=message):
         era5.main(["prepare", "--subset", "t1b", "--raw", str(raw_dir)])
+
+
+T1B_RECORDS = ROOT / "intercomparison" / "inputs" / "era5_pm" / "t1b"
+
+
+def test_t1b_era5_provenance_validates_and_its_digest_is_in_the_inputs_doc() -> None:
+    provenance = json.loads((T1B_RECORDS / "provenance.json").read_text(encoding="utf-8"))
+    jsonschema.validate(provenance, json.loads((ROOT / "tests" / "fixture" / "provenance_schema.json").read_text()))
+    assert provenance["checksum_sha256"] in INPUTS_DOC.read_text(encoding="utf-8")
+    assert provenance["doi"] == "10.24381/1cf1ad76"
+
+
+def test_t1b_era5_sources_record_each_station_with_a_node_beside_the_request() -> None:
+    sources = json.loads((T1B_RECORDS / "sources.json").read_text(encoding="utf-8"))
+    stations = era5.t1b_locations()
+    assert list(sources["files"]) == [name for name, _, _ in stations]
+    assert sources["request"]["date"] == era5.REQUEST_DATES
+    for name, lat, lon in stations:
+        record = sources["files"][name]
+        assert (record["requested_latitude"], record["requested_longitude"]) == (lat, lon)
+        assert abs(record["node_latitude"] - lat) <= era5.NODE_SPACING / 2
+        assert abs(record["node_longitude"] - lon) <= era5.NODE_SPACING / 2
+        assert re.fullmatch(r"[0-9a-f]{64}", record["sha256"]), name
+        assert record["retrieved"].startswith("2026-12-10T"), name

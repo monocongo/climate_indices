@@ -33,7 +33,8 @@ A study records the checksum of each input it reads.
 | `T3/speibase-divisions` | pinned | yes | existing fixture |
 | `T3/global-sample` | pinned by raw-file digests and a tier content digest | records and cell list only; the data are not committed | [#1720](https://github.com/monocongo/climate_indices/issues/1720) |
 | `T4/nclimgrid` | pinned by raw-file digests and a tier content digest | records only; the data are not committed | [#1721](https://github.com/monocongo/climate_indices/issues/1721) |
-| `T1b/era5-pm`, `T3/era5-pm` | rule committed 2026-12-09, not yet acquired | decided at acquisition, see [ERA5 meteorology](#era5-meteorology-t1bera5-pm-and-t3era5-pm) | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
+| `T1b/era5-pm` | pinned by a content digest | maintainer to decide, see [ERA5 meteorology](#era5-meteorology-t1bera5-pm-and-t3era5-pm) | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
+| `T3/era5-pm` | rule committed 2026-12-09, not yet acquired | records and node list only, proposed | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
 
 ## T0: synthetic series
 
@@ -530,7 +531,7 @@ There is no spatial sample.
 ## ERA5 meteorology: `T1b/era5-pm` and `T3/era5-pm`
 
 REFIMPL-10 follow-up, [#1723](https://github.com/monocongo/climate_indices/issues/1723).
-Status: rule proposed 2026-12-09; one point, De Bilt, retrieved 2026-12-10 to test the request (see the amendment below); the rest not retrieved.
+Status: rule proposed 2026-12-09. `T1b/era5-pm` was retrieved on 2026-12-10 (see **Acquired** and the amendment below); `T3/era5-pm` is not retrieved yet.
 This rule is committed before any request is made and before any PET or index is computed from these inputs.
 `T1b` holds precipitation and temperature, and `T3` holds precipitation and computed PET.
 Neither holds the radiation, humidity, pressure, and wind that FAO-56 Penman-Monteith needs.
@@ -611,9 +612,10 @@ The extent is the whole of each location's series, so there is nothing to choose
   The tier keeps them as distributed; clipping belongs to the study.
 - No `T1` division series, no CONUS gridMET sample, and no station soil water capacity.
 
-**Terms.** CC-BY-4.0 on the dataset page and in its catalogue record.
-Downloading needs a CDS account that has accepted the licence.
-Cite Hersbach et al. (2020), [doi:10.1002/qj.3803](https://doi.org/10.1002/qj.3803), and the dataset DOI and the attribution notice that the licence prescribes, both of which the acquisition records.
+**Terms.** The dataset page, its catalogue record and its licence file state CC-BY-4.0.
+Downloading needs a CDS account that has accepted the licence, and the CDS terms say that the registration, and the licence accepted under it, apply only to the named holder.
+The pages read gave no attribution wording and no statement on sharing derived files in a public repository, so whether to commit a tier is the maintainer's decision.
+Cite Hersbach et al. (2020), [doi:10.1002/qj.3803](https://doi.org/10.1002/qj.3803), and the dataset, [doi:10.24381/1cf1ad76](https://doi.org/10.24381/1cf1ad76).
 The series are values computed from the hourly data, not Copernicus's original files.
 
 **Amendment, 2026-12-10.** The first retrieval, De Bilt (`KNMI260`), showed that `ssrd` is not finite for the 24 hours of 1940-01-01 and for no other hour; the other five variables are finite throughout.
@@ -622,5 +624,39 @@ The first day is now 1940-01-03.
 No PET or index had been computed from these inputs, and nothing else in the rule changed.
 That retrieval also confirmed, from the first and last non-zero `ssrd` stamps on the solstices at De Bilt, that ERA5 accumulates radiation over the hour that ends at the stamp: 04:00 to 20:00 UTC on 2018-06-21 and 08:00 to 16:00 UTC on 2003-12-21.
 
-**Committed.** Proposed, for the maintainer to confirm at acquisition, as for `T1b` and `T3`:
+**Acquired.** `T1b/era5-pm`, retrieved 2026-12-10 (UTC) with `cdsapi` 0.7.7, one request for each station and the whole period.
+Each answer is a zip of one NetCDF and is 23,896,568 bytes.
+[`sources.json`](../../../intercomparison/inputs/era5_pm/t1b/sources.json) records the node, size, SHA-256 and retrieval time of each,
+and [`provenance.json`](../../../intercomparison/inputs/era5_pm/t1b/provenance.json) the tier content digest, citation and terms.
+The tier content digest is `90e4abb9cc1c97d5c7ac70da9b62d487da5637cbf3988510e06945154c2ea0d6`; [`era5_pm.py`](../../../intercomparison/era5_pm.py) defines it.
+Over the 31,045 days the tier is 5 locations by 6 variables, 3.8 MB as a NetCDF.
+
+| Station | Requested (latitude, longitude) | ERA5 node (latitude, longitude) | Raw SHA-256 |
+| --- | --- | --- | --- |
+| `KNMI260` | 52.1, 5.18 | 52.0, 5.25 | `b08725ee4721cb483515e5615116bd83be1169e0b0bf236dc69c8c1bc1f7bd3c` |
+| `USW00023155` | 35.4342, -119.0553 | 35.5, -119.0 | `6be06295f174bfd3e8b1692cadd8971cd832b8fde8afedc9ca05e53ba7a43ff7` |
+| `RSM00031510` | 50.25, 127.5 | 50.25, 127.5 | `4592d08695bbb7a3760e3b8bc42adff2af1536510c406ac20ce6573f611df520` |
+| `ASN00066062` | -33.8607, 151.205 | -33.75, 151.25 | `bfbc8c604175e4de5ef6ee57851dc393c0f05af7a61ac8d4a9b2d296322316a3` |
+| `SW000002361` | 62.6331, 17.9331 | 62.75, 18.0 | `bcaefcd242b451c3c15e356a75f77a0f1cf53121eca9e88f69af370a85dcb317` |
+
+The first retrieval, De Bilt, found that `ssrd` was missing for 1940-01-01 (see the amendment).
+Over 1940 to 2024 the mean daily range, `tmax` minus `tmin`, is 6.6 K at the De Bilt node, 11.9 K at Bakersfield, 10.6 K at Blagovescensk, 6.0 K at Harnosand and 4.6 K at Sydney.
+The Sydney node also has the strongest mean wind, 5.0 m/s.
+That is consistent with a node over or beside the sea, and the rule keeps it.
+
+**Rebuild.** It needs a CDS account that has accepted the ERA5 licence, and credentials in `~/.cdsapirc`.
+Set `DATA_DIR` to a directory outside the repository.
+Five answers are about 120 MB.
+
+```bash
+uv run --with cdsapi==0.7.7 python intercomparison/era5_pm.py fetch --subset t1b --out "${DATA_DIR:?set DATA_DIR to a directory outside the repository}"
+uv run python intercomparison/era5_pm.py prepare --subset t1b --raw "$DATA_DIR"
+```
+
+`prepare` checks each node against its request and each unit against the rule, prints the nodes and the content digest, and exits 1 if the digest differs from `provenance.json`.
+To save the tier, add `--out "$DATA_DIR/tier.nc"`; to write the file records, add `--record "$DATA_DIR/sources.json"`.
+Neither path may exist.
+If C3S reissues the data, a later retrieval can differ, and only the retained files rebuild the tier.
+
+**Committed.** Proposed, for the maintainer to confirm, as for `T1b` and `T3`:
 the `T1b/era5-pm` daily series are committed if their size allows, and `T3/era5-pm` is committed as records and a node list only.
