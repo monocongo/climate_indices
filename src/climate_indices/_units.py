@@ -30,6 +30,63 @@ _TEMP_UNITS_KELVIN = frozenset({"k", "kelvin"})
 _KELVIN_OFFSET_CELSIUS = 273.15
 
 
+def _units_attribute(data: xr.DataArray, argument_name: str) -> str | None:
+    """Return the raw CF ``units`` string, ``None`` when absent; any other type is rejected."""
+    raw_units = data.attrs.get("units")
+    if raw_units is not None and not isinstance(raw_units, str):
+        raise InvalidArgumentError(
+            f"Unsupported {argument_name}: {raw_units!r} is not a CF units string.",
+            argument_name=argument_name,
+            argument_value=repr(raw_units),
+            valid_values="A CF units string, or no units attribute at all",
+        )
+    return raw_units
+
+
+def _reject_precipitation_rate(raw_units: str, argument_name: str, *, annual: bool, monthly: bool) -> None:
+    """Reject a per-day or flux rate where the caller declared an annual or monthly depth."""
+    if annual:
+        raise InvalidArgumentError(
+            f"mean_annual_precipitation cannot use precipitation rate units: {raw_units!r}.",
+            argument_name=argument_name,
+            argument_value=raw_units,
+            valid_values="An annual total (mm, inch) or a per-year rate (mm year-1, inch year-1)",
+        )
+    if monthly:
+        raise InvalidArgumentError(
+            f"{argument_name} is a per-day rate, not a monthly depth: {raw_units!r}.",
+            argument_name=argument_name,
+            argument_value=raw_units,
+            valid_values="A monthly depth (mm, inch, mm month-1)",
+        )
+
+
+def _precipitation_depth_source(
+    normalized: str, raw_units: str, argument_name: str, *, annual: bool, monthly: bool
+) -> Literal["mm", "inch"]:
+    """Return the depth unit a non-rate ``normalized`` spelling denotes, or reject it."""
+    if (
+        normalized in _PRECIP_UNITS_MM
+        or (annual and normalized in _PRECIP_UNITS_MM_PER_YEAR)
+        or (monthly and normalized in _PRECIP_UNITS_MM_PER_MONTH)
+    ):
+        return "mm"
+    if normalized in _PRECIP_UNITS_INCH or (annual and normalized in _PRECIP_UNITS_INCH_PER_YEAR):
+        return "inch"
+    if annual:
+        valid_values = "An annual total (mm, inch) or a per-year rate (mm year-1, inch year-1)"
+    elif monthly:
+        valid_values = "mm / mm month-1, inch(es)"
+    else:
+        valid_values = "mm / mm day-1, inch(es), or kg m-2 s-1"
+    raise InvalidArgumentError(
+        f"Unsupported precipitation units attribute: {raw_units!r}.",
+        argument_name=argument_name,
+        argument_value=raw_units,
+        valid_values=valid_values,
+    )
+
+
 def _convert_precipitation_units(
     data: xr.DataArray,
     target: Literal["mm", "inch"],
@@ -50,54 +107,17 @@ def _convert_precipitation_units(
     spellings are accepted. Conversion is xarray arithmetic, so Dask-backed input
     stays lazy.
     """
-    raw_units = data.attrs.get("units")
-    if raw_units is not None and not isinstance(raw_units, str):
-        raise InvalidArgumentError(
-            f"Unsupported {argument_name}: {raw_units!r} is not a CF units string.",
-            argument_name=argument_name,
-            argument_value=repr(raw_units),
-            valid_values="A CF units string, or no units attribute at all",
-        )
-    normalized = raw_units.strip().lower() if isinstance(raw_units, str) else None
-    if normalized is None:
+    raw_units = _units_attribute(data, argument_name)
+    if raw_units is None:
         return data
+    normalized = raw_units.strip().lower()
     if normalized in _PRECIP_UNITS_FLUX or normalized in _PRECIP_UNITS_MM_PER_DAY:
-        if annual:
-            raise InvalidArgumentError(
-                f"mean_annual_precipitation cannot use precipitation rate units: {raw_units!r}.",
-                argument_name=argument_name,
-                argument_value=str(raw_units),
-                valid_values="An annual total (mm, inch) or a per-year rate (mm year-1, inch year-1)",
-            )
-        if monthly:
-            raise InvalidArgumentError(
-                f"{argument_name} is a per-day rate, not a monthly depth: {raw_units!r}.",
-                argument_name=argument_name,
-                argument_value=str(raw_units),
-                valid_values="A monthly depth (mm, inch, mm month-1)",
-            )
+        _reject_precipitation_rate(raw_units, argument_name, annual=annual, monthly=monthly)
         if normalized in _PRECIP_UNITS_FLUX:
             data = data * _SECONDS_PER_DAY
         source: Literal["mm", "inch"] = "mm"
-    elif normalized in _PRECIP_UNITS_MM or (annual and normalized in _PRECIP_UNITS_MM_PER_YEAR):
-        source = "mm"
-    elif monthly and normalized in _PRECIP_UNITS_MM_PER_MONTH:
-        source = "mm"
-    elif normalized in _PRECIP_UNITS_INCH or (annual and normalized in _PRECIP_UNITS_INCH_PER_YEAR):
-        source = "inch"
     else:
-        if annual:
-            valid_values = "An annual total (mm, inch) or a per-year rate (mm year-1, inch year-1)"
-        elif monthly:
-            valid_values = "mm / mm month-1, inch(es)"
-        else:
-            valid_values = "mm / mm day-1, inch(es), or kg m-2 s-1"
-        raise InvalidArgumentError(
-            f"Unsupported precipitation units attribute: {raw_units!r}.",
-            argument_name=argument_name,
-            argument_value=str(raw_units),
-            valid_values=valid_values,
-        )
+        source = _precipitation_depth_source(normalized, raw_units, argument_name, annual=annual, monthly=monthly)
     if source == target:
         return data
     converted: xr.DataArray = data / 25.4 if target == "inch" else data * 25.4
@@ -116,17 +136,10 @@ def _convert_temperature_units(
     unrecognized one raises ``InvalidArgumentError`` rather than guessing.
     Conversion is xarray arithmetic, so Dask-backed input stays lazy.
     """
-    raw_units = data.attrs.get("units")
-    if raw_units is not None and not isinstance(raw_units, str):
-        raise InvalidArgumentError(
-            f"Unsupported {argument_name}: {raw_units!r} is not a CF units string.",
-            argument_name=argument_name,
-            argument_value=repr(raw_units),
-            valid_values="A CF units string, or no units attribute at all",
-        )
-    normalized = raw_units.strip().lower() if isinstance(raw_units, str) else None
-    if normalized is None:
+    raw_units = _units_attribute(data, argument_name)
+    if raw_units is None:
         return data
+    normalized = raw_units.strip().lower()
     if normalized in _TEMP_UNITS_KELVIN:
         data = data - _KELVIN_OFFSET_CELSIUS
         source: Literal["celsius", "fahrenheit"] = "celsius"
