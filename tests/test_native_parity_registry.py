@@ -25,6 +25,7 @@ is set, as in CI's native legs, where a missing extension is a collection error.
 from __future__ import annotations
 
 import re
+import warnings
 from pathlib import Path
 
 import pytest
@@ -46,6 +47,17 @@ _ROUTING_IDS = [case.name for case in ROUTING]
 def test_entry_parity(monkeypatch: pytest.MonkeyPatch, entry: Entry) -> None:
     """Each registered entry reaches its kernels and matches Python on the family sample."""
     parity_registry.run_parity(monkeypatch, entry)
+
+
+def test_direct_kernel_entries_run_under_a_blocking_warning_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Undispatched entries never consult the warning policy, so its stop must not skip them (#1783)."""
+    monkeypatch.setenv("CLIMATE_INDICES_REQUIRE_NATIVE", "1")  # a wrong stop fails instead of skipping
+    direct = [entry for entry in ENTRIES if entry.dispatch is conftest.UNDISPATCHED]
+    assert direct
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        for entry in direct:
+            parity_registry.run_parity(monkeypatch=monkeypatch, entry=entry)
 
 
 def test_spatial_block_entries_return_a_block(monkeypatch: pytest.MonkeyPatch) -> None:
