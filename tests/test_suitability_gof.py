@@ -17,6 +17,7 @@ import scipy.stats
 import xarray as xr
 
 from climate_indices import compute, suitability
+from climate_indices._distributions import loglogistic as loglogistic_family
 from climate_indices.exceptions import GoodnessOfFitWarning, InvalidArgumentError
 from climate_indices.vocabulary import Distribution
 from tests import conftest
@@ -134,8 +135,12 @@ class TestStatistics:
 
     def test_log_logistic_cdf_is_zero_or_one_beyond_its_support(self):
         # shape > 0 has a finite upper end, shape < 0 a finite lower end
-        upper = suitability._glo_cdf(np.array([1e6]), np.array(0.0), np.array(1.0), np.array(0.5))
-        lower = suitability._glo_cdf(np.array([-1e6]), np.array(0.0), np.array(1.0), np.array(-0.5))
+        upper = loglogistic_family.cdf(
+            np.array([1e6]), {"loc": np.array(0.0), "scale": np.array(1.0), "shape": np.array(0.5)}
+        )
+        lower = loglogistic_family.cdf(
+            np.array([-1e6]), {"loc": np.array(0.0), "scale": np.array(1.0), "shape": np.array(-0.5)}
+        )
         assert upper[0] == 1.0
         assert lower[0] == 0.0
 

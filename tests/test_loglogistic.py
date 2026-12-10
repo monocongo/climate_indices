@@ -15,6 +15,7 @@ import pytest
 from scipy import stats
 
 from climate_indices import compute, lmoments
+from climate_indices._distributions import loglogistic as loglogistic_family
 from climate_indices.drought import indices
 from climate_indices.exceptions import InvalidArgumentError
 
@@ -28,6 +29,12 @@ def _glo_quantile(probabilities: np.ndarray, loc: float, scale: float, shape: fl
     if abs(shape) <= 1e-6:
         return loc + scale * np.log(probabilities / (1.0 - probabilities))
     return loc + (scale / shape) * (1.0 - ((1.0 - probabilities) / probabilities) ** shape)
+
+
+def _glo_transform(values, loc, scale, shape, output_scale="normal"):
+    """The family's transform of ``values`` at fixed GLO parameters (classic zero handling is ignored by the family)."""
+    parameters = {"loc": loc, "scale": scale, "shape": shape}
+    return loglogistic_family.transform(None, values, parameters, None, output_scale, "classic")
 
 
 def _synthetic_series(seed: int = 42, years: int = 60) -> tuple[np.ndarray, np.ndarray]:
@@ -74,7 +81,7 @@ def test_transform_round_trips_the_glo_quantile(shape: float) -> None:
     probabilities = np.array([0.02, 0.1, 0.3, 0.5, 0.7, 0.9, 0.98])
     padded = np.full(12, np.nan)
     padded[: probabilities.size] = _glo_quantile(probabilities, loc, scale, shape)
-    standardized = compute._loglogistic_fit(padded.reshape(1, 12), loc, scale, shape)
+    standardized = _glo_transform(padded.reshape(1, 12), loc, scale, shape)
     np.testing.assert_allclose(standardized[0, : probabilities.size], stats.norm.ppf(probabilities))
 
 
@@ -87,9 +94,9 @@ def test_transform_maps_out_of_support_like_cdfglo() -> None:
     """
     values = np.full((1, 12), np.nan)
     values[0, 0] = 10.0
-    probabilities = compute._loglogistic_fit(values, 0.0, 1.0, 0.5, output_scale="probability")
+    probabilities = _glo_transform(values, 0.0, 1.0, 0.5, output_scale="probability")
     assert probabilities[0, 0] == 1.0
-    z_scores = compute._loglogistic_fit(values, 0.0, 1.0, 0.5)
+    z_scores = _glo_transform(values, 0.0, 1.0, 0.5)
     assert np.isposinf(z_scores[0, 0])
     assert np.isfinite(np.clip(z_scores[0, 0], -3.09, 3.09))
 
@@ -101,7 +108,7 @@ def test_transform_reports_nan_where_the_fit_is_invalid() -> None:
     scales[3] = 0.0
     shapes = np.zeros(12)
     shapes[5] = 1.0
-    standardized = compute._loglogistic_fit(values, np.zeros(12), scales, shapes)
+    standardized = _glo_transform(values, np.zeros(12), scales, shapes)
     assert np.isnan(standardized[0, 3])
     assert np.isnan(standardized[0, 5])
     assert np.isfinite(standardized[0, 0])

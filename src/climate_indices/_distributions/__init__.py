@@ -20,7 +20,7 @@ from typing import Any
 
 import numpy as np
 
-from climate_indices._distributions import gamma, pearson
+from climate_indices._distributions import gamma, loglogistic, pearson
 from climate_indices.vocabulary import Distribution, OutputScale, Periodicity, ZeroHandling
 
 __all__ = ["FAMILIES", "Family", "family"]
@@ -155,17 +155,6 @@ def _transform_beta(
     return compute._beta_fit(values, p["alpha"], p["beta"], p["prob_zero"], p["prob_one"], output_scale, zero_handling)
 
 
-def _transform_loglogistic(
-    _fitted: Any,
-    values: np.ndarray,
-    p: _Parameters,
-    _sample: np.ndarray | None,
-    output_scale: OutputScale,
-    _zero_handling: ZeroHandling,
-) -> np.ndarray:
-    return compute._loglogistic_fit(values, p["loc"], p["scale"], p["shape"], output_scale)
-
-
 def _transform_gev(
     _fitted: Any,
     values: np.ndarray,
@@ -235,8 +224,13 @@ FAMILIES: dict[Distribution, Family] = {
         keys=("loc", "scale", "shape"),
         masses=(),
         validate=_validate_complete_set(("loc", "scale", "shape"), "log-logistic"),
-        resolve=_resolve_location_scale_shape("loglogistic"),
-        transform=_transform_loglogistic,
+        resolve=loglogistic.resolve,
+        transform=loglogistic.transform,
+        cdf=loglogistic.cdf,
+        ppf=loglogistic.ppf,
+        logpdf=loglogistic.logpdf,
+        usable=loglogistic.usable,
+        fitting_method="l_moments",
     ),
     Distribution.gev: Family(
         keys=("loc", "scale", "shape"),

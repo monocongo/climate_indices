@@ -23,7 +23,7 @@ import scipy.special
 import scipy.stats
 import xarray as xr
 
-from climate_indices import _distributions, compute, lmoments
+from climate_indices import _distributions, compute, lmoments, suitability
 from climate_indices.drought import indices
 from tests import conftest
 from tests.test_native_parity import _DATA_START, ATOL, RTOL, _assert_parity, _Recorder, _rust_and_python, _with_zeros
@@ -417,8 +417,9 @@ def test_invalid_pearson_parameters_give_the_same_missing_values(monkeypatch):
     _assert_parity(rust, python)
 
 
-@pytest.mark.parametrize("shape", [-0.6, -0.2, 0.0, 5e-7, 0.3, 0.9, float("nan")])
+@pytest.mark.parametrize("shape", [-0.6, -0.2, 0.0, -1e-6, 5e-7, 1e-6, 0.3, 0.9, float("nan")])
 def test_loglogistic_cdf_beyond_its_support(monkeypatch, shape):
+    # ±1e-6 sit on the inclusive small-shape switch that the kernel and NumPy share
     """A finite value past the support maps to probability 0 or 1; invalid parameters to NaN."""
     values = np.tile(np.linspace(-200.0, 400.0, 12), (30, 1))
     run = lambda: compute.transform_fitted_loglogistic(  # noqa: E731
@@ -486,11 +487,209 @@ def test_zero_dimensional_values_and_oversized_parameters_keep_the_python_cdf(mo
             monkeypatch.setattr(compute, "_native", backend)
             with np.errstate(all="ignore"):
                 try:
-                    result = compute._loglogistic_fit(*arguments)
+                    values, locs, scales, shapes = arguments
+                    parameters = {"loc": locs, "scale": scales, "shape": shapes}
+                    result = _distributions.loglogistic.transform(None, values, parameters, None, "normal", "classic")
                     outcomes.append(("ok", result.shape))
                 except ValueError as error:
                     outcomes.append(("raises", type(error)))
         assert outcomes[0] == outcomes[1], label
+
+
+def _glo_cdf_gate_outcomes(monkeypatch, values, parameters):
+    """Run the supplied-parameter transform on both backends; return both outcomes and the kernels reached."""
+
+    def run():
+        return compute.transform_fitted_loglogistic(values, _DATA_START, 1981, 2010, _MONTHLY, *parameters)
+
+    recorder = _Recorder(native)
+    with conftest.native_errstate({"loglogistic_cdf"}):
+        monkeypatch.setattr(compute, "_native", recorder)
+        rust = run()
+        monkeypatch.setattr(compute, "_native", None)
+        python = run()
+    return rust, python, recorder.calls
+
+
+def test_loglogistic_cdf_kernel_runs_for_aligned_float64_parameters(monkeypatch, precips_mm_monthly):
+    """The control for the gate tests below: the same call reaches the kernel when nothing blocks it."""
+    parameters = _supplied_glo_parameters(precips_mm_monthly)
+    rust, python, calls = _glo_cdf_gate_outcomes(monkeypatch, precips_mm_monthly, parameters)
+    assert calls == {"loglogistic_cdf"}
+    _assert_parity(rust, python)
+
+
+def test_float32_values_keep_the_python_loglogistic_cdf(monkeypatch, precips_mm_monthly):
+    """Both runs are Python here, so the gate is the whole test: no kernel means no backend to compare."""
+    parameters = _supplied_glo_parameters(precips_mm_monthly)
+    rust, python, calls = _glo_cdf_gate_outcomes(monkeypatch, precips_mm_monthly.astype(np.float32), parameters)
+    assert "loglogistic_cdf" not in calls
+    np.testing.assert_array_equal(rust, python)
+
+
+def test_a_labelled_series_keeps_the_python_loglogistic_cdf(monkeypatch):
+    """A 1-D ``DataArray`` declines before the column reshape, which a labelled array cannot take."""
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    sample = np.array([-5.0, 0.5, 10.0])
+    parameters = {"loc": 3.0, "scale": 2.0, "shape": 0.2}
+    with conftest.native_errstate({"loglogistic_cdf"}):
+        result = _distributions.loglogistic.cdf(xr.DataArray(sample, dims=["period"]), parameters)
+        assert not recorder.calls
+        # the control: the same series as a plain array reaches the kernel
+        expected = _distributions.loglogistic.cdf(sample, parameters)
+        assert recorder.calls == {"loglogistic_cdf"}
+    np.testing.assert_allclose(np.asarray(result), expected, rtol=RTOL, atol=ATOL)
+
+
+def test_loglogistic_cdf_does_not_drop_parameter_coordinates(monkeypatch):
+    values = np.array([[-1.0, 1.0]])
+    dims = ("year", "period")
+    loc = xr.DataArray([[0.0, 0.0]], dims=dims, coords={"period": ["a", "b"]})
+    scale = xr.DataArray([[2.0, 1.0]], dims=dims, coords={"period": ["b", "a"]})
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with conftest.native_errstate():
+        _distributions.loglogistic.cdf(values, {"loc": loc.values, "scale": scale.values, "shape": 0.0})
+        assert recorder.calls == {"loglogistic_cdf"}
+        recorder.calls.clear()
+        result = _distributions.loglogistic.cdf(values, {"loc": loc, "scale": scale, "shape": 0.0})
+    assert not recorder.calls
+    np.testing.assert_allclose(result, scipy.special.expit([[-1.0, 0.5]]), rtol=RTOL, atol=ATOL)
+
+
+@pytest.mark.parametrize("varying", ["loc", "scale", "shape"])
+def test_year_varying_parameters_keep_the_python_loglogistic_cdf(monkeypatch, precips_mm_monthly, varying):
+    """The transform rejects them, but the family CDF takes any caller's; the kernel takes one per step.
+
+    One parameter varies along the years while the other two fit the kernel, so each per-column check is needed.
+    """
+    parameters = dict(zip(("loc", "scale", "shape"), _supplied_glo_parameters(precips_mm_monthly), strict=True))
+    parameters[varying] = np.tile(parameters[varying], (precips_mm_monthly.shape[0], 1))
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with conftest.native_errstate({"loglogistic_cdf"}):
+        result = _distributions.loglogistic.cdf(precips_mm_monthly, parameters)
+        monkeypatch.setattr(compute, "_native", None)
+        expected = _distributions.loglogistic.cdf(precips_mm_monthly, parameters)
+    assert "loglogistic_cdf" not in recorder.calls
+    np.testing.assert_array_equal(result, expected)
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        pytest.param(lambda a: np.ma.masked_array(a, mask=np.arange(a.size) == 3), id="masked"),
+        pytest.param(lambda a: xr.DataArray(a, dims=["period"]), id="dataarray"),
+    ],
+)
+@pytest.mark.parametrize("position", [0, 1, 2], ids=["loc", "scale", "shape"])
+def test_array_subclass_parameters_keep_the_python_loglogistic_cdf_gate(
+    monkeypatch, precips_mm_monthly, wrap, position
+):
+    """A mask or labels mean something to the NumPy path; a bare buffer would drop them.
+
+    Asked of the private CDF directly: the transform's own xarray arithmetic rejects a labelled parameter before
+    it gets there, so a transform-level case would pass whatever the gate did.
+    """
+    parameters = _supplied_glo_parameters(precips_mm_monthly)
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with conftest.native_errstate({"loglogistic_cdf"}):
+        assert _distributions.loglogistic._native_cdf(precips_mm_monthly, *parameters) is not None  # control
+        assert recorder.calls == {"loglogistic_cdf"}
+        recorder.calls.clear()
+        parameters[position] = wrap(parameters[position])
+        assert _distributions.loglogistic._native_cdf(precips_mm_monthly, *parameters) is None
+    assert not recorder.calls
+
+
+def test_a_series_keeps_the_leading_axis_of_a_parameter_on_the_native_path(monkeypatch):
+    """A series is one column for the kernel; NumPy broadcasts a ``(1, 1)`` parameter to ``(1, n)``, so the kernel declines."""
+    sample = np.array([-5.0, 0.5, 10.0])
+    scalars = {"loc": 3.0, "scale": 2.0, "shape": 0.2}
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with conftest.native_errstate({"loglogistic_cdf"}):
+        # the control: the same series with scalar parameters reaches the kernel
+        control = _distributions.loglogistic.cdf(sample, {key: np.array(value) for key, value in scalars.items()})
+        assert recorder.calls == {"loglogistic_cdf"}
+        recorder.calls.clear()
+        result = _distributions.loglogistic.cdf(sample, {key: np.array([[value]]) for key, value in scalars.items()})
+    assert not recorder.calls
+    assert control.shape == (3,)
+    assert result.shape == (1, 3)
+    np.testing.assert_allclose(result[0], control, rtol=1e-10)
+
+
+def test_suitability_scores_the_loglogistic_candidate_through_the_kernel(
+    monkeypatch, precips_mm_monthly, pet_thornthwaite_mm
+):
+    """``suitability`` enters the all-ignore policy itself, so a native build scores its PIT through ``loglogistic_cdf``."""
+
+    def run():
+        return suitability.compare_distributions(
+            precips_mm_monthly.flatten(),
+            3,
+            index="spei",
+            pet_mm=pet_thornthwaite_mm.flatten(),
+            candidates=(indices.Distribution.loglogistic,),
+            data_start_year=_DATA_START,
+            calibration_year_initial=1981,
+            calibration_year_final=2010,
+            periodicity=_MONTHLY,
+            n_bootstrap=0,
+        )
+
+    rust, python, calls = _rust_and_python(monkeypatch, run)
+    assert {"loglogistic_parameters", "loglogistic_cdf"} <= calls
+    assert rust.goodness_of_fit is not None
+    assert python.goodness_of_fit is not None
+    for field in ("ks_statistic", "ks_p_value_naive", "ad_statistic"):
+        _assert_parity(getattr(rust.goodness_of_fit, field), getattr(python.goodness_of_fit, field))
+    _assert_parity(rust.log_likelihood, python.log_likelihood)
+    # most steps score a finite statistic, so the comparison above is of numbers and not of missing values
+    assert np.count_nonzero(np.isfinite(python.goodness_of_fit.ks_statistic)) >= 6
+
+
+def test_the_loglogistic_bootstrap_agrees_across_backends(monkeypatch, precips_mm_monthly, pet_thornthwaite_mm):
+    """A refit's PIT can reach the kernel, so the bootstrap p-values are compared on both backends."""
+
+    def run():
+        return suitability.compare_distributions(
+            precips_mm_monthly.flatten(),
+            3,
+            index="spei",
+            pet_mm=pet_thornthwaite_mm.flatten(),
+            candidates=(indices.Distribution.loglogistic,),
+            data_start_year=_DATA_START,
+            calibration_year_initial=1981,
+            calibration_year_final=2010,
+            periodicity=_MONTHLY,
+            n_bootstrap=9,
+            seed=7,
+        )
+
+    rust, python, calls = _rust_and_python(monkeypatch, run)
+    assert "loglogistic_cdf" in calls
+    # A p-value is a replicate count, and a replicate whose statistic lands within the kernel's 1e-10 of the
+    # observed one may count on one backend and not the other, so one replicate of slack is allowed.
+    slack = 1.0 / 10.0
+    for field in ("ks_p_value_bootstrap", "ad_p_value_bootstrap"):
+        difference = np.abs(getattr(rust.goodness_of_fit, field) - getattr(python.goodness_of_fit, field))
+        assert np.all(difference[np.isfinite(difference)] <= slack), field
+    _assert_parity(rust.goodness_of_fit.bootstrap_failed_share, python.goodness_of_fit.bootstrap_failed_share)
+
+
+def test_numpy_error_policy_keeps_the_python_loglogistic_cdf(monkeypatch, precips_mm_monthly):
+    """Outside the all-ignore policy the kernel declines, so the caller's reporting reaches NumPy."""
+    parameters = _supplied_glo_parameters(precips_mm_monthly)
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        compute.transform_fitted_loglogistic(precips_mm_monthly, _DATA_START, 1981, 2010, _MONTHLY, *parameters)
+    assert not recorder.calls, "the default NumPy error policy is not all-ignore"
 
 
 def _supplied_pearson_parameters(values: np.ndarray) -> list[np.ndarray]:
@@ -680,7 +879,7 @@ def test_failed_fit_counts_and_warning_events_match(
         return parameters, list(seen), events
 
     recorder = _Recorder(native)
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate({kernel}):
         monkeypatch.setattr(compute, "_native", recorder)
         rust, rust_counts, rust_events = run()
         monkeypatch.setattr(compute, "_native", None)
@@ -728,7 +927,7 @@ def test_failures_below_the_high_rate_threshold_are_summarized(
         ]
 
     recorder = _Recorder(native)
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate({kernel}):
         monkeypatch.setattr(compute, "_native", recorder)
         rust = summaries()
         monkeypatch.setattr(compute, "_native", None)

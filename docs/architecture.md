@@ -341,7 +341,7 @@ xarray adapter) uses them:
 | `scipy.stats.pearson3.cdf` in `_distributions/pearson.py` (`transform`, `cdf`) | `pearson::pearson_cdf_block` |
 | sorted CDFs and KS D statistics in the single-series `compute._check_goodness_of_fit_pearson` | `pearson::pearson_ks_statistics` |
 | GLO fit of `compute.loglogistic_parameters` (`lmoments.fit_glo`, `fit_glo_spatial`) | `loglogistic::loglogistic_parameters` |
-| GLO probability step of `compute._loglogistic_fit` | `loglogistic::loglogistic_cdf_block` |
+| GLO probability step of `_distributions/loglogistic.py` (`transform`, `cdf`) | `loglogistic::loglogistic_cdf_block` |
 | rank count and Tukey plotting position in the per-period loop of `indices.eddi` | `eddi::tukey_probabilities` |
 | `indices._hastings_inverse_normal` | `eddi::hastings_inverse_normal` |
 | rank count and SEI plotting position in `compute._empirical_fit` | `empirical::plotting_positions_in_place` |

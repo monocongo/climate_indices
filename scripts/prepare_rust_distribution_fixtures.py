@@ -218,6 +218,7 @@ def cdfs() -> None:
     values = locs + z * scales
     boundary = locs + scales / shapes
     values = np.vstack([values, boundary - 1e-8, boundary, boundary + 1e-8])
+    # The pinned revision predates `_distributions` (#1832); use `_distributions.loglogistic.transform` after a re-pin.
     arrays.update(
         glo_values=values,
         glo_loc=locs,

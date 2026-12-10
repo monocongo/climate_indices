@@ -48,7 +48,8 @@ The constant column produces an infinite gamma alpha and zero beta.
 Unusable Pearson and GLO fits retain zero parameters and an exact false validity flag.
 
 - `compute.gamma_parameters` supplies gamma alpha and beta.
-- `_distributions.pearson.fit_spatial` supplies Pearson locations, scales, and skews.
+- `compute._pearson_parameters_spatial` at the pinned revision supplies Pearson locations, scales, and skews;
+  `_distributions.pearson.fit_spatial` is its current equivalent.
   The generator excludes exact zeros before calling the pinned estimator, which applies
   the same exclusion. That masking keeps the expectation independent of the production
   zero handling, so the generator does not detect a revert of the Python-side exclusion;
@@ -78,7 +79,8 @@ These short synthetic samples test kernel contracts, not the adequacy of a scien
   `compute._pearson_ks_statistics` supplies the Kolmogorov–Smirnov D statistic.
   Samples include ties, zeros, missing values, empty columns, one observation, and an invalid scale.
 - `glo_values` and `glo_cdf` have shape `(15, 9)`; parameter vectors have shape `(1, 9)`.
-  `compute._loglogistic_fit(..., output_scale="probability")` supplies the GLO probabilities.
+  `compute._loglogistic_fit(..., output_scale="probability")` at the pinned revision supplies the GLO probabilities;
+  `_distributions.loglogistic.transform` is its current equivalent.
   Shapes include both signs, zero, the small-shape threshold, `1e-4`, and NaN.
   Probes include support limits, adjacent values, tails, missing values, and infinities.
 - `glo_bare_*` have shape `(1, 7)`. The generator applies the unmasked `cdfglo`

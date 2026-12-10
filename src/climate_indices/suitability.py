@@ -128,7 +128,6 @@ _ROUTE_CANDIDATES: dict[str, tuple[Distribution, ...]] = {
 
 # fitting-method labels for families not yet migrated into _distributions/
 _FITTING_METHODS = {
-    Distribution.loglogistic: "l_moments",
     Distribution.gev: "l_moments",
 }
 
@@ -150,14 +149,10 @@ def _fitting_method(distribution: Distribution) -> str:
 def _migrated_to_suitability(entry: _distributions.Family | None) -> bool:
     """Whether ``entry`` has migrated its suitability math into ``_distributions/``.
 
-    Temporary bridge while log-logistic and GEV still carry no ``cdf`` or ``usable`` in
-    ``FAMILIES``; removed once PRs 4-5 migrate them.
+    Temporary bridge while GEV still carries no ``cdf`` or ``usable`` in ``FAMILIES``;
+    removed once PR 5 migrates it.
     """
     return entry is not None and entry.logpdf is not None and entry.ppf is not None
-
-
-# the log-logistic transform treats a shape within this of zero as the logistic limit
-_GLO_SHAPE_TOLERANCE = 1e-6
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -397,35 +392,15 @@ def _prepare_values(
     return values, True if index == "spi" else clip_negatives
 
 
-def _glo_logpdf(x: np.ndarray, loc: np.ndarray, scale: np.ndarray, shape: np.ndarray) -> np.ndarray:
-    """Hosking's generalized-logistic log-density, ``-inf`` outside the support.
-
-    With ``z = (x - loc) / scale`` and ``y = -log(1 - k z) / k`` (``y = z`` as ``k -> 0``),
-    ``log f = -log(scale) - (1 - k) y - 2 log(1 + exp(-y))``. The support is ``k z < 1``.
-    """
-    with np.errstate(all="ignore"):
-        logistic = np.abs(shape) <= _GLO_SHAPE_TOLERANCE
-        k = np.where(logistic, 0.0, shape)
-        z = (x - loc) / scale
-        argument = 1.0 - k * z
-        inside = logistic | (argument > 0.0)
-        y = np.where(logistic, z, -np.log(np.where(argument > 0.0, argument, 1.0)) / np.where(logistic, 1.0, k))
-        log_density = -np.log(scale) - (1.0 - k) * y - 2.0 * np.logaddexp(0.0, -y)
-        scored: np.ndarray = np.where(inside, log_density, -np.inf)
-    return scored
-
-
 def _log_density(distribution: Distribution, sample: np.ndarray, p: dict[str, np.ndarray]) -> np.ndarray:
     """Log-density of the continuous part of one family at its fitted parameters."""
     entry = _distributions.FAMILIES.get(distribution)
     if entry is not None and entry.logpdf is not None:
         return entry.logpdf(sample, p)
     with np.errstate(all="ignore"):
-        if distribution is Distribution.loglogistic:
-            density: np.ndarray = _glo_logpdf(sample, p["loc"], p["scale"], p["shape"])
-        elif distribution is Distribution.gev:
+        if distribution is Distribution.gev:
             # Hosking's shape k is SciPy's c; the density is -inf outside the fitted support
-            density = scipy.stats.genextreme.logpdf(sample, p["shape"], loc=p["loc"], scale=p["scale"])
+            density: np.ndarray = scipy.stats.genextreme.logpdf(sample, p["shape"], loc=p["loc"], scale=p["scale"])
         else:
             raise ValueError(f"{distribution} has no likelihood in suitability")
     return density
@@ -436,10 +411,7 @@ def _usable(distribution: Distribution, p: dict[str, np.ndarray]) -> np.ndarray:
     entry = _distributions.FAMILIES.get(distribution)
     if _migrated_to_suitability(entry) and entry is not None and entry.usable is not None:
         return entry.usable(p)
-    if distribution is Distribution.loglogistic:
-        loc, scale, shape = p["loc"], p["scale"], p["shape"]
-        ok = np.isfinite(loc) & np.isfinite(scale) & np.isfinite(shape) & (scale > 0) & (np.abs(shape) < 1.0)
-    elif distribution is Distribution.gev:
+    if distribution is Distribution.gev:
         # the predicate _gev_fit uses: an unfitted step is reported with a zero scale
         loc, scale, shape = p["loc"], p["scale"], p["shape"]
         ok = np.isfinite(loc) & np.isfinite(scale) & np.isfinite(shape) & (scale > 0)
@@ -523,31 +495,6 @@ _KS_EXACT_BELOW = 7
 _BOOTSTRAP_BATCH_ELEMENTS = 1_000_000
 
 
-def _glo_cdf(x: np.ndarray, loc: np.ndarray, scale: np.ndarray, shape: np.ndarray) -> np.ndarray:
-    """Hosking's generalized-logistic CDF, ``1 / (1 + exp(-y))``; 0 or 1 beyond the support's end the value is on."""
-    with np.errstate(all="ignore"):
-        logistic = np.abs(shape) <= _GLO_SHAPE_TOLERANCE
-        k = np.where(logistic, 0.0, shape)
-        z = (x - loc) / scale
-        argument = 1.0 - k * z
-        inside = logistic | (argument > 0.0)
-        y = np.where(logistic, z, -np.log(np.where(argument > 0.0, argument, 1.0)) / np.where(logistic, 1.0, k))
-        probability = np.where(inside, scipy.special.expit(y), np.where(k > 0.0, 1.0, 0.0))
-    result: np.ndarray = np.where(np.isnan(x), np.nan, probability)
-    return result
-
-
-def _glo_ppf(u: np.ndarray, loc: np.ndarray, scale: np.ndarray, shape: np.ndarray) -> np.ndarray:
-    """Inverse of :func:`_glo_cdf`: ``loc + scale * (1 - exp(-k y)) / k`` with ``y = logit(u)``."""
-    with np.errstate(all="ignore"):
-        logistic = np.abs(shape) <= _GLO_SHAPE_TOLERANCE
-        k = np.where(logistic, 0.0, shape)
-        y = scipy.special.logit(u)
-        z = np.where(logistic, y, -np.expm1(-k * y) / np.where(logistic, 1.0, k))
-        quantile: np.ndarray = loc + scale * z
-    return quantile
-
-
 def _continuous_cdf(distribution: Distribution, x: np.ndarray, p: dict[str, np.ndarray]) -> np.ndarray:
     """CDF of the continuous part of one family at its fitted parameters; NaN where ``x`` is NaN."""
     entry = _distributions.FAMILIES.get(distribution)
@@ -555,10 +502,8 @@ def _continuous_cdf(distribution: Distribution, x: np.ndarray, p: dict[str, np.n
         with np.errstate(all="ignore"):
             return entry.cdf(x, p)
     with np.errstate(all="ignore"):
-        if distribution is Distribution.loglogistic:
-            probability: np.ndarray = _glo_cdf(x, p["loc"], p["scale"], p["shape"])
-        elif distribution is Distribution.gev:
-            probability = scipy.stats.genextreme.cdf(x, p["shape"], loc=p["loc"], scale=p["scale"])
+        if distribution is Distribution.gev:
+            probability: np.ndarray = scipy.stats.genextreme.cdf(x, p["shape"], loc=p["loc"], scale=p["scale"])
         else:
             raise ValueError(f"{distribution} has no likelihood in suitability")
     return probability
@@ -570,10 +515,8 @@ def _continuous_ppf(distribution: Distribution, u: np.ndarray, p: dict[str, np.n
     if entry is not None and entry.ppf is not None:
         return entry.ppf(u, p)
     with np.errstate(all="ignore"):
-        if distribution is Distribution.loglogistic:
-            quantile: np.ndarray = _glo_ppf(u, p["loc"], p["scale"], p["shape"])
-        elif distribution is Distribution.gev:
-            quantile = scipy.stats.genextreme.ppf(u, p["shape"], loc=p["loc"], scale=p["scale"])
+        if distribution is Distribution.gev:
+            quantile: np.ndarray = scipy.stats.genextreme.ppf(u, p["shape"], loc=p["loc"], scale=p["scale"])
         else:
             raise ValueError(f"{distribution} has no likelihood in suitability")
     return quantile
