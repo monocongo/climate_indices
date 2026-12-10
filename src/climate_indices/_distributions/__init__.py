@@ -19,7 +19,6 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-import scipy.stats
 
 from climate_indices._distributions import gamma, pearson
 from climate_indices.vocabulary import Distribution, OutputScale, Periodicity, ZeroHandling
