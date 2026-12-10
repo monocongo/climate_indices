@@ -142,8 +142,8 @@ def test_a_single_column_sums_pairwise_as_numpy_does(monkeypatch, years):
 
 
 @pytest.mark.parametrize("layout", ["fortran", "transposed"])
-def test_a_block_that_is_not_c_ordered_agrees_to_the_last_bits_not_exactly(monkeypatch, layout):
-    """NumPy reduces such a block column by column where the kernel goes row by row: a few ulp apart, never more."""
+def test_a_block_that_is_not_c_ordered_keeps_the_numpy_fit(monkeypatch, layout):
+    """NumPy reduces such a block column by column where the kernel goes row by row, so the kernel is not dispatched."""
     block = _bounded(years=35, cells=(3,))
     calibration = (
         np.asfortranarray(block)
@@ -152,9 +152,24 @@ def test_a_block_that_is_not_c_ordered_agrees_to_the_last_bits_not_exactly(monke
     )
     assert not calibration.flags.c_contiguous
     rust, python, calls = _rust_and_python(monkeypatch, lambda: beta_family.fit_parameters(calibration))
-    assert calls == {"beta_parameters"}
+    assert not calls
     for native_array, python_array in zip(rust, python, strict=True):
-        np.testing.assert_allclose(native_array, python_array, rtol=1e-13, atol=0.0, equal_nan=True)
+        np.testing.assert_array_equal(_bits(native_array), _bits(python_array))
+
+
+@pytest.mark.parametrize(("rows", "value", "nan_shapes"), [(10, 0.1, True), (30, 0.3, False)])
+def test_a_constant_step_in_a_fortran_block_keeps_the_numpy_fit_validity(monkeypatch, rows, value, nan_shapes):
+    """A constant step has a variance of rounding noise, so the order of its sum decides whether it has a fit at all.
+
+    NumPy sums a Fortran-ordered column pairwise: 10 x 0.1 then has a variance of 0 and no shapes, and 30 x 0.3 has a
+    positive one and absurd finite shapes. The kernel sums row by row and gives the opposite in both cases (#1861).
+    """
+    calibration = np.full((rows, 12), value, order="F")
+    rust, python, calls = _rust_and_python(monkeypatch, lambda: beta_family.fit_parameters(calibration))
+    assert not calls
+    assert np.isnan(rust[0]).all() == nan_shapes
+    for native_array, python_array in zip(rust, python, strict=True):
+        np.testing.assert_array_equal(_bits(native_array), _bits(python_array))
 
 
 @pytest.mark.parametrize("cells", [(), (3,), (2, 2)])

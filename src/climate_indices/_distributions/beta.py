@@ -58,10 +58,14 @@ _per_column = _native_backend.per_column
 
 
 def _native_parameters(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None:
-    """The Rust fit, shaped (time_steps, ``*cells``) like the NumPy block it mirrors, or None."""
+    """The Rust fit, shaped (time_steps, ``*cells``) like the NumPy block it mirrors, or None.
+
+    Only a C-ordered block is dispatched: NumPy reduces any other layout in another order, and a constant step's
+    variance is rounding noise, so that order decides whether the step has a fit at all.
+    """
     from climate_indices import compute
 
-    if not compute._native_float64(calibration_values):
+    if not compute._native_float64(calibration_values) or not calibration_values.flags.c_contiguous:
         return None
     native = _native_backend.kernels(compute._native, "beta_parameters")
     if native is None:
@@ -116,8 +120,8 @@ def fit_parameters(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarr
 
     The masses are the fraction of each step's non-missing values equal to 0 and to 1. The shapes come from the
     method of moments over the strict interior, and a step with fewer than two interior values, or with moments
-    that give a non-positive shape, reports NaN for both. The Rust fit and the NumPy fit give the same four arrays, bit
-    for bit for a C-ordered block (a Fortran-ordered or transposed one differs in the last few bits).
+    that give a non-positive shape, reports NaN for both. The Rust fit takes only a C-ordered block and gives the same
+    four arrays as the NumPy fit, bit for bit; a Fortran-ordered or transposed block keeps the NumPy fit.
     :return: ``(alphas, betas, prob_zero, prob_one)``.
     """
     from climate_indices import compute

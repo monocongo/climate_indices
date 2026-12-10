@@ -119,9 +119,11 @@ fn fit_column(column: ArrayView1<'_, f64>, columns: usize) -> [f64; 4] {
 ///   non-positive or non-finite shape from the moments, or a zero interior variance has NaN shapes.
 /// - Numerics: `common = mean (1 - mean) / variance - 1`, `alpha = mean common`, `beta = (1 - mean) common`,
 ///   with the interior mean and the sample (`ddof = 1`) variance. NumPy reduces a block of one column
-///   pairwise and a wider block row by row; the sums keep that order for a C-ordered block. NumPy reduces a
-///   Fortran-ordered or transposed block column by column, which differs from this in the last few bits
-///   (1.4e-15 relative in the shapes, at most, measured).
+///   pairwise and a wider block row by row; the sums keep that order for a C-ordered block, which is the only
+///   layout the Python dispatch passes here. NumPy reduces a Fortran-ordered or transposed block column by
+///   column, which differs in the last few bits (1.4e-15 relative in the shapes, at most, measured) and, for a
+///   constant step whose variance is rounding noise, in whether the step has a fit at all, so such a block
+///   keeps the NumPy fit.
 ///
 /// Values and shapes are dimensionless. Calendar columns follow [`crate`]; the caller selects the
 /// Calibration Period and rejects a value outside [0, 1].
