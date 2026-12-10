@@ -285,6 +285,38 @@ class TestPearsonNormPPFErrorHandling:
                 assert isinstance(exc.underlying_error, RuntimeError)
 
 
+class TestBetaCDFErrorHandling:
+    """Test error handling for scipy.stats.beta.cdf() failures in the beta family module."""
+
+    @pytest.mark.parametrize(
+        "error", [ValueError("invalid beta parameters"), RuntimeError("no converge"), FloatingPointError("bad")]
+    )
+    def test_beta_cdf_failure_is_wrapped_with_the_beta_context(self, error: Exception) -> None:
+        """A CDF failure becomes a ``DistributionFittingError`` carrying the payload a gamma or Pearson failure carries."""
+        values = np.array([0.1, 0.2, 0.3] * 16).reshape(4, 12)
+
+        with patch("climate_indices._distributions.beta.scipy.stats.beta.cdf") as mock_cdf:
+            mock_cdf.side_effect = error
+
+            with pytest.raises(exceptions.DistributionFittingError) as exc_info:
+                compute.transform_fitted_beta(
+                    values,
+                    data_start_year=2000,
+                    calibration_start_year=2000,
+                    calibration_end_year=2003,
+                    periodicity=compute.Periodicity.monthly,
+                )
+
+        exc = exc_info.value
+        assert exc.distribution_name == "beta"
+        assert exc.input_shape == values.shape
+        assert exc.parameters is not None
+        assert set(exc.parameters) == {"alphas", "betas", "values"}
+        assert exc.suggestion == "Check that the series lies within [0, 1] and that the shape parameters are positive"
+        assert exc.underlying_error is error
+        assert "Beta distribution CDF computation failed" in str(exc)
+
+
 class TestDistributionFittingErrorAttributes:
     """Test DistributionFittingError attribute handling."""
 
