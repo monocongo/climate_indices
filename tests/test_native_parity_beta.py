@@ -13,6 +13,8 @@ Skipped when the extension is not built, unless ``CLIMATE_INDICES_REQUIRE_NATIVE
 
 from __future__ import annotations
 
+import functools
+import operator
 from types import SimpleNamespace
 from typing import Any
 
@@ -80,6 +82,10 @@ def _edge_columns() -> np.ndarray:
             rng.random(rows) < 0.3, np.nan, np.where(rng.random(rows) < 0.5, rng.beta(1, 1, rows), 0.0)
         ),
         "both_masses": np.where(rng.random(rows) < 0.5, rng.integers(0, 2, rows).astype(float), rng.beta(5, 2, rows)),
+        # the support check tolerates 1e-12 outside [0, 1], so a rounding-band value is an input: it counts in the
+        # denominator and is neither a mass nor an interior value, and -0.0 is an exact 0
+        "rounding_band": np.r_[rng.beta(2.0, 3.0, rows - 10), np.full(5, -5e-13), np.full(5, 1.0 + 5e-13)],
+        "negative_zero": np.r_[rng.beta(2.0, 3.0, rows - 6), np.full(6, -0.0)],
     }
     return np.stack(list(columns.values()), axis=1)
 
@@ -110,6 +116,10 @@ def test_the_fit_is_bit_identical_across_every_edge_column(monkeypatch):
     assert np.isfinite(alphas[[0, 7, 9]]).all()
     # a constant column has a variance of rounding noise, so both paths report an absurd finite shape
     assert alphas[5] > 1e20
+    # rounding-band values are in the denominator but in neither mass; -0.0 is a zero
+    assert (probabilities_of_zero[10], probabilities_of_one[10]) == (0.0, 0.0)
+    assert np.isfinite(alphas[[10, 11]]).all()
+    assert (probabilities_of_zero[11], probabilities_of_one[11]) == (6 / 30, 0.0)
 
 
 @pytest.mark.parametrize("years", [2, 5, 8, 40, 127, 129, 300, 1000])
@@ -117,10 +127,30 @@ def test_a_single_column_sums_pairwise_as_numpy_does(monkeypatch, years):
     """One column reduces pairwise in NumPy and a wider block row by row, in the length classes the grouping splits on."""
     column = np.random.default_rng(years).beta(1.5, 4.0, size=(years, 1))
     column[::7] = 0.0
+    if years >= 127:
+        # the data must tell the orders apart, or this test would pass for either
+        interior = np.where((column > 0.0) & (column < 1.0), column, 0.0)[:, 0]
+        assert functools.reduce(operator.add, interior.tolist(), 0.0) != interior.sum()
     rust, python, calls = _rust_and_python(monkeypatch, lambda: beta_family.fit_parameters(column))
     assert calls == {"beta_parameters"}
     for native_array, python_array in zip(rust, python, strict=True):
         np.testing.assert_array_equal(_bits(native_array), _bits(python_array))
+
+
+@pytest.mark.parametrize("layout", ["fortran", "transposed"])
+def test_a_block_that_is_not_c_ordered_agrees_to_the_last_bits_not_exactly(monkeypatch, layout):
+    """NumPy reduces such a block column by column where the kernel goes row by row: a few ulp apart, never more."""
+    block = _bounded(years=35, cells=(3,))
+    calibration = (
+        np.asfortranarray(block)
+        if layout == "fortran"
+        else np.transpose(np.ascontiguousarray(block.transpose(1, 2, 0)), (2, 0, 1))
+    )
+    assert not calibration.flags.c_contiguous
+    rust, python, calls = _rust_and_python(monkeypatch, lambda: beta_family.fit_parameters(calibration))
+    assert calls == {"beta_parameters"}
+    for native_array, python_array in zip(rust, python, strict=True):
+        np.testing.assert_allclose(native_array, python_array, rtol=1e-13, atol=0.0, equal_nan=True)
 
 
 @pytest.mark.parametrize("cells", [(), (3,), (2, 2)])
@@ -180,8 +210,8 @@ def test_the_extreme_pair_of_issue_1432():
     assert abs(rust[0, 0] - 0.11644987161819539894) < 1e-13
 
 
-@pytest.mark.parametrize("shape", [1.0, 999.0, beta_family.NATIVE_SHAPE_LIMIT])
-def test_shapes_up_to_the_limit_run_native_and_agree_after_the_clip(monkeypatch, shape):
+@pytest.mark.parametrize("shape", [beta_family.NATIVE_SHAPE_FLOOR, 1.0, 999.0, beta_family.NATIVE_SHAPE_LIMIT])
+def test_shapes_in_the_range_run_native_and_agree_after_the_clip(monkeypatch, shape):
     alphas, betas = np.array([shape, 0.5]), np.array([2.0, shape])
     values = _quantile_points(alphas, betas, np.linspace(-5.0, 5.0, 40))
     rust, python, calls = _rust_and_python(
@@ -192,11 +222,35 @@ def test_shapes_up_to_the_limit_run_native_and_agree_after_the_clip(monkeypatch,
     _assert_close(_clipped_scores(rust), _clipped_scores(python))
 
 
-@pytest.mark.parametrize("above", ["alpha", "beta"])
-def test_a_shape_above_the_limit_keeps_scipy(monkeypatch, above):
-    """The kernel's Cephes arithmetic grows with the shape (2e-8 at 1e6), so a block with one keeps SciPy."""
+@pytest.mark.parametrize("pair", [(1000.0, 0.05), (0.05, 1000.0), (1000.0, 1000.0), (0.05, 0.05), (1000.0, 0.06)])
+def test_the_corners_of_the_shape_range_run_native_and_agree_after_the_clip(monkeypatch, pair):
+    """The first shape against a very small second one needs 723 continued-fraction terms at (1000, 0.05), the most in range."""
+    alphas, betas = np.array([pair[0]]), np.array([pair[1]])
+    values = _quantile_points(alphas, betas, np.linspace(-6.0, 6.0, 120))
+    rust, python, calls = _rust_and_python(
+        monkeypatch, lambda: beta_family.cdf(values, {"alpha": alphas, "beta": betas})
+    )
+    assert calls == {"beta_cdf"}
+    _assert_close(rust, python)
+    _assert_close(_clipped_scores(rust), _clipped_scores(python))
+
+
+@pytest.mark.parametrize("outside", ["alpha", "beta"])
+@pytest.mark.parametrize(
+    "shape",
+    [
+        pytest.param(np.nextafter(beta_family.NATIVE_SHAPE_LIMIT, np.inf), id="above_the_limit"),
+        pytest.param(np.nextafter(beta_family.NATIVE_SHAPE_FLOOR, 0.0), id="below_the_floor"),
+        pytest.param(1e-3, id="far_below_the_floor"),
+        pytest.param(0.0, id="zero"),
+        pytest.param(-1.0, id="negative"),
+        pytest.param(np.inf, id="infinite"),
+    ],
+)
+def test_a_shape_outside_the_range_keeps_scipy(monkeypatch, outside, shape):
+    """Above 1000 the kernel's arithmetic error grows (2e-8 at 1e6); below 0.05 its fraction misses 1e-10 (1.5e-5 at 1e-3)."""
     parameters = {"alpha": np.array([2.0, 3.0]), "beta": np.array([2.0, 3.0])}
-    parameters[above] = np.array([2.0, np.nextafter(beta_family.NATIVE_SHAPE_LIMIT, np.inf)])
+    parameters[outside] = np.array([2.0, shape])
     values = np.full((6, 2), 0.4)
     rust, python, calls = _rust_and_python(monkeypatch, lambda: beta_family.cdf(values, parameters))
     assert not calls
@@ -232,6 +286,7 @@ def test_a_series_is_one_column_and_a_parameter_with_its_own_year_axis_keeps_sci
         pytest.param(lambda v, p: (v, {"alpha": p["alpha"], "beta": p["beta"].astype(np.float32)}), id="float32_beta"),
         pytest.param(lambda v, p: (v, {"alpha": np.full((7, 3), 2.0), "beta": p["beta"]}), id="year_varying_alpha"),
         pytest.param(lambda v, p: (v, {"alpha": np.array([2.0, np.inf, 2.0]), "beta": p["beta"]}), id="infinite_alpha"),
+        pytest.param(lambda v, p: (v, {"alpha": p["alpha"], "beta": np.array([3.0, np.inf, 2.0])}), id="infinite_beta"),
         pytest.param(lambda v, p: (xr.DataArray(v), p), id="labelled_values"),
     ],
 )
@@ -351,6 +406,17 @@ def test_undefined_masses_leave_their_boundary_values_missing(monkeypatch):
     assert np.isnan(rust[values[:, 5] == 1.0, 5]).all()
 
 
+def test_values_in_the_rounding_band_are_standardized_as_the_boundaries_they_round_to(monkeypatch):
+    """The support check tolerates 1e-12 outside [0, 1]; such a value, and -0.0, are placed with the boundary mass."""
+    values = _bounded(years=40)
+    values[1, 0], values[2, 0], values[3, 0], values[4, 0] = -5e-13, 1.0 + 5e-13, -0.0, 0.0
+    rust, python, calls = _rust_and_python(
+        monkeypatch, lambda: compute.transform_fitted_beta(values, 1900, 1900, 1939, _MONTHLY)
+    )
+    assert _BETA <= calls
+    _assert_parity(rust, python)
+
+
 def test_a_masked_series_is_standardized_through_the_kernels(monkeypatch):
     values = np.ma.masked_invalid(_bounded(years=40))
     rust, python, calls = _rust_and_python(
@@ -398,6 +464,50 @@ def test_the_energy_indices_reach_the_beta_kernels(monkeypatch, surface):
     )
     assert _BETA <= calls
     _assert_parity(rust, python)
+
+
+# --- the unclipped score ------------------------------------------------------------------------
+
+# a U-shaped fit, a symmetric one, a bell, a large-first-shape one and a small-first-shape one with a large second
+_SCORE_SHAPES = [(2.0, 5.0), (0.5, 0.5), (30.0, 20.0), (300.0, 0.3), (0.109, 30.0)]
+
+
+def _scores_at(alpha: float, beta: float, scores: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The kernel's and SciPy's unclipped normal score of the values whose beta probability is each score's."""
+    x = scipy.special.betaincinv(alpha, beta, scipy.special.ndtr(scores))
+    x = x[np.isfinite(x) & (x > 0.0) & (x < 1.0)][:, np.newaxis].copy()
+    rust = native.beta_cdf(x, np.array([alpha]), np.array([beta]))
+    python = scipy.special.betainc(alpha, beta, x)
+    with np.errstate(all="ignore"):
+        return scipy.special.ndtri(rust), scipy.special.ndtri(python)
+
+
+@pytest.mark.parametrize(("alpha", "beta"), _SCORE_SHAPES)
+def test_the_lower_tail_score_agrees_unclipped_at_any_score(alpha, beta):
+    """A probability near 0 keeps its relative accuracy, so the unclipped score agrees (3e-13 measured to -8.3)."""
+    rust, python = _scores_at(alpha, beta, np.linspace(-8.0, -3.09, 400))
+    assert rust.size > 0 and np.isfinite(rust).all() and np.isfinite(python).all()
+    _assert_close(rust, python)
+
+
+@pytest.mark.parametrize(("alpha", "beta"), _SCORE_SHAPES)
+def test_the_upper_tail_score_agrees_unclipped_to_1e_9_up_to_a_score_of_5(alpha, beta):
+    """A probability near 1 resolves 1.1e-16, which the score magnifies by 1 / phi(z): 6e-10 measured at z = 5, 1e-7 at 6."""
+    rust, python = _scores_at(alpha, beta, np.linspace(3.09, 5.0, 400))
+    assert rust.size > 0 and np.isfinite(rust).all() and np.isfinite(python).all()
+    np.testing.assert_allclose(rust, python, rtol=0.0, atol=1e-9)
+
+
+def test_the_kernel_saturates_one_ulp_below_one_where_scipy_returns_exactly_one():
+    """The documented difference: after the index's +-3.09 clip the two scores are the same."""
+    x = np.array([[0.99999]])
+    rust = native.beta_cdf(x, np.array([2.0]), np.array([5.0]))
+    python = scipy.special.betainc(2.0, 5.0, x)
+    assert python[0, 0] == 1.0
+    assert rust[0, 0] == 1.0 - 2.0**-53
+    with np.errstate(all="ignore"):
+        assert np.isinf(scipy.special.ndtri(python[0, 0])) and np.isfinite(scipy.special.ndtri(rust[0, 0]))
+    np.testing.assert_array_equal(_clipped_scores(rust), _clipped_scores(python))
 
 
 # --- the binding -----------------------------------------------------------------------------

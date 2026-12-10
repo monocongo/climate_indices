@@ -128,11 +128,13 @@ relative, against 3.8e-2. Only a bit-identical `gammainc` and `betaincc` would c
 `beta::beta_cdf_block` evaluates `incbet`, where `scipy.stats.beta.cdf` evaluates Boost's `ibeta` (#1432). Probe
 grids compare the kernel with `scipy.special.betainc` (SciPy 1.17.1 and 1.18.1 give identical numbers) after the
 `ndtri` of the CDF and the +-3.09 clip that `standardized_index` applies, since the inverse normal magnifies a
-probability error in the tails. The grids are 41 by 41 shapes from 0.05 to 500 with 120 x values spaced
-geometrically, linearly and mirrored toward 1 (A) or at probit-spaced quantiles (B); the corner a from 20 to 500 and
-b from 0.05 to 2 (C); the corner a from 300 to 500, b from 0.05 to 0.07 and p from 0.09 to 0.14 (D), where every
-earlier miss sat; and two quantile grids of shapes up to 1e6 (E and F), of which the table keeps the points with both
-shapes at most 1000. In all, 754,051 points have both shapes at most 1000.
+probability error in the tails. The grids come from a one-off probe, not from the corpus above, so they describe
+this page's commit rather than a run of its generator; the probe scripts are not committed. They are 41 by 41 shapes
+from 0.05 to 500 with 120 x values spaced geometrically, linearly and mirrored toward 1 (A) or at probit-spaced
+quantiles (B); the corner a from 20 to 500 and b from 0.05 to 2 (C); the corner a from 300 to 500, b from 0.05 to
+0.07 and p from 0.09 to 0.14 (D), where every earlier miss sat; two quantile grids of shapes up to 1e6 (E and F), of
+which the table keeps the points with both shapes at most 1000; and a sweep of 60 by 60 log-spaced shapes from 0.05
+to 1000 with x at 127 quantiles (G).
 
 | Grid | Points | CDF max abs | Clipped z max abs |
 | --- | --- | --- | --- |
@@ -142,24 +144,37 @@ shapes at most 1000. In all, 754,051 points have both shapes at most 1000.
 | D | 135,751 | 8.9e-13 | 4.5e-12 |
 | E, shapes at most 1000 | 2,400 | 1.6e-12 | 1.3e-11 |
 | F, shapes at most 1000 | 5,100 | 5.2e-13 | 8.4e-12 |
+| G, shapes 0.05 to 1000 | 427,940 | 1.8e-12 | 3.7e-11 |
 
-No point on any grid leaves `rtol = atol = 1e-10`, so the kernel needs no tolerance exception.
+No point with both shapes from 0.05 to 1000 on any grid leaves `rtol = atol = 1e-10`, so the kernel needs no
+tolerance exception there. The largest clipped-score difference, 3.7e-11, is at a = 0.059, b = 1000.
 The pair #1432 reported (a = 397.2, b = 0.05, x = 0.99987) gives 0.11644987161823572, 4.0e-14 from SciPy's
 0.11644987161819538; a 50-digit `mpmath` reference gives 0.1164498716181954, so SciPy is the closer. The unmodified
 Cephes limit gave 0.11644987135790119, 2.6e-10 away and 1.3e-9 after the inverse normal.
 
 **Why the crate raises Cephes's term limit.** Cephes ends its continued fraction after 300 terms and returns the
-unconverged value. For a large first shape, a small second shape and x near 1, that is up to 8.9e-10 in the CDF and
-4.5e-9 after the inverse normal (grid D); on grid A the same kernel was 5.1e-11 and 2.7e-10 away at a = 397. The corner needs about 500 terms at a = 500, and the count grows with a. At a limit of 400 grid D agrees to
-1.1e-11 (5.5e-11 after the inverse normal), and from 500 on to 8.9e-13 (4.5e-12). The crate allows 1,000 terms, twice the
-need at the largest shape the dispatch sends it, and the same change applies to the Pearson III shape and the censored
-GLO fit wherever they reach the limit. `incbet_converges_where_cephes_stops_at_300_terms` pins five points to 1e-13
-against `mpmath` and fails at 300 terms.
+unconverged value. With x near 1 the terms it needs grow as b shrinks and a grows. The most terms needed for x = 1 - t,
+t from 1e-9 to 0.1:
 
-**Why the dispatch limits the shape.** Past that corner the error grows with the shape and is independent of the term
-limit, because the prefactor `x^a (1-x)^b / (a B(a, b))` is formed from terms of size proportional to the shape. The
-largest clipped-z difference by the larger shape, with the limit at 1,000, on grid E (grid F, at a finer spacing, gives
-the same pattern):
+| a | b = 0.05 | b = 0.02 | b = 0.01 | b = 0.001 | b = 1e-4 |
+| --- | --- | --- | --- | --- | --- |
+| 100 | 343 | 554 | 731 | 2,291 | 6,838 |
+| 300 | 486 | 837 | 1,212 | 3,830 | 12,021 |
+| 500 | 597 | 1,027 | 1,525 | 4,996 | 14,817 |
+| 1,000 | 723 | 1,341 | 2,092 | 6,549 | 22,460 |
+
+At 300 terms the CDF is off by up to 8.9e-10 and the clipped score by 4.5e-9 (grid D). At 1,000 terms the corner below
+b = 0.05 still misses: 2.2e-11 at (1000, 0.01), 4.2e-8 at (1000, 0.005), 1.8e-7 at (500, 0.002) and 1.5e-5 at
+(1000, 0.001). The crate allows 5,000 terms, which leaves a factor of 6.9 at (1000, 0.05), the most any shape pair in
+the dispatched range needs, and 2.4 at (1000, 0.01). The same change applies to the Pearson III shape and the
+censored GLO fit wherever they reach the old limit. `incbet_converges_where_cephes_stops_at_300_terms` and
+`incbet_converges_where_a_limit_of_1000_terms_stops` pin eleven points to 1e-13 and 2e-12 against `mpmath`, and
+fail at 300 and at 1,000 terms respectively.
+
+**Why the dispatch bounds the shape.** The error also grows with the shape, independently of the term limit, because
+the prefactor `x^a (1-x)^b / (a B(a, b))` is formed from terms of size proportional to the shape. The largest
+clipped-z difference by the larger shape, with a term limit of 1,000 and then any larger, on grid E (grid F, at a finer
+spacing, gives the same pattern):
 
 | Larger shape | Smaller shape below 1 | Smaller shape at least 1 |
 | --- | --- | --- |
@@ -174,12 +189,25 @@ The first points above 1e-10 on the finer grid F sit at shapes of about 2,000 wi
 two on that onset. The method of moments gives a shape that large only when a calendar step's variance is below about
 1/1,000 of `mean * (1 - mean)`.
 
+Below 0.05 two effects meet. The term need passes the crate's limit (6,549 terms at (1000, 0.001), 22,460 at
+(1000, 1e-4)), and with the limit raised to 100,000 so that only the prefactor remains, a tiny shape paired with a
+shape near 1000 reaches 1.9e-10 after the clip (a = 0.005, b = 1000), where the CDF itself is within 8e-13.
+`NATIVE_SHAPE_FLOOR = 0.05`, the lower edge of every grid, therefore sends a block with a smaller shape, zero and
+negative included, to SciPy as well.
+
 **Saturation.** Where SciPy returns exactly 1.0, `incbet` returns `1 - 2**-53`, the guard `1 - MACHEP` that
 Cephes keeps (48,385 points of grid A at shapes up to 500), and where SciPy flushes a result below the smallest
 normal number to 0 the kernel returns the denormal (288 points). Both differ from SciPy by under 1.2e-16, but the
-inverse normal turns the first into 8.2 against infinity and the clip hides it. Without the clip a beta
-transform agrees with SciPy only for scores below about 7.5 in magnitude, so the parity tests compare the clipped
-scale beyond that. `transform_fitted_beta` has no clip and keeps that difference.
+inverse normal turns the first into 8.2 against infinity and the clip hides it.
+
+**The unclipped score.** `standardized_index` clips; `transform_fitted_beta` does not. For shapes from 0.05 to 1000, the
+unclipped score of the lower tail agrees to 3e-13 at every score down to -8.3, because a probability near 0 keeps its
+relative accuracy. In the upper tail a probability near 1 resolves only 1.1e-16, which the score magnifies by 1 / phi(z),
+so the two paths separate as the score grows: of 3.1 million points with a score from 3.09 to 5 none leaves the
+contract, the largest difference being 6.0e-10 at a score of 5.0 (a = 0.109, b = 30); from 5 to 6, 9% of the points
+leave it, by up to 9.9e-8 (a = 0.054, b = 30, z = 5.96); and beyond that two correct float64 evaluations disagree
+by more than 1e-10 on one ulp. The parity tests therefore compare the unclipped upper tail to 1e-9 up to a score
+of 5, and the clipped scale beyond it.
 
 ## Interpretation and reproduction
 

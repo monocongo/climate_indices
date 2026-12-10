@@ -2330,7 +2330,7 @@ The registry's two entries (`standardized_index_beta`, a single 35-year series, 
 against 0.455 ms (1.64x) in `uv run benchmarks/rust_vs_python.py --repeat 7 --skip-sweep
 --skip-threads --skip-dask` under the same load. Per call the crate's Criterion benchmarks
 (`cargo bench -p climate-indices --bench kernels -- beta`, 40 years by 12 months per cell) take
-0.95 microseconds for the fit and 27.0 microseconds for the CDF of one cell, and 29.7 and 910
+0.88 microseconds for the fit and 27.5 microseconds for the CDF of one cell, and 27.4 and 951
 microseconds for 32 cells. The Rust column includes the native inverse normal (`norm_ppf`), which the
 Python column replaces with SciPy's, and both columns include the boundary-mass mixing, which stays
 in Python, so the speedup is that of the whole call, not of the CDF kernel alone.

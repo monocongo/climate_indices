@@ -387,38 +387,48 @@ stay in Python; the inverse normal uses `special::norm_ppf`, as it does for ever
 
 The fit reproduces the NumPy method of moments over the strict interior (0, 1), by
 explicit counts, including the order of the column sums: a single column is summed
-pairwise as NumPy does and a wider block row by row. Both paths return bit-identical
-shapes and masses on the registry's samples and on every edge column in
+pairwise as NumPy does and a wider block row by row. For a C-ordered block both paths
+return bit-identical shapes and masses on every edge column in
 `tests/test_native_parity_beta.py` (all 0, all 1, all missing, one interior value, a
-constant, a value one ulp inside a boundary).
+constant, a value one ulp inside a boundary, a value in the rounding band outside [0, 1],
+-0.0). NumPy reduces a Fortran-ordered or transposed block column by column, so such a
+block, which the kernel still takes, differs in the last few bits (1.4e-15 relative in the
+shapes at most, measured).
 
 SciPy evaluates the beta CDF with Boost Math's `ibeta`, and the crate evaluates it with
 its Cephes `incbet` port (`special/beta.rs`), which the Pearson Type III shape and the
 censored GLO fit already use ([ADR-0017](adr/0017-rust-core-acceleration-backend.md#decision),
 decision 7, amended by #1432). Two measured differences decide how that port is
-dispatched, and `NUMERICS.md` (`Beta CDF`) records both:
+dispatched, and `NUMERICS.md` (`Beta CDF`) records the measurements:
 
 - **Continued-fraction length.** Cephes stops its continued fraction after 300 terms.
-  For a large first shape, a small second shape and x near 1 (the pair #1432 reported,
-  a = 397.2, b = 0.05, x = 0.99987) that leaves the CDF off by up to 9e-10, and by up to
-  4.5e-9 after the inverse normal. The crate runs up to 1,000 terms instead, which agrees
-  with `scipy.special.betainc` to 8.9e-13 on that corner (4.5e-12 after the inverse normal
-  and the clip), so the contract holds without a tolerance exception.
-- **Shape size.** The prefactor's arithmetic error grows with the shape: 3.0e-9 after the
-  inverse normal for shapes in (1e4, 1e5], and 2.2e-8 in (3e5, 1e6]. The method of moments
-  gives a shape that large only for a very narrow series (a calendar step whose variance is
-  below about 1/1,000 of mean * (1 - mean)), and `_distributions/beta.py` sends any block with
-  a shape above `NATIVE_SHAPE_LIMIT` (1,000) to SciPy, row `beta_shape_above_limit` under
-  `Dispatch routing`. With both shapes
-  at most 1,000 the largest difference over 754,051 grid points is 1.6e-12 in the CDF and
-  1.3e-11 after the inverse normal and the clip, under SciPy 1.17.1 and 1.18.1.
+  With x near 1 the terms it needs grow as the second shape shrinks and the first grows:
+  343 at (100, 0.05), 723 at (1000, 0.05), 2,092 at (1000, 0.01). At 300 terms the CDF is
+  off by up to 9e-10 (4.5e-9 after the inverse normal) at the pair #1432 reported
+  (a = 397.2, b = 0.05, x = 0.99987), and at 1,000 terms by up to 1.5e-5 below
+  b = 0.05. The crate runs up to 5,000 terms, a factor of 6.9 over the most any shape pair
+  in the dispatched range needs.
+- **Shape range.** The prefactor's arithmetic error grows with the shape: 3.0e-9 after the
+  inverse normal for shapes in (1e4, 1e5], and 2.2e-8 in (3e5, 1e6]. Below 0.05 the term
+  need passes the limit (6,549 at (1000, 1e-3)) and a tiny shape beside one near 1,000
+  reaches 1.9e-10 after the clip. `_distributions/beta.py` therefore sends a block with a
+  shape above `NATIVE_SHAPE_LIMIT` (1,000) or below `NATIVE_SHAPE_FLOOR` (0.05), zero and
+  negative included, to SciPy, rows `beta_shape_above_limit` and `beta_shape_below_floor` under
+  `Dispatch routing`. The method of moments gives a shape above the limit only for a very
+  narrow series (a calendar step whose variance is below about 1/1,000 of
+  `mean * (1 - mean)`).
+
+With both shapes from 0.05 to 1,000 no point on any probe grid leaves the contract: the
+largest difference is 1.8e-12 in the CDF and 3.7e-11 after the inverse normal and the clip,
+under SciPy 1.17.1 and 1.18.1, so no tolerance exception is needed.
 
 Where SciPy returns exactly 1.0 for a CDF, the kernel returns `1 - 2**-53`, and where SciPy
 flushes a denormal to 0 it returns the denormal. Both are differences of at most 1.1e-16 in
-probability and appear only where the normal score exceeds 8 in magnitude, which the +-3.09
-clip of `standardized_index` hides. `transform_fitted_beta`, which does not clip, therefore
-agrees only for scores below about 7.5 in magnitude, and the parity tests compare the clipped
-scale beyond that.
+probability, and the clip of `standardized_index` hides the first (a score of 8.2 against
+infinity). `transform_fitted_beta` does not clip. Its lower-tail score agrees to 3e-13 at
+every score, and its upper-tail score, which a probability near 1 resolves only to 1.1e-16,
+agrees to 6e-10 up to a score of 5 and to no better than 1e-7 by 6, so the parity tests compare
+the unclipped upper tail to 1e-9 up to a score of 5 and the clipped scale beyond it.
 
 On the registry's single series Rust is 1.4 times faster than Python, and on a 4,096-cell
 block of 60 years it is 2.2 times faster (`benchmarks/README.md`, `Beta port (#1432)`). The
@@ -695,6 +705,7 @@ records the decision. Direct extension
 calls reject unaligned inputs and copy empty arrays without creating Rust views
 of caller-owned storage. `tests/test_native_parity.py` (gamma),
 `tests/test_native_parity_distributions.py` (Pearson Type III and GLO),
+`tests/test_native_parity_beta.py` (the beta fit and CDF, including its shape range),
 `tests/test_native_parity_fire.py` (the fire recurrences, which compare the
 returned state as well), `tests/test_native_parity_palmer.py` (the Palmer
 family, which also requires the backtracking's sign pattern to match exactly),
@@ -736,6 +747,7 @@ Which path an input takes, and why. Every row is asserted by
 | `overflowing_lmoment_block` | Python fit | an infinity makes the L-moments NaN, which the two fits report differently |
 | `oversized_lmoment_block` | Python fit | a finite value above `1e100` exceeds the native L-moment safety bound |
 | `beta_shape_above_limit` | Python CDF | a beta shape above `NATIVE_SHAPE_LIMIT` (1,000) is where the kernel's prefactor arithmetic leaves the contract; SciPy keeps the block and the inverse normal still runs natively |
+| `beta_shape_below_floor` | Python CDF | a beta shape below `NATIVE_SHAPE_FLOOR` (0.05), zero and negative included, is where the kernel's continued fraction runs out of terms; SciPy keeps the block and the inverse normal still runs natively |
 
 The extension also exposes `samlmu_censored`, `zero_inflated_parameters`, and
 `zero_inflated_cdf`, matching `lmoments.samlmu_censored`, `fit_zero_inflated`, and

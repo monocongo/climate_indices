@@ -5,7 +5,8 @@ continuous CDF, and their native Rust dispatch and gates. The two boundary masse
 carry the exact 0s and 1s, so the shape parameters describe the interior only. There is no fall back to another
 family. The Rust kernels (#1432) fit the shapes and evaluate the CDF with the crate's Cephes ``incbet``, where SciPy
 evaluates Boost's ``ibeta``; they agree to ``rtol = atol = 1e-10``, even after the inverse normal and the index's
-clip, for both shapes up to :data:`NATIVE_SHAPE_LIMIT`, and a block with a shape above it keeps SciPy's CDF. The
+clip, for both shapes from :data:`NATIVE_SHAPE_FLOOR` to :data:`NATIVE_SHAPE_LIMIT`, and a block with a shape outside
+that range keeps SciPy's CDF. The
 masses are mixed in Python (``_mixture``), and the inverse normal is the Rust ``norm_ppf`` through
 ``_scale.to_output_scale``. ``beta`` is not a ``suitability`` candidate (ADR-0028), so it supplies only the ``cdf``
 its transform uses. ``compute.beta_parameters`` keeps the logging, the warnings and the support check and
@@ -28,14 +29,29 @@ from climate_indices._distributions._scale import to_output_scale
 from climate_indices.exceptions import DistributionFittingError
 from climate_indices.vocabulary import OutputScale, Periodicity, ZeroHandling
 
-__all__ = ["NATIVE_SHAPE_LIMIT", "cdf", "fit_parameters", "resolve", "transform", "validate", "validate_support"]
+__all__ = [
+    "NATIVE_SHAPE_FLOOR",
+    "NATIVE_SHAPE_LIMIT",
+    "cdf",
+    "fit_parameters",
+    "resolve",
+    "transform",
+    "validate",
+    "validate_support",
+]
 
 _Parameters = dict[str, np.ndarray]
 
 #: The largest shape the Rust CDF takes. Its Cephes arithmetic differs from SciPy's Boost ``ibeta`` by an amount that
-#: grows with the shape: after the inverse normal and the +-3.09 clip, 1.3e-11 up to a shape of 1000 and 2e-8 at 1e6
+#: grows with the shape: after the inverse normal and the +-3.09 clip, 3.7e-11 at most from 0.05 to 1000 and 2e-8 at 1e6
 #: (``crates/climate-indices/NUMERICS.md``, *Beta CDF*). A block with a larger shape keeps SciPy's CDF.
 NATIVE_SHAPE_LIMIT = 1000.0
+
+#: The smallest shape the Rust CDF takes, the lower edge of every probe grid behind the contract. A shape this small
+#: pairs a long continued fraction (``b`` of 0.01 at ``a`` of 1000 needs 2,092 terms, where the crate stops at 5,000) with
+#: the large-shape arithmetic error, and below 0.05 the CDF misses 1e-10 (1.5e-5 at ``b`` of 1e-3, ``a`` of 1000).
+#: A block with a smaller shape, zero or negative included, keeps SciPy's CDF.
+NATIVE_SHAPE_FLOOR = 0.05
 
 _as_columns = _native_backend.as_columns
 _per_column = _native_backend.per_column
@@ -66,9 +82,10 @@ def _native_cdf(values: np.ndarray, alphas: np.ndarray, betas: np.ndarray) -> np
     beta_columns = _per_column(betas, values)
     if alpha_columns is None or beta_columns is None:
         return None
-    # NaN compares False, so a missing shape does not decline the block
-    if np.any(alpha_columns > NATIVE_SHAPE_LIMIT) or np.any(beta_columns > NATIVE_SHAPE_LIMIT):
-        return None
+    # NaN compares False both ways, so a missing shape does not decline the block
+    for shapes in (alpha_columns, beta_columns):
+        if np.any(shapes > NATIVE_SHAPE_LIMIT) or np.any(shapes < NATIVE_SHAPE_FLOOR):
+            return None
     native = _native_backend.kernels(compute._native, "beta_cdf")
     if native is None:
         return None

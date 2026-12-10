@@ -232,11 +232,14 @@ const BIG_INVERSE: f64 = 2.220_446_049_250_313_080_85e-16;
 
 /// Most terms a continued fraction sums before it returns its last value.
 ///
-/// Cephes stops at 300. For `a` above about 350 and `b` below about 0.07, `x` near 1, the fraction needs
-/// 400 to 500, and the unconverged value is off by up to 9e-10 (4.5e-9 after the inverse normal), where
-/// SciPy's Boost `ibeta` is exact to 1e-16 (#1432). 500 closes every grid probed; 1000 leaves a factor of
-/// two, and costs nothing where the fraction converges, which stops at its own threshold.
-const MAX_FRACTION_TERMS: usize = 1000;
+/// Cephes stops at 300. With `x` near 1 and a small `b`, the fraction needs more terms as `b` shrinks and
+/// `a` grows: 343 at (100, 0.05), 723 at (1000, 0.05), 1,341 at (1000, 0.02), 2,092 at (1000, 0.01) and
+/// over 22,000 at (1000, 1e-4). Where it stops early the unconverged value is off by 9e-10 (4.5e-9 after the
+/// inverse normal) at (397, 0.05) and by 1.4e-6 at (1000, 0.002), where SciPy's Boost `ibeta` is exact to
+/// 1e-16 (#1432). 5,000 covers the shapes the Python dispatch sends here (both from 0.05 to 1000) with a
+/// factor of 6.9 and the corner down to `b = 0.01` with a factor of 2.4, and it costs nothing where the
+/// fraction converges, which stops at its own threshold. Below that corner it is not enough: use SciPy.
+const MAX_FRACTION_TERMS: usize = 5000;
 
 /// Power series for the incomplete beta integral, for a small `b * x`.
 fn pseries(a: f64, b: f64, x: f64) -> f64 {
@@ -458,6 +461,26 @@ mod tests {
             let actual = incbet(a, b, x);
             assert!(
                 (actual - expected).abs() <= 1e-13,
+                "incbet({a}, {b}, {x}) = {actual:e}, expected {expected:e}"
+            );
+        }
+    }
+
+    // (a, b, x, I_x(a, b)) from mpmath at 60 digits, deeper in the same corner: the fraction needs 1,000
+    // to 3,000 terms, so a limit of 1,000 leaves these off by 7e-11 to 1.8e-7 and 5,000 closes them
+    #[test]
+    fn incbet_converges_where_a_limit_of_1000_terms_stops() {
+        for (a, b, x, expected) in [
+            (1000.0, 0.05, 0.99995, 0.117_775_365_859_855_24),
+            (1000.0, 0.02, 0.999_981_6, 0.066_727_664_291_660_79),
+            (1000.0, 0.01, 0.999_985_2, 0.035_930_393_569_247_19),
+            (1000.0, 0.005, 0.999_994, 0.022_489_921_840_772_39),
+            (500.0, 0.002, 0.999_994_8, 0.010_702_828_320_784_53),
+            (300.0, 0.005, 0.99998, 0.022_495_531_730_764_46),
+        ] {
+            let actual = incbet(a, b, x);
+            assert!(
+                (actual - expected).abs() <= 2e-12,
                 "incbet({a}, {b}, {x}) = {actual:e}, expected {expected:e}"
             );
         }

@@ -819,6 +819,22 @@ def _routing_cases() -> tuple[RoutingCase, ...]:
             forbidden=frozenset({"beta_cdf"}),
         ),
         RoutingCase(
+            "beta_shape_below_floor",
+            "a beta shape below 0.05 keeps SciPy's CDF, where the kernel's continued fraction misses the 1e-10 contract",
+            compute,
+            lambda: compute.transform_fitted_beta(
+                bounded_block,
+                start,
+                calibration_start,
+                calibration_end,
+                compute.Periodicity.monthly,
+                np.full(12, 0.01),
+                np.full(12, 2.0),
+            ),
+            expected=frozenset({"norm_ppf"}),
+            forbidden=frozenset({"beta_cdf"}),
+        ),
+        RoutingCase(
             "plain_daily_series",
             "a plain float64 daily series reaches Rust",
             eto,
