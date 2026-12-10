@@ -543,7 +543,8 @@ def test_only_pearson_sets_the_pearson_specific_flags(distribution: Distribution
     """``fitted_mass_below_zero``, ``keeps_masked`` and ``log_label`` replaced name checks that were true for Pearson only."""
     entry = _distributions.FAMILIES[distribution]
     expected = (True, True, "pearson3") if distribution is Distribution.pearson else (False, False, None)
-    assert (entry.fitted_mass_below_zero, entry.keeps_masked, entry.log_label) == expected
+    flags = (entry.fitted_mass_below_zero, entry.keeps_masked, entry.log_label)
+    assert flags == expected
 
 
 def test_a_masked_input_keeps_its_values_for_pearson_and_is_filled_with_nan_for_gamma() -> None:
