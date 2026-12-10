@@ -33,7 +33,7 @@ A study records the checksum of each input it reads.
 | `T3/speibase-divisions` | pinned | yes | existing fixture |
 | `T3/global-sample` | pinned by raw-file digests and a tier content digest | records and cell list only; the data are not committed | [#1720](https://github.com/monocongo/climate_indices/issues/1720) |
 | `T4/nclimgrid` | pinned by raw-file digests and a tier content digest | records only; the data are not committed | [#1721](https://github.com/monocongo/climate_indices/issues/1721) |
-| `T1b/era5-pm` | pinned by a content digest | maintainer to decide, see [ERA5 meteorology](#era5-meteorology-t1bera5-pm-and-t3era5-pm) | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
+| `T1b/era5-pm` | pinned by a content digest | records only; the tier file is not committed, see [ERA5 meteorology](#era5-meteorology-t1bera5-pm-and-t3era5-pm) | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
 | `T3/era5-pm` | rule committed 2026-12-09, not yet acquired | records and node list only, proposed | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
 
 ## T0: synthetic series
@@ -614,7 +614,7 @@ The extent is the whole of each location's series, so there is nothing to choose
 
 **Terms.** The dataset page, its catalogue record and its licence file state CC-BY-4.0.
 Downloading needs a CDS account that has accepted the licence, and the CDS terms say that the registration, and the licence accepted under it, apply only to the named holder.
-The pages read gave no attribution wording and no statement on sharing derived files in a public repository, so whether to commit a tier is the maintainer's decision.
+The pages read gave no attribution wording and no statement on sharing derived files in a public repository, so what is committed is set under **Committed** below.
 Cite Hersbach et al. (2020), [doi:10.1002/qj.3803](https://doi.org/10.1002/qj.3803), and the dataset, [doi:10.24381/1cf1ad76](https://doi.org/10.24381/1cf1ad76).
 The series are values computed from the hourly data, not Copernicus's original files.
 
@@ -629,7 +629,7 @@ Each answer is a zip of one NetCDF and is 23,896,568 bytes.
 [`sources.json`](../../../intercomparison/inputs/era5_pm/t1b/sources.json) records the node, size, SHA-256 and retrieval time of each,
 and [`provenance.json`](../../../intercomparison/inputs/era5_pm/t1b/provenance.json) the tier content digest, citation and terms.
 The tier content digest is `90e4abb9cc1c97d5c7ac70da9b62d487da5637cbf3988510e06945154c2ea0d6`; [`era5_pm.py`](../../../intercomparison/era5_pm.py) defines it.
-Over the 31,045 days the tier is 5 locations by 6 variables, 3.8 MB as a NetCDF.
+Over the 31,045 days the tier is 5 locations by 6 variables, 4.0 MB as a NetCDF.
 
 | Station | Requested (latitude, longitude) | ERA5 node (latitude, longitude) | Raw SHA-256 |
 | --- | --- | --- | --- |
@@ -658,5 +658,5 @@ To save the tier, add `--out "$DATA_DIR/tier.nc"`; to write the file records, ad
 Neither path may exist.
 If C3S reissues the data, a later retrieval can differ, and only the retained files rebuild the tier.
 
-**Committed.** Proposed, for the maintainer to confirm, as for `T1b` and `T3`:
-the `T1b/era5-pm` daily series are committed if their size allows, and `T3/era5-pm` is committed as records and a node list only.
+**Committed.** Decided by the maintainer on 2026-12-10: for both subsets the records are committed and the tier files are not, as for `T2` to `T4`.
+The tier files are archive candidates for [#1641](https://github.com/monocongo/climate_indices/issues/1641).
