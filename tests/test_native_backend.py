@@ -385,16 +385,25 @@ def test_parity_helper_stops_visibly_when_a_warning_filter_keeps_python(
     assert runs == []
 
 
+@pytest.mark.skipif(
+    getattr(sys.flags, "context_aware_warnings", False),
+    reason="context-aware warnings keep native dispatch on Python by design",
+)
 def test_parity_helper_runs_both_paths_under_the_default_warning_policy(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The stop is for a blocking policy only: a default policy must still reach the Rust kernels."""
+    """The stop is for a blocking policy only: a default policy must still reach the Rust kernels.
+
+    The stop is a failure here, never a skip, so a helper that wrongly declines cannot pass as one.
+    """
     conftest.import_native()
+    monkeypatch.setenv("CLIMATE_INDICES_REQUIRE_NATIVE", "1")
     values = np.ones((30, 12))
 
     def run() -> Any:
         return compute.gamma_parameters(values, 1895, 1895, 1924, compute.Periodicity.monthly)
 
     with warnings.catch_warnings():
-        warnings.simplefilter("default", RuntimeWarning)
+        # policy_allows() scans every filter, so an ambient `-W error::RuntimeWarning` must be cleared, not outvoted
+        warnings.resetwarnings()
         _, _, calls = conftest.rust_and_python(monkeypatch, compute, run)
     assert "gamma_parameters" in calls
 
