@@ -149,8 +149,8 @@ class TestPearsonCDFErrorHandling:
         """ValueError from pearson3.cdf should be wrapped as DistributionFittingError."""
         values = np.array([1.0, 2.0, 3.0] * 16).reshape(4, 12)
 
-        # need to provide pre-computed parameters to reach the _pearson_fit() call
-        # use transform_fitted_pearson which calls _pearson_fit internally
+        # need to provide pre-computed parameters to reach the Pearson transform's CDF call
+        # use transform_fitted_pearson which reaches _distributions.pearson.transform
         probabilities_of_zero = np.array([0.0] * 12)
         skews = np.array([0.5] * 12)
         locs = np.array([1.0] * 12)

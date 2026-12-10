@@ -44,26 +44,8 @@ __all__ = [
 _Parameters = dict[str, np.ndarray]
 
 
-def _as_columns(values: np.ndarray) -> np.ndarray:
-    """View a (years, periods, ``*cells``) block as the (years, columns) the Rust kernels take."""
-    return values.reshape(values.shape[0], math.prod(values.shape[1:]))
-
-
-def _per_column(parameter: np.ndarray, values: np.ndarray) -> np.ndarray | None:
-    """A float64 fit parameter as one value per (period, cell) column of ``values``, or None."""
-    if not _native_backend.plain_float64(parameter):
-        return None
-    if parameter.ndim == values.ndim:
-        if parameter.shape[0] != 1:
-            return None
-        parameter = parameter[0]
-    try:
-        broadcasts = np.broadcast_shapes(parameter.shape, values.shape[1:]) == values.shape[1:]
-    except ValueError:
-        broadcasts = False
-    if not broadcasts:
-        return None
-    return np.broadcast_to(parameter, values.shape[1:]).reshape(-1)
+_as_columns = _native_backend.as_columns
+_per_column = _native_backend.per_column
 
 
 def _native_parameters(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:

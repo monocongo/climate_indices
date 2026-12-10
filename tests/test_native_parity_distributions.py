@@ -23,7 +23,7 @@ import scipy.special
 import scipy.stats
 import xarray as xr
 
-from climate_indices import compute, lmoments
+from climate_indices import _distributions, compute, lmoments
 from climate_indices.drought import indices
 from tests import conftest
 from tests.test_native_parity import _DATA_START, ATOL, RTOL, _assert_parity, _Recorder, _rust_and_python, _with_zeros
@@ -491,6 +491,104 @@ def test_zero_dimensional_values_and_oversized_parameters_keep_the_python_cdf(mo
                 except ValueError as error:
                     outcomes.append(("raises", type(error)))
         assert outcomes[0] == outcomes[1], label
+
+
+def _supplied_pearson_parameters(values: np.ndarray) -> list[np.ndarray]:
+    with np.errstate(all="ignore"):
+        return [np.array(a) for a in compute.pearson_parameters(values, _DATA_START, 1981, 2010, _MONTHLY)[:4]]
+
+
+def _pearson_cdf_gate_outcomes(monkeypatch, values, parameters):
+    """Run the supplied-parameter transform on both backends; return both outcomes and the kernels reached."""
+
+    def run():
+        try:
+            return compute.transform_fitted_pearson(values, _DATA_START, 1981, 2010, _MONTHLY, *parameters)
+        except ValueError as error:  # a DataArray fails inside xarray on the Python path
+            return type(error)
+
+    recorder = _Recorder(native)
+    with np.errstate(all="ignore"):
+        monkeypatch.setattr(compute, "_native", recorder)
+        rust = run()
+        monkeypatch.setattr(compute, "_native", None)
+        python = run()
+    return rust, python, recorder.calls
+
+
+def test_pearson_cdf_kernel_runs_for_aligned_float64_parameters(monkeypatch, precips_mm_monthly):
+    """The control for the gate tests below: the same call reaches the kernel when nothing blocks it."""
+    parameters = _supplied_pearson_parameters(precips_mm_monthly)
+    rust, python, calls = _pearson_cdf_gate_outcomes(monkeypatch, precips_mm_monthly, parameters)
+    assert calls == {"pearson_cdf"}
+    _assert_parity(rust, python)
+
+
+def test_float32_values_keep_the_python_pearson_cdf(monkeypatch, precips_mm_monthly):
+    """Both runs are Python here, so the gate is the whole test: no kernel means no backend to compare."""
+    parameters = _supplied_pearson_parameters(precips_mm_monthly)
+    rust, python, calls = _pearson_cdf_gate_outcomes(monkeypatch, precips_mm_monthly.astype(np.float32), parameters)
+    assert "pearson_cdf" not in calls
+    np.testing.assert_array_equal(rust, python)
+
+
+def test_a_labelled_series_keeps_the_python_pearson_cdf(monkeypatch):
+    """A 1-D ``DataArray`` declines before the column reshape, which a labelled array cannot take."""
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    sample = np.array([-5.0, 0.5, 10.0])
+    parameters = {"skew": 1.2, "loc": 30.0, "scale": 25.0}
+    with np.errstate(all="ignore"):
+        result = _distributions.pearson.cdf(xr.DataArray(sample, dims=["period"]), parameters)
+    assert not recorder.calls
+    np.testing.assert_array_equal(result, scipy.stats.pearson3.cdf(sample, 1.2, loc=30.0, scale=25.0))
+
+
+def test_year_varying_parameters_keep_the_python_pearson_cdf(monkeypatch, precips_mm_monthly):
+    """The transform rejects them, but the family CDF takes any caller's; the kernel takes one per step."""
+    shape = precips_mm_monthly.shape
+    parameters = {"skew": np.full(shape, 1.2), "loc": np.full(shape, 30.0), "scale": np.full(shape, 25.0)}
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with np.errstate(all="ignore"):
+        result = _distributions.pearson.cdf(precips_mm_monthly, parameters)
+    assert "pearson_cdf" not in recorder.calls
+    np.testing.assert_array_equal(result, scipy.stats.pearson3.cdf(precips_mm_monthly, 1.2, loc=30.0, scale=25.0))
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        pytest.param(lambda a: np.ma.masked_array(a, mask=np.arange(a.size) == 3), id="masked"),
+        pytest.param(lambda a: xr.DataArray(a, dims=["period"]), id="dataarray"),
+    ],
+)
+def test_array_subclass_parameters_keep_the_python_pearson_cdf(monkeypatch, precips_mm_monthly, wrap):
+    """A mask or labels mean something to the NumPy path; a bare buffer would drop them.
+
+    Asked of the private CDF directly: the transform's own xarray arithmetic rejects a labelled parameter before
+    it gets there, so a transform-level case would pass whatever the gate did.
+    """
+    _, locs, scales, skews = _supplied_pearson_parameters(precips_mm_monthly)
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with np.errstate(all="ignore"):
+        assert _distributions.pearson._native_cdf(precips_mm_monthly, skews, locs, scales) is not None  # control
+        assert recorder.calls == {"pearson_cdf"}
+        recorder.calls.clear()
+        assert _distributions.pearson._native_cdf(precips_mm_monthly, wrap(skews), locs, scales) is None
+    assert not recorder.calls
+
+
+def test_numpy_error_policy_keeps_the_python_pearson_cdf(monkeypatch, precips_mm_monthly):
+    """Outside the all-ignore policy the kernel declines, so the caller's reporting reaches SciPy."""
+    parameters = _supplied_pearson_parameters(precips_mm_monthly)
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        compute.transform_fitted_pearson(precips_mm_monthly, _DATA_START, 1981, 2010, _MONTHLY, *parameters)
+    assert not recorder.calls, "the default NumPy error policy is not all-ignore"
 
 
 # --- spatial blocks ------------------------------------------------------------------
@@ -1209,14 +1307,22 @@ def test_pearson_fit_diagnostics_zero_mass_uses_the_cdf_kernel(monkeypatch, prec
     rust, python, calls = _rust_and_python(monkeypatch, run)
     assert {"pearson_parameters", "pearson_cdf"} <= calls
     _assert_parity(rust.zero_mass, python.zero_mass)
+    # the diagnostics statistics read the same kernel, so they need the cross-backend check too
+    _assert_parity(rust.ks_statistic, python.ks_statistic)
+    _assert_parity(rust.ks_p_value, python.ks_p_value)
     assert rust.fell_back_to_gamma == python.fell_back_to_gamma
     # the full (period, cell) parameters would make the kernel decline, so the one-row layout is what reaches it;
     # it also declines under any floating-point policy but all-ignore, which _rust_and_python sets above
     recorder = _Recorder(native)
     with monkeypatch.context() as patched, np.errstate(all="ignore"):
         patched.setattr(compute, "_native", recorder)
-        zero_mass = compute._pearson_zero_mass(
-            np.full((12, 3), 0.25), np.full((12, 3), 5.0), np.full((12, 3), 10.0), np.full((12, 3), 1.0)
+        zero_mass = _distributions.pearson.zero_mass(
+            {
+                "prob_zero": np.full((12, 3), 0.25),
+                "loc": np.full((12, 3), 5.0),
+                "scale": np.full((12, 3), 10.0),
+                "skew": np.full((12, 3), 1.0),
+            }
         )
     assert "pearson_cdf" in recorder.calls
     expected = 0.25 + 0.75 * scipy.stats.pearson3.cdf(0.0, 1.0, loc=5.0, scale=10.0)

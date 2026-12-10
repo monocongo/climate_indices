@@ -12,6 +12,7 @@ import scipy.stats
 from climate_indices import _distributions, _native_backend, compute
 from climate_indices._distributions import _mixture, _scale
 from climate_indices._distributions import gamma as gamma_family
+from climate_indices._distributions import pearson as pearson_family
 from climate_indices.vocabulary import Distribution
 from tests import conftest
 
@@ -392,3 +393,197 @@ def test_hand_constructed_gamma_fit_without_prob_zero_can_run_diagnostics() -> N
     assert np.isfinite(ks).all()
     assert np.isfinite(p_val).all()
     assert (n_valid == 20).all()
+
+
+_PEARSON = {"skew": 1.2, "loc": 30.0, "scale": 25.0}
+
+
+@pytest.mark.parametrize("use_native", [False, True], ids=["python", "native"])
+def test_pearson_cdf_matches_scipy_and_reaches_the_kernel_only_under_the_ignore_policy(
+    monkeypatch: pytest.MonkeyPatch, use_native: bool
+) -> None:
+    """One series and a block match SciPy on both backends, and the kernel is recorded for each layout."""
+    recorder = conftest.NativeRecorder(conftest.import_native()) if use_native else None
+    monkeypatch.setattr(compute, "_native", recorder)
+    sample = np.array([-5.0, 0.0, 0.5, 10.0, 120.0, np.nan])
+    sample.setflags(write=False)
+    expected = scipy.stats.pearson3.cdf(sample, 1.2, loc=30.0, scale=25.0)
+
+    # the default policy keeps the caller's reporting, so the kernel declines and SciPy answers bit for bit.
+    # The NaN contract is independent of that call, so the non-native CI leg pins a value too.
+    python_result = pearson_family.cdf(sample, _PEARSON)
+    np.testing.assert_array_equal(python_result, expected)
+    assert np.isnan(python_result[-1])
+    if recorder is not None:
+        assert not recorder.calls
+
+    with np.errstate(all="ignore"):
+        native_result = pearson_family.cdf(sample, _PEARSON)
+        np.testing.assert_allclose(native_result, expected, rtol=1e-10, atol=1e-10)
+        assert np.isnan(native_result[-1])
+        if recorder is not None:
+            assert recorder.calls == {"pearson_cdf"}
+            recorder.calls.clear()
+
+        block = np.column_stack([sample, sample * 2.0])
+        block_parameters = {"skew": np.array([1.2, -0.7]), "loc": np.array([30.0, 5.0]), "scale": np.array([25.0, 4.0])}
+        expected_block = scipy.stats.pearson3.cdf(
+            block, block_parameters["skew"], loc=block_parameters["loc"], scale=block_parameters["scale"]
+        )
+        np.testing.assert_allclose(pearson_family.cdf(block, block_parameters), expected_block, rtol=1e-10, atol=1e-10)
+        if recorder is not None:
+            assert recorder.calls == {"pearson_cdf"}
+
+
+def test_pearson_cdf_runs_under_the_callers_numpy_error_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The CDF does not wrap SciPy in its own ``np.errstate``, so ``over="raise"`` reaches it (as for gamma)."""
+    monkeypatch.setattr(compute, "_native", None)
+    seen: dict[str, str] = {}
+
+    def spy(values: np.ndarray, *_arguments: object, **_keywords: object) -> np.ndarray:
+        seen.update(np.geterr())
+        return np.zeros_like(values)
+
+    monkeypatch.setattr(scipy.stats.pearson3, "cdf", spy)
+
+    with np.errstate(over="raise", invalid="raise"):
+        pearson_family.cdf(np.arange(3.0), _PEARSON)
+
+    assert seen["over"] == seen["invalid"] == "raise"
+
+
+def test_pearson_cdf_skips_the_kernel_gate_outside_the_ignore_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Diagnostics call the CDF once per series, so the default policy goes straight to SciPy (measured: a few percent)."""
+    gate_calls: list[int] = []
+
+    def gate(values: np.ndarray, *_arguments: object) -> None:
+        gate_calls.append(values.ndim)
+
+    monkeypatch.setattr(pearson_family, "_native_cdf", gate)
+    series = np.arange(3.0)
+
+    pearson_family.cdf(series, _PEARSON)
+    assert not gate_calls
+
+    with np.errstate(all="ignore"):  # the control: the same call does reach the gate when the policy allows it
+        pearson_family.cdf(series, _PEARSON)
+    assert gate_calls
+
+
+def test_pearson_usable_requires_a_fitted_step_and_a_finite_prob_zero() -> None:
+    """``isfinite(prob_zero)`` joins Pearson's ``usable`` predicate (#1832), as it did gamma's."""
+    params = {
+        "prob_zero": np.array([0.1, np.nan, 0.1, 0.1, 0.1]),
+        "loc": np.array([5.0, 5.0, 0.0, 5.0, 5.0]),
+        "scale": np.array([2.0, 2.0, 0.0, -1.0, np.inf]),
+        "skew": np.array([1.0, 1.0, 0.0, 1.0, 1.0]),
+    }
+    np.testing.assert_array_equal(pearson_family.usable(params), [True, False, False, False, False])
+
+    values = np.random.default_rng(1832).gamma(2.0, 15.0, (20, 12))
+    prob_zero = np.zeros(12)
+    prob_zero[3] = np.nan
+    diagnostics = compute.fit_diagnostics(
+        values,
+        Distribution.pearson,
+        2000,
+        2000,
+        2019,
+        compute.Periodicity.monthly,
+        fitting_params={
+            "prob_zero": prob_zero,
+            "loc": np.full(12, 30.0),
+            "scale": np.full(12, 15.0),
+            "skew": np.full(12, 1.0),
+        },
+    )
+    assert np.isnan(diagnostics.ks_statistic[3])
+    assert np.isnan(diagnostics.ks_p_value[3])
+    assert np.isfinite(diagnostics.ks_statistic[0])
+
+
+def test_pearson_ppf_logpdf_and_zero_mass_match_definitions() -> None:
+    u = np.linspace(0.05, 0.95, 19)
+    q = pearson_family.ppf(u, _PEARSON)
+    np.testing.assert_allclose(pearson_family.cdf(q, _PEARSON), u, rtol=1e-12, atol=1e-12)
+    np.testing.assert_array_equal(
+        pearson_family.logpdf(q, _PEARSON), scipy.stats.pearson3.logpdf(q, 1.2, loc=30.0, scale=25.0)
+    )
+
+    fitted = {
+        "prob_zero": np.array([0.15, 0.0]),
+        "loc": np.full(2, 30.0),
+        "scale": np.full(2, 25.0),
+        "skew": np.full(2, 1.2),
+    }
+    below_zero = scipy.stats.pearson3.cdf(0.0, 1.2, loc=30.0, scale=25.0)
+    # m = p0 + (1 - p0) F(0): the fitted mass below zero joins the point mass
+    np.testing.assert_allclose(
+        pearson_family.zero_mass(fitted), [0.15 + 0.85 * below_zero, below_zero], rtol=1e-10, atol=1e-10
+    )
+
+
+@pytest.mark.parametrize(("dtype", "reaches_the_kernel"), [(np.float64, True), (np.float32, False)])
+def test_pearson_zero_mass_scores_f_of_zero_in_the_values_dtype(
+    monkeypatch: pytest.MonkeyPatch, dtype: type[np.floating], reaches_the_kernel: bool
+) -> None:
+    """``zero_mass`` keeps the transform's CDF backend: float32 values stay off the Rust kernel."""
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    monkeypatch.setattr(compute, "_native", recorder)
+    fitted = {
+        "prob_zero": np.array([0.15, 0.0]),
+        "loc": np.full(2, 30.0),
+        "scale": np.full(2, 25.0),
+        "skew": np.full(2, 1.2),
+    }
+
+    with np.errstate(all="ignore"):
+        pearson_family.zero_mass(fitted, dtype)
+
+    assert ("pearson_cdf" in recorder.calls) is reaches_the_kernel
+
+
+@pytest.mark.parametrize("distribution", list(_distributions.FAMILIES), ids=lambda distribution: distribution.value)
+def test_only_pearson_sets_the_pearson_specific_flags(distribution: Distribution) -> None:
+    """``fitted_mass_below_zero``, ``keeps_masked`` and ``log_label`` replaced name checks that were true for Pearson only."""
+    entry = _distributions.FAMILIES[distribution]
+    expected = (True, True, "pearson3") if distribution is Distribution.pearson else (False, False, None)
+    flags = (entry.fitted_mass_below_zero, entry.keeps_masked, entry.log_label)
+    assert flags == expected
+
+
+def test_a_masked_input_keeps_its_values_for_pearson_and_is_filled_with_nan_for_gamma() -> None:
+    """``Family.keeps_masked``: Pearson's established masked-array semantics, unlike every other transform."""
+    values = np.random.default_rng(3).gamma(2.0, 30.0, (40, 12))
+    mask = np.zeros(values.shape, dtype=bool)
+    mask[:4, :] = True
+    mask[5, 3] = True
+    masked = np.ma.array(values, mask=mask)
+
+    pearson_scores = compute.transform_fitted_pearson(masked, 1981, 1981, 2020, compute.Periodicity.monthly)
+    gamma_scores = compute.transform_fitted_gamma(masked, 1981, 1981, 2020, compute.Periodicity.monthly)
+
+    assert np.isfinite(pearson_scores[mask]).all()
+    assert np.isnan(gamma_scores[mask]).all()
+
+
+def test_the_compute_names_of_the_pearson_fit_are_the_family_modules() -> None:
+    """The public ``compute`` names stay, and they are the family module's objects."""
+    assert compute.MIN_NON_ZERO_VALUES_FOR_PEARSON == pearson_family.MIN_NON_ZERO_VALUES_FOR_PEARSON == 4
+    assert compute.calculate_time_step_params is pearson_family.calculate_time_step_params
+
+
+def test_pearson_module_can_be_imported_before_compute() -> None:
+    """Importing ``_distributions.pearson`` in a fresh interpreter must not trigger an import cycle."""
+    package = Path(_distributions.__file__).parent.parent
+    code = (
+        "import sys, types\n"
+        "package = types.ModuleType('climate_indices')\n"
+        f"package.__path__ = [{str(package)!r}]\n"
+        "sys.modules['climate_indices'] = package\n"
+        "import climate_indices._distributions.pearson as pearson\n"
+        "from climate_indices import compute\n"
+        "assert compute._distributions.FAMILIES[compute.Distribution.pearson].transform is pearson.transform\n"
+    )
+    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr

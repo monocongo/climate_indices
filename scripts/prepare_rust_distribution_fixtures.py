@@ -94,6 +94,7 @@ def fitting() -> None:
     # Re-running it here therefore cannot detect a revert of the Python-side exclusion;
     # tests/test_pearson_zero_mass.py is what pins that behaviour.
     nonzero_calibration = np.where(calibration == 0, np.nan, calibration)
+    # The pinned revision predates `_distributions` (#1832); use `_distributions.pearson.fit_spatial` after a re-pin.
     _, locs, scales, skews, failed = compute._pearson_parameters_spatial(nonzero_calibration)
     _, _, _, valid = lmoments.fit_spatial(nonzero_calibration)
     valid &= np.count_nonzero(~np.isnan(nonzero_calibration), axis=0) >= 4

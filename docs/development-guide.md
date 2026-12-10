@@ -413,7 +413,8 @@ keeps its dispatch helpers in `_distributions/<family>.py` instead, reads
 `compute._native` as its switch, and calls them only from inside that module: in
 `_distributions/gamma.py`, `fit_parameters` (which `compute.gamma_parameters`
 delegates to) calls `_native_parameters`, and `transform` calls
-`_native_probabilities`. Each helper returns `None` when a routing condition fails,
+`_native_probabilities`; `_distributions/pearson.py` does the same with
+`_native_parameters` and `_native_cdf`. Each helper returns `None` when a routing condition fails,
 and its caller then runs the Python path. The fire and flood
 recurrences use a different pattern: `fire/_native.py` and `flood/_native.py` define
 functions such as `moisture_code_recurrence` and `api_recurrence`, which return a

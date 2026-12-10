@@ -1413,8 +1413,9 @@ combines backend and scheduler/serialization effects.
   family.
 - The fitting-based indices gain least: SPI, SPEI, and EDDI sit at 1.10-1.83x.
   Their fit and transform are ported and dispatch natively on the Rust path
-  (`_distributions/gamma.py`'s `_native_parameters`, `_native_probabilities`, and
-  `compute.py`'s `_native_pearson_parameters`, `_native_loglogistic_*`); the Python path those
+  (`_distributions/gamma.py`'s `_native_parameters`, `_native_probabilities`,
+  `_distributions/pearson.py`'s `_native_parameters`, `_native_cdf`, and
+  `compute.py`'s `_native_loglogistic_*`); the Python path those
   replace already calls SciPy's compiled routines, so porting them moves little
   time next to replacing a Python loop over time steps.
 - Entries within 5% of parity are ties at this size: `pci` (0.97) and

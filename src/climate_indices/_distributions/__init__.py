@@ -19,9 +19,8 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-import scipy.stats
 
-from climate_indices._distributions import gamma
+from climate_indices._distributions import gamma, pearson
 from climate_indices.vocabulary import Distribution, OutputScale, Periodicity, ZeroHandling
 
 __all__ = ["FAMILIES", "Family", "family"]
@@ -48,8 +47,8 @@ class Family:
     #: Run the kernel: ``(fitted, values, parameters, sample, output_scale, zero_handling)``.
     transform: Callable[[Any, np.ndarray, _Parameters, np.ndarray | None, OutputScale, ZeroHandling], np.ndarray]
     #: Continuous CDF, inverse CDF, log-density, and usability predicate. Migrated families supply all
-    #: four for ``suitability`` (and ``fit_diagnostics`` where ``supports_diagnostics`` is True); unmigrated
-    #: diagnostics families keep their legacy ``cdf``/``usable`` until their own PR.
+    #: four for ``suitability`` (and ``fit_diagnostics`` where ``supports_diagnostics`` is True); a family
+    #: that has not migrated yet leaves them unset and ``suitability`` keeps its own copy until its PR.
     cdf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
     ppf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
     logpdf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
@@ -74,6 +73,13 @@ class Family:
     positive_support: bool = False
     #: An all-zero step (p0 == 1) is scored at probability 0 in the transform (governs PIT placement).
     clamps_all_zero_to_zero: bool = False
+    #: The zero mass ``m = p0 + (1 - p0) F(0)`` includes the fitted mass below zero, so a zero is scored at ``m``
+    #: and ``pit_uniformity`` accepts a ``zero_mass`` and a ``trace_mask`` for it (ADR-0015, decision 10).
+    fitted_mass_below_zero: bool = False
+    #: The transform keeps a masked array as it is, where the other families read a mask as missing.
+    keeps_masked: bool = False
+    #: The ``distribution`` field of the transform's log events, where it differs from ``Distribution.value``.
+    log_label: str | None = None
 
     @property
     def continuous_parameter_count(self) -> int:
@@ -111,12 +117,6 @@ def _validate_empirical(_values: np.ndarray, params: dict[str, Any]) -> None:
     compute._validate_empirical_fitting_params(Distribution.empirical, params)
 
 
-def _resolve_pearson(
-    values: np.ndarray, params: dict[str, Any], start: int, first: int, last: int, periodicity: Periodicity
-) -> tuple[_Parameters, np.ndarray | None]:
-    return compute._resolve_pearson_parameters(values, params, start, first, last, periodicity), None
-
-
 def _resolve_beta(
     values: np.ndarray, params: dict[str, Any], start: int, first: int, last: int, periodicity: Periodicity
 ) -> tuple[_Parameters, np.ndarray | None]:
@@ -142,17 +142,6 @@ def _resolve_empirical(
 ) -> tuple[_Parameters, np.ndarray | None]:
     calibration_values, _, _ = compute._calibration_block(values, start, first, last, periodicity)
     return {}, calibration_values
-
-
-def _transform_pearson(
-    _fitted: Any,
-    values: np.ndarray,
-    p: _Parameters,
-    _sample: np.ndarray | None,
-    output_scale: OutputScale,
-    zero_handling: ZeroHandling,
-) -> np.ndarray:
-    return compute._pearson_fit(values, p["prob_zero"], p["skew"], p["loc"], p["scale"], output_scale, zero_handling)
 
 
 def _transform_beta(
@@ -203,17 +192,6 @@ def _transform_empirical(
     )
 
 
-def _pearson_cdf(sample: np.ndarray, p: Mapping[str, Any]) -> np.ndarray:
-    return scipy.stats.pearson3.cdf(sample, p["skew"], loc=p["loc"], scale=p["scale"])
-
-
-def _pearson_usable(p: Mapping[str, np.ndarray]) -> np.ndarray:
-    locs, scales, skews = p["loc"], p["scale"], p["skew"]
-    usable = ~((locs == 0) & (scales == 0) & (skews == 0))
-    usable &= np.isfinite(locs) & np.isfinite(scales) & np.isfinite(skews) & (scales > 0)
-    return usable
-
-
 #: The families, in the order ``compute._PARAMETER_KEYS`` has always listed them.
 FAMILIES: dict[Distribution, Family] = {
     Distribution.gamma: Family(
@@ -239,12 +217,19 @@ FAMILIES: dict[Distribution, Family] = {
         keys=("prob_zero", "loc", "scale", "skew"),
         masses=("prob_zero",),
         validate=_validate_complete_set(("prob_zero", "loc", "scale", "skew"), "Pearson Type III"),
-        resolve=_resolve_pearson,
-        transform=_transform_pearson,
-        cdf=_pearson_cdf,
-        usable=_pearson_usable,
+        resolve=pearson.resolve,
+        transform=pearson.transform,
+        cdf=pearson.cdf,
+        ppf=pearson.ppf,
+        logpdf=pearson.logpdf,
+        usable=pearson.usable,
+        zero_mass=pearson.zero_mass,
+        fitting_method="l_moments",
         supports_diagnostics=True,
         has_fallback=True,
+        fitted_mass_below_zero=True,
+        keeps_masked=True,
+        log_label="pearson3",
     ),
     Distribution.loglogistic: Family(
         keys=("loc", "scale", "shape"),

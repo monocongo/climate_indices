@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from scipy import stats
 
-from climate_indices import compute, indices
+from climate_indices import _distributions, compute, indices
 
 
 @pytest.mark.parametrize("dtype", ["float32", "float64"])
@@ -96,7 +96,7 @@ def test_a_zero_skew_fit_has_an_unbounded_support() -> None:
     skews = np.array([0.0, 0.5, -0.5, np.nan])
     with warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)
-        limits = compute._minimum_possible(skews, np.full(4, 2.5), np.ones(4))
+        limits = _distributions.pearson.minimum_possible(skews, np.full(4, 2.5), np.ones(4))
     assert limits[0] == -np.inf
     assert np.isfinite(limits[1])
     assert np.isfinite(limits[2])
@@ -109,7 +109,7 @@ def test_a_tiny_negative_skew_keeps_the_upper_support_mask_empty() -> None:
     skews = np.array([-1e-160, 1e-160, -0.0])
     with warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)
-        limits = compute._minimum_possible(skews, np.full(3, 2.5), np.ones(3))
+        limits = _distributions.pearson.minimum_possible(skews, np.full(3, 2.5), np.ones(3))
     np.testing.assert_array_equal(limits, [np.inf, -np.inf, -np.inf])
 
 
@@ -179,7 +179,7 @@ def test_spatial_fit_keeps_masked_values_out_of_the_sample(dtype: str, sentinel:
     mask = np.zeros(values.shape, dtype=bool)
     mask[2, :, :] = True
     masked = np.ma.array(values, mask=mask)
-    probabilities_of_zero, locs, scales, skews, failed = compute._pearson_parameters_spatial(masked)
+    probabilities_of_zero, locs, scales, skews, failed = _distributions.pearson.fit_spatial(masked)
     assert failed == 0
     np.testing.assert_allclose(probabilities_of_zero, 2 / 9, rtol=0, atol=1e-12)
     for result, expected in zip((locs, scales, skews), (4.0, 4 / 3 * np.sqrt(np.pi), 0.0), strict=True):
