@@ -128,7 +128,6 @@ _ROUTE_CANDIDATES: dict[str, tuple[Distribution, ...]] = {
 
 # fitting-method labels for families not yet migrated into _distributions/
 _FITTING_METHODS = {
-    Distribution.pearson: "l_moments",
     Distribution.loglogistic: "l_moments",
     Distribution.gev: "l_moments",
 }
@@ -151,8 +150,8 @@ def _fitting_method(distribution: Distribution) -> str:
 def _migrated_to_suitability(entry: _distributions.Family | None) -> bool:
     """Whether ``entry`` has migrated its suitability math into ``_distributions/``.
 
-    Temporary bridge while Pearson Type III still carries only its diagnostics ``cdf`` and
-    ``usable`` in ``FAMILIES``; removed once PRs 3-5 migrate Pearson, log-logistic and GEV.
+    Temporary bridge while log-logistic and GEV still carry no ``cdf`` or ``usable`` in
+    ``FAMILIES``; removed once PRs 4-5 migrate them.
     """
     return entry is not None and entry.logpdf is not None and entry.ppf is not None
 
@@ -422,10 +421,8 @@ def _log_density(distribution: Distribution, sample: np.ndarray, p: dict[str, np
     if entry is not None and entry.logpdf is not None:
         return entry.logpdf(sample, p)
     with np.errstate(all="ignore"):
-        if distribution is Distribution.pearson:
-            density: np.ndarray = scipy.stats.pearson3.logpdf(sample, p["skew"], loc=p["loc"], scale=p["scale"])
-        elif distribution is Distribution.loglogistic:
-            density = _glo_logpdf(sample, p["loc"], p["scale"], p["shape"])
+        if distribution is Distribution.loglogistic:
+            density: np.ndarray = _glo_logpdf(sample, p["loc"], p["scale"], p["shape"])
         elif distribution is Distribution.gev:
             # Hosking's shape k is SciPy's c; the density is -inf outside the fitted support
             density = scipy.stats.genextreme.logpdf(sample, p["shape"], loc=p["loc"], scale=p["scale"])
@@ -439,12 +436,7 @@ def _usable(distribution: Distribution, p: dict[str, np.ndarray]) -> np.ndarray:
     entry = _distributions.FAMILIES.get(distribution)
     if _migrated_to_suitability(entry) and entry is not None and entry.usable is not None:
         return entry.usable(p)
-    if distribution is Distribution.pearson:
-        loc, scale, skew = p["loc"], p["scale"], p["skew"]
-        # an unfitted step is reported as all-zero parameters
-        ok = ~((loc == 0) & (scale == 0) & (skew == 0))
-        ok &= np.isfinite(loc) & np.isfinite(scale) & np.isfinite(skew) & (scale > 0)
-    elif distribution is Distribution.loglogistic:
+    if distribution is Distribution.loglogistic:
         loc, scale, shape = p["loc"], p["scale"], p["shape"]
         ok = np.isfinite(loc) & np.isfinite(scale) & np.isfinite(shape) & (scale > 0) & (np.abs(shape) < 1.0)
     elif distribution is Distribution.gev:
@@ -453,8 +445,6 @@ def _usable(distribution: Distribution, p: dict[str, np.ndarray]) -> np.ndarray:
         ok = np.isfinite(loc) & np.isfinite(scale) & np.isfinite(shape) & (scale > 0)
     else:
         raise ValueError(f"{distribution} has no likelihood in suitability")
-    if _has_zero_mass(distribution):
-        ok = ok & np.isfinite(p["prob_zero"])
     result: np.ndarray = ok
     return result
 
@@ -565,10 +555,8 @@ def _continuous_cdf(distribution: Distribution, x: np.ndarray, p: dict[str, np.n
         with np.errstate(all="ignore"):
             return entry.cdf(x, p)
     with np.errstate(all="ignore"):
-        if distribution is Distribution.pearson:
-            probability: np.ndarray = scipy.stats.pearson3.cdf(x, p["skew"], loc=p["loc"], scale=p["scale"])
-        elif distribution is Distribution.loglogistic:
-            probability = _glo_cdf(x, p["loc"], p["scale"], p["shape"])
+        if distribution is Distribution.loglogistic:
+            probability: np.ndarray = _glo_cdf(x, p["loc"], p["scale"], p["shape"])
         elif distribution is Distribution.gev:
             probability = scipy.stats.genextreme.cdf(x, p["shape"], loc=p["loc"], scale=p["scale"])
         else:
@@ -582,10 +570,8 @@ def _continuous_ppf(distribution: Distribution, u: np.ndarray, p: dict[str, np.n
     if entry is not None and entry.ppf is not None:
         return entry.ppf(u, p)
     with np.errstate(all="ignore"):
-        if distribution is Distribution.pearson:
-            quantile: np.ndarray = scipy.stats.pearson3.ppf(u, p["skew"], loc=p["loc"], scale=p["scale"])
-        elif distribution is Distribution.loglogistic:
-            quantile = _glo_ppf(u, p["loc"], p["scale"], p["shape"])
+        if distribution is Distribution.loglogistic:
+            quantile: np.ndarray = _glo_ppf(u, p["loc"], p["scale"], p["shape"])
         elif distribution is Distribution.gev:
             quantile = scipy.stats.genextreme.ppf(u, p["shape"], loc=p["loc"], scale=p["scale"])
         else:
@@ -2169,7 +2155,7 @@ def _fold_pit(values: np.ndarray, steps: int, fill: float | bool, positions: np.
 _STEP_INPUTS = ("prob_zero", "zero_mass")
 # The Pearson transform pins a classic zero below the support to the limit, and just inside it on the normal scale, to
 # this share of the continuous part.
-_SUPPORT_LIMIT_PIN = 0.0005
+_SUPPORT_LIMIT_PIN = _distributions.pearson.TRACE_LIMIT
 
 
 def _checked_zero_mass(
@@ -2212,9 +2198,9 @@ def _point_mass_placement(
     """
     # Probability-scale center_of_mass and mean_zero both use half the zero mass.
     centre = (point_mass / 2).astype(sample.dtype, copy=False)
-    if distribution is not Distribution.pearson:
+    entry = _distributions.FAMILIES.get(distribution)
+    if entry is None or not entry.fitted_mass_below_zero:
         placement = (sample == boundary) | ((p0 > 0) & (p0 < 1) & (sample == centre))
-        entry = _distributions.FAMILIES.get(distribution)
         if entry is not None and entry.clamps_all_zero_to_zero:
             # Gamma SPI emits 0 for all-zero steps, but fit_diagnostics reports the fitted mass of 1.
             placement |= (p0 == 1) & (sample == 0)
@@ -2471,9 +2457,11 @@ def _pit_inputs(
         raise ValueError("Supply prob_zero and zero_mask together, with an optional trace_mask.")
     if zero_mass is not None and prob_zero is None:
         raise ValueError("zero_mass needs prob_zero and zero_mask.")
-    if trace_mask is not None and distribution is not Distribution.pearson:
+    entry = _distributions.FAMILIES.get(distribution)
+    has_fitted_mass_below_zero = entry is not None and entry.fitted_mass_below_zero
+    if trace_mask is not None and not has_fitted_mass_below_zero:
         raise ValueError("trace_mask applies only to Pearson Type III.")
-    if zero_mass is not None and distribution is not Distribution.pearson:
+    if zero_mass is not None and not has_fitted_mass_below_zero:
         raise ValueError("zero_mass applies only to Pearson Type III.")
     if prob_zero is not None and not _has_zero_mass(distribution):
         raise ValueError("prob_zero and zero_mask apply only to gamma or Pearson Type III.")

@@ -124,8 +124,10 @@ __all__ = [
 _logger = get_logger(__name__)
 
 # Configuration constants for distribution fitting and validation
-# Minimum number of non-zero values required for Pearson Type III L-moments computation
-MIN_NON_ZERO_VALUES_FOR_PEARSON = 4
+# Minimum number of non-zero values required for Pearson Type III L-moments computation. The Pearson Type III
+# family owns it and its per-step fit; both keep their public names here.
+MIN_NON_ZERO_VALUES_FOR_PEARSON = _distributions.pearson.MIN_NON_ZERO_VALUES_FOR_PEARSON
+calculate_time_step_params = _distributions.pearson.calculate_time_step_params
 
 # Maximum failure rate threshold before issuing high failure rate warnings
 # Values above this percentage indicate systemic issues with the dataset
@@ -602,84 +604,6 @@ def _validate_broadcastable_parameters(
             )
 
 
-def calculate_time_step_params(time_step_values: np.ndarray) -> tuple[float, float, float, float]:
-    """
-    Calculate Pearson Type III parameters from the non-zero values.
-
-    The zero mass uses all non-missing values, separately from the L-moment fit.
-
-    :param time_step_values: Array of values for a specific time step (e.g., all January values)
-    :return: Tuple of (probability_of_zero, loc, scale, skew)
-    :raises InsufficientDataError: When there are too few non-zero values
-    :raises PearsonFittingError: When L-moments computation fails
-    """
-    # a mask is a missing marker here, as it is in the cell-axis fit
-    if np.ma.isMaskedArray(time_step_values):
-        time_step_values = np.ma.filled(time_step_values.astype(float), np.nan)
-
-    number_of_zeros, number_of_non_missing = utils.count_zeros_and_non_missings(time_step_values)
-    non_zero_count = number_of_non_missing - number_of_zeros
-
-    if non_zero_count < MIN_NON_ZERO_VALUES_FOR_PEARSON:
-        message = (
-            f"Insufficient non-zero values for Pearson fitting: "
-            f"{non_zero_count} values (minimum {MIN_NON_ZERO_VALUES_FOR_PEARSON} required). "
-            f"Consider using Gamma distribution for areas with extensive zero precipitation."
-        )
-        raise InsufficientDataError(
-            message=message, non_zero_count=non_zero_count, required_count=MIN_NON_ZERO_VALUES_FOR_PEARSON
-        )
-
-    probability_of_zero = number_of_zeros / number_of_non_missing if number_of_zeros > 0 else 0.0
-
-    # At this point we know non_zero_count >= MIN_NON_ZERO_VALUES_FOR_PEARSON
-    try:
-        params = lmoments.fit(time_step_values[time_step_values != 0])
-        return probability_of_zero, params["loc"], params["scale"], params["skew"]
-    except ValueError as e:
-        message = f"L-moments fitting failed: {e}. Consider using Gamma distribution for this dataset."
-        raise PearsonFittingError(message, underlying_error=e) from e
-
-
-def _pearson_parameters_spatial(
-    calibration_values: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]:
-    """
-    Fit every (time step, cell) of a (years, time_steps, ``*cells``) block at once.
-
-    The cell-axis counterpart of the per-time-step loop in ``pearson_parameters``:
-    the L-moment fit runs once across every cell, and a cell whose sample fails
-    either the minimum-non-zero guard or the L-moment validity check gets the same
-    zeroed-parameter fallback the single-series path applies.
-
-    :param calibration_values: calibration data with shape (years, time_steps, ``*cells``)
-    :return: four parameter arrays shaped (time_steps, ``*cells``) and the count of
-        failed (time step, cell) fits
-    """
-    # Zeros contribute only to the point mass, not to the continuous component.
-    nonzero_values = np.where(calibration_values == 0, np.nan, calibration_values)
-    if np.ma.isMaskedArray(calibration_values):
-        nonzero_values[np.ma.getmaskarray(calibration_values)] = np.nan
-    locs, scales, skews, valid = lmoments.fit_spatial(nonzero_values)
-
-    number_of_zeros = np.count_nonzero(calibration_values == 0, axis=0)
-    number_of_non_missing = np.count_nonzero(~np.isnan(calibration_values), axis=0)
-    non_zero_count = number_of_non_missing - number_of_zeros
-    valid = valid & (non_zero_count >= MIN_NON_ZERO_VALUES_FOR_PEARSON)
-
-    with np.errstate(divide="ignore", invalid="ignore"):
-        probabilities_of_zero = np.where(number_of_zeros > 0, number_of_zeros / number_of_non_missing, 0.0)
-
-    failed_fitting_count = int(np.count_nonzero(~valid))
-    return (
-        np.where(valid, probabilities_of_zero, 0.0),
-        np.where(valid, locs, 0.0),
-        np.where(valid, scales, 0.0),
-        np.where(valid, skews, 0.0),
-        failed_fitting_count,
-    )
-
-
 def _calibration_block(
     values: np.ndarray,
     data_start_year: int,
@@ -763,44 +687,9 @@ def pearson_parameters(
     )
     log = log.bind(calibration_period=f"{period.start_year}-{period.end_year}")
 
-    native_fit = _native_pearson_parameters(calibration_values)
-    if native_fit is not None:
-        probabilities_of_zero, locs, scales, skews, failed_fitting_count = native_fit
-        total_fitting_count = math.prod(calibration_values.shape[1:])
-    elif calibration_values.ndim > 2:
-        (
-            probabilities_of_zero,
-            locs,
-            scales,
-            skews,
-            failed_fitting_count,
-        ) = _pearson_parameters_spatial(calibration_values)
-        cell_count = int(np.prod(calibration_values.shape[2:], dtype=np.intp))
-        total_fitting_count = time_steps_per_year * cell_count
-    else:
-        probabilities_of_zero = np.zeros((time_steps_per_year,))
-        locs = np.zeros((time_steps_per_year,))
-        scales = np.zeros((time_steps_per_year,))
-        skews = np.zeros((time_steps_per_year,))
-
-        failed_fitting_count = 0
-
-        for time_step_index in range(time_steps_per_year):
-            time_step_values = calibration_values[:, time_step_index]
-            try:
-                prob, loc, scale, skew = calculate_time_step_params(time_step_values)
-                probabilities_of_zero[time_step_index] = prob
-                locs[time_step_index] = loc
-                scales[time_step_index] = scale
-                skews[time_step_index] = skew
-            except DistributionFittingError:
-                # Handle fitting failures by using default values
-                failed_fitting_count += 1
-                probabilities_of_zero[time_step_index] = 0.0
-                locs[time_step_index] = 0.0
-                scales[time_step_index] = 0.0
-                skews[time_step_index] = 0.0
-        total_fitting_count = time_steps_per_year
+    probabilities_of_zero, locs, scales, skews, failed_fitting_count, total_fitting_count = (
+        _distributions.pearson.fit_parameters(calibration_values, time_steps_per_year)
+    )
 
     # Check if we should warn about high failure rate using the fallback strategy
     if _default_fallback_strategy.should_warn_high_failure_rate(failed_fitting_count, total_fitting_count):
@@ -828,35 +717,6 @@ def pearson_parameters(
 # +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
 
-def _minimum_possible(
-    skew: np.ndarray,
-    loc: np.ndarray,
-    scale: np.ndarray,
-) -> np.ndarray:
-    """
-    Compute the minimum possible value that can be fitted to a distribution
-    described by a set of skew, loc, and scale parameters.
-
-    :param skew:
-    :param loc:
-    :param scale:
-    :return:
-    """
-
-    # A zero skew is the normal limit, whose support is the whole real line, and the
-    # expressions below are 0/0 there. Give that case the infinite limit it implies,
-    # so both support-limit masks stay disabled without floating-point warnings. The
-    # limit follows the skew's sign (+inf below zero, -inf otherwise) because alpha also
-    # overflows for a tiny negative skew, and the skew < 0 mask must then stay empty.
-    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-        alpha = 4.0 / (skew * skew)
-
-        # calculate the lowest possible value that will
-        # fit the distribution (i.e. Z = 0)
-        result: np.ndarray = loc - ((alpha * scale * skew) / 2.0)
-    return np.where(np.isinf(alpha), np.where(skew < 0, np.inf, -np.inf), result)
-
-
 def _ppf_failure(
     label: str,
     distribution_name: str,
@@ -880,180 +740,6 @@ def _ppf_failure(
         )
 
     return build
-
-
-def _pearson_cdf(values: np.ndarray, skew: np.ndarray, loc: np.ndarray, scale: np.ndarray) -> np.ndarray:
-    """The Pearson Type III CDF, from the Rust kernel when it can take the inputs."""
-    cdf_values = _native_pearson_cdf(values=values, skew=skew, loc=loc, scale=scale)
-    if cdf_values is not None:
-        return cdf_values
-    try:
-        result: np.ndarray = scipy.stats.pearson3.cdf(values, skew, loc, scale)
-        return result
-    except (ValueError, RuntimeError, FloatingPointError) as e:
-        raise DistributionFittingError(
-            f"Pearson Type III distribution CDF computation failed: {e}",
-            distribution_name="pearson3",
-            input_shape=values.shape,
-            parameters={
-                "skew": _summarize_array(skew, "skew"),
-                "loc": _summarize_array(loc, "loc"),
-                "scale": _summarize_array(scale, "scale"),
-                "values": _summarize_array(values, "values"),
-            },
-            suggestion="Try using gamma distribution instead",
-            underlying_error=e,
-        ) from e
-
-
-def _pearson_zero_mass(
-    probabilities_of_zero: np.ndarray,
-    loc: np.ndarray,
-    scale: np.ndarray,
-    skew: np.ndarray,
-    dtype: "np.typing.DTypeLike" = np.float64,
-) -> np.ndarray:
-    """The Pearson Type III zero mass ``m = p0 + (1 - p0) F(0)`` (ADR-0015, decision 10).
-
-    ``F(0)`` is the fitted mass below zero, which joins the point mass. It is the probability the
-    transform scores a zero at, from the same CDF, except that a classic zero at a support limit is pinned
-    to the limit instead. ``m = p0`` where there is no usable fit to give an ``F(0)``. The sum is held at 1,
-    which a float32 ``p0`` can round past. ``dtype`` is the values' dtype: the transform scores its zeros there, and
-    float32 values are also what keeps its CDF off the native kernel.
-    """
-    p0 = np.asarray(probabilities_of_zero)
-    # One row of columns is the layout the native kernel takes. The full (period, cell) parameters share the
-    # array's rank, so the kernel would decline them, and F(0) would then come from SciPy while the transform's
-    # F(0) comes from Rust, whose agreement is only contracted to 1e-10.
-    columns = (1, p0.size)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        below_zero = np.nan_to_num(
-            _pearson_cdf(
-                values=np.zeros(columns, dtype=dtype),
-                skew=np.reshape(np.broadcast_to(np.asarray(skew), p0.shape), columns),
-                loc=np.reshape(np.broadcast_to(np.asarray(loc), p0.shape), columns),
-                scale=np.reshape(np.broadcast_to(np.asarray(scale), p0.shape), columns),
-            )
-        ).reshape(p0.shape)
-    below_zero = np.where(np.isfinite(skew) & np.isfinite(loc) & np.isfinite(scale), below_zero, 0.0)
-    result: np.ndarray = np.minimum(mix(p0, below_zero), 1.0)
-    return result
-
-
-def _pearson_fit(
-    values: np.ndarray,
-    probabilities_of_zero: np.ndarray,
-    skew: np.ndarray,
-    loc: np.ndarray,
-    scale: np.ndarray,
-    output_scale: OutputScale = "normal",
-    zero_handling: ZeroHandling = "classic",
-) -> np.ndarray:
-    """
-    Perform fitting of an array of values to a Pearson Type III distribution
-    as described by the Pearson Type III parameters and probability of zero arguments.
-
-    :param values: an array of values to fit to the Pearson Type III
-        distribution described by the skew, loc, and scale
-    :param probabilities_of_zero: probability that the value is zero
-    :param skew: first Pearson Type III parameter, the skew of the distribution
-    :param loc: second Pearson Type III parameter, the loc of the distribution
-    :param scale: third Pearson Type III parameter, the scale of the distribution
-    :param output_scale: one of ``compute.OUTPUT_SCALES``; "probability" returns the
-        fitted cumulative probability and "bounded" returns ``2p - 1``, both without
-        the inverse-normal transform
-    :param zero_handling: where a zero or trace value (below 0.0005, where the
-        probability of zero is positive) is placed within the zero mass, which is
-        the probability of zero plus the fitted mass below zero; a non-classic mode
-        overrides the support-limit masks at those positions
-    """
-
-    # only fit to the distribution if the values array is valid/not missing
-    if np.all(np.isnan(values)):
-        return values
-
-    # This is a misnomer of sorts. For positively skewed Pearson Type III
-    # distributions, there is a hard lower limit. For negatively skewed
-    # distributions, the limit is on the upper end.
-    minimums_possible = _minimum_possible(skew, loc, scale)
-    minimums_mask = (values <= minimums_possible) & (skew >= 0)
-    maximums_mask = (values >= minimums_possible) & (skew < 0)
-
-    # Not sure what the logic is here given that the inputs aren't
-    # standardized values and Pearson III distributions could handle
-    # these sorts of values just fine given the proper parameters.
-    zero_mask = np.asarray((values < 0.0005) & (probabilities_of_zero > 0.0))
-    trace_mask = np.logical_and((values < 0.0005), (probabilities_of_zero <= 0.0))
-
-    # a zero position is scored at exactly zero, where the CDF is the fitted mass
-    # below zero; the copy, made only where there is one to score, leaves the caller's
-    # array alone. asanyarray keeps a masked array and unwraps a DataArray, which a
-    # 2-D boolean mask cannot assign into
-    has_zeros = np.any(zero_mask)
-    if has_zeros:
-        values = np.asanyarray(values).copy()
-        values[zero_mask] = 0.0
-
-    values = _pearson_cdf(values=values, skew=skew, loc=loc, scale=scale)
-
-    # Without a usable fit, F(0) is NaN and p0 alone remains. Reuse the same
-    # CDF values for moved zeros before the support-limit masks can replace them.
-    zero_masses = None
-    if has_zeros:
-        values[zero_mask] = np.nan_to_num(values[zero_mask])
-        finite_fit = np.isfinite(skew) & np.isfinite(loc) & np.isfinite(scale)
-        if not np.all(finite_fit):
-            np.copyto(values, 0.0, where=zero_mask & ~finite_fit)
-        if zero_handling != "classic":
-            below_zero = np.max(values, axis=0, where=zero_mask, initial=0.0)
-            # A float32 p0 can round the sum past 1.
-            zero_masses = np.minimum(mix(probabilities_of_zero, below_zero), 1.0)
-
-    # The normal-scale sentinels keep norm.ppf finite just inside the
-    # distribution's support boundaries, where the CDF is exactly 0 or 1.
-    # On the probability scales the computed CDF is the result, so the
-    # boundaries are pinned to 0 and 1 instead of nudged inward (which would
-    # report a probability the fitted distribution never assigns).
-    if output_scale == "normal":
-        values[trace_mask] = 0.0005
-        values[minimums_mask] = 0.0005
-        values[maximums_mask] = 0.9995
-    else:
-        values[minimums_mask] = 0.0
-        values[maximums_mask] = 1.0
-
-    if np.all(np.isnan(values)):
-        return values
-
-    # calculate the probability value, clipped between 0 and 1
-    probabilities = np.clip(mix(probabilities_of_zero, values), 0.0, 1.0)
-    fitted_values = to_output_scale(
-        probabilities,
-        output_scale,
-        inverse_normal="scipy",
-        on_error=_ppf_failure(
-            "Pearson",
-            "pearson3",
-            probabilities,
-            {"skew": skew, "loc": loc, "scale": scale},
-            "Try using gamma distribution instead",
-        ),
-    )
-
-    # a non-classic mode moves the zero and trace positions, overriding the
-    # support-limit masks there (ADR-0015, decision 2)
-    if zero_masses is not None:
-        fitted_values = place_zeros(
-            fitted_values=fitted_values,
-            zero_mask=zero_mask,
-            probabilities_of_zero=zero_masses,
-            zero_handling=zero_handling,
-            output_scale=output_scale,
-            movable=(probabilities_of_zero > 0.0) & (probabilities_of_zero < 1.0),
-        )
-
-    result: np.ndarray = fitted_values
-    return result
 
 
 def _validate_pearson_parameter_cells(
@@ -1127,7 +813,7 @@ def _prepare_transform(
     log = _logger.bind(
         operation=f"transform_fitted_{kind}",
         output_scale=output_scale,
-        distribution="pearson3" if kind == "pearson" else kind,
+        distribution=entry.log_label or kind,
         periodicity=str(periodicity),
         input_shape=str(values.shape),
     )
@@ -1143,7 +829,7 @@ def _prepare_transform(
         return None, log
 
     # Pearson keeps its established masked-array semantics; the other kernels read NaN.
-    if kind != "pearson" and np.ma.isMaskedArray(values):
+    if not entry.keeps_masked and np.ma.isMaskedArray(values):
         values = np.ma.filled(values.astype(float), np.nan)
     prepared = _validate_array(values, periodicity)
     if kind == "beta":
@@ -1965,47 +1651,6 @@ def _native_lmoment_input(calibration_values: np.ndarray) -> bool:
     return _native_float64(calibration_values) and not (
         (calibration_values > _NATIVE_LMOMENT_BOUND).any() or (calibration_values < -_NATIVE_LMOMENT_BOUND).any()
     )
-
-
-def _native_pearson_parameters(
-    calibration_values: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int] | None:
-    """The Rust Pearson Type III fit, shaped like the NumPy block it mirrors, or None.
-
-    :return: probability of zero, loc, scale, and skew shaped (time_steps, ``*cells``),
-        and the count of (time step, cell) fits that failed; None where the Python
-        fit runs
-    """
-    if not _native_lmoment_input(calibration_values):
-        return None
-    native = _native_backend.kernels(_native, "pearson_parameters")
-    if native is None:
-        return None
-    probabilities_of_zero, locs, scales, skews, valid = native.pearson_parameters(_as_columns(calibration_values))
-    step_shape = calibration_values.shape[1:]
-    return (
-        probabilities_of_zero.reshape(step_shape),
-        locs.reshape(step_shape),
-        scales.reshape(step_shape),
-        skews.reshape(step_shape),
-        int(np.count_nonzero(~valid)),
-    )
-
-
-def _native_pearson_cdf(values: np.ndarray, skew: np.ndarray, loc: np.ndarray, scale: np.ndarray) -> np.ndarray | None:
-    """The Rust ``scipy.stats.pearson3.cdf``, or None where the Python implementation runs."""
-    if values.ndim < 2 or not _native_float64(values):
-        return None
-    skew_columns = _per_column(skew, values)
-    loc_columns = _per_column(loc, values)
-    scale_columns = _per_column(scale, values)
-    if skew_columns is None or loc_columns is None or scale_columns is None:
-        return None
-    native = _native_backend.kernels(_native, "pearson_cdf")
-    if native is None:
-        return None
-    cdf: np.ndarray = native.pearson_cdf(_as_columns(values), skew_columns, loc_columns, scale_columns)
-    return cdf.reshape(values.shape)
 
 
 def _native_loglogistic_parameters(
@@ -3483,27 +3128,6 @@ def _broadcast_parameters(
     return prepared
 
 
-def _resolve_pearson_parameters(
-    values: np.ndarray,
-    params: dict[str, Any],
-    data_start_year: int,
-    calibration_start_year: int,
-    calibration_end_year: int,
-    periodicity: Periodicity,
-) -> dict[str, np.ndarray]:
-    """Fit or take the four Pearson Type III parameters as one set."""
-    supplied = [params.get(key) for key in _PARAMETER_KEYS["pearson"]]
-    if all(parameter is None for parameter in supplied):
-        probabilities_of_zero, locs, scales, skews = pearson_parameters(
-            values, data_start_year, calibration_start_year, calibration_end_year, periodicity
-        )
-    else:
-        probabilities_of_zero, locs, scales, skews = cast(
-            "tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]", tuple(supplied)
-        )
-    return {"prob_zero": probabilities_of_zero, "loc": locs, "scale": scales, "skew": skews}
-
-
 def _resolve_beta_parameters(
     values: np.ndarray,
     params: dict[str, Any],
@@ -3759,44 +3383,6 @@ class FittedDistribution:
         return (*statistics, parameters)
 
 
-def _pearson_lost_valid_fraction(
-    values: np.ndarray, parameters: dict[str, np.ndarray], standardized: np.ndarray | None = None
-) -> float:
-    """Fraction of valid input values lost by an actual or predicted Pearson transform.
-
-    If transformed values are supplied, count their newly missing values directly.
-    Otherwise, predict the loss from the fitted CDF and the transform's masks.
-    The transform turns a value below 0.0005 into a finite sentinel wherever the zero
-    mass is defined (``_pearson_fit``'s zero and trace masks), so only a NaN fitted CDF
-    at or above that threshold is lost. A NaN zero mass loses every value. This mirrors
-    the transform's NaN pattern, so the fall back is decided from the fit outcome
-    without producing standardized values.
-    """
-    valid = ~np.isnan(values)
-    if not valid.any():
-        return 0.0
-    if standardized is not None:
-        return float(np.count_nonzero(np.isnan(standardized[valid]))) / float(np.count_nonzero(valid))
-    parameters = _broadcast_parameters(values, parameters)
-    probabilities_of_zero = np.broadcast_to(np.asarray(parameters["prob_zero"], dtype=float), values.shape)
-    skews = np.asarray(parameters["skew"], dtype=float)
-    locs = np.asarray(parameters["loc"], dtype=float)
-    scales = np.asarray(parameters["scale"], dtype=float)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        cdf = scipy.stats.pearson3.cdf(values, skews, loc=locs, scale=scales)
-        minimums_possible = _minimum_possible(skews, locs, scales)
-    # mirror _pearson_fit's masks: a value at or below the lower support and a value at
-    # or above the upper one are pinned to a finite sentinel just like a zero or trace
-    # value, so none of them counts as lost even when the fitted CDF is NaN there
-    placed = (
-        ((values < 0.0005) & np.isfinite(probabilities_of_zero))
-        | ((values <= minimums_possible) & (skews >= 0))
-        | ((values >= minimums_possible) & (skews < 0))
-    )
-    lost = (np.isnan(cdf) & ~placed) | np.isnan(probabilities_of_zero)
-    return float(np.count_nonzero(lost & valid)) / float(np.count_nonzero(valid))
-
-
 def _resolve_pearson_with_fallback(
     values: np.ndarray,
     distribution: Distribution,
@@ -3838,7 +3424,7 @@ def _resolve_pearson_with_fallback(
         standardized = transform(fitted, values) if transform is not None else None
         if not fallback_to_gamma:
             return fitted, standardized
-        lost_fraction = _pearson_lost_valid_fraction(values, fitted.parameters, standardized)
+        lost_fraction = _distributions.pearson.lost_valid_fraction(values, fitted.parameters, standardized)
         if lost_fraction > _default_fallback_strategy.max_nan_percentage:
             reason = "Pearson distribution fitting resulted in excessive missing values"
         else:
@@ -4049,10 +3635,6 @@ def _fitted_zero_mass(
     entry = _distributions.family(distribution)
     if entry.zero_mass is not None:
         return entry.zero_mass(parameters, dtype)
-    if entry.has_fallback:
-        return _pearson_zero_mass(
-            parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"], dtype=dtype
-        )
     return parameters["prob_zero"].copy()
 
 

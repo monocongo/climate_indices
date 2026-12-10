@@ -23,7 +23,7 @@ import scipy.special
 import scipy.stats
 import xarray as xr
 
-from climate_indices import compute, lmoments
+from climate_indices import _distributions, compute, lmoments
 from climate_indices.drought import indices
 from tests import conftest
 from tests.test_native_parity import _DATA_START, ATOL, RTOL, _assert_parity, _Recorder, _rust_and_python, _with_zeros
@@ -1215,8 +1215,13 @@ def test_pearson_fit_diagnostics_zero_mass_uses_the_cdf_kernel(monkeypatch, prec
     recorder = _Recorder(native)
     with monkeypatch.context() as patched, np.errstate(all="ignore"):
         patched.setattr(compute, "_native", recorder)
-        zero_mass = compute._pearson_zero_mass(
-            np.full((12, 3), 0.25), np.full((12, 3), 5.0), np.full((12, 3), 10.0), np.full((12, 3), 1.0)
+        zero_mass = _distributions.pearson.zero_mass(
+            {
+                "prob_zero": np.full((12, 3), 0.25),
+                "loc": np.full((12, 3), 5.0),
+                "scale": np.full((12, 3), 10.0),
+                "skew": np.full((12, 3), 1.0),
+            }
         )
     assert "pearson_cdf" in recorder.calls
     expected = 0.25 + 0.75 * scipy.stats.pearson3.cdf(0.0, 1.0, loc=5.0, scale=10.0)

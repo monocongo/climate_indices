@@ -1300,12 +1300,12 @@ def test_a_goodness_of_fit_warning_error_does_not_change_the_fitted_distribution
 
 
 @contextlib.contextmanager
-def _patch_gamma_transform(**mock_kwargs):
-    """Replace the gamma family's transform entry in ``_distributions.FAMILIES``."""
-    gamma_mock = mock.MagicMock(**mock_kwargs)
-    entry = dataclasses.replace(_distributions.FAMILIES[indices.Distribution.gamma], transform=gamma_mock)
-    with mock.patch.dict(_distributions.FAMILIES, {indices.Distribution.gamma: entry}):
-        yield gamma_mock
+def _patch_family_transform(distribution, **mock_kwargs):
+    """Replace one family's transform entry in ``_distributions.FAMILIES``."""
+    transform_mock = mock.MagicMock(**mock_kwargs)
+    entry = dataclasses.replace(_distributions.FAMILIES[distribution], transform=transform_mock)
+    with mock.patch.dict(_distributions.FAMILIES, {distribution: entry}):
+        yield transform_mock
 
 
 def test_fit_and_standardize_falls_back_when_pearson_leaves_excessive_nans():
@@ -1315,8 +1315,8 @@ def test_fit_and_standardize_falls_back_when_pearson_leaves_excessive_nans():
     """
     values = np.arange(1.0, 121.0).reshape(10, 12)
 
-    with mock.patch("climate_indices.compute._pearson_fit", return_value=np.full(values.shape, np.nan)):
-        with _patch_gamma_transform(return_value=np.ones(values.shape)) as gamma:
+    with _patch_family_transform(indices.Distribution.pearson, return_value=np.full(values.shape, np.nan)):
+        with _patch_family_transform(indices.Distribution.gamma, return_value=np.ones(values.shape)) as gamma:
             computed = compute.fit_and_standardize(
                 values,
                 indices.Distribution.pearson,
@@ -1342,8 +1342,8 @@ def test_fit_and_standardize_does_not_count_missing_input_as_a_failed_pearson_fi
     values[:8] = np.nan
     pearson_result = np.where(np.isnan(values), np.nan, 0.5)
 
-    with mock.patch("climate_indices.compute._pearson_fit", return_value=pearson_result):
-        with _patch_gamma_transform() as gamma:
+    with _patch_family_transform(indices.Distribution.pearson, return_value=pearson_result):
+        with _patch_family_transform(indices.Distribution.gamma) as gamma:
             computed = compute.fit_and_standardize(
                 values,
                 indices.Distribution.pearson,
@@ -1441,8 +1441,8 @@ def test_fit_and_standardize_falls_back_only_when_pearson_loses_over_half_of_the
     pearson_result = np.where(np.isnan(values), np.nan, 0.5)
     pearson_result.flat[np.flatnonzero(~np.isnan(values))[:lost]] = np.nan
 
-    with mock.patch("climate_indices.compute._pearson_fit", return_value=pearson_result):
-        with _patch_gamma_transform(return_value=np.ones(values.shape)) as gamma:
+    with _patch_family_transform(indices.Distribution.pearson, return_value=pearson_result):
+        with _patch_family_transform(indices.Distribution.gamma, return_value=np.ones(values.shape)) as gamma:
             computed = compute.fit_and_standardize(
                 values,
                 indices.Distribution.pearson,
@@ -1581,7 +1581,7 @@ def test_pearson_lost_valid_fraction_matches_the_transform():
     valid = ~np.isnan(values)
     actual_lost = np.count_nonzero(valid & np.isnan(standardized)) / np.count_nonzero(valid)
 
-    assert compute._pearson_lost_valid_fraction(values, parameters) == actual_lost
+    assert _distributions.pearson.lost_valid_fraction(values, parameters) == actual_lost
 
 
 def test_fit_diagnostics_reports_the_gamma_fall_back():
@@ -1593,7 +1593,7 @@ def test_fit_diagnostics_reports_the_gamma_fall_back():
     values = np.arange(1.0, 481.0).reshape(40, 12)
 
     with (
-        mock.patch("climate_indices.compute._pearson_lost_valid_fraction", return_value=1.0),
+        mock.patch("climate_indices._distributions.pearson.lost_valid_fraction", return_value=1.0),
         mock.patch.object(compute.FittedDistribution, "transform") as pearson_transform,
     ):
         diagnostics = compute.fit_diagnostics(

@@ -7,7 +7,7 @@ from unittest import mock
 import numpy as np
 import pytest
 
-from climate_indices import compute
+from climate_indices import _distributions, compute
 from climate_indices.exceptions import DistributionFittingError, GoodnessOfFitWarning
 
 
@@ -95,7 +95,7 @@ def test_actual_loss_uses_only_valid_input_values(
 ) -> None:
     """An actual transform needs no fitted-CDF prediction or parameter broadcasting."""
     with mock.patch.object(compute, "_broadcast_parameters", side_effect=AssertionError("CDF prediction")):
-        assert compute._pearson_lost_valid_fraction(np.array(values), {}, np.array(standardized)) == expected
+        assert _distributions.pearson.lost_valid_fraction(np.array(values), {}, np.array(standardized)) == expected
 
 
 @pytest.mark.parametrize("diagnostics", [False, True])
@@ -140,8 +140,8 @@ def test_post_fit_errors_propagate_without_fallback(fallback: bool, stage: str) 
     """Only fit resolution errors can trigger Gamma fallback."""
     values = np.random.default_rng(1418).gamma(2.0, 2.0, (40, 12))
     failure = DistributionFittingError("Post-fit failure", distribution_name="pearson3")
-    target = compute.FittedDistribution if stage == "transform" else compute
-    name = "transform" if stage == "transform" else "_pearson_lost_valid_fraction"
+    target = compute.FittedDistribution if stage == "transform" else _distributions.pearson
+    name = "transform" if stage == "transform" else "lost_valid_fraction"
     surface = compute.fit_and_standardize if stage == "transform" else compute.fit_diagnostics
     with (
         mock.patch.object(target, name, side_effect=failure) as operation,

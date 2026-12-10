@@ -32,7 +32,7 @@ import numpy as np  # noqa: E402
 import scipy  # noqa: E402
 from scipy import special, stats  # noqa: E402
 
-from climate_indices import compute, lmoments  # noqa: E402
+from climate_indices import _distributions, compute, lmoments  # noqa: E402
 from climate_indices.drought import indices  # noqa: E402
 
 for module in (compute, indices, lmoments):
@@ -94,7 +94,7 @@ def fitting() -> None:
     # Re-running it here therefore cannot detect a revert of the Python-side exclusion;
     # tests/test_pearson_zero_mass.py is what pins that behaviour.
     nonzero_calibration = np.where(calibration == 0, np.nan, calibration)
-    _, locs, scales, skews, failed = compute._pearson_parameters_spatial(nonzero_calibration)
+    _, locs, scales, skews, failed = _distributions.pearson.fit_spatial(nonzero_calibration)
     _, _, _, valid = lmoments.fit_spatial(nonzero_calibration)
     valid &= np.count_nonzero(~np.isnan(nonzero_calibration), axis=0) >= 4
     p0 = np.where(

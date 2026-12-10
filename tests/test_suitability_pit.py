@@ -9,7 +9,7 @@ import pytest
 import scipy.stats
 import xarray as xr
 
-from climate_indices import compute, fit_diagnostics, provenance, spi, suitability
+from climate_indices import _distributions, compute, fit_diagnostics, provenance, spi, suitability
 from climate_indices.drought import indices
 from climate_indices.exceptions import BetaFeatureWarning, ClimateIndicesWarning, InvalidArgumentError
 from climate_indices.vocabulary import Distribution
@@ -760,7 +760,7 @@ def test_zero_mass_argument_validation(kwargs, error, match):
 )
 def test_pearson_zero_mass_rejects_a_marked_probability_outside_the_pin_window(parameters, marked):
     fitted = {"prob_zero": np.full(12, 0.4), **{key: np.full(12, value) for key, value in parameters.items()}}
-    zero_mass = compute._pearson_zero_mass(fitted["prob_zero"], fitted["loc"], fitted["scale"], fitted["skew"])
+    zero_mass = _distributions.pearson.zero_mass(fitted)
     values = np.full(24, 0.9)
     values[:12] = marked
     mask = np.zeros(24, dtype=bool)
@@ -918,7 +918,7 @@ def test_pearson_zero_mass_accepts_a_classic_zero_pinned_to_the_lower_support_li
     values = np.zeros((years, 12))
     values[10:] = np.linspace(8.0, 40.0, years - 10)[:, None]
     fitted = {"prob_zero": np.full(12, 0.3), **{key: np.full(12, value) for key, value in parameters.items()}}
-    zero_mass = compute._pearson_zero_mass(fitted["prob_zero"], fitted["loc"], fitted["scale"], fitted["skew"])
+    zero_mass = _distributions.pearson.zero_mass(fitted)
     assert mass_range[0] <= zero_mass.min() <= zero_mass.max() <= mass_range[1]
     zero_mask = values.reshape(-1) == 0
     result = _pit(
@@ -942,7 +942,7 @@ def test_pearson_zero_mass_accepts_a_classic_zero_pinned_to_an_upper_support_lim
         "scale": np.full(12, 2.0),
         "skew": np.full(12, -1.0),
     }
-    zero_mass = compute._pearson_zero_mass(fitted["prob_zero"], fitted["loc"], fitted["scale"], fitted["skew"])
+    zero_mass = _distributions.pearson.zero_mass(fitted)
     np.testing.assert_array_equal(zero_mass, 1.0)
     result = _pit(
         _spi_probabilities(values, fitted),
