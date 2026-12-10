@@ -21,7 +21,7 @@ does not depend on the platform's summation order.
 
 Usage, with CDS credentials in ``~/.cdsapirc`` and the ERA5 licence accepted on the dataset page:
 
-    uv run --with cdsapi==0.7.7 python intercomparison/era5_pm.py fetch --subset t1b --out DIR [--only NAME] [--workers N]
+    uv run --with cdsapi==0.7.7 python intercomparison/era5_pm.py fetch --subset t1b --out DIR [--only NAME]
     python intercomparison/era5_pm.py prepare --subset t1b --raw DIR [--out TIER.nc] [--record SOURCES.json]
 
 ``fetch`` makes one request per location, for the whole period, and keeps each answer unread as
@@ -47,9 +47,7 @@ import re
 import sys
 import zipfile
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import UTC, datetime
-from itertools import islice
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -200,55 +198,36 @@ def stem(name: str) -> str:
     return name.replace(":", "_")
 
 
-def _retrieve(lat: float, lon: float, target: Path) -> int:
-    """Request one location into ``target`` and return its size; a file under its final name is complete."""
-    import cdsapi  # not a dependency of the package: run with ``uv run --with cdsapi==0.7.7``
+def fetch(locations: Iterable[tuple[str, float, float]], out: Path) -> int:
+    """Request, one at a time, every location that has no file in ``out`` yet, keeping each answer as ``<stem>.download``.
 
-    partial = target.with_suffix(".part")
-    cdsapi.Client(progress=False).retrieve(DATASET, request(lat, lon), str(partial))  # a client per thread
-    os.replace(partial, target)
-    return target.stat().st_size
-
-
-def fetch(locations: Iterable[tuple[str, float, float]], out: Path, workers: int = 1) -> int:
-    """Request every location that has no file in ``out`` yet, keeping each answer as ``<stem>.download``.
+    The CDS refuses parallel requests to this dataset: four at once were all rejected with "Maximum number queued
+    requests for this dataset has been reached. Please configure your scripts to request data sequentially".
 
     Args:
         locations: The (name, latitude, longitude) of each location.
         out: The directory of the retrieved files.
-        workers: How many requests are open at once. The first failure starts no new request, lets the open
-            ones finish, and exits with its message.
 
     Returns:
         0 when every location has a file.
 
     Raises:
-        SystemExit: On the first request that fails.
+        SystemExit: On the first request that fails; a rerun continues from the files already kept.
     """
+    import cdsapi  # not a dependency of the package: run with ``uv run --with cdsapi==0.7.7``
+
     out.mkdir(parents=True, exist_ok=True)
+    client = cdsapi.Client(progress=False)
     todo = [(name, lat, lon, out / f"{stem(name)}.download") for name, lat, lon in locations]
-    queue = iter([entry for entry in todo if not entry[3].exists()])
-    total = sum(1 for entry in todo if not entry[3].exists())
-    open_requests: dict[Future[int], str] = {}
-    finished = 0
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-
-        def launch(count: int) -> None:
-            for name, lat, lon, target in islice(queue, count):
-                open_requests[pool.submit(_retrieve, lat, lon, target)] = name
-
-        launch(workers)  # a request is submitted only when one has finished, so a failure leaves nothing queued
-        while open_requests:
-            done, _ = wait(open_requests, return_when=FIRST_COMPLETED)
-            for future in done:
-                name = open_requests.pop(future)
-                try:
-                    size = future.result()
-                except Exception as error:  # the CDS client raises several types; the message names what failed
-                    raise SystemExit(f"{name}: {error}") from error  # leaving the pool lets open requests finish
-                finished += 1
-                print(f"[{finished}/{total}] {name}: {size} bytes", flush=True)
-                launch(1)
+    todo = [entry for entry in todo if not entry[3].exists()]
+    for done, (name, lat, lon, target) in enumerate(todo, start=1):
+        partial = target.with_suffix(".part")
+        try:
+            client.retrieve(DATASET, request(lat, lon), str(partial))
+        except Exception as error:  # the CDS client raises several types; the message names what failed
+            raise SystemExit(f"{name}: {error}") from error
+        os.replace(partial, target)  # a file under its final name is complete
+        print(f"[{done}/{len(todo)}] {name}: {target.stat().st_size} bytes", flush=True)
     return 0
 
 
@@ -423,7 +402,6 @@ def main(argv: list[str] | None = None) -> int:
     command.add_argument("--subset", choices=("t1b", "t3"), required=True)
     command.add_argument("--out", type=Path, required=True)
     command.add_argument("--only", help="request just this location, to test the request")
-    command.add_argument("--workers", type=int, default=1, help="requests open at once (default 1)")
     command = sub.add_parser("prepare")
     command.add_argument("--subset", choices=("t1b", "t3"), required=True)
     command.add_argument("--raw", type=Path, required=True)
@@ -437,9 +415,7 @@ def main(argv: list[str] | None = None) -> int:
         locations = [location for location in locations if location[0] == args.only]
         if not locations:
             raise SystemExit(f"{args.only}: not a location of the {args.subset} subset")
-    if args.workers < 1:
-        raise SystemExit("--workers must be at least 1")
-    return fetch(locations, args.out, args.workers)
+    return fetch(locations, args.out)
 
 
 if __name__ == "__main__":

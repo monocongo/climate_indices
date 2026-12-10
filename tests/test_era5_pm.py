@@ -355,16 +355,15 @@ class _FakeCds:
         Path(target).write_bytes(b"zip")
 
 
-@pytest.mark.parametrize("workers", [1, 3])
 def test_fetch_requests_each_missing_location_once_and_keeps_what_it_has(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, workers: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fake = _FakeCds()
     monkeypatch.setitem(sys.modules, "cdsapi", fake)
     (tmp_path / "A.download").write_bytes(b"already here")
     places = [("A", 1.0, 2.0), ("B", 3.0, 4.0), ("27.75:37.75", 27.75, 37.75), ("D", 5.0, 6.0)]
-    assert era5.fetch(places, tmp_path, workers=workers) == 0
-    assert sorted(request["location"]["longitude"] for request in fake.requests) == [4.0, 6.0, 37.75]  # type: ignore[index]
+    assert era5.fetch(places, tmp_path) == 0
+    assert [request["location"]["longitude"] for request in fake.requests] == [4.0, 37.75, 6.0]  # type: ignore[index]
     assert (tmp_path / "A.download").read_bytes() == b"already here"
     assert (tmp_path / "27.75_37.75.download").read_bytes() == b"zip"
     assert not list(tmp_path.glob("*.part"))
@@ -376,15 +375,10 @@ def test_fetch_stops_at_the_first_failure_and_names_the_location(
     fake = _FakeCds(fail_longitude=4.0)
     monkeypatch.setitem(sys.modules, "cdsapi", fake)
     with pytest.raises(SystemExit, match="B: 429 Too Many Requests"):
-        era5.fetch([("A", 1.0, 2.0), ("B", 3.0, 4.0), ("C", 5.0, 6.0)], tmp_path, workers=1)
+        era5.fetch([("A", 1.0, 2.0), ("B", 3.0, 4.0), ("C", 5.0, 6.0)], tmp_path)
     assert [request["location"]["longitude"] for request in fake.requests] == [2.0, 4.0]  # type: ignore[index]
     assert (tmp_path / "A.download").exists()
     assert not (tmp_path / "B.download").exists()
-
-
-def test_fetch_refuses_fewer_than_one_worker(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit, match="at least 1"):
-        era5.main(["fetch", "--subset", "t1b", "--out", str(tmp_path), "--workers", "0"])
 
 
 @pytest.mark.parametrize(
