@@ -14,6 +14,7 @@ import dataclasses
 import json
 import logging
 import math
+import re
 import warnings
 from collections import UserDict
 from typing import Any, Literal
@@ -507,8 +508,124 @@ def test_rejects_four_sources() -> None:
 def test_rejects_duplicate_source_names() -> None:
     """Duplicate names would make the marginal rows ambiguous."""
     aligned = align(np.array([[True, False, True], [False, True, True]]), names=("a", "a"))
-    with pytest.raises(InvalidArgumentError, match="unique"):
+    with pytest.raises(InvalidArgumentError, match=re.escape("hazards.names must be unique; got ['a', 'a'].")):
         compound.joint_statistics(aligned)
+
+
+_TWO_SOURCES = np.array([[True, False, True], [False, True, True]])
+_NAT_TIME = np.array(["2000-01-01", "NaT", "2000-03-01"], dtype="datetime64[D]")
+_REPLACEMENTS: list[tuple[Any, type[Exception], str]] = [
+    (
+        lambda a: dataclasses.replace(a, names=["a", "b"]),
+        InvalidArgumentError,
+        "hazards.names must be a tuple of source names.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, names=("a", 2)),
+        InvalidArgumentError,
+        "hazards.names must be a tuple of source names.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, names=("a",)),
+        InvalidArgumentError,
+        "These statistics need two or three sources; got 1.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, cadence="weekly"),
+        InvalidArgumentError,
+        "hazards.cadence must be one of ('daily', 'monthly').",
+    ),
+    (lambda a: dataclasses.replace(a, metadata=[]), InvalidArgumentError, "hazards.metadata must be a mapping."),
+    (
+        lambda a: dataclasses.replace(a, time=a.time.astype("datetime64[M]")),
+        InputTypeError,
+        "hazards.time must be a datetime64[D] array of observed civil days, not ndarray with dtype datetime64[M].",
+    ),
+    (
+        lambda a: dataclasses.replace(a, time=a.time.reshape(1, 3)),
+        DataShapeError,
+        "hazards.time must be one-dimensional; got 2 dimensions.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, time=_NAT_TIME),
+        CoordinateValidationError,
+        "hazards.time must hold at least one non-NaT date; a manual AlignedHazards is validated, not trusted.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, time=a.time[::-1]),
+        CoordinateValidationError,
+        "hazards.time must be strictly increasing; duplicate or unordered dates would double-count a step.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, exceedance=a.exceedance.astype(float)),
+        InputTypeError,
+        "hazards.exceedance must be a plain Boolean numpy array, not ndarray.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, valid=a.valid.tolist()),
+        InputTypeError,
+        "hazards.valid must be a plain Boolean numpy array, not list.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, exceedance=a.exceedance[0]),
+        DataShapeError,
+        "hazards.exceedance must be shaped (hazard, time, *cells); got 1 dimensions.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, exceedance=a.exceedance[:1]),
+        DataShapeError,
+        "hazards.exceedance must hold one row per source name; got 1 rows for 2 names.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, exceedance=a.exceedance[:, :2]),
+        DataShapeError,
+        "hazards.exceedance must hold one column per observed date; got 2 columns for 3 dates.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, valid=a.valid[:, :2]),
+        DataShapeError,
+        "hazards.exceedance and hazards.valid must have the same shape.",
+    ),
+    # When several fields are wrong, the first check names the failure: names, cadence, metadata,
+    # time, then the arrays (exceedance type and rank before valid).
+    (
+        lambda a: dataclasses.replace(a, names=("a", "a"), cadence="weekly"),
+        InvalidArgumentError,
+        "hazards.names must be unique; got ['a', 'a'].",
+    ),
+    (
+        lambda a: dataclasses.replace(a, cadence="weekly", metadata=[], time=a.time[::-1]),
+        InvalidArgumentError,
+        "hazards.cadence must be one of ('daily', 'monthly').",
+    ),
+    (
+        lambda a: dataclasses.replace(a, metadata=[], time=a.time[::-1]),
+        InvalidArgumentError,
+        "hazards.metadata must be a mapping.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, time=a.time[::-1], exceedance=a.exceedance[0]),
+        CoordinateValidationError,
+        "hazards.time must be strictly increasing; duplicate or unordered dates would double-count a step.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, exceedance=a.exceedance[0], valid=a.valid.tolist()),
+        DataShapeError,
+        "hazards.exceedance must be shaped (hazard, time, *cells); got 1 dimensions.",
+    ),
+    (
+        lambda a: dataclasses.replace(a, exceedance=a.exceedance.astype(float), valid=a.valid[:, :2]),
+        InputTypeError,
+        "hazards.exceedance must be a plain Boolean numpy array, not ndarray.",
+    ),
+]
+
+
+@pytest.mark.parametrize(("change", "error", "message"), _REPLACEMENTS)
+def test_malformed_hazards_keep_their_error_type_and_message(change: Any, error: type[Exception], message: str) -> None:
+    """Pin each manual-AlignedHazards check's type, full text, and place in the check order."""
+    with pytest.raises(error, match=f"^{re.escape(message)}$"):
+        compound.joint_statistics(change(align(_TWO_SOURCES)))
 
 
 def test_rejects_a_manually_constructed_result_with_bad_arrays() -> None:

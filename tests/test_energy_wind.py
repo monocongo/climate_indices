@@ -7,6 +7,7 @@ from unittest import mock
 import numpy as np
 import numpy.typing as npt
 import pytest
+import xarray as xr
 
 import climate_indices
 from climate_indices import energy, performance
@@ -103,6 +104,98 @@ def test_log_profile_requires_positive_roughness_below_both_heights(roughness: f
         energy.hub_height_wind_speed([1], 10, 100, method="log", roughness_length=roughness)
     with pytest.raises(InvalidArgumentError, match="roughness_length"):
         energy.hub_height_wind_speed([1], 100, 10, method="log", roughness_length=10)
+
+
+_HEIGHT_MESSAGE = "{} must be a finite positive scalar in metres."
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "error", "message", "argument_name"),
+    [
+        ({"method": "cubic"}, InvalidArgumentError, "method must be 'power' or 'log'.", "method"),
+        ({"method": "log"}, InvalidArgumentError, "The log profile requires roughness_length.", "roughness_length"),
+        (
+            {"method": "log", "roughness_length": -1},
+            InvalidArgumentError,
+            _HEIGHT_MESSAGE.format("roughness_length"),
+            "roughness_length",
+        ),
+        (
+            {"method": "log", "roughness_length": 10},
+            InvalidArgumentError,
+            "Both heights must exceed roughness_length.",
+            "roughness_length",
+        ),
+        (
+            {"alpha": xr.DataArray(0.2, attrs={"units": "m"})},
+            InvalidArgumentError,
+            "alpha must be dimensionless (units '1' or absent).",
+            "alpha.attrs['units']",
+        ),
+        # checks run in order: method, reference height, hub height, then the log roughness
+        (
+            {"method": "cubic", "reference_height": -1},
+            InvalidArgumentError,
+            "method must be 'power' or 'log'.",
+            "method",
+        ),
+        (
+            {"reference_height": -1, "hub_height": -1},
+            InvalidArgumentError,
+            _HEIGHT_MESSAGE.format("reference_height"),
+            "reference_height",
+        ),
+        (
+            {"hub_height": -1, "method": "log"},
+            InvalidArgumentError,
+            _HEIGHT_MESSAGE.format("hub_height"),
+            "hub_height",
+        ),
+    ],
+)
+def test_profile_validation_keeps_error_message_and_argument(
+    kwargs: dict[str, Any], error: type[Exception], message: str, argument_name: str
+) -> None:
+    """Pin each pre-computation check's text and place in the order for DataArray input."""
+    arguments: dict[str, Any] = {
+        "wind_speed": xr.DataArray([1.0, 2.0], dims="time"),
+        "reference_height": 10,
+        "hub_height": 100,
+    }
+    arguments.update(kwargs)
+    with pytest.raises(error) as caught:
+        energy.hub_height_wind_speed(**arguments)
+    assert str(caught.value) == message
+    assert caught.value.argument_name == argument_name
+
+
+def test_array_alpha_with_array_wind_must_broadcast_with_a_pinned_message() -> None:
+    with pytest.raises(InvalidArgumentError) as caught:
+        energy.hub_height_wind_speed([1, 2], 10, 100, alpha=[0, 0, 0])
+    assert str(caught.value) == "wind_speed and alpha must broadcast together."
+    assert caught.value.argument_name == "alpha"
+
+
+def test_labeled_alpha_needs_labeled_wind_for_the_power_profile_only() -> None:
+    alpha = xr.DataArray(0.2)
+    with pytest.raises(InputTypeError) as caught:
+        energy.hub_height_wind_speed([1.0], 10, 100, alpha=alpha)
+    assert str(caught.value) == "wind_speed must be an xr.DataArray when alpha is an xr.DataArray."
+    # the log profile ignores alpha, so neither its type nor its units matter
+    log = energy.hub_height_wind_speed(
+        [1.0], 10, 100, method="log", roughness_length=0.1, alpha=xr.DataArray(0.2, attrs={"units": "m"})
+    )
+    labeled = energy.hub_height_wind_speed(
+        xr.DataArray([1.0], dims="time"),
+        10,
+        100,
+        method="log",
+        roughness_length=0.1,
+        alpha=xr.DataArray(0.2, attrs={"units": "m"}),
+    )
+    expected = np.log(100 / 0.1) / np.log(10 / 0.1)
+    np.testing.assert_allclose(log, [expected], rtol=1e-12)
+    np.testing.assert_allclose(labeled.values, [expected], rtol=1e-12)
 
 
 def test_log_kernel_rejects_missing_roughness_without_assert() -> None:

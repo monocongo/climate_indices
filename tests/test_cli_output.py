@@ -10,7 +10,7 @@ import pytest
 import xarray as xr
 
 from climate_indices import _cli_output
-from climate_indices._units import _convert_precipitation_units
+from climate_indices._units import _convert_precipitation_units, _convert_temperature_units
 from climate_indices.exceptions import InvalidArgumentError
 
 
@@ -36,6 +36,124 @@ def test_a_monthly_depth_is_rejected_for_a_daily_series(units: str) -> None:
     data = _precip(units)
     with pytest.raises(InvalidArgumentError, match="Unsupported precipitation units"):
         _convert_precipitation_units(data, "mm")
+
+
+_ARG = "precipitation.attrs['units']"
+_ANNUAL_VALID = "An annual total (mm, inch) or a per-year rate (mm year-1, inch year-1)"
+_MONTHLY_VALID = "mm / mm month-1, inch(es)"
+_DEFAULT_VALID = "mm / mm day-1, inch(es), or kg m-2 s-1"
+_NOT_A_STRING_VALID = "A CF units string, or no units attribute at all"
+
+
+def _annual_rate_failure(raw: str) -> tuple[str, str, str, str]:
+    return (f"mean_annual_precipitation cannot use precipitation rate units: {raw!r}.", _ARG, raw, _ANNUAL_VALID)
+
+
+def _monthly_rate_failure(raw: str) -> tuple[str, str, str, str]:
+    return (
+        f"{_ARG} is a per-day rate, not a monthly depth: {raw!r}.",
+        _ARG,
+        raw,
+        "A monthly depth (mm, inch, mm month-1)",
+    )
+
+
+def _unsupported_failure(raw: str, valid: str) -> tuple[str, str, str, str]:
+    return (f"Unsupported precipitation units attribute: {raw!r}.", _ARG, raw, valid)
+
+
+@pytest.mark.parametrize(
+    ("units", "flags", "expected"),
+    [
+        (42, {}, (f"Unsupported {_ARG}: 42 is not a CF units string.", _ARG, "42", _NOT_A_STRING_VALID)),
+        (
+            ["mm"],
+            {"annual": True},
+            (f"Unsupported {_ARG}: ['mm'] is not a CF units string.", _ARG, "['mm']", _NOT_A_STRING_VALID),
+        ),
+        ("kg m-2 s-1", {"annual": True}, _annual_rate_failure("kg m-2 s-1")),
+        ("mm/day", {"annual": True}, _annual_rate_failure("mm/day")),
+        ("kg m-2 s-1", {"monthly": True}, _monthly_rate_failure("kg m-2 s-1")),
+        ("mm day-1", {"monthly": True}, _monthly_rate_failure("mm day-1")),
+        # annual is checked before monthly when both are declared
+        ("mm/day", {"annual": True, "monthly": True}, _annual_rate_failure("mm/day")),
+        ("Furlongs", {}, _unsupported_failure("Furlongs", _DEFAULT_VALID)),
+        ("Furlongs", {"annual": True}, _unsupported_failure("Furlongs", _ANNUAL_VALID)),
+        ("Furlongs", {"monthly": True}, _unsupported_failure("Furlongs", _MONTHLY_VALID)),
+        ("Furlongs", {"annual": True, "monthly": True}, _unsupported_failure("Furlongs", _ANNUAL_VALID)),
+        # each spelling family is accepted only under its own flag
+        ("mm year-1", {}, _unsupported_failure("mm year-1", _DEFAULT_VALID)),
+        ("inch yr-1", {"monthly": True}, _unsupported_failure("inch yr-1", _MONTHLY_VALID)),
+        ("mm/month", {"annual": True}, _unsupported_failure("mm/month", _ANNUAL_VALID)),
+    ],
+)
+def test_precipitation_unit_failures_keep_type_message_and_fields(
+    units: object, flags: dict[str, bool], expected: tuple[str, str, str, str]
+) -> None:
+    data = xr.DataArray(np.array([30.0, 60.0]), dims=("time",), attrs={"units": units})
+    with pytest.raises(InvalidArgumentError) as caught:
+        _convert_precipitation_units(data, "mm", **flags)
+    error = caught.value
+    assert (str(error), error.argument_name, error.argument_value, error.valid_values) == expected
+
+
+def test_precipitation_unit_failure_names_the_callers_argument() -> None:
+    data = xr.DataArray(np.array([1.0]), dims=("time",), attrs={"units": "Furlongs"})
+    with pytest.raises(InvalidArgumentError) as caught:
+        _convert_precipitation_units(data, "mm", argument_name="pet.attrs['units']")
+    assert caught.value.argument_name == "pet.attrs['units']"
+
+
+@pytest.mark.parametrize(
+    ("units", "flags", "target", "values", "expected"),
+    [
+        # CF flux is kg m-2 s-1 == mm s-1, scaled to a daily depth
+        ("kg m-2 s-1", {}, "mm", [1.0e-5, 2.0e-5], [0.864, 1.728]),
+        ("Kg/M2/S ", {}, "mm", [1.0e-5], [0.864]),
+        ("mm/day", {}, "mm", [3.0], [3.0]),
+        ("mm year-1", {"annual": True}, "mm", [800.0], [800.0]),
+        ("inch yr-1", {"annual": True}, "mm", [10.0], [254.0]),
+        ("mm/month", {"monthly": True}, "mm", [30.0], [30.0]),
+        ("inches", {}, "mm", [2.0], [50.8]),
+        ("mm", {}, "inch", [25.4], [1.0]),
+        ("inch", {}, "inch", [2.0], [2.0]),
+        ("kg m-2 s-1", {}, "inch", [25.4 / 86400.0], [1.0]),
+    ],
+)
+def test_precipitation_conversions_keep_their_values(
+    units: str, flags: dict[str, bool], target: str, values: list[float], expected: list[float]
+) -> None:
+    data = xr.DataArray(np.array(values), dims=("time",), attrs={"units": units})
+    result = _convert_precipitation_units(data, target, **flags)  # type: ignore[arg-type]
+    # one multiply or divide per value, so the only error is rounding of the constant
+    np.testing.assert_allclose(result.values, expected, rtol=1e-12)
+
+
+def test_absent_precipitation_units_are_trusted_to_match_the_target() -> None:
+    data = xr.DataArray(np.array([7.0]), dims=("time",))
+    np.testing.assert_array_equal(_convert_precipitation_units(data, "inch").values, [7.0])
+
+
+@pytest.mark.parametrize(
+    ("units", "expected"),
+    [
+        (
+            42,
+            ("Unsupported maximum_temperature.attrs['units']: 42 is not a CF units string.", "42", _NOT_A_STRING_VALID),
+        ),
+        (
+            "rankine",
+            ("Unsupported temperature units attribute: 'rankine'.", "rankine", "K, kelvin, C/celsius, or F/fahrenheit"),
+        ),
+    ],
+)
+def test_temperature_unit_failures_keep_type_message_and_fields(units: object, expected: tuple[str, str, str]) -> None:
+    data = xr.DataArray(np.array([20.0]), dims=("time",), attrs={"units": units})
+    with pytest.raises(InvalidArgumentError) as caught:
+        _convert_temperature_units(data, "celsius")
+    error = caught.value
+    assert (str(error), error.argument_value, error.valid_values) == expected
+    assert error.argument_name == "maximum_temperature.attrs['units']"
 
 
 def test_atomic_write_cleans_up_the_temporary_file_on_failure(monkeypatch, tmp_path) -> None:
