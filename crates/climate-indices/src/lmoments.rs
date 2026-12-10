@@ -745,6 +745,50 @@ mod tests {
     }
 
     #[test]
+    fn a_censored_fit_is_the_same_once_the_share_cache_is_full() {
+        // each column censors a different number of its 400 rows, so each has its own share:
+        // the first `MAX_SHARE_CACHE_ENTRIES` fill the cache and every later one takes the
+        // uncached path
+        const ROWS: usize = 400;
+        let columns: Vec<Vec<f64>> = (0..=MAX_SHARE_CACHE_ENTRIES + 80)
+            .map(|zeros| {
+                let mut values = vec![0.0; zeros];
+                values.extend(
+                    (0..ROWS - zeros)
+                        .map(|row| 1.0 + 0.1 * row as f64 + ((row * 37 + 11) % 17) as f64 * 0.25),
+                );
+                values
+            })
+            .collect();
+        for distribution in [CensoredDistribution::Gev, CensoredDistribution::Glo] {
+            let together = fit_censored(block_of(&columns).view(), 0.0, distribution).unwrap();
+            let fitted = together.scales.iter().filter(|scale| **scale > 0.0).count();
+            assert!(
+                fitted > MAX_SHARE_CACHE_ENTRIES,
+                "{distribution:?}: only {fitted} columns fitted, so the cache never filled"
+            );
+            for (index, column) in columns.iter().enumerate() {
+                let alone = fit_censored(
+                    block_of(std::slice::from_ref(column)).view(),
+                    0.0,
+                    distribution,
+                )
+                .unwrap();
+                assert_eq!(
+                    [
+                        together.locs[index],
+                        together.scales[index],
+                        together.shapes[index]
+                    ]
+                    .map(f64::to_bits),
+                    [alone.locs[0], alone.scales[0], alone.shapes[0]].map(f64::to_bits),
+                    "{distribution:?} column {index}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn censored_columns_that_cannot_be_fitted_are_all_nan() {
         const ROWS: usize = 4005;
         let mut three_above = vec![0.0; ROWS];

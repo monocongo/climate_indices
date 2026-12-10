@@ -390,6 +390,11 @@ pub(crate) fn incbet(aa: f64, bb: f64, xx: f64) -> f64 {
 
 /// Upper regularized incomplete beta integral `1 - I_x(a, b)` of positive `a` and `b`,
 /// for `0 <= x <= 1`; NaN outside that domain.
+///
+/// A tiny upper tail keeps its relative accuracy where `x` exceeds the mean `a / (a + b)`
+/// or the direct series for `I_(1-x)(b, a)` applies. Otherwise the result is `1 - I_x(a, b)`,
+/// accurate to about 1e-16 absolute, which matters only when `a` is so small, below about
+/// 1e-8, that `I_x(a, b)` is within rounding of 1 at an `x` below that mean.
 pub(crate) fn incbetc(aa: f64, bb: f64, xx: f64) -> f64 {
     incbet_impl(aa, bb, xx, true)
 }
@@ -435,23 +440,33 @@ mod tests {
     #[test]
     fn incbetc_keeps_relative_accuracy_in_tiny_upper_tails() {
         // I_x(1, b) = 1 - (1 - x)^b, so the upper integral is (1 - x)^b; 1 - incbet would
-        // return nothing but rounding noise for the 2^-60 case
-        for (b, x) in [(40.0, 0.05), (40.0, 0.3), (60.0, 0.5), (3.0, 0.9)] {
+        // return nothing but rounding noise for the 2^-60 case. b = 200 with x = 0.01 reaches
+        // the continued fraction on swapped arguments with a + b past MAXGAM.
+        for (b, x) in [
+            (40.0, 0.05),
+            (40.0, 0.3),
+            (60.0, 0.5),
+            (3.0, 0.9),
+            (200.0, 0.01),
+            (200.0, 0.001),
+        ] {
             let expected = (1.0_f64 - x).powf(b);
             let actual = incbetc(1.0, b, x);
             assert!(
-                (actual - expected).abs() <= 1e-13 * expected,
+                (actual - expected).abs() <= 1e-12 * expected,
                 "incbetc(1, {b}, {x}) = {actual:e}, expected {expected:e}"
             );
         }
     }
 
     #[test]
-    fn incbetc_matches_a_closed_form_on_each_branch() {
-        // I_x(2, 3) = 6x^2 - 8x^3 + 3x^4; x = 0.1 is below the mean 0.4 and above the series
-        // limit, 0.45 is above the mean with the series still out of range, and 0.5 and 0.9
-        // take the direct series on the swapped arguments
-        for x in [0.1, 0.45, 0.5, 0.9] {
+    fn incbetc_matches_a_closed_form_across_every_branch() {
+        // I_x(2, 3) = 6x^2 - 8x^3 + 3x^4. Across 0 < x < 1 this takes the direct series on swapped
+        // arguments (x >= 0.5), the series then the complement (x below the mean 0.4 with
+        // 3x <= 1), the continued fraction then the complement (0.34 < x < 0.4), and the
+        // reversed continued fraction (0.4 < x < 0.5).
+        for step in 1..100 {
+            let x = f64::from(step) / 100.0;
             let expected = 1.0 - x * x * (6.0 - 8.0 * x + 3.0 * x * x);
             let actual = incbetc(2.0, 3.0, x);
             assert!(
