@@ -294,9 +294,9 @@ Run these commands from the repository root.
 The Morocco file is about 33 MB and the gridMET read about 48 MB; both go outside the repository, the first in `DATA_DIR` and the second in the git-ignored `intercomparison/cache/earthengine/`.
 
 ```bash
-DATA_DIR=$(mktemp -d "$HOME/t2-regional.XXXXXX") || exit
-curl -fL "https://drive.usercontent.google.com/download?id=1Px9dOCoqY7Ro-22Nl4pPKUOpJEb7AHsD&export=download&confirm=t" -o "$DATA_DIR/mar_cli_chirps3_month1_1981_2024c.nc"
-uv run python intercomparison/t2_regional.py verify --chirps "$DATA_DIR/mar_cli_chirps3_month1_1981_2024c.nc"
+DATA_DIR=$(mktemp -d "$HOME/t2-regional.XXXXXX")
+curl -fL "https://drive.usercontent.google.com/download?id=1Px9dOCoqY7Ro-22Nl4pPKUOpJEb7AHsD&export=download&confirm=t" -o "${DATA_DIR:?mktemp failed}/mar_cli_chirps3_month1_1981_2024c.nc"
+uv run python intercomparison/t2_regional.py verify --chirps "${DATA_DIR:?mktemp failed}/mar_cli_chirps3_month1_1981_2024c.nc"
 ```
 
 `verify --chirps` hashes the file and compares it with `checksum_sha256` in `morocco-chirps3/provenance.json`.
@@ -310,11 +310,12 @@ uv run --extra earthengine python intercomparison/t2_regional.py verify --gridme
 ```
 
 It reads the pilot box through `providers.read_gridmet_inputs` and compares the values digest with `acf-gridmet/provenance.json`.
-It prints the asset revision and does not compare it.
-The revision moved from 2026-11-11 (the pilot's read) to 2026-12-03 (its reproduction) while the values did not change, so a new revision is not evidence of a change.
+It prints the asset revision, as it was when the read was made, and does not compare it.
+The revision moved from 2026-11-11 (the revision the pilot recorded) to 2026-12-03 (the revision at its reproduction) while the values did not change, so a new revision is not evidence of a change.
 A read is cached under `intercomparison/cache/earthengine/`, and a cached read is checked against its own recorded digest, not against the live collection.
 To check the live collection, move that cache file aside first.
 Both commands exit 1 on a mismatch.
+Only a `MISMATCH` line means one: any other failure, such as missing Earth Engine access, a cache file that `providers` rejects, or an unreadable record, prints an error and also exits non-zero.
 
 **When Earth Engine no longer matches.**
 A read whose values digest differs from the record is not `T2/acf-gridmet`: `verify --gridmet` exits 1, and no study may use that read as the subset.
@@ -325,8 +326,10 @@ Earth Engine cannot restore the earlier values, so the earlier subset exists onl
 
 **Durable copies.**
 Neither subset is committed.
-Both are items for the reproducibility archive of [#1641](https://github.com/monocongo/climate_indices/issues/1641), where the terms allow it.
-CHIRPS3 is licensed CC BY 4.0, so the Morocco file can be archived with its attribution; the file's own metadata names no licence, and the licence is that of the source dataset.
+Both are candidate items for the reproducibility archive of [#1641](https://github.com/monocongo/climate_indices/issues/1641), where the terms allow it.
+CHIRPS3 is licensed CC BY 4.0.
+The Morocco file is a World Bank extract whose own terms were not found, and its metadata names no licence.
+Confirm those terms, and credit the extraction and the NCO changes, before archiving it.
 The Earth Engine catalog describes gridMET as public domain.
 No copy has been published.
 Until one is, the Morocco subset is the Google Drive file, and `T2/acf-gridmet` is the Earth Engine collection plus any cached read whose digest matches.
