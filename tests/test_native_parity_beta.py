@@ -110,9 +110,11 @@ def test_the_fit_is_bit_identical_across_every_edge_column(monkeypatch):
     alphas, betas, probabilities_of_zero, probabilities_of_one = rust
     # an all-0 and an all-1 column keep their mass and have no shapes; a column without values has neither
     no_fit = [1, 2, 3, 4, 6]
-    assert np.isnan(alphas[no_fit]).all() and np.isnan(betas[no_fit]).all()
+    assert np.isnan(alphas[no_fit]).all()
+    assert np.isnan(betas[no_fit]).all()
     assert (probabilities_of_zero[1], probabilities_of_one[2]) == (1.0, 1.0)
-    assert np.isnan(probabilities_of_zero[3]) and np.isnan(probabilities_of_one[3])
+    assert np.isnan(probabilities_of_zero[3])
+    assert np.isnan(probabilities_of_one[3])
     assert np.isfinite(alphas[[0, 7, 9]]).all()
     # a constant column has a variance of rounding noise, so both paths report an absurd finite shape
     assert alphas[5] > 1e20
@@ -205,7 +207,8 @@ def test_the_cdf_matches_scipy_after_the_clip_where_x_ranges_beyond_the_support(
     assert rust.shape == values.shape
     _assert_close(rust, python)
     _assert_close(_clipped_scores(rust), _clipped_scores(python))
-    assert np.isnan(rust[:, 5]).all() and np.isnan(rust[:, 6]).all()
+    assert np.isnan(rust[:, 5]).all()
+    assert np.isnan(rust[:, 6]).all()
     np.testing.assert_array_equal(rust[-7:-4, :5], np.tile([[0.0], [0.0], [1.0]], (1, 5)))
 
 
@@ -288,7 +291,8 @@ def test_a_missing_shape_does_not_decline_the_block(monkeypatch):
     parameters = {"alpha": np.array([2.0, np.nan]), "beta": np.array([3.0, 3.0])}
     rust, _, calls = _rust_and_python(monkeypatch, lambda: beta_family.cdf(np.full((6, 2), 0.4), parameters))
     assert calls == {"beta_cdf"}
-    assert np.isnan(rust[:, 1]).all() and np.isfinite(rust[:, 0]).all()
+    assert np.isnan(rust[:, 1]).all()
+    assert np.isfinite(rust[:, 0]).all()
 
 
 def test_a_series_is_one_column_and_a_parameter_with_its_own_year_axis_keeps_scipy(monkeypatch):
@@ -403,7 +407,8 @@ def test_supplied_parameters_reach_the_cdf_kernel_but_not_the_fit(monkeypatch):
     rust, python, calls = _rust_and_python(
         monkeypatch, lambda: compute.transform_fitted_beta(values, 1900, 1900, 1939, _MONTHLY, **supplied)
     )
-    assert "beta_cdf" in calls and "beta_parameters" not in calls
+    assert "beta_cdf" in calls
+    assert "beta_parameters" not in calls
     _assert_parity(rust, python)
 
 
@@ -513,7 +518,9 @@ def _scores_at(alpha: float, beta: float, scores: np.ndarray) -> tuple[np.ndarra
 def test_the_lower_tail_score_agrees_unclipped_at_any_score(alpha, beta):
     """A probability near 0 keeps its relative accuracy, so the unclipped score agrees (3e-13 measured to -8.3)."""
     rust, python = _scores_at(alpha, beta, np.linspace(-8.0, -3.09, 400))
-    assert rust.size > 0 and np.isfinite(rust).all() and np.isfinite(python).all()
+    assert rust.size > 0
+    assert np.isfinite(rust).all()
+    assert np.isfinite(python).all()
     _assert_close(rust, python)
 
 
@@ -521,7 +528,9 @@ def test_the_lower_tail_score_agrees_unclipped_at_any_score(alpha, beta):
 def test_the_upper_tail_score_agrees_unclipped_to_2e_9_up_to_a_score_of_5(alpha, beta):
     """A probability near 1 resolves 1.1e-16, which the score magnifies by 1 / phi(z): 6e-10 measured at z = 5, 1e-7 at 6."""
     rust, python = _scores_at(alpha, beta, np.linspace(3.09, 5.0, 400))
-    assert rust.size > 0 and np.isfinite(rust).all() and np.isfinite(python).all()
+    assert rust.size > 0
+    assert np.isfinite(rust).all()
+    assert np.isfinite(python).all()
     np.testing.assert_allclose(rust, python, rtol=0.0, atol=2e-9)
 
 
@@ -575,7 +584,8 @@ def test_the_binding_returns_its_own_float64_arrays_and_leaves_its_inputs_alone(
     alphas, betas = np.linspace(1.0, 4.0, 6), np.linspace(3.0, 1.0, 6)
     before = values.copy(), alphas.copy(), betas.copy()
     probabilities = native.beta_cdf(values, alphas, betas)
-    assert probabilities.dtype == np.float64 and probabilities.flags.writeable
+    assert probabilities.dtype == np.float64
+    assert probabilities.flags.writeable
     assert not np.shares_memory(probabilities, values)
     for after, original in zip((values, alphas, betas), before, strict=True):
         np.testing.assert_array_equal(_bits(after), _bits(original))
