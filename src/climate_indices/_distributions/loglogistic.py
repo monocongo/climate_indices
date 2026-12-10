@@ -3,15 +3,15 @@
 Owns the L-moment fit and its native Rust dispatch and gates, the transform, the continuous CDF, PPF, log-density
 and usability predicate, and the one shape tolerance. There is no zero mass, so ``zero_handling`` is ignored, and no
 fall back to another family. ``compute.loglogistic_parameters`` delegates the fit to :func:`fit_parameters`, and
-``compute.transform_fitted_loglogistic`` remains a thin public wrapper. Parameter resolution stays in
-``compute._resolve_location_scale_shape_parameters`` until the GEV family, which shares it, moves.
+``compute.transform_fitted_loglogistic`` remains a thin public wrapper. Parameter resolution is :func:`resolve`,
+which calls ``compute.loglogistic_parameters`` when no parameters are supplied.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import scipy.special
@@ -144,10 +144,17 @@ def resolve(
     """Fit or take the three log-logistic parameters as one set."""
     from climate_indices import compute
 
-    parameters = compute._resolve_location_scale_shape_parameters(
-        "loglogistic", values, params, data_start_year, calibration_start_year, calibration_end_year, periodicity
-    )
-    return parameters, None
+    # a mask is a missing marker, as the transform treats it
+    if np.ma.isMaskedArray(values):
+        values = np.ma.filled(values.astype(float), np.nan)
+    supplied = (params.get("loc"), params.get("scale"), params.get("shape"))
+    if all(parameter is None for parameter in supplied):
+        locs, scales, shapes = compute.loglogistic_parameters(
+            values, data_start_year, calibration_start_year, calibration_end_year, periodicity
+        )
+    else:
+        locs, scales, shapes = cast("tuple[np.ndarray, np.ndarray, np.ndarray]", supplied)
+    return {"loc": locs, "scale": scales, "shape": shapes}, None
 
 
 def _python_cdf(values: np.ndarray, locs: np.ndarray, scales: np.ndarray, shapes: np.ndarray) -> np.ndarray:

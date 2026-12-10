@@ -20,7 +20,7 @@ from typing import Any
 
 import numpy as np
 
-from climate_indices._distributions import gamma, loglogistic, pearson
+from climate_indices._distributions import gamma, gev, loglogistic, pearson
 from climate_indices.vocabulary import Distribution, OutputScale, Periodicity, ZeroHandling
 
 __all__ = ["FAMILIES", "Family", "family"]
@@ -46,9 +46,10 @@ class Family:
     resolve: Callable[[np.ndarray, dict[str, Any], int, int, int, Periodicity], tuple[_Parameters, np.ndarray | None]]
     #: Run the kernel: ``(fitted, values, parameters, sample, output_scale, zero_handling)``.
     transform: Callable[[Any, np.ndarray, _Parameters, np.ndarray | None, OutputScale, ZeroHandling], np.ndarray]
-    #: Continuous CDF, inverse CDF, log-density, and usability predicate. Migrated families supply all
-    #: four for ``suitability`` (and ``fit_diagnostics`` where ``supports_diagnostics`` is True); a family
-    #: that has not migrated yet leaves them unset and ``suitability`` keeps its own copy until its PR.
+    #: Continuous CDF, inverse CDF, log-density, and usability predicate. A family that ``suitability`` can
+    #: score supplies all four (and ``fit_diagnostics`` also uses them where ``supports_diagnostics`` is
+    #: True). A family that leaves them unset (beta and empirical until their PRs) is not a candidate, and
+    #: ``suitability`` raises ``ValueError`` for it.
     cdf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
     ppf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
     logpdf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
@@ -123,20 +124,6 @@ def _resolve_beta(
     return compute._resolve_beta_parameters(values, params, start, first, last, periodicity), None
 
 
-def _resolve_location_scale_shape(
-    kind: str,
-) -> Callable[[np.ndarray, dict[str, Any], int, int, int, Periodicity], tuple[_Parameters, np.ndarray | None]]:
-    def resolve(
-        values: np.ndarray, params: dict[str, Any], start: int, first: int, last: int, periodicity: Periodicity
-    ) -> tuple[_Parameters, np.ndarray | None]:
-        parameters = compute._resolve_location_scale_shape_parameters(
-            kind, values, params, start, first, last, periodicity
-        )
-        return parameters, None
-
-    return resolve
-
-
 def _resolve_empirical(
     values: np.ndarray, _params: dict[str, Any], start: int, first: int, last: int, periodicity: Periodicity
 ) -> tuple[_Parameters, np.ndarray | None]:
@@ -153,17 +140,6 @@ def _transform_beta(
     zero_handling: ZeroHandling,
 ) -> np.ndarray:
     return compute._beta_fit(values, p["alpha"], p["beta"], p["prob_zero"], p["prob_one"], output_scale, zero_handling)
-
-
-def _transform_gev(
-    _fitted: Any,
-    values: np.ndarray,
-    p: _Parameters,
-    _sample: np.ndarray | None,
-    output_scale: OutputScale,
-    _zero_handling: ZeroHandling,
-) -> np.ndarray:
-    return compute._gev_fit(values, p["loc"], p["scale"], p["shape"], output_scale)
 
 
 def _transform_empirical(
@@ -236,8 +212,13 @@ FAMILIES: dict[Distribution, Family] = {
         keys=("loc", "scale", "shape"),
         masses=(),
         validate=_validate_complete_set(("loc", "scale", "shape"), "gev"),
-        resolve=_resolve_location_scale_shape("gev"),
-        transform=_transform_gev,
+        resolve=gev.resolve,
+        transform=gev.transform,
+        cdf=gev.cdf,
+        ppf=gev.ppf,
+        logpdf=gev.logpdf,
+        usable=gev.usable,
+        fitting_method="l_moments",
     ),
     Distribution.beta: Family(
         keys=("alpha", "beta", "prob_zero", "prob_one"),

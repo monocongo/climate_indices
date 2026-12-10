@@ -15,7 +15,7 @@ import scipy.special
 import scipy.stats
 from structlog.stdlib import BoundLogger
 
-from climate_indices import _distributions, _native_backend, lmoments, utils
+from climate_indices import _distributions, _native_backend, utils
 from climate_indices._calibration_period import MIN_CALIBRATION_YEARS as MIN_CALIBRATION_YEARS
 from climate_indices._calibration_period import CalibrationPeriod, resolve_calibration_period
 from climate_indices._distributions._mixture import missing_where_zero_mass_undefined, mix, place_zeros
@@ -2503,25 +2503,9 @@ def gev_parameters(
     )
     log = log.bind(calibration_period=f"{period.start_year}-{period.end_year}")
 
-    if calibration_values.ndim > 2:
-        locs, scales, shapes, valid = lmoments.fit_gev_spatial(calibration_values)
-        failed_fitting_count = int(np.count_nonzero(~valid))
-        total_fitting_count = time_steps_per_year * int(np.prod(calibration_values.shape[2:], dtype=np.intp))
-    else:
-        locs = np.zeros((time_steps_per_year,))
-        scales = np.zeros((time_steps_per_year,))
-        shapes = np.zeros((time_steps_per_year,))
-        failed_fitting_count = 0
-        for time_step_index in range(time_steps_per_year):
-            try:
-                params = lmoments.fit_gev(calibration_values[:, time_step_index])
-                locs[time_step_index] = params["loc"]
-                scales[time_step_index] = params["scale"]
-                shapes[time_step_index] = params["shape"]
-            except ValueError:
-                # a step that cannot be fitted is marked invalid by its zeroed scale
-                failed_fitting_count += 1
-        total_fitting_count = time_steps_per_year
+    locs, scales, shapes, failed_fitting_count, total_fitting_count = _distributions.gev.fit_parameters(
+        calibration_values, time_steps_per_year
+    )
 
     if _default_fallback_strategy.should_warn_high_failure_rate(failed_fitting_count, total_fitting_count):
         # not log_high_failure_rate: its text names Pearson Type III and a Gamma remedy,
@@ -2540,54 +2524,6 @@ def gev_parameters(
 
     log.info("distribution_fitting_completed", output_shape=str(locs.shape))
     return locs, scales, shapes
-
-
-def _gev_fit(
-    values: np.ndarray,
-    locs: np.ndarray,
-    scales: np.ndarray,
-    shapes: np.ndarray,
-    output_scale: OutputScale = "normal",
-) -> np.ndarray:
-    """Transform values through the fitted GEV cumulative distribution.
-
-    With parameters (loc, scale, shape ``k``) and ``z = (x − loc) / scale``,
-
-        ``F(x) = exp(−(1 − k·z)^(1/k))``,
-
-    evaluated as ``exp(−exp(−y))`` with ``y = −log1p(−k·z) / k`` so it stays accurate
-    as ``k`` approaches zero, where ``y = z`` (the Gumbel limit, taken at ``k = 0``
-    exactly). The distribution has one finite end: above ``loc + scale/k`` for
-    ``k > 0`` and below it for ``k < 0``. A finite value beyond that end maps to a
-    probability of 1 (``k > 0``) or 0 (``k < 0``), whose normal-scale z is infinite
-    and which the index layer clips to its range.
-
-    A position whose parameters are missing, non-finite, or non-positive in scale is
-    reported as NaN.
-
-    :param values: an array of values to transform
-    :param locs: location parameter, broadcastable to ``values``
-    :param scales: scale parameter, broadcastable to ``values``
-    :param shapes: shape parameter ``k``, broadcastable to ``values``
-    :param output_scale: one of ``compute.OUTPUT_SCALES``
-    :return: transformed values, shaped like the broadcast of the parameters
-    """
-    if np.all(np.isnan(values)):
-        return values
-
-    valid = np.isfinite(locs) & np.isfinite(scales) & np.isfinite(shapes) & (scales > 0.0)
-    with np.errstate(divide="ignore", invalid="ignore", over="ignore", under="ignore"):
-        z = (values - locs) / scales
-        shape_z = shapes * z
-        gumbel = shapes == 0.0  # NOSONAR (S1244) exact zero is the Gumbel limit, not a tolerance
-        y = np.where(gumbel, z, -np.log1p(-shape_z) / shapes)
-        probabilities = np.exp(-np.exp(-y))
-    beyond_finite_end = shape_z >= 1.0
-    probabilities = np.where(beyond_finite_end, np.where(shapes > 0.0, 1.0, 0.0), probabilities)
-
-    scaled = to_output_scale(probabilities, output_scale, inverse_normal="scipy")
-    result: np.ndarray = np.where(valid, scaled, np.nan)
-    return result
 
 
 def transform_fitted_gev(
@@ -3043,28 +2979,6 @@ def _resolve_beta_parameters(
         )
 
     return parameters
-
-
-def _resolve_location_scale_shape_parameters(
-    kind: str,
-    values: np.ndarray,
-    params: dict[str, Any],
-    data_start_year: int,
-    calibration_start_year: int,
-    calibration_end_year: int,
-    periodicity: Periodicity,
-) -> dict[str, np.ndarray]:
-    """Fit or take the three (loc, scale, shape) parameters of a log-logistic or gev fit as one set."""
-    # a mask is a missing marker, as the log-logistic and gev transforms treat it
-    if np.ma.isMaskedArray(values):
-        values = np.ma.filled(values.astype(float), np.nan)
-    supplied = [params.get(key) for key in _PARAMETER_KEYS[kind]]
-    if all(parameter is None for parameter in supplied):
-        fit = gev_parameters if kind == "gev" else loglogistic_parameters
-        locs, scales, shapes = fit(values, data_start_year, calibration_start_year, calibration_end_year, periodicity)
-    else:
-        locs, scales, shapes = cast("tuple[np.ndarray, np.ndarray, np.ndarray]", tuple(supplied))
-    return {"loc": locs, "scale": scales, "shape": shapes}
 
 
 def _validate_beta_parameters(values: np.ndarray, params: dict[str, Any]) -> None:

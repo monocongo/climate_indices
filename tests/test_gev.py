@@ -18,6 +18,7 @@ from scipy import optimize, special, stats
 
 import climate_indices
 from climate_indices import compute, lmoments, spei
+from climate_indices._distributions import gev as gev_family
 from climate_indices.drought import indices
 from climate_indices.exceptions import InvalidArgumentError
 
@@ -25,6 +26,12 @@ _DATA_START_YEAR = 1950
 _CALIBRATION_START_YEAR = 1950
 _CALIBRATION_END_YEAR = 2009
 _SHAPES = [-0.4, -1e-3, -1e-10, 0.0, 1e-10, 1e-3, 0.4]
+
+
+def _gev_transform(values, loc, scale, shape, output_scale="normal"):
+    """The family's transform of ``values`` at fixed GEV parameters (classic zero handling is ignored by the family)."""
+    parameters = {"loc": loc, "scale": scale, "shape": shape}
+    return gev_family.transform(None, values, parameters, None, output_scale, "classic")
 
 
 def _synthetic_series(seed: int = 42, years: int = 60) -> tuple[np.ndarray, np.ndarray]:
@@ -123,7 +130,7 @@ def test_gev_lmoment_fit_recovers_known_parameters(shape: float) -> None:
 def test_cdf_matches_scipy_genextreme(shape: float) -> None:
     """The transform's probabilities agree with SciPy at rtol=1e-12, ends of support included."""
     x = np.linspace(-15.0, 30.0, 401)
-    ours = compute._gev_fit(x, 3.0, 2.0, shape, output_scale="probability")
+    ours = _gev_transform(x, 3.0, 2.0, shape, output_scale="probability")
     reference = stats.genextreme.cdf(x, shape, loc=3.0, scale=2.0)
     np.testing.assert_allclose(ours, reference, rtol=1e-12, atol=0.0)
 
@@ -135,14 +142,14 @@ def test_transform_round_trips_the_gev_quantile(shape: float) -> None:
     quantiles = stats.genextreme.ppf(probabilities, shape, loc=3.0, scale=2.0)
     # the error measured is ~1e-15; 1e-12 leaves room for the platform's libm
     np.testing.assert_allclose(
-        compute._gev_fit(quantiles, 3.0, 2.0, shape), stats.norm.ppf(probabilities), rtol=0.0, atol=1e-12
+        _gev_transform(quantiles, 3.0, 2.0, shape), stats.norm.ppf(probabilities), rtol=0.0, atol=1e-12
     )
 
 
 def test_a_value_beyond_the_finite_end_is_infinite_on_the_normal_scale() -> None:
     """k > 0 is bounded above and k < 0 below; past that end F is 1 or 0 and z is infinite."""
-    upper = compute._gev_fit(np.array([100.0]), 0.0, 1.0, 0.5)
-    lower = compute._gev_fit(np.array([-100.0]), 0.0, 1.0, -0.5)
+    upper = _gev_transform(np.array([100.0]), 0.0, 1.0, 0.5)
+    lower = _gev_transform(np.array([-100.0]), 0.0, 1.0, -0.5)
     assert upper[0] == np.inf
     assert lower[0] == -np.inf
 
@@ -196,7 +203,7 @@ def test_a_value_beyond_the_fitted_end_is_probability_one() -> None:
 
 
 def test_a_position_without_a_valid_fit_is_nan() -> None:
-    result = compute._gev_fit(np.array([1.0, 2.0, 3.0]), np.zeros(3), np.array([1.0, 0.0, np.nan]), 0.1)
+    result = _gev_transform(np.array([1.0, 2.0, 3.0]), np.zeros(3), np.array([1.0, 0.0, np.nan]), 0.1)
     assert np.isfinite(result[0])
     assert np.isnan(result[1:]).all()
 

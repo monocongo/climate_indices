@@ -527,6 +527,25 @@ class TestBootstrap:
         assert np.isfinite(statistics["ks"][0, 0])
         assert np.isnan(statistics["ks"][0, 1])
 
+    @pytest.mark.parametrize("bad", [{"scale": 0.0}, {"scale": -1.0}, {"loc": np.inf}, {"shape": np.inf}])
+    def test_a_refit_with_unusable_parameters_fails_and_reports_no_statistic(self, monkeypatch, bad):
+        # the family's CDF returns a number at these parameters (SciPy's returned NaN), but the log-density is not
+        # finite, so the rule that marks a value outside the fitted support is what keeps a statistic from being
+        # scored there
+        class Fit:
+            parameters = {
+                key: np.full((1, 1), bad.get(key, default))
+                for key, default in (("loc", 0.0), ("scale", 1.0), ("shape", 0.1))
+            }
+
+        monkeypatch.setattr(compute.FittedDistribution, "resolve", lambda *args, **kwargs: Fit())
+        draws = np.linspace(-1.0, 1.5, 10).reshape(10, 1, 1)
+        period = types.SimpleNamespace(start_year=START, end_year=START + 9)
+        statistics, succeeded = suitability._refit_statistics(Distribution.gev, draws, period, MONTHLY)
+        assert succeeded.tolist() == [[False]]
+        assert np.isnan(statistics["ks"]).all()
+        assert np.isnan(statistics["ad"]).all()
+
     def test_a_refit_with_a_saturated_cdf_inside_its_support_still_succeeds(self, monkeypatch):
         # a GEV with shape -0.5 starts at loc + scale / shape = -2: -1.95 is inside, with an underflowed CDF but a
         # finite log-density, which is how an observed fit decides it is inside
