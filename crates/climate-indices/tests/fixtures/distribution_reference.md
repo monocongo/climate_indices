@@ -48,7 +48,7 @@ The constant column produces an infinite gamma alpha and zero beta.
 Unusable Pearson and GLO fits retain zero parameters and an exact false validity flag.
 
 - `compute.gamma_parameters` supplies gamma alpha and beta.
-- `compute._pearson_parameters_spatial` supplies Pearson locations, scales, and skews.
+- `_distributions.pearson.fit_spatial` supplies Pearson locations, scales, and skews.
   The generator excludes exact zeros before calling the pinned estimator, which applies
   the same exclusion. That masking keeps the expectation independent of the production
   zero handling, so the generator does not detect a revert of the Python-side exclusion;

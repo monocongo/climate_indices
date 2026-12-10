@@ -854,7 +854,7 @@ backend record, not external validation.
 On macOS arm64 with SciPy 1.17.1, native and Python sample L-moments are bit-identical,
 and monthly SPI and SPEI at Timescales 1, 3, 6, 12 and 24 on the committed precipitation
 series differ by at most `2.4e-12`. On the NumPy path the fit is slower: on 35 years of
-12 calendar steps and 3600 cells, `compute._pearson_parameters_spatial` took about 20 ms
+12 calendar steps and 3600 cells, `_distributions.pearson.fit_spatial` took about 20 ms
 before the change and 146 ms after it, because each column now solves for its shape.
 
 Within `1e-3` of unit L-skewness that relation's root cancels, so both backends sum the
@@ -2843,7 +2843,7 @@ xarray adapter) uses them:
 | FAO-56 Eq 6 in `pm_eto.pm_eto` | `pm_eto::pm_eto` |
 | the intermediate chain of `pm_eto.penman_monteith_eto` | `pm_eto::penman_monteith_eto` |
 | sample L-moments and the Pearson Type III fit of `compute.pearson_parameters` (`lmoments.fit`, `fit_spatial`) | `lmoments::sample_lmoments`, `pearson::pearson_parameters` |
-| `scipy.stats.pearson3.cdf` in `compute._pearson_fit` | `pearson::pearson_cdf_block` |
+| `scipy.stats.pearson3.cdf` in `_distributions/pearson.py` (`transform`, `cdf`) | `pearson::pearson_cdf_block` |
 | sorted CDFs and KS D statistics in the single-series `compute._check_goodness_of_fit_pearson` | `pearson::pearson_ks_statistics` |
 | GLO fit of `compute.loglogistic_parameters` (`lmoments.fit_glo`, `fit_glo_spatial`) | `loglogistic::loglogistic_parameters` |
 | GLO probability step of `compute._loglogistic_fit` | `loglogistic::loglogistic_cdf_block` |
@@ -4236,7 +4236,8 @@ keeps its dispatch helpers in `_distributions/<family>.py` instead, reads
 `compute._native` as its switch, and calls them only from inside that module: in
 `_distributions/gamma.py`, `fit_parameters` (which `compute.gamma_parameters`
 delegates to) calls `_native_parameters`, and `transform` calls
-`_native_probabilities`. Each helper returns `None` when a routing condition fails,
+`_native_probabilities`; `_distributions/pearson.py` does the same with
+`_native_parameters` and `_native_cdf`. Each helper returns `None` when a routing condition fails,
 and its caller then runs the Python path. The fire and flood
 recurrences use a different pattern: `fire/_native.py` and `flood/_native.py` define
 functions such as `moisture_code_recurrence` and `api_recurrence`, which return a
