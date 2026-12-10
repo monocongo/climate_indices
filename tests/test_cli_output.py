@@ -97,6 +97,19 @@ def test_precipitation_unit_failures_keep_type_message_and_fields(
     assert (str(error), error.argument_name, error.argument_value, error.valid_values) == expected
 
 
+@pytest.mark.parametrize(
+    ("units", "flags"),
+    [("Furlongs", {}), ("mm/day", {"annual": True}), ("mm/day", {"monthly": True})],
+)
+def test_precipitation_unit_failures_stringify_a_str_subclass_attribute(units: str, flags: dict[str, bool]) -> None:
+    """``argument_value`` is documented as stringified, so a numpy string attribute must not leak through as-is."""
+    data = xr.DataArray(np.array([1.0]), dims=("time",), attrs={"units": np.str_(units)})
+    with pytest.raises(InvalidArgumentError) as caught:
+        _convert_precipitation_units(data, "mm", **flags)
+    assert caught.value.argument_value == units
+    assert type(caught.value.argument_value) is str
+
+
 def test_precipitation_unit_failure_names_the_callers_argument() -> None:
     data = xr.DataArray(np.array([1.0]), dims=("time",), attrs={"units": "Furlongs"})
     with pytest.raises(InvalidArgumentError) as caught:

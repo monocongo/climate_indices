@@ -49,14 +49,14 @@ def _reject_precipitation_rate(raw_units: str, argument_name: str, *, annual: bo
         raise InvalidArgumentError(
             f"mean_annual_precipitation cannot use precipitation rate units: {raw_units!r}.",
             argument_name=argument_name,
-            argument_value=raw_units,
+            argument_value=str(raw_units),
             valid_values="An annual total (mm, inch) or a per-year rate (mm year-1, inch year-1)",
         )
     if monthly:
         raise InvalidArgumentError(
             f"{argument_name} is a per-day rate, not a monthly depth: {raw_units!r}.",
             argument_name=argument_name,
-            argument_value=raw_units,
+            argument_value=str(raw_units),
             valid_values="A monthly depth (mm, inch, mm month-1)",
         )
 
@@ -82,7 +82,7 @@ def _precipitation_depth_source(
     raise InvalidArgumentError(
         f"Unsupported precipitation units attribute: {raw_units!r}.",
         argument_name=argument_name,
-        argument_value=raw_units,
+        argument_value=str(raw_units),
         valid_values=valid_values,
     )
 
