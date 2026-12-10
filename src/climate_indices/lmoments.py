@@ -42,7 +42,6 @@ shape ``k`` for the generalized logistic (GLO) and generalized extreme-value
 """
 
 import logging
-import math
 from collections.abc import Callable
 from functools import partial
 from typing import Literal, NamedTuple, TypeVar, cast
@@ -737,7 +736,7 @@ def _native_fit_censored(
     if native is None:
         return None
     cell_shape = values.shape[1:]
-    block = values.reshape(values.shape[0], math.prod(cell_shape))
+    block = _native_backend.as_columns(values)
     locs, scales, shapes = native.fit_censored(block, threshold, distribution)
     return (
         locs.reshape(cell_shape)[()],
