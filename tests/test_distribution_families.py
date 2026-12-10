@@ -13,6 +13,7 @@ import scipy.stats
 from climate_indices import _distributions, _native_backend, compute, suitability
 from climate_indices._distributions import _mixture, _scale
 from climate_indices._distributions import beta as beta_family
+from climate_indices._distributions import empirical as empirical_family
 from climate_indices._distributions import gamma as gamma_family
 from climate_indices._distributions import gev as gev_family
 from climate_indices._distributions import loglogistic as loglogistic_family
@@ -1136,6 +1137,34 @@ def test_beta_module_can_be_imported_before_compute() -> None:
         "import climate_indices._distributions.beta as beta\n"
         "from climate_indices import compute\n"
         "assert compute._distributions.FAMILIES[compute.Distribution.beta].transform is beta.transform\n"
+    )
+    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+
+
+def test_the_empirical_entry_runs_the_modules_functions_and_keeps_its_sample() -> None:
+    entry = _distributions.FAMILIES[Distribution.empirical]
+    assert entry.validate is empirical_family.validate
+    assert entry.resolve is empirical_family.resolve
+    assert entry.transform is empirical_family.transform
+    assert entry.keys == ()
+    assert entry.masses == ()
+    assert entry.keeps_sample
+    # a rank has no distribution function, so empirical is no suitability candidate (the beta precedent)
+    assert (entry.cdf, entry.ppf, entry.logpdf, entry.usable) == (None, None, None, None)
+
+
+def test_empirical_module_can_be_imported_before_compute() -> None:
+    """Importing ``_distributions.empirical`` in a fresh interpreter must not trigger an import cycle."""
+    package = Path(_distributions.__file__).parent.parent
+    code = (
+        "import sys, types\n"
+        "package = types.ModuleType('climate_indices')\n"
+        f"package.__path__ = [{str(package)!r}]\n"
+        "sys.modules['climate_indices'] = package\n"
+        "import climate_indices._distributions.empirical as empirical\n"
+        "from climate_indices import compute\n"
+        "assert compute._distributions.FAMILIES[compute.Distribution.empirical].transform is empirical.transform\n"
     )
     done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
