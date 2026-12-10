@@ -102,7 +102,7 @@ def _time_both_paths(
     """Return ``run``'s best seconds through the Rust kernels and on the Python path."""
     recorder = conftest.NativeRecorder(native)
     rust = python = float("inf")
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate():
         # one untimed run per path excludes first-call allocation costs
         monkeypatch.setattr(flood_native, "_native", recorder)
         run()
