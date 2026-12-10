@@ -501,14 +501,22 @@ def test_xarray_retains_primary_coordinates_and_records_diagnostic_metadata():
         np.full((24, 2), 0.4),
         dims=("time", "cell"),
         coords={"time": times, "latitude": ("cell", [5, 10])},
-        attrs={"valid_max": 1, "long_name": "Source index probability scale"},
+        attrs={
+            "valid_min": 0,
+            "valid_max": 1,
+            "valid_range": [0, 1],
+            "actual_range": [0.1, 0.9],
+            "long_name": "Source index probability scale",
+        },
     )
     mask = values.copy(data=np.zeros((24, 2), dtype=bool)).assign_coords(n_valid=("cell", [0, 0]))
     p0 = xr.DataArray(np.zeros((12, 2)), dims=("month", "cell"), coords={"month": np.arange(1, 13)})
     result = suitability.pit_uniformity(values, 1, distribution=Distribution.gamma, prob_zero=p0, zero_mask=mask)
     assert result.latitude.identical(values.latitude)
     assert (result.n_valid == 2).all()
-    assert "valid_max" not in result.n_valid.attrs
+    assert not {"valid_min", "valid_max", "valid_range", "actual_range"} & (
+        result.attrs.keys() | result.n_valid.attrs.keys()
+    )
     assert "long_name" not in result.n_valid.attrs
     assert result.n_valid.attrs[provenance.PROVENANCE_ATTR] == result.attrs[provenance.PROVENANCE_ATTR]
 

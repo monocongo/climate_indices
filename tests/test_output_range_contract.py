@@ -4,8 +4,10 @@ An input's ``valid_min``/``valid_max``/``valid_range``/``actual_range`` bound th
 quantity (precipitation, temperature). Copied onto an index they misdescribe it, and CF
 readers may mask every value outside the copied bounds, such as every negative SPEI.
 ``build_output_attrs`` is the one place every adapter's attributes pass through, so the
-guard lives there; each public entry point is checked here so a caller that builds its
-attributes some other way cannot regress unnoticed.
+guard lives there; the builder is checked directly, and one public entry point per
+adapter family is checked here so a caller that builds its attributes some other way
+cannot regress unnoticed. The energy, flood, Haines and HDW adapters rely on the builder
+check alone.
 """
 
 from __future__ import annotations
@@ -147,7 +149,9 @@ def test_output_never_inherits_the_inputs_valid_range(entry_point: str) -> None:
     attribute_sets = _attribute_sets(ENTRY_POINTS[entry_point](ranged=True))
 
     inherited = {
-        name: sorted(key for key, value in attrs.items() if key in SOURCE_RANGE and value == SOURCE_RANGE[key])
+        name: sorted(
+            key for key, value in attrs.items() if key in SOURCE_RANGE and np.array_equal(value, SOURCE_RANGE[key])
+        )
         for name, attrs in attribute_sets.items()
     }
     assert {name: keys for name, keys in inherited.items() if keys} == {}
