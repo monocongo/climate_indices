@@ -515,7 +515,7 @@ fn fit_censored_column(
 /// - Invalid columns: all three parameters are NaN for a column with fewer than four values
 ///   strictly above `threshold`, no spread above `threshold`, an infinite observation or
 ///   overflowing excess, a censored share above `0.999`, no shape in the bracket (`(-1, 10)`
-///   for GEV, `(-1, 1)` for GLO), or a non-finite or non-positive fitted parameter.
+///   for GEV, `(-1, 1)` for GLO), a non-finite fitted parameter, or a non-positive scale.
 /// - Numerics: the shape root is solved by Chandrupatla's method ([`crate::special`]); within
 ///   `|k| < 1e-3`, the `0/0` weights are evaluated from the four-node cubic through
 ///   `k = -2e-3, -1e-3, 1e-3, 2e-3`.
