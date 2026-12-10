@@ -111,6 +111,13 @@ _SPI_REFERENCES = (
     "American Meteorological Society, Boston, MA, 179-184."
 )
 
+# The Palmer (1965) citation serves PDSI, PHDI and the Z-index, which share one source.
+_PALMER_1965_REFERENCES = (
+    "Palmer, W. C. (1965). "
+    "Meteorological Drought. Research Paper No. 45. "
+    "U.S. Department of Commerce, Weather Bureau, Washington, D.C."
+)
+
 _ZERO_HANDLING_REFERENCES = {
     "center_of_mass": (
         "Stagge, J. H., Tallaksen, L. M., Gudmundsson, L., Van Loon, A. F., & Stahl, K. (2015). "
@@ -335,20 +342,12 @@ CF_METADATA: dict[str, CFAttributes] = {
     "pdsi": {
         "long_name": "Palmer Drought Severity Index",
         "units": "dimensionless",
-        "references": (
-            "Palmer, W. C. (1965). "
-            "Meteorological Drought. Research Paper No. 45. "
-            "U.S. Department of Commerce, Weather Bureau, Washington, D.C."
-        ),
+        "references": _PALMER_1965_REFERENCES,
     },
     "phdi": {
         "long_name": "Palmer Hydrological Drought Index",
         "units": "dimensionless",
-        "references": (
-            "Palmer, W. C. (1965). "
-            "Meteorological Drought. Research Paper No. 45. "
-            "U.S. Department of Commerce, Weather Bureau, Washington, D.C."
-        ),
+        "references": _PALMER_1965_REFERENCES,
     },
     "pmdi": {
         "long_name": "Palmer Modified Drought Index",
@@ -364,11 +363,7 @@ CF_METADATA: dict[str, CFAttributes] = {
     "z_index": {
         "long_name": "Palmer Z-Index",
         "units": "dimensionless",
-        "references": (
-            "Palmer, W. C. (1965). "
-            "Meteorological Drought. Research Paper No. 45. "
-            "U.S. Department of Commerce, Weather Bureau, Washington, D.C."
-        ),
+        "references": _PALMER_1965_REFERENCES,
     },
     "scpdsi": {
         "long_name": "Self-calibrated Palmer Drought Severity Index",

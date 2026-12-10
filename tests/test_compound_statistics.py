@@ -14,6 +14,7 @@ import dataclasses
 import json
 import logging
 import math
+import re
 import warnings
 from collections import UserDict
 from typing import Any, Literal
@@ -507,8 +508,188 @@ def test_rejects_four_sources() -> None:
 def test_rejects_duplicate_source_names() -> None:
     """Duplicate names would make the marginal rows ambiguous."""
     aligned = align(np.array([[True, False, True], [False, True, True]]), names=("a", "a"))
-    with pytest.raises(InvalidArgumentError, match="unique"):
+    with pytest.raises(InvalidArgumentError, match=re.escape("hazards.names must be unique; got ['a', 'a'].")):
         compound.joint_statistics(aligned)
+
+
+_TWO_SOURCES = np.array([[True, False, True], [False, True, True]])
+_NAT_TIME = np.array(["2000-01-01", "NaT", "2000-03-01"], dtype="datetime64[D]")
+_NAMES_FIELDS = {"argument_name": "hazards", "valid_values": "a tuple of strings"}
+_TIME_ORDER = "hazards.time must be strictly increasing; duplicate or unordered dates would double-count a step."
+_TIME_ORDER_FIELDS = {"coordinate_name": "time", "reason": "unordered or duplicate dates"}
+_CADENCE_FIELDS = {
+    "argument_name": "hazards.cadence",
+    "argument_value": "'weekly'",
+    "valid_values": "'daily', 'monthly'",
+}
+_METADATA_FIELDS = {"argument_name": "hazards", "argument_value": "list", "valid_values": "Mapping[str, Any]"}
+_ROW_SHAPE = {"expected_shape": "(2, 3, *cells)", "actual_shape": (3,)}
+_ARRAY_TYPE = {"expected_type": np.ndarray, "actual_type": np.ndarray}
+_REPLACEMENTS: list[tuple[Any, type[Exception], str, dict[str, Any]]] = [
+    (
+        lambda a: dataclasses.replace(a, names=["a", "b"]),
+        InvalidArgumentError,
+        "hazards.names must be a tuple of source names.",
+        {**_NAMES_FIELDS, "argument_value": "['a', 'b']"},
+    ),
+    (
+        lambda a: dataclasses.replace(a, names=("a", 2)),
+        InvalidArgumentError,
+        "hazards.names must be a tuple of source names.",
+        {**_NAMES_FIELDS, "argument_value": "('a', 2)"},
+    ),
+    (
+        lambda a: dataclasses.replace(a, names=("a",)),
+        InvalidArgumentError,
+        "These statistics need two or three sources; got 1.",
+        {"argument_name": "hazards", "argument_value": "1 names", "valid_values": "two or three source names"},
+    ),
+    (
+        lambda a: dataclasses.replace(a, cadence="weekly"),
+        InvalidArgumentError,
+        "hazards.cadence must be one of ('daily', 'monthly').",
+        _CADENCE_FIELDS,
+    ),
+    (
+        lambda a: dataclasses.replace(a, metadata=[]),
+        InvalidArgumentError,
+        "hazards.metadata must be a mapping.",
+        _METADATA_FIELDS,
+    ),
+    (
+        lambda a: "x",
+        InvalidArgumentError,
+        "hazards must be an AlignedHazards instance built by compound.harmonize().",
+        {"argument_name": "hazards", "argument_value": "str", "valid_values": "AlignedHazards"},
+    ),
+    (
+        lambda a: dataclasses.replace(a, time=a.time.astype("datetime64[M]")),
+        InputTypeError,
+        "hazards.time must be a datetime64[D] array of observed civil days, not ndarray with dtype datetime64[M].",
+        {"expected_type": np.datetime64, "actual_type": np.ndarray},
+    ),
+    (
+        lambda a: dataclasses.replace(a, time=a.time.reshape(1, 3)),
+        DataShapeError,
+        "hazards.time must be one-dimensional; got 2 dimensions.",
+        {"expected_shape": "(time,)", "actual_shape": (1, 3)},
+    ),
+    (
+        lambda a: dataclasses.replace(a, time=_NAT_TIME),
+        CoordinateValidationError,
+        "hazards.time must hold at least one non-NaT date; a manual AlignedHazards is validated, not trusted.",
+        {"coordinate_name": "time", "reason": "NaT or no dates"},
+    ),
+    (
+        # an empty vector is rejected here, not later as a column-count mismatch
+        lambda a: dataclasses.replace(a, time=np.array([], dtype="datetime64[D]")),
+        CoordinateValidationError,
+        "hazards.time must hold at least one non-NaT date; a manual AlignedHazards is validated, not trusted.",
+        {"coordinate_name": "time", "reason": "NaT or no dates"},
+    ),
+    (
+        lambda a: dataclasses.replace(a, time=a.time[::-1]),
+        CoordinateValidationError,
+        _TIME_ORDER,
+        _TIME_ORDER_FIELDS,
+    ),
+    (
+        lambda a: dataclasses.replace(
+            a, time=np.array(["2000-01-01", "2000-01-02", "2000-03-01"], dtype="datetime64[D]")
+        ),
+        CoordinateValidationError,
+        "hazards.time must label each monthly step by the first civil day of its calendar month; "
+        "two labels in one month would count that month twice.",
+        {"coordinate_name": "time", "reason": "monthly step not normalized to its first civil day"},
+    ),
+    (
+        lambda a: dataclasses.replace(a, exceedance=a.exceedance.astype(float)),
+        InputTypeError,
+        "hazards.exceedance must be a plain Boolean numpy array, not ndarray.",
+        _ARRAY_TYPE,
+    ),
+    (
+        lambda a: dataclasses.replace(a, valid=a.valid.tolist()),
+        InputTypeError,
+        "hazards.valid must be a plain Boolean numpy array, not list.",
+        {"expected_type": np.ndarray, "actual_type": list},
+    ),
+    (
+        lambda a: dataclasses.replace(a, exceedance=a.exceedance[0]),
+        DataShapeError,
+        "hazards.exceedance must be shaped (hazard, time, *cells); got 1 dimensions.",
+        _ROW_SHAPE,
+    ),
+    (
+        lambda a: dataclasses.replace(a, exceedance=a.exceedance[:1]),
+        DataShapeError,
+        "hazards.exceedance must hold one row per source name; got 1 rows for 2 names.",
+        {"expected_shape": "(2, 3, *cells)", "actual_shape": (1, 3)},
+    ),
+    (
+        lambda a: dataclasses.replace(a, exceedance=a.exceedance[:, :2]),
+        DataShapeError,
+        "hazards.exceedance must hold one column per observed date; got 2 columns for 3 dates.",
+        {"expected_shape": "(2, 3, *cells)", "actual_shape": (2, 2)},
+    ),
+    (
+        lambda a: dataclasses.replace(a, valid=a.valid[:, :2]),
+        DataShapeError,
+        "hazards.exceedance and hazards.valid must have the same shape.",
+        {"expected_shape": "(2, 3)", "actual_shape": (2, 2)},
+    ),
+    # When several fields are wrong, the first check names the failure: names, cadence, metadata,
+    # time, then the arrays (exceedance type and rank before valid).
+    (
+        lambda a: dataclasses.replace(a, names=("a", "a"), cadence="weekly"),
+        InvalidArgumentError,
+        "hazards.names must be unique; got ['a', 'a'].",
+        {"argument_name": "hazards", "argument_value": None, "valid_values": "distinct source names"},
+    ),
+    (
+        lambda a: dataclasses.replace(a, cadence="weekly", metadata=[], time=a.time[::-1]),
+        InvalidArgumentError,
+        "hazards.cadence must be one of ('daily', 'monthly').",
+        _CADENCE_FIELDS,
+    ),
+    (
+        lambda a: dataclasses.replace(a, metadata=[], time=a.time[::-1]),
+        InvalidArgumentError,
+        "hazards.metadata must be a mapping.",
+        _METADATA_FIELDS,
+    ),
+    (
+        lambda a: dataclasses.replace(a, time=a.time[::-1], exceedance=a.exceedance[0]),
+        CoordinateValidationError,
+        _TIME_ORDER,
+        _TIME_ORDER_FIELDS,
+    ),
+    (
+        lambda a: dataclasses.replace(a, exceedance=a.exceedance[0], valid=a.valid.tolist()),
+        DataShapeError,
+        "hazards.exceedance must be shaped (hazard, time, *cells); got 1 dimensions.",
+        _ROW_SHAPE,
+    ),
+    (
+        lambda a: dataclasses.replace(a, exceedance=a.exceedance.astype(float), valid=a.valid[:, :2]),
+        InputTypeError,
+        "hazards.exceedance must be a plain Boolean numpy array, not ndarray.",
+        _ARRAY_TYPE,
+    ),
+]
+
+
+@pytest.mark.parametrize(("change", "error", "message", "fields"), _REPLACEMENTS)
+def test_malformed_hazards_keep_their_error_type_message_and_fields(
+    change: Any, error: type[Exception], message: str, fields: dict[str, Any]
+) -> None:
+    """Pin each manual-AlignedHazards check's type, full text, fields, and place in the check order."""
+    hazards = change(align(_TWO_SOURCES))
+    with pytest.raises(error) as caught:
+        compound.joint_statistics(hazards)
+    assert type(caught.value) is error
+    assert str(caught.value) == message
+    assert {name: getattr(caught.value, name) for name in fields} == fields
 
 
 def test_rejects_a_manually_constructed_result_with_bad_arrays() -> None:
