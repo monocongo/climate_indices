@@ -13,6 +13,7 @@ import scipy.stats
 
 import climate_indices
 from climate_indices import compute, suitability
+from climate_indices._distributions import gev as gev_family
 from climate_indices._distributions import loglogistic as loglogistic_family
 from climate_indices.drought import indices
 from climate_indices.exceptions import (
@@ -52,6 +53,12 @@ def _calibration_sample(values: np.ndarray, scale=1):
     """The scaled calibration sample, (years, 12), recomputed independently of the module."""
     scaled = compute.prepare_scaled(values, scale, MONTHLY)
     return scaled[CAL_START - START : CAL_END - START + 1]
+
+
+def _gev_transform(values, loc, scale, shape, output_scale="normal"):
+    """The family's transform of ``values`` at fixed GEV parameters (classic zero handling is ignored by the family)."""
+    parameters = {"loc": loc, "scale": scale, "shape": shape}
+    return gev_family.transform(None, values, parameters, None, output_scale, "classic")
 
 
 def _spei_inputs(*, k: float, seed: int = 1, years: int = 150) -> tuple[np.ndarray, np.ndarray]:
@@ -862,8 +869,8 @@ class TestGevCandidate:
         """exp(log f) equals dF/dx, with F from the transform (a different code path from the density)."""
         x = np.array([0.5, 1.0, 2.0, 3.0])
         step = 1e-6
-        upper = compute._gev_fit(x + step, 2.0, 1.5, shape, output_scale="probability")
-        lower = compute._gev_fit(x - step, 2.0, 1.5, shape, output_scale="probability")
+        upper = _gev_transform(x + step, 2.0, 1.5, shape, output_scale="probability")
+        lower = _gev_transform(x - step, 2.0, 1.5, shape, output_scale="probability")
         params = {"loc": np.full(4, 2.0), "scale": np.full(4, 1.5), "shape": np.full(4, shape)}
         density = np.exp(suitability._log_density(Distribution.gev, x, params))
         # a central difference of a smooth CDF is accurate to about step**2 plus rounding / step
@@ -893,7 +900,7 @@ class TestGevCandidate:
         usable = suitability._usable(Distribution.gev, params)
         np.testing.assert_array_equal(usable, [True, False, False, False])
         # and it is the predicate the transform applies: a position it cannot transform is NaN
-        transformed = compute._gev_fit(
+        transformed = _gev_transform(
             np.ones(4), params["loc"], params["scale"], params["shape"], output_scale="probability"
         )
         np.testing.assert_array_equal(np.isfinite(transformed), usable)

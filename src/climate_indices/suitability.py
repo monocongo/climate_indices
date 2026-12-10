@@ -126,11 +126,6 @@ _ROUTE_CANDIDATES: dict[str, tuple[Distribution, ...]] = {
     "spei": (Distribution.pearson, Distribution.gamma, Distribution.loglogistic, Distribution.gev),
 }
 
-# fitting-method labels for families not yet migrated into _distributions/
-_FITTING_METHODS = {
-    Distribution.gev: "l_moments",
-}
-
 
 def _has_zero_mass(distribution: Distribution) -> bool:
     """Whether ``distribution`` carries a single lower zero mass ``prob_zero`` (gamma, Pearson Type III)."""
@@ -141,18 +136,9 @@ def _has_zero_mass(distribution: Distribution) -> bool:
 def _fitting_method(distribution: Distribution) -> str:
     """Estimator label for ``distribution`` provenance."""
     entry = _distributions.FAMILIES.get(distribution)
-    if entry is not None and entry.fitting_method is not None:
-        return entry.fitting_method
-    return _FITTING_METHODS[distribution]
-
-
-def _migrated_to_suitability(entry: _distributions.Family | None) -> bool:
-    """Whether ``entry`` has migrated its suitability math into ``_distributions/``.
-
-    Temporary bridge while GEV still carries no ``cdf`` or ``usable`` in ``FAMILIES``;
-    removed once PR 5 migrates it.
-    """
-    return entry is not None and entry.logpdf is not None and entry.ppf is not None
+    if entry is None or entry.fitting_method is None:
+        raise ValueError(f"{distribution} has no fitting method in suitability")
+    return entry.fitting_method
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -395,30 +381,17 @@ def _prepare_values(
 def _log_density(distribution: Distribution, sample: np.ndarray, p: dict[str, np.ndarray]) -> np.ndarray:
     """Log-density of the continuous part of one family at its fitted parameters."""
     entry = _distributions.FAMILIES.get(distribution)
-    if entry is not None and entry.logpdf is not None:
-        return entry.logpdf(sample, p)
-    with np.errstate(all="ignore"):
-        if distribution is Distribution.gev:
-            # Hosking's shape k is SciPy's c; the density is -inf outside the fitted support
-            density: np.ndarray = scipy.stats.genextreme.logpdf(sample, p["shape"], loc=p["loc"], scale=p["scale"])
-        else:
-            raise ValueError(f"{distribution} has no likelihood in suitability")
-    return density
+    if entry is None or entry.logpdf is None:
+        raise ValueError(f"{distribution} has no likelihood in suitability")
+    return entry.logpdf(sample, p)
 
 
 def _usable(distribution: Distribution, p: dict[str, np.ndarray]) -> np.ndarray:
     """Where a fit has usable parameters, by the same predicates the existing fits use."""
     entry = _distributions.FAMILIES.get(distribution)
-    if _migrated_to_suitability(entry) and entry is not None and entry.usable is not None:
-        return entry.usable(p)
-    if distribution is Distribution.gev:
-        # the predicate _gev_fit uses: an unfitted step is reported with a zero scale
-        loc, scale, shape = p["loc"], p["scale"], p["shape"]
-        ok = np.isfinite(loc) & np.isfinite(scale) & np.isfinite(shape) & (scale > 0)
-    else:
+    if entry is None or entry.usable is None:
         raise ValueError(f"{distribution} has no likelihood in suitability")
-    result: np.ndarray = ok
-    return result
+    return entry.usable(p)
 
 
 def _score_fit(
@@ -498,28 +471,18 @@ _BOOTSTRAP_BATCH_ELEMENTS = 1_000_000
 def _continuous_cdf(distribution: Distribution, x: np.ndarray, p: dict[str, np.ndarray]) -> np.ndarray:
     """CDF of the continuous part of one family at its fitted parameters; NaN where ``x`` is NaN."""
     entry = _distributions.FAMILIES.get(distribution)
-    if _migrated_to_suitability(entry) and entry is not None and entry.cdf is not None:
-        with np.errstate(all="ignore"):
-            return entry.cdf(x, p)
+    if entry is None or entry.cdf is None:
+        raise ValueError(f"{distribution} has no likelihood in suitability")
     with np.errstate(all="ignore"):
-        if distribution is Distribution.gev:
-            probability: np.ndarray = scipy.stats.genextreme.cdf(x, p["shape"], loc=p["loc"], scale=p["scale"])
-        else:
-            raise ValueError(f"{distribution} has no likelihood in suitability")
-    return probability
+        return entry.cdf(x, p)
 
 
 def _continuous_ppf(distribution: Distribution, u: np.ndarray, p: dict[str, np.ndarray]) -> np.ndarray:
     """Quantile function of the continuous part of one family at its fitted parameters."""
     entry = _distributions.FAMILIES.get(distribution)
-    if entry is not None and entry.ppf is not None:
-        return entry.ppf(u, p)
-    with np.errstate(all="ignore"):
-        if distribution is Distribution.gev:
-            quantile: np.ndarray = scipy.stats.genextreme.ppf(u, p["shape"], loc=p["loc"], scale=p["scale"])
-        else:
-            raise ValueError(f"{distribution} has no likelihood in suitability")
-    return quantile
+    if entry is None or entry.ppf is None:
+        raise ValueError(f"{distribution} has no likelihood in suitability")
+    return entry.ppf(u, p)
 
 
 def _pit_statistics(

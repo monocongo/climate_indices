@@ -20,7 +20,7 @@ from typing import Any
 
 import numpy as np
 
-from climate_indices._distributions import gamma, loglogistic, pearson
+from climate_indices._distributions import gamma, gev, loglogistic, pearson
 from climate_indices.vocabulary import Distribution, OutputScale, Periodicity, ZeroHandling
 
 __all__ = ["FAMILIES", "Family", "family"]
@@ -123,20 +123,6 @@ def _resolve_beta(
     return compute._resolve_beta_parameters(values, params, start, first, last, periodicity), None
 
 
-def _resolve_location_scale_shape(
-    kind: str,
-) -> Callable[[np.ndarray, dict[str, Any], int, int, int, Periodicity], tuple[_Parameters, np.ndarray | None]]:
-    def resolve(
-        values: np.ndarray, params: dict[str, Any], start: int, first: int, last: int, periodicity: Periodicity
-    ) -> tuple[_Parameters, np.ndarray | None]:
-        parameters = compute._resolve_location_scale_shape_parameters(
-            kind, values, params, start, first, last, periodicity
-        )
-        return parameters, None
-
-    return resolve
-
-
 def _resolve_empirical(
     values: np.ndarray, _params: dict[str, Any], start: int, first: int, last: int, periodicity: Periodicity
 ) -> tuple[_Parameters, np.ndarray | None]:
@@ -153,17 +139,6 @@ def _transform_beta(
     zero_handling: ZeroHandling,
 ) -> np.ndarray:
     return compute._beta_fit(values, p["alpha"], p["beta"], p["prob_zero"], p["prob_one"], output_scale, zero_handling)
-
-
-def _transform_gev(
-    _fitted: Any,
-    values: np.ndarray,
-    p: _Parameters,
-    _sample: np.ndarray | None,
-    output_scale: OutputScale,
-    _zero_handling: ZeroHandling,
-) -> np.ndarray:
-    return compute._gev_fit(values, p["loc"], p["scale"], p["shape"], output_scale)
 
 
 def _transform_empirical(
@@ -236,8 +211,13 @@ FAMILIES: dict[Distribution, Family] = {
         keys=("loc", "scale", "shape"),
         masses=(),
         validate=_validate_complete_set(("loc", "scale", "shape"), "gev"),
-        resolve=_resolve_location_scale_shape("gev"),
-        transform=_transform_gev,
+        resolve=gev.resolve,
+        transform=gev.transform,
+        cdf=gev.cdf,
+        ppf=gev.ppf,
+        logpdf=gev.logpdf,
+        usable=gev.usable,
+        fitting_method="l_moments",
     ),
     Distribution.beta: Family(
         keys=("alpha", "beta", "prob_zero", "prob_one"),
