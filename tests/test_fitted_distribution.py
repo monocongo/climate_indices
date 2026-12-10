@@ -7,6 +7,7 @@ import pytest
 import scipy.stats
 
 from climate_indices import compute
+from climate_indices._distributions import empirical as empirical_family
 from climate_indices.drought import indices
 from climate_indices.exceptions import InvalidArgumentError
 
@@ -222,7 +223,7 @@ def test_empirical_masked_partial_year_is_prepared_once() -> None:
     values = np.ma.array(np.arange(121.0), mask=np.arange(121) == 0)
     with (
         mock.patch.object(np.ma, "filled", wraps=np.ma.filled) as filled,
-        mock.patch.object(compute, "_empirical_fit", wraps=compute._empirical_fit) as kernel,
+        mock.patch.object(empirical_family, "rank", wraps=empirical_family.rank) as kernel,
     ):
         result = compute.fit_and_standardize(
             values, indices.Distribution.empirical, 2000, 2000, 2009, compute.Periodicity.monthly

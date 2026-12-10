@@ -20,6 +20,7 @@ import xarray as xr
 
 import climate_indices
 from climate_indices import compute, energy, utils
+from climate_indices._distributions import empirical as empirical_family
 from climate_indices.drought import indices
 from climate_indices.exceptions import InvalidArgumentError
 
@@ -197,8 +198,8 @@ class TestFebruary29AndYearBoundary:
     def test_holdout_does_not_depend_on_the_calibration_memory_layout(self) -> None:
         calibration = np.random.default_rng(1407).normal(size=(12, HOURS_PER_YEAR))
 
-        c_order = compute._pooled_empirical_counts(calibration, calibration, POOL_WINDOW_DAYS)
-        fortran_order = compute._pooled_empirical_counts(calibration, np.asfortranarray(calibration), POOL_WINDOW_DAYS)
+        c_order = empirical_family._pooled_counts(calibration, calibration, POOL_WINDOW_DAYS)
+        fortran_order = empirical_family._pooled_counts(calibration, np.asfortranarray(calibration), POOL_WINDOW_DAYS)
 
         for expected, actual in zip(c_order, fortran_order, strict=True):
             np.testing.assert_array_equal(actual, expected)

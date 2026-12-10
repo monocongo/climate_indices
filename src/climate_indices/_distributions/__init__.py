@@ -20,7 +20,7 @@ from typing import Any
 
 import numpy as np
 
-from climate_indices._distributions import beta, gamma, gev, loglogistic, pearson
+from climate_indices._distributions import beta, empirical, gamma, gev, loglogistic, pearson
 from climate_indices.vocabulary import Distribution, OutputScale, Periodicity, ZeroHandling
 
 __all__ = ["FAMILIES", "Family", "family"]
@@ -51,7 +51,7 @@ class Family:
     validate_support: Callable[[np.ndarray], None] | None = None
     #: Continuous CDF, inverse CDF, log-density, and usability predicate. A family that ``suitability`` can
     #: score supplies all four (and ``fit_diagnostics`` also uses them where ``supports_diagnostics`` is
-    #: True). A family that leaves them unset (empirical until its PR) is not a candidate, and
+    #: True). A family that leaves them unset (empirical) is not a candidate, and
     #: ``suitability`` raises ``ValueError`` for it. Beta sets only the ``cdf`` its transform uses, and it is
     #: not a candidate (ADR-0028).
     cdf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
@@ -111,32 +111,6 @@ def _validate_complete_set(keys: tuple[str, ...], label: str) -> Callable[[np.nd
             compute._validate_pearson_parameter_cells(values, tuple(zip(keys, supplied, strict=True)))
 
     return validate
-
-
-def _validate_empirical(_values: np.ndarray, params: dict[str, Any]) -> None:
-    compute._validate_empirical_fitting_params(Distribution.empirical, params)
-
-
-def _resolve_empirical(
-    values: np.ndarray, _params: dict[str, Any], start: int, first: int, last: int, periodicity: Periodicity
-) -> tuple[_Parameters, np.ndarray | None]:
-    calibration_values, _, _ = compute._calibration_block(values, start, first, last, periodicity)
-    return {}, calibration_values
-
-
-def _transform_empirical(
-    fitted: Any,
-    values: np.ndarray,
-    _p: _Parameters,
-    sample: np.ndarray | None,
-    output_scale: OutputScale,
-    _zero_handling: ZeroHandling,
-) -> np.ndarray:
-    if sample is None:
-        raise ValueError("An empirical fit requires a Calibration Period sample")
-    return compute._empirical_fit(
-        values, sample, output_scale, pool_window_days=fitted.pool_window_days, scale=fitted.scale
-    )
 
 
 #: The families, in the order ``compute._PARAMETER_KEYS`` has always listed them.
@@ -215,9 +189,9 @@ FAMILIES: dict[Distribution, Family] = {
     Distribution.empirical: Family(
         keys=(),
         masses=(),
-        validate=_validate_empirical,
-        resolve=_resolve_empirical,
-        transform=_transform_empirical,
+        validate=empirical.validate,
+        resolve=empirical.resolve,
+        transform=empirical.transform,
         keeps_sample=True,
     ),
 }

@@ -20,6 +20,7 @@ import numpy as np
 import pytest
 
 from climate_indices import _native_backend, compute, fire
+from climate_indices._distributions import empirical as empirical_family
 from climate_indices.drought import eto, indices, palmer, pm_eto
 from climate_indices.fire import _native as fire_native
 from climate_indices.flood import _native as flood_native
@@ -264,7 +265,7 @@ def test_distribution_helpers_keep_python_without_native_kernels(
         if kernel == "gamma_ks_statistics":
             result = compute._native_gamma_ks_statistics(values, np.ones(1), np.ones(1))
         else:
-            result = compute._native_empirical_fit(values, values, "probability")
+            result = empirical_family._native_rank(values, values, "probability")
     assert result is None
 
 

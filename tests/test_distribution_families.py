@@ -206,7 +206,7 @@ def test_an_empirical_fit_hands_its_pool_window_and_scale_to_the_kernel(monkeypa
         seen.update(output_scale=output_scale, **keywords)
         return values
 
-    monkeypatch.setattr(compute, "_empirical_fit", kernel)
+    monkeypatch.setattr(empirical_family, "rank", kernel)
     fitted = types.SimpleNamespace(pool_window_days=5, scale=3)
     values, sample = np.arange(4.0), np.arange(8.0)
 

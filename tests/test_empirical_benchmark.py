@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from climate_indices import compute
+from climate_indices._distributions import empirical as empirical_family
 from tests import conftest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "benchmarks" / "empirical_transform.py"
@@ -52,7 +53,7 @@ def test_empirical_benchmark_guards(monkeypatch, capsys, optimize, case, error, 
             return np.full_like(data, np.nan)
         return data
 
-    monkeypatch.setattr(compute, "_empirical_fit", transform)
+    monkeypatch.setattr(empirical_family, "rank", transform)
     code = compile(SCRIPT.read_text(), str(SCRIPT), "exec", optimize=optimize)
     if error is not None:
         with pytest.raises(error, match=message):
