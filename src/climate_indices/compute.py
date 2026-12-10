@@ -1105,15 +1105,23 @@ def _ks_exact_p_value(sorted_values: np.ndarray, cdf_values: np.ndarray) -> Any:
 
 
 def _warn_poor_fit(
-    poor_fits: list[tuple[int, float]], distribution: Distribution, total_steps: int, *, spatial: bool = False
+    poor_fits: list[tuple[int, float]],
+    label: str,
+    distribution_name: str,
+    total_steps: int,
+    *,
+    spatial: bool = False,
 ) -> None:
-    """Emit one warning with at most five examples for a scalar or spatial fit."""
+    """Emit one warning with at most five examples for a scalar or spatial fit.
+
+    :param label: the family's name in the message, e.g. "Gamma"
+    :param distribution_name: the family's name on the warning, e.g. "gamma"
+    """
     if not poor_fits:
         return
     example_text = ", ".join(f"step {idx} (p={p:.4f})" for idx, p in poor_fits[:5])
     if len(poor_fits) > 5:
         example_text += f", and {len(poor_fits) - 5} more"
-    label = "Gamma" if distribution is Distribution.gamma else "Pearson Type III"
     unit = "time step/cell combinations" if spatial else "time steps"
     message = (
         f"{label} distribution shows poor goodness-of-fit for {len(poor_fits)} of "
@@ -1123,7 +1131,7 @@ def _warn_poor_fit(
     )
     warning = GoodnessOfFitWarning(
         message,
-        distribution_name="gamma" if distribution is Distribution.gamma else "pearson3",
+        distribution_name=distribution_name,
         threshold=GOODNESS_OF_FIT_P_VALUE_THRESHOLD,
         poor_fit_count=len(poor_fits),
         total_steps=total_steps,
@@ -1244,7 +1252,7 @@ def _check_goodness_of_fit_gamma(
         if p_value is not None:
             poor_fit_steps.append((time_step_index, p_value))
 
-    _warn_poor_fit(poor_fit_steps, Distribution.gamma, time_steps)
+    _warn_poor_fit(poor_fit_steps, "Gamma", "gamma", time_steps)
 
 
 def _spatial_poor_fits(
@@ -1346,7 +1354,7 @@ def _check_goodness_of_fit_gamma_spatial(
         ),
     )
 
-    _warn_poor_fit(poor_fits, Distribution.gamma, time_steps * cell_count, spatial=True)
+    _warn_poor_fit(poor_fits, "Gamma", "gamma", time_steps * cell_count, spatial=True)
 
 
 def _native_gamma_ks_statistics(values: np.ndarray, alphas: np.ndarray, betas: np.ndarray) -> np.ndarray | None:
@@ -1516,7 +1524,7 @@ def _check_goodness_of_fit_pearson(
         if p_value is not None:
             poor_fit_steps.append((time_step_index, p_value))
 
-    _warn_poor_fit(poor_fit_steps, Distribution.pearson, time_steps)
+    _warn_poor_fit(poor_fit_steps, "Pearson Type III", "pearson3", time_steps)
 
 
 def _check_goodness_of_fit_pearson_spatial(
@@ -1575,7 +1583,7 @@ def _check_goodness_of_fit_pearson_spatial(
         lambda column, candidate: cdf_values[(slice(0, column.size),) + candidate],
     )
 
-    _warn_poor_fit(poor_fits, Distribution.pearson, time_steps * cell_count, spatial=True)
+    _warn_poor_fit(poor_fits, "Pearson Type III", "pearson3", time_steps * cell_count, spatial=True)
 
 
 def _replace_zeros_with_nan(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -3315,7 +3323,8 @@ def fit_diagnostics(
             fallback_to_gamma=fallback_to_gamma,
             fallback_context=fallback_context,
         )
-        fell_back_to_gamma = fitted.distribution is Distribution.gamma
+        # only the fallback changes the family, so a different family on the fit is the fallback
+        fell_back_to_gamma = fitted.distribution is not distribution
     else:
         fitted = FittedDistribution.resolve(
             values,
