@@ -2,7 +2,8 @@
 
 Owns the L-moment fit, the transform, the continuous CDF, PPF, log-density and usability predicate. The shape is
 Hosking's ``k``, which is SciPy's ``genextreme`` ``c``. There is no zero mass, so ``zero_handling`` is ignored, no
-fall back to another family, and no Rust kernel: every path is NumPy. ``compute.gev_parameters`` delegates the fit to
+fall back to another family, and no native dispatch: every path is NumPy. The Rust GEV kernel in ``zero_inflated``
+has no dispatcher and is pinned against ``lmoments.cdfgev`` (#1755). ``compute.gev_parameters`` delegates the fit to
 :func:`fit_parameters` and keeps the logging, and ``compute.transform_fitted_gev`` remains a thin public wrapper.
 """
 
