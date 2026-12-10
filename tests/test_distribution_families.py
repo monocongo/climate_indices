@@ -802,7 +802,7 @@ def test_the_gev_cdf_is_the_arithmetic_of_the_deleted_transform_to_the_last_bit(
     np.testing.assert_array_equal(gev_family.cdf(_GEV_GRID, parameters), reference)
     probability = gev_family.transform(None, _GEV_GRID, parameters, None, "probability", "classic")
     np.testing.assert_array_equal(probability, reference)
-    if shape not in (0.0, 1e-3):
+    if shape != 0.0:
         # control: the grid tells ``log1p`` from ``log(1 - k z)`` by their last bits, so the equality above would
         # fail if the family used another form
         assert (reference != _gev_cdf_reference(_GEV_GRID, 3.0, 2.0, shape, log1p=False)).any()
@@ -818,6 +818,9 @@ def test_suitability_scores_gev_through_the_transforms_cdf() -> None:
         }
         scored = suitability._continuous_cdf(Distribution.gev, _GEV_GRID, parameters)
         np.testing.assert_array_equal(scored, _gev_cdf_reference(_GEV_GRID, 3.0, 2.0, shape))
+        # the one intended numerical move: the descent from SciPy's CDF changes only the last bit
+        scipy_scored = scipy.stats.genextreme.cdf(_GEV_GRID, shape, loc=3.0, scale=2.0)
+        assert np.abs(scored - scipy_scored).max() <= 2 * np.finfo(np.float64).eps
 
 
 @pytest.mark.parametrize(
@@ -969,7 +972,9 @@ def test_compute_gev_parameters_delegates_the_fit_to_the_family(monkeypatch: pyt
 
 
 def test_gev_fit_parameters_counts_its_fits_and_zeroes_a_step_it_cannot_fit() -> None:
-    block = scipy.stats.genextreme.rvs(-0.1, loc=10.0, scale=2.0, size=(40, 3), random_state=3)
+    # a fixed quantile grid, not a sampled draw: the exact failure count below must not move with SciPy's sampler
+    quantiles = np.linspace(0.02, 0.98, 40)[:, np.newaxis] * np.ones((1, 3))
+    block = gev_family.ppf(quantiles, {"loc": np.full(3, 10.0), "scale": np.full(3, 2.0), "shape": np.full(3, -0.1)})
     block[:, 1] = 5.0  # a constant step has no L-scale, so no GEV
     locs, scales, shapes, failed, total = gev_family.fit_parameters(block, 3)
     assert (failed, total) == (1, 3)
