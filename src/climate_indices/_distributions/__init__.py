@@ -46,9 +46,10 @@ class Family:
     resolve: Callable[[np.ndarray, dict[str, Any], int, int, int, Periodicity], tuple[_Parameters, np.ndarray | None]]
     #: Run the kernel: ``(fitted, values, parameters, sample, output_scale, zero_handling)``.
     transform: Callable[[Any, np.ndarray, _Parameters, np.ndarray | None, OutputScale, ZeroHandling], np.ndarray]
-    #: Continuous CDF, inverse CDF, log-density, and usability predicate. Migrated families supply all
-    #: four for ``suitability`` (and ``fit_diagnostics`` where ``supports_diagnostics`` is True); a family
-    #: that has not migrated yet leaves them unset and ``suitability`` keeps its own copy until its PR.
+    #: Continuous CDF, inverse CDF, log-density, and usability predicate. A family that ``suitability`` can
+    #: score supplies all four (and ``fit_diagnostics`` also uses them where ``supports_diagnostics`` is
+    #: True). A family that leaves them unset (beta and empirical until their PRs) is not a candidate, and
+    #: ``suitability`` raises ``ValueError`` for it.
     cdf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
     ppf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
     logpdf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None

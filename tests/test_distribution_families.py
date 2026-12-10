@@ -778,17 +778,68 @@ def test_every_suitability_candidate_family_carries_its_math() -> None:
 _GEV = {"loc": 3.0, "scale": 2.0, "shape": 0.2}
 
 
+def _gev_cdf_reference(x: np.ndarray, loc: float, scale: float, shape: float, *, log1p: bool = True) -> np.ndarray:
+    """The arithmetic of the deleted ``compute._gev_fit``, step for step, so the last bit is what is compared.
+
+    ``log1p=False`` writes ``log(1 - k z)`` instead: the same function, rounded differently.
+    """
+    with np.errstate(all="ignore"):
+        z = (x - loc) / scale
+        shape_z = shape * z
+        stretched = -np.log1p(-shape_z) if log1p else -np.log(1.0 - shape_z)
+        y = z if shape == 0.0 else stretched / shape
+        probabilities = np.exp(-np.exp(-y))
+    return np.where(shape_z >= 1.0, 1.0 if shape > 0.0 else 0.0, probabilities)
+
+
+_GEV_GRID = np.linspace(-40.0, 60.0, 20001)
+
+
+@pytest.mark.parametrize("shape", [-0.4, -1e-3, 0.0, 1e-3, 0.1, 0.4])
+def test_the_gev_cdf_is_the_arithmetic_of_the_deleted_transform_to_the_last_bit(shape: float) -> None:
+    parameters = {"loc": 3.0, "scale": 2.0, "shape": shape}
+    reference = _gev_cdf_reference(_GEV_GRID, 3.0, 2.0, shape)
+    np.testing.assert_array_equal(gev_family.cdf(_GEV_GRID, parameters), reference)
+    probability = gev_family.transform(None, _GEV_GRID, parameters, None, "probability", "classic")
+    np.testing.assert_array_equal(probability, reference)
+    if shape not in (0.0, 1e-3):
+        # control: the grid tells ``log1p`` from ``log(1 - k z)`` by their last bits, so the equality above would
+        # fail if the family used another form
+        assert (reference != _gev_cdf_reference(_GEV_GRID, 3.0, 2.0, shape, log1p=False)).any()
+
+
 def test_suitability_scores_gev_through_the_transforms_cdf() -> None:
     """``suitability`` and the index share one GEV CDF, so a goodness-of-fit statistic agrees with the index to the bit."""
-    x = np.linspace(-40.0, 60.0, 20001)
     for shape in (-0.4, 0.1, 0.4):
-        parameters = {"loc": np.full(x.shape, 3.0), "scale": np.full(x.shape, 2.0), "shape": np.full(x.shape, shape)}
-        scored = suitability._continuous_cdf(Distribution.gev, x, parameters)
-        np.testing.assert_array_equal(scored, gev_family.cdf(x, parameters))
-        np.testing.assert_array_equal(scored, gev_family.transform(None, x, parameters, None, "probability", "classic"))
-        # control: SciPy's ``log1p`` rounds some of these last bits differently, so the equality above is not an
-        # accident of two implementations agreeing everywhere
-        assert (scored != scipy.stats.genextreme.cdf(x, shape, loc=3.0, scale=2.0)).any(), shape
+        parameters = {
+            "loc": np.full(_GEV_GRID.shape, 3.0),
+            "scale": np.full(_GEV_GRID.shape, 2.0),
+            "shape": np.full(_GEV_GRID.shape, shape),
+        }
+        scored = suitability._continuous_cdf(Distribution.gev, _GEV_GRID, parameters)
+        np.testing.assert_array_equal(scored, _gev_cdf_reference(_GEV_GRID, 3.0, 2.0, shape))
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"loc": 0.0, "scale": 1.0, "shape": 0.0},
+        {"loc": 0.0, "scale": 1.0, "shape": 0.5},
+        {"loc": 0.0, "scale": 1.0, "shape": -0.5},
+        {"loc": 0.0, "scale": 0.0, "shape": 0.1},
+        {"loc": np.inf, "scale": 1.0, "shape": 0.1},
+        {"loc": 0.0, "scale": 1.0, "shape": np.inf},
+        {"loc": 0.0, "scale": 1.0, "shape": np.nan},
+    ],
+    ids=["gumbel", "upper-end", "lower-end", "zero-scale", "inf-loc", "inf-shape", "nan-shape"],
+)
+def test_the_gev_cdf_gives_the_same_values_under_a_raising_numpy_error_policy(parameters: dict[str, float]) -> None:
+    """The transform runs under whatever policy the caller set, so every edge must be silenced inside the CDF itself."""
+    x = np.array([-100.0, 0.0, 2.0, 3.0, 100.0, np.nan])
+    with np.errstate(all="ignore"):
+        expected = gev_family.cdf(x, parameters)
+    with np.errstate(all="raise"):
+        np.testing.assert_array_equal(gev_family.cdf(x, parameters), expected)
 
 
 def test_gev_ppf_logpdf_and_usable_match_definitions() -> None:

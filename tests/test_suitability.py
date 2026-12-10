@@ -912,6 +912,21 @@ class TestGevCandidate:
         with pytest.raises(ValueError, match="no likelihood"):
             suitability._usable(Distribution.empirical, params)
 
+    @pytest.mark.parametrize("distribution", [Distribution.beta, Distribution.empirical])
+    def test_a_family_with_no_suitability_math_raises_from_every_table_lookup(self, distribution):
+        """Beta and empirical are no candidates: each lookup raises, and ``_fitting_method`` no longer raises KeyError."""
+        params = {"loc": np.zeros(1), "scale": np.ones(1), "shape": np.zeros(1)}
+        for lookup in (
+            lambda: suitability._log_density(distribution, np.zeros(1), params),
+            lambda: suitability._usable(distribution, params),
+            lambda: suitability._continuous_cdf(distribution, np.zeros(1), params),
+            lambda: suitability._continuous_ppf(distribution, np.full(1, 0.5), params),
+        ):
+            with pytest.raises(ValueError, match="no likelihood"):
+                lookup()
+        with pytest.raises(ValueError, match="no fitting method"):
+            suitability._fitting_method(distribution)
+
     def test_log_likelihood_is_the_summed_closed_form_at_the_returned_parameters(self):
         precip, pet = _spei_inputs(k=-0.3)
         result = _compare(precip, index="spei", pet_mm=pet, calibration_year_final=START + 149)
@@ -969,6 +984,11 @@ class TestGevCandidate:
         assert result.best[2] != position
         assert all(params[key][2] == 0.0 for key in ("loc", "scale", "shape"))
         assert (~result.fit_failed[position]).any()
+        # the family's CDF gives a number at a zero scale (SciPy's gave NaN), so only the mask keeps it out of the PIT
+        goodness = result.goodness_of_fit
+        assert np.isnan(goodness.ks_statistic[position, 2])
+        assert np.isnan(goodness.ad_statistic[position, 2])
+        assert np.isfinite(goodness.ks_statistic[position, 0])
 
     def test_a_sample_outside_the_fitted_support_does_not_rank(self):
         """Zero likelihood is a failed candidate: -inf log-likelihood, NaN criteria, and never `best`."""
