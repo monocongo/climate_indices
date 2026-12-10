@@ -1166,6 +1166,11 @@ def _apply_calculation_metadata(output_attrs: dict[str, Any], calculation_metada
 # read would re-apply it to different values and a different dtype
 _STALE_INPUT_ATTRS = ("dtype", "_Unsigned", "scale_factor", "add_offset", "_FillValue", "missing_value")
 
+# CF Range Omission: an input's valid range bounds the input quantity (rainfall, temperature),
+# and CF readers may mask every output value outside it. An output carries a range only when
+# its ``cf_metadata`` or adapter declares one.
+_INPUT_RANGE_ATTRS = ("valid_min", "valid_max", "valid_range", "actual_range")
+
 
 def build_output_attrs(
     input_da: xr.DataArray,
@@ -1204,13 +1209,14 @@ def build_output_attrs(
         - Attribute layering: input attrs → CF metadata → calculation metadata → version
           and provenance → history
         - Provenance attributes an input carries are never inherited (see :doc:`provenance`)
+        - Input valid ranges are never inherited; declare an output range through ``cf_metadata``
     """
     # deep-copy DA-level attrs for output (prevents mutation); an input's own
     # provenance describes the input, so the output records it as upstream instead
     output_attrs = copy.deepcopy(input_da.attrs)
     for key in provenance.OWN_ATTRS:
         output_attrs.pop(key, None)
-    for key in _STALE_INPUT_ATTRS:
+    for key in (*_STALE_INPUT_ATTRS, *_INPUT_RANGE_ATTRS):
         output_attrs.pop(key, None)
 
     # apply CF metadata overrides to DA-level attrs only
@@ -1379,15 +1385,13 @@ def _resolve_cf_metadata(
 
 
 def _apply_output_range_attributes(output_attrs: dict[str, Any], func_name: str, valid_kwargs: dict[str, Any]) -> None:
-    """Drop inherited input bounds that do not describe the computed output.
+    """Declare the output range of PNP and ``_spai``.
 
-    The input's precipitation range does not describe the dimensionless ratio,
-    so PNP declares ``valid_min`` 0.0 with no finite upper bound, as the CLI
-    path (``_cli_output.build_index_attrs``) already does.
+    ``build_output_attrs`` already omits the input's range. PNP is a ratio, so it
+    declares ``valid_min`` 0.0 with no finite upper bound, as the CLI path
+    (``_cli_output.build_index_attrs``) already does.
     """
     if func_name in {"percentage_of_normal", "_spai"}:
-        for attr in ("valid_min", "valid_max", "valid_range", "actual_range"):
-            output_attrs.pop(attr, None)
         if func_name == "_spai":
             output_attrs.update(standardized_output_bounds(valid_kwargs.get("output_scale", "normal")))
         else:
@@ -1495,8 +1499,6 @@ def _apply_spi_output_attributes(
 ) -> None:
     """Apply SPI bounds and references without discarding a caller's distinct reference."""
     compute.validate_output_scale(valid_kwargs.get("output_scale", "normal"))
-    output_attrs.pop("valid_range", None)
-    output_attrs.pop("actual_range", None)
     spi_attrs = spi_output_attributes(
         valid_kwargs.get("zero_handling", "classic"), valid_kwargs.get("output_scale", "normal")
     )

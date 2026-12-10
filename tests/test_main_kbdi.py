@@ -16,6 +16,9 @@ import xarray as xr
 from climate_indices import __main__ as cli_main
 from climate_indices import _cli, compute
 
+# the precipitation file declares a range that describes rainfall, never the index
+_PRECIP_RANGE = {"valid_min": 0.0, "valid_max": 1234.5, "valid_range": [0.0, 1234.5], "actual_range": [0.0, 99.5]}
+
 # KBDI derives mean annual precipitation from at least 30 * 365 days of record
 _DAILY_PERIODS = 11000
 
@@ -25,7 +28,7 @@ def kbdi_datasets():
     time = xr.date_range("1990-01-01", periods=_DAILY_PERIODS, freq="D")
     rng = np.random.default_rng(42)
     precip = xr.Dataset(
-        {"precip": ("time", rng.gamma(2.0, 2.0, _DAILY_PERIODS), {"units": "mm"})},
+        {"precip": ("time", rng.gamma(2.0, 2.0, _DAILY_PERIODS), {"units": "mm", **_PRECIP_RANGE})},
         coords={"time": time},
     )
     temperature = xr.Dataset(
@@ -222,6 +225,7 @@ class TestKBDIProcessing:
             assert dataset[var_name].attrs["long_name"] == "Keetch-Byram Drought Index"
             assert dataset[var_name].attrs["units"] == cf_units
             assert dataset[var_name].attrs["climate_indices_variant"] == variant
+            assert not set(_PRECIP_RANGE) & dataset[var_name].attrs.keys()
             assert dataset[var_name].sizes["time"] == _DAILY_PERIODS
             assert np.isfinite(dataset[var_name].values).all()
 

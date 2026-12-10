@@ -73,10 +73,6 @@ def build_index_attrs(
         parameters=parameters,
         interface="cli",
     )
-    # The source's own valid range describes the input, not the computed index;
-    # drop it so only an explicit ``extra`` range reaches the output.
-    for range_attr in ("valid_min", "valid_max", "valid_range", "actual_range"):
-        attrs.pop(range_attr, None)
     if extra:
         attrs.update(extra)
     return attrs

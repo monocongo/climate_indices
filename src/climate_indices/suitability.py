@@ -2447,8 +2447,6 @@ def _pit_xarray(
         parameters={**metadata, "statistics": statistics},
         implementation="climate_indices.suitability.pit_uniformity",
     )
-    for name in _RANGE_ATTRS:
-        attrs.pop(name, None)
     variable_attrs = {key: attrs[key] for key in provenance.OWN_ATTRS if key in attrs}
     return xr.Dataset(
         {
