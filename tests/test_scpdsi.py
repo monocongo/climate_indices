@@ -354,10 +354,7 @@ def test_fitted_duration_factor_coefficients_stay_contractions(palmer_division_d
     worst = {"wetc": (0.0, ""), "dryc": (0.0, ""), "dry_spell_c": (0.0, "")}
     for division_dir in palmer_division_dirs:
         wetm, wetb, drym, dryb = (float(value) for value in np.load(division_dir / "scdurfact.npy"))
-        try:
-            factors = DurationFactors.from_fitted(wetm, wetb, drym, dryb)
-        except ConvergenceError as error:
-            pytest.fail(f"{division_dir.name}: {error}")
+        factors = DurationFactors.from_fitted(wetm, wetb, drym, dryb)
         coefficients = {
             "wetc": factors.wetc,
             "dryc": factors.dryc,

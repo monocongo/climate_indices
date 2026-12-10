@@ -66,21 +66,16 @@ class TestZeroPrecipitationFix:
 
         # Test with both distributions - both should complete without crashing
         for distribution in [indices.Distribution.gamma, indices.Distribution.pearson]:
-            try:
-                spi_values = indices.spi(
-                    values=precip_data,
-                    scale=scale,
-                    distribution=distribution,
-                    data_start_year=data_start_year,
-                    calibration_year_initial=calibration_start_year,
-                    calibration_year_final=calibration_end_year,
-                    periodicity=compute.Periodicity.monthly,
-                )
-            except Exception as e:
-                pytest.fail(
-                    f"SPI computation failed with extensive zeros for {distribution.value} distribution: {e}. "
-                    f"This indicates the GitHub issue #582 fix is not working properly."
-                )
+            # a failure here means the GitHub issue #582 fix is not working for this distribution
+            spi_values = indices.spi(
+                values=precip_data,
+                scale=scale,
+                distribution=distribution,
+                data_start_year=data_start_year,
+                calibration_year_initial=calibration_start_year,
+                calibration_year_final=calibration_end_year,
+                periodicity=compute.Periodicity.monthly,
+            )
 
             # Verify that computation completed without errors
             assert len(spi_values) == total_months, (
@@ -414,18 +409,15 @@ class TestZeroPrecipitationFix:
             with warnings.catch_warnings(record=True):
                 warnings.simplefilter("always")
 
-                try:
-                    spi_values = indices.spi(
-                        values=precip_data,
-                        scale=scale,
-                        distribution=distribution,
-                        data_start_year=data_start_year,
-                        calibration_year_initial=calibration_start_year,
-                        calibration_year_final=calibration_end_year,
-                        periodicity=compute.Periodicity.monthly,
-                    )
-                except Exception as e:
-                    pytest.fail(f"SPI computation failed for {pattern_name} with {distribution.value}: {e}")
+                spi_values = indices.spi(
+                    values=precip_data,
+                    scale=scale,
+                    distribution=distribution,
+                    data_start_year=data_start_year,
+                    calibration_year_initial=calibration_start_year,
+                    calibration_year_final=calibration_end_year,
+                    periodicity=compute.Periodicity.monthly,
+                )
 
                 # Verify basic properties
                 assert len(spi_values) == total_months, (
