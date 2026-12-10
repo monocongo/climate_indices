@@ -325,6 +325,29 @@ fn incbd(a: f64, b: f64, x: f64) -> f64 {
     )
 }
 
+/// `I_x(a, b)` by whichever continued fraction converges faster, times the prefactor
+/// `x^a (1-x)^b Gamma(a+b) / (a Gamma(a) Gamma(b))`; `xc` is `1 - x`.
+fn incbet_fraction(a: f64, b: f64, x: f64, xc: f64) -> f64 {
+    // choose the expansion with the better convergence
+    let w = if x * (a + b - 2.0) - (a - 1.0) < 0.0 {
+        incbcf(a, b, x)
+    } else {
+        incbd(a, b, x) / xc
+    };
+    let y = a * x.ln();
+    let t = b * xc.ln();
+    if a + b < MAXGAM && y.abs() < MAXLOG && t.abs() < MAXLOG {
+        let mut t = xc.powf(b);
+        t *= x.powf(a);
+        t /= a;
+        t *= w;
+        t * (1.0 / beta(a, b))
+    } else {
+        let y = ln_power_term(a, b, x, xc) + (w / a).ln();
+        if y < MINLOG { 0.0 } else { y.exp() }
+    }
+}
+
 /// Regularized incomplete beta integral `I_x(a, b)` or its complement `1 - I_x(a, b)`.
 fn incbet_impl(aa: f64, bb: f64, xx: f64, complement: bool) -> f64 {
     if !(aa > 0.0 && bb > 0.0 && (0.0..=1.0).contains(&xx)) {
@@ -353,25 +376,7 @@ fn incbet_impl(aa: f64, bb: f64, xx: f64, complement: bool) -> f64 {
     let t = if (reversed || complement) && b * x <= 1.0 && x <= 0.95 {
         pseries(a, b, x)
     } else {
-        // choose the expansion with the better convergence
-        let w = if x * (a + b - 2.0) - (a - 1.0) < 0.0 {
-            incbcf(a, b, x)
-        } else {
-            incbd(a, b, x) / xc
-        };
-        // multiply by x^a (1-x)^b Gamma(a+b) / (a Gamma(a) Gamma(b))
-        let y = a * x.ln();
-        let t = b * xc.ln();
-        if a + b < MAXGAM && y.abs() < MAXLOG && t.abs() < MAXLOG {
-            let mut t = xc.powf(b);
-            t *= x.powf(a);
-            t /= a;
-            t *= w;
-            t * (1.0 / beta(a, b))
-        } else {
-            let y = ln_power_term(a, b, x, xc) + (w / a).ln();
-            if y < MINLOG { 0.0 } else { y.exp() }
-        }
+        incbet_fraction(a, b, x, xc)
     };
     if reversed == complement {
         t
