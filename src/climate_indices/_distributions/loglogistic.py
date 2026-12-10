@@ -208,26 +208,35 @@ def transform(
     return result
 
 
+def _native_plain_cdf(values: np.ndarray, operands: tuple[Any, Any, Any]) -> np.ndarray | None:
+    """The kernel's CDF of a plain float64 ``values`` shaped like ``values``, or None where NumPy must run.
+
+    Labelled or masked operands stay on the Python path, so their labels and masks are not dropped.
+    """
+    if not all(type(operand) is np.ndarray or np.isscalar(operand) for operand in operands):
+        return None
+    column = values.ndim == 1
+    arrays = tuple(np.asarray(operand) for operand in operands)
+    # a series is one column, so a parameter with a leading axis of its own would lose it, where NumPy broadcasts it
+    if column and any(array.ndim >= 2 for array in arrays):
+        return None
+    native = _native_cdf(values[:, np.newaxis] if column else values, *arrays)
+    if native is None:
+        return None
+    return native[:, 0] if column else native
+
+
 def cdf(values: np.ndarray, parameters: Mapping[str, Any]) -> np.ndarray:
     """Continuous GLO CDF, using the Rust kernel when the native gate allows.
 
     The kernel takes a block only under the all-ignore NumPy error policy, so the default policy goes straight to
-    NumPy without building the arrays the kernel would need. Labelled or masked operands stay on the Python path.
+    NumPy without building the arrays the kernel would need.
     """
     locs, scales, shapes = parameters["loc"], parameters["scale"], parameters["shape"]
-    operands = (locs, scales, shapes)
-    if (
-        _native_backend.policy_allows()
-        and _native_backend.plain_float64(values)
-        and all(type(operand) is np.ndarray or np.isscalar(operand) for operand in operands)
-    ):
-        column = values.ndim == 1
-        arrays = tuple(np.asarray(operand) for operand in operands)
-        # a series is one column, so a parameter with a leading axis of its own would lose it, where NumPy broadcasts it
-        if not column or all(array.ndim < 2 for array in arrays):
-            native = _native_cdf(values[:, np.newaxis] if column else values, *arrays)
-            if native is not None:
-                return native[:, 0] if column else native
+    if _native_backend.policy_allows() and _native_backend.plain_float64(values):
+        native = _native_plain_cdf(values, (locs, scales, shapes))
+        if native is not None:
+            return native
     return _python_cdf(values, locs, scales, shapes)
 
 
