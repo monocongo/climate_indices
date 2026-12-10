@@ -493,6 +493,86 @@ def test_zero_dimensional_values_and_oversized_parameters_keep_the_python_cdf(mo
         assert outcomes[0] == outcomes[1], label
 
 
+def _supplied_pearson_parameters(values: np.ndarray) -> list[np.ndarray]:
+    with np.errstate(all="ignore"):
+        return [np.array(a) for a in compute.pearson_parameters(values, _DATA_START, 1981, 2010, _MONTHLY)[:4]]
+
+
+def _pearson_cdf_gate_outcomes(monkeypatch, values, parameters):
+    """Run the supplied-parameter transform on both backends; return both outcomes and the kernels reached."""
+
+    def run():
+        try:
+            return compute.transform_fitted_pearson(values, _DATA_START, 1981, 2010, _MONTHLY, *parameters)
+        except ValueError as error:  # a DataArray fails inside xarray on the Python path
+            return type(error)
+
+    recorder = _Recorder(native)
+    with np.errstate(all="ignore"):
+        monkeypatch.setattr(compute, "_native", recorder)
+        rust = run()
+        monkeypatch.setattr(compute, "_native", None)
+        python = run()
+    return rust, python, recorder.calls
+
+
+def test_pearson_cdf_kernel_runs_for_aligned_float64_parameters(monkeypatch, precips_mm_monthly):
+    """The control for the gate tests below: the same call reaches the kernel when nothing blocks it."""
+    parameters = _supplied_pearson_parameters(precips_mm_monthly)
+    rust, python, calls = _pearson_cdf_gate_outcomes(monkeypatch, precips_mm_monthly, parameters)
+    assert calls == {"pearson_cdf"}
+    _assert_parity(rust, python)
+
+
+def test_float32_values_keep_the_python_pearson_cdf(monkeypatch, precips_mm_monthly):
+    parameters = _supplied_pearson_parameters(precips_mm_monthly)
+    rust, python, calls = _pearson_cdf_gate_outcomes(monkeypatch, precips_mm_monthly.astype(np.float32), parameters)
+    assert "pearson_cdf" not in calls
+    _assert_parity(rust, python)
+
+
+def test_year_varying_parameters_keep_the_python_pearson_cdf(monkeypatch, precips_mm_monthly):
+    """The transform rejects them, but the family CDF takes any caller's; the kernel takes one per step."""
+    shape = precips_mm_monthly.shape
+    parameters = {"skew": np.full(shape, 1.2), "loc": np.full(shape, 30.0), "scale": np.full(shape, 25.0)}
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with np.errstate(all="ignore"):
+        result = _distributions.pearson.cdf(precips_mm_monthly, parameters)
+    assert "pearson_cdf" not in recorder.calls
+    np.testing.assert_array_equal(result, scipy.stats.pearson3.cdf(precips_mm_monthly, 1.2, loc=30.0, scale=25.0))
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        pytest.param(lambda a: np.ma.masked_array(a, mask=np.arange(a.size) == 3), id="masked"),
+        pytest.param(lambda a: xr.DataArray(a, dims=["period"]), id="dataarray"),
+    ],
+)
+def test_array_subclass_parameters_keep_the_python_pearson_cdf(monkeypatch, precips_mm_monthly, wrap):
+    """A mask or labels mean something to the NumPy path; a bare buffer would drop them."""
+    prob_zero, locs, scales, skews = _supplied_pearson_parameters(precips_mm_monthly)
+    parameters = [prob_zero, *(wrap(a) for a in (locs, scales, skews))]
+    rust, python, calls = _pearson_cdf_gate_outcomes(monkeypatch, precips_mm_monthly, parameters)
+    assert "pearson_cdf" not in calls
+    if isinstance(python, type):
+        assert rust is python
+    else:
+        _assert_parity(np.asarray(rust), np.asarray(python))
+
+
+def test_numpy_error_policy_keeps_the_python_pearson_cdf(monkeypatch, precips_mm_monthly):
+    """Outside the all-ignore policy the kernel declines, so the caller's reporting reaches SciPy."""
+    parameters = _supplied_pearson_parameters(precips_mm_monthly)
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        compute.transform_fitted_pearson(precips_mm_monthly, _DATA_START, 1981, 2010, _MONTHLY, *parameters)
+    assert not recorder.calls, "the default NumPy error policy is not all-ignore"
+
+
 # --- spatial blocks ------------------------------------------------------------------
 
 

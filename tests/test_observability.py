@@ -232,6 +232,24 @@ class TestConsoleOutput:
         assert frame_local not in output
 
 
+class TestTransformStartedEvent:
+    """The transform's started event names the family by ``Family.log_label``, else by its value."""
+
+    @pytest.mark.parametrize(
+        ("distribution", "label"),
+        [(indices.Distribution.pearson, "pearson3"), (indices.Distribution.gamma, "gamma")],
+        ids=["pearson", "gamma"],
+    )
+    def test_distribution_label(self, precips_mm_monthly, distribution, label) -> None:
+        stream = _capture_stream(log_level="INFO")
+        transform = getattr(compute, f"transform_fitted_{distribution.value}")
+
+        transform(precips_mm_monthly, 1895, 1981, 2010, compute.Periodicity.monthly)
+
+        started = _events_named(stream, "distribution_transform_started")
+        assert [event["distribution"] for event in started] == [label]
+
+
 class TestCalculationLifecycle:
     """Every public index emits exactly one started and one completed event."""
 

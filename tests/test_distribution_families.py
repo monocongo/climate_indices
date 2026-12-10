@@ -447,6 +447,24 @@ def test_pearson_cdf_runs_under_the_callers_numpy_error_policy(monkeypatch: pyte
     assert seen["over"] == seen["invalid"] == "raise"
 
 
+def test_pearson_cdf_skips_the_kernel_gate_outside_the_ignore_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Diagnostics call the CDF once per series, so the default policy goes straight to SciPy (measured: ~2.6%)."""
+    gate_calls: list[int] = []
+
+    def gate(values: np.ndarray, *_arguments: object) -> None:
+        gate_calls.append(values.ndim)
+
+    monkeypatch.setattr(pearson_family, "_native_cdf", gate)
+    series = np.arange(3.0)
+
+    pearson_family.cdf(series, _PEARSON)
+    assert not gate_calls
+
+    with np.errstate(all="ignore"):  # the control: the same call does reach the gate when the policy allows it
+        pearson_family.cdf(series, _PEARSON)
+    assert gate_calls
+
+
 def test_pearson_usable_requires_a_fitted_step_and_a_finite_prob_zero() -> None:
     """``isfinite(prob_zero)`` joins Pearson's ``usable`` predicate (#1832), as it did gamma's."""
     params = {
@@ -498,6 +516,55 @@ def test_pearson_ppf_logpdf_and_zero_mass_match_definitions() -> None:
     np.testing.assert_allclose(
         pearson_family.zero_mass(fitted), [0.15 + 0.85 * below_zero, below_zero], rtol=1e-10, atol=1e-10
     )
+
+
+@pytest.mark.parametrize(("dtype", "reaches_the_kernel"), [(np.float64, True), (np.float32, False)])
+def test_pearson_zero_mass_scores_f_of_zero_in_the_values_dtype(
+    monkeypatch: pytest.MonkeyPatch, dtype: type[np.floating], reaches_the_kernel: bool
+) -> None:
+    """``zero_mass`` keeps the transform's CDF backend: float32 values stay off the Rust kernel."""
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    monkeypatch.setattr(compute, "_native", recorder)
+    fitted = {
+        "prob_zero": np.array([0.15, 0.0]),
+        "loc": np.full(2, 30.0),
+        "scale": np.full(2, 25.0),
+        "skew": np.full(2, 1.2),
+    }
+
+    with np.errstate(all="ignore"):
+        pearson_family.zero_mass(fitted, dtype)
+
+    assert ("pearson_cdf" in recorder.calls) is reaches_the_kernel
+
+
+@pytest.mark.parametrize("distribution", list(_distributions.FAMILIES), ids=lambda distribution: distribution.value)
+def test_only_pearson_sets_the_pearson_specific_flags(distribution: Distribution) -> None:
+    """``fitted_mass_below_zero``, ``keeps_masked`` and ``log_label`` replaced name checks that were true for Pearson only."""
+    entry = _distributions.FAMILIES[distribution]
+    expected = (True, True, "pearson3") if distribution is Distribution.pearson else (False, False, None)
+    assert (entry.fitted_mass_below_zero, entry.keeps_masked, entry.log_label) == expected
+
+
+def test_a_masked_input_keeps_its_values_for_pearson_and_is_filled_with_nan_for_gamma() -> None:
+    """``Family.keeps_masked``: Pearson's established masked-array semantics, unlike every other transform."""
+    values = np.random.default_rng(3).gamma(2.0, 30.0, (40, 12))
+    mask = np.zeros(values.shape, dtype=bool)
+    mask[:4, :] = True
+    mask[5, 3] = True
+    masked = np.ma.array(values, mask=mask)
+
+    pearson_scores = compute.transform_fitted_pearson(masked, 1981, 1981, 2020, compute.Periodicity.monthly)
+    gamma_scores = compute.transform_fitted_gamma(masked, 1981, 1981, 2020, compute.Periodicity.monthly)
+
+    assert np.isfinite(pearson_scores[mask]).all()
+    assert np.isnan(gamma_scores[mask]).all()
+
+
+def test_the_compute_names_of_the_pearson_fit_are_the_family_modules() -> None:
+    """The public ``compute`` names stay, and they are the family module's objects."""
+    assert compute.MIN_NON_ZERO_VALUES_FOR_PEARSON == pearson_family.MIN_NON_ZERO_VALUES_FOR_PEARSON == 4
+    assert compute.calculate_time_step_params is pearson_family.calculate_time_step_params
 
 
 def test_pearson_module_can_be_imported_before_compute() -> None:
