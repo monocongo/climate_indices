@@ -1384,3 +1384,66 @@ def test_each_fit_warns_poor_goodness_of_fit_under_its_own_family_name(
     assert isinstance(warning, GoodnessOfFitWarning)
     assert str(warning).startswith(f"{label} distribution shows poor goodness-of-fit")
     assert warning.distribution_name == name
+
+
+def test_a_pooled_window_never_reaches_the_native_kernel(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Rust kernel ranks each step against itself, so it would drop the window; pooling stays in Python."""
+    rng = np.random.default_rng(1832)
+    calibration, values = rng.normal(size=(12, 8784)), rng.normal(size=(3, 8784))
+    monkeypatch.setattr(compute, "_native", None)
+    with np.errstate(all="ignore"):
+        expected = empirical_family.rank(values, calibration, "probability", pool_window_days=3)
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    monkeypatch.setattr(compute, "_native", recorder)
+
+    with np.errstate(all="ignore"):
+        pooled = empirical_family.rank(values, calibration, "probability", pool_window_days=3)
+        assert recorder.calls == set()
+        # the same call without a window does go native, so the silence above is the shortcut and not a closed gate
+        unpooled = empirical_family.rank(values, calibration, "probability")
+
+    assert recorder.calls == {"empirical_transform"}
+    np.testing.assert_array_equal(pooled, expected)
+    assert not np.array_equal(pooled, unpooled, equal_nan=True)
+
+
+@pytest.mark.parametrize(
+    "distribution",
+    [member for member in _distributions.FAMILIES if member is not Distribution.empirical],
+    ids=lambda member: member.value,
+)
+def test_fit_and_standardize_rejects_an_hourly_series_for_every_other_family_first(distribution: Distribution) -> None:
+    hourly = np.random.default_rng(1832).uniform(0.1, 0.9, (12, 8784))
+
+    # the reversed Calibration Period is an error of its own, so this also pins which rule is checked first
+    with pytest.raises(
+        InvalidArgumentError, match="Hourly periodicity supports only the empirical distribution"
+    ) as caught:
+        compute.fit_and_standardize(hourly, distribution, 2000, 2009, 2000, compute.Periodicity.hourly)
+
+    assert caught.value.argument_name == "distribution"
+    assert caught.value.argument_value == str(distribution)
+    assert caught.value.valid_values == "Distribution.empirical"
+
+
+@pytest.mark.parametrize(
+    ("distribution", "params", "message"),
+    [
+        (Distribution.gamma, {"prob_zero": np.full(12, 1.5)}, "'prob_zero' must lie in"),
+        (Distribution.pearson, {"loc": np.zeros(12)}, "At least one but not all of the Pearson Type III"),
+        (Distribution.loglogistic, {"loc": np.zeros(12)}, "At least one but not all of the log-logistic"),
+        (Distribution.gev, {"loc": np.zeros(12)}, "At least one but not all of the gev"),
+        (Distribution.beta, {"alpha": np.full(12, -1.0)}, "'alpha' must be finite and positive"),
+    ],
+    ids=lambda value: value.value if isinstance(value, Distribution) else "",
+)
+def test_an_all_missing_input_still_rejects_an_invalid_supplied_set(
+    distribution: Distribution, params: dict[str, np.ndarray], message: str
+) -> None:
+    """An argument error must not depend on whether the values carry any data."""
+    values = np.full((40, 12), np.nan)
+
+    with pytest.raises(ValueError, match=message):
+        compute.fit_and_standardize(
+            values, distribution, 1981, 1981, 2010, compute.Periodicity.monthly, fitting_params=params
+        )
