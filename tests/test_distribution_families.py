@@ -13,6 +13,7 @@ import scipy.stats
 from climate_indices import _distributions, _native_backend, compute, suitability
 from climate_indices._distributions import _mixture, _scale
 from climate_indices._distributions import gamma as gamma_family
+from climate_indices._distributions import gev as gev_family
 from climate_indices._distributions import loglogistic as loglogistic_family
 from climate_indices._distributions import pearson as pearson_family
 from climate_indices.vocabulary import Distribution
@@ -772,3 +773,176 @@ def test_every_suitability_candidate_family_carries_its_math() -> None:
         entry = _distributions.FAMILIES[member]
         assert all(function is not None for function in (entry.cdf, entry.ppf, entry.logpdf, entry.usable)), member
         assert entry.fitting_method is not None, member
+
+
+_GEV = {"loc": 3.0, "scale": 2.0, "shape": 0.2}
+
+
+def test_suitability_scores_gev_through_the_transforms_cdf() -> None:
+    """``suitability`` and the index share one GEV CDF, so a goodness-of-fit statistic agrees with the index to the bit."""
+    x = np.linspace(-40.0, 60.0, 20001)
+    for shape in (-0.4, 0.1, 0.4):
+        parameters = {"loc": np.full(x.shape, 3.0), "scale": np.full(x.shape, 2.0), "shape": np.full(x.shape, shape)}
+        scored = suitability._continuous_cdf(Distribution.gev, x, parameters)
+        np.testing.assert_array_equal(scored, gev_family.cdf(x, parameters))
+        np.testing.assert_array_equal(scored, gev_family.transform(None, x, parameters, None, "probability", "classic"))
+        # control: SciPy's ``log1p`` rounds some of these last bits differently, so the equality above is not an
+        # accident of two implementations agreeing everywhere
+        assert (scored != scipy.stats.genextreme.cdf(x, shape, loc=3.0, scale=2.0)).any(), shape
+
+
+def test_gev_ppf_logpdf_and_usable_match_definitions() -> None:
+    u = np.linspace(0.05, 0.95, 19)
+    q = gev_family.ppf(u, _GEV)
+    np.testing.assert_allclose(gev_family.cdf(q, _GEV), u, rtol=1e-12, atol=1e-12)
+    # the density is the CDF's slope, and -inf past the finite end (shape > 0 ends the support above at
+    # loc + scale / shape = 13)
+    step = 1e-6
+    slope = (gev_family.cdf(q + step, _GEV) - gev_family.cdf(q - step, _GEV)) / (2 * step)
+    np.testing.assert_allclose(np.exp(gev_family.logpdf(q, _GEV)), slope, rtol=1e-6)
+    assert np.isneginf(gev_family.logpdf(np.array([13.0, 20.0]), _GEV)).all()
+
+    params = {
+        "loc": np.array([0.0, np.nan, 0.0, 0.0, 0.0, 0.0, 0.0, np.inf, 0.0]),
+        "scale": np.array([1.0, 1.0, 0.0, -1.0, np.nan, 1.0, 1.0, 1.0, 1.0]),
+        "shape": np.array([1.5, 0.5, 0.5, 0.5, 0.5, np.nan, np.inf, 0.5, -1.5]),
+    }
+    # a shape of 1.5 is usable, unlike the log-logistic's: the GEV has no |shape| < 1 limit
+    np.testing.assert_array_equal(
+        gev_family.usable(params), [True, False, False, False, False, False, False, False, True]
+    )
+
+
+def test_a_gev_all_missing_input_is_returned_as_it_is() -> None:
+    """The transform checks for missing values before it reads the fit, so even a float32 input keeps its type."""
+    values = np.full((2, 12), np.nan, dtype=np.float32)
+    parameters = {"loc": np.zeros(12), "scale": np.ones(12), "shape": np.zeros(12)}
+    assert gev_family.transform(None, values, parameters, None, "normal", "classic") is values
+
+
+@pytest.mark.parametrize("bad", ["loc", "scale", "shape"])
+def test_the_gev_cdf_is_missing_where_a_parameter_is_missing(bad: str) -> None:
+    parameters = {**_GEV, bad: np.nan}
+    assert np.isnan(gev_family.cdf(np.array([-5.0, 0.3, 2.0, 12.0]), parameters)).all()
+
+
+def test_gev_fits_the_cdf_cannot_score_are_not_usable() -> None:
+    """A zero or negative scale and an infinite parameter give the CDF a number that is no probability of anything."""
+    x = np.array([0.5, 3.0])
+    for bad in ({"scale": 0.0}, {"scale": -2.0}, {"loc": np.inf}, {"shape": np.inf}):
+        parameters = {key: np.asarray(value) for key, value in {**_GEV, **bad}.items()}
+        assert not gev_family.usable(parameters).any(), bad
+        transformed = gev_family.transform(None, x, parameters, None, "probability", "classic")
+        assert np.isnan(transformed).all(), bad
+
+
+@pytest.mark.parametrize(("shape", "end", "beyond"), [(0.5, 2.0, 1.0), (-0.5, -2.0, 0.0)])
+def test_a_value_at_or_past_the_gev_finite_end_has_probability_one_or_zero(
+    shape: float, end: float, beyond: float
+) -> None:
+    """The distribution ends at loc + scale / shape (above for shape > 0, below for shape < 0); the log1p there is NaN."""
+    x = np.array([end, 1.5 * end, 50.0 * end])
+    result = gev_family.cdf(x, {"loc": 0.0, "scale": 1.0, "shape": shape})
+    np.testing.assert_array_equal(result, [beyond, beyond, beyond])
+
+
+def test_a_zero_gev_shape_is_the_gumbel_limit_exactly() -> None:
+    x = np.linspace(-6.0, 20.0, 53)
+    z = (x - 3.0) / 2.0
+    for zero in (0.0, -0.0):
+        np.testing.assert_array_equal(gev_family.cdf(x, {**_GEV, "shape": zero}), np.exp(-np.exp(-z)))
+
+
+def test_the_gev_entry_has_no_zero_mass_or_fallback() -> None:
+    entry = _distributions.FAMILIES[Distribution.gev]
+    assert entry.keys == ("loc", "scale", "shape")
+    assert entry.masses == ()
+    assert entry.fitting_method == "l_moments"
+    assert not entry.supports_diagnostics
+    assert not entry.has_fallback
+    assert entry.zero_mass is None
+    assert all(function is not None for function in (entry.cdf, entry.ppf, entry.logpdf, entry.usable)), (
+        "suitability reads all four"
+    )
+
+
+@pytest.mark.parametrize("distribution", [Distribution.gev, Distribution.loglogistic])
+def test_a_location_scale_shape_family_fits_only_when_nothing_is_supplied(
+    monkeypatch: pytest.MonkeyPatch, distribution: Distribution
+) -> None:
+    """Both families resolve their parameters themselves, through the public ``compute`` fit so a patch of it counts."""
+    fitted = (np.full(12, 1.0), np.full(12, 2.0), np.full(12, 0.1))
+    calls: list[tuple[np.ndarray, tuple[object, ...]]] = []
+
+    def fit(values: np.ndarray, *window: object) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        calls.append((values, window))
+        return fitted
+
+    monkeypatch.setattr(compute, f"{distribution.value}_parameters", fit)
+    resolve = _distributions.family(distribution).resolve
+    mask = np.zeros((2, 12), dtype=bool)
+    mask[0, 0] = mask[1, 1] = True
+    values = np.ma.masked_array(np.arange(24.0).reshape(2, 12), mask=mask)
+    monthly = compute.Periodicity.monthly
+
+    parameters, sample = resolve(values, {}, 1990, 1991, 1992, monthly)
+    assert sample is None
+    assert [parameters[key] for key in ("loc", "scale", "shape")] == list(fitted)
+    ((passed, window),) = calls
+    # a mask is a missing marker, so the fit sees NaN where the mask was and an ordinary array
+    assert not np.ma.isMaskedArray(passed)
+    assert np.isnan(passed[0, 0]) and np.isnan(passed[1, 1]) and passed[0, 1] == 1.0
+    assert window == (1990, 1991, 1992, monthly)
+
+    supplied = {"loc": np.zeros(12), "scale": np.ones(12), "shape": np.zeros(12)}
+    parameters, sample = resolve(values, supplied, 1990, 1991, 1992, monthly)
+    assert sample is None
+    assert all(parameters[key] is supplied[key] for key in supplied)
+    assert len(calls) == 1, "a supplied set is not refitted"
+
+
+def test_compute_gev_parameters_delegates_the_fit_to_the_family(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[tuple[int, ...], int]] = []
+    real = gev_family.fit_parameters
+
+    def spy(block: np.ndarray, steps: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, int, int]:
+        seen.append((block.shape, steps))
+        return real(block, steps)
+
+    monkeypatch.setattr(gev_family, "fit_parameters", spy)
+    values = scipy.stats.genextreme.rvs(-0.1, loc=10.0, scale=2.0, size=30 * 12, random_state=1)
+    compute.gev_parameters(values.reshape(30, 12), 1990, 1990, 2019, compute.Periodicity.monthly)
+    assert seen == [((30, 12), 12)]
+
+
+def test_gev_fit_parameters_counts_its_fits_and_zeroes_a_step_it_cannot_fit() -> None:
+    block = scipy.stats.genextreme.rvs(-0.1, loc=10.0, scale=2.0, size=(40, 3), random_state=3)
+    block[:, 1] = 5.0  # a constant step has no L-scale, so no GEV
+    locs, scales, shapes, failed, total = gev_family.fit_parameters(block, 3)
+    assert (failed, total) == (1, 3)
+    assert locs[1] == scales[1] == shapes[1] == 0.0
+    assert scales[0] > 0.0 and scales[2] > 0.0
+
+    spatial = np.stack([block, block], axis=-1)  # two identical cells: (years, steps, cells)
+    cell_locs, cell_scales, cell_shapes, failed, total = gev_family.fit_parameters(spatial, 3)
+    assert (failed, total) == (2, 6)
+    for cell in range(2):
+        np.testing.assert_allclose(cell_locs[:, cell], locs, rtol=1e-12)
+        np.testing.assert_allclose(cell_scales[:, cell], scales, rtol=1e-12)
+        np.testing.assert_allclose(cell_shapes[:, cell], shapes, rtol=1e-12)
+
+
+def test_gev_module_can_be_imported_before_compute() -> None:
+    """Importing ``_distributions.gev`` in a fresh interpreter must not trigger an import cycle."""
+    package = Path(_distributions.__file__).parent.parent
+    code = (
+        "import sys, types\n"
+        "package = types.ModuleType('climate_indices')\n"
+        f"package.__path__ = [{str(package)!r}]\n"
+        "sys.modules['climate_indices'] = package\n"
+        "import climate_indices._distributions.gev as gev\n"
+        "from climate_indices import compute\n"
+        "assert compute._distributions.FAMILIES[compute.Distribution.gev].transform is gev.transform\n"
+    )
+    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
