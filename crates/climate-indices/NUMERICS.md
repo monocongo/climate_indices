@@ -42,6 +42,7 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `fire_ffmc` | `ffmc` | 0.000000e+00 | 0.000000e+00 |
 | `fire_kbdi` | `kbdi` | 0.000000e+00 | 0.000000e+00 |
 | `fire_overwinter_dc` | `overwinter_dc` | 0.000000e+00 | 0.000000e+00 |
+| `fit_censored` | `fit_censored` | 9.942625e-11 | 6.031774e-11 |
 | `fit_diagnostics` | `gamma_ks_statistics`, `gamma_parameters` | 0.000000e+00 | 0.000000e+00 |
 | `flood_api` | `antecedent_precipitation_index` | no finite comparison | no finite comparison |
 | `flood_edi` | `edi`, `effective_precipitation` | 8.526513e-14 | 7.882583e-15 |
@@ -95,6 +96,15 @@ of unit L-skewness, where that root cancels, both sum the shape's series in 1 - 
 The rows above do not probe one case outside the 1e-10 contract; [VALIDATION.md](https://github.com/monocongo/climate_indices/blob/main/VALIDATION.md) records its measured size.
 Near the fitted support bound one ulp of skewness can move a score by about 1e-10, so two daily
 30-day SPI values exceed the contract and their parity test uses `atol=1e-9`.
+
+## Censored GEV and GLO fits
+
+`fit_censored` solves a shape equation whose weights divide by the shape (#1787). Within |k| < 1e-3 a
+four-node cubic replaces the 0/0 weights. Its nodes cancel by a factor near 5e3, and this crate's `igam`
+sits up to 18 ulp from SciPy's `gammainc` there, so fits with |k| < 5e-3 differ by up to 4e-10 between
+the backends; their parity test uses `rtol=1e-8, atol=1e-9`. At the censored-share limit of 0.999 the
+equation is nearly flat, a slope near 1e-4 against a noise near 1e-11, so the shape is determined only
+to about 1e-7 and the fits differ by up to 8e-7 relative; that parity test uses `rtol=1e-5`.
 
 ## Interpretation and reproduction
 

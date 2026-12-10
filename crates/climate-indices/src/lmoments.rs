@@ -11,12 +11,59 @@
 //! `tests/test_native_parity_distributions.py` checks these kernels against it at
 //! `rtol = atol = 1e-10`.
 
-use ndarray::{Array2, ArrayView2, Zip};
+use std::collections::HashMap;
+use std::f64::consts::LN_2;
+
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Zip};
 
 use crate::ClimateError;
+use crate::special::{beta, find_root_with_values, igam, incbetc, lgam};
 
 /// Fewest non-missing values a sample needs for L-moments, `MIN_VALUES_FOR_LMOMENTS`.
 pub(crate) const MIN_VALUES: usize = 4;
+
+/// `|k|` below which the censored-fit weights, `0/0` at `k = 0`, use the cubic
+/// through `k = -2h, -h, h, 2h`, as `lmoments._CENSORED_SERIES_LIMIT`.
+const CENSORED_SERIES_LIMIT: f64 = 1e-3;
+/// Lower end of the censored-fit shape bracket, short of `-1` where the mean diverges.
+const CENSORED_SHAPE_FLOOR: f64 = -1.0 + 1e-9;
+/// Censored share above which a censored fit is refused because the weights cancel.
+const CENSORED_SHARE_LIMIT: f64 = 0.999;
+/// Natural logarithm of 3, shared by the GEV upper-integral prefactors.
+const LN_3: f64 = 1.098_612_288_668_109_8;
+/// Cap on per-call distinct-share cache entries to bound memory on long series.
+const MAX_SHARE_CACHE_ENTRIES: usize = 256;
+/// Distribution family supported by [`fit_censored`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CensoredDistribution {
+    /// Generalized extreme-value: location `xi`, scale `alpha`, and Hosking's shape `k` in `(-1, 10)`.
+    Gev,
+    /// Generalized logistic: location `xi`, scale `alpha`, and Hosking's shape `k` in `(-1, 1)`.
+    Glo,
+}
+
+impl CensoredDistribution {
+    fn bracket(self) -> (f64, f64) {
+        match self {
+            Self::Gev => (CENSORED_SHAPE_FLOOR, 10.0),
+            Self::Glo => (CENSORED_SHAPE_FLOOR, -CENSORED_SHAPE_FLOOR),
+        }
+    }
+}
+
+/// Left-censored L-moment fit of every column of a block.
+///
+/// A column that cannot be fitted has NaN location, scale, and shape.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CensoredFit {
+    /// Location `xi` per column, in the input's units.
+    pub locs: Array1<f64>,
+    /// Scale `alpha` per column, in the input's units.
+    pub scales: Array1<f64>,
+    /// Dimensionless Hosking shape `k` per column.
+    pub shapes: Array1<f64>,
+}
 
 /// Whether an estimator can take `[lambda_1, lambda_2, tau_3]`, as `lmoments._screen`:
 /// finite `lambda_1` and `lambda_2`, `lambda_2 > 0`, and `|tau_3| < 1`.
@@ -61,14 +108,21 @@ pub(crate) fn sample_lmoments<'a>(
     (l2 != 0.0).then_some([b0, l2, t3])
 }
 
-/// `[b0, lambda_2, tau_3]` of at least [`MIN_VALUES`] values in rank order, less `offset`.
+/// `[b0, lambda_2, tau_3]` of ranked values starting at zero-based rank `start_rank`
+/// out of `total` observations (with any leading `start_rank` censored zeros contributing
+/// nothing when `offset == 0.0`), less `offset`.
 ///
 /// The sums accumulate in rank order, uncompensated, with Python's operation order.
-fn combined_moments(ranked: &[f64], offset: f64) -> [f64; 3] {
+fn combined_moments_from_rank(
+    ranked: &[f64],
+    start_rank: usize,
+    total: usize,
+    offset: f64,
+) -> [f64; 3] {
     // sums of x_(j), j x_(j), and j (j - 1) x_(j) over the zero-based ranks j
     let [mut b0, mut b1, mut b2] = [0.0_f64; 3];
-    for (index, &value) in ranked.iter().enumerate() {
-        let rank = index as f64;
+    for (offset_index, &value) in ranked.iter().enumerate() {
+        let rank = (start_rank + offset_index) as f64;
         let value = value - offset;
         b0 += value;
         let term = value * rank;
@@ -77,7 +131,7 @@ fn combined_moments(ranked: &[f64], offset: f64) -> [f64; 3] {
     }
 
     // the unbiased probability-weighted moments
-    let n = ranked.len() as f64;
+    let n = total as f64;
     let pairs = n * (n - 1.0);
     b0 /= n;
     b1 /= pairs;
@@ -86,6 +140,11 @@ fn combined_moments(ranked: &[f64], offset: f64) -> [f64; 3] {
     // Hosking's SAMLMR combination
     let l2 = 2.0 * b1 - b0;
     [b0, l2, (b0 - 6.0 * b1 + 6.0 * b2) / l2]
+}
+
+/// `[b0, lambda_2, tau_3]` of at least [`MIN_VALUES`] values in rank order, less `offset`.
+fn combined_moments(ranked: &[f64], offset: f64) -> [f64; 3] {
+    combined_moments_from_rank(ranked, 0, ranked.len(), offset)
 }
 
 /// `[lambda_1, lambda_2, tau_3]` of one column from centered sums, left-censored at
@@ -205,6 +264,306 @@ pub fn censored_lmoments(
             out[2] = t3;
         });
     Ok(moments)
+}
+
+/// `A_r`, the integral of `F^r` over `share < F < 1`, for `r = 0, 1, 2`.
+fn indicator_moments(log_share: f64) -> [f64; 3] {
+    [
+        -(log_share).exp_m1(),
+        -(2.0 * log_share).exp_m1() / 2.0,
+        -(3.0 * log_share).exp_m1() / 3.0,
+    ]
+}
+
+/// Per-share cached constants, cubic-bridge coefficients, and bracket-endpoint ratios, shared by
+/// every column of a block with the same censored share, for [`fit_censored`].
+struct ShareCache {
+    distribution: CensoredDistribution,
+    share: f64,
+    indicator: [f64; 3],
+    gev_limits: [f64; 3],
+    /// Horner coefficients `[c0, c1, c2, c3]` per weight `(E1, E2, H0)` for `|k| < h`.
+    cubic: Option<[[f64; 4]; 3]>,
+    /// Pre-evaluated `E2 / E1` at the full bracket endpoints `(lower, upper)`.
+    endpoint_ratios: (f64, f64),
+}
+
+impl ShareCache {
+    fn new(share: f64, distribution: CensoredDistribution) -> Self {
+        let log_share = share.ln();
+        let mut cache = Self {
+            distribution,
+            share,
+            indicator: indicator_moments(log_share),
+            gev_limits: [-log_share, -2.0 * log_share, -3.0 * log_share],
+            cubic: None,
+            endpoint_ratios: (f64::NAN, f64::NAN),
+        };
+        let (lower, upper) = distribution.bracket();
+        let [e1_lo, e2_lo, _] = cache.direct_weights(lower);
+        let [e1_hi, e2_hi, _] = cache.direct_weights(upper);
+        cache.endpoint_ratios = (e2_lo / e1_lo, e2_hi / e1_hi);
+        cache
+    }
+
+    /// Direct closed-form weights `[E1, E2, H0]`, undefined at `shape == 0`.
+    fn direct_weights(&self, shape: f64) -> [f64; 3] {
+        let [a0, a1, a2] = self.indicator;
+        let [c0, c1, c2] = match self.distribution {
+            CensoredDistribution::Gev => {
+                let order_shape = 1.0 + shape;
+                let log_gamma = lgam(order_shape);
+                let log_orders = [0.0, LN_2, LN_3];
+                std::array::from_fn(|order| {
+                    let complete = (log_gamma - order_shape * log_orders[order]).exp();
+                    complete * igam(order_shape, self.gev_limits[order])
+                })
+            }
+            CensoredDistribution::Glo => {
+                let second = 1.0 + shape;
+                std::array::from_fn(|order| {
+                    let first = (order + 1) as f64 - shape;
+                    beta(first, second) * incbetc(first, second, self.share)
+                })
+            }
+        };
+        [
+            (c0 * a1 - c1 * a0) / shape,
+            (c0 * a2 - c2 * a0) / shape,
+            (a0 - c0) / shape,
+        ]
+    }
+
+    /// Shape-dependent weights `[E1, E2, H0]`, using the four-node cubic bridge across `|k| < 1e-3`.
+    fn weights(&mut self, shape: f64) -> [f64; 3] {
+        if shape.abs() >= CENSORED_SERIES_LIMIT {
+            return self.direct_weights(shape);
+        }
+        let coefficients = match self.cubic {
+            Some(coefficients) => coefficients,
+            None => {
+                let step = CENSORED_SERIES_LIMIT;
+                let far_low = self.direct_weights(-2.0 * step);
+                let low = self.direct_weights(-step);
+                let high = self.direct_weights(step);
+                let far_high = self.direct_weights(2.0 * step);
+                let coefficients = std::array::from_fn(|i| {
+                    let inner_even = (low[i] + high[i]) / 2.0;
+                    let outer_even = (far_low[i] + far_high[i]) / 2.0;
+                    let inner_odd = (high[i] - low[i]) / 2.0;
+                    let outer_odd = (far_high[i] - far_low[i]) / 2.0;
+                    let quadratic = (outer_even - inner_even) / 3.0;
+                    let cubic = (outer_odd - 2.0 * inner_odd) / 6.0;
+                    [inner_even - quadratic, inner_odd - cubic, quadratic, cubic]
+                });
+                self.cubic = Some(coefficients);
+                coefficients
+            }
+        };
+        let t = shape / CENSORED_SERIES_LIMIT;
+        std::array::from_fn(|i| {
+            let [c0, c1, c2, c3] = coefficients[i];
+            c0 + t * (c1 + t * (c2 + t * c3))
+        })
+    }
+
+    /// Solve `E2(k) / E1(k) = target` and return `(shape, E1, H0)` if a root exists.
+    fn solve(&mut self, target: f64) -> Option<(f64, f64, f64)> {
+        let (x1, x2) = self.distribution.bracket();
+        let (r1, r2) = self.endpoint_ratios;
+        let mut last_pair = [(f64::NAN, [f64::NAN; 3]); 2];
+        let mut slot = 0_usize;
+        let shape = find_root_with_values(
+            |k| {
+                let w = self.weights(k);
+                last_pair[slot] = (k, w);
+                slot ^= 1;
+                w[1] / w[0] - target
+            },
+            x1,
+            r1 - target,
+            x2,
+            r2 - target,
+        )?;
+        let [e1, _, h0] = if last_pair[0].0 == shape {
+            last_pair[0].1
+        } else if last_pair[1].0 == shape {
+            last_pair[1].1
+        } else {
+            self.weights(shape)
+        };
+        Some((shape, e1, h0))
+    }
+}
+
+/// Fit one column of left-censored observations to a GEV or GLO distribution.
+fn fit_censored_column(
+    column: ArrayView1<'_, f64>,
+    threshold: f64,
+    distribution: CensoredDistribution,
+    sorted: &mut Vec<f64>,
+    caches: &mut HashMap<u64, ShareCache>,
+) -> [f64; 3] {
+    const NONE: [f64; 3] = [f64::NAN; 3];
+
+    sorted.clear();
+    let mut censored_count = 0_usize;
+    for &value in column {
+        if value.is_nan() {
+            continue;
+        }
+        if !value.is_finite() {
+            return NONE;
+        }
+        if value <= threshold {
+            censored_count += 1;
+        } else {
+            sorted.push(value);
+        }
+    }
+    let uncensored_count = sorted.len();
+    if uncensored_count < MIN_VALUES {
+        return NONE;
+    }
+    let observed = censored_count + uncensored_count;
+    let share = censored_count as f64 / observed as f64;
+    if share > CENSORED_SHARE_LIMIT {
+        return NONE;
+    }
+
+    // Shift uncensored values by the threshold only when at least one observation was censored.
+    let origin = if censored_count > 0 { threshold } else { 0.0 };
+    let mut above_min = f64::INFINITY;
+    let mut above_max = f64::NEG_INFINITY;
+    for value in sorted.iter_mut() {
+        let shifted = *value - origin;
+        if !shifted.is_finite() {
+            return NONE;
+        }
+        above_min = above_min.min(shifted);
+        above_max = above_max.max(shifted);
+        *value = shifted;
+    }
+    // every shifted value is finite here, so `>=` is exactly `!(<)`
+    if above_min >= above_max {
+        return NONE;
+    }
+
+    sorted.sort_unstable_by(f64::total_cmp);
+    // When censored_count > 0, the censored zeros occupy ranks 0..censored_count and
+    // lowest == 0.0 while highest > 0.0, so the centering offset is 0.0 and those zeros
+    // contribute nothing to the rank-weighted sums.
+    let offset = if censored_count > 0 {
+        0.0
+    } else if sorted[0] > 0.0 {
+        sorted[0]
+    } else if sorted[uncensored_count - 1] < 0.0 {
+        sorted[uncensored_count - 1]
+    } else {
+        0.0
+    };
+    let [b0, l2, t3] = combined_moments_from_rank(sorted, censored_count, observed, offset);
+    let l1 = b0 + offset;
+    if !(l2 > 0.0 && l1.is_finite() && l2.is_finite() && t3.is_finite()) {
+        return NONE;
+    }
+
+    let key = share.to_bits();
+    let mut uncached;
+    let cache = if let Some(entry) = caches.get_mut(&key) {
+        entry
+    } else if caches.len() < MAX_SHARE_CACHE_ENTRIES {
+        caches
+            .entry(key)
+            .or_insert_with(|| ShareCache::new(share, distribution))
+    } else {
+        uncached = ShareCache::new(share, distribution);
+        &mut uncached
+    };
+    let a0 = cache.indicator[0];
+    let difference = a0 * (l2 - share * l1) / 2.0;
+    let target = a0 * ((t3 + 3.0) * l2 - 2.0 * share * (1.0 + share) * l1) / 6.0 / difference;
+    if !(difference > 0.0 && target.is_finite()) {
+        return NONE;
+    }
+
+    let Some((shape, e1, h0)) = cache.solve(target) else {
+        return NONE;
+    };
+    let scale = difference / e1;
+    let loc = origin + (l1 - scale * h0) / a0;
+    if shape.is_finite() && loc.is_finite() && scale.is_finite() && scale > 0.0 {
+        [loc, scale, shape]
+    } else {
+        NONE
+    }
+}
+
+/// Fit a GEV or GLO distribution to each column of a left-censored block.
+///
+/// # Numerical contract
+///
+/// - Python source: `lmoments.fit_censored` for `"gev"` and `"glo"` on float64 values.
+/// - Inputs: `values` shaped `(time, cells)`; `threshold`, one finite censoring bound
+///   shared by all columns, in the input's units; `distribution`, [`CensoredDistribution::Gev`]
+///   or [`CensoredDistribution::Glo`].
+/// - Outputs: a [`CensoredFit`] holding `locs`, `scales`, and `shapes`, one value per column.
+/// - Censoring: observations at or below `threshold` are censored; partial probability-weighted
+///   moments of the excess above `threshold` (or raw values when nothing is censored) are
+///   matched to their population values with the observed censored share as `F(threshold)`.
+/// - NaN semantics: NaN is missing and excluded.
+/// - Invalid columns: all three parameters are NaN for a column with fewer than four values
+///   strictly above `threshold`, no spread above `threshold`, an infinite observation or
+///   overflowing excess, a censored share above `0.999`, no shape in the bracket (`(-1, 10)`
+///   for GEV, `(-1, 1)` for GLO), or a non-finite or non-positive fitted parameter.
+/// - Numerics: the shape root is solved by Chandrupatla's method ([`crate::special`]); within
+///   `|k| < 1e-3`, the `0/0` weights are evaluated from the four-node cubic through
+///   `k = -2e-3, -1e-3, 1e-3, 2e-3`.
+///
+/// Returns [`ClimateError::InvalidInput`] when `threshold` is not finite.
+/// Values, `threshold`, `locs`, and `scales` share units; `shapes` are dimensionless.
+/// Calendar columns follow [`crate`]; no calendar selection occurs here.
+/// See the `Measured accuracy` section in [`crate`], entry `fit_censored`
+/// in `tests/parity_registry.py`.
+///
+/// # Example
+///
+/// ```
+/// use climate_indices::lmoments::{CensoredDistribution, fit_censored};
+/// use ndarray::array;
+///
+/// let sample = array![[0.0], [0.0], [1.0], [2.0], [3.5], [5.0], [8.0], [13.0]];
+/// let fit = fit_censored(sample.view(), 0.0, CensoredDistribution::Gev)?;
+/// assert!(fit.locs[0].is_finite() && fit.scales[0] > 0.0 && fit.shapes[0].is_finite());
+/// # Ok::<(), climate_indices::ClimateError>(())
+/// ```
+pub fn fit_censored(
+    values: ArrayView2<'_, f64>,
+    threshold: f64,
+    distribution: CensoredDistribution,
+) -> Result<CensoredFit, ClimateError> {
+    if !threshold.is_finite() {
+        return Err(ClimateError::InvalidInput {
+            message: "The censoring threshold must be finite",
+        });
+    }
+    let columns = values.ncols();
+    let mut fit = CensoredFit {
+        locs: Array1::zeros(columns),
+        scales: Array1::zeros(columns),
+        shapes: Array1::zeros(columns),
+    };
+    let mut sorted = Vec::with_capacity(values.nrows());
+    let mut caches = HashMap::new();
+    Zip::from(&mut fit.locs)
+        .and(&mut fit.scales)
+        .and(&mut fit.shapes)
+        .and(values.columns())
+        .for_each(|loc, scale, shape, column| {
+            [*loc, *scale, *shape] =
+                fit_censored_column(column, threshold, distribution, &mut sorted, &mut caches);
+        });
+    Ok(fit)
 }
 
 #[cfg(test)]
@@ -328,6 +687,95 @@ mod tests {
         for threshold in [f64::NAN, f64::INFINITY] {
             assert!(matches!(
                 censored_lmoments(values.view(), threshold),
+                Err(ClimateError::InvalidInput { .. })
+            ));
+        }
+    }
+
+    /// Nine values: `zeros` zeros, which a threshold of 0 censors, then the first `9 - zeros` of a rising tail, scaled.
+    fn censored_column(zeros: usize, scale: f64) -> Vec<f64> {
+        const TAIL: [f64; 8] = [1.0, 2.0, 3.5, 5.0, 8.0, 13.0, 21.0, 34.0];
+        let mut values = vec![0.0; zeros];
+        values.extend(TAIL.iter().take(9 - zeros).map(|value| value * scale));
+        values
+    }
+
+    fn block_of(columns: &[Vec<f64>]) -> Array2<f64> {
+        Array2::from_shape_fn((columns[0].len(), columns.len()), |(row, column)| {
+            columns[column][row]
+        })
+    }
+
+    #[test]
+    fn a_censored_fit_does_not_depend_on_its_neighbouring_columns() {
+        // columns 0, 1, and 3 share a censored share, so they share one cache entry
+        let columns = [
+            censored_column(2, 1.0),
+            censored_column(2, 1.7),
+            censored_column(3, 1.0),
+            censored_column(2, 0.4),
+            censored_column(1, 2.5),
+        ];
+        for distribution in [CensoredDistribution::Gev, CensoredDistribution::Glo] {
+            let together = fit_censored(block_of(&columns).view(), 0.0, distribution).unwrap();
+            assert!(
+                together.scales.iter().all(|scale| *scale > 0.0),
+                "{distribution:?}"
+            );
+            for (index, column) in columns.iter().enumerate() {
+                let alone = fit_censored(
+                    block_of(std::slice::from_ref(column)).view(),
+                    0.0,
+                    distribution,
+                )
+                .unwrap();
+                // bit for bit: a shared cache reuses values and never changes them
+                assert_eq!(
+                    [
+                        together.locs[index],
+                        together.scales[index],
+                        together.shapes[index]
+                    ]
+                    .map(f64::to_bits),
+                    [alone.locs[0], alone.scales[0], alone.shapes[0]].map(f64::to_bits),
+                    "{distribution:?} column {index}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn censored_columns_that_cannot_be_fitted_are_all_nan() {
+        const ROWS: usize = 4005;
+        let mut three_above = vec![0.0; ROWS];
+        three_above[..3].copy_from_slice(&[1.0, 2.0, 3.0]);
+        let mut over_the_share_limit = vec![0.0; ROWS];
+        over_the_share_limit[..4].copy_from_slice(&[1.0, 2.0, 3.5, 6.0]);
+        let columns = [
+            three_above,
+            vec![5.0; ROWS],
+            over_the_share_limit,
+            vec![f64::NAN; ROWS],
+        ];
+        for distribution in [CensoredDistribution::Gev, CensoredDistribution::Glo] {
+            let fit = fit_censored(block_of(&columns).view(), 0.0, distribution).unwrap();
+            for index in 0..columns.len() {
+                assert!(
+                    [fit.locs[index], fit.scales[index], fit.shapes[index]]
+                        .iter()
+                        .all(|value| value.is_nan()),
+                    "{distribution:?} column {index}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_non_finite_threshold_is_an_error_for_a_censored_fit() {
+        let values = ndarray::array![[1.0], [2.0]];
+        for threshold in [f64::NAN, f64::INFINITY] {
+            assert!(matches!(
+                fit_censored(values.view(), threshold, CensoredDistribution::Gev),
                 Err(ClimateError::InvalidInput { .. })
             ));
         }

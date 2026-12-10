@@ -266,6 +266,14 @@ def _lmoments_censored(values: np.ndarray) -> Callable[[], Any]:
     return lambda: _direct("samlmu_censored", lmoments.samlmu_censored, calibration, 5.0)
 
 
+def _fit_censored(values: np.ndarray) -> Callable[[], Any]:
+    calibration = values.reshape(-1, 12)
+    return lambda: (
+        lmoments.fit_censored(calibration, 5.0, "gev"),
+        lmoments.fit_censored(calibration, 5.0, "glo"),
+    )
+
+
 def _zero_inflated(values: np.ndarray) -> Callable[[], Any]:
     calibration = values.reshape(-1, 12)
 
@@ -633,6 +641,7 @@ ENTRIES: tuple[Entry, ...] = (
     ),
     Entry("spei_gamma", MONTHLY, compute, _spei, _GAMMA_KERNELS, _GAMMA_SPATIAL_KERNELS),
     Entry("lmoments_censored", MONTHLY, conftest.UNDISPATCHED, _lmoments_censored, frozenset({"samlmu_censored"})),
+    Entry("fit_censored", MONTHLY, lmoments, _fit_censored, frozenset({"fit_censored"})),
     Entry(
         "zero_inflated",
         MONTHLY,

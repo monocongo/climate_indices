@@ -81,6 +81,15 @@ def pci(rainfall: npt.NDArray[np.float64]) -> float: ...
 # Zero-inflated L-moment helpers of climate_indices.lmoments, which no index dispatches
 # yet. Blocks are (time, cells); distribution is "pe3", "gev" or "glo".
 def samlmu_censored(values: npt.NDArray[np.float64], threshold: float) -> npt.NDArray[np.float64]: ...
+def fit_censored(
+    values: npt.NDArray[np.float64],
+    threshold: float,
+    distribution: str,
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+]: ...
 def zero_inflated_parameters(
     values: npt.NDArray[np.float64],
     distribution: str,

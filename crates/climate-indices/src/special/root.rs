@@ -21,11 +21,16 @@ fn sign(x: f64) -> f64 {
     if x == 0.0 { 0.0 } else { x.signum() }
 }
 
-/// The root of `f` between `x1` and `x2`, or `None` where SciPy reports failure:
-/// an invalid bracket, a non-finite value, or no convergence.
-pub(crate) fn find_root(f: impl Fn(f64) -> f64, x1: f64, x2: f64) -> Option<f64> {
-    let (mut x1, mut x2) = (x1, x2);
-    let (mut f1, mut f2) = (f(x1), f(x2));
+/// The root of `f` between `x1` and `x2` with pre-evaluated endpoint values `f1 = f(x1)`
+/// and `f2 = f(x2)`, or `None` where SciPy reports failure: an invalid bracket, a
+/// non-finite value, or no convergence.
+pub(crate) fn find_root_with_values(
+    mut f: impl FnMut(f64) -> f64,
+    mut x1: f64,
+    mut f1: f64,
+    mut x2: f64,
+    mut f2: f64,
+) -> Option<f64> {
     let mut t = 0.5;
     for iteration in 0..=MAX_ITERATIONS {
         // termination, in SciPy's order
@@ -82,6 +87,13 @@ pub(crate) fn find_root(f: impl Fn(f64) -> f64, x1: f64, x2: f64) -> Option<f64>
         }
     }
     None
+}
+
+/// The root of `f` between `x1` and `x2`, or `None` where SciPy reports failure:
+/// an invalid bracket, a non-finite value, or no convergence.
+pub(crate) fn find_root(mut f: impl FnMut(f64) -> f64, x1: f64, x2: f64) -> Option<f64> {
+    let (f1, f2) = (f(x1), f(x2));
+    find_root_with_values(f, x1, f1, x2, f2)
 }
 
 #[cfg(test)]
