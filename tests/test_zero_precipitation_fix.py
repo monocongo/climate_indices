@@ -8,6 +8,7 @@ SPI computation failures when dealing with extensive zero precipitation values.
 import io
 import logging
 import warnings
+from functools import partial
 
 import numpy as np
 import pytest
@@ -25,7 +26,8 @@ logging.basicConfig(level=logging.WARNING)
 class TestZeroPrecipitationFix:
     """Test suite for zero precipitation handling in SPI computation."""
 
-    def test_spi_with_extensive_zeros_robustness(self):
+    @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.pearson])
+    def test_spi_with_extensive_zeros_robustness(self, distribution):
         """
         Test that SPI computation is robust when encountering extensive zero precipitation periods.
 
@@ -64,40 +66,28 @@ class TestZeroPrecipitationFix:
         calibration_end_year = 2019
         scale = 3  # 3-month SPI as mentioned in the GitHub issue
 
-        # Test with both distributions - both should complete without crashing
-        for distribution in [indices.Distribution.gamma, indices.Distribution.pearson]:
-            # a failure here means the GitHub issue #582 fix is not working for this distribution
-            spi_values = indices.spi(
-                values=precip_data,
-                scale=scale,
-                distribution=distribution,
-                data_start_year=data_start_year,
-                calibration_year_initial=calibration_start_year,
-                calibration_year_final=calibration_end_year,
-                periodicity=compute.Periodicity.monthly,
-            )
+        spi_values = indices.spi(
+            values=precip_data,
+            scale=scale,
+            distribution=distribution,
+            data_start_year=data_start_year,
+            calibration_year_initial=calibration_start_year,
+            calibration_year_final=calibration_end_year,
+            periodicity=compute.Periodicity.monthly,
+        )
 
-            # Verify that computation completed without errors
-            assert len(spi_values) == total_months, (
-                f"SPI output length should match input length for {distribution.value} distribution"
-            )
+        assert len(spi_values) == total_months, (
+            f"SPI output length should match input length for {distribution.value} distribution"
+        )
 
-            # After the initial scale-1 months, we should have some SPI values
-            # This is the key requirement: the computation should not fail completely
-            valid_spi = spi_values[scale - 1 :]
-            non_nan_count = np.count_nonzero(~np.isnan(valid_spi))
-
-            # We should get at least some valid values, even if not all
-            assert non_nan_count > 0, (
-                f"SPI computation should produce some valid values even with extensive zeros "
-                f"for {distribution.value} distribution"
-            )
-
-            # Verify SPI values are within expected range [-3.09, 3.09]
-            valid_values = valid_spi[~np.isnan(valid_spi)]
-            if len(valid_values) > 0:
-                assert np.all(valid_values >= -3.09), f"SPI values should be >= -3.09 for {distribution.value}"
-                assert np.all(valid_values <= 3.09), f"SPI values should be <= 3.09 for {distribution.value}"
+        valid_spi = spi_values[scale - 1 :]
+        valid_values = valid_spi[~np.isnan(valid_spi)]
+        assert valid_values.size > 0, (
+            f"SPI computation should produce some valid values even with extensive zeros "
+            f"for {distribution.value} distribution"
+        )
+        assert np.all(valid_values >= -3.09), f"SPI values should be >= -3.09 for {distribution.value}"
+        assert np.all(valid_values <= 3.09), f"SPI values should be <= 3.09 for {distribution.value}"
 
     def test_spi_all_zeros_single_month(self):
         """
@@ -384,7 +374,8 @@ class TestZeroPrecipitationFix:
         assert "Consider using Gamma distribution" in error_message
 
     @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.pearson])
-    def test_spi_robustness_with_mixed_zero_patterns(self, distribution):
+    @pytest.mark.parametrize("pattern_name", ["seasonal_zeros", "random_zeros", "clustered_zeros"])
+    def test_spi_robustness_with_mixed_zero_patterns(self, distribution, pattern_name):
         """
         Test SPI computation robustness with various zero precipitation patterns
         for both Gamma and Pearson distributions.
@@ -394,41 +385,38 @@ class TestZeroPrecipitationFix:
         months_per_year = 12
         total_months = years * months_per_year
 
-        test_patterns = {
-            "seasonal_zeros": self._create_seasonal_zero_pattern(years, months_per_year),
-            "random_zeros": self._create_random_zero_pattern(years, months_per_year, zero_probability=0.4),
-            "clustered_zeros": self._create_clustered_zero_pattern(years, months_per_year),
-        }
+        make_pattern = {
+            "seasonal_zeros": self._create_seasonal_zero_pattern,
+            "random_zeros": partial(self._create_random_zero_pattern, zero_probability=0.4),
+            "clustered_zeros": self._create_clustered_zero_pattern,
+        }[pattern_name]
+        precip_data = make_pattern(years, months_per_year)
 
         data_start_year = 2000
         calibration_start_year = 2000
         calibration_end_year = 2019
         scale = 3
 
-        for pattern_name, precip_data in test_patterns.items():
-            with warnings.catch_warnings(record=True):
-                warnings.simplefilter("always")
+        with warnings.catch_warnings(record=True):
+            warnings.simplefilter("always")
+            spi_values = indices.spi(
+                values=precip_data,
+                scale=scale,
+                distribution=distribution,
+                data_start_year=data_start_year,
+                calibration_year_initial=calibration_start_year,
+                calibration_year_final=calibration_end_year,
+                periodicity=compute.Periodicity.monthly,
+            )
 
-                spi_values = indices.spi(
-                    values=precip_data,
-                    scale=scale,
-                    distribution=distribution,
-                    data_start_year=data_start_year,
-                    calibration_year_initial=calibration_start_year,
-                    calibration_year_final=calibration_end_year,
-                    periodicity=compute.Periodicity.monthly,
-                )
-
-                # Verify basic properties
-                assert len(spi_values) == total_months, (
-                    f"SPI output length mismatch for {pattern_name} with {distribution.value}"
-                )
-
-                valid_spi = spi_values[~np.isnan(spi_values)]
-                assert valid_spi.size > 0, f"No valid SPI values for {pattern_name} with {distribution.value}"
-                out_of_range = f"SPI values out of range for {pattern_name} with {distribution.value}"
-                assert np.all(valid_spi >= -3.09), out_of_range
-                assert np.all(valid_spi <= 3.09), out_of_range
+        assert len(spi_values) == total_months, (
+            f"SPI output length mismatch for {pattern_name} with {distribution.value}"
+        )
+        valid_spi = spi_values[~np.isnan(spi_values)]
+        assert valid_spi.size > 0, f"No valid SPI values for {pattern_name} with {distribution.value}"
+        out_of_range = f"SPI values out of range for {pattern_name} with {distribution.value}"
+        assert np.all(valid_spi >= -3.09), out_of_range
+        assert np.all(valid_spi <= 3.09), out_of_range
 
     def _create_seasonal_zero_pattern(self, years, months_per_year):
         """Create precipitation data with seasonal zero patterns."""
