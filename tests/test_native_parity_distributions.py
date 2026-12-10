@@ -1283,7 +1283,8 @@ def test_fit_censored_returns_nan_for_a_fully_censored_column(monkeypatch, distr
         monkeypatch, lmoments, lambda: lmoments.fit_censored(block, 20.0, distribution)
     )
     assert calls == {"fit_censored"}
-    assert np.isnan(rust[0][1]) and np.isnan(python[0][1])
+    assert np.isnan(rust[0][1])
+    assert np.isnan(python[0][1])
     for ours, wanted in zip(rust, python, strict=True):
         _assert_parity(ours, wanted)
 
