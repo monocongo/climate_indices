@@ -181,7 +181,7 @@ fn beta_from_gammas(a: f64, b: f64) -> f64 {
 }
 
 /// Cephes `beta` of positive arguments.
-fn beta(a: f64, b: f64) -> f64 {
+pub(crate) fn beta(a: f64, b: f64) -> f64 {
     let (a, b) = descending(a, b);
     if a > BETA_ASYMP_FACTOR * b && a > BETA_ASYMP_FACTOR {
         return lbeta_asymp(a, b).exp();
@@ -325,19 +325,47 @@ fn incbd(a: f64, b: f64, x: f64) -> f64 {
     )
 }
 
-/// Regularized incomplete beta integral of positive `a` and `b`, for `0 <= x <= 1`;
-/// NaN outside that domain.
-pub(crate) fn incbet(aa: f64, bb: f64, xx: f64) -> f64 {
+/// `I_x(a, b)` by whichever continued fraction converges faster, times the prefactor
+/// `x^a (1-x)^b Gamma(a+b) / (a Gamma(a) Gamma(b))`; `xc` is `1 - x`.
+fn incbet_fraction(a: f64, b: f64, x: f64, xc: f64) -> f64 {
+    // choose the expansion with the better convergence
+    let w = if x * (a + b - 2.0) - (a - 1.0) < 0.0 {
+        incbcf(a, b, x)
+    } else {
+        incbd(a, b, x) / xc
+    };
+    let y = a * x.ln();
+    let t = b * xc.ln();
+    if a + b < MAXGAM && y.abs() < MAXLOG && t.abs() < MAXLOG {
+        let mut t = xc.powf(b);
+        t *= x.powf(a);
+        t /= a;
+        t *= w;
+        t * (1.0 / beta(a, b))
+    } else {
+        let y = ln_power_term(a, b, x, xc) + (w / a).ln();
+        if y < MINLOG { 0.0 } else { y.exp() }
+    }
+}
+
+/// Regularized incomplete beta integral `I_x(a, b)` or its complement `1 - I_x(a, b)`.
+fn incbet_impl(aa: f64, bb: f64, xx: f64, complement: bool) -> f64 {
     if !(aa > 0.0 && bb > 0.0 && (0.0..=1.0).contains(&xx)) {
         return f64::NAN;
     }
-    if xx == 0.0 || xx == 1.0 {
-        return xx;
+    if xx == 0.0 {
+        return if complement { 1.0 } else { 0.0 };
     }
-    if bb * xx <= 1.0 && xx <= 0.95 {
-        return pseries(aa, bb, xx);
+    if xx == 1.0 {
+        return if complement { 0.0 } else { 1.0 };
     }
     let w = 1.0 - xx;
+    if !complement && bb * xx <= 1.0 && xx <= 0.95 {
+        return pseries(aa, bb, xx);
+    }
+    if complement && aa * w <= 1.0 && w <= 0.95 {
+        return pseries(bb, aa, w);
+    }
     // reverse a and b if x is greater than the mean
     let reversed = xx > aa / (aa + bb);
     let (a, b, x, xc) = if reversed {
@@ -345,36 +373,35 @@ pub(crate) fn incbet(aa: f64, bb: f64, xx: f64) -> f64 {
     } else {
         (aa, bb, xx, w)
     };
-    let t = if reversed && b * x <= 1.0 && x <= 0.95 {
+    let t = if (reversed || complement) && b * x <= 1.0 && x <= 0.95 {
         pseries(a, b, x)
     } else {
-        // choose the expansion with the better convergence
-        let w = if x * (a + b - 2.0) - (a - 1.0) < 0.0 {
-            incbcf(a, b, x)
-        } else {
-            incbd(a, b, x) / xc
-        };
-        // multiply by x^a (1-x)^b Gamma(a+b) / (a Gamma(a) Gamma(b))
-        let y = a * x.ln();
-        let t = b * xc.ln();
-        if a + b < MAXGAM && y.abs() < MAXLOG && t.abs() < MAXLOG {
-            let mut t = xc.powf(b);
-            t *= x.powf(a);
-            t /= a;
-            t *= w;
-            t * (1.0 / beta(a, b))
-        } else {
-            let y = ln_power_term(a, b, x, xc) + (w / a).ln();
-            if y < MINLOG { 0.0 } else { y.exp() }
-        }
+        incbet_fraction(a, b, x, xc)
     };
-    if !reversed {
+    if reversed == complement {
         t
     } else if t <= MACHEP {
         1.0 - MACHEP
     } else {
         1.0 - t
     }
+}
+
+/// Regularized incomplete beta integral of positive `a` and `b`, for `0 <= x <= 1`;
+/// NaN outside that domain.
+pub(crate) fn incbet(aa: f64, bb: f64, xx: f64) -> f64 {
+    incbet_impl(aa, bb, xx, false)
+}
+
+/// Upper regularized incomplete beta integral `1 - I_x(a, b)` of positive `a` and `b`,
+/// for `0 <= x <= 1`; NaN outside that domain.
+///
+/// A tiny upper tail keeps its relative accuracy where `x` exceeds the mean `a / (a + b)`
+/// or the direct series for `I_(1-x)(b, a)` applies. Otherwise the result is `1 - I_x(a, b)`,
+/// accurate to about 1e-16 absolute, which matters only when `a` is so small, below about
+/// 1e-8, that `I_x(a, b)` is within rounding of 1 at an `x` below that mean.
+pub(crate) fn incbetc(aa: f64, bb: f64, xx: f64) -> f64 {
+    incbet_impl(aa, bb, xx, true)
 }
 
 #[cfg(test)]
@@ -412,6 +439,54 @@ mod tests {
         assert_eq!(incbet(2.0, 3.0, 1.0), 1.0);
         for (a, b, x) in [(0.0, 1.0, 0.5), (1.0, 1.0, 1.5), (1.0, 1.0, f64::NAN)] {
             assert!(incbet(a, b, x).is_nan());
+        }
+    }
+
+    #[test]
+    fn incbetc_keeps_relative_accuracy_in_tiny_upper_tails() {
+        // I_x(1, b) = 1 - (1 - x)^b, so the upper integral is (1 - x)^b; 1 - incbet would
+        // return nothing but rounding noise for the 2^-60 case. b = 200 with x = 0.01 reaches
+        // the continued fraction on swapped arguments with a + b past MAXGAM.
+        for (b, x) in [
+            (40.0, 0.05),
+            (40.0, 0.3),
+            (60.0, 0.5),
+            (3.0, 0.9),
+            (200.0, 0.01),
+            (200.0, 0.001),
+        ] {
+            let expected = (1.0_f64 - x).powf(b);
+            let actual = incbetc(1.0, b, x);
+            assert!(
+                (actual - expected).abs() <= 1e-12 * expected,
+                "incbetc(1, {b}, {x}) = {actual:e}, expected {expected:e}"
+            );
+        }
+    }
+
+    #[test]
+    fn incbetc_matches_a_closed_form_across_every_branch() {
+        // I_x(2, 3) = 6x^2 - 8x^3 + 3x^4. Across 0 < x < 1 this takes the direct series on swapped
+        // arguments (x >= 0.5), the series then the complement (x below the mean 0.4 with
+        // 3x <= 1), the continued fraction then the complement (0.34 < x < 0.4), and the
+        // reversed continued fraction (0.4 < x < 0.5).
+        for step in 1..100 {
+            let x = f64::from(step) / 100.0;
+            let expected = 1.0 - x * x * (6.0 - 8.0 * x + 3.0 * x * x);
+            let actual = incbetc(2.0, 3.0, x);
+            assert!(
+                (actual - expected).abs() <= 1e-14,
+                "incbetc(2, 3, {x}) = {actual:e}, expected {expected:e}"
+            );
+        }
+    }
+
+    #[test]
+    fn incbetc_handles_its_endpoints_and_domain() {
+        assert_eq!(incbetc(2.0, 3.0, 0.0), 1.0);
+        assert_eq!(incbetc(2.0, 3.0, 1.0), 0.0);
+        for (a, b, x) in [(0.0, 1.0, 0.5), (1.0, 1.0, 1.5), (1.0, 1.0, f64::NAN)] {
+            assert!(incbetc(a, b, x).is_nan());
         }
     }
 }

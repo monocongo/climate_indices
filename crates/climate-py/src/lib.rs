@@ -295,6 +295,44 @@ fn samlmu_censored<'py>(
         .map_err(climate_error)
 }
 
+fn censored_distribution(name: &str) -> PyResult<climate_indices::lmoments::CensoredDistribution> {
+    use climate_indices::lmoments::CensoredDistribution;
+    match name {
+        "gev" => Ok(CensoredDistribution::Gev),
+        "glo" => Ok(CensoredDistribution::Glo),
+        _ => Err(PyValueError::new_err(format!(
+            "Unknown distribution '{name}'; expected one of gev, glo"
+        ))),
+    }
+}
+
+/// Location, scale, and shape per column of a left-censored fit.
+type CensoredFitArrays<'py> = (
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+);
+
+/// Left-censored GEV or GLO fit of a (time, cells) block.
+#[pyfunction]
+fn fit_censored<'py>(
+    py: Python<'py>,
+    values: PyReadonlyArray2<'py, f64>,
+    threshold: f64,
+    distribution: &str,
+) -> PyResult<CensoredFitArrays<'py>> {
+    let distribution = censored_distribution(distribution)?;
+    let values = checked_copy(&values)?;
+    let fit = py
+        .detach(|| climate_indices::lmoments::fit_censored(values.view(), threshold, distribution))
+        .map_err(climate_error)?;
+    Ok((
+        fit.locs.into_pyarray(py),
+        fit.scales.into_pyarray(py),
+        fit.shapes.into_pyarray(py),
+    ))
+}
+
 fn zero_inflated_distribution(
     name: &str,
 ) -> PyResult<climate_indices::zero_inflated::Distribution> {
@@ -1168,6 +1206,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pnp_percentages, m)?)?;
     m.add_function(wrap_pyfunction!(pci, m)?)?;
     m.add_function(wrap_pyfunction!(samlmu_censored, m)?)?;
+    m.add_function(wrap_pyfunction!(fit_censored, m)?)?;
     m.add_function(wrap_pyfunction!(zero_inflated_parameters, m)?)?;
     m.add_function(wrap_pyfunction!(zero_inflated_cdf, m)?)?;
     m.add_function(wrap_pyfunction!(pearson_parameters, m)?)?;

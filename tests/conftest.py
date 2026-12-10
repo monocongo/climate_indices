@@ -20,7 +20,7 @@ import xarray as xr
 from hypothesis import settings as hypothesis_settings
 from scipy import special as scipy_special
 
-from climate_indices import _native_backend, compute, logging_config, runs
+from climate_indices import _native_backend, compute, lmoments, logging_config, runs
 from climate_indices.compound import _bootstrap as compound_bootstrap
 from climate_indices.drought import eto, palmer, pm_eto
 from climate_indices.fire import _native as fire_native
@@ -104,6 +104,7 @@ NATIVE_FAMILIES: dict[str, ModuleType] = {
     "fire": fire_native,
     "flood": flood_native,
     "runs": runs,
+    "lmoments": lmoments,
     "compound": compound_bootstrap,
     "undispatched": UNDISPATCHED,
 }

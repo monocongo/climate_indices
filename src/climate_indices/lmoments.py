@@ -51,6 +51,12 @@ from numpy.typing import ArrayLike, NDArray
 from scipy import integrate, special, stats
 from scipy.optimize import elementwise
 
+from climate_indices import _native_backend
+
+# this family's switch on the optional Rust kernels (climate_indices._native_backend);
+# None keeps fit_censored on its pure-Python implementation
+_native = _native_backend.EXTENSION
+
 __all__ = [
     "MIN_VALUES_FOR_LMOMENTS",
     "cdfgev",
@@ -720,6 +726,25 @@ def _fit_partial(
     return loc, scale, shape
 
 
+def _native_fit_censored(
+    values: np.ndarray, threshold: float, distribution: Literal["gev", "glo"]
+) -> tuple[_FloatResult, _FloatResult, _FloatResult] | None:
+    """Run ``fit_censored`` through the Rust kernel when inputs and policy allow, else return None."""
+    if values.ndim < 1 or not _native_backend.takes(values):
+        return None
+    native = _native_backend.kernels(_native, "fit_censored")
+    if native is None:
+        return None
+    cell_shape = values.shape[1:]
+    block = _native_backend.as_columns(values)
+    locs, scales, shapes = native.fit_censored(block, threshold, distribution)
+    return (
+        locs.reshape(cell_shape)[()],
+        scales.reshape(cell_shape)[()],
+        shapes.reshape(cell_shape)[()],
+    )
+
+
 def fit_censored(
     values: ArrayLike, threshold: float, distribution: Literal["gev", "glo", "pe3"]
 ) -> tuple[_FloatResult, _FloatResult, _FloatResult]:
@@ -755,8 +780,15 @@ def fit_censored(
     :raises ValueError: the threshold is not a finite number, or the distribution is unknown
     """
     _by_distribution(table=_CENSORED, distribution=distribution)
-    data: np.ndarray = np.ma.asarray(values)
-    threshold = _censoring_threshold(data=data, threshold=threshold)
+    if distribution != "pe3" and type(values) is np.ndarray:
+        threshold = _censoring_threshold(data=values, threshold=threshold)
+        native_fit = _native_fit_censored(values=values, threshold=threshold, distribution=distribution)
+        if native_fit is not None:
+            return native_fit
+        data: np.ndarray = np.ma.asarray(values)
+    else:
+        data = np.ma.asarray(values)
+        threshold = _censoring_threshold(data=data, threshold=threshold)
     observations: np.ndarray = np.ma.filled(np.ma.asarray(data, dtype=float), np.nan)
     censored = np.isfinite(observations) & (observations <= threshold)
     censored_count = np.count_nonzero(censored, axis=0)

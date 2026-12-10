@@ -3222,6 +3222,16 @@ The extension also exposes `samlmu_censored`, `zero_inflated_parameters`, and
 dispatches to them, since no index calls those helpers yet (#1755); their entries
 in `tests/parity_registry.py` switch a stand-in module defined in `tests/conftest.py`.
 
+`lmoments.fit_censored` does dispatch its `"gev"` and `"glo"` fits of a plain float64
+ndarray to the `fit_censored` kernel (#1787), one fit per cell of a `(time, cells...)`
+block. `"pe3"`, masked arrays, other dtypes, and a non-ignoring floating-point error policy
+stay in Python. On 100,000 cells of 40 values (Apple silicon, release build, best of five;
+`benchmarks/README.md`, `Left-censored GEV and GLO fits`) the GLO fit runs 2.6 to 2.9 times
+faster than Python at every censoring level. The GEV fit runs about 2.3 times faster with
+nothing censored, but at parity (1.0 times) with 14% or 50% of the values censored, where its
+root solve spends its time in an incomplete gamma that a rough check found no faster than SciPy's. Columns that
+share a censored share reuse its constants, cubic-bridge coefficients, and bracket-endpoint values.
+
 The single-series gamma and Pearson goodness-of-fit checks batch sorted calibration
 CDFs and KS D statistics in `gamma::gamma_ks_statistics` and
 `pearson::pearson_ks_statistics`. They share a private sorting and D-statistic helper.
@@ -3270,6 +3280,7 @@ are measured on macOS arm64
 | `fire_ffmc` | `ffmc` | 0.000e+00 | 0.000e+00 |
 | `fire_kbdi` | `kbdi` | 0.000e+00 | 0.000e+00 |
 | `fire_overwinter_dc` | `overwinter_dc` | 0.000e+00 | 0.000e+00 |
+| `fit_censored` | `fit_censored` | 9.943e-11 | 6.032e-11 |
 | `fit_diagnostics` | `gamma_ks_statistics`, `gamma_parameters` | 0.000e+00 | 0.000e+00 |
 | `flood_api` | `antecedent_precipitation_index` | no finite comparison | no finite comparison |
 | `flood_edi` | `edi`, `effective_precipitation` | 8.527e-14 | 7.883e-15 |
@@ -3295,8 +3306,12 @@ are measured on macOS arm64
 | `thornthwaite` | `thornthwaite` | 2.842e-14 | 2.208e-16 |
 | `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 2.132e-13 | 2.577e-14 |
 
-The largest measured absolute deviation is 4.547e-13 (`flood_pe`), more than two
-orders of magnitude inside `atol`. The arm64 FMA behavior described above is why the
+The largest measured absolute deviation is 9.943e-11 (`fit_censored`), on a scale
+of 47.9, so 2.1e-12 relative and about 50 times inside the `atol + rtol * |value|`
+bound that the comparison applies. That fit solves a flat equation for the shape and
+divides by it, so it carries the conditioning of the fit itself, not a kernel defect
+(see `Measured accuracy` for `fit_censored`). The largest of the rest is 4.547e-13
+(`flood_pe`), more than two orders of magnitude inside `atol`. The arm64 FMA behavior described above is why the
 same entry can report a smaller deviation on an x86-64 leg, and why a deviation
 recorded in CI is the evidence for the platform it ran on rather than a new
 tolerance.

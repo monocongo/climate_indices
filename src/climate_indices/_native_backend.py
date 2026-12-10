@@ -3,7 +3,7 @@
 ``climate_indices._native`` (``docs/architecture.md``, "Optional Rust Backend")
 is imported here and nowhere else. Each family that dispatches to it copies
 :data:`EXTENSION` into its own module attribute ``_native``: ``compute``,
-``eto``, ``pm_eto``, ``palmer``, ``climate_indices.fire._native``,
+``eto``, ``pm_eto``, ``palmer``, ``lmoments``, ``climate_indices.fire._native``,
 ``climate_indices.flood._native``, ``climate_indices.compound._bootstrap``, and
 ``climate_indices.runs``. That attribute is the family's switch.
 Pointing it at None keeps the family on its Python implementation, and pointing

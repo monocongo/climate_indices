@@ -1424,6 +1424,218 @@ def test_cdf_kernels_reject_a_parameter_of_the_wrong_length(kernel, arguments):
         kernel_function(*arguments)
 
 
+# --- left-censored GEV and GLO fits (#1787) ------------------------------------------
+
+_CENSORED_NATIVE = ["gev", "glo"]
+
+
+def _censored_fit_block() -> np.ndarray:
+    """Columns spanning valid GEV/GLO fits (including near-zero cubic bridge) and the NaN paths."""
+    rng = np.random.default_rng(1787)
+    rows = 40
+    position = np.arange(rows, dtype=float)
+    base = _shape_sweep()  # 24 columns covering negative, near-zero, and positive shapes
+    gumbel = scipy.stats.gumbel_r.rvs(loc=5.0, scale=2.0, size=rows, random_state=1787)
+    logistic = scipy.stats.logistic.rvs(loc=5.0, scale=2.0, size=rows, random_state=1788)
+    gamma = rng.gamma(2.0, 3.0, rows)
+    extra = [
+        gumbel,
+        logistic,
+        gamma,
+        np.where(rng.random(rows) < 0.25, np.nan, gamma),
+        np.arange(rows, dtype=float),  # all censored once the threshold reaches 40
+        np.where(position < 3, 25.0 + position, 0.0),  # fewer than four values above threshold
+        np.where(position < 4, 990.1, 0.0),  # no spread above threshold (rounding residue)
+        np.full(rows, np.nan),  # all missing
+        np.where(position == 10, np.inf, gamma + 25.0),
+        np.where(position == 10, -np.inf, gamma + 25.0),
+        # extreme heavy tail: shape outside (-1, 10) / (-1, 1)
+        np.concatenate(([25.0, 25.0 + 1e-9, 25.0 + 2e-9, 1e15], np.zeros(rows - 4))),
+    ]
+    # GEV shape > 10 (outside upper bracket)
+    steep_upper = np.full(rows, np.nan)
+    steep_upper[:4] = [21.0, 22.0, 22.0, 22.0001]
+    extra.append(steep_upper)
+    return np.column_stack([base * 10.0 + 15.0, *extra])
+
+
+@pytest.mark.parametrize("distribution", _CENSORED_NATIVE)
+@pytest.mark.parametrize("threshold", [-50.0, 0.0, 17.5, 20.0])
+def test_fit_censored_matches_python_across_shapes_and_nan_cases(monkeypatch, distribution, threshold):
+    block = _censored_fit_block()
+    rust, python, calls = conftest.rust_and_python(
+        monkeypatch, lmoments, lambda: lmoments.fit_censored(block, threshold, distribution)
+    )
+    assert calls == {"fit_censored"}
+    # parity of two all-NaN results would prove nothing, so the corpus must fit something
+    assert np.isfinite(np.asarray(python[0])).any()
+    for ours, wanted in zip(rust, python, strict=True):
+        _assert_parity(ours, wanted)
+
+
+@pytest.mark.parametrize("distribution", _CENSORED_NATIVE)
+def test_fit_censored_returns_nan_for_a_fully_censored_column(monkeypatch, distribution):
+    """A censored share of 1.0 is above the 0.999 limit, so both backends return NaN."""
+    block = np.zeros((40, 2))
+    block[:, 1] = np.linspace(0.0, 19.9, 40)
+    rust, python, calls = conftest.rust_and_python(
+        monkeypatch, lmoments, lambda: lmoments.fit_censored(block, 20.0, distribution)
+    )
+    assert calls == {"fit_censored"}
+    assert np.isnan(rust[0][1])
+    assert np.isnan(python[0][1])
+    for ours, wanted in zip(rust, python, strict=True):
+        _assert_parity(ours, wanted)
+
+
+@pytest.mark.parametrize("distribution", _CENSORED_NATIVE)
+def test_fit_censored_cubic_bridge_matches_python(monkeypatch, distribution):
+    """Columns whose fitted shape is inside |k| < 1e-3 exercise the cubic bridge on both backends.
+
+    Gumbel and logistic samples have true shape 0, and a 60-value L-moment fit scatters about it
+    with a standard deviation near 0.1, so about 1% of the columns of a large seeded block land
+    in the bridge: this block puts 14 to 42 of its 4000 columns there, and the test asserts a
+    floor well below that, so it cannot pass without exercising the bridge.
+
+    These are the fits on which the backends disagree. The weights are `(c0 a1 - c1 a0) / k`,
+    whose numerator cancels by a factor near 5e3 at |k| = 1e-3, and this crate's `igam` sits up
+    to 18 ulp from SciPy's `gammainc`, so the gap grows as 1/|k| and with the censored share.
+    Measured over 100,000 gamma columns of 40 values per distribution: with nothing censored the
+    fits are bit for bit equal, and with 14% censored all stay inside the 1e-10 contract; with
+    50% censored the fits with |k| < 0.05 exceed it, by up to 23 times (about 2e-9) for
+    |k| < 1e-3, and those with |k| >= 0.05 stay inside. This block shifts further right than that
+    corpus: its thresholds censor 0%, then 19% of the GEV columns and 38% of the GLO ones, then
+    49% and 58%. The whole test therefore uses `rtol=1e-8, atol=1e-9`; the strict contract is
+    held by the shape sweep and the registry.
+    """
+    draw = scipy.stats.gumbel_r if distribution == "gev" else scipy.stats.logistic
+    block = draw.rvs(loc=10.0, scale=3.0, size=(60, 4000), random_state=np.random.default_rng(17870))
+    for threshold in (-100.0, 8.5, 11.0):
+        rust, python, calls = conftest.rust_and_python(
+            monkeypatch, lmoments, lambda t=threshold: lmoments.fit_censored(block, t, distribution)
+        )
+        assert calls == {"fit_censored"}
+        assert np.count_nonzero(np.abs(python[2]) < 1e-3) >= 10
+        for ours, wanted in zip(rust, python, strict=True):
+            np.testing.assert_allclose(ours, wanted, rtol=1e-8, atol=1e-9, equal_nan=True)
+
+
+@pytest.mark.parametrize("distribution", _CENSORED_NATIVE)
+@pytest.mark.parametrize("length", [4000, 4005])
+def test_fit_censored_high_censoring_boundary_matches_python(monkeypatch, distribution, length):
+    """Censored share 0.999 fits; above 0.999 returns NaN on both backends.
+
+    At share 0.999 the shape equation is nearly flat: d(E2/E1)/dk is about -1e-4 against a
+    float64 evaluation noise of about 1e-11, so the root is determined only to about 1e-7.
+    SciPy's and this crate's gamma and beta kernels differ by a few ulp, which moves the root
+    by that much. For a smoothly spread four-value tail the gap is small (measured: relative
+    7e-7 in `loc`, 8e-7 in `scale`, 1e-7 in `shape`), so that case uses `rtol=1e-5` with margin
+    instead of the 1e-10 of well-conditioned shares.
+
+    The gap is a property of the flat equation, not a bound on every sample: a heavy-tailed
+    four-value column moves the root further, by up to 3.8e-2 relative in the GLO shape, so the
+    heavy-tail case here uses `rtol=5e-2`. Neither backend's answer is more accurate there.
+    """
+    sample = np.zeros(length)
+    sample[:4] = [1.0, 2.0, 3.5, 6.0]
+    rust, python, calls = conftest.rust_and_python(
+        monkeypatch, lmoments, lambda: lmoments.fit_censored(sample, 0.0, distribution)
+    )
+    assert calls == {"fit_censored"}
+    assert all(isinstance(value, float) for value in rust)
+    for ours, wanted in zip(rust, python, strict=True):
+        np.testing.assert_allclose(ours, wanted, rtol=1e-5, atol=0.0, equal_nan=True)
+    heavy_tail = np.zeros(length)
+    heavy_tail[:4] = [1.38913, 3.26944, 39.70134, 48.05745]
+    tail_rust, tail_python, calls = conftest.rust_and_python(
+        monkeypatch, lmoments, lambda: lmoments.fit_censored(heavy_tail, 0.0, distribution)
+    )
+    assert calls == {"fit_censored"}
+    for ours, wanted in zip(tail_rust, tail_python, strict=True):
+        np.testing.assert_allclose(ours, wanted, rtol=5e-2, atol=0.0, equal_nan=True)
+
+
+@pytest.mark.parametrize("distribution", _CENSORED_NATIVE)
+def test_fit_censored_layouts_and_shapes_match_python(monkeypatch, distribution):
+    """1-D, 2-D Fortran/reversed, and 3-D (contiguous and sliced) arrays match Python."""
+    block = _censored_fit_block()[:, :6]
+    threshold = 18.0
+    for array in (
+        block[:, 0],
+        np.asfortranarray(block[::-1]),
+        block.reshape(40, 2, 3),
+        block.reshape(40, 2, 3)[:, :, ::2],
+    ):
+        rust, python, calls = conftest.rust_and_python(
+            monkeypatch, lmoments, lambda arr=array: lmoments.fit_censored(arr, threshold, distribution)
+        )
+        assert calls == {"fit_censored"}
+        assert np.isfinite(np.asarray(python[0])).any()
+        for ours, wanted in zip(rust, python, strict=True):
+            assert np.shape(ours) == np.shape(wanted)
+            _assert_parity(ours, wanted)
+
+
+@pytest.mark.parametrize("distribution", _CENSORED_NATIVE)
+def test_fit_censored_overflow_and_large_offset_match_python(monkeypatch, distribution):
+    """Large offsets far from threshold and restoring-origin overflow match Python."""
+    cases = [
+        (1e15 + np.array([0.0, 1.0, 2.0, 8.0, 13.0]), 0.0),
+        (np.array([-13.0, -8.0, -5.0, -3.0, -2.0, -1.0]), -1e20),
+        (1e308 + 1e300 * np.arange(5.0) ** 2, -1e308),
+        (
+            -np.finfo(float).max + 1e303 * np.array([0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
+            -np.finfo(float).max,
+        ),
+    ]
+    for sample, threshold in cases:
+        rust, python, calls = conftest.rust_and_python(
+            monkeypatch, lmoments, lambda s=sample, t=threshold: lmoments.fit_censored(s, t, distribution)
+        )
+        assert calls == {"fit_censored"}
+        for ours, wanted in zip(rust, python, strict=True):
+            _assert_parity(ours, wanted)
+
+
+def test_fit_censored_pe3_and_ineligible_inputs_stay_on_python(monkeypatch):
+    """PE3, float32, masked arrays, and lists keep Python."""
+    sample = np.array([0.0, 0.0, 1.0, 2.0, 3.5, 5.0, 8.0, 13.0])
+    _, _, calls = conftest.rust_and_python(monkeypatch, lmoments, lambda: lmoments.fit_censored(sample, 0.0, "pe3"))
+    assert calls == set()
+    for bad in (sample.astype(np.float32), np.ma.array(sample), sample.tolist()):
+        _, _, calls = conftest.rust_and_python(
+            monkeypatch, lmoments, lambda inp=bad: lmoments.fit_censored(inp, 0.0, "gev")
+        )
+        assert calls == set()
+
+
+def test_fit_censored_keeps_python_under_a_non_ignoring_error_policy(monkeypatch):
+    """The kernel cannot report floating-point conditions, so a caller who asks for them keeps Python."""
+    sample = np.array([0.0, 0.0, 1.0, 2.0, 3.5, 5.0, 8.0, 13.0])
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    monkeypatch.setattr(lmoments, "_native", recorder)
+    with np.errstate(all="ignore"):
+        lmoments.fit_censored(sample, 0.0, "gev")
+    assert recorder.calls == {"fit_censored"}  # the control: this input does reach the kernel
+    recorder.calls.clear()
+    for policy in ("warn", "raise"):
+        with np.errstate(divide=policy, over=policy, invalid=policy):
+            lmoments.fit_censored(sample, 0.0, "gev")
+    assert recorder.calls == set()
+
+
+def test_fit_censored_kernel_errors_match_python():
+    block = np.ones((5, 2))
+    for threshold in (np.nan, np.inf, -np.inf):
+        assert _error_outcome(lambda t=threshold: native.fit_censored(block, t, "gev")) == _error_outcome(
+            lambda t=threshold: lmoments.fit_censored(block, t, "gev")
+        )
+    with pytest.raises(ValueError, match="Unknown distribution"):
+        native.fit_censored(block, 0.0, "pe3")
+    with pytest.raises(ValueError, match="Unknown distribution"):
+        native.fit_censored(block, 0.0, "gamma")
+
+
 @pytest.mark.parametrize("shape", [(0, 12), (2, 0), (0, 0)])
 def test_kernels_accept_empty_blocks(shape):
     empty = np.empty(shape)
@@ -1438,6 +1650,13 @@ def test_kernels_accept_empty_blocks(shape):
     assert native.pearson_cdf(empty, parameters, parameters, parameters).shape == shape
     assert native.loglogistic_cdf(empty, parameters, parameters, parameters).shape == shape
     _assert_parity(native.samlmu_censored(empty, 0.0), lmoments.samlmu_censored(empty, 0.0))
+    for distribution in ("gev", "glo"):
+        for ours, wanted in zip(
+            native.fit_censored(empty, 0.0, distribution),
+            lmoments.fit_censored(empty, 0.0, distribution),
+            strict=True,
+        ):
+            _assert_parity(ours, wanted)
     fitted = native.zero_inflated_parameters(empty, "gev")
     for ours, wanted in zip(fitted, lmoments.fit_zero_inflated(empty, "gev"), strict=True):
         _assert_parity(ours, wanted)
@@ -1470,6 +1689,8 @@ def test_kernels_reject_unaligned_arrays(layout):
     with pytest.raises(ValueError, match="unaligned float64 array"):
         native.samlmu_censored(unaligned_block, 0.0)
     with pytest.raises(ValueError, match="unaligned float64 array"):
+        native.fit_censored(unaligned_block, 0.0, "gev")
+    with pytest.raises(ValueError, match="unaligned float64 array"):
         native.zero_inflated_parameters(unaligned_block, "pe3")
     for position in range(5):
         arguments = [block, parameters, parameters, parameters, parameters]
@@ -1479,11 +1700,12 @@ def test_kernels_reject_unaligned_arrays(layout):
 
 
 def test_kernels_reject_another_dtype_or_rank():
-    """The three kernels take 2-D float64 blocks and one-dimensional float64 parameters."""
+    """The censored kernels take 2-D float64 blocks and one-dimensional float64 parameters."""
     block = np.ones((5, 2))
     parameters = np.ones(2)
     for kernel, arguments in [
         (native.samlmu_censored, [block, 3.0]),
+        (native.fit_censored, [block, 3.0, "gev"]),
         (native.zero_inflated_parameters, [block, "pe3"]),
         (native.zero_inflated_cdf, [block, parameters, parameters, parameters, parameters, "pe3"]),
     ]:
