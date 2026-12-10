@@ -1,8 +1,10 @@
 """Tests for the private distribution family table (#1832)."""
 
+import dataclasses
 import subprocess
 import sys
 import types
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +20,7 @@ from climate_indices._distributions import gamma as gamma_family
 from climate_indices._distributions import gev as gev_family
 from climate_indices._distributions import loglogistic as loglogistic_family
 from climate_indices._distributions import pearson as pearson_family
-from climate_indices.exceptions import InvalidArgumentError
+from climate_indices.exceptions import GoodnessOfFitWarning, InvalidArgumentError
 from climate_indices.vocabulary import Distribution
 from tests import conftest
 
@@ -1168,3 +1170,217 @@ def test_empirical_module_can_be_imported_before_compute() -> None:
     )
     done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
+
+
+# ten years of one calendar step: the rank minimum, with a tie at 2.0
+_RANK_CALIBRATION = np.array([1.0, 2.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0])[:, None]
+
+
+@pytest.mark.parametrize("use_native", [False, True], ids=["python", "native"])
+@pytest.mark.parametrize("output_scale", ["probability", "bounded", "normal"])
+def test_rank_is_the_plotting_position_with_ties_at_the_maximum_rank(
+    monkeypatch: pytest.MonkeyPatch, use_native: bool, output_scale: compute.OutputScale
+) -> None:
+    """``p = (1 + k) / (n + 2)`` with ``k`` the count at or below the value, so no value reaches 0 or 1."""
+    recorder = conftest.NativeRecorder(conftest.import_native()) if use_native else None
+    monkeypatch.setattr(compute, "_native", recorder)
+    # k = 0 (below the minimum), 3 (the tie at 2.0 takes its maximum rank), 6, 10, 10 (above the maximum), missing
+    values = np.array([[0.0], [2.0], [5.5], [9.0], [10.0], [np.nan]])
+    probability = np.array([[1 / 12], [4 / 12], [7 / 12], [11 / 12], [11 / 12], [np.nan]])
+    expected = {
+        "probability": probability,
+        "bounded": 2.0 * probability - 1.0,
+        "normal": scipy.special.ndtri(probability),
+    }[output_scale]
+
+    # the native dispatch declines unless NumPy ignores floating-point errors (the reporting policy)
+    with np.errstate(all="ignore"):
+        result = empirical_family.rank(values, _RANK_CALIBRATION, output_scale)
+
+    if output_scale == "normal":
+        np.testing.assert_allclose(result, expected, rtol=1e-14, atol=0.0)
+    else:
+        np.testing.assert_array_equal(result, expected)
+    assert (recorder.calls if recorder else set()) == ({"empirical_transform"} if use_native else set())
+
+
+@pytest.mark.parametrize("use_native", [False, True], ids=["python", "native"])
+def test_rank_needs_ten_valid_calibration_values_at_a_step(monkeypatch: pytest.MonkeyPatch, use_native: bool) -> None:
+    recorder = conftest.NativeRecorder(conftest.import_native()) if use_native else None
+    monkeypatch.setattr(compute, "_native", recorder)
+    calibration = np.tile(np.arange(10.0)[:, None], (1, 2))
+    calibration[0, 1] = np.nan  # the second step keeps nine valid values
+    values = np.full((1, 2), 4.5)
+
+    with np.errstate(all="ignore"):
+        result = empirical_family.rank(values, calibration, "probability")
+
+    assert result[0, 0] == 6 / 12  # 0..4 are at or below 4.5
+    assert np.isnan(result[0, 1])
+    assert (recorder.calls if recorder else set()) == ({"empirical_transform"} if use_native else set())
+
+
+def test_rank_writes_its_inverse_normal_into_the_counts_array(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hourly blocks make the counts the widest allocation in the pipeline, so the transform reuses them."""
+    monkeypatch.setattr(compute, "_native", None)
+    real = empirical_family.to_output_scale
+    seen: list[tuple[dict[str, object], bool]] = []
+
+    def spy(probabilities: np.ndarray, output_scale: str, **keywords: object) -> np.ndarray:
+        result = real(probabilities, output_scale, **keywords)
+        seen.append((keywords, result is probabilities))
+        return result
+
+    monkeypatch.setattr(empirical_family, "to_output_scale", spy)
+
+    empirical_family.rank(np.full((1, 1), 4.5), _RANK_CALIBRATION, "normal")
+
+    assert seen == [({"inverse_normal": "ndtri"}, True)]
+
+
+def test_the_empirical_entry_takes_no_parameters_and_resolves_to_the_calibration_sample() -> None:
+    entry = _distributions.FAMILIES[Distribution.empirical]
+    values = np.random.default_rng(1832).normal(size=(40, 12))
+
+    entry.validate(values, {})
+    with pytest.raises(InvalidArgumentError, match="no fitting parameters"):
+        entry.validate(values, {"alpha": np.ones(12)})
+
+    parameters, sample = entry.resolve(values, {}, 1981, 1991, 2000, compute.Periodicity.monthly)
+
+    assert parameters == {}
+    np.testing.assert_array_equal(sample, values[10:20])
+
+
+def test_the_public_wrapper_hands_the_calibration_sample_and_its_options_to_rank(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[tuple[tuple[int, ...], tuple[int, ...], str, dict[str, int]]] = []
+
+    def kernel(values: np.ndarray, sample: np.ndarray, output_scale: str, **keywords: int) -> np.ndarray:
+        seen.append((values.shape, sample.shape, output_scale, keywords))
+        return np.zeros(values.shape)
+
+    monkeypatch.setattr(empirical_family, "rank", kernel)
+
+    compute.transform_fitted_empirical(np.ones((40, 12)), 1981, 1981, 2010, compute.Periodicity.monthly, "bounded")
+    compute.transform_fitted_empirical(
+        np.ones((12, 8784)), 2000, 2000, 2009, compute.Periodicity.hourly, pool_window_days=3, scale=2
+    )
+
+    assert seen == [
+        ((40, 12), (30, 12), "bounded", {"pool_window_days": 0, "scale": 1}),
+        ((12, 8784), (10, 8784), "normal", {"pool_window_days": 3, "scale": 2}),
+    ]
+
+
+@pytest.mark.parametrize("distribution", list(_distributions.FAMILIES), ids=lambda member: member.value)
+def test_fit_and_standardize_ranks_only_the_family_that_keeps_its_sample(
+    monkeypatch: pytest.MonkeyPatch, distribution: Distribution
+) -> None:
+    ranked: list[tuple[int, ...]] = []
+
+    def kernel(values: np.ndarray, sample: np.ndarray, output_scale: str, **keywords: int) -> np.ndarray:
+        ranked.append(sample.shape)
+        return np.zeros(values.shape)
+
+    monkeypatch.setattr(empirical_family, "rank", kernel)
+    values = np.random.default_rng(1832).uniform(0.05, 0.95, (40, 12))  # inside every family's support
+
+    compute.fit_and_standardize(values, distribution, 1981, 1981, 2010, compute.Periodicity.monthly)
+
+    assert ranked == ([(30, 12)] if distribution is Distribution.empirical else [])
+
+
+@pytest.mark.parametrize("distribution", list(_distributions.FAMILIES), ids=lambda member: member.value)
+def test_an_all_missing_input_comes_back_unfitted_for_every_family(distribution: Distribution) -> None:
+    values = np.full((40, 12), np.nan)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = compute.fit_and_standardize(values, distribution, 1981, 1981, 2010, compute.Periodicity.monthly)
+
+    assert result is values
+
+
+@pytest.mark.parametrize("distribution", list(Distribution), ids=lambda member: member.value)
+def test_a_pool_window_pairs_only_with_the_family_that_keeps_its_sample(distribution: Distribution) -> None:
+    hourly = compute.Periodicity.hourly
+    if distribution is Distribution.empirical:
+        compute._validate_pool_window_days(3, hourly, distribution)
+    else:  # the SPAI-only members have no table entry and are rejected the same way
+        with pytest.raises(InvalidArgumentError, match="hourly empirical standardization"):
+            compute._validate_pool_window_days(3, hourly, distribution)
+
+
+def test_the_pool_window_rule_reads_the_table_not_the_family_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    gev = _distributions.FAMILIES[Distribution.gev]
+    monkeypatch.setitem(_distributions.FAMILIES, Distribution.gev, dataclasses.replace(gev, keeps_sample=True))
+
+    compute._validate_pool_window_days(3, compute.Periodicity.hourly, Distribution.gev)
+
+    empirical_entry = _distributions.FAMILIES[Distribution.empirical]
+    monkeypatch.setitem(
+        _distributions.FAMILIES, Distribution.empirical, dataclasses.replace(empirical_entry, keeps_sample=False)
+    )
+    with pytest.raises(InvalidArgumentError, match="hourly empirical standardization"):
+        compute._validate_pool_window_days(3, compute.Periodicity.hourly, Distribution.empirical)
+
+
+@pytest.mark.parametrize("distribution", list(Distribution), ids=lambda member: member.value)
+def test_only_a_family_with_no_parameters_rejects_a_supplied_set(distribution: Distribution) -> None:
+    params = {"alpha": np.ones(12)}
+    if distribution is Distribution.empirical:
+        with pytest.raises(
+            InvalidArgumentError, match="The empirical distribution has no fitting parameters"
+        ) as caught:
+            compute._validate_empirical_fitting_params(distribution, params)
+        assert caught.value.argument_name == "fitting_params"
+        assert caught.value.argument_value == "['alpha']"
+    else:
+        compute._validate_empirical_fitting_params(distribution, params)
+    compute._validate_empirical_fitting_params(distribution, None)
+    compute._validate_empirical_fitting_params(distribution, {})
+
+
+def test_the_fitting_params_rule_reads_the_table_and_names_the_family(monkeypatch: pytest.MonkeyPatch) -> None:
+    gev = _distributions.FAMILIES[Distribution.gev]
+    monkeypatch.setitem(_distributions.FAMILIES, Distribution.gev, dataclasses.replace(gev, keys=()))
+
+    with pytest.raises(InvalidArgumentError, match="The gev distribution has no fitting parameters"):
+        compute._validate_empirical_fitting_params(Distribution.gev, {"loc": np.zeros(12)})
+
+
+def test_the_poor_fit_warning_names_the_family_it_is_given() -> None:
+    with pytest.warns(GoodnessOfFitWarning) as recorded:
+        compute._warn_poor_fit([(3, 0.01)], "Some Family", "some_family", 12)
+
+    warning = recorded[0].message
+    assert isinstance(warning, GoodnessOfFitWarning)
+    assert str(warning).startswith("Some Family distribution shows poor goodness-of-fit for 1 of 12 time steps")
+    assert warning.distribution_name == "some_family"
+
+
+@pytest.mark.parametrize("spatial", [False, True], ids=["scalar", "spatial"])
+@pytest.mark.parametrize(
+    ("fit", "label", "name"),
+    [(compute.gamma_parameters, "Gamma", "gamma"), (compute.pearson_parameters, "Pearson Type III", "pearson3")],
+    ids=["gamma", "pearson"],
+)
+def test_each_fit_warns_poor_goodness_of_fit_under_its_own_family_name(
+    fit: object, label: str, name: str, spatial: bool
+) -> None:
+    # two separated clusters fit neither continuous family
+    values = np.full((60, 12), np.nan)
+    values[:, :1] = np.repeat([0.1, 100.0], 30)[:, None]
+    if spatial:
+        values = np.stack([values, values], axis=-1)
+
+    with warnings.catch_warnings(record=True) as recorded:
+        warnings.simplefilter("always", GoodnessOfFitWarning)
+        fit(values, 1981, 1981, 2040, compute.Periodicity.monthly)  # type: ignore[operator]
+
+    (warning,) = (record.message for record in recorded if record.category is GoodnessOfFitWarning)
+    assert isinstance(warning, GoodnessOfFitWarning)
+    assert str(warning).startswith(f"{label} distribution shows poor goodness-of-fit")
+    assert warning.distribution_name == name
