@@ -67,7 +67,7 @@ for duration, scenario in ((365, "base"), (30, "base"), (30, "storm"), (365, "st
     pe_x_al = plan.to_all_leap(pe_x.values)
     ny = Y1 - Y0 + 1
     # PE at synthetic Feb 29 slots (non-leap years): true vs interpolated
-    idx = [(y * 366 + 59) for y in range(ny) if not (Y0 + y) % 4 == 0]  # 1900/2100 not in range
+    idx = [(y * 366 + 59) for y in range(ny) if (Y0 + y) % 4 != 0]  # 1900/2100 not in range
     pe_true29, pe_int29 = pe_al[idx], pe_x_al[idx]
     ok = np.isfinite(pe_true29) & np.isfinite(pe_int29) & (pe_true29 > 0)  # relative gap needs PE > 0
     rel = np.abs(pe_true29 - pe_int29)[ok] / np.abs(pe_true29[ok])
