@@ -409,13 +409,18 @@ def test_pearson_cdf_matches_scipy_and_reaches_the_kernel_only_under_the_ignore_
     sample.setflags(write=False)
     expected = scipy.stats.pearson3.cdf(sample, 1.2, loc=30.0, scale=25.0)
 
-    # the default policy keeps the caller's reporting, so the kernel declines and SciPy answers bit for bit
-    np.testing.assert_array_equal(pearson_family.cdf(sample, _PEARSON), expected)
+    # the default policy keeps the caller's reporting, so the kernel declines and SciPy answers bit for bit.
+    # The NaN contract is independent of that call, so the non-native CI leg pins a value too.
+    python_result = pearson_family.cdf(sample, _PEARSON)
+    np.testing.assert_array_equal(python_result, expected)
+    assert np.isnan(python_result[-1])
     if recorder is not None:
         assert not recorder.calls
 
     with np.errstate(all="ignore"):
-        np.testing.assert_allclose(pearson_family.cdf(sample, _PEARSON), expected, rtol=1e-10, atol=1e-10)
+        native_result = pearson_family.cdf(sample, _PEARSON)
+        np.testing.assert_allclose(native_result, expected, rtol=1e-10, atol=1e-10)
+        assert np.isnan(native_result[-1])
         if recorder is not None:
             assert recorder.calls == {"pearson_cdf"}
             recorder.calls.clear()
