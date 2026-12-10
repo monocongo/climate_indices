@@ -346,9 +346,11 @@ def test_fitted_duration_factor_coefficients_stay_contractions(palmer_division_d
 
     ``DurationFactors.from_fitted`` rejects any coefficient with magnitude
     >= 1. Across these 344 divisions the coefficients peak at ~0.983, i.e. only
-    ~1.7% of margin. This pins that margin: erosion fails here, with the worst
-    division named, rather than surfacing later as a ConvergenceError on user
-    data. ``test_climate_division_matches_scpdsi_oracle`` ties the library's
+    ~1.7% of margin. This pins that margin: erosion short of 1 fails the margin
+    assertion with the worst division named, and a coefficient that is non-finite
+    or reaches 1 fails earlier as the ``ConvergenceError`` from ``from_fitted``
+    (rerun with ``-l`` to see ``division_dir``), rather than surfacing later on
+    user data. ``test_climate_division_matches_scpdsi_oracle`` ties the library's
     fitted factors to the same ``scdurfact.npy`` values read here.
     """
     worst = {"wetc": (0.0, ""), "dryc": (0.0, ""), "dry_spell_c": (0.0, "")}
