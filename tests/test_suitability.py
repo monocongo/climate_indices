@@ -914,14 +914,20 @@ class TestGevCandidate:
 
     @pytest.mark.parametrize("distribution", [Distribution.beta, Distribution.empirical])
     def test_a_family_with_no_suitability_math_raises_from_every_table_lookup(self, distribution):
-        """Beta and empirical are no candidates: each lookup raises, and ``_fitting_method`` no longer raises KeyError."""
+        """Beta and empirical are no candidates: each lookup raises, and ``_fitting_method`` no longer raises KeyError.
+
+        Beta's entry carries the ``cdf`` its transform uses, so ``_continuous_cdf`` raises for empirical only. No
+        caller reaches it for beta, because the route check rejects beta first (ADR-0028).
+        """
         params = {"loc": np.zeros(1), "scale": np.ones(1), "shape": np.zeros(1)}
-        for lookup in (
+        lookups = [
             lambda: suitability._log_density(distribution, np.zeros(1), params),
             lambda: suitability._usable(distribution, params),
-            lambda: suitability._continuous_cdf(distribution, np.zeros(1), params),
             lambda: suitability._continuous_ppf(distribution, np.full(1, 0.5), params),
-        ):
+        ]
+        if distribution is Distribution.empirical:
+            lookups.append(lambda: suitability._continuous_cdf(distribution, np.zeros(1), params))
+        for lookup in lookups:
             with pytest.raises(ValueError, match="no likelihood"):
                 lookup()
         with pytest.raises(ValueError, match="no fitting method"):

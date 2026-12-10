@@ -18,7 +18,6 @@ from structlog.stdlib import BoundLogger
 from climate_indices import _distributions, _native_backend, utils
 from climate_indices._calibration_period import MIN_CALIBRATION_YEARS as MIN_CALIBRATION_YEARS
 from climate_indices._calibration_period import CalibrationPeriod, resolve_calibration_period
-from climate_indices._distributions._mixture import missing_where_zero_mass_undefined, mix, place_zeros
 from climate_indices._distributions._scale import to_output_scale
 from climate_indices.exceptions import (
     CalibrationPeriodClampedWarning,
@@ -831,7 +830,7 @@ def _prepare_transform(
     if not entry.keeps_masked and np.ma.isMaskedArray(values):
         values = np.ma.filled(values.astype(float), np.nan)
     prepared = _validate_array(values, periodicity)
-    if kind == "beta":
+    if entry.validate_support is not None:
         # a supplied-parameter error precedes the support error, and the resolver's
         # inferred boundary-mass checks follow it; validating the supplied set here
         # lets _transform_fitted tell the resolver to skip its own validation
@@ -841,7 +840,7 @@ def _prepare_transform(
             )
         # support is a property of the observations, so it must fail before a missing
         # boundary mass is counted into a mass-sum error during resolution
-        _validate_beta_support(prepared)
+        entry.validate_support(prepared)
     return prepared, log
 
 
@@ -870,7 +869,7 @@ def _transform_fitted(
         calibration_end_year,
         periodicity,
         fitting_params,
-        _validated=distribution.value == "beta",
+        _validated=_distributions.family(distribution).validate_support is not None,
         pool_window_days=pool_window_days,
         scale=scale,
     )
@@ -1900,36 +1899,7 @@ def beta_parameters(
     )
     log = log.bind(calibration_period=f"{period.start_year}-{period.end_year}")
 
-    probabilities_of_zero = _calibration_probability_of(calibration_values, 0.0)
-    probabilities_of_one = _calibration_probability_of(calibration_values, 1.0)
-
-    # the masses count the exact boundary values, so only the strict interior carries the
-    # shape parameters: a value a few ulps inside a boundary is an interior observation
-    # and is standardized through the fitted CDF, not placed with the boundary mass
-    interior = np.where((calibration_values > 0.0) & (calibration_values < 1.0), calibration_values, np.nan)
-    # an interior column with fewer than two values has no sample variance, and it is
-    # reduced with explicit counts rather than np.nanmean/np.nanvar: those warn on an
-    # empty slice, and the only way to silence the warning is warnings.catch_warnings(),
-    # which mutates process-global filter state and so cannot be used where concurrent
-    # spatial blocks may be inside the reduction (see the percentage_of_normal note in
-    # indices.py). A column with no value has a zero mean and a NaN variance, which the
-    # validity mask below discards.
-    interior_valid = ~np.isnan(interior)
-    interior_counts = np.count_nonzero(interior_valid, axis=0)
-    means = np.nansum(interior, axis=0) / np.maximum(interior_counts, 1)
-    deviations = np.where(interior_valid, interior, means) - means
-    sum_of_squares = np.sum(deviations * deviations, axis=0)
-    variances = np.where(interior_counts > 1, sum_of_squares / np.maximum(interior_counts - 1, 1), np.nan)
-
-    # method of moments: the two shapes from the interior mean and sample variance
-    with np.errstate(divide="ignore", invalid="ignore"):
-        common = means * (1.0 - means) / variances - 1.0
-        alphas = means * common
-        betas = (1.0 - means) * common
-
-    valid = np.isfinite(alphas) & np.isfinite(betas) & (alphas > 0.0) & (betas > 0.0)
-    alphas = np.where(valid, alphas, np.nan)
-    betas = np.where(valid, betas, np.nan)
+    alphas, betas, probabilities_of_zero, probabilities_of_one = _distributions.beta.fit_parameters(calibration_values)
 
     log.info("distribution_fitting_completed", output_shape=str(alphas.shape))
     return alphas, betas, probabilities_of_zero, probabilities_of_one
@@ -2268,80 +2238,6 @@ def transform_fitted_beta(
         output_scale,
         zero_handling,
     )
-
-
-def _beta_fit(
-    values: np.ndarray,
-    alphas: np.ndarray,
-    betas: np.ndarray,
-    probabilities_of_zero: np.ndarray,
-    probabilities_of_one: np.ndarray,
-    output_scale: OutputScale,
-    zero_handling: ZeroHandling,
-) -> np.ndarray:
-    """Apply the beta CDF, both boundary masses, and requested output scale."""
-
-    # a step whose whole calibration mass sits at one boundary has no interior fit, and
-    # reports it as the extreme end it is: gamma reads an all-zero step as the extreme
-    # dry end rather than the wet one, and beta reads an all-zero step as the low end
-    # and an all-one step as the high end, the same convention mirrored. A step without
-    # calibration data (or a supplied NaN) has no defined mass at all: its boundary
-    # values are NaN below, and its interior values transform as with no mass
-    # (ADR-0015, decision 4)
-    undefined_zero_mass = np.isnan(probabilities_of_zero)
-    undefined_one_mass = np.isnan(probabilities_of_one)
-    effective_zero = np.where((probabilities_of_zero >= 1.0) | undefined_zero_mass, 0.0, probabilities_of_zero)
-    effective_one = np.where((probabilities_of_one >= 1.0) | undefined_one_mass, 0.0, probabilities_of_one)
-
-    # the CDF is defined at both boundaries, so one call over the clipped values covers
-    # the interior and the boundary positions alike
-    try:
-        interior_probabilities = scipy.stats.beta.cdf(np.clip(values, 0.0, 1.0), a=alphas, b=betas)
-    except (ValueError, RuntimeError, FloatingPointError) as e:
-        raise DistributionFittingError(
-            f"Beta distribution CDF computation failed: {e}",
-            distribution_name="beta",
-            input_shape=values.shape,
-            parameters={
-                "alphas": _summarize_array(alphas, "alphas"),
-                "betas": _summarize_array(betas, "betas"),
-                "values": _summarize_array(values, "values"),
-            },
-            suggestion="Check that the series lies within [0, 1] and that the shape parameters are positive",
-            underlying_error=e,
-        ) from e
-
-    # a boundary position carries its own mass, not the interior CDF there. The masks name
-    # the exact boundaries and the tolerated band outside them, which an accepted value in
-    # that band is the rounding of, so it is placed with that boundary's mass exactly as
-    # gamma places a negative with its zeros (ADR-0024, decisions 2 and 4)
-    zero_mask = values <= 0.0
-    one_mask = values >= 1.0
-    interior_probabilities = np.where(zero_mask, 0.0, interior_probabilities)
-    interior_probabilities = np.where(one_mask, 1.0, interior_probabilities)
-
-    probabilities = mix(effective_zero, interior_probabilities, effective_one)
-
-    # the fitted probability is the result on the probability and bounded scales; on the normal
-    # scale it is the value at which a normal distribution's quantile function reaches it
-    scaled = to_output_scale(
-        probabilities,
-        output_scale,
-        inverse_normal="native",
-        native=_native,
-        on_error=_ppf_failure(
-            "beta",
-            "beta",
-            probabilities,
-            {"alphas": alphas, "betas": betas},
-            "Check that the series lies within [0, 1] and that the shape parameters are positive",
-        ),
-    )
-    scaled = place_zeros(scaled, zero_mask, effective_zero, zero_handling, output_scale)
-    scaled = place_zeros(scaled, one_mask, effective_one, zero_handling, output_scale, upper=True)
-    scaled = missing_where_zero_mass_undefined(scaled, zero_mask, undefined_zero_mass)
-    scaled = missing_where_zero_mass_undefined(scaled, one_mask, undefined_one_mass)
-    return scaled
 
 
 def loglogistic_parameters(
@@ -2934,73 +2830,6 @@ def _broadcast_parameters(
             parameter = parameter.reshape((1, parameter.shape[0], *([1] * (values.ndim - 2))))
         prepared[name] = parameter
     return prepared
-
-
-def _resolve_beta_parameters(
-    values: np.ndarray,
-    params: dict[str, Any],
-    data_start_year: int,
-    calibration_start_year: int,
-    calibration_end_year: int,
-    periodicity: Periodicity,
-) -> dict[str, np.ndarray]:
-    """Fit or take the beta shape parameters, resolving both boundary masses."""
-    # a mask is a missing marker, as the beta transform treats it
-    if np.ma.isMaskedArray(values):
-        values = np.ma.filled(values.astype(float), np.nan)
-    parameters: dict[str, Any] = {key: params.get(key) for key in _PARAMETER_KEYS["beta"]}
-
-    # a missing shape parameter needs the fit, which reports both masses as well, so one
-    # fit fills every parameter the caller left out. A missing mass alone is counted
-    # directly: a fit for the shapes the caller already supplied would be discarded, and
-    # it would emit calibration-quality warnings for a fit nobody asked for.
-    if parameters["alpha"] is None or parameters["beta"] is None:
-        fitted = beta_parameters(values, data_start_year, calibration_start_year, calibration_end_year, periodicity)
-        for name, parameter in zip(_PARAMETER_KEYS["beta"], fitted, strict=True):
-            if parameters[name] is None:
-                parameters[name] = parameter
-    elif parameters["prob_zero"] is None or parameters["prob_one"] is None:
-        period = resolve_calibration_period(
-            data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
-        )
-        calibration_values = values[period.rows, ...]
-        if parameters["prob_zero"] is None:
-            parameters["prob_zero"] = _calibration_probability_of(calibration_values, 0.0)
-        if parameters["prob_one"] is None:
-            parameters["prob_one"] = _calibration_probability_of(calibration_values, 1.0)
-
-    # the interior values carry the rest of the probability, so a resolved mass pair
-    # summing above 1 inverts the transform. A caller supplying only one mass reaches
-    # this check here rather than in validate_supplied, which sees the pair unresolved.
-    if np.any(np.asarray(parameters["prob_zero"], dtype=float) + np.asarray(parameters["prob_one"], dtype=float) > 1.0):
-        raise ValueError(
-            "Fitting parameters 'prob_zero' and 'prob_one' must not sum above 1, because the "
-            "interior values carry the remaining probability"
-        )
-
-    return parameters
-
-
-def _validate_beta_parameters(values: np.ndarray, params: dict[str, Any]) -> None:
-    """Reject invalid beta shape values, upper boundary masses, or total boundary mass."""
-    for name in ("alpha", "beta"):
-        parameter = params.get(name)
-        if parameter is not None:
-            shape = np.asarray(parameter, dtype=float)
-            if np.any(~np.isnan(shape) & (~np.isfinite(shape) | (shape <= 0.0))):
-                raise ValueError(f"Beta fitting parameter '{name}' must be finite and positive, or NaN")
-    supplied_one = params.get("prob_one")
-    if supplied_one is not None:
-        _validate_probability_mass(values, supplied_one, "prob_one")
-    supplied_prob_zero = params.get("prob_zero")
-    if supplied_prob_zero is not None and supplied_one is not None:
-        # A partially supplied pair is checked after the resolver fits the other mass.
-        total = np.asarray(supplied_prob_zero, dtype=float) + np.asarray(supplied_one, dtype=float)
-        if np.any(total > 1.0):
-            raise ValueError(
-                "Fitting parameters 'prob_zero' and 'prob_one' must not sum above 1, because the "
-                "interior values carry the remaining probability"
-            )
 
 
 @dataclass(frozen=True, eq=False)
