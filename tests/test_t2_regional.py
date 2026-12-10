@@ -45,14 +45,18 @@ def test_t2_record_validates_and_names_its_terms(subset: str) -> None:
     jsonschema.validate(record, schema)
     # the ticket asks for the licence terms, and a citation to attribute under them
     assert {"license", "citation", "doi"} <= set(record)
-    assert record["checksum_sha256"] in INPUTS_DOC.read_text(encoding="utf-8")
+    assert any(
+        line.startswith(f"| `T2/{subset}` |") and record["checksum_sha256"] in line
+        for line in INPUTS_DOC.read_text(encoding="utf-8").splitlines()
+    )
 
 
-def test_t2_digests_agree_with_the_earlier_records() -> None:
+def test_t2_preserves_the_earlier_digests() -> None:
     benchmarks = (ROOT / "benchmarks" / "README.md").read_text(encoding="utf-8")
     assert _record("morocco-chirps3")["checksum_sha256"] in benchmarks
     pilot = json.loads((ROOT / "docs" / "research" / "earthengine-pilot-results" / "pilot-metrics.json").read_text())
-    assert _record("acf-gridmet")["checksum_sha256"] == pilot["collections"]["daily_input_sha256"]
+    # The current gridMET digest can change, but a dated amendment must retain the pilot digest.
+    assert pilot["collections"]["daily_input_sha256"] in INPUTS_DOC.read_text(encoding="utf-8")
 
 
 def test_chirps_matches_only_the_recorded_file(
@@ -91,17 +95,21 @@ def test_gridmet_compares_values_and_ignores_the_asset_revision(
     assert "acf-gridmet: MISMATCH" in capsys.readouterr().out
 
 
-def test_one_mismatch_fails_a_check_of_both_subsets(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("chirps_matches", [True, False])
+def test_check_of_both_subsets_requires_both_to_match(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], chirps_matches: bool
 ) -> None:
     file = tmp_path / "chirps.nc"
-    file.write_bytes(b"x")
-    monkeypatch.setattr(
-        t2, "read_gridmet_meta", lambda: {"revision": "r", "values_sha256": _record("acf-gridmet")["checksum_sha256"]}
-    )
-    assert t2.main(["verify", "--chirps", str(file), "--gridmet"]) == 1
+    file.write_bytes(b"x" if chirps_matches else b"y")
+    digests = {
+        "morocco-chirps3": hashlib.sha256(b"x").hexdigest(),
+        "acf-gridmet": _record("acf-gridmet")["checksum_sha256"],
+    }
+    monkeypatch.setattr(t2, "recorded_digest", digests.__getitem__)
+    monkeypatch.setattr(t2, "read_gridmet_meta", lambda: {"revision": "r", "values_sha256": digests["acf-gridmet"]})
+    assert t2.main(["verify", "--chirps", str(file), "--gridmet"]) == int(not chirps_matches)
     out = capsys.readouterr().out
-    assert "morocco-chirps3: MISMATCH" in out
+    assert f"morocco-chirps3: {'MATCH' if chirps_matches else 'MISMATCH'}" in out
     assert "acf-gridmet: MATCH" in out
 
 
@@ -144,18 +152,31 @@ def test_a_cache_that_providers_rejects_stops_with_its_message(monkeypatch: pyte
         t2.main(["verify", "--gridmet"])
 
 
-def test_the_records_are_read_before_the_earth_engine_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    reads: list[str] = []
-
+@pytest.mark.parametrize(
+    ("record", "error"),
+    [
+        (None, "cannot read the provenance record"),
+        ("{", "cannot read the provenance record"),
+        ("[]", "invalid checksum_sha256"),
+        ("{}", "invalid checksum_sha256"),
+        ('{"checksum_sha256": null}', "invalid checksum_sha256"),
+        ('{"checksum_sha256": "bad"}', "invalid checksum_sha256"),
+    ],
+)
+def test_invalid_records_stop_before_the_earth_engine_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record: str | None, error: str
+) -> None:
     def read() -> dict[str, Any]:
-        reads.append("earth engine")
-        return {}
+        pytest.fail("the verifier attempted an Earth Engine read")
 
+    if record is not None:
+        path = tmp_path / "acf-gridmet" / "provenance.json"
+        path.parent.mkdir()
+        path.write_text(record, encoding="utf-8")
     monkeypatch.setattr(t2, "T2_DIR", tmp_path)
     monkeypatch.setattr(t2, "read_gridmet_meta", read)
-    with pytest.raises(SystemExit, match="cannot read the provenance record"):
+    with pytest.raises(SystemExit, match=error):
         t2.main(["verify", "--gridmet"])
-    assert reads == []
 
 
 def test_a_subset_is_required_and_an_unreadable_input_or_record_stops(

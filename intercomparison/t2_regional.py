@@ -13,13 +13,12 @@ T2 has two subsets. Neither is committed, and each is pinned by the ``checksum_s
 Usage:
     python intercomparison/t2_regional.py verify [--chirps mar_cli_chirps3_month1_1981_2024c.nc] [--gridmet]
 
-Give ``--chirps``, ``--gridmet`` or both. ``--gridmet`` reads through ``intercomparison/providers.py``:
-it needs Earth Engine credentials unless ``intercomparison/cache/earthengine/`` already holds a read of the
-pilot box, and a cached read is checked against its own recorded digest, not against the live collection.
-To check the live collection, move that cache file aside first. Exits 1 if a checked subset does not
-match, and a read that does not match is not ``T2/acf-gridmet``. Only a ``MISMATCH`` line means that:
-any other failure (no credentials, a cache file ``providers`` rejects, an unreadable record) prints an
-error and also exits non-zero.
+Give ``--chirps``, ``--gridmet`` or both. ``--gridmet`` checks the pilot-box read against the provenance
+record. If ``intercomparison/cache/earthengine/`` holds that read, the verifier uses the cache instead of
+contacting Earth Engine. Move that cache file aside and use Earth Engine credentials to check live data.
+The verifier exits 1 if a checked subset does not match. A read that does not match is not ``T2/acf-gridmet``.
+Only a ``MISMATCH`` line identifies a digest mismatch. Other failures, such as an invalid record or missing
+credentials, also produce an error and a nonzero exit status.
 """
 
 from __future__ import annotations
@@ -27,6 +26,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -39,9 +39,13 @@ def recorded_digest(subset: str) -> str:
     """The ``checksum_sha256`` of ``inputs/t2/<subset>/provenance.json``."""
     path = T2_DIR / subset / "provenance.json"
     try:
-        return str(json.loads(path.read_text())["checksum_sha256"])
-    except (OSError, ValueError, KeyError) as error:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
         raise SystemExit(f"{path}: cannot read the provenance record: {error}") from error
+    digest = record.get("checksum_sha256") if isinstance(record, dict) else None
+    if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise SystemExit(f"{path}: invalid checksum_sha256 in the provenance record")
+    return digest
 
 
 def file_sha256(path: Path) -> str:

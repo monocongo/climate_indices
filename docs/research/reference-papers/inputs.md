@@ -280,30 +280,37 @@ It prints the tier digest, `9410e7347c2827a6b266197a2a7d830156a7ef99834d1a593407
 Used, not committed.
 Each subset has a provenance record with its source, terms, citation and one digest: [`morocco-chirps3/provenance.json`](../../../intercomparison/inputs/t2/morocco-chirps3/provenance.json) and [`acf-gridmet/provenance.json`](../../../intercomparison/inputs/t2/acf-gridmet/provenance.json).
 [`t2_regional.py`](../../../intercomparison/t2_regional.py) checks a copy against them.
-The records pin the digests that the benchmark and the pilot recorded earlier, and the selection rule below is unchanged.
+The initial digests come from the benchmark and the pilot. The selection rule below is unchanged.
 The records quote the terms: CHIRPS3 is licensed CC BY 4.0, and the Earth Engine catalog describes gridMET as public domain.
 
 | Subset | Content | Recorded identity |
 | --- | --- | --- |
 | `T2/morocco-chirps3` | CHIRPS v3 monthly precipitation, mm, January 1981 through December 2024, 165 by 244 cells, from [xclim issue 2091](https://github.com/Ouranosinc/xclim/issues/2091) | file SHA-256 `19e2f96275233cc88030639e641b2fe09d49937f315b5b1a3e97c819f6d28cea` ([`benchmarks/README.md`](../../../benchmarks/README.md)) |
-| `T2/acf-gridmet` | calendar-month sums, mm, of daily gridMET precipitation (`pr`), grass reference ET (`eto`), and alfalfa reference ET (`etr`) from Earth Engine `IDAHO_EPSCOR/GRIDMET`, 1980-2024, on the native 4 km grid, box -85.7, 29.5, -83.3, 35.0 (west, south, east, north) | values digest `acbafbb5b9e6174a7c0c10bae0d0dc9f20e0eeb37ce9ce70c4e4b85e808ead4e`, the `daily_input_sha256` in [`pilot-metrics.json`](../earthengine-pilot-results/pilot-metrics.json); despite its name, it is `input_checksum()` in the [pilot script](../../../scripts/earthengine_climate_engine_pilot.py) over the monthly arrays. The asset revision (`daily_revision`) is recorded and never compared |
+| `T2/acf-gridmet` | calendar-month sums, mm, of daily gridMET precipitation (`pr`), grass reference ET (`eto`), and alfalfa reference ET (`etr`) from Earth Engine `IDAHO_EPSCOR/GRIDMET`, 1980-2024, on the native 4 km grid, box -85.7, 29.5, -83.3, 35.0 (west, south, east, north) | values digest `acbafbb5b9e6174a7c0c10bae0d0dc9f20e0eeb37ce9ce70c4e4b85e808ead4e` |
+
+The first gridMET digest comes from `daily_input_sha256` in [`pilot-metrics.json`](../earthengine-pilot-results/pilot-metrics.json).
+The [pilot script](../../../scripts/earthengine_climate_engine_pilot.py) uses `input_checksum()` to hash the monthly arrays, not the daily arrays.
 
 **Obtain and verify.**
 
 Run these commands from the repository root.
-The Morocco file is about 33 MB and the gridMET read about 48 MB; both go outside the repository, the first in `DATA_DIR` and the second in the git-ignored `intercomparison/cache/earthengine/`.
+The Morocco file is about 33 MB. The command stores it in `DATA_DIR` outside the checkout.
+The gridMET read is about 48 MB. The provider stores it in the git-ignored `intercomparison/cache/earthengine/` directory.
 
 ```bash
 DATA_DIR=$(mktemp -d "$HOME/t2-regional.XXXXXX")
-curl -fL "https://drive.usercontent.google.com/download?id=1Px9dOCoqY7Ro-22Nl4pPKUOpJEb7AHsD&export=download&confirm=t" -o "${DATA_DIR:?mktemp failed}/mar_cli_chirps3_month1_1981_2024c.nc"
-uv run python intercomparison/t2_regional.py verify --chirps "${DATA_DIR:?mktemp failed}/mar_cli_chirps3_month1_1981_2024c.nc"
+curl -fL --max-filesize 40000000 --max-time 600 \
+  "https://drive.usercontent.google.com/download?id=1Px9dOCoqY7Ro-22Nl4pPKUOpJEb7AHsD&export=download&confirm=t" \
+  -o "${DATA_DIR:?mktemp failed}/mar_cli_chirps3_month1_1981_2024c.nc" &&
+  uv run python intercomparison/t2_regional.py verify --chirps "${DATA_DIR:?mktemp failed}/mar_cli_chirps3_month1_1981_2024c.nc"
 ```
 
 `verify --chirps` hashes the file and compares it with `checksum_sha256` in `morocco-chirps3/provenance.json`.
 If Google Drive serves a page instead of the file, or the file has changed, the digest differs.
 
-`verify --gridmet` needs Earth Engine access.
-Set `EE_PROJECT` to a Google Cloud project that is registered for Earth Engine, and authenticate once with `uv run --extra earthengine earthengine authenticate`.
+If you do not have a cached read of the pilot box, `verify --gridmet` needs Earth Engine access.
+Set `EE_PROJECT` to a Google Cloud project that is registered for Earth Engine.
+Authenticate once with `uv run --extra earthengine earthengine authenticate`.
 
 ```bash
 uv run --extra earthengine python intercomparison/t2_regional.py verify --gridmet
@@ -312,7 +319,8 @@ uv run --extra earthengine python intercomparison/t2_regional.py verify --gridme
 It reads the pilot box through `providers.read_gridmet_inputs` and compares the values digest with `acf-gridmet/provenance.json`.
 It prints the asset revision, as it was when the read was made, and does not compare it.
 The revision moved from 2026-11-11 (the revision the pilot recorded) to 2026-12-03 (the revision at its reproduction) while the values did not change, so a new revision is not evidence of a change.
-A read is cached under `intercomparison/cache/earthengine/`, and a cached read is checked against its own recorded digest, not against the live collection.
+If the provider finds a cache file, it checks the file's integrity and does not contact Earth Engine.
+The verifier still compares the cached values digest with the provenance record.
 To check the live collection, move that cache file aside first.
 Both commands exit 1 on a mismatch.
 Only a `MISMATCH` line means one: any other failure, such as missing Earth Engine access, a cache file that `providers` rejects, or an unreadable record, prints an error and also exits non-zero.
@@ -320,8 +328,9 @@ Only a `MISMATCH` line means one: any other failure, such as missing Earth Engin
 **When Earth Engine no longer matches.**
 A read whose values digest differs from the record is not `T2/acf-gridmet`: `verify --gridmet` exits 1, and no study may use that read as the subset.
 Results already computed keep the recorded digest and stay valid for the bytes they used.
-Adopting a new read needs a dated amendment in this file that states the reason and gives the new digest, with the change to `checksum_sha256` in the record in the same commit.
-The amendment keeps the earlier digest, so a result can say which one it used.
+To adopt a new read, add a dated amendment to this file with the reason, the earlier digest, and the new digest.
+In the same commit, update the table above and `checksum_sha256` in the provenance record.
+Keep the earlier digest in the amendment so readers can identify inputs used in earlier results.
 Earth Engine cannot restore the earlier values, so the earlier subset exists only where a copy that matches its digest is kept (see Durable copies).
 
 **Durable copies.**
@@ -347,7 +356,7 @@ The gridMET box is a humid region.
 
 - A study that needs gridMET cells sampled across CONUS regimes, as [#1622](https://github.com/monocongo/climate_indices/issues/1622) does, has no subset here.
 - The Morocco file is a Google Drive download linked from the xclim issue and can disappear (see Durable copies).
-  In that file, 59.9% of values are missing (the ocean mask).
+  In that file, 59.9% of values are missing. Some inland cells have no data.
 - The Earth Engine collection is live, so a later read can differ.
   The digest detects that change but cannot restore the earlier values (see When Earth Engine no longer matches).
 - The [benchmark](../../../benchmarks/README.md) replaces zeros with 0.01 mm and rolls the grid.
