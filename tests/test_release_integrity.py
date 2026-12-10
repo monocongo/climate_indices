@@ -2340,6 +2340,24 @@ def test_citation_version_matches_pyproject_version() -> None:
 
 
 @pytest.mark.release
+def test_citation_dois_match_cff_schema_pattern() -> None:
+    """Every `doi:` in CITATION.cff must fit the CFF 1.2.0 DOI pattern.
+
+    Zenodo reads CITATION.cff when it archives a release and rejects the whole
+    archive ("Citation metadata load failed") if the file is schema-invalid. A DOI
+    such as AMS's `...<2335:ASPDSI>2.0.CO;2` breaks the pattern; give that work a
+    percent-encoded `url:` instead.
+    """
+    # pattern copied from the CFF 1.2.0 schema (definitions/doi)
+    cff_doi = re.compile(r"^10\.\d{4,9}(\.\d+)?/[A-Za-z0-9:/_;\-\.\(\)\[\]\\]+$")
+    content = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    dois = re.findall(r"^\s*doi:\s*['\"]?([^'\"\s]+)['\"]?\s*$", content, re.MULTILINE)
+    assert dois, "CITATION.cff lists no DOIs; the check would pass vacuously"
+    bad = [doi for doi in dois if not cff_doi.match(doi)]
+    assert not bad, f"CITATION.cff DOIs outside the CFF schema pattern: {bad}"
+
+
+@pytest.mark.release
 def test_installed_package_version_matches_pyproject() -> None:
     """Installed climate-indices package version must match pyproject.toml.
 
