@@ -110,27 +110,36 @@ _HEIGHT_MESSAGE = "{} must be a finite positive scalar in metres."
 
 
 @pytest.mark.parametrize(
-    ("kwargs", "error", "message", "argument_name"),
+    ("kwargs", "error", "message", "argument_name", "argument_value"),
     [
-        ({"method": "cubic"}, InvalidArgumentError, "method must be 'power' or 'log'.", "method"),
-        ({"method": "log"}, InvalidArgumentError, "The log profile requires roughness_length.", "roughness_length"),
+        ({"method": "cubic"}, InvalidArgumentError, "method must be 'power' or 'log'.", "method", "cubic"),
+        (
+            {"method": "log"},
+            InvalidArgumentError,
+            "The log profile requires roughness_length.",
+            "roughness_length",
+            None,
+        ),
         (
             {"method": "log", "roughness_length": -1},
             InvalidArgumentError,
             _HEIGHT_MESSAGE.format("roughness_length"),
             "roughness_length",
+            None,
         ),
         (
             {"method": "log", "roughness_length": 10},
             InvalidArgumentError,
             "Both heights must exceed roughness_length.",
             "roughness_length",
+            None,
         ),
         (
             {"alpha": xr.DataArray(0.2, attrs={"units": "m"})},
             InvalidArgumentError,
             "alpha must be dimensionless (units '1' or absent).",
             "alpha.attrs['units']",
+            None,
         ),
         # checks run in order: method, reference height, hub height, then the log roughness
         (
@@ -138,12 +147,14 @@ _HEIGHT_MESSAGE = "{} must be a finite positive scalar in metres."
             InvalidArgumentError,
             "method must be 'power' or 'log'.",
             "method",
+            "cubic",
         ),
         (
             {"reference_height": -1, "hub_height": -1},
             InvalidArgumentError,
             _HEIGHT_MESSAGE.format("reference_height"),
             "reference_height",
+            None,
         ),
         # the alpha-units check lives past the profile validation, so a bad height wins over it
         (
@@ -151,17 +162,19 @@ _HEIGHT_MESSAGE = "{} must be a finite positive scalar in metres."
             InvalidArgumentError,
             _HEIGHT_MESSAGE.format("reference_height"),
             "reference_height",
+            None,
         ),
         (
             {"hub_height": -1, "method": "log"},
             InvalidArgumentError,
             _HEIGHT_MESSAGE.format("hub_height"),
             "hub_height",
+            None,
         ),
     ],
 )
 def test_profile_validation_keeps_error_message_and_argument(
-    kwargs: dict[str, Any], error: type[Exception], message: str, argument_name: str
+    kwargs: dict[str, Any], error: type[Exception], message: str, argument_name: str, argument_value: str | None
 ) -> None:
     """Pin each pre-computation check's text and place in the order for DataArray input."""
     arguments: dict[str, Any] = {
@@ -172,7 +185,9 @@ def test_profile_validation_keeps_error_message_and_argument(
     arguments.update(kwargs)
     with pytest.raises(error) as caught:
         energy.hub_height_wind_speed(**arguments)
+    assert type(caught.value) is error
     assert str(caught.value) == message
+    assert caught.value.argument_value == argument_value
     assert caught.value.argument_name == argument_name
 
 

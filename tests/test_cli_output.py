@@ -106,7 +106,9 @@ def test_precipitation_unit_failures_keep_type_message_and_fields(
     with pytest.raises(InvalidArgumentError) as caught:
         _convert_precipitation_units(data, "mm", **flags)
     error = caught.value
-    assert (str(error), error.argument_name, error.argument_value, error.valid_values) == expected
+    assert type(error) is InvalidArgumentError
+    actual = (str(error), error.argument_name, error.argument_value, error.valid_values)
+    assert actual == expected
 
 
 @pytest.mark.parametrize(
@@ -150,6 +152,8 @@ def test_precipitation_unit_failure_names_the_callers_argument(
         ("mm year-1", {"annual": True}, "mm", [800.0], [800.0]),
         ("inch yr-1", {"annual": True}, "mm", [10.0], [254.0]),
         ("mm/month", {"monthly": True}, "mm", [30.0], [30.0]),
+        ("inch yr-1", {"annual": True, "monthly": True}, "mm", [10.0], [254.0]),
+        ("mm/month", {"annual": True, "monthly": True}, "mm", [30.0], [30.0]),
         ("inches", {}, "mm", [2.0], [50.8]),
         ("mm", {}, "inch", [25.4], [1.0]),
         ("inch", {}, "inch", [2.0], [2.0]),
@@ -189,7 +193,9 @@ def test_temperature_unit_failures_keep_type_message_and_fields(units: object, e
     with pytest.raises(InvalidArgumentError) as caught:
         _convert_temperature_units(data, "celsius")
     error = caught.value
-    assert (str(error), error.argument_value, error.valid_values) == expected
+    assert type(error) is InvalidArgumentError
+    actual = (str(error), error.argument_value, error.valid_values)
+    assert actual == expected
     assert error.argument_name == "maximum_temperature.attrs['units']"
 
 

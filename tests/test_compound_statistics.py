@@ -684,8 +684,11 @@ def test_malformed_hazards_keep_their_error_type_message_and_fields(
     change: Any, error: type[Exception], message: str, fields: dict[str, Any]
 ) -> None:
     """Pin each manual-AlignedHazards check's type, full text, fields, and place in the check order."""
-    with pytest.raises(error, match=f"^{re.escape(message)}$") as caught:
-        compound.joint_statistics(change(align(_TWO_SOURCES)))
+    hazards = change(align(_TWO_SOURCES))
+    with pytest.raises(error) as caught:
+        compound.joint_statistics(hazards)
+    assert type(caught.value) is error
+    assert str(caught.value) == message
     assert {name: getattr(caught.value, name) for name in fields} == fields
 
 
