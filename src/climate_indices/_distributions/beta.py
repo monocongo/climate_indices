@@ -47,10 +47,10 @@ _Parameters = dict[str, np.ndarray]
 #: (``crates/climate-indices/NUMERICS.md``, *Beta CDF*). A block with a larger shape keeps SciPy's CDF.
 NATIVE_SHAPE_LIMIT = 1000.0
 
-#: The smallest shape the Rust CDF takes, the lower edge of every probe grid behind the contract. A shape this small
-#: pairs a long continued fraction (``b`` of 0.01 at ``a`` of 1000 needs 2,092 terms, where the crate stops at 5,000) with
-#: the large-shape arithmetic error, and below 0.05 the CDF misses 1e-10 (1.5e-5 at ``b`` of 1e-3, ``a`` of 1000).
-#: A block with a smaller shape, zero or negative included, keeps SciPy's CDF.
+#: The smallest shape the Rust CDF takes, the lower edge of every probe grid behind the contract. Below it the contract
+#: is unmeasured rather than known to fail: a quantile scan finds nothing outside 1e-10 down to a shape of 1e-3, but the
+#: continued fraction needs 6,549 terms at (1000, 1e-3), where the crate stops at 5,000, and the CDF is 9.4e-8 off at
+#: (1000, 1e-4). A block with a smaller shape, zero or negative included, keeps SciPy's CDF.
 NATIVE_SHAPE_FLOOR = 0.05
 
 _as_columns = _native_backend.as_columns
@@ -116,7 +116,8 @@ def fit_parameters(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarr
 
     The masses are the fraction of each step's non-missing values equal to 0 and to 1. The shapes come from the
     method of moments over the strict interior, and a step with fewer than two interior values, or with moments
-    that give a non-positive shape, reports NaN for both. The Rust fit and the NumPy fit give the same four arrays.
+    that give a non-positive shape, reports NaN for both. The Rust fit and the NumPy fit give the same four arrays, bit
+    for bit for a C-ordered block (a Fortran-ordered or transposed one differs in the last few bits).
     :return: ``(alphas, betas, prob_zero, prob_one)``.
     """
     from climate_indices import compute

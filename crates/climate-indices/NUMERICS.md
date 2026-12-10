@@ -132,9 +132,10 @@ probability error in the tails. The grids come from a one-off probe, not from th
 this page's commit rather than a run of its generator; the probe scripts are not committed. They are 41 by 41 shapes
 from 0.05 to 500 with 120 x values spaced geometrically, linearly and mirrored toward 1 (A) or at probit-spaced
 quantiles (B); the corner a from 20 to 500 and b from 0.05 to 2 (C); the corner a from 300 to 500, b from 0.05 to
-0.07 and p from 0.09 to 0.14 (D), where every earlier miss sat; two quantile grids of shapes up to 1e6 (E and F), of
-which the table keeps the points with both shapes at most 1000; and a sweep of 60 by 60 log-spaced shapes from 0.05
-to 1000 with x at 127 quantiles (G).
+0.07 and p from 0.09 to 0.14 (D), where every earlier miss sat; two quantile grids of shapes up to 1e6 with the
+smaller shape from 0.05 (E and F), of which the table keeps the points with both shapes at most 1000; and a sweep of
+60 by 60 log-spaced shapes from 0.05 to 1000 with x at the quantiles of 127 scores (121 from -6 to 6, and -3.2,
+-3.09, -2, 2, 3.09 and 3.2), where the quantiles that round to 0 or 1 are dropped (G).
 
 | Grid | Points | CDF max abs | Clipped z max abs |
 | --- | --- | --- | --- |
@@ -163,12 +164,14 @@ t from 1e-9 to 0.1:
 | 500 | 597 | 1,027 | 1,525 | 4,996 | 14,817 |
 | 1,000 | 723 | 1,341 | 2,092 | 6,549 | 22,460 |
 
-At 300 terms the CDF is off by up to 8.9e-10 and the clipped score by 4.5e-9 (grid D). At 1,000 terms the corner below
-b = 0.05 still misses: 2.2e-11 at (1000, 0.01), 4.2e-8 at (1000, 0.005), 1.8e-7 at (500, 0.002) and 1.5e-5 at
+At 300 terms the CDF is off by up to 8.9e-10 and the clipped score by 4.5e-9 (grid D). At 1,000 terms it is off by up
+to 2.2e-11 at (1000, 0.01), which is inside the contract, 4.2e-8 at (1000, 0.005), 1.8e-7 at (500, 0.002) and 1.5e-5 at
 (1000, 0.001). The crate allows 5,000 terms, which leaves a factor of 6.9 at (1000, 0.05), the most any shape pair in
-the dispatched range needs, and 2.4 at (1000, 0.01). The same change applies to the Pearson III shape and the
+the dispatched range needs, and 2.4 at (1000, 0.01). With 5,000 terms a scan of 241 quantiles per pair, with the
+larger shape 100, 300, 500 or 1,000, finds the CDF within 7e-13 for b from 0.05 down to 1e-3, and off by up to
+1.8e-10 at (300, 1e-4) and 9.4e-8 at (1000, 1e-4). The same change applies to the Pearson III shape and the
 censored GLO fit wherever they reach the old limit. `incbet_converges_where_cephes_stops_at_300_terms` and
-`incbet_converges_where_a_limit_of_1000_terms_stops` pin eleven points to 1e-13 and 2e-12 against `mpmath`, and
+`incbet_converges_where_a_limit_of_1000_terms_stops` pin eleven points to 1e-13 and 1e-12 against `mpmath`, and
 fail at 300 and at 1,000 terms respectively.
 
 **Why the dispatch bounds the shape.** The error also grows with the shape, independently of the term limit, because
@@ -189,11 +192,12 @@ The first points above 1e-10 on the finer grid F sit at shapes of about 2,000 wi
 two on that onset. The method of moments gives a shape that large only when a calendar step's variance is below about
 1/1,000 of `mean * (1 - mean)`.
 
-Below 0.05 two effects meet. The term need passes the crate's limit (6,549 terms at (1000, 0.001), 22,460 at
-(1000, 1e-4)), and with the limit raised to 100,000 so that only the prefactor remains, a tiny shape paired with a
-shape near 1000 reaches 1.9e-10 after the clip (a = 0.005, b = 1000), where the CDF itself is within 8e-13.
+**Why the floor is 0.05.** Below 0.05 the contract is unmeasured rather than known to fail. The scan above finds the
+CDF within 7e-13 down to b = 1e-3, and a tiny first shape beside b = 1000 gives a clipped-score difference of up to
+1.9e-10 (a = 0.005, at a score of 3.05 where the contract allows 4.05e-10). But the term need passes the crate's limit
+near b = 1e-3 (6,549 terms at (1000, 0.001), 22,460 at (1000, 1e-4)) and the CDF is 9.4e-8 off at (1000, 1e-4).
 `NATIVE_SHAPE_FLOOR = 0.05`, the lower edge of every grid, therefore sends a block with a smaller shape, zero and
-negative included, to SciPy as well.
+negative included, to SciPy as well; the cost is the native speed-up on such a block.
 
 **Saturation.** Where SciPy returns exactly 1.0, `incbet` returns `1 - 2**-53`, the guard `1 - MACHEP` that
 Cephes keeps (48,385 points of grid A at shapes up to 500), and where SciPy flushes a result below the smallest
@@ -206,7 +210,7 @@ relative accuracy. In the upper tail a probability near 1 resolves only 1.1e-16,
 so the two paths separate as the score grows: of 3.1 million points with a score from 3.09 to 5 none leaves the
 contract, the largest difference being 6.0e-10 at a score of 5.0 (a = 0.109, b = 30); from 5 to 6, 9% of the points
 leave it, by up to 9.9e-8 (a = 0.054, b = 30, z = 5.96); and beyond that two correct float64 evaluations disagree
-by more than 1e-10 on one ulp. The parity tests therefore compare the unclipped upper tail to 1e-9 up to a score
+by more than 1e-10 on one ulp. The parity tests therefore compare the unclipped upper tail to 2e-9 up to a score
 of 5, and the clipped scale beyond it.
 
 ## Interpretation and reproduction

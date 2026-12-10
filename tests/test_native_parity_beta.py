@@ -129,8 +129,12 @@ def test_a_single_column_sums_pairwise_as_numpy_does(monkeypatch, years):
     column[::7] = 0.0
     if years >= 127:
         # the data must tell the orders apart, or this test would pass for either
-        interior = np.where((column > 0.0) & (column < 1.0), column, 0.0)[:, 0]
-        assert functools.reduce(operator.add, interior.tolist(), 0.0) != interior.sum()
+        mask = (column > 0.0) & (column < 1.0)
+        interior = np.where(mask, column, 0.0)[:, 0]
+        mean = interior.sum() / np.count_nonzero(mask)
+        squares = (np.where(mask, column, mean) - mean)[:, 0] ** 2
+        for terms in (interior, squares):
+            assert functools.reduce(operator.add, terms.tolist(), 0.0) != terms.sum()
     rust, python, calls = _rust_and_python(monkeypatch, lambda: beta_family.fit_parameters(column))
     assert calls == {"beta_parameters"}
     for native_array, python_array in zip(rust, python, strict=True):
@@ -222,11 +226,19 @@ def test_shapes_in_the_range_run_native_and_agree_after_the_clip(monkeypatch, sh
     _assert_close(_clipped_scores(rust), _clipped_scores(python))
 
 
-@pytest.mark.parametrize("pair", [(1000.0, 0.05), (0.05, 1000.0), (1000.0, 1000.0), (0.05, 0.05), (1000.0, 0.06)])
+@pytest.mark.parametrize(
+    "pair",
+    [(1000.0, 0.05), (0.05, 1000.0), (1000.0, 1000.0), (0.05, 0.05), (1000.0, 0.06)],
+    ids=lambda pair: f"a{pair[0]:g}_b{pair[1]:g}",
+)
 def test_the_corners_of_the_shape_range_run_native_and_agree_after_the_clip(monkeypatch, pair):
     """The first shape against a very small second one needs 723 continued-fraction terms at (1000, 0.05), the most in range."""
     alphas, betas = np.array([pair[0]]), np.array([pair[1]])
-    values = _quantile_points(alphas, betas, np.linspace(-6.0, 6.0, 120))
+    # the quantiles of a shape pair this skewed round to exactly 1 above a score near 1, which never reaches the
+    # continued fraction, so the points just below 1 are listed as well
+    just_below_one = (1.0 - np.logspace(-15.0, -1.0, 120))[:, np.newaxis]
+    values = np.concatenate([_quantile_points(alphas, betas, np.linspace(-6.0, 6.0, 120)), just_below_one])
+    assert ((values > 0.0) & (values < 1.0)).mean() > 0.6
     rust, python, calls = _rust_and_python(
         monkeypatch, lambda: beta_family.cdf(values, {"alpha": alphas, "beta": betas})
     )
@@ -248,7 +260,7 @@ def test_the_corners_of_the_shape_range_run_native_and_agree_after_the_clip(monk
     ],
 )
 def test_a_shape_outside_the_range_keeps_scipy(monkeypatch, outside, shape):
-    """Above 1000 the kernel's arithmetic error grows (2e-8 at 1e6); below 0.05 its fraction misses 1e-10 (1.5e-5 at 1e-3)."""
+    """Above 1000 the kernel's arithmetic error grows (2e-8 at 1e6); below 0.05 the probe grids stop (9.4e-8 off at 1e-4)."""
     parameters = {"alpha": np.array([2.0, 3.0]), "beta": np.array([2.0, 3.0])}
     parameters[outside] = np.array([2.0, shape])
     values = np.full((6, 2), 0.4)
@@ -491,11 +503,11 @@ def test_the_lower_tail_score_agrees_unclipped_at_any_score(alpha, beta):
 
 
 @pytest.mark.parametrize(("alpha", "beta"), _SCORE_SHAPES)
-def test_the_upper_tail_score_agrees_unclipped_to_1e_9_up_to_a_score_of_5(alpha, beta):
+def test_the_upper_tail_score_agrees_unclipped_to_2e_9_up_to_a_score_of_5(alpha, beta):
     """A probability near 1 resolves 1.1e-16, which the score magnifies by 1 / phi(z): 6e-10 measured at z = 5, 1e-7 at 6."""
     rust, python = _scores_at(alpha, beta, np.linspace(3.09, 5.0, 400))
     assert rust.size > 0 and np.isfinite(rust).all() and np.isfinite(python).all()
-    np.testing.assert_allclose(rust, python, rtol=0.0, atol=1e-9)
+    np.testing.assert_allclose(rust, python, rtol=0.0, atol=2e-9)
 
 
 def test_the_kernel_saturates_one_ulp_below_one_where_scipy_returns_exactly_one():

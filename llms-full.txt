@@ -2909,14 +2909,15 @@ dispatched, and `NUMERICS.md` (`Beta CDF`) records the measurements:
 - **Continued-fraction length.** Cephes stops its continued fraction after 300 terms.
   With x near 1 the terms it needs grow as the second shape shrinks and the first grows:
   343 at (100, 0.05), 723 at (1000, 0.05), 2,092 at (1000, 0.01). At 300 terms the CDF is
-  off by up to 9e-10 (4.5e-9 after the inverse normal) at the pair #1432 reported
-  (a = 397.2, b = 0.05, x = 0.99987), and at 1,000 terms by up to 1.5e-5 below
-  b = 0.05. The crate runs up to 5,000 terms, a factor of 6.9 over the most any shape pair
-  in the dispatched range needs.
+  off by up to 9e-10 (4.5e-9 after the inverse normal) for a from 300 to 500 and b from
+  0.05 to 0.07, where the pair #1432 reported (a = 397.2, b = 0.05, x = 0.99987) is 2.6e-10
+  off, and at 1,000 terms by up to 1.5e-5 at b = 1e-3. The crate runs up to 5,000 terms, a
+  factor of 6.9 over the most any shape pair in the dispatched range needs.
 - **Shape range.** The prefactor's arithmetic error grows with the shape: 3.0e-9 after the
-  inverse normal for shapes in (1e4, 1e5], and 2.2e-8 in (3e5, 1e6]. Below 0.05 the term
-  need passes the limit (6,549 at (1000, 1e-3)) and a tiny shape beside one near 1,000
-  reaches 1.9e-10 after the clip. `_distributions/beta.py` therefore sends a block with a
+  inverse normal for shapes in (1e4, 1e5], and 2.2e-8 in (3e5, 1e6]. Below 0.05 the probe
+  grids stop. A quantile scan finds nothing outside the contract down to a shape of 1e-3,
+  but the term need passes the limit near there (6,549 at (1000, 1e-3)) and the CDF is
+  9.4e-8 off at (1000, 1e-4). `_distributions/beta.py` therefore sends a block with a
   shape above `NATIVE_SHAPE_LIMIT` (1,000) or below `NATIVE_SHAPE_FLOOR` (0.05), zero and
   negative included, to SciPy, rows `beta_shape_above_limit` and `beta_shape_below_floor` under
   `Dispatch routing`. The method of moments gives a shape above the limit only for a very
@@ -2932,8 +2933,8 @@ flushes a denormal to 0 it returns the denormal. Both are differences of at most
 probability, and the clip of `standardized_index` hides the first (a score of 8.2 against
 infinity). `transform_fitted_beta` does not clip. Its lower-tail score agrees to 3e-13 at
 every score, and its upper-tail score, which a probability near 1 resolves only to 1.1e-16,
-agrees to 6e-10 up to a score of 5 and to no better than 1e-7 by 6, so the parity tests compare
-the unclipped upper tail to 1e-9 up to a score of 5 and the clipped scale beyond it.
+agrees to 6e-10 up to a score of 5 and to 1e-7 by a score of 6, so the parity tests compare
+the unclipped upper tail to 2e-9 up to a score of 5 and the clipped scale beyond it.
 
 On the registry's single series Rust is 1.4 times faster than Python, and on a 4,096-cell
 block of 60 years it is 2.2 times faster (`benchmarks/README.md`, `Beta port (#1432)`). The
@@ -3252,7 +3253,7 @@ Which path an input takes, and why. Every row is asserted by
 | `overflowing_lmoment_block` | Python fit | an infinity makes the L-moments NaN, which the two fits report differently |
 | `oversized_lmoment_block` | Python fit | a finite value above `1e100` exceeds the native L-moment safety bound |
 | `beta_shape_above_limit` | Python CDF | a beta shape above `NATIVE_SHAPE_LIMIT` (1,000) is where the kernel's prefactor arithmetic leaves the contract; SciPy keeps the block and the inverse normal still runs natively |
-| `beta_shape_below_floor` | Python CDF | a beta shape below `NATIVE_SHAPE_FLOOR` (0.05), zero and negative included, is where the kernel's continued fraction runs out of terms; SciPy keeps the block and the inverse normal still runs natively |
+| `beta_shape_below_floor` | Python CDF | a beta shape below `NATIVE_SHAPE_FLOOR` (0.05), zero and negative included, is below the grids that establish the kernel's contract; SciPy keeps the block and the inverse normal still runs natively |
 
 The extension also exposes `samlmu_censored`, `zero_inflated_parameters`, and
 `zero_inflated_cdf`, matching `lmoments.samlmu_censored`, `fit_zero_inflated`, and

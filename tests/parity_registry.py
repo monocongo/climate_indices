@@ -820,7 +820,7 @@ def _routing_cases() -> tuple[RoutingCase, ...]:
         ),
         RoutingCase(
             "beta_shape_below_floor",
-            "a beta shape below 0.05 keeps SciPy's CDF, where the kernel's continued fraction misses the 1e-10 contract",
+            "a beta shape below 0.05, the lower edge of the grids behind the 1e-10 contract, keeps SciPy's CDF",
             compute,
             lambda: compute.transform_fitted_beta(
                 bounded_block,
