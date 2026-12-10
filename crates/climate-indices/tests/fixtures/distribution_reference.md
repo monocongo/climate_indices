@@ -78,7 +78,7 @@ These short synthetic samples test kernel contracts, not the adequacy of a scien
   `compute._pearson_ks_statistics` supplies the Kolmogorov–Smirnov D statistic.
   Samples include ties, zeros, missing values, empty columns, one observation, and an invalid scale.
 - `glo_values` and `glo_cdf` have shape `(15, 9)`; parameter vectors have shape `(1, 9)`.
-  `compute._loglogistic_fit(..., output_scale="probability")` supplies the GLO probabilities.
+  `_distributions.loglogistic.transform(..., output_scale="probability")` supplies the GLO probabilities.
   Shapes include both signs, zero, the small-shape threshold, `1e-4`, and NaN.
   Probes include support limits, adjacent values, tails, missing values, and infinities.
 - `glo_bare_*` have shape `(1, 7)`. The generator applies the unmasked `cdfglo`
