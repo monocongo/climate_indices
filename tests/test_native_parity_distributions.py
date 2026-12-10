@@ -417,8 +417,9 @@ def test_invalid_pearson_parameters_give_the_same_missing_values(monkeypatch):
     _assert_parity(rust, python)
 
 
-@pytest.mark.parametrize("shape", [-0.6, -0.2, 0.0, 5e-7, 0.3, 0.9, float("nan")])
+@pytest.mark.parametrize("shape", [-0.6, -0.2, 0.0, -1e-6, 5e-7, 1e-6, 0.3, 0.9, float("nan")])
 def test_loglogistic_cdf_beyond_its_support(monkeypatch, shape):
+    # ±1e-6 sit on the inclusive small-shape switch that the kernel and NumPy share
     """A finite value past the support maps to probability 0 or 1; invalid parameters to NaN."""
     values = np.tile(np.linspace(-200.0, 400.0, 12), (30, 1))
     run = lambda: compute.transform_fitted_loglogistic(  # noqa: E731
@@ -502,7 +503,7 @@ def _glo_cdf_gate_outcomes(monkeypatch, values, parameters):
         return compute.transform_fitted_loglogistic(values, _DATA_START, 1981, 2010, _MONTHLY, *parameters)
 
     recorder = _Recorder(native)
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate({"loglogistic_cdf"}):
         monkeypatch.setattr(compute, "_native", recorder)
         rust = run()
         monkeypatch.setattr(compute, "_native", None)
@@ -532,7 +533,7 @@ def test_a_labelled_series_keeps_the_python_loglogistic_cdf(monkeypatch):
     monkeypatch.setattr(compute, "_native", recorder)
     sample = np.array([-5.0, 0.5, 10.0])
     parameters = {"loc": 3.0, "scale": 2.0, "shape": 0.2}
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate({"loglogistic_cdf"}):
         result = _distributions.loglogistic.cdf(xr.DataArray(sample, dims=["period"]), parameters)
         assert not recorder.calls
         # the control: the same series as a plain array reaches the kernel
@@ -567,7 +568,7 @@ def test_year_varying_parameters_keep_the_python_loglogistic_cdf(monkeypatch, pr
     parameters[varying] = np.tile(parameters[varying], (precips_mm_monthly.shape[0], 1))
     recorder = _Recorder(native)
     monkeypatch.setattr(compute, "_native", recorder)
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate({"loglogistic_cdf"}):
         result = _distributions.loglogistic.cdf(precips_mm_monthly, parameters)
         monkeypatch.setattr(compute, "_native", None)
         expected = _distributions.loglogistic.cdf(precips_mm_monthly, parameters)
@@ -594,7 +595,7 @@ def test_array_subclass_parameters_keep_the_python_loglogistic_cdf_gate(
     parameters = _supplied_glo_parameters(precips_mm_monthly)
     recorder = _Recorder(native)
     monkeypatch.setattr(compute, "_native", recorder)
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate({"loglogistic_cdf"}):
         assert _distributions.loglogistic._native_cdf(precips_mm_monthly, *parameters) is not None  # control
         assert recorder.calls == {"loglogistic_cdf"}
         recorder.calls.clear()
@@ -609,8 +610,8 @@ def test_a_series_keeps_the_leading_axis_of_a_parameter_on_the_native_path(monke
     scalars = {"loc": 3.0, "scale": 2.0, "shape": 0.2}
     recorder = _Recorder(native)
     monkeypatch.setattr(compute, "_native", recorder)
-    with np.errstate(all="ignore"):
-        # the control: the same series with scalar parameters reaches the kernel, so a blocked policy cannot pass this test
+    with conftest.native_errstate({"loglogistic_cdf"}):
+        # the control: the same series with scalar parameters reaches the kernel
         control = _distributions.loglogistic.cdf(sample, {key: np.array(value) for key, value in scalars.items()})
         assert recorder.calls == {"loglogistic_cdf"}
         recorder.calls.clear()
@@ -649,6 +650,35 @@ def test_suitability_scores_the_loglogistic_candidate_through_the_kernel(
     _assert_parity(rust.log_likelihood, python.log_likelihood)
     # most steps score a finite statistic, so the comparison above is of numbers and not of missing values
     assert np.count_nonzero(np.isfinite(python.goodness_of_fit.ks_statistic)) >= 6
+
+
+def test_the_loglogistic_bootstrap_agrees_across_backends(monkeypatch, precips_mm_monthly, pet_thornthwaite_mm):
+    """A refit's PIT can reach the kernel, so the bootstrap p-values are compared on both backends."""
+
+    def run():
+        return suitability.compare_distributions(
+            precips_mm_monthly.flatten(),
+            3,
+            index="spei",
+            pet_mm=pet_thornthwaite_mm.flatten(),
+            candidates=(indices.Distribution.loglogistic,),
+            data_start_year=_DATA_START,
+            calibration_year_initial=1981,
+            calibration_year_final=2010,
+            periodicity=_MONTHLY,
+            n_bootstrap=9,
+            seed=7,
+        )
+
+    rust, python, calls = _rust_and_python(monkeypatch, run)
+    assert "loglogistic_cdf" in calls
+    # A p-value is a replicate count, and a replicate whose statistic lands within the kernel's 1e-10 of the
+    # observed one may count on one backend and not the other, so one replicate of slack is allowed.
+    slack = 1.0 / 10.0
+    for field in ("ks_p_value_bootstrap", "ad_p_value_bootstrap"):
+        difference = np.abs(getattr(rust.goodness_of_fit, field) - getattr(python.goodness_of_fit, field))
+        assert np.all(difference[np.isfinite(difference)] <= slack), field
+    _assert_parity(rust.goodness_of_fit.bootstrap_failed_share, python.goodness_of_fit.bootstrap_failed_share)
 
 
 def test_numpy_error_policy_keeps_the_python_loglogistic_cdf(monkeypatch, precips_mm_monthly):
@@ -849,7 +879,7 @@ def test_failed_fit_counts_and_warning_events_match(
         return parameters, list(seen), events
 
     recorder = _Recorder(native)
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate({kernel}):
         monkeypatch.setattr(compute, "_native", recorder)
         rust, rust_counts, rust_events = run()
         monkeypatch.setattr(compute, "_native", None)
@@ -897,7 +927,7 @@ def test_failures_below_the_high_rate_threshold_are_summarized(
         ]
 
     recorder = _Recorder(native)
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate({kernel}):
         monkeypatch.setattr(compute, "_native", recorder)
         rust = summaries()
         monkeypatch.setattr(compute, "_native", None)

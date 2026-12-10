@@ -625,7 +625,7 @@ def test_loglogistic_cdf_matches_the_reference_and_reaches_the_kernel_only_under
     if recorder is not None:
         assert not recorder.calls
 
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate({"loglogistic_cdf"}):
         native_result = loglogistic_family.cdf(sample, _GLO)
         np.testing.assert_allclose(native_result, expected, rtol=1e-10, atol=1e-10)
         assert np.isnan(native_result[-1])
@@ -658,7 +658,7 @@ def test_loglogistic_cdf_skips_the_kernel_gate_outside_the_ignore_policy(monkeyp
     loglogistic_family.cdf(series, _GLO)
     assert not gate_calls
 
-    with np.errstate(all="ignore"):  # the control: the same call does reach the gate when the policy allows it
+    with conftest.native_errstate({"loglogistic_cdf"}):  # the same call reaches the gate when the policy allows it
         loglogistic_family.cdf(series, _GLO)
     assert gate_calls
 
