@@ -7,11 +7,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import scipy.special
 import scipy.stats
 
 from climate_indices import _distributions, _native_backend, compute
 from climate_indices._distributions import _mixture, _scale
 from climate_indices._distributions import gamma as gamma_family
+from climate_indices._distributions import loglogistic as loglogistic_family
 from climate_indices._distributions import pearson as pearson_family
 from climate_indices.vocabulary import Distribution
 from tests import conftest
@@ -584,6 +586,143 @@ def test_pearson_module_can_be_imported_before_compute() -> None:
         "import climate_indices._distributions.pearson as pearson\n"
         "from climate_indices import compute\n"
         "assert compute._distributions.FAMILIES[compute.Distribution.pearson].transform is pearson.transform\n"
+    )
+    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+
+
+_GLO = {"loc": 3.0, "scale": 2.0, "shape": 0.2}
+
+
+def _glo_cdf_reference(x: np.ndarray, loc: float, scale: float, shape: float) -> np.ndarray:
+    """Hosking's ``cdfglo`` through ``expit``, written apart from the family's ``1 / (1 + exp(-y))``."""
+    with np.errstate(all="ignore"):
+        z = (x - loc) / scale
+        argument = 1.0 - shape * z
+        y = z if abs(shape) <= 1e-6 else -np.log(np.where(argument > 0.0, argument, 1.0)) / shape
+        inside = (argument > 0.0) | (abs(shape) <= 1e-6)
+        outside = 1.0 if shape > 0.0 else 0.0
+        return np.where(np.isnan(x), np.nan, np.where(inside, scipy.special.expit(y), outside))
+
+
+@pytest.mark.parametrize("use_native", [False, True], ids=["python", "native"])
+def test_loglogistic_cdf_matches_the_reference_and_reaches_the_kernel_only_under_the_ignore_policy(
+    monkeypatch: pytest.MonkeyPatch, use_native: bool
+) -> None:
+    """One series and a block match ``cdfglo`` on both backends, and the kernel is recorded for each layout."""
+    recorder = conftest.NativeRecorder(conftest.import_native()) if use_native else None
+    monkeypatch.setattr(compute, "_native", recorder)
+    # 13.0 is the support's upper end (loc + scale / shape), so the last finite values lie beyond it
+    sample = np.array([-5.0, 0.0, 0.5, 10.0, 12.9, 13.0, 40.0, np.nan])
+    sample.setflags(write=False)
+    expected = _glo_cdf_reference(sample, 3.0, 2.0, 0.2)
+
+    # the default policy keeps the caller's reporting, so the kernel declines and NumPy answers
+    python_result = loglogistic_family.cdf(sample, _GLO)
+    np.testing.assert_allclose(python_result, expected, rtol=1e-12, atol=1e-12)
+    assert np.isnan(python_result[-1])
+    assert python_result[-1 - 1] == 1.0
+    if recorder is not None:
+        assert not recorder.calls
+
+    with np.errstate(all="ignore"):
+        native_result = loglogistic_family.cdf(sample, _GLO)
+        np.testing.assert_allclose(native_result, expected, rtol=1e-10, atol=1e-10)
+        assert np.isnan(native_result[-1])
+        if recorder is not None:
+            assert recorder.calls == {"loglogistic_cdf"}
+            recorder.calls.clear()
+
+        block = np.column_stack([sample, sample * 2.0])
+        block_parameters = {"loc": np.array([3.0, 5.0]), "scale": np.array([2.0, 4.0]), "shape": np.array([0.2, -0.3])}
+        expected_block = np.column_stack(
+            [_glo_cdf_reference(block[:, 0], 3.0, 2.0, 0.2), _glo_cdf_reference(block[:, 1], 5.0, 4.0, -0.3)]
+        )
+        np.testing.assert_allclose(
+            loglogistic_family.cdf(block, block_parameters), expected_block, rtol=1e-10, atol=1e-10
+        )
+        if recorder is not None:
+            assert recorder.calls == {"loglogistic_cdf"}
+
+
+def test_loglogistic_cdf_skips_the_kernel_gate_outside_the_ignore_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The default policy goes straight to NumPy without building the arrays the kernel would take."""
+    gate_calls: list[int] = []
+
+    def gate(values: np.ndarray, *_arguments: object) -> None:
+        gate_calls.append(values.ndim)
+
+    monkeypatch.setattr(loglogistic_family, "_native_cdf", gate)
+    series = np.arange(3.0)
+
+    loglogistic_family.cdf(series, _GLO)
+    assert not gate_calls
+
+    with np.errstate(all="ignore"):  # the control: the same call does reach the gate when the policy allows it
+        loglogistic_family.cdf(series, _GLO)
+    assert gate_calls
+
+
+def test_the_shape_tolerance_is_inclusive_in_the_cdf_ppf_and_logpdf(monkeypatch: pytest.MonkeyPatch) -> None:
+    """|shape| at the tolerance is the ordinary logistic; just past it, the generalized formula."""
+    monkeypatch.setattr(compute, "_native", None)
+    tolerance = loglogistic_family.SHAPE_TOLERANCE
+    assert tolerance == 1e-6
+    x = np.array([-8.0, 0.0, 9.0])
+    logistic = {"loc": 0.5, "scale": 2.0}
+    u = np.array([0.001, 0.5, 0.999])
+    for shape in (tolerance, -tolerance):
+        at = {**logistic, "shape": shape}
+        np.testing.assert_array_equal(loglogistic_family.cdf(x, at), scipy.special.expit((x - 0.5) / 2.0))
+        np.testing.assert_array_equal(loglogistic_family.ppf(u, at), 0.5 + 2.0 * scipy.special.logit(u))
+        np.testing.assert_allclose(loglogistic_family.logpdf(x, at), scipy.stats.logistic.logpdf(x, 0.5, 2.0))
+    past = {**logistic, "shape": 2 * tolerance}
+    assert np.abs(loglogistic_family.cdf(x, past) - scipy.special.expit((x - 0.5) / 2.0)).max() > 1e-9
+    assert np.abs(loglogistic_family.ppf(u, past) - (0.5 + 2.0 * scipy.special.logit(u))).max() > 1e-9
+    assert np.abs(loglogistic_family.logpdf(x, past) - scipy.stats.logistic.logpdf(x, 0.5, 2.0)).max() > 1e-9
+
+
+def test_loglogistic_ppf_logpdf_and_usable_match_definitions() -> None:
+    u = np.linspace(0.05, 0.95, 19)
+    q = loglogistic_family.ppf(u, _GLO)
+    np.testing.assert_allclose(loglogistic_family.cdf(q, _GLO), u, rtol=1e-12, atol=1e-12)
+    # the density is the CDF's slope, and -inf past the support (shape > 0 ends it above at loc + scale / shape = 13)
+    step = 1e-6
+    slope = (loglogistic_family.cdf(q + step, _GLO) - loglogistic_family.cdf(q - step, _GLO)) / (2 * step)
+    np.testing.assert_allclose(np.exp(loglogistic_family.logpdf(q, _GLO)), slope, rtol=1e-6)
+    assert np.isneginf(loglogistic_family.logpdf(np.array([13.0, 20.0]), _GLO)).all()
+
+    params = {
+        "loc": np.array([0.0, np.nan, 0.0, 0.0, 0.0, 0.0, 0.0, np.inf]),
+        "scale": np.array([1.0, 1.0, 0.0, -1.0, 1.0, 1.0, 1.0, 1.0]),
+        "shape": np.array([0.5, 0.5, 0.5, 0.5, 1.0, -1.0, np.nan, 0.5]),
+    }
+    np.testing.assert_array_equal(
+        loglogistic_family.usable(params), [True, False, False, False, False, False, False, False]
+    )
+
+
+def test_the_loglogistic_entry_has_no_zero_mass_or_fallback() -> None:
+    entry = _distributions.FAMILIES[Distribution.loglogistic]
+    assert entry.masses == ()
+    assert entry.fitting_method == "l_moments"
+    assert not (entry.supports_diagnostics or entry.has_fallback or entry.zero_mass)
+    assert all(function is not None for function in (entry.cdf, entry.ppf, entry.logpdf, entry.usable)), (
+        "suitability reads all four"
+    )
+
+
+def test_loglogistic_module_can_be_imported_before_compute() -> None:
+    """Importing ``_distributions.loglogistic`` in a fresh interpreter must not trigger an import cycle."""
+    package = Path(_distributions.__file__).parent.parent
+    code = (
+        "import sys, types\n"
+        "package = types.ModuleType('climate_indices')\n"
+        f"package.__path__ = [{str(package)!r}]\n"
+        "sys.modules['climate_indices'] = package\n"
+        "import climate_indices._distributions.loglogistic as loglogistic\n"
+        "from climate_indices import compute\n"
+        "assert compute._distributions.FAMILIES[compute.Distribution.loglogistic].transform is loglogistic.transform\n"
     )
     done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr

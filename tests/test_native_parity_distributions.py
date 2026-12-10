@@ -495,6 +495,101 @@ def test_zero_dimensional_values_and_oversized_parameters_keep_the_python_cdf(mo
         assert outcomes[0] == outcomes[1], label
 
 
+def _glo_cdf_gate_outcomes(monkeypatch, values, parameters):
+    """Run the supplied-parameter transform on both backends; return both outcomes and the kernels reached."""
+
+    def run():
+        return compute.transform_fitted_loglogistic(values, _DATA_START, 1981, 2010, _MONTHLY, *parameters)
+
+    recorder = _Recorder(native)
+    with np.errstate(all="ignore"):
+        monkeypatch.setattr(compute, "_native", recorder)
+        rust = run()
+        monkeypatch.setattr(compute, "_native", None)
+        python = run()
+    return rust, python, recorder.calls
+
+
+def test_loglogistic_cdf_kernel_runs_for_aligned_float64_parameters(monkeypatch, precips_mm_monthly):
+    """The control for the gate tests below: the same call reaches the kernel when nothing blocks it."""
+    parameters = _supplied_glo_parameters(precips_mm_monthly)
+    rust, python, calls = _glo_cdf_gate_outcomes(monkeypatch, precips_mm_monthly, parameters)
+    assert calls == {"loglogistic_cdf"}
+    _assert_parity(rust, python)
+
+
+def test_float32_values_keep_the_python_loglogistic_cdf(monkeypatch, precips_mm_monthly):
+    """Both runs are Python here, so the gate is the whole test: no kernel means no backend to compare."""
+    parameters = _supplied_glo_parameters(precips_mm_monthly)
+    rust, python, calls = _glo_cdf_gate_outcomes(monkeypatch, precips_mm_monthly.astype(np.float32), parameters)
+    assert "loglogistic_cdf" not in calls
+    np.testing.assert_array_equal(rust, python)
+
+
+def test_a_labelled_series_keeps_the_python_loglogistic_cdf(monkeypatch):
+    """A 1-D ``DataArray`` declines before the column reshape, which a labelled array cannot take."""
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    sample = np.array([-5.0, 0.5, 10.0])
+    parameters = {"loc": 3.0, "scale": 2.0, "shape": 0.2}
+    with np.errstate(all="ignore"):
+        result = _distributions.loglogistic.cdf(xr.DataArray(sample, dims=["period"]), parameters)
+        assert not recorder.calls
+        # the control: the same series as a plain array reaches the kernel
+        expected = _distributions.loglogistic.cdf(sample, parameters)
+        assert recorder.calls == {"loglogistic_cdf"}
+    np.testing.assert_allclose(np.asarray(result), expected, rtol=RTOL, atol=ATOL)
+
+
+def test_year_varying_parameters_keep_the_python_loglogistic_cdf(monkeypatch, precips_mm_monthly):
+    """The transform rejects them, but the family CDF takes any caller's; the kernel takes one per step."""
+    shape = precips_mm_monthly.shape
+    parameters = {"loc": np.full(shape, 50.0), "scale": np.full(shape, 20.0), "shape": np.full(shape, 0.2)}
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with np.errstate(all="ignore"):
+        result = _distributions.loglogistic.cdf(precips_mm_monthly, parameters)
+        monkeypatch.setattr(compute, "_native", None)
+        expected = _distributions.loglogistic.cdf(precips_mm_monthly, parameters)
+    assert "loglogistic_cdf" not in recorder.calls
+    np.testing.assert_array_equal(result, expected)
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        pytest.param(lambda a: np.ma.masked_array(a, mask=np.arange(a.size) == 3), id="masked"),
+        pytest.param(lambda a: xr.DataArray(a, dims=["period"]), id="dataarray"),
+    ],
+)
+def test_array_subclass_parameters_keep_the_python_loglogistic_cdf_gate(monkeypatch, precips_mm_monthly, wrap):
+    """A mask or labels mean something to the NumPy path; a bare buffer would drop them.
+
+    Asked of the private CDF directly: the transform's own xarray arithmetic rejects a labelled parameter before
+    it gets there, so a transform-level case would pass whatever the gate did.
+    """
+    locs, scales, shapes = _supplied_glo_parameters(precips_mm_monthly)
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with np.errstate(all="ignore"):
+        assert _distributions.loglogistic._native_cdf(precips_mm_monthly, locs, scales, shapes) is not None  # control
+        assert recorder.calls == {"loglogistic_cdf"}
+        recorder.calls.clear()
+        assert _distributions.loglogistic._native_cdf(precips_mm_monthly, wrap(locs), scales, shapes) is None
+    assert not recorder.calls
+
+
+def test_numpy_error_policy_keeps_the_python_loglogistic_cdf(monkeypatch, precips_mm_monthly):
+    """Outside the all-ignore policy the kernel declines, so the caller's reporting reaches NumPy."""
+    parameters = _supplied_glo_parameters(precips_mm_monthly)
+    recorder = _Recorder(native)
+    monkeypatch.setattr(compute, "_native", recorder)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        compute.transform_fitted_loglogistic(precips_mm_monthly, _DATA_START, 1981, 2010, _MONTHLY, *parameters)
+    assert not recorder.calls, "the default NumPy error policy is not all-ignore"
+
+
 def _supplied_pearson_parameters(values: np.ndarray) -> list[np.ndarray]:
     with np.errstate(all="ignore"):
         return [np.array(a) for a in compute.pearson_parameters(values, _DATA_START, 1981, 2010, _MONTHLY)[:4]]
