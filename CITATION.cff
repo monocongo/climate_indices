@@ -100,16 +100,16 @@ references:
     notes: "Defines the Evaporative Demand Drought Index (EDDI)"
   - type: article
     title: >-
-      The Self-Calibrating Palmer Drought Severity Index
+      A Self-Calibrating Palmer Drought Severity Index
     authors:
       - family-names: Wells
-        given-names: Nicholas
+        given-names: Nathan
       - family-names: Goddard
-        given-names: Simon
+        given-names: Steve
       - family-names: Hayes
         given-names: Michael J.
     journal: "Journal of Climate"
     volume: 17
     year: 2004
-    doi: 10.1175/1520-0442(2004)017<2335:TSPDSI>2.0.CO;2
+    url: "https://doi.org/10.1175/1520-0442(2004)017%3C2335:ASPDSI%3E2.0.CO;2"
     notes: "Defines the self-calibrating Palmer Drought Severity Index (scPDSI)"

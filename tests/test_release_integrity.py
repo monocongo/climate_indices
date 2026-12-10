@@ -13,6 +13,7 @@ Two tiers of tests:
     - Core public API symbols are importable after install
     - The crate publishes only after its gates, from its own tag namespace
     - The reviewed required-status-check names match the workflow's jobs and matrices
+    - CITATION.cff conforms to the Citation File Format schema
 
   Release-time only (run before pushing a release tag):
     uv run pytest -m release tests/test_release_integrity.py
@@ -29,6 +30,7 @@ import ast
 import contextlib
 import fnmatch
 import importlib.util
+import json
 import os
 import re
 import shlex
@@ -42,7 +44,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import jsonschema
 import pytest
+import yaml
 from packaging.specifiers import SpecifierSet
 
 ROOT = Path(__file__).parent.parent
@@ -2337,6 +2341,25 @@ def test_citation_version_matches_pyproject_version() -> None:
         f"CITATION.cff version [{citation_version}] does not match pyproject.toml "
         f"version [{pyproject_version}] — update the citation metadata with the release"
     )
+
+
+def test_citation_matches_cff_schema() -> None:
+    """Validate the metadata Zenodo reads without making a network request."""
+
+    class CffLoader(yaml.SafeLoader):
+        pass
+
+    # The CFF schema expects dates as strings, even when YAML leaves them unquoted.
+    CffLoader.add_constructor("tag:yaml.org,2002:timestamp", CffLoader.construct_yaml_str)
+    with (ROOT / "CITATION.cff").open(encoding="utf-8") as stream:
+        loader = CffLoader(stream)
+        try:
+            citation = loader.get_single_data()
+        finally:
+            loader.dispose()
+    schema = json.loads((ROOT / "tests/fixture/cff-1.2.0/schema.json").read_text(encoding="utf-8"))
+    validator = jsonschema.Draft7Validator(schema, format_checker=jsonschema.FormatChecker())
+    validator.validate(citation)
 
 
 @pytest.mark.release
