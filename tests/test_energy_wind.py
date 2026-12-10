@@ -145,6 +145,13 @@ _HEIGHT_MESSAGE = "{} must be a finite positive scalar in metres."
             _HEIGHT_MESSAGE.format("reference_height"),
             "reference_height",
         ),
+        # the alpha-units check lives past the profile validation, so a bad height wins over it
+        (
+            {"reference_height": -1, "alpha": xr.DataArray(0.2, attrs={"units": "m"})},
+            InvalidArgumentError,
+            _HEIGHT_MESSAGE.format("reference_height"),
+            "reference_height",
+        ),
         (
             {"hub_height": -1, "method": "log"},
             InvalidArgumentError,
@@ -181,6 +188,10 @@ def test_labeled_alpha_needs_labeled_wind_for_the_power_profile_only() -> None:
     with pytest.raises(InputTypeError) as caught:
         energy.hub_height_wind_speed([1.0], 10, 100, alpha=alpha)
     assert str(caught.value) == "wind_speed must be an xr.DataArray when alpha is an xr.DataArray."
+    # a bad height is reported before the labeled-alpha type check
+    with pytest.raises(InvalidArgumentError) as bad_height:
+        energy.hub_height_wind_speed([1.0], -1, 100, alpha=alpha)
+    assert str(bad_height.value) == _HEIGHT_MESSAGE.format("reference_height")
     # the log profile ignores alpha, so neither its type nor its units matter
     log = energy.hub_height_wind_speed(
         [1.0], 10, 100, method="log", roughness_length=0.1, alpha=xr.DataArray(0.2, attrs={"units": "m"})
