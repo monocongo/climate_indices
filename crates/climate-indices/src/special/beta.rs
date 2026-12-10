@@ -234,11 +234,13 @@ const BIG_INVERSE: f64 = 2.220_446_049_250_313_080_85e-16;
 ///
 /// Cephes stops at 300. With `x` near 1 and a small `b`, the fraction needs more terms as `b` shrinks and
 /// `a` grows: 343 at (100, 0.05), 723 at (1000, 0.05), 1,341 at (1000, 0.02), 2,092 at (1000, 0.01) and
-/// over 22,000 at (1000, 1e-4). Where it stops early the unconverged value is off by 9e-10 (4.5e-9 after the
-/// inverse normal) at (397, 0.05) and by 1.4e-6 at (1000, 0.002), where SciPy's Boost `ibeta` is exact to
-/// 1e-16 (#1432). 5,000 covers the shapes the Python dispatch sends here (both from 0.05 to 1000) with a
-/// factor of 6.9 and the corner down to `b = 0.01` with a factor of 2.4, and it costs nothing where the
-/// fraction converges, which stops at its own threshold. Below that corner it is not enough: use SciPy.
+/// over 22,000 at (1000, 1e-4). Where it stops early the unconverged value is off by up to 9e-10 (4.5e-9 after
+/// the inverse normal) at 300 terms for `a` from 300 to 500 and `b` from 0.05 to 0.07, and by 1.9e-11 to
+/// 3.9e-6 at 1,000 terms at the six points of `incbet_converges_where_a_limit_of_1000_terms_stops` (#1432).
+/// 5,000 covers the shapes the Python dispatch sends here (both from 0.05 to 1000) with a factor of 6.9 and
+/// the corner down to `b = 0.01` with a factor of 2.4, and it costs nothing where the fraction converges,
+/// which stops at its own threshold. A quantile scan finds the CDF within 7e-13 of SciPy's down to
+/// `b = 1e-3`, and it is not enough below that: 9.4e-8 off at (1000, 1e-4), so use SciPy there.
 const MAX_FRACTION_TERMS: usize = 5000;
 
 /// Power series for the incomplete beta integral, for a small `b * x`.
@@ -466,21 +468,22 @@ mod tests {
         }
     }
 
-    // (a, b, x, I_x(a, b)) from mpmath at 60 digits, deeper in the same corner: the fraction needs 1,000
-    // to 3,000 terms, so a limit of 1,000 leaves these off by 7e-11 to 1.8e-7 and 5,000 closes them
+    // (a, b, x, I_x(a, b)) from mpmath at 60 digits, deeper in the same corner: a limit of 1,000 terms
+    // leaves these off by 1.9e-11, 2.9e-8, 2.2e-7, 3.9e-6, 1.7e-7 and 4.2e-11 in turn, and 5,000 closes
+    // every one to under 1e-13
     #[test]
     fn incbet_converges_where_a_limit_of_1000_terms_stops() {
         for (a, b, x, expected) in [
-            (1000.0, 0.05, 0.99995, 0.117_775_365_859_855_24),
-            (1000.0, 0.02, 0.999_981_6, 0.066_727_664_291_660_79),
-            (1000.0, 0.01, 0.999_985_2, 0.035_930_393_569_247_19),
-            (1000.0, 0.005, 0.999_994, 0.022_489_921_840_772_39),
+            (1000.0, 0.01, 0.999_985, 0.035_802_871_114_432_217),
+            (1000.0, 0.005, 0.999_994, 0.022_489_921_840_772_392),
+            (1000.0, 0.003, 0.999_996, 0.014_743_793_186_834_82),
+            (1000.0, 0.002, 0.999_998, 0.011_219_640_795_950_147),
             (500.0, 0.002, 0.999_994_8, 0.010_702_828_320_784_53),
-            (300.0, 0.005, 0.99998, 0.022_495_531_730_764_46),
+            (300.0, 0.005, 0.99998, 0.022_495_531_730_764_463),
         ] {
             let actual = incbet(a, b, x);
             assert!(
-                (actual - expected).abs() <= 2e-12,
+                (actual - expected).abs() <= 1e-12,
                 "incbet({a}, {b}, {x}) = {actual:e}, expected {expected:e}"
             );
         }

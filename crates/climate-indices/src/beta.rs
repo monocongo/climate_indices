@@ -168,9 +168,10 @@ pub fn beta_parameters(calibration: ArrayView2<'_, f64>) -> BetaFit {
 /// boundary masses, as `_distributions.beta.transform` does.
 /// It matches SciPy's Boost `ibeta` to `rtol = atol = 1e-10` for both shapes from 0.05 to 1000 (at most
 /// 1.8e-12, and 3.7e-11 after the inverse normal and the +-3.09 clip, over the probe grids). Above
-/// 1000 the error grows to 2e-8 at 1e6; below 0.05 the continued fraction needs thousands of terms and
-/// misses 1e-10 (1.5e-5 at `alpha` 1000, `beta` 1e-3). The Python dispatch keeps SciPy outside the
-/// range (`NUMERICS.md`, *Beta CDF*).
+/// 1000 the error grows to 2e-8 at 1e6. Below 0.05 the probe grids stop: a quantile scan finds nothing
+/// outside 1e-10 down to a shape of 1e-3, but the continued fraction then needs more than the crate's
+/// 5,000 terms and the CDF is 9.4e-8 off at (`alpha` 1000, `beta` 1e-4). The Python dispatch keeps SciPy
+/// outside the range (`NUMERICS.md`, *Beta CDF*).
 /// `x` and the probability are dimensionless.
 /// See the `Measured accuracy` section in [`crate`], entry `standardized_index_beta`
 /// in `tests/parity_registry.py`. It measures a complete workflow, not this isolated CDF.
