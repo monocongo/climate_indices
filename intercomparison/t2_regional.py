@@ -8,7 +8,7 @@ T2 has two subsets. Neither is committed, and each is pinned by the ``checksum_s
 * ``acf-gridmet``: the values digest ``input_checksum()`` of ``scripts/earthengine_climate_engine_pilot.py``
   over the monthly ``pr``, ``eto`` and ``etr`` sums that ``providers.read_gridmet_inputs`` reads from
   Earth Engine over the pilot box. Earth Engine's asset revision moves whenever images are appended, so
-  it is printed and never compared.
+  it is printed, as it was when the read was made, and never compared.
 
 Usage:
     python intercomparison/t2_regional.py verify [--chirps mar_cli_chirps3_month1_1981_2024c.nc] [--gridmet]
@@ -17,7 +17,9 @@ Give ``--chirps``, ``--gridmet`` or both. ``--gridmet`` reads through ``intercom
 it needs Earth Engine credentials unless ``intercomparison/cache/earthengine/`` already holds a read of the
 pilot box, and a cached read is checked against its own recorded digest, not against the live collection.
 To check the live collection, move that cache file aside first. Exits 1 if a checked subset does not
-match, and a read that does not match is not ``T2/acf-gridmet``.
+match, and a read that does not match is not ``T2/acf-gridmet``. Only a ``MISMATCH`` line means that:
+any other failure (no credentials, a cache file ``providers`` rejects, an unreadable record) prints an
+error and also exits non-zero.
 """
 
 from __future__ import annotations
@@ -61,18 +63,25 @@ def read_gridmet_meta() -> dict[str, Any]:
 
 
 def _verify(args: argparse.Namespace) -> int:
+    # the records are read first, so a broken checkout does not wait for the Earth Engine read
+    recorded = {
+        subset: recorded_digest(subset)
+        for subset, wanted in (("morocco-chirps3", args.chirps), ("acf-gridmet", args.gridmet))
+        if wanted
+    }
     found: dict[str, str] = {}
     if args.chirps:
         found["morocco-chirps3"] = file_sha256(args.chirps)
     if args.gridmet:
         meta = read_gridmet_meta()
-        print(f"acf-gridmet: Earth Engine asset revision {meta['revision']} (not compared)")
+        print(f"acf-gridmet: asset revision {meta['revision']} when this read was made (not compared)")
         found["acf-gridmet"] = str(meta["values_sha256"])
     failures = 0
     for subset, digest in found.items():
-        recorded = recorded_digest(subset)
-        failures += digest != recorded
-        print(f"{subset}: {'MATCH' if digest == recorded else 'MISMATCH, recorded ' + recorded} {digest}")
+        failures += digest != recorded[subset]
+        print(
+            f"{subset}: {'MATCH' if digest == recorded[subset] else 'MISMATCH, recorded ' + recorded[subset]} {digest}"
+        )
     return int(failures > 0)
 
 
@@ -86,7 +95,8 @@ def main(argv: list[str] | None = None) -> int:
         The exit status: 0 when every checked subset matches its record, 1 on a mismatch.
 
     Raises:
-        SystemExit: On a usage error, or a record or input that cannot be read.
+        SystemExit: On a usage error, a record or input that cannot be read, or a cached read that
+            ``providers`` rejects.
     """
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     verify = parser.add_subparsers(dest="command", required=True).add_parser("verify")
@@ -98,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         verify.error("give --chirps, --gridmet or both")
     try:
         return int(args.func(args))
-    except OSError as error:
+    except (OSError, RuntimeError) as error:
         raise SystemExit(str(error)) from error
 
 

@@ -84,7 +84,7 @@ def test_gridmet_compares_values_and_ignores_the_asset_revision(
     assert t2.main(["verify", "--gridmet"]) == 0
     out = capsys.readouterr().out
     assert "acf-gridmet: MATCH" in out
-    assert "2030-01-01T00:00:00Z (not compared)" in out
+    assert "asset revision 2030-01-01T00:00:00Z when this read was made (not compared)" in out
 
     reads["values_sha256"] = "0" * 64
     assert t2.main(["verify", "--gridmet"]) == 1
@@ -105,9 +105,23 @@ def test_one_mismatch_fails_a_check_of_both_subsets(
     assert "acf-gridmet: MATCH" in out
 
 
-def test_gridmet_read_goes_through_the_providers_cache_for_the_pilot_box(monkeypatch: pytest.MonkeyPatch) -> None:
+def _providers(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.syspath_prepend(str(ROOT / "intercomparison"))
-    providers = importlib.import_module("providers")
+    return importlib.import_module("providers")
+
+
+def test_the_pilot_box_and_years_are_the_ones_the_record_describes(monkeypatch: pytest.MonkeyPatch) -> None:
+    providers = _providers(monkeypatch)
+    # literals, so that editing the pilot's constants without the record fails here and not as a live mismatch
+    assert tuple(providers.pilot.PILOT_BBOX) == (-85.7, 29.5, -83.3, 35.0)
+    assert tuple(providers.pilot.INPUT_YEARS) == (1980, 2024)
+    description = _record("acf-gridmet")["subset_description"]
+    assert "-85.7, 29.5, -83.3, 35.0" in description
+    assert "January 1980 through December 2024" in description
+
+
+def test_gridmet_read_goes_through_the_providers_cache_for_the_pilot_box(monkeypatch: pytest.MonkeyPatch) -> None:
+    providers = _providers(monkeypatch)
     seen: list[Any] = []
 
     def fake(bbox: Any) -> tuple[None, dict[str, str]]:
@@ -117,6 +131,31 @@ def test_gridmet_read_goes_through_the_providers_cache_for_the_pilot_box(monkeyp
     monkeypatch.setattr(providers, "read_gridmet_inputs", fake)
     assert t2.read_gridmet_meta() == {"revision": "r", "values_sha256": "d"}
     assert seen == [tuple(providers.pilot.PILOT_BBOX)]
+
+
+def test_a_cache_that_providers_rejects_stops_with_its_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    def rejected() -> dict[str, Any]:
+        raise RuntimeError(
+            "cache.nc does not match its recorded SHA-256; move it out of the cache before reading again"
+        )
+
+    monkeypatch.setattr(t2, "read_gridmet_meta", rejected)
+    with pytest.raises(SystemExit, match="does not match its recorded SHA-256"):
+        t2.main(["verify", "--gridmet"])
+
+
+def test_the_records_are_read_before_the_earth_engine_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    reads: list[str] = []
+
+    def read() -> dict[str, Any]:
+        reads.append("earth engine")
+        return {}
+
+    monkeypatch.setattr(t2, "T2_DIR", tmp_path)
+    monkeypatch.setattr(t2, "read_gridmet_meta", read)
+    with pytest.raises(SystemExit, match="cannot read the provenance record"):
+        t2.main(["verify", "--gridmet"])
+    assert reads == []
 
 
 def test_a_subset_is_required_and_an_unreadable_input_or_record_stops(
