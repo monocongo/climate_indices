@@ -1368,7 +1368,7 @@ def test_fit_censored_overflow_and_large_offset_match_python(monkeypatch, distri
 
 
 def test_fit_censored_pe3_and_ineligible_inputs_stay_on_python(monkeypatch):
-    """PE3, float32, masked arrays, lists, and non-ignoring error policies keep Python."""
+    """PE3, float32, masked arrays, and lists keep Python."""
     sample = np.array([0.0, 0.0, 1.0, 2.0, 3.5, 5.0, 8.0, 13.0])
     _, _, calls = conftest.rust_and_python(monkeypatch, lmoments, lambda: lmoments.fit_censored(sample, 0.0, "pe3"))
     assert calls == set()
@@ -1377,6 +1377,21 @@ def test_fit_censored_pe3_and_ineligible_inputs_stay_on_python(monkeypatch):
             monkeypatch, lmoments, lambda inp=bad: lmoments.fit_censored(inp, 0.0, "gev")
         )
         assert calls == set()
+
+
+def test_fit_censored_keeps_python_under_a_non_ignoring_error_policy(monkeypatch):
+    """The kernel cannot report floating-point conditions, so a caller who asks for them keeps Python."""
+    sample = np.array([0.0, 0.0, 1.0, 2.0, 3.5, 5.0, 8.0, 13.0])
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    monkeypatch.setattr(lmoments, "_native", recorder)
+    with np.errstate(all="ignore"):
+        lmoments.fit_censored(sample, 0.0, "gev")
+    assert recorder.calls == {"fit_censored"}  # the control: this input does reach the kernel
+    recorder.calls.clear()
+    for policy in ("warn", "raise"):
+        with np.errstate(divide=policy, over=policy, invalid=policy):
+            lmoments.fit_censored(sample, 0.0, "gev")
+    assert recorder.calls == set()
 
 
 def test_fit_censored_kernel_errors_match_python():
@@ -1405,6 +1420,13 @@ def test_kernels_accept_empty_blocks(shape):
     assert native.pearson_cdf(empty, parameters, parameters, parameters).shape == shape
     assert native.loglogistic_cdf(empty, parameters, parameters, parameters).shape == shape
     _assert_parity(native.samlmu_censored(empty, 0.0), lmoments.samlmu_censored(empty, 0.0))
+    for distribution in ("gev", "glo"):
+        for ours, wanted in zip(
+            native.fit_censored(empty, 0.0, distribution),
+            lmoments.fit_censored(empty, 0.0, distribution),
+            strict=True,
+        ):
+            _assert_parity(ours, wanted)
     fitted = native.zero_inflated_parameters(empty, "gev")
     for ours, wanted in zip(fitted, lmoments.fit_zero_inflated(empty, "gev"), strict=True):
         _assert_parity(ours, wanted)
@@ -1437,6 +1459,8 @@ def test_kernels_reject_unaligned_arrays(layout):
     with pytest.raises(ValueError, match="unaligned float64 array"):
         native.samlmu_censored(unaligned_block, 0.0)
     with pytest.raises(ValueError, match="unaligned float64 array"):
+        native.fit_censored(unaligned_block, 0.0, "gev")
+    with pytest.raises(ValueError, match="unaligned float64 array"):
         native.zero_inflated_parameters(unaligned_block, "pe3")
     for position in range(5):
         arguments = [block, parameters, parameters, parameters, parameters]
@@ -1446,11 +1470,12 @@ def test_kernels_reject_unaligned_arrays(layout):
 
 
 def test_kernels_reject_another_dtype_or_rank():
-    """The three kernels take 2-D float64 blocks and one-dimensional float64 parameters."""
+    """The censored kernels take 2-D float64 blocks and one-dimensional float64 parameters."""
     block = np.ones((5, 2))
     parameters = np.ones(2)
     for kernel, arguments in [
         (native.samlmu_censored, [block, 3.0]),
+        (native.fit_censored, [block, 3.0, "gev"]),
         (native.zero_inflated_parameters, [block, "pe3"]),
         (native.zero_inflated_cdf, [block, parameters, parameters, parameters, parameters, "pe3"]),
     ]:
