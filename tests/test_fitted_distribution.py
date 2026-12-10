@@ -292,7 +292,12 @@ def test_supplied_beta_transform_checks_support_once(pipeline: bool) -> None:
         "prob_zero": np.full(12, 0.2),
         "prob_one": np.full(12, 0.1),
     }
-    with mock.patch.object(compute, "_validate_beta_support", wraps=compute._validate_beta_support) as support:
+    with (
+        mock.patch.object(compute, "_validate_beta_support", wraps=compute._validate_beta_support) as support,
+        mock.patch.object(
+            compute.FittedDistribution, "validate_supplied", wraps=compute.FittedDistribution.validate_supplied
+        ) as validate_supplied,
+    ):
         if pipeline:
             compute.fit_and_standardize(
                 values, indices.Distribution.beta, 1981, 1981, 2010, compute.Periodicity.monthly, parameters
@@ -310,6 +315,8 @@ def test_supplied_beta_transform_checks_support_once(pipeline: bool) -> None:
                 parameters["prob_one"],
             )
     assert support.call_count == 1
+    # the prepared set carries the resolver's validation, so a second full-array check never runs
+    assert validate_supplied.call_count == 1
 
 
 def _monthly_values() -> np.ndarray:

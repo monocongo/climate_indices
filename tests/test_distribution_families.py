@@ -12,10 +12,12 @@ import scipy.stats
 
 from climate_indices import _distributions, _native_backend, compute, suitability
 from climate_indices._distributions import _mixture, _scale
+from climate_indices._distributions import beta as beta_family
 from climate_indices._distributions import gamma as gamma_family
 from climate_indices._distributions import gev as gev_family
 from climate_indices._distributions import loglogistic as loglogistic_family
 from climate_indices._distributions import pearson as pearson_family
+from climate_indices.exceptions import InvalidArgumentError
 from climate_indices.vocabulary import Distribution
 from tests import conftest
 
@@ -1002,6 +1004,138 @@ def test_gev_module_can_be_imported_before_compute() -> None:
         "import climate_indices._distributions.gev as gev\n"
         "from climate_indices import compute\n"
         "assert compute._distributions.FAMILIES[compute.Distribution.gev].transform is gev.transform\n"
+    )
+    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize("distribution", list(_distributions.FAMILIES), ids=lambda distribution: distribution.value)
+def test_only_beta_sets_validate_support(distribution: Distribution) -> None:
+    """The table names beta as the one family ``compute._prepare_transform`` validates before resolution.
+
+    The ordering the field exists to create is pinned in ``tests/test_fitted_distribution.py``.
+    """
+    entry = _distributions.FAMILIES[distribution]
+    assert (entry.validate_support is not None) is (distribution is Distribution.beta)
+
+
+def test_beta_cdf_matches_scipys_at_and_outside_the_boundaries() -> None:
+    """A value outside [0, 1] scores at the boundary CDF, 0 below it and 1 above, as the transform has always done."""
+    x = np.array([-2.0, -1e-13, 0.0, 0.2, 0.5, 1.0, 1.0 + 1e-13, 3.0, np.inf, -np.inf, np.nan])
+    parameters = {"alpha": np.full(x.shape, 2.0), "beta": np.full(x.shape, 5.0)}
+    result = beta_family.cdf(x, parameters)
+    np.testing.assert_array_equal(result, scipy.stats.beta.cdf(x, a=2.0, b=5.0))
+    assert result[x < 0.0].tolist() == [0.0, 0.0, 0.0]
+    assert result[x > 1.0].tolist() == [1.0, 1.0, 1.0]
+    assert np.isnan(result[-1])
+
+
+def test_a_beta_fit_only_when_nothing_is_supplied(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``resolve`` fills a mask before the fit, passes the window through, and never refits a supplied pair."""
+    fitted = (np.full(12, 1.0), np.full(12, 2.0), np.full(12, 0.1), np.full(12, 0.2))
+    calls: list[tuple[np.ndarray, tuple[object, ...]]] = []
+
+    def fit(values: np.ndarray, *window: object) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        calls.append((values, window))
+        return fitted
+
+    monkeypatch.setattr(compute, "beta_parameters", fit)
+    resolve = _distributions.family(Distribution.beta).resolve
+    mask = np.zeros((2, 12), dtype=bool)
+    mask[0, 0] = mask[1, 1] = True
+    values = np.ma.masked_array(np.full((2, 12), 0.5), mask=mask)
+    monthly = compute.Periodicity.monthly
+
+    parameters, sample = resolve(values, {}, 1990, 1991, 1992, monthly)
+    assert sample is None
+    assert [parameters[key] for key in ("alpha", "beta", "prob_zero", "prob_one")] == list(fitted)
+    ((passed, window),) = calls
+    # a mask is a missing marker, so the fit sees NaN where the mask was and an ordinary array
+    assert not np.ma.isMaskedArray(passed)
+    assert np.isnan(passed[0, 0])
+    assert np.isnan(passed[1, 1])
+    assert passed[0, 1] == 0.5
+    assert window == (1990, 1991, 1992, monthly)
+
+    supplied = {
+        "alpha": np.full(12, 1.0),
+        "beta": np.full(12, 2.0),
+        "prob_zero": np.full(12, 0.1),
+        "prob_one": np.full(12, 0.2),
+    }
+    parameters, sample = resolve(values, supplied, 1990, 1991, 1992, monthly)
+    assert sample is None
+    assert all(parameters[key] is supplied[key] for key in supplied)
+    assert len(calls) == 1, "a supplied set is not refitted"
+
+
+def test_compute_beta_parameters_delegates_the_fit_to_the_family(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[int, ...]] = []
+    real = beta_family.fit_parameters
+
+    def spy(block: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        seen.append(block.shape)
+        return real(block)
+
+    monkeypatch.setattr(beta_family, "fit_parameters", spy)
+    values = np.random.default_rng(1).beta(2.0, 3.0, size=(30, 12))
+    compute.beta_parameters(values, 1990, 1990, 2019, compute.Periodicity.monthly)
+    assert seen == [(30, 12)]
+
+
+def test_the_beta_entry_runs_the_modules_functions_and_has_no_zero_mass_or_fallback() -> None:
+    entry = _distributions.FAMILIES[Distribution.beta]
+    assert entry.validate is beta_family.validate
+    assert entry.resolve is beta_family.resolve
+    assert entry.transform is beta_family.transform
+    assert entry.validate_support is beta_family.validate_support
+    assert entry.cdf is beta_family.cdf
+    assert entry.keys == ("alpha", "beta", "prob_zero", "prob_one")
+    assert entry.masses == ("prob_zero", "prob_one")
+    assert entry.shapes_broadcast
+    assert not entry.has_zero_mass
+    assert not entry.has_fallback
+    assert not entry.supports_diagnostics
+    assert not entry.keeps_sample
+    assert entry.zero_mass is None
+    assert entry.refit_usable is None
+
+
+def test_beta_is_no_suitability_candidate_and_only_its_cdf_is_reachable() -> None:
+    """The entry supplies the ``cdf`` its transform uses and nothing else; the route table keeps beta out (ADR-0028)."""
+    entry = _distributions.FAMILIES[Distribution.beta]
+    assert (entry.ppf, entry.logpdf, entry.usable, entry.fitting_method) == (None, None, None, None)
+    parameters = {"alpha": np.full(1, 2.0), "beta": np.full(1, 3.0)}
+    x = np.full(1, 0.25)
+    with pytest.raises(ValueError, match="no likelihood"):
+        suitability._log_density(Distribution.beta, x, parameters)
+    with pytest.raises(ValueError, match="no likelihood"):
+        suitability._usable(Distribution.beta, parameters)
+    with pytest.raises(ValueError, match="no likelihood"):
+        suitability._continuous_ppf(Distribution.beta, x, parameters)
+    with pytest.raises(ValueError, match="no fitting method"):
+        suitability._fitting_method(Distribution.beta)
+    np.testing.assert_array_equal(
+        suitability._continuous_cdf(Distribution.beta, x, parameters),
+        scipy.stats.beta.cdf(x, a=2.0, b=3.0),
+    )
+    for index, allowed in suitability._ROUTE_CANDIDATES.items():
+        assert Distribution.beta not in allowed
+        with pytest.raises(InvalidArgumentError, match="not a likelihood-based candidate"):
+            suitability._resolve_candidates(index, [Distribution.beta])
+
+
+def test_beta_module_can_be_imported_before_compute() -> None:
+    """Importing ``_distributions.beta`` in a fresh interpreter must not trigger an import cycle."""
+    package = Path(_distributions.__file__).parent.parent
+    code = (
+        "import sys, types\n"
+        "package = types.ModuleType('climate_indices')\n"
+        f"package.__path__ = [{str(package)!r}]\n"
+        "sys.modules['climate_indices'] = package\n"
+        "import climate_indices._distributions.beta as beta\n"
+        "from climate_indices import compute\n"
+        "assert compute._distributions.FAMILIES[compute.Distribution.beta].transform is beta.transform\n"
     )
     done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr

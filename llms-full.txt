@@ -2881,9 +2881,10 @@ Targeted tests require exact results, including NaN positions, across batch boun
 
 **Beta remains Python/SciPy for 3.1.1.** The decision in
 [#1432](https://github.com/monocongo/climate_indices/issues/1432) defers a Rust
-beta kernel. `compute.beta_parameters` keeps its NumPy method-of-moments fit.
-`compute.transform_fitted_beta` keeps `scipy.stats.beta.cdf` and the mixing of
-the zero and one boundary masses in Python. This applies to
+beta kernel. `_distributions/beta.py` keeps the NumPy method-of-moments fit
+(`fit_parameters`, which `compute.beta_parameters` delegates to),
+`scipy.stats.beta.cdf` (`cdf`) and the mixing of the zero and one boundary masses
+(`transform`) in Python. This applies to
 `standardized_index(..., Distribution.beta)` and its callers, including
 `energy.srepi` and `energy.standardized_demand_index`.
 The shared inverse-normal step can still use `special::norm_ppf` through the

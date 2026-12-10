@@ -20,7 +20,7 @@ from typing import Any
 
 import numpy as np
 
-from climate_indices._distributions import gamma, gev, loglogistic, pearson
+from climate_indices._distributions import beta, gamma, gev, loglogistic, pearson
 from climate_indices.vocabulary import Distribution, OutputScale, Periodicity, ZeroHandling
 
 __all__ = ["FAMILIES", "Family", "family"]
@@ -46,10 +46,14 @@ class Family:
     resolve: Callable[[np.ndarray, dict[str, Any], int, int, int, Periodicity], tuple[_Parameters, np.ndarray | None]]
     #: Run the kernel: ``(fitted, values, parameters, sample, output_scale, zero_handling)``.
     transform: Callable[[Any, np.ndarray, _Parameters, np.ndarray | None, OutputScale, ZeroHandling], np.ndarray]
+    #: Reject observations outside the family's support before resolution. A family that sets it gets its supplied
+    #: set validated first, so the resolver skips that step. Only beta sets it.
+    validate_support: Callable[[np.ndarray], None] | None = None
     #: Continuous CDF, inverse CDF, log-density, and usability predicate. A family that ``suitability`` can
     #: score supplies all four (and ``fit_diagnostics`` also uses them where ``supports_diagnostics`` is
-    #: True). A family that leaves them unset (beta and empirical until their PRs) is not a candidate, and
-    #: ``suitability`` raises ``ValueError`` for it.
+    #: True). A family that leaves them unset (empirical until its PR) is not a candidate, and
+    #: ``suitability`` raises ``ValueError`` for it. Beta sets only the ``cdf`` its transform uses, and it is
+    #: not a candidate (ADR-0028).
     cdf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
     ppf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
     logpdf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
@@ -93,11 +97,6 @@ class Family:
         return self.masses == ("prob_zero",)
 
 
-def _validate_beta(values: np.ndarray, params: dict[str, Any]) -> None:
-    gamma.validate(values, params)
-    compute._validate_beta_parameters(values, params)
-
-
 def _validate_complete_set(keys: tuple[str, ...], label: str) -> Callable[[np.ndarray, dict[str, Any]], None]:
     """Pearson, log-logistic and gev: none or all of the keys, each matching the block's cells."""
 
@@ -118,28 +117,11 @@ def _validate_empirical(_values: np.ndarray, params: dict[str, Any]) -> None:
     compute._validate_empirical_fitting_params(Distribution.empirical, params)
 
 
-def _resolve_beta(
-    values: np.ndarray, params: dict[str, Any], start: int, first: int, last: int, periodicity: Periodicity
-) -> tuple[_Parameters, np.ndarray | None]:
-    return compute._resolve_beta_parameters(values, params, start, first, last, periodicity), None
-
-
 def _resolve_empirical(
     values: np.ndarray, _params: dict[str, Any], start: int, first: int, last: int, periodicity: Periodicity
 ) -> tuple[_Parameters, np.ndarray | None]:
     calibration_values, _, _ = compute._calibration_block(values, start, first, last, periodicity)
     return {}, calibration_values
-
-
-def _transform_beta(
-    _fitted: Any,
-    values: np.ndarray,
-    p: _Parameters,
-    _sample: np.ndarray | None,
-    output_scale: OutputScale,
-    zero_handling: ZeroHandling,
-) -> np.ndarray:
-    return compute._beta_fit(values, p["alpha"], p["beta"], p["prob_zero"], p["prob_one"], output_scale, zero_handling)
 
 
 def _transform_empirical(
@@ -223,9 +205,11 @@ FAMILIES: dict[Distribution, Family] = {
     Distribution.beta: Family(
         keys=("alpha", "beta", "prob_zero", "prob_one"),
         masses=("prob_zero", "prob_one"),
-        validate=_validate_beta,
-        resolve=_resolve_beta,
-        transform=_transform_beta,
+        validate=beta.validate,
+        resolve=beta.resolve,
+        transform=beta.transform,
+        validate_support=beta.validate_support,
+        cdf=beta.cdf,
         shapes_broadcast=True,
     ),
     Distribution.empirical: Family(
