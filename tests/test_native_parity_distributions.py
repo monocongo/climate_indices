@@ -541,10 +541,14 @@ def test_a_labelled_series_keeps_the_python_loglogistic_cdf(monkeypatch):
     np.testing.assert_allclose(np.asarray(result), expected, rtol=RTOL, atol=ATOL)
 
 
-def test_year_varying_parameters_keep_the_python_loglogistic_cdf(monkeypatch, precips_mm_monthly):
-    """The transform rejects them, but the family CDF takes any caller's; the kernel takes one per step."""
-    shape = precips_mm_monthly.shape
-    parameters = {"loc": np.full(shape, 50.0), "scale": np.full(shape, 20.0), "shape": np.full(shape, 0.2)}
+@pytest.mark.parametrize("varying", ["loc", "scale", "shape"])
+def test_year_varying_parameters_keep_the_python_loglogistic_cdf(monkeypatch, precips_mm_monthly, varying):
+    """The transform rejects them, but the family CDF takes any caller's; the kernel takes one per step.
+
+    One parameter varies along the years while the other two fit the kernel, so each per-column check is needed.
+    """
+    parameters = dict(zip(("loc", "scale", "shape"), _supplied_glo_parameters(precips_mm_monthly), strict=True))
+    parameters[varying] = np.tile(parameters[varying], (precips_mm_monthly.shape[0], 1))
     recorder = _Recorder(native)
     monkeypatch.setattr(compute, "_native", recorder)
     with np.errstate(all="ignore"):
@@ -562,20 +566,24 @@ def test_year_varying_parameters_keep_the_python_loglogistic_cdf(monkeypatch, pr
         pytest.param(lambda a: xr.DataArray(a, dims=["period"]), id="dataarray"),
     ],
 )
-def test_array_subclass_parameters_keep_the_python_loglogistic_cdf_gate(monkeypatch, precips_mm_monthly, wrap):
+@pytest.mark.parametrize("position", [0, 1, 2], ids=["loc", "scale", "shape"])
+def test_array_subclass_parameters_keep_the_python_loglogistic_cdf_gate(
+    monkeypatch, precips_mm_monthly, wrap, position
+):
     """A mask or labels mean something to the NumPy path; a bare buffer would drop them.
 
     Asked of the private CDF directly: the transform's own xarray arithmetic rejects a labelled parameter before
     it gets there, so a transform-level case would pass whatever the gate did.
     """
-    locs, scales, shapes = _supplied_glo_parameters(precips_mm_monthly)
+    parameters = _supplied_glo_parameters(precips_mm_monthly)
     recorder = _Recorder(native)
     monkeypatch.setattr(compute, "_native", recorder)
     with np.errstate(all="ignore"):
-        assert _distributions.loglogistic._native_cdf(precips_mm_monthly, locs, scales, shapes) is not None  # control
+        assert _distributions.loglogistic._native_cdf(precips_mm_monthly, *parameters) is not None  # control
         assert recorder.calls == {"loglogistic_cdf"}
         recorder.calls.clear()
-        assert _distributions.loglogistic._native_cdf(precips_mm_monthly, wrap(locs), scales, shapes) is None
+        parameters[position] = wrap(parameters[position])
+        assert _distributions.loglogistic._native_cdf(precips_mm_monthly, *parameters) is None
     assert not recorder.calls
 
 

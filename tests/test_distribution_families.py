@@ -702,6 +702,14 @@ def test_loglogistic_ppf_logpdf_and_usable_match_definitions() -> None:
     )
 
 
+def test_an_all_missing_input_is_returned_as_it_is() -> None:
+    """The transform checks for missing values before it reads the fit, so even a float32 input keeps its type."""
+    values = np.full((2, 12), np.nan, dtype=np.float32)
+    parameters = {"loc": np.zeros(12), "scale": np.ones(12), "shape": np.zeros(12)}
+    result = loglogistic_family.transform(None, values, parameters, None, "normal", "classic")
+    assert result is values
+
+
 def test_the_loglogistic_entry_has_no_zero_mass_or_fallback() -> None:
     entry = _distributions.FAMILIES[Distribution.loglogistic]
     assert entry.masses == ()
