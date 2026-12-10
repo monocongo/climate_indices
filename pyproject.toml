@@ -56,11 +56,12 @@ test = [
     "hypothesis>=6.100.0",
     # builds wheels offline (--no-isolation) in tests/test_build_provenance.py
     "hatchling>=1.27.0",
-    "jsonschema>=4.0.0",
+    "jsonschema[format-nongpl]>=4.0.0",
     "pytest>=8.4.1",
     "pytest-benchmark>=4.0.0",
     "pytest-cov>=6.2.1",
     "pytest-xdist>=3.8.0",
+    "pyyaml>=6.0.3",
     "zarr>=3.1.0",
 ]
 # Optional geospatial dependencies for the available-water-capacity ingest module
@@ -258,11 +259,12 @@ test = [
     "hypothesis>=6.100.0",
     # builds wheels offline (--no-isolation) in tests/test_build_provenance.py
     "hatchling>=1.27.0",
-    "jsonschema>=4.0.0",
+    "jsonschema[format-nongpl]>=4.0.0",
     "pytest>=8.4.1",
     "pytest-benchmark>=4.0.0",
     "pytest-cov>=6.2.1",
     "pytest-xdist>=3.8.0",
+    "pyyaml>=6.0.3",
     "zarr>=3.1.0",
 ]
 dev = [
