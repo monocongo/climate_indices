@@ -14,32 +14,44 @@ A day is local mean solar time, a UTC offset of ``floor(lon / 15 + 0.5)`` hours 
 longitude. ERA5 accumulates radiation over the hour that ends at its stamp, so the radiation of local day
 ``d`` is the stamps 01:00 of ``d`` through 00:00 of ``d + 1``.
 
-The tier content digest is the SHA-256 of the nodes' latitude and longitude pairs (little-endian float64,
-in location order), then, for each location in order, ``tmax``, ``tmin``, ``d2m``, ``sp``, ``ws10`` and
-``ssrd`` as little-endian float32 in day order. Every mean adds the 24 values in time order in float64, so
-the digest does not depend on the platform's summation order.
+The tier content digest is the SHA-256 of, for each location in order, the ERA5 node's latitude and
+longitude (little-endian float64), then ``tmax``, ``tmin``, ``d2m``, ``sp``, ``ws10`` and ``ssrd`` as
+little-endian float32 in day order. Every mean adds the 24 values in time order in float64, so the digest
+does not depend on the platform's summation order.
 
 Usage, with CDS credentials in ``~/.cdsapirc`` and the ERA5 licence accepted on the dataset page:
 
     uv run --with cdsapi==0.7.7 python intercomparison/era5_pm.py fetch --subset t1b --out DIR [--only NAME]
+    python intercomparison/era5_pm.py prepare --subset t1b --raw DIR [--out TIER.nc] [--record SOURCES.json]
 
 ``fetch`` makes one request per location, for the whole period, and keeps each answer unread as
-``DIR/<name>.download``; a file that exists is not requested again. The request shape (the ``location``
-keys) and the layout of the answer are read from the first retrieved file, not from the dataset form.
+``DIR/<name>.download``; a file that exists is not requested again. An answer is a zip holding one NetCDF
+with ``valid_time`` (seconds since 1970-01-01), scalar ``latitude`` and ``longitude`` of the node, and the
+hourly ``t2m d2m sp u10 v10 ssrd``. The CDS accepts the ``location`` keys ``longitude`` and ``latitude``.
+
+``prepare`` builds the daily series of every location from ``DIR``, prints the nodes and the content
+digest, and exits 1 if ``inputs/era5_pm/<subset>/provenance.json`` records another digest. ``--out`` writes
+the tier as one NetCDF (location by day), and ``--record`` writes the size, SHA-256 and retrieval time of
+each retrieved file, for ``sources.json``. Both refuse to overwrite a file.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import math
 import os
 import sys
-from collections.abc import Iterable, Mapping, Sequence
+import zipfile
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
+import xarray as xr
 
 INPUTS_DIR = Path(__file__).resolve().parent / "inputs"
 
@@ -55,6 +67,9 @@ VARIABLES = (
     "10m_v_component_of_wind",
     "surface_solar_radiation_downwards",
 )
+HOURLY = ("t2m", "d2m", "sp", "u10", "v10", "ssrd")
+HOURLY_UNITS = {"t2m": "K", "d2m": "K", "sp": "Pa", "u10": "m s**-1", "v10": "m s**-1", "ssrd": "J m**-2"}
+NODE_SPACING = 0.25
 REQUEST_DATES = "1940-01-01/2025-01-02"  # the hourly request of the rule: through 2025-01-02 23:00 UTC
 DE_BILT = ("KNMI260", 52.10, 5.18)  # KNMI station 260; the rule records that these come from memory
 
@@ -136,28 +151,21 @@ def daily_from_hourly(
     return {name: values.astype(np.float32) for name, values in out.items()}
 
 
-def content_digest(nodes: Sequence[tuple[float, float]], series: Iterable[Mapping[str, np.ndarray]]) -> str:
+def content_digest(entries: Iterable[tuple[tuple[float, float], Mapping[str, np.ndarray]]]) -> str:
     """SHA-256 of the nodes and the daily series, as defined in the module docstring.
 
     Args:
-        nodes: The (latitude, longitude) of each location's ERA5 node.
-        series: The ``daily_from_hourly`` result of each location, in the order of ``nodes``.
+        entries: For each location in order, its ERA5 node as (latitude, longitude) and its
+            ``daily_from_hourly`` result.
 
     Returns:
         The hexadecimal digest.
-
-    Raises:
-        ValueError: If the number of series differs from the number of nodes.
     """
     digest = hashlib.sha256()
-    digest.update(np.asarray(nodes, dtype="<f8").tobytes())
-    count = 0
-    for daily in series:
-        count += 1
+    for node, daily in entries:
+        digest.update(np.asarray(node, dtype="<f8").tobytes())
         for name in DAILY:
             digest.update(np.ascontiguousarray(daily[name], dtype="<f4").tobytes())
-    if count != len(nodes):
-        raise ValueError(f"{count} series for {len(nodes)} nodes")
     return digest.hexdigest()
 
 
@@ -206,17 +214,158 @@ def fetch(locations: Iterable[tuple[str, float, float]], out: Path) -> int:
     return 0
 
 
+def read_raw(path: Path) -> tuple[float, float, np.ndarray, dict[str, np.ndarray]]:
+    """Read one retrieved answer.
+
+    Args:
+        path: The ``<name>.download`` file, a zip holding one NetCDF.
+
+    Returns:
+        The node's latitude and longitude, the UTC hour stamps as ``datetime64[h]`` and the six hourly series
+        of ``HOURLY`` as float32.
+
+    Raises:
+        SystemExit: If the archive is not one NetCDF, the time axis is not whole hours since 1970, or a unit
+            is not the one the rule states.
+    """
+    with zipfile.ZipFile(path) as archive:
+        members = [name for name in archive.namelist() if name.endswith(".nc")]
+        if len(members) != 1 or len(archive.namelist()) != 1:
+            raise SystemExit(f"{path}: expected one NetCDF in the archive, found {archive.namelist()}")
+        data = archive.read(members[0])
+    with xr.open_dataset(io.BytesIO(data), engine="h5netcdf", decode_times=False) as dataset:
+        stamps = dataset["valid_time"]
+        if stamps.attrs.get("units") != "seconds since 1970-01-01" or np.any(stamps.values % 3600):
+            raise SystemExit(f"{path}: valid_time is not whole hours in seconds since 1970-01-01")
+        hours = stamps.values.astype("datetime64[s]").astype("datetime64[h]")
+        for name, unit in HOURLY_UNITS.items():
+            if dataset[name].attrs.get("units") != unit:
+                raise SystemExit(f"{path}: {name} is in {dataset[name].attrs.get('units')!r}, not {unit!r}")
+        series = {name: np.asarray(dataset[name].values, dtype=np.float32) for name in HOURLY}
+        return float(dataset["latitude"]), float(dataset["longitude"]), hours, series
+
+
+def iter_tier(
+    locations: Sequence[tuple[str, float, float]], raw: Path
+) -> Iterator[tuple[str, tuple[float, float], dict[str, np.ndarray], dict[str, object]]]:
+    """Yield (name, node, daily series, file record) for each location from its retrieved file in ``raw``.
+
+    Raises:
+        SystemExit: If a location has no file, or the node ERA5 returned is not the one nearest the request.
+    """
+    missing = [name for name, _, _ in locations if not (raw / f"{stem(name)}.download").exists()]
+    if missing:
+        raise SystemExit(f"{raw}: {len(missing)} of {len(locations)} locations have no file, the first is {missing[0]}")
+    for name, lat, lon in locations:
+        path = raw / f"{stem(name)}.download"
+        node_lat, node_lon, hours, series = read_raw(path)
+        if abs(node_lat - lat) > NODE_SPACING / 2 + 1e-6 or abs(node_lon - lon) > NODE_SPACING / 2 + 1e-6:
+            raise SystemExit(f"{path}: node {node_lat}, {node_lon} is not the nearest to {lat}, {lon}")
+        daily = daily_from_hourly(hours, lon=node_lon, **series)
+        record = {
+            "requested_latitude": lat,
+            "requested_longitude": lon,
+            "node_latitude": node_lat,
+            "node_longitude": node_lon,
+            "size": path.stat().st_size,
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "retrieved": datetime.fromtimestamp(path.stat().st_mtime, UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        yield name, (node_lat, node_lon), daily, record
+
+
+def _publish(staged_writer: Callable[[Path], object], out: Path) -> None:
+    """Write with ``staged_writer(path)`` next to ``out``, then hard-link the result so nothing is replaced."""
+    with TemporaryDirectory(dir=out.parent, prefix=".era5-") as directory:
+        staged = Path(directory) / out.name
+        staged_writer(staged)
+        try:
+            os.link(staged, out)
+        except FileExistsError:
+            raise SystemExit(f"{out}: refusing to overwrite an existing file") from None
+        except OSError as error:
+            raise SystemExit(f"{out}: cannot publish with a hard link: {error}") from error
+
+
+def _check_new(path: Path | None) -> None:
+    if path is not None and (path.exists() or path.is_symlink() or not os.access(path.parent, os.W_OK)):
+        raise SystemExit(f"{path}: refusing to overwrite a file, or its directory is not writable")
+
+
+def _prepare(args: argparse.Namespace) -> int:
+    locations = _subset(args.subset)
+    for path in (args.out, args.record):
+        _check_new(path)
+    provenance_path = INPUTS_DIR / "era5_pm" / args.subset / "provenance.json"
+    expected = (
+        json.loads(provenance_path.read_text(encoding="utf-8"))["checksum_sha256"] if provenance_path.exists() else None
+    )
+    names: list[str] = []
+    nodes: list[tuple[float, float]] = []
+    kept: list[Mapping[str, np.ndarray]] = []
+    files: dict[str, object] = {}
+
+    def entries() -> Iterable[tuple[tuple[float, float], Mapping[str, np.ndarray]]]:
+        for name, node, daily, record in iter_tier(locations, args.raw):
+            names.append(name)
+            nodes.append(node)
+            files[name] = record
+            if args.out is not None:
+                kept.append(daily)
+            yield node, daily
+
+    digest = content_digest(entries())
+    print(f"locations: {len(names)}\ncontent_sha256: {digest}")
+    for name, (lat, lon) in zip(names, nodes, strict=True):
+        print(f"  {name}: node {lat}, {lon}")
+    status = 0
+    if expected is None:
+        print(f"{provenance_path}: no record yet, nothing to compare")
+    elif digest != expected:
+        print(f"content digest MISMATCH: recorded {expected}", file=sys.stderr)
+        status = 1
+    else:
+        print("content digest matches provenance.json")
+    if status == 0 and args.out is not None:
+        _publish(lambda staged: _tier_dataset(names, nodes, kept).to_netcdf(staged, engine="h5netcdf"), args.out)
+        print(f"wrote: {args.out}")
+    if args.record is not None:
+        record = {"dataset": DATASET, "request_dates": REQUEST_DATES, "content_sha256": digest, "files": files}
+        _publish(lambda staged: staged.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8"), args.record)
+        print(f"wrote: {args.record}")
+    return status
+
+
+def _tier_dataset(
+    names: list[str], nodes: list[tuple[float, float]], daily: list[Mapping[str, np.ndarray]]
+) -> xr.Dataset:
+    days = np.arange(FIRST_DAY, LAST_DAY + 1, dtype="datetime64[D]")
+    coords = {
+        "location": names,
+        "time": days,
+        "latitude": ("location", [lat for lat, _ in nodes]),
+        "longitude": ("location", [lon for _, lon in nodes]),
+    }
+    data = {name: (("location", "time"), np.stack([d[name] for d in daily])) for name in DAILY}
+    return xr.Dataset(data, coords=coords)
+
+
+def _subset(name: str) -> list[tuple[str, float, float]]:
+    return t1b_locations() if name == "t1b" else t3_locations()
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Run the ``fetch`` command of the ERA5 Penman-Monteith CLI.
+    """Run the ``fetch`` or ``prepare`` command of the ERA5 Penman-Monteith CLI.
 
     Args:
         argv: Arguments after the program name; ``None`` reads ``sys.argv``.
 
     Returns:
-        The exit status, 0 on success.
+        The exit status: 0 on success, 1 if the content digest differs from ``provenance.json``.
 
     Raises:
-        SystemExit: On a usage error or a location name that is not in the subset.
+        SystemExit: On a usage error, a location name that is not in the subset, or an input or output that
+            cannot be used.
     """
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -224,8 +373,15 @@ def main(argv: list[str] | None = None) -> int:
     command.add_argument("--subset", choices=("t1b", "t3"), required=True)
     command.add_argument("--out", type=Path, required=True)
     command.add_argument("--only", help="request just this location, to test the request")
+    command = sub.add_parser("prepare")
+    command.add_argument("--subset", choices=("t1b", "t3"), required=True)
+    command.add_argument("--raw", type=Path, required=True)
+    command.add_argument("--out", type=Path)
+    command.add_argument("--record", type=Path)
     args = parser.parse_args(argv)
-    locations = t1b_locations() if args.subset == "t1b" else t3_locations()
+    if args.command == "prepare":
+        return _prepare(args)
+    locations = _subset(args.subset)
     if args.only is not None:
         locations = [location for location in locations if location[0] == args.only]
         if not locations:

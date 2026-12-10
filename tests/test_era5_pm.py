@@ -6,11 +6,14 @@ import hashlib
 import importlib.util
 import json
 import sys
+import zipfile
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import ModuleType
 
 import numpy as np
 import pytest
+import xarray as xr
 
 ROOT = Path(__file__).resolve().parent.parent
 INPUTS_DOC = ROOT / "docs" / "research" / "reference-papers" / "inputs.md"
@@ -148,22 +151,24 @@ def test_a_series_that_misses_a_local_day_stops_the_construction(
 
 
 def test_content_digest_follows_the_documented_layout() -> None:
-    nodes = [(52.0, 5.25), (-33.75, 151.25)]
-    series = [
-        {name: np.arange(3, dtype=np.float32) + 10 * i + k for k, name in enumerate(era5.DAILY)} for i in range(2)
+    entries = [
+        ((52.0, 5.25), {name: np.arange(3, dtype=np.float32) + 10 * k + j for j, name in enumerate(era5.DAILY)})
+        for k in range(2)
     ]
-    expected = hashlib.sha256(np.array([52.0, 5.25, -33.75, 151.25], dtype="<f8").tobytes())
-    for daily in series:
+    entries[1] = ((-33.75, 151.25), entries[1][1])
+    expected = hashlib.sha256()
+    for node, daily in entries:
+        expected.update(np.array(node, dtype="<f8").tobytes())
         for name in ("tmax", "tmin", "d2m", "sp", "ws10", "ssrd"):
             expected.update(daily[name].astype("<f4").tobytes())
-    assert era5.content_digest(nodes, series) == expected.hexdigest()
-    series[1]["ssrd"] = series[1]["ssrd"] + np.float32(1)
-    assert era5.content_digest(nodes, series) != expected.hexdigest()
+    assert era5.content_digest(entries) == expected.hexdigest()
+    entries[1][1]["ssrd"] = entries[1][1]["ssrd"] + np.float32(1)
+    assert era5.content_digest(entries) != expected.hexdigest()
 
 
-def test_content_digest_refuses_a_count_mismatch() -> None:
-    with pytest.raises(ValueError, match="1 series for 2 nodes"):
-        era5.content_digest([(0.0, 0.0), (1.0, 1.0)], [{name: np.zeros(1, np.float32) for name in era5.DAILY}])
+def test_content_digest_depends_on_the_node_as_well_as_the_values() -> None:
+    daily = {name: np.zeros(2, dtype=np.float32) for name in era5.DAILY}
+    assert era5.content_digest([((52.0, 5.25), daily)]) != era5.content_digest([((52.25, 5.25), daily)])
 
 
 def test_t1b_locations_are_de_bilt_then_the_four_classes() -> None:
@@ -214,3 +219,116 @@ def test_a_cell_name_makes_a_file_stem_without_a_colon() -> None:
 def test_fetch_refuses_a_location_that_is_not_in_the_subset() -> None:
     with pytest.raises(SystemExit, match="not a location"):
         era5.main(["fetch", "--subset", "t1b", "--out", "unused", "--only", "NOPE"])
+
+
+def _write_raw(
+    path: Path,
+    hours: np.ndarray,
+    series: dict[str, np.ndarray],
+    lat: float,
+    lon: float,
+    *,
+    units: dict[str, str] | None = None,
+    members: int = 1,
+) -> None:
+    """Write an answer in the layout of the first real retrieval: a zip holding one NetCDF."""
+    seconds = hours.astype("datetime64[s]").astype(np.int64)
+    variables = {
+        name: ("valid_time", series[name], {"units": (units or era5.HOURLY_UNITS)[name]}) for name in era5.HOURLY
+    }
+    coords = {
+        "valid_time": ("valid_time", seconds, {"units": "seconds since 1970-01-01"}),
+        "latitude": lat,
+        "longitude": lon,
+    }
+    with TemporaryDirectory() as directory, zipfile.ZipFile(path, "w") as archive:
+        nc = Path(directory) / "answer.nc"
+        xr.Dataset(variables, coords=coords).to_netcdf(nc, engine="h5netcdf")
+        for number in range(members):
+            archive.write(nc, f"answer{number}.nc")
+
+
+@pytest.fixture(scope="module")
+def raw_dir(tmp_path_factory: pytest.TempPathFactory, hourly: dict[str, np.ndarray]) -> Path:
+    directory = tmp_path_factory.mktemp("era5-raw")
+    _write_raw(directory / "FAKE.download", HOURS, hourly, 52.0, 5.25)
+    return directory
+
+
+def test_read_raw_returns_the_node_the_stamps_and_the_series(raw_dir: Path, hourly: dict[str, np.ndarray]) -> None:
+    lat, lon, hours, series = era5.read_raw(raw_dir / "FAKE.download")
+    assert (lat, lon) == (52.0, 5.25)
+    assert np.array_equal(hours, HOURS)
+    for name in era5.HOURLY:
+        assert series[name].dtype == np.float32
+        assert np.array_equal(series[name], hourly[name]), name
+
+
+def test_read_raw_refuses_a_unit_that_is_not_the_one_the_rule_states(tmp_path: Path) -> None:
+    hours = HOURS[:48]
+    series = {name: np.zeros(48, dtype=np.float32) for name in era5.HOURLY}
+    _write_raw(tmp_path / "x.download", hours, series, 52.0, 5.25, units={**era5.HOURLY_UNITS, "ssrd": "W m**-2"})
+    with pytest.raises(SystemExit, match="ssrd is in 'W m\\*\\*-2'"):
+        era5.read_raw(tmp_path / "x.download")
+
+
+def test_read_raw_refuses_an_archive_that_is_not_one_netcdf(tmp_path: Path) -> None:
+    series = {name: np.zeros(48, dtype=np.float32) for name in era5.HOURLY}
+    _write_raw(tmp_path / "x.download", HOURS[:48], series, 52.0, 5.25, members=2)
+    with pytest.raises(SystemExit, match="expected one NetCDF"):
+        era5.read_raw(tmp_path / "x.download")
+
+
+def test_iter_tier_gives_the_daily_series_of_the_file_and_a_record_of_it(
+    raw_dir: Path, hourly: dict[str, np.ndarray]
+) -> None:
+    ((name, node, daily, record),) = era5.iter_tier([("FAKE", 52.1, 5.2)], raw_dir)
+    direct = era5.daily_from_hourly(HOURS, lon=5.25, **hourly)
+    assert (name, node) == ("FAKE", (52.0, 5.25))
+    assert all(np.array_equal(daily[key], direct[key]) for key in era5.DAILY)
+    path = raw_dir / "FAKE.download"
+    assert record["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert record["size"] == path.stat().st_size
+    assert (record["requested_latitude"], record["node_latitude"]) == (52.1, 52.0)
+
+
+def test_iter_tier_refuses_a_node_that_is_not_the_nearest_to_the_request(raw_dir: Path) -> None:
+    with pytest.raises(SystemExit, match="not the nearest"):
+        list(era5.iter_tier([("FAKE", 53.0, 5.25)], raw_dir))
+
+
+def test_iter_tier_names_the_first_location_with_no_file(raw_dir: Path) -> None:
+    with pytest.raises(SystemExit, match="1 of 2 locations have no file, the first is ABSENT"):
+        list(era5.iter_tier([("FAKE", 52.0, 5.25), ("ABSENT", 0.0, 0.0)], raw_dir))
+
+
+def test_prepare_compares_the_digest_with_the_record_and_publishes_the_tier(
+    raw_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(era5, "t1b_locations", lambda: [("FAKE", 52.1, 5.2)])
+    monkeypatch.setattr(era5, "INPUTS_DIR", tmp_path / "inputs")
+    record = tmp_path / "inputs" / "era5_pm" / "t1b" / "provenance.json"
+    record.parent.mkdir(parents=True)
+    out, sources = tmp_path / "tier.nc", tmp_path / "sources.json"
+    args = ["prepare", "--subset", "t1b", "--raw", str(raw_dir)]
+
+    assert era5.main(args) == 0  # no record yet: nothing to compare
+    digest = next(line.split()[1] for line in capsys.readouterr().out.splitlines() if line.startswith("content_sha256"))
+
+    record.write_text(json.dumps({"checksum_sha256": "0" * 64}))
+    assert era5.main(args + ["--out", str(out)]) == 1
+    assert not out.exists(), "a tier that does not match its record is not published"
+
+    record.write_text(json.dumps({"checksum_sha256": digest}))
+    assert era5.main(args + ["--out", str(out), "--record", str(sources)]) == 0
+    with xr.open_dataset(out, engine="h5netcdf") as tier:
+        assert tier["tmax"].dims == ("location", "time")
+        assert tier["tmax"].shape == (1, 31045)
+        assert str(tier["time"].values[0])[:10] == "1940-01-03"
+        assert float(tier["longitude"][0]) == 5.25
+    assert (
+        json.loads(sources.read_text())["files"]["FAKE"]["sha256"]
+        == hashlib.sha256((raw_dir / "FAKE.download").read_bytes()).hexdigest()
+    )
+    with pytest.raises(SystemExit, match="refusing to overwrite"):
+        era5.main(args + ["--out", str(out)])
