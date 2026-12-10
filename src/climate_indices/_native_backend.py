@@ -19,6 +19,7 @@ never caught and retried in Python (ADR-0017).
 
 from __future__ import annotations
 
+import math
 import sys
 import warnings
 from collections.abc import Generator
@@ -66,6 +67,34 @@ def plain_float64(array: np.ndarray) -> bool:
         and array.flags.aligned
         and array.ctypes.data % array.dtype.alignment == 0
     )
+
+
+def as_columns(values: np.ndarray) -> np.ndarray:
+    """View a (years, periods, ``*cells``) block as the (years, columns) the Rust kernels take."""
+    return values.reshape(values.shape[0], math.prod(values.shape[1:]))
+
+
+def per_column(parameter: np.ndarray, values: np.ndarray) -> np.ndarray | None:
+    """A float64 fit parameter as one value per (period, cell) column of ``values``.
+
+    None when the parameter is not a plain aligned float64 ``ndarray``, varies along
+    the year axis, or does not broadcast to the columns, which only a caller-supplied
+    parameter can do; Python handles those. A masked array or ``DataArray`` is not
+    plain: the NumPy path reads its mask or labels, which a bare buffer would drop.
+    """
+    if not plain_float64(parameter):
+        return None
+    if parameter.ndim == values.ndim:
+        if parameter.shape[0] != 1:
+            return None
+        parameter = parameter[0]
+    try:
+        broadcasts = np.broadcast_shapes(parameter.shape, values.shape[1:]) == values.shape[1:]
+    except ValueError:
+        broadcasts = False
+    if not broadcasts:
+        return None
+    return np.broadcast_to(parameter, values.shape[1:]).reshape(-1)
 
 
 def policy_allows() -> bool:
