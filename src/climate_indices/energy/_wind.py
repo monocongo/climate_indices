@@ -79,6 +79,63 @@ def _wind_shear_kernel(
     return np.asarray(np.where(valid & np.isfinite(result), result, np.nan), dtype=np.float64)
 
 
+def _validated_profile(
+    method: str, reference_height: _Height, hub_height: _Height, roughness_length: _Height | None
+) -> tuple[float, float, _Height | None]:
+    """Validate the profile arguments in order: method, heights, then the log roughness length."""
+    if not isinstance(method, str) or method not in ("power", "log"):
+        raise InvalidArgumentError(
+            "method must be 'power' or 'log'.", argument_name="method", argument_value=str(method)
+        )
+    reference_height = _positive_height(reference_height, "reference_height")
+    hub_height = _positive_height(hub_height, "hub_height")
+    if method == "log":
+        if roughness_length is None:
+            raise InvalidArgumentError("The log profile requires roughness_length.", argument_name="roughness_length")
+        roughness_length = _positive_height(roughness_length, "roughness_length")
+        if reference_height <= roughness_length or hub_height <= roughness_length:
+            raise InvalidArgumentError("Both heights must exceed roughness_length.", argument_name="roughness_length")
+    return reference_height, hub_height, roughness_length
+
+
+def _hub_height_dataarray(
+    wind_speed: xr.DataArray,
+    alpha: npt.ArrayLike | xr.DataArray,
+    *,
+    method: str,
+    reference_height: float,
+    hub_height: float,
+    roughness_length: _Height | None,
+) -> xr.DataArray:
+    """Evaluate a validated profile through the stable xarray adapter."""
+    if method == "power" and isinstance(alpha, xr.DataArray):
+        units = alpha.attrs.get("units")
+        if units is not None and (not isinstance(units, str) or units.strip().lower() not in {"1", "dimensionless"}):
+            raise InvalidArgumentError(
+                "alpha must be dimensionless (units '1' or absent).", argument_name="alpha.attrs['units']"
+            )
+
+    def kernel(speed: npt.ArrayLike, exponent: npt.ArrayLike = 1 / 7) -> npt.NDArray[np.float64]:
+        return _hub_height_kernel(
+            speed, exponent if method == "power" else None, reference_height, hub_height, roughness_length
+        )
+
+    xarray_inputs = (alpha,) if method == "power" else ()
+    xarray_result = apply_elementwise(
+        kernel,
+        "hub_height_wind_speed",
+        wind_input(wind_speed, "wind_speed"),
+        *xarray_inputs,
+        calculation_metadata={
+            "reference_height": reference_height,
+            "hub_height": hub_height,
+            "method": method,
+            **({"roughness_length": roughness_length} if method == "log" else {}),
+        },
+    )
+    return scalar_coordinate(xarray_result, "height", hub_height, standard_name="height", units="m", positive="up")
+
+
 @overload
 def hub_height_wind_speed(  # pyright: ignore[reportOverlappingOverload]
     wind_speed: xr.DataArray,
@@ -164,47 +221,18 @@ def hub_height_wind_speed(
         >>> energy.hub_height_wind_speed([0.0, 5.0], 10.0, 100.0).round(3)
         array([0.   , 6.947])
     """
-    if not isinstance(method, str) or method not in ("power", "log"):
-        raise InvalidArgumentError(
-            "method must be 'power' or 'log'.", argument_name="method", argument_value=str(method)
-        )
-    reference_height = _positive_height(reference_height, "reference_height")
-    hub_height = _positive_height(hub_height, "hub_height")
-    if method == "log":
-        if roughness_length is None:
-            raise InvalidArgumentError("The log profile requires roughness_length.", argument_name="roughness_length")
-        roughness_length = _positive_height(roughness_length, "roughness_length")
-        if reference_height <= roughness_length or hub_height <= roughness_length:
-            raise InvalidArgumentError("Both heights must exceed roughness_length.", argument_name="roughness_length")
+    reference_height, hub_height, roughness_length = _validated_profile(
+        method, reference_height, hub_height, roughness_length
+    )
     if isinstance(wind_speed, xr.DataArray):
-        if method == "power" and isinstance(alpha, xr.DataArray):
-            units = alpha.attrs.get("units")
-            if units is not None and (
-                not isinstance(units, str) or units.strip().lower() not in {"1", "dimensionless"}
-            ):
-                raise InvalidArgumentError(
-                    "alpha must be dimensionless (units '1' or absent).", argument_name="alpha.attrs['units']"
-                )
-
-        def kernel(speed: npt.ArrayLike, exponent: npt.ArrayLike = 1 / 7) -> npt.NDArray[np.float64]:
-            return _hub_height_kernel(
-                speed, exponent if method == "power" else None, reference_height, hub_height, roughness_length
-            )
-
-        xarray_inputs = (alpha,) if method == "power" else ()
-        xarray_result = apply_elementwise(
-            kernel,
-            "hub_height_wind_speed",
-            wind_input(wind_speed, "wind_speed"),
-            *xarray_inputs,
-            calculation_metadata={
-                "reference_height": reference_height,
-                "hub_height": hub_height,
-                "method": method,
-                **({"roughness_length": roughness_length} if method == "log" else {}),
-            },
+        return _hub_height_dataarray(
+            wind_speed,
+            alpha,
+            method=method,
+            reference_height=reference_height,
+            hub_height=hub_height,
+            roughness_length=roughness_length,
         )
-        return scalar_coordinate(xarray_result, "height", hub_height, standard_name="height", units="m", positive="up")
     if method == "power" and isinstance(alpha, xr.DataArray):
         raise InputTypeError(
             "wind_speed must be an xr.DataArray when alpha is an xr.DataArray.",
