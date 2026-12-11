@@ -1701,11 +1701,27 @@ def _assert_dispatched(helper: str, rust: Any, python: Any, calls: set[str]) -> 
     conftest.assert_native_parity(rust, python)
 
 
+def _read_only(array: np.ndarray) -> np.ndarray:
+    copy = array.copy()
+    copy.setflags(write=False)
+    return copy
+
+
+def _unaligned(array: np.ndarray) -> np.ndarray:
+    """A copy of ``array`` at an address that is not a multiple of its itemsize."""
+    copy = np.ndarray(array.shape, dtype=np.float64, buffer=bytearray(array.nbytes + 1), offset=1)
+    copy[:] = array
+    assert not copy.flags.aligned
+    return copy
+
+
 #: (time, six columns) as the layouts a caller passes: parameters follow the cells of the block
 _LAYOUTS = {
     "columns": lambda block, parameters: (block, parameters),
     "one_dimensional": lambda block, parameters: (block[:, 0], [np.asarray(item[0]) for item in parameters]),
     "fortran_reversed": lambda block, parameters: (np.asfortranarray(block[::-1]), parameters),
+    "negative_strides": lambda block, parameters: (block[::-1], [item[::-1] for item in parameters]),
+    "read_only": lambda block, parameters: (_read_only(block), [_read_only(item) for item in parameters]),
     "three_dimensional": lambda block, parameters: (
         block.reshape(block.shape[0], 2, 3),
         [item.reshape(2, 3) for item in parameters],
@@ -1750,10 +1766,12 @@ def test_cdf_zero_inflated_dispatches_and_matches_python(monkeypatch, distributi
 @pytest.mark.parametrize("layout", _LAYOUTS)
 @pytest.mark.parametrize("helper", _DISPATCHED_KERNEL)
 def test_dispatch_matches_python_across_layouts(monkeypatch, helper, layout):
-    """1-D, Fortran or reversed, 3-D and sliced 3-D input give Python's shapes, and 1-D fits give floats."""
+    """Layouts give Python's shapes, leave the caller's array alone, and 1-D fits give floats."""
     array, parameters = _LAYOUTS[layout](*_base_inputs(helper))
+    before = array.copy()
     rust, python, calls = conftest.rust_and_python(monkeypatch, lmoments, _call(helper, array, parameters))
     _assert_dispatched(helper, rust, python, calls)
+    np.testing.assert_array_equal(array, before)
     expected_shape = {
         "samlmu_censored": (3, *array.shape[1:]),
         "fit_zero_inflated": array.shape[1:],
@@ -1772,6 +1790,8 @@ _OTHER_INPUTS = {
         block, mask=np.isnan(block) | (np.arange(block.size).reshape(block.shape) % 7 == 0)
     ),
     "list": lambda block: block.tolist(),
+    # the kernels reject an unaligned array, so the gate must send it to NumPy
+    "unaligned": _unaligned,
 }
 
 
@@ -1792,6 +1812,7 @@ _PARAMETER_KINDS = {
     "list": lambda parameter: parameter.tolist(),
     "masked": lambda parameter: np.ma.array(parameter, mask=[False, True, False, False, False, False]),
     "year_varying": lambda parameter: np.broadcast_to(parameter, (40, 6)).copy(),
+    "unaligned": _unaligned,
 }
 
 
@@ -1844,14 +1865,16 @@ def test_a_non_ignoring_error_policy_keeps_python(monkeypatch, helper):
     run = _call(helper, block, parameters)
     recorder = conftest.NativeRecorder(conftest.import_native())
     monkeypatch.setattr(lmoments, "_native", recorder)
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate():
         run()
     assert recorder.calls == {_DISPATCHED_KERNEL[helper]}  # the control: this input does reach the kernel
     recorder.calls.clear()
-    for policy in ("warn", "raise"):
-        with np.errstate(divide=policy, over=policy, invalid=policy), warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            run()
+    # each kind of floating-point error alone, so a guard that read only one of them would not pass
+    for kind in ("divide", "over", "under", "invalid"):
+        for policy in ("warn", "raise"):
+            with np.errstate(all="ignore"), np.errstate(**{kind: policy}), warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                run()
     with np.errstate(all="ignore"), warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)
         run()
@@ -1872,7 +1895,7 @@ def test_a_stale_extension_without_the_kernel_keeps_python(monkeypatch, helper):
     conftest.assert_native_parity(stale_result, python)
 
 
-@pytest.mark.parametrize("shape", [(0,), (0, 3), (3, 0), (0, 0)])
+@pytest.mark.parametrize("shape", [(0,), (0, 3), (3, 0), (0, 0), (5, 2, 0)])
 @pytest.mark.parametrize("helper", _DISPATCHED_KERNEL)
 def test_empty_arrays_dispatch_and_match_python(monkeypatch, helper, shape):
     empty = np.empty(shape)
