@@ -232,14 +232,17 @@ def _write_raw(
     *,
     units: dict[str, str] | None = None,
     members: int = 1,
+    extra_member: bool = False,
+    time_units: str = "seconds since 1970-01-01",
+    shift_seconds: int = 0,
 ) -> None:
     """Write an answer in the layout of the first real retrieval: a zip holding one NetCDF."""
-    seconds = hours.astype("datetime64[s]").astype(np.int64)
+    seconds = hours.astype("datetime64[s]").astype(np.int64) + shift_seconds
     variables = {
         name: ("valid_time", series[name], {"units": (units or era5.HOURLY_UNITS)[name]}) for name in era5.HOURLY
     }
     coords = {
-        "valid_time": ("valid_time", seconds, {"units": "seconds since 1970-01-01"}),
+        "valid_time": ("valid_time", seconds, {"units": time_units}),
         "latitude": lat,
         "longitude": lon,
     }
@@ -248,6 +251,8 @@ def _write_raw(
         xr.Dataset(variables, coords=coords).to_netcdf(nc, engine="h5netcdf")
         for number in range(members):
             archive.write(nc, f"answer{number}.nc")
+        if extra_member:
+            archive.writestr("README.txt", "not a NetCDF")
 
 
 @pytest.fixture(scope="module")
@@ -279,6 +284,39 @@ def test_read_raw_refuses_an_archive_that_is_not_one_netcdf(tmp_path: Path) -> N
     _write_raw(tmp_path / "x.download", HOURS[:48], series, 52.0, 5.25, members=2)
     with pytest.raises(SystemExit, match="expected one NetCDF"):
         era5.read_raw(tmp_path / "x.download")
+
+
+def _read_raw_refusal(path: Path, message: str) -> None:
+    with pytest.raises(SystemExit, match=message):
+        era5.read_raw(path=path)
+
+
+def test_read_raw_refuses_a_file_that_is_not_a_zip_archive(tmp_path: Path) -> None:
+    (tmp_path / "x.download").write_bytes(b"<html>Service unavailable</html>")
+    _read_raw_refusal(tmp_path / "x.download", "not a zip archive")
+
+
+def test_read_raw_refuses_an_archive_with_no_member_or_a_member_besides_the_netcdf(tmp_path: Path) -> None:
+    series = {name: np.zeros(48, dtype=np.float32) for name in era5.HOURLY}
+    zipfile.ZipFile(tmp_path / "empty.download", "w").close()
+    _read_raw_refusal(tmp_path / "empty.download", "expected one NetCDF")
+    _write_raw(tmp_path / "extra.download", HOURS[:48], series, 52.0, 5.25, extra_member=True)
+    _read_raw_refusal(tmp_path / "extra.download", "expected one NetCDF")
+
+
+def test_read_raw_refuses_a_time_axis_that_is_not_whole_hours_since_1970(tmp_path: Path) -> None:
+    series = {name: np.zeros(48, dtype=np.float32) for name in era5.HOURLY}
+    _write_raw(tmp_path / "units.download", HOURS[:48], series, 52.0, 5.25, time_units="hours since 1900-01-01")
+    _read_raw_refusal(tmp_path / "units.download", "not whole hours")
+    _write_raw(tmp_path / "half.download", HOURS[:48], series, 52.0, 5.25, shift_seconds=1800)
+    _read_raw_refusal(tmp_path / "half.download", "not whole hours")
+
+
+def test_read_raw_refuses_a_netcdf_larger_than_the_ceiling(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    series = {name: np.zeros(48, dtype=np.float32) for name in era5.HOURLY}
+    _write_raw(tmp_path / "x.download", HOURS[:48], series, 52.0, 5.25)
+    monkeypatch.setattr(era5, "MAX_NETCDF_BYTES", 1000)
+    _read_raw_refusal(tmp_path / "x.download", "larger than 1000 bytes")
 
 
 def test_iter_tier_gives_the_daily_series_of_the_file_and_a_record_of_it(

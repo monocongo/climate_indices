@@ -71,6 +71,7 @@ VARIABLES = (
 HOURLY = ("t2m", "d2m", "sp", "u10", "v10", "ssrd")
 HOURLY_UNITS = {"t2m": "K", "d2m": "K", "sp": "Pa", "u10": "m s**-1", "v10": "m s**-1", "ssrd": "J m**-2"}
 NODE_SPACING = 0.25
+MAX_NETCDF_BYTES = 256 * 2**20  # the NetCDF of a whole-period answer is about 24 MB
 REQUEST_DATES = "1940-01-01/2025-01-02"  # the hourly request of the rule: through 2025-01-02 23:00 UTC
 DE_BILT = ("KNMI260", 52.10, 5.18)  # KNMI station 260; the rule records that these come from memory
 
@@ -242,14 +243,20 @@ def read_raw(path: Path) -> tuple[float, float, np.ndarray, dict[str, np.ndarray
         of ``HOURLY`` as float32.
 
     Raises:
-        SystemExit: If the archive is not one NetCDF, the time axis is not whole hours since 1970, or a unit
-            is not the one the rule states.
+        SystemExit: If the file is not a zip archive, the archive is not one NetCDF or the NetCDF is larger than
+            ``MAX_NETCDF_BYTES``, the time axis is not whole hours since 1970, or a unit is not the one the rule
+            states.
     """
-    with zipfile.ZipFile(path) as archive:
-        members = [name for name in archive.namelist() if name.endswith(".nc")]
-        if len(members) != 1 or len(archive.namelist()) != 1:
-            raise SystemExit(f"{path}: expected one NetCDF in the archive, found {archive.namelist()}")
-        data = archive.read(members[0])
+    try:
+        with zipfile.ZipFile(path) as archive:
+            members = [name for name in archive.namelist() if name.endswith(".nc")]
+            if len(members) != 1 or len(archive.namelist()) != 1:
+                raise SystemExit(f"{path}: expected one NetCDF in the archive, found {archive.namelist()}")
+            if archive.getinfo(members[0]).file_size > MAX_NETCDF_BYTES:
+                raise SystemExit(f"{path}: the NetCDF in the archive is larger than {MAX_NETCDF_BYTES} bytes")
+            data = archive.read(members[0])
+    except zipfile.BadZipFile as error:
+        raise SystemExit(f"{path}: not a zip archive: {error}") from error
     with xr.open_dataset(io.BytesIO(data), engine="h5netcdf", decode_times=False) as dataset:
         stamps = dataset["valid_time"]
         if stamps.attrs.get("units") != "seconds since 1970-01-01" or np.any(stamps.values % 3600):
