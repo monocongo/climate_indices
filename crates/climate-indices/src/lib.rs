@@ -126,6 +126,7 @@ pub mod eto;
 pub mod fire;
 pub mod flood;
 pub mod gamma;
+pub mod gev;
 mod kbdi_exp_table;
 mod kbdi_fast;
 mod ks;
