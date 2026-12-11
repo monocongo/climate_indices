@@ -345,14 +345,21 @@ def test_unbounded_calibration_values_keep_the_python_fit(monkeypatch, precips_m
 
 
 def test_the_bound_is_open_at_one_e_100(monkeypatch, precips_mm_monthly):
-    """A large finite value inside the bound still reaches the kernel."""
+    """The largest values the gate admits still reach the kernel and give the Python fit.
+
+    Row 90 is 1985, inside the 1981-2010 calibration window, so the outlier enters the fit. It pushes step 3's
+    L-skewness to within 2e-15 of 1, where ``fit_gev`` raises, so the check covers the failed-step zeros at the
+    edge of the gate as well as the eleven ordinary steps.
+    """
     values = precips_mm_monthly.copy()
     values[90, 3] = 1e99
-    recorder = _Recorder(native)
-    monkeypatch.setattr(compute, "_native", recorder)
-    with np.errstate(all="ignore"):
-        compute.gev_parameters(values, _DATA_START, 1981, 2010, _MONTHLY)
-    assert recorder.calls == _GEV
+    rust, python, calls = _rust_and_python(
+        monkeypatch, lambda: compute.gev_parameters(values, _DATA_START, 1981, 2010, _MONTHLY)
+    )
+    assert calls == _GEV
+    for rust_parameter, python_parameter in zip(rust, python, strict=True):
+        _assert_parity(rust_parameter, python_parameter)
+    assert python[1][3] == 0.0, "the outlier step is a failed fit, with zero parameters"
 
 
 def test_float32_and_masked_blocks_keep_the_python_fit(monkeypatch, precips_mm_monthly):
@@ -460,8 +467,9 @@ def test_the_gev_bootstrap_agrees_across_backends(monkeypatch, precips_mm_monthl
     )
     assert "gev_parameters" in calls
     # A p-value is a replicate count, and a replicate whose statistic lands within the kernel's 1e-10 of the
-    # observed one may count on one backend and not the other, so one replicate of slack is allowed.
-    slack = 1.0 / 10.0
+    # observed one may count on one backend and not the other, so one replicate of slack is allowed. P-values are
+    # k / 10, and in floating point 0.4 - 0.3 and 0.8 - 0.7 exceed 1 / 10, so the bound carries a rounding margin.
+    slack = 1.0 / 10.0 + 1e-12
     for field in ("ks_p_value_bootstrap", "ad_p_value_bootstrap"):
         difference = np.abs(getattr(rust.goodness_of_fit, field) - getattr(python.goodness_of_fit, field))
         assert np.all(difference[np.isfinite(difference)] <= slack), field
