@@ -157,6 +157,14 @@ def beta_cdf(
     alphas: npt.NDArray[np.float64],
     betas: npt.NDArray[np.float64],
 ) -> npt.NDArray[np.float64]: ...
+def gev_parameters(
+    calibration: npt.NDArray[np.float64],
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.bool_],
+]: ...
 def empirical_transform(
     calibration: npt.NDArray[np.float64], values: npt.NDArray[np.float64], normal: bool
 ) -> npt.NDArray[np.float64]: ...

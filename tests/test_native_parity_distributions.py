@@ -843,22 +843,14 @@ def _failing_loglogistic_block(precips_mm_monthly: np.ndarray) -> np.ndarray:
     return block
 
 
-@pytest.mark.parametrize("spatial", [False, True], ids=["monthly-series", "spatial-block"])
-@pytest.mark.parametrize(
-    ("fit", "make_block", "kernel"),
-    [
-        (compute.pearson_parameters, _failing_pearson_block, "pearson_parameters"),
-        (compute.loglogistic_parameters, _failing_loglogistic_block, "loglogistic_parameters"),
-    ],
-    ids=["pearson", "loglogistic"],
-)
-def test_failed_fit_counts_and_warning_events_match(
-    monkeypatch, caplog, precips_mm_monthly, fit, make_block, kernel, spatial
-):
-    """The failed-fit count behind the high-failure-rate warning, and the events it emits, agree."""
-    block = make_block(precips_mm_monthly)
-    if spatial:
-        block = block[:, :, None] * np.ones((1, 1, 3))
+def _failed_fit_parity(
+    monkeypatch, caplog, fit, block: np.ndarray, kernel: str
+) -> tuple[set[str], np.ndarray, list[tuple[str, str]]]:
+    """Fit a block that fails eleven of twelve calendar months on both backends and assert what they share.
+
+    The failed-fit count behind the high-failure-rate warning, the warning events and the parameters agree.
+    Returns the native kernels called, the NumPy parameters and the NumPy warning events for the caller's checks.
+    """
     strategy = compute._default_fallback_strategy
     seen: list[tuple[int, int]] = []
     original = strategy.should_warn_high_failure_rate
@@ -887,14 +879,33 @@ def test_failed_fit_counts_and_warning_events_match(
         rust, rust_counts, rust_events = run()
         monkeypatch.setattr(compute, "_native", None)
         python, python_counts, python_events = run()
-    expected = {kernel} | ({"pearson_ks_statistics"} if kernel == "pearson_parameters" and not spatial else set())
-    assert recorder.calls == expected
     expected_total = block[0].size
     assert python_counts == [(11 * (expected_total // 12), expected_total)]
     assert rust_counts == python_counts
     assert rust_events == python_events
-    assert any("failure" in event.lower() for _, event in python_events), "the case must trigger the warning"
     _assert_parity(rust, python)
+    return recorder.calls, python, python_events
+
+
+@pytest.mark.parametrize("spatial", [False, True], ids=["monthly-series", "spatial-block"])
+@pytest.mark.parametrize(
+    ("fit", "make_block", "kernel"),
+    [
+        (compute.pearson_parameters, _failing_pearson_block, "pearson_parameters"),
+        (compute.loglogistic_parameters, _failing_loglogistic_block, "loglogistic_parameters"),
+    ],
+    ids=["pearson", "loglogistic"],
+)
+def test_failed_fit_counts_and_warning_events_match(
+    monkeypatch, caplog, precips_mm_monthly, fit, make_block, kernel, spatial
+):
+    """The failed-fit count behind the high-failure-rate warning, and the events it emits, agree."""
+    block = make_block(precips_mm_monthly)
+    if spatial:
+        block = block[:, :, None] * np.ones((1, 1, 3))
+    calls, _, events = _failed_fit_parity(monkeypatch, caplog, fit, block, kernel)
+    assert calls == {kernel} | ({"pearson_ks_statistics"} if kernel == "pearson_parameters" and not spatial else set())
+    assert any("failure" in event.lower() for _, event in events), "the case must trigger the warning"
 
 
 @pytest.mark.parametrize("spatial", [False, True], ids=["monthly-series", "spatial-block"])
@@ -1978,15 +1989,21 @@ def test_fit_zero_inflated_rejects_negative_values_in_the_kernel(monkeypatch):
 
 
 @pytest.mark.parametrize("shape", [(0, 12), (2, 0), (0, 0)])
+@pytest.mark.parametrize("strided", [False, True], ids=["contiguous", "reversed"])
 @pytest.mark.usefixtures("python_backend")
-def test_kernels_accept_empty_blocks(shape):
-    empty = np.empty(shape)
+def test_kernels_accept_empty_blocks(shape, strided):
+    # a reversed empty block is a view whose pointer arithmetic would run past the buffer, so the guard is pinned
+    empty = np.empty(shape)[::-1] if strided else np.empty(shape)
     parameters = np.ones(shape[1])
     *pearson, valid = native.pearson_parameters(empty)
     assert all(array.shape == (shape[1],) for array in pearson)
     assert valid.shape == (shape[1],)
     *glo, valid = native.loglogistic_parameters(empty)
     assert all(array.shape == (shape[1],) for array in glo)
+    assert valid.shape == (shape[1],)
+    assert not valid.any()
+    *gev, valid = native.gev_parameters(empty)
+    assert all(array.shape == (shape[1],) for array in gev)
     assert valid.shape == (shape[1],)
     assert not valid.any()
     assert native.pearson_cdf(empty, parameters, parameters, parameters).shape == shape
@@ -2019,7 +2036,7 @@ def test_kernels_reject_unaligned_arrays(layout):
     block = np.arange(1.0, 25.0).reshape(2, 12)
     parameters = np.full(12, 0.5)
     unaligned_block = unaligned_like(block)
-    for kernel in (native.pearson_parameters, native.loglogistic_parameters):
+    for kernel in (native.pearson_parameters, native.loglogistic_parameters, native.gev_parameters):
         with pytest.raises(ValueError, match="unaligned float64 array"):
             kernel(unaligned_block)
     for kernel in (native.pearson_cdf, native.loglogistic_cdf):
@@ -2042,10 +2059,11 @@ def test_kernels_reject_unaligned_arrays(layout):
 
 
 def test_kernels_reject_another_dtype_or_rank():
-    """The censored kernels take 2-D float64 blocks and one-dimensional float64 parameters."""
+    """The censored and GEV kernels take 2-D float64 blocks and one-dimensional float64 parameters."""
     block = np.ones((5, 2))
     parameters = np.ones(2)
     for kernel, arguments in [
+        (native.gev_parameters, [block]),
         (native.samlmu_censored, [block, 3.0]),
         (native.fit_censored, [block, 3.0, "gev"]),
         (native.zero_inflated_parameters, [block, "pe3"]),

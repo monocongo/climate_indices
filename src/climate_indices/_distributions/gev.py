@@ -1,21 +1,26 @@
 """The generalized extreme value (GEV) distribution family (#1832).
 
-Owns the L-moment fit, the transform, the continuous CDF, PPF, log-density and usability predicate. The shape is
-Hosking's ``k``, which is SciPy's ``genextreme`` ``c``. There is no zero mass, so ``zero_handling`` is ignored, no
-fall back to another family, and no native dispatch: every path is NumPy. The Rust GEV kernel in ``zero_inflated``
-has no dispatcher and is pinned against ``lmoments.cdfgev`` (#1755). ``compute.gev_parameters`` delegates the fit to
-:func:`fit_parameters` and keeps the logging, and ``compute.transform_fitted_gev`` remains a thin public wrapper.
+Owns the L-moment fit and its native Rust dispatch and gates, the transform, the continuous CDF, PPF, log-density
+and usability predicate. The shape is Hosking's ``k``, which is SciPy's ``genextreme`` ``c``. There is no zero mass,
+so ``zero_handling`` is ignored, and no fall back to another family. The fit runs in Rust when the native gate allows
+(#1864). The CDF does not: a Rust block CDF measured slower than the NumPy one below (8.5 to 8.6 ms against 5.0 ms
+on a (40, 12, 1000) block), so it is NumPy throughout, as are the PPF, the log-density and, for the transform, the
+inverse normal (#1833). The zero-inflated GEV mixture kernels in ``zero_inflated``, which reuse the ``gev`` crate
+module's L-moment helpers, have no dispatcher and are pinned against ``lmoments.cdfgev`` (#1755).
+``compute.gev_parameters`` delegates the fit to :func:`fit_parameters` and keeps the logging, and
+``compute.transform_fitted_gev`` remains a thin public wrapper.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import Any, cast
 
 import numpy as np
 import scipy.stats
 
-from climate_indices import lmoments
+from climate_indices import _native_backend, lmoments
 from climate_indices._distributions._scale import to_output_scale
 from climate_indices.vocabulary import OutputScale, Periodicity, ZeroHandling
 
@@ -23,15 +28,50 @@ __all__ = ["cdf", "fit_parameters", "logpdf", "ppf", "resolve", "transform", "us
 
 _Parameters = dict[str, np.ndarray]
 
+_as_columns = _native_backend.as_columns
+
+
+def _native_parameters(
+    calibration_values: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, int] | None:
+    """The Rust GEV fit, shaped like the NumPy block it mirrors, or None.
+
+    :return: loc, scale, and shape shaped (time_steps, ``*cells``), and the count of
+        (time step, cell) fits that failed; None where the Python fit runs
+    """
+    from climate_indices import compute
+
+    if not compute._native_lmoment_input(calibration_values):
+        return None
+    native = _native_backend.kernels(compute._native, "gev_parameters")
+    if native is None:
+        return None
+    locs, scales, shapes, valid = native.gev_parameters(_as_columns(calibration_values))
+    step_shape = calibration_values.shape[1:]
+    return (
+        locs.reshape(step_shape),
+        scales.reshape(step_shape),
+        shapes.reshape(step_shape),
+        int(np.count_nonzero(~valid)),
+    )
+
 
 def fit_parameters(
     calibration_values: np.ndarray, time_steps_per_year: int
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int, int]:
     """Fit the loc, scale and shape of every calendar step of ``calibration_values``.
 
-    The cell-axis fit and the per-step loop give the same parameters; a step whose fit fails gets zeros for all
-    three. :return: the three arrays, the count of failed fits, and the count of fits tried.
+    The Rust fit, the cell-axis fit and the per-step loop give the same parameters; a step whose fit fails gets
+    zeros for all three. The per-step loop also logs each failure from ``climate_indices.lmoments``; the Rust fit
+    does not, and ``compute.gev_parameters`` reports the failure count either way. ``time_steps_per_year`` must be
+    ``calibration_values.shape[1]``, which the only caller guarantees.
+    :return: the three arrays, the count of failed fits, and the count of fits tried.
     """
+    native_fit = _native_parameters(calibration_values)
+    if native_fit is not None:
+        locs, scales, shapes, failed_fitting_count = native_fit
+        return locs, scales, shapes, failed_fitting_count, math.prod(calibration_values.shape[1:])
+
     if calibration_values.ndim > 2:
         locs, scales, shapes, valid = lmoments.fit_gev_spatial(calibration_values)
         failed_fitting_count = int(np.count_nonzero(~valid))

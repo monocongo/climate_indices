@@ -238,6 +238,8 @@ _GAMMA_KERNELS = _GAMMA_SPATIAL_KERNELS | {"gamma_ks_statistics"}
 _PEARSON_KERNELS = frozenset({"pearson_parameters", "pearson_cdf"})
 _GLO_KERNELS = frozenset({"loglogistic_parameters", "loglogistic_cdf"})
 _BETA_KERNELS = frozenset({"beta_parameters", "beta_cdf"})
+# SPEI's GEV fit runs in Rust; its CDF stays NumPy, where a Rust block CDF measured slower (#1864).
+_GEV_KERNELS = frozenset({"gev_parameters"})
 _PALMER_WATER_BALANCE = frozenset({"palmer_water_balance", "palmer_k_prime", "palmer_raw_zindex"})
 
 
@@ -648,6 +650,7 @@ ENTRIES: tuple[Entry, ...] = (
     ),
     Entry("standardized_index_beta", MONTHLY, compute, _beta, _BETA_KERNELS),
     Entry("standardized_index_beta_spatial_block", BLOCK, compute, _beta, _BETA_KERNELS),
+    Entry("spei_gev", MONTHLY, compute, lambda values: _spei(values, indices.Distribution.gev), _GEV_KERNELS),
     Entry(
         "spi_gamma_spatial_block",
         BLOCK,

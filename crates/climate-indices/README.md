@@ -22,6 +22,8 @@ when to apply them and retain all calendar responsibilities.
   sample L-moments.
 - `beta` fits the beta distribution by the method of moments over the open unit interval
   and evaluates its CDF; the caller places the boundary masses.
+- `gev` fits the generalized extreme-value distribution by L-moments. It has no CDF for
+  SPEI: NumPy's measured faster, so Python keeps it.
 - `zero_inflated` fits zero-inflated Pearson Type III, generalized extreme-value, and
   generalized logistic distributions and evaluates their CDFs.
 - `empirical` provides SEI plotting positions for signed climate and energy series.
