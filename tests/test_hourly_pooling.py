@@ -225,7 +225,11 @@ class TestFebruary29AndYearBoundary:
             sample[:1], sample, "probability", pool_window_days=POOL_WINDOW_DAYS, scale=scale
         )
 
-        for column in (0, HOURS_PER_YEAR - 1, 100 * HOURS_PER_DAY, FEBRUARY_29_START + HOURS_PER_DAY):
+        # the last two columns are the holdout's final excluded hour and its first included one, so a
+        # holdout one step too long or too short moves a value these assertions read
+        columns = (0, HOURS_PER_YEAR - 1, 100 * HOURS_PER_DAY, FEBRUARY_29_START + HOURS_PER_DAY + scale - 2)
+        columns += (FEBRUARY_29_START + HOURS_PER_DAY + scale - 1,)
+        for column in columns:
             expected = _pooled_reference(sample, 0, column, POOL_WINDOW_DAYS, scale)
             assert probabilities[0, column] == pytest.approx(expected, abs=1e-15), column
 

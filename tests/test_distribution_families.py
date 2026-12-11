@@ -1194,7 +1194,8 @@ def test_rank_is_the_plotting_position_with_ties_at_the_maximum_rank(
     }[output_scale]
 
     # the native dispatch declines unless NumPy ignores floating-point errors (the reporting policy)
-    with conftest.native_errstate({"empirical_transform"} if use_native else ()):
+    errstate = conftest.native_errstate({"empirical_transform"}) if use_native else np.errstate(all="ignore")
+    with errstate:
         result = empirical_family.rank(values, _RANK_CALIBRATION, output_scale)
 
     if output_scale == "normal":
@@ -1212,7 +1213,8 @@ def test_rank_needs_ten_valid_calibration_values_at_a_step(monkeypatch: pytest.M
     calibration[0, 1] = np.nan  # the second step keeps nine valid values
     values = np.full((1, 2), 4.5)
 
-    with conftest.native_errstate({"empirical_transform"} if use_native else ()):
+    errstate = conftest.native_errstate({"empirical_transform"}) if use_native else np.errstate(all="ignore")
+    with errstate:
         result = empirical_family.rank(values, calibration, "probability")
 
     assert result[0, 0] == 6 / 12  # 0..4 are at or below 4.5
@@ -1236,6 +1238,34 @@ def test_a_masked_entry_is_missing_in_both_counts(monkeypatch: pytest.MonkeyPatc
     assert empirical_family.rank(np.full((1, 1), 100), integer_sample, "probability")[0, 0] == 12 / 13
     masked_value = np.ma.array([[4.5]], mask=[[True]])
     assert np.isnan(empirical_family.rank(masked_value, np.arange(10.0)[:, None], "probability")[0, 0])
+    # the pooled counts read the same arrays, so the fill must come before that branch too: a masked
+    # entry that stayed in the count would take the contaminated step's probability to 1
+    pooled_values = np.full((1, 8784), 100.0)
+    pooled_mask = np.zeros((12, 8784), dtype=bool)
+    pooled_mask[11, 5000] = True
+    pooled_sample = np.ma.array(np.zeros((12, 8784)), mask=pooled_mask)
+    filled_sample = np.where(pooled_mask, np.nan, 0.0)
+    pooled = empirical_family.rank(pooled_values, pooled_sample, "probability", pool_window_days=3)
+
+    np.testing.assert_array_equal(
+        pooled, empirical_family.rank(pooled_values, filled_sample, "probability", pool_window_days=3)
+    )
+    assert np.all(pooled < 1.0)
+    all_masked = np.ma.array(np.full((1, 8784), 4.5), mask=True)
+    assert np.isnan(
+        empirical_family.rank(
+            all_masked, np.tile(np.arange(10.0)[:, None], (1, 8784)), "probability", pool_window_days=3
+        )
+    ).all()
+
+
+def test_an_unmasked_masked_array_keeps_its_exact_integer_comparisons() -> None:
+    """Promoting a masked-array container alone would collapse int64 values a float64 cannot separate."""
+    large = 2**53
+    sample = np.ma.array(np.full((12, 1), large + 1, dtype=np.int64), mask=False)
+
+    # every calibration value is one above the target, so only the plotting position's offset remains
+    assert empirical_family.rank(np.array([[large]], dtype=np.int64), sample, "probability")[0, 0] == 1 / 14
 
 
 def test_a_fit_without_a_calibration_sample_is_rejected_before_the_kernel() -> None:
