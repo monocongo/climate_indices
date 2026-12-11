@@ -94,6 +94,13 @@ def _native_rank(values: np.ndarray, calibration_values: np.ndarray, output_scal
     return result if output_scale == "normal" else to_output_scale(result, output_scale, inverse_normal="ndtri")
 
 
+def _unmasked(array: np.ndarray) -> np.ndarray:
+    """Return ``array`` with each masked entry as NaN, promoting an integer dtype to hold it."""
+    if not np.ma.isMaskedArray(array):
+        return array
+    return np.ma.filled(array.astype(np.result_type(array.dtype, np.float64)), np.nan)
+
+
 def rank(
     values: np.ndarray,
     calibration_values: np.ndarray,
@@ -117,6 +124,11 @@ def rank(
     :param scale: the number of steps each value was accumulated over
     """
     from climate_indices import compute
+
+    # a masked entry is missing, but NumPy still reads its data in the count at or below while the
+    # valid count excludes it, so p could reach 1 and the normal scale +inf; fill both before ranking
+    values = _unmasked(values)
+    calibration_values = _unmasked(calibration_values)
 
     # shortcut: pooled ranking stays in Python, add a Rust kernel if pooled hourly grids become hot
     native = None if pool_window_days else _native_rank(values, calibration_values, output_scale)
