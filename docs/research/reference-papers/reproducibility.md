@@ -30,9 +30,10 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 - **shipped:** committed, so it travels with the software archive and the bundle.
 - **derived records only:** the records and digests are committed; the data are not.
 - **retrieval + digest:** not committed; a script or link fetches it from the provider, and a recorded digest checks it.
+- **retrieval + commit pin:** not committed; a clone at a pinned commit fetches it, and no content digest checks it.
 - **not archived:** no copy exists outside the provider's live service or the maintainer's machine.
 
-`SHA-256` is of the file in `Where`, and of the uncompressed file for a committed `.gz` (R1, R7 to R11). For a download it is the digest of the file as served, so I8 and I9 are the digests of the `.gz`. For a directory it is the tier or subset digest that the `Record` states, and for I5 it is the values digest of `input_checksum()`, not a file hash. A dash means the row has no digest. `tests/test_reproducibility_inventory.py` checks that every repository path in `Where` and `Record` exists, that only E1 to E3, I18 and R24 leave the digest blank, and every other digest against its file or its record (and, where a JSON record lists sizes, against the size in the artifact cell).
+`SHA-256` is of the file in `Where`, and of the uncompressed file for a committed `.gz` (R1, R7 to R11). For a download it is the digest of the file as served, so I8 and I9 are the digests of the `.gz`. For a directory it is the tier or subset digest that the `Record` states, and for I5 it is the values digest of `input_checksum()`, not a file hash. For I17 it is the digest of the image, and for I19 of the Rcpp source, that the artifact cell names. A dash means the row has no digest. `tests/test_reproducibility_inventory.py` checks that every repository path in `Where` and `Record` exists, that only E1 to E3, I18 and R24 leave the digest blank, and every other digest against its file or its record (and, where a JSON record lists sizes, against the size in the artifact cell).
 
 | Id | Artifact | Form | Licence | Where | SHA-256 | Record |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -58,7 +59,7 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 | I15 | NCEI `pdi.f`, 33,877 bytes, last modified 2013-04-03 | retrieval + digest | not stated; `sources.yaml` classes it `unknown` | [NCEI download](https://www1.ncdc.noaa.gov/pub/data/nidis/software/ncei/palmer/pdi.f) | e0c58ccbdc5fe694e9218e317065cf14cb6095de329e1dd43087fab67f20cb9e | `docs/research/reference-papers/containers/palmer-ncei-pdi/run.sh` |
 | I16 | NCEI `soilcnst.asc`, 17,286 bytes, last modified 1998-01-12 | retrieval + digest | not stated; `sources.yaml` classes it `unknown` | [NCEI download](https://www1.ncdc.noaa.gov/pub/data/nidis/software/ncei/palmer/soilcnst.asc) | 40fc3a55a0c91aa1f83ce753b45950b2dbebad7c2fb7d23c9e829416cae588c2 | `docs/research/reference-papers/containers/palmer-ncei-pdi/run.sh` |
 | I17 | `JonKing93/pdsi` at `9a636117577f476a93f206897fb91dc94d4eddc2`, run in the Octave image whose digest is in the next column | retrieval + digest (clone at the pinned commit; nothing committed) | MIT per the `run.sh` header, not verified; `sources.yaml` classes it `unknown` | [JonKing93/pdsi](https://github.com/JonKing93/pdsi), and the Docker image gnuoctave/octave | 100d394c57b86469748d26ddafcf73a1074338a66dabcababe2e4e05146772b9 | `docs/research/reference-papers/containers/palmer-jonking93/run.sh` |
-| I18 | `ktripa/scpdsi-tools` at `c73b22c89218236e766fbf2895f2a16ebd8f366e` (main on 2026-10-21) | retrieval (clone at the pinned commit, no other digest; nothing committed) | MIT per the `run.sh` header, not verified; no `sources.yaml` entry | [ktripa/scpdsi-tools](https://github.com/ktripa/scpdsi-tools) | — | `docs/research/reference-papers/containers/palmer-ktripa/run.sh` |
+| I18 | `ktripa/scpdsi-tools` at `c73b22c89218236e766fbf2895f2a16ebd8f366e` (main on 2026-10-21) | retrieval + commit pin (nothing committed) | MIT per the `run.sh` header, not verified; no `sources.yaml` entry | [ktripa/scpdsi-tools](https://github.com/ktripa/scpdsi-tools) | — | `docs/research/reference-papers/containers/palmer-ktripa/run.sh` |
 | I19 | `Sibada/scPDSI` 0.1.3 at `10f8c3b20465fca0547f2df60e2759d61d3d66b3`, with the Rcpp 1.1.2 source whose digest is in the next column | retrieval + digest (clone at the pinned commit; nothing committed) | GPL-3 | [Sibada/scPDSI](https://github.com/Sibada/scPDSI) | 2746cf2fb188e5f0a84dbf5c8f68915b54564ed33e5754572f174e7b32e7f4f3 | `docs/research/reference-papers/containers/palmer-sibada/run.sh` |
 | I20 | NCEI nClimDiv operational Palmer indices, 344 divisions (comparison targets) | shipped | US Government work, public domain | `tests/fixture/nclimdiv` | c1bf2b37296d2518ffda33ad5445f2ec3d5958397bb686e30c12524bb9d0857f | `tests/fixture/nclimdiv/provenance.json` |
 | I21 | Palmer (1965) Tables 1, 2, 3, 4, 9 and 12, transcribed | shipped | Assumed US Government work (Weather Bureau); the scan is not redistributed | `tests/fixture/palmer_literature` | 11bc44590b3ad453466a4799995830c45ed28064d62903741b215adcda3aca5b | `tests/fixture/palmer_literature/provenance.json` |
@@ -156,13 +157,13 @@ The figure and table pipeline is REFIMPL-40, #1642. Its command is not cited her
 
 ## Bundle recipe
 
-The bundle is the research layer: recipes, tier records, studies, stored results and the environment files. It leaves out everything else that the software version archives (`src/`, `crates/`, `tests/`, the build files and the rest of `docs/`), and the fixtures dataset holds `tests/fixture/`. A reader unpacks the bundle at the root of a checkout of the software version with `tar -xzf <bundle>.tar.gz --strip-components=1`, and the fixtures dataset into `tests/fixture/`.
+The bundle is the research layer: recipes, tier records, studies, stored results and the environment files. It leaves out everything else that the software version archives (`src/`, `crates/`, `tests/`, `hatch_build.py`, `README.md` and the rest of `docs/`), and the fixtures dataset holds `tests/fixture/`. A reader unpacks the bundle at the root of a checkout of the software version with `tar -xzf <bundle>.tar.gz --strip-components=1`, and the fixtures dataset into `tests/fixture/`.
 
-Cut it from the release tag, on a clean clone. Depositing it is a maintainer step. The parentheses make a subshell that stops at the first failure, so a missing `TAG` cannot leave a partial `SHA256SUMS`, and a rerun starts clean:
+Cut it from the release tag, on a clean clone. Depositing it is a maintainer step. The parentheses make a subshell that stops at the first failure, including one inside the checksum pipeline, so a missing `TAG` cannot leave a partial `SHA256SUMS`, and a rerun starts clean:
 
 ```bash
 (
-  set -eu
+  set -euo pipefail
   TAG="${TAG:?set TAG to the release tag}"
   BUNDLE="climate_indices-reproducibility-$TAG"
   PATHS=(docs/research/reference-papers intercomparison scripts benchmarks LICENSE CITATION.cff pyproject.toml uv.lock Cargo.toml Cargo.lock rust-toolchain.toml)
