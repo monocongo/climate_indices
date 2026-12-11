@@ -384,7 +384,8 @@ Targeted tests require exact results, including NaN positions, across batch boun
 `standardized_index(..., Distribution.beta)` and its callers, including
 `energy.srepi` and `energy.standardized_demand_index`. The mixing of the zero and one
 boundary masses (`_mixture`), the support check, the logging and the clip at +-3.09
-stay in Python; the inverse normal uses `special::norm_ppf`, as it does for every family.
+stay in Python; the inverse normal uses `special::norm_ppf`, as it does for the gamma transform. The
+Pearson Type III, GLO and GEV transforms keep `scipy.stats.norm.ppf` (#1833).
 
 The fit reproduces the NumPy method of moments over the strict interior (0, 1), by
 explicit counts, including the order of the column sums: a single column is summed
@@ -750,10 +751,12 @@ Which path an input takes, and why. Every row is asserted by
 
 `_distributions/gev.py` dispatches the GEV fit, and not its CDF (#1864). The fit takes the same gates as
 the GLO fit, and a column that cannot be fitted keeps zeros and `valid == false`, as in Python. A Rust block CDF
-measured slower than the NumPy one (8.5 to 8.6 ms against 5.0 ms on a (40, 12, 1000) block), so
-`_distributions.gev.cdf` has no dispatcher and `spei_gev` in `tests/parity_registry.py` lists `gev_parameters`
-alone. The fit runs 13 to 21 times faster than Python on that block and over 100 times faster on one monthly
-series (`benchmarks/README.md`, `Native GEV fit`).
+measured slower than the NumPy one (8.5 to 8.6 ms against 5.0 ms on a (40, 12, 1000) block; a one-off measurement
+of a prototype that is not in the tree), so `_distributions.gev.cdf` has no dispatcher and `spei_gev` in
+`tests/parity_registry.py` lists `gev_parameters` alone. The fit runs 17 to 21 times faster than Python on that
+block, 13 times in one earlier, quieter run, and 130 to 155 times faster on one monthly series
+(`benchmarks/README.md`, `Native GEV fit`), where `cargo bench -p climate-indices --bench kernels -- gev` times the
+kernel alone.
 
 The extension also exposes `samlmu_censored`, `zero_inflated_parameters`, and
 `zero_inflated_cdf`, matching `lmoments.samlmu_censored`, `fit_zero_inflated`, and

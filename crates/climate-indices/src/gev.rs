@@ -19,7 +19,8 @@
 //! The Python implementations in `climate_indices._distributions.gev` and
 //! `climate_indices.lmoments` stay the reference oracle;
 //! `tests/test_native_parity_gev.py` checks the fit against them at
-//! `rtol = atol = 1e-10`. Calibration-period selection, validity masking of the
+//! `rtol = atol = 1e-10`, plus a `1e-14 |lambda_1|` cancellation floor on the
+//! location near unit L-skewness (see `gev_parameters`). Calibration-period selection, validity masking of the
 //! fitted parameters, output scales, warnings, and logging stay in Python.
 
 use std::f64::consts::LN_2;
@@ -192,6 +193,13 @@ fn fit_column(column: ArrayView1<'_, f64>, sorted: &mut Vec<f64>) -> Option<[f64
 ///   `scale = lambda_2 k / ((1 - 2^-k) Gamma(1 + k))` and
 ///   `loc = lambda_1 - scale (1 - Gamma(1 + k)) / k`, with the Euler-constant limit
 ///   at `k = 0` and a series for the location term below `|k| < 1e-2`.
+/// - Cancellation: `loc` subtracts two terms of the size of `lambda_1`, and near
+///   unit L-skewness `Gamma(1 + k)` reaches `1e11`, so the two backends land on a
+///   grid of a few ulp of `lambda_1` (about `1e-14 |lambda_1|`). Scale and shape
+///   agree to about `1e-15` relative, and `k` is bitwise identical. `tests/parity_registry.py`
+///   measures the workflow, whose location error stays inside `rtol = atol = 1e-10`;
+///   `tests/test_native_parity_gev.py` adds that cancellation floor on the
+///   near-unit-L-skewness column alone.
 ///
 /// The fit uses sample L-moments and the generalized extreme-value estimate of
 /// Hosking and Wallis (1997), Appendix A.

@@ -63,7 +63,8 @@ def fit_parameters(
 
     The Rust fit, the cell-axis fit and the per-step loop give the same parameters; a step whose fit fails gets
     zeros for all three. The per-step loop also logs each failure from ``climate_indices.lmoments``; the Rust fit
-    does not, and ``compute.gev_parameters`` reports the failure count either way.
+    does not, and ``compute.gev_parameters`` reports the failure count either way. ``time_steps_per_year`` must be
+    ``calibration_values.shape[1]``, which the only caller guarantees.
     :return: the three arrays, the count of failed fits, and the count of fits tried.
     """
     native_fit = _native_parameters(calibration_values)
