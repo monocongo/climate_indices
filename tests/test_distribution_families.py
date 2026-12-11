@@ -1379,14 +1379,15 @@ def test_the_hourly_rule_keeps_its_own_name_check(monkeypatch: pytest.MonkeyPatc
     compute._validate_pool_window_days(3, compute.Periodicity.hourly, Distribution.gev)
 
     # ... which the hourly rule, one level down, still rejects by name
+    values = np.random.default_rng(1832).uniform(0.1, 0.9, (12, 8784))
     with pytest.raises(InvalidArgumentError, match="Hourly periodicity supports only the empirical distribution"):
         compute.fit_and_standardize(
-            np.random.default_rng(1832).uniform(0.1, 0.9, (12, 8784)),
-            Distribution.gev,
-            2000,
-            2000,
-            2009,
-            compute.Periodicity.hourly,
+            values=values,
+            distribution=Distribution.gev,
+            data_start_year=2000,
+            calibration_start_year=2000,
+            calibration_end_year=2009,
+            periodicity=compute.Periodicity.hourly,
         )
 
 
