@@ -3509,8 +3509,8 @@ class TestDaskBackedArraySupport:
     def test_keyword_secondary_reaches_the_kernel_under_dask(self, secondary_kind):
         """#1872: a keyword secondary reaches the kernel under Dask as it does in memory.
 
-        A NumPy value stays a kernel keyword on both paths. A DataArray is passed positionally
-        by apply_ufunc on both, so it must not also arrive as a keyword.
+        A NumPy value stays a kernel keyword on both paths. Under Dask a DataArray is passed
+        positionally by apply_ufunc, so it must not also arrive as a keyword.
         """
 
         @xarray_adapter(additional_input_names=["factor"], infer_params=False)
@@ -3532,15 +3532,21 @@ class TestDaskBackedArraySupport:
         np.testing.assert_array_equal(eager.values, np.full(24, 3.0))
         np.testing.assert_array_equal(lazy.compute().values, eager.values)
 
-    def test_public_spei_dask_with_numpy_pet_matches_eager(self, dask_monthly_precip_1d, dask_monthly_pet_da):
+    @pytest.mark.parametrize("pet_kind", ["numpy_array", "chunked_dataarray"])
+    def test_public_spei_dask_with_keyword_pet_matches_eager(
+        self, dask_monthly_precip_1d, dask_monthly_pet_da, pet_kind
+    ):
         """#1872: public spei() forwards pet_mm as a keyword, so a NumPy PET must survive Dask."""
-        pet = dask_monthly_pet_da.values
+        pet_values = dask_monthly_pet_da.values
+        pet = pet_values if pet_kind == "numpy_array" else dask_monthly_pet_da
         kwargs = {"scale": 3, "distribution": indices.Distribution.gamma}
 
-        eager = spei(dask_monthly_precip_1d.compute(), pet, **kwargs)
+        eager = spei(dask_monthly_precip_1d.compute(), pet_values, **kwargs)
         lazy = spei(dask_monthly_precip_1d, pet, **kwargs)
 
         assert hasattr(lazy.data, "dask")
+        # a scale-3 SPEI leaves only the first two values undefined, so NaN == NaN cannot pass this alone
+        assert np.isfinite(eager.values[2:]).all()
         np.testing.assert_allclose(lazy.compute().values, eager.values, equal_nan=True)
 
     def test_in_memory_path_unchanged(self, sample_monthly_precip_da):
