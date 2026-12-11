@@ -1751,6 +1751,14 @@ def test_fit_zero_inflated_dispatches_and_matches_python(monkeypatch, distributi
     _assert_dispatched("fit_zero_inflated", rust, python, calls)
 
 
+def test_fit_zero_inflated_gev_matches_python_near_shape_minus_one(monkeypatch):
+    block = np.array([0.0, 1.0, 2.0, 3.0, 1e10])
+    rust, python, calls = conftest.rust_and_python(
+        monkeypatch, lmoments, lambda: lmoments.fit_zero_inflated(block, "gev")
+    )
+    _assert_dispatched("fit_zero_inflated", rust, python, calls)
+
+
 @pytest.mark.parametrize("distribution", _ZERO_INFLATED)
 def test_cdf_zero_inflated_dispatches_and_matches_python(monkeypatch, distribution):
     values, p0, loc, scale, shape = _zero_inflated_cdf_parameter_grid()

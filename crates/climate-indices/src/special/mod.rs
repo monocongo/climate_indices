@@ -34,6 +34,7 @@ mod beta;
 mod igam_asymp_coeff;
 mod root;
 
+pub(crate) use beta::gamma;
 pub(crate) use beta::{beta, incbet, incbetc};
 pub(crate) use root::{find_root, find_root_with_values};
 
