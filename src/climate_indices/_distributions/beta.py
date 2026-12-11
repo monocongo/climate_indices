@@ -6,8 +6,8 @@ carry the exact 0s and 1s, so the shape parameters describe the interior only. T
 family. The Rust kernels (#1432) fit the shapes and evaluate the CDF with the crate's Cephes ``incbet``, where SciPy
 evaluates Boost's ``ibeta``; they agree to ``rtol = atol = 1e-10``, even after the inverse normal and the index's
 clip, for both shapes from :data:`NATIVE_SHAPE_FLOOR` to :data:`NATIVE_SHAPE_LIMIT`, and a block with a shape outside
-that range keeps SciPy's CDF. The
-masses are mixed in Python (``_mixture``), and the inverse normal is the Rust ``norm_ppf`` through
+that range keeps SciPy's CDF. Normal scores also use SciPy's CDF in the tails of the mixed probability.
+The masses are mixed in Python (``_mixture``), and the inverse normal is the Rust ``norm_ppf`` through
 ``_scale.to_output_scale``. ``beta`` is not a ``suitability`` candidate (ADR-0028), so it supplies only the ``cdf``
 its transform uses. ``compute.beta_parameters`` keeps the logging, the warnings and the support check and
 delegates the fit to :func:`fit_parameters`, and ``compute.transform_fitted_beta`` remains a thin public wrapper.
@@ -272,16 +272,32 @@ def _python_cdf(values: np.ndarray, alphas: np.ndarray, betas: np.ndarray) -> np
     return result
 
 
-def cdf(values: np.ndarray, parameters: Mapping[str, Any]) -> np.ndarray:
+def cdf(
+    values: np.ndarray,
+    parameters: Mapping[str, Any],
+    *,
+    normal_masses: tuple[np.ndarray, np.ndarray] | None = None,
+) -> np.ndarray:
     """Continuous beta CDF over [0, 1], using the Rust kernel when the native gate allows.
 
     A value outside the support is clipped onto it first. The kernel takes a block only under the all-ignore NumPy
     error policy, so the default policy goes straight to SciPy without building the arrays the kernel would need.
+    For normal scores, ``normal_masses`` supplies the effective boundary masses for the tail check.
     """
     alphas, betas = parameters["alpha"], parameters["beta"]
     if _native_backend.policy_allows() and _native_backend.plain_float64(values):
         native = _native_plain_cdf(values, (alphas, betas))
         if native is not None:
+            if normal_masses is not None:
+                # The inverse normal amplifies CDF error in the tails, including any difference in saturation.
+                mixed = mix(normal_masses[0], native, normal_masses[1])
+                tails = ((mixed <= 0.01) | (mixed >= 0.99)) & (values > 0.0) & (values < 1.0)
+                if np.any(tails):
+                    native[tails] = _python_cdf(
+                        values[tails],
+                        np.broadcast_to(alphas, values.shape)[tails],
+                        np.broadcast_to(betas, values.shape)[tails],
+                    )
             return native
     return _python_cdf(values, alphas, betas)
 
@@ -317,7 +333,8 @@ def transform(
     # the CDF is defined at both boundaries, so one call over the clipped values covers
     # the interior and the boundary positions alike
     try:
-        interior_probabilities = cdf(values, parameters)
+        normal_masses = (effective_zero, effective_one) if output_scale == "normal" else None
+        interior_probabilities = cdf(values, parameters, normal_masses=normal_masses)
     except (ValueError, RuntimeError, FloatingPointError) as e:
         raise DistributionFittingError(
             f"Beta distribution CDF computation failed: {e}",

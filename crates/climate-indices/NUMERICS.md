@@ -65,7 +65,7 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `spi_gamma_mean_zero` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998401e-15 | 4.764927e-14 |
 | `spi_gamma_spatial_block` | `gamma_parameters`, `gamma_probabilities`, `norm_ppf`, `trailing_sum` | 7.105427e-15 | 1.867507e-13 |
 | `spi_pearson` | `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 2.018385e-13 | 1.602151e-12 |
-| `standardized_index_beta` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 3.286260e-14 | 1.341290e-13 |
+| `standardized_index_beta` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 3.552714e-15 | 1.341290e-13 |
 | `standardized_index_beta_spatial_block` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 4.662937e-15 | 1.218679e-13 |
 | `thornthwaite` | `thornthwaite` | 2.842171e-14 | 2.207812e-16 |
 | `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 2.131628e-13 | 2.576885e-14 |
@@ -166,8 +166,8 @@ t from 1e-9 to 0.1:
 
 At 300 terms the CDF is off by up to 8.9e-10 and the clipped score by 4.5e-9 (grid D). At 1,000 terms it is off by up
 to 2.2e-11 at (1000, 0.01), which is inside the contract, 4.2e-8 at (1000, 0.005), 1.8e-7 at (500, 0.002) and 1.5e-5 at
-(1000, 0.001). The crate allows 5,000 terms, which leaves a factor of 6.9 at (1000, 0.05), the most any shape pair in
-the dispatched range needs, and 2.4 at (1000, 0.01). With 5,000 terms a scan of 241 quantiles per pair, with the
+(1000, 0.001). The limit of 5,000 terms is 6.9 times the largest count in the probe for the dispatched range,
+at (1000, 0.05), and 2.4 times the count at (1000, 0.01). A scan of 241 quantiles per pair, with the
 larger shape 100, 300, 500 or 1,000, finds the CDF within 7e-13 for b from 0.05 down to 1e-3, and off by up to
 1.8e-10 at (300, 1e-4) and 9.4e-8 at (1000, 1e-4). The same change applies to the Pearson III shape and the
 censored GLO fit wherever they reach the old limit. `incbet_converges_where_cephes_stops_at_300_terms` and
@@ -199,26 +199,19 @@ near b = 1e-3 (6,549 terms at (1000, 0.001), 22,460 at (1000, 1e-4)) and the CDF
 `NATIVE_SHAPE_FLOOR = 0.05`, the lower edge of every grid, therefore sends a block with a smaller shape, zero and
 negative included, to SciPy as well; the cost is the native speed-up on such a block.
 
-**Saturation.** Cephes returns `1 - MACHEP` where the integral it subtracts from 1 is at most `MACHEP`, one ulp below
-the exactly 1 that Boost's `ibeta` gives, and the kernel kept a denormal where SciPy returns 0. The inverse normal
-turns each into a finite score against SciPy's infinite one, and `transform_fitted_beta`, which does not clip,
-reported them. `incbet` now returns `1 - t`, and `beta_cdf` flushes a result below the smallest normal number to 0. A
-scan of 60 by 60 shapes, log-spaced from 0.05 to 1000, with 300 values of x packed toward both ends of (0, 1)
-(1,080,000 points) compares the finite or infinite class of `ndtri` of the kernel and of `betainc`. Before the change,
-321,288 points had an infinite SciPy score against a finite kernel score in the upper tail and 1,736 in the lower, and
-4 had the reverse (a kernel 0 against SciPy's 5e-324). After it, 1 point has an infinite SciPy score against a finite
-kernel score (the kernel's 1 - 2**-53 against SciPy's 1), and 893 have the reverse: 8 where the kernel gives 1 against
-SciPy's 1 - 2**-53, and 885 where the kernel gives 0 against a SciPy denormal between 5e-324 and 2.2e-308. SciPy had
-returned 0, not a denormal, at the 1,736 lower-tail points.
+**Normal scores in the tails.** `incbet` returns `1 - t` instead of capping the result below 1.
+The Rust CDF retains subnormal results. It can still reach 0 or 1 at different inputs than SciPy.
+For example, at `(a, b, x) = (0.05, 50, 0.4595412844036697)`, SciPy 1.17.1 returns 1,
+but Rust returns `1 - 2**-53`. The corresponding normal scores are infinite and finite.
+Even where both scores are finite, the bare kernel's upper-tail scores differ from SciPy's by up to
+9.9e-8 at a score near 6 on the probe grids.
 
-**The unclipped score.** `standardized_index` clips; `transform_fitted_beta` does not. For shapes from 0.05 to 1000, the
-unclipped score of the lower tail agrees to 3e-13 at every score down to -8.3, because a probability near 0 keeps its
-relative accuracy. In the upper tail a probability near 1 resolves only 1.1e-16, which the score magnifies by 1 / phi(z),
-so the two paths separate as the score grows: of 3.1 million points with a score from 3.09 to 5 none leaves the
-contract, the largest difference being 6.0e-10 at a score of 5.0 (a = 0.109, b = 30); from 5 to 6, 9% of the points
-leave it, by up to 9.9e-8 (a = 0.054, b = 30, z = 5.96); and beyond that two correct float64 evaluations disagree
-by more than 1e-10 on one ulp. The parity tests therefore compare the unclipped upper tail to 2e-9 up to a score
-of 5, and the clipped scale beyond it.
+`transform_fitted_beta` does not clip its normal scores. The beta transform recomputes the continuous CDF
+with SciPy at interior observations where the mixed probability is at or below 0.01 or at or above 0.99.
+Between those limits, the inverse-normal derivative is less than 38. It magnifies the measured 1.8e-12
+CDF difference to less than 7e-11. The check uses the mixed CDF because a boundary mass can put a
+central continuous probability in a tail. The public transform tests use the standard tolerance and
+require matching signed infinities.
 
 ## Interpretation and reproduction
 

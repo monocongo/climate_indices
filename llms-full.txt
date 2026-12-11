@@ -2896,9 +2896,8 @@ pairwise as NumPy does and a wider block row by row. For a C-ordered block both 
 return bit-identical shapes and masses on every edge column in
 `tests/test_native_parity_beta.py` (all 0, all 1, all missing, one interior value, a
 constant, a value one ulp inside a boundary, a value in the rounding band outside [0, 1],
--0.0). NumPy reduces a Fortran-ordered or transposed block column by column, so such a
-block, which the kernel still takes, differs in the last few bits (1.4e-15 relative in the
-shapes at most, measured).
+-0.0). A block that is not C-contiguous keeps the NumPy fit. A different reduction order
+can change whether a constant column has a valid fit.
 
 SciPy evaluates the beta CDF with Boost Math's `ibeta`, and the crate evaluates it with
 its Cephes `incbet` port (`special/beta.rs`), which the Pearson Type III shape and the
@@ -2912,7 +2911,7 @@ dispatched, and `NUMERICS.md` (`Beta CDF`) records the measurements:
   off by up to 9e-10 (4.5e-9 after the inverse normal) for a from 300 to 500 and b from
   0.05 to 0.07, where the pair #1432 reported (a = 397.2, b = 0.05, x = 0.99987) is 2.6e-10
   off, and at 1,000 terms by up to 1.5e-5 at b = 1e-3. The crate runs up to 5,000 terms, a
-  factor of 6.9 over the most any shape pair in the dispatched range needs.
+  factor of 6.9 over the largest count in the probe for shapes in the dispatched range.
 - **Shape range.** The prefactor's arithmetic error grows with the shape: 3.0e-9 after the
   inverse normal for shapes in (1e4, 1e5], and 2.2e-8 in (3e5, 1e6]. Below 0.05 the probe
   grids stop. A quantile scan finds nothing outside the contract down to a shape of 1e-3,
@@ -2928,18 +2927,15 @@ With both shapes from 0.05 to 1,000 no point on any probe grid leaves the contra
 largest difference is 1.8e-12 in the CDF and 3.7e-11 after the inverse normal and the clip,
 under SciPy 1.17.1 and 1.18.1, so no tolerance exception is needed.
 
-Where SciPy returns exactly 1.0 for a CDF, the kernel returns `1 - 2**-53`, and where SciPy
-flushes a denormal to 0 it returns the denormal. Both are differences of at most 1.1e-16 in
-probability, and the clip of `standardized_index` hides the first (a score of 8.2 against
-infinity). `transform_fitted_beta` does not clip. Its lower-tail score agrees to 3e-13 at
-every score, and its upper-tail score, which a probability near 1 resolves only to 1.1e-16,
-agrees to 6e-10 up to a score of 5 and to 1e-7 by a score of 6, so the parity tests compare
-the unclipped upper tail to 2e-9 up to a score of 5 and the clipped scale beyond it.
+Small differences between the kernel and SciPy can change a finite normal score to an
+infinity. This matters when the caller does not clip the scores, as in `transform_fitted_beta`.
+For normal scores, the transform recomputes the continuous CDF with SciPy where the mixed
+probability is at or below 0.01 or at or above 0.99. This keeps the native CDF for central
+probabilities and preserves SciPy's behavior in both tails.
 
-On the registry's single series Rust is 1.4 times faster than Python, and on a 4,096-cell
-block of 60 years it is 2.2 times faster (`benchmarks/README.md`, `Beta port (#1432)`). The
-port was accepted for crate completeness, as for the CFFWIS indices, and the speedup is a
-bonus.
+The port adds the beta kernels to the Rust crate. The benchmark includes a 4,096-cell
+block where Rust is faster and a case near the shape limits where SciPy is faster.
+See `Beta port (#1432)` in `benchmarks/README.md` for the measurements and their limits.
 
 The PET entry points follow the same dispatch rule as the gamma kernels. The
 public FAO-56 helper functions stay Python callables; `pm_eto.penman_monteith_eto`
@@ -3342,7 +3338,7 @@ are measured on macOS arm64
 | `spi_gamma_mean_zero` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998e-15 | 4.765e-14 |
 | `spi_gamma_spatial_block` | `gamma_parameters`, `gamma_probabilities`, `norm_ppf`, `trailing_sum` | 7.105e-15 | 1.868e-13 |
 | `spi_pearson` | `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 8.604e-15 | 6.822e-14 |
-| `standardized_index_beta` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 3.286e-14 | 1.341e-13 |
+| `standardized_index_beta` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 3.553e-15 | 1.341e-13 |
 | `standardized_index_beta_spatial_block` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 4.663e-15 | 1.219e-13 |
 | `thornthwaite` | `thornthwaite` | 2.842e-14 | 2.208e-16 |
 | `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 2.132e-13 | 2.577e-14 |

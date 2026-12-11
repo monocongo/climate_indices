@@ -2276,10 +2276,10 @@ preceded it.
 `_distributions/beta.py` dispatches the method-of-moments fit and the CDF behind
 `standardized_index(..., Distribution.beta)` to `beta::beta_parameters` and `beta::beta_cdf_block`.
 The CDF is the crate's Cephes `incbet`, not SciPy's Boost `ibeta`; the two agree to `1e-10`
-(see `Beta CDF` in `crates/climate-indices/NUMERICS.md`). The port was accepted for crate
-completeness, so a speedup was not the aim. The snippet runs the dispatched call on both
-backends, asserts that both kernels ran and that the indices agree at the contract, and times
-them. Build the extension first and keep the machine quiet.
+(see `Beta CDF` in `crates/climate-indices/NUMERICS.md`). The port adds the beta kernels to
+the Rust crate. These measurements use the all-ignore NumPy error policy. The default policy
+keeps the Python path. The snippet checks parity and times both backends. Build the extension
+first. Run the benchmark on an idle machine.
 
 ```bash
 uv run maturin develop --release
@@ -2311,26 +2311,36 @@ with native_policy(), pytest.MonkeyPatch.context() as patch:
         rust_seconds, python_seconds = measure_backends(run, run, repeats=5)
         print(f"cells={cells:5d} python={python_seconds * 1e3:8.2f} ms rust={rust_seconds * 1e3:8.2f} ms "
               f"speedup={python_seconds / rust_seconds:.2f}x")
+
+    values = np.full((60, 12, 64), 0.9999)
+    alpha, beta = np.full((12, 64), 1000.0), np.full((12, 64), 0.05)
+    zero = np.zeros((12, 64))
+    run = lambda: compute.transform_fitted_beta(
+        values, 1950, 1950, 2009, compute.Periodicity.monthly, alpha, beta, zero, zero
+    )
+    rust, python, calls = conftest.rust_and_python(patch, compute, run)
+    assert "beta_cdf" in calls
+    np.testing.assert_allclose(rust, python, rtol=1e-10, atol=1e-10, equal_nan=True)
+    patch.undo()
+    rust_seconds, python_seconds = measure_backends(run, run, repeats=5)
+    print(f"corner: python={python_seconds * 1e3:.2f} ms rust={rust_seconds * 1e3:.2f} ms")
 PY
 ```
 
-Measured on an Apple silicon laptop in a release build, 60 years of monthly values in (0, 1) with
-5% exact zeros per cell, a Timescale of 1, best of five interleaved runs. The machine was shared
-at the time (a one-minute load average of 10 on 10 cores), so each figure is the best of five and
-a quiet rerun can differ.
+These release-build results are from a shared Apple M5 machine. Each figure is the best of
+five interleaved runs. The first three rows fit and transform 60 years of monthly values
+with 5% exact zeros and a Timescale of 1. The last row supplies the shapes directly and
+puts every value in a region where the Rust continued fraction needs many terms.
 
-| Cells | Python (ms) | Rust (ms) | Speedup |
-| --- | --- | --- | --- |
-| 1 | 0.47 | 0.30 | 1.59x |
-| 64 | 10.38 | 4.28 | 2.43x |
-| 4,096 | 581.79 | 265.40 | 2.19x |
+| Case | Python (ms) | Rust (ms) |
+| --- | --- | --- |
+| 1 cell | 0.43 | 0.31 |
+| 64 cells | 8.76 | 3.76 |
+| 4,096 cells | 544.84 | 253.43 |
+| 64 cells, supplied shapes (1,000, 0.05) | 5.10 | 129.19 |
 
-The registry's two entries (`standardized_index_beta`, a single 35-year series, and
-`standardized_index_beta_spatial_block`) measured 0.230 ms against 0.320 ms (1.39x) and 0.277 ms
-against 0.455 ms (1.64x) in `uv run benchmarks/rust_vs_python.py --repeat 7 --skip-sweep
---skip-threads --skip-dask` under the same load. Per call the crate's Criterion benchmarks
-(`cargo bench -p climate-indices --bench kernels -- beta`, 40 years by 12 months per cell) take
-0.88 microseconds for the fit and 27.5 microseconds for the CDF of one cell, and 27.4 and 951
-microseconds for 32 cells. The Rust column includes the native inverse normal (`norm_ppf`), which the
-Python column replaces with SciPy's, and both columns include the boundary-mass mixing, which stays
-in Python, so the speedup is that of the whole call, not of the CDF kernel alone.
+The native path was about 2.2 times faster in the 4,096-cell case and about 25 times
+slower in the supplied-shape case. The Rust and Python timings include their respective
+inverse normal functions and Python's boundary mass mixing. These are whole-call timings;
+they do not predict performance for other inputs. For the Rust kernels alone, run
+`cargo bench -p climate-indices --bench kernels -- beta`.

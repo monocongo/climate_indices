@@ -250,7 +250,7 @@ def test_shapes_in_the_range_run_native_and_agree_after_the_clip(monkeypatch, sh
     ids=lambda pair: f"a{pair[0]:g}_b{pair[1]:g}",
 )
 def test_the_corners_of_the_shape_range_run_native_and_agree_after_the_clip(monkeypatch, pair):
-    """The first shape against a very small second one needs 723 continued-fraction terms at (1000, 0.05), the most in range."""
+    """The probe measured 723 continued-fraction terms at (1000, 0.05), the largest count in range."""
     alphas, betas = np.array([pair[0]]), np.array([pair[1]])
     # the quantiles of a shape pair this skewed round to exactly 1 above a score near 1, which never reaches the
     # continued fraction, so the points just below 1 are listed as well
@@ -398,14 +398,19 @@ def test_the_transform_matches_python_on_every_scale_and_zero_handling(monkeypat
 
 def test_supplied_parameters_reach_the_cdf_kernel_but_not_the_fit(monkeypatch):
     values = _bounded(years=40)
-    supplied = {
-        "alphas": np.linspace(1.5, 6.0, 12),
-        "betas": np.linspace(7.0, 2.0, 12),
-        "probabilities_of_zero": np.linspace(0.02, 0.2, 12),
-        "probabilities_of_one": np.linspace(0.1, 0.01, 12),
-    }
     rust, python, calls = _rust_and_python(
-        monkeypatch, lambda: compute.transform_fitted_beta(values, 1900, 1900, 1939, _MONTHLY, **supplied)
+        monkeypatch,
+        lambda: compute.transform_fitted_beta(
+            values,
+            1900,
+            1900,
+            1939,
+            _MONTHLY,
+            alphas=np.linspace(1.5, 6.0, 12),
+            betas=np.linspace(7.0, 2.0, 12),
+            probabilities_of_zero=np.linspace(0.02, 0.2, 12),
+            probabilities_of_one=np.linspace(0.1, 0.01, 12),
+        ),
     )
     assert "beta_cdf" in calls
     assert "beta_parameters" not in calls
@@ -515,8 +520,7 @@ def _scores_at(alpha: float, beta: float, scores: np.ndarray) -> tuple[np.ndarra
 
 
 @pytest.mark.parametrize(("alpha", "beta"), _SCORE_SHAPES)
-def test_the_lower_tail_score_agrees_unclipped_at_any_score(alpha, beta):
-    """A probability near 0 keeps its relative accuracy, so the unclipped score agrees (3e-13 measured to -8.3)."""
+def test_the_bare_cdf_preserves_sampled_lower_tail_scores(alpha, beta):
     rust, python = _scores_at(alpha, beta, np.linspace(-8.0, -3.09, 400))
     assert rust.size > 0
     assert np.isfinite(rust).all()
@@ -525,7 +529,7 @@ def test_the_lower_tail_score_agrees_unclipped_at_any_score(alpha, beta):
 
 
 @pytest.mark.parametrize(("alpha", "beta"), _SCORE_SHAPES)
-def test_the_upper_tail_score_agrees_unclipped_to_2e_9_up_to_a_score_of_5(alpha, beta):
+def test_the_bare_cdf_preserves_sampled_upper_tail_scores_to_2e_9(alpha, beta):
     """A probability near 1 resolves 1.1e-16, which the score magnifies by 1 / phi(z): 6e-10 measured at z = 5, 1e-7 at 6."""
     rust, python = _scores_at(alpha, beta, np.linspace(3.09, 5.0, 400))
     assert rust.size > 0
@@ -534,30 +538,33 @@ def test_the_upper_tail_score_agrees_unclipped_to_2e_9_up_to_a_score_of_5(alpha,
     np.testing.assert_allclose(rust, python, rtol=0.0, atol=2e-9)
 
 
-@pytest.mark.parametrize(("x", "saturated"), [(0.99999, 1.0), (1e-160, 0.0)])
-def test_the_kernel_saturates_in_both_tails_as_scipy_does(x, saturated):
-    """SciPy gives exactly 1 in the upper tail and 0 for the denormal CDF of the lower tail, here at (2, 5)."""
-    column = np.array([[x]])
+def test_the_kernel_saturates_in_the_upper_tail_as_scipy_does():
+    column = np.array([[0.99999]])
     rust = native.beta_cdf(column, np.array([2.0]), np.array([5.0]))
     python = scipy.special.betainc(2.0, 5.0, column)
-    assert python[0, 0] == saturated
+    assert python[0, 0] == 1.0
     np.testing.assert_array_equal(_bits(rust), _bits(python))
 
 
-def test_the_unclipped_transform_scores_a_saturated_probability_infinite_as_scipy_does(monkeypatch):
-    """``transform_fitted_beta`` does not clip, so a one-ulp saturation would show as a finite score (8.2, -38.2)."""
+def test_the_unclipped_transform_preserves_scipys_normal_tails(monkeypatch):
     values = _bounded(years=40)
-    values[:, 0] = 0.99999
-    values[:, 1] = 1e-160
+    values[:, :6] = [0.99999, 1e-160, 1e-310, 0.4595412844036697, 0.950212931632136, 0.5]
+    alphas, betas = np.full(12, 2.0), np.full(12, 5.0)
+    alphas[2:6], betas[2:6] = [1.0, 0.05, 0.2, 4.0], [1.0, 50.0, 5.0, 4.0]
+    prob_zero = np.zeros(12)
+    # This mass puts the median of the continuous CDF in the upper tail after mixing.
+    prob_zero[5] = np.nextafter(1.0, 0.0)
     rust, python, calls = _rust_and_python(
         monkeypatch,
         lambda: compute.transform_fitted_beta(
-            values, 1900, 1900, 1939, _MONTHLY, np.full(12, 2.0), np.full(12, 5.0), np.zeros(12), np.zeros(12)
+            values, 1900, 1900, 1939, _MONTHLY, alphas, betas, prob_zero, np.zeros(12)
         ),
     )
     assert "beta_cdf" in calls
-    assert np.isposinf(rust[:, 0]).all()
-    assert np.isneginf(rust[:, 1]).all()
+    assert np.isposinf(python[:, 0]).all()
+    assert np.isneginf(python[:, 1]).all()
+    assert np.isfinite(python[:, 2]).all()
+    assert (python[:, 4] > 5.0).all()
     _assert_parity(rust, python)
 
 

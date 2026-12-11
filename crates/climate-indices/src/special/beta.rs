@@ -240,9 +240,9 @@ const BIG_INVERSE: f64 = 2.220_446_049_250_313_080_85e-16;
 /// over 22,000 at (1000, 1e-4). Where it stops early the unconverged value is off by up to 9e-10 (4.5e-9 after
 /// the inverse normal) at 300 terms for `a` from 300 to 500 and `b` from 0.05 to 0.07, and by 1.9e-11 to
 /// 3.9e-6 at 1,000 terms at the six points of `incbet_converges_where_a_limit_of_1000_terms_stops` (#1432).
-/// 5,000 covers the shapes the Python dispatch sends here (both from 0.05 to 1000) with a factor of 6.9 and
-/// the corner down to `b = 0.01` with a factor of 2.4, and it costs nothing where the fraction converges,
-/// which stops at its own threshold. A quantile scan finds the CDF within 7e-13 of SciPy's down to
+/// 5,000 is 6.9 times the largest count in the probe for shapes from 0.05 to 1000, and 2.4 times the
+/// measured count at (1000, 0.01). The fraction stops early when it reaches its convergence threshold.
+/// A quantile scan finds the CDF within 7e-13 of SciPy's down to
 /// `b = 1e-3`, and it is not enough below that: 9.4e-8 off at (1000, 1e-4), so use SciPy there.
 const MAX_FRACTION_TERMS: usize = 5000;
 
@@ -532,6 +532,12 @@ mod tests {
                 "incbetc(2, 3, {x}) = {actual:e}, expected {expected:e}"
             );
         }
+    }
+
+    #[test]
+    fn incbetc_rounds_to_one_inside_the_support() {
+        // I_x(50, 1) = x^50, so 1 - I_0.1 rounds to exactly one.
+        assert_eq!(incbetc(50.0, 1.0, 0.1), 1.0);
     }
 
     #[test]
