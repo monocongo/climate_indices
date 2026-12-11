@@ -222,7 +222,8 @@ def fetch(locations: Iterable[tuple[str, float, float]], out: Path) -> int:
     """
     import cdsapi  # not a dependency of the package: run with ``uv run --with cdsapi==0.7.7``
 
-    out.mkdir(parents=True, exist_ok=True)
+    # S8707: the operator's own --out directory of retrieved files.
+    out.mkdir(parents=True, exist_ok=True)  # NOSONAR (S8707)
     client = cdsapi.Client(progress=False)
     todo = [(name, lat, lon, out / f"{stem(name=name)}.download") for name, lat, lon in locations]
     todo = [entry for entry in todo if not entry[3].exists()]
@@ -309,7 +310,8 @@ def _publish(staged_writer: Callable[[Path], object], out: Path) -> None:
         staged = Path(directory) / out.name
         staged_writer(staged)
         try:
-            os.link(staged, out)
+            # S8707: the operator's own --out or --record; _check_new refused an existing path and a link never replaces one.
+            os.link(staged, out)  # NOSONAR (S8707)
         except FileExistsError:
             raise SystemExit(f"{out}: refusing to overwrite an existing file") from None
         except OSError as error:
