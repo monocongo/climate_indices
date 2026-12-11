@@ -6,7 +6,6 @@ import gzip
 import hashlib
 import json
 import re
-import zlib
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -46,10 +45,7 @@ def _file_sha256(path: Path) -> str:
     data = path.read_bytes()
     assert data, f"{path.relative_to(ROOT)}: empty"
     if path.suffix.lower() == ".gz":
-        try:
-            data = gzip.decompress(data)
-        except (OSError, EOFError, zlib.error) as error:
-            pytest.fail(f"{path.relative_to(ROOT)}: not a readable gzip ({error})")
+        data = gzip.decompress(data)
     return hashlib.sha256(data).hexdigest()
 
 
