@@ -214,7 +214,7 @@ Their scope limits are in the sections below.
 
 | Scope | Command | Expected result |
 | --- | --- | --- |
-| Core suite | `uv run pytest -m "not benchmark and not validation"` | Unit, property, xarray, release guardrail, and regression tests pass. |
+| Core suite | `uv run pytest -m "not benchmark and not validation"` | Unit, property, xarray, release guardrail, reproducibility-inventory digest, and regression tests pass. |
 | Validation marker suite | `uv run pytest -m validation` | External comparisons and specification checks, including committed NOAA EDDI fixtures, the SPEIbase v2.11 SPEI plausibility floors and input-matched log-logistic comparison, the R `SPEI` log-logistic cross-implementation fixtures, the standard-Palmer nClimDiv comparison, the Palmer (1965) printed worked-example stage checks, the Srock et al. (2018) HDW event-discrimination fixture, the NOAA CPC degree-day worked example and the xclim/windpowerlib wind-profile fixtures (independent implementations on synthetic inputs), the R `SEI` empirical-standardization and energy-wrapper comparison, and the flood-family source-identity, API cross-implementation, and Hickman Table 5 characterization checks (see "Flood Evidence Classification"), pass; the nine committed compound summer cases reproduce the same-author counts and LMF without independent-validation or significance claims; the scPDSI reference reproduction passes. |
 | Lint | `uv run ruff check src/ tests/` | No lint findings. |
 | Format | `uv run ruff format --check src/ tests/` | No formatting changes needed. |
