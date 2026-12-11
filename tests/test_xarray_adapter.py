@@ -3568,14 +3568,19 @@ class TestDaskBackedArraySupport:
         assert np.isfinite(eager.values[2:]).all()
         np.testing.assert_allclose(lazy.compute().values, eager.values, equal_nan=True)
 
-    def test_public_spei_dask_gridded_with_keyword_numpy_pet(self, dask_monthly_precip_3d, dask_monthly_pet_da):
-        """#1872: a gridded Dask SPEI with a NumPy PET keeps the keyword on the spatial kernel path."""
+    def test_positional_numpy_pet_reaches_the_spatial_kernel_under_dask(
+        self, dask_monthly_precip_3d, dask_monthly_pet_da
+    ):
+        """#1872: a positional NumPy PET survives the gridded Dask spatial kernel path."""
         pet_values = dask_monthly_pet_da.values
         kwargs = {"scale": 3, "distribution": indices.Distribution.gamma}
+        wrapped = _registered_spei(additional_input_names=["pet_mm"], spatial_kernel=True)
 
-        eager = spei(dask_monthly_precip_3d.compute(), pet_values, **kwargs)
-        lazy = spei(dask_monthly_precip_3d, pet_values, **kwargs)
+        eager = wrapped(dask_monthly_precip_3d.compute(), pet_values, **kwargs)
+        lazy = wrapped(dask_monthly_precip_3d, pet_values, **kwargs)
 
+        assert isinstance(eager, xr.DataArray)
+        assert isinstance(lazy, xr.DataArray)
         assert hasattr(lazy.data, "dask")
         assert np.isfinite(eager.values[2:]).all()
         np.testing.assert_allclose(lazy.compute().values, eager.values, equal_nan=True)
