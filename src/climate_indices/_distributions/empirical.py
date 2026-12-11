@@ -98,6 +98,11 @@ def _unmasked(array: np.ndarray) -> np.ndarray:
     """Return ``array`` with each masked entry as NaN, promoting an integer dtype to hold it."""
     if not np.ma.isMaskedArray(array):
         return array
+    if not np.ma.is_masked(array):
+        # nothing is masked, so keep the data and its exact integer comparisons: a masked-array
+        # container alone must not promote an int64 beyond the 2 ** 53 a float64 can separate
+        return np.ma.getdata(array)
+    # shortcut: an integer sample with a masked entry above 2 ** 53 loses exact comparison; NaN needs a float
     return np.ma.filled(array.astype(np.result_type(array.dtype, np.float64)), np.nan)
 
 
