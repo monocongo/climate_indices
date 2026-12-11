@@ -332,6 +332,8 @@ def _check_new(path: Path | None) -> None:
 
 def _prepare(args: argparse.Namespace) -> int:
     locations = _subset(args.subset)
+    if args.out is not None and args.record is not None and args.out.resolve() == args.record.resolve():
+        raise SystemExit(f"{args.out}: --out and --record are the same path")
     for path in (args.out, args.record):
         _check_new(path)
     provenance_path = INPUTS_DIR / "era5_pm" / args.subset / "provenance.json"

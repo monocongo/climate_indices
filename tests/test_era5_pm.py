@@ -374,6 +374,33 @@ def test_prepare_compares_the_digest_with_the_record_and_publishes_the_tier(
         era5.main(args + ["--out", str(out)])
 
 
+@pytest.fixture
+def fake_t1b(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """One fake T1b location and an empty inputs directory; returns the path of its provenance record."""
+    monkeypatch.setattr(era5, "t1b_locations", lambda: [("FAKE", 52.1, 5.2)])
+    monkeypatch.setattr(era5, "INPUTS_DIR", tmp_path / "inputs")
+    record = tmp_path / "inputs" / "era5_pm" / "t1b" / "provenance.json"
+    record.parent.mkdir(parents=True)
+    return record
+
+
+def test_prepare_refuses_the_same_path_for_both_outputs_before_writing_either(
+    raw_dir: Path, tmp_path: Path, fake_t1b: Path
+) -> None:
+    same = tmp_path / "both.json"
+    with pytest.raises(SystemExit, match="same path"):
+        era5.main(argv=["prepare", "--subset", "t1b", "--raw", str(raw_dir), "--out", str(same), "--record", str(same)])
+    assert not same.exists()
+
+
+def test_prepare_refuses_a_record_path_that_exists(raw_dir: Path, tmp_path: Path, fake_t1b: Path) -> None:
+    sources = tmp_path / "sources.json"
+    sources.write_text("kept")
+    with pytest.raises(SystemExit, match="refusing to overwrite"):
+        era5.main(argv=["prepare", "--subset", "t1b", "--raw", str(raw_dir), "--record", str(sources)])
+    assert sources.read_text() == "kept"
+
+
 class _FakeCds:
     """A stand-in for the ``cdsapi`` module: writes the target, records the requests, can fail one location."""
 
