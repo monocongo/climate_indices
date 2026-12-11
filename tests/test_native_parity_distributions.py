@@ -1891,6 +1891,7 @@ def test_a_non_ignoring_error_policy_keeps_python(monkeypatch, helper):
 
 @pytest.mark.parametrize("helper", _DISPATCHED_KERNEL)
 def test_a_stale_extension_without_the_kernel_keeps_python(monkeypatch, helper):
+    """The stand-in has no kernel, so both runs take Python; this checks no error escapes, not parity."""
     block, parameters = _base_inputs(helper)
     run = _call(helper, block, parameters)
     stale = ModuleType("stale")
@@ -1907,7 +1908,8 @@ def test_a_stale_extension_without_the_kernel_keeps_python(monkeypatch, helper):
 @pytest.mark.parametrize("helper", _DISPATCHED_KERNEL)
 def test_empty_arrays_dispatch_and_match_python(monkeypatch, helper, shape):
     empty = np.empty(shape)
-    parameters = [np.ones(shape[1:])] * 4
+    # distinct parameters, so a mis-wired keyword in the CDF branch cannot pass
+    parameters = [np.full(shape[1:], value) for value in (0.25, 1.0, 2.0, 0.1)]
     rust, python, calls = conftest.rust_and_python(monkeypatch, lmoments, _call(helper, empty, parameters))
     assert calls == {_DISPATCHED_KERNEL[helper]}
     conftest.assert_native_parity(rust, python)
