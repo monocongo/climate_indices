@@ -1194,7 +1194,7 @@ def test_rank_is_the_plotting_position_with_ties_at_the_maximum_rank(
     }[output_scale]
 
     # the native dispatch declines unless NumPy ignores floating-point errors (the reporting policy)
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate({"empirical_transform"} if use_native else ()):
         result = empirical_family.rank(values, _RANK_CALIBRATION, output_scale)
 
     if output_scale == "normal":
@@ -1212,12 +1212,38 @@ def test_rank_needs_ten_valid_calibration_values_at_a_step(monkeypatch: pytest.M
     calibration[0, 1] = np.nan  # the second step keeps nine valid values
     values = np.full((1, 2), 4.5)
 
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate({"empirical_transform"} if use_native else ()):
         result = empirical_family.rank(values, calibration, "probability")
 
     assert result[0, 0] == 6 / 12  # 0..4 are at or below 4.5
     assert np.isnan(result[0, 1])
     assert (recorder.calls if recorder else set()) == ({"empirical_transform"} if use_native else set())
+
+
+def test_a_masked_entry_is_missing_in_both_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """NumPy reads a masked element's data in the count but excludes it from the valid count."""
+    monkeypatch.setattr(compute, "_native", None)
+    mask = np.zeros((12, 1), dtype=bool)
+    mask[-1, 0] = True
+    sample = np.ma.array(np.arange(12.0)[:, None], mask=mask)
+
+    # eleven valid calibration values, so the masked one is excluded from both counts: p = 12 / 13
+    result = empirical_family.rank(np.full((1, 1), 100.0), sample, "probability")
+
+    assert result[0, 0] == 12 / 13
+    # an integer sample cannot carry NaN until it is promoted, and still excludes the masked value
+    integer_sample = np.ma.array(np.arange(12).reshape(12, 1), mask=mask)
+    assert empirical_family.rank(np.full((1, 1), 100), integer_sample, "probability")[0, 0] == 12 / 13
+    masked_value = np.ma.array([[4.5]], mask=[[True]])
+    assert np.isnan(empirical_family.rank(masked_value, np.arange(10.0)[:, None], "probability")[0, 0])
+
+
+def test_a_fit_without_a_calibration_sample_is_rejected_before_the_kernel() -> None:
+    """The pipeline's own guard is what a caller meets, so both owners of the message stay covered."""
+    fit = compute.FittedDistribution(Distribution.empirical, {}, compute.Periodicity.monthly)
+
+    with pytest.raises(ValueError, match="An empirical fit requires a Calibration Period sample"):
+        fit.transform(np.ones((2, 12)))
 
 
 def test_rank_writes_its_inverse_normal_into_the_counts_array(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1314,6 +1340,26 @@ def test_a_pool_window_pairs_only_with_the_family_that_keeps_its_sample(distribu
             compute._validate_pool_window_days(3, hourly, distribution)
 
 
+def test_the_hourly_rule_keeps_its_own_name_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``vocabulary`` is below ``_distributions``, so its hourly rule names empirical and cannot read the table."""
+    gev = _distributions.FAMILIES[Distribution.gev]
+    monkeypatch.setitem(_distributions.FAMILIES, Distribution.gev, dataclasses.replace(gev, keeps_sample=True))
+
+    # the pool-window rule follows the table and admits the second sample family ...
+    compute._validate_pool_window_days(3, compute.Periodicity.hourly, Distribution.gev)
+
+    # ... which the hourly rule, one level down, still rejects by name
+    with pytest.raises(InvalidArgumentError, match="Hourly periodicity supports only the empirical distribution"):
+        compute.fit_and_standardize(
+            np.random.default_rng(1832).uniform(0.1, 0.9, (12, 8784)),
+            Distribution.gev,
+            2000,
+            2000,
+            2009,
+            compute.Periodicity.hourly,
+        )
+
+
 def test_the_pool_window_rule_reads_the_table_not_the_family_name(monkeypatch: pytest.MonkeyPatch) -> None:
     gev = _distributions.FAMILIES[Distribution.gev]
     monkeypatch.setitem(_distributions.FAMILIES, Distribution.gev, dataclasses.replace(gev, keeps_sample=True))
@@ -1350,6 +1396,11 @@ def test_the_fitting_params_rule_reads_the_table_and_names_the_family(monkeypatc
 
     with pytest.raises(InvalidArgumentError, match="The gev distribution has no fitting parameters"):
         compute._validate_empirical_fitting_params(Distribution.gev, {"loc": np.zeros(12)})
+
+
+def test_every_family_has_fitting_keys_or_keeps_its_sample() -> None:
+    """The all-missing early return sits after the sample branch, so no entry may be neither."""
+    assert all(entry.keys or entry.keeps_sample for entry in _distributions.FAMILIES.values())
 
 
 def test_the_poor_fit_warning_names_the_family_it_is_given() -> None:
@@ -1392,12 +1443,12 @@ def test_a_pooled_window_never_reaches_the_native_kernel(monkeypatch: pytest.Mon
     rng = np.random.default_rng(1832)
     calibration, values = rng.normal(size=(12, 8784)), rng.normal(size=(3, 8784))
     monkeypatch.setattr(compute, "_native", None)
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate({"empirical_transform"}):
         expected = empirical_family.rank(values, calibration, "probability", pool_window_days=3)
     recorder = conftest.NativeRecorder(conftest.import_native())
     monkeypatch.setattr(compute, "_native", recorder)
 
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate({"empirical_transform"}):
         pooled = empirical_family.rank(values, calibration, "probability", pool_window_days=3)
         assert recorder.calls == set()
         # the same call without a window does go native, so the silence above is the shortcut and not a closed gate
