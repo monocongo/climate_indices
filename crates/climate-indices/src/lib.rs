@@ -12,6 +12,7 @@
 //! - [`gamma`], [`pearson`], [`loglogistic`], [`beta`], and [`lmoments`] provide distribution
 //!   fits, probabilities, and goodness-of-fit statistics; [`lmoments`] also gives
 //!   left-censored sample L-moments.
+//! - [`gev`] fits the generalized extreme-value distribution by L-moments.
 //! - [`zero_inflated`] fits zero-inflated Pearson Type III, generalized
 //!   extreme-value, and generalized logistic distributions and evaluates their CDFs.
 //! - [`empirical`] provides SEI plotting positions; [`eddi`] provides Tukey

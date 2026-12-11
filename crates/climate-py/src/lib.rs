@@ -588,6 +588,23 @@ fn beta_cdf<'py>(
         .map_err(|error| PyValueError::new_err(error.to_string()))
 }
 
+/// Generalized extreme-value loc, scale, and shape per column of a (years, columns)
+/// calibration block, plus which columns could be fitted.
+#[pyfunction]
+fn gev_parameters<'py>(
+    py: Python<'py>,
+    calibration: PyReadonlyArray2<'py, f64>,
+) -> PyResult<LogLogisticArrays<'py>> {
+    let calibration = checked_copy(&calibration)?;
+    let fit = py.detach(|| climate_indices::gev::gev_parameters(calibration.view()));
+    Ok((
+        fit.locs.into_pyarray(py),
+        fit.scales.into_pyarray(py),
+        fit.shapes.into_pyarray(py),
+        fit.valid.into_pyarray(py),
+    ))
+}
+
 /// SEI plotting positions, with an optional in-place inverse normal transform.
 #[pyfunction]
 fn empirical_transform<'py>(
@@ -1258,6 +1275,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(loglogistic_cdf, m)?)?;
     m.add_function(wrap_pyfunction!(beta_parameters, m)?)?;
     m.add_function(wrap_pyfunction!(beta_cdf, m)?)?;
+    m.add_function(wrap_pyfunction!(gev_parameters, m)?)?;
     m.add_function(wrap_pyfunction!(norm_ppf, m)?)?;
     m.add_function(wrap_pyfunction!(empirical_transform, m)?)?;
     m.add_function(wrap_pyfunction!(tukey_probabilities, m)?)?;

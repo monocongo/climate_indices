@@ -1647,6 +1647,10 @@ def test_kernels_accept_empty_blocks(shape):
     assert all(array.shape == (shape[1],) for array in glo)
     assert valid.shape == (shape[1],)
     assert not valid.any()
+    *gev, valid = native.gev_parameters(empty)
+    assert all(array.shape == (shape[1],) for array in gev)
+    assert valid.shape == (shape[1],)
+    assert not valid.any()
     assert native.pearson_cdf(empty, parameters, parameters, parameters).shape == shape
     assert native.loglogistic_cdf(empty, parameters, parameters, parameters).shape == shape
     _assert_parity(native.samlmu_censored(empty, 0.0), lmoments.samlmu_censored(empty, 0.0))
@@ -1677,7 +1681,7 @@ def test_kernels_reject_unaligned_arrays(layout):
     block = np.arange(1.0, 25.0).reshape(2, 12)
     parameters = np.full(12, 0.5)
     unaligned_block = unaligned_like(block)
-    for kernel in (native.pearson_parameters, native.loglogistic_parameters):
+    for kernel in (native.pearson_parameters, native.loglogistic_parameters, native.gev_parameters):
         with pytest.raises(ValueError, match="unaligned float64 array"):
             kernel(unaligned_block)
     for kernel in (native.pearson_cdf, native.loglogistic_cdf):
@@ -1700,10 +1704,11 @@ def test_kernels_reject_unaligned_arrays(layout):
 
 
 def test_kernels_reject_another_dtype_or_rank():
-    """The censored kernels take 2-D float64 blocks and one-dimensional float64 parameters."""
+    """The censored and GEV kernels take 2-D float64 blocks and one-dimensional float64 parameters."""
     block = np.ones((5, 2))
     parameters = np.ones(2)
     for kernel, arguments in [
+        (native.gev_parameters, [block]),
         (native.samlmu_censored, [block, 3.0]),
         (native.fit_censored, [block, 3.0, "gev"]),
         (native.zero_inflated_parameters, [block, "pe3"]),
