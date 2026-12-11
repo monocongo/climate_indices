@@ -1,0 +1,230 @@
+# Reproducibility package for manuscript 2 (Paper B, the Palmer family)
+
+**Ticket:** REFIMPL-39, [#1641](https://github.com/monocongo/climate_indices/issues/1641). **Map:** [#1602](https://github.com/monocongo/climate_indices/issues/1602). Also FOCUS-12 on the 90-day board.
+**Status:** first slice, written 2026-12-10 at `origin/main` `637f53b5`. It covers Paper B only. It lists every artifact the Palmer studies read or wrote, and the tier and fixture records the package cites, gives one command per study, and fixes the recipe for the bundle. It deposits nothing. The pieces that wait on others are in [Not done here](#not-done-here).
+**Rule for this file:** every licence, digest and URL below is copied from a record in the repository, named in the `Record` column or in the study's own document. Where no record states a licence, the cell says so.
+
+## Identifiers
+
+| Identifier | State on 2026-12-10 | Owner |
+| --- | --- | --- |
+| Software concept DOI (Zenodo, `climate_indices`) | not minted | [#1804](https://github.com/monocongo/climate_indices/issues/1804), after the next release |
+| Software version DOI (the release tag the bundle is cut from) | not minted | #1804 |
+| Bundle DOI (the research layer: recipes, records, stored results; references the software version DOI) | not deposited | maintainer |
+| Fixtures dataset DOI (own versioned record, referenced by the bundle) | not deposited | maintainer |
+
+The maintainer decided on 2026-12-10 that the fixtures get their own versioned dataset record. `CITATION.cff` carries no DOI yet: its header says one "will be registered and added here when available". The last release is `v3.3.0` (2026-11-25). The pre-registration tags are `prereg/1633-1` (on `7d09408abcdddbeb4ee7d423979d3ddaa3bf7a6d`) and `prereg/1639-1` (at `d38ba070`).
+
+Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VHZ](https://doi.org/10.7289/V5D21VHZ), CHIRPS3 [doi:10.15780/G2JQ0P](https://doi.org/10.15780/G2JQ0P), gridMET [doi:10.1002/joc.3413](https://doi.org/10.1002/joc.3413), CRU TS [doi:10.1038/s41597-020-0453-3](https://doi.org/10.1038/s41597-020-0453-3), nClimGrid [doi:10.7289/V5SX6B56](https://doi.org/10.7289/V5SX6B56), USGS gNATSGO soil properties [doi:10.5066/P9TI3IS8](https://doi.org/10.5066/P9TI3IS8).
+
+## Frozen environment
+
+- Python: `uv sync --locked` from `uv.lock`; `requires-python` is `>=3.11,<3.16`. The studies ran on Python 3.14.7 or 3.14.10 and NumPy 2.4.6.
+- Rust: `rust-toolchain.toml` pins `1.99.0`, and `Cargo.lock` pins the crates. `uv run maturin develop --release` builds the extension that the Palmer studies need.
+- Comparators: the Palmer comparators are not in [`comparators.lock.yaml`](comparators.lock.yaml), which covers the SPI, SPEI and PET packages of Paper A. Their pins are in [the pre-registration](palmer-comparison-prereg.md#implementations-and-configurations) (for I15 to I18) and in each `containers/palmer-*/run.sh` (rows I15 to I19 below). I19 is not in the pre-registration; its pin is in `palmer-sibada/run.sh` and `palmer-comparators.md`. Of the Palmer recipes, only the Octave image is pinned by digest. The gfortran version of the `pdi.f` recipe is the host's, recorded and not pinned.
+
+## Artifact inventory
+
+`Form` is one of:
+
+- **shipped:** committed, so it travels with the software archive and the bundle.
+- **derived records only:** the records and digests are committed; the data are not.
+- **retrieval + digest:** not committed; a script or link fetches it from the provider, and a recorded digest checks it.
+- **retrieval + commit pin:** not committed; a clone at a pinned commit fetches it, and no content digest checks it.
+- **not archived:** no copy exists outside the provider's live service or the maintainer's machine.
+
+`SHA-256` is of the file in `Where`, and of the uncompressed file for a committed `.gz` (R1, R7 to R11). For a download it is the digest of the file as served, so I8 and I9 are the digests of the `.gz`. For a directory it is the tier or subset digest that the `Record` states, and for I5 it is the values digest of `input_checksum()`, not a file hash. For I17 it is the digest of the image, and for I19 of the Rcpp source, that the artifact cell names. A dash means the row has no digest. `tests/test_reproducibility_inventory.py` checks that every repository path in `Where` and `Record` exists, that only E1 to E3, I18 and R24 leave the digest blank, and every other digest against its file or its record (and, where the artifact cell states a size, that a record states it too).
+
+| Id | Artifact | Form | Licence | Where | SHA-256 | Record |
+| --- | --- | --- | --- | --- | --- | --- |
+| E1 | `climate_indices` source at the release tag | shipped (software DOI) | BSD-3-Clause AND BSL-1.0, as `pyproject.toml` states it: the Boost.Math-derived Lanczos coefficients keep BSL-1.0, and the self-calibrating implementation's terms are undetermined (`docs/licensing.md`, #1765) | the release tag, pending #1804 | — | `LICENSE`, `THIRD_PARTY_NOTICES.md` and `docs/licensing.md` |
+| E2 | Python environment lock | shipped | BSD-3-Clause AND BSL-1.0 (the project; locked packages keep their own licences) | `uv.lock` | — | `pyproject.toml` |
+| E3 | Rust toolchain pin and crate lock | shipped | BSD-3-Clause AND BSL-1.0: `Cargo.toml` declares BSD-3-Clause, and the crate carries the same BSL-1.0 Lanczos coefficients as E1 | `rust-toolchain.toml` and `Cargo.lock` | — | `Cargo.toml` and `THIRD_PARTY_NOTICES.md` |
+| I1 | T0 synthetic series: generator, grid and manifest (arrays regenerate from the grid) | derived records only | BSD-3-Clause (generated by the project's code) | `intercomparison/inputs/t0/grid.json` | eae1088d2933207af979c8aec70141437496f45cea78f8d276f21216c5315da5 | `intercomparison/inputs/t0/provenance.json` |
+| I2 | T1: 344 CONUS climate divisions, 1895-01 to 2022-12 (`precip`, `pet`, `temp`, `awc`), version 1.0.1 | shipped | `precip`: US Government work, public domain. `awc`: derived from the public NCEI `soilcnst.asc`, whose licence carries to it (`sources.yaml` classes it `unknown`). `pet`: the Thornthwaite PE of NCEI `pdi.f`, which states no licence. `temp`: source not recorded, so no licence basis | `tests/fixture/palmer` and `tests/fixture/palmer_awc.json` | bceae3fe96d76216aa1271304e3758a1f73e0a8842cd00aca952c418d3077dcc | `intercomparison/inputs/t1/provenance.json` |
+| I3 | T1b: monthly series of De Bilt and four GHCN-Daily stations, retrieved 2026-12-04 | shipped | Monthly aggregates, not original NOAA or KNMI data. GHCN-Daily: no redistribution clause found. KNMI: website content CC0 unless stated, which asks for the attribution "bron: KNMI"; no licence naming `etmgeg_260` found. The maintainer decided to commit all five | `intercomparison/inputs/t1b/series` | 9410e7347c2827a6b266197a2a7d830156a7ef99834d1a59340747f7d15bea1a | `intercomparison/inputs/t1b/provenance.json` |
+| I4 | T2/morocco-chirps3: `mar_cli_chirps3_month1_1981_2024c.nc`, 34,164,848 bytes | not archived; deposit candidate | CHIRPS3 is CC BY 4.0. The World Bank (GOST/DEC) extract's own terms were not found, and its metadata names no licence | [Google Drive file](https://drive.google.com/file/d/1Px9dOCoqY7Ro-22Nl4pPKUOpJEb7AHsD/view), linked from xclim issue 2091 | 19e2f96275233cc88030639e641b2fe09d49937f315b5b1a3e97c819f6d28cea | `intercomparison/inputs/t2/morocco-chirps3/provenance.json` |
+| I5 | T2/acf-gridmet: calendar-month sums of gridMET `pr`, `eto`, `etr`, 540 months, 133 x 58 cells, about 48 MB | not archived (Earth Engine read; a local cache holds the values); deposit candidate | Earth Engine catalog: "in the public domain and is free of known copyright restrictions"; it asks users to cite the source and the date of acquisition. The gridMET home page was only partly read | [Earth Engine collection IDAHO_EPSCOR/GRIDMET](https://developers.google.com/earth-engine/datasets/catalog/IDAHO_EPSCOR_GRIDMET) | acbafbb5b9e6174a7c0c10bae0d0dc9f20e0eeb37ce9ce70c4e4b85e808ead4e | `intercomparison/inputs/t2/acf-gridmet/provenance.json` |
+| I6 | T3/speibase-divisions: CRU TS 4.09 cells in divisions 0101, 3405 and 0205 | shipped | Open Government Licence v3; attribution: "CRU TS 4.09 data developed by the Climatic Research Unit (CRU) at the University of East Anglia" | `tests/fixture/speibase_cru_ts` | 4f79aebb1782edf1cd5c093b9df5c3e6ebb1b7d089d0c72cdc13cf41fe26c088 | `tests/fixture/speibase_cru_ts/provenance.json` |
+| I7 | T3/global-sample: 1,000 cells in five aridity strata (records and cell list; arrays not committed) | derived records only | Open Government Licence v3; attribution requested: "Climatic Research Unit (University of East Anglia) and Met Office" | `intercomparison/inputs/t3` | 8472cd2edd3d1be834fd59f2213c034515a8cc9cc057bf72af3f0689b4d52ffb | `intercomparison/inputs/t3/provenance.json` |
+| I8 | CRU TS 4.09 `pre`, `cru_ts4.09.1901.2024.pre.dat.nc.gz`, 692,801,358 bytes | retrieval + digest | Open Government Licence v3; attribution requested: "Climatic Research Unit (University of East Anglia) and Met Office" | [CRU download](https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.09/cruts.2503051245.v4.09/pre/cru_ts4.09.1901.2024.pre.dat.nc.gz) | 2b0a8dc6a2969c28de8bfa89cfc569d12c706db7417b686837d7dc7c09b70aa5 | `intercomparison/inputs/t3/sources.json` (raw digests and sizes; `intercomparison/inputs/t3/provenance.json` points here) |
+| I9 | CRU TS 4.09 `pet`, `cru_ts4.09.1901.2024.pet.dat.nc.gz`, 72,360,844 bytes | retrieval + digest | Open Government Licence v3; attribution requested: "Climatic Research Unit (University of East Anglia) and Met Office" | [CRU download](https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.09/cruts.2503051245.v4.09/pet/cru_ts4.09.1901.2024.pet.dat.nc.gz) | 068563688aa559a41ca923ea1769795221bbb750085b743cab243ac6934d8b77 | `intercomparison/inputs/t3/sources.json` (raw digests and sizes; `intercomparison/inputs/t3/provenance.json` points here) |
+| I10 | T4/nclimgrid: 469,758 land cells by 528 months, 1981-01 to 2024-12 (records only) | derived records only | NOAA data disseminated through NODD are open to the public. This tier is a reduced, modified derivative and implies no NOAA endorsement | `intercomparison/inputs/t4` | b8f5cad31c4ea3578bdd70d0cf53b7e04183a01a4eb346ef709e52a79c4433ce | `intercomparison/inputs/t4/provenance.json` |
+| I11 | nClimGrid `nclimgrid_prcp.nc`, pinned retrieval 2026-09-22, 1,796,927,222 bytes. The endpoint has since replaced the object | not archived; archiving the pinned bytes is owed by #1641 | NOAA data disseminated through NODD are open to the public and can be used as desired | [NODD bucket](https://noaa-nclimgrid-monthly-pds.s3.amazonaws.com/nclimgrid_prcp.nc) (live object differs) | 85118392e6be2321b76472631290916d45e81865866ee0d950fb1ad9b14b9c44 | `intercomparison/inputs/t4/sources.json` |
+| I11b | nClimGrid `nclimgrid_prcp.nc`, retrieval 2026-11 (2026-11-12, browser quarantine stamp), 1,799,212,297 bytes, 1895-01 to 2026-10. The gridded study ran on this copy; the live object matches it by size and CRC32 only, so it is probably still obtainable | not archived; deposit candidate | NOAA data disseminated through NODD are open to the public and can be used as desired | [NODD bucket](https://noaa-nclimgrid-monthly-pds.s3.amazonaws.com/nclimgrid_prcp.nc) | cb0e87d5f6e054bafded01eea1d3154efb7f7b3b4a3aac4d05a469439327fb59 | `intercomparison/inputs/t4/sources.json` |
+| I12 | nClimGrid `nclimgrid_tavg.nc`, pinned retrieval 2026-10-04, 1,524,227,199 bytes. The endpoint has since replaced the object | not archived; archiving the pinned bytes is owed by #1641 | NOAA data disseminated through NODD are open to the public and can be used as desired | [NODD bucket](https://noaa-nclimgrid-monthly-pds.s3.amazonaws.com/nclimgrid_tavg.nc) (live object differs) | 2a737e46bc08967912a320a0bcdd7a4c7fcb9d1ac1371e7fb321d9f0aa8b4d00 | `intercomparison/inputs/t4/sources.json` |
+| I12b | nClimGrid `nclimgrid_tavg.nc`, retrieval 2026-11 (2026-11-12, browser quarantine stamp), 1,526,010,887 bytes, 1895-01 to 2026-10. The gridded study ran on this copy; the live object matches it by size and CRC32 only, so it is probably still obtainable | not archived; deposit candidate | NOAA data disseminated through NODD are open to the public and can be used as desired | [NODD bucket](https://noaa-nclimgrid-monthly-pds.s3.amazonaws.com/nclimgrid_tavg.nc) | 26061ee94c6b1d7c3dc4f5a49574d6095d99a30077a0a4099a379c98b7d62a9a | `intercomparison/inputs/t4/sources.json` |
+| I13 | USGS gNATSGO available water capacity, `awc_gNATSGO_US.tif`, 1,107,534,422 bytes (browser download) | retrieval + digest | USGS copyright policy: USGS-authored data are in the US public domain. The DataCite record lists no rights, and the item page was not read | [doi:10.5066/P9TI3IS8](https://doi.org/10.5066/P9TI3IS8) | d31bca9a73a3bd5cd68c8a769e35bf1948d17cb58e56e10dad5f1b71c91bf2b5 | `docs/research/reference-papers/gridded-palmer-conus.md` |
+| I14 | NCEI division polygons, `CONUS_CLIMATE_DIVISIONS.shp.zip`, 35,544,701 bytes | retrieval + digest | not recorded for this file; the polygons are not redistributed | [NCEI download](https://www.ncei.noaa.gov/pub/data/cirs/climdiv/CONUS_CLIMATE_DIVISIONS.shp.zip) | edcfadfd390f41eafb8cd4e112d3ead7444a25e505f43fa29107f0c64516aeb3 | `docs/research/reference-papers/gridded-palmer-conus.md` |
+| I15 | NCEI `pdi.f`, 33,877 bytes, last modified 2013-04-03 | retrieval + digest | not stated; `sources.yaml` classes it `unknown` | [NCEI download](https://www1.ncdc.noaa.gov/pub/data/nidis/software/ncei/palmer/pdi.f) | e0c58ccbdc5fe694e9218e317065cf14cb6095de329e1dd43087fab67f20cb9e | `docs/research/reference-papers/containers/palmer-ncei-pdi/run.sh` |
+| I16 | NCEI `soilcnst.asc`, 17,286 bytes, last modified 1998-01-12 | retrieval + digest | not stated; `sources.yaml` classes it `unknown` | [NCEI download](https://www1.ncdc.noaa.gov/pub/data/nidis/software/ncei/palmer/soilcnst.asc) | 40fc3a55a0c91aa1f83ce753b45950b2dbebad7c2fb7d23c9e829416cae588c2 | `docs/research/reference-papers/containers/palmer-ncei-pdi/run.sh` |
+| I17 | `JonKing93/pdsi` at `9a636117577f476a93f206897fb91dc94d4eddc2`, run in the Octave image whose digest is in the next column | retrieval + digest (clone at the pinned commit; nothing committed) | MIT per the `run.sh` header, not verified; `sources.yaml` classes it `unknown` | [JonKing93/pdsi](https://github.com/JonKing93/pdsi), and the Docker image gnuoctave/octave | 100d394c57b86469748d26ddafcf73a1074338a66dabcababe2e4e05146772b9 | `docs/research/reference-papers/containers/palmer-jonking93/run.sh` |
+| I18 | `ktripa/scpdsi-tools` at `c73b22c89218236e766fbf2895f2a16ebd8f366e` (main on 2026-10-21) | retrieval + commit pin (nothing committed) | MIT per the `run.sh` header, not verified; no `sources.yaml` entry | [ktripa/scpdsi-tools](https://github.com/ktripa/scpdsi-tools) | — | `docs/research/reference-papers/containers/palmer-ktripa/run.sh` |
+| I19 | `Sibada/scPDSI` 0.1.3 at `10f8c3b20465fca0547f2df60e2759d61d3d66b3`, with the Rcpp 1.1.2 source whose digest is in the next column | retrieval + digest (clone at the pinned commit; nothing committed) | GPL-3 | [Sibada/scPDSI](https://github.com/Sibada/scPDSI) | 2746cf2fb188e5f0a84dbf5c8f68915b54564ed33e5754572f174e7b32e7f4f3 | `docs/research/reference-papers/containers/palmer-sibada/run.sh` |
+| I20 | NCEI nClimDiv operational Palmer indices, 344 divisions (comparison targets) | shipped | US Government work, public domain | `tests/fixture/nclimdiv` | c1bf2b37296d2518ffda33ad5445f2ec3d5958397bb686e30c12524bb9d0857f | `tests/fixture/nclimdiv/provenance.json` |
+| I21 | Palmer (1965) Tables 1, 2, 3, 4, 9 and 12, transcribed | shipped | Assumed US Government work (Weather Bureau); the scan is not redistributed | `tests/fixture/palmer_literature` | 11bc44590b3ad453466a4799995830c45ed28064d62903741b215adcda3aca5b | `tests/fixture/palmer_literature/provenance.json` |
+| I22 | Palmer (1965) scan, 65 pages (the transcription's source) | not archived | `sources.yaml`: licence unknown, not committable | [NCEI download](https://ncei.noaa.gov/monitoring-content/temp-and-precip/drought/docs/palmer.pdf) | 9b52259f8732de597f4c8c34982b196a03a5dc2668fdca0d0a5b22cf60d1e65f | `tests/fixture/palmer_literature/README.md` |
+| R1 | REFIMPL-31 (#1633) per-division metrics of the registered comparison; gzip, digest of the uncompressed file | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/metrics.json.gz` | c6bcc95cb39be1b262628698b08501656fca2dcafc0acfbebcd100193be50b57 | — |
+| R2 | REFIMPL-31 inputs: checksums and provenance of every run | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/inputs.json` | 85387e143500611de6d42cbfe8d892b5942f1747ca76d9887829ae414a660283 | — |
+| R3 | REFIMPL-31 stage attribution | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/attribution.json` | 5dd3d1503e3013003bfaf849ab9b2eeb23fe097498eb4f0907ca988ec0ddc6cf | — |
+| R4 | REFIMPL-31 verdicts of the registered hypotheses | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/verdicts.json` | 2ab922247acd00121db2b90f00c452efef690b775b576cb4c63b3a6ec4f98a2f | — |
+| R5 | REFIMPL-31 exploratory summary (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/exploratory.json` | 60d10aee27160a8aa678ae29c1911fbe709e980d0157779003c771e33ae8bd0c | — |
+| R6 | REFIMPL-31 `pdi.f` one process per division (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json` | 9c149cb05589f55edcda9491e3c6b67a1b3a82907649eeea0ba6094b2dcdf736 | — |
+| R7 | REFIMPL-34 (#1636) parity report, `aarch64-apple-darwin`, run 46069019548 at `b3854aaf`; gzip, digest of the uncompressed file | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz` | db16f5022b9f78494a89f02c4fdf4c72e229bca1b7dd36533f2d6dc10457e3be | — |
+| R8 | REFIMPL-34 (#1636) parity report, `aarch64-unknown-linux-gnu`, run 46069019548 at `b3854aaf`; gzip, digest of the uncompressed file | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-34-parity/results/parity-aarch64-unknown-linux-gnu.json.gz` | 596f39c1e57cee2f187dcf2c64827bb94a1c060e980937ec6a1fc91dfdcc9069 | — |
+| R9 | REFIMPL-34 (#1636) parity report, `x86_64-apple-darwin`, run 46069019548 at `b3854aaf`; gzip, digest of the uncompressed file | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz` | 2c94d10b429c289958646ba7ce7c3638950724492fb9c8a8faad19274b0ebff1 | — |
+| R10 | REFIMPL-34 (#1636) parity report, `x86_64-pc-windows-msvc`, run 46069019548 at `b3854aaf`; gzip, digest of the uncompressed file | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz` | af532e888d07233ec26a9890652174897c9649522206e1ebb72441bc1352b6a6 | — |
+| R11 | REFIMPL-34 (#1636) parity report, `x86_64-unknown-linux-gnu`, run 46069019548 at `b3854aaf`; gzip, digest of the uncompressed file | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz` | e41726de7db4795a5a40cd6110bf193bd6178e22bdc2286cb124bc39b1fad119 | — |
+| R12 | REFIMPL-29 (#1631) recursion-divergence results | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/palmer-recursion-divergence-results.json` | 499e147850432e264819ac73b0749a3a6dd25e24905780d298b102025325ba39 | — |
+| R13 | REFIMPL-29 minimal divergence sequences | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/palmer-recursion-divergence-sequences.json` | c682cefe030d2ad6aac4433db1d02e8e45cbd28ca2afa4f1b6e3347091bf755b | — |
+| R14 | REFIMPL-33 (#1635) scPDSI rescale-pass measurement | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/scpdsi-rescale-passes.json` | d2c01aa0e0198e6d072384f98beef146f091514ab4aec5fbbd068706a67f2bfc | — |
+| R15 | REFIMPL-36/37 (#1638, #1639) gridded Palmer manifest, first run | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-palmer-conus-manifest.json` | 5c125175d3f29c1a3706df38c2972a6cedabeaf4c7c9fb4fac768108feb08df3 | — |
+| R16 | Same, second run (H1) | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-palmer-conus-manifest-run2.json` | b341bccd7f9066240f9bab660404b4792e078c7aacc672f492495b4d85bc2cc6 | — |
+| R17 | Same, after amendment A2 | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-palmer-conus-manifest-a2.json` | d6352861d0e70eb1a7cf841aa76e77415c80fe807a414ceba9813143551396e2 | — |
+| R18 | Gridded Palmer Rust-versus-Python parity record | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-palmer-conus-parity.json` | 4e26e0772bddff9bcc84f15d9784f23ead81cec198e31635baef3a183353dcaf | — |
+| R19 | Gridded Palmer divisional comparison record | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-palmer-conus-divisions.json` | 75728abe1b0971e4581451e21721075d7ad90da2c73b5a461e6a51256dea4d07 | — |
+| R20 | Gridded Palmer failure list | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-palmer-conus-failures.json` | 139ab2939f466a712d113c25451add0929e5c012aa4e95acefcdd764797b70ed | — |
+| R21 | REFIMPL-35 (#1637) benchmark samples, comparators, at `379c6962` | shipped | BSD-3-Clause (project output) | `benchmarks/results/palmer_performance_comparators_20261205T230113Z.json` | ab590da4acbd15afe4a58df7d84c9d56b7ad749b47323af4334f72b97dc5cf18 | — |
+| R22 | REFIMPL-35 benchmark samples, 1024-cell subset and full grid | shipped | BSD-3-Clause (project output) | `benchmarks/results/palmer_performance_grid_20261205T232246Z.json` | 0686461ea72452e0c2e21af32c307a4f8d7c2c3bb08d0d15b7a3761421628a3e | — |
+| R23 | REFIMPL-35 benchmark samples, series and divisions | shipped | BSD-3-Clause (project output) | `benchmarks/results/palmer_performance_library_20261205T231309Z.json` | d47d0049998097fe0beba7ef3e681b88937ab2e3631cc139311ab3607f843778 | — |
+| R24 | Gridded Palmer output `palmer.zarr` (Zarr v3, 7.4 GiB; `run` writes it in about two minutes) | not archived | BSD-3-Clause (project output), derived from T4 | the run's output directory, not committed | — | — |
+| R25 | REFIMPL-36 (#1638) per-cell driver prototype, every 10th latitude and longitude | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-scpdsi-prototype-results.json` | 25e1952a4ea3b837dcdcfc377951c7a5c641dad86d9ea651f7bdd7684641b17b | — |
+| R26 | Same, full grid | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-scpdsi-prototype-full-grid-results.json` | a7415c43d39d0a1adca9484763e701626af8fa9400e3ba4b0762de3068c4424a | — |
+
+**Before depositing.** These are the open points that the records state; none is settled here.
+
+- **I2.** `temp` has no recorded source, and `awc` and `pet` derive from NCEI files that state no licence. A dataset record needs a licence field, so the maintainer decides how to describe these.
+- **`palmer/` outputs.** The record says the `sc*` arrays come from GPL-3 code that is not distributed here. Whether the dataset record describes them as project output, as oracle output, or leaves them out is the maintainer's decision.
+- **I4.** Confirm the extract's terms, and credit the World Bank extraction and the NCO dimension reordering (CC BY 4.0 asks for attribution and an indication of changes). The file exists only on Google Drive today.
+- **I5.** A deposited file must reproduce the values digest with `input_checksum()` in `scripts/earthengine_climate_engine_pilot.py`. Only the local cache holds these values outside Earth Engine, and `inputs.md` says a read with a different digest is not this subset.
+- **I11 to I12b.** The pinned bytes (I11, I12) cannot be downloaded again. The gridded study ran on the 2026-11 copies (I11b, I12b), which the live objects match only by size and CRC32, not by SHA-256. The tier content digest matched both pairs, so a download is accepted when `intercomparison/t4_nclimgrid.py prepare` (the `verify` and `prepare` commands, with `--prcp` and `--tavg`, are in [the T4 section](inputs.md#t4-nclimgrid-conus)) reports that digest. Which copies to deposit, about 3.3 GB each pair, is the maintainer's decision.
+- **I13.** Read the ScienceBase item page before any deposit.
+- **I15 to I19.** I15 and I16 are downloaded and checked by digest; I17 to I19 are cloned at the pinned commit. None is redistributed, and their licences stay as recorded.
+- **Tag archive (E1).** The tag also carries `tests/fixture/`, and some trees there are under other terms: `nclimgrid_awc/` is CC BY-NC 4.0, `speibase/` is unresolved between ODbL 1.0 and CC BY 4.0, and the `sc*` oracle arrays derive from GPL-3 code. One licence field for the tag would misrepresent them; describe the mixed terms, or leave those trees out of the deposit.
+- **R-rows.** Results are the project's own output. The gridded manifests hold digests and counts, not nClimGrid values. R24 is not archived, and figure 1 of the gridded study needs it (a rerun of `run`, about 12 GiB of memory), so whether to deposit it is the maintainer's decision.
+
+## Fixtures dataset
+
+The fixtures dataset record holds the trees the Paper B studies read, taken from `tests/fixture/` at the release tag:
+
+| Tree | Role in Paper B | Licence basis |
+| --- | --- | --- |
+| `palmer/` | T1 inputs for 344 divisions (`precips.npy`, `pet.npy`, `temps.npy`), plus outputs beside them. These are not NCEI data: the library's own standard-Palmer arrays (`pdsi`, `phdi`, `pmdi`, `zindex` and the `alphas`, `betas`, `gammas`, `deltas` coefficients), and the `sc*.npy` and `scdurfact.npy` arrays from the Sibada/scPDSI C++ oracle (GPL-3), which was built and run outside the repository with only the numbers committed | I2 for the inputs. Outputs: `tests/fixture/palmer/provenance.json`, which states no licence for the oracle arrays |
+| `palmer_awc.json` | T1 `awc` | I2 |
+| `nclimdiv/` | NCEI Palmer indices, the comparison targets | I20 |
+| `palmer_literature/` | transcribed Palmer (1965) tables for [#1630](https://github.com/monocongo/climate_indices/issues/1630) | I21 |
+
+Left out of this slice:
+
+- `nclimgrid_awc/`: POLARIS v1.0 is CC BY-NC 4.0, and the gridded study used the USGS gNATSGO file (I13) instead.
+- `speibase_cru_ts/` (I6): no study named in this document reads it, so it stays with the software archive.
+- `speibase/` (its licence is unresolved between ODbL 1.0 and CC BY 4.0), `ncei_spi/`, the EDDI trees and the rest: they belong to other studies. The golden SPI and SPEI fixtures and their DOI are [#1817](https://github.com/monocongo/climate_indices/issues/1817) (conditional).
+
+## One command per study
+
+Each row names the entry point and links to the study's own reproduction section. That section's setup and revision take precedence over the common steps here: a checkout of the software version, `uv sync --locked`, `uv run maturin develop --release`, and the fixtures dataset unpacked into `tests/fixture/` when the checkout lacks it.
+
+| Study | Ticket | Command | Where the rest is | Compare with |
+| --- | --- | --- | --- | --- |
+| Palmer (1965) literature check | [#1630](https://github.com/monocongo/climate_indices/issues/1630) | `uv run pytest -m validation tests/test_palmer_literature.py` (20 tests; without `-m validation` the default `addopts` collects none and pytest exits 5) | [fixture README](../../../tests/fixture/palmer_literature/README.md) | pass or fail |
+| Recursion divergence | [#1631](https://github.com/monocongo/climate_indices/issues/1631) | In a checkout of `9e99e05f` (the merge of [#1658](https://github.com/monocongo/climate_indices/pull/1658)), not the release tag: `uv run python scripts/characterize_palmer_recursion_divergence.py` (about 10 minutes; it exits 1 because H5 fails, as the study reports), then `uv run python scripts/find_palmer_minimal_sequences.py` (about 4). Neither script exists at the study pin `46481c48`. Since [#1665](https://github.com/monocongo/climate_indices/issues/1665), the first script refuses to run, because `_palmer_pdi.py` no longer matches that pin | [Status line](palmer-recursion-divergence.md) | R12, R13; the study reports byte-identical reruns |
+| Pre-registered comparison | [#1633](https://github.com/monocongo/climate_indices/issues/1633) | the "Analysis code" block, then `verdicts.py` and `exploratory.py summary` | [Analysis code](palmer-comparison-prereg.md#analysis-code), [Reproduce](palmer-comparison.md#reproduce) | R1 to R6. The stored `metrics.json.gz` regenerates R4 and R5 without the containers (see [Fresh-machine check](#fresh-machine-check)) |
+| scPDSI rescale passes | [#1635](https://github.com/monocongo/climate_indices/issues/1635) | `uv run python scripts/measure_scpdsi_rescale_passes.py` | [Measurement](scpdsi-decisions.md#measurement) | R14 |
+| Rust and Python parity | [#1636](https://github.com/monocongo/climate_indices/issues/1636) | `uv run python scripts/measure_palmer_parity.py measure --out parity.json` (about 25 seconds), then `compare` | [Status line](palmer-rust-parity.md) | R7 to R11 |
+| Performance | [#1637](https://github.com/monocongo/climate_indices/issues/1637) | the Commands block in the benchmark README | [Palmer family performance](../../../benchmarks/README.md#palmer-family-performance-refimpl-35-1637) | R21 to R23 (hours; the full grid takes about three) |
+| Gridded scPDSI prototype | [#1638](https://github.com/monocongo/climate_indices/issues/1638) | `uv run python scripts/prototype_gridded_scpdsi.py prepare`, then `sweep` (arguments and setup in Reproduce) | [Reproduce](gridded-scpdsi-prototype.md#reproduce) | R25, R26 |
+| Gridded Palmer, CONUS | [#1638](https://github.com/monocongo/climate_indices/issues/1638), [#1639](https://github.com/monocongo/climate_indices/issues/1639) | `uv run python scripts/prototype_gridded_scpdsi.py prepare`, then `uv run python scripts/gridded_palmer_conus.py run`, `parity` and `divisions` (arguments and setup in Reproduce) | [Reproduce](gridded-palmer-conus.md#reproduce) | R15 to R20 |
+
+The stored parity reports are plain JSON once gunzipped. `compare` does not read `.gz`:
+
+```bash
+mkdir -p stored
+for T in aarch64-apple-darwin aarch64-unknown-linux-gnu x86_64-apple-darwin x86_64-pc-windows-msvc x86_64-unknown-linux-gnu; do
+  gunzip -c "intercomparison/studies/refimpl-34-parity/results/parity-$T.json.gz" > "stored/parity-$T.json"
+done
+uv run python scripts/measure_palmer_parity.py compare stored/parity-aarch64-apple-darwin.json parity.json
+```
+
+On macOS arm64 the last command must print `rust: 2 reports, 0 differing outputs`, and the same with `--backend python`. On another platform it reports the differences that [`palmer-rust-parity.md`](palmer-rust-parity.md) tabulates: against the macOS arm64 report, 1,980 Rust outputs on either Linux target, 9 on macOS x86-64 and 14 on Windows; and for the Python path 1,980 on Linux aarch64, 23 on Linux x86-64, 9 and 14.
+
+## Figures and tables
+
+| Item | Spec | Numbers come from | Regenerate command |
+| --- | --- | --- | --- |
+| Tables 1 to 5 and figures 1 to 3 of the comparison | [Specifications for manuscript 2](palmer-comparison.md#specifications-for-manuscript-2) | R1 to R6; figure 2 also needs the month of each difference, which `exploratory.py` does not write yet | pending, [#1642](https://github.com/monocongo/climate_indices/issues/1642) |
+| Divergence figures | [Figure specifications](palmer-recursion-divergence.md) | R12, R13 | pending, #1642 |
+| Parity sentence and table | [Sentence for the manuscript](palmer-rust-parity.md#sentence-for-the-manuscript) | R7 to R11 | pending, #1642 |
+| Performance table and figure | [palmer-performance.md](palmer-performance.md) | R21 to R23 | pending, #1642 |
+| Gridded Palmer figures | [Figure specifications](gridded-palmer-conus.md#figure-specifications) | R15 to R20; figure 1 maps the grid and needs R24, a rerun of `run` | pending, #1642 |
+
+The figure and table pipeline is REFIMPL-40, #1642. Its command is not cited here until it merges. Once it does, replace each `pending` with the command and a digest of its output.
+
+## Bundle recipe
+
+The bundle is the research layer: recipes, tier records, studies, stored results and the environment files. It leaves out everything else that the software version archives (`src/`, `crates/`, `tests/`, `hatch_build.py`, `README.md` and the rest of `docs/`), and the fixtures dataset holds the Paper B trees of `tests/fixture/`. A reader unpacks the bundle at the root of a checkout of the software version with `tar -xzf <bundle>.tar.gz --strip-components=1`, and the fixtures dataset into `tests/fixture/`.
+
+Cut it from the release tag, on a clean clone. Depositing it is a maintainer step. The parentheses make a subshell that stops at the first failure, including one inside the checksum pipeline, so a missing `TAG` cannot leave a partial `SHA256SUMS`, and a rerun starts clean:
+
+```bash
+(
+  set -euo pipefail
+  TAG="${TAG:?set TAG to the release tag}"
+  BUNDLE="climate_indices-reproducibility-$TAG"
+  PATHS=(docs/research/reference-papers intercomparison scripts benchmarks LICENSE CITATION.cff pyproject.toml uv.lock Cargo.toml Cargo.lock rust-toolchain.toml)
+  git archive --format=tar.gz --prefix="$BUNDLE/" --output="$BUNDLE.tar.gz" "$TAG" -- "${PATHS[@]}"
+  rm -rf "$BUNDLE.d"
+  mkdir "$BUNDLE.d"
+  tar -xzf "$BUNDLE.tar.gz" -C "$BUNDLE.d"
+  (cd "$BUNDLE.d/$BUNDLE" && LC_ALL=C find . -type f | LC_ALL=C sort | xargs shasum -a 256) > SHA256SUMS
+)
+```
+
+To verify a deposit, put the tarball and `SHA256SUMS` in one directory, extract the tarball, and run `(cd climate_indices-reproducibility-<tag> && shasum -a 256 -c ../SHA256SUMS)`.
+
+Deposit the tarball and `SHA256SUMS`, list the software version DOI and the fixtures dataset DOI as related identifiers, and then write the bundle DOI into the Availability Statement. I4, I5, I11, I11b, I12 and I12b are not in the repository, so `PATHS` cannot carry them; whether the maintainer adds those files is the decision under "Before depositing".
+
+## Draft Availability Statement for manuscript 2
+
+The venue is open ([#1812](https://github.com/monocongo/climate_indices/issues/1812)). The [portfolio](portfolio.md) records the AMS rule, from a search summary that it has not confirmed against the AMS page: archive data and software in FAIR-aligned repositories and cite them with persistent identifiers in an Availability Statement after the Acknowledgments. A GMD submission would call it "Code and data availability" and ask for the same content. Angle brackets are values that do not exist yet.
+
+> **Availability Statement.** The software is `climate_indices` version `<version>`, archived at `<software version DOI>` (all versions: `<software concept DOI>`) under the BSD-3-Clause licence, with the Boost.Math-derived coefficients under BSL-1.0; the self-calibrating implementation's terms remain undetermined (#1765). The recipes, pre-registrations, tier records, stored results and per-study reproduction commands for this study are archived at `<bundle DOI>`, which references that software version. The fixtures that the studies read, namely 344 climate-division series, the NCEI nClimDiv Palmer indices and the transcribed tables of Palmer (1965), are archived as version `<fixtures version>` at `<fixtures dataset DOI>` under `<licence(s), pending the decisions on I2 and the palmer/ oracle arrays>`. The input data are public: NOAA nClimGrid-Monthly (Vose et al., 2014, doi:10.7289/V5SX6B56) and NCEI nClimDiv. The terms of the USGS soil properties dataset (doi:10.5066/P9TI3IS8) and of the NCEI climate-division polygons are not yet confirmed (I13, I14). NOAA replaces the nClimGrid files in place. The pinned retrievals can no longer be downloaded, and the gridded study ran on the 2026-11 retrieval; the archive holds the digests of both and the content digest of the 1981 to 2024 window, and `<state which copies are deposited>`. Comparator programs (NCEI `pdi.f`, JonKing93/pdsi, ktripa/scpdsi-tools, Sibada/scPDSI) are not redistributed; the bundle gives the pinned commits and, for the downloaded sources, the checksums that the recipes verify. The tables and figures are regenerated by `<command of #1642>`.
+
+## Not done here
+
+| Piece | Why | Owner |
+| --- | --- | --- |
+| Software concept and version DOIs, and writing them into `CITATION.cff` and the README | waits for the next release | #1804 |
+| Deposit of the bundle and of the fixtures dataset | only the maintainer deposits | maintainer |
+| Regenerate command for figures and tables | the pipeline is unmerged | #1642 |
+| Paper A rows and its availability statement | Paper A is a separate slice | [#1808](https://github.com/monocongo/climate_indices/issues/1808), [#1643](https://github.com/monocongo/climate_indices/issues/1643) |
+| Archive of the pinned nClimGrid bytes, and the T2 files | decisions in "Before depositing" | maintainer |
+| The full run from the deposited bundle, on a machine that has only the DOIs | needs every item above | the last #1641 pull request |
+
+## Fresh-machine check
+
+Steps, each run in a fresh clone with nothing carried over:
+
+1. **Stored parity reports against a new measurement** (REFIMPL-34). Check out `b3854aaf`, run `uv sync --locked` and `uv run maturin develop --release`, then `measure --out parity.json`. Gunzip the stored `parity-aarch64-apple-darwin` report as above (from the branch or `main` that holds it, with `git show <ref>:<path> | gunzip`) and run `compare` against `parity.json`. All 3,440 output digests must match on macOS arm64. Then check out the head of the branch, run `uv sync --locked` and `uv run maturin develop --release` again (without the rebuild, `measure` would run the old extension), run `measure`, and compare it with the same stored report, to confirm that the Rust-equals-Python result (H1: maximum difference 0.0 on macOS arm64) holds on the current code.
+2. **Stored metrics against stored results** (REFIMPL-31). In a clone of the branch head, copy `inputs.json`, `attribution.json` and `metrics.json.gz` from `intercomparison/studies/refimpl-31-palmer/results/` to a directory outside the clone, and pass that directory as an absolute path (the scripts refuse a relative path that leaves the working directory). Run `verdicts.py` and `exploratory.py summary` on that directory, and `diff` the two files they write against the committed `verdicts.json` and `exploratory.json`. Both scripts write beside their inputs, so never point them at the committed directory.
+3. **Inventory test.** `uv run pytest tests/test_reproducibility_inventory.py`.
+
+### Run record
+
+Run on 2026-12-10 (local time) on an Apple M5 (4 performance and 6 efficiency cores), 32 GB, macOS 27.2.1, Python 3.14.7, NumPy 2.4.6, rustc 1.99.0 (`b940084d7`), uv 0.13.13. The machine was not idle. The 1-minute load average was between 4.7 and 6.2 for the two `measure` runs and the step 2 scripts, and about 10.9 when the first build started, just after the full test suite. The user's own applications held the load, so the times are upper bounds, not benchmarks.
+
+Both clones were made with `git clone` from the maintainer's local checkout and not from GitHub, because the branch was unpushed. The stored reports were read from the branch ref with `git show <ref>:<path> | gunzip`, as step 1 says.
+
+| Step | Commit | What ran | Result | Time |
+| --- | --- | --- | --- | --- |
+| 1 | `b3854aaf` | `uv sync --locked`; `uv run maturin develop --release` (24 crates compiled from scratch); `measure --out parity.json` | 344 divisions; maximum Rust-versus-Python difference 0.0; no sign, NaN or infinity mismatch; Rust identical to Python in all 344 divisions | sync 0.7 s (cached packages); build 9.1 s; measure 31.1 s wall, 72 s user |
+| 1 | `b3854aaf` | `compare` of that report with the stored `parity-aarch64-apple-darwin` (R7), for each backend | `rust: 2 reports, 0 differing outputs` and `python: 2 reports, 0 differing outputs`: all 3,440 output digests match the CI run | seconds |
+| 1 | `3f6ed671` (branch head, `origin/main` `637f53b5` plus the two commits before this record) | build; `measure`; `compare` with R7 | H1 holds on current code: maximum difference 0.0, 344 identical divisions, no mismatch; 0 differing outputs on both backends | build 8.4 s; measure 36.2 s wall, 91 s user |
+| 2 | `3f6ed671` | `verdicts.py` and `exploratory.py summary` on a copy of `inputs.json`, `attribution.json` and `metrics.json.gz` | `verdicts.json` and `exploratory.json` are byte-identical to the committed files (digests R4 and R5). The verdict script prints `expectation 2: FAIL (H2a, H2b, H2c, H2d)`, which lists the members of the expectation: H2a and H2b fail, as registered, and H2c and H2d pass | 0.7 s and 0.6 s |
+| 3 | `3f6ed671` | `uv run pytest tests/test_reproducibility_inventory.py` | 50 passed | 0.1 s |
+| 3 | `3f6ed671` | `uv run pytest -m validation tests/test_palmer_literature.py` | 20 passed | 0.04 s |
+
+The whole-file digest of a new `parity.json` differs from the stored report, because each report embeds the machine's toolchain strings and extension path. Only the per-output digests that `compare` reads are comparable.
+
+The check found one error in this document: the first draft gave `uv run pytest tests/test_palmer_literature.py` for #1630, which collects no tests (see the study table). The inventory had 49 rows and its test 50 cases at `3f6ed671`; the table shipped here has 53 rows and its test 54 cases, which pass.
+
+**Not run in this slice.** The other four platforms of the parity run (they exist only in CI). The commands for #1631 (about 14 minutes), the pre-registered #1633 reruns from the containers, #1635, #1637 (hours), and #1638 and #1639 (about 3.3 GB of nClimGrid, a soil file, and about 12 GiB of memory). The T2, T3 and T4 downloads. The full run from deposited DOIs belongs to the last #1641 pull request.
