@@ -141,8 +141,10 @@ def test_a_value_that_is_not_finite_stops_the_construction(
 def test_a_repeated_hour_stops_the_construction(hourly: dict[str, np.ndarray]) -> None:
     index = np.arange(len(HOURS))
     index[1001:] -= 1  # hour 1000 appears twice and the last hour is lost
+    hours = HOURS[index]
+    repeated = {name: values[index] for name, values in hourly.items()}
     with pytest.raises(SystemExit, match="consecutive"):
-        era5.daily_from_hourly(hours=HOURS[index], lon=0.0, **{name: values[index] for name, values in hourly.items()})
+        era5.daily_from_hourly(hours=hours, lon=0.0, **repeated)
 
 
 def test_a_series_with_fewer_values_than_stamps_stops_the_construction(hourly: dict[str, np.ndarray]) -> None:

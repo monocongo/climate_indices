@@ -74,6 +74,7 @@ VARIABLES = (
 HOURLY = ("t2m", "d2m", "sp", "u10", "v10", "ssrd")
 HOURLY_UNITS = {"t2m": "K", "d2m": "K", "sp": "Pa", "u10": "m s**-1", "v10": "m s**-1", "ssrd": "J m**-2"}
 NODE_SPACING = 0.25
+HOUR = "datetime64[h]"
 MAX_NETCDF_BYTES = 256 * 2**20  # the NetCDF of a whole-period answer is about 24 MB
 REQUEST_DATES = "1940-01-01/2025-01-02"  # the hourly request of the rule: through 2025-01-02 23:00 UTC
 DE_BILT = ("KNMI260", 52.10, 5.18)  # KNMI station 260; the rule records that these come from memory
@@ -122,7 +123,7 @@ def daily_from_hourly(
     Raises:
         SystemExit: If an hour is missing, a value in the local days is not finite, or the series does not cover them.
     """
-    hours = np.asarray(hours, dtype="datetime64[h]")
+    hours = np.asarray(hours, dtype=HOUR)
     series = {"t2m": t2m, "d2m": d2m, "sp": sp, "u10": u10, "v10": v10, "ssrd": ssrd}
     if not np.all(np.diff(hours) == np.timedelta64(1, "h")):
         raise SystemExit("the hourly stamps are not consecutive: an hour is missing or repeated")
@@ -130,11 +131,7 @@ def daily_from_hourly(
         if len(values) != len(hours):
             raise SystemExit(f"{name}: {len(values)} values for {len(hours)} stamps")
     days = int((LAST_DAY - FIRST_DAY).astype(np.int64)) + 1
-    start = int(
-        ((FIRST_DAY.astype("datetime64[h]") - np.timedelta64(utc_offset_hours(lon=lon), "h")) - hours[0]).astype(
-            np.int64
-        )
-    )
+    start = int(((FIRST_DAY.astype(HOUR) - np.timedelta64(utc_offset_hours(lon=lon), "h")) - hours[0]).astype(np.int64))
     if start < 0 or start + 1 + 24 * days > len(hours):
         raise SystemExit("the hourly series does not cover every local day from 1940-01-03 to 2024-12-31")
 
@@ -267,7 +264,7 @@ def read_raw(path: Path) -> tuple[float, float, np.ndarray, dict[str, np.ndarray
         stamps = dataset["valid_time"]
         if stamps.attrs.get("units") != "seconds since 1970-01-01" or np.any(stamps.values % 3600):
             raise SystemExit(f"{path}: valid_time is not whole hours in seconds since 1970-01-01")
-        hours = stamps.values.astype("datetime64[s]").astype("datetime64[h]")
+        hours = stamps.values.astype("datetime64[s]").astype(HOUR)
         for name, unit in HOURLY_UNITS.items():
             if dataset[name].attrs.get("units") != unit:
                 raise SystemExit(f"{path}: {name} is in {dataset[name].attrs.get('units')!r}, not {unit!r}")
