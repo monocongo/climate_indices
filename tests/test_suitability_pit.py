@@ -1,5 +1,6 @@
 """Seasonal calibration of probability-scale index outputs (#1588)."""
 
+import dataclasses
 import functools
 import warnings
 
@@ -416,6 +417,30 @@ def test_all_point_mass_has_share_but_no_statistics():
 def test_unsupported_distributions_are_rejected(distribution):
     with pytest.raises(InvalidArgumentError, match="distribution"):
         _pit(np.full(24, 0.5), distribution=distribution)
+
+
+@pytest.mark.parametrize("distribution", [*_distributions.FAMILIES, Distribution.normal, Distribution.t_location_scale])
+def test_the_gate_admits_a_distribution_unless_the_table_gives_it_no_likelihood(distribution):
+    """Empirical and beta are the table families with no ``logpdf``; the members the table lacks stay accepted."""
+    rejected = distribution in {Distribution.empirical, Distribution.beta}
+    if rejected:
+        with pytest.raises(InvalidArgumentError, match="continuous Distribution member"):
+            _pit(np.full(24, 0.5), distribution=distribution)
+    else:
+        assert (_pit(np.full(24, 0.5), distribution=distribution).n_valid == 2).all()
+
+
+def test_the_gate_reads_the_tables_likelihood_not_the_family_name(monkeypatch):
+    gev = _distributions.FAMILIES[Distribution.gev]
+    empirical = _distributions.FAMILIES[Distribution.empirical]
+    monkeypatch.setitem(_distributions.FAMILIES, Distribution.gev, dataclasses.replace(gev, logpdf=None))
+    monkeypatch.setitem(
+        _distributions.FAMILIES, Distribution.empirical, dataclasses.replace(empirical, logpdf=gev.logpdf)
+    )
+
+    with pytest.raises(InvalidArgumentError, match="continuous Distribution member"):
+        _pit(np.full(24, 0.5), distribution=Distribution.gev)
+    assert (_pit(np.full(24, 0.5), distribution=Distribution.empirical).n_valid == 2).all()
 
 
 def test_zero_mass_inputs_require_a_mixed_distribution():

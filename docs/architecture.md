@@ -347,7 +347,7 @@ xarray adapter) uses them:
 | GEV fit of `compute.gev_parameters` (`lmoments.fit_gev`, `fit_gev_spatial`, via `_distributions/gev.py`) | `gev::gev_parameters` |
 | rank count and Tukey plotting position in the per-period loop of `indices.eddi` | `eddi::tukey_probabilities` |
 | `indices._hastings_inverse_normal` | `eddi::hastings_inverse_normal` |
-| rank count and SEI plotting position in `compute._empirical_fit` | `empirical::plotting_positions_in_place` |
+| rank count and SEI plotting position in `_distributions.empirical.rank` | `empirical::plotting_positions_in_place` |
 | calibration normals and ratios in `indices.percentage_of_normal` | `pnp::pnp_normals`, `pnp::pnp_percentages` |
 | monthly reduction and ratio in `indices.pci` | `pci::pci` |
 | threshold scan and per-run metrics in `runs._identify_runs` | `runs::identify_runs` |
@@ -484,7 +484,7 @@ The measured peak RSS increase for the 47-million-value case was 503 MB with a
 20-year calibration sample and 755 MB with a 60-year one, both within 50 KiB of
 that bound. The same blocks rose 881 MB and 1132 MB while the kernel allocated
 its own result. The Python reference rose by 469 MB and 485 MB on the same
-blocks. These measurements cover `_empirical_fit`, not the full index pipeline,
+blocks. These measurements cover `empirical.rank`, not the full index pipeline,
 where a later clipped copy can set the process peak; see `benchmarks/README.md`
 for the command, the timings, and the complete-call rows.
 
@@ -758,11 +758,23 @@ block, 13 times in one earlier, quieter run, and 130 to 155 times faster on one 
 (`benchmarks/README.md`, `Native GEV fit`), where `cargo bench -p climate-indices --bench kernels -- gev` times the
 kernel alone.
 
-The extension also exposes `samlmu_censored`, `zero_inflated_parameters`, and
-`zero_inflated_cdf`, matching `lmoments.samlmu_censored`, `fit_zero_inflated`, and
-`cdf_zero_inflated` on `(time, cells)` float64 blocks. Nothing in the library
-dispatches to them, since no index calls those helpers yet (#1755); their entries
-in `tests/parity_registry.py` switch a stand-in module defined in `tests/conftest.py`.
+`lmoments.samlmu_censored`, `lmoments.fit_zero_inflated`, and `lmoments.cdf_zero_inflated`
+dispatch to the `samlmu_censored`, `zero_inflated_parameters`, and `zero_inflated_cdf` kernels
+(#1866), on `(time, cells...)` blocks, as `lmoments.fit_censored` does below. The four share one
+gate, `lmoments._native_kernel`: the first argument is a plain float64 ndarray with a time axis,
+NumPy's floating-point errors are ignored with no `RuntimeWarning` filter set to error and
+context-aware warnings off, and the loaded extension has the kernel. Float32, masked arrays,
+lists, a non-ignoring error policy, and a stale extension stay in Python; a bad threshold,
+distribution, or negative value raises the same error as before. The CDF takes one parameter per column: each of `p0`, `loc`, `scale`, and `shape`
+must be a plain float64 ndarray with one value per column (a leading axis of 1, or none, is
+broadcast). A Python float, a masked array, or a parameter that varies along time or does not
+broadcast keeps the NumPy CDF, the rule `compute` applies to its CDFs. On `(40, cells)` blocks from
+12 to 120,000 cells (Apple silicon, release build; `benchmarks/README.md`, `Censored L-moments and
+zero-inflated helpers`) the fits run 1.8 to 46 times faster than Python and the censored L-moments
+1.6 to 12 times. The CDF gains 2.0 to 2.6 times at 12 cells, 1.3 to 2.1 times at 120, and 1.0 to 1.1
+times at 1,200; from 12,000 cells it runs at 1.1 times for Pearson III but 0.9 times for the GEV and
+GLO, about 10% slower than NumPy. It has no size gate: a gate would add a constant that depends on
+the machine, for a loss that small.
 
 `lmoments.fit_censored` does dispatch its `"gev"` and `"glo"` fits of a plain float64
 ndarray to the `fit_censored` kernel (#1787), one fit per cell of a `(time, cells...)`

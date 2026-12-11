@@ -109,8 +109,8 @@ fn mixture_cdf(
 /// - Numerics: L-moments use centered sums. Pearson Type III is the estimate of
 ///   [`pearson_parameters`](crate::pearson::pearson_parameters). The generalized
 ///   extreme-value shape solves its L-skewness equation by Newton-Raphson, with
-///   `Gamma(1 + k)` evaluated as `exp(lgam(1 + k))` where Python calls
-///   `scipy.special.gamma`. The generalized logistic treats no shape as zero.
+///   `Gamma(1 + k)` evaluated by the Cephes `Gamma` that `scipy.special.gamma`
+///   evaluates. The generalized logistic treats no shape as zero.
 ///
 /// Returns [`ClimateError::InvalidInput`] when any value is negative.
 /// Values, locations, and scales share units; shapes and `p0` are dimensionless.

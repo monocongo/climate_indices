@@ -77,8 +77,9 @@ fn stirf(x: f64) -> f64 {
     SQRT_2PI * y * w
 }
 
-/// Cephes `Gamma` of a positive argument.
-fn gamma(mut x: f64) -> f64 {
+/// Cephes `Gamma` of a positive argument, re-exported as `special::gamma` because
+/// `scipy.special.gamma` evaluates this routine.
+pub(crate) fn gamma(mut x: f64) -> f64 {
     if !x.is_finite() {
         return x;
     }

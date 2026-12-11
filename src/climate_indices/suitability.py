@@ -2540,7 +2540,10 @@ def pit_uniformity(
         InvalidArgumentError: Invalid distributions, options, or probability inputs.
     """
     warnings.warn(_BETA_MESSAGE, BetaFeatureWarning, stacklevel=2)
-    if not isinstance(distribution, Distribution) or distribution in {Distribution.empirical, Distribution.beta}:
+    # a table family with no likelihood (empirical, beta) has no density to score; normal and the other
+    # members the table does not hold stay accepted
+    entry = _distributions.FAMILIES.get(distribution) if isinstance(distribution, Distribution) else None
+    if not isinstance(distribution, Distribution) or (entry is not None and entry.logpdf is None):
         raise _invalid(
             "distribution must be a continuous Distribution member.", "distribution", distribution, "continuous"
         )

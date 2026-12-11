@@ -20,6 +20,7 @@ import xarray as xr
 
 import climate_indices
 from climate_indices import compute, energy, utils
+from climate_indices._distributions import empirical as empirical_family
 from climate_indices.drought import indices
 from climate_indices.exceptions import InvalidArgumentError
 
@@ -59,13 +60,26 @@ def _probabilities(
     return np.asarray(result).reshape(values.shape)
 
 
-def _pooled_reference(sample: np.ndarray, row: int, column: int, pool_window_days: int) -> float:
+def _pooled_reference(sample: np.ndarray, row: int, column: int, pool_window_days: int, scale: int = 1) -> float:
     """Rebuild one step's pooled plotting position with explicit wrap and day indexing."""
     window = [
         (column + HOURS_PER_DAY * offset) % HOURS_PER_YEAR for offset in range(-pool_window_days, pool_window_days + 1)
     ]
-    window = [index for index in window if not FEBRUARY_29_START <= index < FEBRUARY_29_START + HOURS_PER_DAY]
-    pooled = sample[:, window].ravel()
+    years, hours = sample.shape
+    # a scaled value at flat position p spans 29 February when p lies at or after one of its hours
+    # and before that hour plus ``scale``, counted from a lookback of years before the sample
+    spans = [
+        (year * hours + FEBRUARY_29_START, year * hours + FEBRUARY_29_START + HOURS_PER_DAY + scale - 1)
+        for year in range(-(scale // hours + 2), years)
+    ]
+    pooled = np.array(
+        [
+            sample[year, index]
+            for year in range(years)
+            for index in window
+            if not any(start <= year * hours + index < stop for start, stop in spans)
+        ]
+    )
     pooled = pooled[~np.isnan(pooled)]
     value = sample[row, column]
     if np.isnan(value) or pooled.size < 10:
@@ -197,11 +211,27 @@ class TestFebruary29AndYearBoundary:
     def test_holdout_does_not_depend_on_the_calibration_memory_layout(self) -> None:
         calibration = np.random.default_rng(1407).normal(size=(12, HOURS_PER_YEAR))
 
-        c_order = compute._pooled_empirical_counts(calibration, calibration, POOL_WINDOW_DAYS)
-        fortran_order = compute._pooled_empirical_counts(calibration, np.asfortranarray(calibration), POOL_WINDOW_DAYS)
+        c_order = empirical_family._pooled_counts(calibration, calibration, POOL_WINDOW_DAYS)
+        fortran_order = empirical_family._pooled_counts(calibration, np.asfortranarray(calibration), POOL_WINDOW_DAYS)
 
         for expected, actual in zip(c_order, fortran_order, strict=True):
             np.testing.assert_array_equal(actual, expected)
+
+    def test_a_scaled_pooled_rank_matches_the_explicit_reference(self) -> None:
+        """A scale above one holds out the trailing steps of each 29 February hour, not just the day."""
+        sample = np.random.default_rng(1407).normal(size=(12, HOURS_PER_YEAR))
+        scale = 24
+        probabilities = empirical_family.rank(
+            sample[:1], sample, "probability", pool_window_days=POOL_WINDOW_DAYS, scale=scale
+        )
+
+        # the last two columns are the holdout's final excluded hour and its first included one, so a
+        # holdout one step too long or too short moves a value these assertions read
+        columns = (0, HOURS_PER_YEAR - 1, 100 * HOURS_PER_DAY, FEBRUARY_29_START + HOURS_PER_DAY + scale - 2)
+        columns += (FEBRUARY_29_START + HOURS_PER_DAY + scale - 1,)
+        for column in columns:
+            expected = _pooled_reference(sample, 0, column, POOL_WINDOW_DAYS, scale)
+            assert probabilities[0, column] == pytest.approx(expected, abs=1e-15), column
 
     def test_scaled_windows_spanning_february_29_are_held_out(self) -> None:
         scale = 2
