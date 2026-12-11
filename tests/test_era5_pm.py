@@ -384,6 +384,46 @@ def fake_t1b(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return record
 
 
+@pytest.fixture(scope="module")
+def two_raw(tmp_path_factory: pytest.TempPathFactory, hourly: dict[str, np.ndarray]) -> Path:
+    """Two answers with different nodes (one east of Greenwich, one in the south) and different series."""
+    directory = tmp_path_factory.mktemp("era5-two")
+    _write_raw(directory / "A.download", HOURS, hourly, 52.0, 5.25)
+    reversed_series = {name: values[::-1].copy() for name, values in hourly.items()}
+    _write_raw(directory / "B.download", HOURS, reversed_series, -33.75, 151.25)
+    return directory
+
+
+def test_prepare_digest_and_tier_match_an_independent_build_over_two_locations(
+    two_raw: Path,
+    hourly: dict[str, np.ndarray],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(era5, "t1b_locations", lambda: [("A", 52.1, 5.2), ("B", -33.8, 151.2)])
+    monkeypatch.setattr(era5, "INPUTS_DIR", tmp_path / "inputs")
+    reversed_series = {name: values[::-1] for name, values in hourly.items()}
+    expected = [
+        ((52.0, 5.25), era5.daily_from_hourly(HOURS, lon=5.25, **hourly)),
+        ((-33.75, 151.25), era5.daily_from_hourly(HOURS, lon=151.25, **reversed_series)),
+    ]
+    out = tmp_path / "tier.nc"
+    assert era5.main(argv=["prepare", "--subset", "t1b", "--raw", str(two_raw), "--out", str(out)]) == 0
+    printed = next(
+        line.split()[1] for line in capsys.readouterr().out.splitlines() if line.startswith("content_sha256")
+    )
+    assert printed == era5.content_digest(entries=expected)
+    with xr.open_dataset(out, engine="h5netcdf") as tier:
+        assert list(tier["location"].values) == ["A", "B"]
+        assert tier["latitude"].values.tolist() == [52.0, -33.75]
+        assert tier["longitude"].values.tolist() == [5.25, 151.25]
+        assert (str(tier["time"].values[0])[:10], str(tier["time"].values[-1])[:10]) == ("1940-01-03", "2024-12-31")
+        for index, (_, daily) in enumerate(expected):
+            for name in era5.DAILY:
+                assert np.array_equal(tier[name].isel(location=index).values, daily[name]), (index, name)
+
+
 def test_prepare_refuses_the_same_path_for_both_outputs_before_writing_either(
     raw_dir: Path, tmp_path: Path, fake_t1b: Path
 ) -> None:
