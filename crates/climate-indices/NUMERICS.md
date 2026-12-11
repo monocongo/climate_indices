@@ -68,7 +68,7 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `standardized_index_beta` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 3.552714e-15 | 1.341290e-13 |
 | `standardized_index_beta_spatial_block` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 4.662937e-15 | 1.218679e-13 |
 | `thornthwaite` | `thornthwaite` | 2.842171e-14 | 2.207812e-16 |
-| `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 2.131628e-13 | 2.576885e-14 |
+| `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 1.421085e-13 | 2.576885e-14 |
 
 These entries have no finite comparison on this corpus: `flood_api`.
 Those rows record only matching NaN positions or signed infinities, not a numeric error.
@@ -122,6 +122,19 @@ the gap is the incomplete gamma and beta noise that the equation amplifies. Scal
 [-18, 18], moves the 50% censored fits in the 292 GEV and 100 GLO columns above by up to 7.2e-9 and
 9.2e-9, against the kernel's 3.7e-9 and 4.5e-9, and moves the heavy-tailed GLO shape by up to 0.14
 relative, against 3.8e-2. Only a bit-identical `gammainc` and `betaincc` would close the gap.
+
+## Censored L-moments and zero-inflated helpers
+
+`lmoments.samlmu_censored`, `lmoments.fit_censored` (`"gev"` and `"glo"`), `lmoments.fit_zero_inflated`,
+and `lmoments.cdf_zero_inflated` dispatch to their kernels for a plain float64 ndarray (#1787, #1866).
+The `lmoments_censored`, `fit_censored`, and `zero_inflated` rows therefore measure those public helpers
+against their Python implementations, not the kernels called directly.
+
+`zero_inflated_parameters` evaluates `Gamma(1 + k)` with the Cephes `Gamma` that `scipy.special.gamma` is,
+not `exp(lgam)`. The two differ in the last ulp, and the generalized extreme-value location subtracts two
+terms of order `l2` whose rounding carries `Gamma(1 + k)`, which grows like `1/|1 + k|`: a column of three
+small values and one of 1e10, whose fitted shape reaches -1, differed by 3.5e-7 relative while the kernel
+used `exp(lgam)`, and agrees bit for bit with the Cephes routine.
 
 ## Beta CDF
 

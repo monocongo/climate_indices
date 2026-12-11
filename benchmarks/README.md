@@ -2344,3 +2344,117 @@ slower in the supplied-shape case. The Rust and Python timings include their res
 inverse normal functions and Python's boundary mass mixing. These are whole-call timings;
 they do not predict performance for other inputs. For the Rust kernels alone, run
 `cargo bench -p climate-indices --bench kernels -- beta`.
+
+## Censored L-moments and zero-inflated helpers (#1866)
+
+`lmoments.samlmu_censored`, `lmoments.fit_zero_inflated` and `lmoments.cdf_zero_inflated` dispatch to
+the `samlmu_censored`, `zero_inflated_parameters` and `zero_inflated_cdf` kernels for a plain float64
+ndarray, as `fit_censored` does (#1787). The snippet runs each public helper with `lmoments._native` on and
+off, asserts that the kernel ran and that the results agree at the parity tolerance, and times both. The
+Rust call includes the binding's copy of its inputs. Build the extension first and keep the machine quiet.
+
+```bash
+uv run maturin develop --release
+uv run python - <<'PY'
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path("benchmarks").resolve()))
+from rust_vs_python import measure_backends, native_policy
+from climate_indices import lmoments
+from tests import conftest
+
+
+def block_of(cells: int) -> np.ndarray:
+    rng = np.random.default_rng(1866)
+    values = rng.gamma(2.0, 3.0, size=(40, cells))
+    return np.where(rng.random(values.shape) < 0.2, 0.0, values)  # about 20% zeros
+
+
+def runs(block: np.ndarray):
+    yield "samlmu_censored", "samlmu_censored", lambda: lmoments.samlmu_censored(block, 5.0)
+    for distribution in ("pe3", "gev", "glo"):
+        parameters = lmoments.fit_zero_inflated(block, distribution)  # one value per column, as a caller holds them
+        yield (
+            f"fit_zero_inflated {distribution}",
+            "zero_inflated_parameters",
+            lambda d=distribution: lmoments.fit_zero_inflated(block, d),
+        )
+        yield (
+            f"cdf_zero_inflated {distribution}",
+            "zero_inflated_cdf",
+            lambda d=distribution, p=parameters: lmoments.cdf_zero_inflated(block, *p, d),
+        )
+
+
+print("| Cells | Helper | Python (ms) | Rust (ms) | Speedup |")
+print("| --- | --- | --- | --- | --- |")
+with native_policy(), pytest.MonkeyPatch.context() as patch:
+    for cells in (12, 120, 1_200, 12_000, 120_000):
+        block = block_of(cells)
+        for label, kernel, run in runs(block):
+            rust, python, calls = conftest.rust_and_python(patch, lmoments, run)
+            assert calls == {kernel}, (label, calls)
+            conftest.assert_native_parity(rust, python)
+            patch.undo()
+            rust_seconds, python_seconds = measure_backends(run, run, repeats=5)
+            print(f"| {cells:,} | `{label}` | {python_seconds * 1e3:.3f} | {rust_seconds * 1e3:.3f} "
+                  f"| {python_seconds / rust_seconds:.1f}x |", flush=True)
+PY
+```
+
+Measured on an Apple silicon laptop (10 cores) in a release build, `(40, cells)` blocks of `gamma(2.0, 3.0)`
+with about 20% zeros, best of five interleaved runs. The machine was not idle: its load average was 2.7 to 2.9
+while the snippet ran, so the smallest blocks, which take microseconds, vary most between runs.
+
+| Cells | Helper | Python (ms) | Rust (ms) | Speedup |
+| --- | --- | --- | --- | --- |
+| 12 | `samlmu_censored` | 0.106 | 0.009 | 12.0x |
+| 12 | `fit_zero_inflated pe3` | 0.783 | 0.017 | 45.8x |
+| 12 | `cdf_zero_inflated pe3` | 0.095 | 0.037 | 2.6x |
+| 12 | `fit_zero_inflated gev` | 0.201 | 0.007 | 29.3x |
+| 12 | `cdf_zero_inflated gev` | 0.034 | 0.017 | 2.0x |
+| 12 | `fit_zero_inflated glo` | 0.123 | 0.006 | 20.8x |
+| 12 | `cdf_zero_inflated glo` | 0.031 | 0.016 | 2.0x |
+| 120 | `samlmu_censored` | 0.151 | 0.033 | 4.5x |
+| 120 | `fit_zero_inflated pe3` | 1.408 | 0.139 | 10.1x |
+| 120 | `cdf_zero_inflated pe3` | 0.414 | 0.331 | 1.3x |
+| 120 | `fit_zero_inflated gev` | 0.305 | 0.038 | 8.1x |
+| 120 | `cdf_zero_inflated gev` | 0.091 | 0.063 | 1.4x |
+| 120 | `fit_zero_inflated glo` | 0.182 | 0.026 | 6.9x |
+| 120 | `cdf_zero_inflated glo` | 0.085 | 0.041 | 2.1x |
+| 1,200 | `samlmu_censored` | 0.621 | 0.306 | 2.0x |
+| 1,200 | `fit_zero_inflated pe3` | 5.033 | 1.630 | 3.1x |
+| 1,200 | `cdf_zero_inflated pe3` | 3.637 | 3.342 | 1.1x |
+| 1,200 | `fit_zero_inflated gev` | 6.257 | 0.429 | 14.6x |
+| 1,200 | `cdf_zero_inflated gev` | 0.681 | 0.700 | 1.0x |
+| 1,200 | `fit_zero_inflated glo` | 0.716 | 0.272 | 2.6x |
+| 1,200 | `cdf_zero_inflated glo` | 0.688 | 0.647 | 1.1x |
+| 12,000 | `samlmu_censored` | 5.297 | 3.393 | 1.6x |
+| 12,000 | `fit_zero_inflated pe3` | 40.571 | 16.028 | 2.5x |
+| 12,000 | `cdf_zero_inflated pe3` | 37.071 | 33.519 | 1.1x |
+| 12,000 | `fit_zero_inflated gev` | 53.191 | 4.531 | 11.7x |
+| 12,000 | `cdf_zero_inflated gev` | 6.292 | 7.081 | 0.9x |
+| 12,000 | `fit_zero_inflated glo` | 6.270 | 3.461 | 1.8x |
+| 12,000 | `cdf_zero_inflated glo` | 6.733 | 7.307 | 0.9x |
+| 120,000 | `samlmu_censored` | 61.070 | 35.068 | 1.7x |
+| 120,000 | `fit_zero_inflated pe3` | 409.932 | 161.285 | 2.5x |
+| 120,000 | `cdf_zero_inflated pe3` | 382.539 | 339.075 | 1.1x |
+| 120,000 | `fit_zero_inflated gev` | 553.545 | 46.589 | 11.9x |
+| 120,000 | `cdf_zero_inflated gev` | 66.107 | 72.887 | 0.9x |
+| 120,000 | `fit_zero_inflated glo` | 71.289 | 35.779 | 2.0x |
+| 120,000 | `cdf_zero_inflated glo` | 69.406 | 75.073 | 0.9x |
+
+The fits gain at every size, and most on few cells. From 1,200 cells the GEV fit gains most of the three (12 to
+15 times): its Python fit runs a vectorized Newton iteration over the whole block until the last column
+converges, but the cause of the gap was not isolated. The censored L-moments gain 1.6 to 12 times.
+
+The CDF has no size gate. It gains 2.0 to 2.6 times at 12 cells, 1.3 to 2.1 times at 120 cells and 1.0 to 1.1
+times at 1,200 cells.
+From 12,000 cells it is 1.1 times faster for Pearson III but 0.9 times for the GEV and GLO, about 10% slower
+than NumPy. The binding copies all five inputs before it releases the GIL, which is the likely place that
+10% goes; the copy was not timed on its own. A gate on the size would add a constant that depends on the
+machine, for a loss that small.

@@ -53,17 +53,6 @@ def test_entry_parity(monkeypatch: pytest.MonkeyPatch, entry: Entry) -> None:
     parity_registry.run_parity(monkeypatch, entry)
 
 
-def test_direct_kernel_entries_run_under_a_blocking_warning_policy(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Undispatched entries never consult the warning policy, so its stop must not skip them (#1783)."""
-    monkeypatch.setenv("CLIMATE_INDICES_REQUIRE_NATIVE", "1")  # a wrong stop fails instead of skipping
-    direct = [entry for entry in ENTRIES if entry.dispatch is conftest.UNDISPATCHED]
-    assert direct
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", RuntimeWarning)
-        for entry in direct:
-            parity_registry.run_parity(monkeypatch=monkeypatch, entry=entry)
-
-
 @pytest.mark.parametrize(
     ("required", "outcome"),
     [(False, pytest.skip.Exception), (True, pytest.fail.Exception)],

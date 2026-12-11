@@ -32,7 +32,7 @@ use crate::ClimateError;
 use crate::lmoments::{centered_lmoments, usable};
 use crate::loglogistic::pelglo;
 use crate::pearson::{pearson_cdf, pelpe3};
-use crate::special::{EULER, lgam, zeta};
+use crate::special::{EULER, gamma, zeta};
 
 /// `|k|` below which `(1 - Gamma(1 + k)) / k` uses its series.
 const GAMMA_SERIES_LIMIT: f64 = 1e-2;
@@ -73,11 +73,6 @@ fn exprel(x: f64) -> f64 {
     } else {
         x.exp_m1() / x
     }
-}
-
-/// `Gamma(x)` for `x > 0`.
-fn gamma(x: f64) -> f64 {
-    lgam(x).exp()
 }
 
 /// The generalized extreme-value shape `k > -1` solving
@@ -226,8 +221,8 @@ fn mixture_cdf(
 /// - Numerics: L-moments use centered sums. Pearson Type III is the estimate of
 ///   [`pearson_parameters`](crate::pearson::pearson_parameters). The generalized
 ///   extreme-value shape solves its L-skewness equation by Newton-Raphson, with
-///   `Gamma(1 + k)` evaluated as `exp(lgam(1 + k))` where Python calls
-///   `scipy.special.gamma`. The generalized logistic treats no shape as zero.
+///   `Gamma(1 + k)` evaluated by the Cephes `Gamma` that `scipy.special.gamma`
+///   evaluates. The generalized logistic treats no shape as zero.
 ///
 /// Returns [`ClimateError::InvalidInput`] when any value is negative.
 /// Values, locations, and scales share units; shapes and `p0` are dimensionless.

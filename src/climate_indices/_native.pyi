@@ -78,8 +78,10 @@ def pnp_percentages(
 ) -> npt.NDArray[np.float64]: ...
 def pci(rainfall: npt.NDArray[np.float64]) -> float: ...
 
-# Zero-inflated L-moment helpers of climate_indices.lmoments, which no index dispatches
-# yet. Blocks are (time, cells); distribution is "pe3", "gev" or "glo".
+# L-moment helpers of climate_indices.lmoments, which dispatch to these kernels for plain
+# float64 ndarrays: samlmu_censored, fit_censored, fit_zero_inflated and cdf_zero_inflated.
+# Blocks are (time, cells); distribution is "pe3", "gev" or "glo" ("gev" or "glo" for
+# fit_censored).
 def samlmu_censored(values: npt.NDArray[np.float64], threshold: float) -> npt.NDArray[np.float64]: ...
 def fit_censored(
     values: npt.NDArray[np.float64],

@@ -44,7 +44,7 @@ shape ``k`` for the generalized logistic (GLO) and generalized extreme-value
 import logging
 from collections.abc import Callable
 from functools import partial
-from typing import Literal, NamedTuple, TypeVar, cast
+from typing import Any, Literal, NamedTuple, TypeVar, cast
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -54,7 +54,8 @@ from scipy.optimize import elementwise
 from climate_indices import _native_backend
 
 # this family's switch on the optional Rust kernels (climate_indices._native_backend);
-# None keeps fit_censored on its pure-Python implementation
+# None keeps samlmu_censored, fit_censored, fit_zero_inflated and cdf_zero_inflated
+# on their pure-Python implementations
 _native = _native_backend.EXTENSION
 
 __all__ = [
@@ -245,7 +246,12 @@ def samlmu_censored(values: ArrayLike, threshold: float) -> np.ndarray:
         to the precision of floating-point ``values``
     """
     data: np.ndarray = np.ma.asarray(values)
-    return _screened_moments(values=data, threshold=_censoring_threshold(data=data, threshold=threshold))
+    bound = _censoring_threshold(data=data, threshold=threshold)
+    kernel = _native_kernel(values=values, name="samlmu_censored")
+    if kernel is None:
+        return _screened_moments(values=data, threshold=bound)
+    block = cast(np.ndarray, values)
+    return kernel(values=_native_backend.as_columns(block), threshold=bound).reshape(3, *block.shape[1:])
 
 
 def _censoring_threshold(data: np.ndarray, threshold: float) -> float:
@@ -726,18 +732,29 @@ def _fit_partial(
     return loc, scale, shape
 
 
+def _native_kernel(values: ArrayLike, name: str) -> Callable[..., Any] | None:
+    """
+    The Rust kernel ``name`` when it can take ``values`` as they are, else None.
+
+    ``values`` must be a plain float64 ndarray with a time axis, the floating-point reporting
+    policy must be one the kernels keep, and the extension must be loaded with the kernel.
+    """
+    if not isinstance(values, np.ndarray) or values.ndim < 1 or not _native_backend.takes(values):
+        return None
+    native = _native_backend.kernels(_native, name)
+    return None if native is None else getattr(native, name)
+
+
 def _native_fit_censored(
     values: np.ndarray, threshold: float, distribution: Literal["gev", "glo"]
 ) -> tuple[_FloatResult, _FloatResult, _FloatResult] | None:
     """Run ``fit_censored`` through the Rust kernel when inputs and policy allow, else return None."""
-    if values.ndim < 1 or not _native_backend.takes(values):
-        return None
-    native = _native_backend.kernels(_native, "fit_censored")
-    if native is None:
+    kernel = _native_kernel(values=values, name="fit_censored")
+    if kernel is None:
         return None
     cell_shape = values.shape[1:]
     block = _native_backend.as_columns(values)
-    locs, scales, shapes = native.fit_censored(block, threshold, distribution)
+    locs, scales, shapes = kernel(block, threshold, distribution)
     return (
         locs.reshape(cell_shape)[()],
         scales.reshape(cell_shape)[()],
@@ -839,6 +856,14 @@ def fit_zero_inflated(
     :raises ValueError: an observation is negative, or the distribution is unknown
     """
     estimator, _ = _by_distribution(table=_ZERO_INFLATED, distribution=distribution)
+    kernel = _native_kernel(values=values, name="zero_inflated_parameters")
+    if kernel is not None:
+        block = cast(np.ndarray, values)
+        p0, loc, scale, shape = (
+            part.reshape(block.shape[1:])[()]
+            for part in kernel(values=_native_backend.as_columns(block), distribution=distribution)
+        )
+        return p0, loc, scale, shape
     data: np.ndarray = np.ma.filled(np.ma.asarray(values, dtype=float), np.nan)
     if np.any(data < 0.0):
         raise ValueError("A zero-inflated series cannot hold negative values")
@@ -876,6 +901,25 @@ def cdf_zero_inflated(
     :raises ValueError: the distribution is unknown
     """
     _, cdf = _by_distribution(table=_ZERO_INFLATED, distribution=distribution)
+    kernel = _native_kernel(values=x, name="zero_inflated_cdf")
+    if kernel is not None:
+        block = cast(np.ndarray, x)
+        # one parameter per column; a Python float, a masked array, or a parameter that varies
+        # along time or does not broadcast to the columns stays on NumPy, as in compute
+        columns = [
+            _native_backend.per_column(parameter=cast(np.ndarray, item), values=block)
+            for item in (probability_of_zero, loc, scale, shape)
+        ]
+        if all(column is not None for column in columns):
+            p0_columns, loc_columns, scale_columns, shape_columns = columns
+            return kernel(
+                values=_native_backend.as_columns(block),
+                probabilities_of_zero=p0_columns,
+                locs=loc_columns,
+                scales=scale_columns,
+                shapes=shape_columns,
+                distribution=distribution,
+            ).reshape(block.shape)
     # a masked quantile or parameter is missing, as a masked observation is to the fit
     p0: np.ndarray
     x, p0, loc, scale, shape = (

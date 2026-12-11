@@ -14,7 +14,10 @@ is set, as in CI's native legs (see ``test_native_parity.py``).
 import json
 import logging
 import warnings
+from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
+from typing import Any
 
 import numpy as np
 import pytest
@@ -1280,6 +1283,7 @@ def _zero_inflated_block() -> np.ndarray:
 
 
 @pytest.mark.parametrize("threshold", [-3.0, -0.0, 0.0, 2.5, 990.1, 1e9])
+@pytest.mark.usefixtures("python_backend")
 def test_censored_lmoments_match_python(threshold):
     block = _censoring_block()
     expected = lmoments.samlmu_censored(block, threshold)
@@ -1288,6 +1292,7 @@ def test_censored_lmoments_match_python(threshold):
     _assert_parity(native.samlmu_censored(np.asfortranarray(block[::-1]), threshold), expected)
 
 
+@pytest.mark.usefixtures("python_backend")
 def test_censored_lmoments_keep_a_negative_partial_scale():
     """At a negative threshold the surviving negative values rank above the censored zeros."""
     block = np.array([-5.0, -0.5, -0.4, -0.3, -0.2])[:, None]
@@ -1297,6 +1302,7 @@ def test_censored_lmoments_keep_a_negative_partial_scale():
 
 
 @pytest.mark.parametrize(("sign", "threshold"), [(1.0, 0.0), (-1.0, -2e12)])
+@pytest.mark.usefixtures("python_backend")
 def test_censored_lmoments_match_python_for_a_small_spread_at_large_magnitude(sign, threshold):
     block = sign * (1e12 + np.arange(40.0) * 1e-3)[:, None]
     assert np.all(block > threshold)
@@ -1319,6 +1325,7 @@ def test_zero_inflated_shape_sweep_reaches_every_estimator_branch():
 
 
 @pytest.mark.parametrize("distribution", _ZERO_INFLATED)
+@pytest.mark.usefixtures("python_backend")
 def test_zero_inflated_parameters_match_python(distribution):
     block = _zero_inflated_block()
     expected = lmoments.fit_zero_inflated(block, distribution)
@@ -1329,6 +1336,7 @@ def test_zero_inflated_parameters_match_python(distribution):
 
 @pytest.mark.parametrize("distribution", ["gev", "glo"])
 @pytest.mark.parametrize("tail", ["upper", "lower"])
+@pytest.mark.usefixtures("python_backend")
 def test_zero_inflated_fit_matches_python_near_unit_l_skewness(distribution, tail):
     sample = 1.0 + np.arange(40.0) * 1e-6
     sample[-1] = 1e3
@@ -1342,8 +1350,12 @@ def test_zero_inflated_fit_matches_python_near_unit_l_skewness(distribution, tai
         _assert_parity(ours, wanted)
 
 
-@pytest.mark.parametrize("distribution", _ZERO_INFLATED)
-def test_zero_inflated_cdf_matches_python(distribution):
+def _zero_inflated_cdf_parameter_grid() -> tuple[np.ndarray, ...]:
+    """Quantiles shaped (12, columns), then one zero mass, location, scale and shape per column.
+
+    The columns cover every branch of the mixture: usable and unusable parameters, zero masses
+    inside and outside [0, 1], and quantiles that are infinite, missing or overflow ``x - loc``.
+    """
     quantiles = np.array([-np.inf, -1.0, -0.0, 0.0, 1e-300, 0.5, 1.0, 7.0, 50.0, 1.5e308, np.inf, np.nan])
     parameter_sets = [  # location, scale, shape
         (1.0, 2.0, 0.2),
@@ -1364,7 +1376,13 @@ def test_zero_inflated_cdf_matches_python(distribution):
     zero_masses = [0.0, 0.3, 1.0, -0.1, 1.1, np.nan]
     rows = [(zero_mass, *parameters) for zero_mass in zero_masses for parameters in parameter_sets]
     p0, loc, scale, shape = (np.array(column) for column in zip(*rows, strict=True))
-    values = np.repeat(quantiles[:, None], p0.size, axis=1)
+    return np.repeat(quantiles[:, None], p0.size, axis=1), p0, loc, scale, shape
+
+
+@pytest.mark.parametrize("distribution", _ZERO_INFLATED)
+@pytest.mark.usefixtures("python_backend")
+def test_zero_inflated_cdf_matches_python(distribution):
+    values, p0, loc, scale, shape = _zero_inflated_cdf_parameter_grid()
     with np.errstate(all="ignore"):
         expected = lmoments.cdf_zero_inflated(values, p0, loc, scale, shape, distribution)
     _assert_parity(native.zero_inflated_cdf(values, p0, loc, scale, shape, distribution), expected)
@@ -1377,6 +1395,7 @@ def _error_outcome(run) -> tuple[type[BaseException], str]:
 
 
 @pytest.mark.parametrize("threshold", [np.nan, np.inf, -np.inf])
+@pytest.mark.usefixtures("python_backend")
 def test_censored_kernel_rejects_a_non_finite_threshold_as_python_does(threshold):
     block = np.ones((5, 2))
     assert _error_outcome(lambda: native.samlmu_censored(block, threshold)) == _error_outcome(
@@ -1384,6 +1403,7 @@ def test_censored_kernel_rejects_a_non_finite_threshold_as_python_does(threshold
     )
 
 
+@pytest.mark.usefixtures("python_backend")
 def test_zero_inflated_kernels_raise_the_python_errors():
     block = np.ones((5, 2))
     negative = np.where(np.eye(5, 2) == 1.0, -1.0, block)
@@ -1624,6 +1644,7 @@ def test_fit_censored_keeps_python_under_a_non_ignoring_error_policy(monkeypatch
     assert recorder.calls == set()
 
 
+@pytest.mark.usefixtures("python_backend")
 def test_fit_censored_kernel_errors_match_python():
     block = np.ones((5, 2))
     for threshold in (np.nan, np.inf, -np.inf):
@@ -1636,7 +1657,328 @@ def test_fit_censored_kernel_errors_match_python():
         native.fit_censored(block, 0.0, "gamma")
 
 
+# --- censored L-moments and zero-inflated helpers (#1866) ----------------------------
+
+# helper name -> the kernel it dispatches to
+_DISPATCHED_KERNEL = {
+    "samlmu_censored": "samlmu_censored",
+    "fit_zero_inflated": "zero_inflated_parameters",
+    "cdf_zero_inflated": "zero_inflated_cdf",
+}
+
+
+def _base_inputs(helper: str) -> tuple[np.ndarray, list[np.ndarray]]:
+    """Six columns of a dispatched helper's input, with one parameter per column for the CDF."""
+    if helper == "samlmu_censored":
+        return _censoring_block()[:, :6], []
+    if helper == "fit_zero_inflated":
+        return _zero_inflated_block()[:, :6], []
+    quantiles = np.linspace(-1.0, 30.0, 40)[:, None] * np.linspace(0.8, 1.2, 6)
+    return quantiles, [
+        np.array([0.0, 0.3, 0.5, 0.1, 0.0, 0.2]),  # zero mass
+        np.linspace(0.5, 3.0, 6),  # location
+        np.linspace(1.0, 4.0, 6),  # scale
+        np.array([0.2, -0.2, 0.0, 0.1, -0.1, 0.3]),  # shape
+    ]
+
+
+def _call(helper: str, array: Any, parameters: list[Any]) -> Callable[[], Any]:
+    if helper == "samlmu_censored":
+        return lambda: lmoments.samlmu_censored(array, 2.5)
+    if helper == "fit_zero_inflated":
+        return lambda: lmoments.fit_zero_inflated(array, "gev")
+    return lambda: lmoments.cdf_zero_inflated(array, *parameters, "gev")
+
+
+def _finite_parts(result: Any) -> bool:
+    """Whether every array a helper returned holds a finite value, so a parity check compares something."""
+    return all(np.isfinite(part).any() for part in (result if isinstance(result, tuple) else (result,)))
+
+
+def _assert_dispatched(helper: str, rust: Any, python: Any, calls: set[str]) -> None:
+    assert calls == {_DISPATCHED_KERNEL[helper]}
+    assert _finite_parts(python)
+    conftest.assert_native_parity(rust, python)
+
+
+def _read_only(array: np.ndarray) -> np.ndarray:
+    copy = array.copy()
+    copy.setflags(write=False)
+    return copy
+
+
+def _unaligned(array: np.ndarray) -> np.ndarray:
+    """A copy of ``array`` at an address that is not a multiple of its itemsize."""
+    copy = np.ndarray(array.shape, dtype=np.float64, buffer=bytearray(array.nbytes + 1), offset=1)
+    copy[:] = array
+    assert not copy.flags.aligned
+    return copy
+
+
+#: (time, six columns) as the layouts a caller passes: parameters follow the cells of the block
+_LAYOUTS = {
+    "columns": lambda block, parameters: (block, parameters),
+    "one_dimensional": lambda block, parameters: (block[:, 0], [np.asarray(item[0]) for item in parameters]),
+    "fortran_reversed": lambda block, parameters: (np.asfortranarray(block[::-1]), parameters),
+    "negative_strides": lambda block, parameters: (block[::-1], [item[::-1] for item in parameters]),
+    "read_only": lambda block, parameters: (_read_only(block), [_read_only(item) for item in parameters]),
+    "three_dimensional": lambda block, parameters: (
+        block.reshape(block.shape[0], 2, 3),
+        [item.reshape(2, 3) for item in parameters],
+    ),
+    "sliced_three_dimensional": lambda block, parameters: (
+        block.reshape(block.shape[0], 2, 3)[:, :, ::2],
+        [item.reshape(2, 3)[:, ::2] for item in parameters],
+    ),
+}
+
+
+@pytest.mark.parametrize("threshold", [-3.0, -0.0, 0.0, 2.5])
+def test_samlmu_censored_dispatches_and_matches_python(monkeypatch, threshold):
+    block = _censoring_block()
+    rust, python, calls = conftest.rust_and_python(
+        monkeypatch, lmoments, lambda: lmoments.samlmu_censored(block, threshold)
+    )
+    _assert_dispatched("samlmu_censored", rust, python, calls)
+
+
+@pytest.mark.parametrize("distribution", _ZERO_INFLATED)
+def test_fit_zero_inflated_dispatches_and_matches_python(monkeypatch, distribution):
+    block = _zero_inflated_block()
+    rust, python, calls = conftest.rust_and_python(
+        monkeypatch, lmoments, lambda: lmoments.fit_zero_inflated(block, distribution)
+    )
+    _assert_dispatched("fit_zero_inflated", rust, python, calls)
+
+
+def test_fit_zero_inflated_gev_matches_python_near_shape_minus_one(monkeypatch):
+    block = np.array([0.0, 1.0, 2.0, 3.0, 1e10])
+    rust, python, calls = conftest.rust_and_python(
+        monkeypatch, lmoments, lambda: lmoments.fit_zero_inflated(block, "gev")
+    )
+    _assert_dispatched("fit_zero_inflated", rust, python, calls)
+
+
+@pytest.mark.parametrize("distribution", _ZERO_INFLATED)
+def test_cdf_zero_inflated_dispatches_and_matches_python(monkeypatch, distribution):
+    values, p0, loc, scale, shape = _zero_inflated_cdf_parameter_grid()
+    rust, python, calls = conftest.rust_and_python(
+        monkeypatch, lmoments, lambda: lmoments.cdf_zero_inflated(values, p0, loc, scale, shape, distribution)
+    )
+    assert calls == {"zero_inflated_cdf"}
+    # the grid holds unusable parameters, whose probabilities are NaN, but not only those
+    assert np.isfinite(python).any()
+    _assert_parity(rust, python)
+
+
+@pytest.mark.parametrize("layout", _LAYOUTS)
+@pytest.mark.parametrize("helper", _DISPATCHED_KERNEL)
+def test_dispatch_matches_python_across_layouts(monkeypatch, helper, layout):
+    """Layouts give Python's shapes, leave the caller's array alone, and 1-D fits give floats."""
+    array, parameters = _LAYOUTS[layout](*_base_inputs(helper))
+    before = array.copy()
+    rust, python, calls = conftest.rust_and_python(monkeypatch, lmoments, _call(helper, array, parameters))
+    _assert_dispatched(helper, rust, python, calls)
+    np.testing.assert_array_equal(array, before)
+    expected_shape = {
+        "samlmu_censored": (3, *array.shape[1:]),
+        "fit_zero_inflated": array.shape[1:],
+        "cdf_zero_inflated": array.shape,
+    }[helper]
+    for part in rust if isinstance(rust, tuple) else (rust,):
+        assert np.shape(part) == expected_shape
+    if helper == "fit_zero_inflated" and array.ndim == 1:
+        assert all(type(part) is np.float64 for part in (*rust, *python))
+
+
+_OTHER_INPUTS = {
+    "float32": lambda block: block.astype(np.float32),
+    # every seventh observation masked: a masked array stays on NumPy whatever it hides
+    "masked": lambda block: np.ma.array(
+        block, mask=np.isnan(block) | (np.arange(block.size).reshape(block.shape) % 7 == 0)
+    ),
+    "list": lambda block: block.tolist(),
+    # the kernels reject an unaligned array, so the gate must send it to NumPy
+    "unaligned": _unaligned,
+}
+
+
+@pytest.mark.parametrize("kind", _OTHER_INPUTS)
+@pytest.mark.parametrize("helper", _DISPATCHED_KERNEL)
+def test_inputs_the_kernel_cannot_take_stay_on_python(monkeypatch, helper, kind):
+    block, parameters = _base_inputs(helper)
+    run = _call(helper, _OTHER_INPUTS[kind](block), parameters)
+    rust, python, calls = conftest.rust_and_python(monkeypatch, lmoments, run)
+    assert calls == set()
+    assert _finite_parts(python)
+    conftest.assert_native_parity(rust, python)
+
+
+_PARAMETER_KINDS = {
+    "python_float": lambda parameter: float(parameter[2]),
+    "float32": lambda parameter: parameter.astype(np.float32),
+    "list": lambda parameter: parameter.tolist(),
+    "masked": lambda parameter: np.ma.array(parameter, mask=[False, True, False, False, False, False]),
+    "year_varying": lambda parameter: np.broadcast_to(parameter, (40, 6)).copy(),
+    "unaligned": _unaligned,
+}
+
+
+@pytest.mark.parametrize("position", range(4), ids=["p0", "loc", "scale", "shape"])
+@pytest.mark.parametrize("kind", _PARAMETER_KINDS)
+def test_cdf_parameters_the_kernel_cannot_take_stay_on_python(monkeypatch, kind, position):
+    """One parameter that is not a plain float64 array, or varies along time, keeps the whole call on NumPy."""
+    quantiles, parameters = _base_inputs("cdf_zero_inflated")
+    parameters[position] = _PARAMETER_KINDS[kind](parameters[position])
+    rust, python, calls = conftest.rust_and_python(
+        monkeypatch, lmoments, _call("cdf_zero_inflated", quantiles, parameters)
+    )
+    assert calls == set()
+    assert _finite_parts(python)
+    conftest.assert_native_parity(rust, python)
+
+
+@pytest.mark.parametrize("form", ["one_row", "zero_dimensional"])
+def test_cdf_parameters_broadcast_to_the_columns_in_the_kernel(monkeypatch, form):
+    """A parameter with a leading axis of 1, or none, is one value per column, as NumPy broadcasts it."""
+    quantiles, parameters = _base_inputs("cdf_zero_inflated")
+    if form == "one_row":
+        parameters = [item.reshape(1, 6) for item in parameters]
+    else:
+        parameters = [np.asarray(item[3]) for item in parameters]
+    rust, python, calls = conftest.rust_and_python(
+        monkeypatch, lmoments, _call("cdf_zero_inflated", quantiles, parameters)
+    )
+    _assert_dispatched("cdf_zero_inflated", rust, python, calls)
+    assert rust.shape == quantiles.shape
+
+
+def test_cdf_parameters_that_do_not_broadcast_raise_as_python_does(monkeypatch):
+    quantiles, parameters = _base_inputs("cdf_zero_inflated")
+    parameters[1] = np.ones(5)
+    run = _call("cdf_zero_inflated", quantiles, parameters)
+    conftest.disable_native(monkeypatch, "lmoments")
+    expected = _error_outcome(run)
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    with conftest.native_errstate():
+        monkeypatch.setattr(lmoments, "_native", recorder)
+        assert _error_outcome(run) == expected
+    assert recorder.calls == set()
+
+
+@pytest.mark.parametrize("helper", _DISPATCHED_KERNEL)
+def test_a_non_ignoring_error_policy_keeps_python(monkeypatch, helper):
+    """The kernels cannot report floating-point conditions, so a caller who asks for them keeps Python."""
+    block, parameters = _base_inputs(helper)
+    run = _call(helper, block, parameters)
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    monkeypatch.setattr(lmoments, "_native", recorder)
+    with conftest.native_errstate():
+        run()
+    assert recorder.calls == {_DISPATCHED_KERNEL[helper]}  # the control: this input does reach the kernel
+    recorder.calls.clear()
+    # each kind of floating-point error alone, so a guard that read only one of them would not pass
+    for kind in ("divide", "over", "under", "invalid"):
+        for policy in ("warn", "raise"):
+            with np.errstate(all="ignore"), np.errstate(**{kind: policy}), warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                run()
+    with np.errstate(all="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        run()
+    assert recorder.calls == set()
+
+
+@pytest.mark.parametrize("helper", _DISPATCHED_KERNEL)
+def test_a_stale_extension_without_the_kernel_keeps_python(monkeypatch, helper):
+    """The stand-in has no kernel, so both runs take Python; this checks no error escapes, not parity."""
+    block, parameters = _base_inputs(helper)
+    run = _call(helper, block, parameters)
+    stale = ModuleType("stale")
+    with conftest.native_errstate():
+        monkeypatch.setattr(lmoments, "_native", stale)
+        stale_result = run()
+        monkeypatch.setattr(lmoments, "_native", None)
+        python = run()
+    assert _finite_parts(python)
+    conftest.assert_native_parity(stale_result, python)
+
+
+@pytest.mark.parametrize("shape", [(0,), (0, 3), (3, 0), (0, 0), (5, 2, 0)])
+@pytest.mark.parametrize("helper", _DISPATCHED_KERNEL)
+def test_empty_arrays_dispatch_and_match_python(monkeypatch, helper, shape):
+    empty = np.empty(shape)
+    # distinct parameters, so a mis-wired keyword in the CDF branch cannot pass
+    parameters = [np.full(shape[1:], value) for value in (0.25, 1.0, 2.0, 0.1)]
+    rust, python, calls = conftest.rust_and_python(monkeypatch, lmoments, _call(helper, empty, parameters))
+    assert calls == {_DISPATCHED_KERNEL[helper]}
+    conftest.assert_native_parity(rust, python)
+
+
+@pytest.mark.parametrize("helper", _DISPATCHED_KERNEL)
+def test_zero_dimensional_arrays_stay_on_python(monkeypatch, helper):
+    """A scalar has no time axis for the kernels' (time, cells) block, so it raises or returns as before."""
+    scalar = np.array(1.0)
+    run = _call(helper, scalar, [np.array(value) for value in (0.1, 1.0, 1.0, 0.1)])
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    with conftest.native_errstate():
+        monkeypatch.setattr(lmoments, "_native", None)
+        python = _error_or_result(run)
+        monkeypatch.setattr(lmoments, "_native", recorder)
+        rust = _error_or_result(run)
+    assert recorder.calls == set()
+    assert rust == python
+
+
+def _error_or_result(run: Callable[[], Any]) -> Any:
+    try:
+        return run()
+    except ValueError as error:  # NumPy's AxisError is one
+        return type(error), str(error)
+
+
+_ARGUMENT_ERRORS = {
+    "non_finite_threshold": lambda: lmoments.samlmu_censored(np.ones((5, 2)), np.nan),
+    "unknown_fit_distribution": lambda: lmoments.fit_zero_inflated(np.ones((5, 2)), "gamma"),
+    # the distribution is checked before the values, as it always was
+    "unknown_distribution_before_negative_values": lambda: lmoments.fit_zero_inflated(-np.ones((5, 2)), "gamma"),
+    "unknown_cdf_distribution": lambda: lmoments.cdf_zero_inflated(np.ones((5, 2)), *[np.ones(2)] * 4, "gamma"),
+}
+
+
+@pytest.mark.parametrize("case", _ARGUMENT_ERRORS)
+def test_argument_errors_are_raised_before_the_kernel_runs(monkeypatch, case):
+    run = _ARGUMENT_ERRORS[case]
+    conftest.disable_native(monkeypatch, "lmoments")
+    expected = _error_outcome(run)
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    with conftest.native_errstate():
+        monkeypatch.setattr(lmoments, "_native", recorder)
+        assert _error_outcome(run) == expected
+    assert recorder.calls == set()
+
+
+def test_fit_zero_inflated_rejects_negative_values_in_the_kernel(monkeypatch):
+    """The kernel's error is the Python one, so the public call raises it with dispatch on."""
+    negative = np.where(np.eye(5, 2) == 1.0, -1.0, np.ones((5, 2)))
+
+    def run() -> Any:
+        return lmoments.fit_zero_inflated(negative, "pe3")
+
+    conftest.disable_native(monkeypatch, "lmoments")
+    expected = _error_outcome(run)
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    with conftest.native_errstate():
+        monkeypatch.setattr(lmoments, "_native", recorder)
+        assert _error_outcome(run) == expected
+    assert recorder.calls == {"zero_inflated_parameters"}
+
+
+# --- the kernel boundary: empty, unaligned, and mistyped arguments --------------------
+
+
 @pytest.mark.parametrize("shape", [(0, 12), (2, 0), (0, 0)])
+@pytest.mark.usefixtures("python_backend")
 def test_kernels_accept_empty_blocks(shape):
     empty = np.empty(shape)
     parameters = np.ones(shape[1])
