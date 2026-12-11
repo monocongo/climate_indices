@@ -9,7 +9,7 @@
 //!
 //! # Module overview
 //!
-//! - [`gamma`], [`pearson`], [`loglogistic`], and [`lmoments`] provide distribution
+//! - [`gamma`], [`pearson`], [`loglogistic`], [`beta`], and [`lmoments`] provide distribution
 //!   fits, probabilities, and goodness-of-fit statistics; [`lmoments`] also gives
 //!   left-censored sample L-moments.
 //! - [`zero_inflated`] fits zero-inflated Pearson Type III, generalized
@@ -118,6 +118,7 @@
 use std::fmt;
 
 pub mod aggregation;
+pub mod beta;
 pub mod compound;
 pub mod eddi;
 pub mod empirical;

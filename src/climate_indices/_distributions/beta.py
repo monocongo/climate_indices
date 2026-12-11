@@ -1,10 +1,15 @@
 """The beta distribution family (#1832).
 
 Owns the strict-interior method-of-moments fit, the supplied-set validation and resolution, the transform and the
-continuous CDF. The two boundary masses ``prob_zero`` and ``prob_one`` carry the exact 0s and 1s, so the shape
-parameters describe the interior only. There is no Rust beta kernel (#1432) and no fall back to another family: the
-one native step is the inverse normal. ``beta`` is not a ``suitability`` candidate (ADR-0028), so it supplies only
-the ``cdf`` its transform uses. ``compute.beta_parameters`` keeps the logging, the warnings and the support check and
+continuous CDF, and their native Rust dispatch and gates. The two boundary masses ``prob_zero`` and ``prob_one``
+carry the exact 0s and 1s, so the shape parameters describe the interior only. There is no fall back to another
+family. The Rust kernels (#1432) fit the shapes and evaluate the CDF with the crate's Cephes ``incbet``, where SciPy
+evaluates Boost's ``ibeta``; they agree to ``rtol = atol = 1e-10``, even after the inverse normal and the index's
+clip, for both shapes from :data:`NATIVE_SHAPE_FLOOR` to :data:`NATIVE_SHAPE_LIMIT`, and a block with a shape outside
+that range keeps SciPy's CDF. Normal scores also use SciPy's CDF in the tails of the mixed probability.
+The masses are mixed in Python (``_mixture``), and the inverse normal is the Rust ``norm_ppf`` through
+``_scale.to_output_scale``. ``beta`` is not a ``suitability`` candidate (ADR-0028), so it supplies only the ``cdf``
+its transform uses. ``compute.beta_parameters`` keeps the logging, the warnings and the support check and
 delegates the fit to :func:`fit_parameters`, and ``compute.transform_fitted_beta`` remains a thin public wrapper.
 """
 
@@ -16,6 +21,7 @@ from typing import Any
 import numpy as np
 import scipy.stats
 
+from climate_indices import _native_backend
 from climate_indices._calibration_period import resolve_calibration_period
 from climate_indices._distributions import gamma
 from climate_indices._distributions._mixture import missing_where_zero_mass_undefined, mix, place_zeros
@@ -23,9 +29,90 @@ from climate_indices._distributions._scale import to_output_scale
 from climate_indices.exceptions import DistributionFittingError
 from climate_indices.vocabulary import OutputScale, Periodicity, ZeroHandling
 
-__all__ = ["cdf", "fit_parameters", "resolve", "transform", "validate", "validate_support"]
+__all__ = [
+    "NATIVE_SHAPE_FLOOR",
+    "NATIVE_SHAPE_LIMIT",
+    "cdf",
+    "fit_parameters",
+    "resolve",
+    "transform",
+    "validate",
+    "validate_support",
+]
 
 _Parameters = dict[str, np.ndarray]
+
+#: The largest shape the Rust CDF takes. Its Cephes arithmetic differs from SciPy's Boost ``ibeta`` by an amount that
+#: grows with the shape: after the inverse normal and the +-3.09 clip, 3.7e-11 at most from 0.05 to 1000 and 2e-8 at 1e6
+#: (``crates/climate-indices/NUMERICS.md``, *Beta CDF*). A block with a larger shape keeps SciPy's CDF.
+NATIVE_SHAPE_LIMIT = 1000.0
+
+#: The smallest shape the Rust CDF takes, the lower edge of every probe grid behind the contract. Below it the contract
+#: is unmeasured rather than known to fail: a quantile scan finds nothing outside 1e-10 down to a shape of 1e-3, but the
+#: continued fraction needs 6,549 terms at (1000, 1e-3), where the crate stops at 5,000, and the CDF is 9.4e-8 off at
+#: (1000, 1e-4). A block with a smaller shape, zero or negative included, keeps SciPy's CDF.
+NATIVE_SHAPE_FLOOR = 0.05
+
+_as_columns = _native_backend.as_columns
+_per_column = _native_backend.per_column
+
+
+def _native_parameters(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None:
+    """The Rust fit, shaped (time_steps, ``*cells``) like the NumPy block it mirrors, or None.
+
+    Only a C-ordered block is dispatched: NumPy reduces any other layout in another order, and a constant step's
+    variance is rounding noise, so that order decides whether the step has a fit at all.
+    """
+    from climate_indices import compute
+
+    if not compute._native_float64(calibration_values) or not calibration_values.flags.c_contiguous:
+        return None
+    native = _native_backend.kernels(compute._native, "beta_parameters")
+    if native is None:
+        return None
+    fitted = native.beta_parameters(_as_columns(calibration_values))
+    step_shape = calibration_values.shape[1:]
+    alphas, betas, probabilities_of_zero, probabilities_of_one = (array.reshape(step_shape) for array in fitted)
+    return alphas, betas, probabilities_of_zero, probabilities_of_one
+
+
+def _native_cdf(values: np.ndarray, alphas: np.ndarray, betas: np.ndarray) -> np.ndarray | None:
+    """The Rust beta CDF clipped onto [0, 1], or None where SciPy runs."""
+    from climate_indices import compute
+
+    if values.ndim < 2 or not compute._native_float64(values):
+        return None
+    alpha_columns = _per_column(alphas, values)
+    beta_columns = _per_column(betas, values)
+    if alpha_columns is None or beta_columns is None:
+        return None
+    # NaN compares False both ways, so a missing shape does not decline the block
+    for shapes in (alpha_columns, beta_columns):
+        if np.any(shapes > NATIVE_SHAPE_LIMIT) or np.any(shapes < NATIVE_SHAPE_FLOOR):
+            return None
+    native = _native_backend.kernels(compute._native, "beta_cdf")
+    if native is None:
+        return None
+    probabilities: np.ndarray = native.beta_cdf(_as_columns(values), alpha_columns, beta_columns)
+    return probabilities.reshape(values.shape)
+
+
+def _native_plain_cdf(values: np.ndarray, operands: tuple[Any, Any]) -> np.ndarray | None:
+    """The kernel's CDF of a plain float64 ``values`` shaped like ``values``, or None where SciPy must run.
+
+    Labelled or masked operands stay on the Python path, so their labels and masks are not dropped.
+    """
+    if not all(type(operand) is np.ndarray or np.isscalar(operand) for operand in operands):
+        return None
+    column = values.ndim == 1
+    arrays = tuple(np.asarray(operand) for operand in operands)
+    # a series is one column, so a parameter with a leading axis of its own would lose it, where NumPy broadcasts it
+    if column and any(array.ndim >= 2 for array in arrays):
+        return None
+    native = _native_cdf(values[:, np.newaxis] if column else values, *arrays)
+    if native is None:
+        return None
+    return native[:, 0] if column else native
 
 
 def fit_parameters(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -33,9 +120,15 @@ def fit_parameters(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarr
 
     The masses are the fraction of each step's non-missing values equal to 0 and to 1. The shapes come from the
     method of moments over the strict interior, and a step with fewer than two interior values, or with moments
-    that give a non-positive shape, reports NaN for both. :return: ``(alphas, betas, prob_zero, prob_one)``.
+    that give a non-positive shape, reports NaN for both. The Rust fit takes only a C-ordered block and gives the same
+    four arrays as the NumPy fit, bit for bit; a Fortran-ordered or transposed block keeps the NumPy fit.
+    :return: ``(alphas, betas, prob_zero, prob_one)``.
     """
     from climate_indices import compute
+
+    native_fit = _native_parameters(calibration_values)
+    if native_fit is not None:
+        return native_fit
 
     probabilities_of_zero = compute._calibration_probability_of(calibration_values, 0.0)
     probabilities_of_one = compute._calibration_probability_of(calibration_values, 1.0)
@@ -173,10 +266,40 @@ def resolve(
     return parameters, None
 
 
-def cdf(values: np.ndarray, parameters: Mapping[str, Any]) -> np.ndarray:
-    """Continuous beta CDF over [0, 1], from SciPy's ``beta``; a value outside the support is clipped onto it first."""
-    result: np.ndarray = scipy.stats.beta.cdf(np.clip(values, 0.0, 1.0), a=parameters["alpha"], b=parameters["beta"])
+def _python_cdf(values: np.ndarray, alphas: np.ndarray, betas: np.ndarray) -> np.ndarray:
+    """SciPy's beta CDF; a value outside the support is clipped onto it first."""
+    result: np.ndarray = scipy.stats.beta.cdf(np.clip(values, 0.0, 1.0), a=alphas, b=betas)
     return result
+
+
+def cdf(
+    values: np.ndarray,
+    parameters: Mapping[str, Any],
+    *,
+    normal_masses: tuple[np.ndarray, np.ndarray] | None = None,
+) -> np.ndarray:
+    """Continuous beta CDF over [0, 1], using the Rust kernel when the native gate allows.
+
+    A value outside the support is clipped onto it first. The kernel takes a block only under the all-ignore NumPy
+    error policy, so the default policy goes straight to SciPy without building the arrays the kernel would need.
+    For normal scores, ``normal_masses`` supplies the effective boundary masses for the tail check.
+    """
+    alphas, betas = parameters["alpha"], parameters["beta"]
+    if _native_backend.policy_allows() and _native_backend.plain_float64(values):
+        native = _native_plain_cdf(values, (alphas, betas))
+        if native is not None:
+            if normal_masses is not None:
+                # The inverse normal amplifies CDF error in the tails, including any difference in saturation.
+                mixed = mix(normal_masses[0], native, normal_masses[1])
+                tails = ((mixed <= 0.01) | (mixed >= 0.99)) & (values > 0.0) & (values < 1.0)
+                if np.any(tails):
+                    native[tails] = _python_cdf(
+                        values[tails],
+                        np.broadcast_to(alphas, values.shape)[tails],
+                        np.broadcast_to(betas, values.shape)[tails],
+                    )
+            return native
+    return _python_cdf(values, alphas, betas)
 
 
 def transform(
@@ -210,7 +333,8 @@ def transform(
     # the CDF is defined at both boundaries, so one call over the clipped values covers
     # the interior and the boundary positions alike
     try:
-        interior_probabilities = cdf(values, parameters)
+        normal_masses = (effective_zero, effective_one) if output_scale == "normal" else None
+        interior_probabilities = cdf(values, parameters, normal_masses=normal_masses)
     except (ValueError, RuntimeError, FloatingPointError) as e:
         raise DistributionFittingError(
             f"Beta distribution CDF computation failed: {e}",
