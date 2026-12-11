@@ -22,7 +22,7 @@ from climate_indices import _distributions, compute, lmoments, suitability
 from climate_indices.drought import indices
 from tests import conftest
 from tests.test_native_parity import _DATA_START, ATOL, RTOL, _assert_parity, _Recorder, _rust_and_python, _with_zeros
-from tests.test_native_parity_distributions import _spatial_block, _spei
+from tests.test_native_parity_distributions import _failed_fit_parity, _spatial_block, _spei
 
 native = conftest.import_native()
 
@@ -254,43 +254,11 @@ def test_failed_fit_counts_and_warning_events_match(monkeypatch, caplog, precips
     block = _failing_gev_block(precips_mm_monthly)
     if spatial:
         block = block[:, :, None] * np.ones((1, 1, 3))
-    strategy = compute._default_fallback_strategy
-    seen: list[tuple[int, int]] = []
-    original = strategy.should_warn_high_failure_rate
-
-    def spy(failed: int, total: int) -> bool:
-        seen.append((failed, total))
-        return original(failed, total)
-
-    monkeypatch.setattr(strategy, "should_warn_high_failure_rate", spy)
-    caplog.set_level(logging.WARNING)
-
-    def run() -> tuple[np.ndarray, list[tuple[int, int]], list[tuple[str, str]]]:
-        seen.clear()
-        caplog.clear()
-        parameters = np.stack(compute.gev_parameters(block, _DATA_START, 1981, 2010, _MONTHLY))
-        events = [
-            (record.levelname, str(record.msg.get("event")))
-            for record in caplog.records
-            if isinstance(record.msg, dict) and record.name != "climate_indices.lmoments"
-        ]
-        return parameters, list(seen), events
-
-    recorder = _Recorder(native)
-    with conftest.native_errstate({"gev_parameters"}):
-        monkeypatch.setattr(compute, "_native", recorder)
-        rust, rust_counts, rust_events = run()
-        monkeypatch.setattr(compute, "_native", None)
-        python, python_counts, python_events = run()
-    assert recorder.calls == _GEV
-    expected_total = block[0].size
-    assert python_counts == [(11 * (expected_total // 12), expected_total)]
-    assert rust_counts == python_counts
-    assert rust_events == python_events
-    assert any(event == "high_fitting_failure_rate" for _, event in python_events), "the case must trigger the warning"
+    calls, python, events = _failed_fit_parity(monkeypatch, caplog, compute.gev_parameters, block, "gev_parameters")
+    assert calls == _GEV
+    assert any(event == "high_fitting_failure_rate" for _, event in events), "the case must trigger the warning"
     # a step that cannot be fitted has zeros for all three parameters
     assert not python[:, :9].any()
-    _assert_parity(rust, python)
 
 
 @pytest.mark.parametrize("spatial", [False, True], ids=["monthly-series", "spatial-block"])

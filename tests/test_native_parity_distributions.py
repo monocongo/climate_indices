@@ -840,22 +840,14 @@ def _failing_loglogistic_block(precips_mm_monthly: np.ndarray) -> np.ndarray:
     return block
 
 
-@pytest.mark.parametrize("spatial", [False, True], ids=["monthly-series", "spatial-block"])
-@pytest.mark.parametrize(
-    ("fit", "make_block", "kernel"),
-    [
-        (compute.pearson_parameters, _failing_pearson_block, "pearson_parameters"),
-        (compute.loglogistic_parameters, _failing_loglogistic_block, "loglogistic_parameters"),
-    ],
-    ids=["pearson", "loglogistic"],
-)
-def test_failed_fit_counts_and_warning_events_match(
-    monkeypatch, caplog, precips_mm_monthly, fit, make_block, kernel, spatial
-):
-    """The failed-fit count behind the high-failure-rate warning, and the events it emits, agree."""
-    block = make_block(precips_mm_monthly)
-    if spatial:
-        block = block[:, :, None] * np.ones((1, 1, 3))
+def _failed_fit_parity(
+    monkeypatch, caplog, fit, block: np.ndarray, kernel: str
+) -> tuple[set[str], np.ndarray, list[tuple[str, str]]]:
+    """Fit a block that fails eleven of twelve calendar months on both backends and assert what they share.
+
+    The failed-fit count behind the high-failure-rate warning, the warning events and the parameters agree.
+    Returns the native kernels called, the NumPy parameters and the NumPy warning events for the caller's checks.
+    """
     strategy = compute._default_fallback_strategy
     seen: list[tuple[int, int]] = []
     original = strategy.should_warn_high_failure_rate
@@ -884,14 +876,33 @@ def test_failed_fit_counts_and_warning_events_match(
         rust, rust_counts, rust_events = run()
         monkeypatch.setattr(compute, "_native", None)
         python, python_counts, python_events = run()
-    expected = {kernel} | ({"pearson_ks_statistics"} if kernel == "pearson_parameters" and not spatial else set())
-    assert recorder.calls == expected
     expected_total = block[0].size
     assert python_counts == [(11 * (expected_total // 12), expected_total)]
     assert rust_counts == python_counts
     assert rust_events == python_events
-    assert any("failure" in event.lower() for _, event in python_events), "the case must trigger the warning"
     _assert_parity(rust, python)
+    return recorder.calls, python, python_events
+
+
+@pytest.mark.parametrize("spatial", [False, True], ids=["monthly-series", "spatial-block"])
+@pytest.mark.parametrize(
+    ("fit", "make_block", "kernel"),
+    [
+        (compute.pearson_parameters, _failing_pearson_block, "pearson_parameters"),
+        (compute.loglogistic_parameters, _failing_loglogistic_block, "loglogistic_parameters"),
+    ],
+    ids=["pearson", "loglogistic"],
+)
+def test_failed_fit_counts_and_warning_events_match(
+    monkeypatch, caplog, precips_mm_monthly, fit, make_block, kernel, spatial
+):
+    """The failed-fit count behind the high-failure-rate warning, and the events it emits, agree."""
+    block = make_block(precips_mm_monthly)
+    if spatial:
+        block = block[:, :, None] * np.ones((1, 1, 3))
+    calls, _, events = _failed_fit_parity(monkeypatch, caplog, fit, block, kernel)
+    assert calls == {kernel} | ({"pearson_ks_statistics"} if kernel == "pearson_parameters" and not spatial else set())
+    assert any("failure" in event.lower() for _, event in events), "the case must trigger the warning"
 
 
 @pytest.mark.parametrize("spatial", [False, True], ids=["monthly-series", "spatial-block"])
