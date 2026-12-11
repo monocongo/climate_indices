@@ -1951,7 +1951,10 @@ def test_argument_errors_are_raised_before_the_kernel_runs(monkeypatch, case):
 def test_fit_zero_inflated_rejects_negative_values_in_the_kernel(monkeypatch):
     """The kernel's error is the Python one, so the public call raises it with dispatch on."""
     negative = np.where(np.eye(5, 2) == 1.0, -1.0, np.ones((5, 2)))
-    run = lambda: lmoments.fit_zero_inflated(negative, "pe3")  # noqa: E731
+
+    def run() -> Any:
+        return lmoments.fit_zero_inflated(negative, "pe3")
+
     conftest.disable_native(monkeypatch, "lmoments")
     expected = _error_outcome(run)
     recorder = conftest.NativeRecorder(conftest.import_native())
