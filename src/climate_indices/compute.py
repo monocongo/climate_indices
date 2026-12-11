@@ -18,7 +18,6 @@ from structlog.stdlib import BoundLogger
 from climate_indices import _distributions, _native_backend, utils
 from climate_indices._calibration_period import MIN_CALIBRATION_YEARS as MIN_CALIBRATION_YEARS
 from climate_indices._calibration_period import CalibrationPeriod, resolve_calibration_period
-from climate_indices._distributions._scale import to_output_scale
 from climate_indices.exceptions import (
     CalibrationPeriodClampedWarning,
     DistributionFittingError,
@@ -1106,15 +1105,23 @@ def _ks_exact_p_value(sorted_values: np.ndarray, cdf_values: np.ndarray) -> Any:
 
 
 def _warn_poor_fit(
-    poor_fits: list[tuple[int, float]], distribution: Distribution, total_steps: int, *, spatial: bool = False
+    poor_fits: list[tuple[int, float]],
+    label: str,
+    distribution_name: str,
+    total_steps: int,
+    *,
+    spatial: bool = False,
 ) -> None:
-    """Emit one warning with at most five examples for a scalar or spatial fit."""
+    """Emit one warning with at most five examples for a scalar or spatial fit.
+
+    :param label: the family's name in the message, e.g. "Gamma"
+    :param distribution_name: the family's name on the warning, e.g. "gamma"
+    """
     if not poor_fits:
         return
     example_text = ", ".join(f"step {idx} (p={p:.4f})" for idx, p in poor_fits[:5])
     if len(poor_fits) > 5:
         example_text += f", and {len(poor_fits) - 5} more"
-    label = "Gamma" if distribution is Distribution.gamma else "Pearson Type III"
     unit = "time step/cell combinations" if spatial else "time steps"
     message = (
         f"{label} distribution shows poor goodness-of-fit for {len(poor_fits)} of "
@@ -1124,7 +1131,7 @@ def _warn_poor_fit(
     )
     warning = GoodnessOfFitWarning(
         message,
-        distribution_name="gamma" if distribution is Distribution.gamma else "pearson3",
+        distribution_name=distribution_name,
         threshold=GOODNESS_OF_FIT_P_VALUE_THRESHOLD,
         poor_fit_count=len(poor_fits),
         total_steps=total_steps,
@@ -1245,7 +1252,7 @@ def _check_goodness_of_fit_gamma(
         if p_value is not None:
             poor_fit_steps.append((time_step_index, p_value))
 
-    _warn_poor_fit(poor_fit_steps, Distribution.gamma, time_steps)
+    _warn_poor_fit(poor_fit_steps, "Gamma", "gamma", time_steps)
 
 
 def _spatial_poor_fits(
@@ -1347,7 +1354,7 @@ def _check_goodness_of_fit_gamma_spatial(
         ),
     )
 
-    _warn_poor_fit(poor_fits, Distribution.gamma, time_steps * cell_count, spatial=True)
+    _warn_poor_fit(poor_fits, "Gamma", "gamma", time_steps * cell_count, spatial=True)
 
 
 def _native_gamma_ks_statistics(values: np.ndarray, alphas: np.ndarray, betas: np.ndarray) -> np.ndarray | None:
@@ -1517,7 +1524,7 @@ def _check_goodness_of_fit_pearson(
         if p_value is not None:
             poor_fit_steps.append((time_step_index, p_value))
 
-    _warn_poor_fit(poor_fit_steps, Distribution.pearson, time_steps)
+    _warn_poor_fit(poor_fit_steps, "Pearson Type III", "pearson3", time_steps)
 
 
 def _check_goodness_of_fit_pearson_spatial(
@@ -1576,7 +1583,7 @@ def _check_goodness_of_fit_pearson_spatial(
         lambda column, candidate: cdf_values[(slice(0, column.size),) + candidate],
     )
 
-    _warn_poor_fit(poor_fits, Distribution.pearson, time_steps * cell_count, spatial=True)
+    _warn_poor_fit(poor_fits, "Pearson Type III", "pearson3", time_steps * cell_count, spatial=True)
 
 
 def _replace_zeros_with_nan(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -2520,7 +2527,7 @@ def transform_fitted_empirical(
         Available only for hourly data, where all of 29 February is held out of every
         pooled sample because a non-leap year's hours there are synthesized. A ``scale``
         above one extends that holdout to the steps whose scaled window spans the
-        synthesized day. See ``_pooled_empirical_counts``.
+        synthesized day. See ``_distributions.empirical._pooled_counts``.
     :param scale: the number of steps each value was accumulated over before this call;
         only the empirical hourly path uses it, to hold out scaled values that span
         29 February. The default ``1`` matches unscaled input.
@@ -2543,118 +2550,6 @@ def transform_fitted_empirical(
         pool_window_days=pool_window_days,
         scale=scale,
     )
-
-
-def _native_empirical_fit(
-    values: np.ndarray, calibration_values: np.ndarray, output_scale: OutputScale
-) -> np.ndarray | None:
-    """Use native ranking for matching float64 columns; keep broadcasting in Python."""
-    if not _native_float64(values, calibration_values) or values.shape[1:] != calibration_values.shape[1:]:
-        return None
-    native = _native_backend.kernels(_native, "empirical_transform")
-    if native is None:
-        return None
-    result: np.ndarray = native.empirical_transform(
-        _as_columns(calibration_values), _as_columns(values), output_scale == "normal"
-    ).reshape(values.shape)
-    # the kernel has already applied the inverse normal on the normal scale
-    return result if output_scale == "normal" else to_output_scale(result, output_scale, inverse_normal="ndtri")
-
-
-def _empirical_fit(
-    values: np.ndarray,
-    calibration_values: np.ndarray,
-    output_scale: OutputScale,
-    pool_window_days: int = 0,
-    scale: int = 1,
-) -> np.ndarray:
-    """Rank values against the resolved Calibration Period sample.
-
-    Zero ``pool_window_days`` (the default) ranks each calendar step against itself,
-    the shipped hourly contract. A positive value pools the same hour on that many
-    neighbouring days into the sample, a smoothed seasonal-diurnal climatology. A
-    ``scale`` above one marks the ``scale - 1`` steps that follow each held-out
-    29 February hour as held out too, so a scaled window that spans the synthesized
-    day cannot enter another step's sample.
-    """
-    # shortcut: pooled ranking stays in Python, add a Rust kernel if pooled hourly grids become hot
-    native = None if pool_window_days else _native_empirical_fit(values, calibration_values, output_scale)
-    if native is not None:
-        return native
-
-    # count the calibration values at or below each value one calibration year at a
-    # time, so memory stays at one input-sized array whatever the record length; a
-    # missing calibration value compares False and is not counted
-    if pool_window_days:
-        counts, valid_counts = _pooled_empirical_counts(values, calibration_values, pool_window_days, scale)
-    else:
-        counts = np.zeros(values.shape)
-        for calibration_year in calibration_values:
-            counts += calibration_year <= values
-        valid_counts = np.count_nonzero(~np.isnan(calibration_values), axis=0)
-
-    # the plotting position replaces the counts in place and the inverse-normal
-    # transform writes into the same array: hourly blocks make this the widest
-    # allocation in the pipeline, and probing for output_scale="normal" via
-    # scipy.stats.norm.ppf peaked at about seven times the input
-    missing = np.isnan(values)
-    missing |= valid_counts < MIN_CALIBRATION_VALUES_FOR_EMPIRICAL
-    counts += 1.0
-    counts /= valid_counts + 2.0
-    counts[missing] = np.nan
-
-    return to_output_scale(counts, output_scale, inverse_normal="ndtri")
-
-
-def _pooled_empirical_counts(
-    values: np.ndarray, calibration_values: np.ndarray, pool_window_days: int, scale: int = 1
-) -> tuple[np.ndarray, np.ndarray]:
-    """Count each value against the same hour on a window of neighbouring days.
-
-    The hourly layout stores one day as a contiguous block of 24 steps, so a whole-day
-    shift is 24 steps along the period axis and ``np.roll`` wraps the year boundary. All
-    of 29 February is held out of every window, because a non-leap year's 24 hours there
-    are synthesized rather than observed; a target on 29 February is still scored, from
-    its neighbouring days. A ``scale`` above one extends the holdout by the ``scale - 1``
-    steps that follow each held-out hour in the flattened series the scaling ran on, so a
-    scaled value that spans the synthesized day is held out as well; the mark starts a
-    lookback of years before the sample, because the sample's flat positions begin at its
-    first year while every scaled value was accumulated from the record start. Memory
-    stays at one sample-sized temporary per offset, and the ranking cost multiplies by
-    ``2 * pool_window_days + 1``.
-
-    :return: the counts at or below each value, and the valid pooled sample size at each
-        calendar step
-    """
-    # Promote integers and float32 to a NaN-capable float, but keep a higher-precision
-    # float as-is so distinct calibration values cannot collapse into ties.
-    sample = calibration_values.astype(np.result_type(calibration_values.dtype, np.float64), copy=True)
-    # A scaled value at flat position p accumulates the ``scale`` steps ending at p, so it
-    # is contaminated when p lies at or after a 29 February hour and before that hour plus
-    # ``scale``. Mark every such position across the flattened series the scaling ran on.
-    hours_per_year = sample.shape[1]
-    calendar_steps = sample.shape[0] * hours_per_year
-    held_out = np.zeros(calendar_steps, dtype=bool)
-    february_29_start = 59 * _HOURS_PER_DAY
-    # the sample's flat positions start at its first year, but the scaled values were
-    # accumulated from the record start, so a 29 February in the year before the sample
-    # can still lie inside the accumulation window; start the mark far enough back
-    lookback_years = (scale + _HOURS_PER_DAY - 2) // hours_per_year + 1
-    for year in range(-lookback_years, sample.shape[0]):
-        start = year * hours_per_year + february_29_start
-        stop = start + _HOURS_PER_DAY + scale - 1
-        if stop > 0:
-            held_out[max(start, 0) : stop] = True
-    # index sample itself: a C-order reshape of a Fortran-ordered sample is a copy
-    sample[held_out.reshape(sample.shape[:2])] = np.nan
-    counts = np.zeros(values.shape)
-    valid_counts = np.zeros(values.shape[1:], dtype=np.int64)
-    for offset in range(-pool_window_days, pool_window_days + 1):
-        shifted = np.roll(sample, offset * _HOURS_PER_DAY, axis=1)
-        for calibration_year in shifted:
-            counts += calibration_year <= values
-        valid_counts += np.count_nonzero(~np.isnan(shifted), axis=0)
-    return counts, valid_counts
 
 
 # normalized fitting-parameter keys, paired with the deprecated alias accepted for each
@@ -2712,11 +2607,12 @@ def _validate_empirical_fitting_params(
     unrecognized keys, so a typo in a parameter key would otherwise reach the
     empirical transform as an empty mapping and read as a valid parameter-free call.
 
-    :raises InvalidArgumentError: if the distribution is empirical and the mapping is not empty
+    :raises InvalidArgumentError: if the distribution takes no parameters (empirical) and the mapping is not empty
     """
-    if distribution.value == "empirical" and fitting_params:
+    entry = _distributions.FAMILIES.get(distribution)
+    if entry is not None and not entry.keys and fitting_params:
         raise InvalidArgumentError(
-            "The empirical distribution has no fitting parameters; pass fitting_params=None.",
+            f"The {distribution.value} distribution has no fitting parameters; pass fitting_params=None.",
             argument_name="fitting_params",
             argument_value=str(sorted(fitting_params)),
         )
@@ -2758,7 +2654,8 @@ def _validate_pool_window_days(
         return
     # an invalid periodicity is its own error, not a pairing error of this option
     _require_periodicity(periodicity, "validate_pool_window_days")
-    if periodicity is not Periodicity.hourly or distribution.value != "empirical":
+    entry = _distributions.FAMILIES.get(distribution)
+    if periodicity is not Periodicity.hourly or entry is None or not entry.keeps_sample:
         raise InvalidArgumentError(
             "pool_window_days is available only for hourly empirical standardization.",
             argument_name="pool_window_days",
@@ -3162,13 +3059,7 @@ def fit_and_standardize(
     # an hourly calendar step carries too few calibration values to fit, so only the
     # rank transform standardizes it; this seam is public, so the rule lives here as
     # well as in indices.standardized_index (ADR-0019, #1177)
-    if periodicity is Periodicity.hourly and distribution.value != "empirical":
-        raise InvalidArgumentError(
-            "Hourly periodicity supports only the empirical distribution.",
-            argument_name="distribution",
-            argument_value=str(distribution),
-            valid_values="Distribution.empirical",
-        )
+    _validate_hourly_distribution(periodicity, distribution)
 
     # reject a reversed window here, before the dispatch: a complete supplied
     # parameter set skips the resolver calls inside the transforms, so without this
@@ -3183,7 +3074,7 @@ def fit_and_standardize(
 
     # rank-based: the calibration sample is the fit, so there is no parameter set to
     # reuse, and zeros are ordinary values with no zero mass for zero_handling to place
-    if distribution.value == "empirical":
+    if entry.keeps_sample:
         if is_all_missing(values):
             _require_periodicity(periodicity, "fit_and_standardize", values.ndim)
             return values
@@ -3204,7 +3095,7 @@ def fit_and_standardize(
     # caller must not see a MissingDataWarning or a fit-failure event from it. Validate
     # a supplied parameter set first, as the transforms do, so an argument error still
     # raises regardless of whether the values carry any data.
-    if distribution.value in _PARAMETER_KEYS and is_all_missing(values):
+    if is_all_missing(values):
         params = _normalize_fitting_params(fitting_params) or {}
         FittedDistribution.validate_supplied(_validate_array(values, periodicity), distribution, params)
         return values
@@ -3432,7 +3323,8 @@ def fit_diagnostics(
             fallback_to_gamma=fallback_to_gamma,
             fallback_context=fallback_context,
         )
-        fell_back_to_gamma = fitted.distribution is Distribution.gamma
+        # only the fallback changes the family, so a different family on the fit is the fallback
+        fell_back_to_gamma = fitted.distribution is not distribution
     else:
         fitted = FittedDistribution.resolve(
             values,

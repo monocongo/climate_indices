@@ -1274,7 +1274,7 @@ peak fell 378 MB at both windows: from 881 MB to 503 MB at 20 years and from
 1132 MB to 755 MB at 60. That matches the `V + C + 8Y` bound in the
 ported-kernels section of `docs/architecture.md`. The native route still needs
 34 MB more than Python at 20 years and 270 MB more at 60 years. The measured
-seconds cover `compute._empirical_fit` alone -- the ranking and the transform --
+seconds cover `_distributions.empirical.rank` alone -- the ranking and the transform --
 not the validation, aggregation, and logging ahead of it, and the peak bytes are
 a bound for one call rather than a steady-state working set.
 

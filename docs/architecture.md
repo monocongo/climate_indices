@@ -346,7 +346,7 @@ xarray adapter) uses them:
 | `scipy.stats.beta.cdf` in `_distributions/beta.py` (`transform`, `cdf`) | `beta::beta_cdf_block` |
 | rank count and Tukey plotting position in the per-period loop of `indices.eddi` | `eddi::tukey_probabilities` |
 | `indices._hastings_inverse_normal` | `eddi::hastings_inverse_normal` |
-| rank count and SEI plotting position in `compute._empirical_fit` | `empirical::plotting_positions_in_place` |
+| rank count and SEI plotting position in `_distributions.empirical.rank` | `empirical::plotting_positions_in_place` |
 | calibration normals and ratios in `indices.percentage_of_normal` | `pnp::pnp_normals`, `pnp::pnp_percentages` |
 | monthly reduction and ratio in `indices.pci` | `pci::pci` |
 | threshold scan and per-run metrics in `runs._identify_runs` | `runs::identify_runs` |
@@ -482,7 +482,7 @@ The measured peak RSS increase for the 47-million-value case was 503 MB with a
 20-year calibration sample and 755 MB with a 60-year one, both within 50 KiB of
 that bound. The same blocks rose 881 MB and 1132 MB while the kernel allocated
 its own result. The Python reference rose by 469 MB and 485 MB on the same
-blocks. These measurements cover `_empirical_fit`, not the full index pipeline,
+blocks. These measurements cover `empirical.rank`, not the full index pipeline,
 where a later clipped copy can set the process peak; see `benchmarks/README.md`
 for the command, the timings, and the complete-call rows.
 
