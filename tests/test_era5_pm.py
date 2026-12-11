@@ -5,9 +5,13 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import sys
+import time
 import zipfile
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType
@@ -85,7 +89,8 @@ def test_daily_values_match_an_independent_selection_by_local_stamp(
     }
     for name, value in expected.items():
         assert daily[name].dtype == np.float32, name
-        assert daily[name][index] == pytest.approx(value, rel=1e-6), name
+        # One float32 ulp: the digest pins float32 bytes, so a float32 accumulation must not pass.
+        np.testing.assert_array_max_ulp(daily[name][index], np.float32(value), maxulp=1)
 
 
 def test_daily_series_cover_every_local_day_from_first_to_last(hourly: dict[str, np.ndarray]) -> None:
@@ -121,11 +126,37 @@ def test_a_missing_hour_stops_the_construction(hourly: dict[str, np.ndarray]) ->
         era5.daily_from_hourly(HOURS[keep], lon=0.0, **gappy)
 
 
-def test_a_value_that_is_not_finite_stops_the_construction(hourly: dict[str, np.ndarray]) -> None:
-    bad = hourly["sp"].copy()
-    bad[5000] = np.nan
+@pytest.mark.parametrize("name", ["t2m", "d2m", "sp", "u10", "v10", "ssrd"])
+@pytest.mark.parametrize("bad_value", [np.nan, np.inf])
+def test_a_value_that_is_not_finite_stops_the_construction(
+    hourly: dict[str, np.ndarray], name: str, bad_value: float
+) -> None:
+    bad = hourly[name].copy()
+    bad[5000] = bad_value
     with pytest.raises(SystemExit, match="not finite"):
-        era5.daily_from_hourly(HOURS, lon=0.0, **{**hourly, "sp": bad})
+        era5.daily_from_hourly(HOURS, lon=0.0, **{**hourly, name: bad})
+
+
+def test_a_repeated_hour_stops_the_construction(hourly: dict[str, np.ndarray]) -> None:
+    index = np.arange(len(HOURS))
+    index[1001:] -= 1  # hour 1000 appears twice and the last hour is lost
+    with pytest.raises(SystemExit, match="consecutive"):
+        era5.daily_from_hourly(HOURS[index], lon=0.0, **{name: values[index] for name, values in hourly.items()})
+
+
+def test_a_series_with_fewer_values_than_stamps_stops_the_construction(hourly: dict[str, np.ndarray]) -> None:
+    with pytest.raises(SystemExit, match="u10: 100 values for 745176 stamps"):
+        era5.daily_from_hourly(HOURS, lon=0.0, **{**hourly, "u10": hourly["u10"][:100]})
+
+
+@pytest.mark.parametrize(("lon", "keep"), [(-180.0, slice(None, -35)), (180.0, slice(36, None))])
+def test_the_shortest_series_that_covers_every_local_day_is_accepted(
+    hourly: dict[str, np.ndarray], lon: float, keep: slice
+) -> None:
+    # One hour more is refused by the next test; here the series ends or starts exactly where the days need it.
+    short = era5.daily_from_hourly(HOURS[keep], lon=lon, **{name: values[keep] for name, values in hourly.items()})
+    full = era5.daily_from_hourly(HOURS, lon=lon, **hourly)
+    assert all(np.array_equal(short[name], full[name]) for name in era5.DAILY)
 
 
 @pytest.mark.parametrize("lon", [-180.0, -119.0553, 0.0, 17.9331, 127.5, 151.205, 180.0])
@@ -218,9 +249,10 @@ def test_a_cell_name_makes_a_file_stem_without_a_colon() -> None:
     assert era5.stem("USW00023155") == "USW00023155"
 
 
-def test_fetch_refuses_a_location_that_is_not_in_the_subset() -> None:
+def test_fetch_refuses_a_location_that_is_not_in_the_subset(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="not a location"):
-        era5.main(["fetch", "--subset", "t1b", "--out", "unused", "--only", "NOPE"])
+        era5.main(argv=["fetch", "--subset", "t1b", "--out", str(tmp_path / "out"), "--only", "NOPE"])
+    assert not (tmp_path / "out").exists()
 
 
 def _write_raw(
@@ -332,9 +364,48 @@ def test_iter_tier_gives_the_daily_series_of_the_file_and_a_record_of_it(
     assert (record["requested_latitude"], record["node_latitude"]) == (52.1, 52.0)
 
 
-def test_iter_tier_refuses_a_node_that_is_not_the_nearest_to_the_request(raw_dir: Path) -> None:
+@pytest.mark.parametrize(("lat", "lon"), [(53.0, 5.25), (52.13, 5.25), (52.0, 5.38), (52.0, 6.25), (52.0, -5.25)])
+def test_iter_tier_refuses_a_node_that_is_not_the_nearest_to_the_request(raw_dir: Path, lat: float, lon: float) -> None:
     with pytest.raises(SystemExit, match="not the nearest"):
-        list(era5.iter_tier([("FAKE", 53.0, 5.25)], raw_dir))
+        list(era5.iter_tier(locations=[("FAKE", lat, lon)], raw=raw_dir))
+
+
+@pytest.mark.parametrize(("lat", "lon"), [(52.125, 5.25), (51.875, 5.25), (52.0, 5.375), (52.0, 5.125)])
+def test_iter_tier_accepts_a_request_half_a_grid_step_from_the_node(raw_dir: Path, lat: float, lon: float) -> None:
+    ((_, node, _, _),) = era5.iter_tier(locations=[("FAKE", lat, lon)], raw=raw_dir)
+    assert node == (52.0, 5.25)
+
+
+def test_iter_tier_builds_the_days_from_the_longitude_of_the_node_not_of_the_request(
+    tmp_path: Path, hourly: dict[str, np.ndarray]
+) -> None:
+    # Longitude 7.45 is in the UTC+0 day, the node at 7.5 is in the UTC+1 day: the rule uses the node.
+    _write_raw(tmp_path / "EDGE.download", HOURS, hourly, 52.0, 7.5)
+    ((_, _, daily, _),) = era5.iter_tier(locations=[("EDGE", 52.0, 7.45)], raw=tmp_path)
+    at_node = era5.daily_from_hourly(HOURS, lon=7.5, **hourly)
+    at_request = era5.daily_from_hourly(HOURS, lon=7.45, **hourly)
+    assert not np.array_equal(at_node["tmax"], at_request["tmax"])
+    assert all(np.array_equal(daily[name], at_node[name]) for name in era5.DAILY)
+
+
+@pytest.fixture
+def auckland_time(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Run in a local time zone far from UTC, so a record that used local time would show it."""
+    if not hasattr(time, "tzset"):
+        pytest.skip("time.tzset is not available on this platform")
+    monkeypatch.setenv("TZ", "Pacific/Auckland")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_iter_tier_records_the_modification_time_of_the_file_in_utc(raw_dir: Path, auckland_time: None) -> None:
+    path = raw_dir / "FAKE.download"
+    os.utime(path, (1_780_000_000, 1_780_000_000))
+    ((_, _, _, record),) = era5.iter_tier(locations=[("FAKE", 52.0, 5.25)], raw=raw_dir)
+    assert record["retrieved"] == datetime.fromtimestamp(1_780_000_000, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert record["retrieved"] == "2026-05-28T20:26:40Z"
 
 
 def test_iter_tier_names_the_first_location_with_no_file(raw_dir: Path) -> None:
@@ -488,6 +559,15 @@ def test_fetch_requests_each_missing_location_once_and_keeps_what_it_has(
     assert (tmp_path / "A.download").read_bytes() == b"already here"
     assert (tmp_path / "27.75_37.75.download").read_bytes() == b"zip"
     assert not list(tmp_path.glob("*.part"))
+
+
+def test_fetch_only_requests_the_one_named_location(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _FakeCds()
+    monkeypatch.setitem(sys.modules, "cdsapi", fake)
+    arguments = ["fetch", "--subset", "t1b", "--out", str(tmp_path), "--only", "KNMI260"]
+    assert era5.main(argv=arguments) == 0
+    assert fake.requests == [era5.request(lat=52.10, lon=5.18)]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["KNMI260.download"]
 
 
 def test_fetch_stops_at_the_first_failure_and_names_the_location(
