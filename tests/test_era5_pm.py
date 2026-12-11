@@ -216,7 +216,7 @@ def test_t3_locations_are_the_selected_cells_on_era5_nodes_in_selection_order() 
     locations = era5.t3_locations()
     assert len(locations) == 1000 == sum(s["selected_cells"] for s in selection["strata"].values())
     assert len({name for name, _, _ in locations}) == 1000
-    assert locations[0][0] == next(iter(selection["cells"].values()))[0]
+    assert [name for name, _, _ in locations] == [name for stratum in selection["cells"].values() for name in stratum]
     for _, lat, lon in locations:
         assert lat * 4 == int(lat * 4), lat  # a 0.25 degree node
         assert lon * 4 == int(lon * 4), lon
@@ -603,52 +603,91 @@ def test_prepare_refuses_a_record_without_a_valid_tier_checksum(
         era5.main(["prepare", "--subset", "t1b", "--raw", str(raw_dir)])
 
 
-T1B_RECORDS = ROOT / "intercomparison" / "inputs" / "era5_pm" / "t1b"
+RECORDS = ROOT / "intercomparison" / "inputs" / "era5_pm"
+T1B_RECORDS = RECORDS / "t1b"
+T3_RECORDS = RECORDS / "t3"
+RAW_SIZE = 23_896_568  # bytes of every retrieved answer, as inputs.md states
+DOC_DIGEST_PATTERNS = {
+    "t1b": r"\*\*Acquired\.\*\* `T1b/era5-pm`.*?tier content digest is `([0-9a-f]{64})`",
+    "t3": r"\*\*Acquired, `T3/era5-pm`\.\*\*.*?tier content digest is `([0-9a-f]{64})`",
+}
+
+
+def _era5_section() -> str:
+    return INPUTS_DOC.read_text(encoding="utf-8").partition("## ERA5 meteorology")[2]
+
+
+def _digest_in_the_doc(subset: str) -> str:
+    """The tier content digest in the Acquired paragraph of one subset."""
+    found = re.search(DOC_DIGEST_PATTERNS[subset], _era5_section(), flags=re.DOTALL)
+    assert found, f"no Acquired paragraph with a tier content digest for {subset}"
+    return found.group(1)
+
+
+def _validate_provenance(provenance: dict[str, object]) -> None:
+    schema = json.loads((ROOT / "tests" / "fixture" / "provenance_schema.json").read_text())
+    jsonschema.validate(provenance, schema)
+    assert provenance["doi"] == "10.24381/1cf1ad76"
 
 
 def test_t1b_era5_provenance_validates_and_its_digest_is_in_the_inputs_doc() -> None:
     provenance = json.loads((T1B_RECORDS / "provenance.json").read_text(encoding="utf-8"))
-    jsonschema.validate(provenance, json.loads((ROOT / "tests" / "fixture" / "provenance_schema.json").read_text()))
-    assert provenance["checksum_sha256"] in INPUTS_DOC.read_text(encoding="utf-8")
-    assert provenance["doi"] == "10.24381/1cf1ad76"
+    _validate_provenance(provenance)
+    assert provenance["checksum_sha256"] == _digest_in_the_doc("t1b")
 
 
 def test_t1b_era5_sources_record_each_station_with_a_node_beside_the_request() -> None:
     sources = json.loads((T1B_RECORDS / "sources.json").read_text(encoding="utf-8"))
+    provenance = json.loads((T1B_RECORDS / "provenance.json").read_text(encoding="utf-8"))
     stations = era5.t1b_locations()
     assert list(sources["files"]) == [name for name, _, _ in stations]
     assert sources["request"]["date"] == era5.REQUEST_DATES
+    assert sources["request"]["variable"] == list(era5.VARIABLES)
+    assert f"{RAW_SIZE:,}" in _era5_section()
     for name, lat, lon in stations:
         record = sources["files"][name]
         assert (record["requested_latitude"], record["requested_longitude"]) == (lat, lon)
         assert abs(record["node_latitude"] - lat) <= era5.NODE_SPACING / 2
         assert abs(record["node_longitude"] - lon) <= era5.NODE_SPACING / 2
+        assert record["node_latitude"] % era5.NODE_SPACING == 0, name
+        assert record["node_longitude"] % era5.NODE_SPACING == 0, name
+        assert record["size"] == RAW_SIZE, name
         assert re.fullmatch(r"[0-9a-f]{64}", record["sha256"]), name
+        assert f"`{record['sha256']}`" in _era5_section(), name  # the doc's raw SHA-256 table
         assert record["retrieved"].startswith("2026-12-10T"), name
-
-
-T3_RECORDS = ROOT / "intercomparison" / "inputs" / "era5_pm" / "t3"
+    assert len({record["sha256"] for record in sources["files"].values()}) == len(stations)
+    assert provenance["download_date"] == max(record["retrieved"] for record in sources["files"].values())[:10]
 
 
 def test_t3_era5_provenance_validates_and_its_digest_is_in_the_inputs_doc() -> None:
     provenance = json.loads((T3_RECORDS / "provenance.json").read_text(encoding="utf-8"))
-    jsonschema.validate(provenance, json.loads((ROOT / "tests" / "fixture" / "provenance_schema.json").read_text()))
-    assert provenance["checksum_sha256"] in INPUTS_DOC.read_text(encoding="utf-8")
-    assert provenance["doi"] == "10.24381/1cf1ad76"
+    _validate_provenance(provenance)
+    assert provenance["checksum_sha256"] == _digest_in_the_doc("t3")
+    assert provenance["checksum_sha256"] != _digest_in_the_doc("t1b")
 
 
 def test_t3_era5_sources_hash_every_cell_and_the_cells_are_era5_nodes() -> None:
     sources = json.loads((T3_RECORDS / "sources.json").read_text(encoding="utf-8"))
+    provenance = json.loads((T3_RECORDS / "provenance.json").read_text(encoding="utf-8"))
     cells = era5.t3_locations()
     assert list(sources["sha256"]) == [name for name, _, _ in cells]
     assert all(re.fullmatch(r"[0-9a-f]{64}", digest) for digest in sources["sha256"].values())
-    assert set(sources["deviations"]) <= set(sources["sha256"])
+    assert len(set(sources["sha256"].values())) == len(cells) == 1000, "each cell has its own file"
+    assert sources["size"] == RAW_SIZE
     assert sources["request"]["date"] == era5.REQUEST_DATES
+    assert sources["request"]["variable"] == list(era5.VARIABLES)
     for name, lat, lon in cells:  # a node is a multiple of the grid spacing, so the request is the node
         assert lat % era5.NODE_SPACING == 0, name
         assert lon % era5.NODE_SPACING == 0, name
     assert sources["retrieved"]["first"] <= sources["retrieved"]["last"]
+    assert provenance["download_date"] == sources["retrieved"]["last"][:10]
+    # The one cell that was retrieved with a request off its centre says so, and no other cell does.
+    assert set(sources["deviations"]) == {"-33.25:25.75"}
+    assert "-33.26" in sources["deviations"]["-33.25:25.75"]
+    assert "-33.26" in provenance["notes"]
 
 
-def test_no_era5_tier_file_is_committed() -> None:
-    assert not list((ROOT / "intercomparison" / "inputs" / "era5_pm").rglob("*.nc"))
+def test_no_era5_tier_or_raw_file_is_committed() -> None:
+    inputs = ROOT / "intercomparison" / "inputs"
+    committed = [path for pattern in ("*.nc", "*.zip", "*.download") for path in inputs.rglob(pattern)]
+    assert not committed
