@@ -2270,3 +2270,77 @@ little else. That is the whole gain with nothing censored. The reason the GLO fi
 not isolated. A per-share table of sub-brackets gained about 15% on the censored GEV fit and was
 left out, because it made a column's iterates depend on how many columns with the same share
 preceded it.
+
+## Beta port (#1432)
+
+`_distributions/beta.py` dispatches the method-of-moments fit and the CDF behind
+`standardized_index(..., Distribution.beta)` to `beta::beta_parameters` and `beta::beta_cdf_block`.
+The CDF is the crate's Cephes `incbet`, not SciPy's Boost `ibeta`; the two agree to `1e-10`
+(see `Beta CDF` in `crates/climate-indices/NUMERICS.md`). The port adds the beta kernels to
+the Rust crate. These measurements use the all-ignore NumPy error policy. The default policy
+keeps the Python path. The snippet checks parity and times both backends. Build the extension
+first. Run the benchmark on an idle machine.
+
+```bash
+uv run maturin develop --release
+uv run python - <<'PY'
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path("benchmarks").resolve()))
+from rust_vs_python import measure_backends, native_policy
+from climate_indices import compute
+from climate_indices.drought import indices
+from tests import conftest
+
+rng = np.random.default_rng(1432)
+args = (1, indices.Distribution.beta, 1950, 1951, 2009, compute.Periodicity.monthly)
+with native_policy(), pytest.MonkeyPatch.context() as patch:
+    for cells in (1, 64, 4096):
+        # 60 years of monthly bounded values with 5% exact zeros, as (time, cells, 1)
+        values = rng.beta(2.0, 3.0, size=(60 * 12, cells, 1))
+        values[rng.random(values.shape) < 0.05] = 0.0
+        run = lambda: indices.standardized_index(values, *args, aggregation="mean", spatial_time_major=True)
+        rust, python, calls = conftest.rust_and_python(patch, compute, run)
+        assert {"beta_cdf", "beta_parameters"} <= calls
+        np.testing.assert_allclose(rust, python, rtol=1e-10, atol=1e-10, equal_nan=True)
+        patch.undo()
+        rust_seconds, python_seconds = measure_backends(run, run, repeats=5)
+        print(f"cells={cells:5d} python={python_seconds * 1e3:8.2f} ms rust={rust_seconds * 1e3:8.2f} ms "
+              f"speedup={python_seconds / rust_seconds:.2f}x")
+
+    values = np.full((60, 12, 64), 0.9999)
+    alpha, beta = np.full((12, 64), 1000.0), np.full((12, 64), 0.05)
+    zero = np.zeros((12, 64))
+    run = lambda: compute.transform_fitted_beta(
+        values, 1950, 1950, 2009, compute.Periodicity.monthly, alpha, beta, zero, zero
+    )
+    rust, python, calls = conftest.rust_and_python(patch, compute, run)
+    assert "beta_cdf" in calls
+    np.testing.assert_allclose(rust, python, rtol=1e-10, atol=1e-10, equal_nan=True)
+    patch.undo()
+    rust_seconds, python_seconds = measure_backends(run, run, repeats=5)
+    print(f"corner: python={python_seconds * 1e3:.2f} ms rust={rust_seconds * 1e3:.2f} ms")
+PY
+```
+
+These release-build results are from a shared Apple M5 machine. Each figure is the best of
+five interleaved runs. The first three rows fit and transform 60 years of monthly values
+with 5% exact zeros and a Timescale of 1. The last row supplies the shapes directly and
+puts every value in a region where the Rust continued fraction needs many terms.
+
+| Case | Python (ms) | Rust (ms) |
+| --- | --- | --- |
+| 1 cell | 0.43 | 0.31 |
+| 64 cells | 8.76 | 3.76 |
+| 4,096 cells | 544.84 | 253.43 |
+| 64 cells, supplied shapes (1,000, 0.05) | 5.10 | 129.19 |
+
+The native path was about 2.2 times faster in the 4,096-cell case and about 25 times
+slower in the supplied-shape case. The Rust and Python timings include their respective
+inverse normal functions and Python's boundary mass mixing. These are whole-call timings;
+they do not predict performance for other inputs. For the Rust kernels alone, run
+`cargo bench -p climate-indices --bench kernels -- beta`.

@@ -142,6 +142,19 @@ def loglogistic_cdf(
     scales: npt.NDArray[np.float64],
     shapes: npt.NDArray[np.float64],
 ) -> npt.NDArray[np.float64]: ...
+def beta_parameters(
+    calibration: npt.NDArray[np.float64],
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+]: ...
+def beta_cdf(
+    values: npt.NDArray[np.float64],
+    alphas: npt.NDArray[np.float64],
+    betas: npt.NDArray[np.float64],
+) -> npt.NDArray[np.float64]: ...
 def empirical_transform(
     calibration: npt.NDArray[np.float64], values: npt.NDArray[np.float64], normal: bool
 ) -> npt.NDArray[np.float64]: ...

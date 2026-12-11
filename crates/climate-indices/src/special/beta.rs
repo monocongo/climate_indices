@@ -6,10 +6,16 @@
 //! `scipy.special.betainc` evaluates Boost's `ibeta`, not this routine, so the two
 //! agree to rounding rather than to the ulp.
 //!
-//! One departure from `incbet.h`: where Cephes resorts to logarithms, it takes
+//! Three departures from `incbet.h`. Where Cephes resorts to logarithms, it takes
 //! `x^a (1-x)^b / Beta(a, b)` from differences of `lgam`, which cancel and lose
 //! three to four digits for `a` near 1000. [`ln_power_term`] writes the same
 //! quantity through the parent module's Lanczos sum, as Boost's `ibeta` does.
+//! Each continued fraction sums up to [`MAX_FRACTION_TERMS`] terms where
+//! Cephes stops at 300, which left a corner of large `a` and small `b` unconverged
+//! and off by up to 9e-10 (#1432; `NUMERICS.md`). And where the integral `t` that
+//! is subtracted from 1 is at most `MACHEP`, Cephes returns `1 - MACHEP` however small
+//! `t` is, one ulp below the 1 that the rounded `1 - t` gives and that Boost's `ibeta`
+//! returns; the inverse normal turns that ulp into a finite score. This port returns `1 - t`.
 
 // incbet.h and beta.h read as their C originals
 #![allow(clippy::excessive_precision)]
@@ -227,6 +233,19 @@ fn ln_power_term(a: f64, b: f64, x: f64, y: f64) -> f64 {
 const BIG: f64 = 4.503_599_627_370_496e15;
 const BIG_INVERSE: f64 = 2.220_446_049_250_313_080_85e-16;
 
+/// Most terms a continued fraction sums before it returns its last value.
+///
+/// Cephes stops at 300. With `x` near 1 and a small `b`, the fraction needs more terms as `b` shrinks and
+/// `a` grows: 343 at (100, 0.05), 723 at (1000, 0.05), 1,341 at (1000, 0.02), 2,092 at (1000, 0.01) and
+/// over 22,000 at (1000, 1e-4). Where it stops early the unconverged value is off by up to 9e-10 (4.5e-9 after
+/// the inverse normal) at 300 terms for `a` from 300 to 500 and `b` from 0.05 to 0.07, and by 1.9e-11 to
+/// 3.9e-6 at 1,000 terms at the six points of `incbet_converges_where_a_limit_of_1000_terms_stops` (#1432).
+/// 5,000 is 6.9 times the largest count in the probe for shapes from 0.05 to 1000, and 2.4 times the
+/// measured count at (1000, 0.01). The fraction stops early when it reaches its convergence threshold.
+/// A quantile scan finds the CDF within 7e-13 of SciPy's down to
+/// `b = 1e-3`, and it is not enough below that: 9.4e-8 off at (1000, 1e-4), so use SciPy there.
+const MAX_FRACTION_TERMS: usize = 5000;
+
 /// Power series for the incomplete beta integral, for a small `b * x`.
 fn pseries(a: f64, b: f64, x: f64) -> f64 {
     let ai = 1.0 / a;
@@ -263,7 +282,7 @@ fn continued_fraction(mut k: [f64; 8], increments: [f64; 8], x: f64) -> f64 {
     let mut ans = 1.0_f64;
     let mut r = 1.0_f64;
     let thresh = 3.0 * MACHEP;
-    for _ in 0..300 {
+    for _ in 0..MAX_FRACTION_TERMS {
         let [k1, k2, k3, k4, k5, k6, k7, k8] = k;
         let mut pk = 0.0;
         let mut qk = 0.0;
@@ -378,13 +397,7 @@ fn incbet_impl(aa: f64, bb: f64, xx: f64, complement: bool) -> f64 {
     } else {
         incbet_fraction(a, b, x, xc)
     };
-    if reversed == complement {
-        t
-    } else if t <= MACHEP {
-        1.0 - MACHEP
-    } else {
-        1.0 - t
-    }
+    if reversed == complement { t } else { 1.0 - t }
 }
 
 /// Regularized incomplete beta integral of positive `a` and `b`, for `0 <= x <= 1`;
@@ -428,6 +441,46 @@ mod tests {
             let actual = incbet(a, b, x);
             assert!(
                 (actual - expected).abs() <= 5e-14 * expected,
+                "incbet({a}, {b}, {x}) = {actual:e}, expected {expected:e}"
+            );
+        }
+    }
+
+    // (a, b, x, I_x(a, b)) from mpmath at 50 digits, where the continued fraction needs 400 to 500
+    // terms: Cephes's 300 leaves these off by 1e-11 to 9e-10, SciPy's Boost `ibeta` is exact to 1e-16
+    #[test]
+    fn incbet_converges_where_cephes_stops_at_300_terms() {
+        for (a, b, x, expected) in [
+            (397.2, 0.05, 0.99987, 0.116_449_871_618_195_4),
+            (500.0, 0.05, 0.999_899_7, 0.117_668_304_943_353_3),
+            (500.0, 0.0555, 0.99988, 0.121_671_288_273_097_08),
+            (350.0, 0.05, 0.9998, 0.103_671_794_961_642_98),
+            (300.0, 0.07, 0.9996, 0.112_759_518_476_432_24),
+        ] {
+            let actual = incbet(a, b, x);
+            assert!(
+                (actual - expected).abs() <= 1e-13,
+                "incbet({a}, {b}, {x}) = {actual:e}, expected {expected:e}"
+            );
+        }
+    }
+
+    // (a, b, x, I_x(a, b)) from mpmath at 60 digits, deeper in the same corner: a limit of 1,000 terms
+    // leaves these off by 1.9e-11, 2.9e-8, 2.2e-7, 3.9e-6, 1.7e-7 and 4.2e-11 in turn, and 5,000 closes
+    // every one to under 1e-13
+    #[test]
+    fn incbet_converges_where_a_limit_of_1000_terms_stops() {
+        for (a, b, x, expected) in [
+            (1000.0, 0.01, 0.999_985, 0.035_802_871_114_432_217),
+            (1000.0, 0.005, 0.999_994, 0.022_489_921_840_772_392),
+            (1000.0, 0.003, 0.999_996, 0.014_743_793_186_834_82),
+            (1000.0, 0.002, 0.999_998, 0.011_219_640_795_950_147),
+            (500.0, 0.002, 0.999_994_8, 0.010_702_828_320_784_53),
+            (300.0, 0.005, 0.99998, 0.022_495_531_730_764_463),
+        ] {
+            let actual = incbet(a, b, x);
+            assert!(
+                (actual - expected).abs() <= 1e-12,
                 "incbet({a}, {b}, {x}) = {actual:e}, expected {expected:e}"
             );
         }
@@ -479,6 +532,12 @@ mod tests {
                 "incbetc(2, 3, {x}) = {actual:e}, expected {expected:e}"
             );
         }
+    }
+
+    #[test]
+    fn incbetc_rounds_to_one_inside_the_support() {
+        // I_x(50, 1) = x^50, so 1 - I_0.1 rounds to exactly one.
+        assert_eq!(incbetc(50.0, 1.0, 0.1), 1.0);
     }
 
     #[test]

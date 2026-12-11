@@ -20,6 +20,8 @@ when to apply them and retain all calendar responsibilities.
 - `gamma`, `pearson`, `loglogistic`, and `lmoments` provide distribution fits,
   probabilities, and goodness-of-fit statistics; `lmoments` also gives left-censored
   sample L-moments.
+- `beta` fits the beta distribution by the method of moments over the open unit interval
+  and evaluates its CDF; the caller places the boundary masses.
 - `zero_inflated` fits zero-inflated Pearson Type III, generalized extreme-value, and
   generalized logistic distributions and evaluates their CDFs.
 - `empirical` provides SEI plotting positions for signed climate and energy series.
