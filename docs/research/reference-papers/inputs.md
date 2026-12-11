@@ -34,7 +34,7 @@ A study records the checksum of each input it reads.
 | `T3/global-sample` | pinned by raw-file digests and a tier content digest | records and cell list only; the data are not committed | [#1720](https://github.com/monocongo/climate_indices/issues/1720) |
 | `T4/nclimgrid` | pinned by raw-file digests and a tier content digest | records only; the data are not committed | [#1721](https://github.com/monocongo/climate_indices/issues/1721) |
 | `T1b/era5-pm` | pinned by a content digest | records only; the tier file is not committed, see [ERA5 meteorology](#era5-meteorology-t1bera5-pm-and-t3era5-pm) | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
-| `T3/era5-pm` | rule committed 2026-12-09, not yet acquired | records and node list only, proposed | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
+| `T3/era5-pm` | pinned by raw-file digests and a tier content digest | records only; the data are not committed | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
 
 ## T0: synthetic series
 
@@ -531,7 +531,7 @@ There is no spatial sample.
 ## ERA5 meteorology: `T1b/era5-pm` and `T3/era5-pm`
 
 REFIMPL-10 follow-up, [#1723](https://github.com/monocongo/climate_indices/issues/1723).
-Status: rule proposed 2026-12-09. `T1b/era5-pm` was retrieved on 2026-12-10 (see **Acquired** and the amendment below); `T3/era5-pm` is not retrieved yet.
+Status: rule proposed 2026-12-09. `T1b/era5-pm` was retrieved on 2026-12-10 and `T3/era5-pm` from 2026-12-10 to 2026-12-11 (see **Acquired** and the amendment below); both are pinned by a tier content digest, and the data are not committed.
 This rule is committed before any request is made and before any PET or index is computed from these inputs.
 `T1b` holds precipitation and temperature, and `T3` holds precipitation and computed PET.
 Neither holds the radiation, humidity, pressure, and wind that FAO-56 Penman-Monteith needs.
@@ -644,6 +644,21 @@ Over 1940 to 2024 the mean daily range, `tmax` minus `tmin`, is 6.6 K at the De 
 The Sydney node also has the strongest mean wind, 5.0 m/s.
 That is consistent with a node over or beside the sea, and the rule keeps it.
 
+**Acquired, `T3/era5-pm`.** Retrieved from 2026-12-10 to 2026-12-11 (UTC) with `cdsapi` 0.7.7, one sequential request for each of the 1,000 cell centres and the whole period.
+Each answer is a zip of one NetCDF and is 23,896,568 bytes, 23.9 GB in all.
+Every node equals its cell centre, so no cell has a node beside its request.
+[`sources.json`](../../../intercomparison/inputs/era5_pm/t3/sources.json) keeps one SHA-256 for each file, in the order of [`selection.json`](../../../intercomparison/inputs/t3/selection.json), and the request and the first and last retrieval times;
+it has no size or node for each file, because every size is the same and every node is the cell centre.
+[`provenance.json`](../../../intercomparison/inputs/era5_pm/t3/provenance.json) holds the tier content digest, citation and terms.
+The tier content digest is `f9d77b89ea6daaf5ed8653a1d67f96db994094a0ede3a51dad13f5da877bb424`; [`era5_pm.py`](../../../intercomparison/era5_pm.py) defines it.
+It was the same over two runs, and `prepare` exits 0 against the committed record.
+Over the 31,045 days the tier is 1,000 locations by 6 variables, 745 MB as a NetCDF.
+
+One cell, `-33.25:25.75`, could not be downloaded from the request at its centre.
+CDS reported the job as successful, and the object store then refused the cached result with `AccessDenied`, on 2026-12-10 and again on 2026-12-11.
+The file was retrieved with the same request at latitude -33.26, whose nearest node is the same, -33.25, 25.75.
+`sources.json` records this under `deviations`.
+
 **Rebuild.** It needs a CDS account that has accepted the ERA5 licence, and credentials in `~/.cdsapirc`.
 Set `DATA_DIR` to a directory outside the repository.
 Five answers are about 120 MB.
@@ -657,6 +672,19 @@ uv run python intercomparison/era5_pm.py prepare --subset t1b --raw "$DATA_DIR"
 To save the tier, add `--out "$DATA_DIR/tier.nc"`; to write the file records, add `--record "$DATA_DIR/sources.json"`.
 Neither path may exist.
 If C3S reissues the data, a later retrieval can differ, and only the retained files rebuild the tier.
+
+**Rebuild, `T3/era5-pm`.** It needs the same account and credentials.
+The 1,000 requests are sequential, because CDS rejects parallel requests to this dataset, and took 35 to 40 seconds each, about 10 hours with the machine awake.
+The raw directory needs 24 GB.
+
+```bash
+uv run --with cdsapi==0.7.7 python intercomparison/era5_pm.py fetch --subset t3 --out "${DATA_DIR:?set DATA_DIR to a directory outside the repository}"
+uv run python intercomparison/era5_pm.py prepare --subset t3 --raw "$DATA_DIR"
+```
+
+`fetch` stops at the first request that fails, and a rerun continues from the files already kept.
+`prepare` keeps the whole tier in memory, about 0.75 GB as float32, when it is given `--out`.
+A request for `-33.25:25.75` at its centre can meet the refused result described above; the retained file came from a request at latitude -33.26.
 
 **Committed.** Decided by the maintainer on 2026-12-10: for both subsets the records are committed and the tier files are not, as for `T2` to `T4`.
 The tier files are archive candidates for [#1641](https://github.com/monocongo/climate_indices/issues/1641).

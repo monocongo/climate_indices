@@ -424,3 +424,30 @@ def test_t1b_era5_sources_record_each_station_with_a_node_beside_the_request() -
         assert abs(record["node_longitude"] - lon) <= era5.NODE_SPACING / 2
         assert re.fullmatch(r"[0-9a-f]{64}", record["sha256"]), name
         assert record["retrieved"].startswith("2026-12-10T"), name
+
+
+T3_RECORDS = ROOT / "intercomparison" / "inputs" / "era5_pm" / "t3"
+
+
+def test_t3_era5_provenance_validates_and_its_digest_is_in_the_inputs_doc() -> None:
+    provenance = json.loads((T3_RECORDS / "provenance.json").read_text(encoding="utf-8"))
+    jsonschema.validate(provenance, json.loads((ROOT / "tests" / "fixture" / "provenance_schema.json").read_text()))
+    assert provenance["checksum_sha256"] in INPUTS_DOC.read_text(encoding="utf-8")
+    assert provenance["doi"] == "10.24381/1cf1ad76"
+
+
+def test_t3_era5_sources_hash_every_cell_and_the_cells_are_era5_nodes() -> None:
+    sources = json.loads((T3_RECORDS / "sources.json").read_text(encoding="utf-8"))
+    cells = era5.t3_locations()
+    assert list(sources["sha256"]) == [name for name, _, _ in cells]
+    assert all(re.fullmatch(r"[0-9a-f]{64}", digest) for digest in sources["sha256"].values())
+    assert set(sources["deviations"]) <= set(sources["sha256"])
+    assert sources["request"]["date"] == era5.REQUEST_DATES
+    for name, lat, lon in cells:  # a node is a multiple of the grid spacing, so the request is the node
+        assert lat % era5.NODE_SPACING == 0, name
+        assert lon % era5.NODE_SPACING == 0, name
+    assert sources["retrieved"]["first"] <= sources["retrieved"]["last"]
+
+
+def test_no_era5_tier_file_is_committed() -> None:
+    assert not list((ROOT / "intercomparison" / "inputs" / "era5_pm").rglob("*.nc"))
