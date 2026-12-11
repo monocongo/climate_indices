@@ -11,7 +11,7 @@
 //! section of Appendix A in Hosking and Wallis (1997). No GPL source was consulted.
 //!
 //! There is no CDF kernel here for SPEI: a block CDF in Rust measured slower than the
-//! NumPy `_distributions.gev` CDF it would mirror (8.6 ms against 5.0 ms on a
+//! NumPy `_distributions.gev` CDF it would mirror (8.5 to 8.6 ms against 5.0 ms on a
 //! (40, 12, 1000) block on Apple silicon, release build), so Python keeps
 //! the CDF. [`zero_inflated`](crate::zero_inflated) has its own mixture CDF and
 //! reuses the crate-private `pelgev` and `reduced_variate`.

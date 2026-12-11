@@ -3,10 +3,11 @@
 Owns the L-moment fit and its native Rust dispatch and gates, the transform, the continuous CDF, PPF, log-density
 and usability predicate. The shape is Hosking's ``k``, which is SciPy's ``genextreme`` ``c``. There is no zero mass,
 so ``zero_handling`` is ignored, and no fall back to another family. The fit runs in Rust when the native gate allows
-(#1864). The CDF does not: a Rust block CDF measured slower than the NumPy one below (8.6 ms against 5.0 ms on a
-(40, 12, 1000) block), so it is NumPy throughout, as are the PPF, the log-density and, for the transform, the inverse
-normal (#1833). The Rust GEV kernel in ``zero_inflated`` has no dispatcher and is pinned against ``lmoments.cdfgev``
-(#1755). ``compute.gev_parameters`` delegates the fit to :func:`fit_parameters` and keeps the logging, and
+(#1864). The CDF does not: a Rust block CDF measured slower than the NumPy one below (8.5 to 8.6 ms against 5.0 ms
+on a (40, 12, 1000) block), so it is NumPy throughout, as are the PPF, the log-density and, for the transform, the
+inverse normal (#1833). The zero-inflated GEV mixture kernels in ``zero_inflated``, which reuse the ``gev`` crate
+module's L-moment helpers, have no dispatcher and are pinned against ``lmoments.cdfgev`` (#1755).
+``compute.gev_parameters`` delegates the fit to :func:`fit_parameters` and keeps the logging, and
 ``compute.transform_fitted_gev`` remains a thin public wrapper.
 """
 
@@ -61,7 +62,9 @@ def fit_parameters(
     """Fit the loc, scale and shape of every calendar step of ``calibration_values``.
 
     The Rust fit, the cell-axis fit and the per-step loop give the same parameters; a step whose fit fails gets
-    zeros for all three. :return: the three arrays, the count of failed fits, and the count of fits tried.
+    zeros for all three. The per-step loop also logs each failure from ``climate_indices.lmoments``; the Rust fit
+    does not, and ``compute.gev_parameters`` reports the failure count either way.
+    :return: the three arrays, the count of failed fits, and the count of fits tried.
     """
     native_fit = _native_parameters(calibration_values)
     if native_fit is not None:

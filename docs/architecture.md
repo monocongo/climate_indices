@@ -750,7 +750,7 @@ Which path an input takes, and why. Every row is asserted by
 
 `_distributions/gev.py` dispatches the GEV fit, and not its CDF (#1864). The fit takes the same gates as
 the GLO fit, and a column that cannot be fitted keeps zeros and `valid == false`, as in Python. A Rust block CDF
-measured slower than the NumPy one (8.5 ms against 5.0 ms on a (40, 12, 1000) block), so
+measured slower than the NumPy one (8.5 to 8.6 ms against 5.0 ms on a (40, 12, 1000) block), so
 `_distributions.gev.cdf` has no dispatcher and `spei_gev` in `tests/parity_registry.py` lists `gev_parameters`
 alone. The fit runs 13 to 21 times faster than Python on that block and over 100 times faster on one monthly
 series (`benchmarks/README.md`, `Native GEV fit`).
