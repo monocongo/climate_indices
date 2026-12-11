@@ -97,7 +97,7 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 - **I11 to I12b.** The pinned bytes (I11, I12) cannot be downloaded again. The gridded study ran on the 2026-11 copies (I11b, I12b), which the live objects match only by size and CRC32, not by SHA-256. The tier content digest matched both pairs, so a download is accepted when `intercomparison/t4_nclimgrid.py prepare` reports that digest. Which copies to deposit, about 3.3 GB each pair, is the maintainer's decision.
 - **I13.** Read the ScienceBase item page before any deposit.
 - **I15 to I19.** Comparator code is cloned at the pinned commit and never redistributed. Their licences stay as recorded.
-- **R-rows.** Results are the project's own output. The gridded manifests hold digests and counts, not nClimGrid values.
+- **R-rows.** Results are the project's own output. The gridded manifests hold digests and counts, not nClimGrid values. R24 is not archived, and figure 1 of the gridded study needs it (a rerun of `run`, about 12 GiB of memory), so whether to deposit it is the maintainer's decision.
 
 ## Fixtures dataset
 
@@ -118,7 +118,7 @@ Left out of this slice:
 
 ## One command per study
 
-Each row links to the study's own reproduction section. Run it in a checkout of the software version, after `uv sync --locked` and `uv run maturin develop --release`. Unpack the fixtures dataset into `tests/fixture/` when the checkout lacks it.
+Each row names the entry point and links to the study's own reproduction section. That section's setup and revision take precedence over the common steps here: a checkout of the software version, `uv sync --locked`, `uv run maturin develop --release`, and the fixtures dataset unpacked into `tests/fixture/` when the checkout lacks it.
 
 | Study | Ticket | Command | Where the rest is | Compare with |
 | --- | --- | --- | --- | --- |
@@ -128,7 +128,7 @@ Each row links to the study's own reproduction section. Run it in a checkout of 
 | scPDSI rescale passes | [#1635](https://github.com/monocongo/climate_indices/issues/1635) | `uv run python scripts/measure_scpdsi_rescale_passes.py` | [Measurement](scpdsi-decisions.md#measurement) | R14 |
 | Rust and Python parity | [#1636](https://github.com/monocongo/climate_indices/issues/1636) | `uv run python scripts/measure_palmer_parity.py measure --out parity.json` (about 25 seconds), then `compare` | [Status line](palmer-rust-parity.md) | R7 to R11 |
 | Performance | [#1637](https://github.com/monocongo/climate_indices/issues/1637) | the Commands block in the benchmark README | [Palmer family performance](../../../benchmarks/README.md#palmer-family-performance-refimpl-35-1637) | R21 to R23 (hours; the full grid takes about three) |
-| Gridded Palmer, CONUS | [#1638](https://github.com/monocongo/climate_indices/issues/1638), [#1639](https://github.com/monocongo/climate_indices/issues/1639) | `scripts/gridded_palmer_conus.py run`, `parity` and `divisions` | [Reproduce](gridded-palmer-conus.md#reproduce) | R15 to R20 |
+| Gridded Palmer, CONUS | [#1638](https://github.com/monocongo/climate_indices/issues/1638), [#1639](https://github.com/monocongo/climate_indices/issues/1639) | `scripts/prototype_gridded_scpdsi.py prepare`, then `scripts/gridded_palmer_conus.py run`, `parity` and `divisions` (arguments in Reproduce) | [Reproduce](gridded-palmer-conus.md#reproduce) | R15 to R20 |
 
 The stored parity reports are plain JSON once gunzipped. `compare` does not read `.gz`:
 
@@ -146,30 +146,37 @@ On macOS arm64 the last command must print `rust: 2 reports, 0 differing outputs
 
 | Item | Spec | Numbers come from | Regenerate command |
 | --- | --- | --- | --- |
-| Tables 1 to 5 and figures 1 to 3 of the comparison | [Specifications for manuscript 2](palmer-comparison.md#specifications-for-manuscript-2) | R1 to R6 | pending, [#1642](https://github.com/monocongo/climate_indices/issues/1642) |
+| Tables 1 to 5 and figures 1 to 3 of the comparison | [Specifications for manuscript 2](palmer-comparison.md#specifications-for-manuscript-2) | R1 to R6; figure 2 also needs the month of each difference, which `exploratory.py` does not write yet | pending, [#1642](https://github.com/monocongo/climate_indices/issues/1642) |
 | Divergence figures | [Figure specifications](palmer-recursion-divergence.md) | R12, R13 | pending, #1642 |
 | Parity sentence and table | [Sentence for the manuscript](palmer-rust-parity.md#sentence-for-the-manuscript) | R7 to R11 | pending, #1642 |
 | Performance table and figure | [palmer-performance.md](palmer-performance.md) | R21 to R23 | pending, #1642 |
-| Gridded Palmer figures | [Figure specifications](gridded-palmer-conus.md#figure-specifications) | R15 to R20 | pending, #1642 |
+| Gridded Palmer figures | [Figure specifications](gridded-palmer-conus.md#figure-specifications) | R15 to R20; figure 1 maps the grid and needs R24, a rerun of `run` | pending, #1642 |
 
 The figure and table pipeline is REFIMPL-40, #1642. Its command is not cited here until it merges. Once it does, replace each `pending` with the command and a digest of its output.
 
 ## Bundle recipe
 
-The bundle is the research layer: recipes, tier records, studies, stored results and the environment files. It excludes `src/` and `crates/`, which the software version DOI archives, and `tests/fixture/`, which the fixtures dataset holds. A reader unpacks the bundle over a checkout of the software version, and the fixtures dataset into `tests/fixture/`.
+The bundle is the research layer: recipes, tier records, studies, stored results and the environment files. It leaves out everything else that the software version archives (`src/`, `crates/`, `tests/`, the build files and the rest of `docs/`), and the fixtures dataset holds `tests/fixture/`. A reader unpacks the bundle at the root of a checkout of the software version with `tar -xzf <bundle>.tar.gz --strip-components=1`, and the fixtures dataset into `tests/fixture/`.
 
-Cut it from the release tag, on a clean clone, and depositing it is a maintainer step:
+Cut it from the release tag, on a clean clone. Depositing it is a maintainer step. The parentheses make a subshell that stops at the first failure, so a missing `TAG` cannot leave a partial `SHA256SUMS`, and a rerun starts clean:
 
 ```bash
-TAG="${TAG:?set TAG to the release tag}"
-BUNDLE="climate_indices-reproducibility-$TAG"
-PATHS=(docs/research/reference-papers intercomparison scripts benchmarks LICENSE CITATION.cff pyproject.toml uv.lock Cargo.toml Cargo.lock rust-toolchain.toml)
-git archive --format=tar.gz --prefix="$BUNDLE/" --output="$BUNDLE.tar.gz" "$TAG" -- "${PATHS[@]}"
-mkdir "$BUNDLE.d" && tar -xzf "$BUNDLE.tar.gz" -C "$BUNDLE.d"
-(cd "$BUNDLE.d/$BUNDLE" && LC_ALL=C find . -type f | LC_ALL=C sort | xargs shasum -a 256) > SHA256SUMS
+(
+  set -eu
+  TAG="${TAG:?set TAG to the release tag}"
+  BUNDLE="climate_indices-reproducibility-$TAG"
+  PATHS=(docs/research/reference-papers intercomparison scripts benchmarks LICENSE CITATION.cff pyproject.toml uv.lock Cargo.toml Cargo.lock rust-toolchain.toml)
+  git archive --format=tar.gz --prefix="$BUNDLE/" --output="$BUNDLE.tar.gz" "$TAG" -- "${PATHS[@]}"
+  rm -rf "$BUNDLE.d"
+  mkdir "$BUNDLE.d"
+  tar -xzf "$BUNDLE.tar.gz" -C "$BUNDLE.d"
+  (cd "$BUNDLE.d/$BUNDLE" && LC_ALL=C find . -type f | LC_ALL=C sort | xargs shasum -a 256) > SHA256SUMS
+)
 ```
 
-Deposit `$BUNDLE.tar.gz` and `SHA256SUMS`, list the software version DOI and the fixtures dataset DOI as related identifiers, and then write the bundle DOI into the Availability Statement. I4, I5, I11, I11b, I12 and I12b are not in the repository, so `PATHS` cannot carry them; whether the maintainer adds those files is the decision under "Before depositing".
+To verify a deposit, put the tarball and `SHA256SUMS` in one directory, extract the tarball, and run `(cd climate_indices-reproducibility-<tag> && shasum -a 256 -c ../SHA256SUMS)`.
+
+Deposit the tarball and `SHA256SUMS`, list the software version DOI and the fixtures dataset DOI as related identifiers, and then write the bundle DOI into the Availability Statement. I4, I5, I11, I11b, I12 and I12b are not in the repository, so `PATHS` cannot carry them; whether the maintainer adds those files is the decision under "Before depositing".
 
 ## Draft Availability Statement for manuscript 2
 
@@ -192,8 +199,8 @@ The venue is open ([#1812](https://github.com/monocongo/climate_indices/issues/1
 
 Steps, each run in a fresh clone with nothing carried over:
 
-1. **Stored parity reports against a new measurement** (REFIMPL-34). Check out `b3854aaf`, run `uv sync --locked` and `uv run maturin develop --release`, then `measure --out parity.json`. Gunzip the stored `parity-aarch64-apple-darwin` report as above (from the branch or `main` that holds it, with `git show <ref>:<path> | gunzip`) and run `compare` against `parity.json`. All 3,440 output digests must match on macOS arm64. Then run `measure` again at the head of the branch, to confirm that the Rust-equals-Python result (H1: maximum difference 0.0 on macOS arm64) holds on the current code.
-2. **Stored metrics against stored results** (REFIMPL-31). In a clone of the branch head, copy `inputs.json`, `attribution.json` and `metrics.json.gz` from `intercomparison/studies/refimpl-31-palmer/results/` to a directory outside the clone. Run `verdicts.py` and `exploratory.py summary` on that directory, and `diff` the two files they write against the committed `verdicts.json` and `exploratory.json`. Both scripts write beside their inputs, so never point them at the committed directory.
+1. **Stored parity reports against a new measurement** (REFIMPL-34). Check out `b3854aaf`, run `uv sync --locked` and `uv run maturin develop --release`, then `measure --out parity.json`. Gunzip the stored `parity-aarch64-apple-darwin` report as above (from the branch or `main` that holds it, with `git show <ref>:<path> | gunzip`) and run `compare` against `parity.json`. All 3,440 output digests must match on macOS arm64. Then check out the head of the branch, run `uv sync --locked` and `uv run maturin develop --release` again (without the rebuild, `measure` would run the old extension), run `measure`, and compare it with the same stored report, to confirm that the Rust-equals-Python result (H1: maximum difference 0.0 on macOS arm64) holds on the current code.
+2. **Stored metrics against stored results** (REFIMPL-31). In a clone of the branch head, copy `inputs.json`, `attribution.json` and `metrics.json.gz` from `intercomparison/studies/refimpl-31-palmer/results/` to a directory outside the clone, and pass that directory as an absolute path (the scripts refuse a relative path that leaves the working directory). Run `verdicts.py` and `exploratory.py summary` on that directory, and `diff` the two files they write against the committed `verdicts.json` and `exploratory.json`. Both scripts write beside their inputs, so never point them at the committed directory.
 3. **Inventory test.** `uv run pytest tests/test_reproducibility_inventory.py`.
 
 ### Run record
@@ -207,7 +214,7 @@ Both clones were made with `git clone` from the maintainer's local checkout and 
 | 1 | `b3854aaf` | `uv sync --locked`; `uv run maturin develop --release` (24 crates compiled from scratch); `measure --out parity.json` | 344 divisions; maximum Rust-versus-Python difference 0.0; no sign, NaN or infinity mismatch; Rust identical to Python in all 344 divisions | sync 0.7 s (cached packages); build 9.1 s; measure 31.1 s wall, 72 s user |
 | 1 | `b3854aaf` | `compare` of that report with the stored `parity-aarch64-apple-darwin` (R7), for each backend | `rust: 2 reports, 0 differing outputs` and `python: 2 reports, 0 differing outputs`: all 3,440 output digests match the CI run | seconds |
 | 1 | `3f6ed671` (branch head, `origin/main` `637f53b5` plus the two commits before this record) | build; `measure`; `compare` with R7 | H1 holds on current code: maximum difference 0.0, 344 identical divisions, no mismatch; 0 differing outputs on both backends | build 8.4 s; measure 36.2 s wall, 91 s user |
-| 2 | `3f6ed671` | `verdicts.py` and `exploratory.py summary` on a copy of `inputs.json`, `attribution.json` and `metrics.json.gz` | `verdicts.json` and `exploratory.json` are byte-identical to the committed files (digests R4 and R5). The verdict script prints `expectation 2: FAIL (H2a, H2b, H2c, H2d)`, the registered H2a failure | 0.7 s and 0.6 s |
+| 2 | `3f6ed671` | `verdicts.py` and `exploratory.py summary` on a copy of `inputs.json`, `attribution.json` and `metrics.json.gz` | `verdicts.json` and `exploratory.json` are byte-identical to the committed files (digests R4 and R5). The verdict script prints `expectation 2: FAIL (H2a, H2b, H2c, H2d)`, which lists the members of the expectation: H2a and H2b fail, as registered, and H2c and H2d pass | 0.7 s and 0.6 s |
 | 3 | `3f6ed671` | `uv run pytest tests/test_reproducibility_inventory.py` | 50 passed | 0.1 s |
 | 3 | `3f6ed671` | `uv run pytest -m validation tests/test_palmer_literature.py` | 20 passed | 0.04 s |
 
