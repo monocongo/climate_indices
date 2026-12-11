@@ -3532,6 +3532,25 @@ class TestDaskBackedArraySupport:
         np.testing.assert_array_equal(eager.values, np.full(24, 3.0))
         np.testing.assert_array_equal(lazy.compute().values, eager.values)
 
+    def test_positional_numpy_secondary_reaches_the_kernel_under_dask(self):
+        """#1872: a NumPy secondary passed positionally is lost under Dask, and on a gridded input.
+
+        apply_ufunc collects only DataArray secondaries, so a NumPy one has to arrive by keyword.
+        """
+
+        @xarray_adapter(additional_input_names=["factor"], infer_params=False)
+        def scale_by(values: np.ndarray, factor: float = 1.0) -> np.ndarray:
+            return values * factor
+
+        time = pd.date_range("2000-01-01", periods=24, freq="MS")
+        series = xr.DataArray(np.ones(24), dims="time", coords={"time": time})
+        grid = xr.DataArray(np.ones((24, 2)), dims=("time", "lat"), coords={"time": time, "lat": [10.0, 20.0]})
+
+        lazy = scale_by(series.chunk({"time": -1}), np.float64(3.0))
+        np.testing.assert_array_equal(lazy.compute().values, np.full(24, 3.0))
+        gridded = scale_by(grid, np.float64(3.0))
+        np.testing.assert_array_equal(gridded.values, np.full((24, 2), 3.0))
+
     @pytest.mark.parametrize("pet_kind", ["numpy_array", "chunked_dataarray"])
     def test_public_spei_dask_with_keyword_pet_matches_eager(
         self, dask_monthly_precip_1d, dask_monthly_pet_da, pet_kind
@@ -3546,6 +3565,18 @@ class TestDaskBackedArraySupport:
 
         assert hasattr(lazy.data, "dask")
         # a scale-3 SPEI leaves only the first two values undefined, so NaN == NaN cannot pass this alone
+        assert np.isfinite(eager.values[2:]).all()
+        np.testing.assert_allclose(lazy.compute().values, eager.values, equal_nan=True)
+
+    def test_public_spei_dask_gridded_with_keyword_numpy_pet(self, dask_monthly_precip_3d, dask_monthly_pet_da):
+        """#1872: a gridded Dask SPEI with a NumPy PET keeps the keyword on the spatial kernel path."""
+        pet_values = dask_monthly_pet_da.values
+        kwargs = {"scale": 3, "distribution": indices.Distribution.gamma}
+
+        eager = spei(dask_monthly_precip_3d.compute(), pet_values, **kwargs)
+        lazy = spei(dask_monthly_precip_3d, pet_values, **kwargs)
+
+        assert hasattr(lazy.data, "dask")
         assert np.isfinite(eager.values[2:]).all()
         np.testing.assert_allclose(lazy.compute().values, eager.values, equal_nan=True)
 

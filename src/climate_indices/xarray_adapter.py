@@ -1911,10 +1911,11 @@ def _log_completion(
 
 
 def _kernel_kwargs(prepared: _PreparedCall) -> dict[str, Any]:
-    """The kernel's keywords: DataArray secondaries reach it positionally through apply_ufunc, others stay keywords."""
+    """The kernel keywords for the ``apply_ufunc`` paths, without the DataArray secondaries it passes positionally."""
     # DataArray secondaries are dropped here because apply_ufunc passes them positionally
     # alongside the primary; numpy secondaries stay, as they are keyword-only
-    # inputs to the wrapped function.
+    # inputs to the wrapped function. The single-series path re-adds the DataArray ones
+    # as NumPy values (see _series_arguments).
     positional_secondaries = {
         name for name, (_, value) in prepared.secondaries.items() if isinstance(value, xr.DataArray)
     }
@@ -1929,6 +1930,11 @@ def _apply_kernel(
     parallel_dask: bool,
 ) -> xr.DataArray:
     """Broadcast the calendar-aware kernel over the input's cells with apply_ufunc, then finalize."""
+    # a secondary passed positionally reaches apply_ufunc only as a DataArray, so a NumPy one
+    # would otherwise never arrive: hand it to the kernel by keyword (#1872)
+    for name, (pos_index, value) in prepared.secondaries.items():
+        if pos_index is not None and not isinstance(value, xr.DataArray):
+            valid_kwargs[name] = value
     use_spatial_kernel = _uses_spatial_kernel(spec=spec, input_da=prepared.input_da)
     numpy_func_wrapper = _make_calendar_aware_numpy_wrapper(
         func=spec.func,
