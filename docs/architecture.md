@@ -344,6 +344,7 @@ xarray adapter) uses them:
 | GLO probability step of `_distributions/loglogistic.py` (`transform`, `cdf`) | `loglogistic::loglogistic_cdf_block` |
 | method-of-moments fit of `_distributions/beta.py` (`fit_parameters`, which `compute.beta_parameters` delegates to) | `beta::beta_parameters` |
 | `scipy.stats.beta.cdf` in `_distributions/beta.py` (`transform`, `cdf`) | `beta::beta_cdf_block` |
+| GEV fit of `compute.gev_parameters` (`lmoments.fit_gev`, `fit_gev_spatial`, via `_distributions/gev.py`) | `gev::gev_parameters` |
 | rank count and Tukey plotting position in the per-period loop of `indices.eddi` | `eddi::tukey_probabilities` |
 | `indices._hastings_inverse_normal` | `eddi::hastings_inverse_normal` |
 | rank count and SEI plotting position in `compute._empirical_fit` | `empirical::plotting_positions_in_place` |
@@ -622,7 +623,8 @@ missing-value marker, so the seams that read it as one replace it with NaN
 before this check, and the prepared plain float64 array may then use Rust: the
 gamma transform (`transform_fitted_gamma` and the parameter resolver it calls),
 the GLO transform (`transform_fitted_loglogistic`, whose fit and CDF may then run
-natively), the sliding sum that prepares a scaled series, and PNP preparation. A
+natively), the GEV transform (`transform_fitted_gev`, whose fit may then run natively),
+the sliding sum that prepares a scaled series, and PNP preparation. A
 partially masked SPI/SPEI gamma transform therefore matches the same input
 passed through `np.ma.filled(values, np.nan)`. Fully masked SPI/SPEI inputs
 short-circuit before fitting or native calls, returning a `MaskedArray`, not a
@@ -636,7 +638,7 @@ computed `prob_zero` is NaN. A direct `gamma_parameters` call also returns plain
 NaN parameters for a fully masked input, but retains Python's mask semantics for
 a partial mask. Seams that do
 not replace a mask keep their Python implementation when handed one: a direct
-`gamma_parameters` or `loglogistic_parameters` call, the Pearson Type III fit
+`gamma_parameters`, `loglogistic_parameters` or `gev_parameters` call, the Pearson Type III fit
 and transform, PCI, whose dispatch checks the original 1-D input and requires a
 plain 1-D array, and the fire recurrences, which apply the same guard to every
 weather array and to the seed they resume from, as the flood kernels do to their
@@ -745,6 +747,13 @@ Which path an input takes, and why. Every row is asserted by
 | `oversized_lmoment_block` | Python fit | a finite value above `1e100` exceeds the native L-moment safety bound |
 | `beta_shape_above_limit` | Python CDF | a beta shape above `NATIVE_SHAPE_LIMIT` (1,000) is where the kernel's prefactor arithmetic leaves the contract; SciPy keeps the block and the inverse normal still runs natively |
 | `beta_shape_below_floor` | Python CDF | a beta shape below `NATIVE_SHAPE_FLOOR` (0.05), zero and negative included, is below the grids that establish the kernel's contract; SciPy keeps the block and the inverse normal still runs natively |
+
+`_distributions/gev.py` dispatches the GEV fit, and not its CDF (#1864). The fit takes the same gates as
+the GLO fit, and a column that cannot be fitted keeps zeros and `valid == false`, as in Python. A Rust block CDF
+measured slower than the NumPy one (8.5 ms against 5.0 ms on a (40, 12, 1000) block), so
+`_distributions.gev.cdf` has no dispatcher and `spei_gev` in `tests/parity_registry.py` lists `gev_parameters`
+alone. The fit runs 13 to 21 times faster than Python on that block and over 100 times faster on one monthly
+series (`benchmarks/README.md`, `Native GEV fit`).
 
 The extension also exposes `samlmu_censored`, `zero_inflated_parameters`, and
 `zero_inflated_cdf`, matching `lmoments.samlmu_censored`, `fit_zero_inflated`, and

@@ -205,6 +205,7 @@ Implementation decisions of SUIT-05 ([#1586](https://github.com/monocongo/climat
 - GEV adds one enum member, which affects exhaustive matches, the CLI choice list and the CF `distribution` attribute.
 - Criteria at the library's estimates are not textbook AIC.
   The documentation, docstrings and attributes say that the ranking mixes distribution fit with estimator efficiency.
-- Rust parity for GEV and an accelerated comparison loop are deferred, and would fall under {doc}`0017-rust-core-acceleration-backend`.
+- An accelerated comparison loop is deferred, and would fall under {doc}`0017-rust-core-acceleration-backend`.
+  Rust parity for the GEV fit followed in [#1864](https://github.com/monocongo/climate_indices/issues/1864); the GEV CDF stays NumPy, where it measured faster than a Rust kernel.
 - The details taken from the motivating study stay unverified until its text is supplied.
   The reproduction ([#1591](https://github.com/monocongo/climate_indices/issues/1591)) is labelled a workflow reproduction, not a replication of its results.

@@ -2344,3 +2344,69 @@ slower in the supplied-shape case. The Rust and Python timings include their res
 inverse normal functions and Python's boundary mass mixing. These are whole-call timings;
 they do not predict performance for other inputs. For the Rust kernels alone, run
 `cargo bench -p climate-indices --bench kernels -- beta`.
+
+## Native GEV fit (#1864)
+
+`compute.gev_parameters` (and so SPEI with the GEV, and `suitability`) fits every calendar step and
+cell in the `gev_parameters` kernel when the native gate allows: a plain float64 block, no value past
+`1e100`, and the all-ignore NumPy error policy. The snippet runs `_distributions.gev.fit_parameters`
+on both backends, asserts that the kernel ran, that the parameters agree at the library's
+`rtol = atol = 1e-10`, and that the failed and attempted fit counts match, and times them. Build the
+extension first and keep the machine quiet.
+
+```bash
+uv run maturin develop --release
+PYTHONPATH="$PWD" uv run python - <<'PY'
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path("benchmarks").resolve()))
+from rust_vs_python import measure_backends, native_policy
+from climate_indices import compute
+from climate_indices._distributions import gev
+from tests import conftest
+
+rng = np.random.default_rng(1864)
+# skewed and partly negative, like a P - PET series: 40 years, 12 calendar steps, 1,000 cells
+block = rng.gamma(3.0, 20.0, size=(40, 12, 1000)) - 40.0
+for label, calibration, repeats in (("40 x 12 x 1000 block", block, 7), ("one monthly series", block[:, :, 0], 50)):
+    with native_policy(), pytest.MonkeyPatch.context() as patch:
+        run = lambda: gev.fit_parameters(calibration, 12)
+        rust, python, calls = conftest.rust_and_python(patch, compute, run)
+        assert calls == {"gev_parameters"}
+        for ours, wanted in zip(rust[:3], python[:3], strict=True):
+            np.testing.assert_allclose(ours, wanted, rtol=1e-10, atol=1e-10)
+        assert rust[3:] == python[3:]  # the failed and attempted fit counts
+        patch.undo()
+        rust_seconds, python_seconds = measure_backends(run, run, repeats=repeats)
+        print(f"{label:<22} python={python_seconds * 1e3:8.3f} ms rust={rust_seconds * 1e3:8.3f} ms "
+              f"speedup={python_seconds / rust_seconds:.1f}x")
+PY
+```
+
+Measured on an Apple silicon laptop in a release build, best of seven (the block) or fifty (one
+series) interleaved runs. The machine was shared and its load average was about 17, so the figures
+moved between runs; four runs of the snippet gave:
+
+| Case | Python (ms) | Rust (ms) | Speedup |
+| --- | --- | --- | --- |
+| 40 years x 12 steps x 1,000 cells | 98 to 155 | 5.5 to 8.0 | 17x to 21x |
+| one monthly series (12 fits) | 2.1 | 0.014 to 0.016 | 130x to 155x |
+
+An earlier, quieter run of a separate script gave 78 ms against 5.8 ms (13x) for the block. The kernel
+alone (`native.gev_parameters` on the same 12,000 columns) took 5.4 to 5.6 ms, so the binding and the
+reshape add little. A single series gains most because the Python path is a loop of twelve
+`lmoments.fit_gev` calls, each with its own NumPy setup.
+
+**The CDF stays NumPy.** A prototype `gev_cdf_block` kernel, written like `loglogistic_cdf_block` and
+not kept in the tree, was *slower* than `_distributions.gev.cdf`: 8.5 to 8.6 ms against 5.0 ms on the
+same (40, 12, 1000) block (three runs of the dispatched kernel, one of NumPy), and 20 us against 10 us
+on a (40, 12) block. The kernel alone took the same 8.6 ms, so the cost is not dispatch overhead. The
+likely reason is that NumPy's vectorised `log1p` and `exp` beat the scalar libm calls the kernel makes;
+the formula is three transcendental calls per value, and that was not isolated further.
+`_distributions.gev.cdf` therefore has no dispatcher, and `spei_gev` in `tests/parity_registry.py`
+lists only `gev_parameters`. A faster kernel would need vectorised `log1p` and `exp` of its own, a
+larger change than this fit.
