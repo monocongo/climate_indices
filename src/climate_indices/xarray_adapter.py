@@ -1910,6 +1910,17 @@ def _log_completion(
     _log().info("xarray_adapter_completed", **log_fields)
 
 
+def _kernel_kwargs(prepared: _PreparedCall) -> dict[str, Any]:
+    """The kernel's keywords: DataArray secondaries reach it positionally through apply_ufunc, others stay keywords."""
+    # DataArray secondaries are dropped here because apply_ufunc passes them positionally
+    # alongside the primary; numpy secondaries stay, as they are keyword-only
+    # inputs to the wrapped function.
+    positional_secondaries = {
+        name for name, (_, value) in prepared.secondaries.items() if isinstance(value, xr.DataArray)
+    }
+    return {name: value for name, value in prepared.call_kwargs.items() if name not in positional_secondaries}
+
+
 def _apply_kernel(
     spec: _AdapterSpec,
     *,
@@ -1938,11 +1949,8 @@ def _apply_kernel(
 
 
 def _run_dask(spec: _AdapterSpec, *, prepared: _PreparedCall) -> xr.DataArray:
-    """Dask execution: lazy ``apply_ufunc``; every secondary input name is dropped from the kernel kwargs."""
-    # secondaries are positional args to apply_ufunc, not kwargs
-    secondary_names = set(spec.additional_input_names or [])
-    valid_kwargs = {name: value for name, value in prepared.call_kwargs.items() if name not in secondary_names}
-    result_da = _apply_kernel(spec=spec, prepared=prepared, valid_kwargs=valid_kwargs, parallel_dask=True)
+    """Dask execution: lazy ``apply_ufunc`` with the same kernel keywords as the in-memory path."""
+    result_da = _apply_kernel(spec=spec, prepared=prepared, valid_kwargs=_kernel_kwargs(prepared), parallel_dask=True)
     # NaN metrics are omitted for Dask: they would trigger a compute
     _log_completion(spec=spec, input_da=prepared.input_da, result_da=result_da, dask_backed=True)
     return result_da
@@ -1961,13 +1969,7 @@ def _run_in_memory(spec: _AdapterSpec, *, prepared: _PreparedCall) -> xr.DataArr
             total_values=nan_assessment["total_values"],
         )
 
-    # DataArray secondaries are dropped here because apply_ufunc passes them positionally
-    # alongside the primary; numpy secondaries stay, as they are keyword-only
-    # inputs to the wrapped function.
-    positional_secondaries = {
-        name for name, (_, value) in prepared.secondaries.items() if isinstance(value, xr.DataArray)
-    }
-    valid_kwargs = {name: value for name, value in prepared.call_kwargs.items() if name not in positional_secondaries}
+    valid_kwargs = _kernel_kwargs(prepared)
 
     # a time dimension is required for apply_ufunc with input_core_dims
     if input_da.ndim > 1 and spec.time_dim in input_da.dims:

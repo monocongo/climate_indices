@@ -3505,6 +3505,44 @@ class TestDaskBackedArraySupport:
         assert result.chunks is not None
         assert hasattr(result.data, "dask")
 
+    @pytest.mark.parametrize("secondary_kind", ["numpy_scalar", "chunked_dataarray"])
+    def test_keyword_secondary_reaches_the_kernel_under_dask(self, secondary_kind):
+        """#1872: a keyword secondary reaches the kernel under Dask as it does in memory.
+
+        A NumPy value stays a kernel keyword on both paths. A DataArray is passed positionally
+        by apply_ufunc on both, so it must not also arrive as a keyword.
+        """
+
+        @xarray_adapter(additional_input_names=["factor"], infer_params=False)
+        def scale_by(values: np.ndarray, factor: float = 1.0) -> np.ndarray:
+            return values * factor
+
+        time = pd.date_range("2000-01-01", periods=24, freq="MS")
+        eager_input = xr.DataArray(np.ones(24), dims="time", coords={"time": time})
+        factor = np.float64(3.0)
+        dask_factor = factor
+        if secondary_kind == "chunked_dataarray":
+            factor = xr.DataArray(np.full(24, 3.0), dims="time", coords={"time": time})
+            dask_factor = factor.chunk({"time": -1})
+
+        eager = scale_by(eager_input, factor=factor)
+        lazy = scale_by(eager_input.chunk({"time": -1}), factor=dask_factor)
+
+        assert hasattr(lazy.data, "dask")
+        np.testing.assert_array_equal(eager.values, np.full(24, 3.0))
+        np.testing.assert_array_equal(lazy.compute().values, eager.values)
+
+    def test_public_spei_dask_with_numpy_pet_matches_eager(self, dask_monthly_precip_1d, dask_monthly_pet_da):
+        """#1872: public spei() forwards pet_mm as a keyword, so a NumPy PET must survive Dask."""
+        pet = dask_monthly_pet_da.values
+        kwargs = {"scale": 3, "distribution": indices.Distribution.gamma}
+
+        eager = spei(dask_monthly_precip_1d.compute(), pet, **kwargs)
+        lazy = spei(dask_monthly_precip_1d, pet, **kwargs)
+
+        assert hasattr(lazy.data, "dask")
+        np.testing.assert_allclose(lazy.compute().values, eager.values, equal_nan=True)
+
     def test_in_memory_path_unchanged(self, sample_monthly_precip_da):
         """In-memory path behavior is unchanged (regression test)."""
         wrapped_spi = _registered_spi(
