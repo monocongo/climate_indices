@@ -33,7 +33,7 @@ A study records the checksum of each input it reads.
 | `T3/speibase-divisions` | pinned | yes | existing fixture |
 | `T3/global-sample` | pinned by raw-file digests and a tier content digest | records and cell list only; the data are not committed | [#1720](https://github.com/monocongo/climate_indices/issues/1720) |
 | `T4/nclimgrid` | pinned by raw-file digests and a tier content digest | records only; the data are not committed | [#1721](https://github.com/monocongo/climate_indices/issues/1721) |
-| `T1b/era5-pm` | pinned by a content digest | records only; the tier file is not committed, see [ERA5 meteorology](#era5-meteorology-t1bera5-pm-and-t3era5-pm) | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
+| `T1b/era5-pm` | pinned by raw-file digests and a tier content digest | records only; the tier file is not committed, see [ERA5 meteorology](#era5-meteorology-t1bera5-pm-and-t3era5-pm) | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
 | `T3/era5-pm` | pinned by raw-file digests and a tier content digest | records only; the data are not committed | [#1723](https://github.com/monocongo/climate_indices/issues/1723) |
 
 ## T0: synthetic series
@@ -531,8 +531,8 @@ There is no spatial sample.
 ## ERA5 meteorology: `T1b/era5-pm` and `T3/era5-pm`
 
 REFIMPL-10 follow-up, [#1723](https://github.com/monocongo/climate_indices/issues/1723).
-Status: rule proposed 2026-12-09. `T1b/era5-pm` was retrieved on 2026-12-10 and `T3/era5-pm` from 2026-12-10 to 2026-12-11 (see **Acquired** and the amendment below); both are pinned by a tier content digest, and the data are not committed.
-This rule is committed before any request is made and before any PET or index is computed from these inputs.
+Status: rule proposed 2026-12-09 and amended 2026-12-10, awaiting the maintainer's approval with this change. `T1b/era5-pm` was retrieved on 2026-12-10 and `T3/era5-pm` from 2026-12-10 to 2026-12-11 (see **Acquired** and the amendment below); both are pinned by a tier content digest, and only the records are committed.
+The rule was committed before any request was made and amended once after the first retrieval (see **Amendment** below); no PET or index was computed from these inputs before that amendment.
 `T1b` holds precipitation and temperature, and `T3` holds precipitation and computed PET.
 Neither holds the radiation, humidity, pressure, and wind that FAO-56 Penman-Monteith needs.
 The consumers are [#1623](https://github.com/monocongo/climate_indices/issues/1623), experiment (b) of [#1621](https://github.com/monocongo/climate_indices/issues/1621), and [#1634](https://github.com/monocongo/climate_indices/issues/1634) where its inputs allow.
@@ -624,6 +624,10 @@ The first day is now 1940-01-03.
 No PET or index had been computed from these inputs, and nothing else in the rule changed.
 That retrieval also confirmed, from the first and last non-zero `ssrd` stamps on the solstices at De Bilt, that ERA5 accumulates radiation over the hour that ends at the stamp: 04:00 to 20:00 UTC on 2018-06-21 and 08:00 to 16:00 UTC on 2003-12-21.
 
+**Clarification, 2026-12-11.** Step 4 says that hours outside the local days are not read.
+Their values are not read, but their stamps are: the build also stops if the hourly stamps are not consecutive anywhere in the series, because the position of each local day is counted from the first stamp.
+No output changes.
+
 **Acquired.** `T1b/era5-pm`, retrieved 2026-12-10 (UTC) with `cdsapi` 0.7.7, one request for each station and the whole period.
 Each answer is a zip of one NetCDF and is 23,896,568 bytes.
 [`sources.json`](../../../intercomparison/inputs/era5_pm/t1b/sources.json) records the node, size, SHA-256 and retrieval time of each,
@@ -652,6 +656,7 @@ it has no size or node for each file, because every size is the same and every n
 [`provenance.json`](../../../intercomparison/inputs/era5_pm/t3/provenance.json) holds the tier content digest, citation and terms.
 The tier content digest is `f9d77b89ea6daaf5ed8653a1d67f96db994094a0ede3a51dad13f5da877bb424`; [`era5_pm.py`](../../../intercomparison/era5_pm.py) defines it.
 It was the same over two runs, and `prepare` exits 0 against the committed record.
+Reading all 1,005 retrieved files, the 5 of `T1b` and the 1,000 of `T3`, on 2026-12-11 found that each holds 745,176 hourly stamps from 1940-01-01 00:00 through 2025-01-02 23:00 UTC, that `ssrd` is not finite for exactly the 24 hours of 1940-01-01 and nowhere else, and that the other five variables are finite throughout.
 Over the 31,045 days the tier is 1,000 locations by 6 variables, 745 MB as a NetCDF.
 
 One cell, `-33.25:25.75`, could not be downloaded from the request at its centre.
@@ -672,9 +677,10 @@ uv run python intercomparison/era5_pm.py prepare --subset t1b --raw "$DATA_DIR"
 To save the tier, add `--out "$DATA_DIR/tier.nc"`; to write the file records, add `--record "$DATA_DIR/sources.json"`.
 Neither path may exist.
 If C3S reissues the data, a later retrieval can differ, and only the retained files rebuild the tier.
+The committed `sources.json` files are not the output of `--record`: they add the endpoint, client and request by hand, and the `T3` file condenses the per-file records into one size, one hash for each cell, and the first and last retrieval times.
 
 **Rebuild, `T3/era5-pm`.** It needs the same account and credentials.
-The 1,000 requests are sequential, because CDS rejects parallel requests to this dataset, and took 35 to 40 seconds each, about 10 hours with the machine awake.
+The 1,000 requests are sequential, because CDS rejects parallel requests to this dataset, and took 30 to 40 seconds each, about 10 hours of requests.
 The raw directory needs 24 GB.
 
 ```bash
@@ -686,5 +692,5 @@ uv run python intercomparison/era5_pm.py prepare --subset t3 --raw "$DATA_DIR"
 `prepare` keeps the whole tier in memory, about 0.75 GB as float32, when it is given `--out`.
 A request for `-33.25:25.75` at its centre can meet the refused result described above; the retained file came from a request at latitude -33.26.
 
-**Committed.** Decided by the maintainer on 2026-12-10: for both subsets the records are committed and the tier files are not, as for `T2` to `T4`.
+**Committed.** Decided by the maintainer on 2026-12-10: for both subsets the records are committed and the tier files are not, as for `T2`, `T3/global-sample` and `T4`.
 The tier files are archive candidates for [#1641](https://github.com/monocongo/climate_indices/issues/1641).

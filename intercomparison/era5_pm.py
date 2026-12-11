@@ -32,7 +32,8 @@ hourly ``t2m d2m sp u10 v10 ssrd``. The CDS accepts the ``location`` keys ``long
 ``prepare`` builds the daily series of every location from ``DIR``, prints the nodes and the content
 digest, and exits 1 if ``inputs/era5_pm/<subset>/provenance.json`` records another digest. ``--out`` writes
 the tier as one NetCDF (location by day), and ``--record`` writes the size, SHA-256 and retrieval time of
-each retrieved file, for ``sources.json``. Both refuse to overwrite a file. After a digest mismatch ``--out``
+each retrieved file, for ``sources.json``, which adds the endpoint, client and request by hand; the committed
+``T3`` file condenses the per-file records. Both refuse to overwrite a file. After a digest mismatch ``--out``
 writes nothing, but ``--record`` still writes the files and the digest it computed, so the retained files can be
 compared with the committed ``sources.json``.
 """
