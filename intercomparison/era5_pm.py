@@ -131,7 +131,9 @@ def daily_from_hourly(
             raise SystemExit(f"{name}: {len(values)} values for {len(hours)} stamps")
     days = int((LAST_DAY - FIRST_DAY).astype(np.int64)) + 1
     start = int(
-        ((FIRST_DAY.astype("datetime64[h]") - np.timedelta64(utc_offset_hours(lon), "h")) - hours[0]).astype(np.int64)
+        ((FIRST_DAY.astype("datetime64[h]") - np.timedelta64(utc_offset_hours(lon=lon), "h")) - hours[0]).astype(
+            np.int64
+        )
     )
     if start < 0 or start + 1 + 24 * days > len(hours):
         raise SystemExit("the hourly series does not cover every local day from 1940-01-03 to 2024-12-31")
@@ -144,14 +146,14 @@ def daily_from_hourly(
             )  # the hours outside them are not read
         return used.reshape(days, 24)
 
-    t, u, v = block(t2m), block(u10), block(v10)
+    t, u, v = block(values=t2m), block(values=u10), block(values=v10)
     out = {
         "tmax": t.max(axis=1),
         "tmin": t.min(axis=1),
-        "d2m": _sum24(block(d2m)) / 24,
-        "sp": _sum24(block(sp)) / 24,
-        "ws10": _sum24(np.sqrt(u * u + v * v)) / 24,
-        "ssrd": _sum24(block(ssrd, shift=1)),
+        "d2m": _sum24(x=block(values=d2m)) / 24,
+        "sp": _sum24(x=block(values=sp)) / 24,
+        "ws10": _sum24(x=np.sqrt(u * u + v * v)) / 24,
+        "ssrd": _sum24(x=block(values=ssrd, shift=1)),
     }
     return {name: values.astype(np.float32) for name, values in out.items()}
 
@@ -222,12 +224,12 @@ def fetch(locations: Iterable[tuple[str, float, float]], out: Path) -> int:
 
     out.mkdir(parents=True, exist_ok=True)
     client = cdsapi.Client(progress=False)
-    todo = [(name, lat, lon, out / f"{stem(name)}.download") for name, lat, lon in locations]
+    todo = [(name, lat, lon, out / f"{stem(name=name)}.download") for name, lat, lon in locations]
     todo = [entry for entry in todo if not entry[3].exists()]
     for done, (name, lat, lon, target) in enumerate(todo, start=1):
         partial = target.with_suffix(".part")
         try:
-            client.retrieve(DATASET, request(lat, lon), str(partial))
+            client.retrieve(DATASET, request(lat=lat, lon=lon), str(partial))
         except Exception as error:  # the CDS client raises several types; the message names what failed
             raise SystemExit(f"{name}: {error}") from error
         os.replace(partial, target)  # a file under its final name is complete
@@ -280,15 +282,15 @@ def iter_tier(
     Raises:
         SystemExit: If a location has no file, or the node ERA5 returned is not the one nearest the request.
     """
-    missing = [name for name, _, _ in locations if not (raw / f"{stem(name)}.download").exists()]
+    missing = [name for name, _, _ in locations if not (raw / f"{stem(name=name)}.download").exists()]
     if missing:
         raise SystemExit(f"{raw}: {len(missing)} of {len(locations)} locations have no file, the first is {missing[0]}")
     for name, lat, lon in locations:
-        path = raw / f"{stem(name)}.download"
-        node_lat, node_lon, hours, series = read_raw(path)
+        path = raw / f"{stem(name=name)}.download"
+        node_lat, node_lon, hours, series = read_raw(path=path)
         if abs(node_lat - lat) > NODE_SPACING / 2 + 1e-6 or abs(node_lon - lon) > NODE_SPACING / 2 + 1e-6:
             raise SystemExit(f"{path}: node {node_lat}, {node_lon} is not the nearest to {lat}, {lon}")
-        daily = daily_from_hourly(hours, lon=node_lon, **series)
+        daily = daily_from_hourly(hours=hours, lon=node_lon, **series)
         record = {
             "requested_latitude": lat,
             "requested_longitude": lon,
@@ -334,20 +336,20 @@ def _check_new(path: Path | None) -> None:
 
 
 def _prepare(args: argparse.Namespace) -> int:
-    locations = _subset(args.subset)
+    locations = _subset(name=args.subset)
     if args.out is not None and args.record is not None and args.out.resolve() == args.record.resolve():
         raise SystemExit(f"{args.out}: --out and --record are the same path")
     for path in (args.out, args.record):
-        _check_new(path)
+        _check_new(path=path)
     provenance_path = INPUTS_DIR / "era5_pm" / args.subset / "provenance.json"
-    expected = _recorded_digest(provenance_path)
+    expected = _recorded_digest(path=provenance_path)
     names: list[str] = []
     nodes: list[tuple[float, float]] = []
     kept: list[Mapping[str, np.ndarray]] = []
     files: dict[str, object] = {}
 
     def entries() -> Iterable[tuple[tuple[float, float], Mapping[str, np.ndarray]]]:
-        for name, node, daily, record in iter_tier(locations, args.raw):
+        for name, node, daily, record in iter_tier(locations=locations, raw=args.raw):
             names.append(name)
             nodes.append(node)
             files[name] = record
@@ -355,7 +357,7 @@ def _prepare(args: argparse.Namespace) -> int:
                 kept.append(daily)
             yield node, daily
 
-    digest = content_digest(entries())
+    digest = content_digest(entries=entries())
     print(f"locations: {len(names)}\ncontent_sha256: {digest}")
     for name, (lat, lon) in zip(names, nodes, strict=True):
         print(f"  {name}: node {lat}, {lon}")
@@ -368,11 +370,19 @@ def _prepare(args: argparse.Namespace) -> int:
     else:
         print("content digest matches provenance.json")
     if status == 0 and args.out is not None:
-        _publish(lambda staged: _tier_dataset(names, nodes, kept).to_netcdf(staged, engine="h5netcdf"), args.out)
+        _publish(
+            staged_writer=lambda staged: _tier_dataset(names=names, nodes=nodes, daily=kept).to_netcdf(
+                staged, engine="h5netcdf"
+            ),
+            out=args.out,
+        )
         print(f"wrote: {args.out}")
     if args.record is not None:
         record = {"dataset": DATASET, "request_dates": REQUEST_DATES, "content_sha256": digest, "files": files}
-        _publish(lambda staged: staged.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8"), args.record)
+        _publish(
+            staged_writer=lambda staged: staged.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8"),
+            out=args.record,
+        )
         print(f"wrote: {args.record}")
     return status
 
@@ -421,13 +431,13 @@ def main(argv: list[str] | None = None) -> int:
     command.add_argument("--record", type=Path)
     args = parser.parse_args(argv)
     if args.command == "prepare":
-        return _prepare(args)
-    locations = _subset(args.subset)
+        return _prepare(args=args)
+    locations = _subset(name=args.subset)
     if args.only is not None:
         locations = [location for location in locations if location[0] == args.only]
         if not locations:
             raise SystemExit(f"{args.only}: not a location of the {args.subset} subset")
-    return fetch(locations, args.out)
+    return fetch(locations=locations, out=args.out)
 
 
 if __name__ == "__main__":
