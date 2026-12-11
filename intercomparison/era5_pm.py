@@ -281,7 +281,8 @@ def iter_tier(
     """Yield (name, node, daily series, file record) for each location from its retrieved file in ``raw``.
 
     Raises:
-        SystemExit: If a location has no file, or the node ERA5 returned is not the one nearest the request.
+        SystemExit: If a location has no file, or the node ERA5 returned is not on the 0.25 degree grid or is not the
+            one nearest the request.
     """
     missing = [name for name, _, _ in locations if not (raw / f"{stem(name=name)}.download").exists()]
     if missing:
@@ -289,6 +290,8 @@ def iter_tier(
     for name, lat, lon in locations:
         path = raw / f"{stem(name=name)}.download"
         node_lat, node_lon, hours, series = read_raw(path=path)
+        if not ((node_lat / NODE_SPACING).is_integer() and (node_lon / NODE_SPACING).is_integer()):
+            raise SystemExit(f"{path}: node {node_lat}, {node_lon} is not on the {NODE_SPACING} degree ERA5 grid")
         if abs(node_lat - lat) > NODE_SPACING / 2 + 1e-6 or abs(node_lon - lon) > NODE_SPACING / 2 + 1e-6:
             raise SystemExit(f"{path}: node {node_lat}, {node_lon} is not the nearest to {lat}, {lon}")
         daily = daily_from_hourly(hours=hours, lon=node_lon, **series)

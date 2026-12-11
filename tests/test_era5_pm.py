@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import re
 import sys
@@ -384,6 +385,14 @@ def test_iter_tier_gives_the_daily_series_of_the_file_and_a_record_of_it(
 def test_iter_tier_refuses_a_node_that_is_not_the_nearest_to_the_request(raw_dir: Path, lat: float, lon: float) -> None:
     with pytest.raises(SystemExit, match="not the nearest"):
         list(era5.iter_tier(locations=[("FAKE", lat, lon)], raw=raw_dir))
+
+
+@pytest.mark.parametrize(("node_lat", "node_lon"), [(52.1, 5.25), (math.nan, 5.25), (52.0, math.nan), (52.0, math.inf)])
+def test_iter_tier_refuses_a_node_that_is_not_on_the_grid(tmp_path: Path, node_lat: float, node_lon: float) -> None:
+    series = {name: np.zeros(48, dtype=np.float32) for name in era5.HOURLY}
+    _write_raw(path=tmp_path / "OFF.download", hours=HOURS[:48], series=series, lat=node_lat, lon=node_lon)
+    with pytest.raises(SystemExit, match="not on the 0.25 degree"):
+        list(era5.iter_tier(locations=[("OFF", 52.0, 5.25)], raw=tmp_path))
 
 
 @pytest.mark.parametrize(("lat", "lon"), [(52.125, 5.25), (51.875, 5.25), (52.0, 5.375), (52.0, 5.125)])
