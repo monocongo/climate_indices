@@ -1,7 +1,7 @@
 use std::hint::black_box;
 
 use climate_indices::recurrence::{MissingDayPolicy, RecurrenceInputs};
-use climate_indices::{beta, eddi, empirical, eto, fire, flood, gamma, loglogistic, palmer};
+use climate_indices::{beta, eddi, empirical, eto, fire, flood, gamma, gev, loglogistic, palmer};
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use ndarray::{Array1, Array2, Array3};
 
@@ -95,6 +95,9 @@ fn monthly(c: &mut Criterion) {
                     water_balance_mm.view(),
                 )))
             })
+        });
+        group.bench_function(BenchmarkId::new("gev_parameters", cells), |b| {
+            b.iter(|| black_box(gev::gev_parameters(black_box(water_balance_mm.view()))))
         });
         group.bench_function(BenchmarkId::new("beta_parameters", cells), |b| {
             b.iter(|| black_box(beta::beta_parameters(black_box(bounded.view()))))
