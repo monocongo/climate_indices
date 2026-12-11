@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import gzip
 import hashlib
-import itertools
 import json
 import re
 from collections.abc import Iterator
@@ -20,11 +19,11 @@ NO_DIGEST = {"E1", "E2", "E3", "I18", "R24"}
 
 _LINES = DOC.read_text(encoding="utf-8").splitlines()
 _HEADER = next(index for index, line in enumerate(_LINES) if line.startswith("| Id |"))
-# The inventory is the unbroken run of table lines under its header, so a malformed row cannot be skipped unseen.
-ROWS = [
-    [cell.strip() for cell in line.strip().strip("|").split("|")]
-    for line in itertools.takewhile(lambda line: line.startswith("|"), _LINES[_HEADER + 2 :])
-]
+# Every row-shaped line in the section is an inventory row, even one that lost its leading pipe or follows a blank
+# line, so a malformed row is checked rather than skipped; the structure test below fails on it.
+_END = next((index for index in range(_HEADER, len(_LINES)) if _LINES[index].startswith("## ")), len(_LINES))
+_ROW_LINES = [line for line in _LINES[_HEADER + 2 : _END] if re.match(r"\s*\|?\s*[EIR]\d+[a-z]?\s*\|", line)]
+ROWS = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in _ROW_LINES]
 
 
 def _paths(cell: str) -> list[Path]:
@@ -48,6 +47,8 @@ def _objects(node: Any) -> Iterator[dict[str, Any]]:
 
 def test_inventory_is_a_table_of_unique_seven_column_rows() -> None:
     assert ROWS
+    assert _ROW_LINES == _LINES[_HEADER + 2 : _HEADER + 2 + len(_ROW_LINES)]  # one unbroken run under the header
+    assert all(line.startswith("|") for line in _ROW_LINES)
     assert all(len(row) == 7 for row in ROWS)
     assert all(re.fullmatch(r"[EIR]\d+[a-z]?", row[0]) for row in ROWS), [row[0] for row in ROWS]
     assert len({row[0] for row in ROWS}) == len(ROWS)
