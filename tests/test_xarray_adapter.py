@@ -3505,6 +3505,126 @@ class TestDaskBackedArraySupport:
         assert result.chunks is not None
         assert hasattr(result.data, "dask")
 
+    @pytest.mark.parametrize("secondary_kind", ["numpy_scalar", "chunked_dataarray"])
+    def test_keyword_secondary_reaches_the_kernel_under_dask(self, secondary_kind):
+        """#1872: a keyword secondary reaches the kernel under Dask as it does in memory.
+
+        A NumPy value stays a kernel keyword on both paths. Under Dask a DataArray is passed
+        positionally by apply_ufunc, so it must not also arrive as a keyword.
+        """
+
+        @xarray_adapter(additional_input_names=["factor"], infer_params=False)
+        def scale_by(values: np.ndarray, factor: float = 1.0) -> np.ndarray:
+            return values * factor
+
+        time = pd.date_range("2000-01-01", periods=24, freq="MS")
+        eager_input = xr.DataArray(np.ones(24), dims="time", coords={"time": time})
+        factor = np.float64(3.0)
+        dask_factor = factor
+        if secondary_kind == "chunked_dataarray":
+            factor = xr.DataArray(np.full(24, 3.0), dims="time", coords={"time": time})
+            dask_factor = factor.chunk({"time": -1})
+
+        eager = scale_by(eager_input, factor=factor)
+        lazy = scale_by(eager_input.chunk({"time": -1}), factor=dask_factor)
+
+        assert hasattr(lazy.data, "dask")
+        np.testing.assert_array_equal(eager.values, np.full(24, 3.0))
+        np.testing.assert_array_equal(lazy.compute().values, eager.values)
+
+    def test_positional_numpy_secondary_reaches_the_kernel_under_dask(self):
+        """#1872: a NumPy secondary passed positionally is lost under Dask, and on a gridded input.
+
+        apply_ufunc collects only DataArray secondaries, so a NumPy one has to arrive by keyword.
+        """
+
+        @xarray_adapter(additional_input_names=["factor"], infer_params=False)
+        def scale_by(values: np.ndarray, factor: float = 1.0) -> np.ndarray:
+            return values * factor
+
+        time = pd.date_range("2000-01-01", periods=24, freq="MS")
+        series = xr.DataArray(np.ones(24), dims="time", coords={"time": time})
+        grid = xr.DataArray(np.ones((24, 2)), dims=("time", "lat"), coords={"time": time, "lat": [10.0, 20.0]})
+
+        lazy = scale_by(series.chunk({"time": -1}), np.float64(3.0))
+        np.testing.assert_array_equal(lazy.compute().values, np.full(24, 3.0))
+        gridded = scale_by(grid, np.float64(3.0))
+        np.testing.assert_array_equal(gridded.values, np.full((24, 2), 3.0))
+
+    @pytest.mark.parametrize("layout", ["series_dask", "grid_eager", "grid_dask"])
+    def test_secondaries_keep_the_callers_parameter_slots(self, layout):
+        """#1872: apply_ufunc passes DataArrays positionally, so each must be put back where the caller gave it.
+
+        A keyword DataArray used to land in the first free positional slot: next to a positional
+        NumPy secondary it collided ("multiple values"), and alone it silently took the earlier
+        parameter. A positional-only NumPy secondary cannot be passed by keyword at all.
+        """
+
+        @xarray_adapter(additional_input_names=["factor", "offset"], infer_params=False)
+        def shift(values: np.ndarray, factor: float = 1.0, offset: float = 0.0) -> np.ndarray:
+            return values * factor + offset
+
+        @xarray_adapter(additional_input_names=["factor"], infer_params=False)
+        def scale_by(values: np.ndarray, factor: float = 1.0, /) -> np.ndarray:
+            return values * factor
+
+        time = pd.date_range("2000-01-01", periods=24, freq="MS")
+        gridded = layout != "series_dask"
+        shape = (24, 2) if gridded else (24,)
+        dims = ("time", "lat") if gridded else ("time",)
+        coords = {"time": time, "lat": [10.0, 20.0]} if gridded else {"time": time}
+
+        def make(fill: float) -> xr.DataArray:
+            array = xr.DataArray(np.full(shape, fill), dims=dims, coords=coords)
+            return array if layout == "grid_eager" else array.chunk({"time": -1})
+
+        values = make(1.0)
+        offset = make(10.0)
+
+        # a NumPy factor in slot 1 with a DataArray offset by keyword: 1 * 3 + 10
+        np.testing.assert_array_equal(
+            shift(values, np.float64(3.0), offset=offset).compute().values, np.full(shape, 13.0)
+        )
+        # the offset alone must not take the factor's slot: 1 * 1 + 10, not 1 * 10 + 0
+        np.testing.assert_array_equal(shift(values, offset=offset).compute().values, np.full(shape, 11.0))
+        # a positional-only secondary has no keyword to be passed by, and 1.0 is the default
+        np.testing.assert_array_equal(scale_by(values, np.float64(3.0)).compute().values, np.full(shape, 3.0))
+        np.testing.assert_array_equal(scale_by(values, 1.0).compute().values, np.full(shape, 1.0))
+
+    @pytest.mark.parametrize("pet_kind", ["numpy_array", "chunked_dataarray"])
+    def test_public_spei_dask_with_keyword_pet_matches_eager(
+        self, dask_monthly_precip_1d, dask_monthly_pet_da, pet_kind
+    ):
+        """#1872: public spei() forwards pet_mm as a keyword, so a NumPy PET must survive Dask."""
+        pet_values = dask_monthly_pet_da.values
+        pet = pet_values if pet_kind == "numpy_array" else dask_monthly_pet_da
+        kwargs = {"scale": 3, "distribution": indices.Distribution.gamma}
+
+        eager = spei(dask_monthly_precip_1d.compute(), pet_values, **kwargs)
+        lazy = spei(dask_monthly_precip_1d, pet, **kwargs)
+
+        assert hasattr(lazy.data, "dask")
+        # a scale-3 SPEI leaves only the first two values undefined, so NaN == NaN cannot pass this alone
+        assert np.isfinite(eager.values[2:]).all()
+        np.testing.assert_allclose(lazy.compute().values, eager.values, equal_nan=True)
+
+    def test_positional_numpy_pet_reaches_the_spatial_kernel_under_dask(
+        self, dask_monthly_precip_3d, dask_monthly_pet_da
+    ):
+        """#1872: a positional NumPy PET survives the gridded Dask spatial kernel path."""
+        pet_values = dask_monthly_pet_da.values
+        kwargs = {"scale": 3, "distribution": indices.Distribution.gamma}
+        wrapped = _registered_spei(additional_input_names=["pet_mm"], spatial_kernel=True)
+
+        eager = wrapped(dask_monthly_precip_3d.compute(), pet_values, **kwargs)
+        lazy = wrapped(dask_monthly_precip_3d, pet_values, **kwargs)
+
+        assert isinstance(eager, xr.DataArray)
+        assert isinstance(lazy, xr.DataArray)
+        assert hasattr(lazy.data, "dask")
+        assert np.isfinite(eager.values[2:]).all()
+        np.testing.assert_allclose(lazy.compute().values, eager.values, equal_nan=True)
+
     def test_in_memory_path_unchanged(self, sample_monthly_precip_da):
         """In-memory path behavior is unchanged (regression test)."""
         wrapped_spi = _registered_spi(
