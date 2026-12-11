@@ -3221,10 +3221,10 @@ Which path an input takes, and why. Every row is asserted by
 dispatch to the `samlmu_censored`, `zero_inflated_parameters`, and `zero_inflated_cdf` kernels
 (#1866), on `(time, cells...)` blocks, as `lmoments.fit_censored` does below. The four share one
 gate, `lmoments._native_kernel`: the first argument is a plain float64 ndarray with a time axis,
-NumPy's floating-point errors are ignored with no `RuntimeWarning` filter set to error, and the
-loaded extension has the kernel. Float32, masked arrays, lists, a non-ignoring error policy, and a
-stale extension stay in Python; a bad threshold, distribution, or negative value raises the same
-error as before. The CDF takes one parameter per column: each of `p0`, `loc`, `scale`, and `shape`
+NumPy's floating-point errors are ignored with no `RuntimeWarning` filter set to error and
+context-aware warnings off, and the loaded extension has the kernel. Float32, masked arrays,
+lists, a non-ignoring error policy, and a stale extension stay in Python; a bad threshold,
+distribution, or negative value raises the same error as before. The CDF takes one parameter per column: each of `p0`, `loc`, `scale`, and `shape`
 must be a plain float64 ndarray with one value per column (a leading axis of 1, or none, is
 broadcast). A Python float, a masked array, or a parameter that varies along time or does not
 broadcast keeps the NumPy CDF, the rule `compute` applies to its CDFs. On `(40, cells)` blocks from

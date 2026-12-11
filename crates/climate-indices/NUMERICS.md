@@ -123,8 +123,8 @@ relative, against 3.8e-2. Only a bit-identical `gammainc` and `betaincc` would c
 
 ## Censored L-moments and zero-inflated helpers
 
-`lmoments.samlmu_censored`, `lmoments.fit_censored`, `lmoments.fit_zero_inflated`, and
-`lmoments.cdf_zero_inflated` dispatch to their kernels for a plain float64 ndarray (#1787, #1866).
+`lmoments.samlmu_censored`, `lmoments.fit_censored` (`"gev"` and `"glo"`), `lmoments.fit_zero_inflated`,
+and `lmoments.cdf_zero_inflated` dispatch to their kernels for a plain float64 ndarray (#1787, #1866).
 The `lmoments_censored`, `fit_censored`, and `zero_inflated` rows therefore measure those public helpers
 against their Python implementations, not the kernels called directly.
 

@@ -2374,9 +2374,9 @@ while the snippet ran, so the smallest blocks, which take microseconds, vary mos
 | 120,000 | `fit_zero_inflated glo` | 71.289 | 35.779 | 2.0x |
 | 120,000 | `cdf_zero_inflated glo` | 69.406 | 75.073 | 0.9x |
 
-The fits gain at every size, and most on few cells. The GEV fit gains most at large sizes (about 12 times):
-its Python fit runs a vectorized Newton iteration over the whole block until the last column converges, but
-the cause of the gap was not isolated. The censored L-moments gain 1.6 to 12 times.
+The fits gain at every size, and most on few cells. From 1,200 cells the GEV fit gains most of the three (12 to
+15 times): its Python fit runs a vectorized Newton iteration over the whole block until the last column
+converges, but the cause of the gap was not isolated. The censored L-moments gain 1.6 to 12 times.
 
 The CDF has no size gate. It gains 2.0 to 2.6 times at 12 cells, 1.3 to 2.1 times at 120 cells and 1.0 to 1.1
 times at 1,200 cells.
