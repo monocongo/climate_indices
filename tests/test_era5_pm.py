@@ -393,6 +393,22 @@ def test_prepare_refuses_the_same_path_for_both_outputs_before_writing_either(
     assert not same.exists()
 
 
+def test_prepare_after_a_digest_mismatch_writes_the_record_of_the_files_but_not_the_tier(
+    raw_dir: Path, tmp_path: Path, fake_t1b: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_t1b.write_text(json.dumps({"checksum_sha256": "0" * 64}))
+    out, sources = tmp_path / "tier.nc", tmp_path / "sources.json"
+    arguments = ["prepare", "--subset", "t1b", "--raw", str(raw_dir), "--out", str(out), "--record", str(sources)]
+    assert era5.main(argv=arguments) == 1
+    printed = next(
+        line.split()[1] for line in capsys.readouterr().out.splitlines() if line.startswith("content_sha256")
+    )
+    assert not out.exists()
+    record = json.loads(sources.read_text())
+    assert record["content_sha256"] == printed != "0" * 64
+    assert record["files"]["FAKE"]["sha256"] == hashlib.sha256((raw_dir / "FAKE.download").read_bytes()).hexdigest()
+
+
 def test_prepare_refuses_a_record_path_that_exists(raw_dir: Path, tmp_path: Path, fake_t1b: Path) -> None:
     sources = tmp_path / "sources.json"
     sources.write_text("kept")
