@@ -1637,8 +1637,10 @@ def test_fit_censored_kernel_errors_match_python():
 
 
 @pytest.mark.parametrize("shape", [(0, 12), (2, 0), (0, 0)])
-def test_kernels_accept_empty_blocks(shape):
-    empty = np.empty(shape)
+@pytest.mark.parametrize("strided", [False, True], ids=["contiguous", "reversed"])
+def test_kernels_accept_empty_blocks(shape, strided):
+    # a reversed empty block is a view whose pointer arithmetic would run past the buffer, so the guard is pinned
+    empty = np.empty(shape)[::-1] if strided else np.empty(shape)
     parameters = np.ones(shape[1])
     *pearson, valid = native.pearson_parameters(empty)
     assert all(array.shape == (shape[1],) for array in pearson)

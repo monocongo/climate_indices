@@ -3,7 +3,9 @@
 SPEI with the GEV runs its L-moment fit through ``gev_parameters`` when the extension is built. The CDF stays NumPy:
 a Rust block CDF measured slower than the NumPy one (see ``climate_indices._distributions.gev``), so no CDF kernel
 exists to compare. Each case runs once through the Rust fit, proved by the recorder, and once through the
-pure-Python reference, at ``rtol = atol = 1e-10`` with matching NaN positions.
+pure-Python reference, at ``rtol = atol = 1e-10`` with matching NaN positions. The one column whose location
+subtracts two terms of the size of ``lambda_1`` near unit L-skewness carries a ``1e-14 * |lambda_1|`` cancellation
+floor as well, as ``gev.rs`` states.
 
 Skipped when the extension is not built, unless ``CLIMATE_INDICES_REQUIRE_NATIVE=1`` is set, as in CI's native legs
 (see ``test_native_parity.py``).
@@ -329,11 +331,12 @@ def test_failures_below_the_high_rate_threshold_are_summarized(monkeypatch, capl
 # --- routing -------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("bad_value", [np.inf, -np.inf, 1.7e308, 1e101])
+@pytest.mark.parametrize("bad_value", [np.inf, -np.inf, 1.7e308, 1e101, np.nextafter(1e100, np.inf)])
 def test_unbounded_calibration_values_keep_the_python_fit(monkeypatch, precips_mm_monthly, bad_value):
-    """An infinity or an overflowing weight makes the L-moments NaN, where the Python fits differ.
+    """An infinity, an overflowing weight, or the first float past 1e100 keeps the Python fit.
 
-    The guard is conservative: anything past 1e100 stays on Python, overflowing or not.
+    The guard is conservative: anything past 1e100 stays on Python, overflowing or not, and the bound itself is
+    admitted (``test_the_bound_is_open_at_one_e_100``).
     """
     values = precips_mm_monthly.copy()
     values[90, 3] = bad_value
@@ -344,15 +347,16 @@ def test_unbounded_calibration_values_keep_the_python_fit(monkeypatch, precips_m
     assert not recorder.calls
 
 
-def test_the_bound_is_open_at_one_e_100(monkeypatch, precips_mm_monthly):
-    """The largest values the gate admits still reach the kernel and give the Python fit.
+@pytest.mark.parametrize("bound_value", [1e99, 1e100], ids=["inside", "at-the-bound"])
+def test_the_bound_is_open_at_one_e_100(monkeypatch, precips_mm_monthly, bound_value):
+    """The largest values the gate admits, the bound included, reach the kernel and give the Python fit.
 
     Row 90 is 1985, inside the 1981-2010 calibration window, so the outlier enters the fit. It pushes step 3's
     L-skewness to within 2e-15 of 1, where ``fit_gev`` raises, so the check covers the failed-step zeros at the
     edge of the gate as well as the eleven ordinary steps.
     """
     values = precips_mm_monthly.copy()
-    values[90, 3] = 1e99
+    values[90, 3] = bound_value
     rust, python, calls = _rust_and_python(
         monkeypatch, lambda: compute.gev_parameters(values, _DATA_START, 1981, 2010, _MONTHLY)
     )
@@ -472,5 +476,10 @@ def test_the_gev_bootstrap_agrees_across_backends(monkeypatch, precips_mm_monthl
     slack = 1.0 / 10.0 + 1e-12
     for field in ("ks_p_value_bootstrap", "ad_p_value_bootstrap"):
         difference = np.abs(getattr(rust.goodness_of_fit, field) - getattr(python.goodness_of_fit, field))
+        # a NaN difference is dropped, so pin that some cell is still compared and that neither backend alone is NaN
+        assert np.isfinite(difference).any(), f"{field} compares no cell"
+        np.testing.assert_array_equal(
+            np.isnan(getattr(rust.goodness_of_fit, field)), np.isnan(getattr(python.goodness_of_fit, field))
+        )
         assert np.all(difference[np.isfinite(difference)] <= slack), field
     _assert_parity(rust.goodness_of_fit.bootstrap_failed_share, python.goodness_of_fit.bootstrap_failed_share)
