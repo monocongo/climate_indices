@@ -13,7 +13,7 @@
 //! `subprojects/xsf/include/xsf/cephes/{igam,ndtri,ndtr,gamma,poch,unity,zeta,
 //! lanczos,polevl}.h` from the SciPy 1.17.0 sdist: same branches, constants,
 //! and operation order. Only the branches reachable from `igam`, `igamc`,
-//! `ndtri`, `ndtr`, `lgam`, and `poch` are ported; SciPy's `set_error` reporting is
+//! `ndtri`, `ndtr`, `gamma`, `lgam`, and `poch` are ported; SciPy's `set_error` reporting is
 //! dropped, keeping its return values.
 //!
 //! The private `beta` module ports `incbet.h` and what it calls. The private

@@ -132,8 +132,9 @@ against their Python implementations, not the kernels called directly.
 
 `zero_inflated_parameters` evaluates `Gamma(1 + k)` with the Cephes `Gamma` that `scipy.special.gamma` is,
 not `exp(lgam)`. The two differ in the last ulp, and the generalized extreme-value location subtracts two
-terms of order `1/|1 + k|`: a column of three small values and one of 1e10, whose fitted shape reaches -1,
-differed by 3.5e-7 relative while the kernel used `exp(lgam)`, and agrees bit for bit with the Cephes routine.
+terms of order `l2` whose rounding carries `Gamma(1 + k)`, which grows like `1/|1 + k|`: a column of three
+small values and one of 1e10, whose fitted shape reaches -1, differed by 3.5e-7 relative while the kernel
+used `exp(lgam)`, and agrees bit for bit with the Cephes routine.
 
 ## Beta CDF
 
