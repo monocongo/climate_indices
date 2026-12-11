@@ -146,9 +146,10 @@ def test_fit_matches_python_across_the_shape_branches():
     np.testing.assert_allclose(rust_scales, scales, rtol=RTOL, atol=0.0)
     np.testing.assert_allclose(rust_shapes, shapes, rtol=RTOL, atol=0.0)
     # loc = lambda_1 - scale (1 - Gamma(1 + k)) / k subtracts two terms of the size of lambda_1, and as k nears -1
-    # Gamma(1 + k) reaches 1e11, so lambda_1 does too while loc stays near 10. Each backend then lands on a grid of
-    # a few ulp of lambda_1 (scipy.special.gamma against exp(lgam) differ by about 2e-15 there, and neither is
-    # closer to the truth), so loc is held to the parity tolerance plus that cancellation floor.
+    # Gamma(1 + k) reaches 1e11, so lambda_1 does too while loc stays near 10. A last-ulp difference in either
+    # backend's Gamma or pow would then move loc by a few ulp of lambda_1. Both use the Cephes Gamma and, on Apple
+    # silicon, loc is bitwise identical on this sweep, so the floor is a bound for other libm and NumPy builds that is
+    # not spent here. loc is held to the parity tolerance plus that cancellation floor.
     floor = 1e-14 * np.abs(lmoments.samlmu(block)[0])
     assert floor.max() > 1e-3, "the sweep must reach the cancelling region"
     np.testing.assert_array_less(np.abs(rust_locs - locs), RTOL * np.abs(locs) + ATOL + floor)

@@ -60,7 +60,7 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `pm_eto_intermediates` | `pm_eto` | 0.000000e+00 | 0.000000e+00 |
 | `runs_identify` | `identify_runs` | 0.000000e+00 | 0.000000e+00 |
 | `spei_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 2.220446e-16 | 3.456693e-16 |
-| `spei_gev` | `gev_parameters` | 3.197442e-14 | 6.653854e-13 |
+| `spei_gev` | `gev_parameters` | 0.000000e+00 | 0.000000e+00 |
 | `spei_loglogistic` | `loglogistic_cdf`, `loglogistic_parameters` | 0.000000e+00 | 0.000000e+00 |
 | `spi_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998401e-15 | 4.764927e-14 |
 | `spi_gamma_mean_zero` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998401e-15 | 4.764927e-14 |
@@ -131,11 +131,17 @@ and `lmoments.cdf_zero_inflated` dispatch to their kernels for a plain float64 n
 The `lmoments_censored`, `fit_censored`, and `zero_inflated` rows therefore measure those public helpers
 against their Python implementations, not the kernels called directly.
 
-`zero_inflated_parameters` evaluates `Gamma(1 + k)` with the Cephes `Gamma` that `scipy.special.gamma` is,
-not `exp(lgam)`. The two differ in the last ulp, and the generalized extreme-value location subtracts two
+`zero_inflated_parameters` and `gev_parameters`, which share `gev::pelgev`, evaluate `Gamma(1 + k)` with the
+Cephes `Gamma` that `scipy.special.gamma` is, not `exp(lgam)`. The two differ in the last ulp, and the
+generalized extreme-value location subtracts two
 terms of order `l2` whose rounding carries `Gamma(1 + k)`, which grows like `1/|1 + k|`: a column of three
 small values and one of 1e10, whose fitted shape reaches -1, differed by 3.5e-7 relative while the kernel
 used `exp(lgam)`, and agrees bit for bit with the Cephes routine.
+
+The `spei_gev` row above is zero for the same reason: on Apple silicon the fitted location, scale, and shape of
+`gev_parameters` are bitwise identical to the NumPy fit on the 26-column L-skewness sweep of
+`tests/test_native_parity_gev.py`, which reaches `1 - 1e-11`, where `Gamma(1 + k)` is `1e11`. That test keeps a
+`1e-14 * abs(lambda_1)` floor on the location for platforms whose `pow` and `exp` differ in the last ulp.
 
 ## Beta CDF
 

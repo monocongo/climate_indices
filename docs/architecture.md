@@ -852,7 +852,7 @@ are measured on macOS arm64
 | `pm_eto_intermediates` | `pm_eto` | 0.000e+00 | 0.000e+00 |
 | `runs_identify` | `identify_runs` | 0.000e+00 | 0.000e+00 |
 | `spei_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 2.220e-16 | 3.457e-16 |
-| `spei_gev` | `gev_parameters` | 3.197e-14 | 6.654e-13 |
+| `spei_gev` | `gev_parameters` | 0.000e+00 | 0.000e+00 |
 | `spei_loglogistic` | `loglogistic_cdf`, `loglogistic_parameters` | 0.000e+00 | 0.000e+00 |
 | `spi_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998e-15 | 4.765e-14 |
 | `spi_gamma_mean_zero` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998e-15 | 4.765e-14 |

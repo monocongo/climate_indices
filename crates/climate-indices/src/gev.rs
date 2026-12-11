@@ -29,7 +29,7 @@ use std::sync::LazyLock;
 use ndarray::{Array1, ArrayView1, ArrayView2, Zip};
 
 use crate::lmoments::{sample_lmoments, usable};
-use crate::special::{EULER, lgam, zeta};
+use crate::special::{EULER, gamma, zeta};
 
 /// GEV fit of every column of a calibration block.
 ///
@@ -58,11 +58,6 @@ fn exprel(x: f64) -> f64 {
     } else {
         x.exp_m1() / x
     }
-}
-
-/// `Gamma(x)` for `x > 0`.
-fn gamma(x: f64) -> f64 {
-    lgam(x).exp()
 }
 
 /// The generalized extreme-value shape `k > -1` solving
@@ -188,18 +183,21 @@ fn fit_column(column: ArrayView1<'_, f64>, sorted: &mut Vec<f64>) -> Option<[f64
 ///   locations and shapes are valid.
 /// - Numerics: the sample L-moments are uncentered, with Python's operation order.
 ///   The shape solves `(1 - 3^-k) / (1 - 2^-k) = (3 + tau_3) / 2` by Newton-Raphson
-///   from Hosking's starting value, with `Gamma(1 + k)` evaluated as
-///   `exp(lgam(1 + k))` where Python calls `scipy.special.gamma`. Then
+///   from Hosking's starting value, with `Gamma(1 + k)` evaluated by the Cephes
+///   `Gamma` that `scipy.special.gamma` evaluates. Then
 ///   `scale = lambda_2 k / ((1 - 2^-k) Gamma(1 + k))` and
 ///   `loc = lambda_1 - scale (1 - Gamma(1 + k)) / k`, with the Euler-constant limit
 ///   at `k = 0` and a series for the location term below `|k| < 1e-2`.
 /// - Cancellation: `loc` subtracts two terms of the size of `lambda_1`, and near
-///   unit L-skewness `Gamma(1 + k)` reaches `1e11`, so the two backends land on a
-///   grid of a few ulp of `lambda_1` (about `1e-14 |lambda_1|`). Scale and shape
-///   agree to about `1e-15` relative, and `k` is bitwise identical. `tests/parity_registry.py`
-///   measures the workflow, whose location error stays inside `rtol = atol = 1e-10`;
-///   `tests/test_native_parity_gev.py` adds that cancellation floor on the
-///   near-unit-L-skewness column alone.
+///   unit L-skewness `Gamma(1 + k)` reaches `1e11`, so a rounding difference in
+///   `Gamma` or in the powers behind `k` is amplified in `loc`. Both backends use
+///   the Cephes `Gamma`, and on Apple silicon `loc`, `scale`, and `shape` were
+///   bitwise identical to the NumPy fit on the 26-column L-skewness sweep of
+///   `tests/test_native_parity_gev.py`, which reaches `1 - 1e-11`. Another
+///   platform's `pow` and `exp` may differ in the last ulp, so that test keeps a
+///   floor of `1e-14 |lambda_1|` on `loc`, which this platform does not spend.
+///   `tests/parity_registry.py` measures the workflow, whose location error stays
+///   inside `rtol = atol = 1e-10`.
 ///
 /// The fit uses sample L-moments and the generalized extreme-value estimate of
 /// Hosking and Wallis (1997), Appendix A.
@@ -337,7 +335,7 @@ mod tests {
                 ("scale", fit.scales[column], wanted[1]),
                 ("shape", fit.shapes[column], wanted[2]),
             ] {
-                // exp(lgam) against scipy.special.gamma, and a shared Newton stop
+                // a shared Newton stop
                 assert!(
                     (actual - wanted).abs() <= 1e-12 * wanted.abs(),
                     "column {column} {name} = {actual:e}, expected {wanted:e}"
