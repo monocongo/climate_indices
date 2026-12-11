@@ -255,15 +255,9 @@ def _pearson_ks(values: np.ndarray) -> Callable[[], Any]:
     return lambda: compute._pearson_ks_statistics(calibration, locs, scales, skews)
 
 
-def _direct(kernel: str, python: Callable[..., Any], *args: Any) -> Any:
-    """Call an undispatched ``kernel`` on its switch's extension, or its Python reference when switched off."""
-    extension = conftest.UNDISPATCHED._native
-    return python(*args) if extension is None else getattr(extension, kernel)(*args)
-
-
 def _lmoments_censored(values: np.ndarray) -> Callable[[], Any]:
     calibration = values.reshape(-1, 12)
-    return lambda: _direct("samlmu_censored", lmoments.samlmu_censored, calibration, 5.0)
+    return lambda: lmoments.samlmu_censored(calibration, 5.0)
 
 
 def _fit_censored(values: np.ndarray) -> Callable[[], Any]:
@@ -280,10 +274,8 @@ def _zero_inflated(values: np.ndarray) -> Callable[[], Any]:
     def run() -> tuple[Any, ...]:
         outcomes = []
         for distribution in ("pe3", "gev", "glo"):
-            parameters = _direct("zero_inflated_parameters", lmoments.fit_zero_inflated, calibration, distribution)
-            probabilities = _direct(
-                "zero_inflated_cdf", lmoments.cdf_zero_inflated, calibration, *parameters, distribution
-            )
+            parameters = lmoments.fit_zero_inflated(calibration, distribution)
+            probabilities = lmoments.cdf_zero_inflated(calibration, *parameters, distribution)
             outcomes.append((*parameters, probabilities))
         return tuple(outcomes)
 
@@ -640,12 +632,12 @@ ENTRIES: tuple[Entry, ...] = (
         _GAMMA_SPATIAL_KERNELS,
     ),
     Entry("spei_gamma", MONTHLY, compute, _spei, _GAMMA_KERNELS, _GAMMA_SPATIAL_KERNELS),
-    Entry("lmoments_censored", MONTHLY, conftest.UNDISPATCHED, _lmoments_censored, frozenset({"samlmu_censored"})),
+    Entry("lmoments_censored", MONTHLY, lmoments, _lmoments_censored, frozenset({"samlmu_censored"})),
     Entry("fit_censored", MONTHLY, lmoments, _fit_censored, frozenset({"fit_censored"})),
     Entry(
         "zero_inflated",
         MONTHLY,
-        conftest.UNDISPATCHED,
+        lmoments,
         _zero_inflated,
         frozenset({"zero_inflated_parameters", "zero_inflated_cdf"}),
     ),
@@ -885,15 +877,9 @@ def run_parity(monkeypatch: pytest.MonkeyPatch, entry: Entry, values: np.ndarray
     """Run one entry through the Rust kernels and the Python reference, and compare them."""
     drawn = SAMPLES[entry.family] if values is None else values
     recorder = conftest.NativeRecorder(conftest.import_native())
-    # an undispatched entry calls its kernels directly, so the warning policy cannot keep it on Python
-    guard = (
-        np.errstate(all="ignore")
-        if entry.dispatch is conftest.UNDISPATCHED
-        else conftest.native_errstate(entry.kernels)
-    )
     # the context also restores every dispatch module, so one entry never leaves
     # another entry's module patched to None
-    with guard, monkeypatch.context() as patch:
+    with conftest.native_errstate(entry.kernels), monkeypatch.context() as patch:
         patch.setattr(entry.dispatch, "_native", recorder)
         rust = _outcome(entry.run(drawn))
         patch.setattr(entry.dispatch, "_native", None)
