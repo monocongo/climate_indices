@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import json
 import re
+import zlib
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -47,7 +48,7 @@ def _file_sha256(path: Path) -> str:
     if path.suffix.lower() == ".gz":
         try:
             data = gzip.decompress(data)
-        except (OSError, EOFError) as error:
+        except (OSError, EOFError, zlib.error) as error:
             pytest.fail(f"{path.relative_to(ROOT)}: not a readable gzip ({error})")
     return hashlib.sha256(data).hexdigest()
 
@@ -75,7 +76,9 @@ def test_inventory_is_a_table_of_unique_seven_column_rows() -> None:
     assert _BODY_END == _END or not _LINES[_BODY_END].strip(), (
         f"line {_BODY_END + 1} interrupts the table: {_LINES[_BODY_END]!r}"
     )
-    assert all(line.startswith("|") for line in _ROW_LINES)
+    assert not [index + 1 for index in range(_BODY_END, _END) if _LINES[index].startswith("|")], (
+        "a row sits outside the table"
+    )
     assert all(len(row) == 7 for row in ROWS)
     assert all(re.fullmatch(r"[EIR]\d+[a-z]?", row[0]) for row in ROWS), [row[0] for row in ROWS]
     assert len({row[0] for row in ROWS}) == len(ROWS)
@@ -87,7 +90,7 @@ def test_inventory_is_a_table_of_unique_seven_column_rows() -> None:
 def test_inventory_row_matches_repository(row: list[str]) -> None:
     row_id, artifact, _, _, where, sha256, record = row
     located, recorded = _paths(where), _paths(record)
-    outside = [path for path in (*located, *recorded) if not path.is_relative_to(ROOT)]
+    outside = [path for path in (*located, *recorded) if not path.resolve().is_relative_to(ROOT)]
     assert not outside, f"{row_id}: not repository paths: {outside}"
     missing = [path.relative_to(ROOT) for path in (*located, *recorded) if not path.exists()]
     assert not missing, f"missing: {missing}"
@@ -108,9 +111,9 @@ def test_inventory_row_matches_repository(row: list[str]) -> None:
     if size:
         # a size the artifact cell states must appear in a record, so the cell cannot drift from its source
         number = size[1].replace(",", "")
-        assert any(number in path.read_text(encoding="utf-8").replace(",", "") for path in recorded), (
-            f"{row_id}: the artifact cell says {size[1]} bytes and no record states that size"
-        )
+        assert any(
+            re.search(rf"(?<!\d){number}(?!\d)", path.read_text(encoding="utf-8").replace(",", "")) for path in recorded
+        ), f"{row_id}: the artifact cell says {size[1]} bytes and no record states that size"
     if recorded[0].suffix == ".json" and size:
         # a JSON record that pairs digests with sizes must pair this digest with this artifact's size
         pairs = {
