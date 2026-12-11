@@ -118,7 +118,7 @@ Each row links to the study's own reproduction section. Run it in a checkout of 
 
 | Study | Ticket | Command | Where the rest is | Compare with |
 | --- | --- | --- | --- | --- |
-| Palmer (1965) literature check | [#1630](https://github.com/monocongo/climate_indices/issues/1630) | `uv run pytest tests/test_palmer_literature.py` | [fixture README](../../../tests/fixture/palmer_literature/README.md) | pass or fail |
+| Palmer (1965) literature check | [#1630](https://github.com/monocongo/climate_indices/issues/1630) | `uv run pytest -m validation tests/test_palmer_literature.py` (20 tests; without `-m validation` the default `addopts` collects none and pytest exits 5) | [fixture README](../../../tests/fixture/palmer_literature/README.md) | pass or fail |
 | Recursion divergence | [#1631](https://github.com/monocongo/climate_indices/issues/1631) | `uv run python scripts/characterize_palmer_recursion_divergence.py` (about 10 minutes), then `scripts/find_palmer_minimal_sequences.py` (about 4) | [Status line](palmer-recursion-divergence.md) | R12, R13; the study reports byte-identical reruns |
 | Pre-registered comparison | [#1633](https://github.com/monocongo/climate_indices/issues/1633) | the "Analysis code" block, then `verdicts.py` and `exploratory.py summary` | [Analysis code](palmer-comparison-prereg.md#analysis-code), [Reproduce](palmer-comparison.md#reproduce) | R1 to R6. The stored `metrics.json.gz` regenerates R4 and R5 without the containers (see [Fresh-machine check](#fresh-machine-check)) |
 | scPDSI rescale passes | [#1635](https://github.com/monocongo/climate_indices/issues/1635) | `uv run python scripts/measure_scpdsi_rescale_passes.py` | [Measurement](scpdsi-decisions.md#measurement) | R14 |
@@ -194,4 +194,21 @@ Steps, each run in a fresh clone with nothing carried over:
 
 ### Run record
 
-Not yet recorded.
+Run on 2026-12-10 (local time) on an Apple M5 (4 performance and 6 efficiency cores), 32 GB, macOS 27.2.1, Python 3.14.7, NumPy 2.4.6, rustc 1.99.0 (`b940084d7`), uv 0.13.13. The machine was not idle. The 1-minute load average was between 4.7 and 6.2 for the two `measure` runs and the step 2 scripts, and about 10.9 when the first build started, just after the full test suite. The user's own applications held the load, so the times are upper bounds, not benchmarks.
+
+Both clones were made with `git clone` from the maintainer's local checkout and not from GitHub, because the branch was unpushed. The stored reports were read from the branch ref with `git show <ref>:<path> | gunzip`, as step 1 says.
+
+| Step | Commit | What ran | Result | Time |
+| --- | --- | --- | --- | --- |
+| 1 | `b3854aaf` | `uv sync --locked`; `uv run maturin develop --release` (24 crates compiled from scratch); `measure --out parity.json` | 344 divisions; maximum Rust-versus-Python difference 0.0; no sign, NaN or infinity mismatch; Rust identical to Python in all 344 divisions | sync 0.7 s (cached packages); build 9.1 s; measure 31.1 s wall, 72 s user |
+| 1 | `b3854aaf` | `compare` of that report with the stored `parity-aarch64-apple-darwin` (R7), for each backend | `rust: 2 reports, 0 differing outputs` and `python: 2 reports, 0 differing outputs`: all 3,440 output digests match the CI run | seconds |
+| 1 | `3f6ed671` (branch head, `origin/main` `637f53b5` plus the two commits before this record) | build; `measure`; `compare` with R7 | H1 holds on current code: maximum difference 0.0, 344 identical divisions, no mismatch; 0 differing outputs on both backends | build 8.4 s; measure 36.2 s wall, 91 s user |
+| 2 | `3f6ed671` | `verdicts.py` and `exploratory.py summary` on a copy of `inputs.json`, `attribution.json` and `metrics.json.gz` | `verdicts.json` and `exploratory.json` are byte-identical to the committed files (digests R4 and R5). The verdict script prints `expectation 2: FAIL (H2a, H2b, H2c, H2d)`, the registered H2a failure | 0.7 s and 0.6 s |
+| 3 | `3f6ed671` | `uv run pytest tests/test_reproducibility_inventory.py` | 50 passed | 0.1 s |
+| 3 | `3f6ed671` | `uv run pytest -m validation tests/test_palmer_literature.py` | 20 passed | 0.04 s |
+
+The whole-file digest of a new `parity.json` differs from the stored report, because each report embeds the machine's toolchain strings and extension path. Only the per-output digests that `compare` reads are comparable.
+
+The check found one error in this document: the first draft gave `uv run pytest tests/test_palmer_literature.py` for #1630, which collects no tests (see the study table).
+
+**Not run in this slice.** The other four platforms of the parity run (they exist only in CI). The commands for #1631 (about 14 minutes), the pre-registered #1633 reruns from the containers, #1635, #1637 (hours), and #1638 and #1639 (about 3.3 GB of nClimGrid, a soil file, and about 12 GiB of memory). The T2, T3 and T4 downloads. The full run from deposited DOIs belongs to the last #1641 pull request.
