@@ -5482,7 +5482,7 @@
     "single": "10f8934ace36c71b6bdc76bcd21e2a5e2f004867744579e2d8a193f44e7629c2"
   },
   "harness": {
-    "git_commit": "70c206114056efab35888a3b8ba2b096fbb2915b",
+    "git_commit": "60964ab8e0c17d5a34102e6215c860c3f0a74f52",
     "git_dirty": false
   },
   "library_changed_between_R0_and_main": {
@@ -5855,16 +5855,22 @@
     "double": {
       "divisions": 51,
       "max_abs": 3.4171934492676668,
+      "max_abs_before_last_24": 1.2607692667643278e-12,
+      "median_before_last_24": 2.70908295796346e-13,
       "months": 177,
       "months_before_last_24": 0,
-      "months_in_last_24": 177
+      "months_in_last_24": 177,
+      "months_over_reporting_precision_before_last_24": 0
     },
     "single": {
       "divisions": 285,
       "max_abs": 3.417193293571333,
+      "max_abs_before_last_24": 3.934163451901895e-06,
+      "median_before_last_24": 7.66130979767965e-08,
       "months": 5077,
       "months_before_last_24": 4814,
-      "months_in_last_24": 263
+      "months_in_last_24": 263,
+      "months_over_reporting_precision_before_last_24": 0
     }
   },
   "revisions": [
@@ -5894,7 +5900,7 @@
     },
     {
       "change": "later changes on main",
-      "commit": "70c206114056efab35888a3b8ba2b096fbb2915b",
+      "commit": "60964ab8e0c17d5a34102e6215c860c3f0a74f52",
       "label": "main",
       "source_sha256": "f7743fdeaeae28252ca66d3b60be1e1c5ccc691111f9baa29bfe81c8b7ae4d2c"
     }
