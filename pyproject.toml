@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "climate_indices"
 version = '3.3.0'
-description = 'Reference implementations of various climate indices typically used for drought monitoring'
+description = 'Python tools for drought, fire weather, flood potential, energy, and power-system reliability.'
 authors = [{name = "James Adams", email = "monocongo@gmail.com"}]
 readme = 'README.md'
 license = "BSD-3-Clause AND BSL-1.0"

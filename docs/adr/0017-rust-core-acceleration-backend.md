@@ -33,6 +33,10 @@ item 7 now covers the routines SciPy takes from Boost Math, where the crate's Ce
 `crates/climate-indices/NUMERICS.md`. The beta CDF is ported on that basis, with no tolerance
 exception.
 
+Amended by [#1879](https://github.com/monocongo/climate_indices/issues/1879)
+to clarify why the backend must preserve Python behavior. The compatibility
+requirements and numerical tolerances are unchanged.
+
 ## Context
 
 The per-index computations behind `climate_indices` — distribution fits, inverse
@@ -41,12 +45,11 @@ of the Palmer family, and the fire-weather recurrences — are dominated by scal
 loops over long time series and grid cells that Python and NumPy do not express
 efficiently. A native backend could remove that cost.
 
-The risk is not the Rust code; it is the contract. `climate_indices` is cited in
-published work and used as a reference implementation (see `VALIDATION.md`), so the
-public Python API, the raised exceptions, the warnings, and above all the numerical
-results are the product. A rewrite that changes a result in the fourth decimal, or
-that makes an installed extension silently alter behaviour, breaks the citation
-contract more thoroughly than leaving the performance on the table.
+Published work cites `climate_indices`. To reproduce those results, users need
+the same public Python API, exceptions, warnings, and numerical results when
+they install the extension. Even a silent change in the fourth decimal place
+could break that contract. The Python implementation therefore supplies the
+comparison values for the Rust backend.
 
 ## Decision
 

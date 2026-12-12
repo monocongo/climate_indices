@@ -232,7 +232,7 @@ texinfo_documents = [
         "climate_indices Documentation",
         "James Adams",
         "climate_indices",
-        "Climate indices for drought monitoring",
+        "Python tools for drought, fire weather, flood potential, energy, and power-system reliability.",
         "Miscellaneous",
     )
 ]

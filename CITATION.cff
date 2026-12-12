@@ -7,19 +7,18 @@ message: >-
 title: climate_indices
 version: 3.3.0
 abstract: >-
-  Reference implementations of climate drought indices commonly used
-  in drought monitoring and climate research, including the
-  Standardized Precipitation Index (SPI), Standardized
-  Precipitation-Evapotranspiration Index (SPEI), Evaporative Demand
-  Drought Index (EDDI), the Palmer family of indices (PDSI,
-  PHDI, PMDI, Palmer Z-Index, scPDSI), and a wildfire index
-  family (Keetch-Byram Drought Index, the Canadian Forest Fire
-  Weather Index System, Fosberg Fire Weather Index, Hot-Dry-Windy,
-  and the Haines Index). Originally developed and
-  deployed at NOAA/NCEI for operational drought monitoring.
-  Algorithms are literature-faithful: every major implementation
-  choice is traceable to a primary source citation, and known
-  validation gaps are disclosed in VALIDATION.md.
+  climate_indices is an open-source Python library that implements published
+  methods for drought, fire weather, flood potential, and energy. It also
+  computes power-system reliability indices from interruption records and
+  statistics for compound hazards. Most index functions accept NumPy arrays
+  and Dask-backed xarray grids. An optional compiled Rust backend runs many
+  of the numerical calculations. The project began as a fork of
+  drought-monitoring code developed by NIDIS and NOAA’s National Centers for
+  Environmental Information (NCEI). NCEI deployed that predecessor for
+  operational drought monitoring. The documentation cites published methods
+  and records differences between the code and its sources, including those
+  for the Palmer indices. VALIDATION.md describes the checks for each index
+  and the gaps in the evidence.
 authors:
   - family-names: Adams
     given-names: James

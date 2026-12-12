@@ -50,8 +50,11 @@ SPEI — a standardized anomaly over an accumulation window — for *energy
 droughts*: sustained periods of low renewable production or high residual
 load. [Allen & Otero (2023)][allen-otero-2023] define a Standardised Renewable
 Energy Production Index (SREPI) and a Standardised Residual Load Index (SRLI),
-with a reference implementation in the [`SEI` R package][sei]. A validated
-Python implementation of SREPI, a standardized demand index, and SRLI is available.
+with a reference implementation in the [`SEI` R package][sei]. The
+[validation inventory][validation] describes comparisons of the empirical
+standardization for SREPI, the standardized demand index, and SRLI with
+`SEI` 0.2.0. The tests use a German wind capacity-factor series and synthetic
+inputs, including synthetic demand and residual load.
 The physical transforms make the family usable end to end from raw reanalysis.
 
 Three indices standardize climate-derived energy proxies that the

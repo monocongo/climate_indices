@@ -6,7 +6,7 @@
 
 It computes indices from data you supply, for NumPy arrays and `xarray.DataArray` objects, and it can process large grids lazily with Dask. Index computation makes no network request; the optional `aws` available-water-capacity ingest fetches third-party soil rasters, so treat those tiles as untrusted input. It does not quality-control data, and it does not produce forecasts.
 
-The code is a fork of work originally developed by NIDIS/NCEI/NOAA for drought monitoring (see [Licensing](licensing.md)). This repository is a scientific product, not an official communication of NOAA; see the `DISCLAIMER` file in the repository root.
+The project began as a fork of drought-monitoring code developed by NIDIS and NOAA’s National Centers for Environmental Information (NCEI). NCEI deployed that predecessor for operational drought monitoring. See [Licensing](licensing.md) for the original notice. This repository is a scientific product, not an official communication of NOAA; see the `DISCLAIMER` file in the repository root.
 
 ### Project status
 
@@ -45,19 +45,21 @@ Application guides are available for selected families: [wildfire](wildfire_appl
 
 ## Scientific basis and evidence
 
-Each index implements a published method: a journal article or an agency technical report. Examples are McKee et al. (1993) for SPI, Vicente-Serrano et al. (2010) for SPEI, Thornthwaite (1948) and Hargreaves and Samani (1985) for evapotranspiration, Palmer (1965) and Wells et al. (2004) for the Palmer indices, and Allen et al. (1998), FAO-56, for Penman-Monteith. The [algorithm descriptions](algorithms.md) and the [algorithm references](algorithm-reference.md) cite the sources and record where this implementation makes a documented choice.
+The library draws on journal articles and agency technical reports. Examples include McKee et al. (1993) for SPI, Vicente-Serrano et al. (2010) for SPEI, Thornthwaite (1948) and Hargreaves and Samani (1985) for evapotranspiration, Palmer (1965) and Wells et al. (2004) for the Palmer indices, and Allen et al. (1998), FAO-56, for Penman-Monteith. The [algorithm descriptions](algorithms.md) and the [algorithm references](algorithm-reference.md) cite the sources and record where this implementation makes a documented choice.
 
 Evidence differs by index, and the repository records the difference rather than asserting validation everywhere. `VALIDATION.md` in the repository root classifies each index as externally validated, reproduced from a published example, characterized on synthetic data, or covered by regression and specification tests only. For example, EDDI is compared with NOAA PSL reference values, SPEI with SPEIbase and the R `SPEI` package, and the standard Palmer indices with NOAA NCEI nClimDiv. The flood family and SPAI have no matched observed-input reference yet. On synthetic inputs, the tests compare the Antecedent Precipitation Index (API) recurrence with the R package `ahrapi`.
 
 The optional Rust backend has a separate check. A parity registry runs each ported kernel through the Rust extension and the Python implementation on generated inputs and compares the results within a stated tolerance. See [Architecture](architecture.md#parity-tolerance).
 
-## Goals
+## What it aims for
 
-- Provide open-source implementations of climate indices commonly used for climate monitoring and research, with code documented against the relevant literature.
-- Make the evidence for each implementation visible, including its known gaps.
-- Keep the algorithms reproducible, so that results computed from this package can be repeated by others.
-- Provide an open place for researchers, developers, and users of climate indices to collaborate and compare implementations.
-- Follow current scientific-software practice: typed public APIs, automated tests, and documented decisions ([architecture decision records](adr/index.md)).
+- We aim to cite the source of each method choice and document where the code differs.
+- We aim to make those choices arguments and record them with the output.
+- [`VALIDATION.md`](https://github.com/monocongo/climate_indices/blob/main/VALIDATION.md) shows what each index has been checked against and where evidence is missing.
+- We aim to compare results with other open implementations and published products and report both agreement and disagreement.
+- We make no claim to provide an official or operational implementation or to decide which recipe is correct.
+
+An index name alone doesn’t specify a calculation. SPI and SPEI results can depend on the distribution, fitting method, and calibration period. Zero handling matters for SPI, and the choice of evapotranspiration method matters for SPEI. [NCEI’s public Palmer code](algorithm_refs/palmer-provenance.md) differs from the version it runs internally. We describe the choices and report comparisons so readers can judge whether two results are comparable.
 
 ## Typical uses
 
@@ -242,6 +244,8 @@ uv run pytest -m benchmark
 See [CONTRIBUTING.md](https://github.com/monocongo/climate_indices/blob/main/CONTRIBUTING.md) for the full list of checks a pull request must pass.
 
 ## Contributor and AI-agent reference
+
+We welcome comparisons with other implementations. To help others reproduce a result, include the inputs, method choices, and software versions. For code contributions, document public types, add tests, and record significant design decisions in [architecture decision records](adr/index.md).
 
 ### Recommended starting points
 
