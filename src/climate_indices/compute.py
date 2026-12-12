@@ -2694,7 +2694,9 @@ def _validate_pool_window_days(
 
 # canonical fitting-parameter keys every surface resolves through, read from the family table
 _PARAMETER_KEYS: dict[str, tuple[str, ...]] = {
-    distribution.value: entry.keys for distribution, entry in _distributions.FAMILIES.items() if entry.keys
+    distribution.value: entry.keys
+    for distribution, entry in _distributions.FAMILIES.items()
+    if entry.keys and entry.builds_fit
 }
 
 
