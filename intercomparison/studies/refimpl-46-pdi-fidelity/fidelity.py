@@ -312,8 +312,8 @@ def first_branch_difference(series: dict[str, np.ndarray]) -> dict[str, Any] | N
 # --- the pdi.f runs ---------------------------------------------------------
 
 
-def per_process(work: Path, name: str, divisions: Sequence[str]) -> tuple[study.Stages, str]:
-    """One process per division, as exploratory.pdi_per_process does; also the executable's SHA-256."""
+def per_process(work: Path, name: str, divisions: Sequence[str]) -> study.Stages:
+    """One process per division, as exploratory.pdi_per_process does."""
     run = study.run_directory(name, work)
     executable, soil = run / "pdi", run / "../upstream/soilcnst_div.asc"
 
@@ -322,7 +322,7 @@ def per_process(work: Path, name: str, divisions: Sequence[str]) -> tuple[study.
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
         rows = list(pool.map(one, divisions))
-    return {key: np.concatenate([row[key] for row in rows]) for key in rows[0]}, study.contract.sha256_file(executable)
+    return {key: np.concatenate([row[key] for row in rows]) for key in rows[0]}
 
 
 def _check_run(work: Path, name: str, commit: str, mode: str) -> dict[str, Any]:
@@ -419,18 +419,20 @@ def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
     if registered[DOUBLE] is None or registered[SINGLE] is None:
         raise SystemExit("a pdi.f run is absent")
     double_registered, single_registered = registered[DOUBLE], registered[SINGLE]
-    each_double, digest_double = per_process(work, DOUBLE, divisions)
-    each_single, digest_single = per_process(work, SINGLE, divisions)
-
     loaded = {label: load_library(work / "library" / f"{label}.npz") for label in (*(c[0] for c in CHAIN), "main")}
     wanted = {**{label: revision for label, revision, _ in CHAIN}, "main": commit}
     _check_library_runs(loaded, wanted, commit, harness["git_dirty"])
+    digest_double, digest_single = (
+        study.contract.sha256_file(study.run_directory(name, work) / "pdi") for name in (DOUBLE, SINGLE)
+    )
     _check_inputs(
         loaded,
         records,
         {DOUBLE: digest_double, SINGLE: digest_single},
-        set(each_double) - {"pe"},  # the library takes PE as an input
+        set(double_registered) - {"pe"},  # the library takes PE as an input
     )
+    # after every check: a refused input costs no pdi.f process
+    each_double, each_single = (per_process(work, name, divisions) for name in (DOUBLE, SINGLE))
     main_meta = loaded["main"][1]
     main, first = loaded["main"][0], loaded["R0"][0]
     # names[label]: the change that produced that revision from the one before it
