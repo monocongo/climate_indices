@@ -37,9 +37,10 @@ from climate_indices import (
     spei,
     spi,
 )
+from climate_indices.drought import indices
 from climate_indices.drought.indices import Distribution
 from climate_indices.exceptions import BetaFeatureWarning
-from climate_indices.xarray_adapter import build_output_attrs
+from climate_indices.xarray_adapter import INFER_TIME_PARAMETERS, build_output_attrs, xarray_adapter
 
 # values no registry entry would declare, so a match can only be an inherited input range
 SOURCE_RANGE: dict[str, Any] = {
@@ -321,17 +322,31 @@ def test_xarray_output_scale_declares_its_own_range(index: str, output_scale: st
     _assert_values_inside(result, declared)
 
 
-def test_a_range_a_caller_declares_wins_over_the_kernel_default() -> None:
-    from climate_indices.drought import indices
-    from climate_indices.xarray_adapter import INFER_TIME_PARAMETERS, xarray_adapter
+@pytest.mark.parametrize("output_scale", ["normal", "probability"])
+@pytest.mark.parametrize(
+    "declared",
+    [{"valid_min": -5.0}, {"valid_max": 5.0}, {"valid_range": [-5.0, 5.0]}],
+    ids=["valid_min", "valid_max", "valid_range"],
+)
+@pytest.mark.parametrize("index", ["spi", "spei"])
+def test_a_range_a_caller_declares_replaces_the_kernel_default_whole(
+    index: str, declared: dict[str, Any], output_scale: str
+) -> None:
+    precipitation = _monthly(_seasonal_gamma(1, shape=2.0, scale=40.0))
+    registration: dict[str, Any] = {
+        "calendar": "periodicity",
+        "inferred_parameters": INFER_TIME_PARAMETERS,
+        "cf_metadata": {"long_name": "Own index", **declared},
+    }
+    if index == "spi":
+        wrapped = xarray_adapter(**registration)(indices.spi)
+        arguments = (precipitation,)
+    else:
+        wrapped = xarray_adapter(additional_input_names=["pet_mm"], **registration)(indices.spei)
+        arguments = (precipitation, _monthly(_seasonal_gamma(2, shape=4.0, scale=20.0)))
 
-    wrapped = xarray_adapter(
-        calendar="periodicity",
-        inferred_parameters=INFER_TIME_PARAMETERS,
-        cf_metadata={"long_name": "Own SPI", "valid_min": -5.0},
-    )(indices.spi)
-
-    result = wrapped(_monthly(_seasonal_gamma(1, shape=2.0, scale=40.0)), scale=3, distribution=Distribution.gamma)
+    result = wrapped(*arguments, scale=3, distribution=Distribution.gamma, output_scale=output_scale)
 
     assert isinstance(result, xr.DataArray)
-    assert _range_attributes(result) == {"valid_min": -5.0}
+    # the caller's own bound or range, never merged with the kernel default
+    assert _range_attributes(result) == declared
