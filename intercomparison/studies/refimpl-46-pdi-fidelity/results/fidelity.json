@@ -5482,7 +5482,7 @@
     "single": "10f8934ace36c71b6bdc76bcd21e2a5e2f004867744579e2d8a193f44e7629c2"
   },
   "harness": {
-    "git_commit": "60964ab8e0c17d5a34102e6215c860c3f0a74f52",
+    "git_commit": "c121c5f27c1926f1e36d6a14fadda075882cb395",
     "git_dirty": false
   },
   "library_changed_between_R0_and_main": {
@@ -5878,31 +5878,31 @@
       "change": "before #1665 (after #1664)",
       "commit": "394c23fa4d517e47b16489529c0682c744e7e4dd",
       "label": "R0",
-      "source_sha256": "dcdfff92ce37c4761d52fab485e988ce920b43e997d8c70444e8d1db6ea8dd83"
+      "source_sha256": "1aabd51e7c445aee8ea102a05e9e0198597219fef75f51c042a8d64ba5b4ac32"
     },
     {
       "change": "#1665 (stale k8max re-flush)",
       "commit": "0f37cefad378dc0bac78733e4c13b9cf6f481069",
       "label": "R1",
-      "source_sha256": "ebaf2149b1da0429bbc9c422f2df2c1f649540205e418acabdf45586493dea1d"
+      "source_sha256": "f2225153a45e885abb5fdb936abf63c5a5e109e00e095ab26aee244b069c3a89"
     },
     {
       "change": "#1662 (PMDI tie)",
       "commit": "0fb9c78a95eac958471d9ae5353e7fe5e33e7aa0",
       "label": "R2",
-      "source_sha256": "63ed342f288b6976cedd44a8fe1d136cbcdc1e6e0337572b303dd908f23bd9f5"
+      "source_sha256": "123ab5adfbb7df1bb7b8f4c7ba094566a606d8b4020fc4bc69104716a1bd6577"
     },
     {
       "change": "#1666 (pending-month PMDI)",
       "commit": "4aadaa0ae26bec54050d7a1f7cbbe20516cfa931",
       "label": "R3",
-      "source_sha256": "36cb6e523f5bbd644a5fa37d3184155456aa51152ca0bc20ae145bebc290ca4c"
+      "source_sha256": "58b85c438534cfc1eeb08e89c170f023efff24587a381d8d75ff824a9ab1e78f"
     },
     {
       "change": "later changes on main",
-      "commit": "60964ab8e0c17d5a34102e6215c860c3f0a74f52",
+      "commit": "c121c5f27c1926f1e36d6a14fadda075882cb395",
       "label": "main",
-      "source_sha256": "f7743fdeaeae28252ca66d3b60be1e1c5ccc691111f9baa29bfe81c8b7ae4d2c"
+      "source_sha256": "c7a9e508e591d42a8038af7d17264a273cde1162c1df1e211c6c8c05118814f8"
     }
   ],
   "soilcnst_sha256": "40fc3a55a0c91aa1f83ce753b45950b2dbebad7c2fb7d23c9e829416cae588c2",
