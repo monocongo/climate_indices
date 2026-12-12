@@ -100,6 +100,26 @@ def test_registered_spi_rejects_invalid_arguments_before_dask_compute(
         )
 
 
+@pytest.mark.parametrize(
+    "cf_metadata",
+    [None, {"valid_range": [-5.0, 5.0]}, {"valid_min": -5.0}],
+    ids=["default", "valid_range", "valid_min"],
+)
+def test_custom_registration_rejects_an_invalid_output_scale_before_dask_compute(
+    sample_monthly_precip_da: xr.DataArray, cf_metadata: dict[str, object] | None
+) -> None:
+    """A registration without validators still rejects a bad scale at call time, whoever declares the range."""
+    wrapped = _registered_spi(cf_metadata=cf_metadata)
+
+    with pytest.raises(InvalidArgumentError, match="output_scale"):
+        wrapped(
+            sample_monthly_precip_da.chunk({"time": -1}),
+            scale=3,
+            distribution=indices.Distribution.gamma,
+            output_scale="log",
+        )
+
+
 def test_registered_spei_rejects_invalid_arguments_before_dask_compute(
     sample_monthly_precip_da: xr.DataArray, sample_monthly_pet_da: xr.DataArray
 ) -> None:

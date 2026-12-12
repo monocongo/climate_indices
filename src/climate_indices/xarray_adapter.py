@@ -1398,9 +1398,14 @@ def _apply_output_range_attributes(
     ``build_output_attrs`` has already dropped every input range, so a range found here is the caller's
     and wins; CF forbids ``valid_min``/``valid_max`` beside ``valid_range`` in any case.
     """
-    if registry_key is None or {"valid_min", "valid_max", "valid_range"} & output_attrs.keys():
+    if registry_key is None:
         return
-    output_attrs.update(declared_range(output_scale_key(registry_key, valid_kwargs.get("output_scale", "normal"))))
+    # reject a bad scale here, so a registration without validators fails at call time on Dask input too
+    output_scale = valid_kwargs.get("output_scale", "normal")
+    compute.validate_output_scale(output_scale)
+    if {"valid_min", "valid_max", "valid_range"} & output_attrs.keys():
+        return
+    output_attrs.update(declared_range(output_scale_key(registry_key, output_scale)))
 
 
 def _finalize_ufunc_result(
