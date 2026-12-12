@@ -678,7 +678,7 @@ def test_pearson_runs_the_rust_kernel_under_the_ignore_policy_and_agrees_with_sc
     recorder = conftest.NativeRecorder(conftest.import_native())
     monkeypatch.setattr(compute, "_native", recorder)
 
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate(["pearson_cdf"]):
         probability = _spai(seasonal, PEARSON, fitting_params=_PEARSON_SET, output_scale="probability")
 
     assert "pearson_cdf" in recorder.calls
@@ -692,7 +692,7 @@ def test_pearson_runs_the_rust_kernel_under_the_ignore_policy_and_agrees_with_sc
 
 @pytest.mark.parametrize("ignore_policy", [False, True], ids=["default", "ignore"])
 def test_a_cell_with_nan_parameters_stays_missing_beside_a_fitted_cell(
-    seasonal: np.ndarray, ignore_policy: bool
+    seasonal: np.ndarray, ignore_policy: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A missing fit scores NaN on the SciPy path and the Rust path, and leaves its neighbour's score alone."""
     block = np.stack([seasonal, seasonal], axis=1)[:, :, np.newaxis]
@@ -703,13 +703,49 @@ def test_a_cell_with_nan_parameters_stays_missing_beside_a_fitted_cell(
         "skew": np.array([[np.nan], [1.1]]),
     }
 
-    with np.errstate(all="ignore") if ignore_policy else contextlib.nullcontext():
+    recorder = conftest.NativeRecorder(conftest.import_native()) if ignore_policy else None
+    if recorder is not None:
+        monkeypatch.setattr(compute, "_native", recorder)
+    with conftest.native_errstate(["pearson_cdf"]) if ignore_policy else contextlib.nullcontext():
         result = _spai(block, PEARSON, fitting_params=parameters)
 
+    assert recorder is None or "pearson_cdf" in recorder.calls
     assert np.isnan(result[:, 0]).all()
     np.testing.assert_allclose(
         result[:, 1, 0],
         _scipy_pearson_spai(seasonal, _PEARSON_SET),
         rtol=conftest.NATIVE_PARITY_RTOL,
         atol=conftest.NATIVE_PARITY_ATOL,
+    )
+
+
+def test_a_fitted_grid_scores_alike_on_the_rust_kernel_and_scipy_with_a_degenerate_and_a_fallback_cell(
+    seasonal: np.ndarray, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fitted parameters are one vector per cell: a constant cell has none (NaN), a failed L-moment fit has zero skew."""
+    block = np.stack([seasonal, _seasonal(1), np.full(YEARS * 12, 7.0), _seasonal(2)], axis=1)[:, :, np.newaxis]
+    real_fit = lmoments.fit_spatial
+
+    def fail_every_other_column(pooled: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        locs, scales, skews, fitted = real_fit(pooled)
+        failed = fitted.copy()
+        failed[::2] = False
+        return locs, scales, skews, failed
+
+    monkeypatch.setattr(lmoments, "fit_spatial", fail_every_other_column)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        by_scipy = _spai(block, PEARSON, output_scale="probability")
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    monkeypatch.setattr(compute, "_native", recorder)
+    with conftest.native_errstate(["pearson_cdf"]), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        by_rust = _spai(block, PEARSON, output_scale="probability")
+
+    assert "pearson_cdf" in recorder.calls
+    for result in (by_scipy, by_rust):
+        assert np.isnan(result[:, 2]).all(), "the constant cell has no fit"
+        assert np.isfinite(result[:, [0, 1, 3]]).all()
+    np.testing.assert_allclose(
+        by_rust, by_scipy, rtol=conftest.NATIVE_PARITY_RTOL, atol=conftest.NATIVE_PARITY_ATOL, equal_nan=True
     )
