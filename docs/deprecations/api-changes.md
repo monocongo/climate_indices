@@ -141,7 +141,19 @@ These attributes describe the input values and can cause CF readers to mask vali
 This change does not alter the index values or coordinate attributes.
 
 To declare an output range in a custom `xarray_adapter` registration, use `cf_metadata`.
-An explicit `valid_range` replaces the default bounds for SPI and SPAI and the default lower bound for PNP.
+A `valid_min`, `valid_max` or `valid_range` there replaces the default range for SPI, SPEI, SPAI and PNP;
+the two are never merged.
+
+Each output range is now declared once, so the CLI and the xarray functions agree.
+The attribute changes, none of which alters index values:
+
+- The CLI no longer writes `valid_min: -10` and `valid_max: 10` on the PDSI, PHDI, PMDI and Z-index outputs.
+  NCEI's own values reach 13.79 (PDSI, PHDI, PMDI) and 19.74 (Z-index), and a reader that honours
+  `valid_max` would mask them.
+- The CLI no longer writes `valid_max: 10000` on the Thornthwaite PET output.
+  It keeps `valid_min: 0`, and `pet_thornthwaite` in Python now writes the same.
+- The `spei` function in Python now writes the standardized bounds that the CLI already wrote:
+  `valid_min: -3.09` and `valid_max: 3.09`, or 0 to 1 and -1 to 1 for the probability and bounded output scales.
 
 ## Upgrade considerations for 3.2.0
 

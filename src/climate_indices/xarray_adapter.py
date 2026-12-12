@@ -2177,7 +2177,11 @@ def xarray_adapter(
             variant. Required whenever ``cf_metadata_variants`` is given.
         cf_metadata: Optional mapping of CF Convention metadata to apply to output DataArray.
             Keys should be CF attribute names (e.g., 'standard_name', 'long_name', 'units').
-            These override conflicting attributes from the input DataArray.
+            These override conflicting attributes from the input DataArray. The outputs of
+            ``indices.spi``, ``indices.spei``, ``indices._spai`` and ``indices.percentage_of_normal``
+            also carry their Declared Output Range for the requested output scale, unless this
+            mapping sets ``valid_min``, ``valid_max`` or ``valid_range``; the two are never merged.
+            The lookup is by function identity, so a wrapper around one of them carries none.
         cf_metadata_variants: Optional mapping from an ``output_scale`` value
             (e.g. "probability") to the CF metadata for that output convention,
             overriding ``cf_metadata`` when that scale is requested.
