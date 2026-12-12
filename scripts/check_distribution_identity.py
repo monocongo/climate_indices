@@ -1,4 +1,4 @@
-"""Check that a refactor of the distribution families changes no output (#1832).
+"""Check that a refactor of the distribution families changes no output (#1832, #1834).
 
 ``record`` runs a fixed set of fixed-seed cases through the public surfaces and the ``compute`` seams that
 the families sit behind, and stores a SHA-256 of every result. ``compare`` tests two recordings for equality.
@@ -51,6 +51,7 @@ GAMMA, PEARSON, LOGLOGISTIC, GEV, BETA, EMPIRICAL = (
     Distribution.beta,
     Distribution.empirical,
 )
+SPAI_DISTRIBUTIONS = (Distribution.t_location_scale, PEARSON, Distribution.normal)
 YEARS = 40
 OUTPUT_SCALES = ("normal", "probability", "bounded")
 ZERO_HANDLING = ("classic", "center_of_mass", "mean_zero")
@@ -429,6 +430,51 @@ def _suitability_cases() -> Cases:
     }
 
 
+def _spai_parameters(distribution: Distribution) -> dict[str, Any]:
+    """A complete supplied SPAI set: the Calibration Period's period means and fixed distribution parameters."""
+    mean = np.nanmean(_folded("precip")[CAL_START - START : CAL_END - START + 1], axis=0)
+    parameters: dict[str, Any] = {"mean": mean, "loc": 0.5, "scale": 30.0}
+    if distribution is PEARSON:
+        parameters["skew"] = 1.2
+    if distribution is Distribution.t_location_scale:
+        parameters["df"] = 6.0
+    return parameters
+
+
+def _spai_cases() -> Cases:
+    """SPAI's three families, fitted and supplied, on a series and a grid, through NumPy and xarray (#1834)."""
+    cases: Cases = {}
+    for source, distribution, output_scale, supplied in itertools.product(
+        ("precip", "grid"), SPAI_DISTRIBUTIONS, OUTPUT_SCALES, (False, True)
+    ):
+        route = "supplied" if supplied else "fitted"
+        cases[f"spai/{source}/{distribution.value}/{output_scale}/{route}"] = (
+            lambda s=source, d=distribution, o=output_scale, p=supplied: indices.spai(
+                _values(s),
+                3,
+                d,
+                *WINDOW,
+                MONTHLY,
+                fitting_params=_spai_parameters(d) if p else None,
+                spatial_time_major=s == "grid",
+                output_scale=o,
+            )
+        )
+    for source, distribution, supplied in itertools.product(("precip", "grid"), SPAI_DISTRIBUTIONS, (False, True)):
+        route = "supplied" if supplied else "fitted"
+        cases[f"xarray/spai/{source}/{distribution.value}/{route}"] = lambda s=source, d=distribution, p=supplied: (
+            climate_indices.spai(
+                _cube(s),
+                3,
+                d,
+                calibration_year_initial=CAL_START,
+                calibration_year_final=CAL_END,
+                fitting_params=_spai_parameters(d) if p else None,
+            )
+        )
+    return cases
+
+
 def _cases() -> Cases:
     """Every case, by name. Each takes its own copy of the inputs, since a kernel may write into them."""
     return {
@@ -442,6 +488,7 @@ def _cases() -> Cases:
         **_fitted_distribution_cases(),
         **_xarray_cases(),
         **_suitability_cases(),
+        **_spai_cases(),
     }
 
 
