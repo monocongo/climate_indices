@@ -305,7 +305,12 @@ def compare_cells(
     """
     records: list[dict[str, Any]] = []
     n = arrays["cell"].size
-    columns: dict[tuple[str, int, str], np.ndarray] = {}
+    # every column exists before any cell fills it: rows 16 and 17 are reported when no cell is compared
+    blank = np.array([np.nan])
+    _, undefined = cell_records(blank, blank, cell="", window="")
+    columns: dict[tuple[str, int, str], np.ndarray] = {
+        (window, row, key): np.full(n, np.nan) for window in WINDOWS for row, key, _ in undefined
+    }
     classes: dict[tuple[str, str], collections.Counter[str]] = collections.defaultdict(collections.Counter)
     matrices: dict[tuple[str, str], Any] = collections.defaultdict(int)
     library = scpdsi[PRODUCT_START:]

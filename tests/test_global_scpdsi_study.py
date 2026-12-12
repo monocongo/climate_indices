@@ -405,3 +405,23 @@ def test_compare_cells_adds_class_counts_and_matrices_over_cells() -> None:
         for group in ("all", "arid"):
             assert counts[window][group]["difference_class"] == dict(classes)
             assert counts[window][group]["confusion_matrix"] == matrix.tolist()
+
+
+def test_compare_cells_summarizes_a_sample_with_no_compared_cell() -> None:
+    product = np.round(np.random.default_rng(1740).normal(size=(1476, 2)) * 2, 4)
+    arrays = {"cell": np.array(["1.25:1.25", "2.25:2.25"]), "stratum": np.array(["arid", "humid"]), "product": product}
+    scpdsi = np.vstack([np.zeros((24, 2)), product])
+
+    def summaries(excluded: dict[int, list[str]], row: int) -> dict[tuple[Any, ...], Any]:
+        records, _ = study.compare_cells(arrays, scpdsi, excluded)
+        keys = ("window", "group", "of_row", "scalar")
+        return {tuple(r["options"][k] for k in keys): r["values"] for r in records if r["row"] == row}
+
+    nothing = {0: ["ConvergenceError"], 1: ["ConvergenceError"]}
+    compared, none = summaries({}, 16), summaries(nothing, 16)
+    assert none.keys() == compared.keys()  # every window, group and scalar is still reported
+    sizes = {"all": 2, "arid": 1, "humid": 1}
+    assert {(k[1], v["n_units"], v["n_units_defined"]) for k, v in none.items()} == {
+        (group, size, 0) for group, size in sizes.items()
+    }
+    assert summaries(nothing, 17).keys() == none.keys()
