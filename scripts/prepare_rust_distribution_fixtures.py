@@ -6,6 +6,7 @@ See crates/climate-indices/tests/fixtures/distribution_reference.md for the refe
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import warnings
@@ -22,7 +23,11 @@ SOURCE_REVISION = "d34ed6683351f33cce3ce1da1a5e7066487fa15a"
 
 def _require_pinned_source() -> None:
     """Refuse changed reference sources before an import can execute them."""
-    subprocess.run(["git", "diff", "--quiet", SOURCE_REVISION, "--", "src/climate_indices"], cwd=ROOT, check=True)
+    # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    subprocess.run(
+        ["git", "diff", "--quiet", SOURCE_REVISION, "--", "src/climate_indices"], cwd=ROOT, env=env, check=True
+    )
 
 
 # A changed checkout executes on import, so the guard precedes the climate_indices imports.

@@ -277,11 +277,18 @@ def run(inputs: Path, mode: str, workers: int, repeat: int) -> dict[str, Any]:
 
 def sweep(inputs: Path, workers: Sequence[int], repeat: int, out: Path) -> None:
     """Run every configuration in its own interpreter and write one JSON record."""
+    # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     commit = subprocess.run(  # nosec B603 B607 # fixed arguments
-        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, env=env, capture_output=True, text=True, check=True
     ).stdout.strip()
     tracked_changes = subprocess.run(  # nosec B603 B607 # fixed arguments
-        ["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, capture_output=True, text=True, check=True
+        ["git", "status", "--porcelain", "--untracked-files=no"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     configurations = [("serial", 1)] + [(mode, n) for mode in MODES[1:] for n in workers]
     runs = []

@@ -163,8 +163,10 @@ def cell_digest(results: Sequence[Sequence[np.ndarray]]) -> str:
 
 
 def _output(*command: str) -> str:
+    # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     try:
-        done = subprocess.run(command, capture_output=True, text=True, check=True)  # nosec B603
+        done = subprocess.run(command, env=env, capture_output=True, text=True, check=True)  # nosec B603
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
     return done.stdout.strip()

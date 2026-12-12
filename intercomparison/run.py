@@ -15,6 +15,7 @@ import contextlib
 import datetime
 import hashlib
 import io
+import os
 import re
 import shutil
 import subprocess  # nosec B404 # runs the fixed adapter commands and git
@@ -148,7 +149,9 @@ def write_store(
 
 
 def _git(*args: str) -> str:
-    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()  # nosec B603 B607 # fixed git argv
+    # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    return subprocess.run(["git", *args], cwd=ROOT, env=env, check=True, capture_output=True, text=True).stdout.strip()  # nosec B603 B607 # fixed git argv
 
 
 def harness_state() -> dict[str, Any]:

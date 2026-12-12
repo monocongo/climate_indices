@@ -7,6 +7,7 @@ Cargo never runs this script. See crates/climate-indices/tests/fixtures/weather_
 from __future__ import annotations
 
 import csv
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -25,7 +26,9 @@ GUARDED_PATHS = (
 )
 
 # The guard must precede the imports: a changed checkout executes them on import.
-subprocess.run(["git", "diff", "--quiet", SOURCE_REVISION, "--", *GUARDED_PATHS], cwd=ROOT, check=True)
+# GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
+env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+subprocess.run(["git", "diff", "--quiet", SOURCE_REVISION, "--", *GUARDED_PATHS], cwd=ROOT, env=env, check=True)
 
 import numpy as np  # noqa: E402
 

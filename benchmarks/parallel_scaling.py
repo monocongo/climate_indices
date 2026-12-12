@@ -474,8 +474,13 @@ def _cpu_model() -> str:
 
 def _revision() -> str:
     """The checkout's commit SHA, or "unknown" outside a git checkout."""
+    # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    here = os.path.dirname(os.path.abspath(__file__))
     try:
-        completed = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
+        completed = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=here, env=env, capture_output=True, text=True, check=True
+        )
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
     return completed.stdout.strip()
