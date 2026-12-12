@@ -5340,30 +5340,35 @@
     "pdsi": {
       "R0": {
         "divisions": 0,
+        "mask_mismatch": 0,
         "max_abs": 3.256506175830509e-12,
         "months": 0,
         "months_in_last_24": 0
       },
       "R1": {
         "divisions": 51,
+        "mask_mismatch": 0,
         "max_abs": 3.4171934492678435,
         "months": 177,
         "months_in_last_24": 177
       },
       "R2": {
         "divisions": 51,
+        "mask_mismatch": 0,
         "max_abs": 3.4171934492678435,
         "months": 177,
         "months_in_last_24": 177
       },
       "R3": {
         "divisions": 51,
+        "mask_mismatch": 0,
         "max_abs": 3.4171934492678435,
         "months": 177,
         "months_in_last_24": 177
       },
       "main": {
         "divisions": 51,
+        "mask_mismatch": 0,
         "max_abs": 3.4171934492678435,
         "months": 177,
         "months_in_last_24": 177
@@ -5372,30 +5377,35 @@
     "phdi": {
       "R0": {
         "divisions": 0,
+        "mask_mismatch": 0,
         "max_abs": 3.256506175830509e-12,
         "months": 0,
         "months_in_last_24": 0
       },
       "R1": {
         "divisions": 14,
+        "mask_mismatch": 0,
         "max_abs": 0.6191523727542891,
         "months": 24,
         "months_in_last_24": 24
       },
       "R2": {
         "divisions": 14,
+        "mask_mismatch": 0,
         "max_abs": 0.6191523727542891,
         "months": 24,
         "months_in_last_24": 24
       },
       "R3": {
         "divisions": 14,
+        "mask_mismatch": 0,
         "max_abs": 0.6191523727542891,
         "months": 24,
         "months_in_last_24": 24
       },
       "main": {
         "divisions": 14,
+        "mask_mismatch": 0,
         "max_abs": 0.6191523727542891,
         "months": 24,
         "months_in_last_24": 24
@@ -5404,30 +5414,35 @@
     "pmdi": {
       "R0": {
         "divisions": 0,
+        "mask_mismatch": 0,
         "max_abs": 5.516476164757478e-12,
         "months": 0,
         "months_in_last_24": 0
       },
       "R1": {
         "divisions": 80,
+        "mask_mismatch": 0,
         "max_abs": 5.544663097731861,
         "months": 252,
         "months_in_last_24": 252
       },
       "R2": {
         "divisions": 80,
+        "mask_mismatch": 0,
         "max_abs": 5.544663097731861,
         "months": 252,
         "months_in_last_24": 252
       },
       "R3": {
         "divisions": 262,
+        "mask_mismatch": 0,
         "max_abs": 5.544663097731861,
         "months": 858,
         "months_in_last_24": 858
       },
       "main": {
         "divisions": 262,
+        "mask_mismatch": 0,
         "max_abs": 5.544663097731861,
         "months": 858,
         "months_in_last_24": 858
@@ -5436,30 +5451,35 @@
     "z": {
       "R0": {
         "divisions": 0,
+        "mask_mismatch": 0,
         "max_abs": 4.2161829583164945e-12,
         "months": 0,
         "months_in_last_24": 0
       },
       "R1": {
         "divisions": 0,
+        "mask_mismatch": 0,
         "max_abs": 4.2161829583164945e-12,
         "months": 0,
         "months_in_last_24": 0
       },
       "R2": {
         "divisions": 0,
+        "mask_mismatch": 0,
         "max_abs": 4.2161829583164945e-12,
         "months": 0,
         "months_in_last_24": 0
       },
       "R3": {
         "divisions": 0,
+        "mask_mismatch": 0,
         "max_abs": 4.2161829583164945e-12,
         "months": 0,
         "months_in_last_24": 0
       },
       "main": {
         "divisions": 0,
+        "mask_mismatch": 0,
         "max_abs": 4.2161829583164945e-12,
         "months": 0,
         "months_in_last_24": 0
@@ -5482,7 +5502,7 @@
     "single": "10f8934ace36c71b6bdc76bcd21e2a5e2f004867744579e2d8a193f44e7629c2"
   },
   "harness": {
-    "git_commit": "c121c5f27c1926f1e36d6a14fadda075882cb395",
+    "git_commit": "0a12c5a790e952272eb6df3820f1e2352b270601",
     "git_dirty": false
   },
   "library_changed_between_R0_and_main": {
@@ -5611,6 +5631,7 @@
   "library_main_vs_pdi_f_double_single_process": {
     "pdsi": {
       "divisions_over_tolerance": 310,
+      "mask_mismatch": 0,
       "max_abs": 3.863365090014332,
       "median_over_divisions": 0.5809267382700923,
       "months_over_reporting_precision": 10598,
@@ -5619,6 +5640,7 @@
     },
     "phdi": {
       "divisions_over_tolerance": 305,
+      "mask_mismatch": 0,
       "max_abs": 3.5537494834562855,
       "median_over_divisions": 0.5275766839309981,
       "months_over_reporting_precision": 10954,
@@ -5627,6 +5649,7 @@
     },
     "pmdi": {
       "divisions_over_tolerance": 341,
+      "mask_mismatch": 0,
       "max_abs": 5.544663097731861,
       "median_over_divisions": 1.0973113178773537,
       "months_over_reporting_precision": 14560,
@@ -5635,6 +5658,7 @@
     },
     "z": {
       "divisions_over_tolerance": 0,
+      "mask_mismatch": 0,
       "max_abs": 4.2161829583164945e-12,
       "median_over_divisions": 1.2794140746841265e-12,
       "months_over_reporting_precision": 0,
@@ -5646,6 +5670,7 @@
     "double_single_process_vs_per_process": {
       "pdsi": {
         "divisions_over_tolerance": 307,
+        "mask_mismatch": 0,
         "max_abs": 3.8633650900139997,
         "median_over_divisions": 0.4849393975585001,
         "months_over_reporting_precision": 10422,
@@ -5654,6 +5679,7 @@
       },
       "phdi": {
         "divisions_over_tolerance": 305,
+        "mask_mismatch": 0,
         "max_abs": 3.553749483457,
         "median_over_divisions": 0.515191366651,
         "months_over_reporting_precision": 10930,
@@ -5662,6 +5688,7 @@
       },
       "pmdi": {
         "divisions_over_tolerance": 331,
+        "mask_mismatch": 0,
         "max_abs": 1.6994008689209998,
         "median_over_divisions": 0.47785565495949994,
         "months_over_reporting_precision": 13716,
@@ -5670,6 +5697,7 @@
       },
       "z": {
         "divisions_over_tolerance": 0,
+        "mask_mismatch": 0,
         "max_abs": 0.0,
         "median_over_divisions": 0.0,
         "months_over_reporting_precision": 0,
@@ -5680,6 +5708,7 @@
     "single_vs_double_per_process": {
       "pdsi": {
         "divisions_over_tolerance": 342,
+        "mask_mismatch": 0,
         "max_abs": 1.093886680693,
         "median_over_divisions": 1.8531105001606818e-06,
         "months_over_reporting_precision": 14,
@@ -5688,6 +5717,7 @@
       },
       "phdi": {
         "divisions_over_tolerance": 343,
+        "mask_mismatch": 0,
         "max_abs": 1.093886680693,
         "median_over_divisions": 1.8998654995883157e-06,
         "months_over_reporting_precision": 14,
@@ -5696,6 +5726,7 @@
       },
       "pmdi": {
         "divisions_over_tolerance": 344,
+        "mask_mismatch": 0,
         "max_abs": 0.442535089293,
         "median_over_divisions": 2.5009169998257974e-06,
         "months_over_reporting_precision": 13,
@@ -5704,6 +5735,7 @@
       },
       "z": {
         "divisions_over_tolerance": 344,
+        "mask_mismatch": 0,
         "max_abs": 2.768054900004202e-05,
         "median_over_divisions": 2.496565000176254e-06,
         "months_over_reporting_precision": 0,
@@ -5811,6 +5843,7 @@
     "single_vs_double_single_process": {
       "pdsi": {
         "divisions_over_tolerance": 342,
+        "mask_mismatch": 0,
         "max_abs": 1.093886680693,
         "median_over_divisions": 1.862301500121788e-06,
         "months_over_reporting_precision": 14,
@@ -5819,6 +5852,7 @@
       },
       "phdi": {
         "divisions_over_tolerance": 343,
+        "mask_mismatch": 0,
         "max_abs": 1.093886680693,
         "median_over_divisions": 1.9044800001477569e-06,
         "months_over_reporting_precision": 14,
@@ -5827,6 +5861,7 @@
       },
       "pmdi": {
         "divisions_over_tolerance": 344,
+        "mask_mismatch": 0,
         "max_abs": 0.442535089293,
         "median_over_divisions": 2.5080450000158905e-06,
         "months_over_reporting_precision": 13,
@@ -5835,6 +5870,7 @@
       },
       "z": {
         "divisions_over_tolerance": 344,
+        "mask_mismatch": 0,
         "max_abs": 2.768054900004202e-05,
         "median_over_divisions": 2.496565000176254e-06,
         "months_over_reporting_precision": 0,
@@ -5843,8 +5879,31 @@
       }
     },
     "worst_pdsi_division_single_vs_double": {
+      "consecutive": true,
+      "first_branch_difference": {
+        "double": {
+          "end_probability_percent": 99.99996666419301,
+          "pending_months": 1,
+          "pv": 1.7816581740419999,
+          "x3": -0.550000197976776,
+          "z": 1.631658174042,
+          "ze": 1.7816587679723281
+        },
+        "month": 5,
+        "single": {
+          "end_probability_percent": 100.0000564021966,
+          "pending_months": 0,
+          "pv": 1.781659388542,
+          "x3": 0.0,
+          "z": 1.631659388542,
+          "ze": 1.7816583836475357
+        },
+        "year": 1915
+      },
       "first_month": 5,
       "first_year": 1915,
+      "last_month": 6,
+      "last_year": 1916,
       "max_z_difference_in_division": 2.5130820002772225e-06,
       "months_over_reporting_precision": 14,
       "z_difference_there": 1.2145000001240192e-06
@@ -5900,11 +5959,133 @@
     },
     {
       "change": "later changes on main",
-      "commit": "c121c5f27c1926f1e36d6a14fadda075882cb395",
+      "commit": "0a12c5a790e952272eb6df3820f1e2352b270601",
       "label": "main",
       "source_sha256": "c7a9e508e591d42a8038af7d17264a273cde1162c1df1e211c6c8c05118814f8"
     }
   ],
   "soilcnst_sha256": "40fc3a55a0c91aa1f83ce753b45950b2dbebad7c2fb7d23c9e829416cae588c2",
+  "stepwise_change_between_revisions": {
+    "pdsi": [
+      {
+        "change": "#1665 (stale k8max re-flush)",
+        "from": "R0",
+        "max_abs_change": 3.4171934492679727,
+        "months_changed": 177,
+        "to": "R1"
+      },
+      {
+        "change": "#1662 (PMDI tie)",
+        "from": "R1",
+        "max_abs_change": 0.0,
+        "months_changed": 0,
+        "to": "R2"
+      },
+      {
+        "change": "#1666 (pending-month PMDI)",
+        "from": "R2",
+        "max_abs_change": 0.0,
+        "months_changed": 0,
+        "to": "R3"
+      },
+      {
+        "change": "later changes on main",
+        "from": "R3",
+        "max_abs_change": 0.0,
+        "months_changed": 0,
+        "to": "main"
+      }
+    ],
+    "phdi": [
+      {
+        "change": "#1665 (stale k8max re-flush)",
+        "from": "R0",
+        "max_abs_change": 0.6191523727542891,
+        "months_changed": 24,
+        "to": "R1"
+      },
+      {
+        "change": "#1662 (PMDI tie)",
+        "from": "R1",
+        "max_abs_change": 0.0,
+        "months_changed": 0,
+        "to": "R2"
+      },
+      {
+        "change": "#1666 (pending-month PMDI)",
+        "from": "R2",
+        "max_abs_change": 0.0,
+        "months_changed": 0,
+        "to": "R3"
+      },
+      {
+        "change": "later changes on main",
+        "from": "R3",
+        "max_abs_change": 0.0,
+        "months_changed": 0,
+        "to": "main"
+      }
+    ],
+    "pmdi": [
+      {
+        "change": "#1665 (stale k8max re-flush)",
+        "from": "R0",
+        "max_abs_change": 5.544663097731436,
+        "months_changed": 252,
+        "to": "R1"
+      },
+      {
+        "change": "#1662 (PMDI tie)",
+        "from": "R1",
+        "max_abs_change": 0.0,
+        "months_changed": 0,
+        "to": "R2"
+      },
+      {
+        "change": "#1666 (pending-month PMDI)",
+        "from": "R2",
+        "max_abs_change": 4.335809338385252,
+        "months_changed": 606,
+        "to": "R3"
+      },
+      {
+        "change": "later changes on main",
+        "from": "R3",
+        "max_abs_change": 0.0,
+        "months_changed": 0,
+        "to": "main"
+      }
+    ],
+    "z": [
+      {
+        "change": "#1665 (stale k8max re-flush)",
+        "from": "R0",
+        "max_abs_change": 0.0,
+        "months_changed": 0,
+        "to": "R1"
+      },
+      {
+        "change": "#1662 (PMDI tie)",
+        "from": "R1",
+        "max_abs_change": 0.0,
+        "months_changed": 0,
+        "to": "R2"
+      },
+      {
+        "change": "#1666 (pending-month PMDI)",
+        "from": "R2",
+        "max_abs_change": 0.0,
+        "months_changed": 0,
+        "to": "R3"
+      },
+      {
+        "change": "later changes on main",
+        "from": "R3",
+        "max_abs_change": 0.0,
+        "months_changed": 0,
+        "to": "main"
+      }
+    ]
+  },
   "tolerance": 1e-06
 }
