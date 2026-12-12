@@ -150,7 +150,7 @@ def test_spai_pooled_pearson_fit_keeps_exact_zeros() -> None:
     # SPAI has no probability of zero, so its pooled fit keeps every anomaly value.
     # This is the exception the zero-mass correction documents.
     pooled = np.array([[-2.0], [0.0], [0.0], [1.0], [2.0], [3.0]])
-    params = indices._fit_pearson_or_normal(pooled)
+    params = _distributions.pearson.fit_columns(pooled)
     assert float(params["loc"][0]) == float(pooled.mean())
     assert float(params["loc"][0]) != float(pooled[pooled != 0].mean())
 
