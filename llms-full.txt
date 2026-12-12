@@ -2843,7 +2843,7 @@ xarray adapter) uses them:
 | FAO-56 Eq 6 in `pm_eto.pm_eto` | `pm_eto::pm_eto` |
 | the intermediate chain of `pm_eto.penman_monteith_eto` | `pm_eto::penman_monteith_eto` |
 | sample L-moments and the Pearson Type III fit of `compute.pearson_parameters` (`lmoments.fit`, `fit_spatial`) | `lmoments::sample_lmoments`, `pearson::pearson_parameters` |
-| `scipy.stats.pearson3.cdf` in `_distributions/pearson.py` (`transform`, `cdf`) | `pearson::pearson_cdf_block` |
+| `scipy.stats.pearson3.cdf` in `_distributions/pearson.py` (`transform`, and `cdf`, which SPAI's Pearson Type III also scores through) | `pearson::pearson_cdf_block` |
 | sorted CDFs and KS D statistics in the single-series `compute._check_goodness_of_fit_pearson` | `pearson::pearson_ks_statistics` |
 | GLO fit of `compute.loglogistic_parameters` (`lmoments.fit_glo`, `fit_glo_spatial`) | `loglogistic::loglogistic_parameters` |
 | GLO probability step of `_distributions/loglogistic.py` (`transform`, `cdf`) | `loglogistic::loglogistic_cdf_block` |
