@@ -168,7 +168,7 @@ REFIMPL-46 ([#1661](https://github.com/monocongo/climate_indices/issues/1661)); 
 
 - **Agreement before the flush fixes.** On the 344 fixture divisions, against a
   double-precision `pdi.f` build run one division per process, the library agreed in every
-  month. At the run commit (`89dac7f1`) the water-balance terms, the coefficients and K
+  month. At the run commit (`8817318d`) the water-balance terms, the coefficients and K
   differ by at most 6.6e-12 and the departures by at most 3.3e-11 (report section 4.1). At
   R0, before [#1665](https://github.com/monocongo/climate_indices/issues/1665), Z differs by
   at most 4.3e-12, PDSI and PHDI by at most 3.3e-12, and PMDI by at most 5.6e-12; no step
