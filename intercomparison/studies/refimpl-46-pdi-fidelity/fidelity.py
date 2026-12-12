@@ -153,6 +153,7 @@ def _bounds(a: np.ndarray, b: np.ndarray, divisions: Sequence[str]) -> dict[str,
         "divisions_over_tolerance": int((per_division > TOLERANCE).sum()),
         "months_over_tolerance": int(differing(a, b).sum()),
         "months_over_reporting_precision": int((_gap(a, b) > REPORTING).sum()),
+        "mask_mismatch": int((np.isnan(a) != np.isnan(b)).sum()),
     }
 
 
@@ -176,8 +177,27 @@ def _by_revision(arrays: dict[str, np.ndarray], reference: np.ndarray) -> dict[s
             "months_in_last_24": int(bad[:, -END:].sum()),
             "divisions": int(bad.any(axis=1).sum()),
             "max_abs": max_abs(array, reference),
+            "mask_mismatch": int((np.isnan(array) != np.isnan(reference)).sum()),
         }
     return out
+
+
+def _stepwise(libraries: Sequence[tuple[str, str, np.ndarray]]) -> list[dict[str, Any]]:
+    """How much each library revision's own output changed from the one before it.
+
+    ``libraries`` runs oldest first as (label, the change that produced it, array). Attribution only says where a
+    difference from pdi.f began; this says whether a step changed the value of any month at all.
+    """
+    return [
+        {
+            "from": before[0],
+            "to": after[0],
+            "change": after[1],
+            "months_changed": int(differing(before[2], after[2]).sum()),
+            "max_abs_change": max_abs(before[2], after[2]),
+        }
+        for before, after in zip(libraries, libraries[1:], strict=False)
+    ]
 
 
 def recursion_on_own_z(stages: study.Stages) -> dict[str, Any]:
@@ -212,15 +232,72 @@ def recursion_on_own_z(stages: study.Stages) -> dict[str, Any]:
 
 
 def first_visible_difference(a: study.Stages, b: study.Stages, division: int) -> dict[str, Any]:
-    """Where one division's PDSI first differs by more than REPORTING, and how far Z differs there."""
+    """Where one division's PDSI first and last differs by more than REPORTING, and how far Z differs at the first."""
     gap = _gap(a["pdsi"][division], b["pdsi"][division])
-    month = int(np.argmax(gap > REPORTING))
-    return {
-        "months_over_reporting_precision": int((gap > REPORTING).sum()),
-        "first_year": study.START_YEAR + month // 12,
-        "first_month": month % 12 + 1,
-        "z_difference_there": float(abs(a["z"][division][month] - b["z"][division][month])),
+    over = np.nonzero(gap > REPORTING)[0]
+    out: dict[str, Any] = {
+        "months_over_reporting_precision": int(over.size),
         "max_z_difference_in_division": float(_gap(a["z"][division], b["z"][division]).max()),
+    }
+    if over.size:
+        first, last = int(over[0]), int(over[-1])
+        out |= {
+            "first_year": study.START_YEAR + first // 12,
+            "first_month": first % 12 + 1,
+            "last_year": study.START_YEAR + last // 12,
+            "last_month": last % 12 + 1,
+            "consecutive": bool(last - first + 1 == over.size),
+            "z_difference_there": float(abs(a["z"][division][first] - b["z"][division][first])),
+        }
+    return out
+
+
+def first_branch_difference(series: dict[str, np.ndarray]) -> dict[str, Any] | None:
+    """Step the library's spell recursion on two named Z series; the first month it takes a different branch.
+
+    Each series reports the state after that month: months still pending, X3, PV, Ze, and the end probability
+    ``PV / Q * 100`` (before it is clamped to 100) when the month reached statement 190.
+    """
+    from climate_indices.drought import _palmer_pdi, palmer
+
+    palmer._native = None
+    factors = palmer.DurationFactors.from_defaults()
+    national = palmer.PdiDurationFactors.from_fitted(factors.wetm, factors.wetb, factors.drym, factors.dryb)
+
+    def trace(z: np.ndarray) -> list[dict[str, Any]]:
+        state = _palmer_pdi._initialize_state(z.reshape(-1, 12, 1))
+        rows = []
+        for month in range(z.size):
+            pro_before, v_before = float(state.pro[0]), float(state.v[0])
+            with np.errstate(all="ignore"):
+                _palmer_pdi._advance_month(national, state, month // 12, month % 12)
+            pv, ze, x3 = float(state.pv[0]), float(state.ze[0]), float(state.x3[0])
+            q = ze if pro_before == 100 else ze + v_before
+            rows.append(
+                {
+                    "pending_months": int(state.k8[0]),
+                    "x3": x3,
+                    "pv": pv,
+                    "ze": ze,
+                    "end_probability_percent": pv / q * 100 if ze != 0 and q != 0 else None,
+                    "z": float(z[month]),
+                }
+            )
+        return rows
+
+    def branch(row: dict[str, Any]) -> tuple[Any, ...]:
+        return (row["pending_months"], row["x3"] == 0, bool(np.sign(row["x3"])), abs(row["x3"]) > 0.5)
+
+    (name_a, z_a), (name_b, z_b) = series.items()
+    rows_a, rows_b = trace(z_a), trace(z_b)
+    month = next((m for m, (ra, rb) in enumerate(zip(rows_a, rows_b, strict=True)) if branch(ra) != branch(rb)), None)
+    if month is None:
+        return None
+    return {
+        "year": study.START_YEAR + month // 12,
+        "month": month % 12 + 1,
+        name_a: rows_a[month],
+        name_b: rows_b[month],
     }
 
 
@@ -259,6 +336,39 @@ def _check_run(work: Path, name: str, commit: str, mode: str) -> dict[str, Any]:
 # --- the comparison ---------------------------------------------------------
 
 
+def _check_inputs(
+    loaded: dict[str, tuple[study.Stages, dict[str, Any]]],
+    records: dict[str, dict[str, Any]],
+    digests: dict[str, str],
+    stage_names: set[str],
+) -> None:
+    """Refuse library runs and pdi.f runs that are not what the report says they are."""
+    problems: list[str] = []
+    sources = {label: meta["source_sha256"] for label, (_, meta) in loaded.items()}
+    if len(set(sources.values())) != len(sources):
+        problems.append("two library runs imported the same source tree")
+    for label, (_, meta) in loaded.items():
+        package = Path(meta["package"])
+        if label == "main":
+            expected = study.ROOT / "src" / "climate_indices"
+            if package != expected:
+                problems.append(f"main imported {package}, not this checkout's {expected}")
+            elif source_sha256(package) != meta["source_sha256"]:
+                problems.append("main: this checkout's source is not the source that was run")
+        elif package.parts[-3:] != (label, "src", "climate_indices"):
+            problems.append(f"{label}: imported {package}, not an extracted {label}/src/climate_indices")
+    for name, digest in digests.items():
+        if digest != records[name]["pdi_executable_sha256"]:
+            problems.append(f"{name}: the executable run is not the one its provenance names")
+    for key in ("pdi_f_sha256", "soilcnst_sha256"):
+        if records[DOUBLE][key] != records[SINGLE][key]:
+            problems.append(f"the two pdi.f builds used different {key}")
+    if missing := sorted(stage_names - set(loaded["main"][0])):
+        problems.append(f"main: stages {missing} are absent (run `library` with --stages)")
+    if problems:
+        raise SystemExit("the inputs are not the chain:\n  " + "\n  ".join(problems))
+
+
 def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
     started_at = study._provenance.snapshot(study.ROOT)
     harness = study._provenance.environment(study.ROOT)
@@ -285,6 +395,12 @@ def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
         if meta["revision"] != wanted[label]
     ]:
         raise SystemExit("the library runs are not the chain:\n  " + "\n  ".join(problems))
+    _check_inputs(
+        loaded,
+        records,
+        {DOUBLE: digest_double, SINGLE: digest_single},
+        set(each_double) - {"pe"},  # the library takes PE as an input
+    )
     main_meta = loaded["main"][1]
     if main_meta["git_commit"] != commit or main_meta["git_dirty"] != harness["git_dirty"]:
         raise SystemExit("the main library run was made from another state of the checkout")
@@ -332,6 +448,7 @@ def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
             key: _bounds(main[key], double_registered[key], divisions) for key in ("z", *INDEXES)
         },
         "by_revision": {},
+        "stepwise_change_between_revisions": {},
         "library_changed_between_R0_and_main": {},
         "attribution": {},
     }
@@ -339,9 +456,17 @@ def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
     document["pdi_f_builds"]["worst_pdsi_division_single_vs_double"] = first_visible_difference(
         each_single, each_double, worst
     )
+    document["pdi_f_builds"]["worst_pdsi_division_single_vs_double"]["first_branch_difference"] = (
+        first_branch_difference({"single": each_single["z"][worst], "double": each_double["z"][worst]})
+    )
     for key in ("z", *INDEXES):
         document["by_revision"][key] = _by_revision(
             {label: stages[key] for label, (stages, _) in loaded.items()}, each_double[key]
+        )
+        document["stepwise_change_between_revisions"][key] = _stepwise(
+            [("R0", "", first[key])]
+            + [(label, step, loaded[label][0][key]) for label, _, step in CHAIN[1:]]
+            + [("main", LATER, main[key])]
         )
         moved = differing(first[key], main[key])
         document["library_changed_between_R0_and_main"][key] = {
