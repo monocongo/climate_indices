@@ -93,6 +93,23 @@ def _chunksizes(variable: xr.Variable) -> tuple[int, ...] | None:
     return tuple(min(chunk, length) for chunk, length in zip(chunks, variable.shape, strict=True))
 
 
+def _store_bounds_in_storage_units(dataset: xr.Dataset, encoding: Mapping[Hashable, Mapping[str, Any]]) -> None:
+    """Rewrite each variable's valid bounds in its stored dtype and units, in place.
+
+    CF readers apply the bounds to stored values before decoding them.
+    """
+    for name, options in encoding.items():
+        attrs = dataset[name].attrs
+        for bound in ("valid_min", "valid_max", "valid_range"):
+            if bound not in attrs:
+                continue
+            value = np.asarray(attrs[bound])
+            if options["dtype"] == "int16":
+                code = np.rint((value - options["add_offset"]) / options["scale_factor"])
+                value = np.clip(code, -_INT16_MAX, _INT16_MAX)
+            attrs[bound] = value.astype(options["dtype"])
+
+
 def choose_netcdf_encoding(
     dataset: xr.Dataset,
     *,
@@ -185,17 +202,7 @@ def write_netcdf_atomic(
         if pack:
             dataset = (obj.to_dataset() if isinstance(obj, xr.DataArray) else obj).copy(deep=False)
             encoding = choose_netcdf_encoding(dataset)
-            # CF readers apply the bounds to stored values before decoding them.
-            for name, options in encoding.items():
-                attrs = dataset[name].attrs
-                for bound in ("valid_min", "valid_max", "valid_range"):
-                    if bound not in attrs:
-                        continue
-                    value = np.asarray(attrs[bound])
-                    if options["dtype"] == "int16":
-                        code = np.rint((value - options["add_offset"]) / options["scale_factor"])
-                        value = np.clip(code, -_INT16_MAX, _INT16_MAX)
-                    attrs[bound] = value.astype(options["dtype"])
+            _store_bounds_in_storage_units(dataset, encoding)
             # xarray's default writer falls back to scipy without netCDF4, which rejects zlib.
             dataset.to_netcdf(temporary_file, engine=engine or "h5netcdf", encoding=encoding)
         else:
