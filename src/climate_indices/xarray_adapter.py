@@ -1592,7 +1592,7 @@ class _AdapterSpec:
     @functools.cached_property
     def registry_key(self) -> str | None:
         """The ``CF_METADATA`` key whose Declared Output Range the wrapped kernel's output carries, if any."""
-        return _KERNEL_REGISTRY_KEYS.get(self.func)
+        return next((key for kernel, key in _KERNEL_REGISTRY_KEYS.items() if self.func is kernel), None)
 
     @property
     def data_parameter(self) -> str:

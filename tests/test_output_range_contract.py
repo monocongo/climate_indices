@@ -16,6 +16,8 @@ the old +/-10. ``EXPECTED_RANGES`` restates the table, so changing a declared bo
 from __future__ import annotations
 
 import copy
+import dataclasses
+import functools
 import warnings
 from collections.abc import Callable
 from typing import Any
@@ -350,3 +352,25 @@ def test_a_range_a_caller_declares_replaces_the_kernel_default_whole(
     assert isinstance(result, xr.DataArray)
     # the caller's own bound or range, never merged with the kernel default
     assert _range_attributes(result) == declared
+
+
+def test_an_unhashable_kernel_wraps_and_declares_no_range() -> None:
+    @dataclasses.dataclass
+    class Doubler:
+        def __call__(self, values: np.ndarray) -> np.ndarray:
+            return values * 2.0
+
+    def doubler(values: np.ndarray) -> np.ndarray:
+        return values * 2.0
+
+    # an eq=True dataclass has no __hash__, and update_wrapper gives it the name and signature the adapter reads
+    kernel = functools.update_wrapper(Doubler(), doubler)
+    with pytest.raises(TypeError):
+        hash(kernel)
+    precipitation = _monthly(_seasonal_gamma(1, shape=2.0, scale=40.0))
+
+    result = xarray_adapter()(kernel)(precipitation)
+
+    assert isinstance(result, xr.DataArray)
+    np.testing.assert_array_equal(result.values, precipitation.values * 2.0)
+    assert _range_attributes(result) == {}
