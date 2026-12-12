@@ -12,8 +12,10 @@ import importlib.util
 import math
 import sys
 import warnings
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import distributed
 import numpy as np
@@ -380,3 +382,29 @@ def test_every_benchmarked_index_declares_its_padding() -> None:
         "pet": 0,
         "eddi": parallel_scaling.SCALE - 1,
     }
+
+
+def test_worker_revision_is_read_from_the_workers_own_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A worker started elsewhere must not pass by reading this script's checkout."""
+
+    class Client:
+        """Runs each ``client.run`` call here, as a worker started in the current directory would."""
+
+        def __init__(self, address: str) -> None:
+            pass
+
+        def get_versions(self, check: bool) -> None:
+            pass
+
+        def run(self, function: Callable[..., Any], *args: Any, **kwargs: Any) -> dict[str, Any]:
+            return {"worker": function(*args, **kwargs)}
+
+    monkeypatch.setattr(distributed, "Client", Client)
+    monkeypatch.setattr(parallel_scaling, "_quiet_worker", lambda: None)  # would change this process's warnings
+    monkeypatch.setenv(parallel_scaling.ENV_LOG_LEVEL, "WARNING")
+    monkeypatch.chdir(tmp_path)  # not a checkout
+
+    with pytest.raises(SystemExit, match="'unknown'"):
+        parallel_scaling._connect_cluster(address="tcp://worker", revision="0" * 40)
