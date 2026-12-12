@@ -6,8 +6,13 @@
 
 # Climate Indices in Python
 
-`climate_indices` provides Python implementations of climate indices for drought
-monitoring and research. Start with the section that matches what you need:
+`climate_indices` implements published methods for drought, fire weather,
+flood potential, and energy. It also computes power-system reliability
+indices and compound-hazard statistics. Most index functions accept NumPy
+arrays and Dask-backed xarray grids. See the {doc}`project-overview` for
+the methods, inputs, and evidence behind each family.
+
+Start with the section that matches what you need.
 
 ```{toctree}
 :maxdepth: 1
