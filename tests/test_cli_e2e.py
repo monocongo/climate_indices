@@ -569,7 +569,12 @@ def test_palmers_writes_all_five_outputs_matching_in_process_computation(
                 assert written.attrs["units"] == entry["units"]
                 assert written.attrs["references"] == entry["references"]
 
-    # scPDSI has no hard valid range, so it is written without valid_min/valid_max
+    # No Palmer output declares a valid range: NCEI's own PDSI/PHDI/PMDI reach 13.79 and its
+    # Z-index 19.74, so a CF reader honouring valid_max would mask the wettest months.
+    for variable_name in ("pdsi", "phdi", "pmdi", "zindex", "scpdsi"):
+        with xr.open_dataset(tmp_path / f"palmers_{variable_name}.nc") as dataset:
+            assert not {"valid_min", "valid_max", "valid_range"} & dataset[variable_name].attrs.keys()
+
     with xr.open_dataset(tmp_path / "palmers_scpdsi.nc") as dataset:
         attrs = dataset["scpdsi"].attrs
         entry = CF_METADATA["scpdsi"]
@@ -578,8 +583,6 @@ def test_palmers_writes_all_five_outputs_matching_in_process_computation(
         assert attrs["references"] == entry["references"]
         assert attrs["climate_indices_version"]
         assert "scPDSI" in attrs["history"]
-        assert "valid_min" not in attrs
-        assert "valid_max" not in attrs
 
     # the CLI exposes all five Palmer outputs, including the self-calibrating scPDSI
     assert {path.name for path in tmp_path.glob("palmers_*.nc")} == {

@@ -1935,9 +1935,9 @@ class _PalmersAdapter(_SharedArrayAdapter):
         output_encodings = _trimmed_output_encodings(context.output_encodings, context.output_shape)
         for key, var_name, cf_key, index_name in _PalmersAdapter.outputs:
             index_values = context.transport.read(key, context.output_shape)
-            # scPDSI's percentile rescaling has no hard bound.
-            extra = None if var_name == "scpdsi" else {"valid_min": -10.0, "valid_max": 10.0}
-            attrs = build_index_attrs(source, cf_key, index_name=index_name, extra=extra, **context.output_provenance())
+            # No Palmer output declares a valid range: NCEI's own PDSI/PHDI/PMDI reach 13.79 and its
+            # Z-index 19.74, and a CF reader honouring valid_max would mask those values (#1875).
+            attrs = build_index_attrs(source, cf_key, index_name=index_name, **context.output_provenance())
             dataset[var_name] = xr.Variable(
                 dims=context.output_dims,
                 data=index_values,
