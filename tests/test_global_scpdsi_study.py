@@ -171,9 +171,14 @@ def test_compute_records_non_finite_input_without_calling_scpdsi(monkeypatch: py
     monkeypatch.setattr(study.prototype.palmer, "scpdsi", fake)
     precip = np.ones((study.MONTHS.size, 3))
     precip[5, 1] = np.nan
-    awc = np.array([1.0, 2.0, np.nan])
+    awc = np.array([1.0, np.nan, np.nan])
     outputs, failures = study.compute({"precip": precip, "pet": np.ones_like(precip), "awc": awc})
-    assert [(cell, kind) for cell, kind, _ in failures] == [(1, "NonFiniteClimateInput"), (2, "MissingAwc")]
+    # cell 1 is held back for both reasons: the driver never sees it, so its missing AWC is recorded here
+    assert [(cell, kind) for cell, kind, _ in failures] == [
+        (1, "MissingAwc"),
+        (1, "NonFiniteClimateInput"),
+        (2, "MissingAwc"),
+    ]
     assert seen == [study.YEARS]  # the registered window, not run_chunk's REFIMPL-37 default
     assert np.all(outputs[:, :, 0] == 1.0)
     assert np.isnan(outputs[:, :, 1:]).all()
@@ -256,9 +261,19 @@ def test_compare_writes_valid_records_for_the_compared_cells_only(tmp_path: Path
         for group in ("all", "arid"):
             counted = manifest["class_counts"][window][group]
             assert counted["difference_class"] == {row[5]["class"]: 1}
+            assert counted["difference_class_share"] == {row[5]["class"]: 1.0}
             assert counted["confusion_matrix"] == row[8]["value"]
+            assert np.sum(counted["confusion_matrix_share"]) == pytest.approx(1.0)
         humid = manifest["class_counts"][window]["humid"]  # no compared cell: zero counts, not absent
-        assert humid == {"difference_class": {}, "confusion_matrix": [[0] * 11] * 11}
+        assert humid == {
+            "difference_class": {},
+            "difference_class_share": {},
+            "confusion_matrix": [[0] * 11] * 11,
+            "confusion_matrix_share": [[0.0] * 11] * 11,
+        }
+    assert manifest["calibration_years"] == [1901, 2025]
+    assert manifest["period_label"] == "calendar month"
+    assert manifest["output_bound"] is None
 
 
 @pytest.mark.parametrize(("second_shift", "passes"), [(0.25, True), (0.5, False)])
@@ -407,6 +422,9 @@ def test_compare_cells_adds_class_counts_and_matrices_over_cells() -> None:
         for group in ("all", "arid"):
             assert counts[window][group]["difference_class"] == dict(classes)
             assert counts[window][group]["confusion_matrix"] == matrix.tolist()
+            shares = counts[window][group]["difference_class_share"]
+            assert shares == {name: count / 2 for name, count in classes.items()}
+            assert np.sum(counts[window][group]["confusion_matrix_share"]) == pytest.approx(1.0)
 
 
 def test_compare_cells_summarizes_a_sample_with_no_compared_cell() -> None:
@@ -436,3 +454,128 @@ def test_provenance_ignores_inherited_git_variables(tmp_path: Path, monkeypatch:
     monkeypatch.setenv("GIT_WORK_TREE", str(tmp_path))
     assert study._provenance.snapshot(study.ROOT).partition("+")[0] == head
     assert study._git("rev-parse", "HEAD") == head
+
+
+def test_prepare_refuses_to_overwrite_a_prepared_set(tmp_path: Path, inputs: dict[str, Path]) -> None:
+    study.prepare(tmp_path / "work", inputs)
+    prepared = (tmp_path / "work/prepared.json").read_text()
+    with pytest.raises(SystemExit, match="refusing to overwrite"):
+        study.prepare(tmp_path / "work", inputs)
+    assert (tmp_path / "work/prepared.json").read_text() == prepared
+
+
+def test_run_refuses_to_overwrite_a_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    work, _ = _work(tmp_path, shift=0.25)
+    (work / "run-2").mkdir()
+    monkeypatch.setattr(study.conus, "_require_native", lambda: None)
+    with pytest.raises(SystemExit, match="refusing to overwrite"):
+        study.run(work, "run-2")
+
+
+def test_run_records_the_manifest_that_compare_reads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    work, arrays = _work(tmp_path, shift=0.25)
+
+    def fake_chunk(precip: np.ndarray, pet: np.ndarray, awc: np.ndarray, first: int, *, years: Any) -> tuple[Any, ...]:
+        return first, np.ones((len(study.prototype.OUTPUTS), *precip.shape)), []
+
+    monkeypatch.setattr(study.conus, "_require_native", lambda: None)
+    monkeypatch.setattr(study.conus, "_identity", lambda: {"environment": {"machine": "arm64"}})
+    monkeypatch.setattr(study.prototype, "run_chunk", fake_chunk)
+    study.run(work, "run-2")
+    manifest = json.loads((work / "run-2/manifest.json").read_text())
+    assert {"prepared_sha256", "output_sha256", "years", "failures", "seconds", "harness"} <= set(manifest)
+    assert manifest["prepared_sha256"] == study.prepared_digest(arrays)
+    assert manifest["years"] == list(study.YEARS)
+    assert manifest["failures"] == []
+
+
+def test_compare_refuses_run_1_from_other_prepared_inputs(tmp_path: Path) -> None:
+    work, _ = _work(tmp_path, shift=0.25)
+    manifest = json.loads((work / "run-1/manifest.json").read_text())
+    manifest["prepared_sha256"] = "q"
+    contract.write_json(work / "run-1/manifest.json", manifest)
+    with pytest.raises(SystemExit, match="run-1 was made from other prepared inputs"):
+        study.compare(work, None)
+    assert not (work / "results").exists()
+
+
+def test_compare_needs_a_first_run(tmp_path: Path) -> None:
+    work, _ = _work(tmp_path, shift=0.25)
+    (work / "run-1/manifest.json").unlink()
+    with pytest.raises(SystemExit, match="no run to compare"):
+        study.compare(work, None)
+
+
+@pytest.mark.parametrize("command", ["prepare", "run", "compare"])
+def test_a_checkout_that_changes_mid_run_writes_nothing(
+    tmp_path: Path, inputs: dict[str, Path], monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    work = tmp_path / "work"
+    if command == "prepare":
+        pass
+    else:
+        work, _ = _work(tmp_path, shift=0.25)
+    calls: list[str] = []
+
+    def snapshot(root: Path) -> str:
+        calls.append("a" * 40 if len(calls) == 0 else "b" * 40)  # the second read sees a changed checkout
+        return calls[-1]
+
+    monkeypatch.setattr(study._provenance, "snapshot", snapshot)
+    if command == "prepare":
+        with pytest.raises(SystemExit, match="nothing written"):
+            study.prepare(work, inputs)
+        assert not work.exists()
+    elif command == "run":
+        monkeypatch.setattr(study.conus, "_require_native", lambda: None)
+        monkeypatch.setattr(study, "compute", lambda arrays: (np.ones((4, 1500, 3)), []))
+        with pytest.raises(SystemExit, match="nothing written"):
+            study.run(work, "run-2")
+        assert not (work / "run-2").exists()
+    else:
+        with pytest.raises(SystemExit, match="nothing written"):
+            study.compare(work, None)
+        assert not (work / "results").exists()
+
+
+@pytest.mark.parametrize("case", ["units", "variable", "dims", "time"])
+def test_read_cru_ts_stops_on_a_wrong_variable_units_or_time_axis(tmp_path: Path, case: str) -> None:
+    values = np.ones((study.MONTHS.size, 2, 2))
+    time: Any = study.MONTHS.astype("datetime64[D]") + np.timedelta64(15, "D")
+    name, units = "pre", "mm/month"
+    dims = ("time", "lat", "lon")
+    extra: dict[str, Any] = {}
+    if case == "units":
+        units = "mm/day"
+    if case == "variable":
+        name = "tmp"
+    if case == "dims":
+        values = np.ones((study.MONTHS.size, 2, 2, 1))
+        dims = ("time", "lat", "lon", "extra")
+        extra = {"extra": [0]}
+    if case == "time":
+        time = np.arange(study.MONTHS.size)
+    data = xr.DataArray(values, dims=dims, coords={"time": time, "lat": LAT, "lon": LON, **extra}).assign_attrs(
+        units=units
+    )
+    path = tmp_path / f"{case}.nc"
+    xr.Dataset({name: data}).to_netcdf(path, engine="h5netcdf")
+    with pytest.raises(SystemExit, match="expected a variable|has units|not every month"):
+        study.read_cru_ts(path, "pre", ["0.25", "-0.25"], ["10.25", "10.75"])
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["run", "--product", "other.nc", "--name", "run-1"], "run does not take --product"),
+        (["run", "--prereg-tag", "prereg/1740-1", "--name", "run-1"], "run does not take --prereg-tag"),
+        (["compare", "--name", "run-1"], "compare does not take --name"),
+        (["prepare", "--prereg-tag", "prereg/1740-1"], "prepare does not take --prereg-tag"),
+    ],
+)
+def test_main_refuses_an_option_its_command_does_not_use(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], argv: list[str], message: str
+) -> None:
+    with pytest.raises(SystemExit):
+        study.main([*argv, "--work", str(tmp_path)])
+    assert message in capsys.readouterr().err

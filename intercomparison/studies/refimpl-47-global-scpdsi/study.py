@@ -15,8 +15,8 @@ usage:
 ``scripts/prototype_gridded_scpdsi.py`` on the Rust kernels, and writes ``<name>/outputs.npz`` and
 ``<name>/manifest.json``. ``compare`` writes ``results/metrics.json`` and ``results/manifest.json``
 from ``run-1``. A ``run-2`` must repeat ``run-1``'s prepared input, harness and environment, both from
-a clean tree, and then the manifest decides H1. With ``--prereg-tag`` ``prepare`` and both runs must
-also come from the commit being compared, with a clean tree.
+a clean tree, and then the manifest decides H1. With ``--prereg-tag`` (passed to ``compare``)
+``prepare`` and both runs must also come from the commit being compared, with a clean tree.
 """
 
 from __future__ import annotations
@@ -216,6 +216,11 @@ def compute(arrays: dict[str, np.ndarray]) -> tuple[np.ndarray, list[tuple[int, 
     failures += [
         (int(i), "NonFiniteClimateInput", "precipitation or PET is not finite") for i in np.flatnonzero(~finite)
     ]
+    # the driver tests AWC only for the columns it receives, so a cell held back here needs its own reason
+    failures += [
+        (int(i), "MissingAwc", "no available water capacity for this cell")
+        for i in np.flatnonzero(~finite & ~np.isfinite(awc))
+    ]
     return outputs, sorted(failures)
 
 
@@ -335,16 +340,22 @@ def compare_cells(
     }
     # every group of the sample, as row 16 has: a stratum with no compared cell counts zero
     zero = metrics.confusion_matrix(np.array([]), np.array([]), scale=PDSI_EDGES)
-    counts = {
-        window: {
-            group: {
+    counts: dict[str, dict[str, dict[str, Any]]] = {}
+    for window in WINDOWS:
+        counts[window] = {}
+        for group in groups:
+            compared = sum(classes[window, group].values())
+            matrix = matrices[window, group] + zero
+            pairs = int(matrix.sum())  # the matrix counts finite months, the classes count cells
+            # protocol C3 reports the classes and the matrices as counts and shares of the compared units
+            counts[window][group] = {
                 "difference_class": dict(classes[window, group]),
-                "confusion_matrix": (matrices[window, group] + zero).tolist(),
+                "difference_class_share": {
+                    name: count / compared for name, count in classes[window, group].items()
+                },
+                "confusion_matrix": matrix.tolist(),
+                "confusion_matrix_share": (matrix / pairs if pairs else np.zeros(matrix.shape)).tolist(),
             }
-            for group in groups
-        }
-        for window in WINDOWS
-    }
     return records + summary_records(scalars), counts
 
 
@@ -459,6 +470,10 @@ def compare(work: Path, prereg_tag: str | None) -> None:
     manifest = {
         "prepared": prepared,
         "years": list(YEARS),
+        # protocol C6 names these three; a result missing one is not reportable
+        "calibration_years": [YEARS[1], YEARS[2]],
+        "period_label": "calendar month",
+        "output_bound": None,
         "windows": list(WINDOWS),
         "seed": SEED,
         "n_units": int(arrays["cell"].size),
@@ -501,6 +516,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--name", choices=RUN_NAMES)
     parser.add_argument("--prereg-tag", type=prereg_tag_argument)
     arguments = parser.parse_args(argv)
+    used = {"prepare": ("pre", "pet", "product", "awc"), "run": ("name",), "compare": ("prereg_tag",)}
+    given = [
+        f"--{option.replace('_', '-')}"
+        for option in ("pre", "pet", "product", "awc", "name", "prereg_tag")
+        if option not in used[arguments.command] and getattr(arguments, option) is not None
+    ]
+    if given:  # an ignored option would let a mistyped file name pass silently
+        parser.error(f"{arguments.command} does not take {', '.join(given)}")
     if arguments.command == "prepare":
         paths = {name: getattr(arguments, name) for name in PINNED}
         if missing := [f"--{name}" for name, path in paths.items() if path is None]:
