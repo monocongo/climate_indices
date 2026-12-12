@@ -243,7 +243,12 @@ def test_build_index_attrs_drops_input_cell_methods() -> None:
     assert "cell_methods" not in attrs
 
 
-def test_build_index_attrs_drops_the_inputs_own_valid_range() -> None:
+@pytest.mark.parametrize(
+    ("cf_key", "declared"),
+    [("spi", {"valid_min": -3.09, "valid_max": 3.09}), ("pdsi", {})],
+    ids=["registry_range", "no_range"],
+)
+def test_build_index_attrs_carries_the_registry_range_never_the_inputs(cf_key: str, declared: dict[str, float]) -> None:
     source = xr.DataArray(
         np.array([1.0]),
         dims=("time",),
@@ -255,13 +260,10 @@ def test_build_index_attrs_drops_the_inputs_own_valid_range() -> None:
             "actual_range": [0.0, 10.0],
         },
     )
-    attrs = _cli_output.build_index_attrs(
-        source, "spi", index_name="SPI", extra={"valid_min": -3.09, "valid_max": 3.09}
-    )
-    assert attrs["valid_min"] == -3.09
-    assert attrs["valid_max"] == 3.09
-    assert "valid_range" not in attrs
-    assert "actual_range" not in attrs
+    attrs = _cli_output.build_index_attrs(source, cf_key, index_name=cf_key.upper())
+    assert {
+        key: attrs[key] for key in ("valid_min", "valid_max", "valid_range", "actual_range") if key in attrs
+    } == declared
 
 
 _SCALE = 1e-4
@@ -297,6 +299,7 @@ def test_in_range_values_pack_to_int16_within_half_a_step(tmp_path) -> None:
     values = rng.uniform(-3.09, 3.09, (2, 3, 24))
     values[0, 0, :4] = np.nan
     dataset = _grid(values)
+    dataset["z"].attrs["valid_range"] = [-3.09, 3.09]
     dataset["empty"] = (("lat", "lon", "time"), np.full((2, 3, 24), np.nan))
 
     encoding = _cli_output.choose_netcdf_encoding(dataset)
@@ -312,6 +315,9 @@ def test_in_range_values_pack_to_int16_within_half_a_step(tmp_path) -> None:
 
     written = _write_packed(dataset, tmp_path / "packed.nc")
     assert written["z"].encoding["dtype"] == np.dtype("int16")
+    np.testing.assert_array_equal(written["z"].attrs["valid_range"], [-30900, 30900])
+    assert written["z"].attrs["valid_range"].dtype == np.dtype("int16")
+    assert dataset["z"].attrs["valid_range"] == [-3.09, 3.09]
     np.testing.assert_array_equal(np.isnan(written["z"].values), np.isnan(values))
     assert np.nanmax(np.abs(written["z"].values - values)) <= _SCALE / 2 + 1e-12
     assert np.isnan(written["empty"].values).all()
@@ -328,6 +334,7 @@ def test_a_value_beyond_the_int16_range_falls_back_to_exact_float32(tmp_path) ->
     values = np.random.default_rng(1).uniform(-1.0, 1.0, (2, 3, 24))
     values[1, 2, 5] = 3.5
     dataset = _grid(values)
+    dataset["z"].attrs["valid_min"] = -1.0
 
     assert _cli_output.choose_netcdf_encoding(dataset)["z"] == {
         "dtype": "float32",
@@ -337,6 +344,9 @@ def test_a_value_beyond_the_int16_range_falls_back_to_exact_float32(tmp_path) ->
     }
     written = _write_packed(dataset, tmp_path / "wide.nc")
     assert written["z"].dtype == np.dtype("float32")
+    assert np.asarray(written["z"].attrs["valid_min"]).dtype == np.dtype("float32")
+    assert written["z"].attrs["valid_min"] == -1.0
+    assert type(dataset["z"].attrs["valid_min"]) is float
     np.testing.assert_array_equal(written["z"].values, values.astype("float32"))
 
 

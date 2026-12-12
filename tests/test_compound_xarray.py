@@ -678,6 +678,26 @@ def test_results_carry_registry_metadata_and_inherit_nothing_from_a_source() -> 
     assert "unadjusted" in boot["p_value"].attrs["description"]
 
 
+def test_every_compound_statistic_declares_its_registry_range() -> None:
+    """Conditional frequencies and each bootstrapped statistic carry the range their registry key declares."""
+    dataset = compound.harmonize(sources(), **DECLARATIONS)
+    cond = compound.conditional_probability(dataset, given="drought", target="heat", min_samples=1)
+    for name in ("conditional_probability", "response_window_frequency"):
+        assert (cond[name].attrs["valid_min"], cond[name].attrs["valid_max"]) == (0.0, 1.0)
+    bootstraps = {
+        "joint_probability": {},
+        "conditional_probability": {"given": "drought", "target": "heat"},
+        "likelihood_multiplication_factor": {},
+    }
+    for statistic, options in bootstraps.items():
+        boot = compound.bootstrap_dependence(dataset, statistic=statistic, seed=1, n_resamples=9, **options)
+        for name in ("estimate", "full_record_estimate", "confidence_low", "confidence_high"):
+            attrs = boot[name].attrs
+            assert attrs["valid_min"] == 0.0, (statistic, name)
+            assert attrs.get("valid_max") == (None if statistic == "likelihood_multiplication_factor" else 1.0)
+        assert (boot["p_value"].attrs["valid_min"], boot["p_value"].attrs["valid_max"]) == (0.0, 1.0)
+
+
 def test_counts_and_flags_are_numeric_with_cf_flag_attributes() -> None:
     """Keep counts int64 and flags numeric bit fields described by flag_masks and flag_meanings."""
     joint = compound.joint_statistics(prepared(), min_samples=1)

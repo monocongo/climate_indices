@@ -32,7 +32,7 @@ from climate_indices._cli_transport import (
     transport_dimensions,
 )
 from climate_indices._units import _convert_precipitation_units, _convert_temperature_units
-from climate_indices.cf_metadata_registry import spi_output_attributes, standardized_output_bounds
+from climate_indices.cf_metadata_registry import output_scale_key, spi_output_attributes
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import ConvergenceError, InsufficientDataError
 from climate_indices.validation import DatasetLayout, detect_dataset_layout, expected_dimensions
@@ -1449,16 +1449,16 @@ def _standardized_variable_attributes(
 ) -> tuple[str, dict[str, Any]]:
     """Name and describe a standardized-index output for the requested output scale.
 
-    The long name, units and variant metadata come from ``CF_METADATA``; the
-    scale and distribution are recorded in the history entry instead. ``extra``
-    carries the output scale's valid range, which the registry does not hold, and
-    ``run`` the inputs and parameters the provenance record names.
+    The long name, units, variant metadata and Declared Output Range come from the registry
+    entry for the output scale; the scale and distribution are recorded in the
+    history entry instead. ``extra`` carries attributes the registry does not hold,
+    and ``run`` the inputs and parameters the provenance record names.
     """
     if request.distribution is None:
         raise ValueError(_UNVALIDATED_DISTRIBUTION)
     if request.scale is None:
         raise ValueError(_UNVALIDATED_SCALE)
-    cf_key = cf_base if request.output_scale == "normal" else f"{cf_base}_{request.output_scale}"
+    cf_key = output_scale_key(cf_base, request.output_scale)
     attrs = build_index_attrs(
         source,
         cf_key,
@@ -1685,7 +1685,7 @@ class _SPIAdapter(_SingleOutputAdapter):
             "SPI",
             "spi",
             run,
-            extra=spi_output_attributes(request.zero_handling, request.output_scale),
+            extra=spi_output_attributes(request.zero_handling),
         )
 
     @staticmethod
@@ -1732,7 +1732,6 @@ class _SPEIAdapter(_SingleOutputAdapter):
             "SPEI",
             "spei",
             run,
-            extra=standardized_output_bounds(request.output_scale),
         )
 
     @staticmethod
@@ -1780,7 +1779,6 @@ class _PNPAdapter(_SingleOutputAdapter):
             "pnp",
             index_name="PNP",
             calculation_metadata={"scale": request.scale},
-            extra={"valid_min": 0.0},
             **(run or {}),
         )
         return "pnp_" + str(request.scale).zfill(2), attrs
@@ -1821,7 +1819,6 @@ class _PETAdapter(_SingleOutputAdapter):
             source,
             "pet_thornthwaite",
             index_name="PET",
-            extra={"valid_min": 0.0, "valid_max": 10000.0},
             **(run or {}),
         )
         return "pet_thornthwaite", attrs
@@ -1935,9 +1932,9 @@ class _PalmersAdapter(_SharedArrayAdapter):
         output_encodings = _trimmed_output_encodings(context.output_encodings, context.output_shape)
         for key, var_name, cf_key, index_name in _PalmersAdapter.outputs:
             index_values = context.transport.read(key, context.output_shape)
-            # scPDSI's percentile rescaling has no hard bound.
-            extra = None if var_name == "scpdsi" else {"valid_min": -10.0, "valid_max": 10.0}
-            attrs = build_index_attrs(source, cf_key, index_name=index_name, extra=extra, **context.output_provenance())
+            # No Palmer output has a Declared Output Range: NCEI's own PDSI/PHDI/PMDI reach 13.79 and its
+            # Z-index 19.74, and a CF reader honouring valid_max would mask those values (#1875).
+            attrs = build_index_attrs(source, cf_key, index_name=index_name, **context.output_provenance())
             dataset[var_name] = xr.Variable(
                 dims=context.output_dims,
                 data=index_values,
