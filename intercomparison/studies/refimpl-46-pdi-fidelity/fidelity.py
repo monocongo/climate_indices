@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import os
 import sys
@@ -52,6 +53,19 @@ UNATTRIBUTED = "unattributed"
 # --- the library runs -------------------------------------------------------
 
 
+def source_sha256(package: Path) -> str:
+    """Digest of the package's Python source: relative names and contents, not bytecode caches or extensions.
+
+    ``_provenance.artifact_sha256`` hashes every file, so the ``__pycache__`` that a run writes into the tree
+    would make two extractions of one commit differ.
+    """
+    digest = hashlib.sha256()
+    for entry in sorted(package.rglob("*.py")):
+        digest.update(entry.relative_to(package).as_posix().encode() + b"\0")
+        digest.update(hashlib.sha256(entry.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def run_library(out: Path, revision: str, with_stages: bool) -> None:
     import climate_indices
     from climate_indices.drought import palmer
@@ -76,7 +90,7 @@ def run_library(out: Path, revision: str, with_stages: bool) -> None:
     meta = {
         "revision": revision,
         "package": str(package),
-        "source_sha256": study._provenance.artifact_sha256(package),
+        "source_sha256": source_sha256(package),
         "git_commit": environment["git_commit"],
         "git_dirty": environment["git_dirty"],
     }
