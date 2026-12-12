@@ -472,7 +472,7 @@ def _cpu_model() -> str:
     return platform.processor() or platform.machine()
 
 
-_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+_SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 
 
 def _revision(cwd: str | None = _SCRIPT_DIR) -> str:
@@ -566,6 +566,9 @@ def _connect_cluster(address: str, revision: str) -> Any:
     timings incomparable to the single-machine baseline without saying so.
     ``client.get_versions(check=True)`` covers the Python/library versions.
     """
+    if revision == "unknown":
+        raise SystemExit("cannot determine the client checkout revision; run from a Git checkout with git installed")
+
     import distributed
 
     client = distributed.Client(address)
