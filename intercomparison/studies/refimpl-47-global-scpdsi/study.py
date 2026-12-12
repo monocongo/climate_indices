@@ -69,6 +69,7 @@ PINNED = {
 AWC_HEADER = {"ncols": 360, "nrows": 180, "xllcorner": -180, "yllcorner": -90, "cellsize": 1, "nodata_value": -9999}
 PREPARED = ("lat", "lon", "precip", "pet", "awc", "product")
 RUN_NAMES = ("run-1", "run-2")
+PREPARED_NPZ, PREPARED_JSON, MANIFEST_JSON = "prepared.npz", "prepared.json", "manifest.json"
 
 
 def selected_cells() -> tuple[list[str], list[str]]:
@@ -162,8 +163,8 @@ def _check_pinned(paths: dict[str, Path]) -> dict[str, str]:
 
 def prepare(work: Path, paths: dict[str, Path]) -> None:
     started_at = _provenance.snapshot(ROOT)
-    if (work / "prepared.npz").exists():
-        raise SystemExit(f"{work / 'prepared.npz'}: refusing to overwrite")
+    if (work / PREPARED_NPZ).exists():
+        raise SystemExit(f"{work / PREPARED_NPZ}: refusing to overwrite")
     digests = _check_pinned(paths)
     cells, strata = selected_cells()
     lats, lons = zip(*(cell.split(":") for cell in cells), strict=True)
@@ -181,7 +182,7 @@ def prepare(work: Path, paths: dict[str, Path]) -> None:
     if _provenance.snapshot(ROOT) != started_at:
         raise SystemExit("the checkout changed during prepare; nothing written")
     work.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(work / "prepared.npz", **arrays)
+    np.savez_compressed(work / PREPARED_NPZ, **arrays)
     record = {
         "inputs": digests,
         "prepared_sha256": prepared_digest(arrays),
@@ -189,17 +190,17 @@ def prepare(work: Path, paths: dict[str, Path]) -> None:
         "units": "inches",
         "harness": _provenance.environment(ROOT),
     }
-    contract.write_json(work / "prepared.json", record)
+    contract.write_json(work / PREPARED_JSON, record)
     print(f"{len(cells)} cells, prepared_sha256 {record['prepared_sha256']}")
 
 
 def load_prepared(work: Path) -> tuple[dict[str, np.ndarray], str]:
     """The prepared arrays, checked against the digest prepare recorded."""
-    with np.load(work / "prepared.npz") as stored:
+    with np.load(work / PREPARED_NPZ) as stored:
         arrays = {name: stored[name] for name in stored.files}
     digest = prepared_digest(arrays)
-    if digest != (recorded := contract.read_json(work / "prepared.json")["prepared_sha256"]):
-        raise SystemExit(f"{work / 'prepared.npz'}: digest {digest}, prepare recorded {recorded}")
+    if digest != (recorded := contract.read_json(work / PREPARED_JSON)["prepared_sha256"]):
+        raise SystemExit(f"{work / PREPARED_NPZ}: digest {digest}, prepare recorded {recorded}")
     return arrays, digest
 
 
@@ -241,7 +242,7 @@ def run(work: Path, name: str) -> None:
         "harness": _provenance.environment(ROOT),
         **conus._identity(),
     }
-    contract.write_json(out / "manifest.json", manifest)
+    contract.write_json(out / MANIFEST_JSON, manifest)
     print(f"{name}: {len(failures)} failing cells, output_sha256 {manifest['output_sha256']}, {seconds:.0f} s")
 
 
@@ -437,14 +438,12 @@ def _run_outputs(work: Path, name: str, digest: str) -> np.ndarray:
 def compare(work: Path, prereg_tag: str | None) -> None:
     started_at = _provenance.snapshot(ROOT)
     arrays, digest = load_prepared(work)
-    runs = {
-        name: contract.read_json(p) if (p := work / name / "manifest.json").exists() else None for name in RUN_NAMES
-    }
+    runs = {name: contract.read_json(p) if (p := work / name / MANIFEST_JSON).exists() else None for name in RUN_NAMES}
     first = runs["run-1"]
     if first is None:
         raise SystemExit(f"{work / 'run-1'}: no run to compare")
     environment = _provenance.environment(ROOT)
-    prepared = contract.read_json(work / "prepared.json")
+    prepared = contract.read_json(work / PREPARED_JSON)
     registration = preregistration(prereg_tag)
     if registration is not None and (problems := registration_problems(runs, prepared, environment)):
         raise SystemExit("not reportable against the pre-registration:\n  " + "\n  ".join(problems))
@@ -476,7 +475,7 @@ def compare(work: Path, prereg_tag: str | None) -> None:
     results = work / "results"
     results.mkdir(exist_ok=True)
     (results / "metrics.json").unlink(missing_ok=True)  # written last: it marks a complete set
-    contract.write_json(results / "manifest.json", manifest)
+    contract.write_json(results / MANIFEST_JSON, manifest)
     metrics.write_metrics(
         results / "metrics.json",
         {
@@ -486,7 +485,7 @@ def compare(work: Path, prereg_tag: str | None) -> None:
             "created": datetime.date.today().isoformat(),
             "harness": {key: environment[key] for key in ("git_commit", "git_dirty")},
             "preregistration": registration,
-            "manifest_sha256": contract.sha256_file(results / "manifest.json"),
+            "manifest_sha256": contract.sha256_file(results / MANIFEST_JSON),
             "records": records,
         },
     )

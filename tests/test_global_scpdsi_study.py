@@ -57,8 +57,9 @@ def test_read_awc_maps_each_centre_to_its_degree_cell_in_inches(tmp_path: Path) 
 
 
 def test_read_awc_rejects_another_grid(tmp_path: Path) -> None:
+    path = _awc_file(tmp_path / "half.asc", cellsize="0.5")
     with pytest.raises(SystemExit, match="1 degree global grid"):
-        study.read_awc(_awc_file(tmp_path / "half.asc", cellsize="0.5"), LAT, LON)
+        study.read_awc(path, LAT, LON)
 
 
 def test_monthly_total_uses_the_days_of_each_month() -> None:
