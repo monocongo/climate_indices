@@ -472,10 +472,17 @@ def _cpu_model() -> str:
     return platform.processor() or platform.machine()
 
 
-def _revision() -> str:
-    """The checkout's commit SHA, or "unknown" outside a git checkout."""
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _revision(cwd: str | None = _SCRIPT_DIR) -> str:
+    """The commit SHA of the checkout at ``cwd``, or "unknown"; None is this process's own directory."""
+    # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     try:
-        completed = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
+        completed = subprocess.run(  # nosec B603 B607 # git from PATH, literal arguments, no shell
+            ["git", "rev-parse", "HEAD"], cwd=cwd, env=env, capture_output=True, text=True, check=True
+        )
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
     return completed.stdout.strip()
@@ -568,7 +575,8 @@ def _connect_cluster(address: str, revision: str) -> Any:
     bad_levels = {worker: level for worker, level in levels.items() if level != "WARNING"}
     if bad_levels:
         raise SystemExit(f"workers not running with {ENV_LOG_LEVEL}=WARNING: {bad_levels}")
-    revisions = client.run(_revision)
+    # cwd=None: each worker reports the checkout it was started in, not this script's path
+    revisions = client.run(_revision, cwd=None)
     bad_revisions = {worker: rev for worker, rev in revisions.items() if rev != revision}
     if bad_revisions:
         raise SystemExit(f"workers not on checkout revision {revision}: {bad_revisions}")

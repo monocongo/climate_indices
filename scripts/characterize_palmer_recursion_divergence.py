@@ -17,6 +17,7 @@ differ from the pinned commit, and exits 1 when a pre-registered hypothesis fail
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess  # nosec B404 # Only Git runs, with fixed arguments and no shell.
 import sys
@@ -73,13 +74,15 @@ def verify_pinned_sources() -> None:
     git = shutil.which("git")
     if git is None:
         raise SystemExit("git is unavailable; cannot verify the studied sources against the pin")
+    # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     for path in STUDIED_SOURCES:
         module = sys.modules[f"climate_indices.drought.{Path(path).stem}"]
         origin = getattr(module, "__file__", None)
         if origin is None or Path(origin).resolve() != (ROOT / path).resolve():
             raise SystemExit(f"{module.__name__} does not resolve to the checked source {ROOT / path}")
         proc = subprocess.run(  # nosec B603 # The resolved Git path and fixed arguments are trusted local inputs.
-            [git, "diff", "--quiet", PINNED_COMMIT, "--", path], cwd=ROOT
+            [git, "diff", "--quiet", PINNED_COMMIT, "--", path], cwd=ROOT, env=env
         )
         if proc.returncode == 1:
             raise SystemExit(f"{path} differs from the pinned commit {PINNED_COMMIT}; update the pin first")

@@ -22,6 +22,7 @@ import argparse
 import collections
 import datetime
 import json
+import os
 import re
 import subprocess  # nosec B404 # runs only git, with literal arguments and no shell
 import sys
@@ -449,8 +450,10 @@ def recursion_crosscheck(library: Stages) -> dict[str, float]:
 
 
 def _git(*arguments: str) -> str:
+    # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     result = subprocess.run(  # nosec B603 B607 # git from PATH, literal subcommands, no shell
-        ["git", *arguments], cwd=ROOT, check=True, capture_output=True, text=True
+        ["git", *arguments], cwd=ROOT, env=env, check=True, capture_output=True, text=True
     )
     return result.stdout.strip()
 
