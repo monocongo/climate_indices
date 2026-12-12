@@ -141,3 +141,20 @@ def test_first_branch_difference_finds_the_month_two_series_part_ways() -> None:
     assert found["b"]["z"] == -4.0
     assert found["a"]["x3"] == 0.0
     assert found["b"]["x3"] < -1.0
+
+
+def test_soil_problems_names_a_capacity_file_edited_after_the_run(tmp_path: Path) -> None:
+    run, upstream = tmp_path / "run", tmp_path / "upstream"
+    run.mkdir()
+    upstream.mkdir()
+    header = b"header\n" * fidelity.exploratory.SOIL_HEADER_ROWS
+    (upstream / "soilcnst.asc").write_bytes(header + b"0101 1.0\n")
+    for path in (upstream / "soilcnst_div.asc", run / fidelity.exploratory.FORT14):
+        path.write_bytes(b"0101 1.0\n")
+    digest = fidelity.study.contract.sha256_file(upstream / "soilcnst.asc")
+    assert fidelity.exploratory.soil_problems(run, digest) == []
+
+    (run / fidelity.exploratory.FORT14).write_bytes(b"0101 9.0\n")
+
+    (problem,) = fidelity.exploratory.soil_problems(run, digest)
+    assert "is not the fort.14 that soilcnst.asc gives" in problem

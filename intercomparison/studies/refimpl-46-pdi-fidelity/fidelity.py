@@ -326,7 +326,8 @@ def per_process(work: Path, name: str, divisions: Sequence[str]) -> tuple[study.
 
 
 def _check_run(work: Path, name: str, commit: str, mode: str) -> dict[str, Any]:
-    record: dict[str, Any] = study.contract.read_json(study.run_directory(name, work) / study._provenance.FILENAME)
+    run = study.run_directory(name, work)
+    record: dict[str, Any] = study.contract.read_json(run / study._provenance.FILENAME)
     problems = [
         f"{name}: {what}"
         for what, ok in (
@@ -336,6 +337,8 @@ def _check_run(work: Path, name: str, commit: str, mode: str) -> dict[str, Any]:
         )
         if not ok
     ]
+    # the files each per-division process reads, not only the digest the run recorded
+    problems += [f"{name}: {what}" for what in exploratory.soil_problems(run, record["soilcnst_sha256"])]
     if problems:
         raise SystemExit("not a run of this checkout:\n  " + "\n  ".join(problems))
     return record
