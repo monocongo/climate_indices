@@ -5502,7 +5502,7 @@
     "single": "10f8934ace36c71b6bdc76bcd21e2a5e2f004867744579e2d8a193f44e7629c2"
   },
   "harness": {
-    "git_commit": "0a12c5a790e952272eb6df3820f1e2352b270601",
+    "git_commit": "ab5df479280e31ef4ddce0cec4919b5f55da5d20",
     "git_dirty": false
   },
   "library_changed_between_R0_and_main": {
@@ -5959,7 +5959,7 @@
     },
     {
       "change": "later changes on main",
-      "commit": "0a12c5a790e952272eb6df3820f1e2352b270601",
+      "commit": "ab5df479280e31ef4ddce0cec4919b5f55da5d20",
       "label": "main",
       "source_sha256": "c7a9e508e591d42a8038af7d17264a273cde1162c1df1e211c6c8c05118814f8"
     }
