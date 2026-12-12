@@ -9,6 +9,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from climate_indices.drought import palmer
+
 ROOT = Path(__file__).parent.parent
 _SPEC = importlib.util.spec_from_file_location(
     "refimpl46_fidelity", ROOT / "intercomparison/studies/refimpl-46-pdi-fidelity/fidelity.py"
@@ -128,7 +130,9 @@ def test_check_inputs_accepts_the_chain_and_names_each_way_it_can_be_wrong() -> 
     assert "stages ['pdsi'] are absent" in refused(stages={"z", "pdsi"})
 
 
-def test_first_spell_state_difference_finds_the_month_the_states_part_ways() -> None:
+def test_first_spell_state_difference_finds_the_month_the_states_part_ways(monkeypatch: pytest.MonkeyPatch) -> None:
+    # the recursion under test pins the Python backend on the library's module global; restore it afterwards
+    monkeypatch.setattr(palmer, "_native", palmer._native)
     quiet = np.zeros(24)
     dry = quiet.copy()
     dry[5] = -4.0  # X2 = -4/3 reaches -1 with X3 zero, so a drought is established in month 6
@@ -144,6 +148,28 @@ def test_first_spell_state_difference_finds_the_month_the_states_part_ways() -> 
     assert found["b"]["z"] == -4.0
     assert found["a"]["x3"] == 0.0
     assert found["b"]["x3"] < -1.0
+
+
+def test_the_bounds_and_revision_tables_count_what_the_report_quotes() -> None:
+    reference = np.array([[0.0, 1.0, 0.0], [0.0, 1.0, np.nan]])
+    library = np.array([[0.0, 1.004, 0.0], [0.0, 0.0, 5.0]])  # 0.004 is over the tolerance, under the precision
+
+    bounds = fidelity._bounds(library, reference, ["0101", "0102"])
+
+    assert bounds["max_abs"] == 1.0  # the month that is NaN on one side has no size, but it still differs
+    assert bounds["worst_division"] == "0102"
+    assert bounds["median_over_divisions"] == pytest.approx(0.502)
+    assert bounds["divisions_over_tolerance"] == 2
+    assert bounds["months_over_tolerance"] == 3
+    assert bounds["months_over_reporting_precision"] == 1
+    assert bounds["mask_mismatch"] == 1
+
+    early = np.zeros((1, fidelity.study.MONTHS))
+    early[0, 0] = 1.0  # a difference before the last 24 months only
+
+    (revision,) = fidelity._by_revision({"R0": early}, np.zeros_like(early)).values()
+
+    assert revision == {"months": 1, "months_in_last_24": 0, "divisions": 1, "max_abs": 1.0, "mask_mismatch": 0}
 
 
 def test_soil_problems_names_a_capacity_file_edited_after_the_run(tmp_path: Path) -> None:
