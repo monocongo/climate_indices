@@ -371,14 +371,10 @@ def _check_library_runs(
         raise SystemExit("the library runs are not the chain:\n  " + "\n  ".join(problems))
 
 
-def _check_inputs(
-    loaded: dict[str, tuple[study.Stages, dict[str, Any]]],
-    records: dict[str, dict[str, Any]],
-    digests: dict[str, str],
-    stage_names: set[str],
-    pinned: dict[str, str] = SOURCE_SHA256,
-) -> None:
-    """Refuse library runs and pdi.f runs that are not what the report says they are."""
+def _library_source_problems(
+    loaded: dict[str, tuple[study.Stages, dict[str, Any]]], pinned: dict[str, str]
+) -> list[str]:
+    """Why a library run did not import the source its label names."""
     problems: list[str] = []
     sources = {label: meta["source_sha256"] for label, (_, meta) in loaded.items()}
     if len(set(sources.values())) != len(sources):
@@ -395,6 +391,18 @@ def _check_inputs(
             problems.append(f"{label}: imported {package}, not an extracted {label}/src/climate_indices")
         elif meta["source_sha256"] != pinned[label]:
             problems.append(f"{label}: the source that was run is not the source of its commit")
+    return problems
+
+
+def _check_inputs(
+    loaded: dict[str, tuple[study.Stages, dict[str, Any]]],
+    records: dict[str, dict[str, Any]],
+    digests: dict[str, str],
+    stage_names: set[str],
+    pinned: dict[str, str] = SOURCE_SHA256,
+) -> None:
+    """Refuse library runs and pdi.f runs that are not what the report says they are."""
+    problems = _library_source_problems(loaded, pinned)
     for name, digest in digests.items():
         if digest != records[name]["pdi_executable_sha256"]:
             problems.append(f"{name}: the executable run is not the one its provenance names")
