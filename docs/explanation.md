@@ -45,9 +45,8 @@ diverse participation and community adoption this project will not reach
 its potential.
 
 Are you aware of other indices that would be a good addition here? Can
-you identify bottlenecks and help optimize performance? Can you suggest new
-ways of comparing these implementations against others (or other
-criteria) in order to determine best-of-breed? Please fork the code and
+you identify bottlenecks and help optimize performance? Can you compare results
+with another implementation and explain where they agree or differ? Please fork the code and
 have at it, and/or contact us to see if we can help.
 
 - Read our [contributing guidelines](https://github.com/monocongo/climate_indices/blob/main/CONTRIBUTING.md)
@@ -70,7 +69,7 @@ entry below.
 ```
 @misc {climate_indices,
      author = "James Adams",
-     title  = "climate_indices, an open source Python library providing reference implementations of commonly used climate indices",
+     title  = "climate_indices",
      url    = "https://github.com/monocongo/climate_indices",
      month  = "may",
      year   = "2017--"
