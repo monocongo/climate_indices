@@ -54,7 +54,8 @@ class Family:
     layout of ``suitability``'s xarray output follows it. ``masses`` are the boundary-mass keys among them.
 
     A family that sets none of ``validate``, ``resolve`` and ``transform`` (SPAI's normal and Student's t) builds
-    no fit: ``family`` rejects it, and so does every surface that standardizes or scores candidates.
+    no fit: ``family`` rejects it, and so does every surface that builds a fit or scores candidates. SPAI alone takes
+    them, through ``fit_columns``.
     """
 
     keys: tuple[str, ...]
