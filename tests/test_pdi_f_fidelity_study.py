@@ -203,5 +203,6 @@ def test_check_library_runs_refuses_an_earlier_revision_run_from_another_state_o
         ({"git_commit": "older"}, "R0: made from another state"),
         ({"revision": "other"}, "R0: recorded revision other"),
     ):
+        runs = loaded(**changed)
         with pytest.raises(SystemExit, match=message):
-            fidelity._check_library_runs(loaded(**changed), wanted, "head", False)
+            fidelity._check_library_runs(runs, wanted, "head", False)
