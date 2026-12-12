@@ -5,15 +5,14 @@ from __future__ import annotations
 import functools
 import time
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any, ParamSpec, TypeVar, cast, overload
 
 import numpy as np
-import scipy.special
 import scipy.stats
 import structlog.stdlib
 
-from climate_indices import compute, lmoments
+from climate_indices import _distributions, compute, lmoments
 from climate_indices._calibration_period import CalibrationPeriod, CalibrationPolicy, resolve_calibration_period
 from climate_indices._distributions._scale import map_non_normal_scale
 from climate_indices.drought import eto
@@ -1209,13 +1208,6 @@ _SPEI_DISTRIBUTIONS = (Distribution.gamma, Distribution.pearson, Distribution.lo
 
 _SPAI_DISTRIBUTIONS = (Distribution.t_location_scale, Distribution.pearson, Distribution.normal)
 
-# the parameters each SPAI distribution fits, one value per cell
-_SPAI_PARAMETER_KEYS: dict[Distribution, tuple[str, ...]] = {
-    Distribution.t_location_scale: ("df", "loc", "scale"),
-    Distribution.pearson: ("loc", "scale", "skew"),
-    Distribution.normal: ("loc", "scale"),
-}
-
 # one calibration value per calendar period leaves every anomaly exactly zero, so the
 # pooled fit has no scale to estimate; SPAI needs at least two calibration years
 _SPAI_MIN_CALIBRATION_YEARS = 2
@@ -1238,14 +1230,6 @@ _SPAI_PROBABILITY_EPSILON = float(np.finfo(float).eps)
 # copies of the input and the memory diagnostic must account for them
 _SPAI_FIT_BUFFER_COPIES = 6
 
-# the t location-scale fit stops once no parameter (location, scale, log degrees of
-# freedom) moves more than the tolerance in an iteration, or at the cap; the upper
-# degrees-of-freedom bound is a normal distribution for every practical purpose
-_T_FIT_TOLERANCE = 1e-6
-_T_FIT_MAX_ITERATIONS = 200
-_T_FIT_INITIAL_DF = 10.0
-_T_FIT_LOG_DF_BOUNDS = (float(np.log(0.2)), float(np.log(1e4)))
-
 _SPAI_BETA_MESSAGE = "SPAI is beta: its interface may change in a minor release (#1480)."
 
 
@@ -1262,133 +1246,14 @@ def _spai_period_means(calibration: np.ndarray) -> np.ndarray:
     return means
 
 
-def _fit_normal(pooled: np.ndarray) -> dict[str, np.ndarray]:
-    """Maximum-likelihood normal parameters of every column of ``pooled`` (samples, cells)."""
-    valid = ~np.isnan(pooled)
-    counts = np.count_nonzero(valid, axis=0)
-    loc = np.where(valid, pooled, 0.0).sum(axis=0) / counts
-    scale = np.sqrt((np.where(valid, pooled - loc, 0.0) ** 2).sum(axis=0) / counts)
-    return {"loc": loc, "scale": scale}
-
-
-def _fit_t_location_scale(pooled: np.ndarray) -> dict[str, np.ndarray]:
-    """Maximum-likelihood t location-scale parameters of every column of ``pooled``.
-
-    A vectorized ECME iteration (Liu and Rubin, 1995) over every column at once: the EM
-    updates of location and scale, then one Newton step on the log degrees of freedom
-    of the observed log-likelihood. There is no loop over cells, unlike a per-cell
-    ``scipy.stats.t.fit``; #1480 records the benchmark against it. Each column stops
-    at its own convergence, so its fit does not depend on the other columns.
-    """
-    valid = ~np.isnan(pooled)
-    counts = np.count_nonzero(valid, axis=0)
-    values = np.where(valid, pooled, 0.0)
-    start = _fit_normal(pooled)
-    loc, variance = start["loc"], start["scale"] ** 2
-    log_df = np.full(loc.shape, np.log(_T_FIT_INITIAL_DF))
-    active = np.ones(loc.shape, dtype=bool)
-    # shortcut: linear EM convergence, ~100-200 iterations on monsoon-like series; a joint
-    # Newton step on all three parameters would cut that if gridded runs prove too slow
-    for _ in range(_T_FIT_MAX_ITERATIONS):
-        # only the columns still converging do sample-level work, so a block whose cells
-        # converge at different iterations stops scanning the finished ones
-        columns = np.flatnonzero(active)
-        column_valid = valid[:, columns]
-        column_values = values[:, columns]
-        column_counts = counts[columns]
-        column_loc = loc[columns]
-        column_variance = variance[columns]
-        column_log_df = log_df[columns]
-
-        df = np.exp(column_log_df)
-        weights = np.where(column_valid, (df + 1.0) / (df + (column_values - column_loc) ** 2 / column_variance), 0.0)
-        new_loc = (weights * column_values).sum(axis=0) / weights.sum(axis=0)
-        residuals = np.where(column_valid, column_values - new_loc, 0.0)
-        new_variance = (weights * residuals**2).sum(axis=0) / column_counts
-
-        # derivatives of the observed log-likelihood in df at the new location and scale
-        squared = residuals**2 / new_variance
-        ratio = squared / (df + squared)
-        half = 0.5 * (df + 1.0) / df
-        gradient = (
-            0.5 * column_counts * (scipy.special.digamma((df + 1.0) / 2.0) - scipy.special.digamma(df / 2.0) - 1.0 / df)
-            - 0.5 * np.log1p(squared / df).sum(axis=0)
-            + half * ratio.sum(axis=0)
-        )
-        curvature = (
-            0.25 * column_counts * (scipy.special.polygamma(1, (df + 1.0) / 2.0) - scipy.special.polygamma(1, df / 2.0))
-            + 0.5 * column_counts / df**2
-            + 0.5 * ratio.sum(axis=0) * (df - 1.0) / df**2
-            - half * (squared / (df + squared) ** 2).sum(axis=0)
-        )
-
-        # a Newton step on log df where the log-likelihood is concave there, otherwise a
-        # unit step uphill; at most one e-fold, so a flat likelihood cannot overshoot
-        log_gradient = df * gradient
-        log_curvature = df**2 * curvature + log_gradient
-        with np.errstate(divide="ignore", invalid="ignore"):
-            step = np.where(log_curvature < 0.0, -log_gradient / log_curvature, np.sign(log_gradient))
-        new_log_df = np.clip(column_log_df + np.clip(step, -1.0, 1.0), *_T_FIT_LOG_DF_BOUNDS)
-
-        # the location and scale changes are measured against the column's own scale, so
-        # the test is invariant to the input's units; log df is already dimensionless
-        column_scale = np.sqrt(column_variance)
-        change = np.maximum(
-            np.maximum(
-                np.abs(new_loc - column_loc) / column_scale,
-                np.abs(np.sqrt(new_variance) - column_scale) / column_scale,
-            ),
-            np.abs(new_log_df - column_log_df),
-        )
-        # a converged column keeps its parameters while the others iterate on
-        loc[columns] = new_loc
-        variance[columns] = new_variance
-        log_df[columns] = new_log_df
-        active[columns] = change >= _T_FIT_TOLERANCE
-        if not active.any():
-            break
-    if active.any():
-        # the iteration cap, not the tolerance, ended these fits; the parameters are still
-        # the best estimate so far, so they are returned rather than discarded
-        _logger.bind(
-            from_distribution="t_location_scale",
-            reason="iteration cap",
-            context="SPAI computation",
-            failure_count=int(np.count_nonzero(active)),
-            total_count=int(active.size),
-        ).warning("fit_not_converged")
-    return {"df": np.exp(log_df), "loc": loc, "scale": np.sqrt(variance)}
-
-
-def _fit_pearson_or_normal(pooled: np.ndarray) -> dict[str, np.ndarray]:
-    """Pearson Type III L-moment parameters of every column, normal where the fit fails.
-
-    A column whose L-moments are invalid falls back to the normal distribution, the
-    zero-skew Pearson Type III, and the fall back is logged as a ``distribution_fallback``
-    warning event.
-    """
-    locs, scales, skews, fitted = lmoments.fit_spatial(pooled)
-    if not fitted.all():
-        normal = _fit_normal(pooled)
-        locs = np.where(fitted, locs, normal["loc"])
-        scales = np.where(fitted, scales, normal["scale"])
-        skews = np.where(fitted, skews, 0.0)
-        _logger.bind(
-            from_distribution="pearson",
-            to_distribution="normal",
-            reason="invalid L-moments",
-            context="SPAI computation",
-            failure_count=int(np.count_nonzero(~fitted)),
-            total_count=int(fitted.size),
-        ).warning("distribution_fallback")
-    return {"loc": locs, "scale": scales, "skew": skews}
-
-
-_SPAI_FITS: dict[Distribution, Callable[[np.ndarray], dict[str, np.ndarray]]] = {
-    Distribution.t_location_scale: _fit_t_location_scale,
-    Distribution.pearson: _fit_pearson_or_normal,
-    Distribution.normal: _fit_normal,
-}
+def _spai_math(
+    distribution: Distribution,
+) -> tuple[Callable[[np.ndarray], dict[str, np.ndarray]], Callable[[np.ndarray, Mapping[str, Any]], np.ndarray]]:
+    """The pooled fit and the CDF of a family SPAI standardizes with, from the family table."""
+    entry = _distributions.FAMILIES[distribution]
+    if entry.fit_columns is None or entry.cdf is None:
+        raise ValueError(f"{distribution.value} has no pooled fit and CDF in the family table")
+    return entry.fit_columns, entry.cdf
 
 
 def _spai_fit(
@@ -1401,7 +1266,10 @@ def _spai_fit(
     ``magnitude`` is each cell's raw calibration magnitude, used as the zero-spread
     cutoff's scale; without it the pooled anomalies' own magnitude is used instead.
     """
-    parameters = {key: np.full(pooled.shape[1], np.nan) for key in _SPAI_PARAMETER_KEYS[distribution]}
+    fit_columns, _ = _spai_math(distribution)
+    parameters = {
+        key: np.full(pooled.shape[1], np.nan) for key in _distributions.FAMILIES[distribution].continuous_keys
+    }
     fittable = np.count_nonzero(~np.isnan(pooled), axis=0) >= _SPAI_MIN_FIT_VALUES
     if fittable.any():
         # every fittable column has at least one valid value, so min and max are defined
@@ -1416,19 +1284,9 @@ def _spai_fit(
         if fittable_columns.size:
             # column-major, so every column sum runs over contiguous memory in the same order
             # whatever the number of columns, and a cell's fit does not depend on its block
-            for key, fitted in _SPAI_FITS[distribution](np.asfortranarray(pooled[:, fittable_columns])).items():
+            for key, fitted in fit_columns(np.asfortranarray(pooled[:, fittable_columns])).items():
                 parameters[key][fittable_columns] = fitted
     return parameters
-
-
-def _spai_cdf(anomalies: np.ndarray, distribution: Distribution, parameters: dict[str, np.ndarray]) -> np.ndarray:
-    """The fitted cumulative probability of every anomaly, NaN where a parameter is."""
-    loc, scale = parameters["loc"], parameters["scale"]
-    if distribution is Distribution.t_location_scale:
-        return cast(np.ndarray, scipy.stats.t.cdf(anomalies, parameters["df"], loc=loc, scale=scale))
-    if distribution is Distribution.pearson:
-        return cast(np.ndarray, scipy.stats.pearson3.cdf(anomalies, parameters["skew"], loc=loc, scale=scale))
-    return cast(np.ndarray, scipy.stats.norm.cdf(anomalies, loc=loc, scale=scale))
 
 
 def _resolve_spai_parameters(
@@ -1443,7 +1301,7 @@ def _resolve_spai_parameters(
     """
     if fitting_params is None:
         return None
-    required = ("mean", *_SPAI_PARAMETER_KEYS[distribution])
+    required = ("mean", *_distributions.FAMILIES[distribution].continuous_keys)
     missing = [key for key in required if fitting_params.get(key) is None]
     if missing:
         raise InvalidArgumentError(
@@ -1571,7 +1429,8 @@ def _spai(
             parameters = _spai_fit(
                 anomalies[period.rows].reshape(-1, folded.shape[2]), distribution, calibration_magnitude
             )
-        probabilities = _spai_cdf(anomalies, distribution, parameters)
+        _, cdf = _spai_math(distribution)
+        probabilities = cdf(anomalies, parameters)
 
         result = map_non_normal_scale(probabilities, output_scale)
         if result is None:

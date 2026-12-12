@@ -2694,7 +2694,9 @@ def _validate_pool_window_days(
 
 # canonical fitting-parameter keys every surface resolves through, read from the family table
 _PARAMETER_KEYS: dict[str, tuple[str, ...]] = {
-    distribution.value: entry.keys for distribution, entry in _distributions.FAMILIES.items() if entry.keys
+    distribution.value: entry.keys
+    for distribution, entry in _distributions.FAMILIES.items()
+    if entry.keys and entry.builds_fit
 }
 
 
@@ -2761,7 +2763,7 @@ class FittedDistribution:
         return _distributions.family(self.distribution)
 
     def __post_init__(self) -> None:
-        """Reject a ``Distribution`` member with no table entry, instead of transforming it as log-logistic."""
+        """Reject a ``Distribution`` member whose table entry builds no fit, instead of transforming it as log-logistic."""
         _distributions.family(self.distribution)
 
     @classmethod

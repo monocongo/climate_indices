@@ -1,6 +1,7 @@
 """Tests for the private distribution family table (#1832)."""
 
 import dataclasses
+import logging
 import subprocess
 import sys
 import types
@@ -19,15 +20,25 @@ from climate_indices._distributions import empirical as empirical_family
 from climate_indices._distributions import gamma as gamma_family
 from climate_indices._distributions import gev as gev_family
 from climate_indices._distributions import loglogistic as loglogistic_family
+from climate_indices._distributions import normal as normal_family
 from climate_indices._distributions import pearson as pearson_family
+from climate_indices._distributions import t_location_scale as t_family
 from climate_indices.exceptions import GoodnessOfFitWarning, InvalidArgumentError
 from climate_indices.vocabulary import Distribution
 from tests import conftest
 
+_SPAI_ONLY = (Distribution.normal, Distribution.t_location_scale)
 
-@pytest.mark.parametrize("member", [Distribution.normal, Distribution.t_location_scale])
-def test_a_family_without_a_table_entry_cannot_build_a_fit(member: Distribution) -> None:
-    """A SPAI-only member used to fall through to the log-logistic transform instead of failing."""
+#: The members whose entry builds a fit: every table entry but SPAI's normal and t, which hold only their math.
+_BUILDING_FAMILIES = [member for member, entry in _distributions.FAMILIES.items() if entry.builds_fit]
+
+
+@pytest.mark.parametrize("member", _SPAI_ONLY)
+def test_a_family_that_builds_no_fit_cannot_build_one(member: Distribution) -> None:
+    """A SPAI-only member has a table entry now, but none of the three pieces a fit needs, so it cannot build one.
+
+    It used to fall through to the log-logistic transform instead of failing.
+    """
     parameters = {"loc": np.zeros(12), "scale": np.ones(12), "shape": np.zeros(12)}
 
     with pytest.raises(ValueError, match="Unsupported distribution"):
@@ -45,9 +56,9 @@ def test_parameter_keys_keep_their_canonical_order() -> None:
     }
 
 
-@pytest.mark.parametrize("malformed", ["gamma", object(), [], Distribution.normal])
+@pytest.mark.parametrize("malformed", ["gamma", object(), [], Distribution.normal, Distribution.t_location_scale])
 def test_the_table_rejects_a_malformed_or_unlisted_distribution(malformed: object) -> None:
-    """A string, an unhashable value and a member with no entry all get the documented ValueError."""
+    """A string, an unhashable value and a member that builds no fit all get the documented ValueError."""
     with pytest.raises(ValueError, match="Unsupported distribution"):
         _distributions.family(malformed)
 
@@ -1331,7 +1342,7 @@ def test_the_public_wrapper_hands_the_calibration_sample_and_its_options_to_rank
     ]
 
 
-@pytest.mark.parametrize("distribution", list(_distributions.FAMILIES), ids=lambda member: member.value)
+@pytest.mark.parametrize("distribution", _BUILDING_FAMILIES, ids=lambda member: member.value)
 def test_fit_and_standardize_ranks_only_the_family_that_keeps_its_sample(
     monkeypatch: pytest.MonkeyPatch, distribution: Distribution
 ) -> None:
@@ -1349,7 +1360,7 @@ def test_fit_and_standardize_ranks_only_the_family_that_keeps_its_sample(
     assert ranked == ([(30, 12)] if distribution is Distribution.empirical else [])
 
 
-@pytest.mark.parametrize("distribution", list(_distributions.FAMILIES), ids=lambda member: member.value)
+@pytest.mark.parametrize("distribution", _BUILDING_FAMILIES, ids=lambda member: member.value)
 def test_an_all_missing_input_comes_back_unfitted_for_every_family(distribution: Distribution) -> None:
     values = np.full((40, 12), np.nan)
 
@@ -1365,7 +1376,7 @@ def test_a_pool_window_pairs_only_with_the_family_that_keeps_its_sample(distribu
     hourly = compute.Periodicity.hourly
     if distribution is Distribution.empirical:
         compute._validate_pool_window_days(3, hourly, distribution)
-    else:  # the SPAI-only members have no table entry and are rejected the same way
+    else:  # the SPAI-only members build no fit and are rejected the same way
         with pytest.raises(InvalidArgumentError, match="hourly empirical standardization"):
             compute._validate_pool_window_days(3, hourly, distribution)
 
@@ -1492,7 +1503,7 @@ def test_a_pooled_window_never_reaches_the_native_kernel(monkeypatch: pytest.Mon
 
 @pytest.mark.parametrize(
     "distribution",
-    [member for member in _distributions.FAMILIES if member is not Distribution.empirical],
+    [member for member in _BUILDING_FAMILIES if member is not Distribution.empirical],
     ids=lambda member: member.value,
 )
 def test_fit_and_standardize_rejects_an_hourly_series_for_every_other_family_first(distribution: Distribution) -> None:
@@ -1530,3 +1541,197 @@ def test_an_all_missing_input_still_rejects_an_invalid_supplied_set(
         compute.fit_and_standardize(
             values, distribution, 1981, 1981, 2010, compute.Periodicity.monthly, fitting_params=params
         )
+
+
+# ---------------------------------------------------------------------------
+# SPAI's families: normal, Student's t location-scale, and Pearson Type III's continuous fit (#1834)
+# ---------------------------------------------------------------------------
+
+
+def test_the_spai_members_have_entries_with_their_parameter_keys() -> None:
+    """SPAI reads each key tuple from the table, in the order its supplied sets and fits have always used."""
+    expected = {
+        Distribution.t_location_scale: ("df", "loc", "scale"),
+        Distribution.pearson: ("loc", "scale", "skew"),
+        Distribution.normal: ("loc", "scale"),
+    }
+    assert {member: _distributions.FAMILIES[member].continuous_keys for member in expected} == expected
+    for member in (Distribution.t_location_scale, Distribution.normal):
+        entry = _distributions.FAMILIES[member]
+        assert (entry.keys, entry.masses) == (expected[member], ())
+
+
+@pytest.mark.parametrize("distribution", list(_distributions.FAMILIES), ids=lambda member: member.value)
+def test_the_continuous_keys_are_the_keys_without_their_masses(distribution: Distribution) -> None:
+    entry = _distributions.FAMILIES[distribution]
+    assert entry.continuous_keys == tuple(key for key in entry.keys if key not in entry.masses)
+    assert len(entry.continuous_keys) == entry.continuous_parameter_count
+
+
+def test_only_the_spai_only_members_build_no_fit() -> None:
+    """Normal and t hold math but no validate, resolve or transform, so ``family`` rejects them as it always has."""
+    assert {member for member, entry in _distributions.FAMILIES.items() if not entry.builds_fit} == set(_SPAI_ONLY)
+    for member in _SPAI_ONLY:
+        entry = _distributions.FAMILIES[member]
+        for function in (entry.validate, entry.resolve, entry.transform):
+            with pytest.raises(ValueError, match="builds no fit"):
+                function(None, None, None, None, None, None)
+
+
+def test_the_compute_keys_leave_out_the_members_that_build_no_fit() -> None:
+    """``df`` and the normal and t keys are not ``fitting_params`` keys of any compute surface."""
+    assert set(compute._PARAMETER_KEYS) == {
+        member.value for member in _BUILDING_FAMILIES if member.value != "empirical"
+    }
+    assert "df" not in {key for keys in compute._PARAMETER_KEYS.values() for key in keys}
+
+
+def test_only_the_spai_families_set_fit_columns() -> None:
+    expected = {
+        Distribution.t_location_scale: t_family.fit_columns,
+        Distribution.pearson: pearson_family.fit_columns,
+        Distribution.normal: normal_family.fit_columns,
+    }
+    actual = {member: entry.fit_columns for member, entry in _distributions.FAMILIES.items() if entry.fit_columns}
+    assert actual == expected
+
+
+def test_the_spai_entries_hold_their_modules_math() -> None:
+    for member, module in ((Distribution.normal, normal_family), (Distribution.t_location_scale, t_family)):
+        entry = _distributions.FAMILIES[member]
+        assert (entry.cdf, entry.logpdf) == (module.cdf, module.logpdf)
+        assert (entry.ppf, entry.usable) == (None, None)
+
+
+_STANDARD_SCORES = np.array([-6.0, -2.5, -0.3, 0.0, 0.7, 2.0, 9.0, np.nan])
+
+
+def test_the_normal_cdf_is_the_complementary_error_function_form() -> None:
+    x = 4.0 + 3.0 * _STANDARD_SCORES
+    result = normal_family.cdf(x, {"loc": 4.0, "scale": 3.0})
+
+    np.testing.assert_allclose(result, 0.5 * scipy.special.erfc(-_STANDARD_SCORES / np.sqrt(2.0)), rtol=1e-13, atol=0)
+
+
+@pytest.mark.parametrize("df", [0.5, 3.0, 40.0])
+def test_the_t_cdf_is_the_student_t_distribution_function_of_the_standardized_value(df: float) -> None:
+    x = -2.0 + 5.0 * _STANDARD_SCORES
+    result = t_family.cdf(x, {"df": df, "loc": -2.0, "scale": 5.0})
+
+    np.testing.assert_allclose(result, scipy.special.stdtr(df, _STANDARD_SCORES), rtol=1e-13, atol=0)
+
+
+def test_the_spai_cdfs_broadcast_per_cell_parameters_over_the_block() -> None:
+    """SPAI hands the CDFs a (years, periods, cells) block with one parameter per cell."""
+    block = np.random.default_rng(1834).normal(size=(5, 12, 3))
+    loc, scale, df = np.array([0.0, 1.0, -1.0]), np.array([1.0, 2.0, 0.5]), np.array([2.0, 5.0, 30.0])
+
+    normal = normal_family.cdf(block, {"loc": loc, "scale": scale})
+    student = t_family.cdf(block, {"df": df, "loc": loc, "scale": scale})
+
+    for cell in range(3):
+        z = (block[..., cell] - loc[cell]) / scale[cell]
+        np.testing.assert_allclose(normal[..., cell], 0.5 * scipy.special.erfc(-z / np.sqrt(2.0)), rtol=1e-13, atol=0)
+        np.testing.assert_allclose(student[..., cell], scipy.special.stdtr(df[cell], z), rtol=1e-13, atol=0)
+
+
+def test_the_normal_logpdf_is_the_gaussian_log_density() -> None:
+    x = 4.0 + 3.0 * _STANDARD_SCORES
+    result = normal_family.logpdf(x, {"loc": 4.0, "scale": 3.0})
+
+    expected = -0.5 * _STANDARD_SCORES**2 - np.log(3.0) - 0.5 * np.log(2.0 * np.pi)
+    np.testing.assert_allclose(result, expected, rtol=1e-13, atol=0)
+
+
+@pytest.mark.parametrize("df", [0.5, 3.0, 40.0])
+def test_the_t_logpdf_is_the_student_t_log_density(df: float) -> None:
+    x = -2.0 + 5.0 * _STANDARD_SCORES
+    result = t_family.logpdf(x, {"df": df, "loc": -2.0, "scale": 5.0})
+
+    expected = (
+        scipy.special.gammaln((df + 1.0) / 2.0)
+        - scipy.special.gammaln(df / 2.0)
+        - 0.5 * np.log(df * np.pi)
+        - np.log(5.0)
+        - (df + 1.0) / 2.0 * np.log1p(_STANDARD_SCORES**2 / df)
+    )
+    np.testing.assert_allclose(result, expected, rtol=1e-12, atol=0)
+
+
+def test_the_normal_fit_is_the_maximum_likelihood_mean_and_spread_of_each_column() -> None:
+    pooled = np.array([[1.0, 10.0], [2.0, np.nan], [6.0, 14.0], [np.nan, 12.0]])
+
+    fitted = normal_family.fit_columns(pooled)
+
+    assert set(fitted) == {"loc", "scale"}
+    np.testing.assert_allclose(fitted["loc"], np.nanmean(pooled, axis=0), rtol=1e-15, atol=0)
+    np.testing.assert_allclose(fitted["scale"], np.nanstd(pooled, axis=0), rtol=1e-14, atol=0)
+
+
+def test_the_pearson_fit_falls_back_to_the_normal_fit_with_zero_skew(caplog: pytest.LogCaptureFixture) -> None:
+    """A constant column has no L-scale, so it takes the normal fit and zero skew; a skewed column keeps its own."""
+    rng = np.random.default_rng(1834)
+    pooled = np.stack([rng.gamma(2.0, 3.0, 40) - 5.0, np.full(40, 2.0)], axis=1)
+    caplog.set_level(logging.WARNING)
+
+    fitted = pearson_family.fit_columns(np.asfortranarray(pooled))
+
+    assert set(fitted) == {"loc", "scale", "skew"}
+    assert (fitted["loc"][1], fitted["scale"][1], fitted["skew"][1]) == (2.0, 0.0, 0.0)
+    assert fitted["skew"][0] != 0.0
+    assert fitted["scale"][0] != pooled[:, 0].std()  # the skewed column keeps its L-moment fit, not the normal one
+    events = [
+        record
+        for record in caplog.records
+        if isinstance(record.msg, dict) and record.msg["event"] == "distribution_fallback"
+    ]
+    assert len(events) == 1
+    assert events[0].levelno == logging.WARNING
+    assert (events[0].msg["failure_count"], events[0].msg["total_count"]) == (1, 2)
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [{"loc": np.nan, "scale": 1.0}, {"loc": 0.0, "scale": np.nan}, {"loc": np.full(3, np.nan), "scale": 1.0}],
+)
+def test_the_normal_cdf_is_nan_where_a_parameter_is(parameters: dict[str, object]) -> None:
+    """SPAI scores a cell whose fit is missing through this CDF and relies on the NaN."""
+    assert np.isnan(normal_family.cdf(np.array([-1.0, 0.0, 2.0]), parameters)).all()
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"df": np.nan, "loc": 0.0, "scale": 1.0},
+        {"df": 5.0, "loc": np.nan, "scale": 1.0},
+        {"df": 5.0, "loc": 0.0, "scale": np.nan},
+    ],
+)
+def test_the_t_cdf_is_nan_where_a_parameter_is(parameters: dict[str, object]) -> None:
+    assert np.isnan(t_family.cdf(np.array([-1.0, 0.0, 2.0]), parameters)).all()
+
+
+def test_the_t_fit_reports_only_the_columns_the_iteration_cap_stopped(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A uniform column converges within ten iterations and a Student's t(3) column does not: only that one is counted."""
+    rng = np.random.default_rng(0)
+    pooled = np.asfortranarray(np.stack([rng.standard_t(3, 200), rng.uniform(-1.0, 1.0, 200)], axis=1))
+    converged = t_family.fit_columns(pooled[:, [1]])
+    monkeypatch.setattr(t_family, "_T_FIT_MAX_ITERATIONS", 10)
+    caplog.set_level(logging.WARNING)
+
+    capped = t_family.fit_columns(pooled)
+
+    events = [
+        record
+        for record in caplog.records
+        if isinstance(record.msg, dict) and record.msg["event"] == "fit_not_converged"
+    ]
+    assert len(events) == 1
+    assert events[0].levelno == logging.WARNING
+    assert (events[0].msg["failure_count"], events[0].msg["total_count"]) == (1, 2)
+    assert (events[0].msg["reason"], events[0].msg["context"]) == ("iteration cap", "SPAI computation")
+    # a column that converged keeps the parameters it would have had alone, whatever its neighbours do
+    for key in ("df", "loc", "scale"):
+        assert capped[key][1] == converged[key][0]

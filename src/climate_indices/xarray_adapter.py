@@ -38,7 +38,7 @@ import pandas as pd
 import structlog.stdlib
 import xarray as xr
 
-from climate_indices import compute, provenance, utils
+from climate_indices import _distributions, compute, provenance, utils
 from climate_indices._calibration_period import MIN_CALIBRATION_YEARS, CalibrationPeriod, resolve_calibration_period
 from climate_indices.cf_metadata_registry import CF_METADATA, spi_output_attributes, standardized_output_bounds
 from climate_indices.drought import eto, indices, palmer, pm_eto
@@ -545,8 +545,10 @@ def _supplies_complete_fit(valid_kwargs: dict[str, Any], func_name: str = "") ->
     if not params or distribution is None:
         return False
     if func_name == "_spai":
-        keys = indices._SPAI_PARAMETER_KEYS.get(distribution)
-        return keys is not None and all(params.get(key) is not None for key in ("mean", *keys))
+        if distribution not in indices._SPAI_DISTRIBUTIONS:
+            return False
+        keys = _distributions.FAMILIES[distribution].continuous_keys
+        return all(params.get(key) is not None for key in ("mean", *keys))
     # an empirical (rank-based) distribution has no parameter keys; the index rejects it
     if distribution.value not in compute._PARAMETER_KEYS:
         return False

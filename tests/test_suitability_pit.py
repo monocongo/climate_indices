@@ -419,9 +419,9 @@ def test_unsupported_distributions_are_rejected(distribution):
         _pit(np.full(24, 0.5), distribution=distribution)
 
 
-@pytest.mark.parametrize("distribution", [*_distributions.FAMILIES, Distribution.normal, Distribution.t_location_scale])
+@pytest.mark.parametrize("distribution", list(_distributions.FAMILIES))
 def test_the_gate_admits_a_distribution_unless_the_table_gives_it_no_likelihood(distribution):
-    """Empirical and beta are the table families with no ``logpdf``; the members the table lacks stay accepted."""
+    """Empirical and beta are the table families with no ``logpdf``; normal and t hold one and stay accepted."""
     rejected = distribution in {Distribution.empirical, Distribution.beta}
     if rejected:
         with pytest.raises(InvalidArgumentError, match="continuous Distribution member"):

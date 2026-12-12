@@ -2,30 +2,47 @@
 
 A **Distribution Family** is one ``Distribution``'s own math (``CONTEXT.md``). This package holds the
 table every surface consults, so that ``compute.FittedDistribution`` stops branching on the family name
-and a ``Distribution`` member with no entry fails when a fit is built instead of falling through to the
-log-logistic transform.
+and a ``Distribution`` member whose entry builds no fit fails when a fit is built instead of falling through to
+the log-logistic transform.
 
 Each entry still calls ``compute``'s kernels, resolvers and validators. They are looked up on ``compute``
 when called, not when this module is imported: ``compute`` imports this package, and the tests replace
 those names (and ``compute._native``) to instrument a family. ``compute`` reads ``FAMILIES`` while it is
 imported, so this module imports ``compute`` last, after ``FAMILIES`` exists, and either one can be
 imported first. The family PRs of #1832 move a kernel into its own module here and replace its entry.
+
+SPAI's normal and Student's t location-scale have entries that hold their math and build no fit: they set no
+``validate``, ``resolve`` or ``transform``, so ``family`` rejects them and a fit built from either fails.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NoReturn
 
 import numpy as np
 
-from climate_indices._distributions import beta, empirical, gamma, gev, loglogistic, pearson
+from climate_indices._distributions import (
+    beta,
+    empirical,
+    gamma,
+    gev,
+    loglogistic,
+    normal,
+    pearson,
+    t_location_scale,
+)
 from climate_indices.vocabulary import Distribution, OutputScale, Periodicity, ZeroHandling
 
 __all__ = ["FAMILIES", "Family", "family"]
 
 _Parameters = dict[str, np.ndarray]
+
+
+def _no_fit(*_args: object) -> NoReturn:
+    """The ``validate``, ``resolve`` and ``transform`` of a family that holds math but builds no fit."""
+    raise ValueError("This distribution family builds no fit")
 
 
 @dataclass(frozen=True)
@@ -35,17 +52,26 @@ class Family:
     ``keys`` are the ``fitting_params`` keys in their canonical order, the boundary masses included. The
     order is today's ``compute._PARAMETER_KEYS`` order: Pearson Type III lists ``prob_zero`` first, and the
     layout of ``suitability``'s xarray output follows it. ``masses`` are the boundary-mass keys among them.
+
+    The normal and Student's t families set none of ``validate``, ``resolve`` and ``transform``.
+    ``family`` rejects them, as do all surfaces that build a ``FittedDistribution`` or score candidates.
+    SPAI uses their ``fit_columns`` to fit pooled anomalies. ``suitability.pit_uniformity`` accepts
+    supplied probabilities from both families without fitting them.
     """
 
     keys: tuple[str, ...]
     masses: tuple[str, ...]
     #: Reject a partial or mis-shaped supplied parameter set, before any fit.
-    validate: Callable[[np.ndarray, dict[str, Any]], None]
+    validate: Callable[[np.ndarray, dict[str, Any]], None] = _no_fit
     #: Fit or take the parameters from the folded values. A family that keeps its Calibration Period
     #: sample (empirical) returns it as the second item, and a parametric family returns None.
-    resolve: Callable[[np.ndarray, dict[str, Any], int, int, int, Periodicity], tuple[_Parameters, np.ndarray | None]]
+    resolve: Callable[
+        [np.ndarray, dict[str, Any], int, int, int, Periodicity], tuple[_Parameters, np.ndarray | None]
+    ] = _no_fit
     #: Run the kernel: ``(fitted, values, parameters, sample, output_scale, zero_handling)``.
-    transform: Callable[[Any, np.ndarray, _Parameters, np.ndarray | None, OutputScale, ZeroHandling], np.ndarray]
+    transform: Callable[[Any, np.ndarray, _Parameters, np.ndarray | None, OutputScale, ZeroHandling], np.ndarray] = (
+        _no_fit
+    )
     #: Reject observations outside the family's support before resolution. A family that sets it gets its supplied
     #: set validated first, so the resolver skips that step. Only beta sets it.
     validate_support: Callable[[np.ndarray], None] | None = None
@@ -62,6 +88,9 @@ class Family:
     refit_usable: Callable[[np.ndarray, Mapping[str, np.ndarray]], np.ndarray] | None = None
     #: Fitted mixed-CDF mass of a zero accumulation for ``FitDiagnostics.zero_mass``.
     zero_mass: Callable[[Mapping[str, np.ndarray], np.typing.DTypeLike], np.ndarray] | None = None
+    #: Fit the continuous part to every column of a (samples, cells) block, as SPAI pools its anomalies. SPAI's
+    #: three families (t location-scale, Pearson Type III, normal) set it, and ``None`` is a family SPAI rejects.
+    fit_columns: Callable[[np.ndarray], dict[str, np.ndarray]] | None = None
     #: Estimator label recorded by ``suitability`` provenance.
     fitting_method: str | None = None
     #: Whether ``compute.fit_diagnostics`` and ``FittedDistribution.diagnostics`` accept this family.
@@ -90,6 +119,16 @@ class Family:
     def continuous_parameter_count(self) -> int:
         """Free parameters of the continuous part, excluding boundary masses."""
         return len(self.keys) - len(self.masses)
+
+    @property
+    def continuous_keys(self) -> tuple[str, ...]:
+        """``keys`` without the boundary masses, in order: the parameters of the continuous part."""
+        return tuple(key for key in self.keys if key not in self.masses)
+
+    @property
+    def builds_fit(self) -> bool:
+        """Whether the entry can build a fit, as opposed to holding only a family's math (SPAI's normal and t)."""
+        return self.transform is not _no_fit
 
     @property
     def has_zero_mass(self) -> bool:
@@ -145,6 +184,7 @@ FAMILIES: dict[Distribution, Family] = {
         logpdf=pearson.logpdf,
         usable=pearson.usable,
         zero_mass=pearson.zero_mass,
+        fit_columns=pearson.fit_columns,
         fitting_method="l_moments",
         supports_diagnostics=True,
         has_fallback=True,
@@ -194,17 +234,33 @@ FAMILIES: dict[Distribution, Family] = {
         transform=empirical.transform,
         keeps_sample=True,
     ),
+    # SPAI's two other families hold their math only, and build no fit
+    Distribution.t_location_scale: Family(
+        keys=("df", "loc", "scale"),
+        masses=(),
+        cdf=t_location_scale.cdf,
+        logpdf=t_location_scale.logpdf,
+        fit_columns=t_location_scale.fit_columns,
+    ),
+    Distribution.normal: Family(
+        keys=("loc", "scale"),
+        masses=(),
+        cdf=normal.cdf,
+        logpdf=normal.logpdf,
+        fit_columns=normal.fit_columns,
+    ),
 }
 
 
 def family(distribution: object) -> Family:
     """The table entry of ``distribution``.
 
-    :raises ValueError: if it is not a ``Distribution`` member with an entry. SPAI's ``t_location_scale`` and
-        ``normal`` have none, and neither has an unhashable or non-member input.
+    :raises ValueError: if it is not a ``Distribution`` member whose entry builds a fit. SPAI's
+        ``t_location_scale`` and ``normal`` have entries that hold only their math, and an unhashable or
+        non-member input has none.
     """
     entry = FAMILIES.get(distribution) if isinstance(distribution, Distribution) else None
-    if entry is None:
+    if entry is None or not entry.builds_fit:
         raise ValueError(f"Unsupported distribution: {distribution}")
     return entry
 

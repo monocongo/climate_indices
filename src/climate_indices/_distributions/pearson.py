@@ -5,7 +5,8 @@ and trace masks, the continuous CDF, PPF, log-density and usability predicate, t
 ``m = p0 + (1 - p0) F(0)`` (ADR-0015, decision 10) and the fraction of valid values a fit loses.
 ``compute.pearson_parameters`` delegates the fit to :func:`fit_parameters`, and
 ``compute.transform_fitted_pearson`` remains a thin public wrapper. The Pearson-to-gamma fall back is policy shared
-with the other families and stays in ``compute``.
+with the other families and stays in ``compute``. :func:`fit_columns` is SPAI's pooled fit of the continuous part
+alone, with its own fall back to the normal distribution.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import numpy as np
 import scipy.stats
 
 from climate_indices import _native_backend, lmoments, utils
+from climate_indices._distributions import normal
 from climate_indices._distributions._mixture import mix, place_zeros, with_finite_masses
 from climate_indices._distributions._scale import to_output_scale
 from climate_indices.exceptions import (
@@ -25,6 +27,7 @@ from climate_indices.exceptions import (
     InsufficientDataError,
     PearsonFittingError,
 )
+from climate_indices.logging_config import get_logger
 from climate_indices.vocabulary import OutputScale, Periodicity, ZeroHandling
 
 __all__ = [
@@ -32,6 +35,7 @@ __all__ = [
     "TRACE_LIMIT",
     "calculate_time_step_params",
     "cdf",
+    "fit_columns",
     "fit_parameters",
     "fit_spatial",
     "logpdf",
@@ -45,6 +49,8 @@ __all__ = [
 ]
 
 _Parameters = dict[str, np.ndarray]
+
+_logger = get_logger(__name__)
 
 #: Minimum number of non-zero values required for the L-moment fit of one calendar step.
 MIN_NON_ZERO_VALUES_FOR_PEARSON = 4
@@ -180,6 +186,33 @@ def fit_spatial(
         np.where(valid, skews, 0.0),
         failed_fitting_count,
     )
+
+
+def fit_columns(pooled: np.ndarray) -> dict[str, np.ndarray]:
+    """Pearson Type III L-moment parameters of every column of ``pooled``, normal where the fit fails.
+
+    This is SPAI's pooled fit of the continuous part, with no zero mass: every value is kept, zeros included. A
+    column whose L-moments are invalid falls back to the normal distribution, the zero-skew Pearson Type III, and
+    the fall back is logged as a ``distribution_fallback`` warning event.
+
+    :param pooled: values shaped (samples, cells), NaN where missing
+    :return: ``loc``, ``scale`` and ``skew``, one value per column
+    """
+    locs, scales, skews, fitted = lmoments.fit_spatial(pooled)
+    if not fitted.all():
+        fallback = normal.fit_columns(pooled)
+        locs = np.where(fitted, locs, fallback["loc"])
+        scales = np.where(fitted, scales, fallback["scale"])
+        skews = np.where(fitted, skews, 0.0)
+        _logger.bind(
+            from_distribution="pearson",
+            to_distribution="normal",
+            reason="invalid L-moments",
+            context="SPAI computation",
+            failure_count=int(np.count_nonzero(~fitted)),
+            total_count=int(fitted.size),
+        ).warning("distribution_fallback")
+    return {"loc": locs, "scale": scales, "skew": skews}
 
 
 def fit_parameters(

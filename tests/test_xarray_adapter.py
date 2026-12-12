@@ -43,6 +43,7 @@ from climate_indices.xarray_adapter import (
     _resolve_periodicity,
     _resolve_secondary_inputs,
     _serialize_attr_value,
+    _supplies_complete_fit,
     _validate_calibration_non_nan_sample_size,
     _validate_sufficient_data,
     _verify_nan_propagation,
@@ -3782,3 +3783,32 @@ class TestGriddedCalibrationCheckSymmetry:
 
         assert isinstance(result, xr.DataArray)
         assert result.dims == da.transpose("lat", "time", "lon").dims
+
+
+class TestSuppliesCompleteFitOnTheSpaiRoute:
+    """SPAI's supplied set is its period means plus the distribution's continuous keys, for SPAI's members only (#1834)."""
+
+    @pytest.mark.parametrize(
+        ("distribution", "keys"),
+        [
+            (indices.Distribution.t_location_scale, ("df", "loc", "scale")),
+            (indices.Distribution.pearson, ("loc", "scale", "skew")),
+            (indices.Distribution.normal, ("loc", "scale")),
+        ],
+        ids=lambda value: value.value if isinstance(value, indices.Distribution) else "",
+    )
+    def test_the_mean_and_every_continuous_key_make_a_set_complete(self, distribution, keys):
+        complete = dict.fromkeys(("mean", *keys), 1.0)
+
+        assert _supplies_complete_fit({"distribution": distribution, "fitting_params": complete}, "_spai")
+        for missing in complete:
+            partial = {key: value for key, value in complete.items() if key != missing}
+            assert not _supplies_complete_fit({"distribution": distribution, "fitting_params": partial}, "_spai")
+
+    @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.gev])
+    def test_a_member_spai_does_not_accept_never_counts_as_complete(self, distribution):
+        """The table holds these members' keys too, but SPAI rejects the member, so no supplied set is complete."""
+        keys = compute._distributions.FAMILIES[distribution].continuous_keys
+        params = dict.fromkeys(("mean", *keys), 1.0)
+
+        assert not _supplies_complete_fit({"distribution": distribution, "fitting_params": params}, "_spai")
