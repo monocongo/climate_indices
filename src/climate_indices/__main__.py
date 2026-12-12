@@ -32,7 +32,7 @@ from climate_indices._cli_transport import (
     transport_dimensions,
 )
 from climate_indices._units import _convert_precipitation_units, _convert_temperature_units
-from climate_indices.cf_metadata_registry import spi_output_attributes
+from climate_indices.cf_metadata_registry import output_scale_key, spi_output_attributes
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import ConvergenceError, InsufficientDataError
 from climate_indices.validation import DatasetLayout, detect_dataset_layout, expected_dimensions
@@ -1458,7 +1458,7 @@ def _standardized_variable_attributes(
         raise ValueError(_UNVALIDATED_DISTRIBUTION)
     if request.scale is None:
         raise ValueError(_UNVALIDATED_SCALE)
-    cf_key = cf_base if request.output_scale == "normal" else f"{cf_base}_{request.output_scale}"
+    cf_key = output_scale_key(cf_base, request.output_scale)
     attrs = build_index_attrs(
         source,
         cf_key,

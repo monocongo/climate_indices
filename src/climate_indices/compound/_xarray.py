@@ -27,7 +27,7 @@ import numpy as np
 import numpy.typing as npt
 import xarray as xr
 
-from climate_indices.cf_metadata_registry import CF_METADATA
+from climate_indices.cf_metadata_registry import registry_attributes
 from climate_indices.compound._bootstrap import (
     _FLAGS as _BOOTSTRAP_FLAGS,
 )
@@ -237,11 +237,6 @@ def _time_values(name: str, array: xr.DataArray, time_dim: str) -> npt.NDArray[n
         )
     _validate_supported_calendar(array.coords[time_dim])
     return np.asarray(array.indexes[time_dim].values)
-
-
-def _registry(key: str, **extra: Any) -> dict[str, Any]:
-    """Return one registry entry's attributes, plus bounds defined beside the adapter."""
-    return {**CF_METADATA[key], **extra}
 
 
 def _count(long_name: str, description: str, units: str = "1") -> dict[str, Any]:
@@ -642,14 +637,14 @@ _JOINT_FIELDS = (
     ),
     _Field(
         "marginal_frequency",
-        _registry("compound_marginal_probability", valid_min=0.0, valid_max=1.0),
+        registry_attributes("compound_marginal_probability"),
         (_HAZARD,),
     ),
-    _Field("joint_probability", _registry("compound_joint_probability", valid_min=0.0, valid_max=1.0)),
-    _Field("independent_probability", _registry("compound_independent_probability", valid_min=0.0, valid_max=1.0)),
+    _Field("joint_probability", registry_attributes("compound_joint_probability")),
+    _Field("independent_probability", registry_attributes("compound_independent_probability")),
     _Field(
         "likelihood_multiplication_factor",
-        _registry("compound_likelihood_multiplication_factor", valid_min=0.0),
+        registry_attributes("compound_likelihood_multiplication_factor"),
     ),
     _Field("quality_flags", _flags(_FLAG_MEANINGS), dtype=np.int64),
 )
@@ -673,10 +668,10 @@ _CONDITIONAL_FIELDS = (
         _count("Compound Success Anchor Count", "Positive anchors whose window holds a target occurrence."),
         dtype=np.int64,
     ),
-    _Field("conditional_probability", _registry("compound_conditional_probability", valid_min=0.0, valid_max=1.0)),
+    _Field("conditional_probability", registry_attributes("compound_conditional_probability")),
     _Field(
         "response_window_frequency",
-        _registry("compound_response_window_probability", valid_min=0.0, valid_max=1.0),
+        registry_attributes("compound_response_window_probability"),
     ),
     _Field("quality_flags", _flags(_FLAG_MEANINGS), dtype=np.int64),
 )
@@ -690,10 +685,7 @@ _ESTIMATE_KEY = {
 
 def _bootstrap_fields(statistic: str) -> tuple[_Field, ...]:
     """Return the bootstrap result fields, with the estimate described by the selected statistic."""
-    bounds = (
-        {"valid_min": 0.0} if statistic == "likelihood_multiplication_factor" else {"valid_min": 0.0, "valid_max": 1.0}
-    )
-    estimate = _registry(_ESTIMATE_KEY[statistic], **bounds)
+    estimate = registry_attributes(_ESTIMATE_KEY[statistic])
 
     def variant(suffix: str, role: str) -> dict[str, Any]:
         """Describe one output by its role, then by the statistic it is a value or a bound of."""
@@ -739,6 +731,7 @@ def _bootstrap_fields(statistic: str) -> tuple[_Field, ...]:
                 "Inclusive null-test p-value, (1 + extreme) / (1 + valid resamples); local and unadjusted, "
                 "never field significance.",
             )
+            # not a registry entry, so its range stays here
             | {"valid_min": 0.0, "valid_max": 1.0},
         ),
         _Field(
