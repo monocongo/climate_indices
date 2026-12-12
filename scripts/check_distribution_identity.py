@@ -1,11 +1,14 @@
-"""Check that a refactor of the distribution families changes no output (#1832, #1834).
+"""Compare outputs before and after a distribution refactor (#1832, #1834).
 
-``record`` runs a fixed set of fixed-seed cases through the public surfaces and the ``compute`` seams that
-the families sit behind, and stores a SHA-256 of every result. ``compare`` tests two recordings for equality.
-Record once on the base checkout and once on the branch. Use a new output path for each recording:
+``record`` runs fixed-seed cases through the public APIs and ``compute`` functions that use the families.
+It stores a SHA-256 digest of each result. ``compare`` tests the recordings for exact equality.
+Use the head version of this script for both recordings so they contain the same cases.
+Use a new output file for each recording. Run these commands from the head checkout::
 
-    uv run python scripts/check_distribution_identity.py record --out before.json
-    uv run python scripts/check_distribution_identity.py compare before.json after.json
+    recorder="$PWD/scripts/check_distribution_identity.py"
+    (cd /path/to/base && uv run python "$recorder" record --out /path/to/before.json)
+    uv run python "$recorder" record --out /path/to/after.json
+    uv run python "$recorder" compare /path/to/before.json /path/to/after.json
 
 Every case runs under NumPy's default floating-point policy and under ``np.errstate(all="ignore")``, which
 the Rust kernels need, and with the Rust extension on and off. A case that raises is recorded by its
@@ -13,6 +16,9 @@ exception type and message, so a changed error is a difference too. ``record`` n
 (``uv run maturin develop --release``) unless ``--pure-python`` is given. A NaN's payload is not compared:
 any NaN hashes the same; the sign of a zero and every other bit are compared. The ``history`` text, the git
 commit and the provenance record in a result's attributes are skipped, since they hold the time and the commit.
+
+For #1834, ``compare`` flags the expected rounding differences in SPAI's Pearson scores when the Rust extension
+runs under the all-ignore policy. The native Pearson tests in ``tests/test_spai.py`` check numerical agreement.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ import warnings
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 import scipy
@@ -445,14 +452,13 @@ def _spai_pearson_fallback(source: str, output_scale: compute.OutputScale) -> np
     """SPAI-Pearson fitted with every other column's L-moment fit failed, so those columns fall back to zero skew."""
     real_fit = lmoments.fit_spatial
 
-    def fail_every_other_column(pooled: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        locs, scales, skews, fitted = real_fit(pooled)
+    def fail_every_other_column(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        locs, scales, skews, fitted = real_fit(values)
         failed = fitted.copy()
         failed[::2] = False
         return locs, scales, skews, failed
 
-    lmoments.fit_spatial = fail_every_other_column
-    try:
+    with patch.object(lmoments, "fit_spatial", new=fail_every_other_column):
         return indices.spai(
             _values(source),
             3,
@@ -462,8 +468,6 @@ def _spai_pearson_fallback(source: str, output_scale: compute.OutputScale) -> np
             spatial_time_major=source == "grid",
             output_scale=output_scale,
         )
-    finally:
-        lmoments.fit_spatial = real_fit
 
 
 def _spai_cases() -> Cases:
