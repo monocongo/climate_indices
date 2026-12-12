@@ -54,6 +54,7 @@ Validate a manifest with `manifest.schema.json`.
 | `inputs/t1b/series/*.csv` | yes | monthly station records, rebuilt by `t1b_stations.py`; terms in `inputs/t1b/provenance.json` |
 | `inputs/t2/<subset>/provenance.json` | yes | source, terms and one digest for each T2 subset; the data are not committed, and `t2_regional.py verify` checks a copy |
 | `inputs/t3/selection.json` | yes | the cells of `T3/global-sample` and each stratum's eligible count and area; `t3_global_sample.py` rebuilds the arrays, which are not committed |
+| `inputs/global-scpdsi/sources.json` | yes | URL, size, SHA-256 and retrieval time of each downloaded REFIMPL-47 input (CRU TS 4.10 `pre` and `pet`, the CRU scPDSI product); for the Webb et al. (2000) soil field, not yet downloaded, its URL and the SHA-256 ORNL DAAC publishes; the study pins the same digests |
 
 Here `checksum_sha256` is not the single-directory hash that [`tests/fixture/README.md`](../tests/fixture/README.md) defines: it covers a sorted `shasum` listing of every input file, by repository-relative path. For T1b the listing is by file name, taken inside `inputs/t1b/series/`. `docs/research/reference-papers/inputs.md` gives both recipes. T2 records a file digest and a values digest, which `t2_regional.py` checks. T3 and T4 record content digests, which their scripts define.
 
