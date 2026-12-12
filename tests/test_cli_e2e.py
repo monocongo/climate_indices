@@ -439,6 +439,33 @@ def test_spei_uses_provided_pet_file_and_matches_in_process_computation(
         np.testing.assert_allclose(dataset["spei_gamma_06"].values[0], expected, equal_nan=True)
 
 
+@pytest.mark.parametrize(
+    ("output_scale", "valid_min", "valid_max"),
+    [("probability", 0.0, 1.0), ("bounded", -1.0, 1.0)],
+)
+def test_spei_output_scale_declares_its_own_range(
+    tmp_path, precips_mm_monthly, pet_thornthwaite_mm, output_scale, valid_min, valid_max
+):
+    precip_path = tmp_path / "precip.nc"
+    pet_path = tmp_path / "pet.nc"
+    _write_divisions(precip_path, precips_mm_monthly.reshape(-1))
+    _write_divisions(pet_path, pet_thornthwaite_mm.reshape(-1), var_name="pet")
+
+    main(
+        [
+            *_common_arguments("spei", precip_path, tmp_path / "spei_scaled"),
+            *("--scales", "6", "--netcdf_pet", str(pet_path), "--var_name_pet", "pet"),
+            *("--output_scale", output_scale),
+        ]
+    )
+
+    var_name = f"spei_gamma_06_{output_scale}"
+    with xr.open_dataset(tmp_path / f"spei_scaled_{var_name}.nc") as dataset:
+        attrs = dataset[var_name].attrs
+        assert attrs["climate_indices_variant"] == output_scale
+        assert (attrs["valid_min"], attrs["valid_max"]) == (valid_min, valid_max)
+
+
 @pytest.mark.parametrize("pack_output", [False, True])
 def test_spei_with_temperature_input_computes_and_consumes_pet(
     tmp_path, precips_mm_monthly, temps_celsius, pack_output
@@ -473,6 +500,9 @@ def test_spei_with_temperature_input_computes_and_consumes_pet(
     with xr.open_dataset(pet_path) as dataset:
         assert dataset["pet_thornthwaite"].encoding["dtype"] == np.dtype("float64")
         pet = dataset["pet_thornthwaite"].values[0]
+        # Thornthwaite is never negative and has no physical maximum
+        assert dataset["pet_thornthwaite"].attrs["valid_min"] == 0.0
+        assert "valid_max" not in dataset["pet_thornthwaite"].attrs
 
     expected = indices.spei(
         precips_mm=precips,

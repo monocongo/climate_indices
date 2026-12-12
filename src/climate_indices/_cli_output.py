@@ -3,10 +3,10 @@
 Both CLI backends -- the shared-memory NumPy route and the xarray route -- write
 through ``write_netcdf_atomic`` here. The shared-memory route also builds its
 variable attributes with ``build_index_attrs``: they come from
-:data:`climate_indices.cf_metadata_registry.CF_METADATA` through the same
-``build_output_attrs`` layering the xarray adapters use, so a CLI output carries
-the registry's long name, units and references plus the library version, the
-provenance record, and a history entry. (The xarray route already stamped those attrs in its adapter.)
+:data:`climate_indices.cf_metadata_registry.CF_METADATA` (and its Declared Output
+Range) through the same ``build_output_attrs`` layering the xarray adapters use, so
+a CLI output carries the registry's long name, units, references and range plus the
+library version, the provenance record, and a history entry. (The xarray route already stamped those attrs in its adapter.)
 Writes go beside the target and replace it only once the whole file is on disk,
 so a failed computation cannot leave a hollow file where an earlier output was.
 
@@ -21,12 +21,12 @@ import os
 import tempfile
 from collections.abc import Hashable, Mapping
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 import numpy as np
 import xarray as xr
 
-from climate_indices.cf_metadata_registry import CF_METADATA
+from climate_indices.cf_metadata_registry import registry_attributes
 from climate_indices.logging_config import get_logger
 from climate_indices.xarray_adapter import build_output_attrs
 
@@ -51,14 +51,13 @@ def build_index_attrs(
     inputs: Mapping[str, Any] | None = None,
     parameters: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Build output attributes from ``CF_METADATA`` for a CLI index output.
+    """Build output attributes from the registry entry, with its Declared Output Range, for a CLI index output.
 
     :param source: the input the index was computed from, for provenance
     :param cf_key: the ``CF_METADATA`` entry naming the output convention
     :param index_name: display name recorded in the history entry
     :param calculation_metadata: parameters recorded in the history entry
-    :param extra: attributes that override the registry entry, e.g. a valid
-        range the registry's attribute model does not carry
+    :param extra: attributes that override the registry entry, e.g. SPI's zero handling
     :param inputs: every input by role, for the provenance record; snapshots
         taken before unit normalization keep the source's own units
     :param parameters: the kernel's effective arguments, for the provenance record
@@ -66,7 +65,7 @@ def build_index_attrs(
     """
     attrs = build_output_attrs(
         source,
-        cast("dict[str, str]", CF_METADATA[cf_key]),
+        registry_attributes(cf_key),
         calculation_metadata,
         index_name=index_name,
         inputs=inputs,

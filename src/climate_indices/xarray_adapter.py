@@ -40,7 +40,13 @@ import xarray as xr
 
 from climate_indices import compute, provenance, utils
 from climate_indices._calibration_period import MIN_CALIBRATION_YEARS, CalibrationPeriod, resolve_calibration_period
-from climate_indices.cf_metadata_registry import CF_METADATA, spi_output_attributes, standardized_output_bounds
+from climate_indices.cf_metadata_registry import (
+    CF_METADATA,
+    declared_range,
+    output_scale_key,
+    registry_attributes,
+    spi_output_attributes,
+)
 from climate_indices.drought import eto, indices, palmer, pm_eto
 from climate_indices.exceptions import (
     CoordinateValidationError,
@@ -1384,14 +1390,17 @@ def _resolve_cf_metadata(
     return {**(cf_metadata or {}), **variant}
 
 
-def _apply_output_range_attributes(output_attrs: dict[str, Any], func_name: str, valid_kwargs: dict[str, Any]) -> None:
-    """Declare default bounds for PNP and ``_spai`` unless ``valid_range`` is set."""
-    if "valid_range" in output_attrs:
+def _apply_output_range_attributes(
+    output_attrs: dict[str, Any], registry_key: str | None, valid_kwargs: dict[str, Any]
+) -> None:
+    """Declare the kernel's Declared Output Range, unless the caller's ``cf_metadata`` declared one.
+
+    ``build_output_attrs`` has already dropped every input range, so a range found here is the caller's
+    and wins; CF forbids ``valid_min``/``valid_max`` beside ``valid_range`` in any case.
+    """
+    if registry_key is None or {"valid_min", "valid_max", "valid_range"} & output_attrs.keys():
         return
-    if func_name == "_spai":
-        output_attrs.update(standardized_output_bounds(valid_kwargs.get("output_scale", "normal")))
-    elif func_name == "percentage_of_normal":
-        output_attrs["valid_min"] = 0.0
+    output_attrs.update(declared_range(output_scale_key(registry_key, valid_kwargs.get("output_scale", "normal"))))
 
 
 def _finalize_ufunc_result(
@@ -1405,7 +1414,7 @@ def _finalize_ufunc_result(
     calculation_metadata_keys: list[str] | tuple[str, ...] | None,
     index_display_name: str | None,
     func_name: str,
-    is_spi: bool = False,
+    registry_key: str | None = None,
     time_dim: str = "time",
     output_provenance: _OutputProvenance = _OutputProvenance(),
 ) -> xr.DataArray:
@@ -1426,7 +1435,8 @@ def _finalize_ufunc_result(
         calculation_metadata_keys: Keys to extract from valid_kwargs for metadata
         index_display_name: Display name for the index (or None to use func_name.upper())
         func_name: Name of the wrapped function
-        is_spi: Whether the wrapped function is indices.spi
+        registry_key: The ``CF_METADATA`` key whose Declared Output Range the output carries,
+            or None when the kernel declares none beyond its caller's ``cf_metadata``
         time_dim: Name of the input's time dimension, read to report the calibration
             years a clamped window actually used
         output_provenance: Inputs by parameter name, effective parameters, and the
@@ -1472,8 +1482,8 @@ def _finalize_ufunc_result(
         parameters=parameters,
         implementation=output_provenance.implementation,
     )
-    _apply_output_range_attributes(output_attrs, func_name, valid_kwargs)
-    if is_spi:
+    _apply_output_range_attributes(output_attrs, registry_key, valid_kwargs)
+    if registry_key == "spi":
         _apply_spi_output_attributes(output_attrs, valid_kwargs, resolved_cf_metadata)
     result_da.attrs = output_attrs
 
@@ -1493,18 +1503,11 @@ def _finalize_ufunc_result(
 def _apply_spi_output_attributes(
     output_attrs: dict[str, Any], valid_kwargs: dict[str, Any], cf_metadata: Mapping[str, Any] | None
 ) -> None:
-    """Apply SPI bounds and references without discarding a caller's distinct reference."""
-    compute.validate_output_scale(valid_kwargs.get("output_scale", "normal"))
-    spi_attrs = spi_output_attributes(
-        valid_kwargs.get("zero_handling", "classic"), valid_kwargs.get("output_scale", "normal")
-    )
-    # CF does not allow valid_min or valid_max alongside valid_range.
-    if "valid_range" in output_attrs:
-        del spi_attrs["valid_min"]
-        del spi_attrs["valid_max"]
+    """Apply SPI's zero handling and references without discarding a caller's distinct reference."""
+    spi_attrs = spi_output_attributes(valid_kwargs.get("zero_handling", "classic"))
     caller_references = (cf_metadata or {}).get("references")
     spi_references = spi_attrs["references"]
-    if caller_references and isinstance(spi_references, str) and caller_references not in spi_references:
+    if caller_references and caller_references not in spi_references:
         spi_attrs["references"] = f"{caller_references}; {spi_references}"
     output_attrs.update(spi_attrs)
 
@@ -1515,6 +1518,16 @@ INFER_TIME_PARAMETERS: dict[str, Callable[[xr.DataArray], Any]] = {
     "periodicity": _infer_periodicity,
     "calibration_year_initial": lambda time: _infer_calibration_period(time)[0],
     "calibration_year_final": lambda time: _infer_calibration_period(time)[1],
+}
+
+
+# The kernels whose output carries a Declared Output Range, by function identity. A caller's own
+# ``cf_metadata`` range wins; a kernel absent here declares only what its caller's ``cf_metadata`` does.
+_KERNEL_REGISTRY_KEYS: dict[Callable[..., Any], str] = {
+    indices.spi: "spi",
+    indices.spei: "spei",
+    indices._spai: "spai",
+    indices.percentage_of_normal: "percentage_of_normal",
 }
 
 
@@ -1570,6 +1583,11 @@ class _AdapterSpec:
     def implementation(self) -> str:
         """The wrapped function's qualified name at decoration, for the provenance record."""
         return f"{self.func.__module__}.{cast(Any, self.func).__qualname__}"
+
+    @functools.cached_property
+    def registry_key(self) -> str | None:
+        """The ``CF_METADATA`` key whose Declared Output Range the wrapped kernel's output carries, if any."""
+        return _KERNEL_REGISTRY_KEYS.get(self.func)
 
     @property
     def data_parameter(self) -> str:
@@ -1882,7 +1900,7 @@ def _finalize_result(
         calculation_metadata_keys=spec.calculation_metadata_keys,
         index_display_name=spec.index_display_name,
         func_name=spec.func_name,
-        is_spi=spec.func is indices.spi,
+        registry_key=spec.registry_key,
         time_dim=spec.time_dim,
         output_provenance=prepared.provenance,
     )
@@ -2602,7 +2620,7 @@ def pet_thornthwaite(
         cell_params=(lat_for_ufunc,),
         kernel_kwargs={"data_start_year": data_start_year},
         spatial_kernel=use_spatial_kernel,
-        outputs=(_SpatialOutput(time_dim, CF_METADATA["pet_thornthwaite"], "PET Thornthwaite"),),
+        outputs=(_SpatialOutput(time_dim, registry_attributes("pet_thornthwaite"), "PET Thornthwaite"),),
         calculation_metadata={"latitude": _build_latitude_attr(lat_for_ufunc), "data_start_year": data_start_year},
         output_provenance=_OutputProvenance(
             inputs={"temperature": temp_da, "latitude": latitude},

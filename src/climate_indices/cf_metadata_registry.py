@@ -15,7 +15,7 @@ be safely imported by any module without circular dependency risk.
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import Any, TypedDict
 
 
 class _CFAttributesRequired(TypedDict):
@@ -133,21 +133,12 @@ _ZERO_HANDLING_REFERENCES = {
 }
 
 
-def standardized_output_bounds(output_scale: str = "normal") -> dict[str, float]:
-    """The valid range a standardized index output carries at ``output_scale``."""
-    bounds = {"normal": (-3.09, 3.09), "probability": (0.0, 1.0), "bounded": (-1.0, 1.0)}
-    if output_scale not in bounds:
-        raise ValueError(f"Invalid output_scale argument: {output_scale!r}. Supported values: {', '.join(bounds)}.")
-    valid_min, valid_max = bounds[output_scale]
-    return {"valid_min": valid_min, "valid_max": valid_max}
-
-
-def spi_output_attributes(zero_handling: str, output_scale: str = "normal") -> dict[str, str | float]:
-    """Describe SPI's zero placement and output range across its file surfaces."""
+def spi_output_attributes(zero_handling: str) -> dict[str, str]:
+    """Describe SPI's zero placement across its file surfaces."""
     references = _SPI_REFERENCES
     if zero_handling in _ZERO_HANDLING_REFERENCES:
         references += "; " + _ZERO_HANDLING_REFERENCES[zero_handling]
-    return {"zero_handling": zero_handling, "references": references, **standardized_output_bounds(output_scale)}
+    return {"zero_handling": zero_handling, "references": references}
 
 
 _SPEI_REFERENCES = (
@@ -755,3 +746,57 @@ CF_METADATA: dict[str, CFAttributes] = {
         "references": _VIEIRA_PASSOS_2024,
     },
 }
+
+
+# Declared Output Range: the bounds a kernel guarantees, keyed by ``CF_METADATA`` key, written as
+# ``valid_min``/``valid_max`` on every surface that emits the output (xarray, CLI, compound).
+# A key absent here declares no range (CF Range Omission). The table stays apart from
+# ``CF_METADATA`` because every ``CF_METADATA`` value is a string and that mapping is Stable.
+# The Palmer entries are absent on purpose: NCEI's own values reach 13.79 (PDSI/PHDI/PMDI) and 19.74
+# (Z-index), past any fixed bound, and a CF reader honouring ``valid_max`` would mask them (#1875).
+_STANDARDIZED_RANGE = {"valid_min": -3.09, "valid_max": 3.09}  # the standard-normal output is clipped
+_PROBABILITY_RANGE = {"valid_min": 0.0, "valid_max": 1.0}
+_BOUNDED_RANGE = {"valid_min": -1.0, "valid_max": 1.0}
+_NONNEGATIVE_RANGE = {"valid_min": 0.0}  # no universal maximum
+
+_DECLARED_RANGES: dict[str, dict[str, float]] = {
+    "spi": _STANDARDIZED_RANGE,
+    "spi_probability": _PROBABILITY_RANGE,
+    "spi_bounded": _BOUNDED_RANGE,
+    "spei": _STANDARDIZED_RANGE,
+    "spei_probability": _PROBABILITY_RANGE,
+    "spei_bounded": _BOUNDED_RANGE,
+    "spai": _STANDARDIZED_RANGE,
+    "spai_probability": _PROBABILITY_RANGE,
+    "spai_bounded": _BOUNDED_RANGE,
+    "percentage_of_normal": _NONNEGATIVE_RANGE,
+    "pnp": _NONNEGATIVE_RANGE,
+    "pet_thornthwaite": _NONNEGATIVE_RANGE,
+    "compound_marginal_probability": _PROBABILITY_RANGE,
+    "compound_joint_probability": _PROBABILITY_RANGE,
+    "compound_independent_probability": _PROBABILITY_RANGE,
+    "compound_likelihood_multiplication_factor": _NONNEGATIVE_RANGE,
+    "compound_conditional_probability": _PROBABILITY_RANGE,
+    "compound_response_window_probability": _PROBABILITY_RANGE,
+}
+
+_OUTPUT_SCALES = ("normal", "probability", "bounded")
+
+
+def declared_range(key: str) -> dict[str, float]:
+    """The ``valid_min``/``valid_max`` a ``CF_METADATA`` key declares; empty when it declares none."""
+    return dict(_DECLARED_RANGES.get(key, {}))
+
+
+def registry_attributes(key: str) -> dict[str, Any]:
+    """A ``CF_METADATA`` entry with its Declared Output Range, for a surface that holds a key."""
+    return {**CF_METADATA[key], **declared_range(key)}
+
+
+def output_scale_key(base: str, output_scale: str = "normal") -> str:
+    """The ``CF_METADATA`` key of ``base`` at ``output_scale``: ``base`` itself, or ``base_<scale>``."""
+    if output_scale not in _OUTPUT_SCALES:
+        raise ValueError(
+            f"Invalid output_scale argument: {output_scale!r}. Supported values: {', '.join(_OUTPUT_SCALES)}."
+        )
+    return base if output_scale == "normal" else f"{base}_{output_scale}"

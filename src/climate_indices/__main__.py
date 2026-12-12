@@ -32,7 +32,7 @@ from climate_indices._cli_transport import (
     transport_dimensions,
 )
 from climate_indices._units import _convert_precipitation_units, _convert_temperature_units
-from climate_indices.cf_metadata_registry import spi_output_attributes, standardized_output_bounds
+from climate_indices.cf_metadata_registry import spi_output_attributes
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import ConvergenceError, InsufficientDataError
 from climate_indices.validation import DatasetLayout, detect_dataset_layout, expected_dimensions
@@ -1449,10 +1449,10 @@ def _standardized_variable_attributes(
 ) -> tuple[str, dict[str, Any]]:
     """Name and describe a standardized-index output for the requested output scale.
 
-    The long name, units and variant metadata come from ``CF_METADATA``; the
-    scale and distribution are recorded in the history entry instead. ``extra``
-    carries the output scale's valid range, which the registry does not hold, and
-    ``run`` the inputs and parameters the provenance record names.
+    The long name, units, variant metadata and valid range come from the registry
+    entry for the output scale; the scale and distribution are recorded in the
+    history entry instead. ``extra`` carries attributes the registry does not hold,
+    and ``run`` the inputs and parameters the provenance record names.
     """
     if request.distribution is None:
         raise ValueError(_UNVALIDATED_DISTRIBUTION)
@@ -1685,7 +1685,7 @@ class _SPIAdapter(_SingleOutputAdapter):
             "SPI",
             "spi",
             run,
-            extra=spi_output_attributes(request.zero_handling, request.output_scale),
+            extra=spi_output_attributes(request.zero_handling),
         )
 
     @staticmethod
@@ -1732,7 +1732,6 @@ class _SPEIAdapter(_SingleOutputAdapter):
             "SPEI",
             "spei",
             run,
-            extra=standardized_output_bounds(request.output_scale),
         )
 
     @staticmethod
@@ -1780,7 +1779,6 @@ class _PNPAdapter(_SingleOutputAdapter):
             "pnp",
             index_name="PNP",
             calculation_metadata={"scale": request.scale},
-            extra={"valid_min": 0.0},
             **(run or {}),
         )
         return "pnp_" + str(request.scale).zfill(2), attrs
@@ -1821,7 +1819,6 @@ class _PETAdapter(_SingleOutputAdapter):
             source,
             "pet_thornthwaite",
             index_name="PET",
-            extra={"valid_min": 0.0, "valid_max": 10000.0},
             **(run or {}),
         )
         return "pet_thornthwaite", attrs

@@ -1,15 +1,22 @@
-"""Contract: a computed output never carries its input's valid range (CF Range Omission).
+"""Contract: an output's valid range is declared once, and never inherited from its input.
 
 An input's ``valid_min``/``valid_max``/``valid_range``/``actual_range`` bound the input
 quantity (precipitation, temperature). Copied onto an index they misdescribe it, and CF
 readers may mask every value outside the copied bounds, such as every negative SPEI.
 These tests check the shared ``build_output_attrs`` guard directly and through
 selected public entry points.
+
+An output carries a range only when the Declared Output Range table
+(``cf_metadata_registry._DECLARED_RANGES``) holds one for its registry key, and the table
+holds only bounds the kernel guarantees: no Palmer range, because NCEI's own values pass
+the old +/-10. ``EXPECTED_RANGES`` restates the table, so changing a declared bound
+(which changes what a CF reader masks) means changing it here too.
 """
 
 from __future__ import annotations
 
 import copy
+import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -18,8 +25,20 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from climate_indices import eddi, fire, pdsi, pet_hargreaves, pet_penman_monteith, pet_thornthwaite, spei
+from climate_indices import (
+    eddi,
+    fire,
+    pdsi,
+    percentage_of_normal,
+    pet_hargreaves,
+    pet_penman_monteith,
+    pet_thornthwaite,
+    spai,
+    spei,
+    spi,
+)
 from climate_indices.drought.indices import Distribution
+from climate_indices.exceptions import BetaFeatureWarning
 from climate_indices.xarray_adapter import build_output_attrs
 
 # values no registry entry would declare, so a match can only be an inherited input range
@@ -56,13 +75,38 @@ def _rainy_days(rng: np.random.Generator) -> np.ndarray:
     return np.where(rng.random(_DAYS) < 0.3, rng.gamma(2.0, 3.0, _DAYS), 0.0)
 
 
-def _spei() -> xr.DataArray:
+def _spei(output_scale: str = "normal") -> xr.DataArray:
     return spei(
         _monthly(_seasonal_gamma(1, shape=2.0, scale=40.0)),
         _monthly(_seasonal_gamma(2, shape=4.0, scale=20.0)),
         scale=3,
         distribution=Distribution.gamma,
+        output_scale=output_scale,
     )
+
+
+def _spi(output_scale: str = "normal") -> xr.DataArray:
+    return spi(
+        _monthly(_seasonal_gamma(1, shape=2.0, scale=40.0)),
+        scale=3,
+        distribution=Distribution.gamma,
+        output_scale=output_scale,
+    )
+
+
+def _spai(output_scale: str = "normal") -> xr.DataArray:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", BetaFeatureWarning)
+        return spai(
+            _monthly(_seasonal_gamma(1, shape=2.0, scale=40.0)),
+            scale=3,
+            distribution=Distribution.normal,
+            output_scale=output_scale,
+        )
+
+
+def _pnp() -> xr.DataArray:
+    return percentage_of_normal(_monthly(_seasonal_gamma(1, shape=2.0, scale=40.0)), scale=3)
 
 
 def _eddi() -> xr.DataArray:
@@ -130,7 +174,10 @@ def _palmer() -> xr.Dataset:
 
 
 ENTRY_POINTS: dict[str, Callable[[], xr.DataArray | xr.Dataset]] = {
+    "spi": _spi,
     "spei": _spei,
+    "spai": _spai,
+    "pnp": _pnp,
     "eddi": _eddi,
     "kbdi": _kbdi,
     "cffwis": _cffwis,
@@ -179,3 +226,112 @@ def test_builder_keeps_a_range_the_caller_declares() -> None:
     assert (attrs["valid_min"], attrs["valid_max"]) == (-3.09, 3.09)
     assert "valid_range" not in attrs
     assert "actual_range" not in attrs
+
+
+# --- Declared Output Range -------------------------------------------------------------
+
+_RANGE_ATTRS = ("valid_min", "valid_max", "valid_range", "actual_range")
+_STANDARDIZED = {"valid_min": -3.09, "valid_max": 3.09}
+_PROBABILITY = {"valid_min": 0.0, "valid_max": 1.0}
+_BOUNDED = {"valid_min": -1.0, "valid_max": 1.0}
+_NONNEGATIVE = {"valid_min": 0.0}
+
+# every bound a registry key declares; a key absent here declares none
+EXPECTED_RANGES: dict[str, dict[str, float]] = {
+    "spi": _STANDARDIZED,
+    "spi_probability": _PROBABILITY,
+    "spi_bounded": _BOUNDED,
+    "spei": _STANDARDIZED,
+    "spei_probability": _PROBABILITY,
+    "spei_bounded": _BOUNDED,
+    "spai": _STANDARDIZED,
+    "spai_probability": _PROBABILITY,
+    "spai_bounded": _BOUNDED,
+    "percentage_of_normal": _NONNEGATIVE,
+    "pnp": _NONNEGATIVE,
+    "pet_thornthwaite": _NONNEGATIVE,
+    "compound_marginal_probability": _PROBABILITY,
+    "compound_joint_probability": _PROBABILITY,
+    "compound_independent_probability": _PROBABILITY,
+    "compound_likelihood_multiplication_factor": _NONNEGATIVE,
+    "compound_conditional_probability": _PROBABILITY,
+    "compound_response_window_probability": _PROBABILITY,
+}
+
+# the registry key an entry point's output is declared under; the others declare no range
+ENTRY_POINT_KEYS = {
+    "spi": "spi",
+    "spei": "spei",
+    "spai": "spai",
+    "pnp": "percentage_of_normal",
+    "pet_thornthwaite": "pet_thornthwaite",
+}
+
+_SCALED: dict[str, Callable[[str], xr.DataArray]] = {"spi": _spi, "spei": _spei, "spai": _spai}
+_SCALE_SUFFIX = {"normal": "", "probability": "_probability", "bounded": "_bounded"}
+
+
+def _range_attributes(variable: xr.DataArray) -> dict[str, Any]:
+    return {key: variable.attrs[key] for key in _RANGE_ATTRS if key in variable.attrs}
+
+
+def _variables(result: xr.DataArray | xr.Dataset) -> dict[str, xr.DataArray]:
+    if isinstance(result, xr.Dataset):
+        return {str(name): variable for name, variable in result.data_vars.items()}
+    return {str(result.name): result}
+
+
+def _assert_values_inside(variable: xr.DataArray, declared: dict[str, float]) -> None:
+    finite = variable.values[np.isfinite(variable.values)]
+    assert finite.size, "the output has no finite value to check"
+    assert finite.min() >= declared.get("valid_min", -np.inf)
+    assert finite.max() <= declared.get("valid_max", np.inf)
+
+
+def test_declared_ranges_are_pinned_and_well_formed() -> None:
+    from climate_indices.cf_metadata_registry import _DECLARED_RANGES, CF_METADATA, declared_range
+
+    assert _DECLARED_RANGES == EXPECTED_RANGES
+    for key, declared in _DECLARED_RANGES.items():
+        assert key in CF_METADATA
+        assert "valid_range" not in declared
+        assert declared.get("valid_min", -np.inf) <= declared.get("valid_max", np.inf)
+        assert declared_range(key) == declared
+    assert declared_range("pdsi") == {}
+
+
+@pytest.mark.parametrize("entry_point", ENTRY_POINTS)
+def test_xarray_output_declares_the_registry_range(entry_point: str) -> None:
+    declared = EXPECTED_RANGES.get(ENTRY_POINT_KEYS.get(entry_point, ""), {})
+
+    for variable in _variables(ENTRY_POINTS[entry_point]()).values():
+        assert _range_attributes(variable) == declared
+        if declared:
+            _assert_values_inside(variable, declared)
+
+
+@pytest.mark.parametrize("output_scale", _SCALE_SUFFIX)
+@pytest.mark.parametrize("index", _SCALED)
+def test_xarray_output_scale_declares_its_own_range(index: str, output_scale: str) -> None:
+    declared = EXPECTED_RANGES[index + _SCALE_SUFFIX[output_scale]]
+
+    result = _SCALED[index](output_scale)
+
+    assert _range_attributes(result) == declared
+    _assert_values_inside(result, declared)
+
+
+def test_a_range_a_caller_declares_wins_over_the_kernel_default() -> None:
+    from climate_indices.drought import indices
+    from climate_indices.xarray_adapter import INFER_TIME_PARAMETERS, xarray_adapter
+
+    wrapped = xarray_adapter(
+        calendar="periodicity",
+        inferred_parameters=INFER_TIME_PARAMETERS,
+        cf_metadata={"long_name": "Own SPI", "valid_min": -5.0},
+    )(indices.spi)
+
+    result = wrapped(_monthly(_seasonal_gamma(1, shape=2.0, scale=40.0)), scale=3, distribution=Distribution.gamma)
+
+    assert isinstance(result, xr.DataArray)
+    assert _range_attributes(result) == {"valid_min": -5.0}
