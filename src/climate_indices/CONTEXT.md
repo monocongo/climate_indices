@@ -362,4 +362,11 @@ Policy: `build_output_attrs()` never copies an input's `valid_min`, `valid_max`,
 These attributes describe the input values. A CF reader can mask output values that fall outside the input's valid range.
 Unlike `standard_name`, these attributes are omitted even when `cf_metadata=None`.
 The output carries range attributes only when `cf_metadata` or the adapter declares them.
-An explicit `valid_range` replaces the default bounds for SPI and SPAI and the default lower bound for PNP.
+A range the caller declares in `cf_metadata` (`valid_min`, `valid_max` or `valid_range`) replaces the Declared Output Range; the decorator never merges the two.
+
+**Declared Output Range**:
+The `valid_min` and `valid_max` bounds the registry declares for an output, held in `cf_metadata_registry` (`_DECLARED_RANGES`, read through `declared_range`) and keyed by the output's `CF_METADATA` key. Each is a bound its kernel guarantees.
+The xarray adapter, the CLI and the compound adapters all read this table, so one index carries one range on every surface. The CLI converts the bounds to storage units for packed NetCDF variables.
+SPI, SPEI and SPAI are clipped to ±3.09 (probability scale 0 to 1, bounded scale -1 to 1). Thornthwaite PET and the compound likelihood multiplication factor have `valid_min` 0 and no maximum. The other compound frequencies span 0 to 1. PNP declares no range because the kernel can return negative ratios from signed precipitation.
+A key absent from the table declares no range, which does not mean the kernel is unbounded: EDDI and `standardized_index` clip to ±3.09 but declare none. The Palmer outputs declare none, because NCEI's own values reach 13.79 (PDSI, PHDI, PMDI) and 19.74 (Z-index), and a CF reader honouring `valid_max` would mask them.
+_Avoid_: valid range (an input's range is never an output's; see CF Range Omission)

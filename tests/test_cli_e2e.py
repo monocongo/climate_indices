@@ -168,7 +168,9 @@ def test_pack_flag_is_opt_in_and_packs_spi_to_int16(tmp_path, precips_mm_monthly
     with xr.open_dataset(tmp_path / "plain_spi_gamma_06.nc", mask_and_scale=False) as plain:
         assert plain["spi_gamma_06"].dtype == np.dtype("float64")
     with xr.open_dataset(tmp_path / "packed_spi_gamma_06.nc", mask_and_scale=False) as raw:
-        assert raw["spi_gamma_06"].dtype == np.dtype("int16")
+        variable = raw["spi_gamma_06"]
+        assert variable.dtype == np.dtype("int16")
+        assert (variable.attrs["valid_min"], variable.attrs["valid_max"]) == (-30900, 30900)
     with (
         xr.open_dataset(tmp_path / "plain_spi_gamma_06.nc") as plain,
         xr.open_dataset(tmp_path / "packed_spi_gamma_06.nc") as packed,
@@ -176,9 +178,9 @@ def test_pack_flag_is_opt_in_and_packs_spi_to_int16(tmp_path, precips_mm_monthly
         np.testing.assert_allclose(packed["spi_gamma_06"].values, plain["spi_gamma_06"].values, atol=5e-5 + 1e-12)
         # history and the provenance record are stamped to the second, and the two
         # runs can straddle a second boundary
-        timestamped = {"history", PROVENANCE_ATTR}
-        assert {k: v for k, v in packed["spi_gamma_06"].attrs.items() if k not in timestamped} == {
-            k: v for k, v in plain["spi_gamma_06"].attrs.items() if k not in timestamped
+        changed = {"history", PROVENANCE_ATTR, "valid_min", "valid_max"}
+        assert {k: v for k, v in packed["spi_gamma_06"].attrs.items() if k not in changed} == {
+            k: v for k, v in plain["spi_gamma_06"].attrs.items() if k not in changed
         }
 
 
@@ -439,6 +441,45 @@ def test_spei_uses_provided_pet_file_and_matches_in_process_computation(
         np.testing.assert_allclose(dataset["spei_gamma_06"].values[0], expected, equal_nan=True)
 
 
+@pytest.mark.parametrize("pack", [False, True])
+@pytest.mark.parametrize(
+    ("output_scale", "valid_min", "valid_max"),
+    [("probability", 0.0, 1.0), ("bounded", -1.0, 1.0)],
+)
+def test_spei_output_scale_declares_its_own_range(
+    tmp_path, precips_mm_monthly, pet_thornthwaite_mm, output_scale, valid_min, valid_max, pack
+):
+    precip_path = tmp_path / "precip.nc"
+    pet_path = tmp_path / "pet.nc"
+    _write_divisions(precip_path, precips_mm_monthly.reshape(-1))
+    _write_divisions(pet_path, pet_thornthwaite_mm.reshape(-1), var_name="pet")
+
+    main(
+        [
+            *_common_arguments("spei", precip_path, tmp_path / "spei_scaled"),
+            *("--scales", "6", "--netcdf_pet", str(pet_path), "--var_name_pet", "pet"),
+            *("--output_scale", output_scale),
+            *(["--pack"] if pack else []),
+        ]
+    )
+
+    var_name = f"spei_gamma_06_{output_scale}"
+    with xr.open_dataset(tmp_path / f"spei_scaled_{var_name}.nc", mask_and_scale=False) as dataset:
+        variable = dataset[var_name]
+        attrs = variable.attrs
+        assert attrs["climate_indices_variant"] == output_scale
+        if pack:
+            assert variable.dtype == np.dtype("int16")
+            assert np.asarray(attrs["valid_min"]).dtype == variable.dtype
+            assert np.asarray(attrs["valid_max"]).dtype == variable.dtype
+            assert (attrs["valid_min"], attrs["valid_max"]) == (valid_min * 10000, valid_max * 10000)
+            stored = variable.values[variable.values != attrs["_FillValue"]]
+            assert 1 < stored.max() <= attrs["valid_max"]
+            assert stored.min() >= attrs["valid_min"]
+        else:
+            assert (attrs["valid_min"], attrs["valid_max"]) == (valid_min, valid_max)
+
+
 @pytest.mark.parametrize("pack_output", [False, True])
 def test_spei_with_temperature_input_computes_and_consumes_pet(
     tmp_path, precips_mm_monthly, temps_celsius, pack_output
@@ -473,6 +514,9 @@ def test_spei_with_temperature_input_computes_and_consumes_pet(
     with xr.open_dataset(pet_path) as dataset:
         assert dataset["pet_thornthwaite"].encoding["dtype"] == np.dtype("float64")
         pet = dataset["pet_thornthwaite"].values[0]
+        # Thornthwaite is never negative and has no physical maximum
+        assert dataset["pet_thornthwaite"].attrs["valid_min"] == 0.0
+        assert "valid_max" not in dataset["pet_thornthwaite"].attrs
 
     expected = indices.spei(
         precips_mm=precips,
@@ -491,8 +535,8 @@ def test_spei_with_temperature_input_computes_and_consumes_pet(
         entry = CF_METADATA["spei"]
         assert written.attrs["long_name"] == entry["long_name"]
         assert written.attrs["units"] == entry["units"]
-        assert written.attrs["valid_min"] == -3.09
-        assert written.attrs["valid_max"] == 3.09
+        assert written.attrs["valid_min"] == (-30900 if pack_output else -3.09)
+        assert written.attrs["valid_max"] == (30900 if pack_output else 3.09)
 
 
 def _length_in(values_inches, units):
@@ -569,7 +613,12 @@ def test_palmers_writes_all_five_outputs_matching_in_process_computation(
                 assert written.attrs["units"] == entry["units"]
                 assert written.attrs["references"] == entry["references"]
 
-    # scPDSI has no hard valid range, so it is written without valid_min/valid_max
+    # No Palmer output declares a valid range: NCEI's own PDSI/PHDI/PMDI reach 13.79 and its
+    # Z-index 19.74, so a CF reader honouring valid_max would mask the wettest months.
+    for variable_name in ("pdsi", "phdi", "pmdi", "zindex", "scpdsi"):
+        with xr.open_dataset(tmp_path / f"palmers_{variable_name}.nc") as dataset:
+            assert not {"valid_min", "valid_max", "valid_range"} & dataset[variable_name].attrs.keys()
+
     with xr.open_dataset(tmp_path / "palmers_scpdsi.nc") as dataset:
         attrs = dataset["scpdsi"].attrs
         entry = CF_METADATA["scpdsi"]
@@ -578,8 +627,6 @@ def test_palmers_writes_all_five_outputs_matching_in_process_computation(
         assert attrs["references"] == entry["references"]
         assert attrs["climate_indices_version"]
         assert "scPDSI" in attrs["history"]
-        assert "valid_min" not in attrs
-        assert "valid_max" not in attrs
 
     # the CLI exposes all five Palmer outputs, including the self-calibrating scPDSI
     assert {path.name for path in tmp_path.glob("palmers_*.nc")} == {
@@ -727,9 +774,9 @@ def test_pnp_matches_in_process_computation(tmp_path, precips_mm_monthly):
     "pack, peak, dtype", [(False, 20.0, "float64"), (True, 20.0, "int16"), (True, 20000.0, "float32")]
 )
 def test_pnp_ratio_metadata_and_packing(tmp_path: Path, pack: bool, peak: float, dtype: str) -> None:
-    """CLI metadata describes ratios, including zero and very large wet anomalies."""
+    """CLI metadata does not mask ratios that the kernel preserves."""
     values = np.full((2011 - _DATA_START_YEAR + 1) * 12, 10.0)
-    values[-4:] = [0.0, 5.0, 10.0, peak]
+    values[-5:] = [-5.0, 0.0, 5.0, 10.0, peak]
     precip_path = tmp_path / "precip.nc"
     _write_timeseries(precip_path, values)
     arguments = [*_common_arguments("pnp", precip_path, tmp_path / "ratios"), "--scales", "1"]
@@ -740,11 +787,10 @@ def test_pnp_ratio_metadata_and_packing(tmp_path: Path, pack: bool, peak: float,
     with xr.open_dataset(tmp_path / "ratios_pnp_01.nc") as dataset:
         written = dataset["pnp_01"]
         # These ratios are exactly representable in every selected encoding.
-        np.testing.assert_array_equal(written.values[-4:], [0.0, 0.5, 1.0, peak / 10.0])
+        np.testing.assert_array_equal(written.values[-5:], [-0.5, 0.0, 0.5, 1.0, peak / 10.0])
         assert written.attrs["units"] == "1"
         assert "ratio; 1 = 100%" in written.attrs["long_name"]
-        assert written.attrs["valid_min"] == 0.0
-        assert "valid_max" not in written.attrs
+        assert not {"valid_min", "valid_max", "valid_range"} & written.attrs.keys()
         assert written.encoding["dtype"] == np.dtype(dtype)
 
 
