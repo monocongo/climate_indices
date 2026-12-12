@@ -33,6 +33,7 @@ import study  # noqa: E402
 
 TOLERANCE = exploratory.TOLERANCE  # 1e-6, the protocol's "equivalent"
 END = exploratory.END  # the last 24 months, where a spell can still be pending
+REPORTING = 0.005  # half of the two-decimal reporting precision of protocol.md: a change a reader could see
 DOUBLE, SINGLE = exploratory.DOUBLE, exploratory.SINGLE
 INDEXES = study.INDEXES
 RESULTS = Path(__file__).resolve().parent / "results"
@@ -99,10 +100,15 @@ def differing(a: np.ndarray, b: np.ndarray) -> np.ndarray:
         return (np.isnan(a) != np.isnan(b)) | (np.abs(a - b) > TOLERANCE)
 
 
+def _gap(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """The absolute difference where both are finite, else 0."""
+    both = np.isfinite(a) & np.isfinite(b)
+    return np.abs(np.where(both, a, 0.0) - np.where(both, b, 0.0))
+
+
 def max_abs(a: np.ndarray, b: np.ndarray) -> float:
     """The largest absolute difference where both are finite."""
-    both = np.isfinite(a) & np.isfinite(b)
-    return float(np.max(np.abs(np.where(both, a, 0.0) - np.where(both, b, 0.0)), initial=0.0))
+    return float(np.max(_gap(a, b), initial=0.0))
 
 
 def attribute(reference: np.ndarray, steps: Sequence[tuple[str, np.ndarray]]) -> dict[str, list[tuple[int, int]]]:
@@ -125,14 +131,14 @@ def attribute(reference: np.ndarray, steps: Sequence[tuple[str, np.ndarray]]) ->
 
 def _bounds(a: np.ndarray, b: np.ndarray, divisions: Sequence[str]) -> dict[str, Any]:
     """The largest difference in each division, summarized over divisions."""
-    both = np.isfinite(a) & np.isfinite(b)
-    per_division = np.max(np.abs(np.where(both, a, 0.0) - np.where(both, b, 0.0)), axis=1)
+    per_division = np.max(_gap(a, b), axis=1)
     return {
         "max_abs": float(per_division.max()),
         "worst_division": divisions[int(per_division.argmax())],
         "median_over_divisions": float(np.median(per_division)),
         "divisions_over_tolerance": int((per_division > TOLERANCE).sum()),
         "months_over_tolerance": int(differing(a, b).sum()),
+        "months_over_reporting_precision": int((_gap(a, b) > REPORTING).sum()),
     }
 
 
@@ -158,6 +164,46 @@ def _by_revision(arrays: dict[str, np.ndarray], reference: np.ndarray) -> dict[s
             "max_abs": max_abs(array, reference),
         }
     return out
+
+
+def recursion_on_own_z(stages: study.Stages) -> dict[str, Any]:
+    """The library's spell recursion, run on one pdi.f build's own Z series, against that build's PDSI.
+
+    A difference left over is the recursion's, not the Z-Index's: the Z series is the same on both sides.
+    """
+    from climate_indices.drought import palmer
+
+    palmer._native = None
+    factors = palmer.DurationFactors.from_defaults()
+    national = palmer.PdiDurationFactors.from_fitted(factors.wetm, factors.wetb, factors.drym, factors.dryb)
+    with np.errstate(all="ignore"):
+        ours = np.stack(
+            [
+                palmer._pdi_recursion(z.reshape(-1, 12, 1), national).pdsi.reshape(-1)[: study.MONTHS]
+                for z in stages["z"]
+            ]
+        )
+    bad = differing(ours, stages["pdsi"])
+    return {
+        "months": int(bad.sum()),
+        "months_in_last_24": int(bad[:, -END:].sum()),
+        "months_before_last_24": int(bad[:, :-END].sum()),
+        "divisions": int(bad.any(axis=1).sum()),
+        "max_abs": max_abs(ours, stages["pdsi"]),
+    }
+
+
+def first_visible_difference(a: study.Stages, b: study.Stages, division: int) -> dict[str, Any]:
+    """Where one division's PDSI first differs by more than REPORTING, and how far Z differs there."""
+    gap = _gap(a["pdsi"][division], b["pdsi"][division])
+    month = int(np.argmax(gap > REPORTING))
+    return {
+        "months_over_reporting_precision": int((gap > REPORTING).sum()),
+        "first_year": study.START_YEAR + month // 12,
+        "first_month": month % 12 + 1,
+        "z_difference_there": float(abs(a["z"][division][month] - b["z"][division][month])),
+        "max_z_difference_in_division": float(_gap(a["z"][division], b["z"][division]).max()),
+    }
 
 
 # --- the pdi.f runs ---------------------------------------------------------
@@ -261,7 +307,9 @@ def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
             "double_single_process_vs_per_process": {
                 key: _bounds(double_registered[key], each_double[key], divisions) for key in ("z", *INDEXES)
             },
+            "single_vs_double_per_process_stages": _stage_table(each_single, each_double),
         },
+        "recursion_on_own_z": {"double": recursion_on_own_z(each_double), "single": recursion_on_own_z(each_single)},
         "library_main_vs_pdi_f_double_single_process": {
             key: _bounds(main[key], double_registered[key], divisions) for key in ("z", *INDEXES)
         },
@@ -269,6 +317,10 @@ def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
         "library_changed_between_R0_and_main": {},
         "attribution": {},
     }
+    worst = divisions.index(document["pdi_f_builds"]["single_vs_double_per_process"]["pdsi"]["worst_division"])
+    document["pdi_f_builds"]["worst_pdsi_division_single_vs_double"] = first_visible_difference(
+        each_single, each_double, worst
+    )
     for key in ("z", *INDEXES):
         document["by_revision"][key] = _by_revision(
             {label: stages[key] for label, (stages, _) in loaded.items()}, each_double[key]
