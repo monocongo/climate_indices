@@ -167,13 +167,15 @@ REFIMPL-46 ([#1661](https://github.com/monocongo/climate_indices/issues/1661)); 
 [`pdi-f-fidelity.md`](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/pdi-f-fidelity.md).
 
 - **Agreement before the flush fixes.** On the 344 fixture divisions, against a
-  double-precision `pdi.f` build run one division per process, the library before
-  [#1665](https://github.com/monocongo/climate_indices/issues/1665) agreed in every month:
-  the water-balance terms and coefficients within 3.2e-11, Z within 4.2e-12, and PDSI,
-  PHDI and PMDI within 5.5e-12. The earlier figure of 1.2e-14 was not reproduced. The
+  double-precision `pdi.f` build run one division per process, the library agreed in every
+  month. At the run commit (`89dac7f1`) the water-balance terms, the coefficients and K
+  differ by at most 6.6e-12 and the departures by at most 3.3e-11 (report section 4.1). At
+  R0, before [#1665](https://github.com/monocongo/climate_indices/issues/1665), Z differs by
+  at most 4.3e-12, PDSI and PHDI by at most 3.3e-12, and PMDI by at most 5.6e-12; no step
+  changes Z. The earlier figure of 1.2e-14 was not reproduced. The
   single-precision build, reading the fixture's PE, differs from the double-precision one
   by at most 2.8e-5 in Z and 3.9e-5 in the coefficients. In PDSI one 14-month episode, in
-  division 0907, differs by up to 1.09, after Z differences of at most 2.5e-6: the
+  division 0907, differs by up to 1.09, after Z differences of at most 2.6e-6: the
   spell-end test at `pdi.f` 646 in 1915-05 gives 99.99997% for the double-precision
   build and 100.00006% for the single (computed from each build's Z). These figures cover the fixture's PE (so not `pdi.f`'s own PE),
   the Python backend, records that end in December, and one compiler on one platform; the

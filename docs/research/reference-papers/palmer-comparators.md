@@ -164,7 +164,7 @@ comparison on the same 344 divisions: the library reproduces a double-precision 
 to within 1.2e-14, and the published single-precision build differs from that build by at most
 2.8e-5. This run is not directly comparable, because it patches `pdi.f`'s parameter statement,
 restricts `soilcnst.asc` to rows 59 onward, and fixes its own period. Reconciling the 2.8e-5
-bound with the 1.4% measured here is REFIMPL-31's. REFIMPL-46 has since run both builds one division per process ([`pdi-f-fidelity.md`](pdi-f-fidelity.md) section 4.4): Z differs by at most 2.8e-5, and the library matches a double-precision `pdi.f` to 5.5e-12 before the flush fixes; D9's 1.2e-14 was not reproduced.
+bound with the 1.4% measured here is REFIMPL-31's. REFIMPL-46 has since run both builds one division per process ([`pdi-f-fidelity.md`](pdi-f-fidelity.md) section 4.4): Z differs by at most 2.8e-5, and the library matches a double-precision `pdi.f` to 5.6e-12 before the flush fixes; D9's 1.2e-14 was not reproduced.
 
 ### `JonKing93/pdsi`
 
