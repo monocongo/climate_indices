@@ -110,10 +110,11 @@ def test_custom_registration_rejects_an_invalid_output_scale_before_dask_compute
 ) -> None:
     """A registration without validators still rejects a bad scale at call time, whoever declares the range."""
     wrapped = _registered_spi(cf_metadata=cf_metadata)
+    chunked_precip = sample_monthly_precip_da.chunk({"time": -1})
 
     with pytest.raises(InvalidArgumentError, match="output_scale"):
         wrapped(
-            sample_monthly_precip_da.chunk({"time": -1}),
+            chunked_precip,
             scale=3,
             distribution=indices.Distribution.gamma,
             output_scale="log",
