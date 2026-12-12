@@ -168,7 +168,9 @@ def test_pack_flag_is_opt_in_and_packs_spi_to_int16(tmp_path, precips_mm_monthly
     with xr.open_dataset(tmp_path / "plain_spi_gamma_06.nc", mask_and_scale=False) as plain:
         assert plain["spi_gamma_06"].dtype == np.dtype("float64")
     with xr.open_dataset(tmp_path / "packed_spi_gamma_06.nc", mask_and_scale=False) as raw:
-        assert raw["spi_gamma_06"].dtype == np.dtype("int16")
+        variable = raw["spi_gamma_06"]
+        assert variable.dtype == np.dtype("int16")
+        assert (variable.attrs["valid_min"], variable.attrs["valid_max"]) == (-30900, 30900)
     with (
         xr.open_dataset(tmp_path / "plain_spi_gamma_06.nc") as plain,
         xr.open_dataset(tmp_path / "packed_spi_gamma_06.nc") as packed,
@@ -176,9 +178,9 @@ def test_pack_flag_is_opt_in_and_packs_spi_to_int16(tmp_path, precips_mm_monthly
         np.testing.assert_allclose(packed["spi_gamma_06"].values, plain["spi_gamma_06"].values, atol=5e-5 + 1e-12)
         # history and the provenance record are stamped to the second, and the two
         # runs can straddle a second boundary
-        timestamped = {"history", PROVENANCE_ATTR}
-        assert {k: v for k, v in packed["spi_gamma_06"].attrs.items() if k not in timestamped} == {
-            k: v for k, v in plain["spi_gamma_06"].attrs.items() if k not in timestamped
+        changed = {"history", PROVENANCE_ATTR, "valid_min", "valid_max"}
+        assert {k: v for k, v in packed["spi_gamma_06"].attrs.items() if k not in changed} == {
+            k: v for k, v in plain["spi_gamma_06"].attrs.items() if k not in changed
         }
 
 
@@ -439,12 +441,13 @@ def test_spei_uses_provided_pet_file_and_matches_in_process_computation(
         np.testing.assert_allclose(dataset["spei_gamma_06"].values[0], expected, equal_nan=True)
 
 
+@pytest.mark.parametrize("pack", [False, True])
 @pytest.mark.parametrize(
     ("output_scale", "valid_min", "valid_max"),
     [("probability", 0.0, 1.0), ("bounded", -1.0, 1.0)],
 )
 def test_spei_output_scale_declares_its_own_range(
-    tmp_path, precips_mm_monthly, pet_thornthwaite_mm, output_scale, valid_min, valid_max
+    tmp_path, precips_mm_monthly, pet_thornthwaite_mm, output_scale, valid_min, valid_max, pack
 ):
     precip_path = tmp_path / "precip.nc"
     pet_path = tmp_path / "pet.nc"
@@ -456,14 +459,25 @@ def test_spei_output_scale_declares_its_own_range(
             *_common_arguments("spei", precip_path, tmp_path / "spei_scaled"),
             *("--scales", "6", "--netcdf_pet", str(pet_path), "--var_name_pet", "pet"),
             *("--output_scale", output_scale),
+            *(["--pack"] if pack else []),
         ]
     )
 
     var_name = f"spei_gamma_06_{output_scale}"
-    with xr.open_dataset(tmp_path / f"spei_scaled_{var_name}.nc") as dataset:
-        attrs = dataset[var_name].attrs
+    with xr.open_dataset(tmp_path / f"spei_scaled_{var_name}.nc", mask_and_scale=False) as dataset:
+        variable = dataset[var_name]
+        attrs = variable.attrs
         assert attrs["climate_indices_variant"] == output_scale
-        assert (attrs["valid_min"], attrs["valid_max"]) == (valid_min, valid_max)
+        if pack:
+            assert variable.dtype == np.dtype("int16")
+            assert np.asarray(attrs["valid_min"]).dtype == variable.dtype
+            assert np.asarray(attrs["valid_max"]).dtype == variable.dtype
+            assert (attrs["valid_min"], attrs["valid_max"]) == (valid_min * 10000, valid_max * 10000)
+            stored = variable.values[variable.values != attrs["_FillValue"]]
+            assert 1 < stored.max() <= attrs["valid_max"]
+            assert stored.min() >= attrs["valid_min"]
+        else:
+            assert (attrs["valid_min"], attrs["valid_max"]) == (valid_min, valid_max)
 
 
 @pytest.mark.parametrize("pack_output", [False, True])
@@ -521,8 +535,8 @@ def test_spei_with_temperature_input_computes_and_consumes_pet(
         entry = CF_METADATA["spei"]
         assert written.attrs["long_name"] == entry["long_name"]
         assert written.attrs["units"] == entry["units"]
-        assert written.attrs["valid_min"] == -3.09
-        assert written.attrs["valid_max"] == 3.09
+        assert written.attrs["valid_min"] == (-30900 if pack_output else -3.09)
+        assert written.attrs["valid_max"] == (30900 if pack_output else 3.09)
 
 
 def _length_in(values_inches, units):

@@ -183,9 +183,21 @@ def write_netcdf_atomic(
     os.close(file_descriptor)
     try:
         if pack:
-            dataset = obj.to_dataset() if isinstance(obj, xr.DataArray) else obj
+            dataset = (obj.to_dataset() if isinstance(obj, xr.DataArray) else obj).copy(deep=False)
+            encoding = choose_netcdf_encoding(dataset)
+            # CF readers apply the bounds to stored values before decoding them.
+            for name, options in encoding.items():
+                attrs = dataset[name].attrs
+                for bound in ("valid_min", "valid_max", "valid_range"):
+                    if bound not in attrs:
+                        continue
+                    value = np.asarray(attrs[bound])
+                    if options["dtype"] == "int16":
+                        code = np.rint((value - options["add_offset"]) / options["scale_factor"])
+                        value = np.clip(code, -_INT16_MAX, _INT16_MAX)
+                    attrs[bound] = value.astype(options["dtype"])
             # xarray's default writer falls back to scipy without netCDF4, which rejects zlib.
-            dataset.to_netcdf(temporary_file, engine=engine or "h5netcdf", encoding=choose_netcdf_encoding(dataset))
+            dataset.to_netcdf(temporary_file, engine=engine or "h5netcdf", encoding=encoding)
         else:
             obj.to_netcdf(temporary_file, engine=engine)
         Path(temporary_file).replace(output_file)
