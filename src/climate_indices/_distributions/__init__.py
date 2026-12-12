@@ -53,9 +53,10 @@ class Family:
     order is today's ``compute._PARAMETER_KEYS`` order: Pearson Type III lists ``prob_zero`` first, and the
     layout of ``suitability``'s xarray output follows it. ``masses`` are the boundary-mass keys among them.
 
-    A family that sets none of ``validate``, ``resolve`` and ``transform`` (SPAI's normal and Student's t) builds
-    no fit: ``family`` rejects it, and so does every surface that builds a fit or scores candidates. SPAI alone takes
-    them, through ``fit_columns``.
+    The normal and Student's t families set none of ``validate``, ``resolve`` and ``transform``.
+    ``family`` rejects them, as do all surfaces that build a ``FittedDistribution`` or score candidates.
+    SPAI uses their ``fit_columns`` to fit pooled anomalies. ``suitability.pit_uniformity`` accepts
+    supplied probabilities from both families without fitting them.
     """
 
     keys: tuple[str, ...]
