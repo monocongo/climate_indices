@@ -269,7 +269,7 @@ def test_compare_writes_valid_records_for_the_compared_cells_only(tmp_path: Path
             "difference_class": {},
             "difference_class_share": {},
             "confusion_matrix": [[0] * 11] * 11,
-            "confusion_matrix_share": [[0.0] * 11] * 11,
+            "confusion_matrix_share": None,
         }
     assert manifest["calibration_years"] == [1901, 2025]
     assert manifest["period_label"] == "calendar month"

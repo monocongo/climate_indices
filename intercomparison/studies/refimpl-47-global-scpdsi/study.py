@@ -354,7 +354,7 @@ def compare_cells(
                     name: count / compared for name, count in classes[window, group].items()
                 },
                 "confusion_matrix": matrix.tolist(),
-                "confusion_matrix_share": (matrix / pairs if pairs else np.zeros(matrix.shape)).tolist(),
+                "confusion_matrix_share": (matrix / pairs).tolist() if pairs else None,
             }
     return records + summary_records(scalars), counts
 
