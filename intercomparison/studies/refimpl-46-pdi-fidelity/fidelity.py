@@ -184,12 +184,16 @@ def recursion_on_own_z(stages: study.Stages) -> dict[str, Any]:
             ]
         )
     bad = differing(ours, stages["pdsi"])
+    gap = _gap(ours, stages["pdsi"])
     return {
         "months": int(bad.sum()),
         "months_in_last_24": int(bad[:, -END:].sum()),
         "months_before_last_24": int(bad[:, :-END].sum()),
         "divisions": int(bad.any(axis=1).sum()),
-        "max_abs": max_abs(ours, stages["pdsi"]),
+        "max_abs": float(gap.max()),
+        "months_over_reporting_precision_before_last_24": int((gap[:, :-END] > REPORTING).sum()),
+        "max_abs_before_last_24": float(gap[:, :-END].max()),
+        "median_before_last_24": float(np.median(gap[:, :-END])),
     }
 
 
