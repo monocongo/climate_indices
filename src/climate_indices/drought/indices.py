@@ -5,7 +5,7 @@ from __future__ import annotations
 import functools
 import time
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any, ParamSpec, TypeVar, cast, overload
 
 import numpy as np
@@ -1246,6 +1246,16 @@ def _spai_period_means(calibration: np.ndarray) -> np.ndarray:
     return means
 
 
+def _spai_math(
+    distribution: Distribution,
+) -> tuple[Callable[[np.ndarray], dict[str, np.ndarray]], Callable[[np.ndarray, Mapping[str, Any]], np.ndarray]]:
+    """The pooled fit and the CDF of a family SPAI standardizes with, from the family table."""
+    entry = _distributions.FAMILIES[distribution]
+    if entry.fit_columns is None or entry.cdf is None:
+        raise ValueError(f"{distribution.value} has no pooled fit and CDF in the family table")
+    return entry.fit_columns, entry.cdf
+
+
 def _spai_fit(
     pooled: np.ndarray, distribution: Distribution, magnitude: np.ndarray | None = None
 ) -> dict[str, np.ndarray]:
@@ -1256,10 +1266,10 @@ def _spai_fit(
     ``magnitude`` is each cell's raw calibration magnitude, used as the zero-spread
     cutoff's scale; without it the pooled anomalies' own magnitude is used instead.
     """
-    entry = _distributions.FAMILIES[distribution]
-    fit_columns = entry.fit_columns
-    assert fit_columns is not None
-    parameters = {key: np.full(pooled.shape[1], np.nan) for key in entry.continuous_keys}
+    fit_columns, _ = _spai_math(distribution)
+    parameters = {
+        key: np.full(pooled.shape[1], np.nan) for key in _distributions.FAMILIES[distribution].continuous_keys
+    }
     fittable = np.count_nonzero(~np.isnan(pooled), axis=0) >= _SPAI_MIN_FIT_VALUES
     if fittable.any():
         # every fittable column has at least one valid value, so min and max are defined
@@ -1419,8 +1429,7 @@ def _spai(
             parameters = _spai_fit(
                 anomalies[period.rows].reshape(-1, folded.shape[2]), distribution, calibration_magnitude
             )
-        cdf = _distributions.FAMILIES[distribution].cdf
-        assert cdf is not None
+        _, cdf = _spai_math(distribution)
         probabilities = cdf(anomalies, parameters)
 
         result = map_non_normal_scale(probabilities, output_scale)

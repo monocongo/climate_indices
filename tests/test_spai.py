@@ -325,6 +325,14 @@ def test_rejects_distributions_outside_the_pooled_anomaly_fit(
     assert error.value.argument_name == "distribution"
 
 
+@pytest.mark.parametrize(
+    "distribution", [indices.Distribution.gamma, indices.Distribution.empirical], ids=lambda d: d.name
+)
+def test_spai_math_rejects_a_family_without_a_pooled_fit_and_cdf(distribution: indices.Distribution) -> None:
+    with pytest.raises(ValueError, match="no pooled fit and CDF"):
+        indices._spai_math(distribution)
+
+
 def test_rejects_hourly_periodicity() -> None:
     with pytest.raises(InvalidArgumentError):
         indices.spai(np.ones(8784 * 2), 24, T, 2000, 2000, 2001, compute.Periodicity.hourly)
