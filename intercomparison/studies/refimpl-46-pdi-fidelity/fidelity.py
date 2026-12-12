@@ -1,0 +1,323 @@
+"""REFIMPL-46 (issue 1661): the standard Palmer path against NCEI's pdi.f, month by month.
+
+It reuses the REFIMPL-31 harness (``../refimpl-31-palmer``): the recipe that builds ``pdi.f``, its loaders, the
+library's stage chain and the one-process-per-division runner.
+
+usage:
+    fidelity.py library OUT.npz --revision SHA [--stages]
+        pdsi() of whichever ``climate_indices`` is imported, on the Python backend, for the 344 divisions.
+        ``--stages`` also records every stage (the checkout's own code only). An earlier revision is run with
+        ``PYTHONPATH=<its extracted src>`` and no ``-I``, so that the extracted tree is the one imported.
+    fidelity.py compare --work DIR [--results DIR] [--allow-dirty]
+        needs, in DIR: pdi_f-supplied-dp and pdi_f-supplied-sp (containers/palmer-ncei-pdi/run.sh) and
+        library/{R0,R1,R2,R3,main}.npz (the ``library`` subcommand); runs both pdi.f builds once per division;
+        writes RESULTS/fidelity.json. Without ``--allow-dirty`` it refuses a checkout that has uncommitted files.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import json
+import os
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "refimpl-31-palmer"))
+import exploratory  # noqa: E402
+import study  # noqa: E402
+
+TOLERANCE = exploratory.TOLERANCE  # 1e-6, the protocol's "equivalent"
+END = exploratory.END  # the last 24 months, where a spell can still be pending
+DOUBLE, SINGLE = exploratory.DOUBLE, exploratory.SINGLE
+INDEXES = study.INDEXES
+RESULTS = Path(__file__).resolve().parent / "results"
+# Earlier revisions, oldest first: the label, the commit, and the change that took the previous one to it.
+# R0 is the first parent of the merge of #1685; the fixes then merged in this order.
+CHAIN = (
+    ("R0", "394c23fa4d517e47b16489529c0682c744e7e4dd", "before #1665 (after #1664)"),
+    ("R1", "0f37cefad378dc0bac78733e4c13b9cf6f481069", "#1665 (stale k8max re-flush)"),
+    ("R2", "0fb9c78a95eac958471d9ae5353e7fe5e33e7aa0", "#1662 (PMDI tie)"),
+    ("R3", "4aadaa0ae26bec54050d7a1f7cbbe20516cfa931", "#1666 (pending-month PMDI)"),
+)
+LATER = "later changes on main"
+UNATTRIBUTED = "unattributed"
+
+
+# --- the library runs -------------------------------------------------------
+
+
+def run_library(out: Path, revision: str, with_stages: bool) -> None:
+    import climate_indices
+    from climate_indices.drought import palmer
+
+    palmer._native = None  # the Python backend; Rust is bit-identical to it (#1636)
+    environment = study._provenance.environment(study.ROOT)
+    awc = json.loads((study.ROOT / "tests/fixture/palmer_awc.json").read_text())
+    rows: list[study.Stages] = []
+    for division in study.all_divisions():
+        directory = study.ROOT / "tests/fixture/palmer" / division
+        precips = np.load(directory / "precips.npy").astype(np.float64)
+        pet = np.load(directory / "pet.npy").astype(np.float64)
+        if with_stages:
+            rows.append(study.library_stages(precips, pet, awc[division], "pdsi"))
+            continue
+        with np.errstate(all="ignore"):
+            pdsi, phdi, pmdi, z, _ = palmer.pdsi(
+                precips, pet, awc[division], study.START_YEAR, study.CAL_FIRST, study.CAL_LAST
+            )
+        rows.append({"pdsi": pdsi, "phdi": phdi, "pmdi": pmdi, "z": z})
+    package = Path(climate_indices.__file__).resolve().parent
+    meta = {
+        "revision": revision,
+        "package": str(package),
+        "source_sha256": study._provenance.artifact_sha256(package),
+        "git_commit": environment["git_commit"],
+        "git_dirty": environment["git_dirty"],
+    }
+    out.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(out, _meta=np.array(json.dumps(meta)), **study.stack(rows))
+
+
+def load_library(path: Path) -> tuple[study.Stages, dict[str, Any]]:
+    with np.load(path) as data:
+        stages = {name: data[name] for name in data.files if name != "_meta"}
+        meta: dict[str, Any] = json.loads(str(data["_meta"]))
+    return stages, meta
+
+
+# --- measures ---------------------------------------------------------------
+
+
+def differing(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Months that differ by more than TOLERANCE; a value on one side only is a difference."""
+    with np.errstate(invalid="ignore"):
+        return (np.isnan(a) != np.isnan(b)) | (np.abs(a - b) > TOLERANCE)
+
+
+def max_abs(a: np.ndarray, b: np.ndarray) -> float:
+    """The largest absolute difference where both are finite."""
+    both = np.isfinite(a) & np.isfinite(b)
+    return float(np.max(np.abs(np.where(both, a, 0.0) - np.where(both, b, 0.0)), initial=0.0))
+
+
+def attribute(reference: np.ndarray, steps: Sequence[tuple[str, np.ndarray]]) -> dict[str, list[tuple[int, int]]]:
+    """Name the step that started each difference between the last of ``steps`` and ``reference``.
+
+    ``steps`` runs oldest first as (name of the change that produced it, array); the first name is not used.
+    A month that differs from ``reference`` at the end belongs to the step where its unbroken run of
+    differences began. A run that reaches the first array never matched, and is UNATTRIBUTED.
+    Months are (division row, month index); an array row is one division.
+    """
+    bad = np.stack([differing(reference, array) for _, array in steps])
+    length = np.cumprod(bad[::-1], axis=0).sum(axis=0)  # differing steps in a row, counting back from the last
+    start = len(steps) - length
+    named: dict[str, list[tuple[int, int]]] = {}
+    for row, month in zip(*np.nonzero(length), strict=True):
+        label = UNATTRIBUTED if start[row, month] == 0 else steps[start[row, month]][0]
+        named.setdefault(label, []).append((int(row), int(month)))
+    return named
+
+
+def _bounds(a: np.ndarray, b: np.ndarray, divisions: Sequence[str]) -> dict[str, Any]:
+    """The largest difference in each division, summarized over divisions."""
+    both = np.isfinite(a) & np.isfinite(b)
+    per_division = np.max(np.abs(np.where(both, a, 0.0) - np.where(both, b, 0.0)), axis=1)
+    return {
+        "max_abs": float(per_division.max()),
+        "worst_division": divisions[int(per_division.argmax())],
+        "median_over_divisions": float(np.median(per_division)),
+        "divisions_over_tolerance": int((per_division > TOLERANCE).sum()),
+        "months_over_tolerance": int(differing(a, b).sum()),
+    }
+
+
+def _stage_table(library: study.Stages, reference: study.Stages) -> dict[str, Any]:
+    return {
+        stage: {
+            "max_abs": max_abs(library[stage], reference[stage]),
+            "months_over_tolerance": int(differing(library[stage], reference[stage]).sum()),
+            "mask_mismatch": int((np.isnan(library[stage]) != np.isnan(reference[stage])).sum()),
+        }
+        for stage in study.comparable_stages(library, reference)
+    }
+
+
+def _by_revision(arrays: dict[str, np.ndarray], reference: np.ndarray) -> dict[str, Any]:
+    out = {}
+    for label, array in arrays.items():
+        bad = differing(array, reference)
+        out[label] = {
+            "months": int(bad.sum()),
+            "months_in_last_24": int(bad[:, -END:].sum()),
+            "divisions": int(bad.any(axis=1).sum()),
+            "max_abs": max_abs(array, reference),
+        }
+    return out
+
+
+# --- the pdi.f runs ---------------------------------------------------------
+
+
+def per_process(work: Path, name: str, divisions: Sequence[str]) -> tuple[study.Stages, str]:
+    """One process per division, as exploratory.pdi_per_process does; also the executable's SHA-256."""
+    run = study.run_directory(name, work)
+    executable, soil = run / "pdi", run / "../upstream/soilcnst_div.asc"
+
+    def one(division: str) -> study.Stages:
+        return exploratory._one_process(executable, soil, run / exploratory.FORT14, division)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+        rows = list(pool.map(one, divisions))
+    return {key: np.concatenate([row[key] for row in rows]) for key in rows[0]}, study.contract.sha256_file(executable)
+
+
+def _check_run(work: Path, name: str, commit: str, mode: str) -> dict[str, Any]:
+    record: dict[str, Any] = study.contract.read_json(study.run_directory(name, work) / study._provenance.FILENAME)
+    problems = [
+        f"{name}: {what}"
+        for what, ok in (
+            (f"made at {record['git_commit']}, compared at {commit}", record["git_commit"] == commit),
+            ("made from a modified working tree", not record["git_dirty"]),
+            (f"recorded mode {record.get('mode')!r}, expected {mode!r}", record.get("mode") == mode),
+        )
+        if not ok
+    ]
+    if problems:
+        raise SystemExit("not a run of this checkout:\n  " + "\n  ".join(problems))
+    return record
+
+
+# --- the comparison ---------------------------------------------------------
+
+
+def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
+    started_at = study._provenance.snapshot(study.ROOT)
+    harness = study._provenance.environment(study.ROOT)
+    if harness["git_dirty"] and not allow_dirty:
+        raise SystemExit("the checkout has uncommitted files; commit them first, or pass --allow-dirty")
+    commit = str(harness["git_commit"])
+    divisions = study.all_divisions()
+    records = {
+        DOUBLE: _check_run(work, DOUBLE, commit, "supplied-dp"),
+        SINGLE: _check_run(work, SINGLE, commit, "supplied-sp"),
+    }
+    registered = {name: study.load_run(name, work, divisions) for name in (DOUBLE, SINGLE)}
+    if registered[DOUBLE] is None or registered[SINGLE] is None:
+        raise SystemExit("a pdi.f run is absent")
+    double_registered, single_registered = registered[DOUBLE], registered[SINGLE]
+    each_double, digest_double = per_process(work, DOUBLE, divisions)
+    each_single, digest_single = per_process(work, SINGLE, divisions)
+
+    loaded = {label: load_library(work / "library" / f"{label}.npz") for label in (*(c[0] for c in CHAIN), "main")}
+    wanted = {**{label: revision for label, revision, _ in CHAIN}, "main": commit}
+    if problems := [
+        f"{label}: recorded revision {meta['revision']}, expected {wanted[label]}"
+        for label, (_, meta) in loaded.items()
+        if meta["revision"] != wanted[label]
+    ]:
+        raise SystemExit("the library runs are not the chain:\n  " + "\n  ".join(problems))
+    main_meta = loaded["main"][1]
+    if main_meta["git_commit"] != commit or main_meta["git_dirty"] != harness["git_dirty"]:
+        raise SystemExit("the main library run was made from another state of the checkout")
+    main, first = loaded["main"][0], loaded["R0"][0]
+    # names[label]: the change that produced that revision from the one before it
+    steps = [(step, loaded[label][0]) for label, _, step in CHAIN] + [(LATER, main)]
+
+    document: dict[str, Any] = {
+        "harness": {key: harness[key] for key in ("git_commit", "git_dirty")},
+        "tolerance": TOLERANCE,
+        "pdi_f_sha256": records[DOUBLE]["pdi_f_sha256"],
+        "soilcnst_sha256": records[DOUBLE]["soilcnst_sha256"],
+        "compiler": {name: {k: r[k] for k in ("gfortran", "gfortran_flags")} for name, r in records.items()},
+        "executables": {
+            "double": digest_double,
+            "single": digest_single,
+            "double_is_the_refimpl31_executable": digest_double
+            == study.contract.read_json(exploratory.RECORDED)["runs"][DOUBLE]["pdi_executable_sha256"],
+        },
+        "revisions": [
+            {
+                "label": label,
+                "commit": wanted[label],
+                "change": step,
+                "source_sha256": loaded[label][1]["source_sha256"],
+            }
+            for label, _, step in CHAIN
+        ]
+        + [{"label": "main", "commit": commit, "change": LATER, "source_sha256": main_meta["source_sha256"]}],
+        "library_main_vs_pdi_f_double_per_process": _stage_table(main, each_double),
+        "pdi_f_builds": {
+            "single_vs_double_per_process": {
+                key: _bounds(each_single[key], each_double[key], divisions) for key in ("z", *INDEXES)
+            },
+            "single_vs_double_single_process": {
+                key: _bounds(single_registered[key], double_registered[key], divisions) for key in ("z", *INDEXES)
+            },
+            "double_single_process_vs_per_process": {
+                key: _bounds(double_registered[key], each_double[key], divisions) for key in ("z", *INDEXES)
+            },
+        },
+        "library_main_vs_pdi_f_double_single_process": {
+            key: _bounds(main[key], double_registered[key], divisions) for key in ("z", *INDEXES)
+        },
+        "by_revision": {},
+        "library_changed_between_R0_and_main": {},
+        "attribution": {},
+    }
+    for key in ("z", *INDEXES):
+        document["by_revision"][key] = _by_revision(
+            {label: stages[key] for label, (stages, _) in loaded.items()}, each_double[key]
+        )
+        moved = differing(first[key], main[key])
+        document["library_changed_between_R0_and_main"][key] = {
+            "months": int(moved.sum()),
+            "months_in_last_24": int(moved[:, -END:].sum()),
+            "months_before_last_24": int(moved[:, :-END].sum()),
+            "max_abs": max_abs(first[key], main[key]),
+        }
+    for key in INDEXES:
+        named = attribute(each_double[key], [(step, stages[key]) for step, stages in steps])
+        document["attribution"][key] = {
+            "counts": {label: len(months) for label, months in named.items()},
+            "months_before_last_24": {
+                label: sum(month < study.MONTHS - END for _, month in months) for label, months in named.items()
+            },
+            "months": {
+                label: [[divisions[row], study.START_YEAR + month // 12, month % 12 + 1] for row, month in months]
+                for label, months in named.items()
+            },
+        }
+    if study._provenance.snapshot(study.ROOT) != started_at:
+        raise SystemExit("the checkout changed during the comparison; nothing written")
+    results.mkdir(parents=True, exist_ok=True)
+    study.contract.write_json(results / "fidelity.json", study.metrics.jsonable(document))
+    return document
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=("library", "compare"))
+    parser.add_argument("out", nargs="?", type=study.contract.path_arg, help="library: the .npz to write")
+    parser.add_argument("--revision", help="library: the commit whose src is imported")
+    parser.add_argument("--stages", action="store_true")
+    parser.add_argument("--work", type=study.contract.path_arg)
+    parser.add_argument("--results", type=study.contract.path_arg, default=RESULTS)
+    parser.add_argument("--allow-dirty", action="store_true")
+    arguments = parser.parse_args(argv)
+    if arguments.command == "library":
+        if arguments.out is None or arguments.revision is None:
+            parser.error("library needs OUT.npz and --revision")
+        run_library(arguments.out, arguments.revision, arguments.stages)
+    else:
+        if arguments.work is None:
+            parser.error("compare needs --work")
+        compare(arguments.work, arguments.results, arguments.allow_dirty)
+
+
+if __name__ == "__main__":
+    main()
