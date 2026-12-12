@@ -51,7 +51,7 @@ Evidence differs by index, and the repository records the difference rather than
 
 The optional Rust backend has a separate check. A parity registry runs each ported kernel through the Rust extension and the Python implementation on generated inputs and compares the results within a stated tolerance. See [Architecture](architecture.md#parity-tolerance).
 
-## What it aims for
+## Goals
 
 - We aim to cite the source of each method choice and document where the code differs.
 - We aim to expose those choices as arguments and record them with the output.
