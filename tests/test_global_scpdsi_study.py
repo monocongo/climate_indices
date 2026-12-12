@@ -6,6 +6,7 @@ import argparse
 import collections
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -425,3 +426,12 @@ def test_compare_cells_summarizes_a_sample_with_no_compared_cell() -> None:
         (group, size, 0) for group, size in sizes.items()
     }
     assert summaries(nothing, 17).keys() == none.keys()
+
+
+def test_provenance_ignores_inherited_git_variables(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    head = study._git("rev-parse", "HEAD")
+    subprocess.run(["git", "init", "--quiet", str(tmp_path)], check=True)
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(tmp_path))
+    assert study._provenance.snapshot(study.ROOT).partition("+")[0] == head
+    assert study._git("rev-parse", "HEAD") == head

@@ -26,7 +26,6 @@ import collections
 import datetime
 import hashlib
 import re
-import subprocess  # nosec B404 # runs only git, with literal arguments and no shell
 import sys
 import time
 from collections.abc import Sequence
@@ -349,10 +348,7 @@ def compare_cells(
 
 
 def _git(*arguments: str) -> str:
-    result = subprocess.run(  # nosec B603 B607 # git from PATH, literal subcommands, no shell
-        ["git", *arguments], cwd=ROOT, check=True, capture_output=True, text=True
-    )
-    return result.stdout.strip()
+    return _provenance._git(ROOT, *arguments)
 
 
 def preregistration(tag: str | None) -> dict[str, str] | None:
