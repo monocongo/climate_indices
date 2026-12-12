@@ -1,7 +1,7 @@
 {
   "endpoint": "https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.10/cruts.2604091129.v4.10/",
   "dataset": "CRU TS 4.10, run 2604091129; CRU scPDSI 1903-2025; Webb et al. (2000) root-zone water storage",
-  "retrieved_basis": "UTC clock after the last byte had arrived; for the product, the time curl -R set its modification time on completion",
+  "retrieved_basis": "UTC clock after the last byte had arrived; curl -R copied each file's server Last-Modified time into its modification time",
   "files": {
     "pre": {
       "url": "https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.10/cruts.2604091129.v4.10/pre/cru_ts4.10.1901.2025.pre.dat.nc.gz",
