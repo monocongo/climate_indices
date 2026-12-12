@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 ROOT = Path(__file__).parent.parent
 _SPEC = importlib.util.spec_from_file_location(
@@ -76,3 +77,67 @@ def test_the_source_digest_ignores_bytecode_and_extensions(tmp_path: Path) -> No
 
     (package / "a.py").write_text("x = 2\n")
     assert fidelity.source_sha256(package) != digest
+
+
+def _inputs() -> tuple[dict, dict, dict]:
+    """A consistent set of inputs for `_check_inputs`: four extracted revisions, `main`, and two pdi.f builds."""
+    loaded = {
+        label: (
+            {"z": np.zeros((1, 1))},
+            {"package": f"/w/{label}/src/climate_indices", "source_sha256": f"digest-{label}"},
+        )
+        for label in ("R0", "R1")
+    }
+    package = fidelity.study.ROOT / "src" / "climate_indices"
+    loaded["main"] = (
+        {"z": np.zeros((1, 1))},
+        {"package": str(package), "source_sha256": fidelity.source_sha256(package)},
+    )
+    shared = {"pdi_f_sha256": "p", "soilcnst_sha256": "s"}
+    records = {
+        fidelity.DOUBLE: {**shared, "pdi_executable_sha256": "dp"},
+        fidelity.SINGLE: {**shared, "pdi_executable_sha256": "sp"},
+    }
+    return loaded, records, {fidelity.DOUBLE: "dp", fidelity.SINGLE: "sp"}
+
+
+def test_check_inputs_accepts_the_chain_and_names_each_way_it_can_be_wrong() -> None:
+    loaded, records, digests = _inputs()
+    pinned = {"R0": "digest-R0", "R1": "digest-R1"}
+    fidelity._check_inputs(loaded, records, digests, {"z"}, pinned)
+
+    def refused(**changes: object) -> str:
+        bad_loaded, bad_records, bad_digests = _inputs()
+        bad_loaded.update(changes.get("loaded", {}))  # type: ignore[arg-type]
+        bad_digests.update(changes.get("digests", {}))  # type: ignore[arg-type]
+        stages = changes.get("stages", {"z"})
+        with pytest.raises(SystemExit) as raised:
+            fidelity._check_inputs(bad_loaded, bad_records, bad_digests, stages, pinned)  # type: ignore[arg-type]
+        return str(raised.value)
+
+    assert "not an extracted R1/src/climate_indices" in refused(
+        loaded={"R1": ({"z": np.zeros((1, 1))}, {"package": "/w/R0/src/climate_indices", "source_sha256": "digest-R1"})}
+    )
+    assert "not the source of its commit" in refused(
+        loaded={"R1": ({"z": np.zeros((1, 1))}, {"package": "/w/R1/src/climate_indices", "source_sha256": "other"})}
+    )
+    assert "the same source tree" in refused(
+        loaded={"R1": ({"z": np.zeros((1, 1))}, {"package": "/w/R1/src/climate_indices", "source_sha256": "digest-R0"})}
+    )
+    assert "not the one its provenance names" in refused(digests={fidelity.SINGLE: "someone else's executable"})
+    assert "stages ['pdsi'] are absent" in refused(stages={"z", "pdsi"})
+
+
+def test_first_branch_difference_finds_the_month_two_series_part_ways() -> None:
+    quiet = np.zeros(24)
+    dry = quiet.copy()
+    dry[5] = -4.0  # X2 = -4/3 reaches -1 with X3 zero, so a drought is established in month 6
+
+    assert fidelity.first_branch_difference({"a": quiet, "b": quiet.copy()}) is None
+    found = fidelity.first_branch_difference({"a": quiet, "b": dry})
+    assert found is not None
+    assert (found["year"], found["month"]) == (fidelity.study.START_YEAR, 6)
+    assert found["a"]["z"] == 0.0
+    assert found["b"]["z"] == -4.0
+    assert found["a"]["x3"] == 0.0
+    assert found["b"]["x3"] < -1.0

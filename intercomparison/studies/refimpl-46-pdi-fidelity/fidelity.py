@@ -46,6 +46,14 @@ CHAIN = (
     ("R2", "0fb9c78a95eac958471d9ae5353e7fe5e33e7aa0", "#1662 (PMDI tie)"),
     ("R3", "4aadaa0ae26bec54050d7a1f7cbbe20516cfa931", "#1666 (pending-month PMDI)"),
 )
+# The digest `source_sha256` gives for `git archive <commit> src` of each revision above. A tree extracted from another
+# commit, or edited, has another digest, so `compare` can tell the label's commit from a mislabelled directory.
+SOURCE_SHA256 = {
+    "R0": "1aabd51e7c445aee8ea102a05e9e0198597219fef75f51c042a8d64ba5b4ac32",
+    "R1": "f2225153a45e885abb5fdb936abf63c5a5e109e00e095ab26aee244b069c3a89",
+    "R2": "123ab5adfbb7df1bb7b8f4c7ba094566a606d8b4020fc4bc69104716a1bd6577",
+    "R3": "58b85c438534cfc1eeb08e89c170f023efff24587a381d8d75ff824a9ab1e78f",
+}
 LATER = "later changes on main"
 UNATTRIBUTED = "unattributed"
 
@@ -286,7 +294,7 @@ def first_branch_difference(series: dict[str, np.ndarray]) -> dict[str, Any] | N
         return rows
 
     def branch(row: dict[str, Any]) -> tuple[Any, ...]:
-        return (row["pending_months"], row["x3"] == 0, bool(np.sign(row["x3"])), abs(row["x3"]) > 0.5)
+        return (row["pending_months"], float(np.sign(row["x3"])), abs(row["x3"]) > 0.5)
 
     (name_a, z_a), (name_b, z_b) = series.items()
     rows_a, rows_b = trace(z_a), trace(z_b)
@@ -341,6 +349,7 @@ def _check_inputs(
     records: dict[str, dict[str, Any]],
     digests: dict[str, str],
     stage_names: set[str],
+    pinned: dict[str, str] = SOURCE_SHA256,
 ) -> None:
     """Refuse library runs and pdi.f runs that are not what the report says they are."""
     problems: list[str] = []
@@ -357,6 +366,8 @@ def _check_inputs(
                 problems.append("main: this checkout's source is not the source that was run")
         elif package.parts[-3:] != (label, "src", "climate_indices"):
             problems.append(f"{label}: imported {package}, not an extracted {label}/src/climate_indices")
+        elif meta["source_sha256"] != pinned[label]:
+            problems.append(f"{label}: the source that was run is not the source of its commit")
     for name, digest in digests.items():
         if digest != records[name]["pdi_executable_sha256"]:
             problems.append(f"{name}: the executable run is not the one its provenance names")
