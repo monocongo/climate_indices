@@ -1,0 +1,16 @@
+{
+  "source": "Copernicus Climate Change Service (C3S) Climate Data Store, ERA5 hourly time series on single levels from 1940 to present, produced by ECMWF",
+  "url": "https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels-timeseries",
+  "download_date": "2026-12-11",
+  "subset_description": "Benchmark input tier T3/era5-pm: for the local mean solar days 1940-01-03 through 2024-12-31, the daily maximum and minimum 2 m temperature (K), mean 2 m dewpoint (K), mean surface pressure (Pa), mean 10 m wind speed (m s-1) and daily total surface solar radiation downwards (J m-2) at the ERA5 nodes of the 1,000 T3/global-sample cell centres listed in intercomparison/inputs/t3/selection.json, built from hourly values by intercomparison/era5_pm.py. The tier is identified by its content digest, which the script defines.",
+  "checksum_sha256": "f9d77b89ea6daaf5ed8653a1d67f96db994094a0ede3a51dad13f5da877bb424",
+  "fixture_version": "1.0.0",
+  "validation_tolerance": {
+    "rtol": 0,
+    "atol": 0
+  },
+  "citation": "Hersbach, H., B. Bell, P. Berrisford, et al. (2020): The ERA5 global reanalysis. Quarterly Journal of the Royal Meteorological Society, 146(730), 1999-2049. doi:10.1002/qj.3803. ERA5 hourly time series data on single levels from 1940 to present, Copernicus Climate Change Service (C3S) Climate Data Store (CDS), doi:10.24381/1cf1ad76. Accessed 2026-12-11.",
+  "doi": "10.24381/1cf1ad76",
+  "license": "CC-BY-4.0, as the dataset page and its licence file state. The series are values computed from hourly ERA5 data, not Copernicus's original files. The pages read gave no attribution wording and no statement on sharing derived files in a public repository. The CDS terms say that content may only be used under the licence attributed to it, and that a registration, and the licence accepted under it, applies only to its named holder.",
+  "notes": "ERA5 is a reanalysis. Each series is the value at the ERA5 0.25 degree node whose latitude and longitude equal the cell centre, so every node equals its cell centre. A CRU TS 0.5 degree cell mean is not an ERA5 node value, so a difference between a T3 CRU series and the series here is not only a difference between implementations. One file, cell -33.25:25.75, was retrieved with a request at latitude -33.26, because the cached result of the request at the centre could not be downloaded; the node is the same. A later retrieval may differ if C3S reissues the data. The tier file is not committed; sources.json holds one size and one SHA-256 for each cell. download_date is the UTC date of the last retrieval."
+}
