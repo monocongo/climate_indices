@@ -243,7 +243,12 @@ def test_build_index_attrs_drops_input_cell_methods() -> None:
     assert "cell_methods" not in attrs
 
 
-def test_build_index_attrs_drops_the_inputs_own_valid_range() -> None:
+@pytest.mark.parametrize(
+    ("cf_key", "declared"),
+    [("spi", {"valid_min": -3.09, "valid_max": 3.09}), ("pdsi", {})],
+    ids=["registry_range", "no_range"],
+)
+def test_build_index_attrs_carries_the_registry_range_never_the_inputs(cf_key: str, declared: dict[str, float]) -> None:
     source = xr.DataArray(
         np.array([1.0]),
         dims=("time",),
@@ -255,13 +260,10 @@ def test_build_index_attrs_drops_the_inputs_own_valid_range() -> None:
             "actual_range": [0.0, 10.0],
         },
     )
-    attrs = _cli_output.build_index_attrs(
-        source, "spi", index_name="SPI", extra={"valid_min": -3.09, "valid_max": 3.09}
-    )
-    assert attrs["valid_min"] == -3.09
-    assert attrs["valid_max"] == 3.09
-    assert "valid_range" not in attrs
-    assert "actual_range" not in attrs
+    attrs = _cli_output.build_index_attrs(source, cf_key, index_name=cf_key.upper())
+    assert {
+        key: attrs[key] for key in ("valid_min", "valid_max", "valid_range", "actual_range") if key in attrs
+    } == declared
 
 
 _SCALE = 1e-4
