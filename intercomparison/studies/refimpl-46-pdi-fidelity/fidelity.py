@@ -11,7 +11,8 @@ usage:
     fidelity.py compare --work DIR [--results DIR] [--allow-dirty]
         needs, in DIR: pdi_f-supplied-dp and pdi_f-supplied-sp (containers/palmer-ncei-pdi/run.sh) and
         library/{R0,R1,R2,R3,main}.npz (the ``library`` subcommand); runs both pdi.f builds once per division;
-        writes RESULTS/fidelity.json. Without ``--allow-dirty`` it refuses a checkout that has uncommitted files.
+        writes RESULTS/fidelity.json. Without ``--allow-dirty`` it refuses a checkout that has uncommitted files;
+        with it, it still refuses modified fixtures.
 """
 
 from __future__ import annotations
@@ -74,12 +75,18 @@ def source_sha256(package: Path) -> str:
     return digest.hexdigest()
 
 
+def fixtures_modified() -> bool:
+    """Whether anything under tests/fixture, which every run reads, differs from HEAD. --allow-dirty covers code only."""
+    return bool(study._provenance._git(study.ROOT, "status", "--porcelain", "--", "tests/fixture"))
+
+
 def run_library(out: Path, revision: str, with_stages: bool) -> None:
     import climate_indices
     from climate_indices.drought import palmer
 
     palmer._native = None  # the Python backend; Rust is bit-identical to it (#1636)
     environment = study._provenance.environment(study.ROOT)
+    modified = fixtures_modified()  # before the reads; checked again after them
     awc = json.loads((study.ROOT / "tests/fixture/palmer_awc.json").read_text())
     rows: list[study.Stages] = []
     for division in study.all_divisions():
@@ -101,6 +108,7 @@ def run_library(out: Path, revision: str, with_stages: bool) -> None:
         "source_sha256": source_sha256(package),
         "git_commit": environment["git_commit"],
         "git_dirty": environment["git_dirty"],
+        "fixtures_modified": modified or fixtures_modified(),
     }
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out, _meta=np.array(json.dumps(meta)), **study.stack(rows))
@@ -356,6 +364,7 @@ def _check_library_runs(
     """Refuse library runs of other revisions, or made from another state of this checkout.
 
     Whichever source a run imports, it reads the fixtures and the division order from this checkout.
+    A run that read modified fixtures, or did not record whether it did, is refused.
     """
     problems = [
         f"{label}: recorded revision {meta['revision']}, expected {wanted[label]}"
@@ -366,6 +375,11 @@ def _check_library_runs(
         f"{label}: made from another state of the checkout"
         for label, (_, meta) in loaded.items()
         if meta["git_commit"] != commit or meta["git_dirty"] != dirty
+    ]
+    problems += [
+        f"{label}: read fixtures that differ from the commit"
+        for label, (_, meta) in loaded.items()
+        if meta.get("fixtures_modified", True)
     ]
     if problems:
         raise SystemExit("the library runs are not the chain:\n  " + "\n  ".join(problems))
@@ -420,6 +434,8 @@ def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
     harness = study._provenance.environment(study.ROOT)
     if harness["git_dirty"] and not allow_dirty:
         raise SystemExit("the checkout has uncommitted files; commit them first, or pass --allow-dirty")
+    if fixtures_modified():
+        raise SystemExit("tests/fixture differs from HEAD, which every run reads; --allow-dirty covers code only")
     commit = str(harness["git_commit"])
     divisions = study.all_divisions()
     records = {
@@ -528,8 +544,8 @@ def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
                 for label, months in named.items()
             },
         }
-    if study._provenance.snapshot(study.ROOT) != started_at:
-        raise SystemExit("the checkout changed during the comparison; nothing written")
+    if study._provenance.snapshot(study.ROOT) != started_at or fixtures_modified():
+        raise SystemExit("the checkout or its fixtures changed during the comparison; nothing written")
     results.mkdir(parents=True, exist_ok=True)  # NOSONAR (S8707)
     study.contract.write_json(results / "fidelity.json", study.metrics.jsonable(document))
     return document
