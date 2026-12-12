@@ -2,8 +2,8 @@
 
 A **Distribution Family** is one ``Distribution``'s own math (``CONTEXT.md``). This package holds the
 table every surface consults, so that ``compute.FittedDistribution`` stops branching on the family name
-and a ``Distribution`` member with no entry fails when a fit is built instead of falling through to the
-log-logistic transform.
+and a ``Distribution`` member whose entry builds no fit fails when a fit is built instead of falling through to
+the log-logistic transform.
 
 Each entry still calls ``compute``'s kernels, resolvers and validators. They are looked up on ``compute``
 when called, not when this module is imported: ``compute`` imports this package, and the tests replace
@@ -12,7 +12,7 @@ imported, so this module imports ``compute`` last, after ``FAMILIES`` exists, an
 imported first. The family PRs of #1832 move a kernel into its own module here and replace its entry.
 
 SPAI's normal and Student's t location-scale have entries that hold their math and build no fit: they set no
-``validate``, ``resolve`` or ``transform``, so ``family`` rejects them as it rejects a member with no entry.
+``validate``, ``resolve`` or ``transform``, so ``family`` rejects them and a fit built from either fails.
 """
 
 from __future__ import annotations

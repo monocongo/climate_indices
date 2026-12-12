@@ -2763,7 +2763,7 @@ class FittedDistribution:
         return _distributions.family(self.distribution)
 
     def __post_init__(self) -> None:
-        """Reject a ``Distribution`` member with no table entry, instead of transforming it as log-logistic."""
+        """Reject a ``Distribution`` member whose table entry builds no fit, instead of transforming it as log-logistic."""
         _distributions.family(self.distribution)
 
     @classmethod
