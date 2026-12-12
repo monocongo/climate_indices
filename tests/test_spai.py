@@ -367,6 +367,8 @@ def test_pearson_falls_back_to_normal_when_the_l_moments_are_invalid(
     assert len(fallbacks) == 1
     assert fallbacks[0]["from_distribution"] == "pearson"
     assert fallbacks[0]["to_distribution"] == "normal"
+    assert (fallbacks[0]["reason"], fallbacks[0]["context"]) == ("invalid L-moments", "SPAI computation")
+    assert (fallbacks[0]["failure_count"], fallbacks[0]["total_count"]) == (1, 1)
 
 
 def test_fitting_params_reproduce_the_fit(seasonal: np.ndarray) -> None:
@@ -596,6 +598,8 @@ def test_iteration_cap_logs_the_unconverged_cells(
     assert len(unconverged) == 1
     assert unconverged[0]["failure_count"] == 1
     assert unconverged[0]["total_count"] == 1
+    assert (unconverged[0]["from_distribution"], unconverged[0]["reason"]) == ("t_location_scale", "iteration cap")
+    assert unconverged[0]["context"] == "SPAI computation"
 
 
 def test_spai_is_invariant_to_precipitation_units(seasonal: np.ndarray) -> None:

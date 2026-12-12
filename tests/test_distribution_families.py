@@ -1,6 +1,7 @@
 """Tests for the private distribution family table (#1832)."""
 
 import dataclasses
+import logging
 import subprocess
 import sys
 import types
@@ -1667,14 +1668,70 @@ def test_the_normal_fit_is_the_maximum_likelihood_mean_and_spread_of_each_column
     np.testing.assert_allclose(fitted["scale"], np.nanstd(pooled, axis=0), rtol=1e-14, atol=0)
 
 
-def test_the_pearson_fit_falls_back_to_the_normal_fit_with_zero_skew() -> None:
+def test_the_pearson_fit_falls_back_to_the_normal_fit_with_zero_skew(caplog: pytest.LogCaptureFixture) -> None:
     """A constant column has no L-scale, so it takes the normal fit and zero skew; a skewed column keeps its own."""
     rng = np.random.default_rng(1834)
     pooled = np.stack([rng.gamma(2.0, 3.0, 40) - 5.0, np.full(40, 2.0)], axis=1)
+    caplog.set_level(logging.WARNING)
 
     fitted = pearson_family.fit_columns(np.asfortranarray(pooled))
 
     assert set(fitted) == {"loc", "scale", "skew"}
-    assert fitted["skew"][1] == 0.0
-    assert fitted["loc"][1] == 2.0
+    assert (fitted["loc"][1], fitted["scale"][1], fitted["skew"][1]) == (2.0, 0.0, 0.0)
     assert fitted["skew"][0] != 0.0
+    assert fitted["scale"][0] != pooled[:, 0].std()  # the skewed column keeps its L-moment fit, not the normal one
+    events = [
+        record
+        for record in caplog.records
+        if isinstance(record.msg, dict) and record.msg["event"] == "distribution_fallback"
+    ]
+    assert len(events) == 1
+    assert events[0].levelno == logging.WARNING
+    assert (events[0].msg["failure_count"], events[0].msg["total_count"]) == (1, 2)
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [{"loc": np.nan, "scale": 1.0}, {"loc": 0.0, "scale": np.nan}, {"loc": np.full(3, np.nan), "scale": 1.0}],
+)
+def test_the_normal_cdf_is_nan_where_a_parameter_is(parameters: dict[str, object]) -> None:
+    """SPAI scores a cell whose fit is missing through this CDF and relies on the NaN."""
+    assert np.isnan(normal_family.cdf(np.array([-1.0, 0.0, 2.0]), parameters)).all()
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"df": np.nan, "loc": 0.0, "scale": 1.0},
+        {"df": 5.0, "loc": np.nan, "scale": 1.0},
+        {"df": 5.0, "loc": 0.0, "scale": np.nan},
+    ],
+)
+def test_the_t_cdf_is_nan_where_a_parameter_is(parameters: dict[str, object]) -> None:
+    assert np.isnan(t_family.cdf(np.array([-1.0, 0.0, 2.0]), parameters)).all()
+
+
+def test_the_t_fit_reports_only_the_columns_the_iteration_cap_stopped(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A uniform column converges within ten iterations and a Student's t(3) column does not: only that one is counted."""
+    rng = np.random.default_rng(0)
+    pooled = np.asfortranarray(np.stack([rng.standard_t(3, 200), rng.uniform(-1.0, 1.0, 200)], axis=1))
+    converged = t_family.fit_columns(pooled[:, [1]])
+    monkeypatch.setattr(t_family, "_T_FIT_MAX_ITERATIONS", 10)
+    caplog.set_level(logging.WARNING)
+
+    capped = t_family.fit_columns(pooled)
+
+    events = [
+        record
+        for record in caplog.records
+        if isinstance(record.msg, dict) and record.msg["event"] == "fit_not_converged"
+    ]
+    assert len(events) == 1
+    assert events[0].levelno == logging.WARNING
+    assert (events[0].msg["failure_count"], events[0].msg["total_count"]) == (1, 2)
+    assert (events[0].msg["reason"], events[0].msg["context"]) == ("iteration cap", "SPAI computation")
+    # a column that converged keeps the parameters it would have had alone, whatever its neighbours do
+    for key in ("df", "loc", "scale"):
+        assert capped[key][1] == converged[key][0]
