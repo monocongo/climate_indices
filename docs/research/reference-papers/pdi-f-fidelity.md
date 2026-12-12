@@ -1,7 +1,7 @@
 # The standard Palmer path against NCEI `pdi.f`, statement by statement and month by month
 
 **Ticket:** REFIMPL-46, [#1661](https://github.com/monocongo/climate_indices/issues/1661). **Map:** [#1602](https://github.com/monocongo/climate_indices/issues/1602). Follows REFIMPL-26 ([#1628](https://github.com/monocongo/climate_indices/issues/1628), the [Palmer provenance record](../../algorithm_refs/palmer-provenance.md)) and the REFIMPL-31 comparison ([`palmer-comparison.md`](palmer-comparison.md)).
-**Run:** 2026-12-11 from commit `60964ab8e0c17d5a34102e6215c860c3f0a74f52` with a clean tree, on macOS 27.2.1 arm64, Python 3.14.7, NumPy 2.4.6, GNU Fortran 16.2.0 (Homebrew GCC) with `-std=legacy -O0 -w`. Stored results: `intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json`; code: `intercomparison/studies/refimpl-46-pdi-fidelity/fidelity.py`.
+**Run:** 2026-12-11 from commit `c121c5f27c1926f1e36d6a14fadda075882cb395` with a clean tree, on macOS 27.2.1 arm64, Python 3.14.7, NumPy 2.4.6, GNU Fortran 16.2.0 (Homebrew GCC) with `-std=legacy -O0 -w`. Stored results: `intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json`; code: `intercomparison/studies/refimpl-46-pdi-fidelity/fidelity.py`.
 **Line numbers** for the library are at `8962862d`, the base of the branch this report was written on. The `pdi.f` line numbers are those of the pinned file (899 lines).
 
 ## 1. Question and answer
@@ -125,7 +125,7 @@ The reference is the double-precision build, **run once per division** in a fres
 
 ### 4.1 The library at `main` against `pdi.f`, stage by stage
 
-The library is the Python backend at `60964ab8`. "Months" counts months over 1e-6, over all 344 divisions.
+The library is the Python backend at `c121c5f2`. "Months" counts months over 1e-6, over all 344 divisions.
 
 | Stage | Largest difference | Months | | Stage | Largest difference | Months |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -152,7 +152,7 @@ The library at five revisions against the same `pdi.f` run. Each step is one mer
 | R1, after #1665 | `0f37cefa` | 177 (51) | 24 (14) | 252 (80) | 0 |
 | R2, after #1662 | `0fb9c78a` | 177 (51) | 24 (14) | 252 (80) | 0 |
 | R3, after #1666 | `4aadaa0a` | 177 (51) | 24 (14) | 858 (262) | 0 |
-| `main` | `60964ab8` | 177 (51) | 24 (14) | 858 (262) | 0 |
+| `main` | `c121c5f2` | 177 (51) | 24 (14) | 858 (262) | 0 |
 
 At R0 the largest difference is 3.3e-12 in PDSI and PHDI and 5.5e-12 in PMDI. The library output changes between R0 and `main` in exactly the 177, 24 and 858 months above (largest change 3.42, 0.619 and 5.54), and in none of the first 1,512 months of any division. Z does not change.
 
@@ -222,10 +222,10 @@ C1 and C3 need no maintainer decision. C2 is decided: the maintainer chose C2-1 
 
 ## 6. Reproduce
 
-Needs `uv`, `curl` and `gfortran`, and a clean checkout at `60964ab8` or a descendant. `run.sh` fetches `pdi.f` and stops if its SHA-256 differs. The comparison refuses a checkout with uncommitted files, and it refuses a pdi.f run made at another commit.
+Needs `uv`, `curl` and `gfortran`, and a clean checkout at `c121c5f2` or a descendant. `run.sh` fetches `pdi.f` and stops if its SHA-256 differs. The comparison refuses a checkout with uncommitted files, and it refuses a pdi.f run made at another commit.
 
 ```bash
-git checkout --detach 60964ab8e0c17d5a34102e6215c860c3f0a74f52
+git checkout --detach c121c5f27c1926f1e36d6a14fadda075882cb395
 mkdir -p intercomparison/studies/refimpl-46-pdi-fidelity/work/library
 bash docs/research/reference-papers/containers/palmer-ncei-pdi/run.sh . intercomparison/studies/refimpl-46-pdi-fidelity/work/pdi_f-supplied-dp supplied-dp
 bash docs/research/reference-papers/containers/palmer-ncei-pdi/run.sh . intercomparison/studies/refimpl-46-pdi-fidelity/work/pdi_f-supplied-sp supplied-sp
@@ -234,7 +234,7 @@ uv run python intercomparison/studies/refimpl-46-pdi-fidelity/fidelity.py librar
 uv run python intercomparison/studies/refimpl-46-pdi-fidelity/fidelity.py compare --work intercomparison/studies/refimpl-46-pdi-fidelity/work
 ```
 
-The `work/` directory is gitignored. The earlier revisions are run on the Python backend from their extracted `src/` (no `-I`, so `PYTHONPATH` is read); the extracted trees have no compiled extension. `fidelity.json` records the SHA-256 of each tree and of both executables; the double-precision executable has the digest that REFIMPL-31 recorded (`ea7e6958...`), so it is the same program.
+The `work/` directory is gitignored. The earlier revisions are run on the Python backend from their extracted `src/` (no `-I`, so `PYTHONPATH` is read); the extracted trees have no compiled extension. `fidelity.json` records the SHA-256 of each tree's Python source (names and contents, not bytecode caches), so a repeat extraction of the same commit gives the same digest, and of both executables; the double-precision executable has the digest that REFIMPL-31 recorded (`ea7e6958...`), so it is the same program.
 
 ## 7. What this does not show
 
