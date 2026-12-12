@@ -383,6 +383,17 @@ def test_iter_tier_gives_the_daily_series_of_the_file_and_a_record_of_it(
     assert (record["requested_latitude"], record["node_latitude"]) == (52.1, 52.0)
 
 
+def test_iter_tier_records_the_request_latitude_and_checks_the_node_against_the_cell(
+    tmp_path: Path, hourly: dict[str, np.ndarray]
+) -> None:
+    # The cell was retrieved at -33.26 (REQUEST_LATITUDE); the node must still be the cell centre's.
+    _write_raw(path=tmp_path / "-33.25_25.75.download", hours=HOURS, series=hourly, lat=-33.25, lon=25.75)
+    ((name, node, _, record),) = era5.iter_tier(locations=[("-33.25:25.75", -33.25, 25.75)], raw=tmp_path)
+    assert (name, node) == ("-33.25:25.75", (-33.25, 25.75))
+    assert (record["requested_latitude"], record["requested_longitude"]) == (-33.26, 25.75)
+    assert (record["node_latitude"], record["node_longitude"]) == (-33.25, 25.75)
+
+
 @pytest.mark.parametrize(("lat", "lon"), [(53.0, 5.25), (52.13, 5.25), (52.0, 5.38), (52.0, 6.25), (52.0, -5.25)])
 def test_iter_tier_refuses_a_node_that_is_not_the_nearest_to_the_request(raw_dir: Path, lat: float, lon: float) -> None:
     with pytest.raises(SystemExit, match="not the nearest"):
@@ -597,6 +608,16 @@ def test_fetch_only_requests_the_one_named_location(tmp_path: Path, monkeypatch:
     assert sorted(path.name for path in tmp_path.iterdir()) == ["KNMI260.download"]
 
 
+def test_fetch_requests_the_refused_cell_at_its_recorded_latitude(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _FakeCds()
+    monkeypatch.setitem(sys.modules, "cdsapi", fake)
+    assert era5.fetch(locations=[("-33.25:25.75", -33.25, 25.75)], out=tmp_path) == 0
+    assert fake.requests == [era5.request(lat=-33.26, lon=25.75)]
+    assert (tmp_path / "-33.25_25.75.download").exists()
+
+
 def test_fetch_stops_at_the_first_failure_and_names_the_location(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -710,6 +731,7 @@ def test_t3_era5_sources_hash_every_cell_and_the_cells_are_era5_nodes() -> None:
     assert provenance["download_date"] == sources["retrieved"]["last"][:10]
     # The one cell that was retrieved with a request off its centre says so, and no other cell does.
     assert set(sources["deviations"]) == {"-33.25:25.75"}
+    assert set(sources["deviations"]) == set(era5.REQUEST_LATITUDE), "each deviation is applied by the code"
     assert "-33.26" in sources["deviations"]["-33.25:25.75"]
     assert "-33.26" in provenance["notes"]
 

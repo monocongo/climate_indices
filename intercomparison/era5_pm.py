@@ -25,7 +25,8 @@ Usage, with CDS credentials in ``~/.cdsapirc`` and the ERA5 licence accepted on 
     python intercomparison/era5_pm.py prepare --subset t1b --raw DIR [--out TIER.nc] [--record SOURCES.json]
 
 ``fetch`` makes one request per location, for the whole period, and keeps each answer unread as
-``DIR/<name>.download``; a file that exists is not requested again. An answer is a zip holding one NetCDF
+``DIR/<name>.download``; a file that exists is not requested again, and a cell in ``REQUEST_LATITUDE`` is requested
+at that latitude. An answer is a zip holding one NetCDF
 with ``valid_time`` (seconds since 1970-01-01), scalar ``latitude`` and ``longitude`` of the node, and the
 hourly ``t2m d2m sp u10 v10 ssrd``. The CDS accepts the ``location`` keys ``longitude`` and ``latitude``.
 
@@ -78,6 +79,9 @@ HOUR = "datetime64[h]"
 MAX_NETCDF_BYTES = 256 * 2**20  # the NetCDF of a whole-period answer is about 24 MB
 REQUEST_DATES = "1940-01-01/2025-01-02"  # the hourly request of the rule: through 2025-01-02 23:00 UTC
 DE_BILT = ("KNMI260", 52.10, 5.18)  # KNMI station 260; the rule records that these come from memory
+# The CDS twice refused (AccessDenied) the cached result of the request at this cell's centre, -33.25; the
+# retained file came from the request at -33.26, the same node. ``t3/sources.json`` ``deviations`` records it.
+REQUEST_LATITUDE = {"-33.25:25.75": -33.26}
 
 
 def utc_offset_hours(lon: float) -> int:
@@ -227,7 +231,7 @@ def fetch(locations: Iterable[tuple[str, float, float]], out: Path) -> int:
     for done, (name, lat, lon, target) in enumerate(todo, start=1):
         partial = target.with_suffix(".part")
         try:
-            client.retrieve(DATASET, request(lat=lat, lon=lon), str(partial))
+            client.retrieve(DATASET, request(lat=REQUEST_LATITUDE.get(name, lat), lon=lon), str(partial))
         except Exception as error:  # the CDS client raises several types; the message names what failed
             raise SystemExit(f"{name}: {error}") from error
         os.replace(partial, target)  # a file under its final name is complete
@@ -279,7 +283,7 @@ def iter_tier(
 
     Raises:
         SystemExit: If a location has no file, or the node ERA5 returned is not on the 0.25 degree grid or is not the
-            one nearest the request.
+            one nearest the location.
     """
     missing = [name for name, _, _ in locations if not (raw / f"{stem(name=name)}.download").exists()]
     if missing:
@@ -293,7 +297,7 @@ def iter_tier(
             raise SystemExit(f"{path}: node {node_lat}, {node_lon} is not the nearest to {lat}, {lon}")
         daily = daily_from_hourly(hours=hours, lon=node_lon, **series)
         record = {
-            "requested_latitude": lat,
+            "requested_latitude": REQUEST_LATITUDE.get(name, lat),
             "requested_longitude": lon,
             "node_latitude": node_lat,
             "node_longitude": node_lon,

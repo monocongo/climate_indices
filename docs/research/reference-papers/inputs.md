@@ -690,7 +690,7 @@ uv run python intercomparison/era5_pm.py prepare --subset t3 --raw "$DATA_DIR"
 
 `fetch` stops at the first request that fails, and a rerun continues from the files already kept.
 `prepare` keeps the whole tier in memory, about 0.75 GB as float32, when it is given `--out`.
-A request for `-33.25:25.75` at its centre can meet the refused result described above; the retained file came from a request at latitude -33.26.
+`fetch` requests `-33.25:25.75` at latitude -33.26, as the retained file was, because the request at its centre can meet the refused result described above; `prepare` still checks that its node is the cell centre.
 
 **Committed.** Decided by the maintainer on 2026-12-10: for both subsets the records are committed and the tier files are not, as for `T2`, `T3/global-sample` and `T4`.
 The tier files are archive candidates for [#1641](https://github.com/monocongo/climate_indices/issues/1641).
