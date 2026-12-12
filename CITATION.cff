@@ -18,7 +18,10 @@ abstract: >-
   operational drought monitoring. The documentation cites published methods
   and records differences between the code and its sources, including those
   for the Palmer indices. VALIDATION.md describes the checks for each index
-  and the gaps in the evidence.
+  and the gaps in the evidence. The primary license is BSD-3-Clause. The
+  distribution also includes third-party code, some under the Boost Software
+  License 1.0, so the Python distribution metadata reads BSD-3-Clause AND
+  BSL-1.0. See THIRD_PARTY_NOTICES.md and docs/licensing.md for the full terms.
 authors:
   - family-names: Adams
     given-names: James
