@@ -103,7 +103,7 @@ With one process per division, Z agrees with the library to 4.2e-12, and the onl
 
 ### Single against double precision
 
-In the registered single-process runs the single-precision build (`pdi_f-supplied-sp`) differs from the double-precision one by up to 1.09 PDSI and 1.09 PHDI, and in 37,560 PDSI months by more than 1e-6. Provenance D9 records at most 2.8e-5. The per-process comparison was run for the double-precision build only, so this study cannot say whether the two builds agree to D9's bound when run one division per process.
+In the registered single-process runs the single-precision build (`pdi_f-supplied-sp`) differs from the double-precision one by up to 1.09 PDSI and 1.09 PHDI, and in 37,560 PDSI months by more than 1e-6. Provenance D9 records at most 2.8e-5. The per-process comparison was run for the double-precision build only, so this study cannot say whether the two builds agree to D9's bound when run one division per process. REFIMPL-46 ran it ([`pdi-f-fidelity.md`](pdi-f-fidelity.md) section 4.4): Z agrees to 2.8e-5, and PDSI differs by up to 1.09 in one 14-month episode of one division.
 
 ### `jonking93`
 

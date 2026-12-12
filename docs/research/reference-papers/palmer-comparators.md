@@ -164,7 +164,7 @@ comparison on the same 344 divisions: the library reproduces a double-precision 
 to within 1.2e-14, and the published single-precision build differs from that build by at most
 2.8e-5. This run is not directly comparable, because it patches `pdi.f`'s parameter statement,
 restricts `soilcnst.asc` to rows 59 onward, and fixes its own period. Reconciling the 2.8e-5
-bound with the 1.4% measured here is REFIMPL-31's.
+bound with the 1.4% measured here is REFIMPL-31's. REFIMPL-46 has since run both builds one division per process ([`pdi-f-fidelity.md`](pdi-f-fidelity.md) section 4.4): Z differs by at most 2.8e-5, and the library matches a double-precision `pdi.f` to 5.5e-12 before the flush fixes; D9's 1.2e-14 was not reproduced.
 
 ### `JonKing93/pdsi`
 
@@ -293,7 +293,7 @@ here.
 | Item | Observation | Proposed class |
 | --- | --- | --- |
 | `JonKing93/pdsi` vs nClimDiv and library | PDSI 63.6% within 0.05, 10,421 months > 1 | Unexplained |
-| `pdi.f` public release vs library fixtures | 1.4% of PDSI months more than 0.05 apart | Unexplained; reconcile with `palmer-provenance.md` D9, which bounds the same single-precision comparison at 2.8e-5, before opening |
+| `pdi.f` public release vs library fixtures | 1.4% of PDSI months more than 0.05 apart | Unexplained; reconcile with `palmer-provenance.md` D9, which bounds the same single-precision comparison at 2.8e-5, before opening (REFIMPL-46, [`pdi-f-fidelity.md`](pdi-f-fidelity.md) section 4.4: the 2.8e-5 bounds Z, not the indices) |
 | `soilcnst.asc` id collision | Row `101 0` reads as 1010 and is matched first | Defect in comparator (data file); draft upstream note |
 | `libperl-cpc-palmer` 0.50 | Three defects above | Defect in comparator; draft upstream report |
 | `scpdsi-tools` vs Wells oracle | scPDSI 24.7% within 0.05, 34,988 months > 1; Z-Index median 0.055 off | Unexplained |
