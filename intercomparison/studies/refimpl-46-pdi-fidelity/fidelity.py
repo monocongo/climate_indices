@@ -347,6 +347,27 @@ def _check_run(work: Path, name: str, commit: str, mode: str) -> dict[str, Any]:
 # --- the comparison ---------------------------------------------------------
 
 
+def _check_library_runs(
+    loaded: dict[str, tuple[study.Stages, dict[str, Any]]], wanted: dict[str, str], commit: str, dirty: bool
+) -> None:
+    """Refuse library runs of other revisions, or made from another state of this checkout.
+
+    Whichever source a run imports, it reads the fixtures and the division order from this checkout.
+    """
+    problems = [
+        f"{label}: recorded revision {meta['revision']}, expected {wanted[label]}"
+        for label, (_, meta) in loaded.items()
+        if meta["revision"] != wanted[label]
+    ]
+    problems += [
+        f"{label}: made from another state of the checkout"
+        for label, (_, meta) in loaded.items()
+        if meta["git_commit"] != commit or meta["git_dirty"] != dirty
+    ]
+    if problems:
+        raise SystemExit("the library runs are not the chain:\n  " + "\n  ".join(problems))
+
+
 def _check_inputs(
     loaded: dict[str, tuple[study.Stages, dict[str, Any]]],
     records: dict[str, dict[str, Any]],
@@ -403,12 +424,7 @@ def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
 
     loaded = {label: load_library(work / "library" / f"{label}.npz") for label in (*(c[0] for c in CHAIN), "main")}
     wanted = {**{label: revision for label, revision, _ in CHAIN}, "main": commit}
-    if problems := [
-        f"{label}: recorded revision {meta['revision']}, expected {wanted[label]}"
-        for label, (_, meta) in loaded.items()
-        if meta["revision"] != wanted[label]
-    ]:
-        raise SystemExit("the library runs are not the chain:\n  " + "\n  ".join(problems))
+    _check_library_runs(loaded, wanted, commit, harness["git_dirty"])
     _check_inputs(
         loaded,
         records,
@@ -416,8 +432,6 @@ def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
         set(each_double) - {"pe"},  # the library takes PE as an input
     )
     main_meta = loaded["main"][1]
-    if main_meta["git_commit"] != commit or main_meta["git_dirty"] != harness["git_dirty"]:
-        raise SystemExit("the main library run was made from another state of the checkout")
     main, first = loaded["main"][0], loaded["R0"][0]
     # names[label]: the change that produced that revision from the one before it
     steps = [(step, loaded[label][0]) for label, _, step in CHAIN] + [(LATER, main)]

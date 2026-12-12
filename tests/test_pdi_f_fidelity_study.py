@@ -158,3 +158,21 @@ def test_soil_problems_names_a_capacity_file_edited_after_the_run(tmp_path: Path
 
     (problem,) = fidelity.exploratory.soil_problems(run, digest)
     assert "is not the fort.14 that soilcnst.asc gives" in problem
+
+
+def test_check_library_runs_refuses_an_earlier_revision_run_from_another_state_of_the_checkout() -> None:
+    wanted = {"R0": "r0", "main": "head"}
+
+    def loaded(**changed: object) -> dict:
+        meta = {label: {"revision": rev, "git_commit": "head", "git_dirty": False} for label, rev in wanted.items()}
+        meta["R0"].update(changed)
+        return {label: ({}, run) for label, run in meta.items()}
+
+    fidelity._check_library_runs(loaded(), wanted, "head", False)
+    for changed, message in (
+        ({"git_dirty": True}, "R0: made from another state"),
+        ({"git_commit": "older"}, "R0: made from another state"),
+        ({"revision": "other"}, "R0: recorded revision other"),
+    ):
+        with pytest.raises(SystemExit, match=message):
+            fidelity._check_library_runs(loaded(**changed), wanted, "head", False)
