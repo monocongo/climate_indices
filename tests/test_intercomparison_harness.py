@@ -783,6 +783,7 @@ def test_harness_state_ignores_inherited_git_variables(tmp_path: Path, monkeypat
     other = tmp_path / "other"
     subprocess.run(["git", "init", "--quiet", str(other)], check=True)
     identity = ["-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false"]
+    identity += ["-c", f"core.hooksPath={os.devnull}"]  # a global commit hook must not run here
     subprocess.run(
         ["git", "-C", str(other), *identity, "commit", "--quiet", "--allow-empty", "-m", "other"], check=True
     )
