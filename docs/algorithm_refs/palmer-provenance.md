@@ -174,8 +174,8 @@ REFIMPL-46 ([#1661](https://github.com/monocongo/climate_indices/issues/1661)); 
   single-precision build, reading the fixture's PE, differs from the double-precision one
   by at most 2.8e-5 in Z and 3.9e-5 in the coefficients. In PDSI one 14-month episode, in
   division 0907, differs by up to 1.09, after Z differences of at most 2.5e-6: the
-  spell-end test at `pdi.f` 646 in 1915-05 gives 99.99997% in double precision and
-  100.00006% in single. These figures cover the fixture's PE (so not `pdi.f`'s own PE),
+  spell-end test at `pdi.f` 646 in 1915-05 gives 99.99997% for the double-precision
+  build and 100.00006% for the single (computed from each build's Z). These figures cover the fixture's PE (so not `pdi.f`'s own PE),
   the Python backend, records that end in December, and one compiler on one platform; the
   report's section 7 lists the limits.
 - **Faithful to `pdi.f` but unsupported by any opened source.** The library does not
