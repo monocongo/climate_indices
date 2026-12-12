@@ -91,7 +91,7 @@ Study [#1639](https://github.com/monocongo/climate_indices/issues/1639), the gri
 
 ## Entries from REFIMPL-46
 
-Study [#1661](https://github.com/monocongo/climate_indices/issues/1661), the `pdi.f` fidelity report, run 2026-12-11 from commit `ab5df479` with a clean tree: the library at five revisions against NCEI `pdi.f` (double precision, one process per division), both supplied-PE builds (single and double precision), 344 divisions of 1,536 months. Report: [pdi-f-fidelity.md](pdi-f-fidelity.md); stored results: `intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json`. P46-F and P46-P settle the open parts of P31-F and P31-P. The water balance, the coefficients, K, Z and every index before the flush fixes agree within 3.2e-11, so they need no entry.
+Study [#1661](https://github.com/monocongo/climate_indices/issues/1661), the `pdi.f` fidelity report, run 2026-12-12 from commit `89dac7f1` with a clean tree: the library at five revisions against NCEI `pdi.f` (double precision, one process per division), both supplied-PE builds (single and double precision), 344 divisions of 1,536 months. Report: [pdi-f-fidelity.md](pdi-f-fidelity.md); stored results: `intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json`. P46-F and P46-P settle the open parts of P31-F and P31-P. The water balance, the coefficients, K, Z and every index before the flush fixes agree within 3.2e-11, so they need no entry.
 
 | ID | Class | Configuration | Size | Cause | Proposed disposition |
 | --- | --- | --- | --- | --- | --- |

@@ -1,7 +1,7 @@
 # The standard Palmer path against NCEI `pdi.f`, statement by statement and month by month
 
 **Ticket:** REFIMPL-46, [#1661](https://github.com/monocongo/climate_indices/issues/1661). **Map:** [#1602](https://github.com/monocongo/climate_indices/issues/1602). Follows REFIMPL-26 ([#1628](https://github.com/monocongo/climate_indices/issues/1628), the [Palmer provenance record](../../algorithm_refs/palmer-provenance.md)) and the REFIMPL-31 comparison ([`palmer-comparison.md`](palmer-comparison.md)).
-**Run:** 2026-12-11 from commit `ab5df479280e31ef4ddce0cec4919b5f55da5d20` with a clean tree, on macOS 27.2.1 arm64, Python 3.14.7, NumPy 2.4.6, GNU Fortran 16.2.0 (Homebrew GCC) with `-std=legacy -O0 -w` (the double-precision build adds `-fdefault-real-8 -fdefault-double-8`). Stored results: `intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json`; code: `intercomparison/studies/refimpl-46-pdi-fidelity/fidelity.py`.
+**Run:** 2026-12-12 from commit `89dac7f1914b94006b5f5bf8fe7c432070476b59` with a clean tree, on macOS 27.2.1 arm64, Python 3.14.7, NumPy 2.4.6, GNU Fortran 16.2.0 (Homebrew GCC) with `-std=legacy -O0 -w` (the double-precision build adds `-fdefault-real-8 -fdefault-double-8`). Stored results: `intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json`; code: `intercomparison/studies/refimpl-46-pdi-fidelity/fidelity.py`.
 **Line numbers** for the library are at `8962862d`, the base of the branch this report was written on. The `pdi.f` line numbers are those of the pinned file (899 lines).
 
 ## 1. Question and answer
@@ -126,7 +126,7 @@ The reference is the double-precision build, **run once per division** in a fres
 
 ### 4.1 The library at `main` against `pdi.f`, stage by stage
 
-The library is the Python backend at `ab5df479`. "Months" counts months over 1e-6, over all 344 divisions.
+The library is the Python backend at `89dac7f1`. "Months" counts months over 1e-6, over all 344 divisions.
 
 | Stage | Largest difference | Months | | Stage | Largest difference | Months |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -153,7 +153,7 @@ The library at five revisions against the same `pdi.f` run. Each step is one mer
 | R1, after #1665 | `0f37cefa` | 177 (51) | 24 (14) | 252 (80) | 0 |
 | R2, after #1662 | `0fb9c78a` | 177 (51) | 24 (14) | 252 (80) | 0 |
 | R3, after #1666 | `4aadaa0a` | 177 (51) | 24 (14) | 858 (262) | 0 |
-| `main` | `ab5df479` | 177 (51) | 24 (14) | 858 (262) | 0 |
+| `main` | `89dac7f1` | 177 (51) | 24 (14) | 858 (262) | 0 |
 
 At R0 the largest difference is 3.3e-12 in PDSI and PHDI and 5.5e-12 in PMDI. The library output changes between R0 and `main` in exactly the 177, 24 and 858 months above (largest change 3.42, 0.619 and 5.54), and in none of the first 1,512 months of any division. Z does not change. Comparing each revision's output with the one before it (`stepwise_change_between_revisions` in `fidelity.json`): #1665 changes 177 PDSI, 24 PHDI and 252 PMDI months, by up to 3.42, 0.619 and 5.54; #1662 changes no month of any index; #1666 changes the 606 PMDI months, by up to 4.34, and no PDSI or PHDI month; the later changes change none.
 
@@ -223,10 +223,10 @@ C1 and C3 need no maintainer decision. C2 is decided: the maintainer chose C2-1 
 
 ## 6. Reproduce
 
-Needs `uv`, `curl`, `shasum` and `gfortran`, and network access (`run.sh` downloads `pdi.f`; `uv` resolves its environment), and a clean checkout at `ab5df479` or a descendant. `run.sh` fetches `pdi.f` and stops if its SHA-256 differs. The comparison refuses a checkout with uncommitted files, and it refuses a pdi.f run made at another commit, a library run whose imported package is not the one its label names, and an executable that is not the one its run's provenance records.
+Needs `uv`, `curl`, `shasum` and `gfortran`, and network access (`run.sh` downloads `pdi.f`; `uv` resolves its environment), and a clean checkout at `89dac7f1` or a descendant. `run.sh` fetches `pdi.f` and stops if its SHA-256 differs. The comparison refuses a checkout with uncommitted files, and it refuses a pdi.f run made at another commit or whose soil files are not the ones its `soilcnst.asc` gives, a library run made from another commit or tree state or whose imported package is not the one its label names, and an executable that is not the one its run's provenance records. It checks these before it runs `pdi.f`.
 
 ```bash
-git checkout --detach ab5df479280e31ef4ddce0cec4919b5f55da5d20
+git checkout --detach 89dac7f1914b94006b5f5bf8fe7c432070476b59
 mkdir -p intercomparison/studies/refimpl-46-pdi-fidelity/work/library
 bash docs/research/reference-papers/containers/palmer-ncei-pdi/run.sh . intercomparison/studies/refimpl-46-pdi-fidelity/work/pdi_f-supplied-dp supplied-dp
 bash docs/research/reference-papers/containers/palmer-ncei-pdi/run.sh . intercomparison/studies/refimpl-46-pdi-fidelity/work/pdi_f-supplied-sp supplied-sp
