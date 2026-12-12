@@ -28,7 +28,7 @@ import hashlib
 import re
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -298,6 +298,35 @@ def summary_records(scalars: dict[tuple[str, str, int, str], np.ndarray]) -> lis
     return records
 
 
+def c3_counts(
+    classes: dict[tuple[str, str], collections.Counter[str]],
+    matrices: dict[tuple[str, str], Any],
+    groups: Collection[str],
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """Per window and group, the compared cells in each row 5 class and their summed row 8 matrices, as counts and
+    shares (protocol C3). Class shares are over the compared cells, matrix shares over their finite month pairs; with
+    no pair the matrix share is undefined (null)."""
+    # every group of the sample, as row 16 has: a stratum with no compared cell counts zero
+    zero = metrics.confusion_matrix(np.array([]), np.array([]), scale=PDSI_EDGES)
+    counts: dict[str, dict[str, dict[str, Any]]] = {}
+    for window in WINDOWS:
+        counts[window] = {}
+        for group in groups:
+            compared = sum(classes[window, group].values())
+            matrix = matrices[window, group] + zero
+            pairs = int(matrix.sum())  # the matrix counts finite months, the classes count cells
+            # protocol C3 reports the classes and the matrices as counts and shares of the compared units
+            counts[window][group] = {
+                "difference_class": dict(classes[window, group]),
+                "difference_class_share": {
+                    name: count / compared for name, count in classes[window, group].items()
+                },
+                "confusion_matrix": matrix.tolist(),
+                "confusion_matrix_share": (matrix / pairs).tolist() if pairs else None,
+            }
+    return counts
+
+
 def compare_cells(
     arrays: dict[str, np.ndarray], scpdsi: np.ndarray, excluded: dict[int, list[str]]
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, dict[str, Any]]]]:
@@ -338,25 +367,7 @@ def compare_cells(
         for (window, row, key), column in columns.items()
         for group, members in groups.items()
     }
-    # every group of the sample, as row 16 has: a stratum with no compared cell counts zero
-    zero = metrics.confusion_matrix(np.array([]), np.array([]), scale=PDSI_EDGES)
-    counts: dict[str, dict[str, dict[str, Any]]] = {}
-    for window in WINDOWS:
-        counts[window] = {}
-        for group in groups:
-            compared = sum(classes[window, group].values())
-            matrix = matrices[window, group] + zero
-            pairs = int(matrix.sum())  # the matrix counts finite months, the classes count cells
-            # protocol C3 reports the classes and the matrices as counts and shares of the compared units
-            counts[window][group] = {
-                "difference_class": dict(classes[window, group]),
-                "difference_class_share": {
-                    name: count / compared for name, count in classes[window, group].items()
-                },
-                "confusion_matrix": matrix.tolist(),
-                "confusion_matrix_share": (matrix / pairs).tolist() if pairs else None,
-            }
-    return records + summary_records(scalars), counts
+    return records + summary_records(scalars), c3_counts(classes, matrices, groups)
 
 
 def _git(*arguments: str) -> str:
