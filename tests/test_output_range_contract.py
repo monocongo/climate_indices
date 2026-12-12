@@ -42,6 +42,7 @@ from climate_indices import (
 from climate_indices.drought import indices
 from climate_indices.drought.indices import Distribution
 from climate_indices.exceptions import BetaFeatureWarning
+from climate_indices.vocabulary import OutputScale
 from climate_indices.xarray_adapter import INFER_TIME_PARAMETERS, build_output_attrs, xarray_adapter
 
 # values no registry entry would declare, so a match can only be an inherited input range
@@ -78,7 +79,7 @@ def _rainy_days(rng: np.random.Generator) -> np.ndarray:
     return np.where(rng.random(_DAYS) < 0.3, rng.gamma(2.0, 3.0, _DAYS), 0.0)
 
 
-def _spei(output_scale: str = "normal") -> xr.DataArray:
+def _spei(output_scale: OutputScale = "normal") -> xr.DataArray:
     return spei(
         _monthly(_seasonal_gamma(1, shape=2.0, scale=40.0)),
         _monthly(_seasonal_gamma(2, shape=4.0, scale=20.0)),
@@ -88,7 +89,7 @@ def _spei(output_scale: str = "normal") -> xr.DataArray:
     )
 
 
-def _spi(output_scale: str = "normal") -> xr.DataArray:
+def _spi(output_scale: OutputScale = "normal") -> xr.DataArray:
     return spi(
         _monthly(_seasonal_gamma(1, shape=2.0, scale=40.0)),
         scale=3,
@@ -97,7 +98,7 @@ def _spi(output_scale: str = "normal") -> xr.DataArray:
     )
 
 
-def _spai(output_scale: str = "normal") -> xr.DataArray:
+def _spai(output_scale: OutputScale = "normal") -> xr.DataArray:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", BetaFeatureWarning)
         return spai(
@@ -250,8 +251,6 @@ EXPECTED_RANGES: dict[str, dict[str, float]] = {
     "spai": _STANDARDIZED,
     "spai_probability": _PROBABILITY,
     "spai_bounded": _BOUNDED,
-    "percentage_of_normal": _NONNEGATIVE,
-    "pnp": _NONNEGATIVE,
     "pet_thornthwaite": _NONNEGATIVE,
     "compound_marginal_probability": _PROBABILITY,
     "compound_joint_probability": _PROBABILITY,
@@ -266,12 +265,11 @@ ENTRY_POINT_KEYS = {
     "spi": "spi",
     "spei": "spei",
     "spai": "spai",
-    "pnp": "percentage_of_normal",
     "pet_thornthwaite": "pet_thornthwaite",
 }
 
-_SCALED: dict[str, Callable[[str], xr.DataArray]] = {"spi": _spi, "spei": _spei, "spai": _spai}
-_SCALE_SUFFIX = {"normal": "", "probability": "_probability", "bounded": "_bounded"}
+_SCALED: dict[str, Callable[[OutputScale], xr.DataArray]] = {"spi": _spi, "spei": _spei, "spai": _spai}
+_SCALE_SUFFIX: dict[OutputScale, str] = {"normal": "", "probability": "_probability", "bounded": "_bounded"}
 
 
 def _range_attributes(variable: xr.DataArray) -> dict[str, Any]:
@@ -315,7 +313,7 @@ def test_xarray_output_declares_the_registry_range(entry_point: str) -> None:
 
 @pytest.mark.parametrize("output_scale", _SCALE_SUFFIX)
 @pytest.mark.parametrize("index", _SCALED)
-def test_xarray_output_scale_declares_its_own_range(index: str, output_scale: str) -> None:
+def test_xarray_output_scale_declares_its_own_range(index: str, output_scale: OutputScale) -> None:
     declared = EXPECTED_RANGES[index + _SCALE_SUFFIX[output_scale]]
 
     result = _SCALED[index](output_scale)

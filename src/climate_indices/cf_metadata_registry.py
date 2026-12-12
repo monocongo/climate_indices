@@ -753,7 +753,8 @@ CF_METADATA: dict[str, CFAttributes] = {
 # A key absent here declares no range (CF Range Omission). The table stays apart from
 # ``CF_METADATA`` because every ``CF_METADATA`` value is a string and that mapping is Stable.
 # The Palmer entries are absent on purpose: NCEI's own values reach 13.79 (PDSI/PHDI/PMDI) and 19.74
-# (Z-index), past any fixed bound, and a CF reader honouring ``valid_max`` would mask them (#1875).
+# (Z-index), beyond the old bound, and a CF reader honouring ``valid_max`` would mask them (#1875).
+# PNP keeps signed input sums, so a positive normal does not guarantee a nonnegative ratio.
 _STANDARDIZED_RANGE = {"valid_min": -3.09, "valid_max": 3.09}  # the standard-normal output is clipped
 _PROBABILITY_RANGE = {"valid_min": 0.0, "valid_max": 1.0}
 _BOUNDED_RANGE = {"valid_min": -1.0, "valid_max": 1.0}
@@ -769,8 +770,6 @@ _DECLARED_RANGES: dict[str, dict[str, float]] = {
     "spai": _STANDARDIZED_RANGE,
     "spai_probability": _PROBABILITY_RANGE,
     "spai_bounded": _BOUNDED_RANGE,
-    "percentage_of_normal": _NONNEGATIVE_RANGE,
-    "pnp": _NONNEGATIVE_RANGE,
     "pet_thornthwaite": _NONNEGATIVE_RANGE,
     "compound_marginal_probability": _PROBABILITY_RANGE,
     "compound_joint_probability": _PROBABILITY_RANGE,

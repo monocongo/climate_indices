@@ -103,7 +103,9 @@ class TestPNPXarrayCFMetadata:
 
 @pytest.mark.parametrize("gridded", [False, True])
 @pytest.mark.parametrize("dask_backed", [False, True])
-@pytest.mark.parametrize("last_precip, expected_ratio", [(0.0, 0.0), (5.0, 0.5), (10.0, 1.0), (20.0, 2.0)])
+@pytest.mark.parametrize(
+    "last_precip, expected_ratio", [(-5.0, -0.5), (0.0, 0.0), (5.0, 0.5), (10.0, 1.0), (20.0, 2.0)]
+)
 def test_pnp_ratio_values_and_units(
     last_precip: float, expected_ratio: float, dask_backed: bool, gridded: bool
 ) -> None:
@@ -136,8 +138,7 @@ def test_pnp_ratio_values_and_units(
     np.testing.assert_array_equal(output.values, np.broadcast_to(expected, precip.shape))
     assert output.attrs["units"] == "1"
     assert "ratio; 1 = 100%" in output.attrs["long_name"]
-    assert output.attrs["valid_min"] == 0.0
-    for attr in ("valid_max", "valid_range", "actual_range"):
+    for attr in ("valid_min", "valid_max", "valid_range", "actual_range"):
         assert attr not in output.attrs
     assert precip.attrs == input_attrs
 

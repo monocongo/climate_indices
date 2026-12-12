@@ -7001,7 +7001,7 @@ bound. A zero or missing normal produces NaN.
 - Computes normals separately for each calendar time step
 - Standard calibration period: 1981-2010 (U.S. climate normals)
 - Can use any calibration period ≥30 years
-- CLI PNP variables carry `valid_min: 0.0` and no `valid_max` because the ratio is unbounded.
+- PNP outputs declare no range because the kernel does not clip negative precipitation sums.
 - With `--pack`, the CLI selects storage per variable. PNP ratios above 3.2767
   use float32 instead of packed int16, so different timescales can use different storage types.
 
