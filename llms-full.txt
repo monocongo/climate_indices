@@ -32,7 +32,7 @@ The library computes indices from data you supply, and index computation makes n
 ## What it aims for
 
 - We aim to cite the source of each method choice and document where the code differs.
-- We aim to make those choices arguments and record them with the output.
+- We aim to expose those choices as arguments and record them with the output.
 - [`VALIDATION.md`](VALIDATION.md) shows what each index has been checked against and where evidence is missing.
 - We aim to compare results with other open implementations and published products and report both agreement and disagreement.
 - We make no claim to provide an official or operational implementation or to decide which recipe is correct.
@@ -2261,7 +2261,7 @@ The optional Rust backend has a separate check. A parity registry runs each port
 ## What it aims for
 
 - We aim to cite the source of each method choice and document where the code differs.
-- We aim to make those choices arguments and record them with the output.
+- We aim to expose those choices as arguments and record them with the output.
 - [`VALIDATION.md`](https://github.com/monocongo/climate_indices/blob/main/VALIDATION.md) shows what each index has been checked against and where evidence is missing.
 - We aim to compare results with other open implementations and published products and report both agreement and disagreement.
 - We make no claim to provide an official or operational implementation or to decide which recipe is correct.
