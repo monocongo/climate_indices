@@ -128,13 +128,16 @@ def test_check_inputs_accepts_the_chain_and_names_each_way_it_can_be_wrong() -> 
     assert "stages ['pdsi'] are absent" in refused(stages={"z", "pdsi"})
 
 
-def test_first_branch_difference_finds_the_month_two_series_part_ways() -> None:
+def test_first_spell_state_difference_finds_the_month_the_states_part_ways() -> None:
     quiet = np.zeros(24)
     dry = quiet.copy()
     dry[5] = -4.0  # X2 = -4/3 reaches -1 with X3 zero, so a drought is established in month 6
 
-    assert fidelity.first_branch_difference({"a": quiet, "b": quiet.copy()}) is None
-    found = fidelity.first_branch_difference({"a": quiet, "b": dry})
+    assert fidelity.first_spell_state_difference({"a": quiet, "b": quiet.copy()}) is None
+    damp = quiet.copy()
+    damp[0] = 0.1  # the recursion takes another branch in month 1 but leaves the same state: not reported
+    assert fidelity.first_spell_state_difference({"a": quiet, "b": damp}) is None
+    found = fidelity.first_spell_state_difference({"a": quiet, "b": dry})
     assert found is not None
     assert (found["year"], found["month"]) == (fidelity.study.START_YEAR, 6)
     assert found["a"]["z"] == 0.0

@@ -260,8 +260,11 @@ def first_visible_difference(a: study.Stages, b: study.Stages, division: int) ->
     return out
 
 
-def first_branch_difference(series: dict[str, np.ndarray]) -> dict[str, Any] | None:
-    """Step the library's spell recursion on two named Z series; the first month it takes a different branch.
+def first_spell_state_difference(series: dict[str, np.ndarray]) -> dict[str, Any] | None:
+    """Step the library's spell recursion on two named Z series; the first month the spell state differs.
+
+    The state compared is the number of pending months, the sign of X3 and whether ``|X3|`` exceeds 0.5. It is
+    not the branch the recursion took: a different branch that leaves those three alone is not reported.
 
     Each series reports the state after that month: months still pending, X3, PV, Ze, and the end probability
     ``PV / Q * 100`` (before it is clamped to 100) when the month reached statement 190.
@@ -293,12 +296,12 @@ def first_branch_difference(series: dict[str, np.ndarray]) -> dict[str, Any] | N
             )
         return rows
 
-    def branch(row: dict[str, Any]) -> tuple[Any, ...]:
+    def spell(row: dict[str, Any]) -> tuple[Any, ...]:
         return (row["pending_months"], float(np.sign(row["x3"])), abs(row["x3"]) > 0.5)
 
     (name_a, z_a), (name_b, z_b) = series.items()
     rows_a, rows_b = trace(z_a), trace(z_b)
-    month = next((m for m, (ra, rb) in enumerate(zip(rows_a, rows_b, strict=True)) if branch(ra) != branch(rb)), None)
+    month = next((m for m, (ra, rb) in enumerate(zip(rows_a, rows_b, strict=True)) if spell(ra) != spell(rb)), None)
     if month is None:
         return None
     return {
@@ -486,8 +489,8 @@ def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
     document["pdi_f_builds"]["worst_pdsi_division_single_vs_double"] = first_visible_difference(
         each_single, each_double, worst
     )
-    document["pdi_f_builds"]["worst_pdsi_division_single_vs_double"]["first_branch_difference"] = (
-        first_branch_difference({"single": each_single["z"][worst], "double": each_double["z"][worst]})
+    document["pdi_f_builds"]["worst_pdsi_division_single_vs_double"]["first_spell_state_difference"] = (
+        first_spell_state_difference({"single": each_single["z"][worst], "double": each_double["z"][worst]})
     )
     for key in ("z", *INDEXES):
         document["by_revision"][key] = _by_revision(
