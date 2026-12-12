@@ -522,7 +522,7 @@ def compare(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
         }
     if study._provenance.snapshot(study.ROOT) != started_at:
         raise SystemExit("the checkout changed during the comparison; nothing written")
-    results.mkdir(parents=True, exist_ok=True)
+    results.mkdir(parents=True, exist_ok=True)  # NOSONAR (S8707)
     study.contract.write_json(results / "fidelity.json", study.metrics.jsonable(document))
     return document
 
