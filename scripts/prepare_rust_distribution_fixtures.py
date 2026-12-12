@@ -25,7 +25,7 @@ def _require_pinned_source() -> None:
     """Refuse changed reference sources before an import can execute them."""
     # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    subprocess.run(
+    subprocess.run(  # nosec B603 B607 # git from PATH, literal arguments, no shell
         ["git", "diff", "--quiet", SOURCE_REVISION, "--", "src/climate_indices"], cwd=ROOT, env=env, check=True
     )
 

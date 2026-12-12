@@ -480,7 +480,7 @@ def _revision(cwd: str | None = _SCRIPT_DIR) -> str:
     # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     try:
-        completed = subprocess.run(
+        completed = subprocess.run(  # nosec B603 B607 # git from PATH, literal arguments, no shell
             ["git", "rev-parse", "HEAD"], cwd=cwd, env=env, capture_output=True, text=True, check=True
         )
     except (OSError, subprocess.CalledProcessError):
