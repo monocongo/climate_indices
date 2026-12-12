@@ -216,6 +216,7 @@ def _write_run(work: Path, name: str, scpdsi: np.ndarray, digest: str) -> None:
         "output_sha256": study.prototype._digest(outputs),
         "failures": failures,
         "harness": CLEAN,
+        "environment": {"machine": "arm64"},
     }
     contract.write_json(work / name / "manifest.json", manifest)
 
@@ -267,13 +268,40 @@ def test_compare_decides_h1_from_the_two_runs(tmp_path: Path, second_shift: floa
     assert json.loads((work / "results/manifest.json").read_text())["h1"]["passes"] is passes
 
 
-def test_compare_refuses_outputs_that_are_not_the_recorded_ones(tmp_path: Path) -> None:
-    work, _ = _work(tmp_path, shift=0.25)
-    manifest = json.loads((work / "run-1/manifest.json").read_text())
+@pytest.mark.parametrize("name", ["run-1", "run-2"])
+def test_compare_refuses_outputs_that_are_not_the_recorded_ones(tmp_path: Path, name: str) -> None:
+    work, arrays = _work(tmp_path, shift=0.25)
+    scpdsi = np.vstack([np.zeros((24, 3)), np.nan_to_num(arrays["product"], nan=0.0) + 0.25])
+    _write_run(work, "run-2", scpdsi, study.prepared_digest(arrays))
+    manifest = json.loads((work / name / "manifest.json").read_text())
     manifest["output_sha256"] = "0" * 64
-    contract.write_json(work / "run-1/manifest.json", manifest)
+    contract.write_json(work / name / "manifest.json", manifest)
     with pytest.raises(SystemExit, match="not the outputs its manifest records"):
         study.compare(work, None)
+    assert not (work / "results").exists()
+
+
+@pytest.mark.parametrize(
+    ("section", "field", "value", "message"),
+    [
+        (None, "prepared_sha256", "q", "differ in prepared_sha256"),
+        ("harness", "platform", "other", "differ in harness"),
+        ("environment", "machine", "x86_64", "differ in environment"),
+        ("harness", "git_dirty", True, "run-2: made from a modified working tree"),
+    ],
+)
+def test_compare_refuses_a_run_2_that_does_not_repeat_run_1(
+    tmp_path: Path, section: str | None, field: str, value: object, message: str
+) -> None:
+    work, arrays = _work(tmp_path, shift=0.25)
+    scpdsi = np.vstack([np.zeros((24, 3)), np.nan_to_num(arrays["product"], nan=0.0) + 0.25])
+    _write_run(work, "run-2", scpdsi, study.prepared_digest(arrays))
+    manifest = json.loads((work / "run-2/manifest.json").read_text())
+    (manifest[section] if section else manifest)[field] = value
+    contract.write_json(work / "run-2/manifest.json", manifest)
+    with pytest.raises(SystemExit, match=message):
+        study.compare(work, None)
+    assert not (work / "results").exists()
 
 
 def test_registration_needs_prepare_and_both_runs_from_a_clean_compared_commit() -> None:

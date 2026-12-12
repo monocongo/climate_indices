@@ -14,8 +14,9 @@ usage:
 ``prepared.json``. ``run`` calls ``scpdsi()`` once per cell, through the driver of
 ``scripts/prototype_gridded_scpdsi.py`` on the Rust kernels, and writes ``<name>/outputs.npz`` and
 ``<name>/manifest.json``. ``compare`` writes ``results/metrics.json`` and ``results/manifest.json``
-from ``run-1``; with ``--prereg-tag`` ``prepare`` and both runs must come from the commit being
-compared, with a clean tree, and the manifest decides H1.
+from ``run-1``. A ``run-2`` must repeat ``run-1``'s prepared input, harness and environment, both from
+a clean tree, and then the manifest decides H1. With ``--prereg-tag`` ``prepare`` and both runs must
+also come from the commit being compared, with a clean tree.
 """
 
 from __future__ import annotations
@@ -401,6 +402,21 @@ def registration_problems(
     return problems
 
 
+def rerun_problems(first: dict[str, Any], second: dict[str, Any]) -> list[str]:
+    """Why two runs cannot test H1, which is about one machine, commit and prepared input; empty when they can."""
+    problems = [
+        f"the runs differ in {key}: {first[key]} and {second[key]}"
+        for key in ("prepared_sha256", "harness", "environment")
+        if first[key] != second[key]
+    ]
+    problems += [
+        f"{name}: made from a modified working tree"
+        for name, manifest in zip(RUN_NAMES, (first, second), strict=True)
+        if manifest["harness"]["git_dirty"]
+    ]
+    return problems
+
+
 def rerun_hypothesis(runs: dict[str, dict[str, Any] | None]) -> dict[str, Any] | None:
     """H1: the two runs' output digests are identical; None until both runs exist."""
     if any(manifest is None for manifest in runs.values()):
@@ -433,6 +449,10 @@ def compare(work: Path, prereg_tag: str | None) -> None:
         raise SystemExit("not reportable against the pre-registration:\n  " + "\n  ".join(problems))
     if first["prepared_sha256"] != digest:
         raise SystemExit("run-1 was made from other prepared inputs")
+    if (second := runs["run-2"]) is not None:
+        if problems := rerun_problems(first, second):
+            raise SystemExit("run-2 does not repeat run-1:\n  " + "\n  ".join(problems))
+        _run_outputs(work=work, name="run-2", digest=second["output_sha256"])  # H1 is decided from this digest
     scpdsi = _run_outputs(work, "run-1", first["output_sha256"])[0]
     excluded = exclusions(arrays, first["failures"])
     records, class_counts = compare_cells(arrays, scpdsi, excluded)
