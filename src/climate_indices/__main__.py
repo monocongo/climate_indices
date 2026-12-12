@@ -1449,7 +1449,7 @@ def _standardized_variable_attributes(
 ) -> tuple[str, dict[str, Any]]:
     """Name and describe a standardized-index output for the requested output scale.
 
-    The long name, units, variant metadata and valid range come from the registry
+    The long name, units, variant metadata and Declared Output Range come from the registry
     entry for the output scale; the scale and distribution are recorded in the
     history entry instead. ``extra`` carries attributes the registry does not hold,
     and ``run`` the inputs and parameters the provenance record names.
@@ -1932,7 +1932,7 @@ class _PalmersAdapter(_SharedArrayAdapter):
         output_encodings = _trimmed_output_encodings(context.output_encodings, context.output_shape)
         for key, var_name, cf_key, index_name in _PalmersAdapter.outputs:
             index_values = context.transport.read(key, context.output_shape)
-            # No Palmer output declares a valid range: NCEI's own PDSI/PHDI/PMDI reach 13.79 and its
+            # No Palmer output has a Declared Output Range: NCEI's own PDSI/PHDI/PMDI reach 13.79 and its
             # Z-index 19.74, and a CF reader honouring valid_max would mask those values (#1875).
             attrs = build_index_attrs(source, cf_key, index_name=index_name, **context.output_provenance())
             dataset[var_name] = xr.Variable(

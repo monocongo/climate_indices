@@ -1,4 +1,4 @@
-"""Contract: an output's valid range is declared once, and never inherited from its input.
+"""Contract: an output's Declared Output Range is declared once, and never inherited from its input.
 
 An input's ``valid_min``/``valid_max``/``valid_range``/``actual_range`` bound the input
 quantity (precipitation, temperature). Copied onto an index they misdescribe it, and CF
