@@ -36,7 +36,7 @@ import scipy
 import xarray as xr
 
 import climate_indices
-from climate_indices import compute, suitability
+from climate_indices import compute, lmoments, suitability
 from climate_indices.drought import indices
 from climate_indices.vocabulary import Distribution
 
@@ -441,6 +441,31 @@ def _spai_parameters(distribution: Distribution) -> dict[str, Any]:
     return parameters
 
 
+def _spai_pearson_fallback(source: str, output_scale: compute.OutputScale) -> np.ndarray:
+    """SPAI-Pearson fitted with every other column's L-moment fit failed, so those columns fall back to zero skew."""
+    real_fit = lmoments.fit_spatial
+
+    def fail_every_other_column(pooled: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        locs, scales, skews, fitted = real_fit(pooled)
+        failed = fitted.copy()
+        failed[::2] = False
+        return locs, scales, skews, failed
+
+    lmoments.fit_spatial = fail_every_other_column
+    try:
+        return indices.spai(
+            _values(source),
+            3,
+            PEARSON,
+            *WINDOW,
+            MONTHLY,
+            spatial_time_major=source == "grid",
+            output_scale=output_scale,
+        )
+    finally:
+        lmoments.fit_spatial = real_fit
+
+
 def _spai_cases() -> Cases:
     """SPAI's three families, fitted and supplied, on a series and a grid, through NumPy and xarray (#1834)."""
     cases: Cases = {}
@@ -459,6 +484,10 @@ def _spai_cases() -> Cases:
                 spatial_time_major=s == "grid",
                 output_scale=o,
             )
+        )
+    for source, output_scale in itertools.product(("precip", "grid"), OUTPUT_SCALES):
+        cases[f"spai/{source}/pearson/{output_scale}/fallback"] = lambda s=source, o=output_scale: (
+            _spai_pearson_fallback(s, o)
         )
     for source, distribution, supplied in itertools.product(("precip", "grid"), SPAI_DISTRIBUTIONS, (False, True)):
         route = "supplied" if supplied else "fitted"
