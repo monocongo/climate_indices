@@ -4,7 +4,7 @@
 \toprule
 Run & Implementation and pin & Configuration & Rung \\
 \midrule
-\texttt{library-python/pdsi}, \texttt{/scpdsi} & \texttt{climate\_indices} at the tagged commit & \texttt{study.py library --backend python} & P1 \\
+\texttt{library-python/pdsi}, \texttt{/scpdsi} & \texttt{climate\_indices} at commit \texttt{4d266838} & \texttt{study.py library --backend python} & P1 \\
 \texttt{library-native/pdsi}, \texttt{/scpdsi} & the same commit, Rust extension built with \texttt{maturin develop --release} & \texttt{study.py library --backend native} & P1 \\
 \texttt{pdi\_f-published} & NCEI \texttt{pdi.f} sha256 \texttt{e0c58ccb\ldots{}}, \texttt{soilcnst.asc} sha256 \texttt{40fc3a55\ldots{}}; gfortran & \texttt{containers/palmer-ncei-pdi/run.sh \textless{}repo\textgreater{} \textless{}work\textgreater{} published} (its own Thornthwaite PE) & P0 \\
 \texttt{pdi\_f-supplied-dp} & the same sources & \texttt{... supplied-dp} (\texttt{instrument.py}, double precision) & P1 \\

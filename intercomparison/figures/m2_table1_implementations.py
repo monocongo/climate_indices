@@ -44,7 +44,8 @@ def render(out: Path, ledger: Ledger) -> None:
     commits = {provenance["git_commit"] for provenance in inputs["runs"].values()}
     if len(commits) != 1:
         raise SystemExit(f"the runs come from more than one commit: {sorted(commits)}")
-    pin = ledger.json(RESULTS31 / "verdicts.json", STUDY31)["preregistration"]
+    commit = commits.pop()[:8]
+    pin =ledger.json(RESULTS31 / "verdicts.json", STUDY31)["preregistration"]
     first, last = inputs["calibration_years"]
     note = (
         f"{ledger.add('divisions', len(inputs['divisions']), count(len(inputs['divisions'])), source, 'divisions')}"
@@ -52,10 +53,14 @@ def render(out: Path, ledger: Ledger) -> None:
         f" {ledger.add('calibration-start', first, str(first), source, 'calibration_years.0')}--"
         f"{ledger.add('calibration-end', last, str(last), source, 'calibration_years.1')};"
         f" all {ledger.add('runs', len(inputs['runs']), count(len(inputs['runs'])), source, 'runs')}"
-        rf" runs from commit \texttt{{{commits.pop()[:8]}}}, a descendant of the tagged commit"
+        rf" runs from commit \texttt{{{commit}}}, a descendant of the tagged commit"
         rf" \texttt{{{pin['commit'][:8]}}} (\texttt{{{tex(pin['tag'])}}}), on {tex(inputs['compare']['platform'])}."
     )
-    body = [[md_tex(run), md_tex(pin), md_tex(configuration), rung] for run, pin, configuration, rung in rows]
+    # The pre-registration row says "at the tagged commit"; the runs used a later one, so name it.
+    body = [
+        [md_tex(run), md_tex(pin.replace("at the tagged commit", f"at commit `{commit}`")), md_tex(configuration), rung]
+        for run, pin, configuration, rung in rows
+    ]
     body.append([rf"\multicolumn{{4}}{{p{{14cm}}}}{{\footnotesize {note}}}"])
     head = [r"Run & Implementation and pin & Configuration & Rung \\"]
     write_table(out, "table1-implementations.tex", "p{3cm}p{5.4cm}p{4.6cm}l", head, body)
