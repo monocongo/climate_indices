@@ -80,6 +80,26 @@ def test_check_reports_a_stale_or_missing_output_without_writing(
     assert not (out / "numbers.tex").exists()
 
 
+def test_a_run_replaces_the_outputs_only_when_every_render_succeeds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "manuscript-2"
+    shutil.copytree(make.OUT, out)
+    (out / "tables" / "left-over.tex").write_text("old", encoding="utf-8")
+    before = tmp_path / "before"
+    shutil.copytree(out, before)
+    monkeypatch.setattr(make, "OUT", out)
+    with monkeypatch.context() as patch:
+        patch.setattr(make, "MODULES", (make.MODULES[0], "m2_missing"))
+        with pytest.raises(ModuleNotFoundError):
+            make.main([])
+    assert make.differences(before, out) == []
+    mode = out.stat().st_mode
+    assert make.main([]) == 0
+    assert not (out / "tables" / "left-over.tex").exists()
+    assert out.stat().st_mode == mode
+
+
 def test_out_without_check_is_refused(tmp_path: Path) -> None:
     (tmp_path / "tables").mkdir()
     with pytest.raises(SystemExit):

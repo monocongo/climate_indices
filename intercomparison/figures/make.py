@@ -35,9 +35,7 @@ MODULES = (
 
 def build(out: Path) -> None:
     ledger = Ledger()
-    study31(ledger)  # refuse mismatched stores before anything is deleted or rendered
-    for generated in ("figures", "tables"):
-        shutil.rmtree(out / generated, ignore_errors=True)
+    study31(ledger)  # refuse mismatched stores before anything is rendered
     for name in MODULES:
         importlib.import_module(name).render(out, ledger)
     ledger.write(out)
@@ -69,12 +67,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.out != OUT and not args.check:
         parser.error("--out is only for --check: a run deletes figures/ and tables/ under it")
-    if not args.check:
-        build(args.out)
-        return 0
     with tempfile.TemporaryDirectory() as tmp:
-        build(Path(tmp))
-        stale = differences(args.out, Path(tmp))
+        fresh = Path(tmp) / "manuscript-2"  # not tmp itself: copytree would give --out its 0700 mode
+        build(fresh)  # a failed render raises here, with nothing under --out touched
+        if not args.check:
+            for generated in ("figures", "tables"):
+                shutil.rmtree(args.out / generated, ignore_errors=True)
+            shutil.copytree(fresh, args.out, dirs_exist_ok=True)
+            return 0
+        stale = differences(args.out, fresh)
     if stale:
         print(f"stale under {args.out}; run make.py: {', '.join(stale)}", file=sys.stderr)
         return 1
