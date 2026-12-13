@@ -27,6 +27,28 @@ REGISTERED = "| ID | Pair (package vs reference) | Stage | Criterion | Pass | Ma
 CRITERIA = {"class": "same class", "oracle": "oracle"}
 
 
+def _stage_rows(ledger: Ledger, source: Path, hid: str, rows: list[dict], verdict: str, known: str) -> list[list[str]]:
+    """The table rows of one hypothesis, one per stage; only the first names it and its verdict."""
+    stages = [row["stage"] for row in rows]
+    body = []
+    for i, row in enumerate(rows):
+        key = f"{hid.lower()}-{row['stage'].replace('_', '-')}"
+        if stages.count(row["stage"]) > 1:
+            key += "-" + row["pair"].split(" vs ")[0].split("/")[-1]
+        metric = f"hypotheses.{hid}.rows.{i}"
+        passing = ledger.add(
+            f"{key}-pass",
+            row["divisions_passing"],
+            count(row["divisions_passing"]),
+            source,
+            f"{metric}.divisions_passing",
+        )
+        max_d = ledger.add(f"{key}-max-d", row["max_d"], sig(row["max_d"], 3), source, f"{metric}.max_d")
+        cells = [pair_tex(row["pair"]), STAGE_LABELS[row["stage"]], CRITERIA[row["criterion"]], passing, max_d]
+        body.append([hid, *cells, verdict, known] if i == 0 else ["", *cells, "", ""])
+    return body
+
+
 def render(out: Path, ledger: Ledger) -> None:
     source = RESULTS31 / "verdicts.json"
     hypotheses = ledger.json(source, STUDY31)["hypotheses"]
@@ -55,22 +77,8 @@ def render(out: Path, ledger: Ledger) -> None:
             _, pair, stage, criterion, *_ = report[hid]
             body.append([hid, md_tex(pair), STAGE_LABELS[stage], criterion, "n/a", max_abs, verdict, known[hid]])
             continue
-        stages = [row["stage"] for row in result["rows"]]
-        for i, row in enumerate(result["rows"]):
-            key = f"{h}-{row['stage'].replace('_', '-')}"
-            if stages.count(row["stage"]) > 1:
-                key += "-" + row["pair"].split(" vs ")[0].split("/")[-1]
-            metric = f"hypotheses.{hid}.rows.{i}"
-            passing = ledger.add(
-                f"{key}-pass",
-                row["divisions_passing"],
-                count(row["divisions_passing"]),
-                source,
-                f"{metric}.divisions_passing",
-            )
-            max_d = ledger.add(f"{key}-max-d", row["max_d"], sig(row["max_d"], 3), source, f"{metric}.max_d")
-            first = i == 0
-            cells = [pair_tex(row["pair"]), STAGE_LABELS[row["stage"]], CRITERIA[row["criterion"]], passing, max_d]
-            body.append([hid if first else "", *cells, verdict if first else "", known[hid] if first else ""])
+        body += _stage_rows(
+            ledger=ledger, source=source, hid=hid, rows=result["rows"], verdict=verdict, known=known[hid]
+        )
     head = [r"ID & Pair & Stage & Criterion & Passing divisions & Max $d$ & Verdict & Known beforehand \\"]
     write_table(out, "table2-hypotheses.tex", "lp{4.6cm}llrrlp{2.6cm}", head, body)
