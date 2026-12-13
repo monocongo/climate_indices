@@ -8,6 +8,7 @@ not read as new predictions; that table's verdicts must agree with the stored on
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from _pipeline import (
     REPORT31,
@@ -27,7 +28,9 @@ REGISTERED = "| ID | Pair (package vs reference) | Stage | Criterion | Pass | Ma
 CRITERIA = {"class": "same class", "oracle": "oracle"}
 
 
-def _stage_rows(ledger: Ledger, source: Path, hid: str, rows: list[dict], verdict: str, known: str) -> list[list[str]]:
+def _stage_rows(
+    ledger: Ledger, source: Path, hid: str, rows: list[dict[str, Any]], verdict: str, known: str
+) -> list[list[str]]:
     """The table rows of one hypothesis, one per stage; only the first names it and its verdict."""
     stages = [row["stage"] for row in rows]
     body = []
