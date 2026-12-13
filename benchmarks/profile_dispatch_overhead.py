@@ -16,6 +16,7 @@ import cProfile
 import hashlib
 import importlib
 import json
+import os
 import platform
 import pstats
 import subprocess  # nosec B404 # fixed metadata commands and interpreter argv; no shell
@@ -219,7 +220,9 @@ def profile_pipeline(entry: parity_registry.Entry, repeats: int) -> dict[str, An
 
 
 def command_output(*args: str) -> str:
-    return subprocess.check_output(args, cwd=ROOT, text=True).strip()  # nosec B603
+    # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    return subprocess.check_output(args, cwd=ROOT, env=env, text=True).strip()  # nosec B603
 
 
 def display_path(filename: str) -> str:

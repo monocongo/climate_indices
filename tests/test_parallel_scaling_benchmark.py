@@ -10,10 +10,14 @@ import argparse
 import hashlib
 import importlib.util
 import math
+import subprocess
 import sys
 import warnings
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
+from typing import Any
+from unittest.mock import Mock
 
 import distributed
 import numpy as np
@@ -380,3 +384,53 @@ def test_every_benchmarked_index_declares_its_padding() -> None:
         "pet": 0,
         "eddi": parallel_scaling.SCALE - 1,
     }
+
+
+def test_revision_uses_the_script_target_checkout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    script = BENCHMARKS / "parallel_scaling.py"
+    link = tmp_path / script.name
+    try:
+        link.symlink_to(script)
+    except OSError:
+        pytest.skip("symlinks are unavailable")
+    linked_benchmark = _load_module("linked_parallel_scaling", link)
+    revision = "1" * 40
+    git = Mock(return_value=subprocess.CompletedProcess(["git"], 0, stdout=revision + "\n"))
+    monkeypatch.setattr(subprocess, "run", git)
+
+    assert linked_benchmark._revision() == revision
+    assert git.call_args.kwargs["cwd"] == str(script.parent)
+
+
+def test_cluster_requires_a_known_client_revision(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = Mock(side_effect=AssertionError("must not connect before verifying the client revision"))
+    monkeypatch.setattr(distributed, "Client", client)
+
+    with pytest.raises(SystemExit, match="cannot determine the client checkout revision"):
+        parallel_scaling._connect_cluster(address="tcp://worker", revision="unknown")
+
+
+def test_worker_revision_is_read_from_the_workers_own_directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A worker started elsewhere must not pass by reading this script's checkout."""
+
+    class Client:
+        """Runs each ``client.run`` call here, as a worker started in the current directory would."""
+
+        def __init__(self, address: str) -> None:
+            pass
+
+        def get_versions(self, check: bool) -> None:
+            pass
+
+        def run(self, function: Callable[..., Any], *args: Any, **kwargs: Any) -> dict[str, Any]:
+            return {"worker": function(*args, **kwargs)}
+
+    monkeypatch.setattr(distributed, "Client", Client)
+    monkeypatch.setattr(parallel_scaling, "_quiet_worker", lambda: None)  # would change this process's warnings
+    monkeypatch.setenv(parallel_scaling.ENV_LOG_LEVEL, "WARNING")
+    git = Mock(side_effect=subprocess.CalledProcessError(128, ["git", "rev-parse", "HEAD"]))
+    monkeypatch.setattr(subprocess, "run", git)
+
+    with pytest.raises(SystemExit, match="'unknown'"):
+        parallel_scaling._connect_cluster(address="tcp://worker", revision="0" * 40)
+    assert git.call_args.kwargs["cwd"] is None
