@@ -69,13 +69,15 @@ def test_check_reports_a_stale_or_missing_output_without_writing(
 ) -> None:
     out = tmp_path / "manuscript-2"
     shutil.copytree(make.OUT, out)
+    (out / "draft.tex").write_text("hand-written", encoding="utf-8")  # not a generated output
     assert make.main(["--check", "--out", str(out)]) == 0
     table = out / "tables" / "table3-first-stage.tex"
     stale = table.read_text(encoding="utf-8").replace("PDSI 310", "PDSI 311", 1)
     table.write_text(stale, encoding="utf-8")
+    (out / "tables" / "left-over.tex").write_text("old", encoding="utf-8")
     (out / "numbers.tex").unlink()
     assert make.main(["--check", "--out", str(out)]) == 1
-    assert "numbers.tex, tables/table3-first-stage.tex" in capsys.readouterr().err
+    assert "numbers.tex, tables/left-over.tex, tables/table3-first-stage.tex" in capsys.readouterr().err
     assert table.read_text(encoding="utf-8") == stale
     assert not (out / "numbers.tex").exists()
 

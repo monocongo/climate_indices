@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _pipeline import ROOT, Ledger, study31  # noqa: E402
 
 OUT = ROOT / "docs/research/reference-papers/manuscript-2"
+GENERATED = ("figures", "tables", "numbers.json", "numbers.tex")  # what a run writes; the rest is hand-written
 MODULES = (
     "m2_table1_implementations",
     "m2_table2_hypotheses",
@@ -42,13 +43,13 @@ def build(out: Path) -> None:
 
 
 def differences(committed: Path, fresh: Path) -> list[str]:
-    """Paths under either directory that are missing from the other or differ in bytes; dotfiles are ignored."""
+    """Generated paths that either directory lacks or that differ in bytes; dotfiles are ignored."""
 
     def files(root: Path) -> set[str]:
         return {
             path.relative_to(root).as_posix()
             for path in root.rglob("*")
-            if path.is_file() and not path.name.startswith(".")
+            if path.is_file() and not path.name.startswith(".") and path.relative_to(root).parts[0] in GENERATED
         }
 
     names = sorted(files(committed) | files(fresh))
