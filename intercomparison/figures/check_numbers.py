@@ -26,9 +26,11 @@ SCIENTIFIC = re.compile(r"(\d+(?:\.\d+)?)\s*\\times\s*10\^\{(-?\d+)\}")
 # $\approx3.87$ and \pm0.05 show their numbers.
 MINUS = re.compile(r"\$-\$|\\textminus(?![a-zA-Z])\s*|\u2212")
 CONTROL = re.compile(r"\\[A-Za-z]+")
-# A minus sign keeps its number across spaces and TeX spacing ($-\,6$), except after an
-# operand, where it is binary (x - 1).
-UNARY = re.compile(r"(?<![\w.)\]}\s-])(\s*-)(?:\s|~|\\[,;:!> ])+(?=\.?\d)")
+# TeX spacing becomes a space, so it neither supplies an operand nor hides one.
+SPACING = re.compile(r"\\[,;:!> ]|~")
+# A minus sign keeps its number across spaces ($- 6$), except after an operand, where it is
+# binary (x - 1).
+UNARY = re.compile(r"(?<![\w.)\]}\s-])(\s*-)\s+(?=\.?\d)")
 NUMBER = re.compile(
     r"""(?:(?<![\w.-])-)?(?<![\w.])  # a minus sign counts unless it joins a word or a range (1931--1990)
     (?:(?:\d+(?:,\d{3})*)?\.\d+(?:[eE][+-]?\d+)?(?!\d)  # a decimal, also .05; a suffix (2.5th) does not hide it
@@ -46,7 +48,8 @@ SKIPPED = re.compile(
 
 
 def _tokens(text: str) -> str:
-    return UNARY.sub(r"\1", CONTROL.sub(" ", MINUS.sub("-", SCIENTIFIC.sub(r"\1e\2", text))))
+    text = CONTROL.sub(" ", MINUS.sub("-", SCIENTIFIC.sub(r"\1e\2", text)))
+    return UNARY.sub(r"\1", SPACING.sub(" ", text))
 
 
 def problems(text: str, entries: dict[str, Any]) -> list[str]:
