@@ -45,6 +45,7 @@ REQUIRED_JOBS = frozenset(
         "test",
         "test-minimum-deps",
         "notebooks",
+        "validation",
         "security-audit",
         "test-native",
         "rust",

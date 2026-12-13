@@ -222,6 +222,18 @@ def test_required_checks_still_require_the_rust_and_native_jobs() -> None:
     assert {"rust-standalone", "rust-crate", "rust-msrv", "rust-semver", "rust-deny"} <= required_jobs
 
 
+def test_required_checks_include_the_validation_job() -> None:
+    """The default run deselects the external-reference tests, so only this job stops a regression in them."""
+    workflow = (ROOT / UNIT_TESTS_WORKFLOW).read_text(encoding="utf-8")
+
+    assert "validation" in _declared_required_checks()
+    assert re.search(
+        r"^[ \t]+run:[ \t]+uv run --no-sync --no-build pytest -m validation[ \t]*$",
+        _workflow_job(workflow, "validation"),
+        re.MULTILINE,
+    )
+
+
 def test_required_check_drift_runs_in_a_required_job() -> None:
     """The drift test must block merges even when the optional meta job fails."""
     workflow = (ROOT / UNIT_TESTS_WORKFLOW).read_text(encoding="utf-8")
