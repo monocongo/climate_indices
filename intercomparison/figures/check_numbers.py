@@ -20,8 +20,9 @@ from typing import Any
 
 LEDGER = Path(__file__).resolve().parents[2] / "docs/research/reference-papers/manuscript-2/numbers.json"
 # LaTeX scientific notation, as _pipeline.sig writes it, becomes one token (4.22e-12), so the
-# exponent of a ledger value does not make its digits a known number.
-SCIENTIFIC = re.compile(r"(\d+(?:\.\d+)?)\s*\\times\s*10\^\{(-?\d+)\}")
+# exponent of a ledger value does not make its digits a known number. The mantissa starts a word,
+# so a run of digits is scanned once and $x_1\times10^{3}$ still shows its 10 and 3.
+SCIENTIFIC = re.compile(r"\b(\d+(?:\.\d+)?)\s*\\times\s*10\^\{(-?\d+)\}")
 # Other spellings of a minus sign become "-"; a control word is dropped before scanning, so
 # $\approx3.87$ and \pm0.05 show their numbers.
 MINUS = re.compile(r"\$-\$|\\textminus(?![a-zA-Z])\s*|\u2212")
@@ -29,14 +30,13 @@ CONTROL = re.compile(r"\\[A-Za-z]+")
 # TeX spacing becomes a space, so it neither supplies an operand nor hides one.
 SPACING = re.compile(r"\\[,;:!> ]|~")
 # A minus sign keeps its number across spaces ($- 6$), except after an operand, where it is
-# binary (x - 1).
-UNARY = re.compile(r"(?<![\w.)\]}\s-])(\s*-)\s+(?=\.?\d)")
-NUMBER = re.compile(
-    r"""(?:(?<![\w.-])-)?(?<![\w.])  # a minus sign counts unless it joins a word or a range (1931--1990)
-    (?:(?:\d+(?:,\d{3})*)?\.\d+(?:[eE][+-]?\d+)?(?!\d)  # a decimal, also .05; a suffix (2.5th) does not hide it
-    |\d+(?:,\d{3})*(?:[eE][+-]?\d+)?(?!\w))  # an integer; one glued to letters (H1a, 4d266838) is a name""",
-    re.VERBOSE,
-)
+# binary (x - 1). \B: not after a word character.
+UNARY = re.compile(r"\B(?<![.)\]}\s-])(\s*-)\s+(?=\.?\d)")
+# A number starts at a digit, or .digit, that joins no word or number.
+START = re.compile(r"\b(?<!\.)\d|\B(?<!\.)\.\d")
+DECIMAL = re.compile(r"(?:\d+(?:,\d{3})*)?\.\d+(?:[eE][+-]?\d+)?")  # also .05; a suffix (2.5th) does not hide it
+INTEGER = re.compile(r"\d+(?:,\d{3})*(?:[eE][+-]?\d+)?(?!\w)")  # one glued to letters (H1a, 4d266838) is a name
+SIGN = re.compile(r"(?<![\w.-])-")  # a minus sign, unless it joins a word or a range (1931--1990)
 ALLOW = re.compile(r"^\s*%\s*ledger-allow:(.*)$")
 COMMENT = re.compile(r"(?<!\\)%.*")
 KEYED = re.compile(r"\\ledger\{([^}]*)\}")
@@ -52,9 +52,23 @@ def _tokens(text: str) -> str:
     return UNARY.sub(r"\1", SPACING.sub(" ", text))
 
 
+def _numbers(text: str) -> list[str]:
+    """The numbers in ``text``, left to right, each with its minus sign."""
+    numbers: list[str] = []
+    end = 0
+    for start in START.finditer(text):
+        pos = start.start()
+        if pos < end:  # inside the last number (the 000 of 1,000)
+            continue
+        if number := DECIMAL.match(text, pos) or INTEGER.match(text, pos):
+            end = number.end()
+            numbers.append(("-" if pos and SIGN.match(text, pos - 1) else "") + number.group())
+    return numbers
+
+
 def problems(text: str, entries: dict[str, Any]) -> list[str]:
     """One message per unknown ledger key or unlisted number in ``text``."""
-    printed = {number for entry in entries.values() for number in NUMBER.findall(_tokens(entry["text"]))}
+    printed = {number for entry in entries.values() for number in _numbers(_tokens(entry["text"]))}
     lines = text.splitlines()
     allowed = {number for line in lines if (match := ALLOW.match(line)) for number in match.group(1).split()}
     found = []
@@ -64,7 +78,7 @@ def problems(text: str, entries: dict[str, Any]) -> list[str]:
         line = _tokens(SKIPPED.sub(" ", KEYED.sub(" ", line)))
         found += [
             f"line {lineno}: {number} is not in the ledger"
-            for number in NUMBER.findall(line)
+            for number in _numbers(line)
             if number not in printed and number not in allowed
         ]
     return found
