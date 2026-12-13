@@ -23,7 +23,16 @@ namespace and never publishes to PyPI.
 
 ## Pre-release checklist
 
-1. Confirm the release scope and version number.
+1. Confirm the release scope, then number it by the largest change since the last release:
+
+   | Change since the last release | Package version |
+   |---|---|
+   | API removed or changed incompatibly, or a numerical default changed (distribution, calibration period, zero handling) | major |
+   | Output moves beyond an existing fixture's tolerance, bug fixes included | at least minor, with a *Numerical changes* entry |
+   | New function or option | minor |
+   | Fix with no output shift beyond tolerance | patch |
+
+   While the crate is `0.x`, a breaking or numerical change raises its middle number.
 2. Fetch current `main`:
    ```bash
    git fetch origin
@@ -52,9 +61,27 @@ namespace and never publishes to PyPI.
    once the new metadata is what PyPI will serve. If any changed file is listed in
    `SUMMARY_FILES` or `FULL_FILES` in `scripts/generate_llms_txt.py`, run
    `uv run scripts/generate_llms_txt.py` and commit `llms.txt` and `llms-full.txt`.
-7. Run validation locally.
-8. Open a PR into `main`.
-9. The maintainer merges after review and passing CI; agents never merge.
+7. Give the changelog entry a `### Numerical changes` section that says which outputs
+   moved and by how much, or that none did. Start from the merged pull requests
+   labelled `numerical-change`, then read every `fix:` commit that touches numerical
+   code: the label is required only for a changed fixture, and a fix can shift output
+   without one. Set `PREV` to the last release tag:
+
+   ```bash
+   PREV=vX.Y.Z
+   SINCE="$(git log -1 --format=%cs "$PREV")"
+   gh pr list -R monocongo/climate_indices --state merged --label numerical-change \
+     --limit 200 --search "merged:>=$SINCE" --json number,title --jq '.[] | "#\(.number) \(.title)"'
+   git log --no-merges --format='%h %s' --grep='^fix' "$PREV..origin/main" -- src crates
+   ```
+
+8. Check licence and lineage for everything new since that tag. No new code may derive
+   from GPL or AGPL source. New third-party code is listed in `THIRD_PARTY_NOTICES.md`,
+   in `docs/licensing.md`, and for the crate in `crates/climate-indices/LICENSE`.
+   Read each merged pull request labelled `licence`.
+9. Run validation locally.
+10. Open a PR into `main`.
+11. The maintainer merges after review and passing CI; agents never merge.
 
 ## Freeze the candidate before tagging
 
@@ -95,6 +122,13 @@ namespace and never publishes to PyPI.
    `environment: release` in YAML does not enforce approval. For 3.0.0, record these
    checks under [#1015](https://github.com/monocongo/climate_indices/issues/1015) and
    rehearsal evidence under [#1014](https://github.com/monocongo/climate_indices/issues/1014).
+5. The maintainer confirms that Zenodo's GitHub integration is on before tagging;
+   Zenodo does not archive a release made while it is off. This command must list a
+   `zenodo.org` URL:
+
+   ```bash
+   gh api repos/monocongo/climate_indices/hooks --jq '.[].config.url'
+   ```
 
 ## Validation commands
 
@@ -454,6 +488,14 @@ After the workflow completes:
    that resolves to an older version than the release implies must be corrected
    before the next release.
 8. Open a follow-up PR for any next-cycle changelog preparation if needed.
+9. Confirm Zenodo made a record for `vX.Y.Z` and that the concept DOI in
+   `CITATION.cff` and `README.md` resolves to it. If those files carry no DOI yet,
+   add it in a follow-up PR.
+10. Close the release's milestone, and the crate's after a crate release, once its
+    open issues have moved:
+    `gh api -X PATCH repos/monocongo/climate_indices/milestones/N -f state=closed`.
+11. Open an issue in each downstream repository that pins `climate-indices`, asking
+    it to read *Numerical changes* before it moves the pin.
 
 ## If publication fails
 
@@ -555,7 +597,8 @@ rehearsal* below describes.
    `## X.Y.Z-rc.N - YYYY-MM-DD`, because the workflow compares the whole version.
    The changelog carries no `## Unreleased` heading: the crate
    guard in `tests/test_release_integrity.py` refuses one in the tree, and the
-   workflow refuses to publish while one is present.
+   workflow refuses to publish while one is present. Name any numerical change in
+   the entry.
 3. Open a PR into `main`, then let the maintainer merge it after review and
    passing CI.
 4. Record the candidate on the release ticket. Run this:
