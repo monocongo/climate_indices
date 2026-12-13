@@ -109,7 +109,7 @@ Most indices are NumPy functions, and most of those also accept `DataArray` inpu
 | Drought | Standardized index | The SPI fitting pipeline for any non-negative series, such as streamflow | [hydrologic indices](docs/standardized-hydrologic-indices.md) |
 | Drought | PNP, PCI | Percentage of Normal Precipitation; Precipitation Concentration Index | [algorithms](docs/algorithms.md#additional-indices) |
 | Drought | EDDI | Evaporative Demand Drought Index | [EDDI](docs/algorithm_refs/eddi.md) |
-| Drought | Palmer | PDSI, PHDI, PMDI, Z-Index, and self-calibrating PDSI (scPDSI) | [Palmer](docs/algorithm_refs/palmer.md) |
+| Drought | Palmer | PDSI, PHDI, PMDI, Z-Index, and self-calibrating PDSI (scPDSI, [experimental](docs/licensing.md#palmer-provenance)) | [Palmer](docs/algorithm_refs/palmer.md) |
 | Evapotranspiration | PET | Potential evapotranspiration: Thornthwaite, Hargreaves-Samani, and FAO-56 Penman-Monteith (the last two estimate reference ETo) | [PET](docs/algorithm_refs/pet.md) |
 | Wildfire | KBDI | Keetch-Byram Drought Index, a fuel-dryness index from daily precipitation and maximum temperature | [wildfire](docs/wildfire_applications.md) |
 | Wildfire | CFFWIS | Canadian Forest Fire Weather Index System: FFMC, DMC, DC, ISI, BUI, FWI, DSR | [wildfire](docs/wildfire_applications.md) |
@@ -2042,6 +2042,14 @@ precipitation, PET, and available water capacity:
 - Palmer Z-Index
 - Self-calibrated Palmer Drought Severity Index (scPDSI)
 
+:::{warning}
+scPDSI is **experimental**. The self-calibrating path (`scpdsi()`, its
+calibration, and their Rust ports) was written with reference to GPL-3 source,
+its licence terms are undetermined, and a later release may rewrite it and
+change its results. See [Licensing](docs/licensing.md#palmer-provenance).
+PDSI, PHDI, PMDI, and the Z-Index from `pdsi()` are not affected.
+:::
+
 The public NumPy APIs are `climate_indices.drought.palmer.pdsi()` and
 `climate_indices.drought.palmer.scpdsi()`. `climate_indices.pdsi()` accepts labeled
 xarray inputs and returns an `xr.Dataset` of the four standard outputs
@@ -2229,7 +2237,7 @@ The project began as a fork of drought-monitoring code developed by NIDIS and NO
 | Family | Indices | Scope note |
 |:--|:--|:--|
 | Standardized drought indices | SPI, SPEI, SPAI (Beta), the generic `standardized_index()`, PNP, PCI, EDDI | SPI, SPEI, and SPAI fit a distribution to a calibration period and convert each value to a standard-normal score. EDDI ranks evaporative demand instead of fitting a distribution. |
-| Palmer indices | PDSI, PHDI, PMDI, Z-Index, and the self-calibrating PDSI (scPDSI, Wells et al. 2004) | scPDSI is available through the NumPy API and the CLI. |
+| Palmer indices | PDSI, PHDI, PMDI, Z-Index, and the self-calibrating PDSI (scPDSI, Wells et al. 2004) | scPDSI is experimental and is available through the NumPy API and the CLI. |
 | Evapotranspiration | Thornthwaite, Hargreaves-Samani, and FAO-56 Penman-Monteith (`climate_indices.pet_penman_monteith`) | Hargreaves-Samani and FAO-56 Penman-Monteith estimate reference evapotranspiration (ETo). Lower-level Penman-Monteith helpers in `drought/pm_eto.py` are internal; the fire-weather indices use them. |
 | Fire weather (`climate_indices.fire`) | KBDI, the Canadian Forest Fire Weather Index System (FFMC, DMC, DC, ISI, BUI, FWI, DSR), Fosberg FFWI, Hot-Dry-Windy (HDW), Haines | These are fuel-dryness and fire-weather indices. They are not fire-behavior or fire-spread predictions. |
 | Flood potential (`climate_indices.flood`) | Effective Precipitation (PE), Effective Drought Index (EDI), Flood Index, Antecedent Precipitation Index (API), flood-event extraction | These are accumulated-wetness measures that indicate flood potential. They do not model flooding. EDI (flood) and EDDI (drought) are different indices. |
@@ -6505,7 +6513,8 @@ The Palmer Drought Severity Index (PDSI) and related indices were developed by W
 - **Z-Index**: Palmer Z-Index (monthly moisture anomaly)
 - **scPDSI**: Self-Calibrated PDSI (Wells et al., 2004), available through
   {func}`climate_indices.drought.palmer.scpdsi`, improves spatial comparability by
-  calibrating to each location's climate.
+  calibrating to each location's climate. scPDSI is **experimental**; see
+  [Licensing](docs/licensing.md#palmer-provenance).
 
 These indices are based on a water balance model that accounts for precipitation, evapotranspiration, soil moisture, and runoff.
 

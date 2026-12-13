@@ -274,7 +274,8 @@ The Palmer Drought Severity Index (PDSI) and related indices were developed by W
 - **Z-Index**: Palmer Z-Index (monthly moisture anomaly)
 - **scPDSI**: Self-Calibrated PDSI (Wells et al., 2004), available through
   {func}`climate_indices.drought.palmer.scpdsi`, improves spatial comparability by
-  calibrating to each location's climate.
+  calibrating to each location's climate. scPDSI is **experimental**; see
+  [Licensing](licensing.md#palmer-provenance).
 
 These indices are based on a water balance model that accounts for precipitation, evapotranspiration, soil moisture, and runoff.
 

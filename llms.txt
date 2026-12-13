@@ -109,7 +109,7 @@ Most indices are NumPy functions, and most of those also accept `DataArray` inpu
 | Drought | Standardized index | The SPI fitting pipeline for any non-negative series, such as streamflow | [hydrologic indices](docs/standardized-hydrologic-indices.md) |
 | Drought | PNP, PCI | Percentage of Normal Precipitation; Precipitation Concentration Index | [algorithms](docs/algorithms.md#additional-indices) |
 | Drought | EDDI | Evaporative Demand Drought Index | [EDDI](docs/algorithm_refs/eddi.md) |
-| Drought | Palmer | PDSI, PHDI, PMDI, Z-Index, and self-calibrating PDSI (scPDSI) | [Palmer](docs/algorithm_refs/palmer.md) |
+| Drought | Palmer | PDSI, PHDI, PMDI, Z-Index, and self-calibrating PDSI (scPDSI, [experimental](docs/licensing.md#palmer-provenance)) | [Palmer](docs/algorithm_refs/palmer.md) |
 | Evapotranspiration | PET | Potential evapotranspiration: Thornthwaite, Hargreaves-Samani, and FAO-56 Penman-Monteith (the last two estimate reference ETo) | [PET](docs/algorithm_refs/pet.md) |
 | Wildfire | KBDI | Keetch-Byram Drought Index, a fuel-dryness index from daily precipitation and maximum temperature | [wildfire](docs/wildfire_applications.md) |
 | Wildfire | CFFWIS | Canadian Forest Fire Weather Index System: FFMC, DMC, DC, ISI, BUI, FWI, DSR | [wildfire](docs/wildfire_applications.md) |
@@ -2041,6 +2041,14 @@ precipitation, PET, and available water capacity:
 - Palmer Modified Drought Index (PMDI)
 - Palmer Z-Index
 - Self-calibrated Palmer Drought Severity Index (scPDSI)
+
+:::{warning}
+scPDSI is **experimental**. The self-calibrating path (`scpdsi()`, its
+calibration, and their Rust ports) was written with reference to GPL-3 source,
+its licence terms are undetermined, and a later release may rewrite it and
+change its results. See [Licensing](docs/licensing.md#palmer-provenance).
+PDSI, PHDI, PMDI, and the Z-Index from `pdsi()` are not affected.
+:::
 
 The public NumPy APIs are `climate_indices.drought.palmer.pdsi()` and
 `climate_indices.drought.palmer.scpdsi()`. `climate_indices.pdsi()` accepts labeled

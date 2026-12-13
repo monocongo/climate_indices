@@ -22,7 +22,7 @@ The project began as a fork of drought-monitoring code developed by NIDIS and NO
 | Family | Indices | Scope note |
 |:--|:--|:--|
 | Standardized drought indices | SPI, SPEI, SPAI (Beta), the generic `standardized_index()`, PNP, PCI, EDDI | SPI, SPEI, and SPAI fit a distribution to a calibration period and convert each value to a standard-normal score. EDDI ranks evaporative demand instead of fitting a distribution. |
-| Palmer indices | PDSI, PHDI, PMDI, Z-Index, and the self-calibrating PDSI (scPDSI, Wells et al. 2004) | scPDSI is available through the NumPy API and the CLI. |
+| Palmer indices | PDSI, PHDI, PMDI, Z-Index, and the self-calibrating PDSI (scPDSI, Wells et al. 2004) | scPDSI is experimental and is available through the NumPy API and the CLI. |
 | Evapotranspiration | Thornthwaite, Hargreaves-Samani, and FAO-56 Penman-Monteith (`climate_indices.pet_penman_monteith`) | Hargreaves-Samani and FAO-56 Penman-Monteith estimate reference evapotranspiration (ETo). Lower-level Penman-Monteith helpers in `drought/pm_eto.py` are internal; the fire-weather indices use them. |
 | Fire weather (`climate_indices.fire`) | KBDI, the Canadian Forest Fire Weather Index System (FFMC, DMC, DC, ISI, BUI, FWI, DSR), Fosberg FFWI, Hot-Dry-Windy (HDW), Haines | These are fuel-dryness and fire-weather indices. They are not fire-behavior or fire-spread predictions. |
 | Flood potential (`climate_indices.flood`) | Effective Precipitation (PE), Effective Drought Index (EDI), Flood Index, Antecedent Precipitation Index (API), flood-event extraction | These are accumulated-wetness measures that indicate flood potential. They do not model flooding. EDI (flood) and EDDI (drought) are different indices. |

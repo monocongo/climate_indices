@@ -1350,6 +1350,11 @@ def scpdsi(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, dict[str, Any] | None]:
     """Compute self-calibrating Palmer drought indices.
 
+    **Experimental.** The self-calibrating path was written with reference to
+    GPL-3 source, its licence terms are undetermined, and a later release may
+    rewrite it and change its results. See
+    https://github.com/monocongo/climate_indices/blob/main/docs/licensing.md#palmer-provenance
+
     The water balance and CAFEC coefficients are shared with :func:`pdsi`.
     Duration factors, K-prime factors, and percentile scaling are calibrated
     from the requested calibration period, while the resulting factors are
