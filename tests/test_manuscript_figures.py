@@ -196,6 +196,12 @@ LEDGER = {
         ("the 2.5th percentile, p < .05", ["line 1: 2.5 is not in the ledger", "line 1: .05 is not in the ledger"]),
         ("$-6.286$ and -6.286", ["line 1: -6.286 is not in the ledger"] * 2),
         ("$-$6.286, \\textminus 6.286, \u22126.286", ["line 1: -6.286 is not in the ledger"] * 3),
+        (r"$- 6.286$, $-\,6.286$", ["line 1: -6.286 is not in the ledger"] * 2),
+        (
+            r"6.286e+3, 6.286E3, \num{1e+7}",
+            [f"line 1: {number} is not in the ledger" for number in ("6.286e+3", "6.286E3", "1e+7")],
+        ),
+        ("% ledger-allow: 1931 1990\n1931 - 1990", []),
         (r"\hyperref[tab:2]{a gap of 3.87}", ["line 1: 3.87 is not in the ledger"]),
     ],
 )
