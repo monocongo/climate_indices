@@ -6,6 +6,7 @@ is committed (see VALIDATION.md).
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import warnings
 from collections.abc import Callable
@@ -18,8 +19,10 @@ import xarray as xr
 
 import climate_indices
 from climate_indices import compute, lmoments
+from climate_indices._distributions import t_location_scale
 from climate_indices.drought import indices
 from climate_indices.exceptions import BetaFeatureWarning, InsufficientDataError, InvalidArgumentError
+from tests import conftest
 
 pytestmark = pytest.mark.filterwarnings("ignore::climate_indices.exceptions.BetaFeatureWarning")
 
@@ -246,7 +249,7 @@ def test_t_location_scale_matches_scipy_maximum_likelihood(seasonal: np.ndarray)
     df, loc, scale = scipy.stats.t.fit(pooled)
     expected = np.clip(scipy.stats.norm.ppf(scipy.stats.t.cdf(anomaly, df, loc, scale)), -3.09, 3.09).ravel()
 
-    fitted = indices._fit_t_location_scale(np.asfortranarray(pooled[:, np.newaxis]))
+    fitted = t_location_scale.fit_columns(np.asfortranarray(pooled[:, np.newaxis]))
     result = _spai(seasonal, T)
 
     np.testing.assert_allclose(result, expected, rtol=0, atol=1e-3)
@@ -322,6 +325,14 @@ def test_rejects_distributions_outside_the_pooled_anomaly_fit(
     assert error.value.argument_name == "distribution"
 
 
+@pytest.mark.parametrize(
+    "distribution", [indices.Distribution.gamma, indices.Distribution.empirical], ids=lambda d: d.name
+)
+def test_spai_math_rejects_a_family_without_a_pooled_fit_and_cdf(distribution: indices.Distribution) -> None:
+    with pytest.raises(ValueError, match="no pooled fit and CDF"):
+        indices._spai_math(distribution)
+
+
 def test_rejects_hourly_periodicity() -> None:
     with pytest.raises(InvalidArgumentError):
         indices.spai(np.ones(8784 * 2), 24, T, 2000, 2000, 2001, compute.Periodicity.hourly)
@@ -364,6 +375,8 @@ def test_pearson_falls_back_to_normal_when_the_l_moments_are_invalid(
     assert len(fallbacks) == 1
     assert fallbacks[0]["from_distribution"] == "pearson"
     assert fallbacks[0]["to_distribution"] == "normal"
+    assert (fallbacks[0]["reason"], fallbacks[0]["context"]) == ("invalid L-moments", "SPAI computation")
+    assert (fallbacks[0]["failure_count"], fallbacks[0]["total_count"]) == (1, 1)
 
 
 def test_fitting_params_reproduce_the_fit(seasonal: np.ndarray) -> None:
@@ -579,7 +592,7 @@ def test_nan_fitting_params_stay_available_for_missing_fits(seasonal: np.ndarray
 def test_iteration_cap_logs_the_unconverged_cells(
     seasonal: np.ndarray, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(indices, "_T_FIT_MAX_ITERATIONS", 2)
+    monkeypatch.setattr(t_location_scale, "_T_FIT_MAX_ITERATIONS", 2)
     caplog.set_level(logging.WARNING)
 
     result = _spai(seasonal, T)
@@ -593,6 +606,8 @@ def test_iteration_cap_logs_the_unconverged_cells(
     assert len(unconverged) == 1
     assert unconverged[0]["failure_count"] == 1
     assert unconverged[0]["total_count"] == 1
+    assert (unconverged[0]["from_distribution"], unconverged[0]["reason"]) == ("t_location_scale", "iteration cap")
+    assert unconverged[0]["context"] == "SPAI computation"
 
 
 def test_spai_is_invariant_to_precipitation_units(seasonal: np.ndarray) -> None:
@@ -642,3 +657,107 @@ def test_constant_nonzero_cell_with_a_partial_calibration_window_is_missing() ->
     result = _spai(values, scale=3)
 
     assert np.isnan(result).all()
+
+
+# ---------------------------------------------------------------------------
+# SPAI scores Pearson Type III through the family table's CDF (#1834)
+# ---------------------------------------------------------------------------
+
+_PEARSON_SET = {"mean": np.full(12, 5.0), "loc": 1.5, "scale": 40.0, "skew": 1.1}
+_PROBABILITY_EPSILON = float(np.finfo(float).eps)
+
+
+def _scipy_pearson_spai(values: np.ndarray, parameters: dict[str, Any]) -> np.ndarray:
+    """SPAI's Pearson Type III score for supplied ``parameters``, built straight from SciPy."""
+    anomalies = values.reshape(-1, 12) - parameters["mean"]
+    probabilities = scipy.stats.pearson3.cdf(
+        anomalies, parameters["skew"], loc=parameters["loc"], scale=parameters["scale"]
+    )
+    bounded = np.clip(probabilities, _PROBABILITY_EPSILON, 1.0 - _PROBABILITY_EPSILON)
+    return np.clip(scipy.stats.norm.ppf(bounded), -3.09, 3.09).ravel()
+
+
+def test_pearson_scores_with_scipys_cdf_bit_for_bit_under_the_default_error_policy(seasonal: np.ndarray) -> None:
+    """Only the all-ignore policy lets the table's Pearson CDF take the Rust kernel."""
+    result = _spai(seasonal, PEARSON, fitting_params=_PEARSON_SET)
+
+    np.testing.assert_array_equal(result, _scipy_pearson_spai(seasonal, _PEARSON_SET))
+
+
+def test_pearson_runs_the_rust_kernel_under_the_ignore_policy_and_agrees_with_scipy(
+    seasonal: np.ndarray, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    monkeypatch.setattr(compute, "_native", recorder)
+
+    with conftest.native_errstate(["pearson_cdf"]):
+        probability = _spai(seasonal, PEARSON, fitting_params=_PEARSON_SET, output_scale="probability")
+
+    assert "pearson_cdf" in recorder.calls
+    expected = scipy.stats.pearson3.cdf(
+        seasonal.reshape(-1, 12) - _PEARSON_SET["mean"], _PEARSON_SET["skew"], loc=1.5, scale=40.0
+    )
+    np.testing.assert_allclose(
+        probability, expected.ravel(), rtol=conftest.NATIVE_PARITY_RTOL, atol=conftest.NATIVE_PARITY_ATOL
+    )
+
+
+@pytest.mark.parametrize("ignore_policy", [False, True], ids=["default", "ignore"])
+def test_a_cell_with_nan_parameters_stays_missing_beside_a_fitted_cell(
+    seasonal: np.ndarray, ignore_policy: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A missing fit scores NaN on the SciPy path and the Rust path, and leaves its neighbour's score alone."""
+    block = np.stack([seasonal, seasonal], axis=1)[:, :, np.newaxis]
+    parameters = {
+        "mean": np.full(12, 5.0),
+        "loc": np.array([[np.nan], [1.5]]),
+        "scale": np.array([[np.nan], [40.0]]),
+        "skew": np.array([[np.nan], [1.1]]),
+    }
+
+    recorder = conftest.NativeRecorder(conftest.import_native()) if ignore_policy else None
+    if recorder is not None:
+        monkeypatch.setattr(compute, "_native", recorder)
+    with conftest.native_errstate(["pearson_cdf"]) if ignore_policy else contextlib.nullcontext():
+        result = _spai(block, PEARSON, fitting_params=parameters)
+
+    assert recorder is None or "pearson_cdf" in recorder.calls
+    assert np.isnan(result[:, 0]).all()
+    np.testing.assert_allclose(
+        result[:, 1, 0],
+        _scipy_pearson_spai(seasonal, _PEARSON_SET),
+        rtol=conftest.NATIVE_PARITY_RTOL,
+        atol=conftest.NATIVE_PARITY_ATOL,
+    )
+
+
+def test_a_fitted_grid_scores_alike_on_the_rust_kernel_and_scipy_with_a_degenerate_and_a_fallback_cell(
+    seasonal: np.ndarray, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fitted parameters are one vector per cell: a constant cell has none (NaN), a failed L-moment fit has zero skew."""
+    block = np.stack([seasonal, _seasonal(1), np.full(YEARS * 12, 7.0), _seasonal(2)], axis=1)[:, :, np.newaxis]
+    real_fit = lmoments.fit_spatial
+
+    def fail_every_other_column(pooled: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        locs, scales, skews, fitted = real_fit(pooled)
+        failed = fitted.copy()
+        failed[::2] = False
+        return locs, scales, skews, failed
+
+    monkeypatch.setattr(lmoments, "fit_spatial", fail_every_other_column)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        by_scipy = _spai(block, PEARSON, output_scale="probability")
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    monkeypatch.setattr(compute, "_native", recorder)
+    with conftest.native_errstate(["pearson_cdf"]), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        by_rust = _spai(block, PEARSON, output_scale="probability")
+
+    assert "pearson_cdf" in recorder.calls
+    for result in (by_scipy, by_rust):
+        assert np.isnan(result[:, 2]).all(), "the constant cell has no fit"
+        assert np.isfinite(result[:, [0, 1, 3]]).all()
+    np.testing.assert_allclose(
+        by_rust, by_scipy, rtol=conftest.NATIVE_PARITY_RTOL, atol=conftest.NATIVE_PARITY_ATOL, equal_nan=True
+    )

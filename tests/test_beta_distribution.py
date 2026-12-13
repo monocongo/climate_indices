@@ -245,6 +245,44 @@ def test_mass_sum_above_one_is_rejected() -> None:
         )
 
 
+def test_a_spatial_mass_pair_is_summed_on_the_block_axes() -> None:
+    """A period-only mass is checked on the period axis, so the pair the transform mixes is the pair rejected."""
+    ones = np.ones(12)
+    values = np.full((2, 12, 12), 0.5)
+    probabilities_of_zero = ones * 0.1
+    probabilities_of_zero[0] = 0.8
+    probabilities_of_one = np.zeros((12, 12))
+    probabilities_of_one[0, 1] = 0.6
+
+    # month 0 and cell 1 carry 0.8 + 0.6, which leaves the interior a negative probability
+    with pytest.raises(ValueError, match="must not sum above 1"):
+        compute.transform_fitted_beta(
+            values,
+            1900,
+            1900,
+            1901,
+            _MONTHLY,
+            ones * 2.0,
+            ones * 5.0,
+            probabilities_of_zero,
+            probabilities_of_one,
+        )
+
+    # the same call without the overlapping cell is accepted and scores monotonically
+    accepted = compute.transform_fitted_beta(
+        np.broadcast_to(np.array([0.25, 0.75])[:, None, None], (2, 12, 12)),
+        1900,
+        1900,
+        1901,
+        _MONTHLY,
+        ones * 2.0,
+        ones * 5.0,
+        probabilities_of_zero,
+        probabilities_of_one * 0.0,
+    )
+    assert np.all(np.diff(accepted[:, 0, 1]) > 0.0)
+
+
 def test_a_step_without_calibration_data_is_missing() -> None:
     """A calendar step with no calibration value has no defined mass, so it is NaN."""
     values = _bounded_monthly(years=40)
@@ -496,6 +534,24 @@ def test_the_masses_and_shapes_come_from_the_calibration_window_only() -> None:
 
     assert probabilities_of_zero[4] == 0.0
     assert probabilities_of_one[5] == 0.0
+
+
+def test_the_supplied_shapes_count_the_masses_over_the_calibration_window() -> None:
+    """The resolver counts a missing mass over the calibration rows, not over the whole record."""
+    values = np.full((60, 12), 0.5)
+    values[40:, 4] = 0.0
+    values[40:, 5] = 1.0
+    shapes = (np.full(12, 2.0), np.full(12, 5.0))
+
+    partial = compute.transform_fitted_beta(values, 1900, 1900, 1939, _MONTHLY, *shapes)
+    whole = compute.transform_fitted_beta(values, 1900, 1900, 1959, _MONTHLY, *shapes)
+
+    # outside the calibration window these boundaries belong to no mass, so they score as their own
+    # extreme end; counting them over the whole record would place them at a finite mass instead
+    assert np.all(np.isneginf(partial[40:, 4]))
+    assert np.all(np.isposinf(partial[40:, 5]))
+    assert np.all(np.isfinite(whole[40:, 4]))
+    np.testing.assert_allclose(partial[:40, 6], whole[:40, 6], rtol=0, atol=1e-12)
 
 
 def test_a_calendar_step_with_no_calibration_value_has_no_mass() -> None:
@@ -775,3 +831,9 @@ def test_supplied_parameters_are_validated_for_all_missing_values() -> None:
 
     with pytest.raises(ValueError, match="must be finite and positive"):
         compute.transform_fitted_beta(all_nans, 1981, 1981, 2010, _MONTHLY, ones * -1.0, ones * 5.0)
+
+    # an all-missing input returns before resolution, so only the supplied set itself can reject the pair
+    with pytest.raises(ValueError, match="must not sum above 1"):
+        compute.transform_fitted_beta(
+            all_nans, 1981, 1981, 2010, _MONTHLY, ones * 2.0, ones * 5.0, ones * 0.7, ones * 0.7
+        )

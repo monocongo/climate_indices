@@ -9,8 +9,8 @@
 //! (with the `|k| <= 1e-6` zero-shape cutoff of `lmoments._glo_unrefined`, used by
 //! `lmoments.fit_glo` and `fit_glo_spatial`), itself a clean-room implementation of the
 //! generalized logistic section of Appendix A in Hosking and Wallis (1997). No GPL source
-//! was consulted. The CDF follows `compute._loglogistic_fit`, keeping its own `1e-6`
-//! small-shape cutoff (`compute._LOGLOGISTIC_SHAPE_TOLERANCE`).
+//! was consulted. The CDF follows `_distributions.loglogistic.transform`, keeping its own `1e-6`
+//! small-shape cutoff (`_distributions.loglogistic.SHAPE_TOLERANCE`).
 //!
 //! The Python implementations in `climate_indices.compute` and
 //! `climate_indices.lmoments` stay the reference oracle;
@@ -97,7 +97,7 @@ fn fit_column(column: ArrayView1<'_, f64>, sorted: &mut Vec<f64>) -> Option<[f64
 /// # Numerical contract
 ///
 /// - Python source: `lmoments.fit_glo_spatial`, which `lmoments.fit_glo` mirrors
-///   one time step at a time, via `compute._loglogistic_parameters_spatial`.
+///   one time step at a time, via `_distributions.loglogistic.fit_spatial`.
 /// - Inputs: `calibration`, shaped (years, columns), one column per calendar step
 ///   (and grid cell), already restricted to the calibration years.
 /// - Outputs: a [`LogLogisticFit`] with one value per column.
@@ -163,7 +163,7 @@ pub fn loglogistic_parameters(calibration: ArrayView2<'_, f64>) -> LogLogisticFi
 /// With `z = (x - loc) / scale`: `F = 1 / (1 + exp(-y))`, where `y = z` for a
 /// shape of at most 1e-6 in magnitude, else `y = -ln(max(0, 1 - shape * z)) / shape`.
 /// A NaN input gives NaN. This is the bare formula: the caller decides which
-/// parameter sets are valid, as `compute._loglogistic_fit` does.
+/// parameter sets are valid, as `_distributions.loglogistic.transform` does.
 /// This is the Hosking and Wallis (1997) distribution function, with the fit's
 /// small-shape limit.
 /// `x`, `loc`, and `scale` share units; `shape` and the probability are dimensionless.
@@ -195,7 +195,7 @@ pub fn loglogistic_cdf(x: f64, loc: f64, scale: f64, shape: f64) -> f64 {
 ///
 /// # Numerical contract
 ///
-/// - Python source: the probability step of `compute._loglogistic_fit`.
+/// - Python source: the probability step of `_distributions.loglogistic.transform`.
 /// - Inputs: `values` shaped (years, columns); `locs`, `scales`, and `shapes`
 ///   with one value per column.
 /// - Outputs: probabilities shaped like `values`, before Python masks the
@@ -434,7 +434,7 @@ mod tests {
 
     #[test]
     fn cdf_matches_the_numpy_formula() {
-        // (x, loc, scale, shape, compute._loglogistic_fit's probability)
+        // (x, loc, scale, shape, _distributions.loglogistic.transform's probability)
         let cases = [
             (
                 1.0,

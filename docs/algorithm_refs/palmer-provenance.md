@@ -162,16 +162,28 @@ logarithm. Palmer 1965 Eq. (26) and Wells 2004 Eq. (1) put it inside, divided by
 D̄, and the code follows them. The difference is probably typographic; it is
 recorded so nobody "corrects" the code to Karl.
 
-**D9. `pdi.f` fidelity.** A line-by-line and numerical comparison with `pdi.f` is
-tracked in REFIMPL-46 ([#1661](https://github.com/monocongo/climate_indices/issues/1661)); its full report is
-not yet on `main`.
+**D9. `pdi.f` fidelity.** The line-by-line and numerical comparison with `pdi.f` is
+REFIMPL-46 ([#1661](https://github.com/monocongo/climate_indices/issues/1661)); its report is
+[`pdi-f-fidelity.md`](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/pdi-f-fidelity.md).
 
-- **Agreement before the flush fixes.** On the 344 fixture divisions, REFIMPL-46
-  measured agreement within 1.2e-14 with a double-precision `pdi.f` build in every
-  water-balance term, coefficient and index. The published single-precision build
-  differs from that build by at most 2.8e-5.
+- **Agreement before the flush fixes.** On the 344 fixture divisions, against a
+  double-precision `pdi.f` build run one division per process, the library agreed in every
+  month. At the run commit (`8817318d`) the water-balance terms, the coefficients and K
+  differ by at most 6.6e-12 and the departures by at most 3.3e-11 (report section 4.1). At
+  R0, before [#1665](https://github.com/monocongo/climate_indices/issues/1665), Z differs by
+  at most 4.3e-12, PDSI and PHDI by at most 3.3e-12, and PMDI by at most 5.6e-12; no step
+  changes Z. The earlier figure of 1.2e-14 was not reproduced. The
+  single-precision build, reading the fixture's PE, differs from the double-precision one
+  by at most 2.8e-5 in Z and 3.9e-5 in the coefficients. In PDSI one 14-month episode, in
+  division 0907, differs by up to 1.09, after Z differences of at most 2.6e-6: the
+  spell-end test at `pdi.f` 646 in 1915-05 gives 99.99997% for the double-precision
+  build and 100.00006% for the single (computed from each build's Z). These figures cover the fixture's PE (so not `pdi.f`'s own PE),
+  the Python backend, records that end in December, and one compiler on one platform; the
+  report's section 7 lists the limits.
 - **Faithful to `pdi.f` but unsupported by any opened source.** The library does not
-  update X2 in the month X1 establishes a spell (row 14). The Wells manual calls a
+  update X2 in the month X1 establishes a spell (row 14). It matches `pdi.f` run one
+  division per process with the arrays starting at zero; the many-division process
+  differs (ledger P31-S, P46-X). The Wells manual calls a
   related behaviour "the bug found in the FORTRAN program" (its `-b` flag).
 - **Other fidelity notes.** An exact PMDI tie now goes to X1, as in `pdi.f`
   ([#1662](https://github.com/monocongo/climate_indices/issues/1662)).

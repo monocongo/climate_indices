@@ -16,7 +16,7 @@ import pytest
 import scipy.stats
 import xarray as xr
 
-from climate_indices import compute, fit_diagnostics, utils
+from climate_indices import _distributions, compute, fit_diagnostics, utils
 from climate_indices.compute import FitDiagnostics, Periodicity
 from climate_indices.drought import indices
 from climate_indices.drought.indices import Distribution
@@ -874,9 +874,7 @@ def test_pearson_zero_mass_is_the_probability_of_zero_without_a_usable_fit() -> 
     parameters = _below_zero_fit()
     parameters["skew"][3] = np.nan
     parameters["scale"][5] = 0.0
-    zero_mass = compute._pearson_zero_mass(
-        parameters["prob_zero"], parameters["loc"], parameters["scale"], parameters["skew"]
-    )
+    zero_mass = _distributions.pearson.zero_mass(parameters)
     expected = np.full(12, 0.25 + 0.75 * _F_ZERO)
     expected[[3, 5]] = 0.25
     np.testing.assert_allclose(zero_mass, expected, rtol=1e-14)
@@ -888,7 +886,7 @@ def test_pearson_zero_mass_does_not_pass_one() -> None:
     loc, scale, skew = np.full(p0.shape, -5.0), np.full(p0.shape, 1.0), np.full(p0.shape, -1.0)
     unclamped = p0 + (1.0 - p0) * np.ones(p0.shape)  # the CDF is float64, so the sum is
     assert (unclamped > 1.0).any()  # the input does overshoot, so the clamp is what is under test
-    zero_mass = compute._pearson_zero_mass(p0, loc, scale, skew)
+    zero_mass = _distributions.pearson.zero_mass({"prob_zero": p0, "loc": loc, "scale": scale, "skew": skew})
     assert (zero_mass <= 1.0).all()
     np.testing.assert_allclose(zero_mass, 1.0, atol=1e-7)
 
@@ -896,8 +894,13 @@ def test_pearson_zero_mass_does_not_pass_one() -> None:
 def test_pearson_zero_mass_is_the_probability_of_zero_for_a_non_finite_fit() -> None:
     # the transform scores a zero at p0 alone where a parameter is not finite, as it does without a usable fit
     p0 = np.full(3, 0.3)
-    zero_mass = compute._pearson_zero_mass(
-        p0, np.array([5.0, 5.0, np.nan]), np.array([np.inf, 10.0, 10.0]), np.array([1.0, np.inf, 1.0])
+    zero_mass = _distributions.pearson.zero_mass(
+        {
+            "prob_zero": p0,
+            "loc": np.array([5.0, 5.0, np.nan]),
+            "scale": np.array([np.inf, 10.0, 10.0]),
+            "skew": np.array([1.0, np.inf, 1.0]),
+        }
     )
     np.testing.assert_array_equal(zero_mass, p0)
 

@@ -15,7 +15,7 @@ native = conftest.import_native()
 
 def _compare(monkeypatch: pytest.MonkeyPatch, values: np.ndarray, scale: int, *, exact: bool = False) -> set[str]:
     recorder = conftest.NativeRecorder(native)
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate():
         monkeypatch.setattr(compute, "_native", recorder)
         actual = compute.sum_to_scale(values, scale)
         monkeypatch.setattr(compute, "_native", None)

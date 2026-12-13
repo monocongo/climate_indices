@@ -82,8 +82,9 @@ COVERAGE_CORE=ctrace uv run pytest --testmon-forceselect  # later runs select on
   `compute.sum_to_scale`), silently skipping affected ones.
 - testmon does not see non-Python files (fixtures, notebooks, docs, workflows,
   `pyproject.toml`) or code that runs in worker processes: editing the CLI pool
-  worker `_apply_along_axis` in `src/climate_indices/__main__.py` selected zero
-  tests. Run the full suite when a change touches those, `__main__.py`, or
+  worker (then `_apply_along_axis` in `__main__.py`, now `run_along_axis` in
+  `src/climate_indices/_cli_transport.py`) selected zero tests. Run the full
+  suite when a change touches those, `__main__.py`, `_cli_transport.py`, or
   `tests/conftest.py`.
 - If a selection looks wrong, delete `.testmondata*` and let the first command
   rebuild it.

@@ -70,14 +70,7 @@ def _rust_and_python(
     run: Callable[[], Any],
 ) -> tuple[Any, Any, set[str]]:
     """Run ``run`` against the Rust kernels, then against the Python reference."""
-    recorder = _Recorder(native)
-    # native kernels do not implement NumPy's floating-point reporting policies
-    with np.errstate(all="ignore"):
-        monkeypatch.setattr(module, "_native", recorder)
-        rust = run()
-        monkeypatch.setattr(module, "_native", None)
-        python = run()
-    return rust, python, recorder.calls
+    return conftest.rust_and_python(monkeypatch, module, run)
 
 
 def _assert_parity(rust: Any, python: Any) -> None:

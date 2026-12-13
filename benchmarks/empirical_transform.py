@@ -34,6 +34,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from climate_indices import compute  # noqa: E402  (the repository root has to be importable first)
+from climate_indices._distributions import empirical as empirical_family  # noqa: E402  (same)
 from tests import conftest  # noqa: E402  (the tests' recorder is reused rather than re-written)
 
 backend = os.environ["BACKEND"]
@@ -57,7 +58,7 @@ else:
 
 # Check the exact rank formula on a small column before measuring the full block.
 with np.errstate(all="ignore"):
-    probe = compute._empirical_fit(values[:, :, :1], calibration[:, :, :1], "probability")
+    probe = empirical_family.rank(values[:, :, :1], calibration[:, :, :1], "probability")
 expected = (1 + (calibration[:, None, :, :1] <= values[None, :, :, :1]).sum(axis=0)) / (years + 2)
 np.testing.assert_array_equal(probe, expected)
 if recorder is not None and recorder.calls != {"empirical_transform"}:
@@ -67,7 +68,7 @@ rss_unit = 1 if platform.system() == "Darwin" else 1024
 before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * rss_unit
 with np.errstate(all="ignore"):
     start = time.perf_counter()
-    result = compute._empirical_fit(values, calibration, "normal")
+    result = empirical_family.rank(values, calibration, "normal")
     seconds = time.perf_counter() - start
 after = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * rss_unit
 patch.undo()

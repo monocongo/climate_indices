@@ -54,7 +54,7 @@ def _series(cells: int | None = None) -> xr.DataArray:
 def _run_both(monkeypatch: pytest.MonkeyPatch, run: Callable[[], Any]) -> tuple[Any, Any, set[str]]:
     """Run once with the extension behind a recorder, once with every dispatch module on Python."""
     recorder = conftest.NativeRecorder(conftest.import_native())
-    with np.errstate(all="ignore"), monkeypatch.context() as patch:
+    with conftest.native_errstate(), monkeypatch.context() as patch:
         for module in (compute,):
             patch.setattr(module, "_native", recorder)
         rust = run()
@@ -125,7 +125,8 @@ def test_fit_diagnostics_parity(monkeypatch: pytest.MonkeyPatch) -> None:
             compute.Periodicity.monthly,
         ),
     )
-    assert calls == {"gamma_parameters", "gamma_ks_statistics"}
+    # fit_diagnostics evaluates K-S through gamma's transform CDF (#1832), which dispatches to gamma_probabilities.
+    assert calls == {"gamma_parameters", "gamma_ks_statistics", "gamma_probabilities"}
     conftest.assert_native_parity(rust, python)
 
 
@@ -165,7 +166,7 @@ def test_cli_parity(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
             return dataset[f"spi_{distribution}_06"].values
 
     recorder = conftest.NativeRecorder(conftest.import_native())
-    with np.errstate(all="ignore"), monkeypatch.context() as patch:
+    with conftest.native_errstate(), monkeypatch.context() as patch:
         patch.setattr(compute, "_native", recorder)
         main(arguments(str(tmp_path / "native")))
         conftest.disable_native(patch)

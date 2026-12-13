@@ -13,6 +13,8 @@ import scipy.stats
 
 import climate_indices
 from climate_indices import compute, suitability
+from climate_indices._distributions import gev as gev_family
+from climate_indices._distributions import loglogistic as loglogistic_family
 from climate_indices.drought import indices
 from climate_indices.exceptions import (
     BetaFeatureWarning,
@@ -51,6 +53,12 @@ def _calibration_sample(values: np.ndarray, scale=1):
     """The scaled calibration sample, (years, 12), recomputed independently of the module."""
     scaled = compute.prepare_scaled(values, scale, MONTHLY)
     return scaled[CAL_START - START : CAL_END - START + 1]
+
+
+def _gev_transform(values, loc, scale, shape, output_scale="normal"):
+    """The family's transform of ``values`` at fixed GEV parameters (classic zero handling is ignored by the family)."""
+    parameters = {"loc": loc, "scale": scale, "shape": shape}
+    return gev_family.transform(None, values, parameters, None, output_scale, "classic")
 
 
 def _spei_inputs(*, k: float, seed: int = 1, years: int = 150) -> tuple[np.ndarray, np.ndarray]:
@@ -649,20 +657,24 @@ class TestGloDensity:
     @pytest.mark.parametrize("k", [0.0, 5e-7, -5e-7])
     def test_logistic_limit(self, k):
         x, one = np.linspace(-3.0, 3.0, 7), np.ones(1)
-        got = suitability._glo_logpdf(x, 0.5 * one, 2.0 * one, k * one)
+        got = loglogistic_family.logpdf(x, {"loc": 0.5 * one, "scale": 2.0 * one, "shape": k * one})
         np.testing.assert_allclose(got, scipy.stats.logistic.logpdf(x, 0.5, 2.0), rtol=1e-5)
 
     def test_outside_support_is_minus_infinity(self):
         one = np.ones(1)
         # k > 0 bounds the support above at loc + scale / k = 4.5
-        out = suitability._glo_logpdf(np.array([4.4, 4.5, 6.0]), 0.5 * one, 2.0 * one, 0.5 * one)
+        out = loglogistic_family.logpdf(
+            np.array([4.4, 4.5, 6.0]), {"loc": 0.5 * one, "scale": 2.0 * one, "shape": 0.5 * one}
+        )
         assert np.isfinite(out[0])
         assert np.isneginf(out[1:]).all()
 
     def test_negative_shape_bounds_the_support_below(self):
         one = np.ones(1)
         # k < 0 bounds the support below at loc + scale / k = -3.5
-        out = suitability._glo_logpdf(np.array([-4.0, -3.5, -3.0]), 0.5 * one, 2.0 * one, -0.5 * one)
+        out = loglogistic_family.logpdf(
+            np.array([-4.0, -3.5, -3.0]), {"loc": 0.5 * one, "scale": 2.0 * one, "shape": -0.5 * one}
+        )
         assert np.isneginf(out[:2]).all()
         assert np.isfinite(out[2])
 
@@ -857,8 +869,8 @@ class TestGevCandidate:
         """exp(log f) equals dF/dx, with F from the transform (a different code path from the density)."""
         x = np.array([0.5, 1.0, 2.0, 3.0])
         step = 1e-6
-        upper = compute._gev_fit(x + step, 2.0, 1.5, shape, output_scale="probability")
-        lower = compute._gev_fit(x - step, 2.0, 1.5, shape, output_scale="probability")
+        upper = _gev_transform(x + step, 2.0, 1.5, shape, output_scale="probability")
+        lower = _gev_transform(x - step, 2.0, 1.5, shape, output_scale="probability")
         params = {"loc": np.full(4, 2.0), "scale": np.full(4, 1.5), "shape": np.full(4, shape)}
         density = np.exp(suitability._log_density(Distribution.gev, x, params))
         # a central difference of a smooth CDF is accurate to about step**2 plus rounding / step
@@ -888,7 +900,7 @@ class TestGevCandidate:
         usable = suitability._usable(Distribution.gev, params)
         np.testing.assert_array_equal(usable, [True, False, False, False])
         # and it is the predicate the transform applies: a position it cannot transform is NaN
-        transformed = compute._gev_fit(
+        transformed = _gev_transform(
             np.ones(4), params["loc"], params["scale"], params["shape"], output_scale="probability"
         )
         np.testing.assert_array_equal(np.isfinite(transformed), usable)
@@ -899,6 +911,27 @@ class TestGevCandidate:
             suitability._log_density(Distribution.empirical, np.zeros(1), params)
         with pytest.raises(ValueError, match="no likelihood"):
             suitability._usable(Distribution.empirical, params)
+
+    @pytest.mark.parametrize("distribution", [Distribution.beta, Distribution.empirical])
+    def test_a_family_with_no_suitability_math_raises_from_every_table_lookup(self, distribution):
+        """Beta and empirical are no candidates: each lookup raises, and ``_fitting_method`` no longer raises KeyError.
+
+        Beta's entry carries the ``cdf`` its transform uses, so ``_continuous_cdf`` raises for empirical only. No
+        caller reaches it for beta, because the route check rejects beta first (ADR-0028).
+        """
+        params = {"loc": np.zeros(1), "scale": np.ones(1), "shape": np.zeros(1)}
+        lookups = [
+            lambda: suitability._log_density(distribution, np.zeros(1), params),
+            lambda: suitability._usable(distribution, params),
+            lambda: suitability._continuous_ppf(distribution, np.full(1, 0.5), params),
+        ]
+        if distribution is Distribution.empirical:
+            lookups.append(lambda: suitability._continuous_cdf(distribution, np.zeros(1), params))
+        for lookup in lookups:
+            with pytest.raises(ValueError, match="no likelihood"):
+                lookup()
+        with pytest.raises(ValueError, match="no fitting method"):
+            suitability._fitting_method(distribution)
 
     def test_log_likelihood_is_the_summed_closed_form_at_the_returned_parameters(self):
         precip, pet = _spei_inputs(k=-0.3)
@@ -957,6 +990,11 @@ class TestGevCandidate:
         assert result.best[2] != position
         assert all(params[key][2] == 0.0 for key in ("loc", "scale", "shape"))
         assert (~result.fit_failed[position]).any()
+        # the family's CDF gives a number at a zero scale (SciPy's gave NaN), so only the mask keeps it out of the PIT
+        goodness = result.goodness_of_fit
+        assert np.isnan(goodness.ks_statistic[position, 2])
+        assert np.isnan(goodness.ad_statistic[position, 2])
+        assert np.isfinite(goodness.ks_statistic[position, 0])
 
     def test_a_sample_outside_the_fitted_support_does_not_rank(self):
         """Zero likelihood is a failed candidate: -inf log-likelihood, NaN criteria, and never `best`."""

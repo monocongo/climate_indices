@@ -20,7 +20,12 @@ def test_four_outputs_preserve_layout_metadata_and_cell_parameters(chunked, cell
         np.arange(cell_count * 24 * 3, dtype=float).reshape(cell_count, 24, 3),
         dims=("lat", "date", "lon"),
         coords={"date": time, "lat": np.arange(cell_count), "lon": [1, 2, 3]},
-        attrs={"history": "source history", "standard_name": "air_temperature", "valid_range": [-1, 1]},
+        attrs={
+            "history": "source history",
+            "institution": "source lab",
+            "standard_name": "air_temperature",
+            "valid_range": [-1, 1],
+        },
     )
     source.date.attrs["axis"] = "T"
     cell_param = xr.DataArray(np.arange(cell_count * 3).reshape(3, cell_count), dims=("lon", "lat")).T
@@ -52,7 +57,8 @@ def test_four_outputs_preserve_layout_metadata_and_cell_parameters(chunked, cell
         xr.testing.assert_equal(result.coords.to_dataset(), source.coords.to_dataset())
         # Integer arithmetic in f64 is exact for these small values.
         np.testing.assert_array_equal(result.compute(), source * 3 + cell_param + offset)
-        assert result.attrs["valid_range"] == [-1, 1]
+        assert result.attrs["institution"] == "source lab"
+        assert "valid_range" not in result.attrs
         assert result.attrs["units"] == "1"
         assert result.attrs["data_start_year"] == 2001
         assert "standard_name" not in result.attrs

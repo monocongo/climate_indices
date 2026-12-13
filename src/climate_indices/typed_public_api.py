@@ -44,7 +44,7 @@ import numpy.typing as npt
 import xarray as xr
 
 from climate_indices import compute
-from climate_indices.cf_metadata_registry import CF_METADATA, CFAttributes
+from climate_indices.cf_metadata_registry import CF_METADATA, CFAttributes, output_scale_key
 from climate_indices.drought import indices, pm_eto
 from climate_indices.exceptions import BetaFeatureWarning
 from climate_indices.validation import InputType, detect_input_type
@@ -70,20 +70,16 @@ from climate_indices.xarray_adapter import (
     pet_thornthwaite as _pet_thornthwaite_impl,
 )
 
-# the CF metadata each non-normal output scale swaps in for SPI and SPEI; the
+
+# the CF metadata each non-normal output scale swaps in for SPI, SPEI and SPAI; the
 # default "normal" scale keeps the base entry, so it has no variant here
-_SPI_CF_METADATA_VARIANTS: dict[str, CFAttributes] = {
-    "probability": CF_METADATA["spi_probability"],
-    "bounded": CF_METADATA["spi_bounded"],
-}
-_SPEI_CF_METADATA_VARIANTS: dict[str, CFAttributes] = {
-    "probability": CF_METADATA["spei_probability"],
-    "bounded": CF_METADATA["spei_bounded"],
-}
-_SPAI_CF_METADATA_VARIANTS: dict[str, CFAttributes] = {
-    "probability": CF_METADATA["spai_probability"],
-    "bounded": CF_METADATA["spai_bounded"],
-}
+def _scale_variants(base: str) -> dict[str, CFAttributes]:
+    return {scale: CF_METADATA[output_scale_key(base, scale)] for scale in ("probability", "bounded")}
+
+
+_SPI_CF_METADATA_VARIANTS = _scale_variants("spi")
+_SPEI_CF_METADATA_VARIANTS = _scale_variants("spei")
+_SPAI_CF_METADATA_VARIANTS = _scale_variants("spai")
 
 # Validators mirror the NumPy core; run here before xarray builds a Dask graph.
 _TEMPORAL_VALIDATORS = (
@@ -742,10 +738,6 @@ def pci(
     result_values = indices.pci(rainfall_mm.values)
 
     output_attrs = build_output_attrs(rainfall_mm, CF_METADATA["pci"], None, "PCI")
-    # Input validity limits describe the daily rainfall, not the computed index;
-    # carrying them onto the scalar PCI result can contradict its value.
-    for key in ("valid_min", "valid_max", "valid_range", "actual_range"):
-        output_attrs.pop(key, None)
 
     # PCI output is a scalar (shape (1,)), return as 0-D DataArray
     return xr.DataArray(result_values[0], attrs=output_attrs)

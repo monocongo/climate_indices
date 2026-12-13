@@ -12,9 +12,12 @@ bibliography.
 
 ## Overview
 
-The `climate_indices` library implements algorithms for computing drought and climate variability indices. The implementations follow peer-reviewed methodologies, but validation evidence varies by index. Some indices have been validated against reference datasets. The flood indices have regression and specification checks, plus a PE/EDI characterization against published Byun & Wilhite (1999) Table 5 values. That characterization compares EDI, with PE used only as its input; there is no adopted external numeric oracle.
-
-The algorithms are designed for operational climate monitoring, research applications, and climate impact assessments.
+This guide describes the library’s drought and climate variability indices.
+Evidence varies by method. For example, the EDDI tests compare results with
+NOAA data, while the flood tests compare the timing of a drought in the
+computed EDI series with Byun & Wilhite (1999), Table 5. That comparison
+uses effective precipitation (PE) as input and does not establish numerical
+agreement for PE or EDI.
 
 ## Standardized Precipitation Index (SPI)
 
@@ -401,54 +404,30 @@ The SPAI equations and implementation details are in {doc}`algorithm-reference`.
 
 ### Reference Datasets
 
-The climate_indices library has been validated against several authoritative sources:
+The [validation inventory](https://github.com/monocongo/climate_indices/blob/main/VALIDATION.md)
+lists the inputs, tolerances, and limits of each comparison. Three examples illustrate the differences.
 
-**NCAR Climate Data Guide**:
-
-- SPI reference implementations
-- Multi-scale validation datasets
-- URL: <https://climatedataguide.ucar.edu/climate-data/standardized-precipitation-index-spi>
-
-**NOAA/NCEI Climate Monitoring**:
-
-- Operational SPI, SPEI, PDSI values for U.S. climate divisions
-- Monthly updates for verification
-- URL: <https://www.ncdc.noaa.gov/temp-and-precip/drought/>
-
-**Global SPEI Database**:
-
-- Vicente-Serrano et al. global SPEI dataset
-- 0.5° resolution, 1901-present
-- URL: <https://spei.csic.es/database.html>
+- **SPI** — Tests compare Pearson Type III results with NOAA NCEI’s climate
+  division SPI product across 344 divisions and seven timescales.
+- **SPEI** — Tests compare log-logistic results with [SPEIbase v2.11](https://spei.csic.es/database.html)
+  using CRU TS 4.09 precipitation and FAO-56 Penman-Monteith PET.
+- **EDDI** — Tests compare monthly results at 1, 3, and 6 months with NOAA
+  PSL values for one spatial subset over 1979–2023.
 
 ### Validation Approach
 
-**Test methodology**:
-
-1. **Unit tests**: Test individual functions with known inputs/outputs
-2. **Integration tests**: Test complete index calculations
-3. **Regression tests**: Compare against reference implementations
-4. **Property-based tests**: Validate mathematical properties using Hypothesis
-5. **Benchmark tests**: Verify computational efficiency and memory usage
-
-**Validation metrics**:
-
-- Pearson correlation coefficient (r > 0.99 for reference datasets)
-- Root mean square error (RMSE)
-- Maximum absolute error
-- Computation time and memory usage
+A comparison with a published product tests agreement for the inputs and
+method choices in that comparison. Regression tests check whether results
+change, and property tests check mathematical relationships. Neither alone
+establishes agreement with an external product. Benchmarks measure runtime
+and memory use separately.
 
 ### External Validation Resources
 
-**NCAR Command Language (NCL)**:
-
-- Mature SPI/SPEI implementations
-- URL: <https://www.ncl.ucar.edu/>
-
-**Climate Indices in Python (other libraries)**:
-
-- `climate-indices` (NCAR/UCAR)
-- `spei` (CRAN R package, Python wrapper)
+For background, see the [NCAR Climate Data Guide on SPI](https://climatedataguide.ucar.edu/climate-data/standardized-precipitation-index-spi).
+For an example of a comparison with another implementation, see the
+[log-logistic SPEI tests](https://github.com/monocongo/climate_indices/blob/main/tests/test_spei_loglogistic_reference.py)
+against the R package `SPEI`.
 
 :::{tip}
 When validating this library's output against other implementations, ensure

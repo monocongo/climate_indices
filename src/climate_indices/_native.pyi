@@ -78,9 +78,20 @@ def pnp_percentages(
 ) -> npt.NDArray[np.float64]: ...
 def pci(rainfall: npt.NDArray[np.float64]) -> float: ...
 
-# Zero-inflated L-moment helpers of climate_indices.lmoments, which no index dispatches
-# yet. Blocks are (time, cells); distribution is "pe3", "gev" or "glo".
+# L-moment helpers of climate_indices.lmoments, which dispatch to these kernels for plain
+# float64 ndarrays: samlmu_censored, fit_censored, fit_zero_inflated and cdf_zero_inflated.
+# Blocks are (time, cells); distribution is "pe3", "gev" or "glo" ("gev" or "glo" for
+# fit_censored).
 def samlmu_censored(values: npt.NDArray[np.float64], threshold: float) -> npt.NDArray[np.float64]: ...
+def fit_censored(
+    values: npt.NDArray[np.float64],
+    threshold: float,
+    distribution: str,
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+]: ...
 def zero_inflated_parameters(
     values: npt.NDArray[np.float64],
     distribution: str,
@@ -133,6 +144,27 @@ def loglogistic_cdf(
     scales: npt.NDArray[np.float64],
     shapes: npt.NDArray[np.float64],
 ) -> npt.NDArray[np.float64]: ...
+def beta_parameters(
+    calibration: npt.NDArray[np.float64],
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+]: ...
+def beta_cdf(
+    values: npt.NDArray[np.float64],
+    alphas: npt.NDArray[np.float64],
+    betas: npt.NDArray[np.float64],
+) -> npt.NDArray[np.float64]: ...
+def gev_parameters(
+    calibration: npt.NDArray[np.float64],
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.bool_],
+]: ...
 def empirical_transform(
     calibration: npt.NDArray[np.float64], values: npt.NDArray[np.float64], normal: bool
 ) -> npt.NDArray[np.float64]: ...

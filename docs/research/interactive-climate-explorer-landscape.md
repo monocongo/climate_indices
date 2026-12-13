@@ -134,8 +134,9 @@ What remains outside Climate Engine, from the reviewed material:
 - **Library and offline use.** It is a hosted service under its own terms, not a package that runs on a laptop, in a
   notebook, or inside another pipeline.
 
-**Fit:** the closest competitor to the proposed Explorer, and the reason to stop building one. Cite it as prior art;
-position `climate_indices` on the reference-implementation, own-data, and index-coverage axes instead.
+**Fit:** the closest competitor to the proposed Explorer, and the reason to stop building one. Cite it as prior art.
+Emphasize that `climate_indices` runs locally on users’ own data and grids and supports
+choices such as Pearson Type III, self-calibrating Palmer, and fire-weather indices.
 
 ### NASA Giovanni
 

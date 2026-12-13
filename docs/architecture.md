@@ -309,7 +309,7 @@ src/climate_indices/_native.pyi  # type stub for the extension
 **Ported kernels.** The gamma fit and transform behind SPI were the first port,
 followed by EDDI's empirical ranking and inverse normal, the distribution fits
 SPEI adds, Pearson Type III (also used by SPI and the standardized index), the
-log-logistic (generalized logistic, GLO), the PNP and PCI numerical blocks, the
+log-logistic (generalized logistic, GLO), the beta fit and CDF, the PNP and PCI numerical blocks, the
 fire-weather recurrences, CFFWIS behavior indices and overwinter Drought Code,
 the flood family, the empirical distribution's plotting positions, the Palmer
 family's water balance, Z-index, and spell recursions, Run Theory identification
@@ -338,13 +338,16 @@ xarray adapter) uses them:
 | FAO-56 Eq 6 in `pm_eto.pm_eto` | `pm_eto::pm_eto` |
 | the intermediate chain of `pm_eto.penman_monteith_eto` | `pm_eto::penman_monteith_eto` |
 | sample L-moments and the Pearson Type III fit of `compute.pearson_parameters` (`lmoments.fit`, `fit_spatial`) | `lmoments::sample_lmoments`, `pearson::pearson_parameters` |
-| `scipy.stats.pearson3.cdf` in `compute._pearson_fit` | `pearson::pearson_cdf_block` |
+| `scipy.stats.pearson3.cdf` in `_distributions/pearson.py` (`transform`, and `cdf`, which SPAI's Pearson Type III also scores through) | `pearson::pearson_cdf_block` |
 | sorted CDFs and KS D statistics in the single-series `compute._check_goodness_of_fit_pearson` | `pearson::pearson_ks_statistics` |
 | GLO fit of `compute.loglogistic_parameters` (`lmoments.fit_glo`, `fit_glo_spatial`) | `loglogistic::loglogistic_parameters` |
-| GLO probability step of `compute._loglogistic_fit` | `loglogistic::loglogistic_cdf_block` |
+| GLO probability step of `_distributions/loglogistic.py` (`transform`, `cdf`) | `loglogistic::loglogistic_cdf_block` |
+| method-of-moments fit of `_distributions/beta.py` (`fit_parameters`, which `compute.beta_parameters` delegates to) | `beta::beta_parameters` |
+| `scipy.stats.beta.cdf` in `_distributions/beta.py` (`transform`, `cdf`) | `beta::beta_cdf_block` |
+| GEV fit of `compute.gev_parameters` (`lmoments.fit_gev`, `fit_gev_spatial`, via `_distributions/gev.py`) | `gev::gev_parameters` |
 | rank count and Tukey plotting position in the per-period loop of `indices.eddi` | `eddi::tukey_probabilities` |
 | `indices._hastings_inverse_normal` | `eddi::hastings_inverse_normal` |
-| rank count and SEI plotting position in `compute._empirical_fit` | `empirical::plotting_positions_in_place` |
+| rank count and SEI plotting position in `_distributions.empirical.rank` | `empirical::plotting_positions_in_place` |
 | calibration normals and ratios in `indices.percentage_of_normal` | `pnp::pnp_normals`, `pnp::pnp_percentages` |
 | monthly reduction and ratio in `indices.pci` | `pci::pci` |
 | threshold scan and per-run metrics in `runs._identify_runs` | `runs::identify_runs` |
@@ -374,31 +377,62 @@ It calls `_year_indices` separately for each resample and channel, in the origin
 It does not batch random draws or change either generator's stream.
 Targeted tests require exact results, including NaN positions, across batch boundaries and when a block spans the entire support.
 
-**Beta remains Python/SciPy for 3.1.1.** The decision in
-[#1432](https://github.com/monocongo/climate_indices/issues/1432) defers a Rust
-beta kernel. `compute.beta_parameters` keeps its NumPy method-of-moments fit.
-`compute.transform_fitted_beta` keeps `scipy.stats.beta.cdf` and the mixing of
-the zero and one boundary masses in Python. This applies to
+**Beta (#1432).** `_distributions/beta.py` dispatches its method-of-moments fit
+(`fit_parameters`, which `compute.beta_parameters` delegates to) to
+`beta::beta_parameters` and its CDF (`cdf`, and `transform` through it) to
+`beta::beta_cdf_block`, as `_distributions/loglogistic.py` does for GLO. This reaches
 `standardized_index(..., Distribution.beta)` and its callers, including
-`energy.srepi` and `energy.standardized_demand_index`.
-The shared inverse-normal step can still use `special::norm_ppf` through the
-existing native dispatch.
+`energy.srepi` and `energy.standardized_demand_index`. The mixing of the zero and one
+boundary masses (`_mixture`), the support check, the logging and the clip at +-3.09
+stay in Python; the inverse normal uses `special::norm_ppf`, as it does for the gamma transform. The
+Pearson Type III, GLO and GEV transforms keep `scipy.stats.norm.ppf` (#1833).
 
-SciPy 1.17.0 evaluates the beta CDF with Boost Math's regularized incomplete
-beta routine, `ibeta`, rather than Cephes `incbet`
-([SciPy documentation](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.special.betainc.html)).
-[ADR-0017 decision 7](adr/0017-rust-core-acceleration-backend.md#decision)
-therefore requires a port of the Boost implementation and its supporting
-special functions. The comparison reported in #1432 found that Cephes `incbet`
-exceeds the `rtol = atol = 1e-10` parity contract, including after the
-inverse-normal transform and clipping. This deferral changes neither the
-contract nor ADR-0017; it grants no tolerance exception.
+The fit reproduces the NumPy method of moments over the strict interior (0, 1), by
+explicit counts, including the order of the column sums: a single column is summed
+pairwise as NumPy does and a wider block row by row. For a C-ordered block both paths
+return bit-identical shapes and masses on every edge column in
+`tests/test_native_parity_beta.py` (all 0, all 1, all missing, one interior value, a
+constant, a value one ulp inside a boundary, a value in the rounding band outside [0, 1],
+-0.0). A block that is not C-contiguous keeps the NumPy fit. A different reduction order
+can change whether a constant column has a valid fit.
 
-The issue's single-run timing gives insufficient evidence of a Python speed
-benefit to justify that port. Reconsider the deferral when a Rust user needs
-bounded-series standardization. A future port must target the exact Boost
-revision vendored in the reference SciPy version, not Boost's development
-branch.
+SciPy evaluates the beta CDF with Boost Math's `ibeta`, and the crate evaluates it with
+its Cephes `incbet` port (`special/beta.rs`), which the Pearson Type III shape and the
+censored GLO fit already use ([ADR-0017](adr/0017-rust-core-acceleration-backend.md#decision),
+decision 7, amended by #1432). Two measured differences decide how that port is
+dispatched, and `NUMERICS.md` (`Beta CDF`) records the measurements:
+
+- **Continued-fraction length.** Cephes stops its continued fraction after 300 terms.
+  With x near 1 the terms it needs grow as the second shape shrinks and the first grows:
+  343 at (100, 0.05), 723 at (1000, 0.05), 2,092 at (1000, 0.01). At 300 terms the CDF is
+  off by up to 9e-10 (4.5e-9 after the inverse normal) for a from 300 to 500 and b from
+  0.05 to 0.07, where the pair #1432 reported (a = 397.2, b = 0.05, x = 0.99987) is 2.6e-10
+  off, and at 1,000 terms by up to 1.5e-5 at b = 1e-3. The crate runs up to 5,000 terms, a
+  factor of 6.9 over the largest count in the probe for shapes in the dispatched range.
+- **Shape range.** The prefactor's arithmetic error grows with the shape: 3.0e-9 after the
+  inverse normal for shapes in (1e4, 1e5], and 2.2e-8 in (3e5, 1e6]. Below 0.05 the probe
+  grids stop. A quantile scan finds nothing outside the contract down to a shape of 1e-3,
+  but the term need passes the limit near there (6,549 at (1000, 1e-3)) and the CDF is
+  9.4e-8 off at (1000, 1e-4). `_distributions/beta.py` therefore sends a block with a
+  shape above `NATIVE_SHAPE_LIMIT` (1,000) or below `NATIVE_SHAPE_FLOOR` (0.05), zero and
+  negative included, to SciPy, rows `beta_shape_above_limit` and `beta_shape_below_floor` under
+  `Dispatch routing`. The method of moments gives a shape above the limit only for a very
+  narrow series (a calendar step whose variance is below about 1/1,000 of
+  `mean * (1 - mean)`).
+
+With both shapes from 0.05 to 1,000 no point on any probe grid leaves the contract: the
+largest difference is 1.8e-12 in the CDF and 3.7e-11 after the inverse normal and the clip,
+under SciPy 1.17.1 and 1.18.1, so no tolerance exception is needed.
+
+Small differences between the kernel and SciPy can change a finite normal score to an
+infinity. This matters when the caller does not clip the scores, as in `transform_fitted_beta`.
+For normal scores, the transform recomputes the continuous CDF with SciPy where the mixed
+probability is at or below 0.01 or at or above 0.99. This keeps the native CDF for central
+probabilities and preserves SciPy's behavior in both tails.
+
+The port adds the beta kernels to the Rust crate. The benchmark includes a 4,096-cell
+block where Rust is faster and a case near the shape limits where SciPy is faster.
+See `Beta port (#1432)` in `benchmarks/README.md` for the measurements and their limits.
 
 The PET entry points follow the same dispatch rule as the gamma kernels. The
 public FAO-56 helper functions stay Python callables; `pm_eto.penman_monteith_eto`
@@ -450,7 +484,7 @@ The measured peak RSS increase for the 47-million-value case was 503 MB with a
 20-year calibration sample and 755 MB with a 60-year one, both within 50 KiB of
 that bound. The same blocks rose 881 MB and 1132 MB while the kernel allocated
 its own result. The Python reference rose by 469 MB and 485 MB on the same
-blocks. These measurements cover `_empirical_fit`, not the full index pipeline,
+blocks. These measurements cover `empirical.rank`, not the full index pipeline,
 where a later clipped copy can set the process peak; see `benchmarks/README.md`
 for the command, the timings, and the complete-call rows.
 
@@ -590,7 +624,8 @@ missing-value marker, so the seams that read it as one replace it with NaN
 before this check, and the prepared plain float64 array may then use Rust: the
 gamma transform (`transform_fitted_gamma` and the parameter resolver it calls),
 the GLO transform (`transform_fitted_loglogistic`, whose fit and CDF may then run
-natively), the sliding sum that prepares a scaled series, and PNP preparation. A
+natively), the GEV transform (`transform_fitted_gev`, whose fit may then run natively),
+the sliding sum that prepares a scaled series, and PNP preparation. A
 partially masked SPI/SPEI gamma transform therefore matches the same input
 passed through `np.ma.filled(values, np.nan)`. Fully masked SPI/SPEI inputs
 short-circuit before fitting or native calls, returning a `MaskedArray`, not a
@@ -604,7 +639,7 @@ computed `prob_zero` is NaN. A direct `gamma_parameters` call also returns plain
 NaN parameters for a fully masked input, but retains Python's mask semantics for
 a partial mask. Seams that do
 not replace a mask keep their Python implementation when handed one: a direct
-`gamma_parameters` or `loglogistic_parameters` call, the Pearson Type III fit
+`gamma_parameters`, `loglogistic_parameters` or `gev_parameters` call, the Pearson Type III fit
 and transform, PCI, whose dispatch checks the original 1-D input and requires a
 plain 1-D array, and the fire recurrences, which apply the same guard to every
 weather array and to the seed they resume from, as the flood kernels do to their
@@ -670,6 +705,7 @@ records the decision. Direct extension
 calls reject unaligned inputs and copy empty arrays without creating Rust views
 of caller-owned storage. `tests/test_native_parity.py` (gamma),
 `tests/test_native_parity_distributions.py` (Pearson Type III and GLO),
+`tests/test_native_parity_beta.py` (the beta fit and CDF, including its shape range),
 `tests/test_native_parity_fire.py` (the fire recurrences, which compare the
 returned state as well), `tests/test_native_parity_palmer.py` (the Palmer
 family, which also requires the backtracking's sign pattern to match exactly),
@@ -710,12 +746,45 @@ Which path an input takes, and why. Every row is asserted by
 | `year_varying_parameters` | Python CDF | only a caller can pass per-step parameters; the kernel takes one per calendar step |
 | `overflowing_lmoment_block` | Python fit | an infinity makes the L-moments NaN, which the two fits report differently |
 | `oversized_lmoment_block` | Python fit | a finite value above `1e100` exceeds the native L-moment safety bound |
+| `beta_shape_above_limit` | Python CDF | a beta shape above `NATIVE_SHAPE_LIMIT` (1,000) is where the kernel's prefactor arithmetic leaves the contract; SciPy keeps the block and the inverse normal still runs natively |
+| `beta_shape_below_floor` | Python CDF | a beta shape below `NATIVE_SHAPE_FLOOR` (0.05), zero and negative included, is below the grids that establish the kernel's contract; SciPy keeps the block and the inverse normal still runs natively |
 
-The extension also exposes `samlmu_censored`, `zero_inflated_parameters`, and
-`zero_inflated_cdf`, matching `lmoments.samlmu_censored`, `fit_zero_inflated`, and
-`cdf_zero_inflated` on `(time, cells)` float64 blocks. Nothing in the library
-dispatches to them, since no index calls those helpers yet (#1755); their entries
-in `tests/parity_registry.py` switch a stand-in module defined in `tests/conftest.py`.
+`_distributions/gev.py` dispatches the GEV fit, and not its CDF (#1864). The fit takes the same gates as
+the GLO fit, and a column that cannot be fitted keeps zeros and `valid == false`, as in Python. A Rust block CDF
+measured slower than the NumPy one (8.5 to 8.6 ms against 5.0 ms on a (40, 12, 1000) block; a one-off measurement
+of a prototype that is not in the tree), so `_distributions.gev.cdf` has no dispatcher and `spei_gev` in
+`tests/parity_registry.py` lists `gev_parameters` alone. The fit runs 17 to 21 times faster than Python on that
+block, 13 times in one earlier, quieter run, and 130 to 155 times faster on one monthly series
+(`benchmarks/README.md`, `Native GEV fit`), where `cargo bench -p climate-indices --bench kernels -- gev` times the
+kernel alone.
+
+`lmoments.samlmu_censored`, `lmoments.fit_zero_inflated`, and `lmoments.cdf_zero_inflated`
+dispatch to the `samlmu_censored`, `zero_inflated_parameters`, and `zero_inflated_cdf` kernels
+(#1866), on `(time, cells...)` blocks, as `lmoments.fit_censored` does below. The four share one
+gate, `lmoments._native_kernel`: the first argument is a plain float64 ndarray with a time axis,
+NumPy's floating-point errors are ignored with no `RuntimeWarning` filter set to error and
+context-aware warnings off, and the loaded extension has the kernel. Float32, masked arrays,
+lists, a non-ignoring error policy, and a stale extension stay in Python; a bad threshold,
+distribution, or negative value raises the same error as before. The CDF takes one parameter per column: each of `p0`, `loc`, `scale`, and `shape`
+must be a plain float64 ndarray with one value per column (a leading axis of 1, or none, is
+broadcast). A Python float, a masked array, or a parameter that varies along time or does not
+broadcast keeps the NumPy CDF, the rule `compute` applies to its CDFs. On `(40, cells)` blocks from
+12 to 120,000 cells (Apple silicon, release build; `benchmarks/README.md`, `Censored L-moments and
+zero-inflated helpers`) the fits run 1.8 to 46 times faster than Python and the censored L-moments
+1.6 to 12 times. The CDF gains 2.0 to 2.6 times at 12 cells, 1.3 to 2.1 times at 120, and 1.0 to 1.1
+times at 1,200; from 12,000 cells it runs at 1.1 times for Pearson III but 0.9 times for the GEV and
+GLO, about 10% slower than NumPy. It has no size gate: a gate would add a constant that depends on
+the machine, for a loss that small.
+
+`lmoments.fit_censored` does dispatch its `"gev"` and `"glo"` fits of a plain float64
+ndarray to the `fit_censored` kernel (#1787), one fit per cell of a `(time, cells...)`
+block. `"pe3"`, masked arrays, other dtypes, and a non-ignoring floating-point error policy
+stay in Python. On 100,000 cells of 40 values (Apple silicon, release build, best of five;
+`benchmarks/README.md`, `Left-censored GEV and GLO fits`) the GLO fit runs 2.6 to 2.9 times
+faster than Python at every censoring level. The GEV fit runs about 2.3 times faster with
+nothing censored, but at parity (1.0 times) with 14% or 50% of the values censored, where its
+root solve spends its time in an incomplete gamma that a rough check found no faster than SciPy's. Columns that
+share a censored share reuse its constants, cubic-bridge coefficients, and bracket-endpoint values.
 
 The single-series gamma and Pearson goodness-of-fit checks batch sorted calibration
 CDFs and KS D statistics in `gamma::gamma_ks_statistics` and
@@ -765,6 +834,7 @@ are measured on macOS arm64
 | `fire_ffmc` | `ffmc` | 0.000e+00 | 0.000e+00 |
 | `fire_kbdi` | `kbdi` | 0.000e+00 | 0.000e+00 |
 | `fire_overwinter_dc` | `overwinter_dc` | 0.000e+00 | 0.000e+00 |
+| `fit_censored` | `fit_censored` | 9.943e-11 | 6.032e-11 |
 | `fit_diagnostics` | `gamma_ks_statistics`, `gamma_parameters` | 0.000e+00 | 0.000e+00 |
 | `flood_api` | `antecedent_precipitation_index` | no finite comparison | no finite comparison |
 | `flood_edi` | `edi`, `effective_precipitation` | 8.527e-14 | 7.883e-15 |
@@ -782,16 +852,23 @@ are measured on macOS arm64
 | `pm_eto_intermediates` | `pm_eto` | 0.000e+00 | 0.000e+00 |
 | `runs_identify` | `identify_runs` | 0.000e+00 | 0.000e+00 |
 | `spei_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 2.220e-16 | 3.457e-16 |
+| `spei_gev` | `gev_parameters` | 0.000e+00 | 0.000e+00 |
 | `spei_loglogistic` | `loglogistic_cdf`, `loglogistic_parameters` | 0.000e+00 | 0.000e+00 |
 | `spi_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998e-15 | 4.765e-14 |
 | `spi_gamma_mean_zero` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998e-15 | 4.765e-14 |
 | `spi_gamma_spatial_block` | `gamma_parameters`, `gamma_probabilities`, `norm_ppf`, `trailing_sum` | 7.105e-15 | 1.868e-13 |
 | `spi_pearson` | `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 8.604e-15 | 6.822e-14 |
+| `standardized_index_beta` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 3.553e-15 | 1.341e-13 |
+| `standardized_index_beta_spatial_block` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 4.663e-15 | 1.219e-13 |
 | `thornthwaite` | `thornthwaite` | 2.842e-14 | 2.208e-16 |
 | `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 2.132e-13 | 2.577e-14 |
 
-The largest measured absolute deviation is 4.547e-13 (`flood_pe`), more than two
-orders of magnitude inside `atol`. The arm64 FMA behavior described above is why the
+The largest measured absolute deviation is 9.943e-11 (`fit_censored`), on a scale
+of 47.9, so 2.1e-12 relative and about 50 times inside the `atol + rtol * |value|`
+bound that the comparison applies. That fit solves a flat equation for the shape and
+divides by it, so it carries the conditioning of the fit itself, not a kernel defect
+(see `Measured accuracy` for `fit_censored`). The largest of the rest is 4.547e-13
+(`flood_pe`), more than two orders of magnitude inside `atol`. The arm64 FMA behavior described above is why the
 same entry can report a smaller deviation on an x86-64 leg, and why a deviation
 recorded in CI is the evidence for the platform it ran on rather than a new
 tolerance.

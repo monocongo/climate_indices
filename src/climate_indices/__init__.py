@@ -1,4 +1,4 @@
-"""Climate indices for drought monitoring"""
+"""Python tools for drought, fire weather, flood potential, energy, and power-system reliability."""
 
 from importlib.metadata import PackageNotFoundError, version
 

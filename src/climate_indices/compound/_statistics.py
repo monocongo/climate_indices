@@ -201,16 +201,8 @@ def _check_min_samples(min_samples: int) -> int:
     return min_samples
 
 
-def _validate_hazards(hazards: object) -> AlignedHazards:
-    """Validate a caller-supplied :class:`AlignedHazards`; a dataclass is not proof of validity."""
-    if not isinstance(hazards, AlignedHazards):
-        raise InvalidArgumentError(
-            "hazards must be an AlignedHazards instance built by compound.harmonize().",
-            argument_name="hazards",
-            argument_value=type(hazards).__name__,
-            valid_values="AlignedHazards",
-        )
-    names = hazards.names
+def _validate_hazard_names(names: object) -> None:
+    """Require two or three distinct source-name strings in a tuple."""
     if not isinstance(names, tuple) or not all(isinstance(name, str) for name in names):
         raise InvalidArgumentError(
             "hazards.names must be a tuple of source names.",
@@ -231,16 +223,10 @@ def _validate_hazards(hazards: object) -> AlignedHazards:
             argument_name="hazards",
             valid_values="distinct source names",
         )
-    _check_choice("hazards.cadence", hazards.cadence, _CADENCES)
-    if not isinstance(hazards.metadata, Mapping):
-        raise InvalidArgumentError(
-            "hazards.metadata must be a mapping.",
-            argument_name="hazards",
-            argument_value=type(hazards.metadata).__name__,
-            valid_values="Mapping[str, Any]",
-        )
 
-    time = hazards.time
+
+def _validate_hazard_time(time: object, cadence: str) -> None:
+    """Require a one-dimensional, strictly increasing ``datetime64[D]`` vector fit for ``cadence``."""
     if not isinstance(time, np.ndarray) or time.dtype != np.dtype("datetime64[D]"):
         raise InputTypeError(
             f"hazards.time must be a datetime64[D] array of observed civil days, not {type(time).__name__} "
@@ -266,13 +252,19 @@ def _validate_hazards(hazards: object) -> AlignedHazards:
             coordinate_name="time",
             reason="unordered or duplicate dates",
         )
-    if hazards.cadence == "monthly" and np.any(time != time.astype("datetime64[M]")):
+    if cadence == "monthly" and np.any(time != time.astype("datetime64[M]")):
         raise CoordinateValidationError(
             "hazards.time must label each monthly step by the first civil day of its calendar month; "
             "two labels in one month would count that month twice.",
             coordinate_name="time",
             reason="monthly step not normalized to its first civil day",
         )
+
+
+def _validate_hazard_arrays(hazards: AlignedHazards) -> None:
+    """Require plain Boolean ``exceedance`` and ``valid`` arrays shaped (hazard, time, *cells)."""
+    names = hazards.names
+    time = hazards.time
     for label, array in (("exceedance", hazards.exceedance), ("valid", hazards.valid)):
         if not isinstance(array, np.ndarray) or array.dtype != np.bool_ or np.ma.isMaskedArray(array):
             raise InputTypeError(
@@ -306,6 +298,28 @@ def _validate_hazards(hazards: object) -> AlignedHazards:
             expected_shape=str(hazards.exceedance.shape),
             actual_shape=hazards.valid.shape,
         )
+
+
+def _validate_hazards(hazards: object) -> AlignedHazards:
+    """Validate a caller-supplied :class:`AlignedHazards`; a dataclass is not proof of validity."""
+    if not isinstance(hazards, AlignedHazards):
+        raise InvalidArgumentError(
+            "hazards must be an AlignedHazards instance built by compound.harmonize().",
+            argument_name="hazards",
+            argument_value=type(hazards).__name__,
+            valid_values="AlignedHazards",
+        )
+    _validate_hazard_names(hazards.names)
+    _check_choice("hazards.cadence", hazards.cadence, _CADENCES)
+    if not isinstance(hazards.metadata, Mapping):
+        raise InvalidArgumentError(
+            "hazards.metadata must be a mapping.",
+            argument_name="hazards",
+            argument_value=type(hazards.metadata).__name__,
+            valid_values="Mapping[str, Any]",
+        )
+    _validate_hazard_time(hazards.time, hazards.cadence)
+    _validate_hazard_arrays(hazards)
     return hazards
 
 

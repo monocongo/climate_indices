@@ -674,8 +674,10 @@ def test_hdw_xarray_mismatched_level_labels_raise() -> None:
     wind = wind.assign_coords(level=levels)
     height = height.assign_coords(level=levels)
 
+    reversed_height = height.isel(level=slice(None, None, -1))
+
     with pytest.raises(ValueError, match="join='exact'"):
-        fire.hot_dry_windy(temperature, humidity, wind, height.isel(level=slice(None, None, -1)))
+        fire.hot_dry_windy(temperature, humidity, wind, reversed_height)
 
 
 def test_hdw_xarray_level_chunked_raises() -> None:

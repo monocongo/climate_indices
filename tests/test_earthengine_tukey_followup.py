@@ -60,8 +60,7 @@ def test_native_tukey_matches_eddi_plotting_positions() -> None:
     values = np.array([[0.0], [12.0], [35.0], [np.nan]])
     # The integer samples equal their counts of strictly smaller calibration values.
     expected = (values + 0.66) / 36.33
-    # The kernel declines under NumPy's default floating-point reporting policy.
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate():
         native = compute._native_tukey_probabilities(calibration, values, np.zeros(1))
     assert native is not None
     np.testing.assert_allclose(native, expected, atol=1e-14, rtol=0, equal_nan=True)
@@ -308,8 +307,9 @@ def test_interrupted_publication_keeps_the_published_manifest_recoverable(
 
     monkeypatch.setattr(Path, "replace", fail_on_metrics)
     for tag in ("two", "three"):
+        candidate = manifest(tag)
         with pytest.raises(OSError, match="interrupted"):
-            pilot._write_followup(tmp_path, {}, {"note": tag}, manifest(tag))
+            pilot._write_followup(tmp_path, {}, {"note": tag}, candidate)
         assert previous.read_bytes() == named, "a repeated interruption must not overwrite the recoverable manifest"
 
     monkeypatch.setattr(Path, "replace", real_replace)

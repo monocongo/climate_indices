@@ -16,6 +16,9 @@ import xarray as xr
 from climate_indices import __main__ as cli_main
 from climate_indices import _cli, compute
 
+# the precipitation file declares a range that describes rainfall, never the index
+_PRECIP_RANGE = {"valid_min": 0.0, "valid_max": 1234.5, "valid_range": [0.0, 1234.5], "actual_range": [0.0, 99.5]}
+
 # KBDI derives mean annual precipitation from at least 30 * 365 days of record
 _DAILY_PERIODS = 11000
 
@@ -25,7 +28,7 @@ def kbdi_datasets():
     time = xr.date_range("1990-01-01", periods=_DAILY_PERIODS, freq="D")
     rng = np.random.default_rng(42)
     precip = xr.Dataset(
-        {"precip": ("time", rng.gamma(2.0, 2.0, _DAILY_PERIODS), {"units": "mm"})},
+        {"precip": ("time", rng.gamma(2.0, 2.0, _DAILY_PERIODS), {"units": "mm", **_PRECIP_RANGE})},
         coords={"time": time},
     )
     temperature = xr.Dataset(
@@ -112,16 +115,18 @@ class TestKBDIValidation:
         ],
     )
     def test_rejects_inapplicable_arguments(self, overrides, message):
+        arguments = _kbdi_arguments(**overrides)
         with pytest.raises(ValueError) as error:
-            cli_main._validate_args(_kbdi_arguments(**overrides))
+            cli_main._validate_args(arguments)
 
         assert str(error.value) == message
 
     def test_rejects_missing_temperature_variable(self, monkeypatch, kbdi_datasets):
         _patch_open_dataset(monkeypatch, kbdi_datasets)
 
+        arguments = _kbdi_arguments(var_name_temp="bogus")
         with pytest.raises(ValueError) as error:
-            cli_main._validate_args(_kbdi_arguments(var_name_temp="bogus"))
+            cli_main._validate_args(arguments)
 
         assert (
             str(error.value)
@@ -133,18 +138,20 @@ class TestKBDIValidation:
             time=kbdi_datasets["temp.nc"]["time"] + np.timedelta64(1, "D")
         )
         _patch_open_dataset(monkeypatch, kbdi_datasets)
+        arguments = _kbdi_arguments()
 
         with pytest.raises(ValueError) as error:
-            cli_main._validate_args(_kbdi_arguments())
+            cli_main._validate_args(arguments)
 
         assert str(error.value) == "Precipitation and temperature variables contain non-matching times"
 
     def test_rejects_time_dependent_temperature_dimensions(self, monkeypatch, kbdi_datasets):
         kbdi_datasets["temp.nc"] = kbdi_datasets["temp.nc"].expand_dims("division", axis=0)
         _patch_open_dataset(monkeypatch, kbdi_datasets)
+        arguments = _kbdi_arguments()
 
         with pytest.raises(ValueError) as error:
-            cli_main._validate_args(_kbdi_arguments())
+            cli_main._validate_args(arguments)
 
         assert str(error.value) == (
             "Invalid dimensions of the temperature variable: ('division', 'time') "
@@ -222,6 +229,7 @@ class TestKBDIProcessing:
             assert dataset[var_name].attrs["long_name"] == "Keetch-Byram Drought Index"
             assert dataset[var_name].attrs["units"] == cf_units
             assert dataset[var_name].attrs["climate_indices_variant"] == variant
+            assert not set(_PRECIP_RANGE) & dataset[var_name].attrs.keys()
             assert dataset[var_name].sizes["time"] == _DAILY_PERIODS
             assert np.isfinite(dataset[var_name].values).all()
 

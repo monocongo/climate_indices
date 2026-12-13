@@ -7,19 +7,21 @@ message: >-
 title: climate_indices
 version: 3.3.0
 abstract: >-
-  Reference implementations of climate drought indices commonly used
-  in drought monitoring and climate research, including the
-  Standardized Precipitation Index (SPI), Standardized
-  Precipitation-Evapotranspiration Index (SPEI), Evaporative Demand
-  Drought Index (EDDI), the Palmer family of indices (PDSI,
-  PHDI, PMDI, Palmer Z-Index, scPDSI), and a wildfire index
-  family (Keetch-Byram Drought Index, the Canadian Forest Fire
-  Weather Index System, Fosberg Fire Weather Index, Hot-Dry-Windy,
-  and the Haines Index). Originally developed and
-  deployed at NOAA/NCEI for operational drought monitoring.
-  Algorithms are literature-faithful: every major implementation
-  choice is traceable to a primary source citation, and known
-  validation gaps are disclosed in VALIDATION.md.
+  climate_indices is an open-source Python library that implements published
+  methods for drought, fire weather, flood potential, and energy. It also
+  computes power-system reliability indices from interruption records and
+  statistics for compound hazards. Most index functions accept NumPy arrays
+  and Dask-backed xarray grids. An optional compiled Rust backend runs many
+  of the numerical calculations. The project began as a fork of
+  drought-monitoring code developed by NIDIS and NOAA’s National Centers for
+  Environmental Information (NCEI). NCEI deployed that predecessor for
+  operational drought monitoring. The documentation cites published methods
+  and records differences between the code and its sources, including those
+  for the Palmer indices. VALIDATION.md describes the checks for each index
+  and the gaps in the evidence. The primary license is BSD-3-Clause. The
+  distribution also includes third-party code, some under the Boost Software
+  License 1.0, so the Python distribution metadata reads BSD-3-Clause AND
+  BSL-1.0. See THIRD_PARTY_NOTICES.md and docs/licensing.md for the full terms.
 authors:
   - family-names: Adams
     given-names: James
@@ -100,16 +102,16 @@ references:
     notes: "Defines the Evaporative Demand Drought Index (EDDI)"
   - type: article
     title: >-
-      The Self-Calibrating Palmer Drought Severity Index
+      A Self-Calibrating Palmer Drought Severity Index
     authors:
       - family-names: Wells
-        given-names: Nicholas
+        given-names: Nathan
       - family-names: Goddard
-        given-names: Simon
+        given-names: Steve
       - family-names: Hayes
         given-names: Michael J.
     journal: "Journal of Climate"
     volume: 17
     year: 2004
-    doi: 10.1175/1520-0442(2004)017<2335:TSPDSI>2.0.CO;2
+    url: "https://doi.org/10.1175/1520-0442(2004)017%3C2335:ASPDSI%3E2.0.CO;2"
     notes: "Defines the self-calibrating Palmer Drought Severity Index (scPDSI)"

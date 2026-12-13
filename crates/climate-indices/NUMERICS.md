@@ -42,6 +42,7 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `fire_ffmc` | `ffmc` | 0.000000e+00 | 0.000000e+00 |
 | `fire_kbdi` | `kbdi` | 0.000000e+00 | 0.000000e+00 |
 | `fire_overwinter_dc` | `overwinter_dc` | 0.000000e+00 | 0.000000e+00 |
+| `fit_censored` | `fit_censored` | 9.942625e-11 | 6.031774e-11 |
 | `fit_diagnostics` | `gamma_ks_statistics`, `gamma_parameters` | 0.000000e+00 | 0.000000e+00 |
 | `flood_api` | `antecedent_precipitation_index` | no finite comparison | no finite comparison |
 | `flood_edi` | `edi`, `effective_precipitation` | 8.526513e-14 | 7.882583e-15 |
@@ -59,13 +60,16 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `pm_eto_intermediates` | `pm_eto` | 0.000000e+00 | 0.000000e+00 |
 | `runs_identify` | `identify_runs` | 0.000000e+00 | 0.000000e+00 |
 | `spei_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 2.220446e-16 | 3.456693e-16 |
+| `spei_gev` | `gev_parameters` | 0.000000e+00 | 0.000000e+00 |
 | `spei_loglogistic` | `loglogistic_cdf`, `loglogistic_parameters` | 0.000000e+00 | 0.000000e+00 |
 | `spi_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998401e-15 | 4.764927e-14 |
 | `spi_gamma_mean_zero` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998401e-15 | 4.764927e-14 |
 | `spi_gamma_spatial_block` | `gamma_parameters`, `gamma_probabilities`, `norm_ppf`, `trailing_sum` | 7.105427e-15 | 1.867507e-13 |
 | `spi_pearson` | `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 2.018385e-13 | 1.602151e-12 |
+| `standardized_index_beta` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 3.552714e-15 | 1.341290e-13 |
+| `standardized_index_beta_spatial_block` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 4.662937e-15 | 1.218679e-13 |
 | `thornthwaite` | `thornthwaite` | 2.842171e-14 | 2.207812e-16 |
-| `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 2.131628e-13 | 2.576885e-14 |
+| `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 1.421085e-13 | 2.576885e-14 |
 
 These entries have no finite comparison on this corpus: `flood_api`.
 Those rows record only matching NaN positions or signed infinities, not a numeric error.
@@ -95,6 +99,139 @@ of unit L-skewness, where that root cancels, both sum the shape's series in 1 - 
 The rows above do not probe one case outside the 1e-10 contract; [VALIDATION.md](https://github.com/monocongo/climate_indices/blob/main/VALIDATION.md) records its measured size.
 Near the fitted support bound one ulp of skewness can move a score by about 1e-10, so two daily
 30-day SPI values exceed the contract and their parity test uses `atol=1e-9`.
+
+## Censored GEV and GLO fits
+
+The counts in this section come from #1787's one-off study over 100,000 gamma columns of 40 values,
+not from the corpus above, so they describe that study's commit rather than this page's run.
+`fit_censored` solves a shape equation whose weights divide by the shape (#1787). Within |k| < 1e-3 a
+four-node cubic replaces the 0/0 weights. Its nodes cancel by a factor near 5e3, and this crate's `igam`
+sits up to 18 ulp from SciPy's `gammainc` there, so the backends differ as 1/|k| and with the censored
+share. Over 100,000 gamma columns of 40 values per distribution, nothing censored is bit for bit equal and
+14% censored stays inside the 1e-10 contract. At 50% censored, fits with |k| < 0.05 exceed it, by up to
+23 times (about 2e-9) for |k| < 1e-3, in 292 GEV and 100 GLO columns; fits with |k| >= 0.05 stay inside.
+Their parity tests use `rtol=1e-8, atol=1e-9`, and the registry's property draws skip this entry: random
+zero-heavy draws break 1e-10 in about one 15-draw run in twelve (5 of 21,600 fits).
+At the censored-share limit of 0.999 the equation is nearly flat, a slope near 1e-4 against a noise near
+1e-11, so the shape is determined only to about 1e-7 and the smooth four-value tail tested there differs
+by up to 8e-7 relative, at `rtol=1e-5`. That figure is a property of the flat equation, not a bound on
+every sample: a heavy-tailed four-value column moves the root by up to 3.8e-2 relative in the GLO shape,
+and its parity test uses `rtol=5e-2`.
+Reproducing the Python method cannot close either gap: the kernel already solves the same equation, and
+the gap is the incomplete gamma and beta noise that the equation amplifies. Scaling each SciPy `gammainc`
+(GEV) or `betaincc` (GLO) call in the Python fit by `1 + n * 2**-53`, with `n` drawn uniformly from
+[-18, 18], moves the 50% censored fits in the 292 GEV and 100 GLO columns above by up to 7.2e-9 and
+9.2e-9, against the kernel's 3.7e-9 and 4.5e-9, and moves the heavy-tailed GLO shape by up to 0.14
+relative, against 3.8e-2. Only a bit-identical `gammainc` and `betaincc` would close the gap.
+
+## Censored L-moments and zero-inflated helpers
+
+`lmoments.samlmu_censored`, `lmoments.fit_censored` (`"gev"` and `"glo"`), `lmoments.fit_zero_inflated`,
+and `lmoments.cdf_zero_inflated` dispatch to their kernels for a plain float64 ndarray (#1787, #1866).
+The `lmoments_censored`, `fit_censored`, and `zero_inflated` rows therefore measure those public helpers
+against their Python implementations, not the kernels called directly.
+
+`zero_inflated_parameters` and `gev_parameters`, which share `gev::pelgev`, evaluate `Gamma(1 + k)` with the
+Cephes `Gamma` that `scipy.special.gamma` is, not `exp(lgam)`. The two differ in the last ulp, and the
+generalized extreme-value location subtracts two
+terms of order `l2` whose rounding carries `Gamma(1 + k)`, which grows like `1/|1 + k|`: a column of three
+small values and one of 1e10, whose fitted shape reaches -1, differed by 3.5e-7 relative while the kernel
+used `exp(lgam)`, and agrees bit for bit with the Cephes routine.
+
+The `spei_gev` row above is zero for the same reason: on Apple silicon the fitted location, scale, and shape of
+`gev_parameters` are bitwise identical to the NumPy fit on the 26-column L-skewness sweep of
+`tests/test_native_parity_gev.py`, which reaches `1 - 1e-11`, where `Gamma(1 + k)` is `1e11`. That test keeps a
+`1e-14 * abs(lambda_1)` floor on the location for platforms whose `pow` and `exp` differ in the last ulp.
+
+## Beta CDF
+
+`beta::beta_cdf_block` evaluates `incbet`, where `scipy.stats.beta.cdf` evaluates Boost's `ibeta` (#1432). Probe
+grids compare the kernel with `scipy.special.betainc` (SciPy 1.17.1 and 1.18.1 give identical numbers) after the
+`ndtri` of the CDF and the +-3.09 clip that `standardized_index` applies, since the inverse normal magnifies a
+probability error in the tails. The grids come from a one-off probe, not from the corpus above, so they describe
+this page's commit rather than a run of its generator; the probe scripts are not committed. They are 41 by 41 shapes
+from 0.05 to 500 with 120 x values spaced geometrically, linearly and mirrored toward 1 (A) or at probit-spaced
+quantiles (B); the corner a from 20 to 500 and b from 0.05 to 2 (C); the corner a from 300 to 500, b from 0.05 to
+0.07 and p from 0.09 to 0.14 (D), where every earlier miss sat; two quantile grids of shapes up to 1e6 with the
+smaller shape from 0.05 (E and F), of which the table keeps the points with both shapes at most 1000; and a sweep of
+60 by 60 log-spaced shapes from 0.05 to 1000 with x at the quantiles of 127 scores (121 from -6 to 6, and -3.2,
+-3.09, -2, 2, 3.09 and 3.2), where the quantiles that round to 0 or 1 are dropped (G).
+
+| Grid | Points | CDF max abs | Clipped z max abs |
+| --- | --- | --- | --- |
+| A | 201,720 | 3.9e-13 | 5.1e-12 |
+| B | 201,720 | 4.1e-13 | 7.4e-12 |
+| C | 207,360 | 5.6e-13 | 2.4e-12 |
+| D | 135,751 | 8.9e-13 | 4.5e-12 |
+| E, shapes at most 1000 | 2,400 | 1.6e-12 | 1.3e-11 |
+| F, shapes at most 1000 | 5,100 | 5.2e-13 | 8.4e-12 |
+| G, shapes 0.05 to 1000 | 427,940 | 1.8e-12 | 3.7e-11 |
+
+No point with both shapes from 0.05 to 1000 on any grid leaves `rtol = atol = 1e-10`, so the kernel needs no
+tolerance exception there. The largest clipped-score difference, 3.7e-11, is at a = 0.059, b = 1000.
+The pair #1432 reported (a = 397.2, b = 0.05, x = 0.99987) gives 0.11644987161823572, 4.0e-14 from SciPy's
+0.11644987161819538; a 50-digit `mpmath` reference gives 0.1164498716181954, so SciPy is the closer. The unmodified
+Cephes limit gave 0.11644987135790119, 2.6e-10 away and 1.3e-9 after the inverse normal.
+
+**Why the crate raises Cephes's term limit.** Cephes ends its continued fraction after 300 terms and returns the
+unconverged value. With x near 1 the terms it needs grow as b shrinks and a grows. The most terms needed for x = 1 - t,
+t from 1e-9 to 0.1:
+
+| a | b = 0.05 | b = 0.02 | b = 0.01 | b = 0.001 | b = 1e-4 |
+| --- | --- | --- | --- | --- | --- |
+| 100 | 343 | 554 | 731 | 2,291 | 6,838 |
+| 300 | 486 | 837 | 1,212 | 3,830 | 12,021 |
+| 500 | 597 | 1,027 | 1,525 | 4,996 | 14,817 |
+| 1,000 | 723 | 1,341 | 2,092 | 6,549 | 22,460 |
+
+At 300 terms the CDF is off by up to 8.9e-10 and the clipped score by 4.5e-9 (grid D). At 1,000 terms it is off by up
+to 2.2e-11 at (1000, 0.01), which is inside the contract, 4.2e-8 at (1000, 0.005), 1.8e-7 at (500, 0.002) and 1.5e-5 at
+(1000, 0.001). The limit of 5,000 terms is 6.9 times the largest count in the probe for the dispatched range,
+at (1000, 0.05), and 2.4 times the count at (1000, 0.01). A scan of 241 quantiles per pair, with the
+larger shape 100, 300, 500 or 1,000, finds the CDF within 7e-13 for b from 0.05 down to 1e-3, and off by up to
+1.8e-10 at (300, 1e-4) and 9.4e-8 at (1000, 1e-4). The same change applies to the Pearson III shape and the
+censored GLO fit wherever they reach the old limit. `incbet_converges_where_cephes_stops_at_300_terms` and
+`incbet_converges_where_a_limit_of_1000_terms_stops` pin eleven points to 1e-13 and 1e-12 against `mpmath`, and
+fail at 300 and at 1,000 terms respectively.
+
+**Why the dispatch bounds the shape.** The error also grows with the shape, independently of the term limit, because
+the prefactor `x^a (1-x)^b / (a B(a, b))` is formed from terms of size proportional to the shape. The largest
+clipped-z difference by the larger shape, with a term limit of 1,000 and then any larger, on grid E (grid F, at a finer
+spacing, gives the same pattern):
+
+| Larger shape | Smaller shape below 1 | Smaller shape at least 1 |
+| --- | --- | --- |
+| 500 to 1,000 | 1.3e-11 | 1.1e-12 |
+| 1,000 to 10,000 | 8.4e-11 | 3.7e-12 |
+| 10,000 to 100,000 | 3.0e-9 | 1.7e-10 |
+| 100,000 to 300,000 | 8.6e-9 | 7.7e-10 |
+| 300,000 to 1,000,000 | 2.2e-8 | 3.7e-10 |
+
+The first points above 1e-10 on the finer grid F sit at shapes of about 2,000 with a smaller shape below 1.
+`_distributions/beta.py` therefore sends a block with a shape above `NATIVE_SHAPE_LIMIT = 1000` to SciPy, a margin of
+two on that onset. The method of moments gives a shape that large only when a calendar step's variance is below about
+1/1,000 of `mean * (1 - mean)`.
+
+**Why the floor is 0.05.** Below 0.05 the contract is unmeasured rather than known to fail. The scan above finds the
+CDF within 7e-13 down to b = 1e-3, and a tiny first shape beside b = 1000 gives a clipped-score difference of up to
+1.9e-10 (a = 0.005, at a score of 3.05 where the contract allows 4.05e-10). But the term need passes the crate's limit
+near b = 1e-3 (6,549 terms at (1000, 0.001), 22,460 at (1000, 1e-4)) and the CDF is 9.4e-8 off at (1000, 1e-4).
+`NATIVE_SHAPE_FLOOR = 0.05`, the lower edge of every grid, therefore sends a block with a smaller shape, zero and
+negative included, to SciPy as well; the cost is the native speed-up on such a block.
+
+**Normal scores in the tails.** `incbet` returns `1 - t` instead of capping the result below 1.
+The Rust CDF retains subnormal results. It can still reach 0 or 1 at different inputs than SciPy.
+For example, at `(a, b, x) = (0.05, 50, 0.4595412844036697)`, SciPy 1.17.1 returns 1,
+but Rust returns `1 - 2**-53`. The corresponding normal scores are infinite and finite.
+Even where both scores are finite, the bare kernel's upper-tail scores differ from SciPy's by up to
+9.9e-8 at a score near 6 on the probe grids.
+
+`transform_fitted_beta` does not clip its normal scores. The beta transform recomputes the continuous CDF
+with SciPy at interior observations where the mixed probability is at or below 0.01 or at or above 0.99.
+Between those limits, the inverse-normal derivative is less than 38. It magnifies the measured 1.8e-12
+CDF difference to less than 7e-11. The check uses the mixed CDF because a boundary mass can put a
+central continuous probability in a tail. The public transform tests use the standard tolerance and
+require matching signed infinities.
 
 ## Interpretation and reproduction
 

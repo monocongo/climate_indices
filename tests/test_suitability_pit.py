@@ -1,5 +1,6 @@
 """Seasonal calibration of probability-scale index outputs (#1588)."""
 
+import dataclasses
 import functools
 import warnings
 
@@ -9,7 +10,7 @@ import pytest
 import scipy.stats
 import xarray as xr
 
-from climate_indices import compute, fit_diagnostics, provenance, spi, suitability
+from climate_indices import _distributions, compute, fit_diagnostics, provenance, spi, suitability
 from climate_indices.drought import indices
 from climate_indices.exceptions import BetaFeatureWarning, ClimateIndicesWarning, InvalidArgumentError
 from climate_indices.vocabulary import Distribution
@@ -418,6 +419,30 @@ def test_unsupported_distributions_are_rejected(distribution):
         _pit(np.full(24, 0.5), distribution=distribution)
 
 
+@pytest.mark.parametrize("distribution", list(_distributions.FAMILIES))
+def test_the_gate_admits_a_distribution_unless_the_table_gives_it_no_likelihood(distribution):
+    """Empirical and beta are the table families with no ``logpdf``; normal and t hold one and stay accepted."""
+    rejected = distribution in {Distribution.empirical, Distribution.beta}
+    if rejected:
+        with pytest.raises(InvalidArgumentError, match="continuous Distribution member"):
+            _pit(np.full(24, 0.5), distribution=distribution)
+    else:
+        assert (_pit(np.full(24, 0.5), distribution=distribution).n_valid == 2).all()
+
+
+def test_the_gate_reads_the_tables_likelihood_not_the_family_name(monkeypatch):
+    gev = _distributions.FAMILIES[Distribution.gev]
+    empirical = _distributions.FAMILIES[Distribution.empirical]
+    monkeypatch.setitem(_distributions.FAMILIES, Distribution.gev, dataclasses.replace(gev, logpdf=None))
+    monkeypatch.setitem(
+        _distributions.FAMILIES, Distribution.empirical, dataclasses.replace(empirical, logpdf=gev.logpdf)
+    )
+
+    with pytest.raises(InvalidArgumentError, match="continuous Distribution member"):
+        _pit(np.full(24, 0.5), distribution=Distribution.gev)
+    assert (_pit(np.full(24, 0.5), distribution=Distribution.empirical).n_valid == 2).all()
+
+
 def test_zero_mass_inputs_require_a_mixed_distribution():
     with pytest.raises(ValueError, match="gamma or Pearson Type III"):
         _pit(np.full(24, 0.5), prob_zero=np.full(12, 0.5), zero_mask=np.ones(24, dtype=bool))
@@ -501,14 +526,22 @@ def test_xarray_retains_primary_coordinates_and_records_diagnostic_metadata():
         np.full((24, 2), 0.4),
         dims=("time", "cell"),
         coords={"time": times, "latitude": ("cell", [5, 10])},
-        attrs={"valid_max": 1, "long_name": "Source index probability scale"},
+        attrs={
+            "valid_min": 0,
+            "valid_max": 1,
+            "valid_range": [0, 1],
+            "actual_range": [0.1, 0.9],
+            "long_name": "Source index probability scale",
+        },
     )
     mask = values.copy(data=np.zeros((24, 2), dtype=bool)).assign_coords(n_valid=("cell", [0, 0]))
     p0 = xr.DataArray(np.zeros((12, 2)), dims=("month", "cell"), coords={"month": np.arange(1, 13)})
     result = suitability.pit_uniformity(values, 1, distribution=Distribution.gamma, prob_zero=p0, zero_mask=mask)
     assert result.latitude.identical(values.latitude)
     assert (result.n_valid == 2).all()
-    assert "valid_max" not in result.n_valid.attrs
+    assert not {"valid_min", "valid_max", "valid_range", "actual_range"} & (
+        result.attrs.keys() | result.n_valid.attrs.keys()
+    )
     assert "long_name" not in result.n_valid.attrs
     assert result.n_valid.attrs[provenance.PROVENANCE_ATTR] == result.attrs[provenance.PROVENANCE_ATTR]
 
@@ -760,7 +793,7 @@ def test_zero_mass_argument_validation(kwargs, error, match):
 )
 def test_pearson_zero_mass_rejects_a_marked_probability_outside_the_pin_window(parameters, marked):
     fitted = {"prob_zero": np.full(12, 0.4), **{key: np.full(12, value) for key, value in parameters.items()}}
-    zero_mass = compute._pearson_zero_mass(fitted["prob_zero"], fitted["loc"], fitted["scale"], fitted["skew"])
+    zero_mass = _distributions.pearson.zero_mass(fitted)
     values = np.full(24, 0.9)
     values[:12] = marked
     mask = np.zeros(24, dtype=bool)
@@ -918,7 +951,7 @@ def test_pearson_zero_mass_accepts_a_classic_zero_pinned_to_the_lower_support_li
     values = np.zeros((years, 12))
     values[10:] = np.linspace(8.0, 40.0, years - 10)[:, None]
     fitted = {"prob_zero": np.full(12, 0.3), **{key: np.full(12, value) for key, value in parameters.items()}}
-    zero_mass = compute._pearson_zero_mass(fitted["prob_zero"], fitted["loc"], fitted["scale"], fitted["skew"])
+    zero_mass = _distributions.pearson.zero_mass(fitted)
     assert mass_range[0] <= zero_mass.min() <= zero_mass.max() <= mass_range[1]
     zero_mask = values.reshape(-1) == 0
     result = _pit(
@@ -942,7 +975,7 @@ def test_pearson_zero_mass_accepts_a_classic_zero_pinned_to_an_upper_support_lim
         "scale": np.full(12, 2.0),
         "skew": np.full(12, -1.0),
     }
-    zero_mass = compute._pearson_zero_mass(fitted["prob_zero"], fitted["loc"], fitted["scale"], fitted["skew"])
+    zero_mass = _distributions.pearson.zero_mass(fitted)
     np.testing.assert_array_equal(zero_mass, 1.0)
     result = _pit(
         _spi_probabilities(values, fitted),

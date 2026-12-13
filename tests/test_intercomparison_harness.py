@@ -11,7 +11,9 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 import shutil
+import subprocess
 import sys
 import textwrap
 import warnings
@@ -770,3 +772,21 @@ def test_manifest_schema_accepts_a_null_download_date_only_as_the_unknown_form()
     for unrecorded in ("unknown", ""):
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate(manifest | {"download_date": unrecorded}, SCHEMA)
+
+
+@needs_git
+def test_harness_state_ignores_inherited_git_variables(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # under a hook or `git rebase --exec` the setup commit below would otherwise go into the caller's repository
+    for key in [key for key in os.environ if key.startswith("GIT_")]:
+        monkeypatch.delenv(key)
+    expected = harness.harness_state()
+    other = tmp_path / "other"
+    subprocess.run(["git", "init", "--quiet", str(other)], check=True)
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false"]
+    identity += ["-c", f"core.hooksPath={os.devnull}"]  # a global commit hook must not run here
+    subprocess.run(
+        ["git", "-C", str(other), *identity, "commit", "--quiet", "--allow-empty", "-m", "other"], check=True
+    )
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(other))
+    assert harness.harness_state() == expected

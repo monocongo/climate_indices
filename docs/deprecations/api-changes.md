@@ -133,6 +133,37 @@ time-integrated window total. Only metadata changes; fitted
 values are identical. Code that assumed `units == "1"` on `beta`, `loc`, or `scale`
 should read `attrs.get("units")` instead. Unit conversion is out of scope.
 
+## Output range metadata
+
+Computed xarray outputs, including those that the KBDI CLI writes, omit the input
+variable's `valid_min`, `valid_max`, `valid_range`, and `actual_range` attributes.
+These attributes describe the input values and can cause CF readers to mask valid index values.
+This change does not alter the index values or coordinate attributes.
+
+To declare an output range in a custom `xarray_adapter` registration, use `cf_metadata`.
+A `valid_min`, `valid_max` or `valid_range` there replaces the default range for SPI, SPEI and SPAI.
+The decorator does not merge the caller's range with the default range.
+
+Each output range is now declared once, so the CLI and the xarray functions agree.
+The attribute changes, none of which alters index values:
+
+- The CLI no longer writes `valid_min: -10` and `valid_max: 10` on the PDSI, PHDI, PMDI and Z-index outputs.
+  NCEI's own values reach 13.79 (PDSI, PHDI, PMDI) and 19.74 (Z-index), and a reader that honours
+  `valid_max` would mask them.
+- The CLI no longer writes `valid_max: 10000` on the Thornthwaite PET output.
+  It keeps `valid_min: 0`, and `pet_thornthwaite` in Python now writes the same.
+- The `spei` function in Python now writes the standardized bounds that the CLI already wrote:
+  `valid_min: -3.09` and `valid_max: 3.09`, or 0 to 1 and -1 to 1 for the probability and bounded output scales.
+- PNP no longer declares `valid_min: 0` in the CLI or Python. The kernel can return negative ratios from signed precipitation.
+- CLI `--pack` writes bounds in storage units for packed variables. For example, a probability's `valid_max` is `10000` with a `scale_factor` of `0.0001`.
+
+If you pack xarray outputs yourself, convert bounds to the stored type and units or remove them before writing.
+A reader that applies decoded bounds to stored values can mask valid data.
+
+If you imported `standardized_output_bounds` from `climate_indices.cf_metadata_registry`, use
+`declared_range(output_scale_key("spi", output_scale))` instead. `spi_output_attributes` now
+accepts only `zero_handling` and no longer returns bounds.
+
 ## Upgrade considerations for 3.2.0
 
 Version 3.2.0 removes no public API and needs no function-call migration.

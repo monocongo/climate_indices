@@ -28,7 +28,9 @@ Issue [#1773](https://github.com/monocongo/climate_indices/issues/1773)
 reports that mass as `fit_diagnostics()` `zero_mass` and adds the opt-in
 `suitability.pit_uniformity(zero_mass=...)`. The suitability statistics of
 fitted Pearson parameters keep `p0` and `F(x)`; the Consequences give the
-reason.
+reason. Issue [#1795](https://github.com/monocongo/climate_indices/issues/1795)
+revisited that after `lmoments.fit_censored` gained Pearson Type III
+([#1786](https://github.com/monocongo/climate_indices/issues/1786)) and kept it.
 
 SPI and `indices.standardized_index()` treat zero accumulations as a point mass
 of probability `p0` below the fitted gamma or Pearson Type III distribution:
@@ -230,21 +232,41 @@ handling on SPEI would get classic output with nothing to say so.
   `fit_diagnostics()` still reports `m`, which is what the probability-scale
   transform scores a zero at.
 - **The suitability statistics keep `p0` and `F(x)` for fitted Pearson
-  parameters** (#1773). The library fits the positive values by L-moments as a
-  complete sample, so `F(x)` is already near uniform over them, and the
-  conditional PIT `(F(x) − F(0)) / (1 − F(0))` is not. On 4,800 simulated
-  calendar steps of 40 years with a zero share of 0.25, the K–S statistic of a
-  Pearson fit to positive values drawn from a Pearson Type III truncated at zero
-  rose by 0.04 to 0.08, of the order of `F(0)`, when the PIT was conditioned on
-  `m`: from 0.103 to 0.147 for a fitted `F(0)` in [0.05, 0.1) (1,331 steps), and
-  from 0.133 to 0.213 above 0.1 (33 steps). In a second run of 2,400 steps,
-  1,936 of them scored, drawing the bootstrap replicates from the mixed model at
-  `m` as well made the bootstrap K–S test reject 7.4% of the scored steps (A–D
-  11.7%), against 3.9% (5.7%) at `p0`, at a nominal 5%. So the goodness-of-fit
+  parameters** (#1773). For nonnegative input, the library fits the positive
+  values by L-moments as a complete sample. Over those values, `F(x)` is already
+  near uniform, but the conditional PIT `(F(x) − F(0)) / (1 − F(0))` is not. On
+  4,800 simulated calendar steps of 40 years with a zero share of 0.25, the K–S
+  statistic of a Pearson fit to positive values drawn from a Pearson Type III
+  truncated at zero rose by 0.04 to 0.08, of the order of `F(0)`, when the PIT
+  was conditioned on `m`: from 0.103 to 0.147 for a fitted `F(0)` in [0.05, 0.1)
+  (1,331 steps), and from 0.133 to 0.213 above 0.1 (33 steps). In a second run of
+  2,400 steps, 1,936 of them scored, drawing the bootstrap replicates from the
+  mixed model at `m` as well made the bootstrap K–S test reject 7.4% of the
+  scored steps (A–D 11.7%), against 3.9% (5.7%) at `p0`, at a nominal 5%. So the goodness-of-fit
   PIT and the parametric bootstrap still use `F(x)` and give zero the mass `p0`,
-  and the likelihood of the same mixed model keeps `p0` with them. Estimating
-  the parameters of the mixed model with the mass below zero in mind (a
-  censored fit, #1756) is the way to make `m` the better choice there.
+  and the likelihood of the same mixed model keeps `p0` with them.
+
+  The censored estimator (#1756, #1786) does not change that (#1795). When the
+  library fits Pearson parameters, it excludes exact zeros and checks goodness
+  of fit against `F(x)`. The Rust kernel, `lmoments.fit_spatial`, and
+  `lmoments.fit` do not use `fit_censored`. When the caller supplies
+  `fitting_params`, the transform and `fit_diagnostics()` skip Pearson fitting
+  and its warning. The diagnostics still compute the K–S statistic against
+  `F(x)` for the nonzero calibration values.
+
+  With a threshold of zero, `fit_censored` treats every observation at or below
+  zero as censored. The fitted `F(0)` estimates the zero share but need not
+  equal the observed fraction `p0`. The current transform and `zero_mass`
+  would combine both if the caller supplied censored parameters with the
+  observed `p0`. For example, if `p0 = F(0) = 0.25`, then
+  `m = p0 + (1 − p0)·F(0) = 0.4375` rather than `0.25`.
+
+  In a model that records all values at or below zero as zero, `F(0)` is the
+  entire zero mass. The CDF of recorded values equals `F(x)` for `x ≥ 0`.
+  A K–S check on positive values uses the conditional PIT
+  `(F(x) − F(0)) / (1 − F(0))`.
+  Adopting that model requires updating the transform, `zero_mass`, the K–S
+  statistic, and the fit warning together.
 - **Backward compatibility is narrower than "unchanged".** The `"classic"`
   default originally left Pearson-transformed SPI outputs unchanged, but
   #1562 corrects the continuous fit by excluding exact zeros. Refitting a

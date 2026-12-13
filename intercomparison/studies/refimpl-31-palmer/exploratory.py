@@ -123,6 +123,23 @@ def _one_process(executable: Path, soil: Path, fort14: Path, division: str) -> d
         return study.load_pdi_f_supplied(directory, [division])
 
 
+def soil_problems(run: Path, soilcnst_sha256: str) -> list[str]:
+    """Why the soil files of one pdi.f run are not those of the recorded ``soilcnst.asc``; empty when they are."""
+    upstream = run / "../upstream"
+    source = upstream / "soilcnst.asc"
+    problems = []
+    if not source.is_file() or study.contract.sha256_file(source) != soilcnst_sha256:
+        problems.append(f"{source} is not the file the run recorded")
+    try:  # run.sh derives the division rows from soilcnst.asc and copies them to fort.14
+        derived = b"".join(source.read_bytes().splitlines(keepends=True)[SOIL_HEADER_ROWS:])
+        for name, path in (("soilcnst_div.asc", upstream / "soilcnst_div.asc"), (FORT14, run / FORT14)):
+            if path.read_bytes() != derived:
+                problems.append(f"{path} is not the {name} that soilcnst.asc gives")
+    except OSError as error:
+        problems.append(f"soil files unreadable: {error}")
+    return problems
+
+
 def registered_problems(work: Path, runs: dict[str, study.Stages | None], divisions: list[str]) -> list[str]:
     """Why ``work`` and the checkout are not the registered run, by the committed manifest; empty when they are."""
     recorded = study.contract.read_json(RECORDED)
@@ -140,23 +157,11 @@ def registered_problems(work: Path, runs: dict[str, study.Stages | None], divisi
         if record != recorded["runs"].get(directory)
     ]
     run = study.run_directory(DOUBLE, work)
-    upstream = run / "../upstream"
     registered = recorded["runs"][DOUBLE]
-    for path, expected in (
-        (run / "pdi", registered["pdi_executable_sha256"]),
-        (upstream / "soilcnst.asc", registered["soilcnst_sha256"]),
-    ):
-        if not path.is_file() or study.contract.sha256_file(path) != expected:
-            problems.append(f"{path} is not the file the registered run recorded")
-    try:  # run.sh derives the division rows from soilcnst.asc and copies them to fort.14
-        rows = (upstream / "soilcnst.asc").read_bytes().splitlines(keepends=True)[SOIL_HEADER_ROWS:]
-        derived = b"".join(rows)
-        for name, path in (("soilcnst_div.asc", upstream / "soilcnst_div.asc"), (FORT14, run / FORT14)):
-            if path.read_bytes() != derived:
-                problems.append(f"{path} is not the {name} that soilcnst.asc gives")
-    except OSError as error:
-        problems.append(f"soil files unreadable: {error}")
-    return problems
+    executable = run / "pdi"
+    if not executable.is_file() or study.contract.sha256_file(executable) != registered["pdi_executable_sha256"]:
+        problems.append(f"{executable} is not the file the registered run recorded")
+    return problems + soil_problems(run, registered["soilcnst_sha256"])
 
 
 def pdi_per_process(work: Path, results: Path) -> dict[str, Any]:

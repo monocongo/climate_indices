@@ -9,6 +9,7 @@ This module tests Story 2.2 functionality:
 
 from __future__ import annotations
 
+import functools
 import logging
 import re
 from unittest.mock import patch
@@ -42,6 +43,7 @@ from climate_indices.xarray_adapter import (
     _resolve_periodicity,
     _resolve_secondary_inputs,
     _serialize_attr_value,
+    _supplies_complete_fit,
     _validate_calibration_non_nan_sample_size,
     _validate_sufficient_data,
     _verify_nan_propagation,
@@ -99,6 +101,27 @@ def test_registered_spi_rejects_invalid_arguments_before_dask_compute(
         )
 
 
+@pytest.mark.parametrize(
+    "cf_metadata",
+    [None, {"valid_range": [-5.0, 5.0]}, {"valid_min": -5.0}],
+    ids=["default", "valid_range", "valid_min"],
+)
+def test_custom_registration_rejects_an_invalid_output_scale_before_dask_compute(
+    sample_monthly_precip_da: xr.DataArray, cf_metadata: dict[str, object] | None
+) -> None:
+    """A registration without validators still rejects a bad scale at call time, whoever declares the range."""
+    wrapped = _registered_spi(cf_metadata=cf_metadata)
+    chunked_precip = sample_monthly_precip_da.chunk({"time": -1})
+
+    with pytest.raises(InvalidArgumentError, match="output_scale"):
+        wrapped(
+            chunked_precip,
+            scale=3,
+            distribution=indices.Distribution.gamma,
+            output_scale="log",
+        )
+
+
 def test_registered_spei_rejects_invalid_arguments_before_dask_compute(
     sample_monthly_precip_da: xr.DataArray, sample_monthly_pet_da: xr.DataArray
 ) -> None:
@@ -122,6 +145,11 @@ def test_registration_rejects_undeclared_contract_parameters() -> None:
     variant_decorator = xarray_adapter(cf_metadata_variants={"probability": {}})
     with pytest.raises(ValueError, match="metadata_variant_parameter"):
         variant_decorator(lambda values: values)
+    selector_decorator = xarray_adapter(
+        metadata_variant_parameter="output_scale", cf_metadata_variants={"probability": {}}
+    )
+    with pytest.raises(ValueError, match="Declared parameter 'output_scale' is not accepted"):
+        selector_decorator(lambda values: values)
 
 
 def test_calendar_registration_uses_declared_parameter(sample_daily_precip_da: xr.DataArray) -> None:
@@ -142,6 +170,14 @@ def test_registration_rejects_undeclared_inference() -> None:
     inference_decorator = xarray_adapter(inferred_parameters={"start_year": _infer_data_start_year})
     with pytest.raises(ValueError, match="not accepted"):
         inference_decorator(lambda values: values)
+
+
+def test_registration_rejects_a_callable_without_a_name() -> None:
+    """The wrapped function's name is read at decoration, so an unnamed callable fails there, not at its first call."""
+    unnamed = functools.partial(lambda values, factor: values * factor, factor=2)
+    decorator = xarray_adapter()
+    with pytest.raises(AttributeError, match="__name__"):
+        decorator(unnamed)
 
 
 def _standard_normal(size: int | tuple[int, ...]) -> np.ndarray:
@@ -843,6 +879,55 @@ class TestInferTemporalParameters:
         assert "calibration_year_initial" not in inferred
         assert "calibration_year_final" not in inferred
 
+    def test_infers_the_start_end_calibration_pair(self, sample_monthly_precip_da):
+        """A function that names its calibration window start/end gets both years inferred."""
+
+        def func_with_start_end(
+            values: np.ndarray, calibration_start_year: int, calibration_end_year: int
+        ) -> np.ndarray:
+            return values
+
+        inferred = _infer_temporal_parameters(
+            func_with_start_end,
+            sample_monthly_precip_da,
+            modified_args=[],
+            modified_kwargs={},
+            time_dim="time",
+        )
+
+        assert inferred == {"calibration_start_year": 1980, "calibration_end_year": 2019}
+
+    @pytest.mark.parametrize(
+        ("provided", "expected"),
+        [
+            ({"calibration_year_final": 2000}, {"calibration_year_initial": 1980}),
+            ({"calibration_year_initial": 1990}, {"calibration_year_final": 2019}),
+            ({"calibration_end_year": 2000}, {"calibration_start_year": 1980}),
+        ],
+    )
+    def test_infers_only_the_unprovided_half_of_a_calibration_pair(self, sample_monthly_precip_da, provided, expected):
+        """An explicit calibration year is kept; only its missing partner is inferred."""
+
+        def func_with_both_pairs(
+            values: np.ndarray,
+            calibration_year_initial: int,
+            calibration_year_final: int,
+            calibration_start_year: int,
+            calibration_end_year: int,
+        ) -> np.ndarray:
+            return values
+
+        inferred = _infer_temporal_parameters(
+            func_with_both_pairs,
+            sample_monthly_precip_da,
+            modified_args=[],
+            modified_kwargs=provided,
+            time_dim="time",
+        )
+
+        assert {k: v for k, v in inferred.items() if k in expected} == expected
+        assert not set(provided) & set(inferred)
+
     def test_returns_empty_dict_when_no_time_dim(self):
         """Return empty dict when time dimension doesn't exist."""
         # DataArray with no time dimension
@@ -970,6 +1055,131 @@ class TestXarrayAdapterLogging:
         inferred_log = [record for record in caplog.records if "parameters_inferred" in record.message][0]
         assert "data_start_year" in str(inferred_log.message) or hasattr(inferred_log, "data_start_year")
         assert "periodicity" in str(inferred_log.message) or hasattr(inferred_log, "periodicity")
+
+
+class TestXarrayAdapterCompletionFields:
+    """The fields of ``xarray_adapter_completed`` that identify the execution path (#1790)."""
+
+    @staticmethod
+    def _completion_event(kernel_input, caplog, **adapter_options) -> dict:
+        """The single ``xarray_adapter_completed`` event of an identity call, as its structured fields."""
+
+        @xarray_adapter(**adapter_options)
+        def identity(values: np.ndarray) -> np.ndarray:
+            return values
+
+        with caplog.at_level("INFO"):
+            identity(kernel_input)
+        events = [
+            record.msg
+            for record in caplog.records
+            if isinstance(record.msg, dict) and record.msg.get("event") == "xarray_adapter_completed"
+        ]
+        assert len(events) == 1
+        return events[0]
+
+    def test_series_with_nan_reports_the_nan_counts(self, monthly_precip_with_nan, caplog):
+        """A single in-memory series reports its NaN count and ratio, and no path markers."""
+        event = self._completion_event(monthly_precip_with_nan, caplog)
+
+        assert event["input_nan_count"] == 48
+        assert event["input_nan_ratio"] == pytest.approx(0.1)
+        assert "dask_backed" not in event
+        assert "vectorized" not in event
+
+    def test_gridded_input_reports_the_broadcast_mode(self, gridded_monthly_precip_3d, caplog):
+        """A gridded in-memory input reports a vectorized, non-spatial-kernel call."""
+        event = self._completion_event(gridded_monthly_precip_3d, caplog)
+
+        assert event["vectorized"] is True
+        assert event["spatial_kernel"] is False
+        assert "dask_backed" not in event
+
+    def test_dask_input_reports_dask_without_nan_metrics(self, dask_monthly_precip_3d, caplog):
+        """A Dask input reports dask_backed and leaves NaN metrics out, as they would trigger a compute."""
+        event = self._completion_event(dask_monthly_precip_3d, caplog)
+
+        assert event["dask_backed"] is True
+        assert "input_nan_count" not in event
+        assert "vectorized" not in event
+
+    def test_validator_that_loads_the_input_keeps_the_dask_route(self, dask_monthly_precip_3d, caplog):
+        """The route is decided before the validators run, so one that loads the input cannot change it."""
+
+        def load_in_place(arguments: dict) -> None:
+            arguments["values"].load()
+
+        # a copy, as load() converts the DataArray to NumPy in place and the fixture is session-scoped
+        kernel_input = dask_monthly_precip_3d.copy()
+        event = self._completion_event(kernel_input, caplog, argument_validators=(load_in_place,))
+
+        assert kernel_input.chunks is None  # the validator did load it
+        assert event["dask_backed"] is True
+
+
+class TestXarrayAdapterDispatchBranches:
+    """Pin dispatch branches that no other test reaches, ahead of splitting the wrapper (#1790)."""
+
+    def test_call_without_a_positional_argument_names_the_function(self):
+        """A keyword-only call has no data to route, so the wrapper rejects it by name."""
+
+        @xarray_adapter()
+        def identity(values: np.ndarray) -> np.ndarray:
+            return values
+
+        with pytest.raises(ValueError, match="identity requires at least one positional argument"):
+            identity(values=np.ones(3))
+
+    def test_kernel_name_is_fixed_at_decoration(self):
+        """Renaming the kernel after decoration leaves the name in the errors it raised at decoration."""
+
+        def identity(values: np.ndarray) -> np.ndarray:
+            return values
+
+        wrapped = xarray_adapter()(identity)
+        identity.__name__ = "renamed"
+
+        with pytest.raises(ValueError, match="^identity requires at least one positional argument"):
+            wrapped(values=np.ones(3))
+
+    def test_logs_when_the_kernel_drops_an_input_nan(self, monthly_precip_with_nan, caplog, capsys):
+        """A kernel that fills an input NaN breaks the propagation contract: warn, still return."""
+
+        @xarray_adapter()
+        def fills_nan(values: np.ndarray) -> np.ndarray:
+            return np.zeros_like(values)
+
+        with caplog.at_level("WARNING"):
+            result = fills_nan(monthly_precip_with_nan)
+
+        assert not result.isnull().any()
+        log_output = TestXarrayAdapterLogging._combined_log_output(caplog, capsys)
+        assert "nan_propagation_violation" in log_output
+        assert "fills_nan" in log_output
+
+    def test_no_violation_log_when_the_kernel_propagates_nan(self, monthly_precip_with_nan, caplog, capsys):
+        """A kernel that keeps the input NaNs satisfies the contract: no warning."""
+
+        @xarray_adapter()
+        def keeps_nan(values: np.ndarray) -> np.ndarray:
+            return values * 2
+
+        with caplog.at_level("INFO"):
+            keeps_nan(monthly_precip_with_nan)
+
+        log_output = TestXarrayAdapterLogging._combined_log_output(caplog, capsys)
+        assert "xarray_adapter_completed" in log_output  # the log pipeline is captured, so absence is meaningful
+        assert "nan_propagation_violation" not in log_output
+
+    def test_unbound_timescale_parameter_leaves_the_kernels_own_error(self, sample_monthly_precip_da):
+        """With no value to check, the length check is skipped and the kernel reports the missing argument."""
+
+        @xarray_adapter(timescale_parameter="scale")
+        def scaled(values: np.ndarray, scale: int) -> np.ndarray:
+            return values
+
+        with pytest.raises(TypeError, match=r"missing 1 required positional argument: 'scale'"):
+            scaled(sample_monthly_precip_da)
 
 
 class TestXarrayAdapterIntegration:
@@ -1667,6 +1877,29 @@ class TestEndToEndIntegration:
         assert "actual_range" not in result.attrs
         if cf_metadata is not None:
             assert result.attrs["long_name"] == cf_metadata["long_name"]
+
+    @pytest.mark.parametrize(
+        ("kernel", "kwargs", "valid_range"),
+        [
+            (indices.spi, {"distribution": indices.Distribution.gamma}, [-3.09, 3.09]),
+            (indices._spai, {"distribution": indices.Distribution.normal}, [-3.09, 3.09]),
+            (indices.percentage_of_normal, {}, [0.0, 5.0]),
+        ],
+    )
+    def test_declared_valid_range_replaces_generated_bounds(
+        self, sample_monthly_precip_da, kernel, kwargs, valid_range
+    ):
+        wrapped = xarray_adapter(
+            calendar="periodicity",
+            inferred_parameters=INFER_TIME_PARAMETERS,
+            cf_metadata={"valid_range": valid_range},
+        )(kernel)
+
+        result = wrapped(sample_monthly_precip_da, scale=1, **kwargs)
+
+        assert isinstance(result, xr.DataArray)
+        assert result.attrs["valid_range"] == valid_range
+        assert not {"valid_min", "valid_max"} & result.attrs.keys()
 
     def test_spi_with_calculation_metadata_keys(self, sample_monthly_precip_da):
         """SPI with calculation_metadata_keys captures scale, distribution, and history."""
@@ -2418,6 +2651,20 @@ class TestXarrayAdapterMultiInput:
         # result should match aligned size (1985-2019 = 420 months)
         assert len(result) == 420
 
+    def test_alignment_warning_is_attributed_to_the_caller(
+        self, sample_monthly_precip_da, sample_monthly_pet_offset_da
+    ):
+        """A filter scoped to the caller's module sees the alignment warning, not an adapter-internal frame."""
+
+        @xarray_adapter(additional_input_names=["pet"])
+        def spei_func(precip: np.ndarray, pet: np.ndarray) -> np.ndarray:
+            return precip - pet
+
+        with pytest.warns(InputAlignmentWarning) as warning_list:
+            spei_func(sample_monthly_precip_da, sample_monthly_pet_offset_da)
+
+        assert warning_list[0].filename == __file__
+
     def test_numpy_secondary_passthrough(self, sample_monthly_precip_da):
         """Numpy secondary inputs pass through without alignment."""
 
@@ -2470,12 +2717,26 @@ class TestXarrayAdapterMultiInput:
 
         @xarray_adapter(additional_input_names=["pet"])
         def spei_func(precip: np.ndarray, pet: np.ndarray, scale: int = 3) -> np.ndarray:
+            assert isinstance(precip, np.ndarray)
+            assert isinstance(pet, np.ndarray)
             return precip - pet
 
         result = spei_func(sample_monthly_precip_da, pet=sample_monthly_pet_da)
 
         assert isinstance(result, xr.DataArray)
         assert result.shape == sample_monthly_precip_da.shape
+
+    def test_primary_parameter_listed_as_a_secondary(self, sample_monthly_precip_da):
+        """Naming the primary parameter among the secondaries leaves the kernel's inputs unchanged (#1790)."""
+
+        @xarray_adapter(additional_input_names=["values"], infer_params=False)
+        def scale_by(values: np.ndarray, factor: int = 1) -> np.ndarray:
+            assert isinstance(values, np.ndarray)
+            return values * factor
+
+        result = scale_by(sample_monthly_precip_da, factor=2)
+
+        np.testing.assert_array_equal(result.values, sample_monthly_precip_da.values * 2)
 
     def test_cf_metadata_applied_with_multi_input(self, sample_monthly_precip_da, sample_monthly_pet_da):
         """CF metadata correctly applied with multiple inputs."""
@@ -3266,6 +3527,126 @@ class TestDaskBackedArraySupport:
         assert result.chunks is not None
         assert hasattr(result.data, "dask")
 
+    @pytest.mark.parametrize("secondary_kind", ["numpy_scalar", "chunked_dataarray"])
+    def test_keyword_secondary_reaches_the_kernel_under_dask(self, secondary_kind):
+        """#1872: a keyword secondary reaches the kernel under Dask as it does in memory.
+
+        A NumPy value stays a kernel keyword on both paths. Under Dask a DataArray is passed
+        positionally by apply_ufunc, so it must not also arrive as a keyword.
+        """
+
+        @xarray_adapter(additional_input_names=["factor"], infer_params=False)
+        def scale_by(values: np.ndarray, factor: float = 1.0) -> np.ndarray:
+            return values * factor
+
+        time = pd.date_range("2000-01-01", periods=24, freq="MS")
+        eager_input = xr.DataArray(np.ones(24), dims="time", coords={"time": time})
+        factor = np.float64(3.0)
+        dask_factor = factor
+        if secondary_kind == "chunked_dataarray":
+            factor = xr.DataArray(np.full(24, 3.0), dims="time", coords={"time": time})
+            dask_factor = factor.chunk({"time": -1})
+
+        eager = scale_by(eager_input, factor=factor)
+        lazy = scale_by(eager_input.chunk({"time": -1}), factor=dask_factor)
+
+        assert hasattr(lazy.data, "dask")
+        np.testing.assert_array_equal(eager.values, np.full(24, 3.0))
+        np.testing.assert_array_equal(lazy.compute().values, eager.values)
+
+    def test_positional_numpy_secondary_reaches_the_kernel_under_dask(self):
+        """#1872: a NumPy secondary passed positionally is lost under Dask, and on a gridded input.
+
+        apply_ufunc collects only DataArray secondaries, so a NumPy one has to arrive by keyword.
+        """
+
+        @xarray_adapter(additional_input_names=["factor"], infer_params=False)
+        def scale_by(values: np.ndarray, factor: float = 1.0) -> np.ndarray:
+            return values * factor
+
+        time = pd.date_range("2000-01-01", periods=24, freq="MS")
+        series = xr.DataArray(np.ones(24), dims="time", coords={"time": time})
+        grid = xr.DataArray(np.ones((24, 2)), dims=("time", "lat"), coords={"time": time, "lat": [10.0, 20.0]})
+
+        lazy = scale_by(series.chunk({"time": -1}), np.float64(3.0))
+        np.testing.assert_array_equal(lazy.compute().values, np.full(24, 3.0))
+        gridded = scale_by(grid, np.float64(3.0))
+        np.testing.assert_array_equal(gridded.values, np.full((24, 2), 3.0))
+
+    @pytest.mark.parametrize("layout", ["series_dask", "grid_eager", "grid_dask"])
+    def test_secondaries_keep_the_callers_parameter_slots(self, layout):
+        """#1872: apply_ufunc passes DataArrays positionally, so each must be put back where the caller gave it.
+
+        A keyword DataArray used to land in the first free positional slot: next to a positional
+        NumPy secondary it collided ("multiple values"), and alone it silently took the earlier
+        parameter. A positional-only NumPy secondary cannot be passed by keyword at all.
+        """
+
+        @xarray_adapter(additional_input_names=["factor", "offset"], infer_params=False)
+        def shift(values: np.ndarray, factor: float = 1.0, offset: float = 0.0) -> np.ndarray:
+            return values * factor + offset
+
+        @xarray_adapter(additional_input_names=["factor"], infer_params=False)
+        def scale_by(values: np.ndarray, factor: float = 1.0, /) -> np.ndarray:
+            return values * factor
+
+        time = pd.date_range("2000-01-01", periods=24, freq="MS")
+        gridded = layout != "series_dask"
+        shape = (24, 2) if gridded else (24,)
+        dims = ("time", "lat") if gridded else ("time",)
+        coords = {"time": time, "lat": [10.0, 20.0]} if gridded else {"time": time}
+
+        def make(fill: float) -> xr.DataArray:
+            array = xr.DataArray(np.full(shape, fill), dims=dims, coords=coords)
+            return array if layout == "grid_eager" else array.chunk({"time": -1})
+
+        values = make(1.0)
+        offset = make(10.0)
+
+        # a NumPy factor in slot 1 with a DataArray offset by keyword: 1 * 3 + 10
+        np.testing.assert_array_equal(
+            shift(values, np.float64(3.0), offset=offset).compute().values, np.full(shape, 13.0)
+        )
+        # the offset alone must not take the factor's slot: 1 * 1 + 10, not 1 * 10 + 0
+        np.testing.assert_array_equal(shift(values, offset=offset).compute().values, np.full(shape, 11.0))
+        # a positional-only secondary has no keyword to be passed by, and 1.0 is the default
+        np.testing.assert_array_equal(scale_by(values, np.float64(3.0)).compute().values, np.full(shape, 3.0))
+        np.testing.assert_array_equal(scale_by(values, 1.0).compute().values, np.full(shape, 1.0))
+
+    @pytest.mark.parametrize("pet_kind", ["numpy_array", "chunked_dataarray"])
+    def test_public_spei_dask_with_keyword_pet_matches_eager(
+        self, dask_monthly_precip_1d, dask_monthly_pet_da, pet_kind
+    ):
+        """#1872: public spei() forwards pet_mm as a keyword, so a NumPy PET must survive Dask."""
+        pet_values = dask_monthly_pet_da.values
+        pet = pet_values if pet_kind == "numpy_array" else dask_monthly_pet_da
+        kwargs = {"scale": 3, "distribution": indices.Distribution.gamma}
+
+        eager = spei(dask_monthly_precip_1d.compute(), pet_values, **kwargs)
+        lazy = spei(dask_monthly_precip_1d, pet, **kwargs)
+
+        assert hasattr(lazy.data, "dask")
+        # a scale-3 SPEI leaves only the first two values undefined, so NaN == NaN cannot pass this alone
+        assert np.isfinite(eager.values[2:]).all()
+        np.testing.assert_allclose(lazy.compute().values, eager.values, equal_nan=True)
+
+    def test_positional_numpy_pet_reaches_the_spatial_kernel_under_dask(
+        self, dask_monthly_precip_3d, dask_monthly_pet_da
+    ):
+        """#1872: a positional NumPy PET survives the gridded Dask spatial kernel path."""
+        pet_values = dask_monthly_pet_da.values
+        kwargs = {"scale": 3, "distribution": indices.Distribution.gamma}
+        wrapped = _registered_spei(additional_input_names=["pet_mm"], spatial_kernel=True)
+
+        eager = wrapped(dask_monthly_precip_3d.compute(), pet_values, **kwargs)
+        lazy = wrapped(dask_monthly_precip_3d, pet_values, **kwargs)
+
+        assert isinstance(eager, xr.DataArray)
+        assert isinstance(lazy, xr.DataArray)
+        assert hasattr(lazy.data, "dask")
+        assert np.isfinite(eager.values[2:]).all()
+        np.testing.assert_allclose(lazy.compute().values, eager.values, equal_nan=True)
+
     def test_in_memory_path_unchanged(self, sample_monthly_precip_da):
         """In-memory path behavior is unchanged (regression test)."""
         wrapped_spi = _registered_spi(
@@ -3423,3 +3804,32 @@ class TestGriddedCalibrationCheckSymmetry:
 
         assert isinstance(result, xr.DataArray)
         assert result.dims == da.transpose("lat", "time", "lon").dims
+
+
+class TestSuppliesCompleteFitOnTheSpaiRoute:
+    """SPAI's supplied set is its period means plus the distribution's continuous keys, for SPAI's members only (#1834)."""
+
+    @pytest.mark.parametrize(
+        ("distribution", "keys"),
+        [
+            (indices.Distribution.t_location_scale, ("df", "loc", "scale")),
+            (indices.Distribution.pearson, ("loc", "scale", "skew")),
+            (indices.Distribution.normal, ("loc", "scale")),
+        ],
+        ids=lambda value: value.value if isinstance(value, indices.Distribution) else "",
+    )
+    def test_the_mean_and_every_continuous_key_make_a_set_complete(self, distribution, keys):
+        complete = dict.fromkeys(("mean", *keys), 1.0)
+
+        assert _supplies_complete_fit({"distribution": distribution, "fitting_params": complete}, "_spai")
+        for missing in complete:
+            partial = {key: value for key, value in complete.items() if key != missing}
+            assert not _supplies_complete_fit({"distribution": distribution, "fitting_params": partial}, "_spai")
+
+    @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.gev])
+    def test_a_member_spai_does_not_accept_never_counts_as_complete(self, distribution):
+        """The table holds these members' keys too, but SPAI rejects the member, so no supplied set is complete."""
+        keys = compute._distributions.FAMILIES[distribution].continuous_keys
+        params = dict.fromkeys(("mean", *keys), 1.0)
+
+        assert not _supplies_complete_fit({"distribution": distribution, "fitting_params": params}, "_spai")

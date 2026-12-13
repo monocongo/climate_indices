@@ -1274,7 +1274,7 @@ peak fell 378 MB at both windows: from 881 MB to 503 MB at 20 years and from
 1132 MB to 755 MB at 60. That matches the `V + C + 8Y` bound in the
 ported-kernels section of `docs/architecture.md`. The native route still needs
 34 MB more than Python at 20 years and 270 MB more at 60 years. The measured
-seconds cover `compute._empirical_fit` alone -- the ranking and the transform --
+seconds cover `_distributions.empirical.rank` alone -- the ranking and the transform --
 not the validation, aggregation, and logging ahead of it, and the peak bytes are
 a bound for one call rather than a steady-state working set.
 
@@ -1413,8 +1413,8 @@ combines backend and scheduler/serialization effects.
   family.
 - The fitting-based indices gain least: SPI, SPEI, and EDDI sit at 1.10-1.83x.
   Their fit and transform are ported and dispatch natively on the Rust path
-  (`compute.py`'s `_native_gamma_parameters`, `_native_gamma_probabilities`,
-  `_native_pearson_parameters`, `_native_loglogistic_*`); the Python path those
+  (`_distributions/gamma.py`'s `_native_parameters`, `_native_probabilities`,
+  `_distributions/pearson.py`'s and `_distributions/loglogistic.py`'s `_native_parameters`, `_native_cdf`); the Python path those
   replace already calls SciPy's compiled routines, so porting them moves little
   time next to replacing a Python loop over time steps.
 - Entries within 5% of parity are ties at this size: `pci` (0.97) and
@@ -2206,3 +2206,321 @@ Read each row with these limits:
   hardware and versions recorded, and an equivalence check before a timing
   counts. Method is not matched across the two Palmer lineages, and nothing here
   compiles just in time or uses Dask.
+
+## Left-censored GEV and GLO fits (#1787)
+
+`lmoments.fit_censored` dispatches `"gev"` and `"glo"` fits of a plain float64 ndarray to the
+`fit_censored` kernel. It solves the same shape equation as the Python fit, one column at a time,
+and columns that share a censored share reuse its constants and bridge coefficients. The snippet
+runs the dispatched call on both backends, asserts that the kernel ran and that the fits agree at
+the documented tolerance (see `Censored GEV and GLO fits` in `crates/climate-indices/NUMERICS.md`),
+and times them. Build the extension first and keep the machine quiet; the Rust call includes the
+binding's copy of the block.
+
+```bash
+uv run maturin develop --release
+uv run python - <<'PY'
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path("benchmarks").resolve()))
+from rust_vs_python import measure_backends, native_policy
+from climate_indices import lmoments
+from tests import conftest
+
+block = np.random.default_rng(1787).gamma(2.0, 3.0, size=(40, 100_000))
+with native_policy(), pytest.MonkeyPatch.context() as patch:
+    for threshold in (-10.0, 2.0, 5.0):  # 0%, about 14%, and about 50% of the values censored
+        for distribution in ("gev", "glo"):
+            run = lambda: lmoments.fit_censored(block, threshold, distribution)
+            rust, python, calls = conftest.rust_and_python(patch, lmoments, run)
+            assert calls == {"fit_censored"}
+            for ours, wanted in zip(rust, python, strict=True):
+                np.testing.assert_allclose(ours, wanted, rtol=1e-8, atol=1e-9, equal_nan=True)
+            patch.undo()
+            rust_seconds, python_seconds = measure_backends(run, run, repeats=5)
+            print(f"{distribution} threshold={threshold:5.1f} python={python_seconds * 1e3:7.1f} ms "
+                  f"rust={rust_seconds * 1e3:7.1f} ms speedup={python_seconds / rust_seconds:.2f}x")
+PY
+```
+
+Measured on an Apple silicon laptop in a release build, 100,000 cells of 40 values drawn from
+`gamma(2.0, 3.0)`, best of five interleaved runs. The machine was shared at the time, so the
+figures are CPU time of the dispatched call, which equalled wall time on each run; a rerun on a
+quiet machine prints wall-clock figures.
+
+| Distribution | Threshold | Censored | Python (ms) | Rust (ms) | Speedup |
+| --- | --- | --- | --- | --- | --- |
+| GEV | -10.0 | 0% | 240.0 | 102.8 | 2.34x |
+| GEV | 2.0 | 14% | 773.1 | 770.8 | 1.00x |
+| GEV | 5.0 | 50% | 917.0 | 905.3 | 1.01x |
+| GLO | -10.0 | 0% | 198.3 | 68.0 | 2.92x |
+| GLO | 2.0 | 14% | 756.4 | 289.1 | 2.62x |
+| GLO | 5.0 | 50% | 1036.2 | 374.0 | 2.77x |
+
+The GLO fit gains at every censoring level; the GEV fit gains only with nothing censored. Each
+root iteration evaluates three incomplete integrals: `gammainc` for
+the GEV fit and `betaincc` for the GLO fit. A rough check of the crate's `igam` found it no faster
+than `scipy.special.gammainc` (1,000,000 calls through the `gamma_probabilities` kernel, which adds
+a little overhead of its own, took 111 ms against 79 ms), so the GEV port removes NumPy overhead and
+little else. That is the whole gain with nothing censored. The reason the GLO fit gains more was
+not isolated. A per-share table of sub-brackets gained about 15% on the censored GEV fit and was
+left out, because it made a column's iterates depend on how many columns with the same share
+preceded it.
+
+## Beta port (#1432)
+
+`_distributions/beta.py` dispatches the method-of-moments fit and the CDF behind
+`standardized_index(..., Distribution.beta)` to `beta::beta_parameters` and `beta::beta_cdf_block`.
+The CDF is the crate's Cephes `incbet`, not SciPy's Boost `ibeta`; the two agree to `1e-10`
+(see `Beta CDF` in `crates/climate-indices/NUMERICS.md`). The port adds the beta kernels to
+the Rust crate. These measurements use the all-ignore NumPy error policy. The default policy
+keeps the Python path. The snippet checks parity and times both backends. Build the extension
+first. Run the benchmark on an idle machine.
+
+```bash
+uv run maturin develop --release
+uv run python - <<'PY'
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path("benchmarks").resolve()))
+from rust_vs_python import measure_backends, native_policy
+from climate_indices import compute
+from climate_indices.drought import indices
+from tests import conftest
+
+rng = np.random.default_rng(1432)
+args = (1, indices.Distribution.beta, 1950, 1951, 2009, compute.Periodicity.monthly)
+with native_policy(), pytest.MonkeyPatch.context() as patch:
+    for cells in (1, 64, 4096):
+        # 60 years of monthly bounded values with 5% exact zeros, as (time, cells, 1)
+        values = rng.beta(2.0, 3.0, size=(60 * 12, cells, 1))
+        values[rng.random(values.shape) < 0.05] = 0.0
+        run = lambda: indices.standardized_index(values, *args, aggregation="mean", spatial_time_major=True)
+        rust, python, calls = conftest.rust_and_python(patch, compute, run)
+        assert {"beta_cdf", "beta_parameters"} <= calls
+        np.testing.assert_allclose(rust, python, rtol=1e-10, atol=1e-10, equal_nan=True)
+        patch.undo()
+        rust_seconds, python_seconds = measure_backends(run, run, repeats=5)
+        print(f"cells={cells:5d} python={python_seconds * 1e3:8.2f} ms rust={rust_seconds * 1e3:8.2f} ms "
+              f"speedup={python_seconds / rust_seconds:.2f}x")
+
+    values = np.full((60, 12, 64), 0.9999)
+    alpha, beta = np.full((12, 64), 1000.0), np.full((12, 64), 0.05)
+    zero = np.zeros((12, 64))
+    run = lambda: compute.transform_fitted_beta(
+        values, 1950, 1950, 2009, compute.Periodicity.monthly, alpha, beta, zero, zero
+    )
+    rust, python, calls = conftest.rust_and_python(patch, compute, run)
+    assert "beta_cdf" in calls
+    np.testing.assert_allclose(rust, python, rtol=1e-10, atol=1e-10, equal_nan=True)
+    patch.undo()
+    rust_seconds, python_seconds = measure_backends(run, run, repeats=5)
+    print(f"corner: python={python_seconds * 1e3:.2f} ms rust={rust_seconds * 1e3:.2f} ms")
+PY
+```
+
+These release-build results are from a shared Apple M5 machine. Each figure is the best of
+five interleaved runs. The first three rows fit and transform 60 years of monthly values
+with 5% exact zeros and a Timescale of 1. The last row supplies the shapes directly and
+puts every value in a region where the Rust continued fraction needs many terms.
+
+| Case | Python (ms) | Rust (ms) |
+| --- | --- | --- |
+| 1 cell | 0.43 | 0.31 |
+| 64 cells | 8.76 | 3.76 |
+| 4,096 cells | 544.84 | 253.43 |
+| 64 cells, supplied shapes (1,000, 0.05) | 5.10 | 129.19 |
+
+The native path was about 2.2 times faster in the 4,096-cell case and about 25 times
+slower in the supplied-shape case. The Rust and Python timings include their respective
+inverse normal functions and Python's boundary mass mixing. These are whole-call timings;
+they do not predict performance for other inputs. For the Rust kernels alone, run
+`cargo bench -p climate-indices --bench kernels -- beta`.
+
+## Censored L-moments and zero-inflated helpers (#1866)
+
+`lmoments.samlmu_censored`, `lmoments.fit_zero_inflated` and `lmoments.cdf_zero_inflated` dispatch to
+the `samlmu_censored`, `zero_inflated_parameters` and `zero_inflated_cdf` kernels for a plain float64
+ndarray, as `fit_censored` does (#1787). The snippet runs each public helper with `lmoments._native` on and
+off, asserts that the kernel ran and that the results agree at the parity tolerance, and times both. The
+Rust call includes the binding's copy of its inputs. Build the extension first and keep the machine quiet.
+
+```bash
+uv run maturin develop --release
+uv run python - <<'PY'
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path("benchmarks").resolve()))
+from rust_vs_python import measure_backends, native_policy
+from climate_indices import lmoments
+from tests import conftest
+
+
+def block_of(cells: int) -> np.ndarray:
+    rng = np.random.default_rng(1866)
+    values = rng.gamma(2.0, 3.0, size=(40, cells))
+    return np.where(rng.random(values.shape) < 0.2, 0.0, values)  # about 20% zeros
+
+
+def runs(block: np.ndarray):
+    yield "samlmu_censored", "samlmu_censored", lambda: lmoments.samlmu_censored(block, 5.0)
+    for distribution in ("pe3", "gev", "glo"):
+        parameters = lmoments.fit_zero_inflated(block, distribution)  # one value per column, as a caller holds them
+        yield (
+            f"fit_zero_inflated {distribution}",
+            "zero_inflated_parameters",
+            lambda d=distribution: lmoments.fit_zero_inflated(block, d),
+        )
+        yield (
+            f"cdf_zero_inflated {distribution}",
+            "zero_inflated_cdf",
+            lambda d=distribution, p=parameters: lmoments.cdf_zero_inflated(block, *p, d),
+        )
+
+
+print("| Cells | Helper | Python (ms) | Rust (ms) | Speedup |")
+print("| --- | --- | --- | --- | --- |")
+with native_policy(), pytest.MonkeyPatch.context() as patch:
+    for cells in (12, 120, 1_200, 12_000, 120_000):
+        block = block_of(cells)
+        for label, kernel, run in runs(block):
+            rust, python, calls = conftest.rust_and_python(patch, lmoments, run)
+            assert calls == {kernel}, (label, calls)
+            conftest.assert_native_parity(rust, python)
+            patch.undo()
+            rust_seconds, python_seconds = measure_backends(run, run, repeats=5)
+            print(f"| {cells:,} | `{label}` | {python_seconds * 1e3:.3f} | {rust_seconds * 1e3:.3f} "
+                  f"| {python_seconds / rust_seconds:.1f}x |", flush=True)
+PY
+```
+
+Measured on an Apple silicon laptop (10 cores) in a release build, `(40, cells)` blocks of `gamma(2.0, 3.0)`
+with about 20% zeros, best of five interleaved runs. The machine was not idle: its load average was 2.7 to 2.9
+while the snippet ran, so the smallest blocks, which take microseconds, vary most between runs.
+
+| Cells | Helper | Python (ms) | Rust (ms) | Speedup |
+| --- | --- | --- | --- | --- |
+| 12 | `samlmu_censored` | 0.106 | 0.009 | 12.0x |
+| 12 | `fit_zero_inflated pe3` | 0.783 | 0.017 | 45.8x |
+| 12 | `cdf_zero_inflated pe3` | 0.095 | 0.037 | 2.6x |
+| 12 | `fit_zero_inflated gev` | 0.201 | 0.007 | 29.3x |
+| 12 | `cdf_zero_inflated gev` | 0.034 | 0.017 | 2.0x |
+| 12 | `fit_zero_inflated glo` | 0.123 | 0.006 | 20.8x |
+| 12 | `cdf_zero_inflated glo` | 0.031 | 0.016 | 2.0x |
+| 120 | `samlmu_censored` | 0.151 | 0.033 | 4.5x |
+| 120 | `fit_zero_inflated pe3` | 1.408 | 0.139 | 10.1x |
+| 120 | `cdf_zero_inflated pe3` | 0.414 | 0.331 | 1.3x |
+| 120 | `fit_zero_inflated gev` | 0.305 | 0.038 | 8.1x |
+| 120 | `cdf_zero_inflated gev` | 0.091 | 0.063 | 1.4x |
+| 120 | `fit_zero_inflated glo` | 0.182 | 0.026 | 6.9x |
+| 120 | `cdf_zero_inflated glo` | 0.085 | 0.041 | 2.1x |
+| 1,200 | `samlmu_censored` | 0.621 | 0.306 | 2.0x |
+| 1,200 | `fit_zero_inflated pe3` | 5.033 | 1.630 | 3.1x |
+| 1,200 | `cdf_zero_inflated pe3` | 3.637 | 3.342 | 1.1x |
+| 1,200 | `fit_zero_inflated gev` | 6.257 | 0.429 | 14.6x |
+| 1,200 | `cdf_zero_inflated gev` | 0.681 | 0.700 | 1.0x |
+| 1,200 | `fit_zero_inflated glo` | 0.716 | 0.272 | 2.6x |
+| 1,200 | `cdf_zero_inflated glo` | 0.688 | 0.647 | 1.1x |
+| 12,000 | `samlmu_censored` | 5.297 | 3.393 | 1.6x |
+| 12,000 | `fit_zero_inflated pe3` | 40.571 | 16.028 | 2.5x |
+| 12,000 | `cdf_zero_inflated pe3` | 37.071 | 33.519 | 1.1x |
+| 12,000 | `fit_zero_inflated gev` | 53.191 | 4.531 | 11.7x |
+| 12,000 | `cdf_zero_inflated gev` | 6.292 | 7.081 | 0.9x |
+| 12,000 | `fit_zero_inflated glo` | 6.270 | 3.461 | 1.8x |
+| 12,000 | `cdf_zero_inflated glo` | 6.733 | 7.307 | 0.9x |
+| 120,000 | `samlmu_censored` | 61.070 | 35.068 | 1.7x |
+| 120,000 | `fit_zero_inflated pe3` | 409.932 | 161.285 | 2.5x |
+| 120,000 | `cdf_zero_inflated pe3` | 382.539 | 339.075 | 1.1x |
+| 120,000 | `fit_zero_inflated gev` | 553.545 | 46.589 | 11.9x |
+| 120,000 | `cdf_zero_inflated gev` | 66.107 | 72.887 | 0.9x |
+| 120,000 | `fit_zero_inflated glo` | 71.289 | 35.779 | 2.0x |
+| 120,000 | `cdf_zero_inflated glo` | 69.406 | 75.073 | 0.9x |
+
+The fits gain at every size, and most on few cells. From 1,200 cells the GEV fit gains most of the three (12 to
+15 times): its Python fit runs a vectorized Newton iteration over the whole block until the last column
+converges, but the cause of the gap was not isolated. The censored L-moments gain 1.6 to 12 times.
+
+The CDF has no size gate. It gains 2.0 to 2.6 times at 12 cells, 1.3 to 2.1 times at 120 cells and 1.0 to 1.1
+times at 1,200 cells.
+From 12,000 cells it is 1.1 times faster for Pearson III but 0.9 times for the GEV and GLO, about 10% slower
+than NumPy. The binding copies all five inputs before it releases the GIL, which is the likely place that
+10% goes; the copy was not timed on its own. A gate on the size would add a constant that depends on the
+machine, for a loss that small.
+
+## Native GEV fit (#1864)
+
+`compute.gev_parameters` (and so SPEI with the GEV, and `suitability`) fits every calendar step and
+cell in the `gev_parameters` kernel when the native gate allows: a plain float64 block, no value past
+`1e100`, and the all-ignore NumPy error policy. The snippet runs `_distributions.gev.fit_parameters`
+on both backends, asserts that the kernel ran, that the parameters agree at the library's
+`rtol = atol = 1e-10`, and that the failed and attempted fit counts match, and times them. Build the
+extension first and keep the machine quiet.
+
+```bash
+uv run maturin develop --release
+PYTHONPATH="$PWD" uv run python - <<'PY'
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path("benchmarks").resolve()))
+from rust_vs_python import measure_backends, native_policy
+from climate_indices import compute
+from climate_indices._distributions import gev
+from tests import conftest
+
+rng = np.random.default_rng(1864)
+# skewed and partly negative, like a P - PET series: 40 years, 12 calendar steps, 1,000 cells
+block = rng.gamma(3.0, 20.0, size=(40, 12, 1000)) - 40.0
+for label, calibration, repeats in (("40 x 12 x 1000 block", block, 7), ("one monthly series", block[:, :, 0], 50)):
+    with native_policy(), pytest.MonkeyPatch.context() as patch:
+        run = lambda: gev.fit_parameters(calibration, 12)
+        rust, python, calls = conftest.rust_and_python(patch, compute, run)
+        assert calls == {"gev_parameters"}
+        for ours, wanted in zip(rust[:3], python[:3], strict=True):
+            np.testing.assert_allclose(ours, wanted, rtol=1e-10, atol=1e-10)
+        assert rust[3:] == python[3:]  # the failed and attempted fit counts
+        patch.undo()
+        rust_seconds, python_seconds = measure_backends(run, run, repeats=repeats)
+        print(f"{label:<22} python={python_seconds * 1e3:8.3f} ms rust={rust_seconds * 1e3:8.3f} ms "
+              f"speedup={python_seconds / rust_seconds:.1f}x")
+PY
+```
+
+Measured on an Apple silicon laptop in a release build, best of seven (the block) or fifty (one
+series) interleaved runs. The machine was shared and its load average was about 17, so the figures
+moved between runs; four runs of the snippet gave:
+
+| Case | Python (ms) | Rust (ms) | Speedup |
+| --- | --- | --- | --- |
+| 40 years x 12 steps x 1,000 cells | 98 to 155 | 5.5 to 8.0 | 17x to 21x |
+| one monthly series (12 fits) | 2.1 | 0.014 to 0.016 | 130x to 155x |
+
+An earlier, quieter run of a separate script gave 78 ms against 5.8 ms (13x) for the block. The kernel
+alone (`native.gev_parameters` on the same 12,000 columns) took 5.4 to 5.6 ms, so the binding and the
+reshape add little. A single series gains most because the Python path is a loop of twelve
+`lmoments.fit_gev` calls, each with its own NumPy setup.
+
+**The CDF stays NumPy.** A prototype `gev_cdf_block` kernel, written like `loglogistic_cdf_block` and
+not kept in the tree, was *slower* than `_distributions.gev.cdf`: 8.5 to 8.6 ms against 5.0 ms on the
+same (40, 12, 1000) block (three runs of the dispatched kernel, one of NumPy), and 20 us against 10 us
+on a (40, 12) block. The kernel alone took the same 8.6 ms, so the cost is not dispatch overhead. The
+likely reason is that NumPy's vectorised `log1p` and `exp` beat the scalar libm calls the kernel makes;
+the formula is three transcendental calls per value, and that was not isolated further.
+`_distributions.gev.cdf` therefore has no dispatcher, and `spei_gev` in `tests/parity_registry.py`
+lists only `gev_parameters`. A faster kernel would need vectorised `log1p` and `exp` of its own, a
+larger change than this fit.

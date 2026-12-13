@@ -9,9 +9,10 @@
 //!
 //! # Module overview
 //!
-//! - [`gamma`], [`pearson`], [`loglogistic`], and [`lmoments`] provide distribution
+//! - [`gamma`], [`pearson`], [`loglogistic`], [`beta`], and [`lmoments`] provide distribution
 //!   fits, probabilities, and goodness-of-fit statistics; [`lmoments`] also gives
 //!   left-censored sample L-moments.
+//! - [`gev`] fits the generalized extreme-value distribution by L-moments.
 //! - [`zero_inflated`] fits zero-inflated Pearson Type III, generalized
 //!   extreme-value, and generalized logistic distributions and evaluates their CDFs.
 //! - [`empirical`] provides SEI plotting positions; [`eddi`] provides Tukey
@@ -118,6 +119,7 @@
 use std::fmt;
 
 pub mod aggregation;
+pub mod beta;
 pub mod compound;
 pub mod eddi;
 pub mod empirical;
@@ -125,6 +127,7 @@ pub mod eto;
 pub mod fire;
 pub mod flood;
 pub mod gamma;
+pub mod gev;
 mod kbdi_exp_table;
 mod kbdi_fast;
 mod ks;

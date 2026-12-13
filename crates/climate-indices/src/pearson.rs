@@ -159,9 +159,9 @@ fn gamma_shape(t3: f64) -> f64 {
 ///
 /// # Numerical contract
 ///
-/// - Python source: `compute._pearson_parameters_spatial` with
-///   `lmoments.fit_spatial` (`lmoments.pelpe3`), which `compute.calculate_time_step_params`
-///   mirrors one time step at a time.
+/// - Python source: `_distributions.pearson.fit_spatial` with
+///   `lmoments.fit_spatial` (`lmoments.pelpe3`), which
+///   `_distributions.pearson.calculate_time_step_params` mirrors one time step at a time.
 /// - Inputs: `calibration`, shaped (years, columns), one column per calendar step
 ///   (and grid cell), already restricted to the calibration years.
 /// - Outputs: a [`PearsonFit`] with one value per column.
@@ -255,7 +255,7 @@ pub fn pearson_cdf(x: f64, skew: f64, loc: f64, scale: f64) -> f64 {
 ///
 /// # Numerical contract
 ///
-/// - Python source: the `scipy.stats.pearson3.cdf` call in `compute._pearson_fit`.
+/// - Python source: the `scipy.stats.pearson3.cdf` call in `_distributions.pearson.transform`.
 /// - Inputs: `values` shaped (years, columns); `skews`, `locs`, and `scales`
 ///   with one value per column.
 /// - Outputs: the CDF shaped like `values`, before Python applies the zero,

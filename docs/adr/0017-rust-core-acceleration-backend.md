@@ -27,6 +27,16 @@ Amended again by [#1493](https://github.com/monocongo/climate_indices/pull/1493)
 item 4's operation-order rule for KBDI's complete-input path, which reorders the drying
 term within the `1e-10` contract; item 4 now names it.
 
+Amended a third time by [#1432](https://github.com/monocongo/climate_indices/issues/1432):
+item 7 now covers the routines SciPy takes from Boost Math, where the crate's Cephes
+`incbet` port stands in for `ibeta` and the measured gap is recorded in
+`crates/climate-indices/NUMERICS.md`. The beta CDF is ported on that basis, with no tolerance
+exception.
+
+Amended by [#1879](https://github.com/monocongo/climate_indices/issues/1879)
+to clarify why the backend must preserve Python behavior. The compatibility
+requirements and numerical tolerances are unchanged.
+
 ## Context
 
 The per-index computations behind `climate_indices` — distribution fits, inverse
@@ -35,12 +45,11 @@ of the Palmer family, and the fire-weather recurrences — are dominated by scal
 loops over long time series and grid cells that Python and NumPy do not express
 efficiently. A native backend could remove that cost.
 
-The risk is not the Rust code; it is the contract. `climate_indices` is cited in
-published work and used as a reference implementation (see `VALIDATION.md`), so the
-public Python API, the raised exceptions, the warnings, and above all the numerical
-results are the product. A rewrite that changes a result in the fourth decimal, or
-that makes an installed extension silently alter behaviour, breaks the citation
-contract more thoroughly than leaving the performance on the table.
+Published work cites `climate_indices`. To reproduce those results, users need
+the same public Python API, exceptions, warnings, and numerical results when
+they install the extension. Even a silent change in the fourth decimal place
+could break that contract. The Python implementation therefore supplies the
+comparison values for the Rust backend.
 
 ## Decision
 
@@ -134,6 +143,11 @@ contract more thoroughly than leaving the performance on the table.
    replaced with a generic crate implementation, because the generic versions do not
    hold the parity contract in the transformed tails. SciPy's own build-dependent
    multiply-add fusion is reproduced by `special::mul_add` on aarch64.
+   Where SciPy evaluates a Boost Math routine (`ibeta` behind `betainc`, `betaincc` and the beta
+   CDF), the crate uses its Cephes `incbet` and `incbetc` port, with the departures from the
+   Cephes source that the measurement requires, and records the measured gap in
+   `crates/climate-indices/NUMERICS.md`, as for the Pearson Type III shape, the censored GLO
+   fit and the beta CDF.
 
 8. **Hatchling stays the PEP 517 backend; maturin builds the extension for
    development.** The published sdist and wheel remain pure Python, install without

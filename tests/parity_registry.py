@@ -237,6 +237,9 @@ _GAMMA_KERNELS = _GAMMA_SPATIAL_KERNELS | {"gamma_ks_statistics"}
 # and GLO surfaces is the Python inverse normal, so `norm_ppf` is not among them.
 _PEARSON_KERNELS = frozenset({"pearson_parameters", "pearson_cdf"})
 _GLO_KERNELS = frozenset({"loglogistic_parameters", "loglogistic_cdf"})
+_BETA_KERNELS = frozenset({"beta_parameters", "beta_cdf"})
+# SPEI's GEV fit runs in Rust; its CDF stays NumPy, where a Rust block CDF measured slower (#1864).
+_GEV_KERNELS = frozenset({"gev_parameters"})
 _PALMER_WATER_BALANCE = frozenset({"palmer_water_balance", "palmer_k_prime", "palmer_raw_zindex"})
 
 
@@ -255,15 +258,17 @@ def _pearson_ks(values: np.ndarray) -> Callable[[], Any]:
     return lambda: compute._pearson_ks_statistics(calibration, locs, scales, skews)
 
 
-def _direct(kernel: str, python: Callable[..., Any], *args: Any) -> Any:
-    """Call an undispatched ``kernel`` on its switch's extension, or its Python reference when switched off."""
-    extension = conftest.UNDISPATCHED._native
-    return python(*args) if extension is None else getattr(extension, kernel)(*args)
-
-
 def _lmoments_censored(values: np.ndarray) -> Callable[[], Any]:
     calibration = values.reshape(-1, 12)
-    return lambda: _direct("samlmu_censored", lmoments.samlmu_censored, calibration, 5.0)
+    return lambda: lmoments.samlmu_censored(calibration, 5.0)
+
+
+def _fit_censored(values: np.ndarray) -> Callable[[], Any]:
+    calibration = values.reshape(-1, 12)
+    return lambda: (
+        lmoments.fit_censored(calibration, 5.0, "gev"),
+        lmoments.fit_censored(calibration, 5.0, "glo"),
+    )
 
 
 def _zero_inflated(values: np.ndarray) -> Callable[[], Any]:
@@ -272,10 +277,8 @@ def _zero_inflated(values: np.ndarray) -> Callable[[], Any]:
     def run() -> tuple[Any, ...]:
         outcomes = []
         for distribution in ("pe3", "gev", "glo"):
-            parameters = _direct("zero_inflated_parameters", lmoments.fit_zero_inflated, calibration, distribution)
-            probabilities = _direct(
-                "zero_inflated_cdf", lmoments.cdf_zero_inflated, calibration, *parameters, distribution
-            )
+            parameters = lmoments.fit_zero_inflated(calibration, distribution)
+            probabilities = lmoments.cdf_zero_inflated(calibration, *parameters, distribution)
             outcomes.append((*parameters, probabilities))
         return tuple(outcomes)
 
@@ -309,6 +312,27 @@ def _spei(values: np.ndarray, distribution: indices.Distribution = indices.Distr
         start,
         calibration_start,
         calibration_end,
+    )
+
+
+def _unit_interval(values: np.ndarray) -> np.ndarray:
+    """A drawn series as a bounded one: the exact 0s of the draw stay, and every value past 200 becomes an exact 1."""
+    return np.clip(values / 200.0, 0.0, 1.0)
+
+
+def _beta(values: np.ndarray) -> Callable[[], Any]:
+    start, calibration_start, calibration_end = _monthly_window(values)
+    bounded = _unit_interval(values)
+    return lambda: indices.standardized_index(
+        bounded,
+        1,
+        indices.Distribution.beta,
+        start,
+        calibration_start,
+        calibration_end,
+        compute.Periodicity.monthly,
+        aggregation="mean",
+        spatial_time_major=values.ndim > 1,
     )
 
 
@@ -624,6 +648,9 @@ ENTRIES: tuple[Entry, ...] = (
         lambda values: _spei(values, indices.Distribution.loglogistic),
         _GLO_KERNELS,
     ),
+    Entry("standardized_index_beta", MONTHLY, compute, _beta, _BETA_KERNELS),
+    Entry("standardized_index_beta_spatial_block", BLOCK, compute, _beta, _BETA_KERNELS),
+    Entry("spei_gev", MONTHLY, compute, lambda values: _spei(values, indices.Distribution.gev), _GEV_KERNELS),
     Entry(
         "spi_gamma_spatial_block",
         BLOCK,
@@ -632,11 +659,12 @@ ENTRIES: tuple[Entry, ...] = (
         _GAMMA_SPATIAL_KERNELS,
     ),
     Entry("spei_gamma", MONTHLY, compute, _spei, _GAMMA_KERNELS, _GAMMA_SPATIAL_KERNELS),
-    Entry("lmoments_censored", MONTHLY, conftest.UNDISPATCHED, _lmoments_censored, frozenset({"samlmu_censored"})),
+    Entry("lmoments_censored", MONTHLY, lmoments, _lmoments_censored, frozenset({"samlmu_censored"})),
+    Entry("fit_censored", MONTHLY, lmoments, _fit_censored, frozenset({"fit_censored"})),
     Entry(
         "zero_inflated",
         MONTHLY,
-        conftest.UNDISPATCHED,
+        lmoments,
         _zero_inflated,
         frozenset({"zero_inflated_parameters", "zero_inflated_cdf"}),
     ),
@@ -701,6 +729,7 @@ def _routing_cases() -> tuple[RoutingCase, ...]:
     oversized = fitted.reshape(-1, 12).copy()
     oversized[2, 3] = 1e101
     strided_rainfall = np.nan_to_num(daily_values[:365])[::-1]
+    bounded_block = _unit_interval(values).reshape(-1, 12)
     temperatures = _temperatures(values)
     monthly = values.reshape(-1, 12)
     return (
@@ -767,6 +796,38 @@ def _routing_cases() -> tuple[RoutingCase, ...]:
             compute,
             lambda: compute.sum_to_scale(values, 3),
             forbidden=frozenset({"trailing_sum"}),
+        ),
+        RoutingCase(
+            "beta_shape_above_limit",
+            "a beta shape above 1000 keeps SciPy's CDF, where the kernel's Cephes arithmetic leaves the 1e-10 contract",
+            compute,
+            lambda: compute.transform_fitted_beta(
+                bounded_block,
+                start,
+                calibration_start,
+                calibration_end,
+                compute.Periodicity.monthly,
+                np.full(12, 1500.0),
+                np.full(12, 1500.0),
+            ),
+            expected=frozenset({"norm_ppf"}),
+            forbidden=frozenset({"beta_cdf"}),
+        ),
+        RoutingCase(
+            "beta_shape_below_floor",
+            "a beta shape below 0.05, the lower edge of the grids behind the 1e-10 contract, keeps SciPy's CDF",
+            compute,
+            lambda: compute.transform_fitted_beta(
+                bounded_block,
+                start,
+                calibration_start,
+                calibration_end,
+                compute.Periodicity.monthly,
+                np.full(12, 0.01),
+                np.full(12, 2.0),
+            ),
+            expected=frozenset({"norm_ppf"}),
+            forbidden=frozenset({"beta_cdf"}),
         ),
         RoutingCase(
             "plain_daily_series",
@@ -876,10 +937,9 @@ def run_parity(monkeypatch: pytest.MonkeyPatch, entry: Entry, values: np.ndarray
     """Run one entry through the Rust kernels and the Python reference, and compare them."""
     drawn = SAMPLES[entry.family] if values is None else values
     recorder = conftest.NativeRecorder(conftest.import_native())
-    # the Rust kernels do not implement NumPy's floating-point reporting policies;
     # the context also restores every dispatch module, so one entry never leaves
     # another entry's module patched to None
-    with np.errstate(all="ignore"), monkeypatch.context() as patch:
+    with conftest.native_errstate(entry.kernels), monkeypatch.context() as patch:
         patch.setattr(entry.dispatch, "_native", recorder)
         rust = _outcome(entry.run(drawn))
         patch.setattr(entry.dispatch, "_native", None)
@@ -898,7 +958,7 @@ def run_parity(monkeypatch: pytest.MonkeyPatch, entry: Entry, values: np.ndarray
 def routing_calls(monkeypatch: pytest.MonkeyPatch, case: RoutingCase) -> frozenset[str]:
     """The kernels a routing case reached on its documented path."""
     recorder = conftest.NativeRecorder(conftest.import_native())
-    with np.errstate(all="ignore"), monkeypatch.context() as patch:
+    with conftest.native_errstate(), monkeypatch.context() as patch:
         patch.setattr(case.dispatch, "_native", recorder)
         case.run()
     return frozenset(recorder.calls)

@@ -1,0 +1,65 @@
+{
+  "endpoint": "https://cds.climate.copernicus.eu/api (Climate Data Store), dataset reanalysis-era5-single-levels-timeseries",
+  "client": "cdsapi 0.7.7, run with uv run --with",
+  "retrieved_basis": "modification time of the retained download, UTC; the file was complete when the client renamed it",
+  "request": {
+    "variable": [
+      "2m_temperature",
+      "2m_dewpoint_temperature",
+      "surface_pressure",
+      "10m_u_component_of_wind",
+      "10m_v_component_of_wind",
+      "surface_solar_radiation_downwards"
+    ],
+    "location": "the station's latitude and longitude; ERA5 returns the nearest 0.25 degree node",
+    "date": "1940-01-01/2025-01-02",
+    "data_format": "netcdf"
+  },
+  "files": {
+    "KNMI260": {
+      "requested_latitude": 52.1,
+      "requested_longitude": 5.18,
+      "node_latitude": 52.0,
+      "node_longitude": 5.25,
+      "size": 23896568,
+      "sha256": "b08725ee4721cb483515e5615116bd83be1169e0b0bf236dc69c8c1bc1f7bd3c",
+      "retrieved": "2026-12-10T18:00:55Z"
+    },
+    "USW00023155": {
+      "requested_latitude": 35.4342,
+      "requested_longitude": -119.0553,
+      "node_latitude": 35.5,
+      "node_longitude": -119.0,
+      "size": 23896568,
+      "sha256": "6be06295f174bfd3e8b1692cadd8971cd832b8fde8afedc9ca05e53ba7a43ff7",
+      "retrieved": "2026-12-10T18:22:56Z"
+    },
+    "RSM00031510": {
+      "requested_latitude": 50.25,
+      "requested_longitude": 127.5,
+      "node_latitude": 50.25,
+      "node_longitude": 127.5,
+      "size": 23896568,
+      "sha256": "4592d08695bbb7a3760e3b8bc42adff2af1536510c406ac20ce6573f611df520",
+      "retrieved": "2026-12-10T18:23:35Z"
+    },
+    "ASN00066062": {
+      "requested_latitude": -33.8607,
+      "requested_longitude": 151.205,
+      "node_latitude": -33.75,
+      "node_longitude": 151.25,
+      "size": 23896568,
+      "sha256": "bfbc8c604175e4de5ef6ee57851dc393c0f05af7a61ac8d4a9b2d296322316a3",
+      "retrieved": "2026-12-10T18:24:16Z"
+    },
+    "SW000002361": {
+      "requested_latitude": 62.6331,
+      "requested_longitude": 17.9331,
+      "node_latitude": 62.75,
+      "node_longitude": 18.0,
+      "size": 23896568,
+      "sha256": "bcaefcd242b451c3c15e356a75f77a0f1cf53121eca9e88f69af370a85dcb317",
+      "retrieved": "2026-12-10T18:24:48Z"
+    }
+  }
+}

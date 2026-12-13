@@ -6,6 +6,7 @@ See crates/climate-indices/tests/fixtures/distribution_reference.md for the refe
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import warnings
@@ -22,7 +23,11 @@ SOURCE_REVISION = "d34ed6683351f33cce3ce1da1a5e7066487fa15a"
 
 def _require_pinned_source() -> None:
     """Refuse changed reference sources before an import can execute them."""
-    subprocess.run(["git", "diff", "--quiet", SOURCE_REVISION, "--", "src/climate_indices"], cwd=ROOT, check=True)
+    # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    subprocess.run(  # nosec B603 B607 # git from PATH, literal arguments, no shell
+        ["git", "diff", "--quiet", SOURCE_REVISION, "--", "src/climate_indices"], cwd=ROOT, env=env, check=True
+    )
 
 
 # A changed checkout executes on import, so the guard precedes the climate_indices imports.
@@ -94,6 +99,7 @@ def fitting() -> None:
     # Re-running it here therefore cannot detect a revert of the Python-side exclusion;
     # tests/test_pearson_zero_mass.py is what pins that behaviour.
     nonzero_calibration = np.where(calibration == 0, np.nan, calibration)
+    # The pinned revision predates `_distributions` (#1832); use `_distributions.pearson.fit_spatial` after a re-pin.
     _, locs, scales, skews, failed = compute._pearson_parameters_spatial(nonzero_calibration)
     _, _, _, valid = lmoments.fit_spatial(nonzero_calibration)
     valid &= np.count_nonzero(~np.isnan(nonzero_calibration), axis=0) >= 4
@@ -217,6 +223,7 @@ def cdfs() -> None:
     values = locs + z * scales
     boundary = locs + scales / shapes
     values = np.vstack([values, boundary - 1e-8, boundary, boundary + 1e-8])
+    # The pinned revision predates `_distributions` (#1832); use `_distributions.loglogistic.transform` after a re-pin.
     arrays.update(
         glo_values=values,
         glo_loc=locs,

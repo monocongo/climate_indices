@@ -37,6 +37,12 @@ type LogLogisticArrays<'py> = (
     Bound<'py, PyArray1<f64>>,
     Bound<'py, PyArray1<bool>>,
 );
+type BetaArrays<'py> = (
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+);
 
 type RunArrays<'py> = (
     Bound<'py, PyArray1<i64>>,
@@ -295,6 +301,44 @@ fn samlmu_censored<'py>(
         .map_err(climate_error)
 }
 
+fn censored_distribution(name: &str) -> PyResult<climate_indices::lmoments::CensoredDistribution> {
+    use climate_indices::lmoments::CensoredDistribution;
+    match name {
+        "gev" => Ok(CensoredDistribution::Gev),
+        "glo" => Ok(CensoredDistribution::Glo),
+        _ => Err(PyValueError::new_err(format!(
+            "Unknown distribution '{name}'; expected one of gev, glo"
+        ))),
+    }
+}
+
+/// Location, scale, and shape per column of a left-censored fit.
+type CensoredFitArrays<'py> = (
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+);
+
+/// Left-censored GEV or GLO fit of a (time, cells) block.
+#[pyfunction]
+fn fit_censored<'py>(
+    py: Python<'py>,
+    values: PyReadonlyArray2<'py, f64>,
+    threshold: f64,
+    distribution: &str,
+) -> PyResult<CensoredFitArrays<'py>> {
+    let distribution = censored_distribution(distribution)?;
+    let values = checked_copy(&values)?;
+    let fit = py
+        .detach(|| climate_indices::lmoments::fit_censored(values.view(), threshold, distribution))
+        .map_err(climate_error)?;
+    Ok((
+        fit.locs.into_pyarray(py),
+        fit.scales.into_pyarray(py),
+        fit.shapes.into_pyarray(py),
+    ))
+}
+
 fn zero_inflated_distribution(
     name: &str,
 ) -> PyResult<climate_indices::zero_inflated::Distribution> {
@@ -507,6 +551,58 @@ fn loglogistic_cdf<'py>(
     })
     .map(|cdf| cdf.into_pyarray(py))
     .map_err(|error| PyValueError::new_err(error.to_string()))
+}
+
+/// Beta shapes alpha and beta, and the masses at 0 and 1, per column of a (years, columns)
+/// calibration block.
+#[pyfunction]
+fn beta_parameters<'py>(
+    py: Python<'py>,
+    calibration: PyReadonlyArray2<'py, f64>,
+) -> PyResult<BetaArrays<'py>> {
+    let calibration = checked_copy(&calibration)?;
+    let fit = py.detach(|| climate_indices::beta::beta_parameters(calibration.view()));
+    Ok((
+        fit.alphas.into_pyarray(py),
+        fit.betas.into_pyarray(py),
+        fit.prob_zero.into_pyarray(py),
+        fit.prob_one.into_pyarray(py),
+    ))
+}
+
+/// Beta CDF of a (years, columns) block, one (alpha, beta) per column.
+#[pyfunction]
+fn beta_cdf<'py>(
+    py: Python<'py>,
+    values: PyReadonlyArray2<'py, f64>,
+    alphas: PyReadonlyArray1<'py, f64>,
+    betas: PyReadonlyArray1<'py, f64>,
+) -> PyResult<Bound<'py, PyArray2<f64>>> {
+    let (values, alphas, betas) = (
+        checked_copy(&values)?,
+        checked_copy(&alphas)?,
+        checked_copy(&betas)?,
+    );
+    py.detach(|| climate_indices::beta::beta_cdf_block(values.view(), alphas.view(), betas.view()))
+        .map(|cdf| cdf.into_pyarray(py))
+        .map_err(|error| PyValueError::new_err(error.to_string()))
+}
+
+/// Generalized extreme-value loc, scale, and shape per column of a (years, columns)
+/// calibration block, plus which columns could be fitted.
+#[pyfunction]
+fn gev_parameters<'py>(
+    py: Python<'py>,
+    calibration: PyReadonlyArray2<'py, f64>,
+) -> PyResult<LogLogisticArrays<'py>> {
+    let calibration = checked_copy(&calibration)?;
+    let fit = py.detach(|| climate_indices::gev::gev_parameters(calibration.view()));
+    Ok((
+        fit.locs.into_pyarray(py),
+        fit.scales.into_pyarray(py),
+        fit.shapes.into_pyarray(py),
+        fit.valid.into_pyarray(py),
+    ))
 }
 
 /// SEI plotting positions, with an optional in-place inverse normal transform.
@@ -1168,6 +1264,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pnp_percentages, m)?)?;
     m.add_function(wrap_pyfunction!(pci, m)?)?;
     m.add_function(wrap_pyfunction!(samlmu_censored, m)?)?;
+    m.add_function(wrap_pyfunction!(fit_censored, m)?)?;
     m.add_function(wrap_pyfunction!(zero_inflated_parameters, m)?)?;
     m.add_function(wrap_pyfunction!(zero_inflated_cdf, m)?)?;
     m.add_function(wrap_pyfunction!(pearson_parameters, m)?)?;
@@ -1176,6 +1273,9 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(gamma_ks_statistics, m)?)?;
     m.add_function(wrap_pyfunction!(loglogistic_parameters, m)?)?;
     m.add_function(wrap_pyfunction!(loglogistic_cdf, m)?)?;
+    m.add_function(wrap_pyfunction!(beta_parameters, m)?)?;
+    m.add_function(wrap_pyfunction!(beta_cdf, m)?)?;
+    m.add_function(wrap_pyfunction!(gev_parameters, m)?)?;
     m.add_function(wrap_pyfunction!(norm_ppf, m)?)?;
     m.add_function(wrap_pyfunction!(empirical_transform, m)?)?;
     m.add_function(wrap_pyfunction!(tukey_probabilities, m)?)?;

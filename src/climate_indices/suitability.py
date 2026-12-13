@@ -37,7 +37,7 @@ import scipy.special
 import scipy.stats
 import xarray as xr
 
-from climate_indices import __version__, compute, provenance, utils
+from climate_indices import __version__, _distributions, compute, provenance, utils
 from climate_indices._calibration_period import MIN_CALIBRATION_YEARS, CalibrationPeriod, resolve_calibration_period
 from climate_indices.compound import compound_events
 from climate_indices.compound._events import _validated_runs
@@ -126,26 +126,19 @@ _ROUTE_CANDIDATES: dict[str, tuple[Distribution, ...]] = {
     "spei": (Distribution.pearson, Distribution.gamma, Distribution.loglogistic, Distribution.gev),
 }
 
-# free parameters per family, not counting the zero mass
-_FAMILY_PARAMETERS = {
-    Distribution.pearson: 3,
-    Distribution.gamma: 2,
-    Distribution.loglogistic: 3,
-    Distribution.gev: 3,
-}
 
-# families whose fit carries a zero mass p0; the log-logistic and the GEV have none (ADR-0016)
-_ZERO_MASS_FAMILIES = frozenset({Distribution.pearson, Distribution.gamma})
+def _has_zero_mass(distribution: Distribution) -> bool:
+    """Whether ``distribution`` carries a single lower zero mass ``prob_zero`` (gamma, Pearson Type III)."""
+    entry = _distributions.FAMILIES.get(distribution)
+    return entry is not None and entry.has_zero_mass
 
-_FITTING_METHODS = {
-    Distribution.pearson: "l_moments",
-    Distribution.gamma: "thom_mle_approximation",
-    Distribution.loglogistic: "l_moments",
-    Distribution.gev: "l_moments",
-}
 
-# the log-logistic transform treats a shape within this of zero as the logistic limit
-_GLO_SHAPE_TOLERANCE = 1e-6
+def _fitting_method(distribution: Distribution) -> str:
+    """Estimator label for ``distribution`` provenance."""
+    entry = _distributions.FAMILIES.get(distribution)
+    if entry is None or entry.fitting_method is None:
+        raise ValueError(f"{distribution} has no fitting method in suitability")
+    return entry.fitting_method
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -385,63 +378,20 @@ def _prepare_values(
     return values, True if index == "spi" else clip_negatives
 
 
-def _glo_logpdf(x: np.ndarray, loc: np.ndarray, scale: np.ndarray, shape: np.ndarray) -> np.ndarray:
-    """Hosking's generalized-logistic log-density, ``-inf`` outside the support.
-
-    With ``z = (x - loc) / scale`` and ``y = -log(1 - k z) / k`` (``y = z`` as ``k -> 0``),
-    ``log f = -log(scale) - (1 - k) y - 2 log(1 + exp(-y))``. The support is ``k z < 1``.
-    """
-    with np.errstate(all="ignore"):
-        logistic = np.abs(shape) <= _GLO_SHAPE_TOLERANCE
-        k = np.where(logistic, 0.0, shape)
-        z = (x - loc) / scale
-        argument = 1.0 - k * z
-        inside = logistic | (argument > 0.0)
-        y = np.where(logistic, z, -np.log(np.where(argument > 0.0, argument, 1.0)) / np.where(logistic, 1.0, k))
-        log_density = -np.log(scale) - (1.0 - k) * y - 2.0 * np.logaddexp(0.0, -y)
-        scored: np.ndarray = np.where(inside, log_density, -np.inf)
-    return scored
-
-
 def _log_density(distribution: Distribution, sample: np.ndarray, p: dict[str, np.ndarray]) -> np.ndarray:
     """Log-density of the continuous part of one family at its fitted parameters."""
-    with np.errstate(all="ignore"):
-        if distribution is Distribution.gamma:
-            density: np.ndarray = scipy.stats.gamma.logpdf(sample, a=p["alpha"], scale=p["beta"])
-        elif distribution is Distribution.pearson:
-            density = scipy.stats.pearson3.logpdf(sample, p["skew"], loc=p["loc"], scale=p["scale"])
-        elif distribution is Distribution.loglogistic:
-            density = _glo_logpdf(sample, p["loc"], p["scale"], p["shape"])
-        elif distribution is Distribution.gev:
-            # Hosking's shape k is SciPy's c; the density is -inf outside the fitted support
-            density = scipy.stats.genextreme.logpdf(sample, p["shape"], loc=p["loc"], scale=p["scale"])
-        else:
-            raise ValueError(f"{distribution} has no likelihood in suitability")
-    return density
+    entry = _distributions.FAMILIES.get(distribution)
+    if entry is None or entry.logpdf is None:
+        raise ValueError(f"{distribution} has no likelihood in suitability")
+    return entry.logpdf(sample, p)
 
 
 def _usable(distribution: Distribution, p: dict[str, np.ndarray]) -> np.ndarray:
     """Where a fit has usable parameters, by the same predicates the existing fits use."""
-    if distribution is Distribution.gamma:
-        ok = np.isfinite(p["alpha"]) & np.isfinite(p["beta"]) & (p["alpha"] > 0) & (p["beta"] > 0)
-    elif distribution is Distribution.pearson:
-        loc, scale, skew = p["loc"], p["scale"], p["skew"]
-        # an unfitted step is reported as all-zero parameters
-        ok = ~((loc == 0) & (scale == 0) & (skew == 0))
-        ok &= np.isfinite(loc) & np.isfinite(scale) & np.isfinite(skew) & (scale > 0)
-    elif distribution is Distribution.loglogistic:
-        loc, scale, shape = p["loc"], p["scale"], p["shape"]
-        ok = np.isfinite(loc) & np.isfinite(scale) & np.isfinite(shape) & (scale > 0) & (np.abs(shape) < 1.0)
-    elif distribution is Distribution.gev:
-        # the predicate _gev_fit uses: an unfitted step is reported with a zero scale
-        loc, scale, shape = p["loc"], p["scale"], p["shape"]
-        ok = np.isfinite(loc) & np.isfinite(scale) & np.isfinite(shape) & (scale > 0)
-    else:
+    entry = _distributions.FAMILIES.get(distribution)
+    if entry is None or entry.usable is None:
         raise ValueError(f"{distribution} has no likelihood in suitability")
-    if distribution in _ZERO_MASS_FAMILIES:
-        ok = ok & np.isfinite(p["prob_zero"])
-    result: np.ndarray = ok
-    return result
+    return entry.usable(p)
 
 
 def _score_fit(
@@ -453,7 +403,7 @@ def _score_fit(
     n0: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Score a fit on the shared sample, including a zero mass only for families that fit one."""
-    zero_mass = distribution in _ZERO_MASS_FAMILIES
+    zero_mass = _has_zero_mass(distribution)
     continuous_sample = valid & (sample != 0.0) if zero_mass else valid  # NOSONAR (S1244) p0 uses exact zeros
     total = np.where(continuous_sample, _log_density(distribution, sample, p), 0.0).sum(axis=0)
     if zero_mass:
@@ -518,61 +468,21 @@ _KS_EXACT_BELOW = 7
 _BOOTSTRAP_BATCH_ELEMENTS = 1_000_000
 
 
-def _glo_cdf(x: np.ndarray, loc: np.ndarray, scale: np.ndarray, shape: np.ndarray) -> np.ndarray:
-    """Hosking's generalized-logistic CDF, ``1 / (1 + exp(-y))``; 0 or 1 beyond the support's end the value is on."""
-    with np.errstate(all="ignore"):
-        logistic = np.abs(shape) <= _GLO_SHAPE_TOLERANCE
-        k = np.where(logistic, 0.0, shape)
-        z = (x - loc) / scale
-        argument = 1.0 - k * z
-        inside = logistic | (argument > 0.0)
-        y = np.where(logistic, z, -np.log(np.where(argument > 0.0, argument, 1.0)) / np.where(logistic, 1.0, k))
-        probability = np.where(inside, scipy.special.expit(y), np.where(k > 0.0, 1.0, 0.0))
-    result: np.ndarray = np.where(np.isnan(x), np.nan, probability)
-    return result
-
-
-def _glo_ppf(u: np.ndarray, loc: np.ndarray, scale: np.ndarray, shape: np.ndarray) -> np.ndarray:
-    """Inverse of :func:`_glo_cdf`: ``loc + scale * (1 - exp(-k y)) / k`` with ``y = logit(u)``."""
-    with np.errstate(all="ignore"):
-        logistic = np.abs(shape) <= _GLO_SHAPE_TOLERANCE
-        k = np.where(logistic, 0.0, shape)
-        y = scipy.special.logit(u)
-        z = np.where(logistic, y, -np.expm1(-k * y) / np.where(logistic, 1.0, k))
-        quantile: np.ndarray = loc + scale * z
-    return quantile
-
-
 def _continuous_cdf(distribution: Distribution, x: np.ndarray, p: dict[str, np.ndarray]) -> np.ndarray:
     """CDF of the continuous part of one family at its fitted parameters; NaN where ``x`` is NaN."""
+    entry = _distributions.FAMILIES.get(distribution)
+    if entry is None or entry.cdf is None:
+        raise ValueError(f"{distribution} has no likelihood in suitability")
     with np.errstate(all="ignore"):
-        if distribution is Distribution.gamma:
-            probability: np.ndarray = scipy.stats.gamma.cdf(x, a=p["alpha"], scale=p["beta"])
-        elif distribution is Distribution.pearson:
-            probability = scipy.stats.pearson3.cdf(x, p["skew"], loc=p["loc"], scale=p["scale"])
-        elif distribution is Distribution.loglogistic:
-            probability = _glo_cdf(x, p["loc"], p["scale"], p["shape"])
-        elif distribution is Distribution.gev:
-            probability = scipy.stats.genextreme.cdf(x, p["shape"], loc=p["loc"], scale=p["scale"])
-        else:
-            raise ValueError(f"{distribution} has no likelihood in suitability")
-    return probability
+        return entry.cdf(x, p)
 
 
 def _continuous_ppf(distribution: Distribution, u: np.ndarray, p: dict[str, np.ndarray]) -> np.ndarray:
     """Quantile function of the continuous part of one family at its fitted parameters."""
-    with np.errstate(all="ignore"):
-        if distribution is Distribution.gamma:
-            quantile: np.ndarray = scipy.stats.gamma.ppf(u, a=p["alpha"], scale=p["beta"])
-        elif distribution is Distribution.pearson:
-            quantile = scipy.stats.pearson3.ppf(u, p["skew"], loc=p["loc"], scale=p["scale"])
-        elif distribution is Distribution.loglogistic:
-            quantile = _glo_ppf(u, p["loc"], p["scale"], p["shape"])
-        elif distribution is Distribution.gev:
-            quantile = scipy.stats.genextreme.ppf(u, p["shape"], loc=p["loc"], scale=p["scale"])
-        else:
-            raise ValueError(f"{distribution} has no likelihood in suitability")
-    return quantile
+    entry = _distributions.FAMILIES.get(distribution)
+    if entry is None or entry.ppf is None:
+        raise ValueError(f"{distribution} has no likelihood in suitability")
+    return entry.ppf(u, p)
 
 
 def _pit_statistics(
@@ -648,7 +558,7 @@ def _sample_pit(
     continuous part). A family without covers every valid value, as :func:`_score_fit` does, so a zero is an ordinary
     value there. The statistics and the support check use exactly these values.
     """
-    covered = valid & (sample != 0.0) if distribution in _ZERO_MASS_FAMILIES else valid  # NOSONAR (S1244) exact zeros
+    covered = valid & (sample != 0.0) if _has_zero_mass(distribution) else valid  # NOSONAR (S1244) exact zeros
     return _continuous_cdf(distribution, np.where(covered, sample, np.nan), p), covered
 
 
@@ -729,8 +639,9 @@ def _simulate(
     point, so the simulated zero share stays p0. For gamma, also move a draw that rounds below zero, outside its support.
     Keep negative Pearson Type III lattice points.
     """
+    entry = _distributions.family(distribution)
     with np.errstate(all="ignore"):
-        if distribution in _ZERO_MASS_FAMILIES:
+        if entry.has_zero_mass:
             p0 = p["prob_zero"]
             positive = uniforms > p0
             conditional = np.clip((uniforms - p0) / (1.0 - p0), _PIT_MARGIN, 1.0 - _PIT_MARGIN)
@@ -740,7 +651,7 @@ def _simulate(
                 nearest_zero = _round_to_lattice(np.float64(0.0), resolution, origin)
                 smallest = nearest_zero if nearest_zero > 0.0 else nearest_zero + resolution
                 # Nonzero Pearson lattice points stay on the lattice, even when close to zero.
-                replace = lattice <= 0.0 if distribution is Distribution.gamma else np.equal(lattice, 0.0)
+                replace = lattice <= 0.0 if entry.positive_support else np.equal(lattice, 0.0)
                 draws = np.where(positive, np.where(replace, smallest, lattice), 0.0)
         else:
             draws = _continuous_ppf(distribution, np.clip(uniforms, _PIT_MARGIN, 1.0 - _PIT_MARGIN), p)
@@ -774,10 +685,9 @@ def _refit_statistics(
     # 0 or 1 is not that rule's evidence, since it also underflows inside the support
     outside = (covered & ~np.isfinite(_log_density(distribution, draws, p))).any(axis=0)
     usable = _usable(distribution, p) & ~outside
-    if distribution is Distribution.gamma:
-        # Thom's fit is undefined for a constant positive sample. Roundoff can leave a finite shape.
-        positive = draws > 0.0
-        usable &= draws.max(axis=0, where=positive, initial=-np.inf) > draws.min(axis=0, where=positive, initial=np.inf)
+    entry = _distributions.family(distribution)
+    if entry.refit_usable is not None:
+        usable &= entry.refit_usable(draws, p)
     ks, ad, count = _pit_statistics(np.where(usable, pit, np.nan))
     return {"ks": ks, "ad": ad}, usable & (count > 0)
 
@@ -1510,9 +1420,10 @@ def _compare_numpy(
             )
         except DistributionFittingError:
             fitted = None
-        zero_mass = distribution in _ZERO_MASS_FAMILIES
-        n_parameters[position] = _FAMILY_PARAMETERS[distribution] + ((n0 > 0) if zero_mass else 0)
-        keys = compute._PARAMETER_KEYS[distribution.value]
+        entry = _distributions.family(distribution)
+        zero_mass = entry.has_zero_mass
+        n_parameters[position] = entry.continuous_parameter_count + ((n0 > 0) if zero_mass else 0)
+        keys = entry.keys
         if fitted is None:
             parameters[distribution] = {key: np.full(cell_shape, np.nan) for key in keys}
             continue
@@ -1576,7 +1487,7 @@ def _compare_numpy(
     metadata.update(
         {
             "climate_indices_candidates": json.dumps([d.value for d in chosen]),
-            "climate_indices_fitting_methods": json.dumps({d.value: _FITTING_METHODS[d] for d in chosen}),
+            "climate_indices_fitting_methods": json.dumps({d.value: _fitting_method(d) for d in chosen}),
             "climate_indices_criterion": criterion,
             "climate_indices_log_likelihood_at": "fitted_estimates",
             "scale": str(scale),
@@ -1744,8 +1655,6 @@ _PARAMETER_METADATA: dict[str, str] = {
 
 _NO_BEST = "none"
 _UNITLESS_FIELDS = frozenset({"fit_failed", "best"})
-# an input's valid range describes its own values, not a comparison of them
-_RANGE_ATTRS = ("valid_min", "valid_max", "valid_range", "actual_range")
 
 
 def _comparison_block(
@@ -1928,9 +1837,6 @@ def _comparison_dataset(
             bh_adjust=gof.bh_adjust,
             alpha=gof.alpha,
         )
-    for variable in data_vars.values():
-        for key in _RANGE_ATTRS:
-            variable.attrs.pop(key, None)
     return xr.Dataset(data_vars)
 
 
@@ -2015,7 +1921,7 @@ def _compare_xarray(
         "calibration_year_initial": str(first_year),
         "calibration_year_final": str(last_year),
         "climate_indices_candidates": json.dumps(labels),
-        "climate_indices_fitting_methods": json.dumps({d.value: _FITTING_METHODS[d] for d in chosen}),
+        "climate_indices_fitting_methods": json.dumps({d.value: _fitting_method(d) for d in chosen}),
         "climate_indices_criterion": criterion,
         "climate_indices_log_likelihood_at": "fitted_estimates",
         **_gof_attributes(gof),
@@ -2030,7 +1936,7 @@ def _compare_xarray(
         "clip_negatives": effective_clip,
         "criterion": criterion,
         "candidates": labels,
-        "fitting_methods": {d.value: _FITTING_METHODS[d] for d in chosen},
+        "fitting_methods": {d.value: _fitting_method(d) for d in chosen},
         "calibration_year_initial": first_year,
         "calibration_year_final": last_year,
         "log_likelihood_at": "fitted_estimates",
@@ -2150,7 +2056,7 @@ def _fold_pit(values: np.ndarray, steps: int, fill: float | bool, positions: np.
 _STEP_INPUTS = ("prob_zero", "zero_mass")
 # The Pearson transform pins a classic zero below the support to the limit, and just inside it on the normal scale, to
 # this share of the continuous part.
-_SUPPORT_LIMIT_PIN = 0.0005
+_SUPPORT_LIMIT_PIN = _distributions.pearson.TRACE_LIMIT
 
 
 def _checked_zero_mass(
@@ -2193,9 +2099,10 @@ def _point_mass_placement(
     """
     # Probability-scale center_of_mass and mean_zero both use half the zero mass.
     centre = (point_mass / 2).astype(sample.dtype, copy=False)
-    if distribution is not Distribution.pearson:
+    entry = _distributions.FAMILIES.get(distribution)
+    if entry is None or not entry.fitted_mass_below_zero:
         placement = (sample == boundary) | ((p0 > 0) & (p0 < 1) & (sample == centre))
-        if distribution is Distribution.gamma:
+        if entry is not None and entry.clamps_all_zero_to_zero:
             # Gamma SPI emits 0 for all-zero steps, but fit_diagnostics reports the fitted mass of 1.
             placement |= (p0 == 1) & (sample == 0)
         return placement, None
@@ -2427,8 +2334,6 @@ def _pit_xarray(
         parameters={**metadata, "statistics": statistics},
         implementation="climate_indices.suitability.pit_uniformity",
     )
-    for name in _RANGE_ATTRS:
-        attrs.pop(name, None)
     variable_attrs = {key: attrs[key] for key in provenance.OWN_ATTRS if key in attrs}
     return xr.Dataset(
         {
@@ -2451,11 +2356,13 @@ def _pit_inputs(
         raise ValueError("Supply prob_zero and zero_mask together, with an optional trace_mask.")
     if zero_mass is not None and prob_zero is None:
         raise ValueError("zero_mass needs prob_zero and zero_mask.")
-    if trace_mask is not None and distribution is not Distribution.pearson:
+    entry = _distributions.FAMILIES.get(distribution)
+    has_fitted_mass_below_zero = entry is not None and entry.fitted_mass_below_zero
+    if trace_mask is not None and not has_fitted_mass_below_zero:
         raise ValueError("trace_mask applies only to Pearson Type III.")
-    if zero_mass is not None and distribution is not Distribution.pearson:
+    if zero_mass is not None and not has_fitted_mass_below_zero:
         raise ValueError("zero_mass applies only to Pearson Type III.")
-    if prob_zero is not None and distribution not in _ZERO_MASS_FAMILIES:
+    if prob_zero is not None and not _has_zero_mass(distribution):
         raise ValueError("prob_zero and zero_mask apply only to gamma or Pearson Type III.")
     return {
         name: array
@@ -2633,7 +2540,10 @@ def pit_uniformity(
         InvalidArgumentError: Invalid distributions, options, or probability inputs.
     """
     warnings.warn(_BETA_MESSAGE, BetaFeatureWarning, stacklevel=2)
-    if not isinstance(distribution, Distribution) or distribution in {Distribution.empirical, Distribution.beta}:
+    # a table family with no likelihood (empirical, beta) has no density to score; normal and t hold one
+    # (they build no fit, but a PIT needs only probabilities) and stay accepted
+    entry = _distributions.FAMILIES.get(distribution) if isinstance(distribution, Distribution) else None
+    if not isinstance(distribution, Distribution) or (entry is not None and entry.logpdf is None):
         raise _invalid(
             "distribution must be a continuous Distribution member.", "distribution", distribution, "continuous"
         )

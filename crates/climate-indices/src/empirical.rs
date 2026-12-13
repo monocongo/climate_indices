@@ -1,7 +1,7 @@
 //! Empirical distribution probabilities for signed climate and energy series.
 //!
 //! This ports the rank count and SEI plotting position in Python's
-//! `compute._empirical_fit`. Calendar preparation, Calibration Period selection,
+//! `_distributions.empirical.rank`. Calendar preparation, Calibration Period selection,
 //! output scaling, validation, and logging remain the caller's responsibility.
 
 use ndarray::{Array2, ArrayView2, ArrayViewMut2, Zip};

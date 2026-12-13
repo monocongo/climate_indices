@@ -36,6 +36,13 @@ _Avoid_: Baseline period, reference period
 The statistical model — Gamma or Pearson Type III — chosen to represent a scaled variable's underlying distribution, so a raw value can be converted to a cumulative probability and then a standardized (z-score-like) index value. `standardized_index()` also takes the empirical (rank-based) distribution, which fits nothing: a value's probability is its plotting position `(1 + k) / (n + 2)` among the `n` valid Calibration Period values at its calendar step, `k` of them at or below it, and a step with fewer than ten is missing (#1168). It is the only distribution that accepts a signed series, with `clip_negatives=False` ([ADR-0019](../../docs/adr/0019-energy-module-api-and-aggregation.md)). The same surface takes the beta distribution, the bounded [0, 1] family: it fits the interior values by the method of moments and treats the exact 0s and 1s as point masses at the boundaries ([ADR-0024](../../docs/adr/0024-beta-distribution-for-bounded-series.md)). `spei()` alone also takes the log-logistic (generalized logistic, [ADR-0016](../../docs/adr/0016-log-logistic-distribution-for-spei.md)) and the `gev` (generalized extreme value, fitted by Hosking's L-moments, with its shape equal to SciPy's `genextreme` `c`; [ADR-0028](../../docs/adr/0028-distribution-suitability-contracts.md)); a step whose L-moments are invalid for either has no fit and is missing.
 _Avoid_: pearson3 (this spelling only appears in test-fixture filenames, not in API/domain language)
 
+**Distribution Family**:
+One `Distribution`'s own math: its parameter names, how a Calibration Period sample fits them, its continuous CDF, inverse CDF and log-density, and which fitted parameters are usable. It holds no data. A fitted distribution is a family plus what was fitted over a Calibration Period, which `compute.FittedDistribution` holds: the fitted parameters or, for the empirical distribution, which has none, the Calibration Period sample itself. The families live in one private table, `climate_indices._distributions.FAMILIES`, so a `Distribution` member whose entry builds no fit cannot build one (#1832). SPAI's `t_location_scale` and `normal` are those members: their entries hold only their math (the CDF, the log-density and a fit of every column of a pooled block), so every surface that builds a `compute.FittedDistribution` or scores candidates rejects them (#1834). SPAI uses them to fit and standardize its pooled anomalies. `suitability.pit_uniformity()` accepts both families when the caller supplies probabilities; it does not fit a distribution.
+
+**Boundary Mass**:
+Probability held by exact boundary values: the Probability of Zero (gamma, Pearson Type III, beta) and the Probability of One (beta). A family's continuous CDF `F` covers the values between the boundaries, and the masses are mixed in as `p0 + (1 − p0 − p1)·F(x)` ([ADR-0015](../../docs/adr/0015-zero-handling-in-standardized-indices.md), [ADR-0024](../../docs/adr/0024-beta-distribution-for-bounded-series.md)).
+_Avoid_: zero inflation (it names only the lower mass)
+
 **Probability of Zero**:
 The empirical fraction of zero-valued observations at a given calendar time step, tracked separately because precipitation (and P−PET series for SPEI) can be exactly zero, which the continuous Gamma/Pearson distributions can't represent directly. Mixed into the fitted CDF so zero-precipitation periods still get a well-defined standardized value. Both distributions count it over the Calibration Period's non-missing values ([ADR-0015](../../docs/adr/0015-zero-handling-in-standardized-indices.md)), and both read a caller's own value from `fitting_params["prob_zero"]`. A gamma step with no non-missing calibration value has no defined zero mass (NaN), and its zeros are NaN.
 
@@ -349,3 +356,17 @@ _Avoid_: Provenance (ambiguous alone — see also Fixture Provenance)
 Policy: library adapters that use `CF_METADATA` set `standard_name` only when the CF standard name table defines that quantity. Today, only heating degree days, cooling degree days, and hub-height wind speed have registered standard names. Other registered outputs (SPI, SPEI, PDSI, etc.) omit `standard_name`; these adapters never inherit the input's name.
 
 `build_output_attrs()` and the public `xarray_adapter` extension interface accept caller-supplied metadata without validating standard names. When `cf_metadata=None`, they preserve an input `standard_name`. These extension paths are outside the registry policy.
+
+**CF Range Omission**:
+Policy: `build_output_attrs()` never copies an input's `valid_min`, `valid_max`, `valid_range`, or `actual_range` to an output.
+These attributes describe the input values. A CF reader can mask output values that fall outside the input's valid range.
+Unlike `standard_name`, these attributes are omitted even when `cf_metadata=None`.
+The output carries range attributes only when `cf_metadata` or the adapter declares them.
+A range the caller declares in `cf_metadata` (`valid_min`, `valid_max` or `valid_range`) replaces the Declared Output Range; the decorator never merges the two.
+
+**Declared Output Range**:
+The `valid_min` and `valid_max` bounds the registry declares for an output, held in `cf_metadata_registry` (`_DECLARED_RANGES`, read through `declared_range`) and keyed by the output's `CF_METADATA` key. Each is a bound its kernel guarantees.
+The xarray adapter, the CLI and the compound adapters all read this table, so one index carries one range on every surface. The CLI converts the bounds to storage units for packed NetCDF variables.
+SPI, SPEI and SPAI are clipped to ±3.09 (probability scale 0 to 1, bounded scale -1 to 1). Thornthwaite PET and the compound likelihood multiplication factor have `valid_min` 0 and no maximum. The other compound frequencies span 0 to 1. PNP declares no range because the kernel can return negative ratios from signed precipitation.
+A key absent from the table declares no range, which does not mean the kernel is unbounded: EDDI and `standardized_index` clip to ±3.09 but declare none. The Palmer outputs declare none, because NCEI's own values reach 13.79 (PDSI, PHDI, PMDI) and 19.74 (Z-index), and a CF reader honouring `valid_max` would mask them.
+_Avoid_: valid range (an input's range is never an output's; see CF Range Omission)

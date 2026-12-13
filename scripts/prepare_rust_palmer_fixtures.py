@@ -8,6 +8,7 @@ Cargo only reads the checked-in text fixture and never runs this script.
 
 from __future__ import annotations
 
+import os
 import platform
 import subprocess  # nosec B404 # runs only git, with literal arguments and no shell
 import sys
@@ -43,13 +44,17 @@ def generate() -> None:
     # The guard must precede the imports: a changed checkout executes them on import.
     # Each source is compared with its content at SOURCE_REVISION, at the path it had
     # there: the drought modules were still flat at the top level before they moved.
+    # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     for name in SOURCES:
         path = f"src/climate_indices/{name}"
         pinned = f"{SOURCE_REVISION}:{path}"
         # Git is the operator's PATH binary; the arguments are literals and no shell runs.
-        if subprocess.run(["git", "cat-file", "-e", pinned], cwd=ROOT, capture_output=True).returncode != 0:  # nosec B603 B607
+        if subprocess.run(["git", "cat-file", "-e", pinned], cwd=ROOT, env=env, capture_output=True).returncode != 0:  # nosec B603 B607
             pinned = f"{SOURCE_REVISION}:src/climate_indices/{name.removeprefix('drought/')}"
-        subprocess.run(["git", "diff", "--exit-code", pinned, "--", path], cwd=ROOT, check=True, capture_output=True)  # nosec B603 B607
+        subprocess.run(  # nosec B603 B607
+            ["git", "diff", "--exit-code", pinned, "--", path], cwd=ROOT, env=env, check=True, capture_output=True
+        )
 
     from climate_indices import compute
     from climate_indices.drought import palmer, self_calibration

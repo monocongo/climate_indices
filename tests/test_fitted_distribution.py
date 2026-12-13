@@ -7,6 +7,7 @@ import pytest
 import scipy.stats
 
 from climate_indices import compute
+from climate_indices._distributions import empirical as empirical_family
 from climate_indices.drought import indices
 from climate_indices.exceptions import InvalidArgumentError
 
@@ -222,7 +223,7 @@ def test_empirical_masked_partial_year_is_prepared_once() -> None:
     values = np.ma.array(np.arange(121.0), mask=np.arange(121) == 0)
     with (
         mock.patch.object(np.ma, "filled", wraps=np.ma.filled) as filled,
-        mock.patch.object(compute, "_empirical_fit", wraps=compute._empirical_fit) as kernel,
+        mock.patch.object(empirical_family, "rank", wraps=empirical_family.rank) as kernel,
     ):
         result = compute.fit_and_standardize(
             values, indices.Distribution.empirical, 2000, 2000, 2009, compute.Periodicity.monthly
@@ -292,7 +293,12 @@ def test_supplied_beta_transform_checks_support_once(pipeline: bool) -> None:
         "prob_zero": np.full(12, 0.2),
         "prob_one": np.full(12, 0.1),
     }
-    with mock.patch.object(compute, "_validate_beta_support", wraps=compute._validate_beta_support) as support:
+    with (
+        mock.patch.object(compute, "_validate_beta_support", wraps=compute._validate_beta_support) as support,
+        mock.patch.object(
+            compute.FittedDistribution, "validate_supplied", wraps=compute.FittedDistribution.validate_supplied
+        ) as validate_supplied,
+    ):
         if pipeline:
             compute.fit_and_standardize(
                 values, indices.Distribution.beta, 1981, 1981, 2010, compute.Periodicity.monthly, parameters
@@ -310,6 +316,8 @@ def test_supplied_beta_transform_checks_support_once(pipeline: bool) -> None:
                 parameters["prob_one"],
             )
     assert support.call_count == 1
+    # the prepared set carries the resolver's validation, so a second full-array check never runs
+    assert validate_supplied.call_count == 1
 
 
 def _monthly_values() -> np.ndarray:

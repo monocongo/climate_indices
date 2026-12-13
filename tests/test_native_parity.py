@@ -10,7 +10,10 @@ Skipped when the extension is not built (``uv run maturin develop --release``),
 unless ``CLIMATE_INDICES_REQUIRE_NATIVE=1`` is set, as in CI's native legs, where a
 missing extension is a collection error. This module deliberately has no other skip
 (the Python 3.14-only context-aware-warnings check lives in test_native_backend.py),
-so a native leg that skips anything here is a bug.
+so a native leg that skips anything here is a bug. The one stop besides that is
+``conftest.native_errstate``, which skips when a RuntimeWarning error filter or
+context-aware warnings keep dispatch on Python (#1783) and fails under
+``CLIMATE_INDICES_REQUIRE_NATIVE=1``, so a native leg still cannot pass by skipping.
 """
 
 import json
@@ -24,7 +27,7 @@ import numpy as np
 import pytest
 import scipy.stats
 
-from climate_indices import compute, exceptions
+from climate_indices import _distributions, compute, exceptions
 from climate_indices.drought import indices
 from tests import conftest
 
@@ -43,8 +46,7 @@ _Recorder = conftest.NativeRecorder
 
 def _rust_and_python(monkeypatch: pytest.MonkeyPatch, run: Callable[[], Any]) -> tuple[Any, Any, set[str]]:
     recorder = _Recorder(native)
-    # Native kernels do not implement NumPy's floating-point reporting policies.
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate():
         monkeypatch.setattr(compute, "_native", recorder)
         rust = run()
         monkeypatch.setattr(compute, "_native", None)
@@ -338,7 +340,9 @@ def test_masked_gamma_parameter_resolver_normalizes_before_dispatch(monkeypatch,
     masked = np.ma.array(precips_mm_monthly, mask=mask)
 
     def run():
-        return compute._resolve_gamma_parameters(masked, {}, _DATA_START, 1981, 2010, compute.Periodicity.monthly)
+        return _distributions.family(indices.Distribution.gamma).resolve(
+            masked, {}, _DATA_START, 1981, 2010, compute.Periodicity.monthly
+        )[0]
 
     rust, python, calls = _rust_and_python(monkeypatch, run)
     assert calls == (set() if fully_masked else {"gamma_parameters", "gamma_ks_statistics"})
@@ -351,7 +355,9 @@ def test_masked_gamma_parameter_resolver_normalizes_before_dispatch(monkeypatch,
 
     # the documented guarantee: the resolver normalizes a mask to NaN before dispatch
     filled = np.ma.filled(masked.astype(float), np.nan)
-    oracle = compute._resolve_gamma_parameters(filled, {}, _DATA_START, 1981, 2010, compute.Periodicity.monthly)
+    oracle = _distributions.family(indices.Distribution.gamma).resolve(
+        filled, {}, _DATA_START, 1981, 2010, compute.Periodicity.monthly
+    )[0]
     for name in ("alpha", "beta", "prob_zero"):
         _assert_parity(python[name], oracle[name])
 
