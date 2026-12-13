@@ -23,6 +23,8 @@ LEDGER = Path(__file__).resolve().parents[2] / "docs/research/reference-papers/m
 # exponent of a ledger value does not make its digits a known number. The mantissa starts a word,
 # so a run of digits is scanned once and $x_1\times10^{3}$ still shows its 10 and 3.
 SCIENTIFIC = re.compile(r"\b(\d+(?:\.\d+)?)\s*\\times\s*10\^\{(-?\d+)\}")
+# A command name is first split from a digit glued to it, so $\le1\times10^{-6}$ folds too.
+GLUED = re.compile(r"(\\[A-Za-z]+)(?=\d)")
 # Other spellings of a minus sign become "-"; a control word is dropped before scanning, so
 # $\approx3.87$ and \pm0.05 show their numbers.
 MINUS = re.compile(r"\$-\$|\\textminus(?![a-zA-Z])\s*|\u2212")
@@ -48,7 +50,7 @@ SKIPPED = re.compile(
 
 
 def _tokens(text: str) -> str:
-    text = CONTROL.sub(" ", MINUS.sub("-", SCIENTIFIC.sub(r"\1e\2", text)))
+    text = CONTROL.sub(" ", MINUS.sub("-", SCIENTIFIC.sub(r"\1e\2", GLUED.sub(r"\1 ", text))))
     return UNARY.sub(r"\1", SPACING.sub(" ", text))
 
 
