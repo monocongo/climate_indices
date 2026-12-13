@@ -142,12 +142,17 @@ def test_ledger_refuses_bad_duplicate_and_unread_keys(tmp_path: Path) -> None:
         ledger.add("H3_months", 1, "1", source, "hypotheses.H3.months")
 
 
-def test_table1_refuses_a_recorded_pin_the_preregistration_does_not_list(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "commit",
+    ["0" * 40, "9a636117577f476a93f206897fb91dc94d4eddc2"],
+    ids=["unknown", "listed-for-jonking93"],
+)
+def test_table1_refuses_a_recorded_pin_the_preregistration_does_not_list(tmp_path: Path, commit: str) -> None:
     table1 = importlib.import_module("m2_table1_implementations")
     ledger = pipeline.Ledger()
     inputs = pipeline.RESULTS31 / "inputs.json"
     changed = copy.deepcopy(ledger.json(inputs, pipeline.STUDY31))
-    changed["runs"]["ktripa"]["upstream_commit"] = "0" * 40
+    changed["runs"]["ktripa"]["upstream_commit"] = commit
     ledger._parsed[pipeline.rel(inputs)] = changed
     with pytest.raises(SystemExit, match="does not list"):
         table1.render(tmp_path, ledger)

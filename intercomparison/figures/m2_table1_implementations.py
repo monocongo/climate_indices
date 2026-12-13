@@ -1,7 +1,7 @@
 """Manuscript 2, Table 1: the implementations and configurations of the REFIMPL-31 runs.
 
 The rows are the pre-registration's table, checked against the provenance each run recorded
-in ``results/inputs.json``: every recorded upstream pin must appear in it.
+in ``results/inputs.json``: every recorded upstream pin must appear in its run's row.
 """
 
 from __future__ import annotations
@@ -27,15 +27,19 @@ def render(out: Path, ledger: Ledger) -> None:
     rows = markdown_table(ledger.text(PREREG31, STUDY31), HEADER)
     source = RESULTS31 / "inputs.json"
     inputs = ledger.json(source, STUDY31)
-    registered = " ".join(" ".join(row) for row in rows)
-    named = {_run(row[0]) for row in rows}
+    registered: dict[str, str] = {}
+    previous = ""
+    for row in rows:
+        # A row that says "the same ..." shares the pins of the row above it.
+        previous = " ".join(([previous] if row[1].startswith("the same") else []) + row)
+        registered[_run(row[0])] = previous
     for run, provenance in inputs["runs"].items():
-        if run not in named:
+        if run not in registered:
             raise SystemExit(f"run {run} is in inputs.json but not in the pre-registration table")
         for pin in PINS:
-            if pin in provenance and provenance[pin] not in registered:
+            if pin in provenance and provenance[pin] not in registered[run]:
                 raise SystemExit(
-                    f"run {run} recorded {pin} {provenance[pin]}, which the pre-registration does not list"
+                    f"run {run} recorded {pin} {provenance[pin]}, which its pre-registration row does not list"
                 )
     commits = {provenance["git_commit"] for provenance in inputs["runs"].values()}
     if len(commits) != 1:
