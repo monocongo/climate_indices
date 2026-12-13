@@ -3211,7 +3211,8 @@ For gamma calibration blocks, the contract is:
   warning and its promotion to an exception are preserved. A block passed as a
   `MaskedArray` is not normalized here: its masked reductions warn nothing and
   return masked parameters. Entirely missing inputs still return NaN parameters
-  before fitting, without this warning.
+  before fitting, without this warning. Callers with masked grids can filter it
+  as [Masked grids](docs/data_requirements.md#masked-grids) describes.
 - Negatives are not removed or newly rejected. A block containing negatives may
   use the native fit only when every column also has a positive value and all
   floating-point errors are ignored. Under `invalid="warn"` or `invalid="raise"`,

@@ -46,6 +46,9 @@ pit = spi(precip, **options, output_scale="probability")
 may_need_review = (fit.ks_p_value.sel(month=7) < 0.05) & (fit.n_valid.sel(month=7) > 0)
 ```
 
+On a masked grid, the gamma fit warns `Mean of empty slice`; see
+[Masked grids](data_requirements.md#masked-grids).
+
 Inspect a map of `may_need_review`, compare gamma and Pearson using identical
 inputs, and plot a histogram of finite `pit.sel(time=slice("1981", "2010"))`
 values at a representative cell. A roughly uniform histogram is an informal

@@ -114,6 +114,9 @@ rejects unrecognized declarations.
   step with `np.nanmean`, so a NaN inside the calibration period does not block
   the normal, non-NaN cells can still receive finite percentages from the
   remaining values, and the NaN cell's own output stays NaN.
+- A gamma fit emits `RuntimeWarning: Mean of empty slice` when a calendar step of a
+  cell has no positive value in the Calibration Period. See
+  [Masked grids](#masked-grids).
 - Zero precipitation is data, meaning a dry period, not a missing value, and is
   preserved. Zero-inflated series are a distribution-fitting concern, not a
   data-cleaning one.
@@ -133,6 +136,29 @@ rejects unrecognized declarations.
   directly to `indices.pci` without the chunk validation, so a split `time`
   dimension is not rejected and accessing `.values` may eagerly materialize
   the rainfall data.
+
+## Masked grids
+
+A gridded gamma fit (`spi()`, `fit_diagnostics()`) emits
+`RuntimeWarning: Mean of empty slice` for a cell with no data in the Calibration
+Period, such as an ocean cell or one outside a land mask. The cell's results are
+NaN and the warning is expected. To silence it, install a filter once, before you
+compute:
+
+```python
+import warnings
+
+warnings.filterwarnings("ignore", message="Mean of empty slice", category=RuntimeWarning)
+```
+
+- The same warning marks a cell whose calendar step has no positive value, such as
+  a desert month that is always zero. The filter hides that case too.
+- The filter is process-wide, so it also hides this warning from your own code.
+- Do not scope it with `warnings.catch_warnings()` around a threaded Dask run.
+  That context manager saves and restores process-wide state, so concurrent
+  threads can lose or leak the filter.
+- A Dask-backed result warns when it is computed, not when it is built. Process
+  and distributed workers need the filter installed in each worker.
 
 ## Multiple variables and grids
 
