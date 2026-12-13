@@ -45,7 +45,7 @@ def render(out: Path, ledger: Ledger) -> None:
     if len(commits) != 1:
         raise SystemExit(f"the runs come from more than one commit: {sorted(commits)}")
     commit = commits.pop()[:8]
-    pin =ledger.json(RESULTS31 / "verdicts.json", STUDY31)["preregistration"]
+    pin = ledger.json(RESULTS31 / "verdicts.json", STUDY31)["preregistration"]
     first, last = inputs["calibration_years"]
     note = (
         f"{ledger.add('divisions', len(inputs['divisions']), count(len(inputs['divisions'])), source, 'divisions')}"
