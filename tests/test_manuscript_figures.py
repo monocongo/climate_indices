@@ -233,6 +233,7 @@ LEDGER = {
         (r"\hyperref[tab:2]{a gap of 3.87}", ["line 1: 3.87 is not in the ledger"]),
         (r"$x_1\times10^{3}$", ["line 1: 10 is not in the ledger", "line 1: 3 is not in the ledger"]),
         (r"$\le1\times10^{-6}$", ["line 1: 1e-6 is not in the ledger"]),
+        ("% ledger-allow: 10 3\n$6.286\\times10^{+3}$", ["line 2: 6.286e3 is not in the ledger"]),
     ],
 )
 def test_check_numbers(text: str, expected: list[str]) -> None:
