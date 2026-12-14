@@ -427,9 +427,10 @@ def transform(
     # calculate the probability value, clipped between 0 and 1
     probabilities = np.clip(mix(probabilities_of_zero, values), 0.0, 1.0)
     fitted_values = to_output_scale(
-        probabilities,
-        output_scale,
-        inverse_normal="scipy",
+        probabilities=probabilities,
+        output_scale=output_scale,
+        inverse_normal="native",
+        native=compute._native,
         on_error=compute._ppf_failure(
             "Pearson",
             "pearson3",

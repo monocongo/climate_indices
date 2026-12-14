@@ -15,6 +15,10 @@ intercomparison/inputs/t0/grid.json text eol=lf
 intercomparison/studies/refimpl-31-palmer/results/*.json text eol=lf
 docs/research/reference-papers/*.json text eol=lf
 benchmarks/results/palmer_performance_*.json text eol=lf
+# The manuscript numbers ledger records the SHA-256 of each source it reads (REFIMPL-40).
+docs/research/reference-papers/palmer-comparison*.md text eol=lf
+docs/research/reference-papers/manuscript-2/** text eol=lf
+docs/research/reference-papers/manuscript-2/**/*.pdf binary
 
 # These two fixtures are stored as ordinary blobs, not as LFS objects, so the LFS clean
 # filter reports them as modified on a fresh checkout and `hatch_build.py` embeds a dirty

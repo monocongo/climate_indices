@@ -8,7 +8,7 @@ validation of the corrected continuous Equation 18 on its own:
   tables, so the continuous equation tracks it rather than reproducing it; the
   tolerance is read from the fixture provenance.
 - ``kbdi_ghcn`` is a complete 30-year GHCN-Daily station record with frozen
-  expected values from an independent plain-Python calculator. It is regression
+  expected values from a separate plain-Python calculator. It is regression
   coverage over real weather, not an external oracle.
 - The xclim and WFAS checks are cross-implementation and operational smoke
   tests respectively; xclim implements the later Finkele (2006) Australian

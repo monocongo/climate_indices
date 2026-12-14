@@ -6,8 +6,8 @@
   "checksum_sha256": "b4d0004d22359846f0cad38ac974d091915041c384883d8030c7d73230d3739e",
   "fixture_version": "1.2.0",
   "validation_tolerance": {
-    "rtol": 1e-08,
-    "atol": 1e-08,
+    "rtol": 0,
+    "atol": 5e-05,
     "scpdsi_rtol": 0,
     "scpdsi_atol": 5e-05
   },

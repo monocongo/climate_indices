@@ -1,0 +1,89 @@
+"""Manuscript 2, Table 2: the registered hypotheses of REFIMPL-31 and their verdicts.
+
+One row per hypothesis row of ``results/verdicts.json``. The known-beforehand column is the one
+of the report's registered-results table (``palmer-comparison.md``), kept so replications are
+not read as new predictions; that table's verdicts must agree with the stored ones.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from _pipeline import (
+    REPORT31,
+    RESULTS31,
+    STAGE_LABELS,
+    STUDY31,
+    Ledger,
+    count,
+    markdown_table,
+    md_tex,
+    pair_tex,
+    sig,
+    write_table,
+)
+
+REGISTERED = "| ID | Pair (package vs reference) | Stage | Criterion | Pass | Max d | Verdict | Known beforehand |"
+CRITERIA = {"class": "same class", "oracle": "oracle"}
+
+
+def _stage_rows(
+    ledger: Ledger, source: Path, hid: str, rows: list[dict[str, Any]], verdict: str, known: str
+) -> list[list[str]]:
+    """The table rows of one hypothesis, one per stage; only the first names it and its verdict."""
+    stages = [row["stage"] for row in rows]
+    body = []
+    for i, row in enumerate(rows):
+        key = f"{hid.lower()}-{row['stage'].replace('_', '-')}"
+        if stages.count(row["stage"]) > 1:
+            key += "-" + row["pair"].split(" vs ")[0].split("/")[-1]
+        metric = f"hypotheses.{hid}.rows.{i}"
+        passing = ledger.add(
+            f"{key}-pass",
+            row["divisions_passing"],
+            count(row["divisions_passing"]),
+            source,
+            f"{metric}.divisions_passing",
+        )
+        max_d = ledger.add(f"{key}-max-d", row["max_d"], sig(row["max_d"], 3), source, f"{metric}.max_d")
+        cells = [pair_tex(row["pair"]), STAGE_LABELS[row["stage"]], CRITERIA[row["criterion"]], passing, max_d]
+        body.append([hid, *cells, verdict, known] if i == 0 else ["", *cells, "", ""])
+    return body
+
+
+def render(out: Path, ledger: Ledger) -> None:
+    source = RESULTS31 / "verdicts.json"
+    hypotheses = ledger.json(source, STUDY31)["hypotheses"]
+    report = {row[0]: row for row in markdown_table(ledger.text(REPORT31, STUDY31), REGISTERED)}
+    if set(report) != set(hypotheses):
+        raise SystemExit(f"report rows {sorted(report)} do not match the verdicts {sorted(hypotheses)}")
+    for hid, row in report.items():
+        if row[6].strip("*") != ("pass" if hypotheses[hid]["passed"] else "fail"):
+            raise SystemExit(f"{hid}: the report's verdict {row[6]!r} differs from verdicts.json")
+    known = {hid: md_tex(row[7]) for hid, row in report.items()}
+    body = []
+    for hid in sorted(hypotheses):
+        result, h = hypotheses[hid], hid.lower()
+        verdict = "pass" if result["passed"] else r"\textbf{fail}"
+        if "rows" not in result:  # H3: a rate and a maximum over all months, not a class per division
+            metric = f"hypotheses.{hid}"
+            share = result["share_percent"]
+            ledger.add(f"{h}-share-percent", share, sig(share, 4), source, f"{metric}.share_percent")
+            ledger.add(
+                f"{h}-disagreeing", result["disagreeing"], count(result["disagreeing"]), source, f"{metric}.disagreeing"
+            )
+            ledger.add(f"{h}-months", result["months"], count(result["months"]), source, f"{metric}.months")
+            max_abs = ledger.add(
+                f"{h}-max-abs", result["max_abs"], sig(result["max_abs"], 5), source, f"{metric}.max_abs"
+            )
+            _, pair, stage, criterion, *_ = report[hid]
+            body.append(
+                [hid, md_tex(pair), STAGE_LABELS[stage], md_tex(criterion), "n/a", max_abs, verdict, known[hid]]
+            )
+            continue
+        body += _stage_rows(
+            ledger=ledger, source=source, hid=hid, rows=result["rows"], verdict=verdict, known=known[hid]
+        )
+    head = [r"ID & Pair & Stage & Criterion & Passing divisions & Max $d$ & Verdict & Known beforehand \\"]
+    write_table(out, "table2-hypotheses.tex", "lp{4.6cm}llrrlp{2.6cm}", head, body)

@@ -26,7 +26,9 @@ the test fails loudly (no broad except/continue) -- the 344-division oracle
 test in ``test_scpdsi.py`` already proves both functions succeed for every
 real division, so a swallowed exception here would hide a real regression.
 
-Ceilings are derived from the measurements in ``_PDSI_MEASURED`` and
+The PDSI-family ceilings are the ``validation_tolerance`` of that
+``provenance.json``; the scPDSI ceilings are defined here. Ceilings are derived
+from the measurements in ``_PDSI_MEASURED`` and
 ``_SCPDSI_MEASURED`` with the fixed headroom documented in
 ``_HEADROOM_BOUNDS`` and enforced by
 ``test_ceilings_keep_documented_headroom``. The computation is fully
@@ -67,11 +69,9 @@ _PDSI_MEASURED = {
     "pmdi": {"median": 0.0190, "max": 1.7026},
     "zindex": {"median": 0.0129, "max": 1.0176},
 }
+_TOLERANCE = json.loads((_NCLIMDIV_ROOT / "provenance.json").read_text(encoding="utf-8"))["validation_tolerance"]
 _PDSI_CEILINGS = {
-    "pdsi": {"median": 0.03, "mean": 0.1, "p90": 0.15, "max": 12.0},
-    "phdi": {"median": 0.04, "max": 6.0},
-    "pmdi": {"median": 0.05, "max": 2.7},
-    "zindex": {"median": 0.03, "max": 1.6},
+    series: {stat: _TOLERANCE[f"{series}_{stat}"] for stat in measured} for series, measured in _PDSI_MEASURED.items()
 }
 
 # Measured across all 344 divisions (GitHub issue #755).
