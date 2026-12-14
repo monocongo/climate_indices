@@ -43,7 +43,7 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `fire_kbdi` | `kbdi` | 0.000000e+00 | 0.000000e+00 |
 | `fire_overwinter_dc` | `overwinter_dc` | 0.000000e+00 | 0.000000e+00 |
 | `fit_censored` | `fit_censored` | 9.942625e-11 | 6.031774e-11 |
-| `fit_diagnostics` | `gamma_ks_statistics`, `gamma_parameters` | 0.000000e+00 | 0.000000e+00 |
+| `fit_diagnostics` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities` | 1.110223e-14 | 3.480211e-14 |
 | `flood_api` | `antecedent_precipitation_index` | no finite comparison | no finite comparison |
 | `flood_edi` | `edi`, `effective_precipitation` | 8.526513e-14 | 7.882583e-15 |
 | `flood_flood_index` | `effective_precipitation`, `flood_index` | 2.220446e-16 | 1.096055e-15 |
@@ -60,12 +60,12 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `pm_eto_intermediates` | `pm_eto` | 0.000000e+00 | 0.000000e+00 |
 | `runs_identify` | `identify_runs` | 0.000000e+00 | 0.000000e+00 |
 | `spei_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 2.220446e-16 | 3.456693e-16 |
-| `spei_gev` | `gev_parameters` | 0.000000e+00 | 0.000000e+00 |
-| `spei_loglogistic` | `loglogistic_cdf`, `loglogistic_parameters` | 0.000000e+00 | 0.000000e+00 |
+| `spei_gev` | `gev_parameters`, `norm_ppf` | 2.220446e-16 | 2.059122e-16 |
+| `spei_loglogistic` | `loglogistic_cdf`, `loglogistic_parameters`, `norm_ppf` | 1.110223e-16 | 1.348843e-16 |
 | `spi_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998401e-15 | 4.764927e-14 |
 | `spi_gamma_mean_zero` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998401e-15 | 4.764927e-14 |
 | `spi_gamma_spatial_block` | `gamma_parameters`, `gamma_probabilities`, `norm_ppf`, `trailing_sum` | 7.105427e-15 | 1.867507e-13 |
-| `spi_pearson` | `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 2.018385e-13 | 1.602151e-12 |
+| `spi_pearson` | `norm_ppf`, `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 2.018385e-13 | 1.602151e-12 |
 | `standardized_index_beta` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 3.552714e-15 | 1.341290e-13 |
 | `standardized_index_beta_spatial_block` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 4.662937e-15 | 1.218679e-13 |
 | `thornthwaite` | `thornthwaite` | 2.842171e-14 | 2.207812e-16 |
@@ -138,10 +138,11 @@ terms of order `l2` whose rounding carries `Gamma(1 + k)`, which grows like `1/|
 small values and one of 1e10, whose fitted shape reaches -1, differed by 3.5e-7 relative while the kernel
 used `exp(lgam)`, and agrees bit for bit with the Cephes routine.
 
-The `spei_gev` row above is zero for the same reason: on Apple silicon the fitted location, scale, and shape of
-`gev_parameters` are bitwise identical to the NumPy fit on the 26-column L-skewness sweep of
-`tests/test_native_parity_gev.py`, which reaches `1 - 1e-11`, where `Gamma(1 + k)` is `1e11`. That test keeps a
-`1e-14 * abs(lambda_1)` floor on the location for platforms whose `pow` and `exp` differ in the last ulp.
+On Apple silicon the fitted location, scale, and shape of `gev_parameters` are bitwise identical to the NumPy
+fit on the 26-column L-skewness sweep of `tests/test_native_parity_gev.py`, which reaches `1 - 1e-11`, where
+`Gamma(1 + k)` is `1e11`. The difference in the `spei_gev` row above comes from `norm_ppf`, which fuses fewer
+operations than SciPy's inverse normal (#1833). That test keeps a `1e-14 * abs(lambda_1)` floor on the
+location for platforms whose `pow` and `exp` differ in the last ulp.
 
 ## Beta CDF
 
