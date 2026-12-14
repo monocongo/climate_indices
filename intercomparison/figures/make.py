@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import shutil
 import sys
 import tempfile
+from contextlib import ExitStack
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -61,6 +61,22 @@ def differences(committed: Path, fresh: Path) -> list[str]:
     ]
 
 
+def _install(fresh: Path, out: Path) -> None:
+    """Keep the old outputs beside the staged ones until every rename succeeds."""
+    out.mkdir(exist_ok=True)
+    with ExitStack() as rollback:
+        for name in GENERATED:
+            source, target = fresh / name, out / name
+            if target.exists():
+                if target.is_dir() != source.is_dir():
+                    raise SystemExit(f"unexpected output type: {target}")
+                backup = target.rename(fresh.parent / f"old-{name}")
+                rollback.callback(backup.rename, target)
+            source.rename(target)
+            rollback.callback(target.rename, source)
+        rollback.pop_all()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="compare with the committed outputs; write nothing")
@@ -68,13 +84,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.out != OUT and not args.check:
         parser.error("--out is only for --check: a run deletes figures/ and tables/ under it")
-    with tempfile.TemporaryDirectory() as tmp:
-        fresh = Path(tmp) / "manuscript-2"  # not tmp itself: copytree would give --out its 0700 mode
-        build(fresh)  # a failed render raises here, with nothing under --out touched
+    if not args.check and (OUT.resolve() != OUT or any((OUT / name).is_symlink() for name in GENERATED)):
+        raise SystemExit(f"refusing to write through a symlink under or leading to {OUT}")
+    # Renames need the same filesystem. A check also works in a read-only checkout.
+    with tempfile.TemporaryDirectory(dir=None if args.check else OUT.parent) as tmp:
+        fresh = Path(tmp) / "manuscript-2"
+        build(fresh)
         if not args.check:
-            for generated in ("figures", "tables"):
-                shutil.rmtree(args.out / generated, ignore_errors=True)
-            shutil.copytree(fresh, args.out, dirs_exist_ok=True)
+            _install(fresh, OUT)
             return 0
         stale = differences(args.out, fresh)
     if stale:

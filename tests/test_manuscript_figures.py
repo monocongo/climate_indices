@@ -102,6 +102,53 @@ def test_a_run_replaces_the_outputs_only_when_every_render_succeeds(
     assert out.stat().st_mode == mode
 
 
+@pytest.mark.parametrize("link", [".", "tables", "numbers.json"])
+def test_generation_refuses_linked_outputs(
+    link: str, built: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "manuscript-2"
+    target = tmp_path / "outside"
+    if link != ".":
+        out.mkdir()
+    if link == "numbers.json":
+        target.write_text("original", encoding="utf-8")
+    else:
+        target.mkdir()
+    (out / link).symlink_to(target, target_is_directory=target.is_dir())
+    monkeypatch.setattr(make, "OUT", out)
+    monkeypatch.setattr(make, "build", lambda path: shutil.copytree(built, path))
+    with pytest.raises(SystemExit, match="symlink"):
+        make.main([])
+    assert (out / link).is_symlink()
+    if target.is_dir():
+        assert not list(target.iterdir())
+    else:
+        assert target.read_text(encoding="utf-8") == "original"
+
+
+def test_generation_restores_previous_outputs_on_install_failure(
+    built: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "manuscript-2"
+    shutil.copytree(built, out)
+    (out / "tables" / "old.tex").write_text("old", encoding="utf-8")
+    (out / "draft.tex").write_text("hand-written", encoding="utf-8")
+    monkeypatch.setattr(make, "OUT", out)
+    monkeypatch.setattr(make, "build", lambda path: shutil.copytree(built, path))
+    rename = Path.rename
+
+    def fail_last(path: Path, destination: Path) -> Path:
+        if path.name == "numbers.tex" and destination == out / path.name:
+            raise OSError("cannot install ledger")
+        return rename(path, destination)
+
+    monkeypatch.setattr(Path, "rename", fail_last)
+    with pytest.raises(OSError, match="cannot install ledger"):
+        make.main([])
+    assert make.differences(built, out) == ["tables/old.tex"]
+    assert (out / "draft.tex").read_text(encoding="utf-8") == "hand-written"
+
+
 def test_out_without_check_is_refused(tmp_path: Path) -> None:
     (tmp_path / "tables").mkdir()
     with pytest.raises(SystemExit):
