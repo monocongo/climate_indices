@@ -384,13 +384,13 @@ L-moments (Linear moments) are used to estimate Pearson Type III distribution pa
 
 **Implementation**:
 
-This library implements the L-moments estimation procedures from Hosking (1997):
+This library implements the L-moments estimation procedures from Hosking and Wallis (1997), Appendix A:
 
 1. Compute sample L-moments (λ₁, λ₂, τ₃) from the non-zero calibration data
 2. Estimate Pearson Type III parameters from L-moments using analytical relationships
 3. Validate parameter estimates
 
-**Reference**: Hosking, J. R. M. (1997). *FORTRAN Routines for Use with the Method of L-Moments, Version 3*. IBM Research Report RC20525. IBM Research Division, T. J. Watson Research Center, Yorktown Heights, NY.
+**Reference**: Hosking, J. R. M., & Wallis, J. R. (1997). *Regional Frequency Analysis: An Approach Based on L-Moments*. Cambridge University Press.
 
 **Minimum data requirement**: At least 4 non-zero values per calendar month for stable L-moments estimation.
 
@@ -625,7 +625,7 @@ are recorded in
 
 **Statistical Methods:**
 
-- Hosking, J. R. M. (1997). *FORTRAN Routines for Use with the Method of L-Moments, Version 3*. IBM Research Report RC20525. IBM Research Division, T. J. Watson Research Center, Yorktown Heights, NY. (Note: Available through various online archives and the R package `lmomco`)
+- Hosking, J. R. M., & Wallis, J. R. (1997). *Regional Frequency Analysis: An Approach Based on L-Moments*. Cambridge University Press.
 - Liu, C., & Rubin, D. B. (1995). ML estimation of the t distribution using EM and its extensions, ECM and ECME. *Statistica Sinica*, 5(1), 19-39.
 - Thom, H. C. S. (1958). A note on the gamma distribution. *Monthly Weather Review*, 86(4), 117-122. <https://doi.org/10.1175/1520-0493(1958)086%3C0117:ANOTGD%3E2.0.CO;2>
 
