@@ -27,9 +27,9 @@ namespace and never publishes to PyPI.
 
    | Change since the last release | Package version |
    |---|---|
-   | A Stable API (README, *API stability*) removed or changed incompatibly, or a numerical default changed (distribution, calibration period, zero handling) for input the last release could compute | major |
+   | A Stable API (README, *API stability*) or CLI option removed or changed incompatibly, or a numerical default changed (distribution, calibration period, zero handling) for input the last release could compute | major |
    | Output moves beyond an existing fixture's tolerance, bug fixes included | at least minor, with a *Numerical changes* entry |
-   | New function or option | minor |
+   | New function or option, or a Beta or undocumented name removed or changed | minor |
    | Fix with no output shift beyond tolerance | patch |
 
    A default that changes only where the last release raised or returned invalid output (for
