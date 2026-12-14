@@ -596,8 +596,10 @@ rehearsal* below describes.
    `## X.Y.Z-rc.N - YYYY-MM-DD`, because the workflow compares the whole version.
    The changelog carries no `## Unreleased` heading: the crate
    guard in `tests/test_release_integrity.py` refuses one in the tree, and the
-   workflow refuses to publish while one is present. Name any numerical change in
-   the entry.
+   workflow refuses to publish while one is present. Give the entry a
+   `### Numerical changes` section that says which outputs moved and by how much,
+   or that none did. Find them as step 7 of *Pre-release checklist* does, with
+   `PREV` set to the last crate tag.
 3. Open a PR into `main`, then let the maintainer merge it after review and
    passing CI.
 4. Record the candidate on the release ticket. Run this:
