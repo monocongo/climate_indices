@@ -32,6 +32,7 @@ _BASE = np.array([20.0, 25.0, 30.0, 15.0, 22.0, 28.0, 12.0, 18.0])
 _LATITUDE = np.asarray(45.0)
 _MONTH = np.asarray([1, 1, 2, 2, 3, 3, 4, 4])
 _OVERFLOW_GAP = np.asarray(1e19)
+_TOP_GAP = int(np.iinfo(np.int64).max)
 
 
 def _gapped(days: list[int]) -> np.ndarray:
@@ -173,22 +174,32 @@ def test_trailing_gap_days_rejects_int64_overflow(case: _Case) -> None:
         case.run(_BASE, _MONTH, initial_state=overflow_state)
 
 
+_TOP_GAP = int(np.iinfo(np.int64).max)
+
+
 @pytest.mark.parametrize(("nan_policy", "max_gap_days"), [("propagate", 0), ("bridge", 1)])
+@pytest.mark.parametrize(
+    ("supplied", "expected"),
+    [(_TOP_GAP, _TOP_GAP), (-1, None)],
+    ids=["saturated", "never-started"],
+)
 @pytest.mark.parametrize("case", _CASES, ids=_IDS)
-def test_gap_counter_saturates_at_int64_max(case: _Case, nan_policy: str, max_gap_days: int) -> None:
-    """int64 max is a valid resume state, and further missing days hold it instead of wrapping."""
-    top = np.iinfo(np.int64).max
+def test_gap_counter_saturates_or_stays_never_started(
+    case: _Case, nan_policy: str, max_gap_days: int, supplied: int, expected: object
+) -> None:
+    """int64 max holds there instead of wrapping; a -1 cell never starts, because only a started or poisoned cell advances."""
     result = case.run(
         _gapped(list(range(_N_DAYS))),
         _MONTH,
-        initial_state=case.state_with_gaps(np.asarray(top)),
+        initial_state=case.state_with_gaps(np.asarray(supplied)),
         return_state=True,
         nan_policy=nan_policy,
         max_gap_days=max_gap_days,
     )
 
     for gaps in _gap_counts(_outcome(case, result)[1]):
-        assert gaps == top
+        # a never-started cell serializes its count as None
+        np.testing.assert_array_equal(gaps, expected)
 
 
 @pytest.mark.parametrize("case", _CASES, ids=_IDS)
