@@ -94,11 +94,13 @@ namespace and never publishes to PyPI.
    in `crates/climate-indices/LICENSE`. Read every merged pull request and issue
    labelled `licence`. No gate applies that label, so also read every merged pull
    request that adds a dependency or a new source file. This lists the commits that
-   change a dependency manifest:
+   change a dependency manifest, merge commits included because resolving a
+   conflict can add a dependency; read each merge with `git show --remerge-diff`,
+   as in step 7:
 
    ```bash
    PREV=vX.Y.Z
-   git log --no-merges --format='%h %s' "$PREV..origin/main" -- pyproject.toml uv.lock Cargo.lock 'crates/*/Cargo.toml'
+   git log --full-history --format='%h %s' "$PREV..origin/main" -- pyproject.toml uv.lock Cargo.lock 'crates/*/Cargo.toml'
    ```
 
 9. Run validation locally.
