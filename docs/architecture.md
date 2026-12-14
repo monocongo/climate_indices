@@ -332,7 +332,7 @@ xarray adapter) uses them:
 | Thom closed-form block of `compute.gamma_parameters` | `gamma::gamma_parameters` |
 | `scipy.stats.gamma.cdf` and zero-mass mixing in `compute.transform_fitted_gamma` | `gamma::gamma_probabilities` |
 | sorted CDFs and KS D statistics in the single-series `compute._check_goodness_of_fit_gamma` | `gamma::gamma_ks_statistics` |
-| `scipy.stats.norm.ppf` in `compute.transform_fitted_gamma` | `special::norm_ppf` |
+| `scipy.stats.norm.ppf` in `_distributions._scale.to_output_scale` (gamma, beta, Pearson III, log-logistic, GEV) | `special::norm_ppf` |
 | the year loop of `eto.eto_thornthwaite` | `eto::thornthwaite` |
 | the day loop of `eto.eto_hargreaves` | `eto::hargreaves` |
 | FAO-56 Eq 6 in `pm_eto.pm_eto` | `pm_eto::pm_eto` |
@@ -384,8 +384,8 @@ Targeted tests require exact results, including NaN positions, across batch boun
 `standardized_index(..., Distribution.beta)` and its callers, including
 `energy.srepi` and `energy.standardized_demand_index`. The mixing of the zero and one
 boundary masses (`_mixture`), the support check, the logging and the clip at +-3.09
-stay in Python; the inverse normal uses `special::norm_ppf`, as it does for the gamma transform. The
-Pearson Type III, GLO and GEV transforms keep `scipy.stats.norm.ppf` (#1833).
+stay in Python; the inverse normal uses `special::norm_ppf`, as it does for the gamma, Pearson Type III,
+GLO and GEV transforms (#1833).
 
 The fit reproduces the NumPy method of moments over the strict interior (0, 1), by
 explicit counts, including the order of the column sums: a single column is summed
@@ -754,7 +754,7 @@ Which path an input takes, and why. Every row is asserted by
 the GLO fit, and a column that cannot be fitted keeps zeros and `valid == false`, as in Python. A Rust block CDF
 measured slower than the NumPy one (8.5 to 8.6 ms against 5.0 ms on a (40, 12, 1000) block; a one-off measurement
 of a prototype that is not in the tree), so `_distributions.gev.cdf` has no dispatcher and `spei_gev` in
-`tests/parity_registry.py` lists `gev_parameters` alone. The fit runs 17 to 21 times faster than Python on that
+`tests/parity_registry.py` lists no CDF kernel. The fit runs 17 to 21 times faster than Python on that
 block, 13 times in one earlier, quieter run, and 130 to 155 times faster on one monthly series
 (`benchmarks/README.md`, `Native GEV fit`), where `cargo bench -p climate-indices --bench kernels -- gev` times the
 kernel alone.
@@ -836,7 +836,7 @@ are measured on macOS arm64
 | `fire_kbdi` | `kbdi` | 0.000e+00 | 0.000e+00 |
 | `fire_overwinter_dc` | `overwinter_dc` | 0.000e+00 | 0.000e+00 |
 | `fit_censored` | `fit_censored` | 9.943e-11 | 6.032e-11 |
-| `fit_diagnostics` | `gamma_ks_statistics`, `gamma_parameters` | 0.000e+00 | 0.000e+00 |
+| `fit_diagnostics` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities` | 1.110e-14 | 3.480e-14 |
 | `flood_api` | `antecedent_precipitation_index` | no finite comparison | no finite comparison |
 | `flood_edi` | `edi`, `effective_precipitation` | 8.527e-14 | 7.883e-15 |
 | `flood_flood_index` | `effective_precipitation`, `flood_index` | 2.220e-16 | 1.096e-15 |
@@ -853,16 +853,16 @@ are measured on macOS arm64
 | `pm_eto_intermediates` | `pm_eto` | 0.000e+00 | 0.000e+00 |
 | `runs_identify` | `identify_runs` | 0.000e+00 | 0.000e+00 |
 | `spei_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 2.220e-16 | 3.457e-16 |
-| `spei_gev` | `gev_parameters` | 0.000e+00 | 0.000e+00 |
-| `spei_loglogistic` | `loglogistic_cdf`, `loglogistic_parameters` | 0.000e+00 | 0.000e+00 |
+| `spei_gev` | `gev_parameters`, `norm_ppf` | 2.220e-16 | 2.059e-16 |
+| `spei_loglogistic` | `loglogistic_cdf`, `loglogistic_parameters`, `norm_ppf` | 1.110e-16 | 1.349e-16 |
 | `spi_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998e-15 | 4.765e-14 |
 | `spi_gamma_mean_zero` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998e-15 | 4.765e-14 |
 | `spi_gamma_spatial_block` | `gamma_parameters`, `gamma_probabilities`, `norm_ppf`, `trailing_sum` | 7.105e-15 | 1.868e-13 |
-| `spi_pearson` | `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 8.604e-15 | 6.822e-14 |
+| `spi_pearson` | `norm_ppf`, `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 2.018e-13 | 1.602e-12 |
 | `standardized_index_beta` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 3.553e-15 | 1.341e-13 |
 | `standardized_index_beta_spatial_block` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 4.663e-15 | 1.219e-13 |
 | `thornthwaite` | `thornthwaite` | 2.842e-14 | 2.208e-16 |
-| `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 2.132e-13 | 2.577e-14 |
+| `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 1.421e-13 | 2.577e-14 |
 
 The largest measured absolute deviation is 9.943e-11 (`fit_censored`), on a scale
 of 47.9, so 2.1e-12 relative and about 50 times inside the `atol + rtol * |value|`

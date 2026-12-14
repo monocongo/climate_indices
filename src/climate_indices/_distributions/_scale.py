@@ -1,9 +1,8 @@
 """The probability-to-output-scale step every standardizing kernel ends on (#1832).
 
 A kernel turns data into a fitted cumulative probability. This module turns that probability into the
-requested ``output_scale``, written once. The families differ only in which inverse normal they use, and
-that is a flag, not a copy: it names what each family used before this module existed, so no index output
-changes.
+requested ``output_scale``, written once. The fitted families take the Rust inverse normal where they can
+(#1833); the empirical rank transform uses SciPy's in place, and a flag names which.
 """
 
 from __future__ import annotations
@@ -22,9 +21,9 @@ from climate_indices.vocabulary import OutputScale
 __all__ = ["InverseNormal", "map_non_normal_scale", "to_output_scale"]
 
 #: ``"native"``: the Rust ``norm_ppf`` when the caller's switch, the operand and the floating-point policy
-#: allow it, else SciPy's (gamma, beta). ``"scipy"``: SciPy's ``norm.ppf`` (Pearson Type III, log-logistic,
-#: gev). ``"ndtri"``: SciPy's ``ndtri``, in place (the empirical rank transform).
-InverseNormal = Literal["native", "scipy", "ndtri"]
+#: allow it, else SciPy's ``norm.ppf`` (gamma, beta, Pearson Type III, log-logistic, GEV). ``"ndtri"``:
+#: SciPy's ``ndtri``, in place (the empirical rank transform).
+InverseNormal = Literal["native", "ndtri"]
 
 
 def map_non_normal_scale(probabilities: np.ndarray, output_scale: OutputScale) -> np.ndarray | None:

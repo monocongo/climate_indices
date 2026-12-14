@@ -77,7 +77,7 @@ class _FakeNative:
         return scipy.stats.norm.ppf(probabilities)
 
 
-@pytest.mark.parametrize("inverse_normal", ["native", "scipy", "ndtri"])
+@pytest.mark.parametrize("inverse_normal", ["native", "ndtri"])
 def test_the_output_scales_agree_with_their_definitions(inverse_normal: _scale.InverseNormal) -> None:
     """Probability returns the input, bounded is 2p - 1, and normal is the normal quantile (bit for bit)."""
     probabilities = _PROBABILITIES.copy()
@@ -102,9 +102,8 @@ def test_the_ndtri_flag_works_in_place(output_scale: compute.OutputScale) -> Non
 def test_other_scales_leave_the_input_alone() -> None:
     probabilities = _PROBABILITIES.copy()
 
-    for flag in ("native", "scipy"):
-        _scale.to_output_scale(probabilities, "bounded", inverse_normal=flag)
-        _scale.to_output_scale(probabilities, "normal", inverse_normal=flag)
+    _scale.to_output_scale(probabilities, "bounded", inverse_normal="native")
+    _scale.to_output_scale(probabilities, "normal", inverse_normal="native")
 
     np.testing.assert_array_equal(probabilities, _PROBABILITIES)
 
@@ -112,7 +111,7 @@ def test_other_scales_leave_the_input_alone() -> None:
 def test_bounded_keeps_the_input_dtype() -> None:
     float32 = _PROBABILITIES.astype(np.float32)
 
-    assert _scale.to_output_scale(float32, "bounded", inverse_normal="scipy").dtype == np.float32
+    assert _scale.to_output_scale(float32, "bounded", inverse_normal="native").dtype == np.float32
 
 
 @pytest.mark.parametrize(
@@ -131,15 +130,6 @@ def test_the_native_flag_needs_the_switch_and_the_floating_point_policy(
     np.testing.assert_array_equal(result, scipy.stats.norm.ppf(_PROBABILITIES))
 
 
-def test_the_scipy_flag_never_reads_the_switch(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(_native_backend, "policy_allows", lambda: True)
-    native = _FakeNative()
-
-    _scale.to_output_scale(_PROBABILITIES.copy(), "normal", inverse_normal="scipy", native=native)
-
-    assert native.calls == 0
-
-
 def test_a_failed_inverse_normal_becomes_the_familys_error(monkeypatch: pytest.MonkeyPatch) -> None:
     def fail(_probabilities: np.ndarray) -> np.ndarray:
         raise FloatingPointError("overflow")
@@ -148,19 +138,19 @@ def test_a_failed_inverse_normal_becomes_the_familys_error(monkeypatch: pytest.M
 
     probabilities = _PROBABILITIES.copy()
     with pytest.raises(FloatingPointError, match="overflow"):
-        _scale.to_output_scale(probabilities, "normal", inverse_normal="scipy")
+        _scale.to_output_scale(probabilities, "normal", inverse_normal="native")
     probabilities = _PROBABILITIES.copy()
     with pytest.raises(KeyError, match="family error") as caught:
         _scale.to_output_scale(
             probabilities,
             "normal",
-            inverse_normal="scipy",
+            inverse_normal="native",
             on_error=lambda error: KeyError("family error"),
         )
     assert isinstance(caught.value.__cause__, FloatingPointError)
     # a scale that needs no inverse normal cannot fail in it
     np.testing.assert_array_equal(
-        _scale.to_output_scale(_PROBABILITIES.copy(), "probability", inverse_normal="scipy", on_error=None),
+        _scale.to_output_scale(_PROBABILITIES.copy(), "probability", inverse_normal="native", on_error=None),
         _PROBABILITIES,
     )
 
