@@ -207,7 +207,8 @@ def sig(x: float, digits: int) -> str:
     mantissa, exponent = f"{x:.{digits - 1}e}".split("e")
     power = int(exponent)
     if -3 <= power < 5:
-        return f"{x:.{max(digits - 1 - power, 0)}f}"
+        places = digits - 1 - power
+        return f"{round(x, places):.{max(places, 0)}f}"
     return rf"\ensuremath{{{mantissa}\times10^{{{power}}}}}"
 
 

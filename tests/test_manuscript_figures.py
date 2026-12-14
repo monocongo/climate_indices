@@ -251,6 +251,7 @@ def test_table1_rejects_non_hexadecimal_commit_text(tmp_path: Path) -> None:
         (0.0028041, 2, "0.0028"),
         (9.996, 3, "10.0"),
         (38.3389, 3, "38.3"),
+        (12345.0, 3, "12300"),
         (4.2162e-12, 3, r"\ensuremath{4.22\times10^{-12}}"),
     ],
 )
