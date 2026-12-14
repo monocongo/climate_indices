@@ -33,9 +33,9 @@ from tests.test_native_parity import _DATA_START, ATOL, RTOL, _assert_parity, _R
 
 native = conftest.import_native()
 
-_PEARSON_SPATIAL = {"pearson_parameters", "pearson_cdf"}
+_PEARSON_SPATIAL = {"pearson_parameters", "pearson_cdf", "norm_ppf"}
 _PEARSON = _PEARSON_SPATIAL | {"pearson_ks_statistics"}
-_GLO = {"loglogistic_parameters", "loglogistic_cdf"}
+_GLO = {"loglogistic_parameters", "loglogistic_cdf", "norm_ppf"}
 _KERNELS = {indices.Distribution.pearson: _PEARSON, indices.Distribution.loglogistic: _GLO}
 _MONTHLY = compute.Periodicity.monthly
 
@@ -138,7 +138,7 @@ def test_spi_pearson_zeros_zero_handling_and_output_scales(
     dry = _with_zeros(precips_mm_monthly, 0.25, seed=11)
     run = _spi_pearson(dry, 3, 1981, 2010, zero_handling=zero_handling, output_scale=output_scale)
     rust, python, calls = _rust_and_python(monkeypatch, run)
-    assert calls == _PEARSON
+    assert calls == (_PEARSON if output_scale == "normal" else _PEARSON - {"norm_ppf"})
     _assert_parity(rust, python)
 
 
@@ -341,7 +341,8 @@ def test_spei_at_several_scales(monkeypatch, precips_mm_monthly, pet_thornthwait
 def test_spei_output_scales(monkeypatch, precips_mm_monthly, pet_thornthwaite_mm, distribution, output_scale):
     run = _spei(precips_mm_monthly, pet_thornthwaite_mm, 3, distribution, output_scale=output_scale)
     rust, python, calls = _rust_and_python(monkeypatch, run)
-    assert calls == _KERNELS[distribution]
+    # the probability and bounded scales stop before the inverse normal
+    assert calls == _KERNELS[distribution] - {"norm_ppf"}
     _assert_parity(rust, python)
 
 
@@ -395,7 +396,7 @@ def test_pearson_support_limits_with_negative_and_positive_skew(monkeypatch):
         skews,
     )
     rust, python, calls = _rust_and_python(monkeypatch, run)
-    assert calls == {"pearson_cdf"}
+    assert calls == {"pearson_cdf", "norm_ppf"}
     _assert_parity(rust, python)
     # both limits are exercised: the sentinels 0.0005 and 0.9995 map to the same z-scores
     assert np.isclose(python, scipy.stats.norm.ppf(0.0005)).any()
@@ -436,7 +437,7 @@ def test_loglogistic_cdf_beyond_its_support(monkeypatch, shape):
         np.full(12, shape),
     )
     rust, python, calls = _rust_and_python(monkeypatch, run)
-    assert calls == {"loglogistic_cdf"}
+    assert calls == {"loglogistic_cdf", "norm_ppf"}
     _assert_parity(rust, python)
 
 
@@ -503,7 +504,9 @@ def _glo_cdf_gate_outcomes(monkeypatch, values, parameters):
     """Run the supplied-parameter transform on both backends; return both outcomes and the kernels reached."""
 
     def run():
-        return compute.transform_fitted_loglogistic(values, _DATA_START, 1981, 2010, _MONTHLY, *parameters)
+        return compute.transform_fitted_loglogistic(
+            values, _DATA_START, 1981, 2010, _MONTHLY, *parameters, output_scale="probability"
+        )
 
     recorder = _Recorder(native)
     with conftest.native_errstate({"loglogistic_cdf"}):
@@ -705,7 +708,9 @@ def _pearson_cdf_gate_outcomes(monkeypatch, values, parameters):
 
     def run():
         try:
-            return compute.transform_fitted_pearson(values, _DATA_START, 1981, 2010, _MONTHLY, *parameters)
+            return compute.transform_fitted_pearson(
+                values, _DATA_START, 1981, 2010, _MONTHLY, *parameters, output_scale="probability"
+            )
         except ValueError as error:  # a DataArray fails inside xarray on the Python path
             return type(error)
 

@@ -233,13 +233,12 @@ def _months(values: np.ndarray) -> np.ndarray:
 
 _GAMMA_SPATIAL_KERNELS = frozenset({"gamma_parameters", "gamma_probabilities", "norm_ppf"})
 _GAMMA_KERNELS = _GAMMA_SPATIAL_KERNELS | {"gamma_ks_statistics"}
-# The L-moment fits feed the kernel's own CDF; the normal transform of SPI's Pearson
-# and GLO surfaces is the Python inverse normal, so `norm_ppf` is not among them.
-_PEARSON_KERNELS = frozenset({"pearson_parameters", "pearson_cdf"})
-_GLO_KERNELS = frozenset({"loglogistic_parameters", "loglogistic_cdf"})
+# The L-moment fits feed the kernel's own CDF, and the normal transform is `norm_ppf`.
+_PEARSON_KERNELS = frozenset({"pearson_parameters", "pearson_cdf", "norm_ppf"})
+_GLO_KERNELS = frozenset({"loglogistic_parameters", "loglogistic_cdf", "norm_ppf"})
 _BETA_KERNELS = frozenset({"beta_parameters", "beta_cdf"})
 # SPEI's GEV fit runs in Rust; its CDF stays NumPy, where a Rust block CDF measured slower (#1864).
-_GEV_KERNELS = frozenset({"gev_parameters"})
+_GEV_KERNELS = frozenset({"gev_parameters", "norm_ppf"})
 _PALMER_WATER_BALANCE = frozenset({"palmer_water_balance", "palmer_k_prime", "palmer_raw_zindex"})
 
 

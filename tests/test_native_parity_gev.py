@@ -26,7 +26,8 @@ from tests.test_native_parity_distributions import _failed_fit_parity, _spatial_
 
 native = conftest.import_native()
 
-_GEV = {"gev_parameters"}
+_GEV_FIT = {"gev_parameters"}
+_GEV = _GEV_FIT | {"norm_ppf"}
 _MONTHLY = compute.Periodicity.monthly
 _GEV_DISTRIBUTION = indices.Distribution.gev
 
@@ -48,7 +49,7 @@ def test_spei_gev_at_several_scales(monkeypatch, precips_mm_monthly, pet_thornth
 def test_spei_gev_output_scales(monkeypatch, precips_mm_monthly, pet_thornthwaite_mm, output_scale):
     run = _spei(precips_mm_monthly, pet_thornthwaite_mm, 3, _GEV_DISTRIBUTION, output_scale=output_scale)
     rust, python, calls = _rust_and_python(monkeypatch, run)
-    assert calls == _GEV
+    assert calls == _GEV_FIT
     _assert_parity(rust, python)
 
 
@@ -256,7 +257,7 @@ def test_failed_fit_counts_and_warning_events_match(monkeypatch, caplog, precips
     if spatial:
         block = block[:, :, None] * np.ones((1, 1, 3))
     calls, python, events = _failed_fit_parity(monkeypatch, caplog, compute.gev_parameters, block, "gev_parameters")
-    assert calls == _GEV
+    assert calls == _GEV_FIT
     assert any(event == "high_fitting_failure_rate" for _, event in events), "the case must trigger the warning"
     # a step that cannot be fitted has zeros for all three parameters
     assert not python[:, :9].any()
@@ -290,7 +291,7 @@ def test_failures_below_the_high_rate_threshold_are_summarized(monkeypatch, capl
         rust = summaries()
         monkeypatch.setattr(compute, "_native", None)
         python = summaries()
-    assert recorder.calls == _GEV
+    assert recorder.calls == _GEV_FIT
     cells = block[0].size // 12
     for events in (rust, python):
         assert len(events) == 1
@@ -329,7 +330,7 @@ def test_the_bound_is_open_at_one_e_100(monkeypatch, precips_mm_monthly, bound_v
     rust, python, calls = _rust_and_python(
         monkeypatch, lambda: compute.gev_parameters(values, _DATA_START, 1981, 2010, _MONTHLY)
     )
-    assert calls == _GEV
+    assert calls == _GEV_FIT
     for rust_parameter, python_parameter in zip(rust, python, strict=True):
         _assert_parity(rust_parameter, python_parameter)
     assert python[1][3] == 0.0, "the outlier step is a failed fit, with zero parameters"
@@ -367,8 +368,8 @@ def test_a_stale_extension_without_the_kernel_keeps_the_python_fit(monkeypatch, 
         np.testing.assert_array_equal(actual, wanted)
 
 
-def test_the_gev_cdf_has_no_kernel_and_never_reaches_the_extension(monkeypatch, precips_mm_monthly):
-    """The CDF stays NumPy, so a supplied-parameter transform records no kernel at all."""
+def test_the_gev_cdf_has_no_kernel(monkeypatch, precips_mm_monthly):
+    """The CDF stays NumPy, so a supplied-parameter transform reaches only the inverse normal."""
     parameters = [np.array(a) for a in compute.gev_parameters(precips_mm_monthly, _DATA_START, 1981, 2010, _MONTHLY)]
     assert not hasattr(native, "gev_cdf")
     recorder = _Recorder(native)
@@ -377,7 +378,7 @@ def test_the_gev_cdf_has_no_kernel_and_never_reaches_the_extension(monkeypatch, 
         rust = compute.transform_fitted_gev(precips_mm_monthly, _DATA_START, 1981, 2010, _MONTHLY, *parameters)
         monkeypatch.setattr(compute, "_native", None)
         python = compute.transform_fitted_gev(precips_mm_monthly, _DATA_START, 1981, 2010, _MONTHLY, *parameters)
-    assert not recorder.calls
+    assert recorder.calls == {"norm_ppf"}
     _assert_parity(rust, python)
 
 
@@ -393,7 +394,7 @@ def test_fit_parameters_returns_the_same_counts_on_both_backends(monkeypatch, pr
             rust = _distributions.gev.fit_parameters(block, 12)
             monkeypatch.setattr(compute, "_native", None)
             python = _distributions.gev.fit_parameters(block, 12)
-        assert recorder.calls == _GEV
+        assert recorder.calls == _GEV_FIT
         assert rust[3:] == python[3:]
         assert python[3] == 11 * (block[0].size // 12)
         for ours, wanted in zip(rust[:3], python[:3], strict=True):
@@ -423,7 +424,7 @@ def test_suitability_fits_the_gev_candidate_through_the_kernel(monkeypatch, prec
     rust, python, calls = _rust_and_python(
         monkeypatch, lambda: _compare_gev(precips_mm_monthly, pet_thornthwaite_mm, n_bootstrap=0)
     )
-    assert calls == _GEV
+    assert calls == _GEV_FIT
     assert rust.goodness_of_fit is not None
     assert python.goodness_of_fit is not None
     for field in ("ks_statistic", "ks_p_value_naive", "ad_statistic"):

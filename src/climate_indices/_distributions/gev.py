@@ -173,8 +173,15 @@ def transform(
     if np.all(np.isnan(values)):
         return values
 
+    from climate_indices import compute
+
     valid = usable(parameters)
-    scaled = to_output_scale(cdf(values, parameters), output_scale, inverse_normal="scipy")
+    scaled = to_output_scale(
+        probabilities=cdf(values=values, parameters=parameters),
+        output_scale=output_scale,
+        inverse_normal="native",
+        native=compute._native,
+    )
     result: np.ndarray = np.where(valid, scaled, np.nan)
     return result
 

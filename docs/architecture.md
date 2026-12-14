@@ -384,8 +384,8 @@ Targeted tests require exact results, including NaN positions, across batch boun
 `standardized_index(..., Distribution.beta)` and its callers, including
 `energy.srepi` and `energy.standardized_demand_index`. The mixing of the zero and one
 boundary masses (`_mixture`), the support check, the logging and the clip at +-3.09
-stay in Python; the inverse normal uses `special::norm_ppf`, as it does for the gamma transform. The
-Pearson Type III, GLO and GEV transforms keep `scipy.stats.norm.ppf` (#1833).
+stay in Python; the inverse normal uses `special::norm_ppf`, as it does for the gamma, Pearson Type III,
+GLO and GEV transforms (#1833).
 
 The fit reproduces the NumPy method of moments over the strict interior (0, 1), by
 explicit counts, including the order of the column sums: a single column is summed
@@ -852,12 +852,12 @@ are measured on macOS arm64
 | `pm_eto_intermediates` | `pm_eto` | 0.000e+00 | 0.000e+00 |
 | `runs_identify` | `identify_runs` | 0.000e+00 | 0.000e+00 |
 | `spei_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 2.220e-16 | 3.457e-16 |
-| `spei_gev` | `gev_parameters` | 0.000e+00 | 0.000e+00 |
-| `spei_loglogistic` | `loglogistic_cdf`, `loglogistic_parameters` | 0.000e+00 | 0.000e+00 |
+| `spei_gev` | `gev_parameters`, `norm_ppf` | 2.220e-16 | 2.059e-16 |
+| `spei_loglogistic` | `loglogistic_cdf`, `loglogistic_parameters`, `norm_ppf` | 1.110e-16 | 1.349e-16 |
 | `spi_gamma` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998e-15 | 4.765e-14 |
 | `spi_gamma_mean_zero` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities`, `norm_ppf` | 1.998e-15 | 4.765e-14 |
 | `spi_gamma_spatial_block` | `gamma_parameters`, `gamma_probabilities`, `norm_ppf`, `trailing_sum` | 7.105e-15 | 1.868e-13 |
-| `spi_pearson` | `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 8.604e-15 | 6.822e-14 |
+| `spi_pearson` | `norm_ppf`, `pearson_cdf`, `pearson_ks_statistics`, `pearson_parameters` | 2.018e-13 | 1.602e-12 |
 | `standardized_index_beta` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 3.553e-15 | 1.341e-13 |
 | `standardized_index_beta_spatial_block` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 4.663e-15 | 1.219e-13 |
 | `thornthwaite` | `thornthwaite` | 2.842e-14 | 2.208e-16 |

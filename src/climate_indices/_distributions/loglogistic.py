@@ -210,7 +210,11 @@ def transform(
     if probabilities is None:
         probabilities = _python_cdf(values, locs, scales, shapes)
 
-    scaled = to_output_scale(probabilities, output_scale, inverse_normal="scipy")
+    from climate_indices import compute
+
+    scaled = to_output_scale(
+        probabilities=probabilities, output_scale=output_scale, inverse_normal="native", native=compute._native
+    )
     result: np.ndarray = np.where(valid, scaled, np.nan)
     return result
 
