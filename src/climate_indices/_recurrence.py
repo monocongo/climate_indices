@@ -173,7 +173,7 @@ def _validate_recurrence_options(
     if (
         isinstance(max_gap_days, bool)
         or not isinstance(max_gap_days, (int, np.integer))
-        or not 0 <= max_gap_days <= np.iinfo(np.int64).max
+        or not 0 <= int(max_gap_days) <= np.iinfo(np.int64).max
     ):
         raise InvalidArgumentError(
             "max_gap_days must be a non-negative int64: the gap counter cannot exceed 2**63 - 1.",

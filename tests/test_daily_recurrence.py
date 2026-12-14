@@ -174,11 +174,12 @@ def test_trailing_gap_days_rejects_int64_overflow(case: _Case) -> None:
         case.run(_BASE, _MONTH, initial_state=overflow_state)
 
 
+@pytest.mark.parametrize("max_gap_days", [2**63, np.uint64(2**63)], ids=["python-int", "uint64"])
 @pytest.mark.parametrize("case", _CASES, ids=_IDS)
-def test_max_gap_days_rejects_an_allowance_the_counter_cannot_reach(case: _Case) -> None:
+def test_max_gap_days_rejects_an_allowance_the_counter_cannot_reach(case: _Case, max_gap_days: int) -> None:
     """An allowance above int64 would never be exceeded, so it is rejected rather than silently ignored."""
     with pytest.raises(InvalidArgumentError, match="max_gap_days"):
-        case.run(_BASE, _MONTH, nan_policy="bridge", max_gap_days=2**63)
+        case.run(_BASE, _MONTH, nan_policy="bridge", max_gap_days=max_gap_days)
 
 
 @pytest.mark.parametrize(("nan_policy", "max_gap_days"), [("propagate", 0), ("bridge", 1)])
