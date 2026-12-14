@@ -454,13 +454,13 @@ def test_release_workflow_python_matrix_matches_classifiers() -> None:
 
 def test_release_workflow_type_checks_each_leg_as_its_own_python() -> None:
     """Without the flag every leg is analyzed as the `[tool.ty]` floor, and the 3.15 leg fails only at release."""
-    job = _workflow_job((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"), "test")
-    (step,) = [text for text in _job_steps(job, indent=4) if text.startswith("name: Run ty type checker\n")]
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
+    (step,) = [step for step in workflow["jobs"]["test"]["steps"] if step.get("name") == "Run ty type checker"]
 
-    assert _uncommented(step).rstrip() == (
-        "name: Run ty type checker\n"
-        '      run: uv run --no-sync --no-build ty check --python-version "${{ matrix.python-version }}"'
-    )
+    assert step == {
+        "name": "Run ty type checker",
+        "run": 'uv run --no-sync --no-build ty check --python-version "${{ matrix.python-version }}"',
+    }
 
 
 def _unit_test_legs() -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
