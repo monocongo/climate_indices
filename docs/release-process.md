@@ -76,9 +76,13 @@ namespace and never publishes to PyPI.
    ```
 
 8. Check licence and lineage for everything new since that tag. No new code may derive
-   from GPL or AGPL source. New third-party code is listed in `THIRD_PARTY_NOTICES.md`,
-   in `docs/licensing.md`, and for the crate in `crates/climate-indices/LICENSE`.
-   Read each merged pull request labelled `licence`.
+   from GPL or AGPL source; `docs/licensing.md` records the one existing exception, the
+   self-calibrating Palmer path, whose terms stay undetermined until
+   [#1765](https://github.com/monocongo/climate_indices/issues/1765). New third-party
+   code is listed in `THIRD_PARTY_NOTICES.md`, in `docs/licensing.md`, and for the crate
+   in `crates/climate-indices/LICENSE`. Read every merged pull request and issue
+   labelled `licence`. No gate applies that label, so also read every merged pull
+   request that adds a dependency or a new source file.
 9. Run validation locally.
 10. Open a PR into `main`.
 11. The maintainer merges after review and passing CI; agents never merge.
