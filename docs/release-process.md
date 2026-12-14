@@ -123,11 +123,11 @@ namespace and never publishes to PyPI.
    checks under [#1015](https://github.com/monocongo/climate_indices/issues/1015) and
    rehearsal evidence under [#1014](https://github.com/monocongo/climate_indices/issues/1014).
 5. The maintainer confirms that Zenodo's GitHub integration is on before tagging;
-   Zenodo does not archive a release made while it is off. This command must list a
-   `zenodo.org` URL:
+   Zenodo does not archive a release made while it is off. This command lists only
+   active hooks and must print a `zenodo.org` URL:
 
    ```bash
-   gh api repos/monocongo/climate_indices/hooks --jq '.[].config.url'
+   gh api repos/monocongo/climate_indices/hooks --jq '.[] | select(.active) | .config.url'
    ```
 
 ## Validation commands
