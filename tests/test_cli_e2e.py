@@ -625,6 +625,7 @@ def test_palmers_writes_all_five_outputs_matching_in_process_computation(
         assert attrs["long_name"] == entry["long_name"]
         assert attrs["units"] == entry["units"]
         assert attrs["references"] == entry["references"]
+        assert attrs["description"] == entry["description"]
         assert attrs["climate_indices_version"]
         assert "scPDSI" in attrs["history"]
 
