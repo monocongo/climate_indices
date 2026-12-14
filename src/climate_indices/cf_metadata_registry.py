@@ -806,10 +806,10 @@ def output_scale_key(base: str, output_scale: str = "normal") -> str:
 
 
 # Deprecated in 3.4.0 and removed in 4.0.0 (#1909). The library calls neither.
-def _warn_deprecated_range_helper(name: str) -> None:
+def _warn_deprecated_range_helper(name: str, alternative: str) -> None:
     emit_deprecation_warning(
         feature=f"'{name}'",
-        alternative='Use declared_range(output_scale_key("spi", output_scale))',
+        alternative=alternative,
         deprecated_in="3.4.0",
         removal_version="4.0.0",
         migration_url="api-changes.html#output-range-metadata",
@@ -820,13 +820,19 @@ def _warn_deprecated_range_helper(name: str) -> None:
 
 def standardized_output_bounds(output_scale: str = "normal") -> dict[str, float]:
     """Deprecated: the SPI Declared Output Range at ``output_scale``."""
-    _warn_deprecated_range_helper("standardized_output_bounds")
+    _warn_deprecated_range_helper(
+        "standardized_output_bounds", 'Use declared_range(output_scale_key("spi", output_scale))'
+    )
     return declared_range(output_scale_key("spi", output_scale))
 
 
 def spi_output_attributes(zero_handling: str, output_scale: str = "normal") -> dict[str, str | float]:
     """Deprecated: SPI's zero placement, references and Declared Output Range."""
-    _warn_deprecated_range_helper("spi_output_attributes")
+    _warn_deprecated_range_helper(
+        "spi_output_attributes",
+        'Use declared_range(output_scale_key("spi", output_scale)) for the bounds; '
+        "spi() writes zero_handling and references on its DataArray output",
+    )
     return {
         **_spi_zero_handling_attributes(zero_handling),
         **declared_range(output_scale_key("spi", output_scale)),

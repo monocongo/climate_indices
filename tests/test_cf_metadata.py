@@ -503,7 +503,8 @@ def test_deprecated_range_helpers_keep_their_3_3_0_returns(output_scale: str, bo
         assert cf_metadata_registry.standardized_output_bounds(output_scale) == bounds
     # the warning points at the caller, so a user can find the line to change
     assert caught[0].filename == __file__
-    with pytest.warns(ClimateIndicesDeprecationWarning, match="spi_output_attributes"):
+    # the bounds replacement alone would drop zero_handling and references, so the warning names both
+    with pytest.warns(ClimateIndicesDeprecationWarning, match=r"spi_output_attributes.*spi\(\) writes zero_handling"):
         assert cf_metadata_registry.spi_output_attributes("classic", output_scale) == {
             "zero_handling": "classic",
             "references": CF_METADATA["spi"]["references"],
