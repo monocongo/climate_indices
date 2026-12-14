@@ -68,9 +68,12 @@ namespace and never publishes to PyPI.
    labelled `numerical-change`, then read every commit since that tag that touches
    numerical code: the label is required only for a changed fixture, no gate applies
    it, and any subject, not only `fix`, can shift output. Set `PREV` to the last
-   release tag:
+   release tag. The block fetches first, so the scan reads the current `main`; if
+   `main` moves before the candidate is recorded, run it again and update the
+   section:
 
    ```bash
+   git fetch -q origin
    PREV=vX.Y.Z
    SINCE="$(git log -1 --format=%cs "$PREV")"
    gh pr list -R monocongo/climate_indices --state merged --label numerical-change \
