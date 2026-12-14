@@ -3383,7 +3383,7 @@ are measured on macOS arm64
 | `standardized_index_beta` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 3.553e-15 | 1.341e-13 |
 | `standardized_index_beta_spatial_block` | `beta_cdf`, `beta_parameters`, `norm_ppf` | 4.663e-15 | 1.219e-13 |
 | `thornthwaite` | `thornthwaite` | 2.842e-14 | 2.208e-16 |
-| `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 2.132e-13 | 2.577e-14 |
+| `zero_inflated` | `zero_inflated_cdf`, `zero_inflated_parameters` | 1.421e-13 | 2.577e-14 |
 
 The largest measured absolute deviation is 9.943e-11 (`fit_censored`), on a scale
 of 47.9, so 2.1e-12 relative and about 50 times inside the `atol + rtol * |value|`
