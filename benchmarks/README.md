@@ -2529,8 +2529,8 @@ larger change than this fit.
 
 These three fits now use the `norm_ppf` kernel for the last step, as gamma and beta already did. The snippet
 times SPEI on a 40-year, 38 x 87 monthly grid with and without that one kernel, so both runs use the same
-build and every other native kernel. It asserts that the outputs differ, which shows the kernel was reached,
-and that they agree at `rtol = atol = 1e-10`. Build the extension first and keep the machine quiet.
+build and every other native kernel. It counts the inverse-normal calls, which shows the kernel was reached,
+and asserts that the outputs agree at `rtol = atol = 1e-10`. Build the extension first and keep the machine quiet.
 
 ```bash
 uv run maturin develop --release
@@ -2561,6 +2561,24 @@ class WithoutNormPpf:
         return getattr(native, name)
 
 
+class CountingNormPpf:
+    """The extension with a count of inverse-normal calls, so the run proves the kernel was reached."""
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.calls = 0
+
+    def __getattr__(self, name):
+        if name == "norm_ppf":
+
+            def counted(values):
+                self.calls += 1
+                return self.inner.norm_ppf(values)
+
+            return counted
+        return getattr(self.inner, name)
+
+
 rng = np.random.default_rng(1833)
 # 40 years of monthly values on a 38 x 87 grid
 precip = rng.gamma(2.0, 40.0, size=(480, 38, 87))
@@ -2588,10 +2606,11 @@ def run(distribution, backend):
 for name in ("loglogistic", "gev", "pearson"):
     distribution = indices.Distribution[name]
     with native_policy():
-        after, before = run(distribution, native), run(distribution, WithoutNormPpf())
+        counting = CountingNormPpf(native)
+        after, before = run(distribution, counting), run(distribution, WithoutNormPpf())
+        assert counting.calls > 0, "the inverse-normal kernel was not reached"
         np.testing.assert_allclose(after, before, rtol=1e-10, atol=1e-10)
         difference = float(np.nanmax(np.abs(after - before)))
-        assert difference > 0.0, "both runs took the same inverse normal"
         best = {"before": float("inf"), "after": float("inf")}
         for repeat in range(7):
             for label in ("before", "after") if repeat % 2 else ("after", "before"):
