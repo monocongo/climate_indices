@@ -127,9 +127,10 @@ uv run ruff format src/ tests/
 ```
 
 CI's `lint` job runs `ruff check`, `ruff format --check`, and `ty check` on
-Python 3.12, and the release workflow runs `ty check` on every supported Python
-version. The `lint` job analyzes the code as Python 3.11, the floor set in
-`pyproject.toml`; the release workflow analyzes each leg as that leg's Python.
+Python 3.12, CI's Python 3.11 `test` leg runs `ty check` again, and the release
+workflow runs `ty check` on every supported Python version. Both CI runs analyze
+the code as Python 3.11, the floor set in `pyproject.toml`; the release workflow
+analyzes each leg as that leg's Python.
 
 - ty does not require annotations. Ruff's `ANN` rules do, in `src/`.
 - Suppress one rule on one line with `# ty: ignore[rule]` and say why if it is
