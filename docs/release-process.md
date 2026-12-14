@@ -85,7 +85,12 @@ namespace and never publishes to PyPI.
    code is listed in `THIRD_PARTY_NOTICES.md`, in `docs/licensing.md`, and for the crate
    in `crates/climate-indices/LICENSE`. Read every merged pull request and issue
    labelled `licence`. No gate applies that label, so also read every merged pull
-   request that adds a dependency or a new source file.
+   request that adds a dependency or a new source file. This lists the commits that
+   change a dependency manifest:
+
+   ```bash
+   git log --no-merges --format='%h %s' "$PREV..origin/main" -- pyproject.toml uv.lock Cargo.lock 'crates/*/Cargo.toml'
+   ```
 9. Run validation locally.
 10. Open a PR into `main`.
 11. The maintainer merges after review and passing CI; agents never merge.
