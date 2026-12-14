@@ -126,12 +126,14 @@ namespace and never publishes to PyPI.
    `environment: release` in YAML does not enforce approval. For 3.0.0, record these
    checks under [#1015](https://github.com/monocongo/climate_indices/issues/1015) and
    rehearsal evidence under [#1014](https://github.com/monocongo/climate_indices/issues/1014).
-5. The maintainer confirms that Zenodo's GitHub integration is on before tagging;
-   Zenodo does not archive a release made while it is off. This command lists only
-   active hooks that receive release events and must print a `zenodo.org` URL:
+5. The maintainer confirms before tagging that an active Zenodo webhook receives
+   release events; Zenodo does not archive a release made while its integration is
+   off. This command prints `true` only when such a hook exists. It prints a boolean
+   rather than the URL, which can carry a token:
 
    ```bash
-   gh api repos/monocongo/climate_indices/hooks --jq '.[] | select(.active and any(.events[]; . == "release" or . == "*")) | .config.url'
+   gh api repos/monocongo/climate_indices/hooks \
+     --jq '[.[] | select(.active and any(.events[]; . == "release" or . == "*")) | .config.url] | any(test("zenodo\\.org"))'
    ```
 
 ## Validation commands
