@@ -7,13 +7,18 @@ stage one side of the pair does not expose. Source: ``results/attribution.json``
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import numpy as np
 from _pipeline import FULL_WIDTH_IN, PAIRS31, RESULTS31, SEQUENTIAL, STAGE_LABELS, STUDY31, Ledger, save, style
 from matplotlib.figure import Figure
 
-SAME = ("numerically identical", "equivalent")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from metrics import ABOVE_REPORTING_PRECISION, DIFFERENCE_CLASSES  # noqa: E402
+
+SAME = DIFFERENCE_CLASSES[:2]
+CLASSES = {*DIFFERENCE_CLASSES, ABOVE_REPORTING_PRECISION}
 
 
 def render(out: Path, ledger: Ledger) -> None:
@@ -30,6 +35,8 @@ def render(out: Path, ledger: Ledger) -> None:
             raise SystemExit(f"{pair}: stages {compared} are not in the registered order {stages}")
         for stage in compared:
             counts = entry["class_counts"][stage]
+            if unknown := set(counts) - CLASSES:
+                raise SystemExit(f"{pair} {stage}: classes {sorted(unknown)} are not the registered difference classes")
             share[row, stages.index(stage)] = sum(counts.get(name, 0) for name in SAME) / sum(counts.values())
     with style():
         fig = Figure(figsize=(FULL_WIDTH_IN, 3.4), layout="constrained")

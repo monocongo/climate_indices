@@ -170,16 +170,63 @@ def test_ledger_max_d_agrees_with_the_per_division_metrics(built: Path) -> None:
         assert entries[f"agree-{pipeline.slug(pair)}-pdsi-max-d"]["value"] == value
 
 
+def _store(name: str) -> Any:
+    data = (pipeline.ROOT / name).read_bytes()
+    return json.loads(gzip.decompress(data) if name.endswith(".gz") else data)
+
+
+def _pointed_at(entry: dict[str, Any]) -> Any:
+    """The source value a ledger entry's dotted ``metric`` names, or the length of a container."""
+    node = _store(entry["source"])
+    for part in entry["metric"].split("."):
+        node = node[int(part)] if isinstance(node, list) else node[part]
+    return len(node) if isinstance(node, (dict, list)) else node
+
+
 def test_ledger_entries_cite_hashed_sources_and_the_study_manifest(built: Path) -> None:
     doc = json.loads((built / "numbers.json").read_text(encoding="utf-8"))
     assert doc["entries"]["h3-share-percent"]["text"] == "6.286"
     assert {entry["source"] for entry in doc["entries"].values()} <= set(doc["sources"])
+    for key, entry in doc["entries"].items():
+        assert _pointed_at(entry) == entry["value"], key
     study = doc["studies"][pipeline.STUDY31]
     assert study["manifest_sha256"] == doc["sources"][study["manifest"]]["sha256"]
     assert study["preregistration"]["tag"] == "prereg/1633-1"
-    # The post hoc per-process rerun ran at a later harness commit than the registered comparison.
-    per_process = doc["sources"][pipeline.rel(pipeline.RESULTS31 / "exploratory-pdi-per-process.json")]
-    assert per_process["harness_commit"] != study["harness_commit"]
+    # Each store's recorded harness commit is that store's own, not the study's.
+    for name, source in doc["sources"].items():
+        if "harness_commit" in source:
+            stored = _store(name)
+            assert source["harness_commit"] == (stored.get("harness_commit") or stored["harness"]["git_commit"]), name
+
+
+def test_fig1_refuses_a_class_name_outside_the_registered_vocabulary(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    source = pipeline.RESULTS31 / "attribution.json"
+    attribution = copy.deepcopy(ledger.json(source, pipeline.STUDY31))
+    pair = next(name for name, entry in attribution.items() if "compared_stages" in entry)
+    stage = attribution[pair]["compared_stages"][0]
+    counts = attribution[pair]["class_counts"][stage]
+    counts["renamed"] = counts.pop(next(iter(counts)))
+    ledger._parsed[pipeline.rel(source)] = attribution
+    with pytest.raises(SystemExit, match="not the registered difference classes"):
+        importlib.import_module("m2_fig1_stage_chain").render(tmp_path, ledger)
+
+
+def test_fig3_refuses_a_zero_outside_the_two_backend_pairs(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    source = pipeline.RESULTS31 / "metrics.json.gz"
+    metrics = copy.deepcopy(ledger.json(source, pipeline.STUDY31))
+    record = next(
+        record
+        for record in metrics["records"]
+        if record["row"] == 5
+        and record["options"].get("stage") == "pdsi"
+        and record["options"]["pair"] == pipeline.PAIRS31[2]
+    )
+    record["values"]["d"] = 0.0
+    ledger._parsed[pipeline.rel(source)] = metrics
+    with pytest.raises(SystemExit, match="d = 0 are no longer exactly"):
+        importlib.import_module("m2_fig3_max_d_ecdf").render(tmp_path, ledger)
 
 
 def test_study31_refuses_metrics_that_cite_another_manifest() -> None:
