@@ -491,8 +491,15 @@ After the workflow completes:
 9. Confirm Zenodo made a record for `vX.Y.Z` and that the concept DOI in
    `CITATION.cff` and `README.md` resolves to it. If those files carry no DOI yet,
    add it in a follow-up PR.
-10. Close the release's milestone once its open issues have moved:
-    `gh api -X PATCH repos/monocongo/climate_indices/milestones/N -f state=closed`.
+10. The maintainer closes the release's milestone once its open issues have moved.
+    GitHub reads the number in this path, and a title such as `3.4.0` closes a
+    different milestone, so list them and require `open=0` first:
+
+    ```bash
+    gh api "repos/monocongo/climate_indices/milestones?state=open" --jq '.[] | "\(.number) \(.title) open=\(.open_issues)"'
+    ```
+
+    Then run `gh api -X PATCH repos/monocongo/climate_indices/milestones/N -f state=closed`.
 11. Open an issue in each downstream repository that pins `climate-indices`, asking
     it to read *Numerical changes* before it moves the pin.
 
@@ -790,8 +797,9 @@ for a bad one is `cargo yank`.
    heading is added when that release is prepared.
 5. Add the crates.io link to the next release notes or the README when the
    maintainer asks for it.
-6. After a stable release, close the crate's milestone (such as `crate-X.Y.Z`) once
-   its open issues have moved, with the command in step 10 of *Post-release checks*.
+6. After a stable release, the maintainer closes the crate's milestone (such as
+   `crate-X.Y.Z`) once its open issues have moved, with the lookup and command in
+   step 10 of *Post-release checks*.
 
 ### Published-crate consumer smoke test
 
