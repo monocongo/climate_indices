@@ -49,6 +49,10 @@ Thornthwaite PET loses its upper bound, and xarray SPEI and Thornthwaite PET
 gain bounds. Computed xarray outputs no longer copy the input's valid range. See
 [Output range metadata](deprecations/api-changes.md#output-range-metadata).
 
+`standardized_output_bounds()` and `spi_output_attributes()` in
+`climate_indices.cf_metadata_registry` are deprecated and will be removed in
+4.0.0; see [CF range helpers](deprecations/api-changes.md#cf-range-helpers-deprecated-in-340).
+
 `pdsi()` no longer returns 0.00 where it cannot compute PDSI. A location's record
 ends at its first missing month, and a location that cannot be calibrated raises
 `ConvergenceError` or is NaN in a spatial block.
