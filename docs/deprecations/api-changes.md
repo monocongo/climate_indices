@@ -164,15 +164,18 @@ The changelog lists the size of each change.
   A custom `xarray_adapter` function that ran with its default value there now receives
   your value.
 
-**What to change:** pass `Periodicity.monthly`, `Periodicity.daily` or
-`Periodicity.hourly`.
+**What to change:** pass `Periodicity.monthly` or `Periodicity.daily`.
+`Periodicity.hourly` standardizes only with `Distribution.empirical`; the gamma and Pearson
+transforms raise `InvalidArgumentError` for it.
 
 `pdsi()` needs complete precipitation and PET from the start of the record, not only from
 the start of the Calibration Period, through the end of that period. End the Calibration
 Period at the last complete year. Calibration also fails if a K factor is not finite, for
 example where a calendar month has zero departure. Handle `ConvergenceError` for a single
-series and NaN for a cell in a block. A missing month after the Calibration Period makes
-that month and every later month NaN; a single series gives no warning.
+series and NaN for a cell in a block. A single series whose precipitation is entirely
+missing does not raise: `pdsi()` returns NaN outputs, so check them for NaN too. A missing
+month after the Calibration Period makes that month and every later month NaN; a single
+series gives no warning.
 
 ### Output range metadata
 
