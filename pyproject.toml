@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "climate_indices"
-version = '3.3.0'
+version = '3.4.0'
 description = 'Python tools for drought, fire weather, flood potential, energy, and power-system reliability.'
 authors = [{name = "James Adams", email = "monocongo@gmail.com"}]
 readme = 'README.md'

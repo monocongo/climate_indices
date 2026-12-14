@@ -2,7 +2,7 @@
 name = "climate-indices"
 description = "Pure-Rust kernels for drought, fire weather, flood, empirical distributions, runs, compound metrics, and aggregation"
 # independent 0.x track, not the workspace or PyPI version (docs/adr/0021)
-version = "0.1.1"
+version = "0.2.0"
 edition.workspace = true
 rust-version = "1.85"
 license.workspace = true
