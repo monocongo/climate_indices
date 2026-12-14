@@ -472,22 +472,69 @@ class TestSpatialKernelEquivalence:
         )
 
     def test_all_missing_grid_returns_missing(self, gridded_monthly_precip):
-        """An entirely missing grid short-circuits to all-NaN output."""
+        """An entirely missing grid short-circuits to all-NaN output, without the gamma warning."""
         all_missing = np.full(gridded_monthly_precip.shape, np.nan)
 
-        result = indices.spi(
-            all_missing,
-            scale=3,
-            distribution=indices.Distribution.gamma,
-            data_start_year=1980,
-            calibration_year_initial=_CALIBRATION_START,
-            calibration_year_final=_CALIBRATION_END,
-            periodicity=compute.Periodicity.monthly,
-            spatial_time_major=True,
-        )
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+
+            result = indices.spi(
+                all_missing,
+                scale=3,
+                distribution=indices.Distribution.gamma,
+                data_start_year=1980,
+                calibration_year_initial=_CALIBRATION_START,
+                calibration_year_final=_CALIBRATION_END,
+                periodicity=compute.Periodicity.monthly,
+                spatial_time_major=True,
+            )
 
         assert result.shape == all_missing.shape
         assert np.all(np.isnan(result))
+        assert not [warning for warning in caught if "Mean of empty slice" in str(warning.message)]
+
+    def test_missing_cell_in_gamma_block_warns(self, gridded_monthly_precip):
+        """A cell missing for the whole record warns inside an otherwise valid gamma block."""
+        values = gridded_monthly_precip.values.copy()
+        values[:, 1, 0] = np.nan
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+
+            result = indices.spi(
+                values,
+                scale=3,
+                distribution=indices.Distribution.gamma,
+                data_start_year=1980,
+                calibration_year_initial=_CALIBRATION_START,
+                calibration_year_final=_CALIBRATION_END,
+                periodicity=compute.Periodicity.monthly,
+                spatial_time_major=True,
+            )
+
+        assert np.all(np.isnan(result[:, 1, 0]))
+        assert np.any(~np.isnan(result[:, 0, 0]))
+        assert any("Mean of empty slice" in str(warning.message) for warning in caught)
+
+    def test_cell_with_data_only_after_calibration_warns(self):
+        """A cell with no calibration-period data warns even when it is fit on its own."""
+        values = np.full((40, 12), np.nan)
+        values[31:, :] = 2.0
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+
+            indices.spi(
+                values,
+                scale=3,
+                distribution=indices.Distribution.gamma,
+                data_start_year=1981,
+                calibration_year_initial=_CALIBRATION_START,
+                calibration_year_final=_CALIBRATION_END,
+                periodicity=compute.Periodicity.monthly,
+            )
+
+        assert any("Mean of empty slice" in str(warning.message) for warning in caught)
 
     def test_ambiguous_gridded_input_must_be_declared(self, gridded_monthly_precip):
         """A block whose first cell axis is the period length has to be declared.
