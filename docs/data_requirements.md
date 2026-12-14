@@ -114,8 +114,9 @@ rejects unrecognized declarations.
   step with `np.nanmean`, so a NaN inside the calibration period does not block
   the normal, non-NaN cells can still receive finite percentages from the
   remaining values, and the NaN cell's own output stays NaN.
-- A gamma fit emits `RuntimeWarning: Mean of empty slice` when a calendar step of a
-  cell has no positive value in the Calibration Period. See
+- A gamma fit on a plain array emits `RuntimeWarning: Mean of empty slice` when a
+  calendar step of a cell has no positive value in the Calibration Period. A
+  `MaskedArray` input warns nothing and returns masked parameters instead. See
   [Masked grids](#masked-grids).
 - Zero precipitation is data, meaning a dry period, not a missing value, and is
   preserved. Zero-inflated series are a distribution-fitting concern, not a
@@ -142,10 +143,14 @@ rejects unrecognized declarations.
 A gridded gamma fit (`spi()`, `fit_diagnostics()`) can emit
 `RuntimeWarning: Mean of empty slice` for a cell with no data in the Calibration
 Period, such as an ocean cell or one outside a land mask. The cell's results are
-NaN and the warning is expected. It appears only when that cell is fit in the same
-block as cells that have data. An input or Dask chunk with no data at all, or a
-grid with one spatial dimension, whose cells are fit one at a time, returns NaN
-without it, so the same grid can warn under one chunking and not under another.
+NaN and the warning is expected. It depends on the calendar step and on the array
+the fit receives, not on the chunking alone: a step with no positive value warns
+whenever that array holds at least one value that is not NaN, so a cell with data
+only outside the Calibration Period warns even when it is fit on its own, and a
+block that mixes missing and valid cells warns. A `MaskedArray` block is the
+exception, because its masked reductions warn nothing. An input or Dask chunk
+whose every value is missing returns NaN without the warning, so the same grid
+can warn under one chunking and not under another.
 To silence it, install a filter once, before you compute:
 
 ```python
@@ -156,7 +161,13 @@ warnings.filterwarnings("ignore", message="Mean of empty slice", category=Runtim
 
 - The same warning marks a cell whose calendar step has no positive value, such as
   a desert month that is always zero. The filter hides that case too.
+- Thornthwaite PET (`pet()`, `pet_thornthwaite()`) emits the same message, and
+  there a calendar month with no data makes that cell's whole PET output NaN, not
+  only that month. The filter hides that signal too.
 - The filter is process-wide, so it also hides this warning from your own code.
+- The filter also preempts a warnings-as-errors setting, so the promotion to an
+  exception that the [native dispatch contract](architecture.md#optional-rust-backend)
+  preserves no longer happens.
 - Do not scope it with `warnings.catch_warnings()` around a threaded Dask run.
   That context manager saves and restores process-wide state, so concurrent
   threads can lose or leak the filter.
