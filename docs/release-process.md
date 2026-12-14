@@ -75,7 +75,7 @@ namespace and never publishes to PyPI.
    SINCE="$(git log -1 --format=%cs "$PREV")"
    gh pr list -R monocongo/climate_indices --state merged --label numerical-change \
      --limit 200 --search "merged:>=$SINCE" --json number,title --jq '.[] | "#\(.number) \(.title)"'
-   git log --no-merges --format='%h %s' "$PREV..origin/main" -- src crates
+   git log --no-merges --format='%h %s' "$PREV..origin/main" -- src crates uv.lock
    ```
 
 8. Check licence and lineage for everything new since that tag. No new code may derive
@@ -89,8 +89,10 @@ namespace and never publishes to PyPI.
    change a dependency manifest:
 
    ```bash
+   PREV=vX.Y.Z
    git log --no-merges --format='%h %s' "$PREV..origin/main" -- pyproject.toml uv.lock Cargo.lock 'crates/*/Cargo.toml'
    ```
+
 9. Run validation locally.
 10. Open a PR into `main`.
 11. The maintainer merges after review and passing CI; agents never merge.
