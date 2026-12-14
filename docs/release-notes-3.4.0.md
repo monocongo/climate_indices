@@ -1,6 +1,6 @@
 # climate_indices 3.4.0 release notes
 
-Version 3.4.0 is unreleased. It rewrites the L-moment estimators, adds censored
+Released 2026-12-14. It rewrites the L-moment estimators, adds censored
 and zero-inflated fits, moves more kernels to Rust, and marks the
 self-calibrating Palmer index experimental. See the
 [full changelog](https://github.com/monocongo/climate_indices/blob/main/CHANGELOG.md)
