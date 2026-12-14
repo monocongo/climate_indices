@@ -161,7 +161,7 @@ fn prepare<S>(
         return false;
     }
     if cell.started || cell.poisoned {
-        let gap_days = cell.gap_days.max(0) + 1;
+        let gap_days = cell.gap_days.max(0).saturating_add(1);
         cell.gap_days = gap_days;
         let poisons = match policy {
             MissingDayPolicy::Propagate => true,
@@ -436,6 +436,13 @@ mod tests {
         let values = run.values.unwrap();
         assert_eq!(column(&values, 0), vec![None, Some(1.0), Some(2.0)]);
         assert_eq!(run.trailing_gap_days.unwrap()[0], 0);
+    }
+
+    #[test]
+    fn the_gap_count_saturates_instead_of_wrapping() {
+        let weather = Array2::from_elem((2, 3), false);
+        let run = run_increment(&weather, &array![i64::MAX, -1, -1], false).unwrap();
+        assert_eq!(run.trailing_gap_days.unwrap()[0], i64::MAX);
     }
 
     #[test]

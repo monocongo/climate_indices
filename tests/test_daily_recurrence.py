@@ -44,7 +44,7 @@ def _gapped(days: list[int]) -> np.ndarray:
 class _Case:
     name: str
     run: Callable[..., object]
-    state_with_gaps: Callable[[], object]
+    state_with_gaps: Callable[[np.ndarray], object]
 
 
 def _ffmc(series: np.ndarray, month: np.ndarray, **kwargs: object) -> object:
@@ -75,40 +75,46 @@ def _cffwis(series: np.ndarray, month: np.ndarray, **kwargs: object) -> object:
     return fire.cffwis(series, series, series, series, _LATITUDE, month, **kwargs)
 
 
-def _cffwis_state_with_gaps() -> fire.CFFWISState:
+def _cffwis_state_with_gaps(gaps: np.ndarray) -> fire.CFFWISState:
     return fire.CFFWISState(
-        ffmc=fire.FFMCState(ffmc=np.asarray(85.0), trailing_gap_days=_OVERFLOW_GAP),
-        dmc=fire.DMCState(dmc=np.asarray(6.0), trailing_gap_days=_OVERFLOW_GAP),
-        dc=fire.DCState(dc=np.asarray(15.0), trailing_gap_days=_OVERFLOW_GAP),
+        ffmc=fire.FFMCState(ffmc=np.asarray(85.0), trailing_gap_days=gaps),
+        dmc=fire.DMCState(dmc=np.asarray(6.0), trailing_gap_days=gaps),
+        dc=fire.DCState(dc=np.asarray(15.0), trailing_gap_days=gaps),
     )
+
+
+def _gap_counts(state: object) -> list[np.ndarray]:
+    if isinstance(state, fire.CFFWISState):
+        return [state.ffmc.trailing_gap_days, state.dmc.trailing_gap_days, state.dc.trailing_gap_days]
+    return [state.trailing_gap_days]
 
 
 _CASES = [
     _Case(
         "ffmc",
         _ffmc,
-        lambda: fire.FFMCState(ffmc=np.asarray(85.0), trailing_gap_days=_OVERFLOW_GAP),
+        lambda gaps: fire.FFMCState(ffmc=np.asarray(85.0), trailing_gap_days=gaps),
     ),
     _Case(
         "dmc",
         _dmc,
-        lambda: fire.DMCState(dmc=np.asarray(6.0), trailing_gap_days=_OVERFLOW_GAP),
+        lambda gaps: fire.DMCState(dmc=np.asarray(6.0), trailing_gap_days=gaps),
     ),
     _Case(
         "dc",
         _dc,
-        lambda: fire.DCState(dc=np.asarray(15.0), trailing_gap_days=_OVERFLOW_GAP),
+        lambda gaps: fire.DCState(dc=np.asarray(15.0), trailing_gap_days=gaps),
     ),
     _Case(
         "kbdi",
         _kbdi,
-        lambda: fire.KBDIState(
+        lambda gaps: fire.KBDIState(
             kbdi=np.asarray(0.0),
             wet_spell_precipitation=np.asarray(0.0),
-            trailing_gap_days=_OVERFLOW_GAP,
+            trailing_gap_days=gaps,
         ),
     ),
-    _Case("api", _api, lambda: APIState(api=np.asarray(0.0), trailing_gap_days=_OVERFLOW_GAP)),
+    _Case("api", _api, lambda gaps: APIState(api=np.asarray(0.0), trailing_gap_days=gaps)),
     _Case("cffwis", _cffwis, _cffwis_state_with_gaps),
 ]
 
@@ -162,9 +168,27 @@ def test_gap_policy_routes_through_the_one_runtime(
 @pytest.mark.parametrize("case", _CASES, ids=_IDS)
 def test_trailing_gap_days_rejects_int64_overflow(case: _Case) -> None:
     """Every recurrence applies the same gap-count bound, above 2**63."""
-    overflow_state = case.state_with_gaps()
+    overflow_state = case.state_with_gaps(_OVERFLOW_GAP)
     with pytest.raises(InvalidArgumentError, match="trailing_gap_days"):
         case.run(_BASE, _MONTH, initial_state=overflow_state)
+
+
+@pytest.mark.parametrize(("nan_policy", "max_gap_days"), [("propagate", 0), ("bridge", 1)])
+@pytest.mark.parametrize("case", _CASES, ids=_IDS)
+def test_gap_counter_saturates_at_int64_max(case: _Case, nan_policy: str, max_gap_days: int) -> None:
+    """int64 max is a valid resume state, and further missing days hold it instead of wrapping."""
+    top = np.iinfo(np.int64).max
+    result = case.run(
+        _gapped(list(range(_N_DAYS))),
+        _MONTH,
+        initial_state=case.state_with_gaps(np.asarray(top)),
+        return_state=True,
+        nan_policy=nan_policy,
+        max_gap_days=max_gap_days,
+    )
+
+    for gaps in _gap_counts(_outcome(case, result)[1]):
+        assert gaps == top
 
 
 @pytest.mark.parametrize("case", _CASES, ids=_IDS)
