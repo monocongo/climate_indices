@@ -50,11 +50,14 @@ The Rust crate `climate-indices` follows its own track and has its own
 - The documentation gives a supported warning filter for the `Mean of empty slice`
   warning from cells with no data in a masked grid (#1882).
 
-### Removed
+### Deprecated
 
-- `cf_metadata_registry.standardized_output_bounds` and the `output_scale` parameter of
-  `cf_metadata_registry.spi_output_attributes`. Neither was documented or is part of the Stable API (README, *API stability*); see the [migration guide](docs/deprecations/api-changes.md#output-range-metadata)
-  (#1875).
+- `cf_metadata_registry.standardized_output_bounds` and
+  `cf_metadata_registry.spi_output_attributes` emit a deprecation warning and are scheduled
+  for removal in 4.0.0. Both return their 3.3.0 values, including the `output_scale`
+  bounds. Neither was documented or is part of the Stable API; see the
+  [migration guide](docs/deprecations/api-changes.md#cf-range-helpers-deprecated-in-340)
+  (#1875, #1909).
 
 ### Fixed
 
