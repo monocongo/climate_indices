@@ -4,6 +4,57 @@ All notable changes to the `climate-indices` crate are recorded here. The crate
 follows its own `0.x` version track, independent of the `climate_indices` Python
 distribution, and uses [Semantic Versioning](https://semver.org/).
 
+## 0.2.0 - 2026-12-14
+
+Existing public items keep their signatures, but fitted and Palmer results move.
+The minimum Rust version stays 1.85.
+
+### Added
+
+- `beta` module: the method-of-moments fit and the CDF of the beta distribution (#1432).
+- `gev` module: the generalized extreme-value fit by L-moments (#1864).
+- `zero_inflated` module: fit and CDF of a zero-inflated Pearson III, GEV or generalized
+  logistic mixture (#1755).
+- `lmoments::censored_lmoments` and `lmoments::fit_censored` for left-censored samples
+  (#1755, #1787).
+- `ClimateError::InvalidInput`, a new variant of the non-exhaustive error enum.
+
+### Changed
+
+- The sample L-moments and the Pearson III and generalized logistic fits are rewritten
+  from the Hosking and Wallis (1997) equations (#1745, #1800).
+- The self-calibrating Palmer kernels are marked experimental; their licence terms are
+  undetermined (#1885).
+- `LICENSE` adds the SciPy notice for the ported root finder.
+
+### Fixed
+
+- `pearson::pearson_parameters` fits the non-zero values only; exact zeros count only in
+  the probability of zero (#1562).
+- A constant sample with a rounding residue has no L-moments, so its fit is invalid.
+- The Palmer recursion flushes only the months still pending at the end of a record, each
+  with its own PMDI, and gives an exact PMDI tie to X1 (#1665, #1666).
+- Palmer soil water loss handles zero available water capacity (#1662, #1664).
+- `recurrence` saturates the trailing gap count at the `i64` maximum instead of wrapping
+  (#1146).
+
+### Numerical changes
+
+Changes against 0.1.1:
+
+- `pearson::pearson_parameters`: location, scale and skewness change for samples with
+  exact zeros. The shape now solves its incomplete-beta relation instead of a rational
+  approximation, which moves skewness by up to about 1.5e-5, relative. An L-skewness of
+  at most 1e-8 in magnitude, formerly 1e-6, is fitted as normal. Probabilities computed
+  from these parameters change with them (#1562, #1745, #1751).
+- `loglogistic::loglogistic_parameters`: location moves by up to 1.03e-5, relative, for
+  shapes below 1e-3 in magnitude, and scale by up to 3.68e-5 near unit shape (#1800).
+  Elsewhere the changes are at rounding level.
+- `palmer_pdi` and `palmer_wells`: PDSI, PHDI and PMDI change for months pending at the
+  end of a record and for exact PMDI ties. Water loss changes where available water
+  capacity is zero (#1662, #1665, #1666).
+- `recurrence`: output changes only for a gap count at the `i64` maximum (#1146).
+
 ## 0.1.1 - 2026-11-03
 
 This entry records the stable `0.1.1` release. It is not an `-rc.N` prerelease

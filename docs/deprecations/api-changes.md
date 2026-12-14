@@ -133,7 +133,41 @@ time-integrated window total. Only metadata changes; fitted
 values are identical. Code that assumed `units == "1"` on `beta`, `loc`, or `scale`
 should read `attrs.get("units")` instead. Unit conversion is out of scope.
 
-## Output range metadata
+## Upgrade considerations for 3.4.0
+
+Version 3.4.0 has no deprecations. It removes two undocumented names and changes some
+results, output attributes, and error behavior.
+
+### Refit Pearson Type III parameters (3.4.0)
+
+**What a user sees:** SPI, SPEI and SPAI values fitted to Pearson Type III differ from
+3.3.0, because the gamma shape now solves its incomplete-beta relation.
+Zeros and traces also score higher where the fitted distribution has mass below zero.
+
+**How to detect it:** look for saved Pearson `fitting_params`, or stored values that a
+later run compares with new ones.
+
+**What to change:** fit the parameters again and recompute the stored values.
+The changelog lists the size of each change.
+
+### Calls that now raise or compute (3.4.0)
+
+**What a user sees:**
+
+- A `compute` function given a periodicity that is not a `Periodicity` member raises
+  `PeriodicityError`, also where 3.3.0 accepted it.
+- `pdsi()` raises `ConvergenceError` for a single series that it cannot calibrate, and
+  returns NaN for such a cell in a spatial block, where 3.3.0 returned zeros or partly
+  finite output.
+- A NumPy or scalar secondary input now reaches the kernel under Dask and `apply_ufunc`.
+  A custom `xarray_adapter` function that ran with its default value there now receives
+  your value.
+
+**What to change:** pass `Periodicity.monthly`, `Periodicity.daily` or
+`Periodicity.hourly`. Handle the error or the NaN where a record has gaps in its
+Calibration Period.
+
+### Output range metadata
 
 Computed xarray outputs, including those that the KBDI CLI writes, omit the input
 variable's `valid_min`, `valid_max`, `valid_range`, and `actual_range` attributes.

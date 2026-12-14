@@ -5,6 +5,119 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.0] - unreleased
+
+See the [release notes](docs/release-notes-3.4.0.md) and
+[migration guidance](docs/deprecations/api-changes.md#upgrade-considerations-for-340).
+The Rust crate `climate-indices` follows its own track and has its own
+[changelog](crates/climate-indices/CHANGELOG.md).
+
+### Added
+
+- **`climate_indices.lmoments`** adds the sample L-moments `samlmu`, the estimators
+  `pelglo`, `pelgev` and `pelpe3`, and the CDFs `cdfglo`, `cdfgev` and `cdfpe3` (#1744).
+- **Censored and zero-inflated fits** in `lmoments`: `samlmu_censored` returns partial
+  L-moments of a left-censored sample, `fit_censored` fits GEV, GLO or Pearson Type III
+  to one, and `fit_zero_inflated` and `cdf_zero_inflated` work with the mixture
+  `p0 + (1 - p0) F(x)` (#1749, #1756, #1786).
+- **`FitDiagnostics.zero_mass`** and the xarray `zero_mass` variable report the
+  probability mass at zero per calendar step and cell. For Pearson Type III,
+  `suitability.pit_uniformity()` takes it as the optional `zero_mass` argument (#1773).
+
+### Changed
+
+- **`climate_indices.lmoments`** is a clean-room rewrite from Hosking and Wallis (1997).
+  SPI and SPEI outputs do not change from the rewrite itself (#1744).
+- The **self-calibrating Palmer path** (`scpdsi()`) is marked experimental. It was written
+  with reference to GPL-3 source and its licence terms are undetermined; see
+  [Palmer provenance](docs/licensing.md#palmer-provenance) (#1885). The CF `description`
+  attribute of the CLI's `scpdsi` NetCDF output says so (#1905).
+- **Declared output ranges** (`valid_min`, `valid_max`) are defined once, so the CLI and
+  the xarray functions agree. The CLI no longer bounds the Palmer outputs to ±10 or
+  Thornthwaite PET to 10000, PNP declares no range, xarray SPEI and Thornthwaite PET gain
+  theirs, and `--pack` writes bounds in storage units (#1875).
+- With the Rust extension, the **censored L-moments, zero-inflated fit and CDF, censored
+  GEV and GLO fit, beta fit and CDF, and GEV fit** run in Rust, and Pearson III,
+  log-logistic and GEV use the native inverse normal (#1432, #1787, #1833, #1864, #1866).
+- **`suitability.pit_uniformity()`** accepts a Pearson Type III marked zero probability
+  above `p0`, which the corrected SPI can emit, and requires a calendar step's marked
+  probabilities to share one value (#1758).
+- The stateful xarray adapter (KBDI, CFFWIS, Antecedent Precipitation Index) no longer
+  copies time-first inputs (#1735).
+- The documentation gives a supported warning filter for the `Mean of empty slice`
+  warning from cells with no data in a masked grid (#1882).
+
+### Removed
+
+- `cf_metadata_registry.standardized_output_bounds` and the `output_scale` parameter of
+  `cf_metadata_registry.spi_output_attributes`. Neither was documented; see the [migration guide](docs/deprecations/api-changes.md#output-range-metadata)
+  (#1875).
+
+### Fixed
+
+- **Pearson Type III SPI** scores zeros and traces from `p0 + (1 - p0) F(0)`, so the CDF
+  no longer jumps above zero where the fitted support reaches below it (#1758).
+- **Pearson Type III fits** near an L-skewness of ±1 take the shape from a series; the
+  previous root cancelled there (#1751).
+- The **Rust log-logistic fit** agrees with the Python fit at small and near-unit shapes
+  (#1800).
+- **`pdsi()`** no longer returns 0.00 where PDSI cannot be computed. The first missing
+  month ends a location's record. A location that cannot be calibrated raises
+  `ConvergenceError` for a single series and is NaN in a spatial block. The default xarray
+  calibration period now ends at the last year with a December (#1710).
+- **xarray outputs** no longer copy the input's `valid_min`, `valid_max`, `valid_range` or
+  `actual_range`, which could make a CF reader mask drought values (#1849).
+- **NumPy secondary inputs** now reach the kernel under Dask and `apply_ufunc`. Calls that
+  ignored them or raised `TypeError`, including `spei()` with Dask precipitation and a
+  NumPy PET, now compute (#1872).
+- **EDDI and percentage of normal** on xarray input no longer require 30 calibration years
+  for a record with missing months; they fit no distribution (#1772).
+- Every `compute` path raises **`PeriodicityError`** for an invalid periodicity. Some
+  previously accepted it, for example a string with a two-dimensional fit (#1039).
+- `compute.FittedDistribution` raises `ValueError` for a distribution it cannot fit
+  (`normal`, `t_location_scale`) instead of failing with a `KeyError` (#1832).
+- The daily recurrences saturate **`trailing_gap_days`** at the int64 maximum instead of
+  wrapping, and accept that value on resume (#1146).
+- `suitability` raises `InvalidArgumentError`, not `TypeError`, for mismatched coordinates
+  whose names have mixed types (#1759).
+- `CITATION.cff` validates against the CFF schema (#1804).
+
+### Numerical changes
+
+Changes against 3.3.0:
+
+- **Pearson Type III fits** (SPI, SPEI and SPAI) now solve the gamma shape against its
+  incomplete-beta relation on both backends, not by a rational approximation. Skewness
+  moves by up to about 1.5e-5 (relative), and committed 6-month SPI scores by up to 4.3e-5
+  (median 6.5e-7). An L-skewness of at most 1e-8 in magnitude, formerly 1e-6, is fitted as
+  normal. Refit saved Pearson parameters to match (#1745).
+- **Pearson Type III SPI and `standardized_index()` zeros and traces** score higher where
+  the fitted support reaches below zero, in every zero-handling mode. In a six-year SPI-1
+  example with `classic` handling, a zero moves from -0.97 to -0.83; positive values are
+  unchanged (#1758).
+- **Pearson Type III fits within 1e-3 of unit L-skewness:** native and Python scale and
+  skewness differed by up to 2.1e-7 (relative) and now agree (#1751).
+- **Native log-logistic fit:** location moves by up to 1.03e-5 (relative) for shapes below
+  1e-3 in magnitude, and scale by up to 3.68e-5 near unit shape, onto the Python values
+  (#1800).
+- **Native inverse normal:** SPI (Pearson III) and SPEI (Pearson III, log-logistic, GEV)
+  can move by at most 2 ULP (2.2e-16) (#1833).
+- **Native GEV fit:** SPEI (GEV) agrees with the Python fit within 3.2e-14 absolute and
+  6.7e-13 relative (#1864).
+- **Native beta fit and CDF:** `standardized_index()` with beta, `energy.srepi` and
+  `energy.standardized_demand_index` agree with the Python path within
+  `rtol = atol = 1e-10` (#1432).
+- **Native censored GEV and GLO fits** (new in this release) can differ from the Python
+  fit by up to about 2e-9 at 50% censoring with a shape near zero (#1787).
+- **Goodness of fit:** `fit_diagnostics` and `suitability` statistics for gamma, Pearson
+  III and GEV now use each family's transform CDF and can differ by about 1e-14. Gamma
+  `fit_diagnostics` gives a negative value a CDF of 0 in the K-S statistic instead of NaN,
+  and a supplied fit with a non-finite `prob_zero` scores NaN (#1832).
+- **SPAI Pearson III** under `np.errstate(all="ignore")` with the extension can differ by
+  up to 3e-14 (#1834).
+- **PDSI, PHDI and PMDI:** records with a gap change, including a few months before a later
+  gap (#1710). Complete records with whole calibration years do not change.
+
 ## [3.3.0] - 2026-11-25
 
 See the [release notes](docs/release-notes-3.3.0.md) and
