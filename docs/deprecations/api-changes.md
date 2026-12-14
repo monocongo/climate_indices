@@ -142,7 +142,8 @@ results, output attributes, and error behavior.
 
 **What a user sees:** SPI, SPEI and SPAI values fitted to Pearson Type III differ from
 3.3.0, because the gamma shape now solves its incomplete-beta relation.
-Zeros and traces also score higher where the fitted distribution has mass below zero.
+Zeros and traces also score higher in calendar steps whose probability of zero is above 0
+and whose fitted distribution has mass below zero.
 
 **How to detect it:** look for saved Pearson `fitting_params`, or stored values that a
 later run compares with new ones.
@@ -164,8 +165,14 @@ The changelog lists the size of each change.
   your value.
 
 **What to change:** pass `Periodicity.monthly`, `Periodicity.daily` or
-`Periodicity.hourly`. Handle the error or the NaN where a record has gaps in its
-Calibration Period.
+`Periodicity.hourly`.
+
+`pdsi()` needs complete precipitation and PET from the start of the record, not only from
+the start of the Calibration Period, through the end of that period. End the Calibration
+Period at the last complete year. Calibration also fails if a K factor is not finite, for
+example where a calendar month has zero departure. Handle `ConvergenceError` for a single
+series and NaN for a cell in a block. A missing month after the Calibration Period makes
+that month and every later month NaN; a single series gives no warning.
 
 ### Output range metadata
 

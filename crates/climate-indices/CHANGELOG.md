@@ -25,7 +25,8 @@ The minimum Rust version stays 1.85.
   from the Hosking and Wallis (1997) equations (#1745, #1800).
 - The self-calibrating Palmer kernels are marked experimental; their licence terms are
   undetermined (#1885).
-- `LICENSE` adds the SciPy notice for the ported root finder.
+- `LICENSE` adds the SciPy notice for the ported root finder and the Cephes notices for
+  the incomplete-beta port.
 
 ### Fixed
 
@@ -33,8 +34,9 @@ The minimum Rust version stays 1.85.
   the probability of zero (#1562).
 - A constant sample with a rounding residue has no L-moments, so its fit is invalid.
 - The Palmer recursion flushes only the months still pending at the end of a record, each
-  with its own PMDI, and gives an exact PMDI tie to X1 (#1665, #1666).
-- Palmer soil water loss handles zero available water capacity (#1662, #1664).
+  with its own PMDI (#1665, #1666), and gives an exact PMDI tie to X1 (#1662).
+- Palmer soil water loss divides by the total capacity of both layers; `water_balance`
+  output does not change (#1664).
 - `recurrence` saturates the trailing gap count at the `i64` maximum instead of wrapping
   (#1146).
 
@@ -50,9 +52,10 @@ Changes against 0.1.1:
 - `loglogistic::loglogistic_parameters`: location moves by up to 1.03e-5, relative, for
   shapes below 1e-3 in magnitude, and scale by up to 3.68e-5 near unit shape (#1800).
   Elsewhere the changes are at rounding level.
-- `palmer_pdi` and `palmer_wells`: PDSI, PHDI and PMDI change for months pending at the
-  end of a record and for exact PMDI ties. Water loss changes where available water
-  capacity is zero (#1662, #1665, #1666).
+- `palmer_pdi`: PDSI, PHDI and PMDI can change for already resolved months that 0.1.1
+  overwrote at the end of a record. PMDI also changes for months still pending before the
+  last one (#1665, #1666).
+- `palmer_pdi` and `palmer_wells`: PMDI changes for exact ties (#1662).
 - `recurrence`: output changes only for a gap count at the `i64` maximum (#1146).
 
 ## 0.1.1 - 2026-11-03

@@ -27,7 +27,7 @@ The Rust crate `climate-indices` follows its own track and has its own
 ### Changed
 
 - **`climate_indices.lmoments`** is a clean-room rewrite from Hosking and Wallis (1997).
-  SPI and SPEI outputs do not change from the rewrite itself (#1744).
+  Pearson Type III, log-logistic and GEV fits change; see *Numerical changes* (#1744, #1745).
 - The **self-calibrating Palmer path** (`scpdsi()`) is marked experimental. It was written
   with reference to GPL-3 source and its licence terms are undetermined; see
   [Palmer provenance](docs/licensing.md#palmer-provenance) (#1885). The CF `description`
@@ -36,9 +36,11 @@ The Rust crate `climate-indices` follows its own track and has its own
   the xarray functions agree. The CLI no longer bounds the Palmer outputs to ±10 or
   Thornthwaite PET to 10000, PNP declares no range, xarray SPEI and Thornthwaite PET gain
   theirs, and `--pack` writes bounds in storage units (#1875).
-- With the Rust extension, the **censored L-moments, zero-inflated fit and CDF, censored
-  GEV and GLO fit, beta fit and CDF, and GEV fit** run in Rust, and Pearson III,
-  log-logistic and GEV use the native inverse normal (#1432, #1787, #1833, #1864, #1866).
+- With the Rust extension and `np.errstate(all="ignore")`, the **censored L-moments,
+  zero-inflated fit and CDF, censored GEV and GLO fit, beta fit and CDF, and GEV fit** can
+  run in Rust, and Pearson III, log-logistic and GEV use the native inverse normal. NumPy's
+  default error policy stays in Python, except in the `suitability` CDF and bootstrap-refit
+  calls, which set `all="ignore"` themselves (#1432, #1787, #1833, #1864, #1866).
 - **`suitability.pit_uniformity()`** accepts a Pearson Type III marked zero probability
   above `p0`, which the corrected SPI can emit, and requires a calendar step's marked
   probabilities to share one value (#1758).
@@ -50,17 +52,16 @@ The Rust crate `climate-indices` follows its own track and has its own
 ### Removed
 
 - `cf_metadata_registry.standardized_output_bounds` and the `output_scale` parameter of
-  `cf_metadata_registry.spi_output_attributes`. Neither was documented; see the [migration guide](docs/deprecations/api-changes.md#output-range-metadata)
+  `cf_metadata_registry.spi_output_attributes`. Neither was documented or is part of the Stable API (README, *API stability*); see the [migration guide](docs/deprecations/api-changes.md#output-range-metadata)
   (#1875).
 
 ### Fixed
 
-- **Pearson Type III SPI** scores zeros and traces from `p0 + (1 - p0) F(0)`, so the CDF
-  no longer jumps above zero where the fitted support reaches below it (#1758).
-- **Pearson Type III fits** near an L-skewness of ±1 take the shape from a series; the
-  previous root cancelled there (#1751).
-- The **Rust log-logistic fit** agrees with the Python fit at small and near-unit shapes
-  (#1800).
+- **Pearson Type III SPI** scores zeros and traces from `p0 + (1 - p0) F(0)` where the
+  probability of zero `p0` is above 0, so the CDF no longer jumps above zero where the
+  fitted support reaches below it (#1758).
+- **Log-logistic fits** at small and near-unit shapes no longer lose digits to
+  cancellation, in Python or Rust (#1744, #1800).
 - **`pdsi()`** no longer returns 0.00 where PDSI cannot be computed. The first missing
   month ends a location's record. A location that cannot be calibrated raises
   `ConvergenceError` for a single series and is NaN in a spatial block. The default xarray
@@ -75,7 +76,8 @@ The Rust crate `climate-indices` follows its own track and has its own
 - Every `compute` path raises **`PeriodicityError`** for an invalid periodicity. Some
   previously accepted it, for example a string with a two-dimensional fit (#1039).
 - `compute.FittedDistribution` raises `ValueError` for a distribution it cannot fit
-  (`normal`, `t_location_scale`) instead of failing with a `KeyError` (#1832).
+  (`normal`, `t_location_scale`) instead of failing with a `KeyError` or silently applying
+  the log-logistic transform (#1832).
 - The daily recurrences saturate **`trailing_gap_days`** at the int64 maximum instead of
   wrapping, and accept that value on resume (#1146).
 - `suitability` raises `InvalidArgumentError`, not `TypeError`, for mismatched coordinates
@@ -84,22 +86,25 @@ The Rust crate `climate-indices` follows its own track and has its own
 
 ### Numerical changes
 
-Changes against 3.3.0:
+Changes against 3.3.0. Entries marked *Native* apply only where a call reaches the Rust
+extension: float64 input under `np.errstate(all="ignore")`, or in those `suitability` calls.
 
 - **Pearson Type III fits** (SPI, SPEI and SPAI) now solve the gamma shape against its
   incomplete-beta relation on both backends, not by a rational approximation. Skewness
-  moves by up to about 1.5e-5 (relative), and committed 6-month SPI scores by up to 4.3e-5
-  (median 6.5e-7). An L-skewness of at most 1e-8 in magnitude, formerly 1e-6, is fitted as
-  normal. Refit saved Pearson parameters to match (#1745).
-- **Pearson Type III SPI and `standardized_index()` zeros and traces** score higher where
-  the fitted support reaches below zero, in every zero-handling mode. In a six-year SPI-1
+  moves by up to about 1.5e-5 (relative). Committed 6-month SPI scores move by up to 4.3e-5
+  (median 6.5e-7), and SPEI values in a synthetic 40-year monthly series moved by up to
+  1.7e-4. An L-skewness of at most 1e-8 in magnitude, formerly 1e-6, is fitted as normal.
+  Refit saved Pearson parameters to match (#1745, #1751).
+- **Pearson Type III SPI and `standardized_index()` zeros and traces** score higher in
+  calendar steps whose probability of zero is above 0 and whose fitted support reaches
+  below zero, in every zero-handling mode. In a six-year SPI-1
   example with `classic` handling, a zero moves from -0.97 to -0.83; positive values are
   unchanged (#1758).
-- **Pearson Type III fits within 1e-3 of unit L-skewness:** native and Python scale and
-  skewness differed by up to 2.1e-7 (relative) and now agree (#1751).
-- **Native log-logistic fit:** location moves by up to 1.03e-5 (relative) for shapes below
-  1e-3 in magnitude, and scale by up to 3.68e-5 near unit shape, onto the Python values
-  (#1800).
+- **Log-logistic and GEV fits** (SPEI, both backends): log-logistic location changes for
+  shapes between 1e-6 and 1e-3 in magnitude, and scale near unit shape. On constructed
+  extreme samples, the Rust fit's location moved by 1.03e-5 (relative, for a location near
+  zero) and its scale by 3.68e-5. Other log-logistic and GEV fits can change at rounding
+  level (#1744, #1800).
 - **Native inverse normal:** SPI (Pearson III) and SPEI (Pearson III, log-logistic, GEV)
   can move by at most 2 ULP (2.2e-16) (#1833).
 - **Native GEV fit:** SPEI (GEV) agrees with the Python fit within 3.2e-14 absolute and
@@ -108,15 +113,20 @@ Changes against 3.3.0:
   `energy.standardized_demand_index` agree with the Python path within
   `rtol = atol = 1e-10` (#1432).
 - **Native censored GEV and GLO fits** (new in this release) can differ from the Python
-  fit by up to about 2e-9 at 50% censoring with a shape near zero (#1787).
+  fit by up to about 2e-9 at 50% censoring with a shape near zero. Near the 0.999
+  censored-share limit the shape is poorly determined, and one tested heavy-tailed GLO
+  sample differed by 3.8e-2 (relative) (#1787).
 - **Goodness of fit:** `fit_diagnostics` and `suitability` statistics for gamma, Pearson
-  III and GEV now use each family's transform CDF and can differ by about 1e-14. Gamma
+  III and GEV now use each family's transform CDF, which moves them by about 1e-14, apart
+  from the fit changes above. Gamma
   `fit_diagnostics` gives a negative value a CDF of 0 in the K-S statistic instead of NaN,
   and a supplied fit with a non-finite `prob_zero` scores NaN (#1832).
 - **SPAI Pearson III** under `np.errstate(all="ignore")` with the extension can differ by
   up to 3e-14 (#1834).
-- **PDSI, PHDI and PMDI:** records with a gap change, including a few months before a later
-  gap (#1710). Complete records with whole calibration years do not change.
+- **PDSI, PHDI, PMDI and Z-index:** records with a gap change. All four are NaN from the
+  first missing month onward, and PDSI, PHDI and PMDI can change in a few months before a
+  later gap. A location that cannot be calibrated raises or is NaN. Complete records with
+  whole calibration years and finite K factors do not change (#1710).
 
 ## [3.3.0] - 2026-11-25
 
