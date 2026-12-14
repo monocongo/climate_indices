@@ -39,7 +39,7 @@ _GEV_DISTRIBUTION = indices.Distribution.gev
 def test_spei_gev_at_several_scales(monkeypatch, precips_mm_monthly, pet_thornthwaite_mm, scale):
     run = _spei(precips_mm_monthly, pet_thornthwaite_mm, scale, _GEV_DISTRIBUTION)
     rust, python, calls = _rust_and_python(monkeypatch, run)
-    # only the fit is native: the GEV CDF and the inverse normal stay NumPy and SciPy
+    # the fit and the inverse normal are native; the GEV CDF stays NumPy
     assert calls == _GEV
     _assert_parity(rust, python)
     assert np.isfinite(python[scale - 1 :]).any()

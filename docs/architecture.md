@@ -332,7 +332,7 @@ xarray adapter) uses them:
 | Thom closed-form block of `compute.gamma_parameters` | `gamma::gamma_parameters` |
 | `scipy.stats.gamma.cdf` and zero-mass mixing in `compute.transform_fitted_gamma` | `gamma::gamma_probabilities` |
 | sorted CDFs and KS D statistics in the single-series `compute._check_goodness_of_fit_gamma` | `gamma::gamma_ks_statistics` |
-| `scipy.stats.norm.ppf` in `compute.transform_fitted_gamma` | `special::norm_ppf` |
+| `scipy.stats.norm.ppf` in `_distributions._scale.to_output_scale` (gamma, beta, Pearson III, log-logistic, GEV) | `special::norm_ppf` |
 | the year loop of `eto.eto_thornthwaite` | `eto::thornthwaite` |
 | the day loop of `eto.eto_hargreaves` | `eto::hargreaves` |
 | FAO-56 Eq 6 in `pm_eto.pm_eto` | `pm_eto::pm_eto` |
@@ -753,7 +753,7 @@ Which path an input takes, and why. Every row is asserted by
 the GLO fit, and a column that cannot be fitted keeps zeros and `valid == false`, as in Python. A Rust block CDF
 measured slower than the NumPy one (8.5 to 8.6 ms against 5.0 ms on a (40, 12, 1000) block; a one-off measurement
 of a prototype that is not in the tree), so `_distributions.gev.cdf` has no dispatcher and `spei_gev` in
-`tests/parity_registry.py` lists `gev_parameters` alone. The fit runs 17 to 21 times faster than Python on that
+`tests/parity_registry.py` lists no CDF kernel. The fit runs 17 to 21 times faster than Python on that
 block, 13 times in one earlier, quieter run, and 130 to 155 times faster on one monthly series
 (`benchmarks/README.md`, `Native GEV fit`), where `cargo bench -p climate-indices --bench kernels -- gev` times the
 kernel alone.

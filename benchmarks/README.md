@@ -2522,5 +2522,98 @@ on a (40, 12) block. The kernel alone took the same 8.6 ms, so the cost is not d
 likely reason is that NumPy's vectorised `log1p` and `exp` beat the scalar libm calls the kernel makes;
 the formula is three transcendental calls per value, and that was not isolated further.
 `_distributions.gev.cdf` therefore has no dispatcher, and `spei_gev` in `tests/parity_registry.py`
-lists only `gev_parameters`. A faster kernel would need vectorised `log1p` and `exp` of its own, a
+lists no CDF kernel. A faster kernel would need vectorised `log1p` and `exp` of its own, a
 larger change than this fit.
+
+## Native inverse normal for Pearson III, log-logistic and GEV (#1833)
+
+These three fits now use the `norm_ppf` kernel for the last step, as gamma and beta already did. The snippet
+times SPEI on a 40-year, 38 x 87 monthly grid with and without that one kernel, so both runs use the same
+build and every other native kernel. It asserts that the outputs differ, which shows the kernel was reached,
+and that they agree at `rtol = atol = 1e-10`. Build the extension first and keep the machine quiet.
+
+```bash
+uv run maturin develop --release
+PYTHONPATH="$PWD" uv run python - <<'PY'
+import logging
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path("benchmarks").resolve()))
+from rust_vs_python import native_policy
+
+from climate_indices import compute
+from climate_indices.drought import indices
+
+logging.getLogger("climate_indices").setLevel(logging.WARNING)
+native = compute._native
+
+
+class WithoutNormPpf:
+    """The extension as these three fits used it before #1833: the inverse normal stays SciPy."""
+
+    def __getattr__(self, name):
+        if name == "norm_ppf":
+            raise AttributeError(name)
+        return getattr(native, name)
+
+
+rng = np.random.default_rng(1833)
+# 40 years of monthly values on a 38 x 87 grid
+precip = rng.gamma(2.0, 40.0, size=(480, 38, 87))
+pet = rng.gamma(4.0, 15.0, size=(480, 38, 87))
+
+
+def run(distribution, backend):
+    compute._native = backend
+    try:
+        return indices.spei(
+            precips_mm=precip,
+            pet_mm=pet,
+            scale=3,
+            distribution=distribution,
+            periodicity=compute.Periodicity.monthly,
+            data_start_year=1981,
+            calibration_year_initial=1981,
+            calibration_year_final=2020,
+            spatial_time_major=True,
+        )
+    finally:
+        compute._native = native
+
+
+for name in ("loglogistic", "gev", "pearson"):
+    distribution = indices.Distribution[name]
+    with native_policy():
+        after, before = run(distribution, native), run(distribution, WithoutNormPpf())
+        np.testing.assert_allclose(after, before, rtol=1e-10, atol=1e-10)
+        difference = float(np.nanmax(np.abs(after - before)))
+        assert difference > 0.0, "both runs took the same inverse normal"
+        best = {"before": float("inf"), "after": float("inf")}
+        for repeat in range(7):
+            for label in ("before", "after") if repeat % 2 else ("after", "before"):
+                backend = native if label == "after" else WithoutNormPpf()
+                start = time.perf_counter()
+                run(distribution, backend)
+                best[label] = min(best[label], time.perf_counter() - start)
+    print(
+        f"{name:<12} SciPy={best['before'] * 1e3:8.1f} ms norm_ppf={best['after'] * 1e3:8.1f} ms "
+        f"speedup={best['before'] / best['after']:.2f}x max|diff|={difference:.1e}",
+        flush=True,
+    )
+PY
+```
+
+Measured on an Apple silicon laptop (10 cores, load average 4 to 7) in a release build, best of seven
+interleaved runs, over three runs of the snippet:
+
+| SPEI distribution | SciPy inverse normal (ms) | `norm_ppf` (ms) | Speedup |
+| --- | --- | --- | --- |
+| log-logistic | 58.9 to 59.3 | 49.2 to 49.5 | 1.19x to 1.21x |
+| GEV | 56.4 to 56.8 | 46.9 to 47.3 | 1.20x to 1.21x |
+| Pearson III | 420 to 424 | 411 to 414 | 1.02x to 1.03x |
+
+The largest difference in any run was 2.2e-16.
