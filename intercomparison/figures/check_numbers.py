@@ -103,10 +103,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("files", nargs="+", type=Path)
     parser.add_argument("--ledger", type=Path, default=LEDGER)
     args = parser.parse_args(argv)
-    entries = json.loads(args.ledger.read_text(encoding="utf-8"))["entries"]
+    try:
+        entries = json.loads(args.ledger.read_text(encoding="utf-8"))["entries"]
+        if not isinstance(entries, dict) or not all(isinstance(entry["text"], str) for entry in entries.values()):
+            raise ValueError("expected an entries object with text for each key")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"{args.ledger}: invalid ledger: {exc}", file=sys.stderr)
+        return 1
     status = 0
     for path in args.files:
-        for problem in problems(path.read_text(encoding="utf-8"), entries):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            print(f"{path}: {exc}", file=sys.stderr)
+            status = 1
+            continue
+        for problem in problems(text, entries):
             print(f"{path}: {problem}", file=sys.stderr)
             status = 1
     return status

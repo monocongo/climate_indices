@@ -292,6 +292,18 @@ def test_check_numbers(text: str, expected: list[str]) -> None:
     assert check_numbers.problems(text, LEDGER) == expected
 
 
+def test_check_numbers_reports_bad_inputs(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    ledger, draft = tmp_path / "numbers.json", tmp_path / "draft.tex"
+    args = [str(draft), "--ledger", str(ledger)]
+    ledger.write_text('{"entries": {"months": {}}}', encoding="utf-8")
+    assert check_numbers.main(args) == 1
+    assert f"{ledger}: invalid ledger" in capsys.readouterr().err
+    ledger.write_text(json.dumps({"entries": LEDGER}), encoding="utf-8")
+    draft.write_bytes(b"\xff")
+    assert check_numbers.main(args) == 1
+    assert f"{draft}:" in capsys.readouterr().err
+
+
 def test_check_numbers_exit_status(tmp_path: Path) -> None:
     ledger = tmp_path / "numbers.json"
     ledger.write_text(json.dumps({"entries": LEDGER}), encoding="utf-8")
