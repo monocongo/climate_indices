@@ -45,7 +45,8 @@ Fosberg FFWI, HDW, and Haines kernels are not included.
 
 ## Usage
 
-The following example uses the published `0.2.0` release:
+The following example is for `0.2.0`. Until
+[crates.io](https://crates.io/crates/climate-indices) lists that version, use `0.1.1`:
 
 ```toml
 [dependencies]
