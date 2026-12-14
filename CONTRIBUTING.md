@@ -172,7 +172,8 @@ vocabulary at `src/climate_indices/CONTEXT.md`):
   (including the approved reliability design in ADR-0026),
   `docs/ai-assisted-development.md`,
   `docs/algorithm_refs/`, `docs/architecture.md`,
-  `docs/project-overview.md`, `docs/floating_point_best_practices.md`
+  `docs/project-overview.md`, `docs/floating_point_best_practices.md`,
+  `docs/pre-registration.md`
 - Internal: `docs/agent/`, `docs/audits/`, `docs/design/`,
   `docs/research/fire-indices-cli-approach.md`,
   `docs/research/interactive-climate-explorer-landscape.md`,
