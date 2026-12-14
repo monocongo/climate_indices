@@ -66,8 +66,9 @@ namespace and never publishes to PyPI.
 7. Give the changelog entry a `### Numerical changes` section that says which outputs
    moved and by how much, or that none did. Start from the merged pull requests
    labelled `numerical-change`, then read every commit since that tag that touches
-   numerical code: the label is required only for a changed fixture, and any subject,
-   not only `fix`, can shift output. Set `PREV` to the last release tag:
+   numerical code: the label is required only for a changed fixture, no gate applies
+   it, and any subject, not only `fix`, can shift output. Set `PREV` to the last
+   release tag:
 
    ```bash
    PREV=vX.Y.Z
