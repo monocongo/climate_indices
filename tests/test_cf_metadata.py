@@ -499,12 +499,18 @@ def test_registry_remains_importable_from_the_adapter() -> None:
     ],
 )
 def test_deprecated_range_helpers_keep_their_3_3_0_returns(output_scale: str, bounds: dict[str, float]) -> None:
-    with pytest.warns(ClimateIndicesDeprecationWarning, match="standardized_output_bounds") as caught:
+    with pytest.warns(
+        ClimateIndicesDeprecationWarning,
+        match=r"standardized_output_bounds.*since version 3\.4\.0.*removed in version 4\.0\.0",
+    ) as caught:
         assert cf_metadata_registry.standardized_output_bounds(output_scale) == bounds
     # the warning points at the caller, so a user can find the line to change
     assert caught[0].filename == __file__
     # the bounds replacement alone would drop zero_handling and references, so the warning names both
-    with pytest.warns(ClimateIndicesDeprecationWarning, match=r"spi_output_attributes.*spi\(\) writes zero_handling"):
+    with pytest.warns(
+        ClimateIndicesDeprecationWarning,
+        match=r"spi_output_attributes.*since version 3\.4\.0.*spi\(\) writes zero_handling.*version 4\.0\.0",
+    ):
         assert cf_metadata_registry.spi_output_attributes("classic", output_scale) == {
             "zero_handling": "classic",
             "references": CF_METADATA["spi"]["references"],
