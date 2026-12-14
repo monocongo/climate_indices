@@ -45,7 +45,7 @@ SUPPLEMENTAL = parity_registry.Entry(
     parity_registry.MONTHLY,
     conftest.compute,
     lambda values: parity_registry._spei(values, indices.Distribution.pearson),
-    frozenset({"pearson_parameters", "pearson_ks_statistics", "pearson_cdf"}),
+    frozenset({"pearson_parameters", "pearson_ks_statistics", "pearson_cdf", "norm_ppf"}),
 )
 DISPATCHES = tuple(conftest.NATIVE_FAMILIES.values())
 
