@@ -68,12 +68,14 @@ namespace and never publishes to PyPI.
    labelled `numerical-change`, then read every commit since that tag that touches
    numerical code: the label is required only for a changed fixture, no gate applies
    it, and any subject, not only `fix`, can shift output. Merge commits stay in the
-   list, because resolving a conflict can change output. Read each one with
-   `git show --remerge-diff`, which prints what the merge changed beyond Git's
-   automatic merge, and nothing for a clean one; plain `git show` can hide a
-   resolution that kept one side. Set `PREV` to the last release tag. The block
-   fetches first, so the scan reads the current `main`; if `main` moves before the
-   candidate is recorded, run it again and update the section:
+   list, because resolving a conflict can change output; `--full-history` keeps a
+   merge that Git's default history simplification would drop for matching one
+   parent. Read each one with `git show --remerge-diff`, which prints what the merge
+   changed beyond Git's automatic merge, and nothing for a clean one; plain
+   `git show` can hide a resolution that kept one side. Set `PREV` to the last
+   release tag. The block fetches first, so the scan reads the current `main`; if
+   `main` moves before the candidate is recorded, run it again and update the
+   section:
 
    ```bash
    git fetch -q origin
@@ -81,7 +83,7 @@ namespace and never publishes to PyPI.
    SINCE="$(git log -1 --format=%cs "$PREV")"
    gh pr list -R monocongo/climate_indices --state merged --label numerical-change \
      --limit 200 --search "merged:>=$SINCE" --json number,title --jq '.[] | "#\(.number) \(.title)"'
-   git log --format='%h %s' "$PREV..origin/main" -- src crates uv.lock
+   git log --full-history --format='%h %s' "$PREV..origin/main" -- src crates uv.lock
    ```
 
 8. Check licence and lineage for everything new since that tag. No new code may derive
