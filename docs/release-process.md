@@ -83,7 +83,7 @@ namespace and never publishes to PyPI.
    SINCE="$(git log -1 --format=%cs "$PREV")"
    gh pr list -R monocongo/climate_indices --state merged --label numerical-change \
      --limit 200 --search "merged:>=$SINCE" --json number,title --jq '.[] | "#\(.number) \(.title)"'
-   git log --full-history --format='%h %s' "$PREV..origin/main" -- src crates uv.lock
+   git log --full-history --format='%h %s' "$PREV..origin/main" -- src crates Cargo.lock uv.lock
    ```
 
 8. Check licence and lineage for everything new since that tag. No new code may derive
