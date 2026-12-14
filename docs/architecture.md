@@ -185,7 +185,7 @@ process_climate_indices = "climate_indices.__main__:main"
   - PHDI (Palmer Hydrological Drought Index)
   - PMDI (Palmer Modified Drought Index)
   - ZINDEX (Palmer Z-Index)
-  - scPDSI (Self-calibrated Palmer Drought Severity Index), available through the NumPy `palmer.scpdsi()` API
+  - scPDSI (Self-calibrated Palmer Drought Severity Index), available through the NumPy `palmer.scpdsi()` API. It is [experimental](licensing.md#palmer-provenance).
 
 **Key Algorithms**:
 1. **SPI/SPEI Computation**:

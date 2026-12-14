@@ -1,5 +1,10 @@
 //! Wells-lineage Palmer recursion behind self-calibrating PDSI.
 //!
+//! **Experimental.** The self-calibrating path was written with reference to
+//! GPL-3 source, its licence terms are undetermined, and a later release may
+//! rewrite it and change its results. See
+//! [Palmer provenance](https://github.com/monocongo/climate_indices/blob/main/docs/licensing.md#palmer-provenance).
+//!
 //! Reference: Wells, Goddard, and Hayes (2004), "A Self-Calibrating Palmer
 //! Drought Severity Index", J. Climate 17(12), 2335-2351.
 //!

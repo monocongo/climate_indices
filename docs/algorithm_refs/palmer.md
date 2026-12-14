@@ -11,6 +11,14 @@ precipitation, PET, and available water capacity:
 - Palmer Z-Index
 - Self-calibrated Palmer Drought Severity Index (scPDSI)
 
+:::{warning}
+scPDSI is **experimental**. The self-calibrating path (`scpdsi()`, its
+calibration, and their Rust ports) was written with reference to GPL-3 source,
+its licence terms are undetermined, and a later release may rewrite it and
+change its results. See [Licensing](../licensing.md#palmer-provenance).
+PDSI, PHDI, PMDI, and the Z-Index from `pdsi()` are not affected.
+:::
+
 The public NumPy APIs are `climate_indices.drought.palmer.pdsi()` and
 `climate_indices.drought.palmer.scpdsi()`. `climate_indices.pdsi()` accepts labeled
 xarray inputs and returns an `xr.Dataset` of the four standard outputs

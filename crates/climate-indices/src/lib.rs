@@ -20,7 +20,8 @@
 //! - [`aggregation`] provides trailing Timescale sums and means.
 //! - [`eto`] and [`pm_eto`] provide PET; [`pnp`] and [`pci`] provide precipitation indices.
 //! - [`palmer`], [`palmer_zindex`], [`palmer_pdi`], [`palmer_wells`], and
-//!   [`self_calibration`] provide the Palmer and scPDSI kernels.
+//!   [`self_calibration`] provide the Palmer and scPDSI kernels (scPDSI is
+//!   experimental).
 //! - [`fire`] provides KBDI, CFFWIS moisture codes, ISI, BUI, FWI, DSR,
 //!   and overwinter Drought Code, but not Fosberg FFWI, HDW, or Haines.
 //! - [`flood`] provides effective precipitation, EDI, Flood Index, and API kernels.
