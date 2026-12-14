@@ -181,9 +181,6 @@ def test_max_gap_days_rejects_an_allowance_the_counter_cannot_reach(case: _Case)
         case.run(_BASE, _MONTH, nan_policy="bridge", max_gap_days=2**63)
 
 
-_TOP_GAP = int(np.iinfo(np.int64).max)
-
-
 @pytest.mark.parametrize(("nan_policy", "max_gap_days"), [("propagate", 0), ("bridge", 1)])
 @pytest.mark.parametrize(
     ("supplied", "expected"),
