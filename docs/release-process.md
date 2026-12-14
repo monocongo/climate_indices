@@ -599,7 +599,8 @@ once for the rehearsal pre-release and once for the stable version, as *Crate
 rehearsal* below describes.
 
 1. Set `version` in `crates/climate-indices/Cargo.toml` to the version being
-   published (`X.Y.Z`, or `X.Y.Z-rc.N` for the rehearsal), then refresh the member
+   published (`X.Y.Z`, or `X.Y.Z-rc.N` for the rehearsal); the crate paragraph in
+   step 1 of *Pre-release checklist* gives the bump rule. Then refresh the member
    version recorded in `Cargo.lock`. Every crate gate runs with `--locked`, and a
    stale lock fails them:
    ```bash
