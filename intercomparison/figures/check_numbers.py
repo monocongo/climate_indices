@@ -6,7 +6,8 @@ A number in a ``.tex`` file passes when it is written as ``\\ledger{key}`` with 
 holds, when it equals a value the ledger prints, or when the file lists it on a
 ``% ledger-allow:`` line (years, registered thresholds, counts of figures). Comments, citations,
 cross-references, labels, file inputs, package and environment names are not scanned, and
-``\\input`` and ``\\include`` are not followed: pass every ``.tex`` file of the manuscript.
+``\\input`` and ``\\include`` are not followed. Pass each hand-written ``.tex`` file containing
+prose. Use ``make.py --check`` for generated tables and ``numbers.tex``, not this prose checker.
 """
 
 from __future__ import annotations
@@ -41,12 +42,12 @@ DECIMAL = re.compile(r"(?:\d+(?:,\d{3})*)?\.\d+(?:[eE][+-]?\d+)?")  # also .05; 
 INTEGER = re.compile(r"\d+(?:,\d{3})*(?:[eE][+-]?\d+)?(?!\w)")  # one glued to letters (H1a, 4d266838) is a name
 SIGN = re.compile(r"(?<![\w.-])-")  # a minus sign, unless it joins a word or a range (1931--1990)
 ALLOW = re.compile(r"^\s*%\s*ledger-allow:(.*)$")
-COMMENT = re.compile(r"(?<!\\)%.*")
-KEYED = re.compile(r"\\ledger\{([^}]*)\}")
+COMMENT = re.compile(r"(?<!\\)((?:\\\\)*)%.*")  # an even number of backslashes leaves % unescaped
+KEYED = re.compile(r"\\ledger\s*\{([^{}]*)\}")
 SKIPPED = re.compile(
-    r"\\hyperref\[[^\]]*\]"  # the label only: the link text is prose
+    r"\\hyperref\s*\[[^\]]*\]"  # the label only: the link text is prose
     r"|\\(?:[a-zA-Z]*cite[a-zA-Z]*|[a-zA-Z]*ref|label|input|include|includegraphics|usepackage|documentclass"
-    r"|begin|end|url)(?![a-zA-Z])\*?(?:\[[^\]]*\])*(?:\{[^}]*\})?"
+    r"|begin|end|url)(?![a-zA-Z])\*?\s*(?:\[[^\]]*\]\s*)*(?:\{[^}]*\})?"
 )
 
 
@@ -69,26 +70,36 @@ def _numbers(text: str) -> list[str]:
     return numbers
 
 
+def _mask(match: re.Match[str]) -> str:
+    """Hide a command without changing the line numbers of the remaining prose."""
+    return " " + "\n" * match.group().count("\n")
+
+
 def problems(text: str, entries: dict[str, Any]) -> list[str]:
     """One message per unknown ledger key or unlisted number in ``text``."""
     printed = {number for entry in entries.values() for number in _numbers(_tokens(entry["text"]))}
     lines = text.splitlines()
     allowed = {number for line in lines if (match := ALLOW.match(line)) for number in match.group(1).split()}
-    found = []
-    for lineno, line in enumerate(lines, 1):
-        line = COMMENT.sub("", line)
-        found += [f"line {lineno}: unknown ledger key {key!r}" for key in KEYED.findall(line) if key not in entries]
-        line = _tokens(SKIPPED.sub(" ", KEYED.sub(" ", line)))
+    text = "\n".join(COMMENT.sub(r"\1", line) for line in lines)
+    found: list[tuple[int, str]] = []
+    lineno, start = 1, 0
+    for match in KEYED.finditer(text):
+        if (key := match.group(1)) not in entries:
+            lineno += text.count("\n", start, match.start())
+            start = match.start()
+            found.append((lineno, f"unknown ledger key {key!r}"))
+    prose = SKIPPED.sub(_mask, KEYED.sub(_mask, text))
+    for lineno, line in enumerate(prose.splitlines(), 1):
         found += [
-            f"line {lineno}: {number} is not in the ledger"
-            for number in _numbers(line)
+            (lineno, f"{number} is not in the ledger")
+            for number in _numbers(_tokens(line))
             if number not in printed and number not in allowed
         ]
-    return found
+    return [f"line {line}: {message}" for line, message in sorted(found, key=lambda item: item[0])]
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="+", type=Path)
     parser.add_argument("--ledger", type=Path, default=LEDGER)
     args = parser.parse_args(argv)
