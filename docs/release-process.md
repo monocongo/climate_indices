@@ -634,6 +634,9 @@ rehearsal* below describes.
    `PREV` set to the last stable crate tag and the `git log` pathspec narrowed to
    `-- crates Cargo.lock`. Skip `-rc.N` tags: the stable entry covers every change
    since the previous stable release, as the `0.1.0` entry repeats `0.1.0-rc.1`.
+   Over the same range, check licence and lineage as step 8 of *Pre-release checklist*
+   does, with its `git log` pathspec narrowed to `-- Cargo.lock 'crates/*/Cargo.toml'`.
+   `crate-deny` checks dependency licences, not where the crate's own code came from.
 3. Open a PR into `main`, then let the maintainer merge it after review and
    passing CI.
 4. Record the candidate on the release ticket. Run this:
