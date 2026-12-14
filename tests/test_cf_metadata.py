@@ -7,6 +7,8 @@ attributions. Adding an index means adding table rows, not new test functions.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from climate_indices.cf_metadata_registry import CF_METADATA
@@ -462,6 +464,9 @@ def test_scpdsi_description_discloses_experimental_licence_status() -> None:
         assert phrase in description
     for index_name in ("pdsi", "phdi", "pmdi", "z_index"):
         assert "description" not in CF_METADATA[index_name]
+    # The link is the disclosure, so a renamed heading must not leave the shipped anchor dead.
+    licensing = (Path(__file__).resolve().parents[1] / "docs" / "licensing.md").read_text(encoding="utf-8")
+    assert "\n## Palmer provenance\n" in licensing
 
 
 def test_registry_aliases_and_variants_stay_consistent() -> None:
