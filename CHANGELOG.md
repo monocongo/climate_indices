@@ -31,7 +31,8 @@ The Rust crate `climate-indices` follows its own track and has its own
 - The **self-calibrating Palmer path** (`scpdsi()`) is marked experimental. It was written
   with reference to GPL-3 source and its licence terms are undetermined; see
   [Palmer provenance](docs/licensing.md#palmer-provenance) (#1885). The CF `description`
-  attribute of the CLI's `scpdsi` NetCDF output says so (#1905).
+  attribute of the CLI's `scpdsi` NetCDF output says so (#1905). `THIRD_PARTY_NOTICES.md`
+  and the crate `LICENSE` carry the same notice (#1904).
 - **Declared output ranges** (`valid_min`, `valid_max`) are defined once, so the CLI and
   the xarray functions agree. The CLI no longer bounds the Palmer outputs to ±10 or
   Thornthwaite PET to 10000, PNP declares no range, xarray SPEI and Thornthwaite PET gain

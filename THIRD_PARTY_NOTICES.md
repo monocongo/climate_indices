@@ -16,7 +16,7 @@ The following components have third-party license terms:
 | SciPy Chandrupatla root finder | `crates/climate-indices/src/special/root.rs` | BSD-3-Clause |
 | NumPy pairwise summation | `crates/climate-indices/src/reduction.rs` | BSD-3-Clause |
 
-The following block preserves the original third-party notices and complete license texts.
+The following block preserves the original third-party notices and complete license texts, and a provenance notice for the self-calibrating Palmer kernels.
 
 ```text
 Third-party notices for crates/climate-indices/src/special/
@@ -252,4 +252,15 @@ chbevl.h:
 Cephes Math Library Release 2.0:  April, 1987
 Copyright 1985, 1987 by Stephen L. Moshier
 Direct inquiries to 30 Frost Street, Cambridge, MA 02140
+
+========================================================================================================================
+Provenance notice for the self-calibrating Palmer kernels
+
+The self-calibrating Palmer path (scPDSI), including its Rust ports in
+crates/climate-indices/src/palmer_wells.rs and
+crates/climate-indices/src/self_calibration.rs, was written with reference to the
+source of Sibada/scPDSI (GPL-3), a port of the Wells, Goddard and Hayes C++. It is not
+a clean-room implementation. The project does not vendor the upstream Sibada/scPDSI
+source files. The licence terms for this implementation remain undetermined.
+See https://github.com/monocongo/climate_indices/blob/main/docs/licensing.md#palmer-provenance
 ```

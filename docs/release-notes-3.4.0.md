@@ -38,7 +38,8 @@ Python.
 `scpdsi()` was written with reference to GPL-3 source, and the licence terms of
 this implementation are undetermined. Its results and its licence status may
 change in any release. PDSI, PHDI, PMDI and the Z-index are unaffected. See
-[Palmer provenance](licensing.md#palmer-provenance).
+[Palmer provenance](licensing.md#palmer-provenance). `THIRD_PARTY_NOTICES.md` and
+the crate `LICENSE` carry the same notice.
 
 ## Check output attributes and missing-data handling
 

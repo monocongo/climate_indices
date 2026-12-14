@@ -25,8 +25,9 @@ The minimum Rust version stays 1.85.
   from the Hosking and Wallis (1997) equations (#1745, #1800).
 - The self-calibrating Palmer kernels are marked experimental; their licence terms are
   undetermined (#1885).
-- `LICENSE` adds the SciPy notice for the ported root finder and the Cephes notices for
-  the incomplete-beta port.
+- `LICENSE` adds the SciPy notice for the ported root finder, the Cephes notices for
+  the incomplete-beta port and a provenance notice for the self-calibrating Palmer
+  kernels (#1904).
 
 ### Fixed
 

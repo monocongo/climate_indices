@@ -39,6 +39,8 @@ written with reference to the source of `Sibada/scPDSI` (GPL-3), a port of the
 Wells, Goddard and Hayes C++. It is not a clean-room implementation.
 The project does not vendor the upstream `Sibada/scPDSI` source files.
 The licence terms for this project's self-calibrating implementation remain undetermined.
+The [third-party notices](https://github.com/monocongo/climate_indices/blob/main/THIRD_PARTY_NOTICES.md) and the crate's
+[combined LICENSE](https://github.com/monocongo/climate_indices/blob/main/crates/climate-indices/LICENSE) repeat this statement.
 Issue [#1765](https://github.com/monocongo/climate_indices/issues/1765) tracks a clean-room rewrite.
 The [Palmer provenance record](https://github.com/monocongo/climate_indices/blob/main/docs/algorithm_refs/palmer-provenance.md#provenance-and-licence-statement)
 gives the history and the evidence.
