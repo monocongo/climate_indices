@@ -65,16 +65,16 @@ namespace and never publishes to PyPI.
    `uv run scripts/generate_llms_txt.py` and commit `llms.txt` and `llms-full.txt`.
 7. Give the changelog entry a `### Numerical changes` section that says which outputs
    moved and by how much, or that none did. Start from the merged pull requests
-   labelled `numerical-change`, then read every fix commit, whatever its case, that
-   touches numerical code: the label is required only for a changed fixture, and a fix
-   can shift output without one. Set `PREV` to the last release tag:
+   labelled `numerical-change`, then read every commit since that tag that touches
+   numerical code: the label is required only for a changed fixture, and any subject,
+   not only `fix`, can shift output. Set `PREV` to the last release tag:
 
    ```bash
    PREV=vX.Y.Z
    SINCE="$(git log -1 --format=%cs "$PREV")"
    gh pr list -R monocongo/climate_indices --state merged --label numerical-change \
      --limit 200 --search "merged:>=$SINCE" --json number,title --jq '.[] | "#\(.number) \(.title)"'
-   git log --no-merges -i --format='%h %s' --grep='^fix' "$PREV..origin/main" -- src crates
+   git log --no-merges --format='%h %s' "$PREV..origin/main" -- src crates
    ```
 
 8. Check licence and lineage for everything new since that tag. No new code may derive
