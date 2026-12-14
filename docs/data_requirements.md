@@ -139,11 +139,14 @@ rejects unrecognized declarations.
 
 ## Masked grids
 
-A gridded gamma fit (`spi()`, `fit_diagnostics()`) emits
+A gridded gamma fit (`spi()`, `fit_diagnostics()`) can emit
 `RuntimeWarning: Mean of empty slice` for a cell with no data in the Calibration
 Period, such as an ocean cell or one outside a land mask. The cell's results are
-NaN and the warning is expected. To silence it, install a filter once, before you
-compute:
+NaN and the warning is expected. It appears only when that cell is fit in the same
+block as cells that have data. An input or Dask chunk with no data at all, or a
+grid with one spatial dimension, whose cells are fit one at a time, returns NaN
+without it, so the same grid can warn under one chunking and not under another.
+To silence it, install a filter once, before you compute:
 
 ```python
 import warnings
