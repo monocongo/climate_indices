@@ -33,7 +33,8 @@ namespace and never publishes to PyPI.
    | Fix with no output shift beyond tolerance | patch |
 
    A default that changes only where the last release raised or returned invalid output (for
-   example zeros) is a fix (row 2).
+   example zeros) is not major. Number it by row 2 if output moves beyond an existing
+   fixture's tolerance, and by row 4 if it does not.
 
    On the crate's `0.x` track, an addition that keeps the public API working raises the
    patch number, as `0.1.0` to `0.1.1` did, and a breaking change or an output move
