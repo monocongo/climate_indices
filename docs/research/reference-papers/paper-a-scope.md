@@ -53,7 +53,7 @@ The cells that rest on the translation, by `lineage.json`:
 
 The SPI rows use the Pearson III fit, whose Python and Rust forms are both clean-room.
 SPI `climate_indices` / R `SPEI`, a core pair, would be the first independent SPI pair in the core.
-The SPEI rows also needed a clean-room Rust log-logistic fit, which #1829 delivered (#1800).
+The SPEI rows also needed a clean-room Rust log-logistic fit, which #1829 delivered (#1800), except `climate_indices` with R `SEI`, whose `lmme` fit excludes log-logistic.
 This file reclassifies nothing; the amendment is the next step (see [Not done](#not-done)).
 
 ## Rules
