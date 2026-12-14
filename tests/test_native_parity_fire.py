@@ -811,10 +811,8 @@ def test_default_error_policies_keep_the_python_path(monkeypatch) -> None:
 
 @pytest.mark.parametrize(
     "options",
-    [
-        {"nan_policy": "bridge", "max_gap_days": 2**63},
-        {"spin_up": 2**63},
-    ],
+    # max_gap_days cannot exceed int64 (the counter's maximum), so only spin_up can be wider
+    [{"spin_up": 2**63}],
 )
 def test_an_option_wider_than_the_binding_keeps_the_python_path(monkeypatch, options) -> None:
     """Options the Rust integer types cannot represent fall back instead of overflowing."""

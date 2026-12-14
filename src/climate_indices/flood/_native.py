@@ -138,7 +138,7 @@ def api_recurrence(
         nan_policy: str,
         max_gap_days: int,
     ) -> tuple[npt.NDArray[np.float64] | None, npt.NDArray[np.int64] | None] | None:
-        # public validation accepts any non-negative integer; one the binding
+        # public validation accepts any non-negative spin_up; one the binding
         # cannot represent stays on the Python path instead of overflowing
         if spin_up > _MAX_NATIVE_OPTION or max_gap_days > _MAX_NATIVE_OPTION:
             return None

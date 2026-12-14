@@ -32,6 +32,7 @@ _BASE = np.array([20.0, 25.0, 30.0, 15.0, 22.0, 28.0, 12.0, 18.0])
 _LATITUDE = np.asarray(45.0)
 _MONTH = np.asarray([1, 1, 2, 2, 3, 3, 4, 4])
 _OVERFLOW_GAP = np.asarray(1e19)
+_TOP_GAP = int(np.iinfo(np.int64).max)
 
 
 def _gapped(days: list[int]) -> np.ndarray:
@@ -44,7 +45,7 @@ def _gapped(days: list[int]) -> np.ndarray:
 class _Case:
     name: str
     run: Callable[..., object]
-    state_with_gaps: Callable[[], object]
+    state_with_gaps: Callable[[np.ndarray], object]
 
 
 def _ffmc(series: np.ndarray, month: np.ndarray, **kwargs: object) -> object:
@@ -75,40 +76,46 @@ def _cffwis(series: np.ndarray, month: np.ndarray, **kwargs: object) -> object:
     return fire.cffwis(series, series, series, series, _LATITUDE, month, **kwargs)
 
 
-def _cffwis_state_with_gaps() -> fire.CFFWISState:
+def _cffwis_state_with_gaps(gaps: np.ndarray) -> fire.CFFWISState:
     return fire.CFFWISState(
-        ffmc=fire.FFMCState(ffmc=np.asarray(85.0), trailing_gap_days=_OVERFLOW_GAP),
-        dmc=fire.DMCState(dmc=np.asarray(6.0), trailing_gap_days=_OVERFLOW_GAP),
-        dc=fire.DCState(dc=np.asarray(15.0), trailing_gap_days=_OVERFLOW_GAP),
+        ffmc=fire.FFMCState(ffmc=np.asarray(85.0), trailing_gap_days=gaps),
+        dmc=fire.DMCState(dmc=np.asarray(6.0), trailing_gap_days=gaps),
+        dc=fire.DCState(dc=np.asarray(15.0), trailing_gap_days=gaps),
     )
+
+
+def _gap_counts(state: object) -> list[np.ndarray]:
+    if isinstance(state, fire.CFFWISState):
+        return [state.ffmc.trailing_gap_days, state.dmc.trailing_gap_days, state.dc.trailing_gap_days]
+    return [state.trailing_gap_days]
 
 
 _CASES = [
     _Case(
         "ffmc",
         _ffmc,
-        lambda: fire.FFMCState(ffmc=np.asarray(85.0), trailing_gap_days=_OVERFLOW_GAP),
+        lambda gaps: fire.FFMCState(ffmc=np.asarray(85.0), trailing_gap_days=gaps),
     ),
     _Case(
         "dmc",
         _dmc,
-        lambda: fire.DMCState(dmc=np.asarray(6.0), trailing_gap_days=_OVERFLOW_GAP),
+        lambda gaps: fire.DMCState(dmc=np.asarray(6.0), trailing_gap_days=gaps),
     ),
     _Case(
         "dc",
         _dc,
-        lambda: fire.DCState(dc=np.asarray(15.0), trailing_gap_days=_OVERFLOW_GAP),
+        lambda gaps: fire.DCState(dc=np.asarray(15.0), trailing_gap_days=gaps),
     ),
     _Case(
         "kbdi",
         _kbdi,
-        lambda: fire.KBDIState(
+        lambda gaps: fire.KBDIState(
             kbdi=np.asarray(0.0),
             wet_spell_precipitation=np.asarray(0.0),
-            trailing_gap_days=_OVERFLOW_GAP,
+            trailing_gap_days=gaps,
         ),
     ),
-    _Case("api", _api, lambda: APIState(api=np.asarray(0.0), trailing_gap_days=_OVERFLOW_GAP)),
+    _Case("api", _api, lambda gaps: APIState(api=np.asarray(0.0), trailing_gap_days=gaps)),
     _Case("cffwis", _cffwis, _cffwis_state_with_gaps),
 ]
 
@@ -162,9 +169,42 @@ def test_gap_policy_routes_through_the_one_runtime(
 @pytest.mark.parametrize("case", _CASES, ids=_IDS)
 def test_trailing_gap_days_rejects_int64_overflow(case: _Case) -> None:
     """Every recurrence applies the same gap-count bound, above 2**63."""
-    overflow_state = case.state_with_gaps()
+    overflow_state = case.state_with_gaps(_OVERFLOW_GAP)
     with pytest.raises(InvalidArgumentError, match="trailing_gap_days"):
         case.run(_BASE, _MONTH, initial_state=overflow_state)
+
+
+@pytest.mark.parametrize("max_gap_days", [2**63, np.uint64(2**63)], ids=["python-int", "uint64"])
+@pytest.mark.parametrize("case", _CASES, ids=_IDS)
+def test_max_gap_days_rejects_an_allowance_the_counter_cannot_reach(case: _Case, max_gap_days: int) -> None:
+    """An allowance above int64 would never be exceeded, so it is rejected rather than silently ignored."""
+    with pytest.raises(InvalidArgumentError, match="max_gap_days"):
+        case.run(_BASE, _MONTH, nan_policy="bridge", max_gap_days=max_gap_days)
+
+
+@pytest.mark.parametrize(("nan_policy", "max_gap_days"), [("propagate", 0), ("bridge", 1)])
+@pytest.mark.parametrize(
+    ("supplied", "expected"),
+    [(_TOP_GAP, _TOP_GAP), (-1, None)],
+    ids=["saturated", "never-started"],
+)
+@pytest.mark.parametrize("case", _CASES, ids=_IDS)
+def test_gap_counter_saturates_or_stays_never_started(
+    case: _Case, nan_policy: str, max_gap_days: int, supplied: int, expected: object
+) -> None:
+    """int64 max holds there instead of wrapping; a -1 cell never starts, because only a started or poisoned cell advances."""
+    result = case.run(
+        _gapped(list(range(_N_DAYS))),
+        _MONTH,
+        initial_state=case.state_with_gaps(np.asarray(supplied)),
+        return_state=True,
+        nan_policy=nan_policy,
+        max_gap_days=max_gap_days,
+    )
+
+    for gaps in _gap_counts(_outcome(case, result)[1]):
+        # a never-started cell serializes its count as None
+        np.testing.assert_array_equal(gaps, expected)
 
 
 @pytest.mark.parametrize("case", _CASES, ids=_IDS)

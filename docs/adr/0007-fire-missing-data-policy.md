@@ -22,8 +22,10 @@ Every stateful NumPy fire API takes keyword-only
 `nan_policy: Literal["propagate", "bridge"] = "propagate"` and
 `max_gap_days: int = 0`. Validation: `nan_policy="bridge"` requires
 `max_gap_days >= 1`; `nan_policy="propagate"` requires the default
-`max_gap_days=0`. Anything else raises `InvalidArgumentError`. A missing day
-is a day where any time-varying weather input is NaN.
+`max_gap_days=0`. An allowance above `2**63 - 1` is rejected, because the
+int64 gap counter cannot reach it and the run would never poison. Anything
+else raises `InvalidArgumentError`. A missing day is a day where any
+time-varying weather input is NaN.
 
 **propagate (default).** A missing day always yields a NaN output and never
 updates state. The first valid day after an interior missing run resumes with

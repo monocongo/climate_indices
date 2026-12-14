@@ -207,7 +207,7 @@ def test_rejects_negative_api_state() -> None:
         api([1], 0.5, initial_state=negative)
 
 
-@pytest.mark.parametrize("gap", [-2, 1.5, np.inf, 2**63, np.iinfo(np.int64).max])
+@pytest.mark.parametrize("gap", [-2, 1.5, np.inf, 2**63, 2.0**63])
 def test_rejects_invalid_gap_state(gap: float) -> None:
     state = api([2], 0.5, return_state=True).state
     bad = replace(state, trailing_gap_days=np.array(gap))

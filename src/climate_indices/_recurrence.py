@@ -109,6 +109,16 @@ def _static_spatial_array(
         )
 
 
+def _trailing_gaps_error(name: str) -> InvalidArgumentError:
+    """The one argument error for a trailing gap count outside its bound."""
+    return InvalidArgumentError(
+        f"{name} must be integers from -1 to 2**63 - 1 (float input must be below 2**63).",
+        argument_name=name,
+        argument_value="non-integral, less than -1, or too large for int64",
+        valid_values="-1 or a non-negative int64",
+    )
+
+
 def _validated_trailing_gaps(
     trailing_gap_days: npt.ArrayLike,
     spatial_shape: tuple[int, ...],
@@ -116,25 +126,31 @@ def _validated_trailing_gaps(
 ) -> npt.NDArray[np.int64]:
     """Return trailing gap counts as int64 after the one shared validity check.
 
-    The bound is deliberately ``2**63`` rather than ``int64``'s maximum: a
-    float64 cannot represent ``2**63 - 1`` distinctly, so a caller-supplied
-    count at or above ``2**63`` is rejected before the int cast can wrap
-    negative and report a bogus gap of zero.
+    Integer input is bounded and copied as integers, so every int64 count round-trips
+    exactly. Float input must be below ``2**63``: float64 cannot tell ``2**63 - 1``
+    from ``2**63``, and the int cast of the latter wraps negative.
     """
-    raw_gaps = _static_spatial_array(trailing_gap_days, spatial_shape, name)
-    if (
-        np.any(~np.isfinite(raw_gaps))
-        or np.any(raw_gaps < -1)
-        or np.any(raw_gaps >= float(np.iinfo(np.int64).max))
-        or np.any(raw_gaps != np.floor(raw_gaps))
+    exact = np.asarray(trailing_gap_days)
+    if exact.dtype.kind == "O" and all(
+        isinstance(value, (int, np.integer)) and not isinstance(value, bool) for value in exact.ravel()
     ):
-        raise InvalidArgumentError(
-            f"{name} must be integers >= -1 and below 2**63 "
-            "(float64 precision; values near the int64 maximum are rejected so the day counter cannot overflow).",
-            argument_name=name,
-            argument_value="non-integral, less than -1, or at least 2**63",
-            valid_values="-1 or a non-negative integer below 2**63",
-        )
+        # a Python int beyond int64 arrives as object dtype; the numeric-dtype check
+        # calls it non-numeric, so the bound is read from the integers here
+        too_small = int(min(exact.ravel(), default=0)) < -1
+        too_large = int(max(exact.ravel(), default=0)) > int(np.iinfo(np.int64).max)
+        if too_small or too_large:
+            raise _trailing_gaps_error(name)
+    raw_gaps = _static_spatial_array(trailing_gap_days, spatial_shape, name)
+    integral = exact.dtype.kind in "iu"
+    if integral:
+        # a Python int comparison: exact for uint64 on every supported NumPy
+        too_large = int(exact.max(initial=0)) > int(np.iinfo(np.int64).max)
+    else:
+        too_large = bool(np.any(raw_gaps >= float(np.iinfo(np.int64).max)))
+    if too_large or np.any(~np.isfinite(raw_gaps)) or np.any(raw_gaps < -1) or np.any(raw_gaps != np.floor(raw_gaps)):
+        raise _trailing_gaps_error(name)
+    if integral:
+        return np.broadcast_to(exact, spatial_shape).astype(np.int64, copy=True)
     return raw_gaps.astype(np.int64)
 
 
@@ -154,12 +170,16 @@ def _validate_recurrence_options(
             argument_value=str(nan_policy),
             valid_values="'propagate', 'bridge'",
         )
-    if isinstance(max_gap_days, bool) or not isinstance(max_gap_days, (int, np.integer)) or max_gap_days < 0:
+    if (
+        isinstance(max_gap_days, bool)
+        or not isinstance(max_gap_days, (int, np.integer))
+        or not 0 <= int(max_gap_days) <= np.iinfo(np.int64).max
+    ):
         raise InvalidArgumentError(
-            "max_gap_days must be a non-negative integer.",
+            "max_gap_days must be a non-negative int64: the gap counter cannot exceed 2**63 - 1.",
             argument_name="max_gap_days",
             argument_value=str(max_gap_days),
-            valid_values="A non-negative integer",
+            valid_values="A non-negative integer at most 2**63 - 1",
         )
     if (nan_policy == "propagate" and max_gap_days != 0) or (nan_policy == "bridge" and max_gap_days < 1):
         raise InvalidArgumentError(
@@ -228,6 +248,11 @@ def _daily_weather_arrays(
     return result
 
 
+def _next_gap_days(gaps: npt.NDArray[np.int64]) -> npt.NDArray[np.int64]:
+    """Count one more missing day, saturating at int64 max so a wrapped read cannot say "never started"."""
+    return np.minimum(np.maximum(gaps, 0), np.iinfo(np.int64).max - 1) + 1
+
+
 def _apply_gap_policy(
     state_value: npt.NDArray[np.float64],
     day_weather_valid: npt.NDArray[np.bool_],
@@ -263,13 +288,14 @@ def _apply_gap_policy(
     if nan_policy == "propagate":
         state_value[missing_started] = np.nan
         poisoned[missing_started] = True
-        trailing_gap_days[missing_started] = np.maximum(trailing_gap_days[missing_started], 0) + 1
+        trailing_gap_days[missing_started] = _next_gap_days(trailing_gap_days[missing_started])
     else:
-        next_gap_days = np.maximum(trailing_gap_days, 0) + 1
-        over_gap_limit = missing_started & (next_gap_days > max_gap_days)
+        # compare the elapsed count, not the saturated one, so even the largest allowance runs out
+        elapsed_gap_days = np.maximum(trailing_gap_days, 0)
+        over_gap_limit = missing_started & (elapsed_gap_days >= max_gap_days)
         state_value[over_gap_limit] = np.nan
         poisoned[over_gap_limit] = True
-        trailing_gap_days[missing_started] = next_gap_days[missing_started]
+        trailing_gap_days[missing_started] = _next_gap_days(trailing_gap_days[missing_started])
 
     active = valid & ~poisoned
     started[active] = True
