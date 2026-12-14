@@ -463,6 +463,19 @@ def test_release_workflow_type_checks_each_leg_as_its_own_python() -> None:
     }
 
 
+def test_pull_request_type_check_covers_the_stacks_lint_does_not_see() -> None:
+    """`lint` installs the 3.12 stack, so a type error on the floor or newest stack would show first at release."""
+    workflow = yaml.safe_load((ROOT / UNIT_TESTS_WORKFLOW).read_text(encoding="utf-8"))
+    (step,) = [step for step in workflow["jobs"]["test"]["steps"] if step.get("name") == "Run ty type checker"]
+    versions = _declared_python_versions()
+
+    assert step == {
+        "name": "Run ty type checker",
+        "if": f"matrix.python-version == '{versions[0]}' || matrix.python-version == '{versions[-1]}'",
+        "run": 'uv run --no-sync --no-build ty check --python-version "${{ matrix.python-version }}"',
+    }
+
+
 def _unit_test_legs() -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
     """The (python, os) legs of the pull-request `test` job and the `test-full` remainder."""
     workflow = (ROOT / UNIT_TESTS_WORKFLOW).read_text(encoding="utf-8")
