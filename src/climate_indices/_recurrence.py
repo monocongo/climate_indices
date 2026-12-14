@@ -263,12 +263,14 @@ def _apply_gap_policy(
         missing_started = ~day_weather_valid & static_valid & in_season & (started | poisoned)
 
     # saturate at int64 max: a wrapped negative count would read as "never started"
-    next_gap_days = np.minimum(np.maximum(trailing_gap_days, 0), np.iinfo(np.int64).max - 1) + 1
+    elapsed_gap_days = np.maximum(trailing_gap_days, 0)
+    next_gap_days = np.minimum(elapsed_gap_days, np.iinfo(np.int64).max - 1) + 1
     if nan_policy == "propagate":
         state_value[missing_started] = np.nan
         poisoned[missing_started] = True
     else:
-        over_gap_limit = missing_started & (next_gap_days > max_gap_days)
+        # compare the elapsed count, not the saturated one, so even the largest allowance runs out
+        over_gap_limit = missing_started & (elapsed_gap_days >= max_gap_days)
         state_value[over_gap_limit] = np.nan
         poisoned[over_gap_limit] = True
     trailing_gap_days[missing_started] = next_gap_days[missing_started]

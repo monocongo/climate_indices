@@ -428,6 +428,28 @@ def test_api_resumes_exact_and_saturating_gap_counts(monkeypatch) -> None:
         np.testing.assert_array_equal(result.state.trailing_gap_days, [[2**53 + 3], [2**63 - 1]])
 
 
+def test_api_largest_allowance_poisons_past_a_saturated_gap_count(monkeypatch) -> None:
+    """The limit applies to the elapsed count, so saturation cannot keep a cell inside it."""
+    state = flood.APIState(
+        api=np.ones((2, 1)),
+        trailing_gap_days=np.array([[2**63 - 1], [2**63 - 2]], dtype=np.int64),
+    )
+    run = partial(
+        flood.antecedent_precipitation_index,
+        precipitation=np.stack([np.full((2, 1), np.nan), np.zeros((2, 1))]),
+        k=0.9,
+        initial_state=state,
+        nan_policy="bridge",
+        max_gap_days=2**63 - 1,
+    )
+
+    rust, python, calls = _rust_and_python(monkeypatch, run)
+
+    assert calls == {"antecedent_precipitation_index"}
+    for result in (rust, python):
+        np.testing.assert_array_equal(result[1], [[np.nan], [0.9]])
+
+
 def test_api_overflow_raises_the_python_error_on_both_paths(monkeypatch) -> None:
     rain = np.full(3, np.finfo(np.float64).max)
     message = "antecedent_precipitation_index produced a non-finite value from finite inputs"

@@ -161,11 +161,12 @@ fn prepare<S>(
         return false;
     }
     if cell.started || cell.poisoned {
-        let gap_days = cell.gap_days.max(0).saturating_add(1);
-        cell.gap_days = gap_days;
+        let elapsed = cell.gap_days.max(0);
+        cell.gap_days = elapsed.saturating_add(1);
         let poisons = match policy {
             MissingDayPolicy::Propagate => true,
-            MissingDayPolicy::Bridge { max_gap_days } => gap_days > max_gap_days,
+            // the elapsed count, not the saturated one, so even the largest allowance runs out
+            MissingDayPolicy::Bridge { max_gap_days } => elapsed >= max_gap_days,
         };
         if poisons {
             poison(&mut cell.state);
@@ -443,6 +444,34 @@ mod tests {
         let weather = Array2::from_elem((2, 3), false);
         let run = run_increment(&weather, &array![i64::MAX, -1, -1], false).unwrap();
         assert_eq!(run.trailing_gap_days.unwrap()[0], i64::MAX);
+    }
+
+    #[test]
+    fn the_largest_allowance_still_poisons_past_a_saturated_count() {
+        let weather = Array2::from_elem((1, 3), false);
+        let bridged = run(
+            "test",
+            &[0.0, 0.0, 0.0],
+            &RecurrenceInputs {
+                policy: MissingDayPolicy::Bridge {
+                    max_gap_days: i64::MAX,
+                },
+                ..inputs(&weather, &array![i64::MAX, i64::MAX - 1, -1])
+            },
+            false,
+            |state| *state,
+            |state| *state = f64::NAN,
+            increment,
+        )
+        .unwrap();
+        // cell 0's count cannot grow past the allowance, so only its elapsed
+        // count can show that it is exceeded; cell 1 lands exactly on it
+        assert!(bridged.state[0].is_nan());
+        assert_eq!(bridged.state[1], 0.0);
+        assert_eq!(
+            bridged.trailing_gap_days.unwrap(),
+            array![i64::MAX, i64::MAX, -1]
+        );
     }
 
     #[test]
