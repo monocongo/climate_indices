@@ -82,8 +82,10 @@ jobs:
     - name: Check ruff formatting
       run: uv run --no-sync --no-build ruff format --check src/ tests/
 
+    # Each leg is analyzed as its own Python: a newer stack's stubs can need it
+    # (numpy 2.5 on 3.15 imports `typing.override`).
     - name: Run ty type checker
-      run: uv run --no-sync --no-build ty check
+      run: uv run --no-sync --no-build ty check --python-version "${{ matrix.python-version }}"
 
     - name: Run core tests
       run: uv run --no-sync --no-build pytest -n auto
