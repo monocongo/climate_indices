@@ -32,7 +32,9 @@ namespace and never publishes to PyPI.
    | New function or option | minor |
    | Fix with no output shift beyond tolerance | patch |
 
-   While the crate is `0.x`, a breaking or numerical change raises its middle number.
+   On the crate's `0.x` track, an addition that keeps the public API working keeps the
+   patch number, as `0.1.0` to `0.1.1` did, and a breaking or numerical change raises
+   the middle number.
 2. Fetch current `main`:
    ```bash
    git fetch origin
