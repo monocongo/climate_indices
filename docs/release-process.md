@@ -33,8 +33,8 @@ namespace and never publishes to PyPI.
    | Fix with no output shift beyond tolerance | patch |
 
    On the crate's `0.x` track, an addition that keeps the public API working keeps the
-   patch number, as `0.1.0` to `0.1.1` did, and a breaking or numerical change raises
-   the middle number.
+   patch number, as `0.1.0` to `0.1.1` did, and a breaking change or an output move
+   beyond a fixture's tolerance raises the middle number.
 2. Fetch current `main`:
    ```bash
    git fetch origin
