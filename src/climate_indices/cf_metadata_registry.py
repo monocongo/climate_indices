@@ -361,7 +361,9 @@ CF_METADATA: dict[str, CFAttributes] = {
         "units": "dimensionless",
         "description": (
             "PDSI with duration factors and the K-prime climate characteristic "
-            "fitted per location instead of the fixed national constants."
+            "fitted per location instead of the fixed national constants. "
+            "Experimental: its licence terms are undetermined and a later release may change its results; see "
+            "https://github.com/monocongo/climate_indices/blob/main/docs/licensing.md#palmer-provenance"
         ),
         "references": (
             "Wells, N., Goddard, S., & Hayes, M. J. (2004). "
