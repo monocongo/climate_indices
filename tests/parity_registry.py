@@ -678,7 +678,11 @@ ENTRIES: tuple[Entry, ...] = (
         "compound_bootstrap", MONTHLY, compound_bootstrap, _compound_bootstrap, frozenset({"compound_resample_metrics"})
     ),
     Entry(
-        "fit_diagnostics", MONTHLY, compute, _fit_diagnostics, frozenset({"gamma_parameters", "gamma_ks_statistics"})
+        "fit_diagnostics",
+        MONTHLY,
+        compute,
+        _fit_diagnostics,
+        frozenset({"gamma_parameters", "gamma_ks_statistics", "gamma_probabilities"}),
     ),
     Entry("thornthwaite", MONTHLY, eto, _thornthwaite, frozenset({"thornthwaite"})),
     Entry("hargreaves", DAILY, eto, _hargreaves, frozenset({"hargreaves"})),
