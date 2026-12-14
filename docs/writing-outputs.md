@@ -222,7 +222,7 @@ The xarray result carries `scale`, `distribution`, the requested calibration
 years, `climate_indices_version`, and a `history` entry. A command-line NetCDF
 output carries the same provenance: its variable attributes come from the CF
 metadata registry (`long_name`, `units`, `references`, and any registered
-variant), plus `climate_indices_version` and a `history` entry, and the scale
+`description` or variant), plus `climate_indices_version` and a `history` entry, and the scale
 and distribution where they apply. The distribution and scale also appear in
 the file name, so keep the run arguments alongside it:
 `xr.open_dataset("/data/out/indices_spi_gamma_03.nc")["spi_gamma_03"].attrs`
