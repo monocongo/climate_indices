@@ -56,15 +56,23 @@ and the
 
 The protocol's
 [Safeguards](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/protocol.md#safeguards)
-and criterion C6 require every adapter configuration (the arguments passed to each package) to
-be committed and tagged before the run, and every result to record that tag. No separate adapter
-tag has been made, so the protocol's adapter-tag check has nothing to check yet:
+require every adapter configuration (the arguments passed to each package) to be committed and
+tagged before the run, and they count `climate_indices` as a comparator like the others.
+Criterion C6 requires each result to record that tag and its commit hash, and a result missing
+either is not reportable. The
+[Pre-registration](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/protocol.md#pre-registration)
+check confirms that each adapter tag points to the configuration commit the pre-registration
+names. No separate adapter tag has been made:
 
 - REFIMPL-31 defines each configuration as the recipe or script at the tagged commit, so
-  `prereg/1633-1` covers them.
+  `prereg/1633-1` is its adapter tag, and the check applies to it.
   [Amendment 2](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/palmer-comparison-prereg.md#amendments)
   lists changes made to the recipes after the tag.
-- REFIMPL-37 and REFIMPL-47 run no comparator package.
+- REFIMPL-37 and REFIMPL-47 run only `climate_indices`, against stored products. Their
+  pre-registrations fix its arguments under *Fixed choices*, but neither names an adapter tag:
+  the REFIMPL-37 run record says it has no adapter configuration, and REFIMPL-47 has not run.
+  Whether the pre-registration tag covers the library's configuration is open
+  ([#1913](https://github.com/monocongo/climate_indices/issues/1913)).
 
 ## Tag protection
 
