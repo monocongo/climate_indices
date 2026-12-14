@@ -23,7 +23,18 @@ namespace and never publishes to PyPI.
 
 ## Pre-release checklist
 
-1. Confirm the release scope and version number.
+1. Confirm the release scope, then number it by the largest change since the last release:
+
+   | Change since the last release | Package version |
+   |---|---|
+   | API removed or changed incompatibly, or a numerical default changed (distribution, calibration period, zero handling) | major |
+   | Output moves beyond an existing fixture's tolerance, bug fixes included | at least minor, with a *Numerical changes* entry |
+   | New function or option | minor |
+   | Fix with no output shift beyond tolerance | patch |
+
+   On the crate's `0.x` track, an addition that keeps the public API working raises the
+   patch number, as `0.1.0` to `0.1.1` did, and a breaking change or an output move
+   beyond a fixture's tolerance raises the middle number.
 2. Fetch current `main`:
    ```bash
    git fetch origin
@@ -52,9 +63,49 @@ namespace and never publishes to PyPI.
    once the new metadata is what PyPI will serve. If any changed file is listed in
    `SUMMARY_FILES` or `FULL_FILES` in `scripts/generate_llms_txt.py`, run
    `uv run scripts/generate_llms_txt.py` and commit `llms.txt` and `llms-full.txt`.
-7. Run validation locally.
-8. Open a PR into `main`.
-9. The maintainer merges after review and passing CI; agents never merge.
+7. Give the changelog entry a `### Numerical changes` section that says which outputs
+   moved and by how much, or that none did. Start from the merged pull requests
+   labelled `numerical-change`, then read every commit since that tag that touches
+   numerical code: the label is required only for a changed fixture, no gate applies
+   it, and any subject, not only `fix`, can shift output. Merge commits stay in the
+   list, because resolving a conflict can change output; `--full-history` keeps a
+   merge that Git's default history simplification would drop for matching one
+   parent. Read each one with `git show --remerge-diff`, which prints what the merge
+   changed beyond Git's automatic merge, and nothing for a clean one; plain
+   `git show` can hide a resolution that kept one side. Set `PREV` to the last
+   release tag. The block fetches first, so the scan reads the current `main`; if
+   `main` moves before the candidate is recorded, run it again and update the
+   section:
+
+   ```bash
+   git fetch -q origin
+   PREV=vX.Y.Z
+   SINCE="$(git log -1 --format=%cs "$PREV")"
+   gh pr list -R monocongo/climate_indices --state merged --label numerical-change \
+     --limit 200 --search "merged:>=$SINCE" --json number,title --jq '.[] | "#\(.number) \(.title)"'
+   git log --full-history --format='%h %s' "$PREV..origin/main" -- src crates Cargo.lock uv.lock
+   ```
+
+8. Check licence and lineage for everything new since that tag. No new code may derive
+   from GPL or AGPL source; `docs/licensing.md` records the one existing exception, the
+   self-calibrating Palmer path, whose terms stay undetermined until
+   [#1765](https://github.com/monocongo/climate_indices/issues/1765). New third-party
+   code is listed in `THIRD_PARTY_NOTICES.md`, in `docs/licensing.md`, and for the crate
+   in `crates/climate-indices/LICENSE`. Read every merged pull request and issue
+   labelled `licence`. No gate applies that label, so also read every merged pull
+   request that adds a dependency or a new source file. This lists the commits that
+   change a dependency manifest, merge commits included because resolving a
+   conflict can add a dependency; read each merge with `git show --remerge-diff`,
+   as in step 7:
+
+   ```bash
+   PREV=vX.Y.Z
+   git log --full-history --format='%h %s' "$PREV..origin/main" -- pyproject.toml uv.lock Cargo.lock 'crates/*/Cargo.toml'
+   ```
+
+9. Run validation locally.
+10. Open a PR into `main`.
+11. The maintainer merges after review and passing CI; agents never merge.
 
 ## Freeze the candidate before tagging
 
@@ -95,6 +146,15 @@ namespace and never publishes to PyPI.
    `environment: release` in YAML does not enforce approval. For 3.0.0, record these
    checks under [#1015](https://github.com/monocongo/climate_indices/issues/1015) and
    rehearsal evidence under [#1014](https://github.com/monocongo/climate_indices/issues/1014).
+5. The maintainer confirms before tagging that an active Zenodo webhook receives
+   release events; Zenodo does not archive a release made while its integration is
+   off. This command prints `true` only when such a hook exists. It prints a boolean
+   rather than the URL, which can carry a token:
+
+   ```bash
+   gh api repos/monocongo/climate_indices/hooks \
+     --jq '[.[] | select(.active and any(.events[]; . == "release" or . == "*")) | .config.url] | any(test("zenodo\\.org"))'
+   ```
 
 ## Validation commands
 
@@ -454,6 +514,20 @@ After the workflow completes:
    that resolves to an older version than the release implies must be corrected
    before the next release.
 8. Open a follow-up PR for any next-cycle changelog preparation if needed.
+9. Confirm Zenodo made a record for `vX.Y.Z` and that the concept DOI in
+   `CITATION.cff` and `README.md` resolves to it. If those files carry no DOI yet,
+   add it in a follow-up PR.
+10. The maintainer closes the release's milestone once its open issues have moved.
+    GitHub reads the number in this path, and a title such as `3.4.0` closes a
+    different milestone, so list them and require `open=0` first:
+
+    ```bash
+    gh api "repos/monocongo/climate_indices/milestones?state=open" --jq '.[] | "\(.number) \(.title) open=\(.open_issues)"'
+    ```
+
+    Then run `gh api -X PATCH repos/monocongo/climate_indices/milestones/N -f state=closed`.
+11. Open an issue in each downstream repository that pins `climate-indices`, asking
+    it to read *Numerical changes* before it moves the pin.
 
 ## If publication fails
 
@@ -543,7 +617,8 @@ once for the rehearsal pre-release and once for the stable version, as *Crate
 rehearsal* below describes.
 
 1. Set `version` in `crates/climate-indices/Cargo.toml` to the version being
-   published (`X.Y.Z`, or `X.Y.Z-rc.N` for the rehearsal), then refresh the member
+   published (`X.Y.Z`, or `X.Y.Z-rc.N` for the rehearsal); the crate paragraph in
+   step 1 of *Pre-release checklist* gives the bump rule. Then refresh the member
    version recorded in `Cargo.lock`. Every crate gate runs with `--locked`, and a
    stale lock fails them:
    ```bash
@@ -555,7 +630,15 @@ rehearsal* below describes.
    `## X.Y.Z-rc.N - YYYY-MM-DD`, because the workflow compares the whole version.
    The changelog carries no `## Unreleased` heading: the crate
    guard in `tests/test_release_integrity.py` refuses one in the tree, and the
-   workflow refuses to publish while one is present.
+   workflow refuses to publish while one is present. Give the entry a
+   `### Numerical changes` section that says which outputs moved and by how much,
+   or that none did. Find them as step 7 of *Pre-release checklist* does, with
+   `PREV` set to the last stable crate tag and the `git log` pathspec narrowed to
+   `-- crates Cargo.lock`. Skip `-rc.N` tags: the stable entry covers every change
+   since the previous stable release, as the `0.1.0` entry repeats `0.1.0-rc.1`.
+   Over the same range, check licence and lineage as step 8 of *Pre-release checklist*
+   does, with its `git log` pathspec narrowed to `-- Cargo.lock 'crates/*/Cargo.toml'`.
+   `crate-deny` checks dependency licences, not where the crate's own code came from.
 3. Open a PR into `main`, then let the maintainer merge it after review and
    passing CI.
 4. Record the candidate on the release ticket. Run this:
@@ -746,6 +829,9 @@ for a bad one is `cargo yank`.
    heading is added when that release is prepared.
 5. Add the crates.io link to the next release notes or the README when the
    maintainer asks for it.
+6. After a stable release, the maintainer closes the crate's milestone (such as
+   `crate-X.Y.Z`) once its open issues have moved, with the lookup and command in
+   step 10 of *Post-release checks*.
 
 ### Published-crate consumer smoke test
 
