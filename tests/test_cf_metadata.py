@@ -456,6 +456,7 @@ def test_scpdsi_description_discloses_experimental_licence_status() -> None:
     for phrase in (
         "Experimental",
         "licence terms are undetermined",
+        "a later release may change its results",
         "https://github.com/monocongo/climate_indices/blob/main/docs/licensing.md#palmer-provenance",
     ):
         assert phrase in description
