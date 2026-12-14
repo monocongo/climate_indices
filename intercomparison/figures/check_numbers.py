@@ -42,7 +42,7 @@ DECIMAL = re.compile(r"(?:\d+(?:,\d{3})*)?\.\d+(?:[eE][+-]?\d+)?")  # also .05; 
 INTEGER = re.compile(r"\d+(?:,\d{3})*(?:[eE][+-]?\d+)?(?!\w)")  # one glued to letters (H1a, 4d266838) is a name
 SIGN = re.compile(r"(?<![\w.-])-")  # a minus sign, unless it joins a word or a range (1931--1990)
 ALLOW = re.compile(r"^\s*%\s*ledger-allow:(.*)$")
-COMMENT = re.compile(r"(?<!\\)((?:\\\\)*)%.*")  # an even number of backslashes leaves % unescaped
+COMMENT = re.compile(r"(\\.)|%.*")  # an escape pair is kept whole, so only an unescaped % starts a comment
 KEYED = re.compile(r"\\ledger\s*\{([^{}]*)\}")
 SKIPPED = re.compile(
     r"\\hyperref\s*\[[^\]]*\]"  # the label only: the link text is prose
