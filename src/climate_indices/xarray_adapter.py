@@ -42,10 +42,10 @@ from climate_indices import _distributions, compute, provenance, utils
 from climate_indices._calibration_period import MIN_CALIBRATION_YEARS, CalibrationPeriod, resolve_calibration_period
 from climate_indices.cf_metadata_registry import (
     CF_METADATA,
+    _spi_zero_handling_attributes,
     declared_range,
     output_scale_key,
     registry_attributes,
-    spi_output_attributes,
 )
 from climate_indices.drought import eto, indices, palmer, pm_eto
 from climate_indices.exceptions import (
@@ -1511,7 +1511,7 @@ def _apply_spi_output_attributes(
     output_attrs: dict[str, Any], valid_kwargs: dict[str, Any], cf_metadata: Mapping[str, Any] | None
 ) -> None:
     """Apply SPI's zero handling and references without discarding a caller's distinct reference."""
-    spi_attrs = spi_output_attributes(valid_kwargs.get("zero_handling", "classic"))
+    spi_attrs = _spi_zero_handling_attributes(valid_kwargs.get("zero_handling", "classic"))
     caller_references = (cf_metadata or {}).get("references")
     spi_references = spi_attrs["references"]
     if caller_references and caller_references not in spi_references:

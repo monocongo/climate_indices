@@ -27,10 +27,14 @@ namespace and never publishes to PyPI.
 
    | Change since the last release | Package version |
    |---|---|
-   | API removed or changed incompatibly, or a numerical default changed (distribution, calibration period, zero handling) | major |
+   | A Stable API (README, *API stability*) or CLI option removed or changed incompatibly, or a numerical default changed (distribution, calibration period, zero handling) for input the last release could compute | major |
    | Output moves beyond an existing fixture's tolerance, bug fixes included | at least minor, with a *Numerical changes* entry |
-   | New function or option | minor |
+   | New function or option, or a Beta or undocumented name removed or changed | minor |
    | Fix with no output shift beyond tolerance | patch |
+
+   A default that changes only where the last release raised or returned invalid output (for
+   example zeros) is not major. Number it by row 2 if output moves beyond an existing
+   fixture's tolerance, and by row 4 if it does not.
 
    On the crate's `0.x` track, an addition that keeps the public API working raises the
    patch number, as `0.1.0` to `0.1.1` did, and a breaking change or an output move
