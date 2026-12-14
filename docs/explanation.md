@@ -26,6 +26,7 @@ floating_point_best_practices
 ai-assisted-development
 licensing
 adr/index
+pre-registration
 ```
 
 ## Indices provided

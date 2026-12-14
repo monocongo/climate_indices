@@ -1292,7 +1292,7 @@ those months; see `tests/fixture/palmer/provenance.json`), so neither series can
 serve as the other's tolerance oracle.
 
 **Cross-implementation comparison (REFIMPL-31).** `docs/research/reference-papers/palmer-comparison.md`
-reports a pre-registered, stage-by-stage comparison on the 344 divisions (tag `prereg/1633-1`). It leaves
+reports a pre-registered, stage-by-stage comparison on the 344 divisions (tag `prereg/1633-1`; see [pre-registered studies](docs/pre-registration.md)). It leaves
 both classes above unchanged. For `pdsi()`, the Z-Index agrees with a double-precision build of NCEI's
 `pdi.f` to 4.2e-12 in every division. In the registered run, which puts all 344 divisions through one
 `pdi.f` process, the PDSI differs from the library in 310 divisions (hypothesis H2a, failed) and the
