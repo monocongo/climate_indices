@@ -208,8 +208,9 @@ def test_fig1_refuses_a_class_name_outside_the_registered_vocabulary(tmp_path: P
     counts = attribution[pair]["class_counts"][stage]
     counts["renamed"] = counts.pop(next(iter(counts)))
     ledger._parsed[pipeline.rel(source)] = attribution
+    fig1 = importlib.import_module("m2_fig1_stage_chain")
     with pytest.raises(SystemExit, match="not the registered difference classes"):
-        importlib.import_module("m2_fig1_stage_chain").render(tmp_path, ledger)
+        fig1.render(tmp_path, ledger)
 
 
 def test_fig3_refuses_a_zero_outside_the_two_backend_pairs(tmp_path: Path) -> None:
@@ -225,8 +226,9 @@ def test_fig3_refuses_a_zero_outside_the_two_backend_pairs(tmp_path: Path) -> No
     )
     record["values"]["d"] = 0.0
     ledger._parsed[pipeline.rel(source)] = metrics
+    fig3 = importlib.import_module("m2_fig3_max_d_ecdf")
     with pytest.raises(SystemExit, match="d = 0 are no longer exactly"):
-        importlib.import_module("m2_fig3_max_d_ecdf").render(tmp_path, ledger)
+        fig3.render(tmp_path, ledger)
 
 
 def test_study31_refuses_metrics_that_cite_another_manifest() -> None:
@@ -287,8 +289,9 @@ def test_table1_rejects_non_hexadecimal_commit_text(tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     for run in ledger.json(pipeline.RESULTS31 / "inputs.json", pipeline.STUDY31)["runs"].values():
         run["git_commit"] = "bad%hash"
+    table1 = importlib.import_module("m2_table1_implementations")
     with pytest.raises(SystemExit, match="invalid run"):
-        importlib.import_module("m2_table1_implementations").render(tmp_path, ledger)
+        table1.render(tmp_path, ledger)
 
 
 @pytest.mark.parametrize(
