@@ -1,18 +1,17 @@
 # Pre-registered studies
 
-The reference-implementation studies fix their design before they run. The pre-registration is
-committed and tagged `prereg/<ticket>-<n>`, and the results cite that tag. This page says how
-the pieces fit together.
+Reference-implementation studies run under the evaluation protocol fix their design before they
+run. The pre-registration is committed and tagged `prereg/<ticket>-<n>`, and the results cite
+that tag. This page says how the pieces fit together.
 {doc}`adr/0029-reference-implementation-evaluation-protocol` records the decision, and the
 [evaluation protocol](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/protocol.md)
 holds the rules.
 
 ## Why studies are pre-registered
 
-The project maintains one of the packages the studies compare, so a reader can fairly ask
-whether the criteria, thresholds, and samples were chosen after the results were seen.
-Decisions 2 and 3 of ADR-0029 answer that: the design is fixed under a tag before the run, and
-a later change is an amendment. The protocol's
+The project maintains one of the packages compared, so the design is fixed under a tag before
+the run and a later change is an amendment. The Context section and decisions 2 and 3 of
+ADR-0029 give the reasoning. The protocol's
 [Pre-registration](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/protocol.md#pre-registration)
 section lists what the file must name.
 
@@ -22,9 +21,9 @@ was already known when its pre-registration was written.
 ## Creating the tag
 
 The maintainer approves each tag and each push. The tag is annotated, with the date in its
-message, and goes on the `main` commit that merges the pre-registration file.
+message, and in practice goes on the `main` commit that merges the pre-registration file.
 
-`prereg/1639-1` is the exception: it is on `d38ba070`, the branch commit that adds the file. A
+`prereg/1639-1` is instead on `d38ba070`, the branch commit that adds the file. A
 merge commit brought that commit into the history of `main`. A squash merge would not have, and
 the ancestry check below would then fail for a result committed on `main`.
 
@@ -32,9 +31,9 @@ the ancestry check below would then fail for a result committed on `main`.
 
 The protocol's
 [Pre-registration](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/protocol.md#pre-registration)
-section gives the checks. `git rev-parse` on the tag must give the commit hash the result cites,
-and `git merge-base --is-ancestor` must find that commit in the history of the commit that adds
-the results. Passing both does not prove when the study ran.
+section gives the two git commands to run. The tag must resolve to the commit the result cites,
+and that commit must be an ancestor of the commit that adds the results. Passing both does not
+prove when the study ran.
 
 The REFIMPL-31 and REFIMPL-47 study scripts do part of this. `study.py compare --prereg-tag`
 looks the tag up among the ancestors of `HEAD` and records the tag and its commit under
@@ -63,9 +62,9 @@ tag has been made, so the protocol's adapter-tag check has nothing to check yet:
 
 - REFIMPL-31 defines each configuration as the recipe or script at the tagged commit, so
   `prereg/1633-1` covers them.
-- REFIMPL-37 runs no comparator package.
-- REFIMPL-47 compares the library with a stored product, not with a package run. Its
-  pre-registration fixes the analysis code at the tagged commit.
+  [Amendment 2](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/palmer-comparison-prereg.md#amendments)
+  lists changes made to the recipes after the tag.
+- REFIMPL-37 and REFIMPL-47 run no comparator package.
 
 ## Tag protection
 
@@ -82,7 +81,7 @@ git show-ref --tags -d | grep prereg/
 
 ## Finding the studies
 
-Each pre-registration names its tag in its header.
+Each pre-registration's header names its tag. A header can name a tag that has not been made yet.
 
 - [Palmer cross-implementation comparison](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/palmer-comparison-prereg.md)
   (REFIMPL-31), with its
