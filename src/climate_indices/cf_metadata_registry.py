@@ -9,13 +9,15 @@ per-variable CF metadata beside its adapter instead; such entries are not
 enumerated here. Each entry follows the CF Conventions
 (https://cfconventions.org/) attribute model.
 
-This module is a leaf dependency with no local imports, ensuring it can
-be safely imported by any module without circular dependency risk.
+This module imports only the ``exceptions`` leaf module, so any module can
+import it without circular dependency risk.
 """
 
 from __future__ import annotations
 
 from typing import Any, TypedDict
+
+from climate_indices.exceptions import emit_deprecation_warning
 
 
 class _CFAttributesRequired(TypedDict):
@@ -133,7 +135,7 @@ _ZERO_HANDLING_REFERENCES = {
 }
 
 
-def spi_output_attributes(zero_handling: str) -> dict[str, str]:
+def _spi_zero_handling_attributes(zero_handling: str) -> dict[str, str]:
     """Describe SPI's zero placement across its file surfaces."""
     references = _SPI_REFERENCES
     if zero_handling in _ZERO_HANDLING_REFERENCES:
@@ -801,3 +803,31 @@ def output_scale_key(base: str, output_scale: str = "normal") -> str:
             f"Invalid output_scale argument: {output_scale!r}. Supported values: {', '.join(_OUTPUT_SCALES)}."
         )
     return base if output_scale == "normal" else f"{base}_{output_scale}"
+
+
+# Deprecated in 3.4.0 and removed in 4.0.0 (#1909). The library calls neither.
+def _warn_deprecated_range_helper(name: str) -> None:
+    emit_deprecation_warning(
+        feature=f"'{name}'",
+        alternative='Use declared_range(output_scale_key("spi", output_scale))',
+        deprecated_in="3.4.0",
+        removal_version="4.0.0",
+        migration_url="api-changes.html#output-range-metadata",
+        # past this helper and the deprecated function, to the caller
+        stacklevel=4,
+    )
+
+
+def standardized_output_bounds(output_scale: str = "normal") -> dict[str, float]:
+    """Deprecated: the SPI Declared Output Range at ``output_scale``."""
+    _warn_deprecated_range_helper("standardized_output_bounds")
+    return declared_range(output_scale_key("spi", output_scale))
+
+
+def spi_output_attributes(zero_handling: str, output_scale: str = "normal") -> dict[str, str | float]:
+    """Deprecated: SPI's zero placement, references and Declared Output Range."""
+    _warn_deprecated_range_helper("spi_output_attributes")
+    return {
+        **_spi_zero_handling_attributes(zero_handling),
+        **declared_range(output_scale_key("spi", output_scale)),
+    }

@@ -32,7 +32,7 @@ from climate_indices._cli_transport import (
     transport_dimensions,
 )
 from climate_indices._units import _convert_precipitation_units, _convert_temperature_units
-from climate_indices.cf_metadata_registry import output_scale_key, spi_output_attributes
+from climate_indices.cf_metadata_registry import _spi_zero_handling_attributes, output_scale_key
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import ConvergenceError, InsufficientDataError
 from climate_indices.validation import DatasetLayout, detect_dataset_layout, expected_dimensions
@@ -1685,7 +1685,7 @@ class _SPIAdapter(_SingleOutputAdapter):
             "SPI",
             "spi",
             run,
-            extra=spi_output_attributes(request.zero_handling),
+            extra=_spi_zero_handling_attributes(request.zero_handling),
         )
 
     @staticmethod

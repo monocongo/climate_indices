@@ -7,9 +7,14 @@ attributions. Adding an index means adding table rows, not new test functions.
 
 from __future__ import annotations
 
+import warnings
+
 import pytest
 
+from climate_indices import cf_metadata_registry
 from climate_indices.cf_metadata_registry import CF_METADATA
+from climate_indices.exceptions import ClimateIndicesDeprecationWarning
+from climate_indices.xarray_adapter import _apply_spi_output_attributes
 
 # These rows also supply the energy keys in the exact registry-key check.
 ENERGY_DISCLAIMERS = {
@@ -483,3 +488,40 @@ def test_registry_remains_importable_from_the_adapter() -> None:
     from climate_indices.xarray_adapter import CF_METADATA as adapter_metadata
 
     assert adapter_metadata is CF_METADATA
+
+
+@pytest.mark.parametrize(
+    "output_scale, bounds",
+    [
+        ("normal", {"valid_min": -3.09, "valid_max": 3.09}),
+        ("probability", {"valid_min": 0.0, "valid_max": 1.0}),
+        ("bounded", {"valid_min": -1.0, "valid_max": 1.0}),
+    ],
+)
+def test_deprecated_range_helpers_keep_their_3_3_0_returns(output_scale: str, bounds: dict[str, float]) -> None:
+    with pytest.warns(ClimateIndicesDeprecationWarning, match="standardized_output_bounds") as caught:
+        assert cf_metadata_registry.standardized_output_bounds(output_scale) == bounds
+    # the warning points at the caller, so a user can find the line to change
+    assert caught[0].filename == __file__
+    with pytest.warns(ClimateIndicesDeprecationWarning, match="spi_output_attributes"):
+        assert cf_metadata_registry.spi_output_attributes("classic", output_scale) == {
+            "zero_handling": "classic",
+            "references": CF_METADATA["spi"]["references"],
+            **bounds,
+        }
+
+
+@pytest.mark.filterwarnings("ignore::climate_indices.exceptions.ClimateIndicesDeprecationWarning")
+def test_deprecated_range_helpers_reject_an_unknown_output_scale() -> None:
+    with pytest.raises(ValueError, match="Supported values: normal, probability, bounded"):
+        cf_metadata_registry.standardized_output_bounds("percentile")
+    with pytest.raises(ValueError, match="Supported values: normal, probability, bounded"):
+        cf_metadata_registry.spi_output_attributes("classic", "percentile")
+
+
+def test_library_spi_attributes_do_not_warn() -> None:
+    attributes: dict = {}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ClimateIndicesDeprecationWarning)
+        _apply_spi_output_attributes(attributes, {}, None)
+    assert attributes["zero_handling"] == "classic"
