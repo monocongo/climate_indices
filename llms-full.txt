@@ -186,7 +186,7 @@ The full documentation is on [Read the Docs](https://climate-indices.readthedocs
 
 ## API stability
 
-The NumPy index functions and the xarray index functions that accept a `DataArray` are **Stable**, except the Beta routes below. Stable routes follow semantic versioning, with no breaking changes in minor releases. The Beta routes are the compound Dataset routes, the eager compound event catalogs, SPAI (NumPy and `DataArray`), and `energy.energy_drought_events()` with `DataArray` input. Their interfaces may change in minor releases but not in patch releases, and most of them emit `BetaFeatureWarning`. See the [compatibility matrix](docs/xarray_compatibility.md).
+The NumPy index functions and the xarray index functions that accept a `DataArray` are **Stable**, except the Beta routes below. Stable routes follow semantic versioning, with no breaking changes in minor releases. The Beta routes are the compound Dataset routes, the eager compound event catalogs, SPAI (NumPy and `DataArray`), and `energy.energy_drought_events()` with `DataArray` input. Their interfaces may change in minor releases but not in patch releases, and most of them emit `BetaFeatureWarning`. The self-calibrating Palmer path (`drought.palmer.scpdsi()` and its Rust kernels) is **experimental**: its interface is Stable, but its numerical results and licence status may change in any release. See [Palmer provenance](docs/licensing.md#palmer-provenance) and the [compatibility matrix](docs/xarray_compatibility.md).
 
 ## Contributing
 
@@ -1270,6 +1270,8 @@ C++ oracle fixtures at `atol=5e-5`, `rtol=0`. The oracle arrays were produced by
 `Sibada/scPDSI`, a port of the authors' C++, and the self-calibrating path was
 written with reference to that source (see
 [`docs/algorithm_refs/palmer-provenance.md`](docs/algorithm_refs/palmer-provenance.md)).
+The path is experimental, and its
+[licence terms are undetermined](docs/licensing.md#palmer-provenance).
 Agreement therefore shows that the path reproduces the code it was written from,
 not that two independent implementations agree. The nClimDiv comparison in
 `tests/test_nclimdiv_reference.py::test_scpdsi_vs_noaa_nclimdiv_characterization`
@@ -2225,7 +2227,7 @@ The project began as a fork of drought-monitoring code developed by NIDIS and NO
 
 ### Project status
 
-- **Maturity**: the PyPI classifier is "Development Status :: 5 - Production/Stable". The API stability tiers (Stable and Beta) are listed in the repository `README.md` and in the [compatibility matrix](docs/xarray_compatibility.md).
+- **Maturity**: the PyPI classifier is "Development Status :: 5 - Production/Stable". The API stability tiers (Stable and Beta) are listed in the repository `README.md` and in the [compatibility matrix](docs/xarray_compatibility.md); the self-calibrating Palmer path also carries an experimental label for its results and licence status ([Licensing](docs/licensing.md#palmer-provenance)).
 - **Releases**: see [PyPI](https://pypi.org/project/climate-indices/) for published Python releases and the repository `CHANGELOG.md` for what each one changed.
 - **Python support**: `requires-python = ">=3.11,<3.16"` on `main`. The classifiers on a published release show the versions it supports.
 - **License**: BSD-3-Clause for the project. The Rust routines include code derived from other projects, including code under the Boost Software License 1.0, so the distribution metadata reads `BSD-3-Clause AND BSL-1.0`. See [Licensing](docs/licensing.md).
@@ -2715,7 +2717,7 @@ process_climate_indices = "climate_indices.__main__:main"
   - PHDI (Palmer Hydrological Drought Index)
   - PMDI (Palmer Modified Drought Index)
   - ZINDEX (Palmer Z-Index)
-  - scPDSI (Self-calibrated Palmer Drought Severity Index), available through the NumPy `palmer.scpdsi()` API
+  - scPDSI (Self-calibrated Palmer Drought Severity Index), available through the NumPy `palmer.scpdsi()` API. It is [experimental](docs/licensing.md#palmer-provenance).
 
 **Key Algorithms**:
 1. **SPI/SPEI Computation**:

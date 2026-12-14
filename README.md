@@ -178,7 +178,7 @@ The full documentation is on [Read the Docs](https://climate-indices.readthedocs
 
 ## API stability
 
-The NumPy index functions and the xarray index functions that accept a `DataArray` are **Stable**, except the Beta routes below. Stable routes follow semantic versioning, with no breaking changes in minor releases. The Beta routes are the compound Dataset routes, the eager compound event catalogs, SPAI (NumPy and `DataArray`), and `energy.energy_drought_events()` with `DataArray` input. Their interfaces may change in minor releases but not in patch releases, and most of them emit `BetaFeatureWarning`. See the [compatibility matrix](docs/xarray_compatibility.md).
+The NumPy index functions and the xarray index functions that accept a `DataArray` are **Stable**, except the Beta routes below. Stable routes follow semantic versioning, with no breaking changes in minor releases. The Beta routes are the compound Dataset routes, the eager compound event catalogs, SPAI (NumPy and `DataArray`), and `energy.energy_drought_events()` with `DataArray` input. Their interfaces may change in minor releases but not in patch releases, and most of them emit `BetaFeatureWarning`. The self-calibrating Palmer path (`drought.palmer.scpdsi()` and its Rust kernels) is **experimental**: its interface is Stable, but its numerical results and licence status may change in any release. See [Palmer provenance](docs/licensing.md#palmer-provenance) and the [compatibility matrix](docs/xarray_compatibility.md).
 
 ## Contributing
 

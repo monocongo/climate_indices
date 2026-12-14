@@ -4,6 +4,8 @@ The project's primary license is in [LICENSE](LICENSE).
 The components below retain their own copyright notices and license terms.
 The [licensing history](https://github.com/monocongo/climate_indices/blob/main/docs/licensing.md)
 contains the original NOAA public-domain notice.
+It also records that the self-calibrating Palmer path (`scPDSI`) was written
+with reference to GPL-3 source and that its licence terms are undetermined.
 
 The following components have third-party license terms:
 

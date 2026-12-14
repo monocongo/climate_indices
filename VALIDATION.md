@@ -1056,6 +1056,8 @@ C++ oracle fixtures at `atol=5e-5`, `rtol=0`. The oracle arrays were produced by
 `Sibada/scPDSI`, a port of the authors' C++, and the self-calibrating path was
 written with reference to that source (see
 [`docs/algorithm_refs/palmer-provenance.md`](docs/algorithm_refs/palmer-provenance.md)).
+The path is experimental, and its
+[licence terms are undetermined](docs/licensing.md#palmer-provenance).
 Agreement therefore shows that the path reproduces the code it was written from,
 not that two independent implementations agree. The nClimDiv comparison in
 `tests/test_nclimdiv_reference.py::test_scpdsi_vs_noaa_nclimdiv_characterization`

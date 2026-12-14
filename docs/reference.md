@@ -59,7 +59,7 @@ The options are described below:
 * - Option
   - Description
 * - index
-  - Which of the climate indices to compute (required). Valid values are 'spi', 'spei', 'pnp', 'scaled', 'pet', 'palmers', 'kbdi', 'pe', 'edi', 'flood_index', 'api', 'srepi', 'demand_index', 'srli', and 'all'. 'scaled' indicates all three scaled indices (SPI, SPEI, and PNP) and 'palmers' indicates all Palmer indices (PDSI, PHDI, PMDI, Z-Index, scPDSI). KBDI and the flood indices (effective precipitation 'pe', the Effective Drought Index 'edi', the Flood Index 'flood_index', and the Antecedent Precipitation Index 'api') are only available via their own values, not 'all'. The flood indices show flood potential, not flooding.
+  - Which of the climate indices to compute (required). Valid values are 'spi', 'spei', 'pnp', 'scaled', 'pet', 'palmers', 'kbdi', 'pe', 'edi', 'flood_index', 'api', 'srepi', 'demand_index', 'srli', and 'all'. 'scaled' indicates all three scaled indices (SPI, SPEI, and PNP) and 'palmers' indicates all Palmer indices (PDSI, PHDI, PMDI, Z-Index, scPDSI). scPDSI is [experimental](licensing.md#palmer-provenance). KBDI and the flood indices (effective precipitation 'pe', the Effective Drought Index 'edi', the Flood Index 'flood_index', and the Antecedent Precipitation Index 'api') are only available via their own values, not 'all'. The flood indices show flood potential, not flooding.
 * - periodicity
   - The periodicity of the input dataset files (required). Valid values are 'monthly', 'daily', and 'hourly'. Only 'srepi', 'demand_index', and 'srli' accept 'hourly'; they also accept 'monthly' and 'daily'. These three indices require their own **index** selection; 'all' excludes them.
 
