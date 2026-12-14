@@ -599,10 +599,12 @@ Confirm all five items before the first crate release:
    today. ADR-0021 decision 5 leaves the second owner to the maintainer, and
    adding one is a crates.io account action rather than a repository change.
 3. The GitHub tag ruleset covers the new namespace. The *Protect release tags*
-   ruleset matches `refs/tags/v*.*.*` only, so add `refs/tags/climate-indices-v*`
-   to it. The pattern matches the prefix, so it covers a pre-release tag as well
-   as a stable one. Without it, a crate tag can be moved or deleted, and the
-   "never move a pushed tag" invariant has no enforcement.
+   ruleset must include `refs/tags/climate-indices-v*` as well as
+   `refs/tags/v*.*.*`. The pattern matches the prefix, so it covers a pre-release
+   tag as well as a stable one. Without it, a crate tag can be moved or deleted,
+   and the "never move a pushed tag" invariant has no enforcement. The same
+   ruleset also includes `refs/tags/prereg/*`, which protects the
+   pre-registration tags (ADR-0029).
 4. The GitHub `release` environment still requires a reviewer. The crate publish
    job uses that same environment, so a crate release needs the same approval as
    the PyPI release.

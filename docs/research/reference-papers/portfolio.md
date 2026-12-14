@@ -26,7 +26,7 @@ It drafts no manuscript text, reports no new result, and upgrades no evidence st
 **Working claim.** The open Palmer implementation quantifies agreement with reference results, explains differences between recursion lineages, and gives equivalent Python and Rust results on tested release targets.
 This is a working claim, not a finding. The standard path follows NCEI `pdi.f`, and the self-calibrating path follows the Wells recursion.
 The standard-path PDSI comparison with operational nClimDiv gives a pooled median absolute difference of 0.0127 across 344 divisions (qualified external validation in [`VALIDATION.md`](../../../VALIDATION.md)).
-The cross-implementation comparison (#1633; the pre-registration file is merged in [PR #1716](https://github.com/monocongo/climate_indices/pull/1716), but its annotated tag `prereg/1633-1` does not exist yet, so under [protocol.md](protocol.md) it is not yet pre-registered; no hypothesis uses nClimDiv) has no result yet. The project has not adopted an external scPDSI product for validation. A global comparison for characterization only is planned (#1740, [decision](scpdsi-decisions.md)).
+The cross-implementation comparison (#1633; tag `prereg/1633-1`, created and pushed on 2026-12-06, [Amendment 1](palmer-comparison-prereg.md#amendments); no hypothesis uses nClimDiv) has its results in [`palmer-comparison.md`](palmer-comparison.md). The project has not adopted an external scPDSI product for validation. A global comparison for characterization only is planned (#1740, [decision](scpdsi-decisions.md)).
 
 Three supporting results that exist today:
 
@@ -34,7 +34,7 @@ Three supporting results that exist today:
 2. Each Palmer stage was checked against numbers printed in Palmer (1965); the `pdsi()` recursion reproduces the printed X within 0.02 in 32 of 40 months and the other 8 follow from three arithmetic inconsistencies in the print (REFIMPL-28, [#1630](https://github.com/monocongo/climate_indices/issues/1630), [PR #1674](https://github.com/monocongo/climate_indices/pull/1674)).
 3. On the 344-division fixture, Rust and Python Palmer outputs were byte-identical on four release targets. The largest absolute difference on Linux x86-64 was 7.4e-14, and its cause was not established. Neither backend produced identical outputs across targets. A `log10` substitution explained the Python output differences between macOS arm64 and Linux aarch64. The [study](palmer-rust-parity.md) infers the cause of the other differences (REFIMPL-34, [#1636](https://github.com/monocongo/climate_indices/issues/1636)).
 
-Results still owed, with the ticket that owns each: the 344-division cross-implementation comparison (#1633), the sensitivity study (#1634), the global scPDSI comparison (#1740), the performance benchmark (#1637), and the gridded demonstration (#1638, #1639).
+Results still owed, with the ticket that owns each: the sensitivity study (#1634), the global scPDSI comparison (#1740), the performance benchmark (#1637), and the gridded demonstration (#1638, #1639).
 The equation-to-code record (REFIMPL-26, #1628) and the legacy-issue triage (#1640) are done and supply provenance, not results.
 
 **Manuscript type.** JHM *Article* (7,500 words per a search summary of the AMS page; confirm before submission); a JHM *Data Technical Article* fits only the gridded dataset (#1639).
