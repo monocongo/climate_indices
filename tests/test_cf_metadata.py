@@ -519,6 +519,13 @@ def test_deprecated_range_helpers_keep_their_3_3_0_returns(output_scale: str, bo
 
 
 @pytest.mark.filterwarnings("ignore::climate_indices.exceptions.ClimateIndicesDeprecationWarning")
+def test_deprecated_range_helpers_default_to_the_normal_scale() -> None:
+    normal = {"valid_min": -3.09, "valid_max": 3.09}
+    assert cf_metadata_registry.standardized_output_bounds() == normal
+    assert cf_metadata_registry.spi_output_attributes("classic").items() >= normal.items()
+
+
+@pytest.mark.filterwarnings("ignore::climate_indices.exceptions.ClimateIndicesDeprecationWarning")
 def test_deprecated_range_helpers_reject_an_unknown_output_scale() -> None:
     with pytest.raises(ValueError, match="Supported values: normal, probability, bounded"):
         cf_metadata_registry.standardized_output_bounds("percentile")
