@@ -5,6 +5,24 @@ breaking changes that ship without a deprecation period.
 
 ## Deprecations
 
+### CF range helpers (deprecated in 3.4.0)
+
+**What a user sees:** `standardized_output_bounds()` and `spi_output_attributes()` in
+`climate_indices.cf_metadata_registry` emit `ClimateIndicesDeprecationWarning` on every
+call. They return the same values as in 3.3.0, and both are removed in 4.0.0. Neither was
+documented, and the library no longer calls them.
+
+**How to detect it:** search your code for either name, or run pytest with
+`-W error::climate_indices.exceptions.ClimateIndicesDeprecationWarning`.
+
+**What to change:** for the bounds, use
+`declared_range(output_scale_key("spi", output_scale))` from the same module; it returns
+the same `valid_min` and `valid_max`. `spi_output_attributes()` also returned
+`zero_handling`, which is the value you pass in, and `references`.
+`CF_METADATA["spi"]["references"]` holds the same text for `classic` zero handling. The
+text for `center_of_mass` and `mean_zero` adds a citation and has no other public
+replacement; `spi()` writes it on its `DataArray` output.
+
 ### Drought module paths (deprecated in 3.3.0)
 
 **What a user sees:** the drought implementation modules now live under
@@ -135,7 +153,8 @@ should read `attrs.get("units")` instead. Unit conversion is out of scope.
 
 ## Upgrade considerations for 3.4.0
 
-Version 3.4.0 has no deprecations. It removes two undocumented names and changes some
+Version 3.4.0 deprecates two undocumented names (see
+[CF range helpers](#cf-range-helpers-deprecated-in-340)) and changes some
 results, output attributes, and error behavior.
 
 ### Refit Pearson Type III parameters (3.4.0)
@@ -204,9 +223,8 @@ The attribute changes, none of which alters index values:
 If you pack xarray outputs yourself, convert bounds to the stored type and units or remove them before writing.
 A reader that applies decoded bounds to stored values can mask valid data.
 
-If you imported `standardized_output_bounds` from `climate_indices.cf_metadata_registry`, use
-`declared_range(output_scale_key("spi", output_scale))` instead. `spi_output_attributes` now
-accepts only `zero_handling` and no longer returns bounds.
+`standardized_output_bounds` and `spi_output_attributes` still return their 3.3.0 values, with a
+deprecation warning; see [CF range helpers](#cf-range-helpers-deprecated-in-340).
 
 ## Upgrade considerations for 3.2.0
 
