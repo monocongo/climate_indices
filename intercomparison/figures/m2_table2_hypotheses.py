@@ -78,7 +78,9 @@ def render(out: Path, ledger: Ledger) -> None:
                 f"{h}-max-abs", result["max_abs"], sig(result["max_abs"], 5), source, f"{metric}.max_abs"
             )
             _, pair, stage, criterion, *_ = report[hid]
-            body.append([hid, md_tex(pair), STAGE_LABELS[stage], criterion, "n/a", max_abs, verdict, known[hid]])
+            body.append(
+                [hid, md_tex(pair), STAGE_LABELS[stage], md_tex(criterion), "n/a", max_abs, verdict, known[hid]]
+            )
             continue
         body += _stage_rows(
             ledger=ledger, source=source, hid=hid, rows=result["rows"], verdict=verdict, known=known[hid]

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from _pipeline import PREREG31, RESULTS31, STUDY31, Ledger, count, markdown_table, md_tex, tex, write_table
+from _pipeline import HEX, PREREG31, RESULTS31, STUDY31, Ledger, count, markdown_table, md_tex, tex, write_table
 
 HEADER = "| Run | Implementation and pin | Configuration | Rung |"
 PINS = ("upstream_commit", "image", "pdi_f_sha256", "soilcnst_sha256")
@@ -44,8 +44,11 @@ def render(out: Path, ledger: Ledger) -> None:
     commits = {provenance["git_commit"] for provenance in inputs["runs"].values()}
     if len(commits) != 1:
         raise SystemExit(f"the runs come from more than one commit: {sorted(commits)}")
-    commit = commits.pop()[:8]
+    run_commit = commits.pop()
     pin = ledger.json(RESULTS31 / "verdicts.json", STUDY31)["preregistration"]
+    if not HEX.fullmatch(run_commit) or not HEX.fullmatch(pin["commit"]):
+        raise SystemExit("invalid run or pre-registration commit")
+    commit = run_commit[:8]
     first, last = inputs["calibration_years"]
     note = (
         f"{ledger.add('divisions', len(inputs['divisions']), count(len(inputs['divisions'])), source, 'divisions')}"
@@ -58,7 +61,12 @@ def render(out: Path, ledger: Ledger) -> None:
     )
     # The pre-registration row says "at the tagged commit"; the runs used a later one, so name it.
     body = [
-        [md_tex(run), md_tex(pin.replace("at the tagged commit", f"at commit `{commit}`")), md_tex(configuration), rung]
+        [
+            md_tex(run),
+            md_tex(pin.replace("at the tagged commit", f"at commit `{commit}`")),
+            md_tex(configuration),
+            md_tex(rung),
+        ]
         for run, pin, configuration, rung in rows
     ]
     body.append([rf"\multicolumn{{4}}{{p{{14cm}}}}{{\footnotesize {note}}}"])

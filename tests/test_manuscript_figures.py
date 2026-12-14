@@ -198,6 +198,15 @@ def test_table2_refuses_a_report_verdict_that_differs_from_verdicts_json(tmp_pat
         table2.render(tmp_path, ledger)
 
 
+def test_table2_escapes_the_h3_criterion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ledger = pipeline.Ledger()
+    report = ledger.text(pipeline.REPORT31, pipeline.STUDY31).replace("rate and maximum", "rate & maximum")
+    monkeypatch.setattr(ledger, "text", lambda path, study: report)
+    importlib.import_module("m2_table2_hypotheses").render(tmp_path, ledger)
+    table = tmp_path / "tables" / "table2-hypotheses.tex"
+    assert r"rate \& maximum" in table.read_text(encoding="utf-8")
+
+
 def test_ledger_refuses_bad_duplicate_and_unread_keys(tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     source = pipeline.RESULTS31 / "verdicts.json"
@@ -225,6 +234,14 @@ def test_table1_refuses_a_recorded_pin_the_preregistration_does_not_list(tmp_pat
     ledger._parsed[pipeline.rel(inputs)] = changed
     with pytest.raises(SystemExit, match="does not list"):
         table1.render(tmp_path, ledger)
+
+
+def test_table1_rejects_non_hexadecimal_commit_text(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    for run in ledger.json(pipeline.RESULTS31 / "inputs.json", pipeline.STUDY31)["runs"].values():
+        run["git_commit"] = "bad%hash"
+    with pytest.raises(SystemExit, match="invalid run"):
+        importlib.import_module("m2_table1_implementations").render(tmp_path, ledger)
 
 
 @pytest.mark.parametrize(
