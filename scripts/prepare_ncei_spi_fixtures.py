@@ -165,7 +165,7 @@ def _write_provenance(directory: Path, checksum: str) -> None:
         ),
         "license": "U.S. Government work, public domain (17 U.S.C. Sec. 105).",
         "notes": (
-            "External ground truth for climate_indices.drought.indices.spi() with "
+            "External ground truth for climate_indices.indices.spi() with "
             "Distribution.pearson (Pearson Type III), matching NCEI's documented "
             "distribution choice for this product (drought-readme.txt). Input precipitation "
             "is the existing tests/fixture/palmer/<division>/precips.npy arrays, which are "
@@ -176,12 +176,12 @@ def _write_provenance(directory: Path, checksum: str) -> None:
             "SPI with that window disagrees badly with these files (median abs diff "
             "0.086-0.167 across timescales, sampled divisions). Baldwin & Chen (2020, JAMC, "
             "'Major Over- and Underestimation of Drought Found in NOAA's Climate Divisional "
-            "SPI Dataset') report that NCEI's actual production behavior uses a full/expanding "
-            "period-of-record window instead. Using calibration_year_initial=1895, "
-            "calibration_year_final=2022 (the full input period) instead reproduces these "
-            "files far more closely (see calibration_check below), confirming Baldwin & "
-            "Chen's finding -- so validation tests MUST use full-period-of-record "
-            "calibration, not the README's stated 1931-1990 window. "
+            "SPI Dataset') report that NCEI's actual production behavior uses a full or expanding "
+            "period-of-record window instead. The tests use one fixed window over the whole "
+            "committed record (calibration_year_initial=1895, calibration_year_final=2022), which "
+            "is not an expanding window: the library has no expanding mode. That window reproduces "
+            "these files far more closely (see measured_stats), so validation tests MUST use it, "
+            "not the README's stated 1931-1990 window. "
             "INDEPENDENCE: this repository's own author separately maintains a fork of NOAA/"
             "NIDIS's gridded nClimGrid-monthly SPI/SPEI/PET Python tool (per drought.gov's "
             "'Source Code: Climate and Drought Indices in Python' page), so that gridded "
