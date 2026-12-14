@@ -184,6 +184,8 @@ def test_pack_flag_is_opt_in_and_packs_spi_to_int16(tmp_path, precips_mm_monthly
         }
 
 
+# the CLI must not call the deprecated spi_output_attributes on its own SPI path
+@pytest.mark.filterwarnings("error::climate_indices.exceptions.ClimateIndicesDeprecationWarning")
 @pytest.mark.parametrize("mode", ["classic", "center_of_mass", "mean_zero"])
 def test_spi_zero_handling_flag_writes_values_and_metadata(tmp_path, precips_mm_monthly, mode):
     values = precips_mm_monthly.reshape(-1).copy()
