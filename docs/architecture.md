@@ -835,7 +835,7 @@ are measured on macOS arm64
 | `fire_kbdi` | `kbdi` | 0.000e+00 | 0.000e+00 |
 | `fire_overwinter_dc` | `overwinter_dc` | 0.000e+00 | 0.000e+00 |
 | `fit_censored` | `fit_censored` | 9.943e-11 | 6.032e-11 |
-| `fit_diagnostics` | `gamma_ks_statistics`, `gamma_parameters` | 0.000e+00 | 0.000e+00 |
+| `fit_diagnostics` | `gamma_ks_statistics`, `gamma_parameters`, `gamma_probabilities` | 1.110e-14 | 3.480e-14 |
 | `flood_api` | `antecedent_precipitation_index` | no finite comparison | no finite comparison |
 | `flood_edi` | `edi`, `effective_precipitation` | 8.527e-14 | 7.883e-15 |
 | `flood_flood_index` | `effective_precipitation`, `flood_index` | 2.220e-16 | 1.096e-15 |
