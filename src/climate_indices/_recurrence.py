@@ -170,12 +170,16 @@ def _validate_recurrence_options(
             argument_value=str(nan_policy),
             valid_values="'propagate', 'bridge'",
         )
-    if isinstance(max_gap_days, bool) or not isinstance(max_gap_days, (int, np.integer)) or max_gap_days < 0:
+    if (
+        isinstance(max_gap_days, bool)
+        or not isinstance(max_gap_days, (int, np.integer))
+        or not 0 <= max_gap_days <= np.iinfo(np.int64).max
+    ):
         raise InvalidArgumentError(
-            "max_gap_days must be a non-negative integer.",
+            "max_gap_days must be a non-negative int64: the gap counter cannot exceed 2**63 - 1.",
             argument_name="max_gap_days",
             argument_value=str(max_gap_days),
-            valid_values="A non-negative integer",
+            valid_values="A non-negative integer at most 2**63 - 1",
         )
     if (nan_policy == "propagate" and max_gap_days != 0) or (nan_policy == "bridge" and max_gap_days < 1):
         raise InvalidArgumentError(
