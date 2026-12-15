@@ -365,7 +365,7 @@ def _kbdi_result(
         returned_kbdi = kbdi_value
         returned_wet_spell = wet_spell
 
-    result = returned_values.reshape(len(returned_values), *spatial_shape)
+    result = returned_values.reshape(returned_values.shape[0], *spatial_shape)
     if not return_state:
         return result
     return KBDIResult(

@@ -300,6 +300,25 @@ def _unify_zero_time_dask_chunks(
     return tuple(result)
 
 
+def _expand_to_empty_grid(operands: tuple[xr.DataArray, ...], alignment: StatefulAlignment) -> tuple[xr.DataArray, ...]:
+    """Give every operand the whole spatial grid when that grid is empty.
+
+    apply_ufunc can give an operand a length-1 axis for a dimension it lacks, and
+    Dask's gufunc rejects 1 against 0, so every operand carries the whole empty grid.
+    """
+    if 0 not in alignment.spatial_shape:
+        return operands
+    grid = dict(zip(alignment.spatial_dims, alignment.spatial_shape, strict=True))
+    expanded: list[xr.DataArray] = []
+    for data in operands:
+        missing = {dim: size for dim, size in grid.items() if dim not in data.dims}
+        # expand_dims would turn a scalar coordinate of that name (left by .sel) into a length-1 axis
+        expanded.append(
+            data.drop_vars(missing, errors="ignore").expand_dims(missing).transpose(*alignment.spatial_dims, ...)
+        )
+    return tuple(expanded)
+
+
 def stateful_recurrence_xarray(
     inputs: Sequence[NamedInput],
     kernel: Callable[..., Any],
@@ -353,7 +372,7 @@ def stateful_recurrence_xarray(
     output_core_dims_list = [[core_dim] if core_dim is not None else [] for core_dim in output_core_dims]
 
     gufunc_kwargs: dict[str, Any] = {"output_sizes": {time_dim: output_time_length}}
-    apply_inputs: tuple[xr.DataArray, ...] = (*aligned, *extra_arrays)
+    apply_inputs = _expand_to_empty_grid((*aligned, *extra_arrays), alignment)
     if alignment.time_length == 0:
         # Dask's apply_gufunc divides shape / max(chunks) when allow_rechunk=True,
         # hitting ZeroDivisionError on a 0-length core axis that is already single-chunked.

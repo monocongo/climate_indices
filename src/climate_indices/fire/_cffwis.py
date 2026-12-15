@@ -308,7 +308,7 @@ def ffmc(
         max_gap_days=max_gap_days,
     )
 
-    result = values.reshape(len(values), *spatial_shape)
+    result = values.reshape(values.shape[0], *spatial_shape)
     if not return_state:
         return result
     return FFMCResult(
@@ -435,7 +435,7 @@ def duff_moisture_code(
         max_gap_days=max_gap_days,
     )
 
-    result = values.reshape(len(values), *spatial_shape)
+    result = values.reshape(values.shape[0], *spatial_shape)
     if not return_state:
         return result
     return DMCResult(
@@ -577,7 +577,7 @@ def drought_code(
         in_season=season_mask,
     )
 
-    result = values.reshape(len(values), *spatial_shape)
+    result = values.reshape(values.shape[0], *spatial_shape)
     if not return_state:
         return result
     return DCResult(
@@ -941,7 +941,7 @@ def _cffwis_result(
 ) -> CFFWISResult:
     """Reshape the selected components to the caller's spatial shape; the rest stay ``None``."""
     fields = {
-        name: array.reshape(len(array), *spatial_shape)
+        name: array.reshape(array.shape[0], *spatial_shape)
         for name, array in values.items()
         if name in selected and array is not None
     }
