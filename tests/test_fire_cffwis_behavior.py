@@ -749,17 +749,9 @@ def test_xarray_empty_grid_with_narrow_spin_up() -> None:
         assert nested_state.trailing_gap_days is None
 
 
-@pytest.mark.parametrize(
-    ("shape", "chunks"),
-    [
-        ((0, 0), {"time": -1}),
-        ((0, 3, 0), {"time": -1}),
-        ((0, 3, 0), {"time": -1, "lat": 1}),
-    ],
-)
-def test_dask_zero_time_empty_grid_returns_empty_result(shape: tuple[int, ...], chunks: dict[str, int]) -> None:
-    dims = ("time", "lat") if len(shape) == 2 else ("time", "lat", "lon")
-    empty = xr.DataArray(np.empty(shape), dims=dims).chunk(chunks)
+def test_dask_zero_time_empty_grid_returns_empty_result(dask_zero_time_empty_grid: xr.DataArray) -> None:
+    empty = dask_zero_time_empty_grid
+    shape = empty.shape
     dataset = fire.cffwis(empty, empty, empty, empty, 46.0, month=7)
     assert isinstance(dataset, xr.Dataset)
     assert dataset["fwi"].compute().shape == shape
@@ -775,14 +767,16 @@ def test_dask_zero_time_empty_grid_returns_empty_result(shape: tuple[int, ...], 
 
 def test_empty_spatial_grid_still_rejects_invalid_scalar_inputs() -> None:
     empty = np.full((5, 0), 24.0)
+    empty_wind = np.full((5, 0), 3.0)
+    empty_precip = np.zeros((5, 0))
     with pytest.raises(InvalidArgumentError, match="precipitation_mm"):
-        fire.cffwis(empty, empty, np.full((5, 0), 3.0), -1.0, 46.0, 7)
+        fire.cffwis(empty, empty, empty_wind, -1.0, 46.0, 7)
     with pytest.raises(InvalidArgumentError, match="wind_speed_meters_per_second"):
-        fire.cffwis(empty, empty, 1e308, np.zeros((5, 0)), 46.0, 7)
+        fire.cffwis(empty, empty, 1e308, empty_precip, 46.0, 7)
     with pytest.raises(InvalidArgumentError, match="temperature_celsius"):
-        fire.cffwis(np.inf, empty, np.full((5, 0), 3.0), np.zeros((5, 0)), 46.0, 7)
+        fire.cffwis(np.inf, empty, empty_wind, empty_precip, 46.0, 7)
     with pytest.raises(InvalidArgumentError, match="initial_ffmc"):
-        fire.cffwis(empty, empty, np.full((5, 0), 3.0), np.zeros((5, 0)), 46.0, 7, initial_ffmc=-5.0)
+        fire.cffwis(empty, empty, empty_wind, empty_precip, 46.0, 7, initial_ffmc=-5.0)
 
 
 def test_int_subclass_returning_negative_spin_up_is_rejected() -> None:
@@ -790,8 +784,10 @@ def test_int_subclass_returning_negative_spin_up_is_rejected() -> None:
         def __int__(self) -> int:
             return -5
 
+    weather = _series(5)
+    bad_spin_up = _NegativeOnInt(1)
     with pytest.raises(InvalidArgumentError, match="spin_up"):
-        _run_orchestrator(_series(5), spin_up=_NegativeOnInt(1))
+        _run_orchestrator(weather, spin_up=bad_spin_up)
 
 
 def test_returned_state_does_not_alias_the_outputs() -> None:

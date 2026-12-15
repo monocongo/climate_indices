@@ -348,17 +348,9 @@ def test_xarray_empty_grid_with_narrow_spin_up() -> None:
     assert with_state.state.trailing_gap_days is None
 
 
-@pytest.mark.parametrize(
-    ("shape", "chunks"),
-    [
-        ((0, 0), {"time": -1}),
-        ((0, 3, 0), {"time": -1}),
-        ((0, 3, 0), {"time": -1, "lat": 1}),
-    ],
-)
-def test_dask_zero_time_empty_grid_returns_empty_result(shape: tuple[int, ...], chunks: dict[str, int]) -> None:
-    dims = ("time", "lat") if len(shape) == 2 else ("time", "lat", "lon")
-    empty = xr.DataArray(np.empty(shape), dims=dims).chunk(chunks)
+def test_dask_zero_time_empty_grid_returns_empty_result(dask_zero_time_empty_grid: xr.DataArray) -> None:
+    empty = dask_zero_time_empty_grid
+    shape = empty.shape
     result = fire.kbdi(empty, empty, 1000.0, return_state=True)
     assert isinstance(result, fire.KBDIResult)
     assert result.values.shape == shape

@@ -1290,6 +1290,21 @@ def dask_monthly_pet_da() -> xr.DataArray:
     return da.chunk({"time": -1})
 
 
+@pytest.fixture(
+    params=[
+        ((0, 0), {"time": -1}),
+        ((0, 3, 0), {"time": -1}),
+        ((0, 3, 0), {"time": -1, "lat": 1}),
+    ],
+    ids=["2d-time-chunk", "3d-time-chunk", "3d-split-lat"],
+)
+def dask_zero_time_empty_grid(request: pytest.FixtureRequest) -> xr.DataArray:
+    """Zero-time, zero-spatial Dask-backed DataArray for empty-grid recurrence tests."""
+    shape, chunks = request.param
+    dims = ("time", "lat") if len(shape) == 2 else ("time", "lat", "lon")
+    return xr.DataArray(np.empty(shape), dims=dims).chunk(chunks)
+
+
 @pytest.fixture(scope="session")
 def monthly_precip_with_nan() -> xr.DataArray:
     """

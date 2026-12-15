@@ -718,10 +718,12 @@ def test_int_subclass_and_huge_int_recurrence_options_are_validated_safely(runne
             return False
 
     weather = _series(5)
+    bad_spin_up = _NegativeOnInt(1)
+    bad_gap = _ZeroOnInt(1)
     with pytest.raises(InvalidArgumentError, match="spin_up"):
-        runner(weather, spin_up=_NegativeOnInt(1))
+        runner(weather, spin_up=bad_spin_up)
     with pytest.raises(InvalidArgumentError, match="max_gap_days"):
-        runner(weather, nan_policy="bridge", max_gap_days=_ZeroOnInt(1))
+        runner(weather, nan_policy="bridge", max_gap_days=bad_gap)
     with pytest.raises(InvalidArgumentError, match="max_gap_days"):
         runner(weather, nan_policy="bridge", max_gap_days=10**4300)
     with pytest.raises(InvalidArgumentError, match="spin_up"):
