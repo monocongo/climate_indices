@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 import pytest
@@ -10,13 +11,11 @@ import xarray as xr
 
 from climate_indices import fire
 
-_Result = np.ndarray | object
 
-
-def _call(name: str, shape: tuple[int, ...], **kwargs: object) -> _Result:
+def _call(name: str, shape: tuple[int, ...], **kwargs: object) -> Any:
     temperature, humidity, wind, precipitation = (np.full(shape, value) for value in (20.0, 40.0, 3.0, 0.0))
     latitude = np.full(shape[1:], 45.0)
-    calls: dict[str, Callable[..., _Result]] = {
+    calls: dict[str, Callable[..., Any]] = {
         "ffmc": lambda **kw: fire.ffmc(temperature, humidity, wind, precipitation, **kw),
         "duff_moisture_code": lambda **kw: fire.duff_moisture_code(temperature, humidity, precipitation, 45.0, 6, **kw),
         "drought_code": lambda **kw: fire.drought_code(temperature, precipitation, latitude, 6, **kw),
@@ -26,36 +25,48 @@ def _call(name: str, shape: tuple[int, ...], **kwargs: object) -> _Result:
     return calls[name](**kwargs)
 
 
-def _values(result: _Result) -> np.ndarray:
+def _histories(result: Any) -> list[np.ndarray]:
+    """Every daily output a call returned, with or without ``return_state``."""
     if isinstance(result, np.ndarray):
-        return result
-    for attribute in ("values", "ffmc"):
-        values = getattr(result, attribute, None)
-        if isinstance(values, np.ndarray):
-            return values
-    raise AssertionError(f"no values in {type(result).__name__}")
+        return [result]
+    if isinstance(result, fire.CFFWISResult):
+        return [getattr(result, field) for field in ("ffmc", "dmc", "dc", "isi", "bui", "fwi", "dsr")]
+    return [result.values]
 
 
-_FUNCTIONS = ["ffmc", "duff_moisture_code", "drought_code", "cffwis", "kbdi"]
+_STATE_ARRAYS: dict[str, Callable[[Any], tuple[np.ndarray, ...]]] = {
+    "ffmc": lambda state: (state.ffmc,),
+    "duff_moisture_code": lambda state: (state.dmc,),
+    "drought_code": lambda state: (state.dc,),
+    "cffwis": lambda state: (state.ffmc.ffmc, state.dmc.dmc, state.dc.dc),
+    "kbdi": lambda state: (state.kbdi, state.wet_spell_precipitation),
+}
+
+_FUNCTIONS = list(_STATE_ARRAYS)
 
 
 @pytest.mark.parametrize("name", _FUNCTIONS)
 @pytest.mark.parametrize("width", [np.int8, np.uint8, np.uint64])
 def test_numpy_integer_spin_up_of_any_width(name: str, width: type[np.integer]) -> None:
     np.testing.assert_array_equal(
-        _values(_call(name, (200,), spin_up=width(3))),
-        _values(_call(name, (200,), spin_up=3)),
+        _histories(_call(name, (200,), spin_up=width(3))),
+        _histories(_call(name, (200,), spin_up=3)),
     )
-    assert _values(_call(name, (5,), spin_up=width(10))).shape == (0,)
+    assert all(history.shape == (0,) for history in _histories(_call(name, (5,), spin_up=width(10))))
 
 
 @pytest.mark.parametrize("name", _FUNCTIONS)
 @pytest.mark.parametrize("shape", [(10, 0), (10, 3, 0), (10, 0, 3)])
 def test_empty_spatial_axis_returns_empty_result(name: str, shape: tuple[int, ...]) -> None:
-    assert _values(_call(name, shape)).shape == shape
-    assert _values(_call(name, shape, spin_up=3)).shape == (7, *shape[1:])
-    state = _call(name, shape, return_state=True)
-    assert _values(state).shape == shape
+    for history in _histories(_call(name, shape)):
+        assert history.shape == shape
+    for history in _histories(_call(name, shape, spin_up=3)):
+        assert history.shape == (7, *shape[1:])
+    result = _call(name, shape, return_state=True)
+    for history in _histories(result):
+        assert history.shape == shape
+    for array in _STATE_ARRAYS[name](result.state):
+        assert array.shape == shape[1:]
 
 
 def _grid(shape: tuple[int, ...], value: float) -> xr.DataArray:
