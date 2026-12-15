@@ -87,3 +87,21 @@ def test_empty_dask_grid_with_a_latitude_only_operand(shape: tuple[int, ...]) ->
     kbdi = fire.kbdi(precipitation, temperature, annual, return_state=True)
     assert kbdi.values.shape == shape
     assert kbdi.state.kbdi.shape == shape[1:]
+
+
+@pytest.mark.parametrize("chunks", [None, {"time": -1, "lat": 1}], ids=["eager", "dask"])
+@pytest.mark.parametrize("shape", [(200, 2, 2), (200, 0, 3), (200, 3, 0)])
+def test_xarray_routes_accept_a_narrow_spin_up(shape: tuple[int, ...], chunks: dict[str, int] | None) -> None:
+    temperature, humidity, wind, precipitation = (_grid(shape, value) for value in (20.0, 40.0, 3.0, 0.0))
+    if chunks:
+        temperature, humidity, wind, precipitation = (
+            data.chunk(chunks) for data in (temperature, humidity, wind, precipitation)
+        )
+
+    codes = fire.cffwis(temperature, humidity, wind, precipitation, spin_up=np.int8(1))
+    assert codes.fwi.shape == (199, *shape[1:])
+    xr.testing.assert_equal(codes, fire.cffwis(temperature, humidity, wind, precipitation, spin_up=1))
+
+    kbdi = fire.kbdi(precipitation, temperature, 800.0, spin_up=np.int8(1))
+    assert kbdi.shape == (199, *shape[1:])
+    xr.testing.assert_equal(kbdi, fire.kbdi(precipitation, temperature, 800.0, spin_up=1))
