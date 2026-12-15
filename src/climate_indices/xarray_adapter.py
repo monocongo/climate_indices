@@ -2084,8 +2084,8 @@ def _warn_if_no_observed_february_29(
     leap_days = (time.year >= initial) & (time.year <= final) & (time.month == 2) & (time.day == 29)
     if np.all(np.isnan(values[leap_days])):
         warnings.warn(
-            f"Calibration period ({initial}-{final}) has no observed February 29, so that day is fitted only from "
-            "values interpolated between February 28 and March 1.",
+            f"Calibration period ({initial}-{final}) has no observed February 29, so every February 29 daily value "
+            "in the fit is interpolated between February 28 and March 1.",
             ClimateIndicesWarning,
             stacklevel=2,
         )
