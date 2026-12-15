@@ -327,10 +327,21 @@ def stateful_recurrence_xarray(
     input_core_dims += [[core_dim] if core_dim is not None else [] for _, core_dim in extras]
     output_core_dims_list = [[core_dim] if core_dim is not None else [] for core_dim in output_core_dims]
 
+    operands: tuple[xr.DataArray, ...] = (*aligned, *extra_arrays)
+    if 0 in spatial_shape:
+        # apply_ufunc can give an operand a length-1 axis for a dimension it lacks, and Dask's
+        # gufunc rejects 1 against 0, so every operand carries the whole empty grid
+        grid = dict(zip(spatial_dims, spatial_shape, strict=True))
+        operands = tuple(
+            data.expand_dims({dim: size for dim, size in grid.items() if dim not in data.dims}).transpose(
+                *spatial_dims, ...
+            )
+            for data in operands
+        )
+
     apply_results = xr.apply_ufunc(
         kernel,
-        *aligned,
-        *extra_arrays,
+        *operands,
         input_core_dims=input_core_dims,
         output_core_dims=output_core_dims_list,
         exclude_dims={time_dim},

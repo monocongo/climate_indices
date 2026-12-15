@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
+import xarray as xr
 
 from climate_indices import fire
 
@@ -55,3 +56,34 @@ def test_empty_spatial_axis_returns_empty_result(name: str, shape: tuple[int, ..
     assert _values(_call(name, shape, spin_up=3)).shape == (7, *shape[1:])
     state = _call(name, shape, return_state=True)
     assert _values(state).shape == shape
+
+
+def _grid(shape: tuple[int, ...], value: float) -> xr.DataArray:
+    """A ``(time, lat, lon)`` block with the coordinates the xarray routes read."""
+    days, lats, lons = shape
+    coords = {
+        "time": xr.date_range("2000-06-01", periods=days, freq="D"),
+        "lat": np.linspace(40.0, 45.0, lats),
+        "lon": np.linspace(-100.0, -95.0, lons),
+    }
+    return xr.DataArray(np.full(shape, value), dims=("time", "lat", "lon"), coords=coords)
+
+
+@pytest.mark.parametrize("shape", [(10, 3, 0), (10, 0, 0)])
+def test_empty_dask_grid_with_a_latitude_only_operand(shape: tuple[int, ...]) -> None:
+    # cffwis reads latitude from the "lat" coordinate, so that operand has no "lon" dimension
+    temperature, humidity, wind, precipitation = (
+        _grid(shape, value).chunk({"time": -1, "lat": 1}) for value in (20.0, 40.0, 3.0, 0.0)
+    )
+    codes = fire.cffwis(temperature, humidity, wind, precipitation, return_state=True)
+    assert codes.fwi.chunks is not None
+    assert codes.fwi.compute().shape == shape
+    assert codes.state.dc.dc.shape == shape[1:]
+
+    annual = precipitation.lat * 0 + 800.0
+    lazy = fire.kbdi(precipitation, temperature, annual)
+    assert lazy.chunks is not None
+    assert lazy.compute().shape == shape
+    kbdi = fire.kbdi(precipitation, temperature, annual, return_state=True)
+    assert kbdi.values.shape == shape
+    assert kbdi.state.kbdi.shape == shape[1:]
