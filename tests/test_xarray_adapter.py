@@ -3108,6 +3108,36 @@ class TestUnobservedFebruary29Warning:
             precip.where(~outside_fit), first_year=1993, last_year=2024, data_start_year=1993
         )
 
+    @staticmethod
+    def _decorated_spi_warnings(precip: xr.DataArray, *args: Any, **kwargs: Any) -> list[warnings.WarningMessage]:
+        # a kernel decorated directly keeps the caller's positional arguments out of call_kwargs
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            _registered_spi()(precip, 30, *args, **kwargs)
+        return [warning for warning in caught if "no observed February 29" in str(warning.message)]
+
+    def test_silent_for_a_positional_distribution_with_complete_fitting_params(self) -> None:
+        precip = self._series("1988-01-01", "2024-12-31", "D")
+        params = {"alpha": np.full(366, 2.0), "beta": np.full(366, 900.0), "prob_zero": np.zeros(366)}
+        assert not self._decorated_spi_warnings(
+            precip.where(~self._leap_days(precip)),
+            indices.Distribution.gamma,
+            calibration_year_initial=1991,
+            calibration_year_final=2020,
+            fitting_params=params,
+        )
+
+    def test_checks_the_rows_a_positional_data_start_year_calibrates_on(self) -> None:
+        precip = self._series("1988-01-01", "2024-12-31", "D")
+        outside_fit = self._leap_days(precip) & (precip.time.dt.year >= 1993)
+        assert not self._decorated_spi_warnings(
+            precip.where(~outside_fit),
+            indices.Distribution.gamma,
+            1993,
+            calibration_year_initial=1993,
+            calibration_year_final=2024,
+        )
+
     @pytest.mark.parametrize(("pool_window_days", "expected_warnings"), [(0, 1), (1, 0)])
     def test_hourly_pooling_holds_february_29_out_of_the_sample(
         self, pool_window_days: int, expected_warnings: int

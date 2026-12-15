@@ -2161,10 +2161,12 @@ def _run_series(
         and spec.validate_calibration_sample
         and spec.time_dim in input_da.dims
     ):
+        # a directly decorated kernel can take distribution or data_start_year by position, which call_kwargs omits
+        bound = spec.signature.bind_partial(*prepared.args, **prepared.call_kwargs)
         _check_calibration_sample(
             input_da=input_da,
             values=numpy_args[0],
-            call_kwargs=prepared.call_kwargs,
+            call_kwargs=bound.arguments,
             time_dim=spec.time_dim,
             converted_calendar=prepared.calendar_plan is not None,
         )
