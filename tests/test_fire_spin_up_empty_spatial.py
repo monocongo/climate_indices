@@ -10,6 +10,7 @@ import pytest
 import xarray as xr
 
 from climate_indices import fire
+from climate_indices.exceptions import InvalidArgumentError
 
 
 def _call(name: str, shape: tuple[int, ...], **kwargs: object) -> Any:
@@ -116,3 +117,11 @@ def test_xarray_routes_accept_a_narrow_spin_up(shape: tuple[int, ...], chunks: d
     kbdi = fire.kbdi(precipitation, temperature, 800.0, spin_up=np.int8(1))
     assert kbdi.shape == (199, *shape[1:])
     xr.testing.assert_equal(kbdi, fire.kbdi(precipitation, temperature, 800.0, spin_up=1))
+
+
+@pytest.mark.parametrize("name", _FUNCTIONS)
+@pytest.mark.parametrize("spin_up", [True, 3.0, np.float64(3.5)])
+def test_non_integer_spin_up_is_still_rejected(name: str, spin_up: object) -> None:
+    # int() follows validation; ahead of it these would be silently accepted
+    with pytest.raises(InvalidArgumentError, match="spin_up"):
+        _call(name, (5,), spin_up=spin_up)
