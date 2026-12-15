@@ -77,9 +77,11 @@ rejects unrecognized declarations.
   without raising `InsufficientDataError`.
 - Daily single-series sufficiency is measured on Gregorian observations with
   a 365-day divisor, while fitting uses 366-slot years with synthetic February
-  29 values. This is not a per-calendar-slot minimum of observed samples;
-  [issue #760](https://github.com/monocongo/climate_indices/issues/760) tracks
-  the unresolved observed-versus-synthetic sufficiency policy.
+  29 values. This is not a per-calendar-slot minimum of observed samples. In
+  any 30-year window 73% to 77% of the February 29 sample is interpolated,
+  which raises no warning. A Calibration Period with no observed February 29 at
+  all makes the same single-series check emit a `ClimateIndicesWarning`
+  ([issue #760](https://github.com/monocongo/climate_indices/issues/760)).
 - Pearson fitting requires at least four non-zero values in every calendar
   period. A period that falls short, or whose L-moment fit fails, gets zeroed
   parameters instead of raising: on the default normal output scale its zero

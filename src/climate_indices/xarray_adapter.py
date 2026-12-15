@@ -49,6 +49,7 @@ from climate_indices.cf_metadata_registry import (
 )
 from climate_indices.drought import eto, indices, palmer, pm_eto
 from climate_indices.exceptions import (
+    ClimateIndicesWarning,
     CoordinateValidationError,
     InputAlignmentWarning,
     InputTypeError,
@@ -2071,8 +2072,32 @@ def _series_arguments(
     return tuple(numpy_args), time_series_arg_positions, time_series_kwarg_names
 
 
+def _warn_if_no_observed_february_29(
+    time_coord: xr.DataArray, values: np.ndarray[Any, Any], initial: int, final: int
+) -> None:
+    """Warn when daily or hourly input has no February 29 value in the Calibration Period (#760).
+
+    The calendar conversion interpolates February 29 in common years, so most of that day's sample is interpolated
+    in every record, which is not worth a warning. A period with no observed value at all leaves nothing else.
+    """
+    time = pd.DatetimeIndex(time_coord.values)
+    leap_days = (time.year >= initial) & (time.year <= final) & (time.month == 2) & (time.day == 29)
+    if np.all(np.isnan(values[leap_days])):
+        warnings.warn(
+            f"Calibration period ({initial}-{final}) has no observed February 29, so that day is fitted only from "
+            "values interpolated between February 28 and March 1.",
+            ClimateIndicesWarning,
+            stacklevel=2,
+        )
+
+
 def _check_calibration_sample(
-    input_da: xr.DataArray, *, values: np.ndarray[Any, Any], call_kwargs: dict[str, Any], time_dim: str
+    input_da: xr.DataArray,
+    *,
+    values: np.ndarray[Any, Any],
+    call_kwargs: dict[str, Any],
+    time_dim: str,
+    converted_calendar: bool,
 ) -> None:
     """Require enough non-NaN data in the calibration period, when its years are inferred or provided."""
     cal_initial = call_kwargs.get("calibration_year_initial")
@@ -2088,6 +2113,9 @@ def _check_calibration_sample(
         calibration_year_initial=cal_initial,
         calibration_year_final=cal_final,
     )
+    # monthly data is never converted, and its leap-year Februaries can be stamped on the 29th
+    if converted_calendar:
+        _warn_if_no_observed_february_29(time_coord, values, cal_initial, cal_final)
 
 
 def _run_series(
@@ -2111,7 +2139,11 @@ def _run_series(
         and spec.time_dim in input_da.dims
     ):
         _check_calibration_sample(
-            input_da=input_da, values=numpy_args[0], call_kwargs=prepared.call_kwargs, time_dim=spec.time_dim
+            input_da=input_da,
+            values=numpy_args[0],
+            call_kwargs=prepared.call_kwargs,
+            time_dim=spec.time_dim,
+            converted_calendar=prepared.calendar_plan is not None,
         )
 
     result_values = _compute_with_calendar_plan(

@@ -12,6 +12,7 @@ from __future__ import annotations
 import functools
 import logging
 import re
+import warnings
 from unittest.mock import patch
 
 import numpy as np
@@ -22,6 +23,7 @@ import xarray as xr
 from climate_indices import compute, spei, spi
 from climate_indices.drought import indices
 from climate_indices.exceptions import (
+    ClimateIndicesWarning,
     CoordinateValidationError,
     InputAlignmentWarning,
     InsufficientDataError,
@@ -3040,6 +3042,57 @@ class TestValidateCalibrationNonNanSampleSize:
             calibration_year_final=1994,
             min_years=10,
         )
+
+
+class TestUnobservedFebruary29Warning:
+    """A Calibration Period with no observed February 29 fits that day from interpolation alone (#760)."""
+
+    @staticmethod
+    def _series(start: str, end: str, freq: str) -> xr.DataArray:
+        time = pd.date_range(start, end, freq=freq)
+        values = np.random.default_rng(0).gamma(2.0, 30.0, size=time.size)
+        return xr.DataArray(values, coords={"time": time}, dims=["time"], attrs={"units": "mm"})
+
+    @staticmethod
+    def _leap_days(data: xr.DataArray) -> xr.DataArray:
+        return (data.time.dt.month == 2) & (data.time.dt.day == 29)
+
+    @staticmethod
+    def _february_29_warnings(
+        precip: xr.DataArray, first_year: int = 1991, last_year: int = 2020
+    ) -> list[warnings.WarningMessage]:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            spi(
+                precip,
+                scale=30,
+                distribution=indices.Distribution.gamma,
+                calibration_year_initial=first_year,
+                calibration_year_final=last_year,
+            )
+        return [warning for warning in caught if "no observed February 29" in str(warning.message)]
+
+    def test_warns_when_the_calibration_period_observes_no_february_29(self) -> None:
+        precip = self._series("1988-01-01", "2024-12-31", "D")
+        in_window = (precip.time.dt.year >= 1991) & (precip.time.dt.year <= 2020)
+        # 1988 and 2024 stay observed: only the Calibration Period counts
+        (warning,) = self._february_29_warnings(precip.where(~(self._leap_days(precip) & in_window)))
+        assert warning.category is ClimateIndicesWarning
+
+    def test_warns_when_the_calibration_period_ends_in_a_partial_year(self) -> None:
+        precip = self._series("1991-01-01", "2021-06-30", "D")
+        assert len(self._february_29_warnings(precip.where(~self._leap_days(precip)), last_year=2021)) == 1
+
+    def test_silent_while_one_february_29_is_observed(self) -> None:
+        precip = self._series("1991-01-01", "2020-12-31", "D")
+        missing = self._leap_days(precip) & (precip.time.dt.year < 2020)
+        missing[0] = True  # an ordinary day too, so the sample check still runs
+        assert not self._february_29_warnings(precip.where(~missing))
+
+    def test_silent_for_month_end_data_without_leap_year_februaries(self) -> None:
+        # a leap-year February ends on the 29th, and monthly data synthesizes nothing
+        precip = self._series("1981-01-31", "2020-12-31", "ME")
+        assert not self._february_29_warnings(precip.where(~self._leap_days(precip)), first_year=1981)
 
 
 class TestSkipnaParameter:
