@@ -3405,6 +3405,32 @@ class TestNanHandlingSPIIntegration:
         assert "time" in result.coords
         assert len(result.coords["time"]) == len(monthly_precip_with_nan.coords["time"])
 
+    @pytest.mark.parametrize("call_form", ["positional", "keyword"])
+    def test_spi_sample_check_follows_a_shifted_data_start_year(self, call_form):
+        """The fit numbers rows from data_start_year, so the sample check counts the rows it calibrates on."""
+        time = pd.date_range("1988-01-01", "2024-12-01", freq="MS")
+        values = np.random.default_rng(0).gamma(2.0, 30.0, size=time.size)
+        values[(time.year == 2020) & (time.month == 1)] = np.nan
+        precip = xr.DataArray(values, coords={"time": time}, dims=["time"], attrs={"units": "mm"})
+        fit_years = (1993, 1993, 2022)  # data_start_year, calibration_year_initial, calibration_year_final
+        distribution = indices.Distribution.gamma
+        periodicity = compute.Periodicity.monthly
+
+        if call_form == "positional":
+            result = _registered_spi()(precip, 1, distribution, *fit_years, periodicity)
+        else:
+            result = _registered_spi()(
+                precip,
+                scale=1,
+                distribution=distribution,
+                data_start_year=fit_years[0],
+                calibration_year_initial=fit_years[1],
+                calibration_year_final=fit_years[2],
+                periodicity=periodicity,
+            )
+
+        assert isinstance(result, xr.DataArray)
+
 
 class TestBuildOutputAttrs:
     """Test build_output_attrs() attribute construction helper."""

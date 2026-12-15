@@ -735,6 +735,7 @@ def _validate_calibration_non_nan_sample_size(
     calibration_year_initial: int,
     calibration_year_final: int,
     min_years: int = MIN_CALIBRATION_YEARS,
+    data_start_year: int | None = None,
 ) -> None:
     """Validate sufficient non-NaN data in calibration period for distribution fitting.
 
@@ -752,13 +753,15 @@ def _validate_calibration_non_nan_sample_size(
         calibration_year_initial: Start year of calibration period (inclusive)
         calibration_year_final: End year of calibration period (inclusive)
         min_years: Minimum required years of non-NaN data (default: 30)
+        data_start_year: Year the fit numbers the record's first row as, when it is not
+            the time coordinate's first year (default: None)
 
     Raises:
         InsufficientDataError: If calibration period has fewer than min_years
             of non-NaN data, making distribution fitting impossible
     """
     period = CalibrationPeriod(calibration_year_initial, calibration_year_final, 0)
-    period.validate_non_nan_sample_size(time_coord.values, values, min_years)
+    period.validate_non_nan_sample_size(time_coord.values, values, min_years, data_start_year=data_start_year)
 
 
 def _resolve_secondary_inputs(
@@ -2116,13 +2119,17 @@ def _check_calibration_sample(
     if cal_initial is None or cal_final is None:
         return
     time_coord = input_da[time_dim]
+    data_start_year = call_kwargs.get("data_start_year")
     # the fit clamps a window the record does not cover, so check its years (#1050)
-    cal_initial, cal_final = _effective_calibration_years(time_coord=time_coord, initial=cal_initial, final=cal_final)
+    cal_initial, cal_final = _effective_calibration_years(
+        time_coord=time_coord, initial=cal_initial, final=cal_final, data_start_year=data_start_year
+    )
     _validate_calibration_non_nan_sample_size(
         time_coord=time_coord,
         values=values,
         calibration_year_initial=cal_initial,
         calibration_year_final=cal_final,
+        data_start_year=data_start_year,
     )
     # monthly data is never converted, and its leap-year Februaries can be stamped on the 29th;
     # a complete fitting_params set fits nothing; a positive pool_window_days only exists on the hourly
@@ -2137,7 +2144,7 @@ def _check_calibration_sample(
             values=values,
             initial=call_kwargs["calibration_year_initial"],
             final=call_kwargs["calibration_year_final"],
-            data_start_year=call_kwargs.get("data_start_year"),
+            data_start_year=data_start_year,
         )
 
 
