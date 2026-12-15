@@ -647,6 +647,89 @@ def test_empty_series_returns_an_empty_output_and_an_unstarted_state(runner: obj
     assert float(_state_code(result.state)) == pytest.approx(_SEEDS[runner])
 
 
+@pytest.mark.parametrize("runner", _RUNNERS)
+@pytest.mark.parametrize("width", [np.int8, np.uint8])
+def test_numpy_integer_spin_up_of_any_width(runner: object, width: type[np.integer]) -> None:
+    weather = _series(300)
+    np.testing.assert_array_equal(runner(weather, spin_up=width(3)), runner(weather, spin_up=3))
+
+
+@pytest.mark.parametrize("runner", _RUNNERS)
+@pytest.mark.parametrize("shape", [(5, 0), (5, 3, 0)])
+def test_empty_spatial_axis_returns_empty_block(runner: object, shape: tuple[int, ...]) -> None:
+    weather = _series(shape[0])
+    weather.temperature = np.full(shape, 24.0)
+    weather.humidity = np.full(shape, 45.0)
+    weather.wind = np.full(shape, 3.0)
+    weather.precipitation = np.zeros(shape)
+    weather.month = np.full(shape, 7, dtype=np.int64)
+    result = runner(weather, return_state=True)
+    assert result.values.shape == shape
+    assert _state_code(result.state).shape == shape[1:]
+    assert result.state.trailing_gap_days is None
+
+
+@pytest.mark.parametrize(("runner", "state_type", "value_name"), _STATE_TYPES)
+def test_empty_spatial_grid_still_rejects_invalid_scalar_state_and_weather(
+    runner: object, state_type: type, value_name: str
+) -> None:
+    weather = _series(5)
+    weather.temperature = np.full((5, 0), 24.0)
+    weather.humidity = np.full((5, 0), 45.0)
+    weather.wind = np.full((5, 0), 3.0)
+    weather.precipitation = np.zeros((5, 0))
+    weather.month = np.full((5, 0), 7, dtype=np.int64)
+
+    bad_seed = {
+        _run_ffmc: {"initial_ffmc": -1.0},
+        _run_dmc: {"initial_dmc": -1.0},
+        _run_dc: {"initial_dc": -1.0},
+    }[runner]
+    with pytest.raises(InvalidArgumentError):
+        runner(weather, **bad_seed)
+
+    bad_state = state_type(**{value_name: np.asarray(_SEEDS[runner]), "trailing_gap_days": np.asarray(-5)})
+    with pytest.raises(InvalidArgumentError, match="trailing_gap_days"):
+        runner(weather, initial_state=bad_state)
+
+    nan_unstarted = state_type(**{value_name: np.asarray(np.nan), "trailing_gap_days": None})
+    with pytest.raises(InvalidArgumentError, match="NaN"):
+        runner(weather, initial_state=nan_unstarted)
+
+    weather.precipitation = -1.0
+    with pytest.raises(InvalidArgumentError, match="precipitation_mm"):
+        runner(weather)
+
+
+@pytest.mark.parametrize("runner", _RUNNERS)
+def test_int_subclass_and_huge_int_recurrence_options_are_validated_safely(runner: object) -> None:
+    class _NegativeOnInt(int):
+        def __int__(self) -> int:
+            return -5
+
+    class _ZeroOnInt(int):
+        def __int__(self) -> int:
+            return 0
+
+        def __lt__(self, other: object) -> bool:
+            return False
+
+        def __ne__(self, other: object) -> bool:
+            return False
+
+    weather = _series(5)
+    bad_spin_up = _NegativeOnInt(1)
+    bad_gap = _ZeroOnInt(1)
+    with pytest.raises(InvalidArgumentError, match="spin_up"):
+        runner(weather, spin_up=bad_spin_up)
+    with pytest.raises(InvalidArgumentError, match="max_gap_days"):
+        runner(weather, nan_policy="bridge", max_gap_days=bad_gap)
+    with pytest.raises(InvalidArgumentError, match="max_gap_days"):
+        runner(weather, nan_policy="bridge", max_gap_days=10**4300)
+    with pytest.raises(InvalidArgumentError, match="spin_up"):
+        runner(weather, spin_up=-(10**4300))
+
+
 @pytest.mark.parametrize(("runner", "seed_name"), _SEED_NAMES)
 def test_seed_and_state_cannot_be_combined(runner: object, seed_name: str) -> None:
     weather = _reference_weather()
@@ -689,8 +772,10 @@ def test_out_of_range_initial_state_value_raises(runner: object, state_type: typ
 
 
 @pytest.mark.parametrize(("runner", "state_type", "value_name"), _STATE_TYPES)
-@pytest.mark.parametrize("trailing", [-2.0, 0.5])
-def test_invalid_trailing_gap_days_raise(runner: object, state_type: type, value_name: str, trailing: float) -> None:
+@pytest.mark.parametrize("trailing", [-2.0, 0.5, True, False])
+def test_invalid_trailing_gap_days_raise(
+    runner: object, state_type: type, value_name: str, trailing: float | bool
+) -> None:
     state = state_type(**{value_name: np.asarray(_SEEDS[runner]), "trailing_gap_days": np.asarray(trailing)})
     weather = _series(2)
     with pytest.raises(InvalidArgumentError, match="trailing_gap_days"):

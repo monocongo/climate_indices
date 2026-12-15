@@ -112,8 +112,9 @@ def _api_xarray(
 ) -> xr.DataArray | APIResult:
     """Run the NumPy recurrence per spatial block, returning NumPy state."""
     _validate_decay(k)
-    _validate_recurrence_options(nan_policy, max_gap_days, spin_up, "initial_state", None, initial_state)
-    spin_up = int(spin_up)
+    max_gap_days, spin_up = _validate_recurrence_options(
+        nan_policy, max_gap_days, spin_up, "initial_state", None, initial_state
+    )
     rain = convert_pe_input(precipitation, argument_name="precipitation")
 
     def build_extra_inputs(alignment: StatefulAlignment) -> tuple[tuple[xr.DataArray, None], ...]:

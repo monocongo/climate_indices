@@ -90,13 +90,19 @@ def _as_float_array(values: npt.ArrayLike) -> npt.NDArray[np.float64]:
     return np.asarray(filled, dtype=np.float64)
 
 
-def _static_spatial_array(
-    values: npt.ArrayLike,
+def _format_option_value(value: object) -> str:
+    """Format a scalar option for error messages without tripping Python's int-to-str digit limit."""
+    if isinstance(value, int) and not isinstance(value, bool) and value.bit_length() > 128:
+        return f"<int ({value.bit_length()} bits)>"
+    return str(value)
+
+
+def _broadcast_spatial_array(
+    array: npt.NDArray[np.float64],
     spatial_shape: tuple[int, ...],
     name: str,
 ) -> npt.NDArray[np.float64]:
-    """Coerce a scalar or spatial field to a recurrence's trailing spatial shape."""
-    array = _as_float_array(values)
+    """Broadcast a coerced float64 spatial field to a recurrence's trailing spatial shape."""
     try:
         return np.broadcast_to(array, spatial_shape).astype(np.float64, copy=True)
     except ValueError as exc:
@@ -107,6 +113,15 @@ def _static_spatial_array(
             argument_value=f"shape {array.shape}",
             valid_values=f"A scalar or an array broadcastable to {spatial_shape}",
         )
+
+
+def _static_spatial_array(
+    values: npt.ArrayLike,
+    spatial_shape: tuple[int, ...],
+    name: str,
+) -> npt.NDArray[np.float64]:
+    """Coerce a scalar or spatial field to a recurrence's trailing spatial shape."""
+    return _broadcast_spatial_array(_as_float_array(values), spatial_shape, name)
 
 
 def _trailing_gaps_error(name: str) -> InvalidArgumentError:
@@ -131,6 +146,8 @@ def _validated_trailing_gaps(
     from ``2**63``, and the int cast of the latter wraps negative.
     """
     exact = np.asarray(trailing_gap_days)
+    if exact.dtype.kind == "b":
+        raise _trailing_gaps_error(name)
     if exact.dtype.kind == "O" and all(
         isinstance(value, (int, np.integer)) and not isinstance(value, bool) for value in exact.ravel()
     ):
@@ -140,14 +157,15 @@ def _validated_trailing_gaps(
         too_large = int(max(exact.ravel(), default=0)) > int(np.iinfo(np.int64).max)
         if too_small or too_large:
             raise _trailing_gaps_error(name)
-    raw_gaps = _static_spatial_array(trailing_gap_days, spatial_shape, name)
+    source = _as_float_array(trailing_gap_days)
+    raw_gaps = _broadcast_spatial_array(source, spatial_shape, name)
     integral = exact.dtype.kind in "iu"
     if integral:
         # a Python int comparison: exact for uint64 on every supported NumPy
         too_large = int(exact.max(initial=0)) > int(np.iinfo(np.int64).max)
     else:
-        too_large = bool(np.any(raw_gaps >= float(np.iinfo(np.int64).max)))
-    if too_large or np.any(~np.isfinite(raw_gaps)) or np.any(raw_gaps < -1) or np.any(raw_gaps != np.floor(raw_gaps)):
+        too_large = bool(np.any(source >= float(np.iinfo(np.int64).max)))
+    if too_large or np.any(~np.isfinite(source)) or np.any(source < -1) or np.any(source != np.floor(source)):
         raise _trailing_gaps_error(name)
     if integral:
         return np.broadcast_to(exact, spatial_shape).astype(np.int64, copy=True)
@@ -161,8 +179,8 @@ def _validate_recurrence_options(
     seed_name: str,
     seed: object,
     initial_state: object,
-) -> None:
-    """Validate the configuration shared by every stateful recurrence."""
+) -> tuple[int, int]:
+    """Validate shared recurrence options and return normalized ``(max_gap_days, spin_up)`` ints."""
     if nan_policy not in ("propagate", "bridge"):
         raise InvalidArgumentError(
             "nan_policy must be 'propagate' or 'bridge'.",
@@ -170,29 +188,43 @@ def _validate_recurrence_options(
             argument_value=str(nan_policy),
             valid_values="'propagate', 'bridge'",
         )
-    if (
-        isinstance(max_gap_days, bool)
-        or not isinstance(max_gap_days, (int, np.integer))
-        or not 0 <= int(max_gap_days) <= np.iinfo(np.int64).max
-    ):
+    if isinstance(max_gap_days, bool) or not isinstance(max_gap_days, (int, np.integer)):
         raise InvalidArgumentError(
             "max_gap_days must be a non-negative int64: the gap counter cannot exceed 2**63 - 1.",
             argument_name="max_gap_days",
-            argument_value=str(max_gap_days),
+            argument_value=_format_option_value(max_gap_days),
             valid_values="A non-negative integer at most 2**63 - 1",
         )
-    if (nan_policy == "propagate" and max_gap_days != 0) or (nan_policy == "bridge" and max_gap_days < 1):
+    normalized_max_gap_days = int(max_gap_days)
+    if not 0 <= normalized_max_gap_days <= np.iinfo(np.int64).max:
+        raise InvalidArgumentError(
+            "max_gap_days must be a non-negative int64: the gap counter cannot exceed 2**63 - 1.",
+            argument_name="max_gap_days",
+            argument_value=_format_option_value(normalized_max_gap_days),
+            valid_values="A non-negative integer at most 2**63 - 1",
+        )
+    if (nan_policy == "propagate" and normalized_max_gap_days != 0) or (
+        nan_policy == "bridge" and normalized_max_gap_days < 1
+    ):
         raise InvalidArgumentError(
             "max_gap_days must be zero for 'propagate' and positive for 'bridge'.",
             argument_name="max_gap_days",
-            argument_value=str(max_gap_days),
+            argument_value=_format_option_value(normalized_max_gap_days),
             valid_values="0 for 'propagate'; at least 1 for 'bridge'",
         )
-    if isinstance(spin_up, bool) or not isinstance(spin_up, (int, np.integer)) or spin_up < 0:
+    if isinstance(spin_up, bool) or not isinstance(spin_up, (int, np.integer)):
         raise InvalidArgumentError(
             "spin_up must be a non-negative integer.",
             argument_name="spin_up",
-            argument_value=str(spin_up),
+            argument_value=_format_option_value(spin_up),
+            valid_values="A non-negative integer",
+        )
+    normalized_spin_up = int(spin_up)
+    if normalized_spin_up < 0:
+        raise InvalidArgumentError(
+            "spin_up must be a non-negative integer.",
+            argument_name="spin_up",
+            argument_value=_format_option_value(normalized_spin_up),
             valid_values="A non-negative integer",
         )
     if seed is not None and initial_state is not None:
@@ -202,6 +234,7 @@ def _validate_recurrence_options(
             argument_value="both supplied",
             valid_values="Supply at most one initial condition",
         )
+    return normalized_max_gap_days, normalized_spin_up
 
 
 def _daily_weather_arrays(
@@ -236,7 +269,7 @@ def _daily_weather_arrays(
             expected_shape="(time, ...)",
             actual_shape=broadcast[0].shape,
         )
-    infinite = [name for name, array in zip(names, broadcast, strict=True) if np.any(np.isinf(array))]
+    infinite = [name for name, array in zip(names, arrays, strict=True) if np.any(np.isinf(array))]
     if infinite:
         raise InvalidArgumentError(
             f"{'/'.join(infinite)} must be finite or NaN: infinity is not a missing observation.",

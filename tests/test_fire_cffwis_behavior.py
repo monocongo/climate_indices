@@ -699,6 +699,97 @@ def test_spin_up_longer_than_the_input_yields_empty_outputs() -> None:
     assert result.fwi.shape == (0,)
 
 
+@pytest.mark.parametrize("width", [np.int8, np.uint8])
+def test_numpy_integer_spin_up_of_any_width(width: type[np.integer]) -> None:
+    weather = _series(300)
+    narrow = _run_orchestrator(weather, spin_up=width(3))
+    plain = _run_orchestrator(weather, spin_up=3)
+    for name in ("ffmc", "dmc", "dc", "isi", "bui", "fwi", "dsr"):
+        np.testing.assert_array_equal(getattr(narrow, name), getattr(plain, name))
+
+
+@pytest.mark.parametrize("shape", [(5, 0), (5, 3, 0)])
+def test_empty_spatial_axis_returns_empty_blocks(shape: tuple[int, ...]) -> None:
+    weather = _series(shape[0])
+    weather.temperature = np.full(shape, 24.0)
+    weather.humidity = np.full(shape, 45.0)
+    weather.wind = np.full(shape, 3.0)
+    weather.precipitation = np.zeros(shape)
+    weather.month = np.full(shape, 7, dtype=np.int64)
+    result = _run_orchestrator(weather, return_state=True)
+    for name in ("ffmc", "dmc", "dc", "isi", "bui", "fwi", "dsr"):
+        assert getattr(result, name).shape == shape
+    assert result.state is not None
+    for nested in ("ffmc", "dmc", "dc"):
+        nested_state = getattr(result.state, nested)
+        assert getattr(nested_state, nested).shape == shape[1:]
+        assert nested_state.trailing_gap_days is None
+
+
+def test_xarray_empty_grid_with_narrow_spin_up() -> None:
+    time = xr.date_range("2000-01-01T12:00", periods=200, freq="D")
+
+    def block(value: float) -> xr.DataArray:
+        return xr.DataArray(np.full((200, 0, 3), value), dims=("time", "lat", "lon"), coords={"time": time})
+
+    result = fire.cffwis(block(24.0), block(45.0), block(3.0), block(0.0), 46.0, spin_up=np.int8(1))
+    assert result.fwi.shape == (199, 0, 3)
+    np.testing.assert_array_equal(result.coords["time"].values, time[1:].values)
+
+    with_state = fire.cffwis(
+        block(24.0), block(45.0), block(3.0), block(0.0), 46.0, spin_up=np.int8(1), return_state=True
+    )
+    assert isinstance(with_state, fire.CFFWISResult)
+    assert with_state.fwi is not None
+    assert with_state.fwi.shape == (199, 0, 3)
+    assert with_state.state is not None
+    for nested in ("ffmc", "dmc", "dc"):
+        nested_state = getattr(with_state.state, nested)
+        assert getattr(nested_state, nested).shape == (0, 3)
+        assert nested_state.trailing_gap_days is None
+
+
+def test_dask_zero_time_empty_grid_returns_empty_result(dask_zero_time_empty_grid: xr.DataArray) -> None:
+    empty = dask_zero_time_empty_grid
+    shape = empty.shape
+    dataset = fire.cffwis(empty, empty, empty, empty, 46.0, month=7)
+    assert isinstance(dataset, xr.Dataset)
+    assert dataset["fwi"].compute().shape == shape
+
+    result = fire.cffwis(empty, empty, empty, empty, 46.0, month=7, return_state=True)
+    assert isinstance(result, fire.CFFWISResult)
+    assert result.fwi is not None
+    assert result.fwi.compute().shape == shape
+    assert result.state is not None
+    for nested in ("ffmc", "dmc", "dc"):
+        assert getattr(getattr(result.state, nested), nested).shape == shape[1:]
+
+
+def test_empty_spatial_grid_still_rejects_invalid_scalar_inputs() -> None:
+    empty = np.full((5, 0), 24.0)
+    empty_wind = np.full((5, 0), 3.0)
+    empty_precip = np.zeros((5, 0))
+    with pytest.raises(InvalidArgumentError, match="precipitation_mm"):
+        fire.cffwis(empty, empty, empty_wind, -1.0, 46.0, 7)
+    with pytest.raises(InvalidArgumentError, match="wind_speed_meters_per_second"):
+        fire.cffwis(empty, empty, 1e308, empty_precip, 46.0, 7)
+    with pytest.raises(InvalidArgumentError, match="temperature_celsius"):
+        fire.cffwis(np.inf, empty, empty_wind, empty_precip, 46.0, 7)
+    with pytest.raises(InvalidArgumentError, match="initial_ffmc"):
+        fire.cffwis(empty, empty, empty_wind, empty_precip, 46.0, 7, initial_ffmc=-5.0)
+
+
+def test_int_subclass_returning_negative_spin_up_is_rejected() -> None:
+    class _NegativeOnInt(int):
+        def __int__(self) -> int:
+            return -5
+
+    weather = _series(5)
+    bad_spin_up = _NegativeOnInt(1)
+    with pytest.raises(InvalidArgumentError, match="spin_up"):
+        _run_orchestrator(weather, spin_up=bad_spin_up)
+
+
 def test_returned_state_does_not_alias_the_outputs() -> None:
     result = _run_orchestrator(_reference_weather(), return_state=True)
     assert result.state is not None

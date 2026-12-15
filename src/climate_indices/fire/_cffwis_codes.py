@@ -29,7 +29,7 @@ from climate_indices._recurrence import (
     DailyRecurrence,
     _active_view,
     _as_float_array,
-    _static_spatial_array,
+    _broadcast_spatial_array,
     _validated_trailing_gaps,
     run_daily_recurrences,
 )
@@ -208,14 +208,17 @@ def _resumed_single_value_state(
             argument_value=type(initial_state).__name__,
             valid_values=state_type.__name__,
         )
-    value = _static_spatial_array(getattr(initial_state, value_name), spatial_shape, f"initial_state.{value_name}")
+    raw_value = _as_float_array(getattr(initial_state, value_name))
+    value = _broadcast_spatial_array(raw_value, spatial_shape, f"initial_state.{value_name}")
     trailing = initial_state.trailing_gap_days
     if trailing is None:
         trailing_gap_days = np.full(spatial_shape, -1, dtype=np.int64)
+        raw_gaps: npt.NDArray[np.float64] = np.asarray(-1.0, dtype=np.float64)
     else:
         trailing_gap_days = _validated_trailing_gaps(trailing, spatial_shape, "initial_state.trailing_gap_days")
+        raw_gaps = _as_float_array(trailing)
 
-    if np.any(~np.isfinite(value) & ~np.isnan(value)) or _outside_bounds(value, minimum, maximum):
+    if np.any(~np.isfinite(raw_value) & ~np.isnan(raw_value)) or _outside_bounds(raw_value, minimum, maximum):
         bound = _bound_description(minimum, maximum)
         raise InvalidArgumentError(
             f"initial_state.{value_name} must be NaN or {bound}.",
@@ -223,7 +226,8 @@ def _resumed_single_value_state(
             argument_value="non-finite or outside the valid range",
             valid_values=f"NaN or {bound}",
         )
-    if np.any(np.isnan(value) & (trailing_gap_days < 0)):
+    check_value, check_gaps = (value, trailing_gap_days) if value.size else np.broadcast_arrays(raw_value, raw_gaps)
+    if np.any(np.isnan(check_value) & (check_gaps < 0)):
         raise InvalidArgumentError(
             f"initial_state.{value_name} may be NaN only where trailing_gap_days shows a gap has started.",
             argument_name=f"initial_state.{value_name}",
@@ -259,8 +263,9 @@ def _initialize_single_value_state(
     if seed is None:
         value = np.full(spatial_shape, default_seed, dtype=np.float64)
     else:
-        value = _static_spatial_array(seed, spatial_shape, seed_name)
-        if np.any(~np.isfinite(value)) or _outside_bounds(value, minimum, maximum):
+        raw_seed = _as_float_array(seed)
+        value = _broadcast_spatial_array(raw_seed, spatial_shape, seed_name)
+        if np.any(~np.isfinite(raw_seed)) or _outside_bounds(raw_seed, minimum, maximum):
             bound = _bound_description(minimum, maximum)
             raise InvalidArgumentError(
                 f"{seed_name} must be finite and {bound}.",
