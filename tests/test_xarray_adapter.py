@@ -13,6 +13,7 @@ import functools
 import logging
 import re
 import warnings
+from typing import Any
 from unittest.mock import patch
 
 import numpy as np
@@ -20,7 +21,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from climate_indices import compute, spei, spi
+from climate_indices import compute, spei, spi, standardized_index
 from climate_indices.drought import indices
 from climate_indices.exceptions import (
     ClimateIndicesWarning,
@@ -3062,18 +3063,13 @@ class TestUnobservedFebruary29Warning:
         precip: xr.DataArray,
         first_year: int = 1991,
         last_year: int = 2020,
-        fitting_params: dict[str, np.ndarray] | None = None,
+        index: Any = spi,
+        **kwargs: Any,
     ) -> list[warnings.WarningMessage]:
+        options = {"scale": 30, "distribution": indices.Distribution.gamma, **kwargs}
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            spi(
-                precip,
-                scale=30,
-                distribution=indices.Distribution.gamma,
-                calibration_year_initial=first_year,
-                calibration_year_final=last_year,
-                fitting_params=fitting_params,
-            )
+            index(precip, calibration_year_initial=first_year, calibration_year_final=last_year, **options)
         return [warning for warning in caught if "no observed February 29" in str(warning.message)]
 
     def test_warns_when_the_calibration_period_observes_no_february_29(self) -> None:
@@ -3102,6 +3098,23 @@ class TestUnobservedFebruary29Warning:
         precip = self._series("1988-01-01", "2024-12-31", "D")
         params = {"alpha": np.full(366, 2.0), "beta": np.full(366, 900.0), "prob_zero": np.zeros(366)}
         assert not self._february_29_warnings(precip.where(~self._leap_days(precip)), fitting_params=params)
+
+    @pytest.mark.parametrize(("pool_window_days", "expected_warnings"), [(0, 1), (1, 0)])
+    def test_hourly_pooling_holds_february_29_out_of_the_sample(
+        self, pool_window_days: int, expected_warnings: int
+    ) -> None:
+        # the pooled empirical fit never reads a February 29 hour, so there is nothing to warn about
+        precip = self._series("1991-01-01", "2021-12-31 23:00", "h")
+        warned = self._february_29_warnings(
+            precip.where(~self._leap_days(precip)),
+            last_year=2021,
+            index=standardized_index,
+            scale=1,
+            distribution=indices.Distribution.empirical,
+            periodicity=compute.Periodicity.hourly,
+            pool_window_days=pool_window_days,
+        )
+        assert len(warned) == expected_warnings
 
 
 class TestSkipnaParameter:
