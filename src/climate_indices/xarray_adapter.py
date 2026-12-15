@@ -2073,15 +2073,26 @@ def _series_arguments(
 
 
 def _warn_if_no_observed_february_29(
-    time_coord: xr.DataArray, values: np.ndarray[Any, Any], initial: int, final: int
+    time_coord: xr.DataArray,
+    values: np.ndarray[Any, Any],
+    *,
+    initial: int,
+    final: int,
+    data_start_year: int | None,
 ) -> None:
     """Warn when daily or hourly input has no February 29 value in the Calibration Period (#760).
 
     The calendar conversion interpolates February 29 in common years, so most of that day's sample is interpolated
     in every record, which is not worth a warning. A period with no observed value at all leaves nothing else.
+    ``initial`` and ``final`` are the requested years, which the fit reads as years counted from ``data_start_year``.
     """
+    initial, final = _effective_calibration_years(
+        time_coord=time_coord, initial=initial, final=final, data_start_year=data_start_year
+    )
     time = pd.DatetimeIndex(time_coord.values)
-    leap_days = (time.year >= initial) & (time.year <= final) & (time.month == 2) & (time.day == 29)
+    # the fit numbers the record's years from data_start_year, so select the rows it calibrates on by those years
+    years = time.year if data_start_year is None else time.year - time.year[0] + data_start_year
+    leap_days = (years >= initial) & (years <= final) & (time.month == 2) & (time.day == 29)
     if np.all(np.isnan(values[leap_days])):
         warnings.warn(
             f"Calibration period ({initial}-{final}) has no observed February 29, so every February 29 daily value "
@@ -2121,7 +2132,13 @@ def _check_calibration_sample(
         and not _supplies_complete_fit(valid_kwargs=call_kwargs)
         and not call_kwargs.get("pool_window_days")
     ):
-        _warn_if_no_observed_february_29(time_coord, values, cal_initial, cal_final)
+        _warn_if_no_observed_february_29(
+            time_coord=time_coord,
+            values=values,
+            initial=call_kwargs["calibration_year_initial"],
+            final=call_kwargs["calibration_year_final"],
+            data_start_year=call_kwargs.get("data_start_year"),
+        )
 
 
 def _run_series(

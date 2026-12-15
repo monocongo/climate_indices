@@ -3099,6 +3099,15 @@ class TestUnobservedFebruary29Warning:
         params = {"alpha": np.full(366, 2.0), "beta": np.full(366, 900.0), "prob_zero": np.zeros(366)}
         assert not self._february_29_warnings(precip.where(~self._leap_days(precip)), fitting_params=params)
 
+    def test_checks_the_rows_a_shifted_data_start_year_calibrates_on(self) -> None:
+        # data_start_year=1993 reads the record's 1988-2019 rows as years 1993-2024, so the fit sees the
+        # observed 1988 and 1992 February 29; the NaN leap days sit in coordinate years 1993-2024 only
+        precip = self._series("1988-01-01", "2024-12-31", "D")
+        outside_fit = self._leap_days(precip) & (precip.time.dt.year >= 1993)
+        assert not self._february_29_warnings(
+            precip.where(~outside_fit), first_year=1993, last_year=2024, data_start_year=1993
+        )
+
     @pytest.mark.parametrize(("pool_window_days", "expected_warnings"), [(0, 1), (1, 0)])
     def test_hourly_pooling_holds_february_29_out_of_the_sample(
         self, pool_window_days: int, expected_warnings: int
