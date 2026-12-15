@@ -332,12 +332,12 @@ def stateful_recurrence_xarray(
         # apply_ufunc can give an operand a length-1 axis for a dimension it lacks, and Dask's
         # gufunc rejects 1 against 0, so every operand carries the whole empty grid
         grid = dict(zip(spatial_dims, spatial_shape, strict=True))
-        operands = tuple(
-            data.expand_dims({dim: size for dim, size in grid.items() if dim not in data.dims}).transpose(
-                *spatial_dims, ...
-            )
-            for data in operands
-        )
+        expanded: list[xr.DataArray] = []
+        for data in operands:
+            missing = {dim: size for dim, size in grid.items() if dim not in data.dims}
+            # expand_dims would turn a scalar coordinate of that name (left by .sel) into a length-1 axis
+            expanded.append(data.drop_vars(missing, errors="ignore").expand_dims(missing).transpose(*spatial_dims, ...))
+        operands = tuple(expanded)
 
     apply_results = xr.apply_ufunc(
         kernel,

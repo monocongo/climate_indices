@@ -125,3 +125,15 @@ def test_non_integer_spin_up_is_still_rejected(name: str, spin_up: object) -> No
     # int() follows validation; ahead of it these would be silently accepted
     with pytest.raises(InvalidArgumentError, match="spin_up"):
         _call(name, (5,), spin_up=spin_up)
+
+
+@pytest.mark.parametrize("chunks", [None, {"time": -1, "lat": 1}], ids=["eager", "dask"])
+def test_empty_grid_accepts_an_operand_with_a_scalar_coordinate(chunks: dict[str, int] | None) -> None:
+    precipitation, temperature = _grid((10, 3, 0), 0.0), _grid((10, 3, 0), 20.0)
+    if chunks:
+        precipitation, temperature = precipitation.chunk(chunks), temperature.chunk(chunks)
+
+    # selecting one longitude leaves a scalar "lon" coordinate on the operand
+    annual = xr.DataArray(800.0, coords={"lon": -100.0})
+    for operand in (annual, precipitation.lat * 0 + annual):
+        assert fire.kbdi(precipitation, temperature, operand).compute().shape == (10, 3, 0)
