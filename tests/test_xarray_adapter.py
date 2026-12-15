@@ -3095,7 +3095,7 @@ class TestUnobservedFebruary29Warning:
 
     def test_silent_for_month_end_data_without_leap_year_februaries(self) -> None:
         # a leap-year February ends on the 29th, and monthly data synthesizes nothing
-        precip = self._series("1981-01-31", "2020-12-31", "ME")
+        precip = self._series("1981-01-31", "2020-12-31", _month_end_freq())
         assert not self._february_29_warnings(precip.where(~self._leap_days(precip)), first_year=1981)
 
     def test_silent_when_complete_fitting_params_are_supplied(self) -> None:
