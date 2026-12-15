@@ -37,11 +37,8 @@ prove when the study ran.
 
 The REFIMPL-31 and REFIMPL-47 study scripts do part of this. `study.py compare --prereg-tag`
 looks the tag up among the ancestors of `HEAD` and records the tag and its commit under
-`preregistration` in `metrics.json`.
-
-The scripts also accept a lightweight tag. That is unintended
-([#1910](https://github.com/monocongo/climate_indices/issues/1910)), because the protocol
-requires an annotated one. Until it is fixed, check that `git cat-file -t <tag>` prints `tag`.
+`preregistration` in `metrics.json`. They refuse a lightweight tag, because the protocol
+requires an annotated one.
 
 ## Amendments
 

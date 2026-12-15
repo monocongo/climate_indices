@@ -363,7 +363,8 @@ def test_preregistration_looks_the_tag_up_without_passing_it_to_git(monkeypatch:
 
     monkeypatch.setattr(study, "_git", listing)
     assert study.preregistration("prereg/1740-1") == {"tag": "prereg/1740-1", "commit": "bbb"}  # annotated
-    assert study.preregistration("prereg/1740-2") == {"tag": "prereg/1740-2", "commit": "ccc"}  # lightweight
+    with pytest.raises(SystemExit, match="lightweight tag; the protocol requires an annotated tag"):
+        study.preregistration("prereg/1740-2")  # lightweight
     with pytest.raises(SystemExit, match="no such tag"):
         study.preregistration("prereg/1740-3")
     assert all("prereg/1740" not in argument for call in calls for argument in call)

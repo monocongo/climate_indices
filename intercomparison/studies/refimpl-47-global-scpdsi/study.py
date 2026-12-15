@@ -383,10 +383,12 @@ def preregistration(tag: str | None) -> dict[str, str] | None:
     listing = _git(
         "for-each-ref", "--merged=HEAD", "--format=%(refname:strip=2) %(objectname) %(*objectname)", "refs/tags/prereg"
     )
-    commits = {name: objects[-1] for name, *objects in map(str.split, listing.splitlines())}
-    if (commit := commits.get(tag)) is None:
+    objects = {name: rest for name, *rest in map(str.split, listing.splitlines())}
+    if (found := objects.get(tag)) is None:
         raise SystemExit(f"{tag}: no such tag among the ancestors of HEAD")
-    return {"tag": tag, "commit": commit}
+    if len(found) < 2:
+        raise SystemExit(f"{tag} is a lightweight tag; the protocol requires an annotated tag")
+    return {"tag": tag, "commit": found[1]}
 
 
 def prereg_tag_argument(value: str) -> str:
