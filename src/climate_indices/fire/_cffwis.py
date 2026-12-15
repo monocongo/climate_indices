@@ -257,6 +257,8 @@ def ffmc(
             inputs are invalid.
     """
     _validate_recurrence_options(nan_policy, max_gap_days, spin_up, "initial_ffmc", initial_ffmc, initial_state)
+    # Narrow NumPy integers would overflow when subtracted from the series length
+    spin_up = int(spin_up)
 
     temperature, humidity, wind, precipitation = _daily_weather_arrays(
         (
@@ -311,7 +313,7 @@ def ffmc(
         max_gap_days=max_gap_days,
     )
 
-    result = values.reshape(-1, *spatial_shape)
+    result = values.reshape(values.shape[0], *spatial_shape)
     if not return_state:
         return result
     return FFMCResult(
@@ -391,6 +393,8 @@ def duff_moisture_code(
             physical inputs are invalid.
     """
     _validate_recurrence_options(nan_policy, max_gap_days, spin_up, "initial_dmc", initial_dmc, initial_state)
+    # Narrow NumPy integers would overflow when subtracted from the series length
+    spin_up = int(spin_up)
 
     temperature, humidity, precipitation = _daily_weather_arrays(
         ("temperature_celsius", "relative_humidity_percent", "precipitation_mm"),
@@ -436,7 +440,7 @@ def duff_moisture_code(
         max_gap_days=max_gap_days,
     )
 
-    result = values.reshape(-1, *spatial_shape)
+    result = values.reshape(values.shape[0], *spatial_shape)
     if not return_state:
         return result
     return DMCResult(
@@ -532,6 +536,8 @@ def drought_code(
             physical inputs, or the season mask are invalid.
     """
     _validate_recurrence_options(nan_policy, max_gap_days, spin_up, "initial_dc", initial_dc, initial_state)
+    # Narrow NumPy integers would overflow when subtracted from the series length
+    spin_up = int(spin_up)
 
     temperature, precipitation = _daily_weather_arrays(
         ("temperature_celsius", "precipitation_mm"),
@@ -576,7 +582,7 @@ def drought_code(
         in_season=season_mask,
     )
 
-    result = values.reshape(-1, *spatial_shape)
+    result = values.reshape(values.shape[0], *spatial_shape)
     if not return_state:
         return result
     return DCResult(
@@ -928,7 +934,7 @@ def _cffwis_result(
 ) -> CFFWISResult:
     """Reshape the selected components to the caller's spatial shape; the rest stay ``None``."""
     fields = {
-        name: array.reshape(-1, *spatial_shape)
+        name: array.reshape(array.shape[0], *spatial_shape)
         for name, array in values.items()
         if name in selected and array is not None
     }
@@ -1127,6 +1133,8 @@ def cffwis(
         seeds=seeds,
         initial_state=initial_state,
     )
+    # Narrow NumPy integers would overflow when subtracted from the series length
+    spin_up = int(spin_up)
     selected = _resolve_outputs(outputs)
 
     if _uses_xarray_inputs(
