@@ -644,7 +644,9 @@ def _without_masked_cells(values: np.ndarray, failed_count: int, total_count: in
     """
     if not failed_count or getattr(values, "ndim", 0) <= 2:
         return failed_count, total_count
-    missing = np.ma.getmaskarray(values) | np.isnan(np.ma.getdata(values))
+    missing = np.isnan(np.ma.getdata(values))
+    if np.ma.isMaskedArray(values):
+        missing |= np.ma.getmask(values)
     masked_fits = int(np.count_nonzero(missing.all(axis=(0, 1))) * values.shape[1])
     return failed_count - masked_fits, total_count - masked_fits
 
