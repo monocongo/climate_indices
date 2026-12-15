@@ -261,6 +261,47 @@ def test_already_empty_input_returns_an_empty_result() -> None:
     assert values.dims == ("time", "cell")
 
 
+@pytest.mark.parametrize("shape", [(0,), (0, 3), (0, 0), (0, 3, 0)])
+def test_dask_zero_time_empty_inputs_return_empty_result(shape: tuple[int, ...]) -> None:
+    dims = ("time",) if len(shape) == 1 else (("time", "lat") if len(shape) == 2 else ("time", "lat", "lon"))
+    empty = xr.DataArray(np.empty(shape), dims=dims).chunk({"time": -1})
+    result = stateful_recurrence_xarray(
+        [("values", empty)],
+        _kernel,
+        time_dim="time",
+        spin_up=0,
+        output_core_dims=["time"],
+        output_dtypes=[float],
+        index_display_name="Fake",
+    )
+    (values,) = result.outputs
+    assert values.dims == dims
+    assert values.compute().shape == shape
+
+
+def test_dask_zero_time_unifies_spatial_chunks_with_eager_extra() -> None:
+    first = xr.DataArray(np.empty((0, 4, 0)), dims=("time", "lat", "lon")).chunk({"time": -1, "lat": 2})
+    second = xr.DataArray(np.empty((0, 4, 0)), dims=("time", "lat", "lon")).chunk({"time": -1, "lat": 1})
+    eager_extra = xr.DataArray(np.zeros((4, 0)), dims=("lat", "lon"))
+
+    def kernel(a: np.ndarray, b: np.ndarray, extra: np.ndarray) -> np.ndarray:
+        return a + b + extra[..., np.newaxis]
+
+    result = stateful_recurrence_xarray(
+        [("first", first), ("second", second)],
+        kernel,
+        time_dim="time",
+        spin_up=0,
+        output_core_dims=["time"],
+        output_dtypes=[float],
+        index_display_name="Fake",
+        build_extra_inputs=lambda alignment: [(eager_extra, None)],
+    )
+    (values,) = result.outputs
+    assert values.dims == ("time", "lat", "lon")
+    assert values.compute().shape == (0, 4, 0)
+
+
 def test_extra_time_series_must_match_the_aligned_time_length() -> None:
     values = _time_series()
     with pytest.raises(CoordinateValidationError) as mismatch:

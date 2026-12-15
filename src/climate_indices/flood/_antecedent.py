@@ -133,9 +133,9 @@ def antecedent_precipitation_index(
         ValueError: If a Spatial Block has an undeclared ambiguous shape.
     """
     _validate_decay(k)
-    _validate_recurrence_options(nan_policy, max_gap_days, spin_up, "initial_state", None, initial_state)
-    # NumPy integers of a narrow or unsigned width would overflow when subtracted from the series length
-    spin_up = int(spin_up)
+    max_gap_days, spin_up = _validate_recurrence_options(
+        nan_policy, max_gap_days, spin_up, "initial_state", None, initial_state
+    )
     values = _validated_daily(precipitation, "precipitation", spatial_time_major, None)
     series = values.reshape(-1) if values.ndim == 2 else values
     spatial_shape = series.shape[1:]

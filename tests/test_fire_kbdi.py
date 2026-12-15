@@ -326,6 +326,8 @@ def test_empty_spatial_axis_returns_empty_block(shape: tuple[int, ...]) -> None:
     result = fire.kbdi(np.zeros(shape), np.full(shape, 20.0), 1000.0, return_state=True)
     assert result.values.shape == shape
     assert result.state.kbdi.shape == shape[1:]
+    assert result.state.wet_spell_precipitation.shape == shape[1:]
+    assert result.state.trailing_gap_days is None
 
 
 def test_xarray_empty_grid_with_narrow_spin_up() -> None:
@@ -334,7 +336,72 @@ def test_xarray_empty_grid_with_narrow_spin_up() -> None:
     def block(value: float) -> xr.DataArray:
         return xr.DataArray(np.full((200, 0, 3), value), dims=("time", "lat", "lon"), coords={"time": time})
 
-    assert fire.kbdi(block(0.0), block(20.0), 1000.0, spin_up=np.int8(1)).shape == (199, 0, 3)
+    result = fire.kbdi(block(0.0), block(20.0), 1000.0, spin_up=np.int8(1))
+    assert result.shape == (199, 0, 3)
+    np.testing.assert_array_equal(result.coords["time"].values, time[1:].values)
+
+    with_state = fire.kbdi(block(0.0), block(20.0), 1000.0, spin_up=np.int8(1), return_state=True)
+    assert isinstance(with_state, fire.KBDIResult)
+    assert with_state.values.shape == (199, 0, 3)
+    assert with_state.state.kbdi.shape == (0, 3)
+    assert with_state.state.wet_spell_precipitation.shape == (0, 3)
+    assert with_state.state.trailing_gap_days is None
+
+
+@pytest.mark.parametrize(
+    ("shape", "chunks"),
+    [
+        ((0, 0), {"time": -1}),
+        ((0, 3, 0), {"time": -1}),
+        ((0, 3, 0), {"time": -1, "lat": 1}),
+    ],
+)
+def test_dask_zero_time_empty_grid_returns_empty_result(shape: tuple[int, ...], chunks: dict[str, int]) -> None:
+    dims = ("time", "lat") if len(shape) == 2 else ("time", "lat", "lon")
+    empty = xr.DataArray(np.empty(shape), dims=dims).chunk(chunks)
+    result = fire.kbdi(empty, empty, 1000.0, return_state=True)
+    assert isinstance(result, fire.KBDIResult)
+    assert result.values.shape == shape
+    assert result.state.kbdi.shape == shape[1:]
+    assert result.state.wet_spell_precipitation.shape == shape[1:]
+    assert result.state.trailing_gap_days is None
+
+
+def test_empty_spatial_grid_still_rejects_invalid_scalar_inputs() -> None:
+    empty_precip = np.zeros((5, 0))
+    empty_temp = np.full((5, 0), 20.0)
+    with pytest.raises(InvalidArgumentError, match="mean_annual_precipitation"):
+        fire.kbdi(empty_precip, empty_temp, -100.0)
+    with pytest.raises(InvalidArgumentError, match="initial_kbdi"):
+        fire.kbdi(empty_precip, empty_temp, 1000.0, initial_kbdi=-50.0)
+    with pytest.raises(InvalidArgumentError, match="precipitation"):
+        fire.kbdi(-10.0, empty_temp, 1000.0)
+    bad_state = fire.KBDIState(
+        kbdi=np.asarray(np.nan),
+        wet_spell_precipitation=np.asarray(0.0),
+        trailing_gap_days=None,
+    )
+    with pytest.raises(InvalidArgumentError, match="NaN"):
+        fire.kbdi(empty_precip, empty_temp, 1000.0, initial_state=bad_state)
+
+    empty_da = xr.DataArray(np.zeros((5, 0, 3)), dims=("time", "lat", "lon"))
+    with pytest.raises(InvalidArgumentError, match="mean_annual_precipitation"):
+        fire.kbdi(empty_da, empty_da + 20.0, -100.0)
+
+
+def test_huge_int_and_bool_gap_options_raise_invalid_argument() -> None:
+    precipitation, temperature = _dry_series(5)
+    with pytest.raises(InvalidArgumentError, match="max_gap_days"):
+        fire.kbdi(precipitation, temperature, 1000.0, nan_policy="bridge", max_gap_days=10**4300)
+    with pytest.raises(InvalidArgumentError, match="spin_up"):
+        fire.kbdi(precipitation, temperature, 1000.0, spin_up=-(10**4300))
+    bool_state = fire.KBDIState(
+        kbdi=np.asarray(0.0),
+        wet_spell_precipitation=np.asarray(0.0),
+        trailing_gap_days=np.asarray(True),
+    )
+    with pytest.raises(InvalidArgumentError, match="trailing_gap_days"):
+        fire.kbdi(precipitation, temperature, 1000.0, initial_state=bool_state)
 
 
 def test_numpy_integer_configuration_is_accepted() -> None:

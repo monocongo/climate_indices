@@ -720,7 +720,10 @@ def test_empty_spatial_axis_returns_empty_blocks(shape: tuple[int, ...]) -> None
     for name in ("ffmc", "dmc", "dc", "isi", "bui", "fwi", "dsr"):
         assert getattr(result, name).shape == shape
     assert result.state is not None
-    assert result.state.dc.dc.shape == shape[1:]
+    for nested in ("ffmc", "dmc", "dc"):
+        nested_state = getattr(result.state, nested)
+        assert getattr(nested_state, nested).shape == shape[1:]
+        assert nested_state.trailing_gap_days is None
 
 
 def test_xarray_empty_grid_with_narrow_spin_up() -> None:
@@ -731,6 +734,64 @@ def test_xarray_empty_grid_with_narrow_spin_up() -> None:
 
     result = fire.cffwis(block(24.0), block(45.0), block(3.0), block(0.0), 46.0, spin_up=np.int8(1))
     assert result.fwi.shape == (199, 0, 3)
+    np.testing.assert_array_equal(result.coords["time"].values, time[1:].values)
+
+    with_state = fire.cffwis(
+        block(24.0), block(45.0), block(3.0), block(0.0), 46.0, spin_up=np.int8(1), return_state=True
+    )
+    assert isinstance(with_state, fire.CFFWISResult)
+    assert with_state.fwi is not None
+    assert with_state.fwi.shape == (199, 0, 3)
+    assert with_state.state is not None
+    for nested in ("ffmc", "dmc", "dc"):
+        nested_state = getattr(with_state.state, nested)
+        assert getattr(nested_state, nested).shape == (0, 3)
+        assert nested_state.trailing_gap_days is None
+
+
+@pytest.mark.parametrize(
+    ("shape", "chunks"),
+    [
+        ((0, 0), {"time": -1}),
+        ((0, 3, 0), {"time": -1}),
+        ((0, 3, 0), {"time": -1, "lat": 1}),
+    ],
+)
+def test_dask_zero_time_empty_grid_returns_empty_result(shape: tuple[int, ...], chunks: dict[str, int]) -> None:
+    dims = ("time", "lat") if len(shape) == 2 else ("time", "lat", "lon")
+    empty = xr.DataArray(np.empty(shape), dims=dims).chunk(chunks)
+    dataset = fire.cffwis(empty, empty, empty, empty, 46.0, month=7)
+    assert isinstance(dataset, xr.Dataset)
+    assert dataset["fwi"].compute().shape == shape
+
+    result = fire.cffwis(empty, empty, empty, empty, 46.0, month=7, return_state=True)
+    assert isinstance(result, fire.CFFWISResult)
+    assert result.fwi is not None
+    assert result.fwi.compute().shape == shape
+    assert result.state is not None
+    for nested in ("ffmc", "dmc", "dc"):
+        assert getattr(getattr(result.state, nested), nested).shape == shape[1:]
+
+
+def test_empty_spatial_grid_still_rejects_invalid_scalar_inputs() -> None:
+    empty = np.full((5, 0), 24.0)
+    with pytest.raises(InvalidArgumentError, match="precipitation_mm"):
+        fire.cffwis(empty, empty, np.full((5, 0), 3.0), -1.0, 46.0, 7)
+    with pytest.raises(InvalidArgumentError, match="wind_speed_meters_per_second"):
+        fire.cffwis(empty, empty, 1e308, np.zeros((5, 0)), 46.0, 7)
+    with pytest.raises(InvalidArgumentError, match="temperature_celsius"):
+        fire.cffwis(np.inf, empty, np.full((5, 0), 3.0), np.zeros((5, 0)), 46.0, 7)
+    with pytest.raises(InvalidArgumentError, match="initial_ffmc"):
+        fire.cffwis(empty, empty, np.full((5, 0), 3.0), np.zeros((5, 0)), 46.0, 7, initial_ffmc=-5.0)
+
+
+def test_int_subclass_returning_negative_spin_up_is_rejected() -> None:
+    class _NegativeOnInt(int):
+        def __int__(self) -> int:
+            return -5
+
+    with pytest.raises(InvalidArgumentError, match="spin_up"):
+        _run_orchestrator(_series(5), spin_up=_NegativeOnInt(1))
 
 
 def test_returned_state_does_not_alias_the_outputs() -> None:

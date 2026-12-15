@@ -13,8 +13,9 @@ import xarray as xr
 from climate_indices._recurrence import (
     DailyRecurrence,
     _active_view,
+    _as_float_array,
+    _broadcast_spatial_array,
     _daily_weather_arrays,
-    _static_spatial_array,
     _validate_recurrence_options,
     _validated_trailing_gaps,
     run_daily_recurrences,
@@ -83,8 +84,9 @@ def _kbdi_initial_value(
     maximum: float,
 ) -> npt.NDArray[np.float64]:
     """Validate a caller-supplied seed KBDI and broadcast it to the spatial shape."""
-    kbdi_value = _static_spatial_array(initial_kbdi, spatial_shape, "initial_kbdi")
-    if np.any(~np.isfinite(kbdi_value)) or np.any(kbdi_value < 0.0) or np.any(kbdi_value > maximum):
+    raw_kbdi = _as_float_array(initial_kbdi)
+    kbdi_value = _broadcast_spatial_array(raw_kbdi, spatial_shape, "initial_kbdi")
+    if np.any(~np.isfinite(raw_kbdi)) or np.any(raw_kbdi < 0.0) or np.any(raw_kbdi > maximum):
         raise InvalidArgumentError(
             f"initial_kbdi must be finite and within [0, {maximum:g}].",
             argument_name="initial_kbdi",
@@ -116,24 +118,22 @@ def _kbdi_state_arrays(
             valid_values=units,
         )
 
-    kbdi_value = _static_spatial_array(state.kbdi, spatial_shape, _ARG_INITIAL_STATE_KBDI)
-    wet_spell = _static_spatial_array(
-        state.wet_spell_precipitation,
+    raw_kbdi = _as_float_array(state.kbdi)
+    kbdi_value = _broadcast_spatial_array(raw_kbdi, spatial_shape, _ARG_INITIAL_STATE_KBDI)
+    raw_wet_spell = _as_float_array(state.wet_spell_precipitation)
+    wet_spell = _broadcast_spatial_array(
+        raw_wet_spell,
         spatial_shape,
         "initial_state.wet_spell_precipitation",
     )
-    if (
-        np.any(~np.isfinite(kbdi_value) & ~np.isnan(kbdi_value))
-        or np.any(kbdi_value > maximum)
-        or np.any(kbdi_value < 0.0)
-    ):
+    if np.any(~np.isfinite(raw_kbdi) & ~np.isnan(raw_kbdi)) or np.any(raw_kbdi > maximum) or np.any(raw_kbdi < 0.0):
         raise InvalidArgumentError(
             f"initial_state.kbdi must be NaN or within [0, {maximum:g}].",
             argument_name=_ARG_INITIAL_STATE_KBDI,
             argument_value="values outside the valid KBDI range",
             valid_values=f"NaN or [0, {maximum:g}]",
         )
-    if np.any(~np.isfinite(wet_spell)) or np.any(wet_spell < 0.0):
+    if np.any(~np.isfinite(raw_wet_spell)) or np.any(raw_wet_spell < 0.0):
         raise InvalidArgumentError(
             "initial_state.wet_spell_precipitation must be finite and non-negative.",
             argument_name="initial_state.wet_spell_precipitation",
@@ -143,12 +143,17 @@ def _kbdi_state_arrays(
 
     if state.trailing_gap_days is None:
         trailing_gap_days = np.full(spatial_shape, -1, dtype=np.int64)
+        raw_gaps: npt.NDArray[np.float64] = np.asarray(-1.0, dtype=np.float64)
     else:
         trailing_gap_days = _validated_trailing_gaps(
             state.trailing_gap_days, spatial_shape, "initial_state.trailing_gap_days"
         )
+        raw_gaps = _as_float_array(state.trailing_gap_days)
 
-    if np.any(np.isnan(kbdi_value) & (trailing_gap_days < 0)):
+    check_kbdi, check_gaps = (
+        (kbdi_value, trailing_gap_days) if kbdi_value.size else np.broadcast_arrays(raw_kbdi, raw_gaps)
+    )
+    if np.any(np.isnan(check_kbdi) & (check_gaps < 0)):
         raise InvalidArgumentError(
             "initial_state.kbdi may be NaN only where trailing_gap_days shows a gap has started.",
             argument_name=_ARG_INITIAL_STATE_KBDI,
@@ -167,7 +172,7 @@ def _validate_kbdi_configuration(
     spin_up: int,
     initial_kbdi: npt.ArrayLike | xr.DataArray | None,
     initial_state: KBDIState | None,
-) -> None:
+) -> tuple[int, int]:
     """Validate the configuration shared by the NumPy and xarray paths.
 
     Called before dispatch: the xarray path must reject invalid configuration
@@ -181,7 +186,18 @@ def _validate_kbdi_configuration(
             argument_value=str(units),
             valid_values="'metric', 'imperial'",
         )
-    _validate_recurrence_options(nan_policy, max_gap_days, spin_up, "initial_kbdi", initial_kbdi, initial_state)
+    return _validate_recurrence_options(nan_policy, max_gap_days, spin_up, "initial_kbdi", initial_kbdi, initial_state)
+
+
+def _validate_mean_annual_values(values: npt.NDArray[np.float64]) -> None:
+    """Reject infinite or non-positive mean annual precipitation values."""
+    if np.any(np.isinf(values)) or np.any(np.isfinite(values) & (values <= 0.0)):
+        raise InvalidArgumentError(
+            "mean_annual_precipitation must be positive where finite.",
+            argument_name="mean_annual_precipitation",
+            argument_value="non-positive or infinite value",
+            valid_values="Positive finite values or NaN",
+        )
 
 
 def _kbdi_mean_annual(
@@ -201,15 +217,12 @@ def _kbdi_mean_annual(
                 valid_values="An explicit climatology or at least 10,950 finite daily values per cell",
             )
         mean_annual = np.sum(np.where(finite_precipitation, precipitation, 0.0), axis=0) / valid_days * 365.25
+        check_mean = mean_annual
     else:
-        mean_annual = _static_spatial_array(mean_annual_precipitation, spatial_shape, "mean_annual_precipitation")
-    if np.any(np.isinf(mean_annual)) or np.any(np.isfinite(mean_annual) & (mean_annual <= 0.0)):
-        raise InvalidArgumentError(
-            "mean_annual_precipitation must be positive where finite.",
-            argument_name="mean_annual_precipitation",
-            argument_value="non-positive or infinite value",
-            valid_values="Positive finite values or NaN",
-        )
+        raw_mean_annual = _as_float_array(mean_annual_precipitation)
+        mean_annual = _broadcast_spatial_array(raw_mean_annual, spatial_shape, "mean_annual_precipitation")
+        check_mean = raw_mean_annual
+    _validate_mean_annual_values(check_mean)
     return mean_annual
 
 
@@ -500,7 +513,7 @@ def kbdi(
             f"maximum_temperature={type(maximum_temperature).__name__}. "
             "Convert both to the same type (both numpy arrays or both xr.DataArray)."
         )
-    _validate_kbdi_configuration(
+    max_gap_days, spin_up = _validate_kbdi_configuration(
         units=units,
         nan_policy=nan_policy,
         max_gap_days=max_gap_days,
@@ -508,7 +521,6 @@ def kbdi(
         initial_kbdi=initial_kbdi,
         initial_state=initial_state,
     )
-    spin_up = int(spin_up)
     if detect_input_type(precipitation) != InputType.NUMPY:
         # narrow for the type checker: detect_input_type raises for anything but NUMPY/XARRAY
         assert isinstance(precipitation, xr.DataArray)
@@ -532,7 +544,8 @@ def kbdi(
         precipitation,
         maximum_temperature,
     )
-    if np.any(np.isfinite(precipitation_array) & (precipitation_array < 0.0)):
+    check_precip = precipitation_array if precipitation_array.size else _as_float_array(precipitation)
+    if np.any(np.isfinite(check_precip) & (check_precip < 0.0)):
         raise InvalidArgumentError(
             "precipitation must be non-negative where finite.",
             argument_name="precipitation",
@@ -652,6 +665,12 @@ def _kbdi_optional_operands(
                 argument_name="mean_annual_precipitation.attrs['units']",
                 annual=True,
             )
+            if mean_annual.chunks is None:
+                _validate_mean_annual_values(_as_float_array(mean_annual.values))
+        else:
+            raw_mean = _as_float_array(mean_annual)
+            _broadcast_spatial_array(raw_mean, spatial_shape, "mean_annual_precipitation")
+            _validate_mean_annual_values(raw_mean)
         operands.append(mean_annual)
     if initial_state is not None:
         gap_source = (
