@@ -2293,14 +2293,15 @@ class TestSpatialPalmerKernel:
     ids=["pearson", "loglogistic", "gev"],
 )
 def test_masked_cells_are_not_counted_as_failed_fits(monkeypatch: pytest.MonkeyPatch, fit: object) -> None:
-    """A cell with no calibration value is neither a failed fit nor an attempted one (#1928)."""
+    """A cell missing from the whole record is neither a failed fit nor an attempted one (#1928)."""
     strategy = compute._default_fallback_strategy
     counts: list[tuple[int, int]] = []
     monkeypatch.setattr(
         strategy, "should_warn_high_failure_rate", lambda failed, total: bool(counts.append((failed, total)))
     )
     block = np.random.default_rng(0).gamma(2.0, 40.0, size=(40, 12, 10))
-    block[:, :, 1:] = np.nan  # a masked grid: nine of the ten cells have no data
+    block[:, :, 2:] = np.nan  # a masked grid: eight of the ten cells have no data
     block[:, 3, 0] = np.nan  # a month missing from a cell that has data still counts
-    fit(block, 1980, 1980, 2019, compute.Periodicity.monthly)
-    assert counts == [(1, 12)]
+    block[:30, :, 1] = np.nan  # so does a cell observed only after the calibration window
+    fit(block, 1980, 1980, 2009, compute.Periodicity.monthly)
+    assert counts == [(13, 24)]
