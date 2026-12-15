@@ -699,6 +699,40 @@ def test_spin_up_longer_than_the_input_yields_empty_outputs() -> None:
     assert result.fwi.shape == (0,)
 
 
+@pytest.mark.parametrize("width", [np.int8, np.uint8])
+def test_numpy_integer_spin_up_of_any_width(width: type[np.integer]) -> None:
+    weather = _series(300)
+    narrow = _run_orchestrator(weather, spin_up=width(3))
+    plain = _run_orchestrator(weather, spin_up=3)
+    for name in ("ffmc", "dmc", "dc", "isi", "bui", "fwi", "dsr"):
+        np.testing.assert_array_equal(getattr(narrow, name), getattr(plain, name))
+
+
+@pytest.mark.parametrize("shape", [(5, 0), (5, 3, 0)])
+def test_empty_spatial_axis_returns_empty_blocks(shape: tuple[int, ...]) -> None:
+    weather = _series(shape[0])
+    weather.temperature = np.full(shape, 24.0)
+    weather.humidity = np.full(shape, 45.0)
+    weather.wind = np.full(shape, 3.0)
+    weather.precipitation = np.zeros(shape)
+    weather.month = np.full(shape, 7, dtype=np.int64)
+    result = _run_orchestrator(weather, return_state=True)
+    for name in ("ffmc", "dmc", "dc", "isi", "bui", "fwi", "dsr"):
+        assert getattr(result, name).shape == shape
+    assert result.state is not None
+    assert result.state.dc.dc.shape == shape[1:]
+
+
+def test_xarray_empty_grid_with_narrow_spin_up() -> None:
+    time = xr.date_range("2000-01-01T12:00", periods=200, freq="D")
+
+    def block(value: float) -> xr.DataArray:
+        return xr.DataArray(np.full((200, 0, 3), value), dims=("time", "lat", "lon"), coords={"time": time})
+
+    result = fire.cffwis(block(24.0), block(45.0), block(3.0), block(0.0), 46.0, spin_up=np.int8(1))
+    assert result.fwi.shape == (199, 0, 3)
+
+
 def test_returned_state_does_not_alias_the_outputs() -> None:
     result = _run_orchestrator(_reference_weather(), return_state=True)
     assert result.state is not None

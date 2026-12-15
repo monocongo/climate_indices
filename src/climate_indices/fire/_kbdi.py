@@ -352,7 +352,7 @@ def _kbdi_result(
         returned_kbdi = kbdi_value
         returned_wet_spell = wet_spell
 
-    result = returned_values.reshape(-1, *spatial_shape)
+    result = returned_values.reshape(len(returned_values), *spatial_shape)
     if not return_state:
         return result
     return KBDIResult(
@@ -508,6 +508,7 @@ def kbdi(
         initial_kbdi=initial_kbdi,
         initial_state=initial_state,
     )
+    spin_up = int(spin_up)
     if detect_input_type(precipitation) != InputType.NUMPY:
         # narrow for the type checker: detect_input_type raises for anything but NUMPY/XARRAY
         assert isinstance(precipitation, xr.DataArray)

@@ -647,6 +647,27 @@ def test_empty_series_returns_an_empty_output_and_an_unstarted_state(runner: obj
     assert float(_state_code(result.state)) == pytest.approx(_SEEDS[runner])
 
 
+@pytest.mark.parametrize("runner", _RUNNERS)
+@pytest.mark.parametrize("width", [np.int8, np.uint8])
+def test_numpy_integer_spin_up_of_any_width(runner: object, width: type[np.integer]) -> None:
+    weather = _series(300)
+    np.testing.assert_array_equal(runner(weather, spin_up=width(3)), runner(weather, spin_up=3))
+
+
+@pytest.mark.parametrize("runner", _RUNNERS)
+@pytest.mark.parametrize("shape", [(5, 0), (5, 3, 0)])
+def test_empty_spatial_axis_returns_empty_block(runner: object, shape: tuple[int, ...]) -> None:
+    weather = _series(shape[0])
+    weather.temperature = np.full(shape, 24.0)
+    weather.humidity = np.full(shape, 45.0)
+    weather.wind = np.full(shape, 3.0)
+    weather.precipitation = np.zeros(shape)
+    weather.month = np.full(shape, 7, dtype=np.int64)
+    result = runner(weather, return_state=True)
+    assert result.values.shape == shape
+    assert _state_code(result.state).shape == shape[1:]
+
+
 @pytest.mark.parametrize(("runner", "seed_name"), _SEED_NAMES)
 def test_seed_and_state_cannot_be_combined(runner: object, seed_name: str) -> None:
     weather = _reference_weather()

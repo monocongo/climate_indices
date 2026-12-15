@@ -312,6 +312,31 @@ def test_spin_up_longer_than_the_input_yields_an_empty_result() -> None:
     assert fire.kbdi(precipitation, temperature, 1000.0, spin_up=9).shape == (0,)
 
 
+@pytest.mark.parametrize("width", [np.int8, np.uint8])
+def test_numpy_integer_spin_up_of_any_width(width: type[np.integer]) -> None:
+    precipitation, temperature = _dry_series(300)
+    np.testing.assert_array_equal(
+        fire.kbdi(precipitation, temperature, 1000.0, spin_up=width(3)),
+        fire.kbdi(precipitation, temperature, 1000.0, spin_up=3),
+    )
+
+
+@pytest.mark.parametrize("shape", [(5, 0), (5, 3, 0)])
+def test_empty_spatial_axis_returns_empty_block(shape: tuple[int, ...]) -> None:
+    result = fire.kbdi(np.zeros(shape), np.full(shape, 20.0), 1000.0, return_state=True)
+    assert result.values.shape == shape
+    assert result.state.kbdi.shape == shape[1:]
+
+
+def test_xarray_empty_grid_with_narrow_spin_up() -> None:
+    time = xr.date_range("2000-01-01", periods=200, freq="D")
+
+    def block(value: float) -> xr.DataArray:
+        return xr.DataArray(np.full((200, 0, 3), value), dims=("time", "lat", "lon"), coords={"time": time})
+
+    assert fire.kbdi(block(0.0), block(20.0), 1000.0, spin_up=np.int8(1)).shape == (199, 0, 3)
+
+
 def test_numpy_integer_configuration_is_accepted() -> None:
     precipitation, temperature = _dry_series(3)
     np.testing.assert_array_equal(
