@@ -8,6 +8,7 @@ the existing adapter tests already cover for the per-cell path.
 """
 
 import warnings
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
@@ -2285,3 +2286,26 @@ class TestSpatialPalmerKernel:
 
         assert exc_info.value.coordinate_name == "lat"
         assert exc_info.value.reason == "mismatched_non_time_coordinates"
+
+
+@pytest.mark.parametrize(
+    "fit",
+    [compute.pearson_parameters, compute.loglogistic_parameters, compute.gev_parameters],
+    ids=["pearson", "loglogistic", "gev"],
+)
+@pytest.mark.parametrize("use_mask", [False, True], ids=["nan", "mask"])
+def test_masked_cells_are_not_counted_as_failed_fits(
+    caplog: pytest.LogCaptureFixture, fit: Callable[..., object], use_mask: bool
+) -> None:
+    """A cell missing from the whole record is neither a failed fit nor an attempted one (#1928)."""
+    block = np.ma.array(np.random.default_rng(0).gamma(2.0, 40.0, size=(40, 12, 10)))
+    block[:, :, 2:] = np.ma.masked  # the mask hides finite values
+    block[:, 3, 0] = np.nan  # a month missing from a cell that has data still counts
+    block[:30, :, 1] = np.nan  # so does a cell observed only after the calibration window
+    fit(block if use_mask else block.filled(np.nan), 1980, 1980, 2009, compute.Periodicity.monthly)
+
+    events = [record.msg for record in caplog.records if isinstance(record.msg, dict)]
+    failures = [event for event in events if event.get("event") == "distribution_fitting_failures"]
+    assert [(event["failure_count"], event["total_count"]) for event in failures] == [(13, 24)]
+    assert "high_fitting_failure_rate" not in caplog.text
+    assert "High failure rate" not in caplog.text
