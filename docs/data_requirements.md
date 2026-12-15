@@ -78,9 +78,12 @@ rejects unrecognized declarations.
 - Daily single-series sufficiency is measured on Gregorian observations with
   a 365-day divisor, while fitting uses 366-slot years with synthetic February
   29 values. This is not a per-calendar-slot minimum of observed samples. In
-  any 30-year window 73% to 77% of the February 29 sample is interpolated,
-  which raises no warning. A Calibration Period with no observed February 29 at
-  all makes the same single-series check emit a `ClimateIndicesWarning`
+  a complete 30-year window, 22 to 24 of the 30 February 29 values (73% to 80%)
+  are interpolated; the count is 24 only when the window spans a non-leap
+  century year such as 1900, and missing leap days raise it. None of this
+  warns. A Calibration Period with no observed February 29 at all makes the same
+  single-series check emit a `ClimateIndicesWarning`, unless a complete
+  `fitting_params` set is supplied
   ([issue #760](https://github.com/monocongo/climate_indices/issues/760)).
 - Pearson fitting requires at least four non-zero values in every calendar
   period. A period that falls short, or whose L-moment fit fails, gets zeroed
