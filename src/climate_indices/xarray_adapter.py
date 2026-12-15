@@ -2113,8 +2113,9 @@ def _check_calibration_sample(
         calibration_year_initial=cal_initial,
         calibration_year_final=cal_final,
     )
-    # monthly data is never converted, and its leap-year Februaries can be stamped on the 29th
-    if converted_calendar:
+    # monthly data is never converted, and its leap-year Februaries can be stamped on the 29th;
+    # a complete fitting_params set fits nothing
+    if converted_calendar and not _supplies_complete_fit(valid_kwargs=call_kwargs):
         _warn_if_no_observed_february_29(time_coord, values, cal_initial, cal_final)
 
 

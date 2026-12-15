@@ -3059,7 +3059,10 @@ class TestUnobservedFebruary29Warning:
 
     @staticmethod
     def _february_29_warnings(
-        precip: xr.DataArray, first_year: int = 1991, last_year: int = 2020
+        precip: xr.DataArray,
+        first_year: int = 1991,
+        last_year: int = 2020,
+        fitting_params: dict[str, np.ndarray] | None = None,
     ) -> list[warnings.WarningMessage]:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -3069,6 +3072,7 @@ class TestUnobservedFebruary29Warning:
                 distribution=indices.Distribution.gamma,
                 calibration_year_initial=first_year,
                 calibration_year_final=last_year,
+                fitting_params=fitting_params,
             )
         return [warning for warning in caught if "no observed February 29" in str(warning.message)]
 
@@ -3093,6 +3097,11 @@ class TestUnobservedFebruary29Warning:
         # a leap-year February ends on the 29th, and monthly data synthesizes nothing
         precip = self._series("1981-01-31", "2020-12-31", "ME")
         assert not self._february_29_warnings(precip.where(~self._leap_days(precip)), first_year=1981)
+
+    def test_silent_when_complete_fitting_params_are_supplied(self) -> None:
+        precip = self._series("1988-01-01", "2024-12-31", "D")
+        params = {"alpha": np.full(366, 2.0), "beta": np.full(366, 900.0), "prob_zero": np.zeros(366)}
+        assert not self._february_29_warnings(precip.where(~self._leap_days(precip)), fitting_params=params)
 
 
 class TestSkipnaParameter:
