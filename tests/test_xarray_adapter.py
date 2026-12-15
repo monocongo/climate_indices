@@ -3255,6 +3255,16 @@ class TestNanHandlingDecoratorIntegration:
         with pytest.raises(InsufficientDataError):
             mock_index(monthly_precip_heavy_nan, scale=3)
 
+    def test_calibration_validation_triggered_for_kwargs_kernel(self, monthly_precip_heavy_nan):
+        """A kernel that collects the calibration years in **kwargs still gets the sample check."""
+
+        @xarray_adapter()
+        def mock_index(values: np.ndarray, **kwargs: object) -> np.ndarray:
+            return np.zeros_like(values)
+
+        with pytest.raises(InsufficientDataError):
+            mock_index(monthly_precip_heavy_nan, calibration_year_initial=1981, calibration_year_final=2010)
+
     def test_nan_metrics_in_completion_log(self, monthly_precip_with_nan, caplog):
         """Completion log includes NaN metrics when present."""
 
