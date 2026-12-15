@@ -636,6 +636,15 @@ def _calibration_block(
     return calibration_values, time_steps_per_year, period
 
 
+def _without_masked_cells(calibration_values: np.ndarray, failed_count: int, total_count: int) -> tuple[int, int]:
+    """Drop the cells with no calibration value from both fit counts: nothing was there to fit, so nothing failed."""
+    if not failed_count:
+        return failed_count, total_count
+    missing = np.ma.getmaskarray(calibration_values) | np.isnan(np.ma.getdata(calibration_values))
+    masked_fits = int(np.count_nonzero(missing.all(axis=(0, 1))) * calibration_values.shape[1])
+    return failed_count - masked_fits, total_count - masked_fits
+
+
 def pearson_parameters(
     values: np.ndarray,
     data_start_year: int,
@@ -686,6 +695,9 @@ def pearson_parameters(
 
     probabilities_of_zero, locs, scales, skews, failed_fitting_count, total_fitting_count = (
         _distributions.pearson.fit_parameters(calibration_values, time_steps_per_year)
+    )
+    failed_fitting_count, total_fitting_count = _without_masked_cells(
+        calibration_values, failed_fitting_count, total_fitting_count
     )
 
     # Check if we should warn about high failure rate using the fallback strategy
@@ -2293,6 +2305,9 @@ def loglogistic_parameters(
     locs, scales, shapes, failed_fitting_count, total_fitting_count = _distributions.loglogistic.fit_parameters(
         calibration_values, time_steps_per_year
     )
+    failed_fitting_count, total_fitting_count = _without_masked_cells(
+        calibration_values, failed_fitting_count, total_fitting_count
+    )
 
     if _default_fallback_strategy.should_warn_high_failure_rate(failed_fitting_count, total_fitting_count):
         # not log_high_failure_rate: its text names Pearson Type III and a Gamma remedy
@@ -2408,6 +2423,9 @@ def gev_parameters(
 
     locs, scales, shapes, failed_fitting_count, total_fitting_count = _distributions.gev.fit_parameters(
         calibration_values, time_steps_per_year
+    )
+    failed_fitting_count, total_fitting_count = _without_masked_cells(
+        calibration_values, failed_fitting_count, total_fitting_count
     )
 
     if _default_fallback_strategy.should_warn_high_failure_rate(failed_fitting_count, total_fitting_count):
