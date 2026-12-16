@@ -10,8 +10,11 @@ This module tests Story 2.2 functionality:
 from __future__ import annotations
 
 import functools
+import linecache
 import logging
 import re
+import warnings
+from typing import Any
 from unittest.mock import patch
 
 import numpy as np
@@ -19,9 +22,10 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from climate_indices import compute, spei, spi
+from climate_indices import compute, spei, spi, standardized_index
 from climate_indices.drought import indices
 from climate_indices.exceptions import (
+    ClimateIndicesWarning,
     CoordinateValidationError,
     InputAlignmentWarning,
     InsufficientDataError,
@@ -3042,6 +3046,159 @@ class TestValidateCalibrationNonNanSampleSize:
         )
 
 
+class TestUnobservedFebruary29Warning:
+    """A Calibration Period with no observed February 29 fits that day from interpolation alone (#760)."""
+
+    @staticmethod
+    def _series(start: str, end: str, freq: str) -> xr.DataArray:
+        time = pd.date_range(start, end, freq=freq)
+        values = np.random.default_rng(0).gamma(2.0, 30.0, size=time.size)
+        return xr.DataArray(values, coords={"time": time}, dims=["time"], attrs={"units": "mm"})
+
+    @staticmethod
+    def _leap_days(data: xr.DataArray) -> xr.DataArray:
+        return (data.time.dt.month == 2) & (data.time.dt.day == 29)
+
+    @staticmethod
+    def _february_29_warnings(
+        precip: xr.DataArray,
+        first_year: int = 1991,
+        last_year: int = 2020,
+        index: Any = spi,
+        **kwargs: Any,
+    ) -> list[warnings.WarningMessage]:
+        options = {"scale": 30, "distribution": indices.Distribution.gamma, **kwargs}
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            index(precip, calibration_year_initial=first_year, calibration_year_final=last_year, **options)
+        return [warning for warning in caught if "no observed February 29" in str(warning.message)]
+
+    def test_warns_when_the_calibration_period_observes_no_february_29(self) -> None:
+        precip = self._series("1988-01-01", "2024-12-31", "D")
+        in_window = (precip.time.dt.year >= 1991) & (precip.time.dt.year <= 2020)
+        # 1988 and 2024 stay observed: only the Calibration Period counts
+        (warning,) = self._february_29_warnings(precip.where(~(self._leap_days(precip) & in_window)))
+        assert warning.category is ClimateIndicesWarning
+        # the warning names the caller's line, not an adapter frame
+        assert warning.filename.endswith("tests/test_xarray_adapter.py")
+        assert "index(precip," in linecache.getline(warning.filename, warning.lineno)
+        # a leap-year February 29 stays missing, so the message must not claim every value is interpolated
+        assert "are missing" in str(warning.message)
+
+    def test_warns_when_the_calibration_period_ends_in_a_partial_year(self) -> None:
+        precip = self._series("1991-01-01", "2021-06-30", "D")
+        assert len(self._february_29_warnings(precip.where(~self._leap_days(precip)), last_year=2021)) == 1
+
+    def test_silent_while_one_february_29_is_observed(self) -> None:
+        precip = self._series("1991-01-01", "2020-12-31", "D")
+        missing = self._leap_days(precip) & (precip.time.dt.year < 2020)
+        missing[0] = True  # an ordinary day too, so the sample check still runs
+        assert not self._february_29_warnings(precip.where(~missing))
+
+    def test_silent_for_month_end_data_without_leap_year_februaries(self) -> None:
+        # a leap-year February ends on the 29th, and monthly data synthesizes nothing
+        precip = self._series("1981-01-31", "2020-12-31", _month_end_freq())
+        assert not self._february_29_warnings(precip.where(~self._leap_days(precip)), first_year=1981)
+
+    def test_silent_when_complete_fitting_params_are_supplied(self) -> None:
+        precip = self._series("1988-01-01", "2024-12-31", "D")
+        params = {"alpha": np.full(366, 2.0), "beta": np.full(366, 900.0), "prob_zero": np.zeros(366)}
+        assert not self._february_29_warnings(precip.where(~self._leap_days(precip)), fitting_params=params)
+
+    def test_checks_the_rows_a_shifted_data_start_year_calibrates_on(self) -> None:
+        # data_start_year=1993 reads the record's 1988-2019 rows as years 1993-2024, so the fit sees the
+        # observed 1988 and 1992 February 29; the NaN leap days sit in coordinate years 1993-2024 only
+        precip = self._series("1988-01-01", "2024-12-31", "D")
+        outside_fit = self._leap_days(precip) & (precip.time.dt.year >= 1993)
+        assert not self._february_29_warnings(
+            precip.where(~outside_fit), first_year=1993, last_year=2024, data_start_year=1993
+        )
+
+    @staticmethod
+    def _decorated_spi_warnings(precip: xr.DataArray, *args: Any, **kwargs: Any) -> list[warnings.WarningMessage]:
+        # a kernel decorated directly keeps the caller's positional arguments out of call_kwargs
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            _registered_spi()(precip, 30, *args, **kwargs)
+        return [warning for warning in caught if "no observed February 29" in str(warning.message)]
+
+    def test_silent_for_a_positional_distribution_with_complete_fitting_params(self) -> None:
+        precip = self._series("1988-01-01", "2024-12-31", "D")
+        params = {"alpha": np.full(366, 2.0), "beta": np.full(366, 900.0), "prob_zero": np.zeros(366)}
+        assert not self._decorated_spi_warnings(
+            precip.where(~self._leap_days(precip)),
+            indices.Distribution.gamma,
+            calibration_year_initial=1991,
+            calibration_year_final=2020,
+            fitting_params=params,
+        )
+
+    def test_checks_the_rows_a_positional_data_start_year_calibrates_on(self) -> None:
+        precip = self._series("1988-01-01", "2024-12-31", "D")
+        outside_fit = self._leap_days(precip) & (precip.time.dt.year >= 1993)
+        assert not self._decorated_spi_warnings(
+            precip.where(~outside_fit),
+            indices.Distribution.gamma,
+            1993,
+            calibration_year_initial=1993,
+            calibration_year_final=2024,
+        )
+
+    @pytest.mark.parametrize(("pool_window_days", "expected_warnings"), [(0, 1), (1, 0)])
+    def test_hourly_pooling_holds_february_29_out_of_the_sample(
+        self, pool_window_days: int, expected_warnings: int
+    ) -> None:
+        # the pooled empirical fit never reads a February 29 hour, so there is nothing to warn about
+        precip = self._series("1991-01-01", "2021-12-31 23:00", "h")
+        warned = self._february_29_warnings(
+            precip.where(~self._leap_days(precip)),
+            last_year=2021,
+            index=standardized_index,
+            scale=1,
+            distribution=indices.Distribution.empirical,
+            periodicity=compute.Periodicity.hourly,
+            pool_window_days=pool_window_days,
+        )
+        assert len(warned) == expected_warnings
+
+    def test_warns_for_a_custom_kernel_with_a_string_distribution(self) -> None:
+        @xarray_adapter(calendar=compute.Periodicity.daily)
+        def kernel(values: np.ndarray[Any, Any], **kwargs: Any) -> np.ndarray[Any, Any]:
+            return values
+
+        precip = self._series("1991-01-01", "2021-12-31", "D")
+        warned = self._february_29_warnings(
+            precip.where(~self._leap_days(precip)),
+            last_year=2021,
+            index=kernel,
+            distribution="custom",
+            fitting_params={"a": 1.0},
+        )
+        assert len(warned) == 1
+
+    def test_silent_for_a_custom_kernel_with_a_defaulted_distribution_and_complete_fitting_params(self) -> None:
+        @xarray_adapter(calendar=compute.Periodicity.daily)
+        def kernel(
+            values: np.ndarray[Any, Any],
+            distribution: indices.Distribution = indices.Distribution.gamma,
+            **kwargs: Any,
+        ) -> np.ndarray[Any, Any]:
+            return values
+
+        precip = self._series("1991-01-01", "2021-12-31", "D")
+        params = {"alpha": np.full(366, 2.0), "beta": np.full(366, 900.0), "prob_zero": np.zeros(366)}
+        # not _february_29_warnings: it always passes distribution, and the default is what is under test
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            kernel(
+                precip.where(~self._leap_days(precip)),
+                calibration_year_initial=1991,
+                calibration_year_final=2021,
+                fitting_params=params,
+            )
+        assert not [warning for warning in caught if "no observed February 29" in str(warning.message)]
+
+
 class TestSkipnaParameter:
     """Test skipna parameter behavior."""
 
@@ -3140,6 +3297,16 @@ class TestNanHandlingDecoratorIntegration:
 
         with pytest.raises(InsufficientDataError):
             mock_index(monthly_precip_heavy_nan, scale=3)
+
+    def test_calibration_validation_triggered_for_kwargs_kernel(self, monthly_precip_heavy_nan):
+        """A kernel that collects the calibration years in **kwargs still gets the sample check."""
+
+        @xarray_adapter()
+        def mock_index(values: np.ndarray, **kwargs: object) -> np.ndarray:
+            return np.zeros_like(values)
+
+        with pytest.raises(InsufficientDataError):
+            mock_index(monthly_precip_heavy_nan, calibration_year_initial=1981, calibration_year_final=2010)
 
     def test_nan_metrics_in_completion_log(self, monthly_precip_with_nan, caplog):
         """Completion log includes NaN metrics when present."""
@@ -3280,6 +3447,32 @@ class TestNanHandlingSPIIntegration:
         assert result.dims == monthly_precip_with_nan.dims
         assert "time" in result.coords
         assert len(result.coords["time"]) == len(monthly_precip_with_nan.coords["time"])
+
+    @pytest.mark.parametrize("call_form", ["positional", "keyword"])
+    def test_spi_sample_check_follows_a_shifted_data_start_year(self, call_form):
+        """The fit numbers rows from data_start_year, so the sample check counts the rows it calibrates on."""
+        time = pd.date_range("1988-01-01", "2024-12-01", freq="MS")
+        values = np.random.default_rng(0).gamma(2.0, 30.0, size=time.size)
+        values[(time.year == 2020) & (time.month == 1)] = np.nan
+        precip = xr.DataArray(values, coords={"time": time}, dims=["time"], attrs={"units": "mm"})
+        fit_years = (1993, 1993, 2022)  # data_start_year, calibration_year_initial, calibration_year_final
+        distribution = indices.Distribution.gamma
+        periodicity = compute.Periodicity.monthly
+
+        if call_form == "positional":
+            result = _registered_spi()(precip, 1, distribution, *fit_years, periodicity)
+        else:
+            result = _registered_spi()(
+                precip,
+                scale=1,
+                distribution=distribution,
+                data_start_year=fit_years[0],
+                calibration_year_initial=fit_years[1],
+                calibration_year_final=fit_years[2],
+                periodicity=periodicity,
+            )
+
+        assert isinstance(result, xr.DataArray)
 
 
 class TestBuildOutputAttrs:

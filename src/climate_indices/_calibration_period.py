@@ -77,6 +77,7 @@ class CalibrationPeriod:
         time_values: npt.NDArray[np.datetime64],
         values: npt.NDArray[Any],
         min_years: int = MIN_CALIBRATION_YEARS,
+        data_start_year: int | None = None,
     ) -> None:
         """Enforce the single-series preflight minimum within this period.
 
@@ -84,9 +85,13 @@ class CalibrationPeriod:
         and Dask inputs still bypass this check; new per-cell thresholds are outside
         this refactor. Daily counts use 365 samples per year, as the preflight runs
         before all-leap conversion. Fitting-quality warnings remain independent.
+        The fit numbers the record's years from ``data_start_year``, so rows are
+        selected by those years when it is given.
         """
         time_index = pd.DatetimeIndex(time_values)
         time_years = np.asarray(time_index.year)
+        if data_start_year is not None:
+            time_years = time_years - time_years[0] + data_start_year
         calibration_mask = (time_years >= self.start_year) & (time_years <= self.end_year)
         calibration_values = values[calibration_mask]
         if len(calibration_values) == 0:
