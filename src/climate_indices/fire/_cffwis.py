@@ -256,7 +256,9 @@ def ffmc(
         InvalidArgumentError: If shapes, configuration, state, or physical
             inputs are invalid.
     """
-    _validate_recurrence_options(nan_policy, max_gap_days, spin_up, "initial_ffmc", initial_ffmc, initial_state)
+    max_gap_days, spin_up = _validate_recurrence_options(
+        nan_policy, max_gap_days, spin_up, "initial_ffmc", initial_ffmc, initial_state
+    )
 
     temperature, humidity, wind, precipitation = _daily_weather_arrays(
         (
@@ -270,22 +272,17 @@ def ffmc(
         wind_speed_meters_per_second,
         precipitation_mm,
     )
-    _validate_non_negative_precipitation(precipitation)
+    _validate_non_negative_precipitation(precipitation if precipitation.size else _as_float_array(precipitation_mm))
 
     spatial_shape = temperature.shape[1:]
     internal_spatial_shape = spatial_shape if spatial_shape else (1,)
     temperature = temperature.reshape(temperature.shape[0], *internal_spatial_shape)
     humidity = humidity.reshape(temperature.shape)
     precipitation = precipitation.reshape(temperature.shape)
-    with np.errstate(over="ignore"):
-        wind = wind.reshape(temperature.shape) * _KILOMETERS_PER_HOUR_PER_METER_PER_SECOND
-    if np.any(np.isinf(wind)):
-        raise InvalidArgumentError(
-            "wind_speed_meters_per_second is too large to convert to kilometers per hour.",
-            argument_name="wind_speed_meters_per_second",
-            argument_value="finite value that overflows the km/h conversion",
-            valid_values="Finite values that do not overflow the km/h conversion",
-        )
+    wind = _wind_kilometers_per_hour(
+        wind.reshape(temperature.shape),
+        raw=wind_speed_meters_per_second if wind.size == 0 else None,
+    )
 
     code_inputs = _CodeInputs(
         temperature=temperature,
@@ -311,7 +308,7 @@ def ffmc(
         max_gap_days=max_gap_days,
     )
 
-    result = values.reshape(-1, *spatial_shape)
+    result = values.reshape(values.shape[0], *spatial_shape)
     if not return_state:
         return result
     return FFMCResult(
@@ -390,7 +387,9 @@ def duff_moisture_code(
         InvalidArgumentError: If shapes, configuration, state, latitude, or
             physical inputs are invalid.
     """
-    _validate_recurrence_options(nan_policy, max_gap_days, spin_up, "initial_dmc", initial_dmc, initial_state)
+    max_gap_days, spin_up = _validate_recurrence_options(
+        nan_policy, max_gap_days, spin_up, "initial_dmc", initial_dmc, initial_state
+    )
 
     temperature, humidity, precipitation = _daily_weather_arrays(
         ("temperature_celsius", "relative_humidity_percent", "precipitation_mm"),
@@ -398,7 +397,7 @@ def duff_moisture_code(
         relative_humidity_percent,
         precipitation_mm,
     )
-    _validate_non_negative_precipitation(precipitation)
+    _validate_non_negative_precipitation(precipitation if precipitation.size else _as_float_array(precipitation_mm))
     months = _month_array(month, temperature.shape)
     latitude, static_valid = _latitude_and_validity(latitude_degrees_north, temperature.shape[1:])
 
@@ -436,7 +435,7 @@ def duff_moisture_code(
         max_gap_days=max_gap_days,
     )
 
-    result = values.reshape(-1, *spatial_shape)
+    result = values.reshape(values.shape[0], *spatial_shape)
     if not return_state:
         return result
     return DMCResult(
@@ -531,14 +530,16 @@ def drought_code(
         InvalidArgumentError: If shapes, configuration, state, latitude,
             physical inputs, or the season mask are invalid.
     """
-    _validate_recurrence_options(nan_policy, max_gap_days, spin_up, "initial_dc", initial_dc, initial_state)
+    max_gap_days, spin_up = _validate_recurrence_options(
+        nan_policy, max_gap_days, spin_up, "initial_dc", initial_dc, initial_state
+    )
 
     temperature, precipitation = _daily_weather_arrays(
         ("temperature_celsius", "precipitation_mm"),
         temperature_celsius,
         precipitation_mm,
     )
-    _validate_non_negative_precipitation(precipitation)
+    _validate_non_negative_precipitation(precipitation if precipitation.size else _as_float_array(precipitation_mm))
     months = _month_array(month, temperature.shape)
     latitude, static_valid = _latitude_and_validity(latitude_degrees_north, temperature.shape[1:])
 
@@ -576,7 +577,7 @@ def drought_code(
         in_season=season_mask,
     )
 
-    result = values.reshape(-1, *spatial_shape)
+    result = values.reshape(values.shape[0], *spatial_shape)
     if not return_state:
         return result
     return DCResult(
@@ -770,14 +771,18 @@ def _validate_cffwis_configuration(
     spin_up: object,
     seeds: tuple[npt.ArrayLike | None, ...],
     initial_state: object,
-) -> None:
+) -> tuple[int, int]:
     """Validate the recurrence options, each seed, and the combined state's type.
 
     Runs before the NumPy/xarray dispatch so both routes reject bad
     configuration eagerly and in the same order.
     """
+    normalized_max_gap_days = 0
+    normalized_spin_up = 0
     for seed_name, seed in zip(_SEED_NAMES, seeds, strict=True):
-        _validate_recurrence_options(nan_policy, max_gap_days, spin_up, seed_name, seed, initial_state)
+        normalized_max_gap_days, normalized_spin_up = _validate_recurrence_options(
+            nan_policy, max_gap_days, spin_up, seed_name, seed, initial_state
+        )
     if initial_state is not None and not isinstance(initial_state, CFFWISState):
         raise InvalidArgumentError(
             "initial_state must be a CFFWISState.",
@@ -785,6 +790,7 @@ def _validate_cffwis_configuration(
             argument_value=type(initial_state).__name__,
             valid_values="CFFWISState",
         )
+    return normalized_max_gap_days, normalized_spin_up
 
 
 def _uses_xarray_inputs(
@@ -811,11 +817,18 @@ def _uses_xarray_inputs(
     return is_xarray
 
 
-def _wind_kilometers_per_hour(wind_meters_per_second: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+def _wind_kilometers_per_hour(
+    wind_meters_per_second: npt.NDArray[np.float64],
+    *,
+    raw: npt.ArrayLike | None = None,
+) -> npt.NDArray[np.float64]:
     """Convert wind to km/h, rejecting a value whose conversion overflows float64."""
     with np.errstate(over="ignore"):
         wind = wind_meters_per_second * _KILOMETERS_PER_HOUR_PER_METER_PER_SECOND
-    if np.any(np.isinf(wind)):
+        overflowed = bool(np.any(np.isinf(wind)))
+        if not overflowed and raw is not None:
+            overflowed = bool(np.any(np.isinf(_as_float_array(raw) * _KILOMETERS_PER_HOUR_PER_METER_PER_SECOND)))
+    if overflowed:
         raise InvalidArgumentError(
             "wind_speed_meters_per_second is too large to convert to kilometers per hour.",
             argument_name="wind_speed_meters_per_second",
@@ -928,7 +941,7 @@ def _cffwis_result(
 ) -> CFFWISResult:
     """Reshape the selected components to the caller's spatial shape; the rest stay ``None``."""
     fields = {
-        name: array.reshape(-1, *spatial_shape)
+        name: array.reshape(array.shape[0], *spatial_shape)
         for name, array in values.items()
         if name in selected and array is not None
     }
@@ -1120,7 +1133,7 @@ def cffwis(
         required to be a single chunk.
     """
     seeds = (initial_ffmc, initial_dmc, initial_dc)
-    _validate_cffwis_configuration(
+    max_gap_days, spin_up = _validate_cffwis_configuration(
         nan_policy=nan_policy,
         max_gap_days=max_gap_days,
         spin_up=spin_up,
@@ -1187,7 +1200,7 @@ def cffwis(
         wind_speed_meters_per_second,
         precipitation_mm,
     )
-    _validate_non_negative_precipitation(precipitation)
+    _validate_non_negative_precipitation(precipitation if precipitation.size else _as_float_array(precipitation_mm))
     months = _month_array(month, temperature.shape)
     latitude, latitude_valid = _latitude_and_validity(latitude_degrees_north, temperature.shape[1:])
 
@@ -1199,7 +1212,10 @@ def cffwis(
     months = months.reshape(temperature.shape)
     latitude = latitude.reshape(internal_spatial_shape)
     latitude_valid = latitude_valid.reshape(internal_spatial_shape)
-    wind = _wind_kilometers_per_hour(wind.reshape(temperature.shape))
+    wind = _wind_kilometers_per_hour(
+        wind.reshape(temperature.shape),
+        raw=wind_speed_meters_per_second if wind.size == 0 else None,
+    )
 
     code_inputs = (
         _CodeInputs(
