@@ -2075,6 +2075,16 @@ def _series_arguments(
     return tuple(numpy_args), time_series_arg_positions, time_series_kwarg_names
 
 
+def _warning_caller_stacklevel() -> int:
+    """Frames from here to the first frame outside this package, so a warning names the caller's own line."""
+    frame = inspect.currentframe()
+    level = 1
+    while frame is not None and frame.f_globals.get("__name__", "").startswith("climate_indices"):
+        level += 1
+        frame = frame.f_back
+    return max(level, 2)
+
+
 def _warn_if_no_observed_february_29(
     time_coord: xr.DataArray,
     values: np.ndarray[Any, Any],
@@ -2098,10 +2108,11 @@ def _warn_if_no_observed_february_29(
     leap_days = (years >= initial) & (years <= final) & (time.month == 2) & (time.day == 29)
     if np.all(np.isnan(values[leap_days])):
         warnings.warn(
-            f"Calibration period ({initial}-{final}) has no observed February 29, so every February 29 daily value "
-            "in the fit is interpolated between February 28 and March 1.",
+            f"Calibration period ({initial}-{final}) has no observed February 29, so the fit's common-year "
+            "February 29 values are interpolated between February 28 and March 1 and its leap-year "
+            "February 29 values are missing.",
             ClimateIndicesWarning,
-            stacklevel=2,
+            stacklevel=_warning_caller_stacklevel(),
         )
 
 

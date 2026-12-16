@@ -3078,6 +3078,10 @@ class TestUnobservedFebruary29Warning:
         # 1988 and 2024 stay observed: only the Calibration Period counts
         (warning,) = self._february_29_warnings(precip.where(~(self._leap_days(precip) & in_window)))
         assert warning.category is ClimateIndicesWarning
+        # the warning names the caller's line, not an adapter frame
+        assert warning.filename.endswith("tests/test_xarray_adapter.py")
+        # a leap-year February 29 stays missing, so the message must not claim every value is interpolated
+        assert "are missing" in str(warning.message)
 
     def test_warns_when_the_calibration_period_ends_in_a_partial_year(self) -> None:
         precip = self._series("1991-01-01", "2021-06-30", "D")
