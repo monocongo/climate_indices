@@ -31,6 +31,28 @@ def _git(repo: Path, *arguments: str) -> str:
     return result.stdout.strip()
 
 
+def preregistration(repo: Path, tag: str | None) -> dict[str, str] | None:
+    """The annotated tag among HEAD's ancestors and the commit behind it; None without a tag."""
+    if tag is None:
+        return None
+    # git gets literal arguments only: the requested tag is looked up in its listing, never put in argv.
+    # %(*objectname) is the commit behind an annotated tag. %(tag) is the name in the tag object: empty for a
+    # lightweight tag, and another tag's name for a lightweight ref that points at that tag's object.
+    listing = _git(
+        repo,
+        "for-each-ref",
+        "--merged=HEAD",
+        "--format=%(refname:strip=2) %(objectname) %(*objectname) %(tag)",
+        "refs/tags/prereg",
+    )
+    objects = {name: rest for name, *rest in map(str.split, listing.splitlines())}
+    if (found := objects.get(tag)) is None:
+        raise SystemExit(f"{tag}: no such tag among the ancestors of HEAD")
+    if found[-1] != tag:
+        raise SystemExit(f"{tag} is a lightweight tag; the protocol requires an annotated tag")
+    return {"tag": tag, "commit": found[1]}
+
+
 def snapshot(repo: Path) -> str:
     """The checkout as one token: HEAD, with ``+dirty`` appended when the tree is modified."""
     dirty = "+dirty" if _git(repo, "status", "--porcelain") else ""

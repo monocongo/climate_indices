@@ -281,18 +281,19 @@ def test_only_a_study_tag_reaches_git() -> None:
 def test_preregistration_looks_the_tag_up_without_passing_it_to_git(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[str, ...]] = []
 
-    def listing(*arguments: str) -> str:
+    def listing(repo: Path, *arguments: str) -> str:
         calls.append(arguments)
         return "prereg/1633-1 aaa bbb prereg/1633-1\nprereg/1633-2 ccc  \nprereg/1633-4 aaa bbb prereg/1633-1"
 
-    monkeypatch.setattr(study, "_git", listing)
-    assert study.preregistration("prereg/1633-1") == {"tag": "prereg/1633-1", "commit": "bbb"}  # annotated
+    monkeypatch.setattr(study._provenance, "_git", listing)
+    lookup = study._provenance.preregistration
+    assert lookup(repo=study.ROOT, tag="prereg/1633-1") == {"tag": "prereg/1633-1", "commit": "bbb"}  # annotated
     with pytest.raises(SystemExit, match="lightweight tag; the protocol requires an annotated tag"):
-        study.preregistration("prereg/1633-2")  # lightweight
+        lookup(repo=study.ROOT, tag="prereg/1633-2")  # lightweight
     with pytest.raises(SystemExit, match="lightweight tag; the protocol requires an annotated tag"):
-        study.preregistration(tag="prereg/1633-4")  # lightweight, pointing at another tag's object
+        lookup(repo=study.ROOT, tag="prereg/1633-4")  # lightweight, pointing at another tag's object
     with pytest.raises(SystemExit, match="no such tag"):
-        study.preregistration("prereg/1633-3")
+        lookup(repo=study.ROOT, tag="prereg/1633-3")
     assert all("prereg/1633" not in argument for call in calls for argument in call)
 
 
