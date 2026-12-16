@@ -1951,7 +1951,7 @@
  "sha256": "of the bytes read; for a .gz file, of its decompressed bytes",
  "sources": {
   "docs/research/reference-papers/palmer-comparison-prereg.md": {
-   "sha256": "5685db8a7a5202e8937ffbf3e854e414d44819030999a9f503d936457a0e34db",
+   "sha256": "3e6aa5ccb767c5d03301c21febb18a75c0190d499818e30f31ad429c9e9f7356",
    "study": "refimpl-31-palmer"
   },
   "docs/research/reference-papers/palmer-comparison.md": {
