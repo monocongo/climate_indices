@@ -10,6 +10,7 @@ This module tests Story 2.2 functionality:
 from __future__ import annotations
 
 import functools
+import linecache
 import logging
 import re
 import warnings
@@ -3080,6 +3081,7 @@ class TestUnobservedFebruary29Warning:
         assert warning.category is ClimateIndicesWarning
         # the warning names the caller's line, not an adapter frame
         assert warning.filename.endswith("tests/test_xarray_adapter.py")
+        assert "index(precip," in linecache.getline(warning.filename, warning.lineno)
         # a leap-year February 29 stays missing, so the message must not claim every value is interpolated
         assert "are missing" in str(warning.message)
 

@@ -2076,13 +2076,17 @@ def _series_arguments(
 
 
 def _warning_caller_stacklevel() -> int:
-    """Frames from here to the first frame outside this package, so a warning names the caller's own line."""
+    """Stacklevel of the first frame outside this package, so a warning names the caller's own line.
+
+    The count starts at the warning site: this helper's frame has already returned when ``warnings.warn`` reads
+    the level.
+    """
     frame = inspect.currentframe()
     level = 1
     while frame is not None and frame.f_globals.get("__name__", "").startswith("climate_indices"):
         level += 1
         frame = frame.f_back
-    return max(level, 2)
+    return max(level - 1, 2)
 
 
 def _warn_if_no_observed_february_29(
