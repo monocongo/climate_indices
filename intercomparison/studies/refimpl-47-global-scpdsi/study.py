@@ -379,14 +379,18 @@ def preregistration(tag: str | None) -> dict[str, str] | None:
     if tag is None:
         return None
     # git gets literal arguments only: the requested tag is looked up in its listing, never put in argv.
-    # %(*objectname) is the commit behind an annotated tag, and empty for a lightweight one.
+    # %(*objectname) is the commit behind an annotated tag. %(tag) is the name in the tag object: empty for a
+    # lightweight tag, and another tag's name for a lightweight ref that points at that tag's object.
     listing = _git(
-        "for-each-ref", "--merged=HEAD", "--format=%(refname:strip=2) %(objectname) %(*objectname)", "refs/tags/prereg"
+        "for-each-ref",
+        "--merged=HEAD",
+        "--format=%(refname:strip=2) %(objectname) %(*objectname) %(tag)",
+        "refs/tags/prereg",
     )
     objects = {name: rest for name, *rest in map(str.split, listing.splitlines())}
     if (found := objects.get(tag)) is None:
         raise SystemExit(f"{tag}: no such tag among the ancestors of HEAD")
-    if len(found) < 2:
+    if found[-1] != tag:
         raise SystemExit(f"{tag} is a lightweight tag; the protocol requires an annotated tag")
     return {"tag": tag, "commit": found[1]}
 

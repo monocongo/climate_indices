@@ -359,12 +359,14 @@ def test_preregistration_looks_the_tag_up_without_passing_it_to_git(monkeypatch:
 
     def listing(*arguments: str) -> str:
         calls.append(arguments)
-        return "prereg/1740-1 aaa bbb\nprereg/1740-2 ccc "
+        return "prereg/1740-1 aaa bbb prereg/1740-1\nprereg/1740-2 ccc  \nprereg/1740-4 aaa bbb prereg/1740-1"
 
     monkeypatch.setattr(study, "_git", listing)
     assert study.preregistration("prereg/1740-1") == {"tag": "prereg/1740-1", "commit": "bbb"}  # annotated
     with pytest.raises(SystemExit, match="lightweight tag; the protocol requires an annotated tag"):
         study.preregistration("prereg/1740-2")  # lightweight
+    with pytest.raises(SystemExit, match="lightweight tag; the protocol requires an annotated tag"):
+        study.preregistration(tag="prereg/1740-4")  # lightweight, pointing at another tag's object
     with pytest.raises(SystemExit, match="no such tag"):
         study.preregistration("prereg/1740-3")
     assert all("prereg/1740" not in argument for call in calls for argument in call)
@@ -377,7 +379,7 @@ def test_compare_against_the_tag_needs_a_clean_registered_run(
     work, arrays = _work(tmp_path, shift=0.25)
     scpdsi = np.vstack([np.zeros((24, 3)), np.nan_to_num(arrays["product"], nan=0.0) + 0.25])
     _write_run(work, "run-2", scpdsi, study.prepared_digest(arrays))
-    monkeypatch.setattr(study, "_git", lambda *arguments: f"prereg/1740-1 {'a' * 40} {'b' * 40}")
+    monkeypatch.setattr(study, "_git", lambda *arguments: f"prereg/1740-1 {'a' * 40} {'b' * 40} prereg/1740-1")
     monkeypatch.setattr(study._provenance, "environment", lambda root: {**CLEAN, "git_dirty": dirty})
     if dirty:
         with pytest.raises(SystemExit, match="not reportable"):
