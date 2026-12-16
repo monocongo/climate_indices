@@ -3176,6 +3176,28 @@ class TestUnobservedFebruary29Warning:
         )
         assert len(warned) == 1
 
+    def test_silent_for_a_custom_kernel_with_a_defaulted_distribution_and_complete_fitting_params(self) -> None:
+        @xarray_adapter(calendar=compute.Periodicity.daily)
+        def kernel(
+            values: np.ndarray[Any, Any],
+            distribution: indices.Distribution = indices.Distribution.gamma,
+            **kwargs: Any,
+        ) -> np.ndarray[Any, Any]:
+            return values
+
+        precip = self._series("1991-01-01", "2021-12-31", "D")
+        params = {"alpha": np.full(366, 2.0), "beta": np.full(366, 900.0), "prob_zero": np.zeros(366)}
+        # not _february_29_warnings: it always passes distribution, and the default is what is under test
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            kernel(
+                precip.where(~self._leap_days(precip)),
+                calibration_year_initial=1991,
+                calibration_year_final=2021,
+                fitting_params=params,
+            )
+        assert not [warning for warning in caught if "no observed February 29" in str(warning.message)]
+
 
 class TestSkipnaParameter:
     """Test skipna parameter behavior."""

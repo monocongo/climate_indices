@@ -2184,9 +2184,11 @@ def _run_series(
         and spec.validate_calibration_sample
         and spec.time_dim in input_da.dims
     ):
-        # a directly decorated kernel can take distribution or data_start_year by position, which call_kwargs omits;
-        # call_kwargs stays on top so a **kwargs kernel's keywords are not nested under its var-keyword name
+        # a directly decorated kernel can take distribution or data_start_year by position, or by default, both of
+        # which call_kwargs omits; call_kwargs stays on top so a **kwargs kernel's keywords are not nested under its
+        # var-keyword name
         bound = spec.signature.bind_partial(*prepared.args, **prepared.call_kwargs)
+        bound.apply_defaults()
         _check_calibration_sample(
             input_da=input_da,
             values=numpy_args[0],
