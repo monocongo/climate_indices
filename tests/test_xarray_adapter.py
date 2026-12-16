@@ -3161,6 +3161,21 @@ class TestUnobservedFebruary29Warning:
         )
         assert len(warned) == expected_warnings
 
+    def test_warns_for_a_custom_kernel_with_a_string_distribution(self) -> None:
+        @xarray_adapter(calendar=compute.Periodicity.daily)
+        def kernel(values: np.ndarray[Any, Any], **kwargs: Any) -> np.ndarray[Any, Any]:
+            return values
+
+        precip = self._series("1991-01-01", "2021-12-31", "D")
+        warned = self._february_29_warnings(
+            precip.where(~self._leap_days(precip)),
+            last_year=2021,
+            index=kernel,
+            distribution="custom",
+            fitting_params={"a": 1.0},
+        )
+        assert len(warned) == 1
+
 
 class TestSkipnaParameter:
     """Test skipna parameter behavior."""

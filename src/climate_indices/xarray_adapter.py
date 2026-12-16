@@ -556,8 +556,9 @@ def _supplies_complete_fit(valid_kwargs: dict[str, Any], func_name: str = "") ->
             return False
         keys = _distributions.FAMILIES[distribution].continuous_keys
         return all(params.get(key) is not None for key in ("mean", *keys))
-    # an empirical (rank-based) distribution has no parameter keys; the index rejects it
-    if distribution.value not in compute._PARAMETER_KEYS:
+    # an empirical (rank-based) distribution has no parameter keys; the index rejects it.
+    # A custom kernel's distribution need not be a library Distribution at all.
+    if not isinstance(distribution, indices.Distribution) or distribution.value not in compute._PARAMETER_KEYS:
         return False
     altnames = dict(compute._FIT_ALTNAMES)
     return all(
