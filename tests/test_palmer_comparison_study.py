@@ -5,6 +5,8 @@ from __future__ import annotations
 import gzip
 import importlib.util
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -257,6 +259,28 @@ def test_a_run_must_record_the_configuration_its_directory_names() -> None:
     ]
 
 
+def test_a_tagged_comparison_records_the_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("jsonschema")
+    study.write_library(tmp_path, "python", ["0101"])
+    git = study._provenance._git
+
+    def listing(repo: Path, *arguments: str) -> str:
+        if arguments[0] == "for-each-ref":
+            return f"prereg/1633-1 {'a' * 40} {'b' * 40} prereg/1633-1"
+        return git(repo, *arguments)
+
+    environment = study._provenance.environment
+    monkeypatch.setattr(study._provenance, "_git", listing)
+    # the comparison under test must not depend on whether this checkout is modified
+    monkeypatch.setattr(study._provenance, "environment", lambda repo: {**environment(repo), "git_dirty": False})
+    monkeypatch.setattr(study, "registration_problems", lambda *arguments: [])
+    study.compare(tmp_path, ["0101"], "prereg/1633-1")
+    assert study.metrics.read_metrics(tmp_path / "results/metrics.json")["preregistration"] == {
+        "tag": "prereg/1633-1",
+        "commit": "b" * 40,
+    }
+
+
 def test_an_interrupted_comparison_leaves_no_earlier_results(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("jsonschema")
     study.write_library(tmp_path, "python", ["0101"])
@@ -276,6 +300,42 @@ def test_only_a_study_tag_reaches_git() -> None:
     for value in ("--output=x", "main", "prereg/1633-1^{tree}", "prereg/1633-0", "prereg/1633-1\n"):
         with pytest.raises(study.argparse.ArgumentTypeError):
             study.prereg_tag_argument(value)
+
+
+def _run_git(directory: Path, *arguments: str) -> str:
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    result = subprocess.run(["git", *arguments], cwd=directory, env=env, check=True, capture_output=True, text=True)
+    return result.stdout.strip()
+
+
+def test_preregistration_reads_the_tag_object_types_of_a_real_repository(tmp_path: Path) -> None:
+    _run_git(tmp_path, "init", "--quiet")
+    _run_git(
+        tmp_path,
+        "-c",
+        "user.name=study",
+        "-c",
+        "user.email=study@example.invalid",
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "-m",
+        "one",
+    )
+    _run_git(tmp_path, "tag", "-a", "prereg/1633-1", "-m", "registered")
+    _run_git(tmp_path, "tag", "prereg/1633-2")
+    # a lightweight ref on the annotated tag object: the listing shows that tag's name in %(tag)
+    _run_git(tmp_path, "update-ref", "refs/tags/prereg/1633-4", _run_git(tmp_path, "rev-parse", "prereg/1633-1"))
+    lookup = study._provenance.preregistration
+    assert lookup(repo=tmp_path, tag="prereg/1633-1") == {
+        "tag": "prereg/1633-1",
+        "commit": _run_git(tmp_path, "rev-parse", "HEAD"),
+    }
+    for tag in ("prereg/1633-2", "prereg/1633-4"):
+        with pytest.raises(SystemExit, match="lightweight tag; the protocol requires an annotated tag"):
+            lookup(repo=tmp_path, tag=tag)
+    with pytest.raises(SystemExit, match="no such tag"):
+        lookup(repo=tmp_path, tag="prereg/1633-3")
 
 
 def test_preregistration_looks_the_tag_up_without_passing_it_to_git(monkeypatch: pytest.MonkeyPatch) -> None:
