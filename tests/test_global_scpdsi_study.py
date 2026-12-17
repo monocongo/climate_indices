@@ -354,21 +354,6 @@ def test_prereg_tag_argument_accepts_this_ticket() -> None:
     assert study.prereg_tag_argument("prereg/1740-2") == "prereg/1740-2"
 
 
-def test_preregistration_looks_the_tag_up_without_passing_it_to_git(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[tuple[str, ...]] = []
-
-    def listing(*arguments: str) -> str:
-        calls.append(arguments)
-        return "prereg/1740-1 aaa bbb\nprereg/1740-2 ccc "
-
-    monkeypatch.setattr(study, "_git", listing)
-    assert study.preregistration("prereg/1740-1") == {"tag": "prereg/1740-1", "commit": "bbb"}  # annotated
-    assert study.preregistration("prereg/1740-2") == {"tag": "prereg/1740-2", "commit": "ccc"}  # lightweight
-    with pytest.raises(SystemExit, match="no such tag"):
-        study.preregistration("prereg/1740-3")
-    assert all("prereg/1740" not in argument for call in calls for argument in call)
-
-
 @pytest.mark.parametrize("dirty", [False, True])
 def test_compare_against_the_tag_needs_a_clean_registered_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dirty: bool
@@ -376,7 +361,9 @@ def test_compare_against_the_tag_needs_a_clean_registered_run(
     work, arrays = _work(tmp_path, shift=0.25)
     scpdsi = np.vstack([np.zeros((24, 3)), np.nan_to_num(arrays["product"], nan=0.0) + 0.25])
     _write_run(work, "run-2", scpdsi, study.prepared_digest(arrays))
-    monkeypatch.setattr(study, "_git", lambda *arguments: f"prereg/1740-1 {'a' * 40} {'b' * 40}")
+    monkeypatch.setattr(
+        study._provenance, "_git", lambda repo, *arguments: f"prereg/1740-1 {'a' * 40} {'b' * 40} prereg/1740-1"
+    )
     monkeypatch.setattr(study._provenance, "environment", lambda root: {**CLEAN, "git_dirty": dirty})
     if dirty:
         with pytest.raises(SystemExit, match="not reportable"):
@@ -449,13 +436,13 @@ def test_compare_cells_summarizes_a_sample_with_no_compared_cell() -> None:
 
 
 def test_provenance_ignores_inherited_git_variables(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    head = study._git("rev-parse", "HEAD")
+    head = study._provenance._git(study.ROOT, "rev-parse", "HEAD")
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     subprocess.run(["git", "init", "--quiet", str(tmp_path)], check=True, env=env)
     monkeypatch.setenv("GIT_DIR", str(tmp_path / ".git"))
     monkeypatch.setenv("GIT_WORK_TREE", str(tmp_path))
     assert study._provenance.snapshot(study.ROOT).partition("+")[0] == head
-    assert study._git("rev-parse", "HEAD") == head
+    assert study._provenance._git(study.ROOT, "rev-parse", "HEAD") == head
 
 
 def test_prepare_refuses_to_overwrite_a_prepared_set(tmp_path: Path, inputs: dict[str, Path]) -> None:

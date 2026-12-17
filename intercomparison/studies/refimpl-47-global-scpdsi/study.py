@@ -370,25 +370,6 @@ def compare_cells(
     return records + summary_records(scalars), c3_counts(classes, matrices, groups)
 
 
-def _git(*arguments: str) -> str:
-    return _provenance._git(ROOT, *arguments)
-
-
-def preregistration(tag: str | None) -> dict[str, str] | None:
-    """The tag and the commit behind it, as REFIMPL-31's study looks them up; None without a tag."""
-    if tag is None:
-        return None
-    # git gets literal arguments only: the requested tag is looked up in its listing, never put in argv.
-    # %(*objectname) is the commit behind an annotated tag, and empty for a lightweight one.
-    listing = _git(
-        "for-each-ref", "--merged=HEAD", "--format=%(refname:strip=2) %(objectname) %(*objectname)", "refs/tags/prereg"
-    )
-    commits = {name: objects[-1] for name, *objects in map(str.split, listing.splitlines())}
-    if (commit := commits.get(tag)) is None:
-        raise SystemExit(f"{tag}: no such tag among the ancestors of HEAD")
-    return {"tag": tag, "commit": commit}
-
-
 def prereg_tag_argument(value: str) -> str:
     """A ``prereg/1740-N`` tag, rebuilt from its number so no option-like text reaches git."""
     match = re.fullmatch(r"prereg/1740-([1-9]\d*)", value, flags=re.ASCII)
@@ -466,7 +447,7 @@ def compare(work: Path, prereg_tag: str | None) -> None:
         raise SystemExit(f"{work / 'run-1'}: no run to compare")
     environment = _provenance.environment(ROOT)
     prepared = contract.read_json(work / PREPARED_JSON)
-    registration = preregistration(prereg_tag)
+    registration = _provenance.preregistration(repo=ROOT, tag=prereg_tag)
     if registration is not None and (problems := registration_problems(runs, prepared, environment)):
         raise SystemExit("not reportable against the pre-registration:\n  " + "\n  ".join(problems))
     if first["prepared_sha256"] != digest:

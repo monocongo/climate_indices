@@ -22,9 +22,7 @@ import argparse
 import collections
 import datetime
 import json
-import os
 import re
-import subprocess  # nosec B404 # runs only git, with literal arguments and no shell
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -449,35 +447,12 @@ def recursion_crosscheck(library: Stages) -> dict[str, float]:
     }
 
 
-def _git(*arguments: str) -> str:
-    # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    result = subprocess.run(  # nosec B603 B607 # git from PATH, literal subcommands, no shell
-        ["git", *arguments], cwd=ROOT, env=env, check=True, capture_output=True, text=True
-    )
-    return result.stdout.strip()
-
-
 def prereg_tag_argument(value: str) -> str:
     """A ``prereg/1633-N`` tag, rebuilt from its number so no option-like text reaches git."""
     match = re.fullmatch(r"prereg/1633-([1-9]\d*)", value, flags=re.ASCII)
     if match is None:
         raise argparse.ArgumentTypeError(f"expected a tag like prereg/1633-1, not {value!r}")
     return f"prereg/1633-{int(match[1])}"
-
-
-def preregistration(tag: str | None) -> dict[str, str] | None:
-    if tag is None:
-        return None
-    # git gets literal arguments only: the requested tag is looked up in its listing, never put in argv.
-    # %(*objectname) is the commit behind an annotated tag, and empty for a lightweight one.
-    listing = _git(
-        "for-each-ref", "--merged=HEAD", "--format=%(refname:strip=2) %(objectname) %(*objectname)", "refs/tags/prereg"
-    )
-    commits = {name: objects[-1] for name, *objects in map(str.split, listing.splitlines())}
-    if (commit := commits.get(tag)) is None:
-        raise SystemExit(f"{tag}: no such tag among the ancestors of HEAD")
-    return {"tag": tag, "commit": commit}
 
 
 def input_manifest(divisions: Sequence[str]) -> dict[str, Any]:
@@ -543,7 +518,7 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
     if problems := identity_problems(provenance):
         raise SystemExit("run directories do not match their configurations:\n  " + "\n  ".join(problems))
     environment = _provenance.environment(ROOT)
-    registration = preregistration(prereg_tag)
+    registration = _provenance.preregistration(repo=ROOT, tag=prereg_tag)
     if registration is not None:
         problems = registration_problems(runs, provenance, str(environment["git_commit"]), divisions)
         if environment["git_dirty"]:

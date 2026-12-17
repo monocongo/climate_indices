@@ -141,7 +141,7 @@ git switch -
 .venv/bin/python $STUDY/exploratory.py pdi-per-process --work $WORK
 ```
 
-`study.py` and `_provenance.py` are the same at both revisions. `pdi-per-process` stops before it runs anything unless the fixture checksums, the recorded executable, the soil file and the three runs it reads match the committed `results/inputs.json`, so a `$WORK` that was rebuilt with a different library or fixtures is refused.
+`study.py` and `_provenance.py` have changed since that revision, but only in how they invoke git and look up the pre-registration tag. `verdicts.py` and `exploratory.py` read the stored `results/` and do not call that lookup. `pdi-per-process` stops before it runs anything unless the fixture checksums, the recorded executable, the soil file and the three runs it reads match the committed `results/inputs.json`, so a `$WORK` that was rebuilt with a different library or fixtures is refused.
 
 The stored files are in [`intercomparison/studies/refimpl-31-palmer/results/`](https://github.com/monocongo/climate_indices/tree/main/intercomparison/studies/refimpl-31-palmer/results): `inputs.json` (checksums, provenance), `attribution.json`, `verdicts.json`, `exploratory.json`, `exploratory-pdi-per-process.json`, and `metrics.json.gz` (3.4 MB; the uncompressed file has SHA-256 `c6bcc95cb39be1b262628698b08501656fca2dcafc0acfbebcd100193be50b57`). `verdicts.py` reads the gzipped file directly.
 
