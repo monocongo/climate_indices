@@ -322,7 +322,18 @@ def test_preregistration_reads_the_tag_object_types_of_a_real_repository(tmp_pat
         "-m",
         "one",
     )
-    _run_git(tmp_path, "tag", "-a", "prereg/1633-1", "-m", "registered")
+    _run_git(
+        tmp_path,
+        "-c",
+        "user.name=study",
+        "-c",
+        "user.email=study@example.invalid",
+        "tag",
+        "-a",
+        "prereg/1633-1",
+        "-m",
+        "registered",
+    )
     _run_git(tmp_path, "tag", "prereg/1633-2")
     # a lightweight ref on the annotated tag object: the listing shows that tag's name in %(tag)
     _run_git(tmp_path, "update-ref", "refs/tags/prereg/1633-4", _run_git(tmp_path, "rev-parse", "prereg/1633-1"))
