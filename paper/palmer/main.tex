@@ -1,10 +1,14 @@
 %% Manuscript 2 (Paper B): the Palmer family in climate_indices (REFIMPL-42, issue 1644).
 %% Venue: Journal of Hydrometeorology, Article. Build: sh paper/palmer/build.sh (see README.md).
 %% Every number is \ledger{key}; build.sh runs the check that enforces it.
-%% The AMS class when it is here, a stand-in otherwise (README.md, "AMS template").
-\IfFileExists{ametsocV6.1.cls}
-  {\documentclass{ametsocV6.1}\newcommand{\refstyle}{ametsocV6}}
-  {\documentclass[12pt]{article}\input{fallback}\newcommand{\refstyle}{plainnat}}
+%% The AMS class and bibliography style when both are here, a stand-in otherwise (README.md, "AMS template").
+\newif\ifams
+\IfFileExists{ametsocV6.1.cls}{\IfFileExists{ametsocV6.bst}{\amstrue}{}}{}
+\ifams
+  \documentclass{ametsocV6.1}\newcommand{\refstyle}{ametsocV6}
+\else
+  \documentclass[12pt]{article}\input{fallback}\newcommand{\refstyle}{plainnat}
+\fi
 \usepackage{booktabs}
 
 \input{../../docs/research/reference-papers/manuscript-2/numbers.tex}
