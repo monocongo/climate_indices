@@ -19,14 +19,16 @@ LIMIT = 7500  # JHM Article, from a search summary of the AMS page: confirm befo
 
 BUDGET = re.compile(r"^%\s*budget:\s*(\d+)\s*$", re.MULTILINE)
 COMMENT = re.compile(r"(?<!\\)%.*")
-# Floats and display mathematics. (?<!\\) keeps a line break with a length, \\[1ex], from opening a formula.
+# Floats and display mathematics.
 UNCOUNTED = re.compile(
-    r"\\begin\{(figure|table|equation|align|gather|multline)\*?\}.*?\\end\{\1\*?\}|(?<!\\)\\\[.*?\\\]", re.DOTALL
+    r"\\begin\{(figure|table|equation|displaymath|align|flalign|alignat|gather|multline)\*?\}.*?\\end\{\1\*?\}"
+    r"|\\\[.*?\\\]|(?<!\\)\$\$.*?\$\$",
+    re.DOTALL,
 )
 CITATION = re.compile(r"\\[a-zA-Z]*cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{([^}]*)\}")
 # Commands whose argument is not prose. A ledger number and an inline formula each count as one word.
 SILENT = re.compile(r"\\(?:begin|end|label|[a-zA-Z]*ref|input|url)\*?(?:\[[^\]]*\])*\{[^}]*\}")
-ONE_WORD = re.compile(r"\\ledger\{[^}]*\}|\$[^$]*\$")
+ONE_WORD = re.compile(r"\\ledger\{[^}]*\}|(?<!\\)\$[^$]*\$|\\\(.*?\\\)")
 COMMAND = re.compile(r"\\[a-zA-Z]+\*?")
 WORD = re.compile(r"[^\W_][\w'\u2019.,-]*")
 
@@ -38,6 +40,7 @@ def count(text: str) -> int:
     and three words per citation key is a guess (``\\citet{wells2004}`` prints four, ``\\citep{palmer1965}`` two).
     Use texcount if the journal's own count ever disagrees by more than a few words.
     """
+    text = text.replace("\\\\", " ")  # TeX reads \\ as a line break: \\% starts a comment, \\[1ex] and \\$ open nothing
     text = UNCOUNTED.sub(" ", "\n".join(COMMENT.sub("", line) for line in text.splitlines()))
     text = CITATION.sub(lambda cite: " x x x" * (cite[1].count(",") + 1), text)
     return len(WORD.findall(COMMAND.sub(" ", ONE_WORD.sub(" x ", SILENT.sub(" ", text)))))

@@ -38,8 +38,17 @@ wordcount = _load(PAPER / "wordcount.py")
         ("One\n\\begin{equation}\\label{eq:x}\nX_i = p X_{i-1} + Z_i / 3\n\\end{equation}\ntwo", 2),
         ("One\n\\begin{align*}\na &= b + c \\\\\nd &= e\n\\end{align*}\ntwo", 2),
         ("One \\[ a = b + c \\] two", 2),
+        ("One $$a=b+c$$ two", 2),
+        ("One\n\\begin{displaymath}\na=b+c\n\\end{displaymath}\ntwo", 2),
+        ("One\n\\begin{flalign*}\na&=b+c\n\\end{flalign*}\ntwo", 2),
+        ("One\n\\begin{alignat}{2}\na&=b&c&=d\n\\end{alignat}\ntwo", 2),
         # A line break with a length opens no display formula: One, 1ex, two, three.
         ("One \\\\[1ex] two \\[ a = b \\] three", 4),
+        # After a line break, a percent sign starts a comment; an escaped one does not.
+        ("One \\\\% hidden note", 1),
+        # \( \) is an inline formula, one word; \$ is a dollar sign, not a formula.
+        ("One \\(a=b+c\\) two", 3),
+        ("Costs \\$5 and \\$10 today.", 5),
         # A citation is three words per key; its notes are not counted.
         ("As \\citet{wells2004} show", 2 + 3),
         ("Known \\citep[e.g.,][]{palmer1965,alley1984}.", 1 + 6),
