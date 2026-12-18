@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from types import ModuleType
@@ -68,8 +69,8 @@ def test_a_section_over_budget_and_budgets_over_the_limit_are_reported(tmp_path:
     assert problems == ["a.tex: 3 words, budget 2", "b.tex: no '% budget: N' line", "budgets total 2, limit 1"]
 
 
-def test_a_directory_with_no_sections_is_a_failure(tmp_path: Path) -> None:
-    assert wordcount.report(tmp_path) == ([], [f"no *.tex sections in {tmp_path}"])
+def test_a_directory_with_no_budgeted_sections_is_a_failure(tmp_path: Path) -> None:
+    assert wordcount.report(tmp_path) == ([], [f"no sections with a '% budget: N' line in {tmp_path}"])
 
 
 def test_main_exits_nonzero_on_a_problem(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -97,16 +98,14 @@ def test_the_build_script_runs_the_three_checks() -> None:
 
 
 def test_the_build_refuses_a_symlinked_output_directory(tmp_path: Path) -> None:
-    build = (PAPER / "build.sh").read_text(encoding="utf-8")
-    guard = next(line for line in build.splitlines() if "-L build" in line)
+    shutil.copy2(PAPER / "build.sh", tmp_path / "build.sh")
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     (elsewhere / "main.pdf").write_text("keep me", encoding="utf-8")
     (tmp_path / "build").symlink_to(elsewhere, target_is_directory=True)
-    completed = subprocess.run(
-        ["sh", "-c", f"set -eu\n{guard}\nrm -f build/main.pdf"], cwd=tmp_path, capture_output=True, text=True
-    )
+    completed = subprocess.run(["sh", "build.sh"], cwd=tmp_path, capture_output=True, text=True)
     assert completed.returncode == 1
+    assert "symlink" in completed.stderr  # the guard ran before anything else
     assert (elsewhere / "main.pdf").read_text(encoding="utf-8") == "keep me"
 
 
