@@ -58,6 +58,8 @@ def report(sections: Path = SECTIONS, limit: int = LIMIT) -> tuple[list[tuple[st
         rows.append((path.name, count(text), int(budget.group(1))))
         if rows[-1][1] > rows[-1][2]:
             problems.append(f"{path.name}: {rows[-1][1]} words, budget {rows[-1][2]}")
+    if not rows:  # an empty directory must fail, not pass both gates
+        problems.append(f"no *.tex sections in {sections}")
     if (total := sum(row[2] for row in rows)) > limit:
         problems.append(f"budgets total {total}, limit {limit}")
     return rows, problems
