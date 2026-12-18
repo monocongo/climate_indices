@@ -1,4 +1,4 @@
-"""Manuscript 2, Table 3: the first differing stage of each REFIMPL-31 pair.
+"""Manuscript 2, Table 3: the first differing stage of each standard-family pair of REFIMPL-31.
 
 Per pair, the number of divisions whose final index differs above reporting precision, split by
 the first compared stage that is neither numerically identical nor equivalent. Source:
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from _pipeline import PAIRS31, RESULTS31, STAGE_LABELS, STUDY31, Ledger, count, pair_tex, slug, write_table
+from _pipeline import PAIRS31, PAIRS_M2, RESULTS31, STAGE_LABELS, STUDY31, Ledger, count, pair_tex, slug, write_table
 
 
 def render(out: Path, ledger: Ledger) -> None:
@@ -19,7 +19,7 @@ def render(out: Path, ledger: Ledger) -> None:
         raise SystemExit(f"attribution pairs differ from PAIRS31: {sorted(set(attribution) ^ set(PAIRS31))}")
     order = list(STAGE_LABELS)
     body = []
-    for pair in PAIRS31:
+    for pair in PAIRS_M2:
         entry, key, metric = attribution[pair], f"attr-{slug(pair)}", f"attribution.{pair}"
         stages = sorted(entry["by_first_differing_stage"].items(), key=lambda item: (-item[1], order.index(item[0])))
         parts = []

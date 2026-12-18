@@ -2,7 +2,8 @@
 
 One row per hypothesis row of ``results/verdicts.json``. The known-beforehand column is the one
 of the report's registered-results table (``palmer-comparison.md``), kept so replications are
-not read as new predictions; that table's verdicts must agree with the stored ones.
+not read as new predictions; that table's verdicts must agree with the stored ones. Rows on the
+self-calibrating index are not shown, and a note under the table names their hypotheses.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from _pipeline import (
+    PAIRS_M2,
     REPORT31,
     RESULTS31,
     STAGE_LABELS,
@@ -31,10 +33,12 @@ CRITERIA = {"class": "same class", "oracle": "oracle"}
 def _stage_rows(
     ledger: Ledger, source: Path, hid: str, rows: list[dict[str, Any]], verdict: str, known: str
 ) -> list[list[str]]:
-    """The table rows of one hypothesis, one per stage; only the first names it and its verdict."""
+    """The table rows of one hypothesis, one per shown stage; only the first names it and its verdict."""
     stages = [row["stage"] for row in rows]
-    body = []
+    body: list[list[str]] = []
     for i, row in enumerate(rows):
+        if row["pair"] not in PAIRS_M2:
+            continue
         key = f"{hid.lower()}-{row['stage'].replace('_', '-')}"
         if stages.count(row["stage"]) > 1:
             key += "-" + row["pair"].split(" vs ")[0].split("/")[-1]
@@ -48,7 +52,7 @@ def _stage_rows(
         )
         max_d = ledger.add(f"{key}-max-d", row["max_d"], sig(row["max_d"], 3), source, f"{metric}.max_d")
         cells = [pair_tex(row["pair"]), STAGE_LABELS[row["stage"]], CRITERIA[row["criterion"]], passing, max_d]
-        body.append([hid, *cells, verdict, known] if i == 0 else ["", *cells, "", ""])
+        body.append(["", *cells, "", ""] if body else [hid, *cells, verdict, known])
     return body
 
 
@@ -63,6 +67,8 @@ def render(out: Path, ledger: Ledger) -> None:
             raise SystemExit(f"{hid}: the report's verdict {row[6]!r} differs from verdicts.json")
     known = {hid: md_tex(row[7]) for hid, row in report.items()}
     body = []
+    hidden: list[str] = []  # hypotheses with no shown row
+    partly: list[str] = []  # hypotheses with a row that is not shown
     for hid in sorted(hypotheses):
         result, h = hypotheses[hid], hid.lower()
         verdict = "pass" if result["passed"] else r"\textbf{fail}"
@@ -82,8 +88,17 @@ def render(out: Path, ledger: Ledger) -> None:
                 [hid, md_tex(pair), STAGE_LABELS[stage], md_tex(criterion), "n/a", max_abs, verdict, known[hid]]
             )
             continue
-        body += _stage_rows(
+        shown = _stage_rows(
             ledger=ledger, source=source, hid=hid, rows=result["rows"], verdict=verdict, known=known[hid]
         )
+        if len(shown) < len(result["rows"]):
+            (partly if shown else hidden).append(hid)
+        body += shown
+    note = (
+        f"Not shown: the registered hypotheses on the self-calibrating index ({', '.join(hidden)}) and the"
+        rf" \texttt{{scpdsi}} rows of {' and '.join(partly)}, whose verdicts cover those rows too."
+        r" The study record, \texttt{palmer-comparison.md}, reports them."
+    )
+    body.append([rf"\multicolumn{{8}}{{p{{14cm}}}}{{\footnotesize {note}}}"])
     head = [r"ID & Pair & Stage & Criterion & Passing divisions & Max $d$ & Verdict & Known beforehand \\"]
     write_table(out, "table2-hypotheses.tex", "lp{4.6cm}llrrlp{2.6cm}", head, body)

@@ -44,6 +44,11 @@ PAIRS31 = (
     "library-python/scpdsi vs nclimdiv",
     "ktripa vs nclimdiv",
 )
+# Manuscript 2 reports the standard family only (maintainer, 2026-12-18; "Paper B first" in map
+# issue 1602). The registered runs and pairs on the self-calibrating index stay in the stores
+# and in palmer-comparison.md.
+SELF_CALIBRATING = ("scpdsi", "ktripa", "wells-oracle")
+PAIRS_M2 = tuple(pair for pair in PAIRS31 if not any(name in pair for name in SELF_CALIBRATING))
 
 # Stages in the registered attribution order (palmer-comparison-prereg.md, "Class edges and
 # stages"); the labels are valid in both matplotlib mathtext and LaTeX.

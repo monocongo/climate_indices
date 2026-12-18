@@ -56,153 +56,6 @@
    "text": "92.8",
    "value": 0.927734375
   },
-  "agree-ktripa--nclimdiv-pdsi-change": {
-   "metric": "ktripa vs nclimdiv.pdsi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "51.9",
-   "value": 0.5188802083333334
-  },
-  "agree-ktripa--nclimdiv-pdsi-mae": {
-   "metric": "ktripa vs nclimdiv.pdsi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0.69",
-   "value": 0.6895851553330385
-  },
-  "agree-ktripa--nclimdiv-pdsi-max-d": {
-   "metric": "ktripa vs nclimdiv.pdsi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "10.2",
-   "value": 10.224192646398867
-  },
-  "agree-ktripa--nclimdiv-pdsi-same": {
-   "metric": "ktripa vs nclimdiv.pdsi.median_same_class",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "48.1",
-   "value": 0.4811197916666667
-  },
-  "agree-ktripa--nclimdiv-phdi-change": {
-   "metric": "ktripa vs nclimdiv.phdi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "57.7",
-   "value": 0.5768229166666667
-  },
-  "agree-ktripa--nclimdiv-phdi-mae": {
-   "metric": "ktripa vs nclimdiv.phdi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0.84",
-   "value": 0.8403637553033019
-  },
-  "agree-ktripa--nclimdiv-phdi-max-d": {
-   "metric": "ktripa vs nclimdiv.phdi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "9.44",
-   "value": 9.437194051004695
-  },
-  "agree-ktripa--nclimdiv-phdi-same": {
-   "metric": "ktripa vs nclimdiv.phdi.median_same_class",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "42.3",
-   "value": 0.42317708333333337
-  },
-  "agree-ktripa--nclimdiv-pmdi-change": {
-   "metric": "ktripa vs nclimdiv.pmdi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "57.1",
-   "value": 0.5712890625
-  },
-  "agree-ktripa--nclimdiv-pmdi-mae": {
-   "metric": "ktripa vs nclimdiv.pmdi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0.67",
-   "value": 0.6743483162793225
-  },
-  "agree-ktripa--nclimdiv-pmdi-max-d": {
-   "metric": "ktripa vs nclimdiv.pmdi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "9.44",
-   "value": 9.437194051004695
-  },
-  "agree-ktripa--nclimdiv-pmdi-same": {
-   "metric": "ktripa vs nclimdiv.pmdi.median_same_class",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "42.9",
-   "value": 0.4287109375
-  },
-  "agree-ktripa--wells-oracle-pdsi-change": {
-   "metric": "ktripa vs wells-oracle.pdsi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "23.5",
-   "value": 0.2353515625
-  },
-  "agree-ktripa--wells-oracle-pdsi-mae": {
-   "metric": "ktripa vs wells-oracle.pdsi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0.29",
-   "value": 0.28625945515554246
-  },
-  "agree-ktripa--wells-oracle-pdsi-max-d": {
-   "metric": "ktripa vs wells-oracle.pdsi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "8.10",
-   "value": 8.10056816346907
-  },
-  "agree-ktripa--wells-oracle-phdi-change": {
-   "metric": "ktripa vs wells-oracle.phdi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "25.3",
-   "value": 0.2532552083333333
-  },
-  "agree-ktripa--wells-oracle-phdi-mae": {
-   "metric": "ktripa vs wells-oracle.phdi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0.29",
-   "value": 0.29384043805414195
-  },
-  "agree-ktripa--wells-oracle-phdi-max-d": {
-   "metric": "ktripa vs wells-oracle.phdi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "6.64",
-   "value": 6.638171761984125
-  },
-  "agree-ktripa--wells-oracle-pmdi-change": {
-   "metric": "ktripa vs wells-oracle.pmdi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "26.3",
-   "value": 0.26302083333333337
-  },
-  "agree-ktripa--wells-oracle-pmdi-mae": {
-   "metric": "ktripa vs wells-oracle.pmdi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0.23",
-   "value": 0.23441760193737848
-  },
-  "agree-ktripa--wells-oracle-pmdi-max-d": {
-   "metric": "ktripa vs wells-oracle.pmdi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "4.67",
-   "value": 4.669536962924822
-  },
   "agree-library-native-pdsi--library-python-pdsi-pdsi-change": {
    "metric": "library-native/pdsi vs library-python/pdsi.pdsi.median_share",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
@@ -261,69 +114,6 @@
   },
   "agree-library-native-pdsi--library-python-pdsi-pmdi-max-d": {
    "metric": "library-native/pdsi vs library-python/pdsi.pmdi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "agree-library-native-scpdsi--library-python-scpdsi-pdsi-change": {
-   "metric": "library-native/scpdsi vs library-python/scpdsi.pdsi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "agree-library-native-scpdsi--library-python-scpdsi-pdsi-mae": {
-   "metric": "library-native/scpdsi vs library-python/scpdsi.pdsi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "agree-library-native-scpdsi--library-python-scpdsi-pdsi-max-d": {
-   "metric": "library-native/scpdsi vs library-python/scpdsi.pdsi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "agree-library-native-scpdsi--library-python-scpdsi-phdi-change": {
-   "metric": "library-native/scpdsi vs library-python/scpdsi.phdi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "agree-library-native-scpdsi--library-python-scpdsi-phdi-mae": {
-   "metric": "library-native/scpdsi vs library-python/scpdsi.phdi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "agree-library-native-scpdsi--library-python-scpdsi-phdi-max-d": {
-   "metric": "library-native/scpdsi vs library-python/scpdsi.phdi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "agree-library-native-scpdsi--library-python-scpdsi-pmdi-change": {
-   "metric": "library-native/scpdsi vs library-python/scpdsi.pmdi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "agree-library-native-scpdsi--library-python-scpdsi-pmdi-mae": {
-   "metric": "library-native/scpdsi vs library-python/scpdsi.pmdi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "agree-library-native-scpdsi--library-python-scpdsi-pmdi-max-d": {
-   "metric": "library-native/scpdsi vs library-python/scpdsi.pmdi.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
    "study": "refimpl-31-palmer",
    "text": "0",
@@ -644,216 +434,6 @@
    "text": "5.54",
    "value": 5.544664137537861
   },
-  "agree-library-python-scpdsi--ktripa-pdsi-change": {
-   "metric": "library-python/scpdsi vs ktripa.pdsi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "23.5",
-   "value": 0.2353515625
-  },
-  "agree-library-python-scpdsi--ktripa-pdsi-mae": {
-   "metric": "library-python/scpdsi vs ktripa.pdsi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0.29",
-   "value": 0.2862594667902678
-  },
-  "agree-library-python-scpdsi--ktripa-pdsi-max-d": {
-   "metric": "library-python/scpdsi vs ktripa.pdsi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "8.10",
-   "value": 8.10056812969366
-  },
-  "agree-library-python-scpdsi--ktripa-phdi-change": {
-   "metric": "library-python/scpdsi vs ktripa.phdi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "25.3",
-   "value": 0.2532552083333333
-  },
-  "agree-library-python-scpdsi--ktripa-phdi-mae": {
-   "metric": "library-python/scpdsi vs ktripa.phdi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0.29",
-   "value": 0.2938404402203255
-  },
-  "agree-library-python-scpdsi--ktripa-phdi-max-d": {
-   "metric": "library-python/scpdsi vs ktripa.phdi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "6.64",
-   "value": 6.638171712753157
-  },
-  "agree-library-python-scpdsi--ktripa-pmdi-change": {
-   "metric": "library-python/scpdsi vs ktripa.pmdi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "26.3",
-   "value": 0.26302083333333337
-  },
-  "agree-library-python-scpdsi--ktripa-pmdi-mae": {
-   "metric": "library-python/scpdsi vs ktripa.pmdi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0.23",
-   "value": 0.23441761870700803
-  },
-  "agree-library-python-scpdsi--ktripa-pmdi-max-d": {
-   "metric": "library-python/scpdsi vs ktripa.pmdi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "4.67",
-   "value": 4.669537178992188
-  },
-  "agree-library-python-scpdsi--nclimdiv-pdsi-change": {
-   "metric": "library-python/scpdsi vs nclimdiv.pdsi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "56.2",
-   "value": 0.5621744791666667
-  },
-  "agree-library-python-scpdsi--nclimdiv-pdsi-mae": {
-   "metric": "library-python/scpdsi vs nclimdiv.pdsi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0.76",
-   "value": 0.7580785814098794
-  },
-  "agree-library-python-scpdsi--nclimdiv-pdsi-max-d": {
-   "metric": "library-python/scpdsi vs nclimdiv.pdsi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "9.38",
-   "value": 9.37531238512278
-  },
-  "agree-library-python-scpdsi--nclimdiv-pdsi-same": {
-   "metric": "library-python/scpdsi vs nclimdiv.pdsi.median_same_class",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "43.8",
-   "value": 0.43782552083333337
-  },
-  "agree-library-python-scpdsi--nclimdiv-phdi-change": {
-   "metric": "library-python/scpdsi vs nclimdiv.phdi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "61.5",
-   "value": 0.6145833333333334
-  },
-  "agree-library-python-scpdsi--nclimdiv-phdi-mae": {
-   "metric": "library-python/scpdsi vs nclimdiv.phdi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0.91",
-   "value": 0.9108151060898382
-  },
-  "agree-library-python-scpdsi--nclimdiv-phdi-max-d": {
-   "metric": "library-python/scpdsi vs nclimdiv.phdi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "9.06",
-   "value": 9.061331247636653
-  },
-  "agree-library-python-scpdsi--nclimdiv-phdi-same": {
-   "metric": "library-python/scpdsi vs nclimdiv.phdi.median_same_class",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "38.5",
-   "value": 0.3854166666666667
-  },
-  "agree-library-python-scpdsi--nclimdiv-pmdi-change": {
-   "metric": "library-python/scpdsi vs nclimdiv.pmdi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "61.2",
-   "value": 0.6119791666666667
-  },
-  "agree-library-python-scpdsi--nclimdiv-pmdi-mae": {
-   "metric": "library-python/scpdsi vs nclimdiv.pmdi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0.74",
-   "value": 0.7365885025273562
-  },
-  "agree-library-python-scpdsi--nclimdiv-pmdi-max-d": {
-   "metric": "library-python/scpdsi vs nclimdiv.pmdi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "8.93",
-   "value": 8.927003717802581
-  },
-  "agree-library-python-scpdsi--nclimdiv-pmdi-same": {
-   "metric": "library-python/scpdsi vs nclimdiv.pmdi.median_same_class",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "38.8",
-   "value": 0.38802083333333337
-  },
-  "agree-library-python-scpdsi--wells-oracle-pdsi-change": {
-   "metric": "library-python/scpdsi vs wells-oracle.pdsi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "agree-library-python-scpdsi--wells-oracle-pdsi-mae": {
-   "metric": "library-python/scpdsi vs wells-oracle.pdsi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{2.6\\times10^{-8}}",
-   "value": 2.643620934270003e-08
-  },
-  "agree-library-python-scpdsi--wells-oracle-pdsi-max-d": {
-   "metric": "library-python/scpdsi vs wells-oracle.pdsi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{4.66\\times10^{-7}}",
-   "value": 4.655550913668094e-07
-  },
-  "agree-library-python-scpdsi--wells-oracle-phdi-change": {
-   "metric": "library-python/scpdsi vs wells-oracle.phdi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "agree-library-python-scpdsi--wells-oracle-phdi-mae": {
-   "metric": "library-python/scpdsi vs wells-oracle.phdi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{3.2\\times10^{-8}}",
-   "value": 3.152288241196432e-08
-  },
-  "agree-library-python-scpdsi--wells-oracle-phdi-max-d": {
-   "metric": "library-python/scpdsi vs wells-oracle.phdi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{4.66\\times10^{-7}}",
-   "value": 4.655550913668094e-07
-  },
-  "agree-library-python-scpdsi--wells-oracle-pmdi-change": {
-   "metric": "library-python/scpdsi vs wells-oracle.pmdi.median_share",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "agree-library-python-scpdsi--wells-oracle-pmdi-mae": {
-   "metric": "library-python/scpdsi vs wells-oracle.pmdi.median_mae",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{3.9\\times10^{-8}}",
-   "value": 3.8784753050119446e-08
-  },
-  "agree-library-python-scpdsi--wells-oracle-pmdi-max-d": {
-   "metric": "library-python/scpdsi vs wells-oracle.pmdi.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{8.92\\times10^{-7}}",
-   "value": 8.915321467739545e-07
-  },
   "agree-pdi-f-published--nclimdiv-pdsi-change": {
    "metric": "pdi_f-published vs nclimdiv.pdsi.median_share",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
@@ -1043,48 +623,6 @@
    "text": "344",
    "value": 344
   },
-  "attr-ktripa--nclimdiv-divisions": {
-   "metric": "attribution.ktripa vs nclimdiv.divisions_with_final_difference",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "attr-ktripa--nclimdiv-unattributed": {
-   "metric": "attribution.ktripa vs nclimdiv.unattributed",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0
-  },
-  "attr-ktripa--nclimdiv-z": {
-   "metric": "attribution.ktripa vs nclimdiv.by_first_differing_stage.z",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "attr-ktripa--wells-oracle-divisions": {
-   "metric": "attribution.ktripa vs wells-oracle.divisions_with_final_difference",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "attr-ktripa--wells-oracle-dur": {
-   "metric": "attribution.ktripa vs wells-oracle.by_first_differing_stage.dur",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "attr-ktripa--wells-oracle-unattributed": {
-   "metric": "attribution.ktripa vs wells-oracle.unattributed",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0
-  },
   "attr-library-native-pdsi--library-python-pdsi-divisions": {
    "metric": "attribution.library-native/pdsi vs library-python/pdsi.divisions_with_final_difference",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
@@ -1094,20 +632,6 @@
   },
   "attr-library-native-pdsi--library-python-pdsi-unattributed": {
    "metric": "attribution.library-native/pdsi vs library-python/pdsi.unattributed",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0
-  },
-  "attr-library-native-scpdsi--library-python-scpdsi-divisions": {
-   "metric": "attribution.library-native/scpdsi vs library-python/scpdsi.divisions_with_final_difference",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0
-  },
-  "attr-library-native-scpdsi--library-python-scpdsi-unattributed": {
-   "metric": "attribution.library-native/scpdsi vs library-python/scpdsi.unattributed",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
    "study": "refimpl-31-palmer",
    "text": "0",
@@ -1302,62 +826,6 @@
    "text": "22",
    "value": 22
   },
-  "attr-library-python-scpdsi--ktripa-divisions": {
-   "metric": "attribution.library-python/scpdsi vs ktripa.divisions_with_final_difference",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "attr-library-python-scpdsi--ktripa-dur": {
-   "metric": "attribution.library-python/scpdsi vs ktripa.by_first_differing_stage.dur",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "attr-library-python-scpdsi--ktripa-unattributed": {
-   "metric": "attribution.library-python/scpdsi vs ktripa.unattributed",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0
-  },
-  "attr-library-python-scpdsi--nclimdiv-divisions": {
-   "metric": "attribution.library-python/scpdsi vs nclimdiv.divisions_with_final_difference",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "attr-library-python-scpdsi--nclimdiv-unattributed": {
-   "metric": "attribution.library-python/scpdsi vs nclimdiv.unattributed",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0
-  },
-  "attr-library-python-scpdsi--nclimdiv-z": {
-   "metric": "attribution.library-python/scpdsi vs nclimdiv.by_first_differing_stage.z",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "attr-library-python-scpdsi--wells-oracle-divisions": {
-   "metric": "attribution.library-python/scpdsi vs wells-oracle.divisions_with_final_difference",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0
-  },
-  "attr-library-python-scpdsi--wells-oracle-unattributed": {
-   "metric": "attribution.library-python/scpdsi vs wells-oracle.unattributed",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0
-  },
   "attr-pdi-f-published--nclimdiv-divisions": {
    "metric": "attribution.pdi_f-published vs nclimdiv.divisions_with_final_difference",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
@@ -1449,48 +917,6 @@
    "text": "344",
    "value": 344
   },
-  "h1b-z-scpdsi-max-d": {
-   "metric": "hypotheses.H1b.rows.1.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "h1b-z-scpdsi-pass": {
-   "metric": "hypotheses.H1b.rows.1.divisions_passing",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "h1c-z-max-d": {
-   "metric": "hypotheses.H1c.rows.0.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{8.88\\times10^{-15}}",
-   "value": 8.881784197001252e-15
-  },
-  "h1c-z-pass": {
-   "metric": "hypotheses.H1c.rows.0.divisions_passing",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "h1d-z-final-max-d": {
-   "metric": "hypotheses.H1d.rows.0.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{5.99\\times10^{-7}}",
-   "value": 5.994543519349804e-07
-  },
-  "h1d-z-final-pass": {
-   "metric": "hypotheses.H1d.rows.0.divisions_passing",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
   "h2a-pdsi-max-d": {
    "metric": "hypotheses.H2a.rows.0.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
@@ -1575,20 +1001,6 @@
    "text": "344",
    "value": 344
   },
-  "h2c-pdsi-scpdsi-max-d": {
-   "metric": "hypotheses.H2c.rows.3.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "h2c-pdsi-scpdsi-pass": {
-   "metric": "hypotheses.H2c.rows.3.divisions_passing",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
   "h2c-phdi-pdsi-max-d": {
    "metric": "hypotheses.H2c.rows.1.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
@@ -1603,20 +1015,6 @@
    "text": "344",
    "value": 344
   },
-  "h2c-phdi-scpdsi-max-d": {
-   "metric": "hypotheses.H2c.rows.4.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "h2c-phdi-scpdsi-pass": {
-   "metric": "hypotheses.H2c.rows.4.divisions_passing",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
   "h2c-pmdi-pdsi-max-d": {
    "metric": "hypotheses.H2c.rows.2.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
@@ -1626,62 +1024,6 @@
   },
   "h2c-pmdi-pdsi-pass": {
    "metric": "hypotheses.H2c.rows.2.divisions_passing",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "h2c-pmdi-scpdsi-max-d": {
-   "metric": "hypotheses.H2c.rows.5.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "0",
-   "value": 0.0
-  },
-  "h2c-pmdi-scpdsi-pass": {
-   "metric": "hypotheses.H2c.rows.5.divisions_passing",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "h2d-pdsi-max-d": {
-   "metric": "hypotheses.H2d.rows.0.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{4.66\\times10^{-7}}",
-   "value": 4.655550913668094e-07
-  },
-  "h2d-pdsi-pass": {
-   "metric": "hypotheses.H2d.rows.0.divisions_passing",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "h2d-phdi-max-d": {
-   "metric": "hypotheses.H2d.rows.1.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{4.66\\times10^{-7}}",
-   "value": 4.655550913668094e-07
-  },
-  "h2d-phdi-pass": {
-   "metric": "hypotheses.H2d.rows.1.divisions_passing",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "h2d-pmdi-max-d": {
-   "metric": "hypotheses.H2d.rows.2.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{8.92\\times10^{-7}}",
-   "value": 8.915321467739545e-07
-  },
-  "h2d-pmdi-pass": {
-   "metric": "hypotheses.H2d.rows.2.divisions_passing",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
    "study": "refimpl-31-palmer",
    "text": "344",
@@ -1714,48 +1056,6 @@
    "study": "refimpl-31-palmer",
    "text": "6.286",
    "value": 6.285769440406977
-  },
-  "h4a-kprime-max-d": {
-   "metric": "hypotheses.H4a.rows.0.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{8.88\\times10^{-16}}",
-   "value": 8.881784197001252e-16
-  },
-  "h4a-kprime-pass": {
-   "metric": "hypotheses.H4a.rows.0.divisions_passing",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "h4a-z-max-d": {
-   "metric": "hypotheses.H4a.rows.1.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{8.88\\times10^{-15}}",
-   "value": 8.881784197001252e-15
-  },
-  "h4a-z-pass": {
-   "metric": "hypotheses.H4a.rows.1.divisions_passing",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
-  },
-  "h4b-dur-max-d": {
-   "metric": "hypotheses.H4b.rows.0.max_d",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "\\ensuremath{2.70\\times10^{-7}}",
-   "value": 2.7001354263589405e-07
-  },
-  "h4b-dur-pass": {
-   "metric": "hypotheses.H4b.rows.0.divisions_passing",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
-   "study": "refimpl-31-palmer",
-   "text": "344",
-   "value": 344
   },
   "perproc-pdsi-per-process-divisions": {
    "metric": "pdsi.one_process_per_division_vs_library.divisions",
@@ -1938,13 +1238,6 @@
    "study": "refimpl-31-palmer",
    "text": "\\ensuremath{4.2\\times10^{-12}}",
    "value": 4.2161829583164945e-12
-  },
-  "runs": {
-   "metric": "runs",
-   "source": "intercomparison/studies/refimpl-31-palmer/results/inputs.json",
-   "study": "refimpl-31-palmer",
-   "text": "7",
-   "value": 7
   }
  },
  "generated_by": "intercomparison/figures/make.py",
@@ -1955,7 +1248,7 @@
    "study": "refimpl-31-palmer"
   },
   "docs/research/reference-papers/palmer-comparison.md": {
-   "sha256": "f8427d0c7855abd0ed4a76e9614ca345d35af2264d2113af6a731df74981d76a",
+   "sha256": "8b25f074ceb721a6389016fd9c9a8609c54e66b4a3ca0ab37aeb7cbb36ec861f",
    "study": "refimpl-31-palmer"
   },
   "intercomparison/studies/refimpl-31-palmer/results/attribution.json": {
