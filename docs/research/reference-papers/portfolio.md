@@ -112,7 +112,7 @@ Maintainer decisions of 2026-12-18. Driving every ticket to a pull request befor
 3. **A is parked** until B is submitted. The go/no-go memo ([#1809](https://github.com/monocongo/climate_indices/issues/1809)) moves with it, and the day-90 review ([#1813](https://github.com/monocongo/climate_indices/issues/1813)) runs on B's evidence.
 4. **Drafting starts now**, in JHM *Article* format (7,500 words, still to be confirmed on the AMS page), in parallel with the remaining tickets. AI tools draft and the maintainer revises, as [disclosures.md](disclosures.md#decisions) records. GMD stays possible only if its AI policy changes.
 
-The manuscript source is [`paper/palmer/`](../../../paper/palmer/README.md). By the same decision scPDSI is out of B's tables and figures: they carry the standard-family pairs only, and the gridded demonstration has no scPDSI panel. The scPDSI hypotheses registered for REFIMPL-31 stay in the record: [`palmer-comparison.md`](palmer-comparison.md#registered-results) reports them, and B says so in one sentence. The generator still writes every registered pair; [#1642](https://github.com/monocongo/climate_indices/issues/1642) owns the change.
+The manuscript source is [`paper/palmer/`](../../../paper/palmer/README.md). By the same decision scPDSI is out of B's tables and figures: they carry the standard-family pairs only, and the gridded demonstration has no scPDSI panel. The scPDSI hypotheses registered for REFIMPL-31 stay in the record: [`palmer-comparison.md`](palmer-comparison.md#registered-results) reports them, and B says so in one sentence.
 
 ## Status
 
