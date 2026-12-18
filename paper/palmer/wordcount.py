@@ -4,7 +4,8 @@
 
 Each ``sections/*.tex`` file gives its budget on a ``% budget: N`` line. The budgets must fit
 ``LIMIT``, the journal's length limit for body text, acknowledgments and appendixes. The abstract,
-captions, tables, figures and references are outside it and are not counted.
+captions, tables, figures and references are outside it and are not counted. Display equations are
+not counted either, and a citation counts as three words for each key.
 """
 
 from __future__ import annotations
@@ -18,9 +19,13 @@ LIMIT = 7500  # JHM Article, from a search summary of the AMS page: confirm befo
 
 BUDGET = re.compile(r"^%\s*budget:\s*(\d+)\s*$", re.MULTILINE)
 COMMENT = re.compile(r"(?<!\\)%.*")
-FLOAT = re.compile(r"\\begin\{(figure|table)\*?\}.*?\\end\{\1\*?\}", re.DOTALL)
+# Floats and display mathematics. (?<!\\) keeps a line break with a length, \\[1ex], from opening a formula.
+UNCOUNTED = re.compile(
+    r"\\begin\{(figure|table|equation|align|gather|multline)\*?\}.*?\\end\{\1\*?\}|(?<!\\)\\\[.*?\\\]", re.DOTALL
+)
+CITATION = re.compile(r"\\[a-zA-Z]*cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{([^}]*)\}")
 # Commands whose argument is not prose. A ledger number and an inline formula each count as one word.
-SILENT = re.compile(r"\\(?:begin|end|label|[a-zA-Z]*ref|[a-zA-Z]*cite[a-zA-Z]*|input|url)\*?(?:\[[^\]]*\])*\{[^}]*\}")
+SILENT = re.compile(r"\\(?:begin|end|label|[a-zA-Z]*ref|input|url)\*?(?:\[[^\]]*\])*\{[^}]*\}")
 ONE_WORD = re.compile(r"\\ledger\{[^}]*\}|\$[^$]*\$")
 COMMAND = re.compile(r"\\[a-zA-Z]+\*?")
 WORD = re.compile(r"[^\W_][\w'\u2019.,-]*")
@@ -29,10 +34,12 @@ WORD = re.compile(r"[^\W_][\w'\u2019.,-]*")
 def count(text: str) -> int:
     """Words of prose in LaTeX ``text``.
 
-    ponytail: regular expressions, not a TeX parser, so a macro that expands to prose is missed.
+    ponytail: regular expressions, not a TeX parser, so a macro that expands to prose is missed,
+    and three words per citation key is a guess (``\\citet{wells2004}`` prints four, ``\\citep{palmer1965}`` two).
     Use texcount if the journal's own count ever disagrees by more than a few words.
     """
-    text = FLOAT.sub(" ", "\n".join(COMMENT.sub("", line) for line in text.splitlines()))
+    text = UNCOUNTED.sub(" ", "\n".join(COMMENT.sub("", line) for line in text.splitlines()))
+    text = CITATION.sub(lambda cite: " x x x" * (cite[1].count(",") + 1), text)
     return len(WORD.findall(COMMAND.sub(" ", ONE_WORD.sub(" x ", SILENT.sub(" ", text)))))
 
 

@@ -6,6 +6,8 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 PAPER = ROOT / "paper" / "palmer"
 
@@ -22,16 +24,29 @@ def _load(path: Path) -> ModuleType:
 wordcount = _load(PAPER / "wordcount.py")
 
 
-def test_count_takes_prose_and_leaves_markup() -> None:
-    text = (
-        "% budget: 5\n"
-        "\\section{Two words}\\label{sec:not-counted}\n"
-        "The median is \\ledger{some-key} \\citep{palmer1965}, and $x_1 \\ge 0.5$ holds. % not counted\n"
-        "\\begin{table}\\caption{Not counted.}\\input{table.tex}\\end{table}\n"
-        "It is 50\\% \\emph{well-known}.\n"
-    )
-    # Two words | The median is <ledger> and <math> holds | It is 50 well-known
-    assert wordcount.count(text) == 2 + 7 + 4
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
+        ("% budget: 5\n\\section{Two words}\\label{sec:not-counted}", 2),
+        # A ledger number and an inline formula are one word each.
+        ("The median is \\ledger{some-key}, and $x_1 \\ge 0.5$ holds. % not counted", 7),
+        ("It is 50\\% \\emph{well-known}.", 4),
+        # Floats, on several lines and starred.
+        ("One\n\\begin{table}[t]\n\\caption{Not counted.}\n\\input{table.tex}\n\\end{table}\ntwo", 2),
+        ("One\n\\begin{figure*}\n\\caption{Not counted.}\n\\end{figure*}\ntwo", 2),
+        # Display mathematics.
+        ("One\n\\begin{equation}\\label{eq:x}\nX_i = p X_{i-1} + Z_i / 3\n\\end{equation}\ntwo", 2),
+        ("One\n\\begin{align*}\na &= b + c \\\\\nd &= e\n\\end{align*}\ntwo", 2),
+        ("One \\[ a = b + c \\] two", 2),
+        # A line break with a length opens no display formula: One, 1ex, two, three.
+        ("One \\\\[1ex] two \\[ a = b \\] three", 4),
+        # A citation is three words per key; its notes are not counted.
+        ("As \\citet{wells2004} show", 2 + 3),
+        ("Known \\citep[e.g.,][]{palmer1965,alley1984}.", 1 + 6),
+    ],
+)
+def test_count_takes_prose_and_leaves_markup(text: str, words: int) -> None:
+    assert wordcount.count(text=text) == words
 
 
 def test_a_section_over_budget_and_budgets_over_the_limit_are_reported(tmp_path: Path) -> None:
