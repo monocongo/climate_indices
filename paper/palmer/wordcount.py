@@ -1,0 +1,67 @@
+"""Word count of each section of the Palmer manuscript against its budget (REFIMPL-42, issue 1644).
+
+    uv run python paper/palmer/wordcount.py     # prints the table; exit 1 if anything is over
+
+Each ``sections/*.tex`` file gives its budget on a ``% budget: N`` line. The budgets must fit
+``LIMIT``, the journal's length limit for body text, acknowledgments and appendixes. The abstract,
+captions, tables, figures and references are outside it and are not counted.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+SECTIONS = Path(__file__).resolve().parent / "sections"
+LIMIT = 7500  # JHM Article, from a search summary of the AMS page: confirm before submission (portfolio.md)
+
+BUDGET = re.compile(r"^%\s*budget:\s*(\d+)\s*$", re.MULTILINE)
+COMMENT = re.compile(r"(?<!\\)%.*")
+FLOAT = re.compile(r"\\begin\{(figure|table)\*?\}.*?\\end\{\1\*?\}", re.DOTALL)
+# Commands whose argument is not prose. A ledger number and an inline formula each count as one word.
+SILENT = re.compile(r"\\(?:begin|end|label|[a-zA-Z]*ref|[a-zA-Z]*cite[a-zA-Z]*|input|url)\*?(?:\[[^\]]*\])*\{[^}]*\}")
+ONE_WORD = re.compile(r"\\ledger\{[^}]*\}|\$[^$]*\$")
+COMMAND = re.compile(r"\\[a-zA-Z]+\*?")
+WORD = re.compile(r"[^\W_][\w'\u2019.,-]*")
+
+
+def count(text: str) -> int:
+    """Words of prose in LaTeX ``text``.
+
+    ponytail: regular expressions, not a TeX parser, so a macro that expands to prose is missed.
+    Use texcount if the journal's own count ever disagrees by more than a few words.
+    """
+    text = FLOAT.sub(" ", "\n".join(COMMENT.sub("", line) for line in text.splitlines()))
+    return len(WORD.findall(COMMAND.sub(" ", ONE_WORD.sub(" x ", SILENT.sub(" ", text)))))
+
+
+def report(sections: Path = SECTIONS, limit: int = LIMIT) -> tuple[list[tuple[str, int, int]], list[str]]:
+    """One ``(file, words, budget)`` row per section, and one message per problem."""
+    rows, problems = [], []
+    for path in sorted(sections.glob("*.tex")):
+        text = path.read_text(encoding="utf-8")
+        budget = BUDGET.search(text)
+        if budget is None:
+            problems.append(f"{path.name}: no '% budget: N' line")
+            continue
+        rows.append((path.name, count(text), int(budget.group(1))))
+        if rows[-1][1] > rows[-1][2]:
+            problems.append(f"{path.name}: {rows[-1][1]} words, budget {rows[-1][2]}")
+    if (total := sum(row[2] for row in rows)) > limit:
+        problems.append(f"budgets total {total}, limit {limit}")
+    return rows, problems
+
+
+def main() -> int:
+    rows, problems = report()
+    for name, words, budget in rows:
+        print(f"{words:6d} / {budget:<6d} {name}")
+    print(f"{sum(row[1] for row in rows):6d} / {sum(row[2] for row in rows):<6d} total (limit {LIMIT})")
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
