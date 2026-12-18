@@ -11,13 +11,14 @@ This directory is a skeleton. The sections are drafted in later pull requests.
 sh paper/palmer/build.sh
 ```
 
-It needs `uv` and [`tectonic`](https://tectonic-typesetting.github.io/) (0.17.0 here), which downloads the LaTeX packages it uses on the first run. The script:
+It needs `uv` and [`tectonic`](https://tectonic-typesetting.github.io/) (0.17.0 here), which downloads the LaTeX packages it uses on the first run. The script deletes any old `build/main.pdf`, so a failed build leaves none, and then:
 
-1. runs `intercomparison/figures/check_numbers.py` on `main.tex` and every section, and stops at a number the ledger does not hold;
-2. runs `wordcount.py`, and stops when a section is over its budget;
-3. writes `build/main.pdf` (not committed).
+1. runs `intercomparison/figures/make.py --check`, and stops when a committed table or figure differs from what the generator writes;
+2. runs `intercomparison/figures/check_numbers.py` on `main.tex` and every section, and stops at a number the ledger does not hold;
+3. runs `wordcount.py`, and stops when a section is over its budget;
+4. writes `build/main.pdf` (not committed).
 
-CI has no LaTeX engine. `tests/test_paper_palmer.py` runs steps 1 and 2 there.
+CI has no LaTeX engine. It runs step 1 through `tests/test_manuscript_figures.py` (`test_committed_outputs_are_current`), and steps 2 and 3 through `tests/test_paper_palmer.py`.
 
 ## AMS template
 
