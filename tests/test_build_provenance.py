@@ -72,6 +72,9 @@ def _project(tmp_path: Path) -> tuple[Path, str]:
     # the intercomparison harness (REFIMPL-08) must stay out of both artifacts
     (root / "intercomparison").mkdir()
     shutil.copy2(ROOT / "intercomparison" / "contract.py", root / "intercomparison" / "contract.py")
+    # so must the unpublished manuscript (#1644)
+    (root / "paper" / "palmer").mkdir(parents=True)
+    shutil.copy2(ROOT / "paper" / "palmer" / "README.md", root / "paper" / "palmer" / "README.md")
     return root, _repository(root)
 
 
@@ -111,6 +114,7 @@ def test_the_sdist_and_the_wheel_built_from_it_report_the_commit_without_git(tmp
             assert legal_member is not None
             assert legal_member.read() == (ROOT / name).read_bytes()
         assert not [n for n in archive.getnames() if n.startswith(f"{prefix}/intercomparison")]
+        assert not [n for n in archive.getnames() if n.startswith(f"{prefix}/paper")]
         member = archive.extractfile(f"{sdist.name.removesuffix('.tar.gz')}/src/climate_indices/_build_info.json")
         assert member is not None
         assert json.loads(member.read()) == {"git_commit": head, "git_dirty": False}
