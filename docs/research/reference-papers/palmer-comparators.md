@@ -162,8 +162,10 @@ REFIMPL-48 found it: the table is from a run of all 344 divisions in one `pdi.f`
 which a division inherits one array element from the division before it
 ([`pdi-f-fidelity.md`](pdi-f-fidelity.md) section 4.4, ledger P48-X).
 
-The same program rerun with one process per division, 2026-12-19 at commit `5a1e69d0`, with
-`smoke_compare.py` unchanged:
+On 2026-12-19, REFIMPL-48 reran the program at commit `5a1e69d0` with one process per division
+and no change to `smoke_compare.py`. Both tables compare against the stored `float32` nClimDiv values.
+A difference of exactly 0.05 or 1 in the printed decimals can exceed that threshold after storage
+(see [`pdi-f-fidelity.md`](pdi-f-fidelity.md) section 4.4).
 
 | Index | Run | vs library fixtures: within 0.05 | vs nClimDiv: within 0.05 | vs nClimDiv: months > 1 of 528,384 |
 | --- | --- | --- | --- | --- |
