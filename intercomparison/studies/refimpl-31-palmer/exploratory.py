@@ -145,10 +145,12 @@ def registered_problems(work: Path, runs: dict[str, study.Stages | None], divisi
     recorded = study.contract.read_json(RECORDED)
     current = study.input_manifest(divisions)
     problems = [] if current["divisions"] == recorded["divisions"] else ["the division list differs"]
+    # temps.npy is skipped: only the as-published pdi.f reads it (prep.py without ``supplied``), and the T1 1.0.1 sign
+    # fix (#1722) changed 14 of them after the registered run. The supplied-PE run reads pet.npy and precips.npy.
     problems += [
         f"input differs from the registered run: {path}"
         for path, digest in current["inputs"].items()
-        if recorded["inputs"].get(path) != digest
+        if not path.endswith("/temps.npy") and recorded["inputs"].get(path) != digest
     ]
     problems += [f"run absent: {name}" for name, stages in runs.items() if stages is None]
     problems += [

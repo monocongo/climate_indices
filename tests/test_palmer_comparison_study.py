@@ -780,6 +780,22 @@ def test_main_writes_the_summary_and_asks_for_what_a_command_needs(tmp_path: Pat
             exploratory.main(argv)
 
 
+def test_the_input_check_ignores_temps_npy_but_not_the_other_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recorded = json.loads(exploratory.RECORDED.read_text())
+    temps = next(path for path in recorded["inputs"] if path.endswith("/temps.npy"))
+    other = next(path for path in recorded["inputs"] if path.endswith("/pet.npy"))
+    for path in (temps, other):
+        recorded["inputs"][path] = "0" * 64
+    manifest = tmp_path / "inputs.json"
+    manifest.write_text(json.dumps(recorded))
+    monkeypatch.setattr(exploratory, "RECORDED", manifest)
+    problems = exploratory.registered_problems(tmp_path / "work", {}, recorded["divisions"])
+    assert not any(temps in problem for problem in problems)  # the supplied-PE pdi.f never reads temps.npy
+    assert any(other in problem for problem in problems)
+
+
 def test_the_per_process_rerun_refuses_a_work_directory_that_is_not_the_registered_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
