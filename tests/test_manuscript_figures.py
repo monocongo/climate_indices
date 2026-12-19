@@ -34,6 +34,20 @@ make = _load("manuscript_figures_make", "make.py")  # puts intercomparison/figur
 check_numbers = _load("manuscript_figures_check_numbers", "check_numbers.py")
 pipeline = sys.modules["_pipeline"]
 
+# Manuscript 2 reports the standard family only (maintainer decision of 2026-12-18).
+STANDARD_PAIRS = (
+    "library-native/pdsi vs library-python/pdsi",
+    "library-python/pdsi vs pdi_f-supplied-dp",
+    "library-python/pdsi vs pdi_f-supplied-sp",
+    "library-python/pdsi vs pdi_f-published",
+    "library-python/pdsi vs jonking93",
+    "library-python/pdsi vs nclimdiv",
+    "pdi_f-supplied-dp vs nclimdiv",
+    "pdi_f-published vs nclimdiv",
+    "jonking93 vs nclimdiv",
+)
+SELF_CALIBRATING = ("scpdsi", "ktripa", "wells-oracle")
+
 
 @pytest.fixture(scope="module")
 def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
@@ -164,10 +178,64 @@ def test_ledger_max_d_agrees_with_the_per_division_metrics(built: Path) -> None:
         if record["row"] == 5 and record["options"]["stage"] == "pdsi":
             pair = record["options"]["pair"]
             largest[pair] = max(largest[pair], record["values"]["d"])
-    entries = _entries(built)
+    summary = json.loads((pipeline.RESULTS31 / "exploratory.json").read_bytes())
     assert set(largest) == set(pipeline.PAIRS31)
-    for pair, value in largest.items():
-        assert entries[f"agree-{pipeline.slug(pair)}-pdsi-max-d"]["value"] == value
+    assert {pair: result["pdsi"]["max_d"] for pair, result in summary.items()} == largest
+    entries = _entries(built)
+    for pair in STANDARD_PAIRS:
+        assert entries[f"agree-{pipeline.slug(pair)}-pdsi-max-d"]["value"] == largest[pair]
+
+
+def test_the_manuscript_pairs_are_the_standard_family() -> None:
+    assert pipeline.PAIRS_M2 == STANDARD_PAIRS
+
+
+def test_tables_and_ledger_leave_out_the_self_calibrating_index(built: Path) -> None:
+    """Manuscript 2 reports the standard family only; Table 2 names the registered hypotheses it does not show."""
+    for name in ("table1-implementations", "table3-first-stage", "table4-agreement"):
+        text = (built / "tables" / f"{name}.tex").read_text(encoding="utf-8")
+        assert not [word for word in SELF_CALIBRATING if word in text], name
+    table1 = (built / "tables" / "table1-implementations.tex").read_text(encoding="utf-8")
+    assert "\\texttt{library-python/pdsi} & " in table1
+    entries = _entries(built)
+    assert "runs" not in entries
+    assert not any(key.startswith(("h1c-", "h1d-", "h2d-", "h4a-", "h4b-")) for key in entries)
+    assert {"h1b-z-pdsi-max-d", "h2c-pdsi-pdsi-max-d"} <= entries.keys()
+    assert not [
+        key for key, entry in entries.items() if any(word in key + entry["metric"] for word in SELF_CALIBRATING)
+    ]
+    lines = (built / "tables" / "table2-hypotheses.tex").read_text(encoding="utf-8").splitlines()
+    *rows, note = lines[lines.index("\\midrule") + 1 : lines.index("\\bottomrule")]
+    assert [row.split(" & ")[0] for row in rows] == ["H1a", "H1b", "H2a", "", "", "H2b", "", "H2c", "", "", "H3"]
+    assert not [row for row in rows if any(word in row for word in SELF_CALIBRATING)]
+    assert "(H1c, H1d, H2d, H4a, H4b)" in note
+    assert "rows of H1b and H2c," in note
+
+
+def _drawn(module: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The figure ``module`` renders, caught before it is written."""
+    figure = importlib.import_module(module)
+    drawn: list[Any] = []
+    monkeypatch.setattr(figure, "save", lambda fig, out, name: drawn.append(fig))
+    figure.render(tmp_path, pipeline.Ledger())
+    return drawn[0]
+
+
+def test_fig1_draws_the_standard_pairs_and_the_stages_they_expose(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ax = _drawn(module="m2_fig1_stage_chain", tmp_path=tmp_path, monkeypatch=monkeypatch).axes[0]
+    assert [label.get_text() for label in ax.get_yticklabels()] == list(STANDARD_PAIRS)
+    stages = "PR PRO PL R TL ET RO $\\alpha$ $\\beta$ $\\gamma$ $\\delta$ $T$ $d$ $K'$ $K$ $Z$ dur PDSI PHDI PMDI"
+    assert [label.get_text() for label in ax.get_xticklabels()] == stages.split()  # no "$Z$ (final)" column
+
+
+def test_fig3_draws_the_standard_pairs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fig = _drawn(module="m2_fig3_max_d_ecdf", tmp_path=tmp_path, monkeypatch=monkeypatch)
+    between, against = ([text.get_text() for text in ax.get_legend().get_texts()] for ax in fig.axes)
+    assert between[:-1] == list(STANDARD_PAIRS[1:5])
+    assert between[-1].endswith(":\n" + STANDARD_PAIRS[0])
+    assert against == list(STANDARD_PAIRS[5:])
 
 
 def _store(name: str) -> Any:
@@ -199,17 +267,28 @@ def test_ledger_entries_cite_hashed_sources_and_the_study_manifest(built: Path) 
             assert source["harness_commit"] == (stored.get("harness_commit") or stored["harness"]["git_commit"]), name
 
 
-def test_fig1_refuses_a_class_name_outside_the_registered_vocabulary(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "pair", [STANDARD_PAIRS[0], "library-native/scpdsi vs library-python/scpdsi"], ids=["drawn", "not-drawn"]
+)
+def test_fig1_refuses_a_class_name_outside_the_registered_vocabulary(pair: str, tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     source = pipeline.RESULTS31 / "attribution.json"
     attribution = copy.deepcopy(ledger.json(source, pipeline.STUDY31))
-    pair = next(name for name, entry in attribution.items() if "compared_stages" in entry)
     stage = attribution[pair]["compared_stages"][0]
     counts = attribution[pair]["class_counts"][stage]
     counts["renamed"] = counts.pop(next(iter(counts)))
     ledger._parsed[pipeline.rel(source)] = attribution
     fig1 = importlib.import_module("m2_fig1_stage_chain")
     with pytest.raises(SystemExit, match="not the registered difference classes"):
+        fig1.render(tmp_path, ledger)
+
+
+def test_fig1_refuses_incomplete_counts_for_an_omitted_pair(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    attribution = ledger.json(pipeline.RESULTS31 / "attribution.json", pipeline.STUDY31)
+    attribution["library-python/scpdsi vs ktripa"]["class_counts"]["z"].clear()
+    fig1 = importlib.import_module("m2_fig1_stage_chain")
+    with pytest.raises(SystemExit, match="class counts"):
         fig1.render(tmp_path, ledger)
 
 
@@ -245,6 +324,25 @@ def test_table2_refuses_a_report_verdict_that_differs_from_verdicts_json(tmp_pat
     h3["passed"] = not h3["passed"]
     with pytest.raises(SystemExit, match="differs from verdicts.json"):
         table2.render(tmp_path, ledger)
+
+
+@pytest.mark.parametrize(("hid", "field"), [("H1a", "pair"), ("H1c", "stage"), ("H1c", "criterion")])
+def test_table2_validates_rows_before_filtering(tmp_path: Path, hid: str, field: str) -> None:
+    ledger = pipeline.Ledger()
+    hypotheses = ledger.json(pipeline.RESULTS31 / "verdicts.json", pipeline.STUDY31)["hypotheses"]
+    hypotheses[hid]["rows"][0][field] = "unknown"
+    table2 = importlib.import_module("m2_table2_hypotheses")
+    with pytest.raises(SystemExit, match=hid):
+        table2.render(tmp_path, ledger)
+
+
+def test_table3_refuses_unknown_stages_for_an_omitted_pair(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    attribution = ledger.json(pipeline.RESULTS31 / "verdicts.json", pipeline.STUDY31)["attribution"]
+    attribution["library-python/scpdsi vs ktripa"]["by_first_differing_stage"] = {"unknown": 344}
+    table3 = importlib.import_module("m2_table3_first_stage")
+    with pytest.raises(SystemExit, match="unknown"):
+        table3.render(tmp_path, ledger)
 
 
 def test_table2_escapes_the_h3_criterion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -283,6 +381,15 @@ def test_table1_refuses_a_recorded_pin_the_preregistration_does_not_list(tmp_pat
     ledger._parsed[pipeline.rel(inputs)] = changed
     with pytest.raises(SystemExit, match="does not list"):
         table1.render(tmp_path, ledger)
+
+
+def test_table1_keeps_only_pdsi_when_the_run_separator_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ledger = pipeline.Ledger()
+    prereg = ledger.text(pipeline.PREREG31, pipeline.STUDY31).replace(", `/scpdsi`", ",  `/scpdsi`")
+    monkeypatch.setattr(ledger, "text", lambda path, study: prereg)
+    importlib.import_module("m2_table1_implementations").render(tmp_path, ledger)
+    table = Path("tables/table1-implementations.tex")
+    assert (tmp_path / table).read_bytes() == (make.OUT / table).read_bytes()
 
 
 def test_table1_rejects_non_hexadecimal_commit_text(tmp_path: Path) -> None:

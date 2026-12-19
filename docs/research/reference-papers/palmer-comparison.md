@@ -153,6 +153,8 @@ Venue and framing are not decided here ([#1812](https://github.com/monocongo/cli
 
 Rendered by `uv run python intercomparison/figures/make.py` (REFIMPL-40, [#1642](https://github.com/monocongo/climate_indices/issues/1642)) into [`manuscript-2/`](manuscript-2/): tables 1 to 5 as LaTeX fragments, figures 1 and 3 as PDF, and the numbers ledger (`numbers.json`, `numbers.tex`) that `intercomparison/figures/check_numbers.py` holds manuscript text to. Figure 2 is not rendered until `exploratory.py` writes the month of each difference.
 
+**Scope.** By the maintainer's decision of 2026-12-18 ("Paper B first" in the [map](https://github.com/monocongo/climate_indices/issues/1602)), manuscript 2 reports the standard family only. Tables 1 to 4 and figures 1 and 3 leave out the runs, pairs and hypotheses on the self-calibrating index (`library-*/scpdsi`, `ktripa`, `wells-oracle`). Table 2 names the registered hypotheses it does not show. This report keeps every registered result, and the stores are unchanged.
+
 **Tables**
 
 1. *Implementations and configurations.* One row per run: implementation, pin, rung, configuration. Source: [the pre-registration table](palmer-comparison-prereg.md#implementations-and-configurations) and `results/inputs.json`.
@@ -163,6 +165,6 @@ Rendered by `uv run python intercomparison/figures/make.py` (REFIMPL-40, [#1642]
 
 **Figures**
 
-1. *Stage chain by pair.* Rows are pairs, columns are the stages in the registered order; a cell is the share of divisions whose class at that stage is numerically identical or equivalent, blank where the stage is not exposed. Shows that the library, `pdi.f` and `scpdsi-tools` agree through Z and diverge at a named stage. Source: `results/attribution.json`, `class_counts`.
+1. *Stage chain by pair.* Rows are pairs, columns are the stages in the registered order; a cell is the share of divisions whose class at that stage is numerically identical or equivalent, blank where the stage is not exposed. Only the stages a shown pair exposes are drawn. Of the three `pdi.f` configurations, only `pdi_f-supplied-dp` agrees with the library through Z in every division. Its first differences occur in the recursion. Source: `results/attribution.json`, `class_counts`.
 2. *Where the differences are in the record.* For `pdi_f-supplied-dp` against the library, the count of differing PDSI months by distance from the end of the record, for the registered run and for one process per division, on a log axis. Shows 11,667 months spread through the record against 177 in the last 24. Needs the month index of each difference, which `exploratory.py` does not yet write; extend `locate()` to return a histogram.
 3. *Per-division maximum difference.* Empirical CDF over the 344 divisions of `d` for PDSI, one curve per pair (a pair with `d` = 0 in every division cannot be drawn on the logarithmic axis and is named in the legend), with vertical lines at 0.005, 0.5 and Palmer's category width. Source: the per-division row 5 records in `metrics.json.gz`.

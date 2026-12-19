@@ -1,4 +1,4 @@
-"""Manuscript 2, Table 3: the first differing stage of each REFIMPL-31 pair.
+"""Manuscript 2, Table 3: the first differing stage of each standard-family pair of REFIMPL-31.
 
 Per pair, the number of divisions whose final index differs above reporting precision, split by
 the first compared stage that is neither numerically identical nor equivalent. Source:
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from _pipeline import PAIRS31, RESULTS31, STAGE_LABELS, STUDY31, Ledger, count, pair_tex, slug, write_table
+from _pipeline import PAIRS31, PAIRS_M2, RESULTS31, STAGE_LABELS, STUDY31, Ledger, count, pair_tex, slug, write_table
 
 
 def render(out: Path, ledger: Ledger) -> None:
@@ -20,8 +20,14 @@ def render(out: Path, ledger: Ledger) -> None:
     order = list(STAGE_LABELS)
     body = []
     for pair in PAIRS31:
-        entry, key, metric = attribution[pair], f"attr-{slug(pair)}", f"attribution.{pair}"
-        stages = sorted(entry["by_first_differing_stage"].items(), key=lambda item: (-item[1], order.index(item[0])))
+        entry = attribution[pair]
+        counts = entry["by_first_differing_stage"]
+        if unknown := counts.keys() - STAGE_LABELS.keys():
+            raise SystemExit(f"{pair}: unknown first differing stages {sorted(unknown)}")
+        if pair not in PAIRS_M2:
+            continue
+        key, metric = f"attr-{slug(pair)}", f"attribution.{pair}"
+        stages = sorted(counts.items(), key=lambda item: (-item[1], order.index(item[0])))
         parts = []
         for stage, n in stages:
             name, path = f"{key}-{stage.replace('_', '-')}", f"{metric}.by_first_differing_stage.{stage}"
