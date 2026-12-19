@@ -14,6 +14,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import numpy as np
 import pytest
 
 pytest.importorskip("matplotlib")
@@ -72,9 +73,11 @@ def test_committed_outputs_are_current(built: Path) -> None:
 
 def test_every_output_renders_byte_identically_twice(built: Path, tmp_path: Path) -> None:
     make.build(tmp_path)
-    assert {"figures/figure1-stage-chain.pdf", "figures/figure3-max-d-ecdf.pdf"} <= {
-        path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*.pdf")
-    }
+    assert {
+        "figures/figure1-stage-chain.pdf",
+        "figures/figure2-months-from-end.pdf",
+        "figures/figure3-max-d-ecdf.pdf",
+    } <= {path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*.pdf")}
     assert make.differences(built, tmp_path) == []
 
 
@@ -228,6 +231,60 @@ def test_fig1_draws_the_standard_pairs_and_the_stages_they_expose(
     assert [label.get_text() for label in ax.get_yticklabels()] == list(STANDARD_PAIRS)
     stages = "PR PRO PL R TL ET RO $\\alpha$ $\\beta$ $\\gamma$ $\\delta$ $T$ $d$ $K'$ $K$ $Z$ dur PDSI PHDI PMDI"
     assert [label.get_text() for label in ax.get_xticklabels()] == stages.split()  # no "$Z$ (final)" column
+
+
+def test_fig2_draws_both_runs_by_year_from_the_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ax = _drawn(module="m2_fig2_months_from_end", tmp_path=tmp_path, monkeypatch=monkeypatch).axes[0]
+    assert [text.get_text() for text in ax.get_legend().get_texts()] == [
+        "Registered run (one process): 11,667 months",
+        "One process per division: 177 months",
+    ]
+    stored = _store("intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json")["pdsi"]
+    runs = ("registered_single_process_vs_library", "one_process_per_division_vs_library")
+    for patch, name in zip(ax.patches, runs, strict=True):
+        values = patch.get_data().values
+        histogram = stored[name]["months_by_month_from_end"]
+        assert values[0] == sum(histogram[:12])  # the first bar is the last year of the record
+        assert values[1] == sum(histogram[12:24])
+        assert np.nansum(values) == stored[name]["months"]  # zeros are masked on the log axis; none is lost
+
+
+HISTOGRAM = "months_by_month_from_end"
+
+
+def _total_off(series: dict[str, Any]) -> None:
+    series[HISTOGRAM][100] += 1  # outside the last 24 months, so only the total is wrong
+
+
+def _last_24_off(series: dict[str, Any]) -> None:
+    series[HISTOGRAM][0] -= 1
+    series[HISTOGRAM][24] += 1  # the total is unchanged
+
+
+def _partial_year(series: dict[str, Any]) -> None:
+    series[HISTOGRAM].append(0)
+
+
+def _empty_run_without_a_histogram(series: dict[str, Any]) -> None:
+    series.update(months=0, months_in_last_24=0, **{HISTOGRAM: []})
+
+
+def _missing(series: dict[str, Any]) -> None:
+    del series[HISTOGRAM]
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [_total_off, _last_24_off, _partial_year, _empty_run_without_a_histogram, _missing],
+    ids=lambda damage: damage.__name__.strip("_"),
+)
+def test_fig2_refuses_a_histogram_that_does_not_add_up(damage: Any, tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    source = pipeline.RESULTS31 / "exploratory-pdi-per-process.json"
+    damage(ledger.json(source, pipeline.STUDY31)["pdsi"]["registered_single_process_vs_library"])
+    fig2 = importlib.import_module("m2_fig2_months_from_end")
+    with pytest.raises(SystemExit, match="registered_single_process_vs_library"):
+        fig2.render(tmp_path, ledger)
 
 
 def test_fig3_draws_the_standard_pairs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

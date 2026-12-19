@@ -30,6 +30,7 @@ MODULES = (
     "m2_table4_agreement",
     "m2_table5_pdi_per_process",
     "m2_fig1_stage_chain",
+    "m2_fig2_months_from_end",
     "m2_fig3_max_d_ecdf",
 )
 

@@ -151,13 +151,13 @@ On macOS arm64 the last command must print `rust: 2 reports, 0 differing outputs
 
 | Item | Spec | Numbers come from | Regenerate command |
 | --- | --- | --- | --- |
-| Tables 1 to 5 and figures 1 to 3 of the comparison | [Specifications for manuscript 2](palmer-comparison.md#specifications-for-manuscript-2) | R1 to R6; figure 2 also needs the month of each difference, which `exploratory.py` does not write yet | pending, [#1642](https://github.com/monocongo/climate_indices/issues/1642) |
+| Tables 1 to 5 and figures 1 to 3 of the comparison | [Specifications for manuscript 2](palmer-comparison.md#specifications-for-manuscript-2) | R1 to R6 | `uv run python intercomparison/figures/make.py` (`--check` compares with the committed outputs) |
 | Divergence figures | [Figure specifications](palmer-recursion-divergence.md) | R12, R13 | pending, #1642 |
 | Parity sentence and table | [Sentence for the manuscript](palmer-rust-parity.md#sentence-for-the-manuscript) | R7 to R11 | pending, #1642 |
 | Performance table and figure | [palmer-performance.md](palmer-performance.md) | R21 to R23 | pending, #1642 |
 | Gridded Palmer figures | [Figure specifications](gridded-palmer-conus.md#figure-specifications) | R15 to R20; figure 1 maps the grid and needs R24, a rerun of `run` | pending, #1642 |
 
-The figure and table pipeline is REFIMPL-40, #1642. Its command is not cited here until it merges. Once it does, replace each `pending` with the command and a digest of its output.
+The figure and table pipeline is REFIMPL-40, #1642. The manuscript 2 row cites its command. Replace each remaining `pending` with the command and a digest of its output once that figure is built.
 
 ## Bundle recipe
 
