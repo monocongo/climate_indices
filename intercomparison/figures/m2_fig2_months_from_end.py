@@ -29,7 +29,8 @@ def _per_year(name: str, series: dict) -> np.ndarray:
     """Differing months in each 12-month block from the end of the record, after checking the stored histogram."""
     histogram = series.get("months_by_month_from_end", [])
     if (
-        len(histogram) != RECORD_MONTHS  # first, so that min() below never sees an empty list
+        not isinstance(histogram, list)  # first: len() and min() below need a list
+        or len(histogram) != RECORD_MONTHS
         or min(histogram) < 0
         or sum(histogram) != series.get("months")
         or sum(histogram[:LAST_MONTHS]) != series.get("months_in_last_24")
@@ -51,6 +52,7 @@ def render(out: Path, ledger: Ledger) -> None:
             ax.stairs(
                 drawn,
                 np.arange(len(years) + 1),
+                baseline=None,  # a year with no difference is blank, not a line down to zero
                 color=CATEGORICAL[k + 1],
                 linestyle=DASHES[k],
                 label=f"{label}: {count(stored[name]['months'])} months",
@@ -59,7 +61,12 @@ def render(out: Path, ledger: Ledger) -> None:
                 ax.plot(np.arange(len(years)) + 0.5, drawn, marker, color=CATEGORICAL[k + 1], markersize=3)
         ax.axvline(LAST_MONTHS / 12, color="0.6", linewidth=0.6, linestyle=":")
         ax.text(
-            LAST_MONTHS / 12, 1.01, " ← last 24 months", transform=ax.get_xaxis_transform(), va="bottom", fontsize=6
+            LAST_MONTHS / 12,
+            1.01,
+            f" ← last {LAST_MONTHS} months",
+            transform=ax.get_xaxis_transform(),
+            va="bottom",
+            fontsize=6,
         )
         ax.set_yscale("log")
         ax.set_xlim(0, RECORD_MONTHS // 12)

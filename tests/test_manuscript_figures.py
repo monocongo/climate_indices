@@ -239,11 +239,13 @@ def test_fig2_draws_both_runs_by_year_from_the_end(tmp_path: Path, monkeypatch: 
         "Registered run (one process): 11,667 months",
         "One process per division: 177 months",
     ]
+    assert [text.get_text() for text in ax.texts] == [" ← last 24 months"]  # beside the dotted line at 2 years
     stored = _store("intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json")["pdsi"]
     runs = ("registered_single_process_vs_library", "one_process_per_division_vs_library")
     for patch, name in zip(ax.patches, runs, strict=True):
         values = patch.get_data().values
         histogram = stored[name]["months_by_month_from_end"]
+        assert patch.get_data().baseline is None  # a year with no difference is blank, not a line down to zero
         assert values[0] == sum(histogram[:12])  # the first bar is the last year of the record
         assert values[1] == sum(histogram[12:24])
         assert np.nansum(values) == stored[name]["months"]  # zeros are masked on the log axis; none is lost
@@ -285,6 +287,10 @@ def _missing_histogram(series: dict[str, Any]) -> None:
     del series[HISTOGRAM]
 
 
+def _null_histogram(series: dict[str, Any]) -> None:
+    series[HISTOGRAM] = None
+
+
 def _missing_months(series: dict[str, Any]) -> None:
     del series["months"]
 
@@ -299,9 +305,10 @@ def _missing_months(series: dict[str, Any]) -> None:
         (REGISTERED, _negative_with_both_totals_kept),
         (REGISTERED, _empty_run_without_a_histogram),
         (REGISTERED, _missing_histogram),
+        (REGISTERED, _null_histogram),
         (REGISTERED, _missing_months),
     ],
-    ids=["total", "last-24", "partial-year", "truncated", "negative", "empty", "no-histogram", "no-months"],
+    ids=["total", "last-24", "partial-year", "truncated", "negative", "empty", "no-histogram", "null", "no-months"],
 )
 def test_fig2_refuses_a_histogram_that_does_not_add_up(run: str, damage: Any, tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
