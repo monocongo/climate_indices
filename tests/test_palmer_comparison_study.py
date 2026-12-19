@@ -696,17 +696,18 @@ def test_locate_counts_the_differing_months_their_episodes_and_the_last_months()
     b[0, 3:6] = 1.0  # one episode of 3 months, far from the end
     b[0, 10] = 1.0  # one of 1
     b[1, -2:] = 2.0  # one of 2, in the last 24 months
+    b[0, 38] = 1.0  # one of 1, in the same month as division 1's: that month counts 2, not 1
     b[1, 20] = 1e-7  # below the tolerance: not a difference
     assert exploratory.locate(a, b) == {
-        "months": 6,
+        "months": 7,
         "divisions": 2,
         "max_abs": 2.0,
-        "months_in_last_24": 2,
-        "episodes": 3,
-        "median_episode_months": 2.0,
+        "months_in_last_24": 3,
+        "episodes": 4,
+        "median_episode_months": 1.5,  # 3, 1, 1 and 2
         "median_months_from_first_difference_to_end": 19.5,  # division 0 from month 3 (37), division 1 from month 38 (2)
-        # element 0 is the record's last month: months 39 and 38 -> 0 and 1; 10 -> 29; 5, 4 and 3 -> 34, 35 and 36
-        "months_by_month_from_end": [1, 1] + [0] * 27 + [1] + [0] * 4 + [1, 1, 1] + [0] * 3,
+        # element 0 is the record's last month: month 39 -> 0; 38 -> 1 (in both divisions); 10 -> 29; 5, 4, 3 -> 34, 35, 36
+        "months_by_month_from_end": [1, 2] + [0] * 27 + [1] + [0] * 4 + [1, 1, 1] + [0] * 3,
     }
 
 
