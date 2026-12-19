@@ -1,8 +1,8 @@
 # Paper portfolio for the reference-implementation studies (REFIMPL-01)
 
 Issue: [REFIMPL-01](https://github.com/monocongo/climate_indices/issues/1603), part of the [reference-implementation map](https://github.com/monocongo/climate_indices/issues/1602).
-Status: **proposed**. The decisions below were given by the maintainer on 2026-12-01, except the change of venue B on 2026-12-04; the document takes effect when the maintainer approves it in writing (see [Status](#status)).
-Date: 2026-12-01; amended 2026-12-04.
+Status: **proposed**. The decisions below were given by the maintainer on 2026-12-01, except the change of venue B on 2026-12-04 and the [amendment of 2026-12-18](#amendment-of-2026-12-18-paper-b-first-narrowed); the document takes effect when the maintainer approves it in writing (see [Status](#status)).
+Date: 2026-12-01; amended 2026-12-04 and 2026-12-18.
 
 This document chooses the outputs, their claims, venues, authors and order.
 It drafts no manuscript text, reports no new result, and upgrades no evidence status in [`VALIDATION.md`](../../../VALIDATION.md).
@@ -12,7 +12,8 @@ It drafts no manuscript text, reports no new result, and upgrades no evidence st
 | Question | Decision (maintainer, 2026-12-01; venue B 2026-12-04) |
 | --- | --- |
 | Outputs | Paper A (intercomparison) and paper B (Palmer). The JOSS software paper (C) is deferred, see [Paper C](#paper-c-deferred) |
-| Order | B first, then A |
+| Order | B first, then A. Since 2026-12-18, A is parked until B is submitted |
+| Scope of B | Since 2026-12-18: the standard family only (PDSI, PHDI, PMDI, Z-Index) and the recursion divergence. scPDSI is a limitations paragraph, and there is no sensitivity study |
 | Audience | Research-software users choosing an implementation |
 | May A conclude that another package is preferable for an index? | Yes, for a stated use and against the relevant pre-registered criteria. Report each [criterion](protocol.md#criteria) separately, with no overall rank or score. |
 | Authors | The maintainer only for now; co-authors only for a substantive contribution, decided per paper after REFIMPL-06 (#1608) |
@@ -24,9 +25,9 @@ It drafts no manuscript text, reports no new result, and upgrades no evidence st
 ## Paper B: Palmer validation, provenance and performance (submitted first)
 
 **Working claim.** The open Palmer implementation quantifies agreement with reference results, explains differences between recursion lineages, and gives equivalent Python and Rust results on tested release targets.
-This is a working claim, not a finding. The standard path follows NCEI `pdi.f`, and the self-calibrating path follows the Wells recursion.
+This is a working claim, not a finding. Since the [amendment of 2026-12-18](#amendment-of-2026-12-18-paper-b-first-narrowed) it covers the standard family only: B makes no validation claim for scPDSI. The standard path follows NCEI `pdi.f`, and the self-calibrating path follows the Wells recursion.
 The standard-path PDSI comparison with operational nClimDiv gives a pooled median absolute difference of 0.0127 across 344 divisions (qualified external validation in [`VALIDATION.md`](../../../VALIDATION.md)).
-The cross-implementation comparison (#1633; tag `prereg/1633-1`, created and pushed on 2026-12-06, [Amendment 1](palmer-comparison-prereg.md#amendments); no hypothesis uses nClimDiv) has its results in [`palmer-comparison.md`](palmer-comparison.md). The project has not adopted an external scPDSI product for validation. A global comparison for characterization only is planned (#1740, [decision](scpdsi-decisions.md)).
+The cross-implementation comparison (#1633; tag `prereg/1633-1`, created and pushed on 2026-12-06, [Amendment 1](palmer-comparison-prereg.md#amendments); no hypothesis uses nClimDiv) has its results in [`palmer-comparison.md`](palmer-comparison.md). The project has not adopted an external scPDSI product for validation. A global comparison for characterization only is planned (#1740, [decision](scpdsi-decisions.md)); since 2026-12-18 it follows B's submission and is not part of B.
 
 Three supporting results that exist today:
 
@@ -34,7 +35,7 @@ Three supporting results that exist today:
 2. Each Palmer stage was checked against numbers printed in Palmer (1965); the `pdsi()` recursion reproduces the printed X within 0.02 in 32 of 40 months and the other 8 follow from three arithmetic inconsistencies in the print (REFIMPL-28, [#1630](https://github.com/monocongo/climate_indices/issues/1630), [PR #1674](https://github.com/monocongo/climate_indices/pull/1674)).
 3. On the 344-division fixture, Rust and Python Palmer outputs were byte-identical on four release targets. The largest absolute difference on Linux x86-64 was 7.4e-14, and its cause was not established. Neither backend produced identical outputs across targets. A `log10` substitution explained the Python output differences between macOS arm64 and Linux aarch64. The [study](palmer-rust-parity.md) infers the cause of the other differences (REFIMPL-34, [#1636](https://github.com/monocongo/climate_indices/issues/1636)).
 
-Results still owed, with the ticket that owns each: the sensitivity study (#1634), the global scPDSI comparison (#1740), the performance benchmark (#1637), and the gridded demonstration (#1638, #1639).
+Results still owed, with the ticket that owns each: the second-machine rerun of the gridded demonstration (#1639), the month of each difference, which Figure 2 needs (#1895), and the build that isolates the `pdi.f` carry-over (#1942). The performance benchmark (#1637) and the gridded prototype (#1638) are done. Since 2026-12-18 the sensitivity study (#1634) and the global scPDSI comparison (#1740) are not owed for B; they follow its submission.
 The equation-to-code record (REFIMPL-26, #1628) and the legacy-issue triage (#1640) are done and supply provenance, not results.
 
 **Manuscript type.** JHM *Article* (7,500 words per a search summary of the AMS page; confirm before submission); a JHM *Data Technical Article* fits only the gridded dataset (#1639).
@@ -87,7 +88,7 @@ A search summary of the [2027 AMS Annual Meeting dates](https://annual.ametsoc.o
 
 ## Open risks for the maintainer
 
-- **B must fit a JHM *Article*.** Its planned scope is wide and the limit is 7,500 words (search summary). Check the limit before drafting; then cut, split, or submit over length with a justification and a request for Chief Editor approval (search summary, 2026-12-04) (#1644).
+- **B must fit a JHM *Article*.** Its planned scope was wide and the limit is 7,500 words (search summary). The [amendment of 2026-12-18](#amendment-of-2026-12-18-paper-b-first-narrowed) cut the scope, and [`paper/palmer/`](../../../paper/palmer/README.md) holds a word budget for each section. Check the limit on the AMS page; if the draft still runs over, cut, split, or submit over length with a justification and a request for Chief Editor approval (search summary, 2026-12-04) (#1644).
 - **AMS expects archived data and software with persistent identifiers** (search summary). Prepare the archive before submission (#1641).
 - If #1633 does not support the working claim, revise the claim for B. The maintainer's choice to submit B first still applies.
 
@@ -100,7 +101,18 @@ A search summary of the [2027 AMS Annual Meeting dates](https://annual.ametsoc.o
 | Disclosure of AI assistance, authorship and conflict of interest ([disclosures.md](disclosures.md)) | #1609 |
 | Co-author and reviewer invitations | #1608 |
 | Archive and persistent identifiers for Papers A and B | #1641 |
-| Reported results the claims name | #1619 to #1625, #1634, #1637 to #1639, #1740 |
+| Reported results the claims name | B: #1639, #1895, #1942. After B is submitted: #1634, #1740, and for A #1619 to #1625 |
+
+## Amendment of 2026-12-18: Paper B first, narrowed
+
+Maintainer decisions of 2026-12-18. Driving every ticket to a pull request before any manuscript text existed was too slow, so the work is narrowed to what B needs and drafting starts. The [map](https://github.com/monocongo/climate_indices/issues/1602) lists the tickets by priority.
+
+1. **Standard family only.** B validates PDSI, PHDI, PMDI and Z-Index, and keeps the divergence between the `pdi.f` and Wells recursions. scPDSI is a limitations paragraph: experimental since 3.4.0, lineage disclosed, rewrite under way ([#1765](https://github.com/monocongo/climate_indices/issues/1765)). #1765 and the global comparison ([#1740](https://github.com/monocongo/climate_indices/issues/1740)) no longer block the draft ([#1644](https://github.com/monocongo/climate_indices/issues/1644)). [Decision 1 of REFIMPL-33](scpdsi-decisions.md) says that the Palmer paper needs the global comparison and that #1740 blocks the manuscript. This amendment supersedes both for B: the comparison is not part of B. That file is not edited.
+2. **No sensitivity study.** [#1634](https://github.com/monocongo/climate_indices/issues/1634) becomes a limitation sentence and a follow-up.
+3. **A is parked** until B is submitted. The go/no-go memo ([#1809](https://github.com/monocongo/climate_indices/issues/1809)) moves with it, and the day-90 review ([#1813](https://github.com/monocongo/climate_indices/issues/1813)) runs on B's evidence.
+4. **Drafting starts now**, in JHM *Article* format (7,500 words, still to be confirmed on the AMS page), in parallel with the remaining tickets. AI tools draft and the maintainer revises, as [disclosures.md](disclosures.md#decisions) records. GMD stays possible only if its AI policy changes.
+
+The manuscript source is [`paper/palmer/`](../../../paper/palmer/README.md). By the same decision scPDSI is out of B's tables and figures: they carry the standard-family pairs only, and the gridded demonstration has no scPDSI panel. The scPDSI hypotheses registered for REFIMPL-31 stay in the record: [`palmer-comparison.md`](palmer-comparison.md#registered-results) reports them, and B says so in one sentence.
 
 ## Status
 

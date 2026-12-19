@@ -219,6 +219,7 @@ exclude = [
     "assets/",
     "docs/",
     "intercomparison/",
+    "paper/",
     "htmlcov/",
     ".github/",
     ".venv/",

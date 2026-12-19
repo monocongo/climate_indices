@@ -135,6 +135,11 @@ docs/research/reference-papers/sources/external/*
 # left behind by an interrupted verify_references.py run
 docs/research/reference-papers/*.json.tmp
 
+# Manuscript build output (paper/palmer/build.sh)
+paper/*/build/
+# The AMS template files are downloaded by the author, not committed (paper/palmer/README.md)
+paper/*/ametsoc*
+
 # Intercomparison harness outputs (REFIMPL-08): manifests and derived metrics are committed, bulk outputs are not
 intercomparison/**/*.zarr/
 intercomparison/studies/*/work/
