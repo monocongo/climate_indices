@@ -31,6 +31,8 @@ wordcount = _load(PAPER / "wordcount.py")
     ("text", "words"),
     [
         ("% budget: 5\n\\section{Two words}\\label{sec:not-counted}", 2),
+        ("See \\hyperref[sec:x]{Section 2} now.", 4),
+        ("See \\hyperref [sec:x]{the appendix} and \\ref{sec:y}.", 4),
         # A ledger number and an inline formula are one word each.
         ("The median is \\ledger{some-key}, and $x_1 \\ge 0.5$ holds. % not counted", 7),
         ("It is 50\\% \\emph{well-known}.", 4),

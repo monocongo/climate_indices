@@ -27,7 +27,10 @@ UNCOUNTED = re.compile(
 )
 CITATION = re.compile(r"\\[a-zA-Z]*cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{([^}]*)\}")
 # Commands whose argument is not prose. A ledger number, an inline formula and \verb text each count as one word.
-SILENT = re.compile(r"\\(?:begin|end|label|[a-zA-Z]*ref|input|url)\*?(?:\[[^\]]*\])*\{[^}]*\}")
+SILENT = re.compile(
+    r"\\hyperref\s*\[[^\]]*\]"  # Only the label is silent. The link text is prose.
+    r"|\\(?:begin|end|label|[a-zA-Z]*ref|input|url)\*?(?:\[[^\]]*\])*\{[^}]*\}"
+)
 # \verb prints its argument as typed, so its %, $ and \( are not markup: one word, read before them.
 VERB = re.compile(r"\\verb\*?([^a-zA-Z*\s]).*?\1")
 ONE_WORD = re.compile(r"\\ledger\{[^}]*\}|(?<!\\)\$(?:\\.|[^$\\])*\$|\\\(.*?\\\)", re.DOTALL)
