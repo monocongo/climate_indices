@@ -97,6 +97,7 @@ def locate(a: np.ndarray, b: np.ndarray) -> dict[str, Any]:
         "episodes": len(episodes),
         "median_episode_months": float(np.median(episodes)) if episodes else None,
         "median_months_from_first_difference_to_end": float(np.median(to_end)) if to_end else None,
+        "months_by_month_from_end": bad.sum(axis=0)[::-1].tolist(),  # element 0 is the record's last month
     }
 
 
