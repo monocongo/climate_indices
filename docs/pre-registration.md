@@ -60,7 +60,7 @@ either is not reportable. The
 [Pre-registration](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/protocol.md#pre-registration)
 check confirms that each adapter tag points to the configuration commit the pre-registration
 names. No separate adapter tag has been made. Decision 2 of
-[ADR-0029](https://github.com/monocongo/climate_indices/blob/main/docs/adr/0029-reference-implementation-evaluation-protocol.md)
+{doc}`ADR-0029 <adr/0029-reference-implementation-evaluation-protocol>`
 puts the adapter configurations in the pre-registration, which the `prereg/` tag covers. So a
 study's pre-registration tag is also the adapter tag of every configuration that the
 pre-registration fixes, the library's own included, provided the tagged commit carries that
