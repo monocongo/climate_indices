@@ -58,7 +58,9 @@ def render(out: Path, ledger: Ledger) -> None:
             if marker:  # a run with a few such years would otherwise be two thin verticals
                 ax.plot(np.arange(len(years)) + 0.5, drawn, marker, color=CATEGORICAL[k + 1], markersize=3)
         ax.axvline(LAST_MONTHS / 12, color="0.6", linewidth=0.6, linestyle=":")
-        ax.text(LAST_MONTHS / 12, 1.01, " last 24 months", transform=ax.get_xaxis_transform(), va="bottom", fontsize=6)
+        ax.text(
+            LAST_MONTHS / 12, 1.01, " ← last 24 months", transform=ax.get_xaxis_transform(), va="bottom", fontsize=6
+        )
         ax.set_yscale("log")
         ax.set_xlim(0, RECORD_MONTHS // 12)
         ax.set_xlabel("Years before the end of the record")
