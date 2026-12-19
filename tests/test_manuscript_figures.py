@@ -178,8 +178,10 @@ def test_ledger_max_d_agrees_with_the_per_division_metrics(built: Path) -> None:
         if record["row"] == 5 and record["options"]["stage"] == "pdsi":
             pair = record["options"]["pair"]
             largest[pair] = max(largest[pair], record["values"]["d"])
-    entries = _entries(built)
+    summary = json.loads((pipeline.RESULTS31 / "exploratory.json").read_bytes())
     assert set(largest) == set(pipeline.PAIRS31)
+    assert {pair: result["pdsi"]["max_d"] for pair, result in summary.items()} == largest
+    entries = _entries(built)
     for pair in STANDARD_PAIRS:
         assert entries[f"agree-{pipeline.slug(pair)}-pdsi-max-d"]["value"] == largest[pair]
 
@@ -196,6 +198,9 @@ def test_tables_and_ledger_leave_out_the_self_calibrating_index(built: Path) -> 
     table1 = (built / "tables" / "table1-implementations.tex").read_text(encoding="utf-8")
     assert "\\texttt{library-python/pdsi} & " in table1
     entries = _entries(built)
+    assert "runs" not in entries
+    assert not any(key.startswith(("h1c-", "h1d-", "h2d-", "h4a-", "h4b-")) for key in entries)
+    assert {"h1b-z-pdsi-max-d", "h2c-pdsi-pdsi-max-d"} <= entries.keys()
     assert not [
         key for key, entry in entries.items() if any(word in key + entry["metric"] for word in SELF_CALIBRATING)
     ]
@@ -203,8 +208,8 @@ def test_tables_and_ledger_leave_out_the_self_calibrating_index(built: Path) -> 
     *rows, note = lines[lines.index("\\midrule") + 1 : lines.index("\\bottomrule")]
     assert [row.split(" & ")[0] for row in rows] == ["H1a", "H1b", "H2a", "", "", "H2b", "", "H2c", "", "", "H3"]
     assert not [row for row in rows if any(word in row for word in SELF_CALIBRATING)]
-    assert "H1c, H1d, H2d, H4a, H4b" in note
-    assert "H1b and H2c" in note
+    assert "(H1c, H1d, H2d, H4a, H4b)" in note
+    assert "rows of H1b and H2c," in note
 
 
 def _drawn(module: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
