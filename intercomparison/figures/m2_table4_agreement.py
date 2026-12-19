@@ -1,4 +1,4 @@
-"""Manuscript 2, Table 4: final-index agreement for every REFIMPL-31 pair (exploratory).
+"""Manuscript 2, Table 4: final-index agreement for the standard-family pairs of REFIMPL-31 (exploratory).
 
 Per pair and index: the median over divisions of the per-division mean absolute difference, the
 largest per-division maximum ``d``, the median share of months that change class on Palmer's
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from _pipeline import PAIRS31, RESULTS31, STAGE_LABELS, STUDY31, Ledger, pair_tex, pct, sig, slug, write_table
+from _pipeline import PAIRS31, PAIRS_M2, RESULTS31, STAGE_LABELS, STUDY31, Ledger, pair_tex, pct, sig, slug, write_table
 
 INDICES = ("pdsi", "phdi", "pmdi")
 
@@ -20,7 +20,7 @@ def render(out: Path, ledger: Ledger) -> None:
     if set(summary) != set(PAIRS31):
         raise SystemExit(f"exploratory pairs differ from PAIRS31: {sorted(set(summary) ^ set(PAIRS31))}")
     body = []
-    for pair in PAIRS31:
+    for pair in PAIRS_M2:
         for i, index in enumerate(name for name in INDICES if name in summary[pair]):
             values, key, metric = summary[pair][index], f"agree-{slug(pair)}-{index}", f"{pair}.{index}"
             same = values.get("median_same_class")

@@ -4,7 +4,7 @@
 ``results/metrics.json.gz``. Vertical lines mark the reporting precision (0.005), 0.5, and 1,
 the width of Palmer's classes between -4 and -1 and between 1 and 4 (pre-registration class
 edges). Pairs whose ``d`` is 0 in every division cannot be drawn on a log axis and are named
-in the legend instead.
+in the legend instead. Only the standard-family pairs are drawn.
 """
 
 from __future__ import annotations
@@ -13,11 +13,14 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
-from _pipeline import CATEGORICAL, FULL_WIDTH_IN, PAIRS31, RESULTS31, STUDY31, Ledger, save, style
+from _pipeline import CATEGORICAL, FULL_WIDTH_IN, PAIRS31, PAIRS_M2, RESULTS31, STUDY31, Ledger, save, style
 from matplotlib.figure import Figure
 
-PANELS = (("Between implementations", PAIRS31[2:9]), ("Against nClimDiv", PAIRS31[9:]))
-IDENTICAL = PAIRS31[:2]
+PANELS = tuple(
+    (title, tuple(pair for pair in pairs if pair in PAIRS_M2))
+    for title, pairs in (("Between implementations", PAIRS31[2:9]), ("Against nClimDiv", PAIRS31[9:]))
+)
+IDENTICAL = PAIRS31[:2]  # the check below is on every registered pair
 LINES = ((0.005, "0.005", "center"), (0.5, "0.5 ", "right"), (1.0, " 1", "left"))
 DASHES = ("-", "--", "-.", ":")
 
@@ -53,7 +56,13 @@ def render(out: Path, ledger: Ledger) -> None:
             ax.set_title(title, pad=10)
             ax.set_xlabel("Largest PDSI difference in a division, $d$")
             if pairs[0] == PAIRS31[2]:
-                ax.plot([], [], " ", label="not drawn, $d$ = 0 in every division:\n" + ",\n".join(IDENTICAL))
+                ax.plot(
+                    [],
+                    [],
+                    " ",
+                    label="not drawn, $d$ = 0 in every division:\n"
+                    + ",\n".join(pair for pair in IDENTICAL if pair in PAIRS_M2),
+                )
             ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.18), frameon=False)
         axes[0].set_ylabel(f"Share of the {n} divisions")
         save(fig, out, "figure3-max-d-ecdf.pdf")

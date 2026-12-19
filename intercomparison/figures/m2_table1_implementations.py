@@ -1,7 +1,8 @@
 """Manuscript 2, Table 1: the implementations and configurations of the REFIMPL-31 runs.
 
 The rows are the pre-registration's table, checked against the provenance each run recorded
-in ``results/inputs.json``: every recorded upstream pin must appear in its run's row.
+in ``results/inputs.json``: every recorded upstream pin must appear in its run's row. The rows
+of the self-calibrating index are checked and not shown.
 """
 
 from __future__ import annotations
@@ -9,7 +10,19 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from _pipeline import HEX, PREREG31, RESULTS31, STUDY31, Ledger, count, markdown_table, md_tex, tex, write_table
+from _pipeline import (
+    HEX,
+    PREREG31,
+    RESULTS31,
+    SELF_CALIBRATING,
+    STUDY31,
+    Ledger,
+    count,
+    markdown_table,
+    md_tex,
+    tex,
+    write_table,
+)
 
 HEADER = "| Run | Implementation and pin | Configuration | Rung |"
 PINS = ("upstream_commit", "image", "pdi_f_sha256", "soilcnst_sha256")
@@ -55,19 +68,19 @@ def render(out: Path, ledger: Ledger) -> None:
         f" divisions; Calibration Period"
         f" {ledger.add('calibration-start', first, str(first), source, 'calibration_years.0')}--"
         f"{ledger.add('calibration-end', last, str(last), source, 'calibration_years.1')};"
-        f" all {ledger.add('runs', len(inputs['runs']), count(len(inputs['runs'])), source, 'runs')}"
-        rf" runs from commit \texttt{{{commit}}}, a descendant of the tagged commit"
+        rf" every run from commit \texttt{{{commit}}}, a descendant of the tagged commit"
         rf" \texttt{{{pin['commit'][:8]}}} (\texttt{{{tex(pin['tag'])}}}), on {tex(inputs['compare']['platform'])}."
     )
     # The pre-registration row says "at the tagged commit"; the runs used a later one, so name it.
     body = [
         [
-            md_tex(run),
+            md_tex(re.sub(r",\s*`/scpdsi`$", "", run)),
             md_tex(pin.replace("at the tagged commit", f"at commit `{commit}`")),
             md_tex(configuration),
             md_tex(rung),
         ]
         for run, pin, configuration, rung in rows
+        if _run(run) not in SELF_CALIBRATING
     ]
     body.append([rf"\multicolumn{{4}}{{p{{14cm}}}}{{\footnotesize {note}}}"])
     head = [r"Run & Implementation and pin & Configuration & Rung \\"]
