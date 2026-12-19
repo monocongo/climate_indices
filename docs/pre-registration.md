@@ -74,8 +74,9 @@ the tagged commit carries that configuration unchanged
   `prereg/1639-1` is the adapter tag. The tag does not point to `9872e062`, so the check above is
   read by content, not by hash. [A5](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/gridded-palmer-conus.md#amendments)
   records this.
-- REFIMPL-47 has not run. Its pre-registration pins the analysis code at the tagged commit, so
-  `prereg/1740-1` will be its adapter tag, and its run record names it.
+- REFIMPL-47 has not run. Its pre-registration pins the analysis code at the tagged commit, or at a
+  descendant commit listed under its amendments, so `prereg/1740-1` will be its adapter tag. Its
+  run record must name the tag, and an amendment must list any change to the configuration after it.
 
 ## Tag protection
 
