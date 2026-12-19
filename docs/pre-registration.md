@@ -59,17 +59,21 @@ Criterion C6 requires each result to record that tag and its commit hash, and a 
 either is not reportable. The
 [Pre-registration](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/protocol.md#pre-registration)
 check confirms that each adapter tag points to the configuration commit the pre-registration
-names. No separate adapter tag has been made:
+names. No separate adapter tag has been made. A study's pre-registration tag is also the adapter
+tag of every configuration that the pre-registration fixes at the tagged commit, the library's own
+included ([#1913](https://github.com/monocongo/climate_indices/issues/1913)):
 
 - REFIMPL-31 defines each configuration as the recipe or script at the tagged commit, so
   `prereg/1633-1` is its adapter tag, and the check applies to it.
   [Amendment 2](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/palmer-comparison-prereg.md#amendments)
   lists changes made to the recipes after the tag.
-- REFIMPL-37 and REFIMPL-47 run only `climate_indices`, against stored products. Their
-  pre-registrations fix its arguments under *Fixed choices*, but neither names an adapter tag:
-  the REFIMPL-37 run record says it has no adapter configuration, and REFIMPL-47 has not run.
-  Whether the pre-registration tag covers the library's configuration is open
-  ([#1913](https://github.com/monocongo/climate_indices/issues/1913)).
+- REFIMPL-37 runs only `climate_indices`, against stored products. Its pre-registration fixes the
+  library's arguments under *Fixed choices* and pins the analysis code at `9872e062`. The scripts at
+  the tag commit are identical to that commit's, so `prereg/1639-1` is its adapter tag.
+  [Amendment 5](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/gridded-palmer-conus.md#amendments)
+  records this.
+- REFIMPL-47 has not run. Its pre-registration pins the analysis code at the tagged commit, so
+  `prereg/1740-1` will be its adapter tag, and its run record names it.
 
 ## Tag protection
 
