@@ -244,7 +244,11 @@ def trace_check(reads: np.ndarray, left: np.ndarray, ids: Sequence[int]) -> dict
 
 
 def compare_rules(a: np.ndarray, b: np.ndarray, product: np.ndarray) -> dict[str, Any]:
-    """Two rules' PDSI where they differ by more than REPORTING: how many months, and which is nearer the product."""
+    """Two rules' PDSI where they differ by more than REPORTING: how many months, and which is nearer the product.
+
+    A month with a value under one rule only has no difference to measure. It is in none of the other counts, so it
+    is counted on its own.
+    """
     gap = fidelity._gap(a, b)
     over = gap > REPORTING
     error_a, error_b = np.abs(a - product)[over], np.abs(b - product)[over]
@@ -252,6 +256,7 @@ def compare_rules(a: np.ndarray, b: np.ndarray, product: np.ndarray) -> dict[str
     return {
         "months": int(over.sum()),
         "max_abs": float(gap.max()),
+        "value_under_one_rule_only": int((np.isfinite(a) != np.isfinite(b)).sum()),
         "months_with_product": int(known.sum()),
         "a_within_0.05": float(np.mean(error_a[known] <= 0.05)),
         "b_within_0.05": float(np.mean(error_b[known] <= 0.05)),

@@ -178,15 +178,17 @@ def test_trace_check_compares_each_read_with_what_the_previous_division_left() -
 
 
 def test_compare_rules_counts_visible_differences_and_which_rule_is_nearer_the_product() -> None:
-    product = np.array([[0.0, 0.0, 0.0, 0.0, np.nan, 0.0, 0.0]])
-    a = np.array([[0.0, 0.04, 1.0, 0.002, 1.0, 0.01, 0.5]])
-    b = np.array([[0.0, 0.30, 0.01, 0.0, 2.5, 0.50, 0.8]])
+    product = np.array([[0.0, 0.0, 0.0, 0.0, np.nan, 0.0, 0.0, 0.0]])
+    a = np.array([[0.0, 0.04, 1.0, 0.002, 1.0, 0.01, 0.5, np.nan]])
+    b = np.array([[0.0, 0.30, 0.01, 0.0, 2.5, 0.50, 0.8, 0.3]])
 
     # month 0 is the same; month 3 differs by less than the reporting precision; month 4 has no product value;
-    # of the other four, a is nearer in three (months 1, 5, 6) and within 0.05 in two, b is nearer and within in one
+    # of the other four, a is nearer in three (months 1, 5, 6) and within 0.05 in two, b is nearer and within in one;
+    # month 7 has a value under one rule only: it cannot be a difference in size, so it is counted on its own
     assert isolate.compare_rules(a, b, product) == {
         "months": 5,
         "max_abs": 1.5,
+        "value_under_one_rule_only": 1,
         "months_with_product": 4,
         "a_within_0.05": 0.5,
         "b_within_0.05": 0.25,
