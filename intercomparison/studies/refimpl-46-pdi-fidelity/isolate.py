@@ -18,7 +18,8 @@ does not stop the run. The analysis is exploratory and post hoc: it changes no r
 usage:
     isolate.py --work DIR [--results DIR] [--allow-dirty]
         needs, in DIR: pdi_f-supplied-dp and pdi_f-published (containers/palmer-ncei-pdi/run.sh), both made from
-        this commit with a clean tree; builds the variants in DIR/isolation; writes RESULTS/isolation.json.
+        this commit with a clean tree and on all of the divisions; builds the variants in DIR/isolation; writes
+        RESULTS/isolation.json.
         Without ``--allow-dirty`` it refuses a checkout that has uncommitted files; with it, it still refuses
         modified fixtures.
 """
@@ -298,14 +299,14 @@ def _input_problems(records: dict[str, dict[str, Any]], runs: dict[str, Path], d
         if record["gfortran"] != compiler:
             problems.append(f"{name}: built by {record['gfortran']!r}; the variants would be built by {compiler!r}")
         if study._run_divisions(run) != list(divisions):
-            problems.append(f"{name}: its divisions are not those of {DOUBLE}")
+            problems.append(
+                f"{name}: it did not run the {len(divisions)} divisions of the study (PALMER_DIVISIONS must be unset)"
+            )
     for key in ("pdi_f_sha256", "soilcnst_sha256"):
         if records[DOUBLE][key] != records[PUBLISHED][key]:
             problems.append(f"the two pdi.f runs used different {key}")
     if "-O0" not in str(records[DOUBLE]["gfortran_flags"]).split():
         problems.append(f"{DOUBLE}: not built with -O0, so there is no flag to change for the -O2 builds")
-    if EXAMPLE[0] not in divisions:
-        problems.append(f"the example division {EXAMPLE[0]} is not among the divisions")
     return problems
 
 
@@ -322,7 +323,7 @@ def isolate(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
         PUBLISHED: fidelity._check_run(work, PUBLISHED, commit, "published"),
     }
     runs = {name: study.run_directory(name, work) for name in records}
-    divisions = study._run_divisions(runs[DOUBLE])
+    divisions = study.all_divisions()  # a run of some of them is refused: every count here is over all of them
     if problems := _input_problems(records, runs, divisions):
         raise SystemExit("the pdi.f runs cannot be used:\n  " + "\n  ".join(problems))
 

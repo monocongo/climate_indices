@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -81,13 +83,13 @@ def test_blocks_refuse_input_that_is_not_whole_divisions() -> None:
         isolate.blocks("".join(rows[1:129] + rows[:1] + rows[129:]))
 
 
-def _no_program(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
-    """Run nothing in place of the executable, and return the commands that would have run."""
+def _no_program(monkeypatch: pytest.MonkeyPatch, stdout: str = "") -> list[list[str]]:
+    """Run nothing in place of a program, and return the commands that would have run."""
     commands: list[list[str]] = []
 
     def run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
         commands.append(command)
-        return subprocess.CompletedProcess(command, 0)
+        return subprocess.CompletedProcess(command, 0, stdout=stdout)
 
     monkeypatch.setattr(isolate.subprocess, "run", run)
     return commands
@@ -233,3 +235,64 @@ def test_isolate_refuses_modified_fixtures_even_with_allow_dirty(
 
     with pytest.raises(SystemExit, match="tests/fixture differs from HEAD"):
         isolate.isolate(tmp_path / "work", tmp_path / "results", allow_dirty=True)
+
+
+COMPILER = "GNU Fortran (test) 1.2.3"
+
+
+def _runs(work: Path, divisions: list[str]) -> tuple[dict[str, dict[str, Any]], dict[str, Path]]:
+    """The two pdi.f runs as far as the input checks read them: their provenance records and their directories."""
+    records: dict[str, dict[str, Any]] = {}
+    runs: dict[str, Path] = {}
+    for name in (isolate.DOUBLE, isolate.PUBLISHED):
+        run = isolate.study.run_directory(name, work)
+        (run / "../upstream").mkdir(parents=True)
+        (run / "pdi").write_bytes(name.encode())
+        (run / "../upstream/pdi.f").write_bytes(b"the program")
+        (run / "divisions.json").write_text(json.dumps({"divisions": divisions}), encoding="utf-8")
+        records[name] = {
+            "pdi_executable_sha256": hashlib.sha256(name.encode()).hexdigest(),
+            "pdi_f_sha256": hashlib.sha256(b"the program").hexdigest(),
+            "soilcnst_sha256": "soil",
+            "gfortran": COMPILER,
+            "gfortran_flags": "-std=legacy -O0 -w",
+        }
+        runs[name] = run
+    return records, runs
+
+
+def test_input_problems_names_each_way_the_runs_cannot_be_used(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    divisions = ["0101", "4509"]
+    records, runs = _runs(tmp_path, divisions)
+    _no_program(monkeypatch, stdout=COMPILER + "\nCopyright\n")
+
+    assert isolate._input_problems(records, runs, divisions) == []
+
+    (runs[isolate.DOUBLE] / "pdi").write_bytes(b"built again")
+    (runs[isolate.PUBLISHED] / "../upstream/pdi.f").write_bytes(b"another program")
+    (runs[isolate.PUBLISHED] / "divisions.json").write_text(json.dumps({"divisions": ["4509"]}), encoding="utf-8")
+    records[isolate.PUBLISHED]["soilcnst_sha256"] = "another soil file"
+    records[isolate.DOUBLE]["gfortran_flags"] = "-std=legacy -O2 -w"  # nothing for the -O2 builds to change
+    records[isolate.PUBLISHED]["gfortran"] = "GNU Fortran (test) 9.9.9"
+
+    assert isolate._input_problems(records, runs, divisions) == [
+        "pdi_f-supplied-dp: the executable is not the one its provenance names",
+        "pdi_f-published: upstream/pdi.f is not the file the run recorded",
+        f"pdi_f-published: built by 'GNU Fortran (test) 9.9.9'; the variants would be built by {COMPILER!r}",
+        "pdi_f-published: it did not run the 2 divisions of the study (PALMER_DIVISIONS must be unset)",
+        "the two pdi.f runs used different soilcnst_sha256",
+        "pdi_f-supplied-dp: not built with -O0, so there is no flag to change for the -O2 builds",
+    ]
+
+
+def test_isolate_refuses_runs_of_a_subset_of_the_divisions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    records, _ = _runs(tmp_path / "work", ["4508", "4509"])  # run.sh with PALMER_DIVISIONS set; the example is there
+    provenance = isolate.study._provenance
+    monkeypatch.setattr(provenance, "snapshot", lambda repo: "head")
+    monkeypatch.setattr(provenance, "environment", lambda repo: {"git_commit": "head", "git_dirty": False})
+    monkeypatch.setattr(isolate.fidelity, "fixtures_modified", lambda: False)
+    monkeypatch.setattr(isolate.fidelity, "_check_run", lambda work, name, commit, mode: records[name])
+    _no_program(monkeypatch, stdout=COMPILER + "\n")
+
+    with pytest.raises(SystemExit, match="pdi_f-supplied-dp: it did not run the 344 divisions of the study"):
+        isolate.isolate(tmp_path / "work", tmp_path / "results", allow_dirty=False)
