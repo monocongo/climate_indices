@@ -54,6 +54,10 @@ wordcount = _load(PAPER / "wordcount.py")
         ("One \\(a=b+c\n+d\\) two", 3),
         ("One $x + \\$5$ two", 3),
         ("Costs \\$5 and \\$10 today.", 5),
+        # \verb text is read as typed, one word: its %, $ and \( are not markup.
+        ("\\verb|\\(|\nOne two three\n\\verb|\\)|", 5),
+        ("One \\verb|%| two", 3),
+        ("One \\verb|$$| two \\verb*|$| three", 5),
         # A citation is three words per key; its notes are not counted.
         ("As \\citet{wells2004} show", 2 + 3),
         ("Known \\citep[e.g.,][]{palmer1965,alley1984}.", 1 + 6),
