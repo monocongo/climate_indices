@@ -56,15 +56,21 @@ def _stage_rows(
     return body
 
 
-def render(out: Path, ledger: Ledger) -> None:
-    source = RESULTS31 / "verdicts.json"
-    hypotheses = ledger.json(source, STUDY31)["hypotheses"]
+def _report_rows(ledger: Ledger, hypotheses: dict[str, Any]) -> dict[str, list[str]]:
+    """The report's registered-results rows by hypothesis; their verdicts must agree with the stored ones."""
     report = {row[0]: row for row in markdown_table(ledger.text(REPORT31, STUDY31), REGISTERED)}
     if set(report) != set(hypotheses):
         raise SystemExit(f"report rows {sorted(report)} do not match the verdicts {sorted(hypotheses)}")
     for hid, row in report.items():
         if row[6].strip("*") != ("pass" if hypotheses[hid]["passed"] else "fail"):
             raise SystemExit(f"{hid}: the report's verdict {row[6]!r} differs from verdicts.json")
+    return report
+
+
+def render(out: Path, ledger: Ledger) -> None:
+    source = RESULTS31 / "verdicts.json"
+    hypotheses = ledger.json(source, STUDY31)["hypotheses"]
+    report = _report_rows(ledger=ledger, hypotheses=hypotheses)
     known = {hid: md_tex(row[7]) for hid, row in report.items()}
     body = []
     hidden: list[str] = []  # hypotheses with no shown row
