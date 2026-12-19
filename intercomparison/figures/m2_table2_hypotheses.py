@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from _pipeline import (
+    PAIRS31,
     PAIRS_M2,
     REPORT31,
     RESULTS31,
@@ -37,6 +38,10 @@ def _stage_rows(
     stages = [row["stage"] for row in rows]
     body: list[list[str]] = []
     for i, row in enumerate(rows):
+        if row["pair"] not in PAIRS31:
+            raise SystemExit(f"{hid}: unregistered pair {row['pair']!r}")
+        if row["stage"] not in STAGE_LABELS or row["criterion"] not in CRITERIA:
+            raise SystemExit(f"{hid}: unregistered stage or criterion: {row['stage']!r}, {row['criterion']!r}")
         if row["pair"] not in PAIRS_M2:
             continue
         key = f"{hid.lower()}-{row['stage'].replace('_', '-')}"

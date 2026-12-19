@@ -32,6 +32,14 @@ SAME = DIFFERENCE_CLASSES[:2]
 CLASSES = {*DIFFERENCE_CLASSES, ABOVE_REPORTING_PRECISION}
 
 
+def _share(pair: str, stage: str, counts: dict[str, int], divisions: int) -> float:
+    if unknown := set(counts) - CLASSES:
+        raise SystemExit(f"{pair} {stage}: classes {sorted(unknown)} are not the registered difference classes")
+    if not divisions or sum(counts.values()) != divisions:
+        raise SystemExit(f"{pair} {stage}: class counts do not cover the {divisions} divisions")
+    return sum(counts.get(name, 0) for name in SAME) / divisions
+
+
 def render(out: Path, ledger: Ledger) -> None:
     attribution = ledger.json(RESULTS31 / "attribution.json", STUDY31)
     pairs = {name for name, entry in attribution.items() if "compared_stages" in entry}
@@ -46,13 +54,9 @@ def render(out: Path, ledger: Ledger) -> None:
         if compared != [stage for stage in order if stage in compared]:
             raise SystemExit(f"{pair}: stages {compared} are not in the registered order {order}")
         for stage in compared:
-            counts = entry["class_counts"][stage]
-            if unknown := set(counts) - CLASSES:
-                raise SystemExit(f"{pair} {stage}: classes {sorted(unknown)} are not the registered difference classes")
+            value = _share(pair, stage, entry["class_counts"][stage], len(entry["units"]))
             if pair in PAIRS_M2:
-                share[PAIRS_M2.index(pair), stages.index(stage)] = sum(counts.get(name, 0) for name in SAME) / sum(
-                    counts.values()
-                )
+                share[PAIRS_M2.index(pair), stages.index(stage)] = value
     with style():
         fig = Figure(figsize=(FULL_WIDTH_IN, 3.4), layout="constrained")
         ax = fig.add_subplot()

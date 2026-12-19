@@ -19,9 +19,15 @@ def render(out: Path, ledger: Ledger) -> None:
         raise SystemExit(f"attribution pairs differ from PAIRS31: {sorted(set(attribution) ^ set(PAIRS31))}")
     order = list(STAGE_LABELS)
     body = []
-    for pair in PAIRS_M2:
-        entry, key, metric = attribution[pair], f"attr-{slug(pair)}", f"attribution.{pair}"
-        stages = sorted(entry["by_first_differing_stage"].items(), key=lambda item: (-item[1], order.index(item[0])))
+    for pair in PAIRS31:
+        entry = attribution[pair]
+        counts = entry["by_first_differing_stage"]
+        if unknown := counts.keys() - STAGE_LABELS.keys():
+            raise SystemExit(f"{pair}: unknown first differing stages {sorted(unknown)}")
+        if pair not in PAIRS_M2:
+            continue
+        key, metric = f"attr-{slug(pair)}", f"attribution.{pair}"
+        stages = sorted(counts.items(), key=lambda item: (-item[1], order.index(item[0])))
         parts = []
         for stage, n in stages:
             name, path = f"{key}-{stage.replace('_', '-')}", f"{metric}.by_first_differing_stage.{stage}"
