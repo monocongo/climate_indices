@@ -21,6 +21,7 @@ RUNS = (  # name in the store, legend label, marker for the years with a differe
     ("one_process_per_division_vs_library", "One process per division", "o"),
 )
 LAST_MONTHS = 24  # the months_in_last_24 of exploratory.py
+RECORD_MONTHS = 1536  # January 1895 to December 2022, the MONTHS of study.py
 DASHES = ("-", "--")
 
 
@@ -28,12 +29,14 @@ def _per_year(name: str, series: dict) -> np.ndarray:
     """Differing months in each 12-month block from the end of the record, after checking the stored histogram."""
     histogram = series.get("months_by_month_from_end", [])
     if (
-        not histogram
-        or len(histogram) % 12
-        or sum(histogram) != series["months"]
-        or sum(histogram[:LAST_MONTHS]) != series["months_in_last_24"]
+        len(histogram) != RECORD_MONTHS  # first, so that min() below never sees an empty list
+        or min(histogram) < 0
+        or sum(histogram) != series.get("months")
+        or sum(histogram[:LAST_MONTHS]) != series.get("months_in_last_24")
     ):
-        raise SystemExit(f"{name}: months_by_month_from_end does not match months and months_in_last_24")
+        raise SystemExit(
+            f"{name}: months_by_month_from_end is not the {RECORD_MONTHS} months that months and months_in_last_24 count"
+        )
     return np.asarray(histogram).reshape(-1, 12).sum(axis=1)
 
 
@@ -57,7 +60,7 @@ def render(out: Path, ledger: Ledger) -> None:
         ax.axvline(LAST_MONTHS / 12, color="0.6", linewidth=0.6, linestyle=":")
         ax.text(LAST_MONTHS / 12, 1.01, " last 24 months", transform=ax.get_xaxis_transform(), va="bottom", fontsize=6)
         ax.set_yscale("log")
-        ax.set_xlim(0, len(years))
+        ax.set_xlim(0, RECORD_MONTHS // 12)
         ax.set_xlabel("Years before the end of the record")
         ax.set_ylabel("Differing PDSI months in the year")
         ax.legend(loc="upper right", frameon=False)

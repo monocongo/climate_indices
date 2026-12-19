@@ -250,6 +250,7 @@ def test_fig2_draws_both_runs_by_year_from_the_end(tmp_path: Path, monkeypatch: 
 
 
 HISTOGRAM = "months_by_month_from_end"
+REGISTERED, PER_PROCESS = "registered_single_process_vs_library", "one_process_per_division_vs_library"
 
 
 def _total_off(series: dict[str, Any]) -> None:
@@ -265,25 +266,49 @@ def _partial_year(series: dict[str, Any]) -> None:
     series[HISTOGRAM].append(0)
 
 
+def _truncated_with_both_totals_kept(series: dict[str, Any]) -> None:
+    del series[HISTOGRAM][24:]  # the per-process run's 177 months are all in its first 24 elements
+
+
+def _negative_with_both_totals_kept(series: dict[str, Any]) -> None:
+    histogram = series[HISTOGRAM]
+    i = histogram.index(0, 24)  # a month with no difference, outside the last 24 months
+    histogram[i] -= 1
+    histogram[i + 1] += 1
+
+
 def _empty_run_without_a_histogram(series: dict[str, Any]) -> None:
     series.update(months=0, months_in_last_24=0, **{HISTOGRAM: []})
 
 
-def _missing(series: dict[str, Any]) -> None:
+def _missing_histogram(series: dict[str, Any]) -> None:
     del series[HISTOGRAM]
 
 
+def _missing_months(series: dict[str, Any]) -> None:
+    del series["months"]
+
+
 @pytest.mark.parametrize(
-    "damage",
-    [_total_off, _last_24_off, _partial_year, _empty_run_without_a_histogram, _missing],
-    ids=lambda damage: damage.__name__.strip("_"),
+    ("run", "damage"),
+    [
+        (REGISTERED, _total_off),
+        (REGISTERED, _last_24_off),
+        (REGISTERED, _partial_year),
+        (PER_PROCESS, _truncated_with_both_totals_kept),
+        (REGISTERED, _negative_with_both_totals_kept),
+        (REGISTERED, _empty_run_without_a_histogram),
+        (REGISTERED, _missing_histogram),
+        (REGISTERED, _missing_months),
+    ],
+    ids=["total", "last-24", "partial-year", "truncated", "negative", "empty", "no-histogram", "no-months"],
 )
-def test_fig2_refuses_a_histogram_that_does_not_add_up(damage: Any, tmp_path: Path) -> None:
+def test_fig2_refuses_a_histogram_that_does_not_add_up(run: str, damage: Any, tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     source = pipeline.RESULTS31 / "exploratory-pdi-per-process.json"
-    damage(ledger.json(source, pipeline.STUDY31)["pdsi"]["registered_single_process_vs_library"])
+    damage(ledger.json(source, pipeline.STUDY31)["pdsi"][run])
     fig2 = importlib.import_module("m2_fig2_months_from_end")
-    with pytest.raises(SystemExit, match="registered_single_process_vs_library"):
+    with pytest.raises(SystemExit, match=run):
         fig2.render(tmp_path, ledger)
 
 
