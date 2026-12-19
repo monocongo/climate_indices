@@ -50,6 +50,7 @@ DOUBLE, PUBLISHED = fidelity.DOUBLE, "pdi_f-published"
 INDEXES = fidelity.INDEXES
 YEARS = study.MONTHS // 12  # rows to a division in fort.10 and fort.11
 OUTPUTS = ("fort.21", "fort.22", "fort.23", "fort.24")  # the four index files pdi.f writes
+TEMPERATURE, PRECIPITATION = "fort.10", "fort.11"  # the inputs prep.py writes
 EXAMPLE = ("4509", 1934, 9)  # the division, year and month that issue 1942 quotes
 
 # Upstream line numbers of pdi.f (SHA-256 e0c58ccb...). A variant adds its statements after the numbered line.
@@ -177,8 +178,8 @@ def execute(executable: Path, soil: Path, temperature: str, precipitation: str, 
     """Run one executable on these inputs in a scratch directory, and return what ``load`` reads there."""
     with tempfile.TemporaryDirectory() as scratch:
         directory = Path(scratch)
-        (directory / "fort.10").write_text(temperature)
-        (directory / "fort.11").write_text(precipitation)
+        (directory / TEMPERATURE).write_text(temperature)
+        (directory / PRECIPITATION).write_text(precipitation)
         (directory / exploratory.FORT14).write_bytes(soil.read_bytes())
         subprocess.run([str(executable)], check=True, capture_output=True, cwd=directory)  # nosec B603
         return load(directory)
@@ -355,7 +356,7 @@ def isolate(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
     executables["clear-px2-O2"] = build(sources["clear-px2"], "clear-px2-O2", optimized, directory)
 
     soil = runs[DOUBLE] / exploratory.FORT14
-    temperature, precipitation = ((runs[DOUBLE] / name).read_text() for name in ("fort.10", "fort.11"))
+    temperature, precipitation = ((runs[DOUBLE] / name).read_text() for name in (TEMPERATURE, PRECIPITATION))
 
     def supplied(run: Path) -> study.Stages:
         return study.load_pdi_f_supplied(run, divisions)
@@ -378,8 +379,8 @@ def isolate(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
     published_alone = per_division(
         runs[PUBLISHED] / "pdi",
         runs[PUBLISHED] / exploratory.FORT14,
-        (runs[PUBLISHED] / "fort.10").read_text(),
-        (runs[PUBLISHED] / "fort.11").read_text(),
+        (runs[PUBLISHED] / TEMPERATURE).read_text(),
+        (runs[PUBLISHED] / PRECIPITATION).read_text(),
         divisions,
         study.load_pdi_f_published,
     )
