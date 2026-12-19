@@ -287,8 +287,9 @@ def test_fig1_refuses_incomplete_counts_for_an_omitted_pair(tmp_path: Path) -> N
     ledger = pipeline.Ledger()
     attribution = ledger.json(pipeline.RESULTS31 / "attribution.json", pipeline.STUDY31)
     attribution["library-python/scpdsi vs ktripa"]["class_counts"]["z"].clear()
+    fig1 = importlib.import_module("m2_fig1_stage_chain")
     with pytest.raises(SystemExit, match="class counts"):
-        importlib.import_module("m2_fig1_stage_chain").render(tmp_path, ledger)
+        fig1.render(tmp_path, ledger)
 
 
 def test_fig3_refuses_a_zero_outside_the_two_backend_pairs(tmp_path: Path) -> None:
@@ -330,16 +331,18 @@ def test_table2_validates_rows_before_filtering(tmp_path: Path, hid: str, field:
     ledger = pipeline.Ledger()
     hypotheses = ledger.json(pipeline.RESULTS31 / "verdicts.json", pipeline.STUDY31)["hypotheses"]
     hypotheses[hid]["rows"][0][field] = "unknown"
+    table2 = importlib.import_module("m2_table2_hypotheses")
     with pytest.raises(SystemExit, match=hid):
-        importlib.import_module("m2_table2_hypotheses").render(tmp_path, ledger)
+        table2.render(tmp_path, ledger)
 
 
 def test_table3_refuses_unknown_stages_for_an_omitted_pair(tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     attribution = ledger.json(pipeline.RESULTS31 / "verdicts.json", pipeline.STUDY31)["attribution"]
     attribution["library-python/scpdsi vs ktripa"]["by_first_differing_stage"] = {"unknown": 344}
+    table3 = importlib.import_module("m2_table3_first_stage")
     with pytest.raises(SystemExit, match="unknown"):
-        importlib.import_module("m2_table3_first_stage").render(tmp_path, ledger)
+        table3.render(tmp_path, ledger)
 
 
 def test_table2_escapes_the_h3_criterion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
