@@ -13,11 +13,9 @@ executables stay in the work directory. It reuses the REFIMPL-46 and REFIMPL-31 
 ``EXPECTED`` holds the values of the earlier run that issue 1942 reports (Linux, gfortran 13.3.0). They were
 committed here before this script was first run on all of the divisions. The results file gives, for each, the value
 this run observed and whether it prints as the issue printed it. A value that does not reproduce is recorded; it
-does not stop the run. Two checks do stop it. The trace build, which adds writes only, must give the output of the
-run it was built from. The as-published run's ``pdi``, run again on that run's own ``fort.10``, ``fort.11`` and
-``fort.14``, must give back its ``fort.21`` to ``fort.24``: the one-process side of the as-published comparison is
-stored, and the per-division side is made from the stored inputs. The analysis is exploratory and post hoc: it
-changes no registered verdict.
+does not stop the run. Each original executable must reproduce its four stored index files from its stored inputs.
+The per-division processes use the same input rows. The trace build must also reproduce the original index files.
+The analysis is exploratory and post hoc: it changes no registered verdict.
 
 usage:
     isolate.py --work DIR [--results DIR] [--allow-dirty]
@@ -45,8 +43,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fidelity  # noqa: E402
-
-exploratory, study = fidelity.exploratory, fidelity.study
+from fidelity import exploratory, study  # noqa: E402
 
 TOLERANCE, REPORTING = fidelity.TOLERANCE, fidelity.REPORTING  # 1e-6 "differs"; 0.005, a change a reader could see
 DOUBLE, PUBLISHED = fidelity.DOUBLE, "pdi_f-published"
@@ -55,6 +52,9 @@ YEARS = study.MONTHS // 12  # rows to a division in fort.10 and fort.11
 OUTPUTS = ("fort.21", "fort.22", "fort.23", "fort.24")  # the four index files pdi.f writes
 TEMPERATURE, PRECIPITATION = "fort.10", "fort.11"  # the inputs prep.py writes
 EXAMPLE = ("4509", 1934, 9)  # the division, year and month that issue 1942 quotes
+
+# run.sh supplied-dp at 5a1e69d0. Extra trace writes can change the read counts without changing any index file.
+PATCHED_SHA256 = "1c4054ad48f1f005e6fce1f5242a77b79d0c3c6068d235655139b60f7004f359"
 
 # Upstream line numbers of pdi.f (SHA-256 e0c58ccb...). A variant adds its statements after the numbered line.
 RESET = 269  # the last statement of the list that is reset for each division (252-270)
@@ -217,9 +217,8 @@ def changed_outputs(directory: Path, original: Path) -> list[str]:
 def check_rerun(run: Path) -> None:
     """Refuse a run whose stored files are not what its ``pdi`` makes of its own inputs.
 
-    The as-published comparison sets the stored index files of this run, the one-process side, against ``pdi`` run
-    again on the stored ``fort.10``, ``fort.11`` and ``fort.14``, one division at a time. A file that changed after
-    ``run.sh`` wrote it would be recorded there as an effect of running the divisions apart.
+    Both comparisons use the stored one-process outputs. A change to an input or output after ``run.sh``
+    could otherwise look like an effect of running the divisions apart.
     """
     changed = execute(
         run / "pdi",
@@ -351,6 +350,8 @@ def _input_problems(records: dict[str, dict[str, Any]], runs: dict[str, Path], d
     for key in ("pdi_f_sha256", "soilcnst_sha256"):
         if records[DOUBLE][key] != records[PUBLISHED][key]:
             problems.append(f"the two pdi.f runs used different {key}")
+    if study.contract.sha256_file(runs[DOUBLE] / "pdi_patched.f") != PATCHED_SHA256:
+        problems.append(f"{DOUBLE}: pdi_patched.f is not the instrumented source for this study")
     if "-O0" not in str(records[DOUBLE]["gfortran_flags"]).split():
         problems.append(f"{DOUBLE}: not built with -O0, so there is no flag to change for the -O2 builds")
     return problems
@@ -372,7 +373,8 @@ def isolate(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
     divisions = study.all_divisions()  # a run of some of them is refused: every count here is over all of them
     if problems := _input_problems(records, runs, divisions):
         raise SystemExit("the pdi.f runs cannot be used:\n  " + "\n  ".join(problems))
-    check_rerun(runs[PUBLISHED])  # before the builds: the one-process side of the as-published comparison is stored
+    for run in runs.values():
+        check_rerun(run)
 
     # the variants: the run's own source and flags, so that the inserted statements are the only difference
     flags = str(records[DOUBLE]["gfortran_flags"]).split()
@@ -393,7 +395,7 @@ def isolate(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
         return study.load_pdi_f_supplied(run, divisions)
 
     original = supplied(runs[DOUBLE])  # all of the divisions in one process, as run.sh ran them
-    alone = fidelity.per_process(work, DOUBLE, divisions)
+    alone = per_division(runs[DOUBLE] / "pdi", soil, temperature, precipitation, divisions, study.load_pdi_f_supplied)
     one = {
         name: execute(executable, soil, temperature, precipitation, supplied)
         for name, executable in executables.items()

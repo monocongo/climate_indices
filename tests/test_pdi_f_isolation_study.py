@@ -244,7 +244,9 @@ def test_isolate_refuses_modified_fixtures_even_with_allow_dirty(
 COMPILER = "GNU Fortran (test) 1.2.3"
 
 
-def _runs(work: Path, divisions: list[str]) -> tuple[dict[str, dict[str, Any]], dict[str, Path]]:
+def _runs(
+    work: Path, divisions: list[str], monkeypatch: pytest.MonkeyPatch
+) -> tuple[dict[str, dict[str, Any]], dict[str, Path]]:
     """The two pdi.f runs as far as the input checks read them: their provenance records and their directories."""
     records: dict[str, dict[str, Any]] = {}
     runs: dict[str, Path] = {}
@@ -262,16 +264,19 @@ def _runs(work: Path, divisions: list[str]) -> tuple[dict[str, dict[str, Any]], 
             "gfortran_flags": "-std=legacy -O0 -w",
         }
         runs[name] = run
+    (runs[isolate.DOUBLE] / "pdi_patched.f").write_bytes(b"instrumented program")
+    monkeypatch.setattr(isolate, "PATCHED_SHA256", hashlib.sha256(b"instrumented program").hexdigest())
     return records, runs
 
 
 def test_input_problems_names_each_way_the_runs_cannot_be_used(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     divisions = ["0101", "4509"]
-    records, runs = _runs(tmp_path, divisions)
+    records, runs = _runs(tmp_path, divisions, monkeypatch)
     _no_program(monkeypatch, stdout=COMPILER + "\nCopyright\n")
 
     assert isolate._input_problems(records, runs, divisions) == []
 
+    (runs[isolate.DOUBLE] / "pdi_patched.f").write_bytes(b"extra trace write")
     (runs[isolate.DOUBLE] / "pdi").write_bytes(b"built again")
     (runs[isolate.PUBLISHED] / "../upstream/pdi.f").write_bytes(b"another program")
     (runs[isolate.PUBLISHED] / "divisions.json").write_text(json.dumps({"divisions": ["4509"]}), encoding="utf-8")
@@ -285,12 +290,13 @@ def test_input_problems_names_each_way_the_runs_cannot_be_used(tmp_path: Path, m
         f"pdi_f-published: built by 'GNU Fortran (test) 9.9.9'; the variants would be built by {COMPILER!r}",
         "pdi_f-published: it did not run the 2 divisions of the study (PALMER_DIVISIONS must be unset)",
         "the two pdi.f runs used different soilcnst_sha256",
+        "pdi_f-supplied-dp: pdi_patched.f is not the instrumented source for this study",
         "pdi_f-supplied-dp: not built with -O0, so there is no flag to change for the -O2 builds",
     ]
 
 
 def test_isolate_refuses_runs_of_a_subset_of_the_divisions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    records, _ = _runs(tmp_path / "work", ["4508", "4509"])  # run.sh with PALMER_DIVISIONS set; the example is there
+    records, _ = _runs(tmp_path / "work", ["4508", "4509"], monkeypatch)  # includes the example division
     provenance = isolate.study._provenance
     monkeypatch.setattr(provenance, "snapshot", lambda repo: "head")
     monkeypatch.setattr(provenance, "environment", lambda repo: {"git_commit": "head", "git_dirty": False})
