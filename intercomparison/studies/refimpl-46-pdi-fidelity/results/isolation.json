@@ -529,7 +529,7 @@
     }
   },
   "harness": {
-    "git_commit": "a31a672536d19f331429d163ec963d3919815a94",
+    "git_commit": "5a1e69d03c903c4cbed497ab6dae42d1532c4df8",
     "git_dirty": false
   },
   "inserted": {
@@ -769,7 +769,8 @@
       "b_within_0.05": 0.23903919416284625,
       "max_abs": 4.571592480581001,
       "months": 15487,
-      "months_with_product": 15487
+      "months_with_product": 15487,
+      "value_under_one_rule_only": 0
     },
     "zero_vs_kept": {
       "a_closer": 13536,
@@ -778,7 +779,8 @@
       "b_within_0.05": 0.23849237134729764,
       "max_abs": 4.571592480581001,
       "months": 15468,
-      "months_with_product": 15468
+      "months_with_product": 15468,
+      "value_under_one_rule_only": 0
     },
     "zero_vs_updated": {
       "a_closer": 114,
@@ -787,7 +789,8 @@
       "b_within_0.05": 0.6567164179104478,
       "max_abs": 0.10846065683400008,
       "months": 201,
-      "months_with_product": 201
+      "months_with_product": 201,
+      "value_under_one_rule_only": 0
     }
   }
 }
