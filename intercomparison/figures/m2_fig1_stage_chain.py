@@ -40,7 +40,7 @@ def render(out: Path, ledger: Ledger) -> None:
     order = list(STAGE_LABELS)
     stages = [stage for stage in order if any(stage in attribution[pair]["compared_stages"] for pair in PAIRS_M2)]
     share = np.full((len(PAIRS_M2), len(stages)), np.nan)
-    for row, pair in enumerate(PAIRS_M2):
+    for pair in PAIRS31:  # every registered pair is checked; only the standard-family pairs are drawn
         entry = attribution[pair]
         compared = entry["compared_stages"]
         if compared != [stage for stage in order if stage in compared]:
@@ -49,7 +49,10 @@ def render(out: Path, ledger: Ledger) -> None:
             counts = entry["class_counts"][stage]
             if unknown := set(counts) - CLASSES:
                 raise SystemExit(f"{pair} {stage}: classes {sorted(unknown)} are not the registered difference classes")
-            share[row, stages.index(stage)] = sum(counts.get(name, 0) for name in SAME) / sum(counts.values())
+            if pair in PAIRS_M2:
+                share[PAIRS_M2.index(pair), stages.index(stage)] = sum(counts.get(name, 0) for name in SAME) / sum(
+                    counts.values()
+                )
     with style():
         fig = Figure(figsize=(FULL_WIDTH_IN, 3.4), layout="constrained")
         ax = fig.add_subplot()

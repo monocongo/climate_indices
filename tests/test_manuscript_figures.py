@@ -262,11 +262,13 @@ def test_ledger_entries_cite_hashed_sources_and_the_study_manifest(built: Path) 
             assert source["harness_commit"] == (stored.get("harness_commit") or stored["harness"]["git_commit"]), name
 
 
-def test_fig1_refuses_a_class_name_outside_the_registered_vocabulary(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "pair", [STANDARD_PAIRS[0], "library-native/scpdsi vs library-python/scpdsi"], ids=["drawn", "not-drawn"]
+)
+def test_fig1_refuses_a_class_name_outside_the_registered_vocabulary(pair: str, tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     source = pipeline.RESULTS31 / "attribution.json"
     attribution = copy.deepcopy(ledger.json(source, pipeline.STUDY31))
-    pair = next(name for name, entry in attribution.items() if "compared_stages" in entry)
     stage = attribution[pair]["compared_stages"][0]
     counts = attribution[pair]["class_counts"][stage]
     counts["renamed"] = counts.pop(next(iter(counts)))
