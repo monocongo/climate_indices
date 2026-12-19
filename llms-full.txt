@@ -1304,7 +1304,7 @@ the one-process run equals the per-division runs in every month.
 A post hoc rerun of the same build, one division per process, leaves PDSI,
 PHDI and PMDI differing in only 177, 24 and 858 months, all in the last 24 months of the record. The
 PDSI count equals the number of months the end-of-record changes of ADR-0030 made, so those changes are
-the candidate explanation; the stored results keep counts, not the months, and do not confirm it. In the
+the candidate explanation; the stored results keep counts and the number at each month from the end, not the divisions of the months, and do not confirm it. In the
 months where the registered run and the library differ, a post hoc count finds the library within 0.05 of
 nClimDiv in 87.5% of them and `pdi.f` in 30.5%.
 For `scpdsi()`, all four outputs and the duration factors match the
