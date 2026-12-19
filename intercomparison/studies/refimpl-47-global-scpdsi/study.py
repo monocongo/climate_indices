@@ -318,9 +318,7 @@ def c3_counts(
             # protocol C3 reports the classes and the matrices as counts and shares of the compared units
             counts[window][group] = {
                 "difference_class": dict(classes[window, group]),
-                "difference_class_share": {
-                    name: count / compared for name, count in classes[window, group].items()
-                },
+                "difference_class_share": {name: count / compared for name, count in classes[window, group].items()},
                 "confusion_matrix": matrix.tolist(),
                 "confusion_matrix_share": (matrix / pairs).tolist() if pairs else None,
             }
