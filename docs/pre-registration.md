@@ -61,22 +61,24 @@ either is not reportable. The
 check confirms that each adapter tag points to the configuration commit the pre-registration
 names. No separate adapter tag has been made. A study's pre-registration tag is also the adapter
 tag of every configuration that the pre-registration fixes, the library's own included, provided
-the tagged commit carries that configuration unchanged
-([#1913](https://github.com/monocongo/climate_indices/issues/1913)):
+the tagged commit carries that configuration as the pre-registration fixes it, and an amendment
+lists any later change to it ([#1913](https://github.com/monocongo/climate_indices/issues/1913)):
 
 - REFIMPL-31 defines each configuration as the recipe or script at the tagged commit, so
   `prereg/1633-1` is its adapter tag, and the check applies to it.
   [Amendment 2](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/palmer-comparison-prereg.md#amendments)
   lists changes made to the recipes after the tag.
 - REFIMPL-37 runs only `climate_indices`, against stored products. Its pre-registration fixes the
-  library's arguments under *Fixed choices* and pins the analysis code at `9872e062`. The tag commit
-  `d38ba070` is that commit's child and adds only the study file, so its scripts are identical, and
-  `prereg/1639-1` is the adapter tag. The tag does not point to `9872e062`, so the check above is
-  read by content, not by hash. [A5](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/gridded-palmer-conus.md#amendments)
+  library's choices under *Fixed choices* and pins the analysis code that passes them at `9872e062`.
+  The tag commit `d38ba070` is a child of `9872e062` and adds only the study file, so its scripts
+  are identical to those at `9872e062`, and `prereg/1639-1` is the adapter tag. The tag does not
+  point to `9872e062`, so the adapter-tag check is read by content, not by hash. Protocol 1.1.0
+  does not state that reading. [A5](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/gridded-palmer-conus.md#amendments)
   records this.
 - REFIMPL-47 has not run. Its pre-registration pins the analysis code at the tagged commit, or at a
   descendant commit listed under its amendments, so `prereg/1740-1` will be its adapter tag. Its
-  run record must name the tag, and an amendment must list any change to the configuration after it.
+  run record must name the tag and its commit hash, and an amendment must list any change to the
+  configuration after it.
 
 ## Tag protection
 
