@@ -75,12 +75,14 @@ def test_blocks_hold_one_division_each_and_reverse_keeps_the_years_in_order() ->
 
 def test_blocks_refuse_input_that_is_not_whole_divisions() -> None:
     rows = _input([101, 102, 4509]).splitlines(keepends=True)
+    short = "".join(rows[:-1])
+    # the right row count, but the first row sits among the second division's; the third block is whole
+    shuffled = "".join(rows[1:129] + rows[:1] + rows[129:])
 
     with pytest.raises(SystemExit, match="not 128 rows to a division"):
-        isolate.blocks("".join(rows[:-1]))
+        isolate.blocks(short)
     with pytest.raises(SystemExit, match="not 128 rows to a division"):
-        # the right row count, but the first row sits among the second division's; the third block is whole
-        isolate.blocks("".join(rows[1:129] + rows[:1] + rows[129:]))
+        isolate.blocks(shuffled)
 
 
 def _no_program(monkeypatch: pytest.MonkeyPatch, stdout: str = "") -> list[list[str]]:
