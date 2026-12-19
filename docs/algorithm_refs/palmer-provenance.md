@@ -190,11 +190,12 @@ REFIMPL-46 ([#1661](https://github.com/monocongo/climate_indices/issues/1661)); 
   Wells C++ (`ChooseX`), with `-b` X2 keeps the previous month's value in the month X1
   establishes a spell, and without it X2 is recomputed in that month as in any other.
   Neither is the library's rule, which restarts X2 from zero. REFIMPL-48 put each rule
-  into `pdi.f` on the 344 divisions. Zero and recomputing differ in 201 PDSI months by
-  more than 0.005 (up to 0.11); in those months nClimDiv is within 0.05 of zero in
-  81.6% and of the recomputed value in 65.7%. Keeping the value differs from zero in
-  15,468 months (up to 4.57), where nClimDiv is within 0.05 of zero in 89.1% and of
-  the kept value in 23.8% (ledger P48-K). Wells et al. (2004), read in full for
+  into `pdi.f` on the 344 divisions and compared the PDSI each gives. Restarting and
+  recomputing differ in 201 PDSI months by more than 0.005 (up to 0.11); in those months
+  the nClimDiv PDSI is within 0.05 of the PDSI from restarting in 81.6% and of the PDSI
+  from recomputing in 65.7%. Restarting and keeping differ in 15,468 PDSI months (up to
+  4.57), where the nClimDiv PDSI is within 0.05 of the PDSI from restarting in 89.1% and
+  of the PDSI from keeping in 23.8% (ledger P48-K). Wells et al. (2004), read in full for
   REFIMPL-48, describes neither the update of X2 in that month nor a value carried
   from another division; of the C++, only `ChooseX` and the flag handling were read
   for that question.
