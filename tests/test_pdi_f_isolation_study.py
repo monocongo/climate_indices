@@ -334,6 +334,54 @@ def test_load_trace_reads_the_reads_the_array_each_division_left_and_the_run_ord
     assert order == ids
 
 
+def _stored_run(directory: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A run whose index files are what a fake ``pdi`` makes of its staged ``fort.10`` and ``fort.11``."""
+
+    def run(command: list[str], *, cwd: Path, **_: object) -> subprocess.CompletedProcess[str]:
+        staged = (cwd / "fort.10").read_text() + (cwd / "fort.11").read_text()
+        for name in isolate.OUTPUTS:
+            (cwd / name).write_text(f"{name} of {staged}")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(isolate.subprocess, "run", run)
+    directory.mkdir()
+    (directory / "fort.10").write_text("temperature rows")
+    (directory / "fort.11").write_text("precipitation rows")
+    (directory / isolate.exploratory.FORT14).write_bytes(b"soil constants")
+    for name in isolate.OUTPUTS:
+        (directory / name).write_text(f"{name} of temperature rowsprecipitation rows")
+    return directory
+
+
+def test_check_rerun_passes_a_run_whose_files_are_what_its_program_makes_of_its_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    isolate.check_rerun(_stored_run(tmp_path / "run", monkeypatch))
+
+
+def test_check_rerun_refuses_an_input_that_changed_after_the_run_and_names_every_index_file_it_moves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _stored_run(tmp_path / "run", monkeypatch)
+    (run / "fort.11").write_text("edited precipitation rows")
+
+    with pytest.raises(SystemExit) as refused:
+        isolate.check_rerun(run)
+
+    assert str(run) in str(refused.value)
+    assert all(name in str(refused.value) for name in isolate.OUTPUTS)
+
+
+def test_check_rerun_refuses_an_index_file_that_changed_after_the_run_and_names_only_that_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _stored_run(tmp_path / "run", monkeypatch)
+    (run / "fort.22").write_text("edited PDSI")
+
+    with pytest.raises(SystemExit, match=r"does not give back fort\.22$"):
+        isolate.check_rerun(run)
+
+
 def test_load_trace_refuses_a_trace_build_whose_index_files_are_not_the_runs(tmp_path: Path) -> None:
     _trace_run(tmp_path / "trace", tmp_path / "run", [(101, 5, 6, -1.5)], np.zeros((1, isolate.YEARS, 12)), [101])
     (tmp_path / "trace/fort.23").write_text("another PHDI")  # pdi_patched.f is not what made the run

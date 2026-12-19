@@ -13,8 +13,11 @@ executables stay in the work directory. It reuses the REFIMPL-46 and REFIMPL-31 
 ``EXPECTED`` holds the values of the earlier run that issue 1942 reports (Linux, gfortran 13.3.0). They were
 committed here before this script was first run on all of the divisions. The results file gives, for each, the value
 this run observed and whether it prints as the issue printed it. A value that does not reproduce is recorded; it
-does not stop the run. One check does stop it: the trace build, which adds writes only, must give the output of the
-run it was built from. The analysis is exploratory and post hoc: it changes no registered verdict.
+does not stop the run. Two checks do stop it. The trace build, which adds writes only, must give the output of the
+run it was built from. The as-published run's ``pdi``, run again on that run's own ``fort.10``, ``fort.11`` and
+``fort.14``, must give back its ``fort.21`` to ``fort.24``: the one-process side of the as-published comparison is
+stored, and the per-division side is made from the stored inputs. The analysis is exploratory and post hoc: it
+changes no registered verdict.
 
 usage:
     isolate.py --work DIR [--results DIR] [--allow-dirty]
@@ -206,6 +209,32 @@ def per_division(
     return {key: np.concatenate([row[key] for row in rows]) for key in rows[0]}
 
 
+def changed_outputs(directory: Path, original: Path) -> list[str]:
+    """The index files of ``directory`` that are not byte for byte those of ``original``, in the order of OUTPUTS."""
+    return [name for name in OUTPUTS if (directory / name).read_bytes() != (original / name).read_bytes()]
+
+
+def check_rerun(run: Path) -> None:
+    """Refuse a run whose stored files are not what its ``pdi`` makes of its own inputs.
+
+    The as-published comparison sets the stored index files of this run, the one-process side, against ``pdi`` run
+    again on the stored ``fort.10``, ``fort.11`` and ``fort.14``, one division at a time. A file that changed after
+    ``run.sh`` wrote it would be recorded there as an effect of running the divisions apart.
+    """
+    changed = execute(
+        run / "pdi",
+        run / exploratory.FORT14,
+        (run / TEMPERATURE).read_text(),
+        (run / PRECIPITATION).read_text(),
+        lambda rerun: changed_outputs(rerun, run),
+    )
+    if changed:
+        raise SystemExit(
+            f"{run}: pdi run again on its own {TEMPERATURE}, {PRECIPITATION} and {exploratory.FORT14} "
+            f"does not give back {', '.join(changed)}"
+        )
+
+
 def load_trace(directory: Path, original: Path) -> tuple[np.ndarray, np.ndarray, list[int]]:
     """The trace build's two units: the reads, PX2 as each division left it, and the division ids in run order.
 
@@ -213,9 +242,10 @@ def load_trace(directory: Path, original: Path) -> tuple[np.ndarray, np.ndarray,
     source every variant is built from. If one is not, that source did not make the run's output, and no comparison
     of a variant with the run would mean anything: refused.
     """
-    for name in OUTPUTS:
-        if (directory / name).read_bytes() != (original / name).read_bytes():
-            raise SystemExit(f"the trace build's {name} is not the run's: pdi_patched.f did not make the run's output")
+    if changed := changed_outputs(directory, original):
+        raise SystemExit(
+            f"the trace build's {changed[0]} is not the run's: pdi_patched.f did not make the run's output"
+        )
     reads = np.loadtxt(directory / "fort.50", ndmin=2).reshape(-1, 4)
     left = np.loadtxt(directory / "fort.51", ndmin=2)
     return reads, left[:, 2:].reshape(-1, YEARS, 12), [int(row[0]) for row in left[::YEARS]]
@@ -342,6 +372,7 @@ def isolate(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
     divisions = study.all_divisions()  # a run of some of them is refused: every count here is over all of them
     if problems := _input_problems(records, runs, divisions):
         raise SystemExit("the pdi.f runs cannot be used:\n  " + "\n  ".join(problems))
+    check_rerun(runs[PUBLISHED])  # before the builds: the one-process side of the as-published comparison is stored
 
     # the variants: the run's own source and flags, so that the inserted statements are the only difference
     flags = str(records[DOUBLE]["gfortran_flags"]).split()
