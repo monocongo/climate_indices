@@ -74,7 +74,7 @@ def render(out: Path, ledger: Ledger) -> None:
     # The pre-registration row says "at the tagged commit"; the runs used a later one, so name it.
     body = [
         [
-            md_tex(run.replace(", `/scpdsi`", "")),
+            md_tex(re.sub(r",\s*`/scpdsi`$", "", run)),
             md_tex(pin.replace("at the tagged commit", f"at commit `{commit}`")),
             md_tex(configuration),
             md_tex(rung),

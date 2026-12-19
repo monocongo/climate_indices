@@ -380,6 +380,15 @@ def test_table1_refuses_a_recorded_pin_the_preregistration_does_not_list(tmp_pat
         table1.render(tmp_path, ledger)
 
 
+def test_table1_keeps_only_pdsi_when_the_run_separator_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ledger = pipeline.Ledger()
+    prereg = ledger.text(pipeline.PREREG31, pipeline.STUDY31).replace(", `/scpdsi`", ",  `/scpdsi`")
+    monkeypatch.setattr(ledger, "text", lambda path, study: prereg)
+    importlib.import_module("m2_table1_implementations").render(tmp_path, ledger)
+    table = Path("tables/table1-implementations.tex")
+    assert (tmp_path / table).read_bytes() == (make.OUT / table).read_bytes()
+
+
 def test_table1_rejects_non_hexadecimal_commit_text(tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     for run in ledger.json(pipeline.RESULTS31 / "inputs.json", pipeline.STUDY31)["runs"].values():
