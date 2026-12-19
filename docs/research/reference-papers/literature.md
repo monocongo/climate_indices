@@ -145,10 +145,10 @@ metadata was verified and the content was not opened, so no content claim is mad
   itself was not opened by REFIMPL-26 either. A conference preprint with no DOI and no publisher record; the
   citation is verified against two independent citing works. Still unread at REFIMPL-48 (2026-12-19), so
   whether it describes the `pdi.f` carry-over below is not known.
-- **Wells et al. (2004).** The scPDSI definition. This session did not open it: earlier tickets could not
-  retrieve the full text (HTTP 403) and this session did not retry. `docs/algorithm_refs/palmer-provenance.md`
-  records that REFIMPL-26 read a local copy, so the paper's content is cited there, not here. REFIMPL-48 read
-  a local copy in full for one question (2026-12-19). The paper gives X1, X2 and X3 in summary and says that
+- **Wells et al. (2004).** The scPDSI definition. The original review did not retry the failed download
+  (HTTP 403). `docs/algorithm_refs/palmer-provenance.md` records that REFIMPL-26 read a local copy.
+  On 2026-12-19, REFIMPL-48 read a local copy in full for one question.
+  The paper gives X1, X2 and X3 in summary and says that
   how backtracking works is outside its scope (p. 2337). It describes neither the update of X2 in the month
   a spell is established nor a value carried from one location to the next, and it names no fault in the
   NCDC program.
