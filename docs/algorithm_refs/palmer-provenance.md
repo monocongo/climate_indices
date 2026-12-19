@@ -183,8 +183,21 @@ REFIMPL-46 ([#1661](https://github.com/monocongo/climate_indices/issues/1661)); 
 - **Faithful to `pdi.f` but unsupported by any opened source.** The library does not
   update X2 in the month X1 establishes a spell (row 14). It matches `pdi.f` run one
   division per process with the arrays starting at zero; the many-division process
-  differs (ledger P31-S, P46-X). The Wells manual calls a
-  related behaviour "the bug found in the FORTRAN program" (its `-b` flag).
+  differs (ledger P31-S, P46-X), because the element `pdi.f` leaves unassigned in that
+  month still holds what the previous division left there (isolated by REFIMPL-48,
+  ledger P48-X; `pdi-f-fidelity.md` section 4.4). The Wells manual calls a
+  related behaviour "the bug found in the FORTRAN program" (its `-b` flag). In the
+  Wells C++ (`ChooseX`), with `-b` X2 keeps the previous month's value in the month X1
+  establishes a spell, and without it X2 is recomputed in that month as in any other.
+  Neither is the library's rule, which restarts X2 from zero. REFIMPL-48 put each rule
+  into `pdi.f` on the 344 divisions. Zero and recomputing differ in 201 PDSI months by
+  more than 0.005 (up to 0.11); in those months nClimDiv is within 0.05 of zero in
+  81.6% and of the recomputed value in 65.7%. Keeping the value differs from zero in
+  15,468 months (up to 4.57), where nClimDiv is within 0.05 of zero in 89.1% and of
+  the kept value in 23.8% (ledger P48-K). Wells et al. (2004), read in full for
+  REFIMPL-48, describes neither the update of X2 in that month nor a value carried
+  from another division; of the C++, only `ChooseX` and the flag handling were read
+  for that question.
 - **Other fidelity notes.** An exact PMDI tie now goes to X1, as in `pdi.f`
   ([#1662](https://github.com/monocongo/climate_indices/issues/1662)).
   The UL denominator at `awc == 0` now matches `pdi.f`

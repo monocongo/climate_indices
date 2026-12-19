@@ -1295,8 +1295,13 @@ serve as the other's tolerance oracle.
 reports a pre-registered, stage-by-stage comparison on the 344 divisions (tag `prereg/1633-1`; see [pre-registered studies](docs/pre-registration.md)). It leaves
 both classes above unchanged. For `pdsi()`, the Z-Index agrees with a double-precision build of NCEI's
 `pdi.f` to 4.2e-12 in every division. In the registered run, which puts all 344 divisions through one
-`pdi.f` process, the PDSI differs from the library in 310 divisions (hypothesis H2a, failed) and the
-mechanism is not isolated. A post hoc rerun of the same build, one division per process, leaves PDSI,
+`pdi.f` process, the PDSI differs from the library in 310 divisions (hypothesis H2a, failed). That study
+did not find the mechanism. A later exploratory run (REFIMPL-48,
+`docs/research/reference-papers/pdi-f-fidelity.md` section 4.4) isolated it: in the month a wet spell is
+established `pdi.f` leaves one array element, `PX2`, unassigned, and it does not reset that array between
+divisions, so a division reads the value the previous division left. With `PX2` cleared for each division,
+the one-process run equals the per-division runs in every month.
+A post hoc rerun of the same build, one division per process, leaves PDSI,
 PHDI and PMDI differing in only 177, 24 and 858 months, all in the last 24 months of the record. The
 PDSI count equals the number of months the end-of-record changes of ADR-0030 made, so those changes are
 the candidate explanation; the stored results keep counts, not the months, and do not confirm it. In the

@@ -158,6 +158,45 @@ division's AWC equals `tests/fixture/palmer_awc.json`.
 
 `pdi.f` writes two decimals, so differences of 0.005 are rounding. The 1.4% of PDSI months
 more than 0.05 from the library fixtures is unexplained here; REFIMPL-31 owns the cause.
+REFIMPL-48 found it: the table is from a run of all 344 divisions in one `pdi.f` process, in
+which a division inherits one array element from the division before it
+([`pdi-f-fidelity.md`](pdi-f-fidelity.md) section 4.4, ledger P48-X).
+
+The same program rerun with one process per division, 2026-12-19 at commit `a31a6725`, with
+`smoke_compare.py` unchanged:
+
+| Index | Run | vs library fixtures: within 0.05 | vs nClimDiv: within 0.05 | vs nClimDiv: months > 1 of 528,384 |
+| --- | --- | --- | --- | --- |
+| PDSI | one process | 98.56% | 84.81% | 3,863 |
+| PDSI | one process per division | 99.96% | 86.03% | 3,645 |
+| Z-Index | one process | 100.0% | 87.26% | 2 |
+| Z-Index | one process per division | 100.0% | 87.26% | 2 |
+| PHDI | one process | 98.62% | 82.47% | 2,837 |
+| PHDI | one process per division | 99.99% | 83.62% | 2,554 |
+| PMDI (WPLM) | one process | 98.12% | 76.77% | 522 |
+| PMDI (WPLM) | one process per division | 99.84% | 78.15% | 440 |
+
+Run one division per process, 0.04% of PDSI months are more than 0.05 from the library
+fixtures, against 1.44% in one process. The one-process rows repeat the first table on the same
+day as the per-division rows. Their nClimDiv columns equal the first table's. Their library
+column differs from it for PDSI (98.59% there) and PMDI (98.27%), because the library fixtures
+were regenerated on 2026-11-22 for the end-of-record changes of ADR-0030 (`1f6fa516`,
+`10ae6aa7`), after the first table was made.
+
+The per-division outputs are not stored. To make them again after `run.sh ... published`
+(the work directory is gitignored):
+
+```bash
+W="$PWD/intercomparison/studies/refimpl-46-pdi-fidelity/work"
+rm -rf "$W/pdi_f-published-per-division" && mkdir -p "$W/pdi_f-published-per-division" && cd "$W/pdi_f-published-per-division"
+split -l 128 -a 3 "$W/pdi_f-published/run/fort.10" t. && split -l 128 -a 3 "$W/pdi_f-published/run/fort.11" p.
+for t in t.*; do rm -rf one && mkdir one && cp "$t" one/fort.10 && cp "p.${t#t.}" one/fort.11 && cp "$W/pdi_f-published/run/fort.14" one/ && (cd one && "$W/pdi_f-published/run/pdi" > /dev/null) && for u in 21 22 23 24; do cat "one/fort.$u" >> "fort.$u"; done; done
+cd "$W/../../../.." && uv run python -I docs/research/reference-papers/containers/palmer-ncei-pdi/smoke_compare.py . "$W/pdi_f-published-per-division"
+```
+
+`isolate.py` makes the same per-division runs from the same rows and counts the months that
+differ from the one-process run (10,493 PDSI months, `isolation.json`); the concatenated files
+above give the same count.
 
 Read this against `docs/algorithm_refs/palmer-provenance.md` D9, which records a different
 comparison on the same 344 divisions: the library reproduces a double-precision `pdi.f` build
@@ -293,7 +332,7 @@ here.
 | Item | Observation | Proposed class |
 | --- | --- | --- |
 | `JonKing93/pdsi` vs nClimDiv and library | PDSI 63.6% within 0.05, 10,421 months > 1 | Unexplained |
-| `pdi.f` public release vs library fixtures | 1.4% of PDSI months more than 0.05 apart | Unexplained; reconcile with `palmer-provenance.md` D9, which bounds the same single-precision comparison at 2.8e-5, before opening (REFIMPL-46, [`pdi-f-fidelity.md`](pdi-f-fidelity.md) section 4.4: the 2.8e-5 bounds Z, not the indices) |
+| `pdi.f` public release vs library fixtures | 1.4% of PDSI months more than 0.05 apart | Unexplained; reconcile with `palmer-provenance.md` D9, which bounds the same single-precision comparison at 2.8e-5, before opening (REFIMPL-46, [`pdi-f-fidelity.md`](pdi-f-fidelity.md) section 4.4: the 2.8e-5 bounds Z, not the indices). Explained by REFIMPL-48: the cross-division carry-over of ledger P48-X; 0.04% when `pdi.f` is run one division per process |
 | `soilcnst.asc` id collision | Row `101 0` reads as 1010 and is matched first | Defect in comparator (data file); draft upstream note |
 | `libperl-cpc-palmer` 0.50 | Three defects above | Defect in comparator; draft upstream report |
 | `scpdsi-tools` vs Wells oracle | scPDSI 24.7% within 0.05, 34,988 months > 1; Z-Index median 0.055 off | Unexplained |
