@@ -246,9 +246,9 @@ def test_fig2_draws_both_runs_by_year_from_the_end(tmp_path: Path, monkeypatch: 
         values = patch.get_data().values
         histogram = stored[name]["months_by_month_from_end"]
         assert patch.get_data().baseline is None  # a year with no difference is blank, not a line down to zero
-        assert values[0] == sum(histogram[:12])  # the first bar is the last year of the record
-        assert values[1] == sum(histogram[12:24])
-        assert np.nansum(values) == stored[name]["months"]  # zeros are masked on the log axis; none is lost
+        years = [sum(histogram[i : i + 12]) for i in range(0, len(histogram), 12)]  # years[0]: the last year
+        np.testing.assert_array_equal(values, [n if n else np.nan for n in years])  # a year with none is masked
+        assert np.nansum(values) == stored[name]["months"]  # none is lost
 
 
 HISTOGRAM = "months_by_month_from_end"
@@ -260,8 +260,10 @@ def _total_off(series: dict[str, Any]) -> None:
 
 
 def _last_24_off(series: dict[str, Any]) -> None:
-    series[HISTOGRAM][0] -= 1
-    series[HISTOGRAM][24] += 1  # the total is unchanged
+    histogram = series[HISTOGRAM]
+    i = next(i for i, count in enumerate(histogram[:24]) if count)  # not min() < 0, whichever months are empty
+    histogram[i] -= 1
+    histogram[24] += 1  # the total is unchanged
 
 
 def _partial_year(series: dict[str, Any]) -> None:
