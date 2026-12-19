@@ -143,12 +143,20 @@ metadata was verified and the content was not opened, so no content claim is mad
   PET-choice question in manuscript 2.
 - **Heddinghaus and Sabol (1991).** The review that the PHDI and PMDI definitions trace to. Not read; the paper
   itself was not opened by REFIMPL-26 either. A conference preprint with no DOI and no publisher record; the
-  citation is verified against two independent citing works.
-- **Wells et al. (2004).** The scPDSI definition. This session did not open it: earlier tickets could not
-  retrieve the full text (HTTP 403) and this session did not retry. `docs/algorithm_refs/palmer-provenance.md`
-  records that REFIMPL-26 read a local copy, so the paper's content is cited there, not here.
+  citation is verified against two independent citing works. Still unread at REFIMPL-48 (2026-12-19), so
+  whether it describes the `pdi.f` carry-over below is not known.
+- **Wells et al. (2004).** The scPDSI definition. The original review did not retry the failed download
+  (HTTP 403). `docs/algorithm_refs/palmer-provenance.md` records that REFIMPL-26 read a local copy.
+  On 2026-12-19, REFIMPL-48 read a local copy in full for one question.
+  The paper gives X1, X2 and X3 in summary and says that
+  how backtracking works is outside its scope (p. 2337). It describes neither the update of X2 in the month
+  a spell is established nor a value carried from one location to the next, and it names no fault in the
+  NCDC program.
 - **Jacobi et al. (2013).** The MATLAB tool, checked against the NCDC Fortran. The closest precedent for
-  manuscript 2. Read from a local copy; it names two causes but reports only their combined effect.
+  manuscript 2. Read from a local copy; it names two causes but reports only their combined effect. Re-read
+  in full for REFIMPL-48 (2026-12-19; the supporting information was not read): the two causes are the PE
+  equation and the water-balance denominator, and neither is the X2 update or a value carried between
+  divisions.
 - **Ficklin et al. (2015).** The Penman-Monteith PET method inside a Palmer tool. Not read. A precedent for the
   PET axis of manuscript 2, not for its provenance axis.
 - **Rhee and Carbone (2007).** Weekly monitoring methods of the Palmer index. Not read. The precedent the
@@ -205,6 +213,18 @@ falsifier.
 **Nearest prior work.** Jacobi et al. (2013) documents discrepancies between one MATLAB tool and the NCDC
 Fortran. Spade et al. (2020) documents one product's departure from its own documentation. Dai (2011), van der
 Schrier et al. (2013) and Vose et al. (2014) compare index forms or supply products.
+
+**Prior work on the X2 update (REFIMPL-48, [#1942](https://github.com/monocongo/climate_indices/issues/1942)).**
+The Wells C++ has a `-b` flag that, in its own help text, reproduces "the bug found in the FORTRAN program".
+With the flag, X2 keeps the previous month's value in the month X1 establishes a spell; without it, X2 is
+recomputed in that month (read in `ChooseX` of the original `scPDSI.zip`, SHA-256 `52ceeb42…`; the function is
+identical in `cszang/pdsi` at `ce69034a`). So the skipped X2 update in the NCDC Fortran is prior work, and
+manuscript 2 must credit it. What REFIMPL-48 adds is narrower: in the public `pdi.f`, run on many divisions in
+one process, the element that the skipped update leaves unassigned holds the value the previous division
+left, which changes 11,491 PDSI months on the 344 divisions (`pdi-f-fidelity.md` section 4.4). That
+carry-over is not described in the sources read: Wells et al. (2004), Jacobi et al. (2013), and the two
+parts of the Wells C++ named above. Heddinghaus and Sabol (1991) was not read, so the carry-over is not
+called new.
 
 **Claim.** The planned paper differs in three ways. First, it traces the 26 steps of two established Palmer
 lineages to the source statements and to the code lines, as a table a reader can re-walk; two of the steps, PHDI
