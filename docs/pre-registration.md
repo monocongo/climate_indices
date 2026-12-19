@@ -59,10 +59,13 @@ Criterion C6 requires each result to record that tag and its commit hash, and a 
 either is not reportable. The
 [Pre-registration](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/protocol.md#pre-registration)
 check confirms that each adapter tag points to the configuration commit the pre-registration
-names. No separate adapter tag has been made. A study's pre-registration tag is also the adapter
-tag of every configuration that the pre-registration fixes, the library's own included, provided
-the tagged commit carries that configuration as the pre-registration fixes it, and an amendment
-lists any later change to it ([#1913](https://github.com/monocongo/climate_indices/issues/1913)):
+names. No separate adapter tag has been made. Decision 2 of
+[ADR-0029](https://github.com/monocongo/climate_indices/blob/main/docs/adr/0029-reference-implementation-evaluation-protocol.md)
+puts the adapter configurations in the pre-registration, which the `prereg/` tag covers. So a
+study's pre-registration tag is also the adapter tag of every configuration that the
+pre-registration fixes, the library's own included, provided the tagged commit carries that
+configuration as the pre-registration fixes it, and an amendment lists any later change to it
+([#1913](https://github.com/monocongo/climate_indices/issues/1913)):
 
 - REFIMPL-31 defines each configuration as the recipe or script at the tagged commit, so
   `prereg/1633-1` is its adapter tag, and the check applies to it.
