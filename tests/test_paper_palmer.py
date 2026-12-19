@@ -51,6 +51,8 @@ wordcount = _load(PAPER / "wordcount.py")
         ("One \\\\% hidden note", 1),
         # \( \) is an inline formula, one word; \$ is a dollar sign, not a formula.
         ("One \\(a=b+c\\) two", 3),
+        ("One \\(a=b+c\n+d\\) two", 3),
+        ("One $x + \\$5$ two", 3),
         ("Costs \\$5 and \\$10 today.", 5),
         # A citation is three words per key; its notes are not counted.
         ("As \\citet{wells2004} show", 2 + 3),

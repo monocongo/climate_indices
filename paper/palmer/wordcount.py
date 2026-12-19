@@ -28,7 +28,7 @@ UNCOUNTED = re.compile(
 CITATION = re.compile(r"\\[a-zA-Z]*cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{([^}]*)\}")
 # Commands whose argument is not prose. A ledger number and an inline formula each count as one word.
 SILENT = re.compile(r"\\(?:begin|end|label|[a-zA-Z]*ref|input|url)\*?(?:\[[^\]]*\])*\{[^}]*\}")
-ONE_WORD = re.compile(r"\\ledger\{[^}]*\}|(?<!\\)\$[^$]*\$|\\\(.*?\\\)")
+ONE_WORD = re.compile(r"\\ledger\{[^}]*\}|(?<!\\)\$(?:\\.|[^$\\])*\$|\\\(.*?\\\)", re.DOTALL)
 COMMAND = re.compile(r"\\[a-zA-Z]+\*?")
 WORD = re.compile(r"[^\W_][\w'\u2019.,-]*")
 
