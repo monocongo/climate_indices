@@ -25,7 +25,7 @@ UNCOUNTED = re.compile(
     r"|\\\[.*?\\\]|(?<!\\)\$\$.*?\$\$",
     re.DOTALL,
 )
-CITATION = re.compile(r"\\[a-zA-Z]*cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{([^}]*)\}")
+CITATION = re.compile(r"\\([a-zA-Z]+)\*?(?:\[[^\]]*\])*\{([^}]*)\}")
 # Commands whose argument is not prose. A ledger number, an inline formula and \verb text each count as one word.
 SILENT = re.compile(
     r"\\hyperref\s*\[[^\]]*\]"  # Only the label is silent. The link text is prose.
@@ -38,6 +38,11 @@ COMMAND = re.compile(r"\\[a-zA-Z]+\*?")
 WORD = re.compile(r"[^\W_][\w'\u2019.,-]*")
 
 
+def _cite(match: re.Match[str]) -> str:
+    """Three words per key for a citation; any other command keeps its text."""
+    return " x x x" * (match[2].count(",") + 1) if "cite" in match[1] else match[0]
+
+
 def count(text: str) -> int:
     """Words of prose in LaTeX ``text``.
 
@@ -48,7 +53,7 @@ def count(text: str) -> int:
     text = text.replace("\\\\", " ")  # TeX reads \\ as a line break: \\% starts a comment, \\[1ex] and \\$ open nothing
     text = VERB.sub(repl=" x ", string=text)
     text = UNCOUNTED.sub(" ", "\n".join(COMMENT.sub("", line) for line in text.splitlines()))
-    text = CITATION.sub(lambda cite: " x x x" * (cite[1].count(",") + 1), text)
+    text = CITATION.sub(_cite, text)
     return len(WORD.findall(COMMAND.sub(" ", ONE_WORD.sub(" x ", SILENT.sub(" ", text)))))
 
 
