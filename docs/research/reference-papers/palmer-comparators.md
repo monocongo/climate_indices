@@ -183,15 +183,29 @@ column differs from it for PDSI (98.59% there) and PMDI (98.27%), because the li
 were regenerated on 2026-11-22 for the end-of-record changes of ADR-0030 (`1f6fa516`,
 `10ae6aa7`), after the first table was made.
 
-The per-division outputs are not stored. To make them again after `run.sh ... published`
-(the work directory is gitignored):
+The repository does not store the per-division outputs. After `run.sh ... published`, run
+this from the repository root. Each run uses a fresh directory under the gitignored `work/`.
 
 ```bash
-W="$PWD/intercomparison/studies/refimpl-46-pdi-fidelity/work"
-rm -rf "$W/pdi_f-published-per-division" && mkdir -p "$W/pdi_f-published-per-division" && cd "$W/pdi_f-published-per-division"
-split -l 128 -a 3 "$W/pdi_f-published/run/fort.10" t. && split -l 128 -a 3 "$W/pdi_f-published/run/fort.11" p.
-for t in t.*; do rm -rf one && mkdir one && cp "$t" one/fort.10 && cp "p.${t#t.}" one/fort.11 && cp "$W/pdi_f-published/run/fort.14" one/ && (cd one && "$W/pdi_f-published/run/pdi" > /dev/null) && for u in 21 22 23 24; do cat "one/fort.$u" >> "fort.$u"; done; done
-cd "$W/../../../.." && uv run python -I docs/research/reference-papers/containers/palmer-ncei-pdi/smoke_compare.py . "$W/pdi_f-published-per-division"
+(
+  set -eu
+  export LC_ALL=C
+  W="$PWD/intercomparison/studies/refimpl-46-pdi-fidelity/work"
+  run="$W/pdi_f-published/run"
+  out=$(mktemp -d "$W/pdi_f-published-per-division.XXXXXX")
+  split -l 128 -a 3 "$run/fort.10" "$out/t."
+  split -l 128 -a 3 "$run/fort.11" "$out/p."
+  for t in "$out"/t.*; do
+    part=${t##*.}
+    mkdir "$out/$part"
+    mv "$t" "$out/$part/fort.10"
+    mv "$out/p.$part" "$out/$part/fort.11"
+    cp "$run/fort.14" "$out/$part/"
+    (cd "$out/$part" && "$run/pdi" > /dev/null)
+    for u in 21 22 23 24; do cat "$out/$part/fort.$u" >> "$out/fort.$u"; done
+  done
+  uv run python -I docs/research/reference-papers/containers/palmer-ncei-pdi/smoke_compare.py . "$out"
+)
 ```
 
 `isolate.py` makes the same per-division runs from the same rows and counts the months that
