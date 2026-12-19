@@ -13,7 +13,8 @@ executables stay in the work directory. It reuses the REFIMPL-46 and REFIMPL-31 
 ``EXPECTED`` holds the values of the earlier run that issue 1942 reports (Linux, gfortran 13.3.0). They were
 committed here before this script was first run on all of the divisions. The results file gives, for each, the value
 this run observed and whether it prints as the issue printed it. A value that does not reproduce is recorded; it
-does not stop the run. The analysis is exploratory and post hoc: it changes no registered verdict.
+does not stop the run. One check does stop it: the trace build, which adds writes only, must give the output of the
+run it was built from. The analysis is exploratory and post hoc: it changes no registered verdict.
 
 usage:
     isolate.py --work DIR [--results DIR] [--allow-dirty]
@@ -48,6 +49,7 @@ TOLERANCE, REPORTING = fidelity.TOLERANCE, fidelity.REPORTING  # 1e-6 "differs";
 DOUBLE, PUBLISHED = fidelity.DOUBLE, "pdi_f-published"
 INDEXES = fidelity.INDEXES
 YEARS = study.MONTHS // 12  # rows to a division in fort.10 and fort.11
+OUTPUTS = ("fort.21", "fort.22", "fort.23", "fort.24")  # the four index files pdi.f writes
 EXAMPLE = ("4509", 1934, 9)  # the division, year and month that issue 1942 quotes
 
 # Upstream line numbers of pdi.f (SHA-256 e0c58ccb...). A variant adds its statements after the numbered line.
@@ -203,8 +205,16 @@ def per_division(
     return {key: np.concatenate([row[key] for row in rows]) for key in rows[0]}
 
 
-def load_trace(directory: Path) -> tuple[np.ndarray, np.ndarray, list[int]]:
-    """The trace build's two units: the reads, PX2 as each division left it, and the division ids in run order."""
+def load_trace(directory: Path, original: Path) -> tuple[np.ndarray, np.ndarray, list[int]]:
+    """The trace build's two units: the reads, PX2 as each division left it, and the division ids in run order.
+
+    The trace build adds writes only, so its index files must be byte for byte those of ``original``, the run whose
+    source every variant is built from. If one is not, that source did not make the run's output, and no comparison
+    of a variant with the run would mean anything: refused.
+    """
+    for name in OUTPUTS:
+        if (directory / name).read_bytes() != (original / name).read_bytes():
+            raise SystemExit(f"the trace build's {name} is not the run's: pdi_patched.f did not make the run's output")
     reads = np.loadtxt(directory / "fort.50", ndmin=2).reshape(-1, 4)
     left = np.loadtxt(directory / "fort.51", ndmin=2)
     return reads, left[:, 2:].reshape(-1, YEARS, 12), [int(row[0]) for row in left[::YEARS]]
@@ -353,16 +363,8 @@ def isolate(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
         if name != "trace"
     }
     backwards = execute(runs[DOUBLE] / "pdi", soil, reverse(temperature), reverse(precipitation), supplied)
-    outputs = [f"fort.{unit}" for unit in (21, 22, 23, 24)]
-    reads, left, ids, same_outputs = execute(
-        executables["trace"],
-        soil,
-        temperature,
-        precipitation,
-        lambda run: (
-            *load_trace(run),
-            all((run / name).read_bytes() == (runs[DOUBLE] / name).read_bytes() for name in outputs),
-        ),
+    reads, left, ids = execute(
+        executables["trace"], soil, temperature, precipitation, lambda run: load_trace(run, runs[DOUBLE])
     )
     if ids != [int(division) for division in divisions]:
         raise SystemExit("the trace build did not run the divisions in the order of divisions.json")
@@ -406,7 +408,8 @@ def isolate(work: Path, results: Path, allow_dirty: bool) -> dict[str, Any]:
             name: table(one[name], alone) for name in ("clear-px2", "clear-ppr-px1-px3", "zero-at-establishment")
         },
         "forward_vs_reversed_division_order": table(original, backwards),
-        "trace": {**trace_check(reads, left, ids), "outputs_equal_the_original": same_outputs},
+        # load_trace refused a trace build whose index files were not the run's
+        "trace": {**trace_check(reads, left, ids), "outputs_equal_the_original": True},
         "O2_vs_O0": {
             "original": table(one["original-O2"], original),
             "clear-px2": table(one["clear-px2-O2"], one["clear-px2"]),

@@ -296,3 +296,45 @@ def test_isolate_refuses_runs_of_a_subset_of_the_divisions(tmp_path: Path, monke
 
     with pytest.raises(SystemExit, match="pdi_f-supplied-dp: it did not run the 344 divisions of the study"):
         isolate.isolate(tmp_path / "work", tmp_path / "results", allow_dirty=False)
+
+
+def _trace_run(
+    run: Path, original: Path, reads: list[tuple[int, int, int, float]], left: np.ndarray, ids: list[int]
+) -> None:
+    """What the trace build leaves: unit 50, unit 51 and the four index files, beside the run they should equal."""
+    for directory in (run, original):
+        directory.mkdir()
+        for name in isolate.OUTPUTS:
+            (directory / name).write_text(f"the contents of {name}")
+    (run / "fort.50").write_text(
+        "".join(f"{d:04d}{year:5d}{month:5d}{value:26.17E}\n" for d, year, month, value in reads)
+    )
+    (run / "fort.51").write_text(
+        "".join(
+            f"{division:04d}{year + 1:5d}" + "".join(f"{value:26.17E}" for value in left[row, year]) + "\n"
+            for row, division in enumerate(ids)
+            for year in range(isolate.YEARS)
+        )
+    )
+
+
+def test_load_trace_reads_the_reads_the_array_each_division_left_and_the_run_order(tmp_path: Path) -> None:
+    ids = [4509, 101]
+    left = np.zeros((2, isolate.YEARS, 12))
+    left[0, 4, 5] = -1.5  # 4509, fifth year, June
+    left[1, 127, 11] = 0.25  # 101, last year, December
+    _trace_run(tmp_path / "trace", tmp_path / "run", [(101, 5, 6, -1.5), (101, 128, 12, 0.0)], left, ids)
+
+    reads, dumps, order = isolate.load_trace(tmp_path / "trace", tmp_path / "run")
+
+    assert reads.tolist() == [[101.0, 5.0, 6.0, -1.5], [101.0, 128.0, 12.0, 0.0]]
+    assert np.array_equal(dumps, left)
+    assert order == ids
+
+
+def test_load_trace_refuses_a_trace_build_whose_index_files_are_not_the_runs(tmp_path: Path) -> None:
+    _trace_run(tmp_path / "trace", tmp_path / "run", [(101, 5, 6, -1.5)], np.zeros((1, isolate.YEARS, 12)), [101])
+    (tmp_path / "trace/fort.23").write_text("another PHDI")  # pdi_patched.f is not what made the run
+
+    with pytest.raises(SystemExit, match=r"the trace build's fort\.23 is not the run's"):
+        isolate.load_trace(tmp_path / "trace", tmp_path / "run")
