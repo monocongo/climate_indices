@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +29,10 @@ def test_variant_inserts_after_the_one_line_that_equals_the_numbered_upstream_li
 
     assert isolate.variant(patched, upstream, ((2, "x\ny\n"),)) == "a\nadded by instrument.py\nb \nx\ny\nc\n"
     assert isolate.variant(patched, upstream, ((3, "z\n"), (1, "x\n"))) == "a\nx\nadded by instrument.py\nb \nc\nz\n"
+    # as the trace build does it: the first insert moves the line the second one goes after
+    assert (
+        isolate.variant(patched, upstream, ((1, "x\ny\n"), (3, "z\n"))) == "a\nx\ny\nadded by instrument.py\nb \nc\nz\n"
+    )
 
 
 def test_variant_refuses_an_anchor_that_is_absent_or_repeated() -> None:
@@ -47,9 +54,11 @@ def test_every_inserted_statement_is_valid_fixed_form() -> None:
     assert all(text.endswith("\n") for inserts in isolate.VARIANTS.values() for _, text in inserts)
 
 
-def _input(ids: list[int]) -> str:
+def _input(ids: list[int], value: float = 1.0) -> str:
     """Rows as prep.py writes them: a division id, a year, then values; 128 years to a division."""
-    return "".join(f"{division:4d} {1895 + year:4d}   1.00\n" for division in ids for year in range(isolate.YEARS))
+    return "".join(
+        f"{division:4d} {1895 + year:4d} {value:6.2f}\n" for division in ids for year in range(isolate.YEARS)
+    )
 
 
 def test_blocks_hold_one_division_each_and_reverse_keeps_the_years_in_order() -> None:
@@ -72,21 +81,88 @@ def test_blocks_refuse_input_that_is_not_whole_divisions() -> None:
         isolate.blocks("".join(rows[1:129] + rows[:1] + rows[129:]))
 
 
+def _no_program(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """Run nothing in place of the executable, and return the commands that would have run."""
+    commands: list[list[str]] = []
+
+    def run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(isolate.subprocess, "run", run)
+    return commands
+
+
+def test_execute_stages_each_input_under_the_unit_pdi_f_reads_it_from(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commands = _no_program(monkeypatch)
+    soil = tmp_path / "soilcnst"
+    soil.write_bytes(b"soil constants")
+
+    staged = isolate.execute(
+        executable=tmp_path / "pdi",
+        soil=soil,
+        temperature="temperature rows",
+        precipitation="precipitation rows",
+        load=lambda run: {path.name: path.read_bytes() for path in run.iterdir()},
+    )
+
+    assert staged == {
+        "fort.10": b"temperature rows",
+        "fort.11": b"precipitation rows",
+        isolate.exploratory.FORT14: b"soil constants",
+    }
+    assert commands == [[str(tmp_path / "pdi")]]
+
+
+def test_per_division_gives_each_process_its_own_rows_and_keeps_the_order_of_the_divisions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_program(monkeypatch)
+    soil = tmp_path / "soilcnst"
+    soil.write_bytes(b"")
+    ids = [4509, 101, 102]
+
+    def load(run: Path, divisions: Sequence[str]) -> dict[str, np.ndarray]:
+        def staged(name: str) -> list[float]:
+            rows = (run / name).read_text().splitlines()
+            assert len(rows) == isolate.YEARS
+            return [float(rows[0].split()[0]), float(rows[0].split()[2])]  # the division id and the value
+
+        (division,) = divisions
+        return {name: np.array([[float(division), *staged(name)]]) for name in ("fort.10", "fort.11")}
+
+    stages = isolate.per_division(
+        executable=tmp_path / "pdi",
+        soil=soil,
+        temperature=_input(ids, value=1.0),
+        precipitation=_input(ids, value=2.0),
+        divisions=[f"{division:04d}" for division in ids],
+        load=load,
+    )
+
+    # per division, in the order given: the division the loader was asked for, whose rows it found, and their value
+    assert stages["fort.10"].tolist() == [[division, division, 1.0] for division in ids]
+    assert stages["fort.11"].tolist() == [[division, division, 2.0] for division in ids]
+
+
 def test_trace_check_compares_each_read_with_what_the_previous_division_left() -> None:
+    ids = [4509, 101, 102]  # the order the divisions ran in, which is not the numeric order
     dumps = np.zeros((3, isolate.YEARS, 12))
-    dumps[0, 4, 5] = -1.5  # division 101 left -1.5 in its fifth year, June
+    dumps[0, 4, 5] = -1.5  # division 4509 left -1.5 in its fifth year, June
     dumps[1, 9, 0] = -0.25
     reads = np.array(
         [
-            [101.0, 3.0, 2.0, 0.0],  # the first division has no predecessor: zero is what it should read
-            [102.0, 5.0, 6.0, -1.5],  # what 101 left
-            [102.0, 7.0, 1.0, 0.0],  # 101 left zero there
-            [4509.0, 10.0, 1.0, -0.25],  # what 102 left
-            [4509.0, 5.0, 6.0, -1.5],  # 102 left zero there: this is two divisions old, so it is not equal
+            [4509.0, 3.0, 2.0, 0.0],  # the first division has no predecessor: zero is what it should read
+            [101.0, 5.0, 6.0, -1.5],  # what 4509 left
+            [101.0, 7.0, 1.0, 0.0],  # 4509 left zero there
+            [102.0, 10.0, 1.0, -0.25],  # what 101 left
+            [102.0, 5.0, 6.0, -1.5],  # 101 left zero there: this is two divisions old, so it is not equal
         ]
     )
 
-    assert isolate.trace_check(reads, dumps, [101, 102, 4509]) == {
+    assert isolate.trace_check(reads, dumps, ids) == {
         "reads": 5,
         "equal_to_what_the_previous_division_left": 4,
         "nonzero": 3,
@@ -95,7 +171,7 @@ def test_trace_check_compares_each_read_with_what_the_previous_division_left() -
     }
 
     reads[0, 3] = 2.0  # the first division read something
-    checked = isolate.trace_check(reads, dumps, [101, 102, 4509])
+    checked = isolate.trace_check(reads, dumps, ids)
     assert (checked["equal_to_what_the_previous_division_left"], checked["nonzero_in_the_first_division"]) == (3, 1)
 
 
@@ -138,6 +214,13 @@ def test_check_flags_a_value_that_does_not_print_as_the_ticket_printed_it() -> N
     assert isolate.check(document, {"a/months": 6})["a/months"]["reproduced"] is False
     with pytest.raises(KeyError):
         isolate.check(document, {"a/absent": 1})  # a misspelt expectation must not pass unseen
+
+
+def test_the_stored_results_hold_what_check_makes_of_the_expected_values() -> None:
+    """Every expected path is in the committed results, and each stored flag is the one ``check`` gives."""
+    stored = json.loads((isolate.fidelity.RESULTS / "isolation.json").read_text(encoding="utf-8"))
+
+    assert isolate.check(stored, isolate.EXPECTED) == stored["expectations"]
 
 
 def test_isolate_refuses_modified_fixtures_even_with_allow_dirty(
