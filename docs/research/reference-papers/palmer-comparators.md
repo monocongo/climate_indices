@@ -162,7 +162,7 @@ REFIMPL-48 found it: the table is from a run of all 344 divisions in one `pdi.f`
 which a division inherits one array element from the division before it
 ([`pdi-f-fidelity.md`](pdi-f-fidelity.md) section 4.4, ledger P48-X).
 
-The same program rerun with one process per division, 2026-12-19 at commit `a31a6725`, with
+The same program rerun with one process per division, 2026-12-19 at commit `5a1e69d0`, with
 `smoke_compare.py` unchanged:
 
 | Index | Run | vs library fixtures: within 0.05 | vs nClimDiv: within 0.05 | vs nClimDiv: months > 1 of 528,384 |
