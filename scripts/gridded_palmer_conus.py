@@ -530,6 +530,9 @@ def cell_differences(a: np.ndarray, b: np.ndarray, lat: np.ndarray, lon: np.ndar
     Differences are of the stored values, in ``float64``. ``at_least`` counts finite pairs that differ by at
     least each of :data:`THRESHOLDS` in absolute value; ``one_ulp`` and ``more_than_one_ulp`` count them by the
     number of representable values between the two, which separates a last-bit difference from a larger one.
+
+    Values are compared as numbers: ``-0.0`` equals ``0.0``, and two NaNs of different bit patterns agree. A
+    difference of bits only is in the digests of the caller's record (``digest_equal``), not in these counts.
     """
     steps = a.reshape(-1, a.shape[-1])
     others = b.reshape(-1, b.shape[-1])
@@ -606,6 +609,9 @@ def compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> No
 
     Each store is checked against its own manifest before any of its values is used. The record separates
     differences already in the prepared ``float64`` inputs from differences in the stored outputs.
+
+    Only the land cells of the prepared file are read from each store, as the manifests' digests cover only
+    those; the ocean cells of a store are neither read nor compared.
     """
     # the first runs and the A2 and A3 ``prepare`` wrote no array checksums
     manifest_a, record_a, cells_a = _run_inputs(npz_a, run_a, allow_unchecked=True)
