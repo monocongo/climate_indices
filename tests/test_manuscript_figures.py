@@ -1012,6 +1012,10 @@ def _pdsi_of(report: dict[str, Any], output: str = "pdsi") -> dict[str, Any]:
     ("damage", "match"),
     [
         (lambda report: report["divisions"].pop("0101"), "must hold 344 divisions"),
+        (
+            lambda report: report["divisions"].update({"01}01": report["divisions"].pop("0101")}),
+            "each keyed by four digits",
+        ),
         (lambda report: report["divisions"]["0101"].pop("pdsi"), "division 0101 has no pdsi block"),
         (lambda report: _pdsi_of(report).update({"rust_sha256": "abc"}), "division 0101 pdsi lacks digests"),
         (lambda report: _pdsi_of(report).update({"max_abs": False}), "division 0101 pdsi lacks digests"),
@@ -1034,6 +1038,7 @@ def _pdsi_of(report: dict[str, Any], output: str = "pdsi") -> dict[str, Any]:
     ],
     ids=[
         "division-missing",
+        "division-key-not-four-digits",
         "no-pdsi-block",
         "short-digest",
         "boolean-maximum",
@@ -1215,8 +1220,10 @@ def test_table7_refuses_a_malformed_result(
         (lambda doc: doc.pop("revision"), "differ or are missing"),
         (lambda doc: doc["revision"].pop("commit"), "differ or are missing"),
         (lambda doc: doc["hardware"].pop("platform"), "differ or are missing"),
+        (lambda doc: doc["revision"].update({"commit": "ab}cdefg" + "0" * 32}), "differ or are missing"),
+        (lambda doc: doc["revision"].update({"commit": "379c6962"}), "differ or are missing"),
     ],
-    ids=["dirty", "no-revision", "no-commit", "no-platform"],
+    ids=["dirty", "no-revision", "no-commit", "no-platform", "commit-not-hexadecimal", "commit-abbreviated"],
 )
 def test_table7_refuses_results_that_agree_but_are_unfit(
     damage: Callable[[Any], None], match: str, tmp_path: Path

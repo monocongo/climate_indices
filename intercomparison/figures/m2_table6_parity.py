@@ -69,9 +69,11 @@ def _check(target: str, report: Any) -> dict[str, dict[str, Any]]:
     """The ``pdsi`` block of each division, once the report's own summary is shown to follow from them."""
     divisions = report.get("divisions") if isinstance(report, dict) else None
     _require(
-        isinstance(divisions, dict) and len(divisions) == DIVISIONS == report.get("divisions_count"),
+        isinstance(divisions, dict)
+        and len(divisions) == DIVISIONS == report.get("divisions_count")
+        and all(re.fullmatch(r"\d{4}", division) for division in divisions),
         target,
-        f"must hold {DIVISIONS} divisions",
+        f"must hold {DIVISIONS} divisions, each keyed by four digits",
     )
     toolchain = report.get("toolchain")
     machine, system = TOOLCHAIN[target]

@@ -11,6 +11,7 @@ its own notes (hardware, repetitions, equivalence rule, footnotes), so the capti
 
 from __future__ import annotations
 
+import re
 import statistics
 from pathlib import Path
 from typing import Any
@@ -52,6 +53,7 @@ def _same_run(docs: dict[str, dict[str, Any]]) -> dict[str, Any]:
             not isinstance(hardware, dict)
             or not isinstance(revision, dict)
             or not isinstance(revision.get("commit"), str)
+            or not re.fullmatch(r"[0-9a-f]{40}", revision["commit"])
             or not isinstance(hardware.get("core_levels"), list)
             or not all(isinstance(level, dict) for level in hardware["core_levels"])
             or any(k not in doc or doc[k] != first[k] for k in SAME_RUN)
