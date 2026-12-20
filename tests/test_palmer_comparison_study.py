@@ -8,7 +8,7 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from types import ModuleType
 
 import numpy as np
@@ -781,6 +781,14 @@ def test_main_writes_the_summary_and_asks_for_what_a_command_needs(tmp_path: Pat
     for argv in (["summary"], ["pdi-per-process"]):
         with pytest.raises(SystemExit, match="2"):
             exploratory.main(argv)
+
+
+def test_windows_input_paths_match_the_registered_manifest(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(study, "ROOT", PureWindowsPath("C:/repo"))
+    monkeypatch.setattr(study.contract, "sha256_file", lambda _: "0" * 64)
+    paths = study.input_manifest(["0101"])["inputs"]
+    assert "tests/fixture/palmer/0101/temps.npy" in paths
+    assert "tests/fixture/palmer/0101/pet.npy" in paths
 
 
 def test_the_input_check_ignores_temps_npy_but_not_the_other_inputs(
