@@ -55,12 +55,20 @@ def _same_run(docs: dict[str, dict[str, Any]]) -> dict[str, Any]:
             or not isinstance(revision.get("commit"), str)
             or not re.fullmatch(r"[0-9a-f]{40}", revision["commit"])
             or not isinstance(hardware.get("core_levels"), list)
-            or not all(isinstance(level, dict) for level in hardware["core_levels"])
+            or not all(
+                isinstance(level, dict)
+                and isinstance(level.get("name"), str)
+                and type(level.get("physical_cores")) is int
+                for level in hardware["core_levels"]
+            )
+            or not all(isinstance(hardware.get(k), str) for k in ("processor", "platform", "python", "numpy"))
+            or not all(type(hardware.get(k)) is int for k in ("logical_cpus", "memory_bytes"))
+            or not isinstance(doc.get("equivalence"), str)
             or any(k not in doc or doc[k] != first[k] for k in SAME_RUN)
             or any(k not in hardware or hardware[k] != first["hardware"][k] for k in SAME_HARDWARE)
         ):
             raise SystemExit(
-                f"palmer_performance_{command}: revision, repetitions, equivalence or hardware differ or are missing"
+                f"palmer_performance_{command}: revision, repetitions, equivalence or hardware differ or are missing or mistyped"
             )
     if first["revision"].get("dirty") is not False:
         raise SystemExit("the performance results were not measured at a clean commit")
@@ -250,7 +258,10 @@ def _notes(cells: _Cells, run: dict[str, Any]) -> list[list[str]]:
             ("equivalence", "equivalence", run["equivalence"], tex(run["equivalence"])),
         )
     }
-    if "-O0" not in comparators["recipes"]["pdi_f-supplied-dp"]["gfortran_flags"]:
+    recipes = comparators.get("recipes")
+    recipe = recipes.get("pdi_f-supplied-dp") if isinstance(recipes, dict) else None
+    flags = recipe.get("gfortran_flags") if isinstance(recipe, dict) else None
+    if not isinstance(flags, str) or "-O0" not in flags:
         raise SystemExit("the pdi.f recipe is no longer built with -O0")
     _, _, jonking93 = cells.row("comparators", implementation="jonking93", index="pdsi", mode="loop")
     if any("amd64" not in str(sample.get("emulation")) for sample in jonking93["samples"]):

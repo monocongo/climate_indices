@@ -1145,6 +1145,8 @@ RUST_BLOCK = {"workload": "divisions", "mode": "block", "backend": "rust"}
         ("library", lambda doc: doc["hardware"].pop("numpy"), "differ or are missing"),
         ("comparators", lambda doc: doc["hardware"].update({"core_levels": [4]}), "differ or are missing"),
         ("library", lambda doc: doc.update({"repetitions": 0}), "is not a complete library result"),
+        ("comparators", lambda doc: doc.pop("recipes"), "-O0"),
+        ("comparators", lambda doc: doc.update({"recipes": []}), "-O0"),
         ("comparators", lambda doc: doc["rows"].append("junk"), "is not a complete comparators result"),
         (
             "comparators",
@@ -1196,6 +1198,8 @@ RUST_BLOCK = {"workload": "divisions", "mode": "block", "backend": "rust"}
         "hardware-field-missing",
         "core-levels-not-objects",
         "no-repetitions",
+        "recipes-missing",
+        "recipes-not-an-object",
         "row-not-an-object",
         "sample-not-an-object",
         "row-covers-fewer-series",
@@ -1222,8 +1226,27 @@ def test_table7_refuses_a_malformed_result(
         (lambda doc: doc["hardware"].pop("platform"), "differ or are missing"),
         (lambda doc: doc["revision"].update({"commit": "ab}cdefg" + "0" * 32}), "differ or are missing"),
         (lambda doc: doc["revision"].update({"commit": "379c6962"}), "differ or are missing"),
+        (lambda doc: doc["hardware"].update({"logical_cpus": "ten"}), "or mistyped"),
+        (lambda doc: doc["hardware"].update({"memory_bytes": "32 GiB"}), "or mistyped"),
+        (lambda doc: doc["hardware"].update({"processor": ["Apple M5"]}), "or mistyped"),
+        (lambda doc: doc["hardware"]["core_levels"][0].update({"name": ["Super"]}), "or mistyped"),
+        (lambda doc: doc["hardware"]["core_levels"][0].update({"physical_cores": "4"}), "or mistyped"),
+        (lambda doc: doc.update({"equivalence": None}), "or mistyped"),
     ],
-    ids=["dirty", "no-revision", "no-commit", "no-platform", "commit-not-hexadecimal", "commit-abbreviated"],
+    ids=[
+        "dirty",
+        "no-revision",
+        "no-commit",
+        "no-platform",
+        "commit-not-hexadecimal",
+        "commit-abbreviated",
+        "logical-cpus-text",
+        "memory-text",
+        "processor-list",
+        "core-level-name-list",
+        "core-level-cores-text",
+        "equivalence-null",
+    ],
 )
 def test_table7_refuses_results_that_agree_but_are_unfit(
     damage: Callable[[Any], None], match: str, tmp_path: Path
@@ -1282,6 +1305,7 @@ POOL = {"workload": "grid", "mode": "pool", "backend": "rust", "blocks": 64, "th
         (lambda doc: _library_row(doc, **POOL).update({"n_series": 5}), "same series and months"),
         (lambda doc: doc["hardware"].update({"core_levels": [4]}), "Super cores"),
         (lambda doc: _timed(_library_row(doc, **POOL), 0.0), "no summary that follows"),
+        (lambda doc: _library_row(doc, **POOL).update({"n_series": [344]}), "same series and months"),
     ],
     ids=[
         "pair-missing",
@@ -1292,6 +1316,7 @@ POOL = {"workload": "grid", "mode": "pool", "backend": "rust", "blocks": 64, "th
         "size-differs",
         "core-level-not-an-object",
         "wall-zero",
+        "size-not-a-number",
     ],
 )
 def test_fig5_refuses_a_malformed_result(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:

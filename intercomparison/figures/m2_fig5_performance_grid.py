@@ -53,8 +53,8 @@ def render(out: Path, ledger: Ledger) -> None:
                 i, row = found[0]
                 ledger.add(f"perf-grid-blocks-{blocks}", row["blocks"], f"{row['blocks']}", path, f"rows.{i}.blocks")
             lines[backend, blocks] = {key: np.array([s[key] for s in rows]) for key in ("median_s", "min_s", "max_s")}
-    sizes = {(row.get("n_series"), row.get("n_months")) for row in used}
-    if len(sizes) != 1 or not all(type(n) is int for size in sizes for n in size):
+    sizes = [(row.get("n_series"), row.get("n_months")) for row in used]
+    if not all(type(n) is int for size in sizes for n in size) or len(set(sizes)) != 1:
         raise SystemExit("the grid rows do not all cover the same series and months")
     with style():
         fig = Figure(figsize=(FULL_WIDTH_IN, 3.6), layout="constrained")
