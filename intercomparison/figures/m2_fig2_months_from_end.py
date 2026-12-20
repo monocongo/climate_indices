@@ -75,5 +75,5 @@ def render(out: Path, ledger: Ledger) -> None:
         ax.set_xlim(0, RECORD_MONTHS // 12)
         ax.set_xlabel("Years before the end of the record")
         ax.set_ylabel("Differing PDSI months in the year")
-        ax.legend(loc="upper right", frameon=False)
+        ax.legend(loc="lower right", frameon=False)
         save(fig, out, "figure2-months-from-end.pdf")
