@@ -11,7 +11,8 @@ import gzip
 import hashlib
 import json
 import re
-from collections.abc import Iterator
+import statistics
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,12 @@ STUDY31 = "refimpl-31-palmer"
 RESULTS31 = ROOT / "intercomparison/studies" / STUDY31 / "results"
 PREREG31 = ROOT / "docs/research/reference-papers/palmer-comparison-prereg.md"
 REPORT31 = ROOT / "docs/research/reference-papers/palmer-comparison.md"
+STUDY29 = "refimpl-29-divergence"
+RESULTS29 = ROOT / "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+STUDY34 = "refimpl-34-parity"
+RESULTS34 = ROOT / "intercomparison/studies/refimpl-34-parity/results"
+STUDY35 = "refimpl-35-performance"
+RESULTS35 = ROOT / "benchmarks/results"
 
 # Pairs of the REFIMPL-31 comparison, in the order the tables and figures show them: library
 # backends, the pdsi() lineage, the scpdsi() lineage, then every pair against nClimDiv.
@@ -97,6 +104,7 @@ RC = {
     "axes.prop_cycle": mpl.cycler(color=CATEGORICAL),
 }
 
+MIDRULE = r"\midrule"
 HEX = re.compile(r"\b[0-9a-f]{40,64}\b")
 KEY = re.compile(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?")
 TEX = str.maketrans(
@@ -151,17 +159,37 @@ class Ledger:
     def text(self, path: Path, study: str) -> str:
         return self._read(path, study).decode("utf-8")
 
-    def add(self, key: str, value: Any, text: str, source: Path, metric: str) -> str:
-        """Record ``value`` as printed (``text``) under ``key`` and return ``text`` for the table cell."""
+    def _cite(self, key: str, paths: Sequence[Path]) -> tuple[list[str], str]:
+        """The names and the one study of ``paths``, after checking that ``key`` is new and every path was read."""
         if not KEY.fullmatch(key):
             raise SystemExit(f"ledger key {key!r} is not lower-case letters, digits, '.' and '-'")
         if key in self.entries:
             raise SystemExit(f"duplicate ledger key {key!r}")
-        name = rel(source)
-        if name not in self.sources:
-            raise SystemExit(f"ledger key {key!r} cites {name}, which was not read")
-        study = self.sources[name]["study"]
+        names = [rel(path) for path in paths]
+        for name in names:
+            if name not in self.sources:
+                raise SystemExit(f"ledger key {key!r} cites {name}, which was not read")
+        studies = {self.sources[name]["study"] for name in names}
+        if len(studies) != 1:
+            raise SystemExit(f"ledger key {key!r} cites {len(studies)} studies; it must cite sources of one")
+        return names, studies.pop()
+
+    def add(self, key: str, value: Any, text: str, source: Path, metric: str) -> str:
+        """Record ``value`` as printed (``text``) under ``key`` and return ``text`` for the table cell.
+
+        ``metric`` is the dotted path of the stored value, or of the container whose length it is.
+        """
+        (name,), study = self._cite(key, [source])
         self.entries[key] = {"value": value, "text": text, "study": study, "source": name, "metric": metric}
+        return text
+
+    def derive(self, key: str, value: Any, text: str, sources: Sequence[Path], how: str) -> str:
+        """Record a value computed from stored ones, as ``add`` does for a stored value.
+
+        ``how`` says what was computed, so a reader can redo it from ``sources`` (each must have been read).
+        """
+        names, study = self._cite(key, sources)
+        self.entries[key] = {"value": value, "text": text, "study": study, "sources": names, "derived": how}
         return text
 
     def write(self, out: Path) -> None:
@@ -202,6 +230,48 @@ def study31(ledger: Ledger) -> None:
     }
 
 
+def performance(ledger: Ledger, command: str) -> tuple[Path, dict[str, Any]]:
+    """The one committed ``palmer_performance_<command>_*.json``, read through ``ledger``."""
+    found = sorted(RESULTS35.glob(f"palmer_performance_{command}_*.json"))
+    if len(found) != 1:
+        raise SystemExit(f"expected one palmer_performance_{command}_*.json in {RESULTS35}, found {len(found)}")
+    doc = ledger.json(found[0], STUDY35)
+    if (
+        not isinstance(doc, dict)
+        or doc.get("command") != command
+        or not isinstance(doc.get("rows"), list)
+        or type(doc.get("repetitions")) is not int
+    ):
+        raise SystemExit(f"{rel(found[0])} is not a complete {command} result")
+    return found[0], doc
+
+
+def performance_row(doc: dict[str, Any], **match: Any) -> tuple[int, dict[str, Any]]:
+    """The position and body of the one row whose fields equal ``match``, once its summary is checked.
+
+    The summary must exist and be the median, minimum and maximum of the samples' wall clock, one
+    sample per stored repetition: a row without one, or with one that does not follow from its
+    samples, is refused rather than drawn.
+    """
+    hits = [(i, row) for i, row in enumerate(doc["rows"]) if all(row.get(k) == v for k, v in match.items())]
+    if len(hits) != 1:
+        raise SystemExit(f"{doc['command']}: expected one row matching {match}, found {len(hits)}")
+    i, row = hits[0]
+    summary, samples = row.get("summary"), row.get("samples")
+    walls = [sample.get("wall_s") for sample in samples] if isinstance(samples, list) else []
+    if (
+        not isinstance(summary, dict)
+        or len(walls) != doc["repetitions"]
+        or not all(is_number(wall) for wall in walls)
+        or (summary.get("median_s"), summary.get("min_s"), summary.get("max_s"))
+        != (statistics.median(walls), min(walls), max(walls))
+    ):
+        raise SystemExit(
+            f"{doc['command']} rows.{i} {match}: no summary that follows from its {doc['repetitions']} samples"
+        )
+    return i, row
+
+
 def sig(x: float, digits: int) -> str:
     """``x`` to ``digits`` significant figures; scientific notation below 0.001 or from 100,000.
 
@@ -223,6 +293,11 @@ def pct(share: float) -> str:
     if value == 0:
         return "0"
     return f"{value:.1f}" if value >= 1 else sig(value, 2)
+
+
+def is_number(x: Any) -> bool:
+    """A JSON number: an ``int`` or ``float``, and not a ``bool``."""
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
 def count(n: int) -> str:
@@ -266,15 +341,18 @@ def _write(path: Path, text: str) -> None:
 
 
 def write_table(out: Path, name: str, colspec: str, head: list[str], rows: list[list[str]]) -> None:
-    """A booktabs ``tabular`` fragment for ``\\input``; ``head`` lines are written as given."""
-    body = [" & ".join(row) + r" \\" for row in rows]
+    """A booktabs ``tabular`` fragment for ``\\input``; ``head`` lines are written as given, then a rule.
+
+    A row that is ``[MIDRULE]`` writes a rule and no cells; with no ``head`` the rows follow the top rule.
+    """
+    body = [row[0] if row == [MIDRULE] else " & ".join(row) + r" \\" for row in rows]
     lines = [
         f"% Generated by intercomparison/figures/make.py ({name}); do not edit.",
         "% Needs \\usepackage{booktabs}. Sources and checksums: ../numbers.json.",
         rf"\begin{{tabular}}{{{colspec}}}",
         r"\toprule",
         *head,
-        r"\midrule",
+        *([r"\midrule"] if head else []),
         *body,
         r"\bottomrule",
         r"\end{tabular}",
