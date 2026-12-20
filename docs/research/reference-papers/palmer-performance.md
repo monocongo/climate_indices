@@ -3,7 +3,22 @@
 REFIMPL-35 ([#1637](https://github.com/monocongo/climate_indices/issues/1637)). Measurements, method and
 limits are in `benchmarks/README.md`, "Palmer family performance". Raw samples are in
 the three `benchmarks/results/palmer_performance_*.json` files listed there; every value comes from those files
-(`uv run benchmarks/palmer_performance.py report <files>`). Not rendered.
+(`uv run benchmarks/palmer_performance.py report <files>`). Rendered for manuscript 2 as Table 7 and Figure 5 by
+`uv run python intercomparison/figures/make.py`, within the scope below.
+
+## Manuscript 2 scope
+
+Manuscript 2 reports the standard family only (maintainer, 2026-12-18; "Paper B first" in map issue
+[#1602](https://github.com/monocongo/climate_indices/issues/1602)), so the table and figure cover `pdsi()`. They leave out the
+`scpdsi()` rows, the `ktripa` rows and the Rust `scpdsi()` line of the figure. The stored files keep all of them.
+
+- **Vectorization block**: `pdsi()` on the 344 divisions and on the T4 subset, each backend.
+- **Compiled-kernel block**: Python paired with Rust for each workload and mode, as one row per pair: the series loop, the
+  divisions loop and block, the subset loop and block, and the grid block (one eager block).
+- **Other-implementations block**: the `pdsi` rows of `pdi.f`, `JonKing93/pdsi` and `Sibada/scPDSI`, with the library's
+  divisions loop rows (Python and Rust) as the reference, and each implementation's start-up time.
+- **Notes**: the table carries the hardware record, the repetitions and the equivalence rule, read from the stored files, and the
+  four footnotes below, so the caption states no number. A cell that cannot be separated reads "not separable".
 
 ## Table
 
