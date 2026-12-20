@@ -2,7 +2,7 @@
 % Sources: docs/research/reference-papers/literature.md (Manuscript 2), docs/research/reference-papers/portfolio.md (working claim).
 % ledger-allow: 1e-9
 \section{Introduction}\label{sec:introduction}
-The Palmer Drought Severity Index (PDSI) and its relatives are the longest-running drought measures in the United States.
+The Palmer Drought Severity Index (PDSI) and its relatives remain in operational use in the United States.
 The National Centers for Environmental Information (NCEI) publish the PDSI, the Palmer Hydrological Drought Index (PHDI), the Palmer Modified Drought Index (PMDI) and the Palmer Z-Index for every climate division in the nClimDiv dataset \citep{vose2014}, and the computation traces to Palmer's report \citep{palmer1965}.
 The index has known limitations and assumptions \citep{alley1984}, and it is sensitive to its calibration coefficients, including the choice of potential evapotranspiration \citep{karl1986}.
 A user who wants these indices from software meets a further difficulty: the available implementations descend from different recursions, give different numbers, and rarely say why.
@@ -14,13 +14,13 @@ Three kinds of prior work are close, and none answers the question.
 
 This paper reports a validation, a provenance record and a measured divergence for the Palmer family in the open-source \texttt{climate\_indices} library.
 It makes three contributions.
-First, it traces \pending{provenance-step-count} steps of two established Palmer lineages to the source statements and to the code lines that realize them, so that a reader can re-walk each step (Section~\ref{sec:algorithm}).
+First, it traces \pending{provenance-standard-step-count} steps, those of the standard computation and the spell recursion of the second lineage, to the source statements and to the code lines that realize them, so that a reader can re-walk each step (Section~\ref{sec:algorithm}).
 Two steps, the PHDI and the PMDI, rest on secondary descriptions because no source we opened gives their formula, and the trace says so.
 Second, it validates the standard path against four kinds of reference, each reported under the evidence class that \texttt{VALIDATION.md} in the repository assigns it, with no comparison upgrading another (Section~\ref{sec:validation}).
-Third, it quantifies the divergence between the two lineages' recursions on the operational 344-division product and attributes it to code-level mechanisms (Section~\ref{sec:divergence}).
+Third, it quantifies the divergence between the two lineages' recursions, run on the library's own Z-Index for the \ledger{divisions} divisions of the operational nClimDiv product, and attributes it to code-level mechanisms (Section~\ref{sec:divergence}).
 Reproducibility across the Python and Rust backends and across platforms, and performance, follow (Sections~\ref{sec:reproducibility} and~\ref{sec:performance}).
 
-We found no earlier work that combines a statement-level trace of two lineages with a measured, mechanism-level divergence between them on a national product.
+We found no earlier work that combines a statement-level trace of two lineages with a measured, mechanism-level divergence between them across the divisions of a national product.
 That statement rests on the literature we could read.
 Some works that bear on the question we did not read, and Section~\ref{sec:limitations} lists them.
 A published trace at equation-and-coefficient resolution that also reports the month share and per-mechanism decomposition of the disagreement on a national product would narrow it.
