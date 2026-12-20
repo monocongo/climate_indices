@@ -18,7 +18,7 @@ They are regression coverage, not evidence of correctness, and no comparison bel
 We transcribed six of its tables twice from the scan, the second pass blind, and audited the arithmetic of the print itself before comparing anything: each column sum, each identity such as $d = P - \hat P$, and each recurrence.
 The print contains arithmetic inconsistencies.
 We left them uncorrected in the transcription and handled each in the tests; three lie in the recursion table.
-Tolerances were fixed from the print precision before the library was run: 0.01~in for the water balance, 0.02 for $X$, and otherwise bounds propagated from the rounding of the printed inputs.
+The tolerances were fixed from the print precision before the library was run: 0.01~in for the water balance and 0.02 for $X$; the bounds for the other stages propagate the rounding of the printed inputs, and one of them was corrected once after the first run for a rounding that the print documents.
 
 From the printed state, the water-balance step reproduces the printed columns within 0.01~in in \pending{literature-water-balance-months-within} of \pending{literature-water-balance-months} months; the cause of the exceptions is not established.
 The CAFEC coefficients lie inside the interval that the rounding of the printed means implies in \pending{literature-coefficient-cases-within} of \pending{literature-coefficient-cases} testable cases.
@@ -50,7 +50,7 @@ We fetched the file \url{https://www.ncei.noaa.gov/pub/data/nidis/software/ncei/
 A static map assigns every statement block of the file, from the water balance to the final assignment, to the code that does the same arithmetic, and marks each exception as a recorded divergence.
 
 The Z-Index agrees with this build in every division, to \ledger{h1a-z-max-d} (Figure~\ref{fig:stage-chain}), and the water balance, the coefficients, $K$ and the departure agree to \pending{fidelity-stage-max-diff}.
-Before the end-of-record decisions of Section~\ref{sec:implementation}, no month of the PDSI, PHDI or PMDI differed by more than \ledger{perproc-tolerance}, and the largest difference was \pending{fidelity-before-flush-max-diff}.
+Before the end-of-record decisions of Section~\ref{sec:implementation}, no month of the PDSI, PHDI or PMDI differed by more than \ledger{perproc-tolerance}, and the largest difference over the three indices was \pending{fidelity-before-flush-max-diff}.
 Since those decisions, \ledger{perproc-pdsi-per-process-months} PDSI, \ledger{perproc-phdi-per-process-months} PHDI and \ledger{perproc-pmdi-per-process-months} PMDI months differ from the program run one division per process.
 All lie in the last two years of the record, and each is attributed, by library revision, to one of the two decisions that depart from the file.
 
