@@ -1212,6 +1212,11 @@ RUST_BLOCK = {"workload": "divisions", "mode": "block", "backend": "rust"}
             lambda doc: _staged(_perf_row(doc, implementation="ncei-pdi.f", index="pdsi", mode="program"), -1.0),
             "no water_balance_s",
         ),
+        (
+            "comparators",
+            lambda doc: _staged(_perf_row(doc, implementation="ncei-pdi.f", index="pdsi", mode="program"), None),
+            "no water_balance_s",
+        ),
     ],
     ids=[
         "summary-none",
@@ -1249,6 +1254,7 @@ RUST_BLOCK = {"workload": "divisions", "mode": "block", "backend": "rust"}
         "stage-text",
         "stage-negative",
         "stage-negative-not-separable",
+        "stage-null-not-separable",
     ],
 )
 def test_table7_refuses_a_malformed_result(

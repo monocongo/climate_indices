@@ -117,7 +117,7 @@ class _Cells:
             return self.ledger.derive(
                 key, value, sig(value, 3), [path], f"median of {field} over the samples of rows.{i}"
             )
-        if all(sample.get(field) is None and NOT_SEPARABLE in str(sample.get("stages")) for sample in samples):
+        if all(field not in sample and NOT_SEPARABLE in str(sample.get("stages")) for sample in samples):
             return NOT_SEPARABLE
         raise SystemExit(f"{rel(path)} rows.{i}: no {field} and no statement that it is not separable")
 
