@@ -29,7 +29,7 @@ A second crate holds the bindings and no algorithm.
 
 One module imports the extension, inside a guard.
 Without it every computation runs in Python, and the public API and its results do not depend on which backend is present.
-The module that owns the computation decides eligibility: a block goes to Rust only as plain, aligned double-precision data, and a scalar AWC only when it is a Python \texttt{int} or \texttt{float} or a NumPy \texttt{float64}.
+A shared gate admits only plain, aligned double-precision data, and the module that owns the computation adds its own rule: a scalar AWC goes to Rust only when it is a Python \texttt{int} or \texttt{float} or a NumPy \texttt{float64}.
 Input that the kernels do not accept keeps the Python path, which raises its own error.
 A runtime error in the extension propagates and is never retried silently in Python.
 
@@ -41,6 +41,6 @@ The Python functions stay, directly testable, as the oracle for the kernels unti
 The contract between the backends is agreement within a relative and an absolute tolerance of $1\times10^{-10}$, the tolerance of the library's native-parity registry, on every output.
 The recursion branches on exact comparisons with zero and on fixed thresholds.
 A difference of one unit in the last place upstream of such a comparison could therefore flip a branch and move an index by much more than the tolerance, and agreement on one set of inputs does not exclude that on another.
-The contract is for this reason tested twice: on all 344 divisions, and on series built to sit on each threshold and one unit in the last place on either side of it.
+The contract is for this reason tested twice: on all \ledger{divisions} divisions, and on series built to sit on each threshold and one unit in the last place on either side of it.
 Both compare outputs, not the internal state of the recursion, so they show that outputs agree, not that two paths took the same branch.
 Section~\ref{sec:reproducibility} reports the results, on each release target.
