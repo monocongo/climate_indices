@@ -2,3 +2,16 @@
 % Sources: docs/research/reference-papers/palmer-performance.md.
 \section{Performance}\label{sec:performance}
 To be drafted.
+
+\begin{table}[t]
+\caption{Performance of \texttt{pdsi()}: vectorization, the compiled kernel and other implementations.}\label{tab:performance}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\input{../../docs/research/reference-papers/manuscript-2/tables/table7-performance.tex}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{../../docs/research/reference-papers/manuscript-2/figures/figure5-performance-grid.pdf}
+\caption{Wall clock and efficiency of \texttt{pdsi()} on the full grid, by thread count.}\label{fig:performance-grid}
+\end{figure}
