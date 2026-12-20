@@ -1781,7 +1781,7 @@
     "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
    ],
    "study": "refimpl-34-parity",
-   "text": "1 divisions",
+   "text": "1 division",
    "value": 1
   },
   "parity-macos-x86-64-python-outputs": {
@@ -1813,7 +1813,7 @@
     "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
    ],
    "study": "refimpl-34-parity",
-   "text": "1 divisions",
+   "text": "1 division",
    "value": 1
   },
   "parity-macos-x86-64-rust-outputs": {
@@ -1908,7 +1908,7 @@
     "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
    ],
    "study": "refimpl-34-parity",
-   "text": "1 divisions",
+   "text": "1 division",
    "value": 1
   },
   "parity-windows-x86-64-python-outputs": {
@@ -1940,7 +1940,7 @@
     "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
    ],
    "study": "refimpl-34-parity",
-   "text": "1 divisions",
+   "text": "1 division",
    "value": 1
   },
   "parity-windows-x86-64-rust-outputs": {

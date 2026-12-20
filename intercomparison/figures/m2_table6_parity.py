@@ -156,9 +156,8 @@ def _differences(
         )
         outputs = ledger.derive(f"{key}-outputs", sum(where.values()), count(sum(where.values())), sources, what)
         kind = f"divisions in which a {side}_sha256 digest differs from the reference report's"
-        place = ledger.derive(
-            f"{key}-divisions", len(ids), f"{count(len(ids))} divisions", sources, f"number of {kind}"
-        )
+        noun = "division" if len(ids) == 1 else "divisions"
+        place = ledger.derive(f"{key}-divisions", len(ids), f"{count(len(ids))} {noun}", sources, f"number of {kind}")
         if 0 < len(ids) <= LISTED:
             place = ledger.derive(f"{key}-division-ids", ids, ", ".join(ids), sources, f"the {kind}")
         cells[side] = f"{outputs} in {place}" if ids else outputs

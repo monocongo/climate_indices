@@ -771,6 +771,16 @@ def test_new_outputs_print_the_numbers_of_the_source_documents(built: Path) -> N
     assert studies[pipeline.STUDY35]["revision"].startswith("379c6962")
 
 
+def test_parity_division_counts_read_in_the_singular_for_one(built: Path) -> None:
+    entries = {k: e for k, e in _entries(built).items() if k.endswith(("-rust-divisions", "-python-divisions"))}
+    assert len(entries) == 8
+    for key, entry in entries.items():
+        n = entry["value"]
+        assert entry["text"] == f"{n:,} division" + ("" if n == 1 else "s"), key
+    assert entries["parity-macos-x86-64-rust-divisions"]["text"] == "1 division"
+    assert entries["parity-linux-aarch64-rust-divisions"]["text"] == "208 divisions"
+
+
 def test_parity_table_and_scpdsi_counts_give_the_study_totals(built: Path) -> None:
     """The table counts pdsi() only; adding the scpdsi() counts, read here, gives palmer-rust-parity.md's totals."""
     entries = _entries(built)
