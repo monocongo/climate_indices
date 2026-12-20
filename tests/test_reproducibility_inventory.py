@@ -79,7 +79,7 @@ def test_inventory_is_a_table_of_unique_seven_column_rows() -> None:
     assert all(re.fullmatch(r"[EIR]\d+[a-z]?", row[0]) for row in ROWS), [row[0] for row in ROWS]
     assert len({row[0] for row in ROWS}) == len(ROWS)
     # A count, not a second id list: removing an artifact must be a deliberate edit that updates this number.
-    assert len(ROWS) == 53, f"the inventory has {len(ROWS)} rows, not 53: add or remove a row on purpose"
+    assert len(ROWS) == 54, f"the inventory has {len(ROWS)} rows, not 54: add or remove a row on purpose"
 
 
 @pytest.mark.parametrize("row", ROWS, ids=[row[0] for row in ROWS])

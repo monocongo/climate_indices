@@ -2,9 +2,9 @@
 
 **Ticket:** REFIMPL-37, [#1639](https://github.com/monocongo/climate_indices/issues/1639). **Map:** [#1602](https://github.com/monocongo/climate_indices/issues/1602).
 **Protocol:** [`protocol.md`](protocol.md) version 1.1.0. **Tag:** `prereg/1639-1` (commit `d38ba070`).
-**Status:** run on one machine on 2026-12-04; reproduction on a second machine is open.
+**Status:** run on one machine on 2026-12-04; reproduction on a second machine is open (host chosen on 2026-12-20: [Second-machine host selection](#second-machine-host-selection-2026-12-20); procedure and the rule for reading the result: [A7](#amendments) and [Reproduce](#reproduce)).
 The maintainer of `climate_indices` wrote the protocol and runs the study.
-Records: manifests of the [first run](gridded-palmer-conus-manifest.json), the [second run](gridded-palmer-conus-manifest-run2.json) and the [rerun after A2](gridded-palmer-conus-manifest-a2.json), [failing cells](gridded-palmer-conus-failures.json), [parity sample](gridded-palmer-conus-parity.json), [divisional measures](gridded-palmer-conus-divisions.json).
+Records: manifests of the [first run](gridded-palmer-conus-manifest.json), the [second run](gridded-palmer-conus-manifest-run2.json) and the [rerun after A2](gridded-palmer-conus-manifest-a2.json), [failing cells](gridded-palmer-conus-failures.json), [parity sample](gridded-palmer-conus-parity.json), [divisional measures](gridded-palmer-conus-divisions.json), [map extract](gridded-palmer-conus-maps.npz) of the figures.
 
 The sections under [Pre-registration](#pre-registration) are as tagged. [Amendments](#amendments) lists what changed afterwards.
 
@@ -68,6 +68,8 @@ Anything else reported is exploratory and is marked so.
 | A3 | 2026-12-06 | A review of the pull request changed the analysis code, now `6f435f92`: `parity` rejects a `--stride` below 1, and stops when the floating-point reporting policy would keep `palmer` off the Rust kernels, in which case both legs run Python and agree trivially; `divisions` reads only the land cells, as stored, and widens one month at a time, which lowers its peak resident set from 8.1 GiB to 4.1 GiB; `run_suite` and `divisions` carry two comments for the static analysis. `parity` and `divisions` were run again: every parity and divisional value is unchanged. `prepare` and `run` were not, and differ from `ba0f6fa4` by one comment; the stored grid is the one computed at `ba0f6fa4`. | no |
 | A4 | 2026-12-06 | Later driver checks require the Rust Palmer kernels, verify the prepared arrays and the divisional inputs, and check the stored months and land-cell values. Parity records the number of finite pairs and differences involving infinities. | Full grid not rerun; published records unchanged |
 | A5 | 2026-12-19 | The run record said this study has no adapter configuration because it runs no comparator package. The protocol counts `climate_indices` as a comparator, so the library's arguments, as the analysis code at `9872e062` passes them and as [Fixed choices](#fixed-choices) pins the choices behind them, are its adapter configuration, and `prereg/1639-1` is its adapter tag ([#1913](https://github.com/monocongo/climate_indices/issues/1913)). The tag points to `d38ba070`, not to the named configuration commit `9872e062`. `d38ba070` adds only this file to `9872e062`, so the scripts at the tag are identical to that commit's, and the protocol's check that each adapter tag points to the named configuration commit is read here by content, not by hash. Protocol 1.1.0 does not state that reading. No commit to the two scripts between `9872e062` and this amendment changes a value passed to `pdsi()`, `scpdsi()` or `eto_thornthwaite()`. That covers A1 to A4, including the parity refactor `9603152d` between A3 and A4. The later changes were `0d48c891`, `694abe6d` and `822c76ab`. Commit `694abe6d` made `years` a keyword argument to `run_chunk`. Its default passes the same years to `scpdsi()` as before. Merge `1c127b50` combined the last two changes without further edits to either script. | no |
+| A6 | 2026-12-20 | The figure specifications drop the scPDSI panels (maintainer decision of 2026-12-18: scPDSI is out of the paper's figures; the study record keeps every registered result). Figure 1 is `pdsi()` against the nClimDiv divisional PDSI for July 2012, and Figure 2 is the `pdsi()` PDSI map alone, so no panel needs a grey for failed cells: `pdsi()` failed on none. The figures are drawn by `intercomparison/figures/` (`m2_fig_conus_drought_month.py`, `m2_fig_conus_division_difference.py`) from [`gridded-palmer-conus-maps.npz`](gridded-palmer-conus-maps.npz), a 1.7 MB extract of the A2 grid, and from the divisional record, so `make.py --check` runs without the 7.4 GiB store. The extract holds the grid axes, July 2012 `pdsi` as stored, the division of every cell and the checksums of the run manifest and of the polygons. | no |
+| A7 | 2026-12-20 | Two subcommands of `scripts/gridded_palmer_conus.py` were added after the results. `compare` measures the cell-by-cell differences between two runs, and between the prepared inputs each was computed from, after checking each store against its own manifest. `extract` writes the map data of A6. `divisions` now shares its input checks with them; its tests are unchanged and pass, and it was not run again on the grid. Neither subcommand changes `prepare`, `run` or `parity`. Both accept a prepared file without array checksums, as `prepare` wrote it before A4 (the A2 file and the one the second machine writes at `6f435f92` have none); any checksum that is recorded is still enforced. The second-machine procedure is under [Reproduce](#reproduce). **Read before the rerun, so the result is judged by a rule written first:** the runs *match* if every `float64` output digest is equal. Otherwise a difference is *explained under the [numerical contract](../../rust-numerical-contract.md)*, which requires no bit-for-bit agreement across platforms, only if (a) NaN positions, signs and the failure lists agree; (b) no stored difference reaches 0.5, since a month moved to another Palmer branch changes an index by whole units; and (c) the differences below 0.5 are classed by the record as within one `float32` spacing or larger, and by whether the prepared inputs already differ at that cell. A difference of 0.5 or more in a cell whose prepared inputs are bit-identical is *not explained*; the rerun then does not close #1639 and the difference goes to the [discrepancy ledger](discrepancy-ledger.md). | no |
 
 ## Reproduce
 
@@ -96,6 +98,65 @@ Inputs:
 
 A reproduction compares `outputs` and `failures` in the two manifests, and the two failure lists. Timings and environment differ.
 
+### Second machine
+
+The second machine runs the same commit on the same input bytes, so that any difference in the outputs comes from the machine. The 2026-11 copies of the two nClimGrid files cannot be downloaded again: NOAA replaced both objects on 2026-12-12 (see I11b and I12b of [`reproducibility.md`](reproducibility.md)), so the files that the first machine holds are uploaded. `run` still verifies them against the tier's content digest. The Python is the 3.14.7 of the first machine and the toolchain is the one `rust-toolchain.toml` pins.
+
+```bash
+git clone https://github.com/monocongo/climate_indices.git
+cd climate_indices
+git checkout 6f435f92
+uv python install 3.14.7
+uv sync --locked --extra aws --group dev
+uv run maturin develop --release
+.venv/bin/python scripts/prototype_gridded_scpdsi.py prepare \
+    --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc --usgs-awc-dir AWC_DIR --stride 1 --out full.npz
+.venv/bin/python scripts/gridded_palmer_conus.py run \
+    --npz full.npz --prcp nclimgrid_prcp.nc --tavg nclimgrid_tavg.nc --out-dir run --workers 4
+.venv/bin/python scripts/gridded_palmer_conus.py parity --npz full.npz --out parity.json
+```
+
+The outputs are then brought to the first machine, and `compare` and `extract` run there from a checkout that has them (they are not in `6f435f92`):
+
+```bash
+.venv/bin/python scripts/gridded_palmer_conus.py compare \
+    --run-a a2/run --run-b machine2/run --npz-a a2/full.npz --npz-b machine2/full.npz --out compare.json
+.venv/bin/python scripts/gridded_palmer_conus.py extract \
+    --npz a2/full.npz --out-dir a2/run --shapefile CONUS_CLIMATE_DIVISIONS.shp.zip \
+    --out gridded-palmer-conus-maps.npz
+```
+
+`compare` verifies each store against its own manifest, then reports, for each of the ten stored variables and for the prepared `precip`, `pet` and `awc` (`float64`): whether the digests are equal, the number of cell-months that differ, the largest absolute and relative difference, the differences of one representable value and of more, the differences of at least 0.005, 0.5 and 1.0, mismatches in NaN position and sign, the 20 largest differences with their coordinates, and whether the failure lists agree as sets of coordinates and classes. Comparing the prepared inputs separates a difference already in the inputs (NumPy's vectorised Thornthwaite, raster resampling) from one in the Palmer recursion. It is run on A2 against itself and on the first against the second run before it is used on the second machine: both give zero everywhere, which also reproduces H1 independently.
+
+## Second-machine host selection (2026-12-20)
+
+**Decision (maintainer, 2026-12-20):** an AWS EC2 Linux x86-64 instance, launched, run and terminated by the maintainer. Nothing else here is a recommendation.
+
+The run needs about 12 GiB of memory (peak resident set 11.8 GiB at `ba0f6fa4`), the files it reads and writes total about 16 GB (inputs 4.4 GB, prepared file 3.8 GiB, store 7.4 GiB), and a CPU that is not an Apple M5. The facts below were read from the cited pages on 2026-12-20 unless the row says otherwise. Where a page did not state a figure, the row says so.
+
+| Option | Facts | Source | Verdict |
+| --- | --- | --- | --- |
+| ECMWF JupyterHub | sessions run on HPCF and ECS, for registered users with access to those services | [ECMWF JupyterHub](https://confluence.ecmwf.int/display/UDOC/JupyterHub) | not available: needs an ECMWF account with computing access |
+| ECMWF Data Store hub | open to all Data Store users; the listed profile is 4 GB of RAM, 2 CPUs, 5 hours, "some small data processing" | [JupyterHub for the Data Store Services](https://confluence.ecmwf.int/spaces/UDOC/pages/462526111/JupyterHub+for+ECMWF+s+Data+Store+Services+DSS) | too small for the 11.8 GiB peak |
+| NASA NCCS hubs | access may need a NAMS request, and some hubs only answer from the NASA network or by VPN | [NCCS JupyterHub](https://nccs.nasa.gov/?p=2686) | not available without a request |
+| NASA VEDA and Openscapes hubs | membership or a request, as search results reported on 2026-12-19; both pages now return HTTP 404 and were not re-read | `nasa-impact.github.io/veda-docs/services/jupyterhub.html`, `nasa-openscapes.github.io/earthdata-cloud-cookbook/policies-admin` | not available without membership; unverified |
+| WEkEO JupyterHub | the Earth Observation Tools server has 3.5 CPU and 14 GB of RAM; the personal space is limited to 20 GB | [computing resources](https://help.wekeo.eu/en/articles/7945473-which-are-the-computing-resources-of-the-wekeo-jupyterhub), [storage](https://help.wekeo.eu/en/articles/13925506-managing-storage-in-your-wekeo-jupyterhub-environment) | too tight: 14 GB against an 11.8 GiB peak leaves no room for the operating system and the pool, and 20 GB against 16 GB of files is little better |
+| Copernicus Data Space JupyterHub | Small, Medium and Large flavours, 10 GB of storage per instance; the page gives no memory figure, and a search result's 16 GB for Large was not confirmed | [CDSE JupyterHub](https://documentation.dataspace.copernicus.eu/Applications/JupyterHub.html) | 10 GB of storage cannot hold the files; memory unverified |
+| Google Colab, free | a "standard" memory profile, with no figure in the FAQ; about 12.7 GB is the commonly reported value, which is unverified | [Colab FAQ](https://research.google.com/colaboratory/faq.html) | no margin over the peak, and no promised resources |
+| Kaggle notebooks | only third-party pages were found; specifications not verified | none read | not considered further |
+| Cloudflare Containers | the largest instance type, `standard-4`, has 4 vCPU, 12 GiB of memory and 20 GB of disk; these are also the account limits per instance | [limits](https://developers.cloudflare.com/containers/platform-details/limits/) | 12 GiB against an 11.8 GiB peak: no margin |
+| GitHub Actions `ubuntu-latest` | 4 CPUs, 16 GB of RAM, 14 GB of SSD, x64 | [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) | the files total about 16 GB, over the 14 GB disk, and the 1.1 GB AWC file is a browser download that would need hosting |
+| EC2 Mac (`mac2.metal`) | billing is per second with a 24-hour minimum allocation of the host; a price of about $15 to $20 for the minimum was an estimate and was not verified | [EC2 Mac instances](https://aws.amazon.com/ec2/instance-types/mac/) | possible, but 15 to 20 times the cost, and it repeats the platform of the first run (see below) |
+| **EC2 x86-64 (`r7i.xlarge`)** | 4 vCPU and 32 GiB of memory, EBS-only; the list price is about $0.26 an hour in `us-east-1` according to third-party price listings, not checked against AWS's own price list; the first 100 GB a month of data transfer out is free | [R7i instances](https://aws.amazon.com/ec2/instance-types/r7i/), [On-Demand pricing](https://aws.amazon.com/ec2/pricing/on-demand/) | **chosen** |
+
+Why EC2 x86-64:
+
+- **Memory and cores.** 32 GiB holds the 11.8 GiB peak with room for the worker pool, and the four cores match `--workers 4`.
+- **A different platform, on purpose.** [`palmer-rust-parity.md`](palmer-rust-parity.md) (H4, H5) found that every Linux target differs from macOS arm64 in the last bits: glibc's `log10` is one unit in the last place off Apple's for 16% of the arguments of K′, by at most 7.4e-14 in the divisional outputs. A second Apple machine would probably match and show little. This one tests the [numerical contract](../../rust-numerical-contract.md) where it is expected to bend.
+- **The same input bytes.** The files of the first run are uploaded, so there is no dependence on the replaced NODD objects and no AWC file to host.
+- **Bounded cost.** The instance shuts itself down after four hours, which at the list price is about $1. The billed amount is recorded with the run.
+- **Retrieval.** The outputs, about 11 GB, come back inside the free 100 GB of monthly transfer.
+
 ## Run record
 
 - **Code:** the results were first computed at `0c94b697`, clean tree (`09e94a3e` plus the commit that records A1), with two runs for H1. After A2, all four steps were run again at `ba0f6fa4`, clean tree. After A3, `parity` and `divisions` were run again at `6f435f92`, clean tree, on the A2 inputs and grid; the committed parity and divisional records are that rerun's. Their data fields match the [A2 parity](https://github.com/monocongo/climate_indices/blob/8874198a/docs/research/reference-papers/gridded-palmer-conus-parity.json) and [A2 divisional](https://github.com/monocongo/climate_indices/blob/8874198a/docs/research/reference-papers/gridded-palmer-conus-divisions.json) records. Only the software identity changed. The failure list is byte-identical in all three runs (SHA-256 `139ab2939f466a712d113c25451add0929e5c012aa4e95acefcdd764797b70ed`).
@@ -118,6 +179,8 @@ A run writes `palmer.zarr` (Zarr format 3, no consolidated metadata, 7.4 GiB on 
 | `scpdsi`, `scphdi`, `scpmdi`, `sczindex` (from `scpdsi()`) | time, lat, lon | none |
 
 All are `float32` (computed in `float64`) and NaN off the 469,758 land cells. A failing cell is also NaN in the four outputs of the entry point that failed (here `scpdsi()`). Each carries the record of [`docs/provenance.md`](../../provenance.md), and a `history` attribute saying that it is derived and modified from nClimGrid. In the rerun after A2 the record names each source file by checksum and DOI, and `climate_indices_version` is set; the stores of the first two runs lack both.
+
+[`gridded-palmer-conus-maps.npz`](gridded-palmer-conus-maps.npz) is not part of a run. It holds, from the A2 grid, `lat`, `lon`, July 2012 `pdsi` as stored (596 by 1385, `float32`, NaN off land), `division` (the index of each cell's division in `codes`, `int16`, -1 for none), `codes`, `month`, and the SHA-256 of the run manifest and of the polygons. `extract` writes the same bytes on a rerun.
 
 The manifest holds two SHA-256 digests per variable, over the land cells in grid order, one time step at a time, with one NaN bit pattern: of the computed `float64` values and of the stored `float32` values. As an operator check with no committed script, the stored arrays of the first run and of the rerun were read back: all ten matched their `float32` digests and were NaN off the land cells.
 
@@ -230,4 +293,4 @@ Terms of the inputs, should the dataset be deposited later. This is not legal ad
 - The recursion starts in January 1981, so the first months carry the initial state.
 - The polygons' NAD 83 coordinates are used without reprojection.
 - This is a demonstration of scale. It is not a validated product and is not updated.
-- The figures are specified, not drawn; REFIMPL-40 ([#1642](https://github.com/monocongo/climate_indices/issues/1642)) owns the figure pipeline.
+- The figures are drawn for `pdsi()` only, from the committed extract and divisional record ([A6](#amendments)), by the pipeline of REFIMPL-40 ([#1642](https://github.com/monocongo/climate_indices/issues/1642)). The scPDSI panels of the specification are not drawn; its results stay in the tables above.

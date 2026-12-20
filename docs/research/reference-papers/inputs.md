@@ -507,6 +507,7 @@ The replacements append two months, 2026-09 and 2026-10 (1582 instead of 1580).
 On 2026-12-02 the pinned copies and the local 2026-11 copies gave the same content digest for 1981-2024.
 The live objects matched the 2026-11 copies in size and CRC32.
 The check did not verify the SHA-256 of the live objects.
+On 2026-12-12 NOAA replaced both objects again (`nclimgrid_prcp.nc`: 1,800,318,261 bytes, ETag `e60d702d93352c2156ac2b7fa10c7415`, Last-Modified 2026-12-12 00:43 GMT; `nclimgrid_tavg.nc`: 1,527,014,887 bytes, ETag `44bcd6343c002218f83b1a1de7b64889`, Last-Modified 2026-12-12 00:43 GMT; read by HEAD request on 2026-12-20), so the 2026-11 copies can no longer be downloaded either. Whether the replacements still give the tier content digest has not been checked.
 A download is accepted as the tier when `prepare` reports a matching content digest, whatever its raw digest.
 If a later revision changes the content digest, use a retained copy that still matches it.
 [#1641](https://github.com/monocongo/climate_indices/issues/1641) tracks archiving the pinned bytes.
