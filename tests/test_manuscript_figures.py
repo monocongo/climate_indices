@@ -915,8 +915,9 @@ def test_ledger_derive_refuses_unread_mixed_empty_and_duplicate_sources() -> Non
 def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     damage(ledger.json(pipeline.RESULTS29, pipeline.STUDY29))
+    fig4 = importlib.import_module("m2_fig4_divergence_rate")
     with pytest.raises(SystemExit, match=match):
-        importlib.import_module("m2_fig4_divergence_rate").render(tmp_path, ledger)
+        fig4.render(tmp_path, ledger)
     assert not list(tmp_path.iterdir())
 
 
@@ -975,8 +976,9 @@ def test_fig4_refuses_a_malformed_store(damage: Callable[[Any], None], match: st
 def _table6_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     damage(ledger.json(pipeline.RESULTS34 / "parity-x86_64-unknown-linux-gnu.json.gz", pipeline.STUDY34))
+    table6 = importlib.import_module("m2_table6_parity")
     with pytest.raises(SystemExit, match=match):
-        importlib.import_module("m2_table6_parity").render(tmp_path, ledger)
+        table6.render(tmp_path, ledger)
     assert not list(tmp_path.iterdir())
 
 
@@ -1032,8 +1034,9 @@ def _table7_refuses(command: str, damage: Callable[[Any], None], match: str, tmp
     ledger = pipeline.Ledger()
     path = pipeline.RESULTS35 / pipeline.STORES35[command]
     damage(ledger.json(path, pipeline.STUDY35))
+    table7 = importlib.import_module("m2_table7_performance")
     with pytest.raises(SystemExit, match=match):
-        importlib.import_module("m2_table7_performance").render(tmp_path, ledger)
+        table7.render(tmp_path, ledger)
     assert not list(tmp_path.iterdir())
 
 
@@ -1167,16 +1170,19 @@ def test_table7_refuses_results_that_agree_but_are_unfit(
     for command in ("comparators", "library", "grid"):
         path = pipeline.RESULTS35 / pipeline.STORES35[command]
         damage(ledger.json(path, pipeline.STUDY35))
+    table7 = importlib.import_module("m2_table7_performance")
     with pytest.raises(SystemExit, match=match):
-        importlib.import_module("m2_table7_performance").render(tmp_path, ledger)
+        table7.render(tmp_path, ledger)
     assert not list(tmp_path.iterdir())
 
 
 def test_performance_outputs_refuse_a_missing_result_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pipeline, "RESULTS35", tmp_path)
-    for module in ("m2_table7_performance", "m2_fig5_performance_grid"):
+    for name in ("m2_table7_performance", "m2_fig5_performance_grid"):
+        module = importlib.import_module(name)
+        ledger = pipeline.Ledger()
         with pytest.raises(SystemExit, match="missing the committed palmer_performance_"):
-            importlib.import_module(module).render(tmp_path, pipeline.Ledger())
+            module.render(tmp_path, ledger)
 
 
 def test_performance_ignores_a_retained_rerun(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1227,5 +1233,6 @@ def test_fig5_refuses_a_malformed_result(damage: Callable[[Any], None], match: s
     ledger = pipeline.Ledger()
     path = pipeline.RESULTS35 / pipeline.STORES35["grid"]
     damage(ledger.json(path, pipeline.STUDY35))
+    fig5 = importlib.import_module("m2_fig5_performance_grid")
     with pytest.raises(SystemExit, match=match):
-        importlib.import_module("m2_fig5_performance_grid").render(tmp_path, ledger)
+        fig5.render(tmp_path, ledger)
