@@ -682,7 +682,9 @@ def compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> No
         "failures": failures,
     }
     # S8707: the operator's own --out path.
-    out.write_text(json.dumps(record, indent=1, allow_nan=False) + "\n", encoding="utf-8")  # NOSONAR (S8707)
+    _replace_when_complete(  # NOSONAR (S8707)
+        out, lambda path: path.write_text(json.dumps(record, indent=1, allow_nan=False) + "\n", encoding="utf-8")
+    )
     summary = {
         section: {
             name: {key: found[key] for key in ("differing", "max_abs_difference")} for name, found in measures.items()
@@ -692,14 +694,31 @@ def compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> No
     print(json.dumps({**summary, "failures": failures}, indent=1))
 
 
+def _replace_when_complete(out: Path, write: Callable[[Path], object]) -> None:
+    """Run ``write`` on a temporary file beside ``out`` and move it over ``out`` once it is complete.
+
+    ``out`` can be a committed record that a rerun replaces; an interrupted write must not leave it truncated.
+    """
+    temporary = out.with_name(f".{out.name}.partial")
+    try:
+        write(temporary)
+        temporary.replace(out)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def _write_npz(out: Path, arrays: dict[str, np.ndarray]) -> None:
     """``np.savez_compressed`` with a fixed timestamp, so a rerun writes the same bytes."""
-    with zipfile.ZipFile(out, "w") as archive:
-        for name, values in arrays.items():
-            buffer = io.BytesIO()
-            np.lib.format.write_array(buffer, values, allow_pickle=False)
-            member = zipfile.ZipInfo(f"{name}.npy", date_time=(1980, 1, 1, 0, 0, 0))
-            archive.writestr(member, buffer.getvalue(), compress_type=zipfile.ZIP_DEFLATED)
+
+    def write(path: Path) -> None:
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, values in arrays.items():
+                buffer = io.BytesIO()
+                np.lib.format.write_array(buffer, values, allow_pickle=False)
+                member = zipfile.ZipInfo(f"{name}.npy", date_time=(1980, 1, 1, 0, 0, 0))
+                archive.writestr(member, buffer.getvalue(), compress_type=zipfile.ZIP_DEFLATED)
+
+    _replace_when_complete(out, write)
 
 
 def extract(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
