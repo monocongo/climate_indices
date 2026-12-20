@@ -15,7 +15,19 @@ import statistics
 from pathlib import Path
 from typing import Any
 
-from _pipeline import MIDRULE, STUDY35, Ledger, count, performance, performance_row, rel, sig, tex, write_table
+from _pipeline import (
+    MIDRULE,
+    STUDY35,
+    Ledger,
+    count,
+    is_number,
+    performance,
+    performance_row,
+    rel,
+    sig,
+    tex,
+    write_table,
+)
 
 NOT_SEPARABLE = "not separable"
 LIBRARY = {"implementation": "climate_indices", "index": "pdsi"}
@@ -89,7 +101,7 @@ class _Cells:
         """The median over the repetitions of a stage time, or "not separable" where the row says it is."""
         path, i, row = self.row(command, **match)
         samples = row["samples"]
-        if all(field in sample for sample in samples):
+        if all(is_number(sample.get(field)) and sample[field] >= 0 for sample in samples):
             value = statistics.median(sample[field] for sample in samples)
             key = f"perf-{base}-{field.removesuffix('_s').replace('_', '-')}"
             return self.ledger.derive(

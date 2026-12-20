@@ -8,6 +8,7 @@ import hashlib
 import importlib
 import importlib.util
 import json
+import math
 import re
 import shutil
 import statistics
@@ -539,6 +540,15 @@ def test_pct(share: float, text: str) -> None:
     assert pipeline.pct(share) == text
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(0, True), (-1.5, True), (1e300, True), (True, False), (None, False), ("1", False)]
+    + [(math.nan, False), (math.inf, False), (-math.inf, False)],
+)
+def test_is_number_takes_finite_numbers_only(value: Any, expected: bool) -> None:
+    assert pipeline.is_number(value) is expected
+
+
 LEDGER = {
     "h3-share-percent": {"text": "6.286"},
     "months": {"text": "11,667"},
@@ -1013,6 +1023,8 @@ def _pdsi_of(report: dict[str, Any], output: str = "pdsi") -> dict[str, Any]:
         (lambda report: report["summary"]["pdsi.pdsi"].pop("max_abs"), "summary pdsi.pdsi does not follow"),
         (lambda report: report["summary"]["pdsi.phdi"].pop("sign_mismatches"), "summary pdsi.phdi does not follow"),
         (lambda report: report["divisions"]["0101"]["pdsi"].update({"phdi": []}), "division 0101 phdi lacks digests"),
+        (lambda report: _pdsi_of(report).update({"max_abs": -1.0}), "division 0101 pdsi lacks digests"),
+        (lambda report: _pdsi_of(report).update({"max_abs": math.inf}), "division 0101 pdsi lacks digests"),
         (lambda report: report["toolchain"].update({"machine": "arm64"}), "toolchain record does not name a Linux"),
         (
             lambda report: report["toolchain"].update({"platform": "macOS-15.7.9-x86_64-i386-64bit-Mach-O"}),
@@ -1033,6 +1045,8 @@ def _pdsi_of(report: dict[str, Any], output: str = "pdsi") -> dict[str, Any]:
         "summary-without-maximum",
         "summary-without-mismatches",
         "output-not-an-object",
+        "negative-maximum",
+        "infinite-maximum",
         "another-machine",
         "another-system",
         "no-toolchain",
@@ -1058,6 +1072,18 @@ def _library_row(doc: dict[str, Any], **match: Any) -> dict[str, Any]:
 
 def _drop(doc: dict[str, Any], **match: Any) -> None:
     doc["rows"].remove(_library_row(doc, **match))
+
+
+def _timed(row: dict[str, Any], wall: float) -> None:
+    """Every sample of ``row`` takes ``wall`` seconds and its summary agrees, so only the value is wrong."""
+    for sample in row["samples"]:
+        sample["wall_s"] = wall
+    row["summary"].update(median_s=wall, min_s=wall, max_s=wall)
+
+
+def _staged(row: dict[str, Any], value: Any) -> None:
+    for sample in row["samples"]:
+        sample["water_balance_s"] = value
 
 
 RUST_BLOCK = {"workload": "divisions", "mode": "block", "backend": "rust"}
@@ -1132,6 +1158,19 @@ RUST_BLOCK = {"workload": "divisions", "mode": "block", "backend": "rust"}
             lambda doc: _library_row(doc, **RUST_BLOCK).update({"n_months": 12}),
             "does not cover the other divisions rows' size",
         ),
+        ("library", lambda doc: _timed(_library_row(doc, **RUST_BLOCK), 0.0), "no summary that follows"),
+        ("library", lambda doc: _timed(_library_row(doc, **RUST_BLOCK), -1.0), "no summary that follows"),
+        ("library", lambda doc: _timed(_library_row(doc, **RUST_BLOCK), math.inf), "no summary that follows"),
+        (
+            "comparators",
+            lambda doc: _staged(_perf_row(doc, implementation="jonking93", index="pdsi", mode="loop"), "fast"),
+            "no water_balance_s",
+        ),
+        (
+            "comparators",
+            lambda doc: _staged(_perf_row(doc, implementation="jonking93", index="pdsi", mode="loop"), -1.0),
+            "no water_balance_s",
+        ),
     ],
     ids=[
         "summary-none",
@@ -1156,6 +1195,11 @@ RUST_BLOCK = {"workload": "divisions", "mode": "block", "backend": "rust"}
         "sample-not-an-object",
         "row-covers-fewer-series",
         "row-covers-fewer-months",
+        "wall-zero",
+        "wall-negative",
+        "wall-infinite",
+        "stage-text",
+        "stage-negative",
     ],
 )
 def test_table7_refuses_a_malformed_result(
@@ -1230,6 +1274,7 @@ POOL = {"workload": "grid", "mode": "pool", "backend": "rust", "blocks": 64, "th
         (lambda doc: doc["hardware"].update({"core_levels": []}), "Super cores"),
         (lambda doc: _library_row(doc, **POOL).update({"n_series": 5}), "same series and months"),
         (lambda doc: doc["hardware"].update({"core_levels": [4]}), "Super cores"),
+        (lambda doc: _timed(_library_row(doc, **POOL), 0.0), "no summary that follows"),
     ],
     ids=[
         "pair-missing",
@@ -1239,6 +1284,7 @@ POOL = {"workload": "grid", "mode": "pool", "backend": "rust", "blocks": 64, "th
         "no-super-cores",
         "size-differs",
         "core-level-not-an-object",
+        "wall-zero",
     ],
 )
 def test_fig5_refuses_a_malformed_result(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:

@@ -10,6 +10,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import math
 import re
 import statistics
 from collections.abc import Iterator, Sequence
@@ -259,8 +260,8 @@ def performance_row(doc: dict[str, Any], **match: Any) -> tuple[int, dict[str, A
     """The position and body of the one row whose fields equal ``match``, once its summary is checked.
 
     The summary must exist and be the median, minimum and maximum of the samples' wall clock, one
-    sample per stored repetition: a row without one, or with one that does not follow from its
-    samples, is refused rather than drawn.
+    sample per stored repetition, each a positive finite number of seconds: a row without one, or
+    with one that does not follow from its samples, is refused rather than drawn.
     """
     hits = [(i, row) for i, row in enumerate(doc["rows"]) if all(row.get(k) == v for k, v in match.items())]
     if len(hits) != 1:
@@ -275,7 +276,7 @@ def performance_row(doc: dict[str, Any], **match: Any) -> tuple[int, dict[str, A
     if (
         not isinstance(summary, dict)
         or len(walls) != doc["repetitions"]
-        or not all(is_number(wall) for wall in walls)
+        or not all(is_number(wall) and wall > 0 for wall in walls)
         or (summary.get("median_s"), summary.get("min_s"), summary.get("max_s"))
         != (statistics.median(walls), min(walls), max(walls))
     ):
@@ -309,8 +310,8 @@ def pct(share: float) -> str:
 
 
 def is_number(x: Any) -> bool:
-    """A JSON number: an ``int`` or ``float``, and not a ``bool``."""
-    return isinstance(x, (int, float)) and not isinstance(x, bool)
+    """A finite JSON number: an ``int`` or ``float``, not a ``bool`` and not ``NaN`` or an infinity."""
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
 def count(n: int) -> str:

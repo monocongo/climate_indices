@@ -49,7 +49,7 @@ def _require(ok: bool, target: str, what: str) -> None:
 
 
 def _block(target: str, division: str, record: Any) -> dict[str, Any]:
-    """The ``pdsi`` block of one division, once its outputs are shown to carry digests and difference measures."""
+    """The ``pdsi`` block of one division, once its outputs are shown to carry digests and non-negative difference measures."""
     block = record.get("pdsi") if isinstance(record, dict) else None
     _require(isinstance(block, dict) and block.keys() >= set(OUTPUTS), target, f"division {division} has no pdsi block")
     for name in OUTPUTS:
@@ -58,9 +58,9 @@ def _block(target: str, division: str, record: Any) -> dict[str, Any]:
         fields = ["max_abs"] if name == "params" else ["max_abs", "max_rel", *(f"{m}_mismatches" for m in MISMATCHES)]
         _require(
             all(isinstance(d, str) and re.fullmatch(r"[0-9a-f]{64}", d) for d in digests)
-            and all(is_number(output.get(f)) for f in fields),
+            and all(is_number(output.get(f)) and output[f] >= 0 for f in fields),
             target,
-            f"division {division} {name} lacks digests or difference measures",
+            f"division {division} {name} lacks digests or non-negative difference measures",
         )
     return block
 
