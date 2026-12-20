@@ -11,7 +11,7 @@ The provenance record traces each step to the printed equation, to the \texttt{p
 A two-layer soil, a surface layer of 1~in.\ and an underlying layer that holds the rest of the AWC, gives each month the actual evapotranspiration ET, recharge $R$, runoff RO and loss $L$, and the potential values PE, PR, PRO and PL.
 
 \emph{CAFEC precipitation.}
-The coefficients $\alpha$, $\beta$, $\gamma$ and $\delta$ are the ratios of the calibration-period sums ET/PE, $R$/PR, RO/PRO and $L$/PL.
+For each calendar month, the coefficients $\alpha$, $\beta$, $\gamma$ and $\delta$ are the ratios of the calibration-period sums ET/PE, $R$/PR, RO/PRO and $L$/PL.
 They give the precipitation climatically appropriate for existing conditions, $\hat P$, and the moisture departure $d$:
 \begin{equation}
 \hat P = \alpha\,\mathrm{PE} + \beta\,\mathrm{PR} + \gamma\,\mathrm{PRO} - \delta\,\mathrm{PL},
@@ -41,13 +41,16 @@ Z_e = -2.691\,X_3 \pm 1.50,
 \qquad P_e = 100\,\frac{\sum U}{Z_e + \sum U - U},
 \end{equation}
 the upper sign belonging to a wet spell.
-Until a spell is established the month's value is undecided; when one is, backtracking assigns $X_1$ or $X_2$ to the undecided months.
+The sum runs over the current attempt to end the spell and restarts from zero whenever it is zero or has the sign of the spell.
+A month's value is deferred while no spell is established and both $X_1$ and $X_2$ are nonzero, and while an attempt to end a spell is under way; any other month is assigned at once.
+When a spell is established, backtracking assigns $X_1$ or $X_2$ to the deferred months.
 
 \emph{Selection.}
-Backtracking fixes each month's PDSI: $X_3$ for a month inside a spell that persists, and otherwise the candidate that backtracking assigns.
-Without backtracking, in near-real time, the value is whichever of $X_1$ and $X_2$ has the larger magnitude.
+Backtracking fixes the PDSI of each deferred month: $X_3$ for a month inside a spell that persists, and otherwise the candidate that backtracking assigns.
+Without backtracking, in near-real time, the value is the one of $X_1$ and $X_2$ with the larger magnitude while no spell is established, and $X_3$ while one is and no attempt to end it is under way.
+During an attempt it is $(1-P_e/100)\,X_3 + (P_e/100)\,X_j$, with $X_j$ the candidate of the opposite sign.
+The PMDI is this near-real-time value.
 The PHDI is $X_3$ whenever it is nonzero.
-The PMDI weights the wet and dry terms by the probability that a spell has ended.
 No source we opened gives a formula for the PHDI or the PMDI.
 \citet{karl1986} describes the PHDI, and NCEI attributes the PMDI to \citet{heddinghaus1991}, which we have not read.
 
