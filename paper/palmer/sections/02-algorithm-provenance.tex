@@ -5,14 +5,16 @@
 
 \subsection{The computation, step by step}
 The standard path takes monthly precipitation $P$, potential evapotranspiration (PE) and the soil's available water capacity (AWC), and follows \citet{palmer1965} in five stages.
-The provenance record traces each step to the printed equation, to the \texttt{pdi.f} statement and to the library function that realizes it.
+The provenance record links each step to the library code, the corresponding \texttt{pdi.f} statements and the published equations where available.
 
 \emph{Water balance.}
-A two-layer soil, a surface layer of 1~in.\ and an underlying layer that holds the rest of the AWC, gives each month the actual evapotranspiration ET, recharge $R$, runoff RO and loss $L$, and the potential values PE, PR, PRO and PL.
+The surface layer holds 1~in.\ and the underlying layer holds the remaining AWC, with a minimum of zero.
+The monthly balance gives actual evapotranspiration ET, recharge $R$, runoff RO and loss $L$, and their potential values PE, PR, PRO and PL.
 
 \emph{CAFEC precipitation.}
 For each calendar month, the coefficients $\alpha$, $\beta$, $\gamma$ and $\delta$ are the ratios of the calibration-period sums ET/PE, $R$/PR, RO/PRO and $L$/PL.
-They give the precipitation climatically appropriate for existing conditions, $\hat P$, and the moisture departure $d$:
+For a zero denominator the library sets the coefficient to zero, except that $\alpha$, $\beta$ and $\gamma$ each take the value one if both sums vanish.
+The coefficients give the precipitation climatically appropriate for existing conditions, $\hat P$, and the moisture departure $d$:
 \begin{equation}
 \hat P = \alpha\,\mathrm{PE} + \beta\,\mathrm{PR} + \gamma\,\mathrm{PRO} - \delta\,\mathrm{PL},
 \qquad d = P - \hat P.
@@ -28,42 +30,51 @@ K' = 1.5\log_{10}\!\left[\frac{(\mathrm{PE}+R+\mathrm{RO})/(P+L) + 2.80}{\bar D}
 where the sum runs over the twelve months.
 
 \emph{Spell recursion.}
-Three candidates are carried: a wet index $X_1$, a dry index $X_2$ and, once a spell is established, $X_3$.
-Each candidate follows
+The recursion tracks wet and dry candidates $X_1$ and $X_2$ and the established spell's severity $X_3$.
+With Palmer's default national duration factors, the basic update for each index $X$ in month $i$ is
 \begin{equation}
-X_i = 0.897\,X_{i-1} + Z_i/3,
+X(i) = 0.897\,X(i-1) + Z(i)/3,
 \end{equation}
-which \citet{wells2004} write in this form and \citet{palmer1965} as $\Delta X = Z/3 - 0.103\,X_{i-1}$, with $X_1$ held at or above zero and $X_2$ at or below zero.
-A spell is established when a candidate reaches a magnitude of 1.00 \citep{palmer1965,alley1984}.
-It ends when a probability $P_e$ reaches 100, where, with $U = Z + 0.15$ for ending a drought and $U = Z - 0.15$ for ending a wet spell,
+which \citet{wells2004} write in this form and \citet{palmer1965} as $\Delta X = Z/3 - 0.103\,X(i-1)$.
+The recursion holds $X_1$ at or above zero and $X_2$ at or below zero.
+Only when $X_3$ is zero can a candidate establish a spell: $X_1 \ge 1.00$ or $X_2 \le -1.00$ \citep[p.~32]{palmer1965}.
+The candidate then becomes $X_3$.
+During an attempt to end a spell (abatement), the spell ends when the probability $P_e$ reaches or exceeds 100.
+With $U = Z + 0.15$ for ending a drought and $U = Z - 0.15$ for ending a wet spell,
 \begin{equation}
 Z_e = -2.691\,X_3 \pm 1.50,
 \qquad P_e = 100\,\frac{\sum U}{Z_e + \sum U - U},
 \end{equation}
-the upper sign belonging to a wet spell.
-The sum runs over the current attempt to end the spell and restarts from zero whenever it is zero or has the sign of the spell.
-A month's value is deferred while no spell is established and both $X_1$ and $X_2$ are nonzero, and while an attempt to end a spell is under way; any other month is assigned at once.
-When a spell is established, backtracking assigns $X_1$ or $X_2$ to the deferred months.
+where $X_3$ is the previous month's severity and the upper sign applies to a wet spell.
+The sum covers the current attempt. If it reaches zero or takes the sign of the spell, the attempt fails and the sum resets.
+Outside abatement, \texttt{pdi.f} also treats a spell as ended if the previous month's $|X_3| \le 0.5$.
+After testing for a new spell, the recursion defers the month only if abatement continues or if no spell is established and both candidates are nonzero.
 
 \emph{Selection.}
-Backtracking fixes the PDSI of each deferred month: $X_3$ for a month inside a spell that persists, and otherwise the candidate that backtracking assigns.
-Without backtracking, in near-real time, the value is the one of $X_1$ and $X_2$ with the larger magnitude while no spell is established, and $X_3$ while one is and no attempt to end it is under way.
-During an attempt it is $(1-P_e/100)\,X_3 + (P_e/100)\,X_j$, with $X_j$ the candidate of the opposite sign.
-The PMDI is this near-real-time value.
-The PHDI is $X_3$ whenever it is nonzero.
-No source we opened gives a formula for the PHDI or the PMDI.
+If abatement fails, each deferred month takes its stored $X_3$ as PDSI.
+While a spell intensifies, the PDSI is $X_3$.
+With no established spell, a candidate that establishes one or remains when the other reaches zero determines the PDSI.
+Backtracking follows that candidate through the deferred months, switching to the other whenever it encounters a zero.
+Months still pending at the end of the record retain their provisional $X_3$ (Section~\ref{sec:implementation}).
+The PMDI requires no backtracking.
+When $X_3=0$ it takes the candidate of larger magnitude, with ties going to $X_1$.
+Otherwise it takes $X_3$ unless $0<P_e<100$.
+In that interval it takes $(1-P_e/100)\,X_3 + (P_e/100)\,X_j$, with $X_j$ the candidate of the opposite sign.
+The PHDI takes $X_3$ when nonzero and the PDSI otherwise.
+These selection rules come from the reference code. No paper we opened gives a complete formula for the PHDI or the PMDI.
 \citet{karl1986} describes the PHDI, and NCEI attributes the PMDI to \citet{heddinghaus1991}, which we have not read.
 
 \subsection{Two recursion lineages}
-Two published conventions govern the recursion, and the library implements both.
-The NCEI convention, in the public \texttt{pdi.f}, establishes a spell at a magnitude of 1.00, as the printed example of \citet{palmer1965} does.
-The convention of \citet{wells2004} establishes it at $\pm0.5$ and differs in four further respects.
-It ends a spell only when the probability reaches 100, where \texttt{pdi.f} also ends a spell that has fallen into the near-normal band.
-It offsets the effective wetness by half the fitted slope, where \texttt{pdi.f} uses the printed 0.15.
-It recomputes the dry candidate in the month a wet spell is established, where \texttt{pdi.f} skips that update.
-And its comparisons carry a tolerance, where those of \texttt{pdi.f} are exact.
+The library implements two published establishment thresholds.
+The public \texttt{pdi.f} uses a magnitude of 1.00, as in \citet{palmer1965} and \citet{alley1984}.
+\citet{wells2004} specify $\pm0.5$.
+Four further differences concern the code, not just the published thresholds.
+The library's Wells port tests the end probability without the separate near-normal test.
+It offsets the Z-Index by half the fitted slope rather than the printed 0.15.
+It recomputes the dry candidate in the month a wet spell becomes established, where \texttt{pdi.f} skips that update.
+It uses a tolerance for the abatement sum and end probability but tests candidates for zero exactly.
 The two give different indices from the same Z-Index.
-Each convention is published, so the choice among them is one of method, and this paper does not declare one correct.
+The published thresholds represent different methods. We do not declare one correct.
 The standard path, \texttt{pdsi()}, follows the NCEI convention.
 The recursion of \citet{wells2004} appears here only as the second lineage against which Section~\ref{sec:divergence} measures the first.
 

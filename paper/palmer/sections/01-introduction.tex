@@ -15,7 +15,7 @@ Three kinds of prior work are close, and none answers the question.
 This paper reports a validation, a provenance record and a measured divergence for the Palmer family in the open-source \texttt{climate\_indices} library.
 It makes three contributions.
 First, it traces \pending{provenance-standard-step-count} steps, those of the standard computation and the spell recursion of the second lineage, to the source statements and to the code lines that realize them, so that a reader can re-walk each step (Section~\ref{sec:algorithm}).
-Two steps, the PHDI and the PMDI, rest on secondary descriptions because no source we opened gives their formula, and the trace says so.
+For the PHDI and PMDI we relied on descriptions and reference code. No paper we opened gives their complete formulas.
 Second, it validates the standard path against four kinds of reference, each reported under the evidence class that \texttt{VALIDATION.md} in the repository assigns it, with no comparison upgrading another (Section~\ref{sec:validation}).
 Third, it quantifies the divergence between the two lineages' recursions, run on the library's own Z-Index for the \ledger{divisions} divisions of the operational nClimDiv product, and attributes it to code-level mechanisms (Section~\ref{sec:divergence}).
 Reproducibility across the Python and Rust backends and across platforms, and performance, follow (Sections~\ref{sec:reproducibility} and~\ref{sec:performance}).
@@ -27,7 +27,8 @@ A published trace at equation-and-coefficient resolution that also reports the m
 
 Three results frame what follows.
 The Z-Index of the library agrees with a double-precision build of NCEI's public Fortran program \texttt{pdi.f} to within \ledger{h1a-z-max-d} in all \ledger{h1a-z-pass} divisions.
-Run on the same Z-Index, the library's two recursions differ by more than $1\times10^{-9}$ in \ledger{diverge-rate}\% of division-months, mostly through the threshold at which a spell counts as established.
+Before the end-of-record changes, the two recursions differed by more than $1\times10^{-9}$ in \ledger{diverge-rate}\% of division-months on the same Z-Index.
+The main difference was the threshold for establishing a spell (Section~\ref{sec:divergence}).
 And the public \texttt{pdi.f}, as we built and ran it, gives a division a result that depends on which division ran before it, a dependence the library does not have (Section~\ref{sec:validation}).
 
 The scope is the standard family: the PDSI, the PHDI, the PMDI and the Z-Index.
