@@ -26,7 +26,7 @@ NCEI \texttt{pdi.f}\textsuperscript{a} & 1.45 & 1.35 & 1.61 & not separable & no
 \texttt{JonKing93/pdsi}\textsuperscript{b} & 113 & 112 & 163 & 45.7 & 66.8 & 0.288 \\
 \texttt{Sibada/scPDSI} & 0.220 & 0.203 & 0.267 & not separable & not separable & 0.117 \\
 \midrule
-\multicolumn{7}{p{13.5cm}}{\footnotesize Apple M5 (4 ``Super'' and 6 ``Efficiency'' cores, 10 logical CPUs, 32 GiB), macOS-27.2.1-arm64-arm-64bit-Mach-O, CPython 3.14.7, NumPy 2.4.6, commit 379c6962. 5 repetitions per row, each run in a fresh process, with the median, minimum and maximum shown. Equivalence rule: rtol = atol = 1e-10; full grid: byte identity with each row's reference\_sha256.} \\
+\multicolumn{7}{p{13.5cm}}{\footnotesize Apple M5 (4 ``Super'' and 6 ``Efficiency'' cores, 10 logical CPUs, 32 GiB), macOS-27.2.1-arm64-arm-64bit-Mach-O, CPython 3.14.7, NumPy 2.4.6, commit 379c6962. 5 repetitions per row, each run in a fresh process, with the median shown, and the minimum and maximum for the other implementations. Equivalence rule: rtol = atol = 1e-10; full grid: byte identity with each row's reference\_sha256.} \\
 \multicolumn{7}{p{13.5cm}}{\footnotesize \textsuperscript{a}\,\texttt{pdi.f} is built with \texttt{-O0}, and its wall clock includes process start and text input and output.} \\
 \multicolumn{7}{p{13.5cm}}{\footnotesize \textsuperscript{b}\,Octave ran under amd64 emulation.} \\
 \multicolumn{7}{p{13.5cm}}{\footnotesize \textsuperscript{c}\,A cell that cannot be separated reads ``not separable''; none is left blank.} \\

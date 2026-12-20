@@ -270,7 +270,8 @@ def _notes(cells: _Cells, run: dict[str, Any]) -> list[list[str]]:
         f"{facts['processor']} ({n['super-cores']} ``Super'' and {n['efficiency-cores']} ``Efficiency'' cores, "
         f"{n['logical-cpus']} logical CPUs, {memory} GiB), {facts['platform']}, CPython {facts['python']}, "
         f"NumPy {facts['numpy']}, commit {facts['commit']}. {n['repetitions']} repetitions per row, each run in a fresh "
-        f"process, with the median, minimum and maximum shown. Equivalence rule: {facts['equivalence']}.",
+        f"process, with the median shown, and the minimum and maximum for the other implementations. "
+        f"Equivalence rule: {facts['equivalence']}.",
         r"\textsuperscript{a}\,\texttt{pdi.f} is built with \texttt{-O0}, and its wall clock includes process start and"
         " text input and output.",
         r"\textsuperscript{b}\,Octave ran under amd64 emulation.",

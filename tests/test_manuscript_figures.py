@@ -871,6 +871,8 @@ def test_table7_never_leaves_a_cell_blank_and_keeps_the_not_separable_ones(built
     assert all("" not in row[1:] for row in rows.values())  # the corner of a header row is the one blank cell
     notes = "\n".join(line for line in lines if "p{13.5cm}" in line)
     assert "5 repetitions" in notes
+    assert "median shown, and the minimum and maximum for the other implementations" in notes
+    assert sum("& Min &" in line for line in lines) == 1  # only the other-implementations block has the columns
     assert "-O0" in notes
     assert "amd64 emulation" in notes
     assert "``not separable''" in notes
