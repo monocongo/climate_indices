@@ -1,4 +1,63 @@
 % budget: 750
-% Sources: docs/research/reference-papers/palmer-recursion-divergence.md.
+% Sources: docs/research/reference-papers/palmer-recursion-divergence.md, pdi-f-fidelity.md (section 4.4), tests/test_palmer_literature.py.
+% ledger-allow: 1e-9 1e-5 1 2 3 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 0501 1915 12 100
 \section{The recursion divergence}\label{sec:divergence}
-To be drafted.
+We compared the library's \texttt{pdi.f} and Wells ports before the end-of-record changes of Section~\ref{sec:implementation}.
+Both used the library's Z-Index for each of the \ledger{divisions} divisions and Palmer's national duration factors.
+This held the water balance and calibration constant.
+We committed the hypotheses and thresholds before the analysis.
+Recorded deviations changed how episodes are classified and what two of the statistics measure, and no threshold changed.
+A month disagrees when the two PDSI values differ by more than $1\times10^{-9}$.
+
+The recursions disagree in \ledger{diverge-disagreeing} of \ledger{diverge-months} division-months, \ledger{diverge-rate}\%, by up to \ledger{diverge-max-abs-diff} PDSI units.
+No division is free of disagreement: the rate runs from \ledger{diverge-rate-min}\% in division \ledger{diverge-rate-min-division} to \ledger{diverge-rate-max}\% in division \ledger{diverge-rate-max-division}, with a median of \ledger{diverge-rate-median}\% (Figure~\ref{fig:divergence-rate}).
+In \ledger{diverge-category-months} of the disagreeing months (\ledger{diverge-category-share}\%) the values fall in different Palmer categories.
+After the flush changes, the cross-implementation study found disagreement in \ledger{h3-share-percent}\% of all division-months, by up to \ledger{h3-max-abs} units.
+We did not attribute the change in rate.
+
+We substituted Wells rules in an in-memory copy of the \texttt{pdi.f} port, individually, together and with each rule omitted in turn.
+An episode is a maximal run of disagreeing months in one division.
+We call a change necessary only if omitting it from the full harmonization leaves disagreement in that episode.
+Where none is necessary, we label the episode overdetermined.
+\begin{description}
+\item[Establishment threshold (E).]
+With no established spell, \texttt{pdi.f} promotes a candidate at $|X| \ge 1$, the Wells port at $|X| \ge 0.5$ \citep{wells2004}.
+On Table 12 of \citet{palmer1965}, the Wells port misses the printed $X$ in \pending{literature-wells-months-differing} additional months where the \texttt{pdi.f} port agrees within tolerance.
+Changing only this threshold in the latter reproduces the Wells series within $1\times10^{-9}$ on that input.
+E alone is the necessary mechanism of \ledger{diverge-class-e-episodes} episodes, which cover \ledger{diverge-class-e-months} of the \ledger{diverge-disagreeing} disagreeing months.
+\item[Abatement offset (A).]
+\texttt{pdi.f} offsets the Z-Index by the printed 0.15, adding it for the effective wetness and subtracting it for the effective dryness, and the Wells recursion by half the fitted slope, 0.1545 at Palmer's factors.
+The printed 0.15 is the rounding of $0.309\times0.5$, so both are consistent with the text.
+The gap of 0.0045 produces the largest disagreement of the fixture, \ledger{diverge-max-abs-diff} units, in division 0501 in October 1915.
+The \ledger{diverge-class-a-episodes} episodes in which A alone is necessary cover \ledger{diverge-class-a-months} months.
+\item[Termination (T).]
+Outside abatement, \texttt{pdi.f} treats a previous $|X_3| \le 0.5$ as the end of a spell.
+The Wells port instead tests whether the end probability reaches 100 within tolerance.
+\item[Candidate carried (C).]
+When $X_1$ establishes a spell, the library's \texttt{pdi.f} port leaves $X_2$ at its initial zero, whereas the Wells port recomputes it.
+The public Fortran skips the assignment (Section~\ref{sec:validation}).
+In a later comparison of Fortran variants, restarting at zero and recomputing differed by more than 0.005 in \pending{isolation-update-restart-months} PDSI months.
+Agreement with nClimDiv weakly favours zero over recomputation; Palmer's text leaves the choice open.
+\item[End-of-record flush (F).]
+At the revision studied, the recursion ported from \texttt{pdi.f} kept its stale high-water mark and rewrote months that a closed spell had resolved.
+F alone is necessary in \ledger{diverge-class-f-episodes} episodes, and the library no longer has it (Section~\ref{sec:implementation}).
+\item[Tolerances.]
+The Wells port uses a tolerance of $1\times10^{-5}$ for abatement and end probability.
+No episode needs it: leaving it out of the full harmonization leaves no month above $1\times10^{-9}$.
+\end{description}
+Full harmonization leaves \ledger{diverge-h2-residual-episodes} residual episodes out of \ledger{diverge-episodes}.
+To test floating-point effects, we applied each port's formula for the fraction of past severity carried forward to both ports in separate runs.
+Counting each episode once, those that disappeared in either run accounted for \ledger{diverge-h3-floating-point-share}\% of disagreeing months.
+
+On \ledger{diverge-h4-pdi-closer-share}\% of the disagreeing months the \texttt{pdi.f} recursion is nearer to nClimDiv than the Wells recursion, with no ties.
+That is agreement with a product, and it does not settle which convention is right.
+One hypothesis failed.
+The recursions were expected to agree where neither is near a spell boundary, but after three months of an established spell of one sign with $|X_3|$ above 1.5 in both, \ledger{diverge-h5-rate}\% of \ledger{diverge-h5-n} months still disagree, against a threshold of 0.5\%.
+The test looks back only three months, so it cannot place the disagreement relative to spell boundaries, and we did not attribute these months to a mechanism.
+The hypotheses and attribution cover one fixture and one parameter set.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{../../docs/research/reference-papers/manuscript-2/figures/figure4-divergence-rate.pdf}
+\caption{Share of months in which the two recursions disagree by more than $1\times10^{-9}$ (both run on the same Z-Index with Palmer's national duration factors), by climate division, ranked. The median and the two extreme divisions are marked.}\label{fig:divergence-rate}
+\end{figure}

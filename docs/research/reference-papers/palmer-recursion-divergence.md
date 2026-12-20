@@ -218,9 +218,9 @@ Reported by headline only. With each division's fitted factors the recursions di
 
 ### Figure specifications
 
-Not rendered.
+Figure 1 is rendered as manuscript 2 Figure 4 by `uv run python intercomparison/figures/make.py` (`intercomparison/figures/m2_fig4_divergence_rate.py`). Figure 2 is not rendered: no committed store holds its series, and figure scripts never recompute an index. It waits for [#1949](https://github.com/monocongo/climate_indices/issues/1949), which stores them.
 
-1. **Disagreement rate by division.** One value per division, `per_division_rate_P` in the results file (range 0.5% to 16%). Ranked horizontal bars with the median (6.1%) marked; a choropleth over nClimDiv boundaries would need a geometry source that is not in the repository. Colour by the dominant class only if the figure is kept to one panel.
+1. **Disagreement rate by division.** One value per division, `per_division_rate_P` in the results file (range 0.5% to 16%). Ranked horizontal bars with the median (6.1%) marked and the lowest and highest divisions labelled; a choropleth over nClimDiv boundaries would need a geometry source that is not in the repository. The rendered figure has no class colouring, because the results file does not store each division's dominant class.
 2. **Annotated example series.** Division 0101, months 288 to 309 (1919-01 to 1920-10): Z-Index as bars, `pdi.f` and Wells PDSI as two lines, the establishment month (`x3 = 0.704` in the Wells port, below `pdi.f`'s threshold of 1) marked with the label E, and the later month where the two series rejoin marked. Source values are reproducible from the fixture with the commands above.
 
 ## Limitations

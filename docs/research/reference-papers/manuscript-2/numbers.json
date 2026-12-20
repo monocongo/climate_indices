@@ -987,6 +987,404 @@
    "text": "0.950",
    "value": 0.9500233950761211
   },
+  "diverge-category-months": {
+   "metric": "category_changes.months",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "10,010",
+   "value": 10010
+  },
+  "diverge-category-share": {
+   "metric": "category_changes.share_of_disagreeing_months",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "30.0",
+   "value": 0.299943
+  },
+  "diverge-class-a-c-episodes": {
+   "metric": "attribution.episodes_by_label.A+C",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "1",
+   "value": 1
+  },
+  "diverge-class-a-c-months": {
+   "metric": "attribution.months_by_label.A+C",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "22",
+   "value": 22
+  },
+  "diverge-class-a-episodes": {
+   "metric": "attribution.episodes_by_label.A",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "163",
+   "value": 163
+  },
+  "diverge-class-a-months": {
+   "metric": "attribution.months_by_label.A",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "806",
+   "value": 806
+  },
+  "diverge-class-c-episodes": {
+   "metric": "attribution.episodes_by_label.C",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "21",
+   "value": 21
+  },
+  "diverge-class-c-months": {
+   "metric": "attribution.months_by_label.C",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "162",
+   "value": 162
+  },
+  "diverge-class-e-a-c-episodes": {
+   "metric": "attribution.episodes_by_label.E+A+C",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "4",
+   "value": 4
+  },
+  "diverge-class-e-a-c-months": {
+   "metric": "attribution.months_by_label.E+A+C",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "56",
+   "value": 56
+  },
+  "diverge-class-e-a-episodes": {
+   "metric": "attribution.episodes_by_label.E+A",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "50",
+   "value": 50
+  },
+  "diverge-class-e-a-months": {
+   "metric": "attribution.months_by_label.E+A",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "410",
+   "value": 410
+  },
+  "diverge-class-e-c-episodes": {
+   "metric": "attribution.episodes_by_label.E+C",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "40",
+   "value": 40
+  },
+  "diverge-class-e-c-months": {
+   "metric": "attribution.months_by_label.E+C",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "350",
+   "value": 350
+  },
+  "diverge-class-e-episodes": {
+   "metric": "attribution.episodes_by_label.E",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "3,415",
+   "value": 3415
+  },
+  "diverge-class-e-f-episodes": {
+   "metric": "attribution.episodes_by_label.E+F",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "4",
+   "value": 4
+  },
+  "diverge-class-e-f-months": {
+   "metric": "attribution.months_by_label.E+F",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "75",
+   "value": 75
+  },
+  "diverge-class-e-months": {
+   "metric": "attribution.months_by_label.E",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "30,212",
+   "value": 30212
+  },
+  "diverge-class-e-t-a-episodes": {
+   "metric": "attribution.episodes_by_label.E+T+A",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "2",
+   "value": 2
+  },
+  "diverge-class-e-t-a-months": {
+   "metric": "attribution.months_by_label.E+T+A",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "20",
+   "value": 20
+  },
+  "diverge-class-e-t-c-episodes": {
+   "metric": "attribution.episodes_by_label.E+T+C",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "3",
+   "value": 3
+  },
+  "diverge-class-e-t-c-months": {
+   "metric": "attribution.months_by_label.E+T+C",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "99",
+   "value": 99
+  },
+  "diverge-class-e-t-episodes": {
+   "metric": "attribution.episodes_by_label.E+T",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "85",
+   "value": 85
+  },
+  "diverge-class-e-t-months": {
+   "metric": "attribution.months_by_label.E+T",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "1,008",
+   "value": 1008
+  },
+  "diverge-class-f-episodes": {
+   "metric": "attribution.episodes_by_label.F",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "38",
+   "value": 38
+  },
+  "diverge-class-f-months": {
+   "metric": "attribution.months_by_label.F",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "133",
+   "value": 133
+  },
+  "diverge-class-overdetermined-a-f-episodes": {
+   "metric": "attribution.episodes_by_label.overdetermined:A+F",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "1",
+   "value": 1
+  },
+  "diverge-class-overdetermined-a-f-months": {
+   "metric": "attribution.months_by_label.overdetermined:A+F",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "4",
+   "value": 4
+  },
+  "diverge-class-overdetermined-e-a-episodes": {
+   "metric": "attribution.episodes_by_label.overdetermined:E+A",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "1",
+   "value": 1
+  },
+  "diverge-class-overdetermined-e-a-months": {
+   "metric": "attribution.months_by_label.overdetermined:E+A",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "5",
+   "value": 5
+  },
+  "diverge-class-overdetermined-e-f-episodes": {
+   "metric": "attribution.episodes_by_label.overdetermined:E+F",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "4",
+   "value": 4
+  },
+  "diverge-class-overdetermined-e-f-months": {
+   "metric": "attribution.months_by_label.overdetermined:E+F",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "11",
+   "value": 11
+  },
+  "diverge-disagreeing": {
+   "metric": "headline.P.disagree_counts.1e-09",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "33,373",
+   "value": 33373
+  },
+  "diverge-episodes": {
+   "metric": "episodes",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "3,832",
+   "value": 3832
+  },
+  "diverge-h1-max-abs-diff": {
+   "metric": "hypotheses.H1.max_abs_diff",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "8.135",
+   "value": 8.135099
+  },
+  "diverge-h1-passed": {
+   "metric": "hypotheses.H1.pass",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "pass",
+   "value": true
+  },
+  "diverge-h1-rate": {
+   "metric": "hypotheses.H1.rate",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "6.316",
+   "value": 0.063161
+  },
+  "diverge-h2-passed": {
+   "metric": "hypotheses.H2.pass",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "pass",
+   "value": true
+  },
+  "diverge-h2-residual-episodes": {
+   "metric": "hypotheses.H2.residual_episodes",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "0",
+   "value": 0
+  },
+  "diverge-h3-floating-point-share": {
+   "metric": "hypotheses.H3.floating_point_months_share",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "0",
+   "value": 0.0
+  },
+  "diverge-h3-passed": {
+   "metric": "hypotheses.H3.pass",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "pass",
+   "value": true
+  },
+  "diverge-h4-passed": {
+   "metric": "hypotheses.H4.pass",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "pass",
+   "value": true
+  },
+  "diverge-h4-pdi-closer-share": {
+   "metric": "hypotheses.H4.pdi_closer_share",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "87.6",
+   "value": 0.876427
+  },
+  "diverge-h4-ties": {
+   "metric": "hypotheses.H4.ties",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "0",
+   "value": 0
+  },
+  "diverge-h5-disagreeing": {
+   "metric": "hypotheses.H5.disagreeing",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "9,990",
+   "value": 9990
+  },
+  "diverge-h5-n": {
+   "metric": "hypotheses.H5.n",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "248,033",
+   "value": 248033
+  },
+  "diverge-h5-passed": {
+   "metric": "hypotheses.H5.pass",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "fail",
+   "value": false
+  },
+  "diverge-h5-rate": {
+   "metric": "hypotheses.H5.rate",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "4.03",
+   "value": 0.040277
+  },
+  "diverge-max-abs-diff": {
+   "metric": "headline.P.max_abs_diff",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "8.135",
+   "value": 8.135098529822502
+  },
+  "diverge-months": {
+   "metric": "headline.P.months",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "528,384",
+   "value": 528384
+  },
+  "diverge-rate": {
+   "metric": "headline.P.disagree_rate",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "6.316",
+   "value": 0.06316050448158915
+  },
+  "diverge-rate-max": {
+   "metric": "per_division_rate_P.3906",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "16.0",
+   "value": 0.160156
+  },
+  "diverge-rate-max-division": {
+   "derived": "the division with the largest per_division_rate_P value",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "3906",
+   "value": "3906"
+  },
+  "diverge-rate-median": {
+   "derived": "median of the 344 per_division_rate_P values",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "6.1",
+   "value": 0.060872499999999996
+  },
+  "diverge-rate-min": {
+   "metric": "per_division_rate_P.3207",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "0.52",
+   "value": 0.005208
+  },
+  "diverge-rate-min-division": {
+   "derived": "the division with the smallest per_division_rate_P value",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "3207",
+   "value": "3207"
+  },
   "divisions": {
    "metric": "divisions",
    "source": "intercomparison/studies/refimpl-31-palmer/results/inputs.json",
@@ -1161,6 +1559,974 @@
    "study": "refimpl-31-palmer",
    "text": "6.286",
    "value": 6.285769440406977
+  },
+  "parity-divisions": {
+   "metric": "divisions_count",
+   "source": "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz",
+   "study": "refimpl-34-parity",
+   "text": "344",
+   "value": 344
+  },
+  "parity-linux-aarch64-inf": {
+   "derived": "sum of infinite_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-linux-aarch64-max-abs": {
+   "derived": "largest max_abs of the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0.0
+  },
+  "parity-linux-aarch64-max-rel": {
+   "derived": "largest max_rel of the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0.0
+  },
+  "parity-linux-aarch64-nan": {
+   "derived": "sum of nan_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-linux-aarch64-params-max-abs": {
+   "derived": "max_abs of the summary pdsi.params",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0.0
+  },
+  "parity-linux-aarch64-python-divisions": {
+   "derived": "number of divisions in which a python_sha256 digest differs from the reference report's",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-unknown-linux-gnu.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "208 divisions",
+   "value": 208
+  },
+  "parity-linux-aarch64-python-outputs": {
+   "derived": "python_sha256 digests of the pdsi block that differ from the reference report's, per division and output",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-unknown-linux-gnu.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "832",
+   "value": 832
+  },
+  "parity-linux-aarch64-rust-divisions": {
+   "derived": "number of divisions in which a rust_sha256 digest differs from the reference report's",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-unknown-linux-gnu.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "208 divisions",
+   "value": 208
+  },
+  "parity-linux-aarch64-rust-outputs": {
+   "derived": "rust_sha256 digests of the pdsi block that differ from the reference report's, per division and output",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-unknown-linux-gnu.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "832",
+   "value": 832
+  },
+  "parity-linux-aarch64-sign": {
+   "derived": "sum of sign_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-linux-x86-64-inf": {
+   "derived": "sum of infinite_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-linux-x86-64-max-abs": {
+   "derived": "largest max_abs of the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "\\ensuremath{5.33\\times10^{-15}}",
+   "value": 5.329070518200751e-15
+  },
+  "parity-linux-x86-64-max-rel": {
+   "derived": "largest max_rel of the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "\\ensuremath{1.56\\times10^{-11}}",
+   "value": 1.555915787460419e-11
+  },
+  "parity-linux-x86-64-nan": {
+   "derived": "sum of nan_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-linux-x86-64-params-max-abs": {
+   "derived": "max_abs of the summary pdsi.params",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0.0
+  },
+  "parity-linux-x86-64-python-division-ids": {
+   "derived": "the divisions in which a python_sha256 digest differs from the reference report's",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0805, 4505",
+   "value": [
+    "0805",
+    "4505"
+   ]
+  },
+  "parity-linux-x86-64-python-divisions": {
+   "derived": "number of divisions in which a python_sha256 digest differs from the reference report's",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "2 divisions",
+   "value": 2
+  },
+  "parity-linux-x86-64-python-outputs": {
+   "derived": "python_sha256 digests of the pdsi block that differ from the reference report's, per division and output",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "8",
+   "value": 8
+  },
+  "parity-linux-x86-64-rust-divisions": {
+   "derived": "number of divisions in which a rust_sha256 digest differs from the reference report's",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "208 divisions",
+   "value": 208
+  },
+  "parity-linux-x86-64-rust-outputs": {
+   "derived": "rust_sha256 digests of the pdsi block that differ from the reference report's, per division and output",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "832",
+   "value": 832
+  },
+  "parity-linux-x86-64-sign": {
+   "derived": "sum of sign_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-macos-arm64-inf": {
+   "derived": "sum of infinite_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-macos-arm64-max-abs": {
+   "derived": "largest max_abs of the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0.0
+  },
+  "parity-macos-arm64-max-rel": {
+   "derived": "largest max_rel of the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0.0
+  },
+  "parity-macos-arm64-nan": {
+   "derived": "sum of nan_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-macos-arm64-params-max-abs": {
+   "derived": "max_abs of the summary pdsi.params",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0.0
+  },
+  "parity-macos-arm64-sign": {
+   "derived": "sum of sign_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-macos-x86-64-inf": {
+   "derived": "sum of infinite_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-macos-x86-64-max-abs": {
+   "derived": "largest max_abs of the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0.0
+  },
+  "parity-macos-x86-64-max-rel": {
+   "derived": "largest max_rel of the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0.0
+  },
+  "parity-macos-x86-64-nan": {
+   "derived": "sum of nan_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-macos-x86-64-params-max-abs": {
+   "derived": "max_abs of the summary pdsi.params",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0.0
+  },
+  "parity-macos-x86-64-python-division-ids": {
+   "derived": "the divisions in which a python_sha256 digest differs from the reference report's",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0505",
+   "value": [
+    "0505"
+   ]
+  },
+  "parity-macos-x86-64-python-divisions": {
+   "derived": "number of divisions in which a python_sha256 digest differs from the reference report's",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "1 division",
+   "value": 1
+  },
+  "parity-macos-x86-64-python-outputs": {
+   "derived": "python_sha256 digests of the pdsi block that differ from the reference report's, per division and output",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "4",
+   "value": 4
+  },
+  "parity-macos-x86-64-rust-division-ids": {
+   "derived": "the divisions in which a rust_sha256 digest differs from the reference report's",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0505",
+   "value": [
+    "0505"
+   ]
+  },
+  "parity-macos-x86-64-rust-divisions": {
+   "derived": "number of divisions in which a rust_sha256 digest differs from the reference report's",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "1 division",
+   "value": 1
+  },
+  "parity-macos-x86-64-rust-outputs": {
+   "derived": "rust_sha256 digests of the pdsi block that differ from the reference report's, per division and output",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "4",
+   "value": 4
+  },
+  "parity-macos-x86-64-sign": {
+   "derived": "sum of sign_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-outputs": {
+   "derived": "the divisions times the five outputs of the pdsi block",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "1,720",
+   "value": 1720
+  },
+  "parity-windows-x86-64-inf": {
+   "derived": "sum of infinite_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-windows-x86-64-max-abs": {
+   "derived": "largest max_abs of the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0.0
+  },
+  "parity-windows-x86-64-max-rel": {
+   "derived": "largest max_rel of the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0.0
+  },
+  "parity-windows-x86-64-nan": {
+   "derived": "sum of nan_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "parity-windows-x86-64-params-max-abs": {
+   "derived": "max_abs of the summary pdsi.params",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0.0
+  },
+  "parity-windows-x86-64-python-division-ids": {
+   "derived": "the divisions in which a python_sha256 digest differs from the reference report's",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "4505",
+   "value": [
+    "4505"
+   ]
+  },
+  "parity-windows-x86-64-python-divisions": {
+   "derived": "number of divisions in which a python_sha256 digest differs from the reference report's",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "1 division",
+   "value": 1
+  },
+  "parity-windows-x86-64-python-outputs": {
+   "derived": "python_sha256 digests of the pdsi block that differ from the reference report's, per division and output",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "4",
+   "value": 4
+  },
+  "parity-windows-x86-64-rust-division-ids": {
+   "derived": "the divisions in which a rust_sha256 digest differs from the reference report's",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "4505",
+   "value": [
+    "4505"
+   ]
+  },
+  "parity-windows-x86-64-rust-divisions": {
+   "derived": "number of divisions in which a rust_sha256 digest differs from the reference report's",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "1 division",
+   "value": 1
+  },
+  "parity-windows-x86-64-rust-outputs": {
+   "derived": "rust_sha256 digests of the pdsi block that differ from the reference report's, per division and output",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz",
+    "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "4",
+   "value": 4
+  },
+  "parity-windows-x86-64-sign": {
+   "derived": "sum of sign_mismatches over the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "0",
+   "value": 0
+  },
+  "perf-commit": {
+   "metric": "revision.commit",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "379c6962",
+   "value": "379c696243f8a652a751aef09193df0803439606"
+  },
+  "perf-divisions-block-compiled": {
+   "derived": "Python median over Rust median",
+   "sources": [
+    "benchmarks/results/palmer_performance_library_20261205T231309Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "51.9",
+   "value": 51.922442072080045
+  },
+  "perf-divisions-block-python": {
+   "metric": "rows.6.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+   "study": "refimpl-35-performance",
+   "text": "1.39",
+   "value": 1.3890637500444427
+  },
+  "perf-divisions-block-rust": {
+   "metric": "rows.7.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.0268",
+   "value": 0.02675266598816961
+  },
+  "perf-divisions-loop-compiled": {
+   "derived": "Python median over Rust median",
+   "sources": [
+    "benchmarks/results/palmer_performance_library_20261205T231309Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "932",
+   "value": 932.2350760596563
+  },
+  "perf-divisions-loop-python": {
+   "metric": "rows.4.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+   "study": "refimpl-35-performance",
+   "text": "43.0",
+   "value": 42.95719749992713
+  },
+  "perf-divisions-loop-python-max": {
+   "metric": "rows.4.summary.max_s",
+   "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+   "study": "refimpl-35-performance",
+   "text": "72.9",
+   "value": 72.89213599998038
+  },
+  "perf-divisions-loop-python-min": {
+   "metric": "rows.4.summary.min_s",
+   "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+   "study": "refimpl-35-performance",
+   "text": "42.4",
+   "value": 42.44125820801128
+  },
+  "perf-divisions-loop-python-recursion": {
+   "derived": "median of recursion_s over the samples of rows.4",
+   "sources": [
+    "benchmarks/results/palmer_performance_library_20261205T231309Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "30.9",
+   "value": 30.878942370880395
+  },
+  "perf-divisions-loop-python-water-balance": {
+   "derived": "median of water_balance_s over the samples of rows.4",
+   "sources": [
+    "benchmarks/results/palmer_performance_library_20261205T231309Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "10.5",
+   "value": 10.512345331138931
+  },
+  "perf-divisions-loop-rust": {
+   "metric": "rows.5.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.0461",
+   "value": 0.046079791034571826
+  },
+  "perf-divisions-loop-rust-max": {
+   "metric": "rows.5.summary.max_s",
+   "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.0996",
+   "value": 0.09957920806482434
+  },
+  "perf-divisions-loop-rust-min": {
+   "metric": "rows.5.summary.min_s",
+   "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.0449",
+   "value": 0.04491416702512652
+  },
+  "perf-divisions-loop-rust-recursion": {
+   "derived": "median of recursion_s over the samples of rows.5",
+   "sources": [
+    "benchmarks/results/palmer_performance_library_20261205T231309Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "0.0108",
+   "value": 0.01083285768982023
+  },
+  "perf-divisions-loop-rust-water-balance": {
+   "derived": "median of water_balance_s over the samples of rows.5",
+   "sources": [
+    "benchmarks/results/palmer_performance_library_20261205T231309Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "0.00635",
+   "value": 0.006348828552290797
+  },
+  "perf-divisions-vectorization-python": {
+   "derived": "loop median over block median",
+   "sources": [
+    "benchmarks/results/palmer_performance_library_20261205T231309Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "30.9",
+   "value": 30.925288705109992
+  },
+  "perf-divisions-vectorization-rust": {
+   "derived": "loop median over block median",
+   "sources": [
+    "benchmarks/results/palmer_performance_library_20261205T231309Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "1.72",
+   "value": 1.7224373471768732
+  },
+  "perf-efficiency-cores": {
+   "metric": "hardware.core_levels.1.physical_cores",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "6",
+   "value": 6
+  },
+  "perf-equivalence": {
+   "metric": "equivalence",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "rtol = atol = 1e-10; full grid: byte identity with each row's reference\\_sha256",
+   "value": "rtol = atol = 1e-10; full grid: byte identity with each row's reference_sha256"
+  },
+  "perf-grid-block-compiled": {
+   "derived": "Python median over Rust median",
+   "sources": [
+    "benchmarks/results/palmer_performance_grid_20261205T232246Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "5.87",
+   "value": 5.872752255294769
+  },
+  "perf-grid-block-python": {
+   "metric": "rows.6.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_grid_20261205T232246Z.json",
+   "study": "refimpl-35-performance",
+   "text": "120",
+   "value": 119.68683925003279
+  },
+  "perf-grid-block-rust": {
+   "metric": "rows.7.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_grid_20261205T232246Z.json",
+   "study": "refimpl-35-performance",
+   "text": "20.4",
+   "value": 20.3800252500223
+  },
+  "perf-grid-blocks-64": {
+   "metric": "rows.16.blocks",
+   "source": "benchmarks/results/palmer_performance_grid_20261205T232246Z.json",
+   "study": "refimpl-35-performance",
+   "text": "64",
+   "value": 64
+  },
+  "perf-grid-blocks-8": {
+   "metric": "rows.8.blocks",
+   "source": "benchmarks/results/palmer_performance_grid_20261205T232246Z.json",
+   "study": "refimpl-35-performance",
+   "text": "8",
+   "value": 8
+  },
+  "perf-jonking93": {
+   "metric": "rows.1.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "113",
+   "value": 112.851083
+  },
+  "perf-jonking93-max": {
+   "metric": "rows.1.summary.max_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "163",
+   "value": 162.821274
+  },
+  "perf-jonking93-min": {
+   "metric": "rows.1.summary.min_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "112",
+   "value": 111.666256
+  },
+  "perf-jonking93-recursion": {
+   "derived": "median of recursion_s over the samples of rows.1",
+   "sources": [
+    "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "66.8",
+   "value": 66.806794
+  },
+  "perf-jonking93-water-balance": {
+   "derived": "median of water_balance_s over the samples of rows.1",
+   "sources": [
+    "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "45.7",
+   "value": 45.694782
+  },
+  "perf-logical-cpus": {
+   "metric": "hardware.logical_cpus",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "10",
+   "value": 10
+  },
+  "perf-memory-gib": {
+   "derived": "hardware.memory_bytes divided by 2**30",
+   "sources": [
+    "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "32",
+   "value": 32.0
+  },
+  "perf-n-divisions": {
+   "metric": "rows.4.n_series",
+   "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+   "study": "refimpl-35-performance",
+   "text": "344",
+   "value": 344
+  },
+  "perf-n-grid": {
+   "metric": "rows.6.n_series",
+   "source": "benchmarks/results/palmer_performance_grid_20261205T232246Z.json",
+   "study": "refimpl-35-performance",
+   "text": "469,758",
+   "value": 469758
+  },
+  "perf-n-series": {
+   "metric": "rows.0.n_series",
+   "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+   "study": "refimpl-35-performance",
+   "text": "1",
+   "value": 1
+  },
+  "perf-n-subset": {
+   "metric": "rows.0.n_series",
+   "source": "benchmarks/results/palmer_performance_grid_20261205T232246Z.json",
+   "study": "refimpl-35-performance",
+   "text": "1,024",
+   "value": 1024
+  },
+  "perf-numpy": {
+   "metric": "hardware.numpy",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "2.4.6",
+   "value": "2.4.6"
+  },
+  "perf-pdi-f": {
+   "metric": "rows.0.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "1.45",
+   "value": 1.4539504159474745
+  },
+  "perf-pdi-f-max": {
+   "metric": "rows.0.summary.max_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "1.61",
+   "value": 1.6084238330367953
+  },
+  "perf-pdi-f-min": {
+   "metric": "rows.0.summary.min_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "1.35",
+   "value": 1.3501782499952242
+  },
+  "perf-platform": {
+   "metric": "hardware.platform",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+   "value": "macOS-27.2.1-arm64-arm-64bit-Mach-O"
+  },
+  "perf-processor": {
+   "metric": "hardware.processor",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "Apple M5",
+   "value": "Apple M5"
+  },
+  "perf-python": {
+   "metric": "hardware.python",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "3.14.7",
+   "value": "3.14.7"
+  },
+  "perf-repetitions": {
+   "metric": "repetitions",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "5",
+   "value": 5
+  },
+  "perf-series-loop-compiled": {
+   "derived": "Python median over Rust median",
+   "sources": [
+    "benchmarks/results/palmer_performance_library_20261205T231309Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "962",
+   "value": 961.8312953823366
+  },
+  "perf-series-loop-python": {
+   "metric": "rows.0.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.127",
+   "value": 0.12653092289692722
+  },
+  "perf-series-loop-rust": {
+   "metric": "rows.1.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+   "study": "refimpl-35-performance",
+   "text": "\\ensuremath{1.32\\times10^{-4}}",
+   "value": 0.000131552095990628
+  },
+  "perf-sibada": {
+   "metric": "rows.3.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.220",
+   "value": 0.22
+  },
+  "perf-sibada-max": {
+   "metric": "rows.3.summary.max_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.267",
+   "value": 0.267
+  },
+  "perf-sibada-min": {
+   "metric": "rows.3.summary.min_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.203",
+   "value": 0.203
+  },
+  "perf-startup-jonking93": {
+   "metric": "rows.8.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.288",
+   "value": 0.28822724998462945
+  },
+  "perf-startup-library": {
+   "metric": "rows.5.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.767",
+   "value": 0.767253625090234
+  },
+  "perf-startup-sibada": {
+   "metric": "rows.7.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.117",
+   "value": 0.11662687489297241
+  },
+  "perf-subset-block-compiled": {
+   "derived": "Python median over Rust median",
+   "sources": [
+    "benchmarks/results/palmer_performance_grid_20261205T232246Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "10.7",
+   "value": 10.730750446527612
+  },
+  "perf-subset-block-python": {
+   "metric": "rows.2.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_grid_20261205T232246Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.719",
+   "value": 0.7186607089824975
+  },
+  "perf-subset-block-rust": {
+   "metric": "rows.3.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_grid_20261205T232246Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.0670",
+   "value": 0.06697208294644952
+  },
+  "perf-subset-loop-compiled": {
+   "derived": "Python median over Rust median",
+   "sources": [
+    "benchmarks/results/palmer_performance_grid_20261205T232246Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "432",
+   "value": 432.3025053222003
+  },
+  "perf-subset-loop-python": {
+   "metric": "rows.0.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_grid_20261205T232246Z.json",
+   "study": "refimpl-35-performance",
+   "text": "43.7",
+   "value": 43.713330458966084
+  },
+  "perf-subset-loop-rust": {
+   "metric": "rows.1.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_grid_20261205T232246Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.101",
+   "value": 0.10111745807807893
+  },
+  "perf-subset-vectorization-python": {
+   "derived": "loop median over block median",
+   "sources": [
+    "benchmarks/results/palmer_performance_grid_20261205T232246Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "60.8",
+   "value": 60.82610321198274
+  },
+  "perf-subset-vectorization-rust": {
+   "derived": "loop median over block median",
+   "sources": [
+    "benchmarks/results/palmer_performance_grid_20261205T232246Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "1.51",
+   "value": 1.5098449029714642
+  },
+  "perf-super-cores": {
+   "metric": "hardware.core_levels.0.physical_cores",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "4",
+   "value": 4
   },
   "perproc-pdsi-per-process-divisions": {
    "metric": "pdsi.one_process_per_division_vs_library.divisions",
@@ -1348,6 +2714,18 @@
  "generated_by": "intercomparison/figures/make.py",
  "sha256": "of the bytes read; for a .gz file, of its decompressed bytes",
  "sources": {
+  "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json": {
+   "sha256": "ab590da4acbd15afe4a58df7d84c9d56b7ad749b47323af4334f72b97dc5cf18",
+   "study": "refimpl-35-performance"
+  },
+  "benchmarks/results/palmer_performance_grid_20261205T232246Z.json": {
+   "sha256": "0686461ea72452e0c2e21af32c307a4f8d7c2c3bb08d0d15b7a3761421628a3e",
+   "study": "refimpl-35-performance"
+  },
+  "benchmarks/results/palmer_performance_library_20261205T231309Z.json": {
+   "sha256": "d47d0049998097fe0beba7ef3e681b88937ab2e3631cc139311ab3607f843778",
+   "study": "refimpl-35-performance"
+  },
   "docs/research/reference-papers/gridded-palmer-conus-divisions.json": {
    "sha256": "75728abe1b0971e4581451e21721075d7ad90da2c73b5a461e6a51256dea4d07",
    "study": "refimpl-37-gridded-palmer"
@@ -1380,6 +2758,10 @@
    "sha256": "161acb0e4835b11f252e1778cc07331c0662753934cda69024768ca5de1db08c",
    "study": "refimpl-31-palmer"
   },
+  "docs/research/reference-papers/palmer-recursion-divergence-results.json": {
+   "sha256": "499e147850432e264819ac73b0749a3a6dd25e24905780d298b102025325ba39",
+   "study": "refimpl-29-divergence"
+  },
   "intercomparison/studies/refimpl-31-palmer/results/attribution.json": {
    "sha256": "5dd3d1503e3013003bfaf849ab9b2eeb23fe097498eb4f0907ca988ec0ddc6cf",
    "study": "refimpl-31-palmer"
@@ -1407,6 +2789,26 @@
    "sha256": "2ab922247acd00121db2b90f00c452efef690b775b576cb4c63b3a6ec4f98a2f",
    "study": "refimpl-31-palmer"
   },
+  "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz": {
+   "sha256": "db16f5022b9f78494a89f02c4fdf4c72e229bca1b7dd36533f2d6dc10457e3be",
+   "study": "refimpl-34-parity"
+  },
+  "intercomparison/studies/refimpl-34-parity/results/parity-aarch64-unknown-linux-gnu.json.gz": {
+   "sha256": "596f39c1e57cee2f187dcf2c64827bb94a1c060e980937ec6a1fc91dfdcc9069",
+   "study": "refimpl-34-parity"
+  },
+  "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz": {
+   "sha256": "2c94d10b429c289958646ba7ce7c3638950724492fb9c8a8faad19274b0ebff1",
+   "study": "refimpl-34-parity"
+  },
+  "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-pc-windows-msvc.json.gz": {
+   "sha256": "af532e888d07233ec26a9890652174897c9649522206e1ebb72441bc1352b6a6",
+   "study": "refimpl-34-parity"
+  },
+  "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz": {
+   "sha256": "e41726de7db4795a5a40cd6110bf193bd6178e22bdc2286cb124bc39b1fad119",
+   "study": "refimpl-34-parity"
+  },
   "tests/fixture/nclimdiv/divisions.json": {
    "sha256": "1e2a807c89cfde40fe5472d27c4b0112c401ae3059451a1eeb37e36fde0ec766",
    "study": "refimpl-37-gridded-palmer"
@@ -1417,6 +2819,10 @@
   }
  },
  "studies": {
+  "refimpl-29-divergence": {
+   "pinned_commit": "46481c48c79e878eb50ce3398ba062fd3a1ff38c",
+   "results": "palmer-recursion-divergence-results.json"
+  },
   "refimpl-31-palmer": {
    "harness_commit": "4d266838037b1daeaa46fdd79430f75315774394",
    "manifest": "intercomparison/studies/refimpl-31-palmer/results/inputs.json",
@@ -1426,6 +2832,24 @@
     "tag": "prereg/1633-1"
    },
    "protocol_version": "1.1.0"
+  },
+  "refimpl-34-parity": {
+   "reference": "aarch64-apple-darwin",
+   "targets": [
+    "aarch64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc"
+   ]
+  },
+  "refimpl-35-performance": {
+   "files": [
+    "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+    "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+    "benchmarks/results/palmer_performance_grid_20261205T232246Z.json"
+   ],
+   "revision": "379c696243f8a652a751aef09193df0803439606"
   },
   "refimpl-37-gridded-palmer": {
    "harness_commit": "ba0f6fa4e3e00af108e6cb17a89424c6e6bcf71b",

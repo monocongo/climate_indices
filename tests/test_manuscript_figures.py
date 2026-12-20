@@ -8,9 +8,13 @@ import hashlib
 import importlib
 import importlib.util
 import json
+import math
+import re
 import shutil
+import statistics
 import sys
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -78,9 +82,14 @@ def test_every_output_renders_byte_identically_twice(built: Path, tmp_path: Path
         "figures/figure1-stage-chain.pdf",
         "figures/figure2-months-from-end.pdf",
         "figures/figure3-max-d-ecdf.pdf",
+        "figures/figure4-divergence-rate.pdf",
+        "figures/figure5-performance-grid.pdf",
         "figures/figure-conus-drought-month.pdf",
         "figures/figure-conus-division-difference.pdf",
     } <= {path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*.pdf")}
+    assert {"tables/table6-parity.tex", "tables/table7-performance.tex"} <= {
+        path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*.tex")
+    }
     assert make.differences(built, tmp_path) == []
 
 
@@ -208,7 +217,9 @@ def test_tables_and_ledger_leave_out_the_self_calibrating_index(built: Path) -> 
     assert not any(key.startswith(("h1c-", "h1d-", "h2d-", "h4a-", "h4b-")) for key in entries)
     assert {"h1b-z-pdsi-max-d", "h2c-pdsi-pdsi-max-d"} <= entries.keys()
     assert not [
-        key for key, entry in entries.items() if any(word in key + entry["metric"] for word in SELF_CALIBRATING)
+        key
+        for key, entry in entries.items()
+        if any(word in key + entry.get("metric", entry.get("derived", "")) for word in SELF_CALIBRATING)
     ]
     lines = (built / "tables" / "table2-hypotheses.tex").read_text(encoding="utf-8").splitlines()
     *rows, note = lines[lines.index("\\midrule") + 1 : lines.index("\\bottomrule")]
@@ -358,9 +369,15 @@ def _pointed_at(entry: dict[str, Any]) -> Any:
 def test_ledger_entries_cite_hashed_sources_and_the_study_manifest(built: Path) -> None:
     doc = json.loads((built / "numbers.json").read_text(encoding="utf-8"))
     assert doc["entries"]["h3-share-percent"]["text"] == "6.286"
-    assert {entry["source"] for entry in doc["entries"].values()} <= set(doc["sources"])
     for key, entry in doc["entries"].items():
-        assert _pointed_at(entry) == entry["value"], key
+        if "metric" in entry:  # a stored value: the dotted path names it in the source
+            assert entry["source"] in doc["sources"], key
+            assert "derived" not in entry, key
+            assert _pointed_at(entry) == entry["value"], key
+        else:  # a derived value names what it was computed from; test_derived_entries_are_recomputed checks the value
+            assert entry["derived"], key
+            assert set(entry["sources"]) <= set(doc["sources"]), key
+            assert "source" not in entry, key
     study = doc["studies"][pipeline.STUDY31]
     assert study["manifest_sha256"] == doc["sources"][study["manifest"]]["sha256"]
     assert study["preregistration"]["tag"] == "prereg/1633-1"
@@ -523,6 +540,15 @@ def test_sig(value: float, digits: int, text: str) -> None:
 @pytest.mark.parametrize(("share", "text"), [(0.0, "0"), (0.0032552, "0.33"), (0.972, "97.2"), (0.0683, "6.8")])
 def test_pct(share: float, text: str) -> None:
     assert pipeline.pct(share) == text
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(0, True), (-1.5, True), (1e300, True), (True, False), (None, False), ("1", False)]
+    + [(math.nan, False), (math.inf, False), (-math.inf, False)],
+)
+def test_is_number_takes_finite_numbers_only(value: Any, expected: bool) -> None:
+    assert pipeline.is_number(value) is expected
 
 
 LEDGER = {
@@ -746,3 +772,766 @@ def test_ledger_array_reads_the_bytes_it_hashes(tmp_path: Path, monkeypatch: pyt
     np.save(pickled, np.array([object()], dtype=object), allow_pickle=True)
     with pytest.raises(ValueError, match="allow_pickle"):  # a store that needs pickle is not read
         ledger.array(pickled, STUDY37)
+
+
+# --- divergence, parity and performance outputs (REFIMPL-29, REFIMPL-34, REFIMPL-35) ---
+
+DIVERGENCE = "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+PARITY = "intercomparison/studies/refimpl-34-parity/results/parity-{}.json.gz"
+TARGETS = {  # report name: ledger key of its row; the first is the reference
+    "aarch64-apple-darwin": "macos-arm64",
+    "aarch64-unknown-linux-gnu": "linux-aarch64",
+    "x86_64-unknown-linux-gnu": "linux-x86-64",
+    "x86_64-apple-darwin": "macos-x86-64",
+    "x86_64-pc-windows-msvc": "windows-x86-64",
+}
+INDEX_ARRAYS = ("pdsi", "phdi", "pmdi", "zindex")
+OUTPUTS = (*INDEX_ARRAYS, "params")
+SIDES = ("rust", "python")
+LIBRARY = {"implementation": "climate_indices", "index": "pdsi"}
+
+
+def _performance(command: str) -> dict[str, Any]:
+    path = pipeline.RESULTS35 / pipeline.STORES35[command]
+    return json.loads(path.read_bytes())
+
+
+def _perf_row(doc: dict[str, Any], **match: Any) -> dict[str, Any]:
+    (row,) = [row for row in doc["rows"] if all(row.get(key) == value for key, value in match.items())]
+    return row
+
+
+def _expected_divergence() -> dict[str, Any]:
+    rates = _store(DIVERGENCE)["per_division_rate_P"]
+    ranked = sorted(rates, key=lambda division: (rates[division], division))
+    return {
+        "diverge-rate-median": float(np.median(list(rates.values()))),
+        "diverge-rate-min-division": ranked[0],
+        "diverge-rate-max-division": ranked[-1],
+    }
+
+
+def _differing(report: dict[str, Any], reference: dict[str, Any], block: str, side: str) -> list[tuple[str, str]]:
+    return [
+        (division, output)
+        for division, record in report["divisions"].items()
+        for output in OUTPUTS
+        if record[block][output][f"{side}_sha256"] != reference["divisions"][division][block][output][f"{side}_sha256"]
+    ]
+
+
+def _expected_parity() -> dict[str, Any]:
+    reports = {target: _store(PARITY.format(target)) for target in TARGETS}
+    reference = reports["aarch64-apple-darwin"]
+    expected: dict[str, Any] = {"parity-outputs": 344 * len(OUTPUTS)}
+    for target, slug in TARGETS.items():
+        blocks = [record["pdsi"] for record in reports[target]["divisions"].values()]
+        arrays = [block[name] for block in blocks for name in INDEX_ARRAYS]
+        expected |= {
+            f"parity-{slug}-max-abs": max(a["max_abs"] for a in arrays),
+            f"parity-{slug}-max-rel": max(a["max_rel"] for a in arrays),
+            f"parity-{slug}-params-max-abs": max(block["params"]["max_abs"] for block in blocks),
+            f"parity-{slug}-sign": sum(a["sign_mismatches"] for a in arrays),
+            f"parity-{slug}-nan": sum(a["nan_mismatches"] for a in arrays),
+            f"parity-{slug}-inf": sum(a["infinite_mismatches"] for a in arrays),
+        }
+        if target == "aarch64-apple-darwin":
+            continue
+        for side in SIDES:
+            differing = _differing(reports[target], reference, "pdsi", side)
+            ids = sorted({division for division, _ in differing})
+            expected[f"parity-{slug}-{side}-outputs"] = len(differing)
+            expected[f"parity-{slug}-{side}-divisions"] = len(ids)
+            if 0 < len(ids) <= 3:
+                expected[f"parity-{slug}-{side}-division-ids"] = ids
+    return expected
+
+
+def _expected_performance() -> dict[str, Any]:
+    docs = {command: _performance(command) for command in ("comparators", "library", "grid")}
+    file = {"series": "library", "divisions": "library", "subset": "grid", "grid": "grid"}
+
+    def median(workload: str, mode: str, backend: str) -> float:
+        return _perf_row(docs[file[workload]], **LIBRARY, workload=workload, mode=mode, backend=backend)["summary"][
+            "median_s"
+        ]
+
+    expected: dict[str, Any] = {}
+    for workload in ("divisions", "subset"):
+        for backend in ("python", "rust"):
+            loop, block = (median(workload, mode, backend) for mode in ("loop", "block"))
+            expected[f"perf-{workload}-vectorization-{backend}"] = loop / block
+    for workload, mode in (
+        ("series", "loop"),
+        ("divisions", "loop"),
+        ("divisions", "block"),
+        ("subset", "loop"),
+        ("subset", "block"),
+        ("grid", "block"),
+    ):
+        expected[f"perf-{workload}-{mode}-compiled"] = median(workload, mode, "python") / median(workload, mode, "rust")
+    staged = (
+        ("divisions-loop-python", "library", {**LIBRARY, "workload": "divisions", "mode": "loop", "backend": "python"}),
+        ("divisions-loop-rust", "library", {**LIBRARY, "workload": "divisions", "mode": "loop", "backend": "rust"}),
+        ("jonking93", "comparators", {"implementation": "jonking93", "index": "pdsi", "mode": "loop"}),
+    )
+    for base, command, match in staged:
+        samples = _perf_row(docs[command], **match)["samples"]
+        for field in ("water_balance", "recursion"):
+            expected[f"perf-{base}-{field.replace('_', '-')}"] = statistics.median(x[f"{field}_s"] for x in samples)
+    expected["perf-memory-gib"] = docs["comparators"]["hardware"]["memory_bytes"] / 2**30
+    return expected
+
+
+def test_reproducibility_names_the_digest_of_each_output_it_cites() -> None:
+    """The Figures and tables rows of reproducibility.md carry the SHA-256 of the committed file, so a stale one fails."""
+    text = (make.OUT.parent / "reproducibility.md").read_text(encoding="utf-8")
+    cited = re.findall(r"`((?:figures|tables)/[^`]+)`, SHA-256 `([0-9a-f]{64})`", text)
+    assert sorted(name for name, _ in cited) == [
+        "figures/figure-conus-division-difference.pdf",
+        "figures/figure-conus-drought-month.pdf",
+        "figures/figure4-divergence-rate.pdf",
+        "figures/figure5-performance-grid.pdf",
+        "tables/table6-parity.tex",
+        "tables/table7-performance.tex",
+    ]
+    for name, digest in cited:
+        assert hashlib.sha256((make.OUT / name).read_bytes()).hexdigest() == digest, name
+
+
+def test_derived_entries_are_recomputed_independently_from_the_stores(built: Path) -> None:
+    """Every derived ledger entry has an expected value computed here from the stores, by other code than the modules'."""
+    derived = {key: entry["value"] for key, entry in _entries(built).items() if "derived" in entry}
+    expected = _expected_divergence() | _expected_parity() | _expected_performance()
+    assert derived.keys() == expected.keys()
+    assert {key: (derived[key], value) for key, value in expected.items() if derived[key] != value} == {}
+
+
+def test_new_outputs_print_the_numbers_of_the_source_documents(built: Path) -> None:
+    """The values palmer-recursion-divergence.md and benchmarks/README.md quote, as the ledger prints them."""
+    entries = _entries(built)
+    text = {key: entry["text"] for key, entry in entries.items()}
+    assert [text[f"diverge-rate-{k}"] for k in ("min", "median", "max")] == ["0.52", "6.1", "16.0"]
+    assert [text[f"diverge-rate-{k}-division"] for k in ("min", "max")] == ["3207", "3906"]
+    assert (text["diverge-disagreeing"], text["diverge-months"], text["diverge-rate"]) == ("33,373", "528,384", "6.316")
+    assert (text["diverge-max-abs-diff"], text["diverge-episodes"], text["diverge-h5-passed"]) == (
+        "8.135",
+        "3,832",
+        "fail",
+    )
+    assert (text["diverge-class-e-episodes"], text["diverge-class-e-months"]) == ("3,415", "30,212")
+    assert text["perf-pdi-f"] == "1.45"
+    assert text["perf-divisions-loop-compiled"] == "932"
+    assert (text["perf-super-cores"], text["perf-repetitions"], text["perf-memory-gib"]) == ("4", "5", "32")
+    assert entries["diverge-rate-median"]["derived"]
+    assert entries["perf-pdi-f"]["metric"].endswith("summary.median_s")
+    studies = json.loads((built / "numbers.json").read_text(encoding="utf-8"))["studies"]
+    assert studies[pipeline.STUDY29]["pinned_commit"] == "46481c48c79e878eb50ce3398ba062fd3a1ff38c"
+    assert studies[pipeline.STUDY35]["revision"].startswith("379c6962")
+
+
+def test_parity_division_counts_read_in_the_singular_for_one(built: Path) -> None:
+    entries = {k: e for k, e in _entries(built).items() if k.endswith(("-rust-divisions", "-python-divisions"))}
+    assert len(entries) == 8
+    for key, entry in entries.items():
+        n = entry["value"]
+        assert entry["text"] == f"{n:,} division" + ("" if n == 1 else "s"), key
+    assert entries["parity-macos-x86-64-rust-divisions"]["text"] == "1 division"
+    assert entries["parity-linux-aarch64-rust-divisions"]["text"] == "208 divisions"
+
+
+def test_parity_table_and_scpdsi_counts_give_the_study_totals(built: Path) -> None:
+    """The table counts pdsi() only; adding the scpdsi() counts, read here, gives palmer-rust-parity.md's totals."""
+    entries = _entries(built)
+    reference = _store(PARITY.format("aarch64-apple-darwin"))
+    totals = {
+        "rust": {"linux-aarch64": 1980, "linux-x86-64": 1980, "macos-x86-64": 9, "windows-x86-64": 14},
+        "python": {"linux-aarch64": 1980, "linux-x86-64": 23, "macos-x86-64": 9, "windows-x86-64": 14},
+    }
+    divisions = {
+        ("rust", "linux-aarch64"): 233,
+        ("rust", "linux-x86-64"): 233,
+        ("python", "linux-aarch64"): 233,
+        ("python", "linux-x86-64"): {"0805", "1109", "4505"},
+        ("rust", "macos-x86-64"): {"0505"},
+        ("python", "macos-x86-64"): {"0505"},
+        ("rust", "windows-x86-64"): {"1409", "4505"},
+        ("python", "windows-x86-64"): {"1409", "4505"},
+    }
+    for target, slug in list(TARGETS.items())[1:]:
+        report = _store(PARITY.format(target))
+        for side in SIDES:
+            pdsi = _differing(report, reference, "pdsi", side)
+            scpdsi = _differing(report, reference, "scpdsi", side)
+            assert entries[f"parity-{slug}-{side}-outputs"]["value"] == len(pdsi)
+            assert len(pdsi) + len(scpdsi) == totals[side][slug], (target, side)
+            where = {division for division, _ in pdsi + scpdsi}
+            assert (len(where) if isinstance(divisions[side, slug], int) else where) == divisions[side, slug]
+
+
+@pytest.mark.parametrize("name", ["table6-parity", "table7-performance"])
+def test_new_tables_are_the_standard_family_only(built: Path, name: str) -> None:
+    text = (built / "tables" / f"{name}.tex").read_text(encoding="utf-8")
+    assert "ktripa" not in text.lower()
+    assert "wells-oracle" not in text
+    assert "scpdsi" not in text.replace("Sibada/scPDSI", "").lower()  # the package's name is not the index
+
+
+def test_new_ledger_entries_are_the_standard_family_only(built: Path) -> None:
+    entries = {k: e for k, e in _entries(built).items() if k.startswith(("diverge-", "parity-", "perf-"))}
+    assert {prefix: any(k.startswith(prefix) for k in entries) for prefix in ("diverge-", "parity-", "perf-")} == {
+        "diverge-": True,
+        "parity-": True,
+        "perf-": True,
+    }
+    for key, entry in entries.items():
+        described = key + entry.get("metric", "") + entry.get("derived", "")
+        assert not [word for word in SELF_CALIBRATING if word in described], key
+        if key.startswith("perf-") and entry.get("metric", "").startswith("rows."):
+            row = _store(entry["source"])["rows"][int(entry["metric"].split(".")[1])]
+            assert row["index"] in ("pdsi", "none"), key
+            assert "ktripa" not in row["implementation"], key
+
+
+def test_table7_notes_and_figure5_labels_are_ledger_entries(built: Path) -> None:
+    entries = _entries(built)
+    text = (built / "tables" / "table7-performance.tex").read_text(encoding="utf-8")
+    for key in ("processor", "platform", "python", "numpy", "commit", "equivalence"):
+        assert entries[f"perf-{key}"]["text"] in text, key
+    pooled = {
+        row["blocks"]
+        for row in _performance("grid")["rows"]
+        if row.get("mode") == "pool" and row.get("index") == "pdsi"
+    }
+    kept = {key.removeprefix("perf-grid-blocks-"): e["text"] for key, e in entries.items() if "grid-blocks" in key}
+    assert kept == {
+        str(n): str(n) for n in pooled
+    }  # a block count the store gained would be drawn without a ledger entry
+
+
+def test_table6_rows_are_the_study_record_for_pdsi(built: Path) -> None:
+    text = (built / "tables" / "table6-parity.tex").read_text(encoding="utf-8")
+    assert "macOS arm64 & 0 (0) & 0 & 0 / 0 / 0 & reference & reference \\\\" in text
+    assert "Linux aarch64 & 0 (0) & 0 & 0 / 0 / 0 & 832 in 208 divisions & 832 in 208 divisions \\\\" in text
+    assert "& 0 & 0 / 0 / 0 & 832 in 208 divisions & 8 in 0805, 4505 \\\\" in text  # Linux x86-64: pdsi() part of 23
+    assert "macOS x86-64 & 0 (0) & 0 & 0 / 0 / 0 & 4 in 0505 & 4 in 0505 \\\\" in text
+    assert "Windows x86-64 & 0 (0) & 0 & 0 / 0 / 0 & 4 in 4505 & 4 in 4505 \\\\" in text
+    assert "out of 1,720 outputs (344 divisions" in text
+
+
+def test_table7_never_leaves_a_cell_blank_and_keeps_the_not_separable_ones(built: Path) -> None:
+    lines = (built / "tables" / "table7-performance.tex").read_text(encoding="utf-8").splitlines()
+    rows = {
+        line.split(" & ")[0]: [cell.removesuffix(" \\\\").strip() for cell in line.split(" & ")]
+        for line in lines
+        if line.count(" & ") == 6
+    }
+    assert [row.count("not separable") for key, row in rows.items() if "pdi.f" in key or "Sibada" in key] == [3, 2]
+    assert all("" not in row[1:] for row in rows.values())  # the corner of a header row is the one blank cell
+    notes = "\n".join(line for line in lines if "p{13.5cm}" in line)
+    assert "5 repetitions" in notes
+    assert "median shown, and the minimum and maximum for the other implementations" in notes
+    assert sum("& Min &" in line for line in lines) == 1  # only the other-implementations block has the columns
+    assert "-O0" in notes
+    assert "amd64 emulation" in notes
+    assert "``not separable''" in notes
+
+
+def test_fig4_ranks_the_344_rates_and_labels_the_extremes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ax = _drawn(module="m2_fig4_divergence_rate", tmp_path=tmp_path, monkeypatch=monkeypatch).axes[0]
+    rates = _store(DIVERGENCE)["per_division_rate_P"]
+    np.testing.assert_allclose([patch.get_width() for patch in ax.patches], 100 * np.array(sorted(rates.values())))
+    assert [text.get_text() for text in ax.texts] == ["median 6.1%", "3207: 0.52%", "3906: 16.0%"]
+    assert ax.lines[0].get_xdata()[0] == pytest.approx(100 * np.median(list(rates.values())))
+
+
+def test_fig5_draws_four_pdsi_lines_their_efficiency_and_the_eager_references(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fig = _drawn(module="m2_fig5_performance_grid", tmp_path=tmp_path, monkeypatch=monkeypatch)
+    wall, efficiency = fig.axes
+    assert [text.get_text() for text in fig.legends[0].get_texts()] == [
+        "Python, 8 blocks",
+        "Python, 64 blocks",
+        "Rust, 8 blocks",
+        "Rust, 64 blocks",
+        "Python, one eager block",
+        "Rust, one eager block",
+    ]
+    grid = _performance("grid")
+    threads = np.array([1, 2, 4, 8])
+    assert len(wall.containers) == 4
+    assert wall.get_xscale() == "log"
+    assert wall.get_yscale() == "log"
+    for container, line in zip(wall.containers, efficiency.lines[:4], strict=True):
+        label = container.get_label()
+        backend, blocks = label.split(",")[0].lower(), int(label.split()[1])
+        rows = [
+            _perf_row(grid, **LIBRARY, workload="grid", mode="pool", backend=backend, blocks=blocks, threads=n)
+            for n in threads
+        ]
+        median = np.array([row["summary"]["median_s"] for row in rows])
+        np.testing.assert_array_equal(container.lines[0].get_ydata(), median)
+        low, high = np.array([[row["summary"]["min_s"], row["summary"]["max_s"]] for row in rows]).T
+        segments = np.array(container.lines[2][0].get_segments())  # the bars of the first panel, minimum to maximum
+        np.testing.assert_allclose(segments[:, :, 1], np.array([low, high]).T, rtol=1e-12)
+        np.testing.assert_allclose(line.get_ydata(), median[0] / (threads * median), rtol=1e-12)
+    eager = {
+        backend: _perf_row(grid, **LIBRARY, workload="grid", mode="block", backend=backend)["summary"]["median_s"]
+        for backend in ("python", "rust")
+    }
+    levels = sorted(
+        line.get_ydata()[0] for line in wall.lines if line.get_linestyle() == ":" and line.get_xdata()[0] != 4
+    )
+    assert levels == sorted(eager.values())
+    assert [text.get_text() for text in wall.texts] == ["4 \u201cSuper\u201d cores"]  # no cause is drawn for 8 threads
+    assert [text.get_text() for text in efficiency.texts] == ["ideal"]
+
+
+def test_ledger_derive_refuses_unread_mixed_empty_and_duplicate_sources() -> None:
+    ledger = pipeline.Ledger()
+    verdicts = pipeline.RESULTS31 / "verdicts.json"
+    with pytest.raises(SystemExit, match="was not read"):
+        ledger.derive("twice", 2, "2", [verdicts], "twice a stored value")
+    ledger.json(verdicts, pipeline.STUDY31)
+    ledger.json(pipeline.RESULTS29, pipeline.STUDY29)
+    assert ledger.derive("twice", 2, "2", [verdicts], "twice a stored value") == "2"
+    assert ledger.entries["twice"] == {
+        "value": 2,
+        "text": "2",
+        "study": pipeline.STUDY31,
+        "sources": [pipeline.rel(verdicts)],
+        "derived": "twice a stored value",
+    }
+    with pytest.raises(SystemExit, match="duplicate"):
+        ledger.derive("twice", 2, "2", [verdicts], "twice a stored value")
+    with pytest.raises(SystemExit, match="lower-case"):
+        ledger.derive("Twice_2", 2, "2", [verdicts], "twice a stored value")
+    with pytest.raises(SystemExit, match="2 studies"):
+        ledger.derive("mixed", 1, "1", [verdicts, pipeline.RESULTS29], "one value from each of two studies")
+    with pytest.raises(SystemExit, match="0 studies"):
+        ledger.derive("none", 1, "1", [], "a value from no store")
+
+
+def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    damage(ledger.json(pipeline.RESULTS29, pipeline.STUDY29))
+    fig4 = importlib.import_module("m2_fig4_divergence_rate")
+    with pytest.raises(SystemExit, match=match):
+        fig4.render(tmp_path, ledger)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    ("damage", "match"),
+    [
+        (lambda doc: doc["per_division_rate_P"].pop("0101"), "per_division_rate_P must hold 344"),
+        (lambda doc: doc["per_division_rate_P"].update({"0101": True}), "per_division_rate_P must hold 344"),
+        (lambda doc: doc["per_division_rate_P"].update({"0101": 1.5}), "per_division_rate_P must hold 344"),
+        (lambda doc: doc["per_division_rate_P"].update({"0101": 0.17}), "do not add up to the headline"),
+        (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"1e-09": 33374}), "do not add up to the headline"),
+        (lambda doc: doc["headline"]["P"].update({"months": 528385}), "headline.P must count"),
+        (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"1e-09": 33373.0}), "headline.P must count"),
+        (lambda doc: doc["attribution"]["episodes_by_label"].update({"E": 3416}), "episodes and months by class"),
+        (lambda doc: doc["attribution"]["months_by_label"].pop("E"), "episodes and months by class"),
+        (lambda doc: doc["category_changes"].update({"months": 1.5}), "category_changes must hold"),
+        (lambda doc: doc["hypotheses"].pop("H3"), "hypotheses must hold H1 to H5"),
+        (lambda doc: doc["hypotheses"]["H1"].update({"pass": "yes"}), "hypotheses must hold H1 to H5"),
+        (lambda doc: doc["hypotheses"]["H5"].pop("rate"), "hypotheses must hold H1 to H5"),
+        (lambda doc: doc.update({"pinned_commit": "46481c48"}), "no pinned commit"),
+        (lambda doc: doc.update({"headline": []}), "headline.P must count"),
+        (lambda doc: doc["headline"]["P"].pop("max_abs_diff"), "do not add up to the headline"),
+        (
+            lambda doc: doc["category_changes"].update({"share_of_disagreeing_months": 0.5}),
+            "do not follow from the headline counts",
+        ),
+        (lambda doc: doc["hypotheses"]["H5"].update({"rate": 0.5}), "do not follow from the headline counts"),
+        (lambda doc: doc["hypotheses"]["H1"].update({"rate": 0.5}), "do not follow from the headline counts"),
+        (lambda doc: doc["hypotheses"]["H1"].update({"max_abs_diff": 9.0}), "do not follow from the headline counts"),
+    ],
+    ids=[
+        "division-missing",
+        "rate-boolean",
+        "rate-over-one",
+        "rate-off",
+        "disagreeing-off",
+        "months-off",
+        "disagreeing-float",
+        "episodes-off",
+        "class-missing",
+        "category-float",
+        "no-h3",
+        "verdict-text",
+        "no-observed-value",
+        "short-commit",
+        "headline-not-an-object",
+        "no-max-abs-diff",
+        "share-off",
+        "h5-rate-off",
+        "h1-rate-off",
+        "h1-max-off",
+    ],
+)
+def test_fig4_refuses_a_malformed_store(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
+    _fig4_refuses(damage, match, tmp_path)
+
+
+def _table6_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    damage(ledger.json(pipeline.RESULTS34 / "parity-x86_64-unknown-linux-gnu.json.gz", pipeline.STUDY34))
+    table6 = importlib.import_module("m2_table6_parity")
+    with pytest.raises(SystemExit, match=match):
+        table6.render(tmp_path, ledger)
+    assert not list(tmp_path.iterdir())
+
+
+def _pdsi_of(report: dict[str, Any], output: str = "pdsi") -> dict[str, Any]:
+    return report["divisions"]["0101"]["pdsi"][output]
+
+
+@pytest.mark.parametrize(
+    ("damage", "match"),
+    [
+        (lambda report: report["divisions"].pop("0101"), "must hold 344 divisions"),
+        (
+            lambda report: report["divisions"].update({"01}01": report["divisions"].pop("0101")}),
+            "each keyed by four digits",
+        ),
+        (lambda report: report["divisions"]["0101"].pop("pdsi"), "division 0101 has no pdsi block"),
+        (lambda report: report["divisions"]["0101"]["pdsi"].pop("zindex"), "division 0101 has no pdsi block"),
+        (lambda report: _pdsi_of(report).update({"rust_sha256": "abc"}), "division 0101 pdsi lacks digests"),
+        (lambda report: _pdsi_of(report).update({"max_abs": False}), "division 0101 pdsi lacks digests"),
+        (lambda report: _pdsi_of(report, "params").pop("max_abs"), "division 0101 params lacks digests"),
+        (lambda report: report["summary"]["pdsi.pdsi"].update({"max_abs": 1.0}), "summary pdsi.pdsi does not follow"),
+        (lambda report: report["summary"].pop("pdsi.zindex"), "summary has no pdsi.zindex"),
+        (lambda report: _pdsi_of(report, "pmdi").update({"sign_mismatches": 1}), "summary pdsi.pmdi does not follow"),
+        (lambda report: report["divisions"].update({"9999": report["divisions"].pop("0101")}), "same divisions"),
+        (lambda report: report["summary"]["pdsi.pdsi"].pop("max_abs"), "summary pdsi.pdsi does not follow"),
+        (lambda report: report["summary"]["pdsi.phdi"].pop("sign_mismatches"), "summary pdsi.phdi does not follow"),
+        (lambda report: report["divisions"]["0101"]["pdsi"].update({"phdi": []}), "division 0101 phdi lacks digests"),
+        (lambda report: _pdsi_of(report).update({"max_abs": -1.0}), "division 0101 pdsi lacks digests"),
+        (lambda report: _pdsi_of(report).update({"max_abs": math.inf}), "division 0101 pdsi lacks digests"),
+        (lambda report: report["toolchain"].update({"machine": "arm64"}), "toolchain record does not name a Linux"),
+        (
+            lambda report: report["toolchain"].update({"platform": "macOS-15.7.9-x86_64-i386-64bit-Mach-O"}),
+            "toolchain record does not name a Linux",
+        ),
+        (lambda report: report.pop("toolchain"), "toolchain record does not name a Linux"),
+    ],
+    ids=[
+        "division-missing",
+        "division-key-not-four-digits",
+        "no-pdsi-block",
+        "no-zindex-output",
+        "short-digest",
+        "boolean-maximum",
+        "no-parameter-maximum",
+        "summary-off",
+        "summary-missing",
+        "mismatch-unsummarized",
+        "other-division",
+        "summary-without-maximum",
+        "summary-without-mismatches",
+        "output-not-an-object",
+        "negative-maximum",
+        "infinite-maximum",
+        "another-machine",
+        "another-system",
+        "no-toolchain",
+    ],
+)
+def test_table6_refuses_a_malformed_report(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
+    _table6_refuses(damage, match, tmp_path)
+
+
+def _table7_refuses(command: str, damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    path = pipeline.RESULTS35 / pipeline.STORES35[command]
+    damage(ledger.json(path, pipeline.STUDY35))
+    table7 = importlib.import_module("m2_table7_performance")
+    with pytest.raises(SystemExit, match=match):
+        table7.render(tmp_path, ledger)
+    assert not list(tmp_path.iterdir())
+
+
+def _library_row(doc: dict[str, Any], **match: Any) -> dict[str, Any]:
+    return _perf_row(doc, **LIBRARY, **match)
+
+
+def _drop(doc: dict[str, Any], **match: Any) -> None:
+    doc["rows"].remove(_library_row(doc, **match))
+
+
+def _timed(row: dict[str, Any], wall: float) -> None:
+    """Every sample of ``row`` takes ``wall`` seconds and its summary agrees, so only the value is wrong."""
+    for sample in row["samples"]:
+        sample["wall_s"] = wall
+    row["summary"].update(median_s=wall, min_s=wall, max_s=wall)
+
+
+def _staged(row: dict[str, Any], value: Any) -> None:
+    for sample in row["samples"]:
+        sample["water_balance_s"] = value
+
+
+RUST_BLOCK = {"workload": "divisions", "mode": "block", "backend": "rust"}
+
+
+@pytest.mark.parametrize(
+    ("command", "damage", "match"),
+    [
+        ("library", lambda doc: _library_row(doc, **RUST_BLOCK).update({"summary": None}), "no summary that follows"),
+        (
+            "library",
+            lambda doc: _library_row(doc, **RUST_BLOCK)["summary"].update({"median_s": 1.0}),
+            "no summary that",
+        ),
+        ("library", lambda doc: _library_row(doc, **RUST_BLOCK)["samples"].pop(), "no summary that follows"),
+        ("library", lambda doc: _drop(doc, **RUST_BLOCK), "found 0"),
+        ("library", lambda doc: doc["rows"].append(dict(_library_row(doc, **RUST_BLOCK))), "found 2"),
+        ("library", lambda doc: _library_row(doc, **RUST_BLOCK).update({"equivalence_passed": False}), "equivalence"),
+        ("grid", lambda doc: doc["hardware"].update({"python": "3.0"}), "hardware differ"),
+        ("comparators", lambda doc: doc["revision"].update({"dirty": True}), "differ"),
+        ("comparators", lambda doc: doc.update({"repetitions": 3}), "differ"),
+        (
+            "comparators",
+            lambda doc: _perf_row(doc, implementation="jonking93", index="pdsi", mode="loop")["samples"][0].pop(
+                "water_balance_s"
+            ),
+            "no water_balance_s",
+        ),
+        (
+            "comparators",
+            lambda doc: _perf_row(doc, implementation="ncei-pdi.f", index="pdsi", mode="program")["samples"][0].update(
+                {"stages": "not separable"}
+            ),
+            "include process start",
+        ),
+        (
+            "comparators",
+            lambda doc: _perf_row(doc, implementation="jonking93", index="pdsi", mode="loop")["samples"][0].update(
+                {"emulation": "native"}
+            ),
+            "amd64 emulation",
+        ),
+        (
+            "comparators",
+            lambda doc: next(iter(doc["recipes"].values())).update({"gfortran_flags": "-O2"}),
+            "-O0",
+        ),
+        (
+            "comparators",
+            lambda doc: doc["hardware"].update({"core_levels": [{"name": "Performance", "physical_cores": 4}]}),
+            "differ",
+        ),
+        ("comparators", lambda doc: doc.pop("equivalence"), "differ or are missing"),
+        ("library", lambda doc: doc["hardware"].pop("numpy"), "differ or are missing"),
+        ("comparators", lambda doc: doc.update({"hardware": []}), "differ or are missing"),
+        ("comparators", lambda doc: doc["hardware"].update({"core_levels": [4]}), "differ or are missing"),
+        ("library", lambda doc: doc.update({"repetitions": 0}), "is not a complete library result"),
+        ("grid", lambda doc: doc.update({"command": "library"}), "is not a complete grid result"),
+        ("comparators", lambda doc: doc.pop("command"), "is not a complete comparators result"),
+        ("comparators", lambda doc: doc.update({"repetitions": "5"}), "is not a complete comparators result"),
+        ("library", lambda doc: doc.update({"repetitions": True}), "is not a complete library result"),
+        ("comparators", lambda doc: doc.pop("recipes"), "-O0"),
+        ("comparators", lambda doc: doc.update({"recipes": []}), "-O0"),
+        ("comparators", lambda doc: doc["rows"].append("junk"), "is not a complete comparators result"),
+        (
+            "comparators",
+            lambda doc: _perf_row(doc, implementation="jonking93", index="pdsi", mode="loop")["samples"].__setitem__(
+                0, 7
+            ),
+            "no summary that follows",
+        ),
+        (
+            "comparators",
+            lambda doc: _perf_row(doc, implementation="jonking93", index="pdsi", mode="loop").update({"n_series": 172}),
+            "does not cover the other divisions rows' size",
+        ),
+        (
+            "library",
+            lambda doc: _library_row(doc, **RUST_BLOCK).update({"n_months": 12}),
+            "does not cover the other divisions rows' size",
+        ),
+        ("library", lambda doc: _timed(_library_row(doc, **RUST_BLOCK), 0.0), "no summary that follows"),
+        ("library", lambda doc: _timed(_library_row(doc, **RUST_BLOCK), -1.0), "no summary that follows"),
+        ("library", lambda doc: _timed(_library_row(doc, **RUST_BLOCK), math.inf), "no summary that follows"),
+        (
+            "comparators",
+            lambda doc: _staged(_perf_row(doc, implementation="jonking93", index="pdsi", mode="loop"), "fast"),
+            "no water_balance_s",
+        ),
+        (
+            "comparators",
+            lambda doc: _staged(_perf_row(doc, implementation="jonking93", index="pdsi", mode="loop"), -1.0),
+            "no water_balance_s",
+        ),
+        (
+            "comparators",
+            lambda doc: _staged(_perf_row(doc, implementation="ncei-pdi.f", index="pdsi", mode="program"), -1.0),
+            "no water_balance_s",
+        ),
+        (
+            "comparators",
+            lambda doc: _staged(_perf_row(doc, implementation="ncei-pdi.f", index="pdsi", mode="program"), None),
+            "no water_balance_s",
+        ),
+    ],
+    ids=[
+        "summary-none",
+        "summary-off",
+        "samples-short",
+        "pair-missing",
+        "row-twice",
+        "not-equivalent",
+        "hardware",
+        "dirty",
+        "repetitions",
+        "stage-missing",
+        "pdi-f-start",
+        "no-emulation",
+        "not-O0",
+        "core-levels-differ",
+        "equivalence-missing",
+        "hardware-field-missing",
+        "hardware-not-an-object",
+        "core-levels-not-objects",
+        "no-repetitions",
+        "wrong-command",
+        "no-command",
+        "repetitions-text",
+        "repetitions-boolean",
+        "recipes-missing",
+        "recipes-not-an-object",
+        "row-not-an-object",
+        "sample-not-an-object",
+        "row-covers-fewer-series",
+        "row-covers-fewer-months",
+        "wall-zero",
+        "wall-negative",
+        "wall-infinite",
+        "stage-text",
+        "stage-negative",
+        "stage-negative-not-separable",
+        "stage-null-not-separable",
+    ],
+)
+def test_table7_refuses_a_malformed_result(
+    command: str, damage: Callable[[Any], None], match: str, tmp_path: Path
+) -> None:
+    _table7_refuses(command, damage, match, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("damage", "match"),
+    [
+        (lambda doc: doc["revision"].update({"dirty": True}), "clean commit"),
+        (lambda doc: doc.pop("revision"), "differ or are missing"),
+        (lambda doc: doc["revision"].pop("commit"), "differ or are missing"),
+        (lambda doc: doc["hardware"].pop("platform"), "differ or are missing"),
+        (lambda doc: doc["revision"].update({"commit": "ab}cdefg" + "0" * 32}), "differ or are missing"),
+        (lambda doc: doc["revision"].update({"commit": "379c6962"}), "differ or are missing"),
+        (lambda doc: [row.update({"n_months": "1536"}) for row in doc["rows"]], "does not cover the other"),
+        (lambda doc: doc["hardware"].update({"logical_cpus": "ten"}), "or mistyped"),
+        (lambda doc: doc["hardware"].update({"memory_bytes": "32 GiB"}), "or mistyped"),
+        (lambda doc: doc["hardware"].update({"processor": ["Apple M5"]}), "or mistyped"),
+        (lambda doc: doc["hardware"]["core_levels"][0].update({"name": ["Super"]}), "or mistyped"),
+        (lambda doc: doc["hardware"]["core_levels"][0].update({"physical_cores": "4"}), "or mistyped"),
+        (lambda doc: doc.update({"equivalence": None}), "or mistyped"),
+    ],
+    ids=[
+        "dirty",
+        "no-revision",
+        "no-commit",
+        "no-platform",
+        "commit-not-hexadecimal",
+        "commit-abbreviated",
+        "size-text",
+        "logical-cpus-text",
+        "memory-text",
+        "processor-list",
+        "core-level-name-list",
+        "core-level-cores-text",
+        "equivalence-null",
+    ],
+)
+def test_table7_refuses_results_that_agree_but_are_unfit(
+    damage: Callable[[Any], None], match: str, tmp_path: Path
+) -> None:
+    """The three files are damaged alike, so a comparison between them cannot show it."""
+    ledger = pipeline.Ledger()
+    for command in ("comparators", "library", "grid"):
+        path = pipeline.RESULTS35 / pipeline.STORES35[command]
+        damage(ledger.json(path, pipeline.STUDY35))
+    table7 = importlib.import_module("m2_table7_performance")
+    with pytest.raises(SystemExit, match=match):
+        table7.render(tmp_path, ledger)
+    assert not list(tmp_path.iterdir())
+
+
+def test_performance_outputs_refuse_a_missing_result_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pipeline, "RESULTS35", tmp_path)
+    for name in ("m2_table7_performance", "m2_fig5_performance_grid"):
+        module = importlib.import_module(name)
+        ledger = pipeline.Ledger()
+        with pytest.raises(SystemExit, match="missing the committed palmer_performance_"):
+            module.render(tmp_path, ledger)
+
+
+def test_performance_ignores_a_retained_rerun(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A rerun without --out leaves a second timestamped store beside the committed one; it is not read."""
+    results = tmp_path / "benchmarks/results"
+    results.mkdir(parents=True)
+    pinned = results / pipeline.STORES35["grid"]
+    pinned.write_bytes((pipeline.RESULTS35 / pipeline.STORES35["grid"]).read_bytes())
+    (results / "palmer_performance_grid_20270101T000000Z.json").write_text("{}")
+    monkeypatch.setattr(pipeline, "ROOT", tmp_path)
+    monkeypatch.setattr(pipeline, "RESULTS35", results)
+    path, doc = pipeline.performance(pipeline.Ledger(), "grid")
+    assert path == pinned
+    assert doc["command"] == "grid"
+
+
+POOL = {"workload": "grid", "mode": "pool", "backend": "rust", "blocks": 64, "threads": 8}
+
+
+@pytest.mark.parametrize(
+    ("damage", "match"),
+    [
+        (
+            lambda doc: _drop(doc, **POOL),
+            "found 0",
+        ),
+        (lambda doc: _library_row(doc, **POOL).update({"summary": None}), "no summary that follows"),
+        (lambda doc: _library_row(doc, **POOL).update({"equivalence_passed": False}), "equivalence"),
+        (
+            lambda doc: _library_row(doc, workload="grid", mode="block", backend="python").update({"summary": None}),
+            "no summary",
+        ),
+        (lambda doc: doc["hardware"].update({"core_levels": []}), "Super cores"),
+        (lambda doc: _library_row(doc, **POOL).update({"n_series": 5}), "same series and months"),
+        (lambda doc: doc["hardware"].update({"core_levels": [4]}), "Super cores"),
+        (lambda doc: _timed(_library_row(doc, **POOL), 0.0), "no summary that follows"),
+        (lambda doc: _library_row(doc, **POOL).update({"n_series": [344]}), "same series and months"),
+        (lambda doc: [row.update({"n_months": "1536"}) for row in doc["rows"]], "same series and months"),
+    ],
+    ids=[
+        "pair-missing",
+        "summary-none",
+        "not-equivalent",
+        "eager-summary-none",
+        "no-super-cores",
+        "size-differs",
+        "core-level-not-an-object",
+        "wall-zero",
+        "size-not-a-number",
+        "size-text",
+    ],
+)
+def test_fig5_refuses_a_malformed_result(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    path = pipeline.RESULTS35 / pipeline.STORES35["grid"]
+    damage(ledger.json(path, pipeline.STUDY35))
+    fig5 = importlib.import_module("m2_fig5_performance_grid")
+    with pytest.raises(SystemExit, match=match):
+        fig5.render(tmp_path, ledger)

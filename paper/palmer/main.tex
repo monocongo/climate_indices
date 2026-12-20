@@ -12,6 +12,9 @@
 \usepackage{booktabs}
 
 \input{../../docs/research/reference-papers/manuscript-2/numbers.tex}
+%% A number the ledger does not hold yet: \pending{key} names the entry it will get. It shows in the PDF,
+%% and has no digits, so check_numbers.py passes it. The hyphen is a break point, so a long key wraps. See README.md, "Rules for the text".
+\newcommand{\pending}[1]{\textbf{[ledger: {\ttfamily\hyphenchar\font=`\-\relax #1}]}}
 
 %% Working title.
 \title{Validation, provenance, and performance of an open implementation of the Palmer drought indices}
@@ -41,8 +44,6 @@
 \input{sections/acknowledgments}
 \input{sections/availability}
 
-%% Until the text cites them. Remove with the first draft.
-\nocite{palmer1965,alley1984,karl1986,heddinghaus1991,wells2004,jacobi2013}
 \bibliographystyle{\refstyle}
 \bibliography{../../docs/research/reference-papers/references}
 

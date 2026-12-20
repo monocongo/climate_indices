@@ -152,3 +152,19 @@ Between macOS arm64 and the glibc outputs (both paths on Linux aarch64, and the 
 ### Sentence for the manuscript
 
 Rust and Python `pdsi()` and `scpdsi()` agreed for 344 climate divisions on each of the five release targets. Their outputs were byte-identical on four targets and within 7.4e-14 (absolute) on Linux x86-64. No index month differed in sign or NaN position. Outputs were not bit-identical across targets. In local arm64 comparisons, glibc and Apple's libm differed by one ulp for 16% of the `log10` results used to compute K′. Substituting glibc's `log10` values reproduced the Linux aarch64 Python digests, with differences from macOS arm64 in 233 divisions and at most 7.4e-14. Matching Rust and Python digests support the same explanation for the Rust results on those targets. Compared with macOS arm64, macOS x86-64, Windows, and Linux x86-64 NumPy differed in one, two, and three divisions, respectively. The study infers a `log10` cause for these differences and does not measure their magnitude. The boundary tests (`rtol = atol = 1e-10`) passed on all five targets across 2,868 engineered boundary triples, 12 divergence sequences, two mirrored Wells spell-termination triples and the zero-precipitation case. They did not compare internal branch decisions.
+
+### Table for manuscript 2
+
+Manuscript 2 reports the standard family only (maintainer, 2026-12-18; "Paper B first" in map issue [#1602](https://github.com/monocongo/climate_indices/issues/1602)), so the table covers `pdsi()` and does not read the `scpdsi()` blocks of the five reports. The study record above, its two-index counts and the sentence stay as they are. `uv run python intercomparison/figures/make.py` renders the table from the stored reports R7 to R11 as `manuscript-2/tables/table6-parity.tex`.
+
+One row per target, with macOS arm64 as the reference. Counts are out of 1,720 outputs: 344 divisions times five outputs (PDSI, PHDI, PMDI, Z-Index and the fitted parameters).
+
+| Column | Value |
+| --- | --- |
+| Rust–Python max abs difference (max relative) | the largest `max_abs` over PDSI, PHDI, PMDI and Z-Index in the report's own `pdsi.*` summaries, with the largest `max_rel` of the four in brackets |
+| Parameters, max abs | `pdsi.params` `max_abs`, the fitted parameters' largest absolute difference |
+| Sign, NaN, infinity mismatches | summed over the four index arrays, three counts |
+| Rust outputs differing from macOS arm64 | outputs whose `rust_sha256` differs from the reference report's for the same division and output, with the divisions they fall in: the ids when there are three or fewer, otherwise their number |
+| Python outputs differing from macOS arm64 | the same for `python_sha256` |
+
+The magnitude of the differences from macOS arm64 (at most 7.38e-14 over both indices, 5.3e-15 for `pdsi()`) comes from local reproductions whose arrays are not stored, so the table leaves it out. Adding the table's counts to those of the `scpdsi()` blocks gives the study's totals: Rust 1,980, 1,980, 9 and 14, Python 1,980, 23, 9 and 14 (Linux aarch64, Linux x86-64, macOS x86-64, Windows). A test in `tests/test_manuscript_figures.py` checks that tie.
