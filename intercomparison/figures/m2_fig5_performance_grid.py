@@ -34,7 +34,7 @@ def _row(doc: dict[str, Any], **match: Any) -> tuple[int, dict[str, Any]]:
 
 
 def render(out: Path, ledger: Ledger) -> None:
-    _, doc = performance(ledger, "grid")
+    path, doc = performance(ledger, "grid")
     hardware = doc.get("hardware")
     levels = hardware.get("core_levels") if isinstance(hardware, dict) else None
     cores = {level.get("name"): level.get("physical_cores") for level in levels or [] if isinstance(level, dict)}
@@ -49,6 +49,9 @@ def render(out: Path, ledger: Ledger) -> None:
             found = [_row(doc, mode="pool", backend=backend, blocks=blocks, threads=n) for n in THREADS]
             rows = [row["summary"] for _, row in found]
             used.extend(row for _, row in found)
+            if backend == BACKENDS[0][0]:  # the legend names the block counts; each is read from its stored row
+                i, row = found[0]
+                ledger.add(f"perf-grid-blocks-{blocks}", row["blocks"], f"{row['blocks']}", path, f"rows.{i}.blocks")
             lines[backend, blocks] = {key: np.array([s[key] for s in rows]) for key in ("median_s", "min_s", "max_s")}
     sizes = {(row.get("n_series"), row.get("n_months")) for row in used}
     if len(sizes) != 1 or not all(type(n) is int for size in sizes for n in size):

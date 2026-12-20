@@ -1962,6 +1962,13 @@
    "text": "0",
    "value": 0
   },
+  "perf-commit": {
+   "metric": "revision.commit",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "379c6962",
+   "value": "379c696243f8a652a751aef09193df0803439606"
+  },
   "perf-divisions-block-compiled": {
    "derived": "Python median over Rust median",
    "sources": [
@@ -2097,6 +2104,13 @@
    "text": "6",
    "value": 6
   },
+  "perf-equivalence": {
+   "metric": "equivalence",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "rtol = atol = 1e-10; full grid: byte identity with each row's reference\\_sha256",
+   "value": "rtol = atol = 1e-10; full grid: byte identity with each row's reference_sha256"
+  },
   "perf-grid-block-compiled": {
    "derived": "Python median over Rust median",
    "sources": [
@@ -2119,6 +2133,20 @@
    "study": "refimpl-35-performance",
    "text": "20.4",
    "value": 20.3800252500223
+  },
+  "perf-grid-blocks-64": {
+   "metric": "rows.16.blocks",
+   "source": "benchmarks/results/palmer_performance_grid_20261205T232246Z.json",
+   "study": "refimpl-35-performance",
+   "text": "64",
+   "value": 64
+  },
+  "perf-grid-blocks-8": {
+   "metric": "rows.8.blocks",
+   "source": "benchmarks/results/palmer_performance_grid_20261205T232246Z.json",
+   "study": "refimpl-35-performance",
+   "text": "8",
+   "value": 8
   },
   "perf-jonking93": {
    "metric": "rows.1.summary.median_s",
@@ -2203,6 +2231,13 @@
    "text": "1,024",
    "value": 1024
   },
+  "perf-numpy": {
+   "metric": "hardware.numpy",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "2.4.6",
+   "value": "2.4.6"
+  },
   "perf-pdi-f": {
    "metric": "rows.0.summary.median_s",
    "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
@@ -2223,6 +2258,27 @@
    "study": "refimpl-35-performance",
    "text": "1.35",
    "value": 1.3501782499952242
+  },
+  "perf-platform": {
+   "metric": "hardware.platform",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+   "value": "macOS-27.2.1-arm64-arm-64bit-Mach-O"
+  },
+  "perf-processor": {
+   "metric": "hardware.processor",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "Apple M5",
+   "value": "Apple M5"
+  },
+  "perf-python": {
+   "metric": "hardware.python",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "3.14.7",
+   "value": "3.14.7"
   },
   "perf-repetitions": {
    "metric": "repetitions",

@@ -225,17 +225,27 @@ def _notes(cells: _Cells, run: dict[str, Any]) -> list[list[str]]:
         n[name] = ledger.add(f"perf-{name}", value, count(value), path, metric)
     gib = hardware["memory_bytes"] / 2**30
     memory = ledger.derive("perf-memory-gib", gib, f"{gib:g}", [path], "hardware.memory_bytes divided by 2**30")
-    commit = run["revision"]["commit"]
+    facts = {
+        name: ledger.add(f"perf-{name}", value, text, path, metric)
+        for name, metric, value, text in (
+            ("processor", "hardware.processor", hardware["processor"], tex(hardware["processor"])),
+            ("platform", "hardware.platform", hardware["platform"], tex(hardware["platform"])),
+            ("python", "hardware.python", hardware["python"], tex(hardware["python"])),
+            ("numpy", "hardware.numpy", hardware["numpy"], tex(hardware["numpy"])),
+            ("commit", "revision.commit", run["revision"]["commit"], run["revision"]["commit"][:8]),
+            ("equivalence", "equivalence", run["equivalence"], tex(run["equivalence"])),
+        )
+    }
     if "-O0" not in comparators["recipes"]["pdi_f-supplied-dp"]["gfortran_flags"]:
         raise SystemExit("the pdi.f recipe is no longer built with -O0")
     _, _, jonking93 = cells.row("comparators", implementation="jonking93", index="pdsi", mode="loop")
     if any("amd64" not in str(sample.get("emulation")) for sample in jonking93["samples"]):
         raise SystemExit("the JonKing93 rows no longer say they ran under amd64 emulation")
     notes = (
-        f"{tex(hardware['processor'])} ({n['super-cores']} ``Super'' and {n['efficiency-cores']} ``Efficiency'' cores, "
-        f"{n['logical-cpus']} logical CPUs, {memory} GiB), {tex(hardware['platform'])}, CPython {tex(hardware['python'])}, "
-        f"NumPy {tex(hardware['numpy'])}, commit {commit[:8]}. {n['repetitions']} repetitions per row, each run in a fresh "
-        f"process, with the median, minimum and maximum shown. Equivalence rule: {tex(run['equivalence'])}.",
+        f"{facts['processor']} ({n['super-cores']} ``Super'' and {n['efficiency-cores']} ``Efficiency'' cores, "
+        f"{n['logical-cpus']} logical CPUs, {memory} GiB), {facts['platform']}, CPython {facts['python']}, "
+        f"NumPy {facts['numpy']}, commit {facts['commit']}. {n['repetitions']} repetitions per row, each run in a fresh "
+        f"process, with the median, minimum and maximum shown. Equivalence rule: {facts['equivalence']}.",
         r"\textsuperscript{a}\,\texttt{pdi.f} is built with \texttt{-O0}, and its wall clock includes process start and"
         " text input and output.",
         r"\textsuperscript{b}\,Octave ran under amd64 emulation.",

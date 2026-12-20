@@ -807,6 +807,14 @@ def test_new_ledger_entries_are_the_standard_family_only(built: Path) -> None:
             assert row["index"] in ("pdsi", "none") and "ktripa" not in row["implementation"], key
 
 
+def test_table7_notes_and_figure5_labels_are_ledger_entries(built: Path) -> None:
+    entries = _entries(built)
+    text = (built / "tables" / "table7-performance.tex").read_text(encoding="utf-8")
+    for key in ("processor", "platform", "python", "numpy", "commit", "equivalence"):
+        assert entries[f"perf-{key}"]["text"] in text, key
+    assert [entries[f"perf-grid-blocks-{n}"]["text"] for n in (8, 64)] == ["8", "64"]
+
+
 def test_table6_rows_are_the_study_record_for_pdsi(built: Path) -> None:
     text = (built / "tables" / "table6-parity.tex").read_text(encoding="utf-8")
     assert "macOS arm64 & 0 (0) & 0 & 0 / 0 / 0 & reference & reference \\\\" in text
