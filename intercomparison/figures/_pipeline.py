@@ -265,12 +265,15 @@ def study31(ledger: Ledger) -> None:
 
 
 def study37(ledger: Ledger) -> None:
-    """Record the registered REFIMPL-37 run, after checking that its divisional record and map extract cite its manifest."""
+    """Record the registered REFIMPL-37 run, after checking that its divisional record and map extract cite its manifest and one set of division polygons."""
     manifest = ledger.json(MANIFEST37, STUDY37)
     digest = ledger.sources[rel(MANIFEST37)]["sha256"]
     maps = ledger.array(MAPS37, STUDY37)
-    if ledger.json(DIVISIONS37, STUDY37)["run_manifest_sha256"] != digest or str(maps["run_manifest_sha256"]) != digest:
+    divisions = ledger.json(DIVISIONS37, STUDY37)
+    if divisions["run_manifest_sha256"] != digest or str(maps["run_manifest_sha256"]) != digest:
         raise SystemExit("the divisional record and the map extract do not both cite the committed manifest")
+    if str(maps["shapefile_sha256"]) != divisions["shapefile"]["sha256"]:
+        raise SystemExit("the map extract and the divisional record were not made from the same division polygons")
     ledger.studies[STUDY37] = {
         "manifest": rel(MANIFEST37),
         "manifest_sha256": digest,

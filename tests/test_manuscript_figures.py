@@ -734,6 +734,49 @@ def test_study37_refuses_a_map_extract_of_another_run() -> None:
         pipeline.study37(ledger)
 
 
+def test_study37_refuses_an_extract_made_from_other_division_polygons() -> None:
+    ledger = pipeline.Ledger()
+    maps = dict(ledger.array(MAPS, STUDY37))
+    maps["shapefile_sha256"] = np.array("0" * 64)
+    ledger._parsed[pipeline.rel(MAPS)] = maps
+    with pytest.raises(SystemExit, match="not made from the same division polygons"):
+        pipeline.study37(ledger)
+
+
+def test_conus_drought_month_refuses_an_extract_of_another_month(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    maps = dict(ledger.array(MAPS, STUDY37))
+    maps["month"] = np.array("2012-06")
+    ledger._parsed[pipeline.rel(MAPS)] = maps
+    with pytest.raises(SystemExit, match="not July 2012 on the divisions of the nClimDiv fixture"):
+        importlib.import_module("m2_fig_conus_drought_month").render(tmp_path, ledger)
+
+
+def test_conus_drought_month_refuses_a_division_without_a_reference_value(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    maps = ledger.array(MAPS, STUDY37)
+    reference = np.load(pipeline.NCLIMDIV / "pdsi.npy").copy()
+    july_2012 = 12 * (2012 - 1895) + 6
+    reference[maps["division"][maps["division"] >= 0][0], july_2012] = np.nan  # a division that has cells
+    ledger._parsed[pipeline.rel(pipeline.NCLIMDIV / "pdsi.npy")] = reference
+    with pytest.raises(SystemExit, match="a division has no nClimDiv PDSI for the month"):
+        importlib.import_module("m2_fig_conus_drought_month").render(tmp_path, ledger)
+
+
+def test_conus_division_difference_refuses_a_division_without_cells(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    ledger.json(pipeline.DIVISIONS37, STUDY37)["divisions_without_cells"] = ["0101"]
+    with pytest.raises(SystemExit, match="do not name the same divisions, all with cells"):
+        importlib.import_module("m2_fig_conus_division_difference").render(tmp_path, ledger)
+
+
+def test_conus_division_difference_refuses_medians_that_leave_their_recorded_range(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    ledger.json(pipeline.DIVISIONS37, STUDY37)["summary_across_divisions"]["pdsi"]["median_abs_difference"]["max"] += 1
+    with pytest.raises(SystemExit, match="do not match their recorded range"):
+        importlib.import_module("m2_fig_conus_division_difference").render(tmp_path, ledger)
+
+
 def test_conus_drought_month_stops_at_a_land_cell_without_a_value(tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     maps = dict(ledger.array(MAPS, STUDY37))
