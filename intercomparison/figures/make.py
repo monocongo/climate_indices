@@ -29,9 +29,13 @@ MODULES = (
     "m2_table3_first_stage",
     "m2_table4_agreement",
     "m2_table5_pdi_per_process",
+    "m2_table6_parity",
+    "m2_table7_performance",
     "m2_fig1_stage_chain",
     "m2_fig2_months_from_end",
     "m2_fig3_max_d_ecdf",
+    "m2_fig4_divergence_rate",
+    "m2_fig5_performance_grid",
 )
 
 
