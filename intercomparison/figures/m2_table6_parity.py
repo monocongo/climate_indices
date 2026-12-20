@@ -48,6 +48,23 @@ def _require(ok: bool, target: str, what: str) -> None:
         raise SystemExit(f"{_path(target).name}: {what}")
 
 
+def _block(target: str, division: str, record: Any) -> dict[str, Any]:
+    """The ``pdsi`` block of one division, once its outputs are shown to carry digests and difference measures."""
+    block = record.get("pdsi") if isinstance(record, dict) else None
+    _require(isinstance(block, dict) and block.keys() >= set(OUTPUTS), target, f"division {division} has no pdsi block")
+    for name in OUTPUTS:
+        output = block[name] if isinstance(block[name], dict) else {}
+        digests = [output.get(f"{side}_sha256") for side in SIDES]
+        fields = ["max_abs"] if name == "params" else ["max_abs", "max_rel", *(f"{m}_mismatches" for m in MISMATCHES)]
+        _require(
+            all(isinstance(d, str) and re.fullmatch(r"[0-9a-f]{64}", d) for d in digests)
+            and all(is_number(output.get(f)) for f in fields),
+            target,
+            f"division {division} {name} lacks digests or difference measures",
+        )
+    return block
+
+
 def _check(target: str, report: Any) -> dict[str, dict[str, Any]]:
     """The ``pdsi`` block of each division, once the report's own summary is shown to follow from them."""
     divisions = report.get("divisions") if isinstance(report, dict) else None
@@ -65,25 +82,7 @@ def _check(target: str, report: Any) -> dict[str, dict[str, Any]]:
         target,
         f"the toolchain record does not name a {system} {machine} machine",
     )
-    blocks = {}
-    for division, record in divisions.items():
-        block = record.get("pdsi") if isinstance(record, dict) else None
-        _require(
-            isinstance(block, dict) and block.keys() >= set(OUTPUTS), target, f"division {division} has no pdsi block"
-        )
-        for name in OUTPUTS:
-            output = block[name] if isinstance(block[name], dict) else {}
-            digests = [output.get(f"{side}_sha256") for side in SIDES]
-            fields = (
-                ["max_abs"] if name == "params" else ["max_abs", "max_rel", *(f"{m}_mismatches" for m in MISMATCHES)]
-            )
-            _require(
-                all(isinstance(d, str) and re.fullmatch(r"[0-9a-f]{64}", d) for d in digests)
-                and all(is_number(output.get(f)) for f in fields),
-                target,
-                f"division {division} {name} lacks digests or difference measures",
-            )
-        blocks[division] = block
+    blocks = {division: _block(target, division, record) for division, record in divisions.items()}
     summary = report.get("summary")
     for name in OUTPUTS:
         stored = summary.get(f"pdsi.{name}") if isinstance(summary, dict) else None
