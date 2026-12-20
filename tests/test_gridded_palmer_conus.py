@@ -584,8 +584,10 @@ def test_compare_finds_identical_runs_identical(npz: Path, tmp_path: Path) -> No
             assert measures["nan_position_mismatches"] == measures["sign_mismatches"] == 0, name
             assert measures["max_abs_difference"] == measures["max_relative_difference"] == 0.0, name
             assert measures["largest"] == [], name
-            assert measures.get("digest_equal", True) is True, name
-            assert set(measures.get("digests_equal", {}).values()) <= {True}, name
+    for name, measures in record["stored_outputs"].items():
+        assert measures["digests_equal"] == {"sha256_float64": True, "sha256_float32": True}, name
+    for name, measures in record["prepared_inputs"].items():
+        assert measures["digest_equal"] is True, name
     assert record["stored_outputs"]["pdsi"]["compared"] == 3 * MONTHS
     assert record["stored_outputs"]["awc"]["compared"] == 3
     assert record["failures"]["pdsi"]["equal"] is True
@@ -675,6 +677,31 @@ def test_compare_lists_the_largest_differences_largest_first(npz: Path, tmp_path
     assert len(pdsi["largest"]) == conus.LARGEST == 20
     sizes = [entry["abs_difference"] for entry in pdsi["largest"]]
     assert sizes == sorted(sizes, reverse=True)
+
+
+def test_compare_counts_an_infinity_that_the_other_run_does_not_store(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    _edit_store(run_b, "pdsi", {(200, 1, 2): np.inf}, update_manifest=True)
+
+    pdsi = _compare(run_a, run_b, npz, npz, tmp_path / "compare.json")["stored_outputs"]["pdsi"]
+
+    assert (pdsi["differing"], pdsi["infinity_mismatches"]) == (1, 1)
+    assert pdsi["nan_position_mismatches"] == pdsi["sign_mismatches"] == 0
+    assert pdsi["compared"] == 3 * MONTHS - 1  # a pair with an infinity is not finite
+    assert pdsi["largest"] == []  # and has no difference to size; the counter is the record of it
+
+
+def test_cell_differences_keeps_the_largest_of_many_differences_within_one_month() -> None:
+    cells = 3 * conus.LARGEST
+    first = np.zeros((1, cells), dtype=np.float32)
+    second = first + np.arange(1, cells + 1, dtype=np.float32)  # every cell differs, by 1 to 60
+
+    found = conus.cell_differences(first, second, np.arange(cells, dtype=float), np.zeros(cells))
+
+    assert found["differing"] == cells
+    sizes = [entry["abs_difference"] for entry in found["largest"]]
+    assert sizes == [float(size) for size in range(cells, cells - conus.LARGEST, -1)]
+    assert [entry["lat"] for entry in found["largest"]][:2] == [float(cells - 1), float(cells - 2)]
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
@@ -901,6 +928,32 @@ def test_extract_refuses_what_it_cannot_verify(
     with pytest.raises(SystemExit, match=message):
         conus.extract(npz, run, map_setup["zip"], out)
     assert not out.exists()
+
+
+def test_the_committed_comparison_record_agrees_with_the_manifests_it_compares() -> None:
+    """A7 reads this record, so what it says of the two runs must follow from the committed files."""
+    records = Path(__file__).resolve().parents[1] / "docs/research/reference-papers"
+    compare = json.loads((records / "gridded-palmer-conus-compare.json").read_text())
+    runs = {
+        "a": ("gridded-palmer-conus-manifest-a2.json", "gridded-palmer-conus-failures.json"),
+        "b": ("gridded-palmer-conus-manifest-machine2.json", "gridded-palmer-conus-failures-machine2.json"),
+    }
+    for side, (manifest, failures) in runs.items():
+        assert compare["runs"][side]["manifest_sha256"] == hashlib.sha256((records / manifest).read_bytes()).hexdigest()
+        assert compare["runs"][side]["failures_sha256"] == hashlib.sha256((records / failures).read_bytes()).hexdigest()
+    outputs_a, outputs_b = (json.loads((records / runs[side][0]).read_text())["outputs"] for side in ("a", "b"))
+    for name, stored in compare["stored_outputs"].items():
+        assert stored["digests_equal"] == {
+            kind: outputs_a[name][kind] == outputs_b[name][kind] for kind in ("sha256_float64", "sha256_float32")
+        }, name
+        # the three conditions of A7 that the record can show: agreement of NaN and sign, and no difference of 0.5
+        assert stored["nan_position_mismatches"] == stored["sign_mismatches"] == stored["infinity_mismatches"] == 0, (
+            name
+        )
+        assert stored["at_least"]["0.5"] == 0, name
+    assert compare["same_source_files"] is True
+    assert compare["same_tier"] is True
+    assert compare["failures"]["pdsi"]["equal"] and compare["failures"]["scpdsi"]["equal"]
 
 
 def test_a_write_that_fails_leaves_the_earlier_output_and_no_partial_file(tmp_path: Path) -> None:
