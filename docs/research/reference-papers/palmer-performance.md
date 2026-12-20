@@ -44,3 +44,6 @@ Full T4 grid. Two panels sharing the x axis, threads 1, 2, 4, 8.
 - **Right: efficiency**, T(1) / (n T(n)) against one thread at the same block count, with the ideal at 1.
 - Mark 4 threads as the number of "Super" cores. Do not draw a causal label for the 8-thread penalty: core
   speed was not isolated from memory pressure.
+- **Timing boundary.** The caption states it: pool medians are execution only (the blocks are cut and copied
+  before the timer, benchmarks/README.md "Layer 3"), while the one-eager-block reference lines time the whole
+  call. The figure does not mark the difference.
