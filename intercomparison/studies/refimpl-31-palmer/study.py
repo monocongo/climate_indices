@@ -465,7 +465,7 @@ def input_manifest(divisions: Sequence[str]) -> dict[str, Any]:
     return {
         "divisions": list(divisions),
         "calibration_years": [CAL_FIRST, CAL_LAST],
-        "inputs": {str(p.relative_to(ROOT)): contract.sha256_file(p) for p in paths},
+        "inputs": {p.relative_to(ROOT).as_posix(): contract.sha256_file(p) for p in paths},
     }
 
 

@@ -69,7 +69,7 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 | R3 | REFIMPL-31 stage attribution | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/attribution.json` | 5dd3d1503e3013003bfaf849ab9b2eeb23fe097498eb4f0907ca988ec0ddc6cf | — |
 | R4 | REFIMPL-31 verdicts of the registered hypotheses | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/verdicts.json` | 2ab922247acd00121db2b90f00c452efef690b775b576cb4c63b3a6ec4f98a2f | — |
 | R5 | REFIMPL-31 exploratory summary (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/exploratory.json` | 60d10aee27160a8aa678ae29c1911fbe709e980d0157779003c771e33ae8bd0c | — |
-| R6 | REFIMPL-31 `pdi.f` one process per division (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json` | 9c149cb05589f55edcda9491e3c6b67a1b3a82907649eeea0ba6094b2dcdf736 | — |
+| R6 | REFIMPL-31 `pdi.f` one process per division (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json` | 4675907dfe3ebddd202c046540cb95ae755763c8f6e66e5031abbe3b0496580e | — |
 | R7 | REFIMPL-34 (#1636) parity report, `aarch64-apple-darwin`, run 46069019548 at `b3854aaf`; gzip, digest of the uncompressed file | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-34-parity/results/parity-aarch64-apple-darwin.json.gz` | db16f5022b9f78494a89f02c4fdf4c72e229bca1b7dd36533f2d6dc10457e3be | — |
 | R8 | REFIMPL-34 (#1636) parity report, `aarch64-unknown-linux-gnu`, run 46069019548 at `b3854aaf`; gzip, digest of the uncompressed file | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-34-parity/results/parity-aarch64-unknown-linux-gnu.json.gz` | 596f39c1e57cee2f187dcf2c64827bb94a1c060e980937ec6a1fc91dfdcc9069 | — |
 | R9 | REFIMPL-34 (#1636) parity report, `x86_64-apple-darwin`, run 46069019548 at `b3854aaf`; gzip, digest of the uncompressed file | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-34-parity/results/parity-x86_64-apple-darwin.json.gz` | 2c94d10b429c289958646ba7ce7c3638950724492fb9c8a8faad19274b0ebff1 | — |
@@ -151,13 +151,13 @@ On macOS arm64 the last command must print `rust: 2 reports, 0 differing outputs
 
 | Item | Spec | Numbers come from | Regenerate command |
 | --- | --- | --- | --- |
-| Tables 1 to 5 and figures 1 to 3 of the comparison | [Specifications for manuscript 2](palmer-comparison.md#specifications-for-manuscript-2) | R1 to R6; figure 2 also needs the month of each difference, which `exploratory.py` does not write yet | pending, [#1642](https://github.com/monocongo/climate_indices/issues/1642) |
+| Tables 1 to 5 and figures 1 to 3 of the comparison | [Specifications for manuscript 2](palmer-comparison.md#specifications-for-manuscript-2) | R1 to R6 | `uv run python intercomparison/figures/make.py` (`--check` compares with the committed outputs) |
 | Divergence figures | [Figure specifications](palmer-recursion-divergence.md) | R12, R13 | pending, #1642 |
 | Parity sentence and table | [Sentence for the manuscript](palmer-rust-parity.md#sentence-for-the-manuscript) | R7 to R11 | pending, #1642 |
 | Performance table and figure | [palmer-performance.md](palmer-performance.md) | R21 to R23 | pending, #1642 |
 | Gridded Palmer figures | [Figure specifications](gridded-palmer-conus.md#figure-specifications) | R15 to R20; figure 1 maps the grid and needs R24, a rerun of `run` | pending, #1642 |
 
-The figure and table pipeline is REFIMPL-40, #1642. Its command is not cited here until it merges. Once it does, replace each `pending` with the command and a digest of its output.
+The figure and table pipeline is REFIMPL-40, #1642. The manuscript 2 row cites its command. Replace each remaining `pending` with the command and a digest of its output once that figure is built.
 
 ## Bundle recipe
 

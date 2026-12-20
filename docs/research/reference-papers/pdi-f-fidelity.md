@@ -168,7 +168,7 @@ A differing month at `main` is assigned to the step where its unbroken run of di
 | PHDI | 24 in 14 divisions | 24 | 0 | 0 | 0 | 0 |
 | PMDI | 858 in 262 divisions | 252 | 0 | 606 | 0 | 0 |
 
-Every attributed month is in 2021 or 2022: 168 of the 177 PDSI months and 593 of the 606 #1666 months are in 2022. REFIMPL-31 found the same counts (177, 24 and 858) and matched them to #1665 and #1666 in count and place only, because its stored results hold counts. `fidelity.json` lists each month as `[division, year, month]`.
+Every attributed month is in 2021 or 2022: 168 of the 177 PDSI months and 593 of the 606 #1666 months are in 2022. REFIMPL-31 matched #1665 and #1666 only by the counts (177, 24 and 858) and the two-year window. Its [monthly counts](palmer-comparison-prereg.md#amendments) now show when the differences occurred, but not in which divisions. `fidelity.json` lists each month as `[division, year, month]`.
 
 ### 4.4 The two `pdi.f` builds and the many-division process
 

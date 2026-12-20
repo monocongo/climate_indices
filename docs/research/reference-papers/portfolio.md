@@ -35,7 +35,7 @@ Three supporting results that exist today:
 2. Each Palmer stage was checked against numbers printed in Palmer (1965); the `pdsi()` recursion reproduces the printed X within 0.02 in 32 of 40 months and the other 8 follow from three arithmetic inconsistencies in the print (REFIMPL-28, [#1630](https://github.com/monocongo/climate_indices/issues/1630), [PR #1674](https://github.com/monocongo/climate_indices/pull/1674)).
 3. On the 344-division fixture, Rust and Python Palmer outputs were byte-identical on four release targets. The largest absolute difference on Linux x86-64 was 7.4e-14, and its cause was not established. Neither backend produced identical outputs across targets. A `log10` substitution explained the Python output differences between macOS arm64 and Linux aarch64. The [study](palmer-rust-parity.md) infers the cause of the other differences (REFIMPL-34, [#1636](https://github.com/monocongo/climate_indices/issues/1636)).
 
-Results still owed, with the ticket that owns each: the second-machine rerun of the gridded demonstration (#1639) and the month of each difference, which Figure 2 needs (#1895). The performance benchmark (#1637), the gridded prototype (#1638) and the build that isolates the `pdi.f` carry-over (#1942) are done. Since 2026-12-18 the sensitivity study (#1634) and the global scPDSI comparison (#1740) are not owed for B; they follow its submission.
+Results still owed, with the ticket that owns each: the second-machine rerun of the gridded demonstration (#1639). The performance benchmark (#1637), the gridded prototype (#1638), the build that isolates the `pdi.f` carry-over (#1942) and the month of each difference that Figure 2 needs (#1895) are done. Since 2026-12-18 the sensitivity study (#1634) and the global scPDSI comparison (#1740) are not owed for B; they follow its submission.
 The equation-to-code record (REFIMPL-26, #1628) and the legacy-issue triage (#1640) are done and supply provenance, not results.
 
 **Manuscript type.** JHM *Article* (7,500 words per a search summary of the AMS page; confirm before submission); a JHM *Data Technical Article* fits only the gridded dataset (#1639).
@@ -101,7 +101,7 @@ A search summary of the [2027 AMS Annual Meeting dates](https://annual.ametsoc.o
 | Disclosure of AI assistance, authorship and conflict of interest ([disclosures.md](disclosures.md)) | #1609 |
 | Co-author and reviewer invitations | #1608 |
 | Archive and persistent identifiers for Papers A and B | #1641 |
-| Reported results the claims name | B: #1639, #1895, #1942. After B is submitted: #1634, #1740, and for A #1619 to #1625 |
+| Reported results the claims name | B: #1639. After B is submitted: #1634, #1740, and for A #1619 to #1625 |
 
 ## Amendment of 2026-12-18: Paper B first, narrowed
 

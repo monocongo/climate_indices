@@ -1244,11 +1244,11 @@
  "sha256": "of the bytes read; for a .gz file, of its decompressed bytes",
  "sources": {
   "docs/research/reference-papers/palmer-comparison-prereg.md": {
-   "sha256": "3e6aa5ccb767c5d03301c21febb18a75c0190d499818e30f31ad429c9e9f7356",
+   "sha256": "865aa7385461abd8316c1b9fba2f46bc2dc99c438dfe18d3b532ed2f4b1d808d",
    "study": "refimpl-31-palmer"
   },
   "docs/research/reference-papers/palmer-comparison.md": {
-   "sha256": "28430089f553a379e1c710a3a64ff65e1892eadde192d02e726ce1d2e667cd2b",
+   "sha256": "161acb0e4835b11f252e1778cc07331c0662753934cda69024768ca5de1db08c",
    "study": "refimpl-31-palmer"
   },
   "intercomparison/studies/refimpl-31-palmer/results/attribution.json": {
@@ -1256,8 +1256,8 @@
    "study": "refimpl-31-palmer"
   },
   "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json": {
-   "harness_commit": "3ee0841867acfb4fdbcbd08bd138cc732940b1e5",
-   "sha256": "9c149cb05589f55edcda9491e3c6b67a1b3a82907649eeea0ba6094b2dcdf736",
+   "harness_commit": "c76634800c1109bf277af97f507a7a890587e7c6",
+   "sha256": "4675907dfe3ebddd202c046540cb95ae755763c8f6e66e5031abbe3b0496580e",
    "study": "refimpl-31-palmer"
   },
   "intercomparison/studies/refimpl-31-palmer/results/exploratory.json": {

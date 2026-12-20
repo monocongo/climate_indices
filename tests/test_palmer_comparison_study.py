@@ -8,7 +8,7 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from types import ModuleType
 
 import numpy as np
@@ -696,15 +696,18 @@ def test_locate_counts_the_differing_months_their_episodes_and_the_last_months()
     b[0, 3:6] = 1.0  # one episode of 3 months, far from the end
     b[0, 10] = 1.0  # one of 1
     b[1, -2:] = 2.0  # one of 2, in the last 24 months
+    b[0, 38] = 1.0  # one of 1, in the same month as division 1's: that month counts 2, not 1
     b[1, 20] = 1e-7  # below the tolerance: not a difference
     assert exploratory.locate(a, b) == {
-        "months": 6,
+        "months": 7,
         "divisions": 2,
         "max_abs": 2.0,
-        "months_in_last_24": 2,
-        "episodes": 3,
-        "median_episode_months": 2.0,
+        "months_in_last_24": 3,
+        "episodes": 4,
+        "median_episode_months": 1.5,  # 3, 1, 1 and 2
         "median_months_from_first_difference_to_end": 19.5,  # division 0 from month 3 (37), division 1 from month 38 (2)
+        # element 0 is the record's last month: month 39 -> 0; 38 -> 1 (in both divisions); 10 -> 29; 5, 4, 3 -> 34, 35, 36
+        "months_by_month_from_end": [1, 2] + [0] * 27 + [1] + [0] * 4 + [1, 1, 1] + [0] * 3,
     }
 
 
@@ -778,6 +781,30 @@ def test_main_writes_the_summary_and_asks_for_what_a_command_needs(tmp_path: Pat
     for argv in (["summary"], ["pdi-per-process"]):
         with pytest.raises(SystemExit, match="2"):
             exploratory.main(argv)
+
+
+def test_windows_input_paths_match_the_registered_manifest(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(study, "ROOT", PureWindowsPath("C:/repo"))
+    monkeypatch.setattr(study.contract, "sha256_file", lambda _: "0" * 64)
+    paths = study.input_manifest(["0101"])["inputs"]
+    assert "tests/fixture/palmer/0101/temps.npy" in paths
+    assert "tests/fixture/palmer/0101/pet.npy" in paths
+
+
+def test_the_input_check_ignores_temps_npy_but_not_the_other_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recorded = json.loads(exploratory.RECORDED.read_text())
+    temps = next(path for path in recorded["inputs"] if path.endswith("/temps.npy"))
+    other = next(path for path in recorded["inputs"] if path.endswith("/pet.npy"))
+    for path in (temps, other):
+        recorded["inputs"][path] = "0" * 64
+    manifest = tmp_path / "inputs.json"
+    manifest.write_text(json.dumps(recorded))
+    monkeypatch.setattr(exploratory, "RECORDED", manifest)
+    problems = exploratory.registered_problems(tmp_path / "work", {}, recorded["divisions"])
+    assert not any(temps in problem for problem in problems)  # the supplied-PE pdi.f never reads temps.npy
+    assert any(other in problem for problem in problems)
 
 
 def test_the_per_process_rerun_refuses_a_work_directory_that_is_not_the_registered_run(
