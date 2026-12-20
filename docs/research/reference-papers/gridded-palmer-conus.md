@@ -2,7 +2,7 @@
 
 **Ticket:** REFIMPL-37, [#1639](https://github.com/monocongo/climate_indices/issues/1639). **Map:** [#1602](https://github.com/monocongo/climate_indices/issues/1602).
 **Protocol:** [`protocol.md`](protocol.md) version 1.1.0. **Tag:** `prereg/1639-1` (commit `d38ba070`).
-**Status:** run on one machine on 2026-12-04; reproduction on a second machine is open (host chosen on 2026-12-20: [Second-machine host selection](#second-machine-host-selection-2026-12-20); procedure and the rule for reading the result: [A7](#amendments) and [Reproduce](#reproduce)).
+**Status:** Reproduced on Linux x86-64 on 2026-12-20. The [second-machine results](#second-machine-results) meet the [A7](#amendments) criterion for explained differences. The output digests differ.
 The maintainer of `climate_indices` wrote the protocol and runs the study.
 Records: manifests of the [first run](gridded-palmer-conus-manifest.json), the [second run](gridded-palmer-conus-manifest-run2.json) and the [rerun after A2](gridded-palmer-conus-manifest-a2.json), [failing cells](gridded-palmer-conus-failures.json), [parity sample](gridded-palmer-conus-parity.json), [divisional measures](gridded-palmer-conus-divisions.json), [map extract](gridded-palmer-conus-maps.npz) of the figures.
 
@@ -100,7 +100,7 @@ A reproduction compares `outputs` and `failures` in the two manifests, and the t
 
 ### Second machine
 
-The second machine runs the same commit on the same input bytes, so that any difference in the outputs comes from the machine. The 2026-11 copies of the two nClimGrid files cannot be downloaded again: NOAA replaced both objects on 2026-12-12 (see I11b and I12b of [`reproducibility.md`](reproducibility.md)), so the files that the first machine holds are uploaded. `run` still verifies them against the tier's content digest. The Python is the 3.14.7 of the first machine and the toolchain is the one `rust-toolchain.toml` pins.
+Use the A2 grid from `ba0f6fa4` as run A and the Linux grid from `6f435f92` as run B. Both use the same source files. See [Code versions](#code-versions) for the differences between checkouts. The 2026-11 copies of the two nClimGrid files cannot be downloaded again: NOAA replaced both objects on 2026-12-12 (see I11b and I12b of [`reproducibility.md`](reproducibility.md)), so the files that the first machine holds are uploaded. `run` still verifies them against the tier's content digest. The Python is the 3.14.7 of the first machine and the toolchain is the one `rust-toolchain.toml` pins.
 
 ```bash
 git clone https://github.com/monocongo/climate_indices.git
@@ -116,7 +116,7 @@ uv run maturin develop --release
 .venv/bin/python scripts/gridded_palmer_conus.py parity --npz full.npz --out parity.json
 ```
 
-The outputs are then brought to the first machine, and `compare` and `extract` run there from a checkout that has them (they are not in `6f435f92`):
+On the first machine, put the prepared files and run directories under `a2/` and `machine2/`. Use the comparison checkout (`9ae4dbf9`) for the next commands. The map extract uses A2 alone.
 
 ```bash
 .venv/bin/python scripts/gridded_palmer_conus.py compare \
@@ -147,17 +147,19 @@ The run needs about 12 GiB of memory (peak resident set 11.8 GiB at `ba0f6fa4`),
 | Cloudflare Containers | the largest instance type, `standard-4`, has 4 vCPU, 12 GiB of memory and 20 GB of disk; these are also the account limits per instance | [limits](https://developers.cloudflare.com/containers/platform-details/limits/) | 12 GiB against an 11.8 GiB peak: no margin |
 | GitHub Actions `ubuntu-latest` | 4 CPUs, 16 GB of RAM, 14 GB of SSD, x64 | [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) | the files total about 16 GB, over the 14 GB disk, and the 1.1 GB AWC file is a browser download that would need hosting |
 | EC2 Mac (`mac2.metal`) | billing is per second with a 24-hour minimum allocation of the host; a price of about $15 to $20 for the minimum was an estimate and was not verified | [EC2 Mac instances](https://aws.amazon.com/ec2/instance-types/mac/) | possible, but 15 to 20 times the cost, and it repeats the platform of the first run (see below) |
-| **EC2 x86-64 (`r7i.xlarge`)** | 4 vCPU and 32 GiB of memory, EBS-only; the list price is about $0.26 an hour in `us-east-1` according to third-party price listings, not checked against AWS's own price list; the first 100 GB a month of data transfer out is free | [R7i instances](https://aws.amazon.com/ec2/instance-types/r7i/), [On-Demand pricing](https://aws.amazon.com/ec2/pricing/on-demand/) | **chosen** |
+| **EC2 x86-64 (`r7i.xlarge`)** | 4 vCPUs and 32 GiB of memory, EBS-only | [R7i instances](https://aws.amazon.com/ec2/instance-types/r7i/), [On-Demand pricing](https://aws.amazon.com/ec2/pricing/on-demand/) | **chosen** in Ohio (`us-east-2`) |
 
 Why EC2 x86-64:
 
 - **Memory and cores.** 32 GiB holds the 11.8 GiB peak with room for the worker pool, and the four cores match `--workers 4`.
 - **A different platform, on purpose.** [`palmer-rust-parity.md`](palmer-rust-parity.md) (H4, H5) found that every Linux target differs from macOS arm64 in the last bits: glibc's `log10` is one unit in the last place off Apple's for 16% of the arguments of K′, by at most 7.4e-14 in the divisional outputs. A second Apple machine would probably match and show little. This one tests the [numerical contract](../../rust-numerical-contract.md) where it is expected to bend.
 - **The same input bytes.** The files of the first run are uploaded, so there is no dependence on the replaced NODD objects and no AWC file to host.
-- **Bounded cost.** The instance shuts itself down after four hours, which at the list price is about $1. The billed amount is recorded with the run.
-- **Retrieval.** The outputs, about 11 GB, come back inside the free 100 GB of monthly transfer.
+- **Bounded cost.** The operator scheduled shutdown after six hours and terminated the instance early. The estimate for 2.25 hours through cleanup was USD 0.62 including storage and IPv4, excluding transfer and tax. Actual charges were unavailable at cleanup.
+- **Retrieval.** The operator verified the downloaded output tree (11.93 GB) and run log against the host by checksum, then checked the SHA-256 of the manifest, failure list and parity report before termination.
 
 ## Run record
+
+### First machine
 
 - **Code:** the results were first computed at `0c94b697`, clean tree (`09e94a3e` plus the commit that records A1), with two runs for H1. After A2, all four steps were run again at `ba0f6fa4`, clean tree. After A3, `parity` and `divisions` were run again at `6f435f92`, clean tree, on the A2 inputs and grid; the committed parity and divisional records are that rerun's. Their data fields match the [A2 parity](https://github.com/monocongo/climate_indices/blob/8874198a/docs/research/reference-papers/gridded-palmer-conus-parity.json) and [A2 divisional](https://github.com/monocongo/climate_indices/blob/8874198a/docs/research/reference-papers/gridded-palmer-conus-divisions.json) records. Only the software identity changed. The failure list is byte-identical in all three runs (SHA-256 `139ab2939f466a712d113c25451add0929e5c012aa4e95acefcdd764797b70ed`).
 - **Protocol C6:** protocol 1.1.0; tag `prereg/1639-1` at `d38ba070`; the adapter configuration is the library's arguments as the analysis code at `9872e062` passes them, which [Fixed choices](#fixed-choices) pins, and that tag is its adapter tag, because `d38ba070` carries scripts identical to that commit's ([A5](#amendments)). The dependency lock is `uv.lock`, the same file at both commits; the rerun's records hold its checksum. The period label is the calendar month, no output bound applies, the C4 zero-handling inputs do not apply to Palmer, and nothing is random, so there is no seed. The `0c94b697` manifests predate the recorded lock checksum and the identity of the code that ran `prepare`.
@@ -166,6 +168,19 @@ Why EC2 x86-64:
 - **Time at `ba0f6fa4`:** `prepare` 36 s. `run` 103 s by its manifest, 116 s of wall time, peak resident set 11.8 GiB. `parity` 5 minutes. `divisions` 40 s, peak resident set 8.1 GiB.
 - **Time at `6f435f92`:** `parity` 515 s of wall time for 390 s of user CPU time, started at a load average of 37; that is not a compute cost. `divisions` 27 s, peak resident set 4.1 GiB.
 - Wall times and peak memory are observations from the operator's logs, which are not committed.
+
+### Second machine run
+
+On 2026-12-20 an EC2 `r7i.xlarge` ran Ubuntu 24.04.5 on an Intel Xeon Platinum 8488C with glibc 2.39, Rust 1.99.0 and four workers. Wall times were 73 s for preparation, 249 s for the grid and 664 s for parity. Peak resident memory for the grid was 14,784,156 KiB. The [Linux manifest](gridded-palmer-conus-manifest-machine2.json) records 226 s inside the driver. The divisional characterization and figures still use A2.
+
+The frozen November 2026 precipitation and temperature files and the gNATSGO raster matched A2 by SHA-256. Both runs verified the same T4 content digest for January 1981 through December 2024. A separate check of NOAA's live objects after parity found that both differed from the frozen retrieval (see I11b and I12b in the [inventory](reproducibility.md)). Neither live file entered the calculation.
+
+### Code versions
+
+Both manifests report `climate_indices` 3.3.0, Python 3.14.7, NumPy 2.4.6, native extension 0.1.1 and the same `uv.lock` digest. The two clean source checkouts postdate the `v3.3.0` tag (`e068e6cc`). They already include the Palmer fixes for missing months, partial calibration years and failed cells (`ed25be1b`, `d9d049b2`, `61af4a7d`).
+
+- **A2 to Linux.** Between `ba0f6fa4` and `6f435f92`, the library, Rust kernels and preparation script were unchanged. The only edit inside `run_suite` was a comment. A3 changed checks in the divisional and parity code.
+- **Linux to release 3.4.0.** Comparing `6f435f92` with tag `v3.4.0` (`e602020e`) gave identical Python syntax trees after removing docstrings in the Palmer modules, self-calibration, Thornthwaite PET and AWC ingestion. The existing native dispatch helpers and Palmer bindings were unchanged. The Rust Palmer and self-calibration changes were documentation only. The release labels scPDSI experimental. The study drivers and dependency lock changed, so the results describe the pinned checkouts. No grid was computed from the 3.4.0 release.
 
 ## Data description
 
@@ -193,6 +208,29 @@ The manifest holds two SHA-256 digests per variable, over the land cells in grid
 | H1 | pass | all ten `float64` digests, the failure counts and the failure list are identical between the first and second run |
 | H2 | pass as recorded | 4,698 cells: largest absolute difference 0.0 in all eight outputs; no NaN, finite sign or outcome mismatch. No sampled cell failed. The historical record does not count finite pairs or check differences involving infinities. |
 | H3 | pass | 27 failing cells, at the prototype's coordinates (the coordinates are identical at full precision) |
+
+### Second-machine results
+
+**Explained differences under [A7](#amendments).** The [comparison](gridded-palmer-conus-compare.json) checked each store against its own manifest. All ten computed `float64` digests differed across platforms. At stored `float32` precision, PET and AWC matched exactly. Across the eight indices there were 103 differing values, including 24 in the standard family. No absolute difference reached 0.005, well below the A7 threshold of 0.5. Signs and positions of missing values agreed throughout. H1 above concerns repeat runs on the same machine.
+
+Each count below is a cell-month for one output. One step is the distance between adjacent representable `float32` values.
+
+| Output | One step | More than one step | Maximum absolute difference |
+| --- | ---: | ---: | ---: |
+| PDSI | 3 | 0 | 4.77e-7 |
+| PHDI | 1 | 0 | 4.77e-7 |
+| PMDI | 10 | 0 | 4.77e-7 |
+| Z-Index | 9 | 1 | 1.19e-7 |
+| scPDSI | 7 | 0 | 2.38e-7 |
+| scPHDI | 7 | 0 | 2.38e-7 |
+| scPMDI | 54 | 3 | 2.38e-7 |
+| scZ-Index | 7 | 1 | 1.19e-7 |
+
+**Prepared inputs.** Precipitation matched exactly. Before storage, PET differed in 34,228,981 cell-months by at most 1.43e-14 inches and AWC in 222,008 cells by at most 3.20e-14 inches. Of the 103 differing outputs, 54 were at cells with differences in both inputs and 48 at cells with differences in PET alone. All five differences larger than one step were near zero at cells with differing inputs. The sole difference at a cell with identical prepared inputs was one step in scPMDI in June 2008 (2.84e-14). These classifications establish where differences occurred. They do not identify the floating-point operation responsible.
+
+**How to read the [cell record](gridded-palmer-conus-compare-cells.json).** `a` is A2 and `b` is Linux. The record supplements `compare`, which retains only the 20 largest differences per variable. To reproduce it, repeat `cell_differences` with `LARGEST` at least 57 for scPMDI and use all differing rows for each output. Count steps by subtracting the ordered `float32` representations using the driver's `_ordered` function and taking the absolute value. Join each latitude and longitude to the prepared land cell. Flag each input whose `float64` bits differ anywhere in that cell's record, including months other than the output month. Neither historical prepared file contains the array checksums added in A4.
+
+**Failures and parity.** The [Linux failure list](gridded-palmer-conus-failures-machine2.json) and [A2 list](gridded-palmer-conus-failures.json) agree by coordinates and error class. Both have zero standard failures and the same 27 self-calibration convergence failures. The files differ in numeric details in messages and AWC values. In the separate [Linux Rust and Python comparison](gridded-palmer-conus-parity-machine2.json), all 4,698 sampled cells completed on both paths. The largest absolute difference was 5.78e-15 for the standard family and 5.23e-13 across all eight outputs (upper bounds rounded up). Both are below H2's 1e-10 limit. No NaN, sign or outcome mismatch occurred. The historical parity script did not count finite pairs or check infinity mismatches.
 
 ### Failing cells
 
@@ -288,7 +326,7 @@ Terms of the inputs, should the dataset be deposited later. This is not legal ad
 
 ## Limits
 
-- One machine (macOS arm64). The second-machine reproduction stays open on [#1639](https://github.com/monocongo/climate_indices/issues/1639). [`palmer-rust-parity.md`](palmer-rust-parity.md) found that outputs are not bit-identical across platforms, so `float64` digests may differ elsewhere. Explaining that needs the arrays: the grids from this machine are stored as `float32`, so they resolve differences only to `float32` spacing, and one has to be kept until the second machine's run is compared.
+- The two platforms cover macOS arm64 and Linux x86-64. The stored grids resolve differences only at `float32` precision. The `float64` digests establish inequality but cannot locate or measure those differences.
 - Thornthwaite PET, one soil source with a 100 cm column, and a 1981 to 2024 Calibration Period. No variation was run.
 - The recursion starts in January 1981, so the first months carry the initial state.
 - The polygons' NAD 83 coordinates are used without reprojection.

@@ -91,6 +91,11 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 | R25 | REFIMPL-36 (#1638) per-cell driver prototype, every 10th latitude and longitude | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-scpdsi-prototype-results.json` | 25e1952a4ea3b837dcdcfc377951c7a5c641dad86d9ea651f7bdd7684641b17b | — |
 | R26 | Same, full grid | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-scpdsi-prototype-full-grid-results.json` | a7415c43d39d0a1adca9484763e701626af8fa9400e3ba4b0762de3068c4424a | — |
 | R27 | Gridded Palmer map extract: July 2012 `pdsi` as stored, the division of each cell, the grid axes and the checksums of R17 and I14 (`extract` writes it from R24; a rerun writes the same bytes) | shipped | BSD-3-Clause (project output), derived from T4. The per-cell division index is derived from the NCEI polygons (I14), whose terms are not recorded for that file, and the polygons themselves are not in it | `docs/research/reference-papers/gridded-palmer-conus-maps.npz` | 6b63ac7c1b56a1d735096de5f2422d3c338adceb3ffed31d9f531d9f1862ef40 | — |
+| R28 | Linux x86-64 gridded Palmer manifest | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-palmer-conus-manifest-machine2.json` | 8eadba2599dc1de35680b4bdd77b5675bc0368b3b7a99b6a5a07f92b74a524e1 | — |
+| R29 | Linux gridded Palmer failure list | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-palmer-conus-failures-machine2.json` | 0a874954bba8986a9a88710e07463ebf1555738f76823c27949a0d9df0766a72 | — |
+| R30 | Linux gridded Palmer Rust and Python parity sample | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-palmer-conus-parity-machine2.json` | 2ac07be04d4ce294343c7b9a8ce32c0dcc1ab62259c4ccdc37ab3003cd2e4be2 | — |
+| R31 | Gridded Palmer comparison of A2 and Linux | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-palmer-conus-compare.json` | 20011429cd8450983043229e8d2d28e251f47ae76beea98a05d8ff44a66c463c | — |
+| R32 | All differing stored values and their prepared input classifications | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-palmer-conus-compare-cells.json` | 4f6ede37a4dc0718ceb11f3d156e0471ae30d39eed558b9505c5b4edf0dc172b | — |
 
 **Before depositing.** These are the open points that the records state; none is settled here.
 
@@ -102,7 +107,7 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 - **I13.** Read the ScienceBase item page before any deposit.
 - **I15 to I19.** I15 and I16 are downloaded and checked by digest; I17 to I19 are cloned at the pinned commit. None is redistributed, and their licences stay as recorded.
 - **Tag archive (E1).** The tag also carries `tests/fixture/`, and some trees there are under other terms: `nclimgrid_awc/` is CC BY-NC 4.0, `speibase/` is unresolved between ODbL 1.0 and CC BY 4.0, and the `sc*` oracle arrays derive from GPL-3 code. One licence field for the tag would misrepresent them; describe the mixed terms, or leave those trees out of the deposit.
-- **R-rows.** Results are the project's own output. The gridded manifests hold digests and counts, not nClimGrid values. R24 is not archived, and whether to deposit it is the maintainer's decision. The gridded figures no longer need it: they are drawn from the extract R27 and the divisional record R19.
+- **R-rows.** Results are the project's own output. The gridded manifests hold digests and counts, not nClimGrid values. The maintainer chose to [archive the recipe and checksums](gridded-palmer-conus.md#archiving-and-redistribution) for R24. R28 to R32 document the [second-machine reproduction](gridded-palmer-conus.md#second-machine-results). The gridded figures no longer need R24: they are drawn from the extract R27 and the divisional record R19.
 
 ## Fixtures dataset
 
@@ -134,7 +139,7 @@ Each row names the entry point and links to the study's own reproduction section
 | Rust and Python parity | [#1636](https://github.com/monocongo/climate_indices/issues/1636) | `uv run python scripts/measure_palmer_parity.py measure --out parity.json` (about 25 seconds), then `compare` | [Status line](palmer-rust-parity.md) | R7 to R11 |
 | Performance | [#1637](https://github.com/monocongo/climate_indices/issues/1637) | the Commands block in the benchmark README | [Palmer family performance](../../../benchmarks/README.md#palmer-family-performance-refimpl-35-1637) | R21 to R23 (hours; the full grid takes about three) |
 | Gridded scPDSI prototype | [#1638](https://github.com/monocongo/climate_indices/issues/1638) | `uv run python scripts/prototype_gridded_scpdsi.py prepare`, then `sweep` (arguments and setup in Reproduce) | [Reproduce](gridded-scpdsi-prototype.md#reproduce) | R25, R26 |
-| Gridded Palmer, CONUS | [#1638](https://github.com/monocongo/climate_indices/issues/1638), [#1639](https://github.com/monocongo/climate_indices/issues/1639) | `uv run python scripts/prototype_gridded_scpdsi.py prepare`, then `uv run python scripts/gridded_palmer_conus.py run`, `parity`, `divisions`, `compare` and `extract` (arguments and setup in Reproduce) | [Reproduce](gridded-palmer-conus.md#reproduce) | R15 to R20, R27 |
+| Gridded Palmer, CONUS | [#1638](https://github.com/monocongo/climate_indices/issues/1638), [#1639](https://github.com/monocongo/climate_indices/issues/1639) | `uv run python scripts/prototype_gridded_scpdsi.py prepare`, then `uv run python scripts/gridded_palmer_conus.py run`, `parity`, `divisions`, `compare` and `extract` (arguments and setup in Reproduce) | [Reproduce](gridded-palmer-conus.md#reproduce) | R15 to R20, R27 to R32 |
 
 The stored parity reports are plain JSON once gunzipped. `compare` does not read `.gz`:
 
@@ -226,6 +231,6 @@ Both clones were made with `git clone` from the maintainer's local checkout and 
 
 The whole-file digest of a new `parity.json` differs from the stored report, because each report embeds the machine's toolchain strings and extension path. Only the per-output digests that `compare` reads are comparable.
 
-The check found one error in this document: the first draft gave `uv run pytest tests/test_palmer_literature.py` for #1630, which collects no tests (see the study table). The inventory had 49 rows and its test 50 cases at `3f6ed671`; the table shipped here has 53 rows and its test 54 cases, which pass.
+The check found one error in this document: the first draft gave `uv run pytest tests/test_palmer_literature.py` for #1630, which collects no tests (see the study table). The inventory had 49 rows and its test 50 cases at `3f6ed671`; the inventory test checks each current row and the table structure.
 
 **Not run in this slice.** The other four platforms of the parity run (they exist only in CI). The commands for #1631 (about 14 minutes), the pre-registered #1633 reruns from the containers, #1635, #1637 (hours), and #1638 and #1639 (about 3.3 GB of nClimGrid, a soil file, and about 12 GiB of memory). The T2, T3 and T4 downloads. The full run from deposited DOIs belongs to the last #1641 pull request.
