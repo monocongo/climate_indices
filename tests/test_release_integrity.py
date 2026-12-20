@@ -2397,6 +2397,16 @@ def test_citation_matches_cff_schema() -> None:
     schema = json.loads((ROOT / "tests/fixture/cff-1.2.0/schema.json").read_text(encoding="utf-8"))
     validator = jsonschema.Draft7Validator(schema, format_checker=jsonschema.FormatChecker())
     validator.validate(citation)
+    # Zenodo also checks the ORCID check digit (ISO 7064 Mod 11-2); the schema pattern
+    # does not, and v3.4.0 failed to archive over an invalid one (#1804).
+    for author in citation["authors"]:
+        if orcid := author.get("orcid"):
+            digits = orcid.rsplit("/", 1)[-1].replace("-", "")
+            total = 0
+            for digit in digits[:-1]:
+                total = (total + int(digit)) * 2
+            check = (12 - total % 11) % 11
+            assert digits[-1] == ("X" if check == 10 else str(check)), f"invalid ORCID: {orcid}"
 
 
 @pytest.mark.release
