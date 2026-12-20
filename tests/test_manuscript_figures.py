@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import gzip
+import hashlib
 import importlib
 import importlib.util
 import json
@@ -77,6 +78,8 @@ def test_every_output_renders_byte_identically_twice(built: Path, tmp_path: Path
         "figures/figure1-stage-chain.pdf",
         "figures/figure2-months-from-end.pdf",
         "figures/figure3-max-d-ecdf.pdf",
+        "figures/figure-conus-drought-month.pdf",
+        "figures/figure-conus-division-difference.pdf",
     } <= {path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*.pdf")}
     assert make.differences(built, tmp_path) == []
 
@@ -588,3 +591,158 @@ def test_check_numbers_exit_status(tmp_path: Path) -> None:
     bad.write_text("12 months", encoding="utf-8")
     assert check_numbers.main([str(good), "--ledger", str(ledger)]) == 0
     assert check_numbers.main([str(good), str(bad), "--ledger", str(ledger)]) == 1
+
+
+# ---- the gridded CONUS Palmer figures (REFIMPL-37) ----
+
+MAPS = pipeline.MAPS37
+STUDY37 = pipeline.STUDY37
+
+
+def _images(figure: Any) -> list[Any]:
+    return [image for ax in figure.axes for image in ax.images]
+
+
+def _extract() -> Any:
+    return np.load(MAPS, allow_pickle=False)
+
+
+def test_conus_drought_month_maps_the_grid_and_the_divisions_on_one_clipped_scale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    figure = _drawn(module="m2_fig_conus_drought_month", tmp_path=tmp_path, monkeypatch=monkeypatch)
+    grid, divisions = _images(figure)
+    maps = _extract()
+    reference = np.load(pipeline.NCLIMDIV / "pdsi.npy")
+    july_2012 = 12 * (2012 - 1895) + 6
+    for image in (grid, divisions):
+        assert image.get_cmap().name == "BrBG"
+        assert (image.norm.vmin, image.norm.vmax) == (-6.0, 6.0)  # centred on 0, clipped
+        assert image.axes.get_aspect() == pytest.approx(1 / np.cos(np.radians(38.0)))
+    np.testing.assert_array_equal(np.ma.filled(grid.get_array(), np.nan), maps["pdsi"])
+    painted = np.ma.filled(divisions.get_array(), np.nan)
+    land = maps["division"] >= 0
+    rows, cols = np.nonzero(land)
+    for row, col in list(zip(rows, cols, strict=True))[:: len(rows) // 50]:  # a spread of cells
+        assert painted[row, col] == reference[maps["division"][row, col], july_2012]
+    assert np.isnan(painted[~land]).all()  # the sea, and the 10 cells in no division, stay blank
+    assert figure.axes[-1].get_xlabel() == "PDSI, July 2012"
+    # the maintainer's decision of 2026-12-18: the self-calibrating index is not drawn
+    words = " ".join(text.get_text() for text in figure.findobj(lambda artist: hasattr(artist, "get_text")))
+    assert "scpdsi" not in words.lower()
+    assert "July 2012" in words
+
+
+def test_conus_division_difference_paints_each_division_with_its_median(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    figure = _drawn(module="m2_fig_conus_division_difference", tmp_path=tmp_path, monkeypatch=monkeypatch)
+    (image,) = _images(figure)
+    maps = _extract()
+    recorded = _store("docs/research/reference-papers/gridded-palmer-conus-divisions.json")
+    medians = recorded["per_division"]["pdsi"]
+    drawn = np.ma.filled(image.get_array(), np.nan)
+    assert image.get_cmap().name == pipeline.SEQUENTIAL
+    for index, code in enumerate(str(code) for code in maps["codes"]):
+        cells = drawn[maps["division"] == index]
+        assert cells.size and np.all(cells == np.float32(medians[code]["median_abs_difference"])), code
+    assert np.isnan(drawn[maps["division"] < 0]).all()
+    assert np.nanmin(drawn) == pytest.approx(
+        recorded["summary_across_divisions"]["pdsi"]["median_abs_difference"]["min"]
+    )
+    assert np.nanmax(drawn) == pytest.approx(
+        recorded["summary_across_divisions"]["pdsi"]["median_abs_difference"]["max"]
+    )
+
+
+def test_conus_ledger_entries_hold_the_registered_counts_and_distribution(built: Path) -> None:
+    entries = _entries(built)
+    assert {key: entries[key]["text"] for key in entries if key.startswith("conus-")} == {
+        "conus-land-cells": "469,758",
+        "conus-divisions": "344",
+        "conus-pdsi-failures": "0",
+        "conus-h1-outputs-compared": "10",
+        "conus-h2-cells": "4,698",
+        "conus-h2-pdsi-max-abs-difference": "0",
+        "conus-h2-phdi-max-abs-difference": "0",
+        "conus-h2-pmdi-max-abs-difference": "0",
+        "conus-h2-zindex-max-abs-difference": "0",
+        "conus-pdsi-mad-min": "0.239",
+        "conus-pdsi-mad-p10": "0.329",
+        "conus-pdsi-mad-median": "0.553",
+        "conus-pdsi-mad-p90": "1.119",
+        "conus-pdsi-mad-max": "2.355",
+        "conus-pdsi-r-median": "0.950",
+    }
+    doc = json.loads((built / "numbers.json").read_text(encoding="utf-8"))
+    study = doc["studies"][STUDY37]
+    assert study["manifest_sha256"] == doc["sources"][study["manifest"]]["sha256"]
+    assert study["preregistration"] == "prereg/1639-1"
+    assert doc["sources"][pipeline.rel(MAPS)]["study"] == STUDY37
+
+
+def test_the_map_extract_cites_the_committed_manifest_and_division_polygons() -> None:
+    maps = _extract()
+    manifest = pipeline.MANIFEST37.read_bytes()
+    assert str(maps["run_manifest_sha256"]) == hashlib.sha256(manifest).hexdigest()
+    assert str(maps["shapefile_sha256"]) == "edcfadfd390f41eafb8cd4e112d3ead7444a25e505f43fa29107f0c64516aeb3"
+    assert maps["pdsi"].dtype == np.float32
+    assert maps["division"].dtype == np.int16
+    assert maps["pdsi"].shape == maps["division"].shape == (maps["lat"].size, maps["lon"].size)
+    assert sorted(maps["codes"].tolist()) == sorted(_store("tests/fixture/nclimdiv/divisions.json"))
+
+
+def test_study37_refuses_a_divisional_record_that_cites_another_manifest() -> None:
+    ledger = pipeline.Ledger()
+    ledger.json(pipeline.DIVISIONS37, STUDY37)["run_manifest_sha256"] = "0" * 64
+    with pytest.raises(SystemExit, match="do not both cite the committed manifest"):
+        pipeline.study37(ledger)
+
+
+def test_study37_refuses_a_map_extract_of_another_run() -> None:
+    ledger = pipeline.Ledger()
+    maps = dict(ledger.array(MAPS, STUDY37))
+    maps["run_manifest_sha256"] = np.array("0" * 64)
+    ledger._parsed[pipeline.rel(MAPS)] = maps
+    with pytest.raises(SystemExit, match="do not both cite the committed manifest"):
+        pipeline.study37(ledger)
+
+
+def test_conus_drought_month_stops_at_a_land_cell_without_a_value(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    maps = dict(ledger.array(MAPS, STUDY37))
+    pdsi = maps["pdsi"].copy()
+    pdsi[np.unravel_index(np.argmax(maps["division"] >= 0), pdsi.shape)] = np.nan
+    maps["pdsi"] = pdsi
+    ledger._parsed[pipeline.rel(MAPS)] = maps
+    with pytest.raises(SystemExit, match="a land cell has no PDSI"):
+        importlib.import_module("m2_fig_conus_drought_month").render(tmp_path, ledger)
+
+
+def test_conus_drought_month_stops_when_the_runs_of_h1_disagree(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    second = copy.deepcopy(ledger.json(pipeline.MANIFEST37_SECOND, STUDY37))
+    second["outputs"]["pdsi"]["sha256_float64"] = "0" * 64
+    ledger._parsed[pipeline.rel(pipeline.MANIFEST37_SECOND)] = second
+    with pytest.raises(SystemExit, match="H1 no longer holds"):
+        importlib.import_module("m2_fig_conus_drought_month").render(tmp_path, ledger)
+
+
+def test_the_map_helper_refuses_an_extract_stored_south_to_north() -> None:
+    ledger = pipeline.Ledger()
+    maps = dict(ledger.array(MAPS, STUDY37))
+    maps["lat"] = maps["lat"][::-1]
+    with pytest.raises(SystemExit, match="north to south"):
+        pipeline.draw_map(None, maps, maps["pdsi"])
+
+
+def test_ledger_array_reads_the_bytes_it_hashes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ledger = pipeline.Ledger()
+    arrays = ledger.array(MAPS, STUDY37)
+    assert ledger.sources[pipeline.rel(MAPS)]["sha256"] == hashlib.sha256(MAPS.read_bytes()).hexdigest()
+    assert ledger.array(MAPS, STUDY37) is arrays  # parsed once
+    monkeypatch.setattr(pipeline, "ROOT", tmp_path)
+    pickled = tmp_path / "pickled.npy"
+    np.save(pickled, np.array([object()], dtype=object), allow_pickle=True)
+    with pytest.raises(ValueError, match="allow_pickle"):  # a store that needs pickle is not read
+        ledger.array(pickled, STUDY37)
