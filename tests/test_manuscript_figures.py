@@ -622,7 +622,7 @@ LIBRARY = {"implementation": "climate_indices", "index": "pdsi"}
 
 
 def _performance(command: str) -> dict[str, Any]:
-    (path,) = pipeline.RESULTS35.glob(f"palmer_performance_{command}_*.json")
+    path = pipeline.RESULTS35 / pipeline.STORES35[command]
     return json.loads(path.read_bytes())
 
 
@@ -1030,7 +1030,7 @@ def test_table6_refuses_a_malformed_report(damage: Callable[[Any], None], match:
 
 def _table7_refuses(command: str, damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
-    (path,) = pipeline.RESULTS35.glob(f"palmer_performance_{command}_*.json")
+    path = pipeline.RESULTS35 / pipeline.STORES35[command]
     damage(ledger.json(path, pipeline.STUDY35))
     with pytest.raises(SystemExit, match=match):
         importlib.import_module("m2_table7_performance").render(tmp_path, ledger)
@@ -1165,7 +1165,7 @@ def test_table7_refuses_results_that_agree_but_are_unfit(
     """The three files are damaged alike, so a comparison between them cannot show it."""
     ledger = pipeline.Ledger()
     for command in ("comparators", "library", "grid"):
-        (path,) = pipeline.RESULTS35.glob(f"palmer_performance_{command}_*.json")
+        path = pipeline.RESULTS35 / pipeline.STORES35[command]
         damage(ledger.json(path, pipeline.STUDY35))
     with pytest.raises(SystemExit, match=match):
         importlib.import_module("m2_table7_performance").render(tmp_path, ledger)
@@ -1175,8 +1175,22 @@ def test_table7_refuses_results_that_agree_but_are_unfit(
 def test_performance_outputs_refuse_a_missing_result_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pipeline, "RESULTS35", tmp_path)
     for module in ("m2_table7_performance", "m2_fig5_performance_grid"):
-        with pytest.raises(SystemExit, match="expected one palmer_performance_"):
+        with pytest.raises(SystemExit, match="missing the committed palmer_performance_"):
             importlib.import_module(module).render(tmp_path, pipeline.Ledger())
+
+
+def test_performance_ignores_a_retained_rerun(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A rerun without --out leaves a second timestamped store beside the committed one; it is not read."""
+    results = tmp_path / "benchmarks/results"
+    results.mkdir(parents=True)
+    pinned = results / pipeline.STORES35["grid"]
+    pinned.write_bytes((pipeline.RESULTS35 / pipeline.STORES35["grid"]).read_bytes())
+    (results / "palmer_performance_grid_20270101T000000Z.json").write_text("{}")
+    monkeypatch.setattr(pipeline, "ROOT", tmp_path)
+    monkeypatch.setattr(pipeline, "RESULTS35", results)
+    path, doc = pipeline.performance(pipeline.Ledger(), "grid")
+    assert path == pinned
+    assert doc["command"] == "grid"
 
 
 POOL = {"workload": "grid", "mode": "pool", "backend": "rust", "blocks": 64, "threads": 8}
@@ -1211,7 +1225,7 @@ POOL = {"workload": "grid", "mode": "pool", "backend": "rust", "blocks": 64, "th
 )
 def test_fig5_refuses_a_malformed_result(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
-    (path,) = pipeline.RESULTS35.glob("palmer_performance_grid_*.json")
+    path = pipeline.RESULTS35 / pipeline.STORES35["grid"]
     damage(ledger.json(path, pipeline.STUDY35))
     with pytest.raises(SystemExit, match=match):
         importlib.import_module("m2_fig5_performance_grid").render(tmp_path, ledger)

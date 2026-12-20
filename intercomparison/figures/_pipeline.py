@@ -31,6 +31,13 @@ STUDY34 = "refimpl-34-parity"
 RESULTS34 = ROOT / "intercomparison/studies/refimpl-34-parity/results"
 STUDY35 = "refimpl-35-performance"
 RESULTS35 = ROOT / "benchmarks/results"
+# The committed stores, R21 to R23 in reproducibility.md. A rerun without --out writes a new timestamped
+# file next to these; the pipeline never reads it, so a rerun cannot change or block the manuscript.
+STORES35 = {
+    "comparators": "palmer_performance_comparators_20261205T230113Z.json",
+    "library": "palmer_performance_library_20261205T231309Z.json",
+    "grid": "palmer_performance_grid_20261205T232246Z.json",
+}
 
 # Pairs of the REFIMPL-31 comparison, in the order the tables and figures show them: library
 # backends, the pdsi() lineage, the scpdsi() lineage, then every pair against nClimDiv.
@@ -231,11 +238,11 @@ def study31(ledger: Ledger) -> None:
 
 
 def performance(ledger: Ledger, command: str) -> tuple[Path, dict[str, Any]]:
-    """The one committed ``palmer_performance_<command>_*.json``, read through ``ledger``."""
-    found = sorted(RESULTS35.glob(f"palmer_performance_{command}_*.json"))
-    if len(found) != 1:
-        raise SystemExit(f"expected one palmer_performance_{command}_*.json in {RESULTS35}, found {len(found)}")
-    doc = ledger.json(found[0], STUDY35)
+    """The committed ``palmer_performance_<command>`` store named in ``STORES35``, read through ``ledger``."""
+    path = RESULTS35 / STORES35[command]
+    if not path.is_file():
+        raise SystemExit(f"missing the committed palmer_performance_{command} store: {path}")
+    doc = ledger.json(path, STUDY35)
     if (
         not isinstance(doc, dict)
         or doc.get("command") != command
@@ -244,8 +251,8 @@ def performance(ledger: Ledger, command: str) -> tuple[Path, dict[str, Any]]:
         or type(doc.get("repetitions")) is not int
         or doc["repetitions"] < 1
     ):
-        raise SystemExit(f"{rel(found[0])} is not a complete {command} result")
-    return found[0], doc
+        raise SystemExit(f"{rel(path)} is not a complete {command} result")
+    return path, doc
 
 
 def performance_row(doc: dict[str, Any], **match: Any) -> tuple[int, dict[str, Any]]:
