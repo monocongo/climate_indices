@@ -27,16 +27,19 @@ DASHES = ("-", "--")
 
 def _per_year(name: str, series: dict) -> np.ndarray:
     """Differing months in each 12-month block from the end of the record, after checking the stored histogram."""
-    histogram = series.get("months_by_month_from_end", [])
+    histogram = series.get("months_by_month_from_end")
+    divisions = series.get("divisions")
     if (
-        not isinstance(histogram, list)  # first: len() and min() below need a list
+        not isinstance(histogram, list)
         or len(histogram) != RECORD_MONTHS
-        or min(histogram) < 0
+        or type(divisions) is not int
+        or any(type(n) is not int or not 0 <= n <= divisions for n in histogram)
         or sum(histogram) != series.get("months")
         or sum(histogram[:LAST_MONTHS]) != series.get("months_in_last_24")
     ):
         raise SystemExit(
-            f"{name}: months_by_month_from_end is not the {RECORD_MONTHS} months that months and months_in_last_24 count"
+            f"{name}: months_by_month_from_end must contain {RECORD_MONTHS} integer counts from 0 to divisions "
+            "and match both months and months_in_last_24"
         )
     return np.asarray(histogram).reshape(-1, 12).sum(axis=1)
 

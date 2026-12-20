@@ -255,13 +255,23 @@ HISTOGRAM = "months_by_month_from_end"
 REGISTERED, PER_PROCESS = "registered_single_process_vs_library", "one_process_per_division_vs_library"
 
 
+@pytest.mark.parametrize(("first", "second"), [(0.5, 1.5), (True, 1), (None, 1), (2, 0)])
+def test_fig2_rejects_impossible_monthly_counts(first: Any, second: Any) -> None:
+    fig2 = importlib.import_module("m2_fig2_months_from_end")
+    histogram = [0] * fig2.RECORD_MONTHS
+    histogram[0], histogram[12] = first, second  # one division can contribute at most once per month
+    series = {HISTOGRAM: histogram, "months": 2, "months_in_last_24": 2, "divisions": 1}
+    with pytest.raises(SystemExit, match=REGISTERED):
+        fig2._per_year(REGISTERED, series)
+
+
 def _total_off(series: dict[str, Any]) -> None:
     series[HISTOGRAM][100] += 1  # outside the last 24 months, so only the total is wrong
 
 
 def _last_24_off(series: dict[str, Any]) -> None:
     histogram = series[HISTOGRAM]
-    i = next(i for i, count in enumerate(histogram[:24]) if count)  # not min() < 0, whichever months are empty
+    i = next(i for i, count in enumerate(histogram[:24]) if count)  # keep the decremented count nonnegative
     histogram[i] -= 1
     histogram[24] += 1  # the total is unchanged
 
