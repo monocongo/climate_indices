@@ -240,7 +240,9 @@ def performance(ledger: Ledger, command: str) -> tuple[Path, dict[str, Any]]:
         not isinstance(doc, dict)
         or doc.get("command") != command
         or not isinstance(doc.get("rows"), list)
+        or not all(isinstance(row, dict) for row in doc["rows"])
         or type(doc.get("repetitions")) is not int
+        or doc["repetitions"] < 1
     ):
         raise SystemExit(f"{rel(found[0])} is not a complete {command} result")
     return found[0], doc
@@ -258,7 +260,11 @@ def performance_row(doc: dict[str, Any], **match: Any) -> tuple[int, dict[str, A
         raise SystemExit(f"{doc['command']}: expected one row matching {match}, found {len(hits)}")
     i, row = hits[0]
     summary, samples = row.get("summary"), row.get("samples")
-    walls = [sample.get("wall_s") for sample in samples] if isinstance(samples, list) else []
+    walls = (
+        [sample.get("wall_s") if isinstance(sample, dict) else None for sample in samples]
+        if isinstance(samples, list)
+        else []
+    )
     if (
         not isinstance(summary, dict)
         or len(walls) != doc["repetitions"]

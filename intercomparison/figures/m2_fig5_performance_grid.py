@@ -26,24 +26,33 @@ LINESTYLES = {8: "-", 64: "--"}
 GRID = {"workload": "grid", "implementation": "climate_indices", "index": "pdsi"}
 
 
-def _row(doc: dict[str, Any], **match: Any) -> dict[str, Any]:
-    _, row = performance_row(doc, **GRID, **match)
+def _row(doc: dict[str, Any], **match: Any) -> tuple[int, dict[str, Any]]:
+    i, row = performance_row(doc, **GRID, **match)
     if row.get("equivalence_passed") is not True:
         raise SystemExit(f"grid {match}: its output did not pass the equivalence check")
-    return row
+    return i, row
 
 
 def render(out: Path, ledger: Ledger) -> None:
     _, doc = performance(ledger, "grid")
-    cores = {level.get("name"): level.get("physical_cores") for level in doc.get("hardware", {}).get("core_levels", [])}
+    hardware = doc.get("hardware")
+    levels = hardware.get("core_levels") if isinstance(hardware, dict) else None
+    cores = {level.get("name"): level.get("physical_cores") for level in levels or [] if isinstance(level, dict)}
     if type(cores.get("Super")) is not int:
         raise SystemExit("the hardware record does not give the number of Super cores")
-    lines, eager = {}, {}
+    lines, eager, used = {}, {}, []
     for backend, *_ in BACKENDS:
-        eager[backend] = _row(doc, mode="block", backend=backend)["summary"]["median_s"]
+        _, row = _row(doc, mode="block", backend=backend)
+        eager[backend] = row["summary"]["median_s"]
+        used.append(row)
         for blocks in BLOCKS:
-            rows = [_row(doc, mode="pool", backend=backend, blocks=blocks, threads=n)["summary"] for n in THREADS]
+            found = [_row(doc, mode="pool", backend=backend, blocks=blocks, threads=n) for n in THREADS]
+            rows = [row["summary"] for _, row in found]
+            used.extend(row for _, row in found)
             lines[backend, blocks] = {key: np.array([s[key] for s in rows]) for key in ("median_s", "min_s", "max_s")}
+    sizes = {(row.get("n_series"), row.get("n_months")) for row in used}
+    if len(sizes) != 1 or not all(type(n) is int for size in sizes for n in size):
+        raise SystemExit("the grid rows do not all cover the same series and months")
     with style():
         fig = Figure(figsize=(FULL_WIDTH_IN, 3.6), layout="constrained")
         wall, efficiency = fig.subplots(1, 2, sharex=True)

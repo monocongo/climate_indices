@@ -35,13 +35,19 @@ def _same_run(docs: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """The first file, once the three agree on revision, repetitions, equivalence rule and hardware."""
     first = next(iter(docs.values()))
     for command, doc in docs.items():
-        hardware = doc.get("hardware")
+        hardware, revision = doc.get("hardware"), doc.get("revision")
         if (
             not isinstance(hardware, dict)
-            or any(doc.get(k) != first.get(k) for k in SAME_RUN)
-            or any(hardware.get(k) != first["hardware"].get(k) for k in SAME_HARDWARE)
+            or not isinstance(revision, dict)
+            or not isinstance(revision.get("commit"), str)
+            or not isinstance(hardware.get("core_levels"), list)
+            or not all(isinstance(level, dict) for level in hardware["core_levels"])
+            or any(k not in doc or doc[k] != first[k] for k in SAME_RUN)
+            or any(k not in hardware or hardware[k] != first["hardware"][k] for k in SAME_HARDWARE)
         ):
-            raise SystemExit(f"palmer_performance_{command}: revision, repetitions, equivalence or hardware differ")
+            raise SystemExit(
+                f"palmer_performance_{command}: revision, repetitions, equivalence or hardware differ or are missing"
+            )
     if first["revision"].get("dirty") is not False:
         raise SystemExit("the performance results were not measured at a clean commit")
     return first
@@ -53,6 +59,7 @@ class _Cells:
     def __init__(self, ledger: Ledger, files: dict[str, tuple[Path, dict[str, Any]]]) -> None:
         self.ledger, self.files = ledger, files
         self.seen: dict[str, tuple[float, str]] = {}
+        self.sizes: dict[str, tuple[Any, Any]] = {}
 
     def row(self, command: str, **match: Any) -> tuple[Path, int, dict[str, Any]]:
         """The one row matching ``match``; a timed row must also have passed its equivalence check."""
@@ -60,6 +67,10 @@ class _Cells:
         i, row = performance_row(doc, **match)
         if match.get("mode") != "start-up" and row.get("equivalence_passed") is not True:
             raise SystemExit(f"{rel(path)} rows.{i}: its output did not pass the equivalence check")
+        if "workload" in match:  # every row of a workload covers the same series and months
+            size = (row.get("n_series"), row.get("n_months"))
+            if not all(type(n) is int for n in size) or self.sizes.setdefault(match["workload"], size) != size:
+                raise SystemExit(f"{rel(path)} rows.{i}: it does not cover the other {match['workload']} rows' size")
         return path, i, row
 
     def stored(self, key: str, command: str, field: str = "median_s", **match: Any) -> tuple[float, str]:

@@ -929,6 +929,14 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         (lambda doc: doc["hypotheses"]["H5"].pop("rate"), "hypotheses must hold H1 to H5"),
         (lambda doc: doc.update({"pinned_commit": "46481c48"}), "no pinned commit"),
         (lambda doc: doc.update({"headline": []}), "headline.P must count"),
+        (lambda doc: doc["headline"]["P"].pop("max_abs_diff"), "do not add up to the headline"),
+        (
+            lambda doc: doc["category_changes"].update({"share_of_disagreeing_months": 0.5}),
+            "do not follow from the headline counts",
+        ),
+        (lambda doc: doc["hypotheses"]["H5"].update({"rate": 0.5}), "do not follow from the headline counts"),
+        (lambda doc: doc["hypotheses"]["H1"].update({"rate": 0.5}), "do not follow from the headline counts"),
+        (lambda doc: doc["hypotheses"]["H1"].update({"max_abs_diff": 9.0}), "do not follow from the headline counts"),
     ],
     ids=[
         "division-missing",
@@ -945,6 +953,11 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         "no-observed-value",
         "short-commit",
         "headline-not-an-object",
+        "no-max-abs-diff",
+        "share-off",
+        "h5-rate-off",
+        "h1-rate-off",
+        "h1-max-off",
     ],
 )
 def test_fig4_refuses_a_malformed_store(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
@@ -975,6 +988,15 @@ def _pdsi_of(report: dict[str, Any], output: str = "pdsi") -> dict[str, Any]:
         (lambda report: report["summary"].pop("pdsi.zindex"), "summary has no pdsi.zindex"),
         (lambda report: _pdsi_of(report, "pmdi").update({"sign_mismatches": 1}), "summary pdsi.pmdi does not follow"),
         (lambda report: report["divisions"].update({"9999": report["divisions"].pop("0101")}), "same divisions"),
+        (lambda report: report["summary"]["pdsi.pdsi"].pop("max_abs"), "summary pdsi.pdsi does not follow"),
+        (lambda report: report["summary"]["pdsi.phdi"].pop("sign_mismatches"), "summary pdsi.phdi does not follow"),
+        (lambda report: report["divisions"]["0101"]["pdsi"].update({"phdi": []}), "division 0101 phdi lacks digests"),
+        (lambda report: report["toolchain"].update({"machine": "arm64"}), "toolchain record does not name a Linux"),
+        (
+            lambda report: report["toolchain"].update({"platform": "macOS-15.7.9-x86_64-i386-64bit-Mach-O"}),
+            "toolchain record does not name a Linux",
+        ),
+        (lambda report: report.pop("toolchain"), "toolchain record does not name a Linux"),
     ],
     ids=[
         "division-missing",
@@ -986,6 +1008,12 @@ def _pdsi_of(report: dict[str, Any], output: str = "pdsi") -> dict[str, Any]:
         "summary-missing",
         "mismatch-unsummarized",
         "other-division",
+        "summary-without-maximum",
+        "summary-without-mismatches",
+        "output-not-an-object",
+        "another-machine",
+        "another-system",
+        "no-toolchain",
     ],
 )
 def test_table6_refuses_a_malformed_report(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
@@ -1059,6 +1087,28 @@ RUST_BLOCK = {"workload": "divisions", "mode": "block", "backend": "rust"}
             lambda doc: doc["hardware"].update({"core_levels": [{"name": "Performance", "physical_cores": 4}]}),
             "differ",
         ),
+        ("comparators", lambda doc: doc.pop("equivalence"), "differ or are missing"),
+        ("library", lambda doc: doc["hardware"].pop("numpy"), "differ or are missing"),
+        ("comparators", lambda doc: doc["hardware"].update({"core_levels": [4]}), "differ or are missing"),
+        ("library", lambda doc: doc.update({"repetitions": 0}), "is not a complete library result"),
+        ("comparators", lambda doc: doc["rows"].append("junk"), "is not a complete comparators result"),
+        (
+            "comparators",
+            lambda doc: _perf_row(doc, implementation="jonking93", index="pdsi", mode="loop")["samples"].__setitem__(
+                0, 7
+            ),
+            "no summary that follows",
+        ),
+        (
+            "comparators",
+            lambda doc: _perf_row(doc, implementation="jonking93", index="pdsi", mode="loop").update({"n_series": 172}),
+            "does not cover the other divisions rows' size",
+        ),
+        (
+            "library",
+            lambda doc: _library_row(doc, **RUST_BLOCK).update({"n_months": 12}),
+            "does not cover the other divisions rows' size",
+        ),
     ],
     ids=[
         "summary-none",
@@ -1075,12 +1125,43 @@ RUST_BLOCK = {"workload": "divisions", "mode": "block", "backend": "rust"}
         "no-emulation",
         "not-O0",
         "core-levels-differ",
+        "equivalence-missing",
+        "hardware-field-missing",
+        "core-levels-not-objects",
+        "no-repetitions",
+        "row-not-an-object",
+        "sample-not-an-object",
+        "row-covers-fewer-series",
+        "row-covers-fewer-months",
     ],
 )
 def test_table7_refuses_a_malformed_result(
     command: str, damage: Callable[[Any], None], match: str, tmp_path: Path
 ) -> None:
     _table7_refuses(command, damage, match, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("damage", "match"),
+    [
+        (lambda doc: doc["revision"].update({"dirty": True}), "clean commit"),
+        (lambda doc: doc.pop("revision"), "differ or are missing"),
+        (lambda doc: doc["revision"].pop("commit"), "differ or are missing"),
+        (lambda doc: doc["hardware"].pop("platform"), "differ or are missing"),
+    ],
+    ids=["dirty", "no-revision", "no-commit", "no-platform"],
+)
+def test_table7_refuses_results_that_agree_but_are_unfit(
+    damage: Callable[[Any], None], match: str, tmp_path: Path
+) -> None:
+    """The three files are damaged alike, so a comparison between them cannot show it."""
+    ledger = pipeline.Ledger()
+    for command in ("comparators", "library", "grid"):
+        (path,) = pipeline.RESULTS35.glob(f"palmer_performance_{command}_*.json")
+        damage(ledger.json(path, pipeline.STUDY35))
+    with pytest.raises(SystemExit, match=match):
+        importlib.import_module("m2_table7_performance").render(tmp_path, ledger)
+    assert not list(tmp_path.iterdir())
 
 
 def test_performance_outputs_refuse_a_missing_result_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1107,8 +1188,18 @@ POOL = {"workload": "grid", "mode": "pool", "backend": "rust", "blocks": 64, "th
             "no summary",
         ),
         (lambda doc: doc["hardware"].update({"core_levels": []}), "Super cores"),
+        (lambda doc: _library_row(doc, **POOL).update({"n_series": 5}), "same series and months"),
+        (lambda doc: doc["hardware"].update({"core_levels": [4]}), "Super cores"),
     ],
-    ids=["pair-missing", "summary-none", "not-equivalent", "eager-summary-none", "no-super-cores"],
+    ids=[
+        "pair-missing",
+        "summary-none",
+        "not-equivalent",
+        "eager-summary-none",
+        "no-super-cores",
+        "size-differs",
+        "core-level-not-an-object",
+    ],
 )
 def test_fig5_refuses_a_malformed_result(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
     ledger = pipeline.Ledger()

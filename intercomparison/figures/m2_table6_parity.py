@@ -24,6 +24,13 @@ TARGETS = (  # report name, row label, ledger key; the first is the reference
     ("x86_64-apple-darwin", "macOS x86-64", "macos-x86-64"),
     ("x86_64-pc-windows-msvc", "Windows x86-64", "windows-x86-64"),
 )
+TOOLCHAIN = {  # report name: the machine and the operating system its toolchain record must name
+    "aarch64-apple-darwin": ("arm64", "macOS"),
+    "aarch64-unknown-linux-gnu": ("aarch64", "Linux"),
+    "x86_64-unknown-linux-gnu": ("x86_64", "Linux"),
+    "x86_64-apple-darwin": ("x86_64", "macOS"),
+    "x86_64-pc-windows-msvc": ("AMD64", "Windows"),
+}
 INDEX_ARRAYS = ("pdsi", "phdi", "pmdi", "zindex")
 OUTPUTS = (*INDEX_ARRAYS, "params")
 SIDES = ("rust", "python")
@@ -49,6 +56,15 @@ def _check(target: str, report: Any) -> dict[str, dict[str, Any]]:
         target,
         f"must hold {DIVISIONS} divisions",
     )
+    toolchain = report.get("toolchain")
+    machine, system = TOOLCHAIN[target]
+    _require(
+        isinstance(toolchain, dict)
+        and toolchain.get("machine") == machine
+        and str(toolchain.get("platform")).startswith(system),
+        target,
+        f"the toolchain record does not name a {system} {machine} machine",
+    )
     blocks = {}
     for division, record in divisions.items():
         block = record.get("pdsi") if isinstance(record, dict) else None
@@ -56,7 +72,7 @@ def _check(target: str, report: Any) -> dict[str, dict[str, Any]]:
             isinstance(block, dict) and block.keys() >= set(OUTPUTS), target, f"division {division} has no pdsi block"
         )
         for name in OUTPUTS:
-            output = block[name]
+            output = block[name] if isinstance(block[name], dict) else {}
             digests = [output.get(f"{side}_sha256") for side in SIDES]
             fields = (
                 ["max_abs"] if name == "params" else ["max_abs", "max_rel", *(f"{m}_mismatches" for m in MISMATCHES)]
@@ -72,13 +88,13 @@ def _check(target: str, report: Any) -> dict[str, dict[str, Any]]:
     for name in OUTPUTS:
         stored = summary.get(f"pdsi.{name}") if isinstance(summary, dict) else None
         _require(isinstance(stored, dict), target, f"summary has no pdsi.{name}")
-        follows = stored["max_abs"] == max(b[name]["max_abs"] for b in blocks.values())
+        follows = stored.get("max_abs") == max(b[name]["max_abs"] for b in blocks.values())
         if name != "params":
             follows = (
                 follows
-                and stored["max_rel"] == max(b[name]["max_rel"] for b in blocks.values())
+                and stored.get("max_rel") == max(b[name]["max_rel"] for b in blocks.values())
                 and all(
-                    stored[f"{m}_mismatches"] == sum(b[name][f"{m}_mismatches"] for b in blocks.values())
+                    stored.get(f"{m}_mismatches") == sum(b[name][f"{m}_mismatches"] for b in blocks.values())
                     for m in MISMATCHES
                 )
             )

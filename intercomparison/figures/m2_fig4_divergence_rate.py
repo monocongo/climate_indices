@@ -82,7 +82,8 @@ def _check(stored: Any) -> dict[str, float]:
     _require(
         sum(round(r * MONTHS) for r in rates.values()) == disagreeing
         and is_number(rate)
-        and abs(rate - disagreeing / months) < 1e-12,
+        and abs(rate - disagreeing / months) < 1e-12
+        and is_number(_get(stored, "headline", "P", "max_abs_diff")),
         "the per-division rates do not add up to the headline disagreeing months",
     )
     episodes, by_months = (_get(stored, "attribution", f"{unit}_by_label") for unit in ("episodes", "months"))
@@ -107,6 +108,19 @@ def _check(stored: Any) -> dict[str, float]:
             for h, fields in OBSERVED.items()
         ),
         "hypotheses must hold H1 to H5, each with a verdict and its observed values",
+    )
+    # The shares and rates are stored to six places; each must follow from the counts it is a share of.
+    changed, h1, h5 = (
+        _get(stored, *path) for path in (("category_changes",), ("hypotheses", "H1"), ("hypotheses", "H5"))
+    )
+    _require(
+        disagreeing > 0
+        and h5["n"] > 0
+        and abs(changed["share_of_disagreeing_months"] - changed["months"] / disagreeing) < 1e-6
+        and abs(h5["rate"] - h5["disagreeing"] / h5["n"]) < 1e-6
+        and abs(h1["rate"] - rate) < 1e-6
+        and abs(h1["max_abs_diff"] - stored["headline"]["P"]["max_abs_diff"]) < 1e-6,
+        "category_changes, H5 and H1 do not follow from the headline counts",
     )
     commit = _get(stored, "pinned_commit")
     _require(isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit) is not None, "no pinned commit")
