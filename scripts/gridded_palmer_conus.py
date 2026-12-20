@@ -504,7 +504,8 @@ def _ordered(values: np.ndarray) -> np.ndarray:
     unsigned = np.uint32 if values.dtype == np.float32 else np.uint64
     bits = (values + values.dtype.type(0)).view(unsigned)  # adding zero turns -0.0 into 0.0
     top = unsigned(1) << unsigned(8 * bits.itemsize - 1)
-    return np.where(bits & top, ~bits, bits | top).astype(np.uint64)
+    # a negative float counts down from zero by its magnitude, so the value below 0.0 is one step away
+    return np.where(bits & top, top - (bits & (top - unsigned(1))), bits | top).astype(np.uint64)
 
 
 def _top_differences(

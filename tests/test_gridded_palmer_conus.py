@@ -677,6 +677,26 @@ def test_compare_lists_the_largest_differences_largest_first(npz: Path, tmp_path
     assert sizes == sorted(sizes, reverse=True)
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_ordered_counts_neighbouring_floats_across_zero_as_one_step(dtype: type[np.floating[Any]]) -> None:
+    tiny = np.finfo(dtype).smallest_subnormal
+    values = np.array([-2 * tiny, -tiny, -0.0, 0.0, tiny, 2 * tiny], dtype=dtype)
+
+    steps = np.diff(conus._ordered(values).astype(np.int64))
+
+    # -0.0 and 0.0 are one value; every other neighbour pair is one representable step apart
+    assert steps.tolist() == [1, 1, 0, 1, 1]
+
+
+def test_cell_differences_counts_a_pair_that_straddles_zero_as_one_float32_spacing() -> None:
+    tiny = np.finfo(np.float32).smallest_subnormal
+    below, zero = np.array([[-tiny]], dtype=np.float32), np.array([[0.0]], dtype=np.float32)
+
+    found = conus.cell_differences(below, zero, np.array([31.0]), np.array([-100.0]))
+
+    assert (found["differing"], found["one_ulp"], found["more_than_one_ulp"], found["max_ulp_distance"]) == (1, 1, 0, 1)
+
+
 def test_compare_refuses_a_store_that_fails_its_manifest(npz: Path, tmp_path: Path) -> None:
     run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
     _edit_store(run_b, "pdsi", {(5, 0, 0): 123.0}, update_manifest=False)
