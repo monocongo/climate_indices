@@ -368,10 +368,13 @@ def test_ledger_entries_cite_hashed_sources_and_the_study_manifest(built: Path) 
     assert doc["entries"]["h3-share-percent"]["text"] == "6.286"
     for key, entry in doc["entries"].items():
         if "metric" in entry:  # a stored value: the dotted path names it in the source
-            assert entry["source"] in doc["sources"] and "derived" not in entry, key
+            assert entry["source"] in doc["sources"], key
+            assert "derived" not in entry, key
             assert _pointed_at(entry) == entry["value"], key
         else:  # a derived value names what it was computed from; test_derived_entries_are_recomputed checks the value
-            assert entry["derived"] and set(entry["sources"]) <= set(doc["sources"]) and "source" not in entry, key
+            assert entry["derived"], key
+            assert set(entry["sources"]) <= set(doc["sources"]), key
+            assert "source" not in entry, key
     study = doc["studies"][pipeline.STUDY31]
     assert study["manifest_sha256"] == doc["sources"][study["manifest"]]["sha256"]
     assert study["preregistration"]["tag"] == "prereg/1633-1"
@@ -748,9 +751,11 @@ def test_new_outputs_print_the_numbers_of_the_source_documents(built: Path) -> N
         "fail",
     )
     assert (text["diverge-class-e-episodes"], text["diverge-class-e-months"]) == ("3,415", "30,212")
-    assert text["perf-pdi-f"] == "1.45" and text["perf-divisions-loop-compiled"] == "932"
+    assert text["perf-pdi-f"] == "1.45"
+    assert text["perf-divisions-loop-compiled"] == "932"
     assert (text["perf-super-cores"], text["perf-repetitions"], text["perf-memory-gib"]) == ("4", "5", "32")
-    assert entries["diverge-rate-median"]["derived"] and entries["perf-pdi-f"]["metric"].endswith("summary.median_s")
+    assert entries["diverge-rate-median"]["derived"]
+    assert entries["perf-pdi-f"]["metric"].endswith("summary.median_s")
     studies = json.loads((built / "numbers.json").read_text(encoding="utf-8"))["studies"]
     assert studies[pipeline.STUDY29]["pinned_commit"] == "46481c48c79e878eb50ce3398ba062fd3a1ff38c"
     assert studies[pipeline.STUDY35]["revision"].startswith("379c6962")
@@ -788,7 +793,8 @@ def test_parity_table_and_scpdsi_counts_give_the_study_totals(built: Path) -> No
 @pytest.mark.parametrize("name", ["table6-parity", "table7-performance"])
 def test_new_tables_are_the_standard_family_only(built: Path, name: str) -> None:
     text = (built / "tables" / f"{name}.tex").read_text(encoding="utf-8")
-    assert "ktripa" not in text.lower() and "wells-oracle" not in text
+    assert "ktripa" not in text.lower()
+    assert "wells-oracle" not in text
     assert "scpdsi" not in text.replace("Sibada/scPDSI", "").lower()  # the package's name is not the index
 
 
@@ -804,7 +810,8 @@ def test_new_ledger_entries_are_the_standard_family_only(built: Path) -> None:
         assert not [word for word in SELF_CALIBRATING if word in described], key
         if key.startswith("perf-") and entry.get("metric", "").startswith("rows."):
             row = _store(entry["source"])["rows"][int(entry["metric"].split(".")[1])]
-            assert row["index"] in ("pdsi", "none") and "ktripa" not in row["implementation"], key
+            assert row["index"] in ("pdsi", "none"), key
+            assert "ktripa" not in row["implementation"], key
 
 
 def test_table7_notes_and_figure5_labels_are_ledger_entries(built: Path) -> None:
@@ -835,7 +842,10 @@ def test_table7_never_leaves_a_cell_blank_and_keeps_the_not_separable_ones(built
     assert [row.count("not separable") for key, row in rows.items() if "pdi.f" in key or "Sibada" in key] == [3, 2]
     assert all("" not in row[1:] for row in rows.values())  # the corner of a header row is the one blank cell
     notes = "\n".join(line for line in lines if "p{13.5cm}" in line)
-    assert "5 repetitions" in notes and "-O0" in notes and "amd64 emulation" in notes and "``not separable''" in notes
+    assert "5 repetitions" in notes
+    assert "-O0" in notes
+    assert "amd64 emulation" in notes
+    assert "``not separable''" in notes
 
 
 def test_fig4_ranks_the_344_rates_and_labels_the_extremes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -861,7 +871,9 @@ def test_fig5_draws_four_pdsi_lines_their_efficiency_and_the_eager_references(
     ]
     grid = _performance("grid")
     threads = np.array([1, 2, 4, 8])
-    assert len(wall.containers) == 4 and wall.get_xscale() == "log" and wall.get_yscale() == "log"
+    assert len(wall.containers) == 4
+    assert wall.get_xscale() == "log"
+    assert wall.get_yscale() == "log"
     for container, line in zip(wall.containers, efficiency.lines[:4], strict=True):
         label = container.get_label()
         backend, blocks = label.split(",")[0].lower(), int(label.split()[1])
