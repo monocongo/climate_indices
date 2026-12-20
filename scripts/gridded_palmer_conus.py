@@ -8,6 +8,7 @@ Usage:
     python scripts/gridded_palmer_conus.py run       --npz full.npz --prcp P.nc --tavg T.nc --out-dir RUN
     python scripts/gridded_palmer_conus.py divisions --npz full.npz --out-dir RUN --shapefile Z.shp.zip --out D.json
     python scripts/gridded_palmer_conus.py parity    --npz full.npz --out P.json
+    python scripts/gridded_palmer_conus.py compare   --run-a A --run-b B --npz-a A.npz --npz-b B.npz --out C.json
 """
 
 from __future__ import annotations
@@ -63,6 +64,10 @@ NCLIMDIV = ROOT / "tests" / "fixture" / "nclimdiv"
 NCLIMDIV_START_YEAR, COMPARE_END_YEAR = 1895, 2022
 # Hash the file digests in STANDARD order, then divisions.json, to bind names and row order.
 NCLIMDIV_ORDERED_SHA256 = "244bd26a3deae10df54296b880b3b7b9d443be068a4dca53e965041688363f2c"
+
+# how many of the largest differences a comparison lists, and the absolute sizes it counts differences at
+LARGEST = 20
+THRESHOLDS = (0.005, 0.5, 1.0)
 
 Failures = list[tuple[int, str, str]]
 
@@ -127,14 +132,21 @@ def _digests(values: np.ndarray) -> dict[str, str]:
     return {"sha256_float64": prototype._digest(series), "sha256_float32": prototype._digest(series.astype(np.float32))}
 
 
-def _read_prepared(npz: Path, *names: str) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
+def _read_prepared(
+    npz: Path, *names: str, allow_unchecked: bool = False
+) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
+    """The named arrays of a ``prepare`` output and its provenance, each array checked against its recorded checksum.
+
+    ``allow_unchecked`` accepts a file without checksums, as ``prepare`` wrote before A4; any that are recorded
+    are still checked.
+    """
     with np.load(npz) as data:
         inputs = json.loads(str(data["provenance"]))
         digests = inputs.get("arrays_sha256", {})
         arrays = {}
         for name in names:
             values = data[name]
-            if digests.get(name) != prototype.prepared_array_digest(values):
+            if (digests or not allow_unchecked) and digests.get(name) != prototype.prepared_array_digest(values):
                 raise SystemExit(f"{npz}: prepared {name} checksum mismatch; rerun prepare")
             arrays[name] = values
     return arrays, inputs
@@ -394,12 +406,11 @@ def _division_polygons(shapefile_zip: Path, codes: Sequence[str]) -> list[Any]:
     return [found[code] for code in codes]
 
 
-def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
-    """Aggregate the grid to the 344 climate divisions and compare with the nClimDiv fixture."""
-    import t4_nclimgrid as tier  # type: ignore[import-not-found]
-
-    arrays, inputs = _read_prepared(npz, "lat", "lon")
-    lat, lon = arrays["lat"], arrays["lon"]
+def _run_inputs(
+    npz: Path, out_dir: Path, *, allow_unchecked: bool = False
+) -> tuple[bytes, dict[str, Any], dict[str, np.ndarray]]:
+    """A run's manifest, as bytes and parsed, and the land-cell ``lat`` and ``lon`` of ``npz``, once ``npz`` is shown to hold the run's inputs."""
+    arrays, inputs = _read_prepared(npz, "lat", "lon", allow_unchecked=allow_unchecked)
     try:
         manifest = (out_dir / "manifest.json").read_bytes()
     except FileNotFoundError:
@@ -407,19 +418,50 @@ def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
     run_record = json.loads(manifest)
     if run_record["inputs"] != inputs:
         raise SystemExit(f"{npz}: not the inputs of the run in {out_dir}")
-    shapefile_identity = tier.raw_identity(shapefile_zip)
-    if shapefile_identity["sha256"] != DIVISION_POLYGONS_SHA256:
-        raise SystemExit(f"{shapefile_zip}: shapefile checksum mismatch")
+    return manifest, run_record, arrays
+
+
+def _stored_land_values(
+    grid: xr.Dataset, name: str, lat: np.ndarray, lon: np.ndarray, run_record: dict[str, Any], out_dir: Path
+) -> np.ndarray:
+    """The stored land-cell values of ``name``, in the order of ``lat`` and ``lon``, once they match the manifest.
+
+    Only the land cells are read, and every month is hashed before the caller uses any of them.
+    """
+    rows = xr.DataArray(cell_indices(grid["lat"].values, lat), dims="cell")
+    cols = xr.DataArray(cell_indices(grid["lon"].values, lon), dims="cell")
+    values = grid[name].isel(lat=rows, lon=cols).values
+    if prototype._digest(values.reshape(1, -1, values.shape[-1])) != run_record["outputs"][name]["sha256_float32"]:
+        raise SystemExit(f"{out_dir}: grid values checksum mismatch for {name}")
+    return values
+
+
+def _nclimdiv_reference() -> tuple[dict[str, Path], list[str], str]:
+    """The fixture's files by series name, its division codes in file order, and the checksum a record cites.
+
+    Stops unless the fixture is the pinned one, in this order.
+    """
     reference_files = {name: NCLIMDIV / f"{name}.npy" for name in STANDARD}
     digests = [hashlib.sha256(path.read_bytes()).hexdigest() for path in reference_files.values()]
     code_bytes = (NCLIMDIV / "divisions.json").read_bytes()
     ordered = "".join(digests) + hashlib.sha256(code_bytes).hexdigest()
     if hashlib.sha256(ordered.encode()).hexdigest() != NCLIMDIV_ORDERED_SHA256:
         raise SystemExit(f"{NCLIMDIV}: reference fixture checksum mismatch")
-    reference_checksum = hashlib.sha256("".join(sorted(digests)).encode()).hexdigest()
-    codes = json.loads(code_bytes)
+    return reference_files, json.loads(code_bytes), hashlib.sha256("".join(sorted(digests)).encode()).hexdigest()
+
+
+def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
+    """Aggregate the grid to the 344 climate divisions and compare with the nClimDiv fixture."""
+    import t4_nclimgrid as tier  # type: ignore[import-not-found]
+
+    manifest, run_record, cells = _run_inputs(npz, out_dir)
+    lat, lon = cells["lat"], cells["lon"]
+    shapefile_identity = tier.raw_identity(shapefile_zip)
+    if shapefile_identity["sha256"] != DIVISION_POLYGONS_SHA256:
+        raise SystemExit(f"{shapefile_zip}: shapefile checksum mismatch")
+    reference_files, codes, reference_checksum = _nclimdiv_reference()
     labels, shared = assign_divisions(lat, lon, _division_polygons(shapefile_zip, codes))
-    cells = np.bincount(labels[labels >= 0], minlength=len(codes))
+    cells_per_division = np.bincount(labels[labels >= 0], minlength=len(codes))
     months = 12 * (COMPARE_END_YEAR - START_YEAR + 1)
     offset = 12 * (START_YEAR - NCLIMDIV_START_YEAR)
     summary: dict[str, Any] = {}
@@ -427,14 +469,9 @@ def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
     with xr.open_zarr(out_dir / "palmer.zarr", consolidated=False) as grid:
         if not np.array_equal(grid["time"].values, _months()):
             raise SystemExit(f"{out_dir}: grid months do not match the study period")
-        rows_da = xr.DataArray(cell_indices(grid["lat"].values, lat), dims="cell")
-        cols_da = xr.DataArray(cell_indices(grid["lon"].values, lon), dims="cell")
         for names in (STANDARD, SELF_CALIBRATED):
             for name, reference_name in zip(names, STANDARD, strict=True):
-                # Read only the land cells; hash all months before using the comparison window.
-                values = grid[name].isel(lat=rows_da, lon=cols_da).values
-                if prototype._digest(values[np.newaxis]) != run_record["outputs"][name]["sha256_float32"]:
-                    raise SystemExit(f"{out_dir}: grid values checksum mismatch for {name}")
+                values = _stored_land_values(grid, name, lat, lon, run_record, out_dir)
                 means = division_means(values[:months], labels, np.cos(np.radians(lat)), len(codes))
                 del values
                 reference = np.load(reference_files[reference_name])[:, offset : offset + months]
@@ -449,14 +486,206 @@ def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
         "shapefile": shapefile_identity,
         "nclimdiv_checksum_sha256": reference_checksum,
         "cells": {"land": int(lat.size), "assigned": int((labels >= 0).sum()), "in_two_or_more": shared},
-        "cells_per_division": dict(zip(codes, cells.tolist(), strict=True)),
-        "divisions_without_cells": [code for code, count in zip(codes, cells, strict=True) if not count],
+        "cells_per_division": dict(zip(codes, cells_per_division.tolist(), strict=True)),
+        "divisions_without_cells": [code for code, count in zip(codes, cells_per_division, strict=True) if not count],
         "summary_across_divisions": summary,
         "per_division": per_division,
     }
     # S8707: the operator's own --out path.
     out.write_text(json.dumps(record, indent=1, allow_nan=False) + "\n", encoding="utf-8")  # NOSONAR (S8707)
     print(json.dumps({key: record[key] for key in ("cells", "divisions_without_cells", "summary_across_divisions")}))
+
+
+def _ordered(values: np.ndarray) -> np.ndarray:
+    """Floats as unsigned integers that rise with the float, so two of them differ by their count of representable steps."""
+    unsigned = np.uint32 if values.dtype == np.float32 else np.uint64
+    bits = (values + values.dtype.type(0)).view(unsigned)  # adding zero turns -0.0 into 0.0
+    top = unsigned(1) << unsigned(8 * bits.itemsize - 1)
+    return np.where(bits & top, ~bits, bits | top).astype(np.uint64)
+
+
+def _top_differences(
+    candidates: list[tuple[float, int, int, float, float]],
+    difference: np.ndarray,
+    month: int,
+    a: np.ndarray,
+    b: np.ndarray,
+) -> None:
+    """Fold one month's largest differences into ``candidates``, which stay the :data:`LARGEST` of all, largest first."""
+    found = np.flatnonzero(difference > 0)
+    if found.size > LARGEST:
+        found = found[np.argpartition(-difference[found], LARGEST - 1)[:LARGEST]]
+    candidates += [(float(difference[cell]), month, int(cell), float(a[cell]), float(b[cell])) for cell in found]
+    candidates.sort(key=lambda entry: (-entry[0], entry[1], entry[2]))
+    del candidates[LARGEST:]
+
+
+def cell_differences(a: np.ndarray, b: np.ndarray, lat: np.ndarray, lon: np.ndarray) -> dict[str, Any]:
+    """How ``(time, cells)`` or ``(cells,)`` arrays ``a`` and ``b`` of one dtype differ, one time step at a time.
+
+    Differences are of the stored values, in ``float64``. ``at_least`` counts finite pairs that differ by at
+    least each of :data:`THRESHOLDS` in absolute value; ``one_ulp`` and ``more_than_one_ulp`` count them by the
+    number of representable values between the two, which separates a last-bit difference from a larger one.
+    """
+    steps = a.reshape(-1, a.shape[-1])
+    others = b.reshape(-1, b.shape[-1])
+    timed = a.ndim > 1
+    months = _months()
+    counts = dict.fromkeys(
+        (
+            "compared",
+            "differing",
+            "nan_position_mismatches",
+            "sign_mismatches",
+            "infinity_mismatches",
+            "one_ulp",
+            "more_than_one_ulp",
+        ),
+        0,
+    )
+    at_least = dict.fromkeys((str(size) for size in THRESHOLDS), 0)
+    worst_abs = worst_relative = 0.0
+    worst_ulp = 0
+    largest: list[tuple[float, int, int, float, float]] = []
+    for month, (x, y) in enumerate(zip(steps, others, strict=True)):
+        nan_x, nan_y = np.isnan(x), np.isnan(y)
+        finite = np.isfinite(x) & np.isfinite(y)
+        counts["nan_position_mismatches"] += int((nan_x != nan_y).sum())
+        counts["infinity_mismatches"] += int((~nan_x & ~nan_y & ~finite & (x != y)).sum())
+        counts["differing"] += int((nan_x != nan_y).sum() + (~nan_x & ~nan_y & (x != y)).sum())
+        counts["compared"] += int(finite.sum())
+        counts["sign_mismatches"] += int((np.sign(x[finite]) != np.sign(y[finite])).sum())
+        wide_x, wide_y = x.astype(np.float64), y.astype(np.float64)
+        difference = np.where(finite, np.abs(wide_x - wide_y), 0.0)
+        larger = np.maximum(np.abs(wide_x), np.abs(wide_y))
+        if difference.any():
+            worst_abs = max(worst_abs, float(difference.max()))
+            positive = difference > 0
+            worst_relative = max(worst_relative, float((difference[positive] / larger[positive]).max()))
+            ulps = np.where(positive, np.maximum(_ordered(x), _ordered(y)) - np.minimum(_ordered(x), _ordered(y)), 0)
+            worst_ulp = max(worst_ulp, int(ulps.max()))
+            counts["one_ulp"] += int((ulps == 1).sum())
+            counts["more_than_one_ulp"] += int((ulps > 1).sum())
+            for size in THRESHOLDS:
+                at_least[str(size)] += int((difference >= size).sum())
+            _top_differences(largest, difference, month, x, y)
+    return {
+        **counts,
+        "at_least": at_least,
+        "max_ulp_distance": worst_ulp,
+        "max_abs_difference": worst_abs,
+        "max_relative_difference": worst_relative,
+        "largest": [
+            {
+                "lat": float(lat[cell]),
+                "lon": float(lon[cell]),
+                "month": str(months[month])[:7] if timed else None,
+                "a": first,
+                "b": second,
+                "abs_difference": size,
+            }
+            for size, month, cell, first, second in largest
+        ],
+    }
+
+
+def _failure_cells(run_dir: Path) -> tuple[bytes, dict[str, set[tuple[float, float, str]]]]:
+    raw = (run_dir / "failures.json").read_bytes()
+    return raw, {
+        family: {(cell["lat"], cell["lon"], cell["reason"]) for cell in found["cells"]}
+        for family, found in json.loads(raw).items()
+    }
+
+
+def compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> None:
+    """Compare two runs of the suite cell by cell, and the prepared inputs each was computed from.
+
+    Each store is checked against its own manifest before any of its values is used. The record separates
+    differences already in the prepared ``float64`` inputs from differences in the stored outputs.
+    """
+    # the first runs and the A2 and A3 ``prepare`` wrote no array checksums
+    manifest_a, record_a, cells_a = _run_inputs(npz_a, run_a, allow_unchecked=True)
+    manifest_b, record_b, cells_b = _run_inputs(npz_b, run_b, allow_unchecked=True)
+    lat, lon = cells_a["lat"], cells_a["lon"]
+    if not (np.array_equal(lat, cells_b["lat"]) and np.array_equal(lon, cells_b["lon"])):
+        raise SystemExit(f"{npz_a} and {npz_b} are not the same cells")
+    stored: dict[str, Any] = {}
+    with (
+        xr.open_zarr(run_a / "palmer.zarr", consolidated=False) as grid_a,
+        xr.open_zarr(run_b / "palmer.zarr", consolidated=False) as grid_b,
+    ):
+        for run, grid in ((run_a, grid_a), (run_b, grid_b)):
+            if not np.array_equal(grid["time"].values, _months()):
+                raise SystemExit(f"{run}: grid months do not match the study period")
+        for name in (*STANDARD, *SELF_CALIBRATED, "pet", "awc"):
+            values_a = _stored_land_values(grid_a, name, lat, lon, record_a, run_a)
+            values_b = _stored_land_values(grid_b, name, lat, lon, record_b, run_b)
+            stored[name] = {
+                "digests_equal": {
+                    kind: record_a["outputs"][name][kind] == record_b["outputs"][name][kind]
+                    for kind in ("sha256_float64", "sha256_float32")
+                },
+                **cell_differences(values_a, values_b, lat, lon),
+            }
+            del values_a, values_b
+    prepared: dict[str, Any] = {}
+    for name in ("precip", "pet", "awc"):
+        values_a = _read_prepared(npz_a, name, allow_unchecked=True)[0][name]
+        values_b = _read_prepared(npz_b, name, allow_unchecked=True)[0][name]
+        digests = {side: prototype.prepared_array_digest(values) for side, values in (("a", values_a), ("b", values_b))}
+        prepared[name] = {
+            "sha256": digests,
+            "digest_equal": digests["a"] == digests["b"],
+            **cell_differences(values_a, values_b, lat, lon),
+        }
+        del values_a, values_b
+    failures_a, failures_b = _failure_cells(run_a), _failure_cells(run_b)
+    failures: dict[str, Any] = {"bytes_equal": failures_a[0] == failures_b[0]}
+    for family in sorted(failures_a[1] | failures_b[1]):
+        found_a, found_b = failures_a[1].get(family, set()), failures_b[1].get(family, set())
+        failures[family] = {
+            "equal": found_a == found_b,
+            "count_a": len(found_a),
+            "count_b": len(found_b),
+            "only_in_a": sorted(found_a - found_b),
+            "only_in_b": sorted(found_b - found_a),
+        }
+    sources = ("prcp", "tavg", "usgs_awc")
+    record = {
+        **_identity(),
+        "runs": {
+            side: {
+                "directory": run.name,
+                "manifest_sha256": hashlib.sha256(manifest).hexdigest(),
+                "failures_sha256": hashlib.sha256(failed[0]).hexdigest(),
+                "software": manifest_record["software"],
+                "environment": manifest_record["environment"],
+                "uv_lock_sha256": manifest_record.get("uv_lock_sha256"),
+                "prepared_checksums_recorded": "arrays_sha256" in manifest_record["inputs"],
+                "tier": manifest_record["tier"],
+                "seconds": manifest_record["seconds"],
+            }
+            for side, run, manifest, failed, manifest_record in (
+                ("a", run_a, manifest_a, failures_a, record_a),
+                ("b", run_b, manifest_b, failures_b, record_b),
+            )
+        },
+        "same_source_files": all(record_a["inputs"][key] == record_b["inputs"][key] for key in sources),
+        "same_tier": record_a["tier"] == record_b["tier"],
+        "cells": int(lat.size),
+        "stored_outputs": stored,
+        "prepared_inputs": prepared,
+        "failures": failures,
+    }
+    # S8707: the operator's own --out path.
+    out.write_text(json.dumps(record, indent=1, allow_nan=False) + "\n", encoding="utf-8")  # NOSONAR (S8707)
+    summary = {
+        section: {
+            name: {key: found[key] for key in ("differing", "max_abs_difference")} for name, found in measures.items()
+        }
+        for section, measures in (("stored_outputs", stored), ("prepared_inputs", prepared))
+    }
+    print(json.dumps({**summary, "failures": failures}, indent=1))
 
 
 def _outcome(call: Callable[[], Any]) -> tuple[np.ndarray | None, str | None]:
@@ -547,12 +776,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     for name in ("--npz", "--out"):
         p.add_argument(name, type=Path, required=True)
     p.add_argument("--stride", type=int, default=PARITY_STRIDE)
+    c = commands.add_parser("compare")
+    for name in ("--run-a", "--run-b", "--npz-a", "--npz-b", "--out"):
+        c.add_argument(name, type=Path, required=True)
     args = parser.parse_args(argv)
     prototype._quiet()
     if args.command == "run":
         run(args.npz, args.prcp, args.tavg, args.out_dir, args.workers)
     elif args.command == "divisions":
         divisions(args.npz, args.out_dir, args.shapefile, args.out)
+    elif args.command == "compare":
+        compare(args.run_a, args.run_b, args.npz_a, args.npz_b, args.out)
     else:
         record = parity_sample(args.npz, args.stride)
         # S8707: the operator's own --out path.
