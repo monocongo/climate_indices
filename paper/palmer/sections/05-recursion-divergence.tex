@@ -1,8 +1,54 @@
 % budget: 750
 % Sources: docs/research/reference-papers/palmer-recursion-divergence.md.
-% ledger-allow: 1e-9
+% ledger-allow: 1e-9 1e-5 1 2 3 1.0 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 0501 1915 12 100
 \section{The recursion divergence}\label{sec:divergence}
-To be drafted.
+We ran the two recursions of the library on the same inputs to separate the lineages from every other difference.
+Both read the library's own Z-Index for each of the \ledger{divisions} divisions, which Section~\ref{sec:validation} compares with nClimDiv, and both use Palmer's national duration factors, so the Z-Index, the water balance and the calibration are common to them.
+The run is at a library revision before the end-of-record decisions of Section~\ref{sec:implementation}.
+Its hypotheses and thresholds were committed before the analysis.
+Recorded deviations changed how episodes are classified and what two of the statistics measure, and no threshold changed.
+A month disagrees when the two PDSI values differ by more than $1\times10^{-9}$.
+
+The recursions disagree in \ledger{diverge-disagreeing} of \ledger{diverge-months} division-months, \ledger{diverge-rate}\%, by up to \ledger{diverge-max-abs-diff} PDSI units.
+No division is free of disagreement: the rate runs from \ledger{diverge-rate-min}\% in division \ledger{diverge-rate-min-division} to \ledger{diverge-rate-max}\% in division \ledger{diverge-rate-max-division}, with a median of \ledger{diverge-rate-median}\% (Figure~\ref{fig:divergence-rate}).
+In \ledger{diverge-category-months} months (\ledger{diverge-category-share}\%) the two values fall in different Palmer categories.
+The cross-implementation run, later and after the flush decisions, repeats the measurement and finds \ledger{h3-share-percent}\% and a maximum of \ledger{h3-max-abs}; we do not attribute the small difference.
+
+We read the two modules and found code-level differences, then neutralized each in turn by editing an in-memory copy of the \texttt{pdi.f} recursion to use the Wells rule.
+An episode is a maximal run of disagreeing months in one division, and its label is the set of mechanisms whose omission from the full harmonization leaves it disagreeing.
+\begin{description}
+\item[Establishment threshold (E).]
+\texttt{pdi.f} promotes a candidate to an established spell at $|X| \ge 1$, the recursion of \citet{wells2004} at $|X| \ge 0.5$, which that paper states.
+\citet{palmer1965} supports a magnitude of 1.0 but does not settle equality at it.
+The printed example discriminates: on its Table 12 the Wells recursion differs from the printed $X$ in \pending{literature-wells-months-differing} further months in which \texttt{pdi.f} agrees, and changing only this threshold in a copy of the \texttt{pdi.f} recursion reproduces the Wells series exactly on that input.
+E alone is the necessary mechanism of \ledger{diverge-class-e-episodes} episodes, which cover \ledger{diverge-class-e-months} of the \ledger{diverge-disagreeing} disagreeing months.
+\item[Abatement offset (A).]
+\texttt{pdi.f} adds the printed 0.15 to the effective wetness or dryness, and the Wells recursion half the fitted slope, 0.1545 at Palmer's factors.
+The printed 0.15 is the rounding of $0.309\times0.5$, so both are consistent with the text.
+The gap of 0.0045 produces the largest disagreement of the fixture, \ledger{diverge-max-abs-diff} units, in division 0501 in October 1915.
+The \ledger{diverge-class-a-episodes} episodes in which A alone is necessary cover \ledger{diverge-class-a-months} months.
+\item[Termination (T).]
+\texttt{pdi.f} treats a spell with $|X_3| \le 0.5$ as ended, as the text on the near-normal band supports, where the Wells recursion lets it persist until the end probability reaches 100.
+\item[Candidate carried (C).]
+The \texttt{pdi.f} recursion restarts $X_2$ from zero in the month $X_1$ establishes a spell, and the Wells recursion recomputes it as in any month.
+The text leaves this open and weakly favours recomputing.
+Restarting and recomputing differ by more than 0.005 in only \pending{isolation-update-restart-months} PDSI months, and nClimDiv is nearer to restarting in more of them, by a small margin, so the library keeps restarting on weak evidence.
+\item[End-of-record flush (F).]
+At the revision studied, the recursion ported from \texttt{pdi.f} kept its stale high-water mark and rewrote months that a closed spell had resolved.
+F alone is necessary in \ledger{diverge-class-f-episodes} episodes, and the library no longer has it (Section~\ref{sec:implementation}).
+\item[Tolerances.]
+The Wells recursion compares with a tolerance of $1\times10^{-5}$ where \texttt{pdi.f} is exact.
+No episode needs it: leaving it out of the full harmonization leaves no month above $1\times10^{-9}$.
+\end{description}
+With every mechanism harmonized no disagreement remains, so each of the \ledger{diverge-episodes} episodes is in a named class, with \ledger{diverge-h2-residual-episodes} residual.
+Floating-point differences account for \ledger{diverge-h3-floating-point-share}\% of the disagreeing months.
+
+On \ledger{diverge-h4-pdi-closer-share}\% of the disagreeing months the \texttt{pdi.f} recursion is nearer to nClimDiv than the Wells recursion, with no ties.
+That is agreement with a product, and it does not settle which convention is right.
+One hypothesis failed.
+The recursions were expected to agree where neither is near a spell boundary, but after three months of an established spell of one sign with $|X_3|$ above 1.5 in both, \ledger{diverge-h5-rate}\% of \ledger{diverge-h5-n} months still disagree, against a threshold of 0.5\%.
+The test looks back only three months, so it cannot place the disagreement relative to spell boundaries, and we did not attribute these months to a mechanism.
+The study covers one fixture and one parameter set.
 
 \begin{figure}[t]
 \centering

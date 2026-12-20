@@ -1,12 +1,80 @@
 % budget: 1000
 % Sources: docs/algorithm_refs/palmer-provenance.md, docs/research/reference-papers/pdi-f-fidelity.md (section 3).
+% ledger-allow: 1 2 3 0.897 0.103 1.5 2.80 0.50 17.67 2.691 -2.691 1.50 0.15 100 1.00 -1.00 0.5 1.0 2017 2023
 \section{Algorithm and provenance}\label{sec:algorithm}
 
 \subsection{The computation, step by step}
-To be drafted.
+The standard path takes monthly precipitation $P$, potential evapotranspiration (PE) and the soil's available water capacity (AWC), and follows \citet{palmer1965} in five stages.
+The provenance record traces each step to the printed equation, to the \texttt{pdi.f} statement and to the library function that realizes it.
+
+\emph{Water balance.}
+A two-layer soil, a surface layer of 1~in.\ and an underlying layer that holds the rest of the AWC, gives each month the actual evapotranspiration ET, recharge $R$, runoff RO and loss $L$, and the potential values PE, PR, PRO and PL.
+
+\emph{CAFEC precipitation.}
+The coefficients $\alpha$, $\beta$, $\gamma$ and $\delta$ are the ratios of the calibration-period sums ET/PE, $R$/PR, RO/PRO and $L$/PL.
+They give the precipitation climatically appropriate for existing conditions, $\hat P$, and the moisture departure $d$:
+\begin{equation}
+\hat P = \alpha\,\mathrm{PE} + \beta\,\mathrm{PR} + \gamma\,\mathrm{PRO} - \delta\,\mathrm{PL},
+\qquad d = P - \hat P.
+\end{equation}
+
+\emph{Z-Index.}
+The departure is scaled by a climatic characteristic, $Z = Kd$.
+With $\bar D$ the monthly mean of $|d|$ over the calibration period,
+\begin{equation}
+K' = 1.5\log_{10}\!\left[\frac{(\mathrm{PE}+R+\mathrm{RO})/(P+L) + 2.80}{\bar D}\right] + 0.50,
+\qquad K = \frac{17.67\,K'}{\sum \bar D K'},
+\end{equation}
+where the sum runs over the twelve months.
+
+\emph{Spell recursion.}
+Three candidates are carried: a wet index $X_1$, a dry index $X_2$ and, once a spell is established, $X_3$.
+Each candidate follows
+\begin{equation}
+X_i = 0.897\,X_{i-1} + Z_i/3,
+\end{equation}
+which \citet{wells2004} write in this form and \citet{palmer1965} as $\Delta X = Z/3 - 0.103\,X_{i-1}$.
+A spell is established when $X_1 \ge 1.00$ or $X_2 \le -1.00$ \citep{palmer1965,alley1984}.
+It ends when a probability $P_e$ reaches 100, where, with $U = Z + 0.15$ for ending a drought and $U = Z - 0.15$ for ending a wet spell,
+\begin{equation}
+Z_e = -2.691\,X_3 \pm 1.50,
+\qquad P_e = 100\,\frac{\sum U}{Z_e + \sum U - U},
+\end{equation}
+the upper sign belonging to a wet spell.
+Until a spell is established the month's value is undecided; when one is, backtracking assigns $X_1$ or $X_2$ to the undecided months.
+
+\emph{Selection.}
+The PDSI is $X_3$ in an established spell, and otherwise whichever of $X_1$ and $X_2$ has the larger magnitude.
+The PHDI is $X_3$ whenever it is nonzero.
+The PMDI weights the wet and dry terms by the probability that a spell has ended.
+No source we opened gives a formula for the PHDI or the PMDI.
+\citet{karl1986} describes the PHDI, and NCEI attributes the PMDI to \citet{heddinghaus1991}, which we have not read.
 
 \subsection{Two recursion lineages}
-To be drafted.
+Two published conventions govern the recursion, and the library implements both.
+The NCEI convention, in the public \texttt{pdi.f}, establishes a spell at $\pm1.00$, as the printed example of \citet{palmer1965} does.
+The convention of \citet{wells2004} establishes it at $\pm0.5$ and differs in four further respects.
+It ends a spell only when the probability reaches 100, where \texttt{pdi.f} also ends a spell that has fallen into the near-normal band.
+It offsets the effective wetness by half the fitted slope, where \texttt{pdi.f} uses the printed 0.15.
+It recomputes the dry candidate in the month a wet spell is established, where \texttt{pdi.f} skips that update.
+And its comparisons carry a tolerance, where those of \texttt{pdi.f} are exact.
+The two give different indices from the same Z-Index.
+Each convention is published, so the choice among them is one of method, and this paper does not declare one correct.
+The standard path, \texttt{pdsi()}, follows the NCEI convention.
+The recursion of \citet{wells2004} appears here only as the second lineage against which Section~\ref{sec:divergence} measures the first.
 
 \subsection{Provenance and licence}
-To be drafted.
+The trace also records where the code follows \texttt{pdi.f} against a published form, for example the denominator of the potential loss when the capacity is below the surface layer, and where it follows Palmer against a secondary source.
+Each disposition is in the repository.
+
+The provenance of the code is as follows.
+The standard path follows the NCEI \texttt{pdi.f} lineage.
+It was ported in 2017 from code obtained from NCEI or drought.gov, including a translation of \texttt{pdinew.f}, and re-added in 2023 as a translation of NCEI's \texttt{pdi.f}; the exact file version is not confirmed.
+NCEI releases \texttt{pdi.f} publicly ``as is''; drought.gov says it is not an exact copy of what NCEI runs on its internal servers.
+We found no licence statement for the file.
+The second path follows the recursion of \citet{wells2004}.
+It was written with reference to the source of \texttt{Sibada/scPDSI} (GPL-3), a port of the authors' C++, and is not a clean-room implementation.
+We read the authors' own C++ only afterwards, for the provenance record.
+The primary licence of \texttt{climate\_indices} is BSD-3-Clause.
+Its Rust routines include third-party code, some under the Boost Software License 1.0, so the distribution metadata reads \texttt{BSD-3-Clause AND BSL-1.0}.
+The licence terms of the second path remain undetermined, and Section~\ref{sec:limitations} gives its status.
