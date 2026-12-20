@@ -30,7 +30,7 @@ A second crate holds the bindings and no algorithm.
 One module imports the extension, inside a guard.
 Without it every computation runs in Python, and the public API and its results do not depend on which backend is present.
 A shared gate admits only plain, aligned double-precision data, and the module that owns the computation adds its own rule: a scalar AWC goes to Rust only when it is a Python \texttt{int} or \texttt{float} or a NumPy \texttt{float64}.
-Input that the kernels do not accept keeps the Python path, which raises its own error.
+Input that the kernels do not accept keeps the Python path, which computes it or raises its own error.
 A runtime error in the extension propagates and is never retried silently in Python.
 
 The Python recursion advances every cell of a block at once.
