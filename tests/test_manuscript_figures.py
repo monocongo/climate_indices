@@ -829,7 +829,15 @@ def test_table7_notes_and_figure5_labels_are_ledger_entries(built: Path) -> None
     text = (built / "tables" / "table7-performance.tex").read_text(encoding="utf-8")
     for key in ("processor", "platform", "python", "numpy", "commit", "equivalence"):
         assert entries[f"perf-{key}"]["text"] in text, key
-    assert [entries[f"perf-grid-blocks-{n}"]["text"] for n in (8, 64)] == ["8", "64"]
+    pooled = {
+        row["blocks"]
+        for row in _performance("grid")["rows"]
+        if row.get("mode") == "pool" and row.get("index") == "pdsi"
+    }
+    kept = {key.removeprefix("perf-grid-blocks-"): e["text"] for key, e in entries.items() if "grid-blocks" in key}
+    assert kept == {
+        str(n): str(n) for n in pooled
+    }  # a block count the store gained would be drawn without a ledger entry
 
 
 def test_table6_rows_are_the_study_record_for_pdsi(built: Path) -> None:
@@ -952,6 +960,7 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         (lambda doc: doc["per_division_rate_P"].update({"0101": 0.17}), "do not add up to the headline"),
         (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"1e-09": 33374}), "do not add up to the headline"),
         (lambda doc: doc["headline"]["P"].update({"months": 528385}), "headline.P must count"),
+        (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"1e-09": 33373.0}), "headline.P must count"),
         (lambda doc: doc["attribution"]["episodes_by_label"].update({"E": 3416}), "episodes and months by class"),
         (lambda doc: doc["attribution"]["months_by_label"].pop("E"), "episodes and months by class"),
         (lambda doc: doc["category_changes"].update({"months": 1.5}), "category_changes must hold"),
@@ -976,6 +985,7 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         "rate-off",
         "disagreeing-off",
         "months-off",
+        "disagreeing-float",
         "episodes-off",
         "class-missing",
         "category-float",
@@ -1017,6 +1027,7 @@ def _pdsi_of(report: dict[str, Any], output: str = "pdsi") -> dict[str, Any]:
             "each keyed by four digits",
         ),
         (lambda report: report["divisions"]["0101"].pop("pdsi"), "division 0101 has no pdsi block"),
+        (lambda report: report["divisions"]["0101"]["pdsi"].pop("zindex"), "division 0101 has no pdsi block"),
         (lambda report: _pdsi_of(report).update({"rust_sha256": "abc"}), "division 0101 pdsi lacks digests"),
         (lambda report: _pdsi_of(report).update({"max_abs": False}), "division 0101 pdsi lacks digests"),
         (lambda report: _pdsi_of(report, "params").pop("max_abs"), "division 0101 params lacks digests"),
@@ -1040,6 +1051,7 @@ def _pdsi_of(report: dict[str, Any], output: str = "pdsi") -> dict[str, Any]:
         "division-missing",
         "division-key-not-four-digits",
         "no-pdsi-block",
+        "no-zindex-output",
         "short-digest",
         "boolean-maximum",
         "no-parameter-maximum",
@@ -1143,6 +1155,7 @@ RUST_BLOCK = {"workload": "divisions", "mode": "block", "backend": "rust"}
         ),
         ("comparators", lambda doc: doc.pop("equivalence"), "differ or are missing"),
         ("library", lambda doc: doc["hardware"].pop("numpy"), "differ or are missing"),
+        ("comparators", lambda doc: doc.update({"hardware": []}), "differ or are missing"),
         ("comparators", lambda doc: doc["hardware"].update({"core_levels": [4]}), "differ or are missing"),
         ("library", lambda doc: doc.update({"repetitions": 0}), "is not a complete library result"),
         ("grid", lambda doc: doc.update({"command": "library"}), "is not a complete grid result"),
@@ -1200,6 +1213,7 @@ RUST_BLOCK = {"workload": "divisions", "mode": "block", "backend": "rust"}
         "core-levels-differ",
         "equivalence-missing",
         "hardware-field-missing",
+        "hardware-not-an-object",
         "core-levels-not-objects",
         "no-repetitions",
         "wrong-command",
@@ -1234,6 +1248,7 @@ def test_table7_refuses_a_malformed_result(
         (lambda doc: doc["hardware"].pop("platform"), "differ or are missing"),
         (lambda doc: doc["revision"].update({"commit": "ab}cdefg" + "0" * 32}), "differ or are missing"),
         (lambda doc: doc["revision"].update({"commit": "379c6962"}), "differ or are missing"),
+        (lambda doc: [row.update({"n_months": "1536"}) for row in doc["rows"]], "does not cover the other"),
         (lambda doc: doc["hardware"].update({"logical_cpus": "ten"}), "or mistyped"),
         (lambda doc: doc["hardware"].update({"memory_bytes": "32 GiB"}), "or mistyped"),
         (lambda doc: doc["hardware"].update({"processor": ["Apple M5"]}), "or mistyped"),
@@ -1248,6 +1263,7 @@ def test_table7_refuses_a_malformed_result(
         "no-platform",
         "commit-not-hexadecimal",
         "commit-abbreviated",
+        "size-text",
         "logical-cpus-text",
         "memory-text",
         "processor-list",
@@ -1314,6 +1330,7 @@ POOL = {"workload": "grid", "mode": "pool", "backend": "rust", "blocks": 64, "th
         (lambda doc: doc["hardware"].update({"core_levels": [4]}), "Super cores"),
         (lambda doc: _timed(_library_row(doc, **POOL), 0.0), "no summary that follows"),
         (lambda doc: _library_row(doc, **POOL).update({"n_series": [344]}), "same series and months"),
+        (lambda doc: [row.update({"n_months": "1536"}) for row in doc["rows"]], "same series and months"),
     ],
     ids=[
         "pair-missing",
@@ -1325,6 +1342,7 @@ POOL = {"workload": "grid", "mode": "pool", "backend": "rust", "blocks": 64, "th
         "core-level-not-an-object",
         "wall-zero",
         "size-not-a-number",
+        "size-text",
     ],
 )
 def test_fig5_refuses_a_malformed_result(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
