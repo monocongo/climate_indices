@@ -1,6 +1,6 @@
 % budget: 1000
 % Sources: docs/algorithm_refs/palmer-provenance.md, docs/research/reference-papers/pdi-f-fidelity.md (section 3).
-% ledger-allow: 1 2 3 0.897 0.103 1.5 2.80 0.50 17.67 2.691 -2.691 1.50 0.15 100 1.00 -1.00 0.5 1.0 2017 2023
+% ledger-allow: 1 2 3 0.897 0.103 1.5 2.80 0.50 17.67 2.691 -2.691 1.50 0.15 100 1.00 -1.00 0.5 1.0 2017 2023 1765
 \section{Algorithm and provenance}\label{sec:algorithm}
 
 \subsection{The computation, step by step}
@@ -20,7 +20,7 @@ They give the precipitation climatically appropriate for existing conditions, $\
 
 \emph{Z-Index.}
 The departure is scaled by a climatic characteristic, $Z = Kd$.
-With $\bar D$ the monthly mean of $|d|$ over the calibration period,
+With $\bar D$ the mean of $|d|$ and the ratio formed from sums, each for one calendar month over the calibration period,
 \begin{equation}
 K' = 1.5\log_{10}\!\left[\frac{(\mathrm{PE}+R+\mathrm{RO})/(P+L) + 2.80}{\bar D}\right] + 0.50,
 \qquad K = \frac{17.67\,K'}{\sum \bar D K'},
@@ -33,8 +33,8 @@ Each candidate follows
 \begin{equation}
 X_i = 0.897\,X_{i-1} + Z_i/3,
 \end{equation}
-which \citet{wells2004} write in this form and \citet{palmer1965} as $\Delta X = Z/3 - 0.103\,X_{i-1}$.
-A spell is established when $X_1 \ge 1.00$ or $X_2 \le -1.00$ \citep{palmer1965,alley1984}.
+which \citet{wells2004} write in this form and \citet{palmer1965} as $\Delta X = Z/3 - 0.103\,X_{i-1}$, with $X_1$ held at or above zero and $X_2$ at or below zero.
+A spell is established when a candidate reaches a magnitude of 1.00 \citep{palmer1965,alley1984}.
 It ends when a probability $P_e$ reaches 100, where, with $U = Z + 0.15$ for ending a drought and $U = Z - 0.15$ for ending a wet spell,
 \begin{equation}
 Z_e = -2.691\,X_3 \pm 1.50,
@@ -44,7 +44,8 @@ the upper sign belonging to a wet spell.
 Until a spell is established the month's value is undecided; when one is, backtracking assigns $X_1$ or $X_2$ to the undecided months.
 
 \emph{Selection.}
-The PDSI is $X_3$ in an established spell, and otherwise whichever of $X_1$ and $X_2$ has the larger magnitude.
+Backtracking fixes each month's PDSI: $X_3$ for a month inside a spell that persists, and otherwise the candidate that backtracking assigns.
+Without backtracking, in near-real time, the value is whichever of $X_1$ and $X_2$ has the larger magnitude.
 The PHDI is $X_3$ whenever it is nonzero.
 The PMDI weights the wet and dry terms by the probability that a spell has ended.
 No source we opened gives a formula for the PHDI or the PMDI.
@@ -52,7 +53,7 @@ No source we opened gives a formula for the PHDI or the PMDI.
 
 \subsection{Two recursion lineages}
 Two published conventions govern the recursion, and the library implements both.
-The NCEI convention, in the public \texttt{pdi.f}, establishes a spell at $\pm1.00$, as the printed example of \citet{palmer1965} does.
+The NCEI convention, in the public \texttt{pdi.f}, establishes a spell at a magnitude of 1.00, as the printed example of \citet{palmer1965} does.
 The convention of \citet{wells2004} establishes it at $\pm0.5$ and differs in four further respects.
 It ends a spell only when the probability reaches 100, where \texttt{pdi.f} also ends a spell that has fallen into the near-normal band.
 It offsets the effective wetness by half the fitted slope, where \texttt{pdi.f} uses the printed 0.15.
@@ -70,11 +71,10 @@ Each disposition is in the repository.
 The provenance of the code is as follows.
 The standard path follows the NCEI \texttt{pdi.f} lineage.
 It was ported in 2017 from code obtained from NCEI or drought.gov, including a translation of \texttt{pdinew.f}, and re-added in 2023 as a translation of NCEI's \texttt{pdi.f}; the exact file version is not confirmed.
-NCEI releases \texttt{pdi.f} publicly ``as is''; drought.gov says it is not an exact copy of what NCEI runs on its internal servers.
-We found no licence statement for the file.
-The second path follows the recursion of \citet{wells2004}.
+NCEI releases \texttt{pdi.f} publicly ``as is''; we found no licence statement for the file.
+The self-calibrating path follows the recursion of \citet{wells2004}.
 It was written with reference to the source of \texttt{Sibada/scPDSI} (GPL-3), a port of the authors' C++, and is not a clean-room implementation.
-We read the authors' own C++ only afterwards, for the provenance record.
 The primary licence of \texttt{climate\_indices} is BSD-3-Clause.
 Its Rust routines include third-party code, some under the Boost Software License 1.0, so the distribution metadata reads \texttt{BSD-3-Clause AND BSL-1.0}.
-The licence terms of the second path remain undetermined, and Section~\ref{sec:limitations} gives its status.
+The licence terms for the self-calibrating path remain undetermined.
+Issue 1765 of the repository tracks a clean-room rewrite, and Section~\ref{sec:limitations} gives the status of the path.
