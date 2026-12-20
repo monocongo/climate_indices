@@ -9,6 +9,7 @@ Usage:
     python scripts/gridded_palmer_conus.py divisions --npz full.npz --out-dir RUN --shapefile Z.shp.zip --out D.json
     python scripts/gridded_palmer_conus.py parity    --npz full.npz --out P.json
     python scripts/gridded_palmer_conus.py compare   --run-a A --run-b B --npz-a A.npz --npz-b B.npz --out C.json
+    python scripts/gridded_palmer_conus.py extract   --npz full.npz --out-dir RUN --shapefile Z.shp.zip --out M.npz
 """
 
 from __future__ import annotations
@@ -68,6 +69,8 @@ NCLIMDIV_ORDERED_SHA256 = "244bd26a3deae10df54296b880b3b7b9d443be068a4dca53e9650
 # how many of the largest differences a comparison lists, and the absolute sizes it counts differences at
 LARGEST = 20
 THRESHOLDS = (0.005, 0.5, 1.0)
+# the month of the drought map, Figure 1 of the specifications
+MAP_MONTH = "2012-07"
 
 Failures = list[tuple[int, str, str]]
 
@@ -688,6 +691,61 @@ def compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> No
     print(json.dumps({**summary, "failures": failures}, indent=1))
 
 
+def _write_npz(out: Path, arrays: dict[str, np.ndarray]) -> None:
+    """``np.savez_compressed`` with a fixed timestamp, so a rerun writes the same bytes."""
+    with zipfile.ZipFile(out, "w") as archive:
+        for name, values in arrays.items():
+            buffer = io.BytesIO()
+            np.lib.format.write_array(buffer, values, allow_pickle=False)
+            member = zipfile.ZipInfo(f"{name}.npy", date_time=(1980, 1, 1, 0, 0, 0))
+            archive.writestr(member, buffer.getvalue(), compress_type=zipfile.ZIP_DEFLATED)
+
+
+def extract(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
+    """Write the one month of PDSI that the drought-month figure maps, with the division of every cell.
+
+    The stores are 7.4 GiB; this file is a few MiB, so the figures can be drawn from a clone.
+    """
+    import t4_nclimgrid as tier  # type: ignore[import-not-found]
+
+    manifest, run_record, cells = _run_inputs(npz, out_dir, allow_unchecked=True)
+    lat, lon = cells["lat"], cells["lon"]
+    shapefile_identity = tier.raw_identity(shapefile_zip)
+    if shapefile_identity["sha256"] != DIVISION_POLYGONS_SHA256:
+        raise SystemExit(f"{shapefile_zip}: shapefile checksum mismatch")
+    _, codes, _ = _nclimdiv_reference()
+    labels, _ = assign_divisions(lat, lon, _division_polygons(shapefile_zip, codes))
+    months = _months()
+    with xr.open_zarr(out_dir / "palmer.zarr", consolidated=False) as grid:
+        if not np.array_equal(grid["time"].values, months):
+            raise SystemExit(f"{out_dir}: grid months do not match the study period")
+        # the digest covers every month of the land cells, so the month is read from verified values
+        land = _stored_land_values(grid, "pdsi", lat, lon, run_record, out_dir)
+        month = int(np.flatnonzero(months == np.datetime64(f"{MAP_MONTH}-01", "ns"))[0])
+        rows, cols = cell_indices(grid["lat"].values, lat), cell_indices(grid["lon"].values, lon)
+        pdsi = np.full((grid["lat"].size, grid["lon"].size), np.nan, dtype=np.float32)
+        pdsi[rows, cols] = land[month]
+        if not np.array_equal(pdsi, grid["pdsi"].isel(time=month).values, equal_nan=True):
+            raise SystemExit(f"{out_dir}: pdsi is not NaN off the land cells")
+        axes = {"lat": grid["lat"].values, "lon": grid["lon"].values}
+    division = np.full(pdsi.shape, -1, dtype=np.int16)
+    division[rows, cols] = labels
+    # S8707: the operator's own --out path.
+    _write_npz(  # NOSONAR (S8707)
+        out,
+        {
+            **axes,
+            "pdsi": pdsi,
+            "division": division,
+            "codes": np.array(codes),
+            "month": np.array(MAP_MONTH),
+            "run_manifest_sha256": np.array(hashlib.sha256(manifest).hexdigest()),
+            "shapefile_sha256": np.array(shapefile_identity["sha256"]),
+        },
+    )
+    print(json.dumps({"month": MAP_MONTH, "land": int(np.isfinite(pdsi).sum()), "bytes": out.stat().st_size}))
+
+
 def _outcome(call: Callable[[], Any]) -> tuple[np.ndarray | None, str | None]:
     try:
         *series, params = call()
@@ -779,6 +837,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     c = commands.add_parser("compare")
     for name in ("--run-a", "--run-b", "--npz-a", "--npz-b", "--out"):
         c.add_argument(name, type=Path, required=True)
+    e = commands.add_parser("extract")
+    for name in ("--npz", "--out-dir", "--shapefile", "--out"):
+        e.add_argument(name, type=Path, required=True)
     args = parser.parse_args(argv)
     prototype._quiet()
     if args.command == "run":
@@ -787,6 +848,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         divisions(args.npz, args.out_dir, args.shapefile, args.out)
     elif args.command == "compare":
         compare(args.run_a, args.run_b, args.npz_a, args.npz_b, args.out)
+    elif args.command == "extract":
+        extract(args.npz, args.out_dir, args.shapefile, args.out)
     else:
         record = parity_sample(args.npz, args.stride)
         # S8707: the operator's own --out path.

@@ -793,3 +793,98 @@ def test_compare_takes_a_prepared_file_without_checksums_but_not_a_wrong_one(npz
 
 
 # ---- extract: the map data the figures read ----
+
+
+@pytest.fixture(name="map_setup")
+def _map_setup(npz: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
+    shapely = pytest.importorskip("shapely")
+    run = _run(npz, tmp_path / "run")
+    fixture = tmp_path / "nclimdiv"
+    fixture.mkdir()
+    (fixture / "divisions.json").write_text('["0101", "0102"]')
+    for name in conus.STANDARD:
+        np.save(fixture / f"{name}.npy", np.zeros((2, 1536)))
+    digests = [hashlib.sha256((fixture / f"{name}.npy").read_bytes()).hexdigest() for name in conus.STANDARD]
+    digests.append(hashlib.sha256((fixture / "divisions.json").read_bytes()).hexdigest())
+    monkeypatch.setattr(conus, "NCLIMDIV", fixture)
+    monkeypatch.setattr(conus, "NCLIMDIV_ORDERED_SHA256", hashlib.sha256("".join(digests).encode()).hexdigest())
+    # lon -100 is in the first division; -99 and -98 are in the second
+    boxes = [shapely.box(-101, 29, -99.5, 32), shapely.box(-99.5, 29, -97, 32)]
+    monkeypatch.setattr(conus, "_division_polygons", lambda *args: boxes)
+    shapefile_zip = tmp_path / "divisions.zip"
+    shapefile_zip.write_bytes(b"zip")
+    monkeypatch.setattr(conus, "DIVISION_POLYGONS_SHA256", hashlib.sha256(b"zip").hexdigest())
+    return {"run": run, "zip": shapefile_zip, "out": tmp_path / "maps.npz"}
+
+
+def test_extract_writes_the_drought_month_and_the_division_of_each_cell(npz: Path, map_setup: dict[str, Path]) -> None:
+    run, out = map_setup["run"], map_setup["out"]
+
+    assert (
+        conus.main(
+            [
+                "extract",
+                "--npz",
+                str(npz),
+                "--out-dir",
+                str(run),
+                "--shapefile",
+                str(map_setup["zip"]),
+                "--out",
+                str(out),
+            ]
+        )
+        == 0
+    )
+
+    with np.load(out, allow_pickle=False) as maps, xr.open_zarr(run / "palmer.zarr", consolidated=False) as grid:
+        july_2012 = 12 * (2012 - 1981) + 6
+        assert grid["time"].values[july_2012] == np.datetime64("2012-07-01")
+        stored = grid["pdsi"].values[july_2012]
+        assert maps["pdsi"].dtype == np.float32
+        np.testing.assert_array_equal(maps["pdsi"], stored)  # as stored, NaN off land
+        assert np.isnan(maps["pdsi"][0, 2]) and np.isnan(maps["pdsi"][1, 1])  # ocean; no AWC
+        assert np.isfinite(maps["pdsi"][[0, 0, 1], [0, 1, 2]]).all()
+        np.testing.assert_array_equal(maps["lat"], LAT)
+        np.testing.assert_array_equal(maps["lon"], LON)
+        assert maps["division"].dtype == np.int16
+        # every land cell has a division, including the one with no AWC; the sea does not
+        assert maps["division"].tolist() == [[0, 1, -1], [-1, 1, 1]]
+        assert maps["codes"].tolist() == ["0101", "0102"]
+        assert str(maps["month"]) == "2012-07"
+        assert str(maps["run_manifest_sha256"]) == hashlib.sha256((run / "manifest.json").read_bytes()).hexdigest()
+        assert str(maps["shapefile_sha256"]) == hashlib.sha256(b"zip").hexdigest()
+
+
+@pytest.mark.parametrize("fault", ["store", "shapefile", "off land", "fixture"])
+def test_extract_refuses_what_it_cannot_verify(
+    npz: Path, map_setup: dict[str, Path], monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    run, out = map_setup["run"], map_setup["out"]
+    message = {
+        "store": "grid values checksum mismatch for pdsi",
+        "shapefile": "shapefile checksum mismatch",
+        "off land": "not NaN off the land cells",
+        "fixture": "reference fixture checksum mismatch",
+    }[fault]
+    if fault == "store":
+        _edit_store(run, "pdsi", {(378, 0, 0): 1.5}, update_manifest=False)
+    elif fault == "shapefile":
+        map_setup["zip"].write_bytes(b"another archive")
+    elif fault == "off land":
+        _edit_store(
+            run, "pdsi", {(378, 0, 2): 1.5}, update_manifest=False
+        )  # the ocean cell; the digest covers land only
+    else:
+        monkeypatch.setattr(conus, "NCLIMDIV_ORDERED_SHA256", "0" * 64)
+
+    with pytest.raises(SystemExit, match=message):
+        conus.extract(npz, run, map_setup["zip"], out)
+    assert not out.exists()
+
+
+def test_extract_writes_the_same_bytes_on_a_rerun(npz: Path, map_setup: dict[str, Path], tmp_path: Path) -> None:
+    again = tmp_path / "again.npz"
+    for out in (map_setup["out"], again):
+        conus.extract(npz, map_setup["run"], map_setup["zip"], out)
+    assert map_setup["out"].read_bytes() == again.read_bytes()
