@@ -1,12 +1,49 @@
 % budget: 650
 % Sources: docs/architecture.md (optional Rust backend), docs/adr/0030-palmer-end-of-record-flush.md.
+% ledger-allow: 1 1e-10 0030
 \section{Implementation}\label{sec:implementation}
 
 \subsection{Python reference path and vectorized block path}
-To be drafted.
+The Python path is the reference.
+For NumPy arrays, \texttt{pdsi()} takes monthly precipitation, PE, AWC, the start year and the calibration years.
+It returns a tuple of PDSI, PHDI, PMDI, the Z-Index and the fitting parameters.
+Only the last item becomes \texttt{None} for all-missing precipitation.
+The library computes PE separately; \texttt{pdi.f} computes its own.
+The library's AWC is the total capacity, which exceeds the underlying-layer value that \texttt{pdi.f} reads by the 1~in.\ of the surface layer.
+The spell recursion is one module whose input is a Z-Index series, so any Z-Index can drive it, as in Sections~\ref{sec:validation} and~\ref{sec:divergence}.
+
+For gridded input a block path runs the recursion over many cells together.
+Each month, masks select one branch of the state machine per active cell, without a loop over cells.
+
+Three decisions, recorded in ADR-0030 in the repository, set the library apart from \texttt{pdi.f} or bring it back to it.
+At the end of a record \texttt{pdi.f} flushes the months still undecided.
+A stale high-water mark makes it rewrite months that a closed spell had already resolved, and it gives every flushed month the PMDI of the final month.
+The library flushes only the months still pending and gives each its own PMDI; these two are deliberate departures.
+The third decision is a correction toward \texttt{pdi.f}: the recursion stops at the last real month of a record that ends before December, as \texttt{pdi.f} does, and the padding of the final calendar year never enters it.
+Without the first two, appending data to a record could change months that a spell had resolved long before.
+Section~\ref{sec:validation} measures the months they change.
 
 \subsection{Rust kernels}
-To be drafted.
+An optional compiled backend ports the loops and state machines of the Palmer family: the water balance, $K'$ and $\bar D$, the raw Z-Index and the spell recursion.
+Python uses NumPy for the CAFEC ratios, the ratio inside $K'$ and the normalization of $K$.
+The kernels live in a pure-Rust crate that knows nothing of Python.
+A second crate holds the bindings and no algorithm.
+
+One module imports the extension, inside a guard.
+Without it every computation runs in Python. Both backends share the public API and numerical contract.
+A shared gate admits only plain, aligned double-precision data, and the module that owns the computation adds its own rule: a scalar AWC goes to Rust only when it is a Python \texttt{int} or \texttt{float} or a NumPy \texttt{float64}.
+Input that the kernels do not accept keeps the Python path, which computes it or raises its own error.
+A runtime error in the extension propagates and is never retried silently in Python.
+
+The Python recursion advances all active cells together.
+The Rust kernel runs the same state machine one cell at a time, with the same branch order and the same exact comparisons with zero.
+The Python functions stay, directly testable, as the oracle for the kernels until a separate decision retires them.
 
 \subsection{Numerical contract}
-To be drafted.
+The registry sets both relative and absolute tolerances to $1\times10^{-10}$.
+The parity tests also require matching signs, zeros and NaN positions.
+The recursion branches on exact comparisons with zero and on fixed thresholds.
+A difference of one unit in the last place upstream of such a comparison could therefore flip a branch and move an index by much more than the tolerance, and agreement on one set of inputs does not exclude that on another.
+We test all \ledger{divisions} divisions and series with values on selected spell thresholds and one unit in the last place to either side.
+Both compare outputs, not the internal state of the recursion, so they show that outputs agree, not that two paths took the same branch.
+Section~\ref{sec:reproducibility} reports the division results for each release target.
