@@ -287,6 +287,22 @@ def _read_citation_version() -> str:
     return match.group(1)
 
 
+def _assert_valid_orcid(orcid: str) -> None:
+    """Assert an ORCID URL is well formed and its check digit is right.
+
+    Zenodo checks the check digit (ISO 7064 Mod 11-2); the CFF schema pattern is
+    unanchored and does not, and v3.4.0 failed to archive over an invalid one (#1804).
+    """
+    match = re.fullmatch(r"https://orcid\.org/(\d{4})-(\d{4})-(\d{4})-(\d{3}[\dX])", orcid)
+    assert match, f"malformed ORCID: {orcid}"
+    digits = "".join(match.groups())
+    total = 0
+    for digit in digits[:-1]:
+        total = (total + int(digit)) * 2
+    check = (12 - total % 11) % 11
+    assert digits[-1] == ("X" if check == 10 else str(check)), f"invalid ORCID: {orcid}"
+
+
 def _tag_date(tag: str, repo: Path | None = None) -> date | None:
     """Return an annotated tag's own tagger date, or None when the tag carries none.
 
@@ -2397,16 +2413,28 @@ def test_citation_matches_cff_schema() -> None:
     schema = json.loads((ROOT / "tests/fixture/cff-1.2.0/schema.json").read_text(encoding="utf-8"))
     validator = jsonschema.Draft7Validator(schema, format_checker=jsonschema.FormatChecker())
     validator.validate(citation)
-    # Zenodo also checks the ORCID check digit (ISO 7064 Mod 11-2); the schema pattern
-    # does not, and v3.4.0 failed to archive over an invalid one (#1804).
+    # Zenodo also checks the ORCID check digit, which the schema pattern does not (#1804).
     for author in citation["authors"]:
         if orcid := author.get("orcid"):
-            digits = orcid.rsplit("/", 1)[-1].replace("-", "")
-            total = 0
-            for digit in digits[:-1]:
-                total = (total + int(digit)) * 2
-            check = (12 - total % 11) % 11
-            assert digits[-1] == ("X" if check == 10 else str(check)), f"invalid ORCID: {orcid}"
+            _assert_valid_orcid(orcid)
+
+
+@pytest.mark.parametrize(
+    ("orcid", "valid"),
+    [
+        ("https://orcid.org/0000-0002-1825-0097", True),
+        ("https://orcid.org/0000-0002-1694-233X", True),
+        ("https://orcid.org/0000-0002-3456-8867", False),  # the v3.4.0 placeholder
+        ("https://orcid.org/0000-0002-1825-0097-", False),  # trailing hyphen passes the unanchored schema
+    ],
+)
+def test_orcid_check_rejects_malformed_and_wrong_check_digit(orcid: str, valid: bool) -> None:
+    """CITATION.cff carries no ORCID today, so exercise the check on known strings (#1804)."""
+    if valid:
+        _assert_valid_orcid(orcid)
+    else:
+        with pytest.raises(AssertionError):
+            _assert_valid_orcid(orcid)
 
 
 @pytest.mark.release
