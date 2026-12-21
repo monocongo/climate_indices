@@ -263,7 +263,7 @@
     "configuration": "`pdsi()` at `main` against `pdi_f-supplied-dp` run one division per process",
     "size": "PDSI 177 months (51 divisions, up to 3.42), PHDI 24 (14, up to 0.619), PMDI 858 (262, up to 5.54); all in 2021-2022. At revision R0 (before #1665) 0 months differ, largest 5.5e-12",
     "cause": "ADR-0030 decisions 1 and 2, attributed by revision: #1665 for 177 PDSI, 24 PHDI and 252 PMDI months, #1666 for the other 606 PMDI months. None unattributed; #1662 and the later changes change no month of the library's output",
-    "history": "**Method choice, decided in ADR-0030**: the library no longer reproduces `pdi.f`'s end-of-record flush (stale K8MAX, final-month PMDI), and #1665 and #1666 made that change. P29-F and P31-F, written before the decision, call it a defect in `climate_indices`. The months are now listed in `fidelity.json`, which P31-F could not do. No further action"
+    "history": "**Method choice, decided in ADR-0030**: the library no longer reproduces `pdi.f`'s end-of-record flush (stale K8MAX, final-month PMDI), and #1665 and #1666 made that change. P29-F and P31-F call the old behaviour a defect in `climate_indices`. The months are now listed in `fidelity.json`, which P31-F could not do. No further action"
   },
   {
     "id": "P46-P",
