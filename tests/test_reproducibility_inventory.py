@@ -121,8 +121,8 @@ def test_inventory_row_matches_repository(row: list[str]) -> None:
 
 
 def test_palmer_discrepancies_match_the_study_records() -> None:
-    rows = json.loads((DOC.parent / "palmer-discrepancies.json").read_text())
-    text = (DOC.parent / "discrepancy-ledger.md").read_text()
+    rows = json.loads((DOC.parent / "palmer-discrepancies.json").read_text(encoding="utf-8"))
+    text = (DOC.parent / "discrepancy-ledger.md").read_text(encoding="utf-8")
     ledger = [
         (match["id"], match["fields"], section)
         for section in text.split("\n## ")
