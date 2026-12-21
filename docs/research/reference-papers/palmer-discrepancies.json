@@ -65,7 +65,7 @@
     "reproduction": "palmer-recursion-divergence.md",
     "comparison": "F, E+F, overdetermined with F",
     "configuration": "P",
-    "size": "47 episodes, 223 months (including 15 months in overdetermined episodes); up to 3.42 (1502, 2022-03). The 48 episodes left when only F is unharmonized start in the last 21 months of the record (months 1515-1535); E+F episodes can start earlier (division 1207 at month 1473). Those start months were observed during the run; the results JSON does not carry them",
+    "size": "47 episodes, 223 months (including 15 months in overdetermined episodes); up to 3.42 (1502, 2022-03). The 48 episodes left when only F is unharmonized start in the last 21 months of the record (months 1515-1535); E+F episodes can start earlier (division 1207 at month 1473). The results JSON carries example episodes, including that one, but not every start month",
     "cause": "End-of-record flush: `_palmer_pdi._finish_up` looped over `k8max` rather than the open window `k8` and rewrote stale slots with tentative values, undoing backtracking. Palmer's text has no passage on it",
     "history": "**Defect in `climate_indices`, fixed by #1665 (ADR-0030).** The fix flushes only the open `k8` slots. The Fortran does not: `pdi.f` 759 flushes to K8MAX − 1, a stale value set at 719 (REFIMPL-46, P46-F), so the fix is a departure from it by decision. **Fixed 2026-11-22; the figures describe the pinned commit `46481c48`, before the fix.**"
   },
