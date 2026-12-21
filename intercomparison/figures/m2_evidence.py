@@ -87,7 +87,7 @@ def _machines(ledger: Ledger) -> None:
             or count != row["one_ulp"] + row["more_than_one_ulp"]
             or row["nan_position_mismatches"]
             or row["infinity_mismatches"]
-            or row["max_abs_difference"] != max(item["abs_difference"] for item in row["largest"])
+            or row["max_abs_difference"] != max((item["abs_difference"] for item in row["largest"]), default=0.0)
         ):
             raise SystemExit(f"inconsistent land comparison for {index}")
         ledger.add(f"machine-{index}", count, str(count), COMPARISON, f"stored_outputs.{index}.differing")

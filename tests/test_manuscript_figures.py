@@ -1634,6 +1634,15 @@ def test_second_machine_rejects_inconsistent_count(tmp_path: Path) -> None:
         module.render(tmp_path, ledger)
 
 
+def test_second_machine_accepts_exact_agreement(tmp_path: Path) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    row = ledger.json(module.COMPARISON, STUDY37)["stored_outputs"]["phdi"]
+    row.update(differing=0, one_ulp=0, more_than_one_ulp=0, largest=[], max_abs_difference=0.0)
+    module.render(tmp_path, ledger)
+    assert ledger.entries["machine-phdi"]["value"] == 0
+
+
 def test_missing_prose_source_is_fatal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     module = importlib.import_module("m2_evidence")
     monkeypatch.setattr(module, "FIDELITY", pipeline.ROOT / "missing")
