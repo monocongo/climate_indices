@@ -52,7 +52,7 @@
     "comparison": "C, E+C, A+C, E+A+C, E+T+C",
     "configuration": "P",
     "size": "69 episodes, 689 months; up to 3.95",
-    "cause": "Candidate carried at establishment: `pdi.f` restarts `px2` from zero after an X1 promotion (`_palmer_pdi.py:384`); Wells recomputes X2 every month. Palmer p. 38 says both indices are computed \"at every opportunity\" but is silent on the establishing month",
+    "cause": "Candidate carried at establishment: the `pdi.f`-lineage port restarts `px2` from zero after an X1 promotion (`_palmer_pdi.py:384`); Wells recomputes X2 every month. Palmer p. 38 says both indices are computed \"at every opportunity\" but is silent on the establishing month",
     "history": "**Unexplained** until the Fortran source or the Wells text decides it. If the Fortran restarts `px2`, **method choice**; if not, a defect in the `pdi.f` port. *Answered by REFIMPL-46 (P46-K): `pdi.f` 658-687 leaves PX2 unassigned in that month, and the library matches it at R0. REFIMPL-48 (P48-K) changed this one rule inside `pdi.f` and nothing else: restarting from zero and recomputing X2 differ in 201 PDSI months by more than 0.005, up to 0.11. The 689 months here are episodes of the two-lineage comparison in which C is one cause, so the two sizes are not the same measure*"
   },
   {
