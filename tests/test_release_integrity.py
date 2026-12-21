@@ -34,6 +34,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -2435,13 +2436,22 @@ def test_citation_matches_cff_schema() -> None:
         ("https://orcid.org/0000-0002-1825-0097-", False),  # trailing hyphen passes the unanchored schema
     ],
 )
-def test_orcid_check_rejects_malformed_and_wrong_check_digit(orcid: str, valid: bool) -> None:
-    """CITATION.cff carries no ORCID today, so exercise the check on known strings (#1804)."""
+def test_citation_check_rejects_bad_orcids(
+    orcid: str, valid: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CITATION.cff carries no ORCID today, so run its check on a minimal file that does (#1804)."""
+    (tmp_path / "CITATION.cff").write_text(
+        f"cff-version: 1.2.0\nmessage: m\ntitle: t\nauthors:\n  - family-names: Doe\n    orcid: {orcid}\n",
+        encoding="utf-8",
+    )
+    shutil.copytree(ROOT / "tests/fixture/cff-1.2.0", tmp_path / "tests/fixture/cff-1.2.0")
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+
     if valid:
-        _assert_valid_orcid(orcid)
+        test_citation_matches_cff_schema()
     else:
-        with pytest.raises(AssertionError):
-            _assert_valid_orcid(orcid)
+        with pytest.raises(AssertionError, match="ORCID"):
+            test_citation_matches_cff_schema()
 
 
 @pytest.mark.release
