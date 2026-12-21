@@ -70,12 +70,20 @@ def _fortran(ledger: Ledger) -> None:
 
 def _machines(ledger: Ledger) -> None:
     data = ledger.json(COMPARISON, STUDY37)
+    manifests = []
     for run, path in (("a", MANIFEST37), ("b", MACHINE2)):
-        ledger.json(path, STUDY37)
+        manifests.append(ledger.json(path, STUDY37))
         if data["runs"][run]["manifest_sha256"] != ledger.sources[rel(path)]["sha256"]:
             raise SystemExit(f"gridded comparison cites a different manifest for run {run}")
-    tier = data["runs"]["a"]["tier"]
-    if not data["same_tier"] or not data["same_source_files"] or data["cells"] != tier["land_cells"]:
+    a, b = manifests
+    tier = a["tier"]
+    if (
+        any(other != tier for other in (b["tier"], data["runs"]["a"]["tier"], data["runs"]["b"]["tier"]))
+        or any(a["inputs"][key] != b["inputs"][key] for key in ("prcp", "tavg", "usgs_awc"))
+        or not data["same_tier"]
+        or not data["same_source_files"]
+        or data["cells"] != tier["land_cells"]
+    ):
         raise SystemExit("gridded comparison inputs or land coverage differ")
     total = 0
     maximum = 0.0

@@ -1634,6 +1634,25 @@ def test_second_machine_rejects_inconsistent_count(tmp_path: Path) -> None:
         module.render(tmp_path, ledger)
 
 
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda record, manifest: record["runs"]["b"]["tier"].update(months=527),
+        lambda record, manifest: manifest["tier"].update(months=527),
+        lambda record, manifest: manifest["inputs"]["prcp"].update(sha256="0" * 64),
+    ],
+    ids=["record-tier", "manifest-tier", "manifest-source"],
+)
+def test_second_machine_checks_the_record_against_its_manifests(
+    damage: Callable[[Any, Any], None], tmp_path: Path
+) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    damage(ledger.json(module.COMPARISON, STUDY37), ledger.json(module.MACHINE2, STUDY37))
+    with pytest.raises(SystemExit, match="inputs or land coverage differ"):
+        module.render(tmp_path, ledger)
+
+
 def test_second_machine_accepts_exact_agreement(tmp_path: Path) -> None:
     module = importlib.import_module("m2_evidence")
     ledger = pipeline.Ledger()
