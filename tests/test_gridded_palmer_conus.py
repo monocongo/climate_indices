@@ -701,6 +701,15 @@ def test_cell_differences_takes_a_shared_infinity_as_equal_without_a_warning() -
     assert (found["differing"], found["infinity_mismatches"], found["compared"]) == (0, 0, 1)
 
 
+def test_cell_differences_counts_a_difference_of_exactly_half_a_unit_as_reaching_it() -> None:
+    first = np.zeros((1, 2), dtype=np.float32)
+    second = np.array([[0.5, np.nextafter(np.float32(0.5), np.float32(0))]], dtype=np.float32)
+
+    found = conus.cell_differences(first, second, np.zeros(2), np.zeros(2))
+
+    assert found["at_least"]["0.5"] == 1  # A7: a difference that reaches 0.5 is not explained
+
+
 def test_cell_differences_keeps_the_largest_of_many_differences_within_one_month() -> None:
     cells = 3 * conus.LARGEST
     first = np.zeros((1, cells), dtype=np.float32)
