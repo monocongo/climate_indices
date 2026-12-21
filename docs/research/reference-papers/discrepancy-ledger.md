@@ -24,7 +24,7 @@ The [machine-readable ledger](palmer-discrepancies.json) preserves each study ro
 - P46-P resolves P31-P as arithmetic precision amplified by a branch. The numerical-noise label describes the initiating perturbation, even though the resulting index change is material.
 - P31-C corrects the survey classification only. P29-H5, P29-FIT, P31-J and both grid differences remain unattributed. The manuscript qualifies the standard results and excludes fitted-factor and self-calibrating claims.
 
-The historical proposals below remain visible. Maintainer review of proposed dispositions and upstream notes (#1608, #1942) and independent verification (#1647) remain open. This reconciliation does not close the shared #1626.
+The historical proposals below remain visible. Maintainer review of proposed dispositions and upstream notes (#1608, #1942) and independent verification (#1647) remain open. This reconciliation does not close the shared #1626. Palmer (1965) page numbers in the study rows and the JSON are pages of the scan PDF, six more than the printed number.
 
 ## Entries from REFIMPL-29
 
