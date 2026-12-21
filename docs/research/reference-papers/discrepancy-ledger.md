@@ -5,6 +5,27 @@
 
 Dispositions follow the categories in #1626: method choice, undocumented convention, defect in `climate_indices`, defect in a comparator, numerical noise, unexplained. **Every disposition below is a proposal for the maintainer**, except those that cite an accepted ADR or a maintainer outcome recorded on the ticket (P46-K, #1661); no other has been decided. A default change is never decided here.
 
+## Palmer reconciliation for Paper B
+
+The [machine-readable ledger](palmer-discrepancies.json) preserves each study row and its historical assessment. The disposition column below counts observations by the package or comparison product most directly concerned. A product row assigns no fault. The last column counts distinct findings after grouping follow-ups. The counts include the self-calibrating observations retained in the studies, outside the manuscript scope.
+
+| Package | method choice | undocumented convention | fixed library defect | numerical noise | unexplained | comparator defect | survey correction | Rows | Findings |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| climate_indices | 4 | 4 | 2 | 2 | 2 | 0 | 0 | 14 | 10 |
+| pdi.f | 0 | 0 | 0 | 2 | 1 | 7 | 0 | 10 | 6 |
+| JonKing93/pdsi | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 1 |
+| ktripa/scpdsi-tools | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 2 | 2 |
+| nClimDiv | 0 | 0 | 0 | 0 | 2 | 0 | 0 | 2 | 2 |
+| Total | 5 | 4 | 2 | 4 | 6 | 7 | 1 | 29 | 21 |
+
+- P29-F and P31-F record the library defects fixed by #1665 and #1666. P46-F measures the intentional divergence from the public file after those fixes (ADR-0030). The partial-year correction #1662 changes no value in these full years.
+- P46-K resolves P29-C as a retained convention. P48-K compares alternatives. The joint E+A row counts under method choice and retains the offset qualification in P29-A.
+- P48-X isolates the comparator defect in P31-S and P46-X. P48-O tests its dependence on processing order. P48-P retains a separate unexplained finding for 2,649 versus 2,648 class changes. The public file gives no basis for assigning that defect to operations.
+- P46-P resolves P31-P as arithmetic precision amplified by a branch. The numerical-noise label describes the initiating perturbation, even though the resulting index change is material.
+- P31-C corrects the survey classification only. P29-H5, P29-FIT, P31-J and both grid differences remain unattributed. The manuscript qualifies the standard results and excludes fitted-factor and self-calibrating claims.
+
+The historical proposals below remain visible. Maintainer review of proposed dispositions and upstream notes (#1608, #1942) and independent verification (#1647) remain open. This reconciliation does not close the shared #1626.
+
 ## Entries from REFIMPL-29
 
 All entries: study [#1631](https://github.com/monocongo/climate_indices/issues/1631), index PDSI, comparison `_palmer_pdi.calculate` (NCEI `pdi.f` lineage) against `_palmer_wells.calculate` (Wells lineage), same Z-Index and same duration factors. Pinned commit `46481c48`. Configuration P is Palmer's national factors on the 344-division fixture. The pinned input is the test case of the same name in `tests/test_palmer_recursion_divergence.py`. Months are of 33,373 disagreeing months out of 528,384. Method: [palmer-recursion-divergence.md](palmer-recursion-divergence.md).

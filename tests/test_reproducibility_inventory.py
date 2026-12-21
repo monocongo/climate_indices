@@ -118,3 +118,20 @@ def test_inventory_row_matches_repository(row: list[str]) -> None:
         if sha256 in {digest for digest, _ in pairs}:
             assert (sha256, int(size[1].replace(",", ""))) in pairs
     # ponytail: any other record is a substring search, so two digests swapped within one script or document pass
+
+
+def test_palmer_discrepancies_match_the_study_records() -> None:
+    rows = json.loads((DOC.parent / "palmer-discrepancies.json").read_text())
+    text = (DOC.parent / "discrepancy-ledger.md").read_text()
+    ids = {row["id"] for row in rows}
+    assert ids == set(re.findall(r"^\| ((?:P29|P31|G37|P46|P48)-\w+)", text, re.M))
+    assert len(ids) == len(rows) == 29
+    assert {row["finding"] for row in rows} <= ids
+    for row in rows:
+        assert " | ".join(row[field] for field in ("comparison", "configuration", "size", "cause", "history")) in text
+    header, _, *counts = text.split("| Package | ", 1)[1].split("\n\n", 1)[0].splitlines()
+    for line in counts:
+        package, *numbers = line.strip("|").split(" | ")
+        subset = [row for row in rows if package.strip() in ("Total", row["package"])]
+        expected = [sum(row["disposition"] == label for row in subset) for label in header.split(" | ")[:-2]]
+        assert list(map(int, numbers)) == [*expected, len(subset), len({row["finding"] for row in subset})]
