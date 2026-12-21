@@ -123,13 +123,23 @@ def test_inventory_row_matches_repository(row: list[str]) -> None:
 def test_palmer_discrepancies_match_the_study_records() -> None:
     rows = json.loads((DOC.parent / "palmer-discrepancies.json").read_text())
     text = (DOC.parent / "discrepancy-ledger.md").read_text()
-    ids = {row["id"] for row in rows}
-    assert ids == set(re.findall(r"^\| ((?:P29|P31|G37|P46|P48)-\w+)", text, re.M))
-    assert len(ids) == len(rows) == 29
-    assert {row["finding"] for row in rows} <= ids
+    ledger = [
+        (match["id"], match["fields"], section)
+        for section in text.split("\n## ")
+        for match in re.finditer(r"^\| (?P<id>(?:P29|P31|G37|P46|P48)-\w+)[^|]* \| (?P<fields>.*) \|$", section, re.M)
+    ]
+    entries = {row_id: (fields, section) for row_id, fields, section in ledger}
+    assert len(entries) == len(ledger) == len(rows) == 29, "a duplicate or missing ledger row"
+    assert entries.keys() == {row["id"] for row in rows}
+    assert {row["finding"] for row in rows} <= entries.keys()
     for row in rows:
-        assert " | ".join(row[field] for field in ("comparison", "configuration", "size", "cause", "history")) in text
+        fields, section = entries[row["id"]]
+        expected = " | ".join(row[f] for f in ("comparison", "configuration", "size", "cause", "history"))
+        assert fields == expected, row["id"]
+        assert f"#{row['issue']}" in section and row["reproduction"] in section, row["id"]
     header, _, *counts = text.split("| Package | ", 1)[1].split("\n\n", 1)[0].splitlines()
+    packages = [line.strip("|").split(" | ")[0].strip() for line in counts]
+    assert sorted(packages) == sorted({row["package"] for row in rows} | {"Total"})
     for line in counts:
         package, *numbers = line.strip("|").split(" | ")
         subset = [row for row in rows if package.strip() in ("Total", row["package"])]
