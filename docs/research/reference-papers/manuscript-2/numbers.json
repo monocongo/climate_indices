@@ -3033,7 +3033,7 @@
    "study": "nclimdiv"
   },
   "tests/fixture/palmer_literature/README.md": {
-   "sha256": "bac2a7c64d172bfc5a8c8e61bed4bbc312a82f9ae80f9dbec9723f5660c157a1",
+   "sha256": "ac908a208c07f436fd8b03545644b3c70b6dbe77cffad2ce193005ad90baf401",
    "study": "refimpl-28-literature"
   }
  },
