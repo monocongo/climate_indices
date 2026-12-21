@@ -107,7 +107,7 @@ def _machines(ledger: Ledger) -> None:
     )
 
 
-def render(out: Path, ledger: Ledger) -> None:
+def render(out: Path, ledger: Ledger) -> None:  # NOSONAR (S1172) make.py calls render(out, ledger) on every module
     """Register quantities cited directly by the manuscript."""
     _printed(ledger)
     _fortran(ledger)

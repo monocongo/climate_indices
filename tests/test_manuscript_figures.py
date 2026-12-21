@@ -1669,5 +1669,6 @@ def test_second_machine_accepts_exact_agreement(tmp_path: Path) -> None:
 def test_missing_prose_source_is_fatal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     module = importlib.import_module("m2_evidence")
     monkeypatch.setattr(module, "FIDELITY", pipeline.ROOT / "missing")
+    ledger = pipeline.Ledger()
     with pytest.raises(FileNotFoundError, match="fidelity.json"):
-        module.render(tmp_path, pipeline.Ledger())
+        module.render(tmp_path, ledger)
