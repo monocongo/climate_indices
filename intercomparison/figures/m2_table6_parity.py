@@ -198,4 +198,4 @@ def render(out: Path, ledger: Ledger) -> None:
         " are not stored."
     )
     body.append([rf"\multicolumn{{6}}{{p{{12.5cm}}}}{{\footnotesize {note}}}"])
-    write_table(out, "table6-parity.tex", "lp{2.4cm}p{1.7cm}p{1.8cm}p{3.3cm}p{3.3cm}", head, body)
+    write_table(out, "table6-parity.tex", "lp{2.4cm}p{1.9cm}p{1.8cm}p{3.2cm}p{3.2cm}", head, body)

@@ -1,0 +1,106 @@
+"""Manuscript prose quantities absent from the tables, from the recorded comparisons."""
+
+import re
+from pathlib import Path
+
+from _pipeline import DIR37, MANIFEST37, NCLIMDIV, ROOT, STUDY37, Ledger, rel, sig
+
+FIDELITY = ROOT / "intercomparison/studies/refimpl-46-pdi-fidelity/results"
+COMPARISON = DIR37 / "gridded-palmer-conus-compare.json"
+MACHINE2 = DIR37 / "gridded-palmer-conus-manifest-machine2.json"
+
+
+def _printed(ledger: Ledger) -> None:
+    path = ROOT / "tests/fixture/palmer_literature/README.md"
+    record = ledger.text(path, "refimpl-28-literature")
+    for key, pattern in (
+        ("water-balance-months", r"H1 water balance .*?within 0\.01 in in (\d+) of (\d+) months"),
+        ("coefficient-cases", r"H2 coefficients \| (\d+) of (\d+) testable"),
+        ("x-months", r"H5 X, pdi.f lineage .*?printed X in (\d+) of (\d+) months"),
+        ("wells-months-differing", r"H6 X, Wells lineage .*?printed X in (\d+) further months"),
+    ):
+        match = re.search(pattern, record)
+        if not match:
+            raise SystemExit(f"missing worked example result: {key}")
+        for suffix, value in zip(("-within", "") if match.lastindex == 2 else ("",), match.groups(), strict=True):
+            ledger.derive(f"literature-{key}{suffix}", int(value), value, [path], match[0])
+
+    path = NCLIMDIV / "provenance.json"
+    notes = ledger.json(path, "nclimdiv")["notes"]
+    measured = re.search(r"Measured once.*?median of ([\d.]+), with ([\d.]+)% of months within 0\.05", notes)
+    if not measured:
+        raise SystemExit("missing measured nClimDiv agreement in provenance notes")
+    for key, value in zip(("pooled-median", "within-share"), measured.groups(), strict=True):
+        ledger.derive(f"nclimdiv-{key}", float(value), value, [path], "Measured once in notes, " + key)
+
+    path = ROOT / "docs/algorithm_refs/palmer-provenance.md"
+    rows = re.findall(r"^\| (\d+) \|", ledger.text(path, "refimpl-26-provenance"), re.MULTILINE)
+    selected = [int(row) for row in rows if int(row) <= 22 or row == "25"]
+    if selected != [*range(1, 23), 25]:
+        raise SystemExit("incomplete standard Palmer trace")
+    ledger.derive("provenance-standard-step-count", len(selected), str(len(selected)), [path], "Rows 1–22 and 25")
+
+
+def _fortran(ledger: Ledger) -> None:
+    path = FIDELITY / "fidelity.json"
+    results = ledger.json(path, "refimpl-46-pdi-fidelity")
+    indices = ("pdsi", "phdi", "pmdi")
+    stages = results["library_main_vs_pdi_f_double_per_process"]
+    stage = max(v["max_abs"] for k, v in stages.items() if k not in indices)
+    before = max(results["by_revision"][k]["R0"]["max_abs"] for k in indices)
+    ledger.derive("fidelity-stage-max-diff", stage, sig(stage, 3), [path], "Max per-process max_abs through Z")
+    ledger.derive(
+        "fidelity-before-flush-max-diff", before, sig(before, 3), [path], "Max R0 max_abs of PDSI, PHDI, PMDI"
+    )
+
+    path = FIDELITY / "isolation.json"
+    data = ledger.json(path, "refimpl-48-isolation")
+    for key, metric in (
+        ("one-process-pdsi-months", "one_process_vs_per_division.pdsi.months_over_tolerance"),
+        ("one-process-pdsi-divisions", "one_process_vs_per_division.pdsi.divisions_over_tolerance"),
+        ("update-restart-months", "x2_rule_in_the_establishing_month.zero_vs_updated.months"),
+        ("class-original", "expectations.as_published/pdsi_class_changes/upper_inclusive.expected"),
+        ("class-rerun", "expectations.as_published/pdsi_class_changes/upper_inclusive.observed"),
+    ):
+        value = data
+        for part in metric.split("."):
+            value = value[part]
+        ledger.add(f"isolation-{key}", value, f"{value:,}", path, metric)
+
+
+def _machines(ledger: Ledger) -> None:
+    data = ledger.json(COMPARISON, STUDY37)
+    for run, path in (("a", MANIFEST37), ("b", MACHINE2)):
+        ledger.json(path, STUDY37)
+        if data["runs"][run]["manifest_sha256"] != ledger.sources[rel(path)]["sha256"]:
+            raise SystemExit(f"gridded comparison cites a different manifest for run {run}")
+    tier = data["runs"]["a"]["tier"]
+    if not data["same_tier"] or not data["same_source_files"] or data["cells"] != tier["land_cells"]:
+        raise SystemExit("gridded comparison inputs or land coverage differ")
+    total = 0
+    maximum = 0.0
+    for index in ("pdsi", "phdi", "pmdi", "zindex"):
+        row = data["stored_outputs"][index]
+        count = row["differing"]
+        if (
+            row["compared"] != data["cells"] * tier["months"]
+            or count != row["one_ulp"] + row["more_than_one_ulp"]
+            or row["nan_position_mismatches"]
+            or row["infinity_mismatches"]
+            or row["max_abs_difference"] != max(item["abs_difference"] for item in row["largest"])
+        ):
+            raise SystemExit(f"inconsistent land comparison for {index}")
+        ledger.add(f"machine-{index}", count, str(count), COMPARISON, f"stored_outputs.{index}.differing")
+        total += count
+        maximum = max(maximum, row["max_abs_difference"])
+    ledger.derive("machine-total", total, str(total), [COMPARISON], "Sum differing for pdsi, phdi, pmdi, zindex")
+    ledger.derive(
+        "machine-max", maximum, sig(maximum, 3), [COMPARISON], "Max max_abs_difference for pdsi, phdi, pmdi, zindex"
+    )
+
+
+def render(out: Path, ledger: Ledger) -> None:
+    """Register quantities cited directly by the manuscript."""
+    _printed(ledger)
+    _fortran(ledger)
+    _machines(ledger)

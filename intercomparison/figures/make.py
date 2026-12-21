@@ -24,6 +24,7 @@ from _pipeline import ROOT, Ledger, study31, study37  # noqa: E402
 OUT = ROOT / "docs/research/reference-papers/manuscript-2"
 GENERATED = ("figures", "tables", "numbers.json", "numbers.tex")  # what a run writes; the rest is hand-written
 MODULES = (
+    "m2_evidence",
     "m2_table1_implementations",
     "m2_table2_hypotheses",
     "m2_table3_first_stage",

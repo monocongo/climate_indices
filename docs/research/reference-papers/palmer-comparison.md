@@ -161,7 +161,7 @@ Rendered by `uv run python intercomparison/figures/make.py` (REFIMPL-40, [#1642]
 2. *Registered hypotheses and verdicts.* The table under [Registered results](#registered-results), one row per hypothesis row, with the known-beforehand column kept so the replications are not read as new predictions. Source: `results/verdicts.json`.
 3. *First differing stage.* The table under [Attribution](#attribution-to-a-stage), one row per pair. Source: `results/verdicts.json`, key `attribution`.
 4. *Final-index agreement.* Median per-division MAE, largest `d`, class-change share, and for nClimDiv the same-class share, for PDSI, PHDI and PMDI. Source: `results/exploratory.json`.
-5. *`pdi.f` one process against many* (supplement, marked post hoc). The three-row table under [post hoc](#post-hoc-pdif-run-one-division-per-process). Source: `results/exploratory-pdi-per-process.json`.
+5. *`pdi.f` one process against many* (main text, Table 5, marked post hoc). The three-row table under [post hoc](#post-hoc-pdif-run-one-division-per-process). Source: `results/exploratory-pdi-per-process.json`.
 
 **Figures**
 

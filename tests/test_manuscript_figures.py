@@ -962,6 +962,27 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
     """Every derived ledger entry has an expected value computed here from the stores, by other code than the modules'."""
     derived = {key: entry["value"] for key, entry in _entries(built).items() if "derived" in entry}
     expected = _expected_divergence() | _expected_parity() | _expected_performance()
+    fidelity = _store("intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json")
+    cells = _store("docs/research/reference-papers/gridded-palmer-conus-compare-cells.json")
+    differences = [abs(row["a"] - row["b"]) for row in cells if row["variable"] in {"pdsi", "phdi", "pmdi", "zindex"}]
+    expected.update(
+        {
+            "literature-water-balance-months-within": 33,
+            "literature-water-balance-months": 36,
+            "literature-coefficient-cases-within": 91,
+            "literature-coefficient-cases": 92,
+            "literature-x-months-within": 32,
+            "literature-x-months": 40,
+            "literature-wells-months-differing": 7,
+            "nclimdiv-pooled-median": 0.0127,
+            "nclimdiv-within-share": 86.2,
+            "provenance-standard-step-count": 23,
+            "fidelity-stage-max-diff": fidelity["library_main_vs_pdi_f_double_per_process"]["d"]["max_abs"],
+            "fidelity-before-flush-max-diff": fidelity["by_revision"]["pmdi"]["R0"]["max_abs"],
+            "machine-total": len(differences),
+            "machine-max": max(differences),
+        }
+    )
     assert derived.keys() == expected.keys()
     assert {key: (derived[key], value) for key, value in expected.items() if derived[key] != value} == {}
 
@@ -1594,3 +1615,27 @@ def test_fig5_refuses_a_malformed_result(damage: Callable[[Any], None], match: s
     fig5 = importlib.import_module("m2_fig5_performance_grid")
     with pytest.raises(SystemExit, match=match):
         fig5.render(tmp_path, ledger)
+
+
+@pytest.mark.parametrize("run", ["a", "b"])
+def test_second_machine_checks_both_manifests(run: str, tmp_path: Path) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    ledger.json(module.COMPARISON, STUDY37)["runs"][run]["manifest_sha256"] = "0" * 64
+    with pytest.raises(SystemExit, match="different manifest"):
+        module.render(tmp_path, ledger)
+
+
+def test_second_machine_rejects_inconsistent_count(tmp_path: Path) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    ledger.json(module.COMPARISON, STUDY37)["stored_outputs"]["phdi"]["differing"] += 1
+    with pytest.raises(SystemExit, match="inconsistent land comparison"):
+        module.render(tmp_path, ledger)
+
+
+def test_missing_prose_source_is_fatal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    module = importlib.import_module("m2_evidence")
+    monkeypatch.setattr(module, "FIDELITY", pipeline.ROOT / "missing")
+    with pytest.raises(FileNotFoundError, match="fidelity.json"):
+        module.render(tmp_path, pipeline.Ledger())
