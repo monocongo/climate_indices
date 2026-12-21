@@ -27,7 +27,6 @@ authors:
     given-names: James
     email: monocongo@gmail.com
     alias: monocongo
-    orcid: https://orcid.org/0000-0002-3456-8867
 repository-code: https://github.com/monocongo/climate_indices
 url: https://climate-indices.readthedocs.io/en/latest/
 license: BSD-3-Clause

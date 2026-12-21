@@ -34,6 +34,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -285,6 +286,27 @@ def _read_citation_version() -> str:
     if not match:
         raise RuntimeError("Could not find 'version:' in CITATION.cff")
     return match.group(1)
+
+
+def _assert_valid_orcid(orcid: str) -> None:
+    """Assert an ORCID URL is well formed and Zenodo would accept its number.
+
+    Zenodo runs ``idutils.is_orcid`` on each ``authors[].orcid``: the ISO 7064 Mod 11-2
+    check digit and ORCID's ISNI blocks (ranges from idutils 1.7.2). The CFF schema
+    pattern checks neither, and v3.4.0 failed to archive over a bad check digit (#1804).
+    """
+    match = re.fullmatch(r"https://orcid\.org/(\d{4})-(\d{4})-(\d{4})-(\d{3}[\dX])", orcid)
+    assert match, f"malformed ORCID: {orcid}"
+    digits = "".join(match.groups())
+    total = 0
+    for digit in digits[:-1]:
+        total = (total + int(digit)) * 2
+    check = (12 - total % 11) % 11
+    assert digits[-1] == ("X" if check == 10 else str(check)), f"invalid ORCID: {orcid}"
+    number = int(digits[:-1])
+    assert 15_000_000 <= number <= 35_000_000 or 900_000_000_000 <= number <= 900_100_000_000, (
+        f"ORCID outside the ISNI blocks: {orcid}"
+    )
 
 
 def _tag_date(tag: str, repo: Path | None = None) -> date | None:
@@ -2397,6 +2419,39 @@ def test_citation_matches_cff_schema() -> None:
     schema = json.loads((ROOT / "tests/fixture/cff-1.2.0/schema.json").read_text(encoding="utf-8"))
     validator = jsonschema.Draft7Validator(schema, format_checker=jsonschema.FormatChecker())
     validator.validate(citation)
+    # Zenodo also validates each author ORCID, more strictly than the schema pattern (#1804).
+    for author in citation["authors"]:
+        if orcid := author.get("orcid"):
+            _assert_valid_orcid(orcid)
+
+
+@pytest.mark.parametrize(
+    ("orcid", "valid"),
+    [
+        ("https://orcid.org/0000-0002-1825-0097", True),
+        ("https://orcid.org/0000-0002-1694-233X", True),
+        ("https://orcid.org/0009-0000-0000-0009", True),  # the second ISNI block
+        ("https://orcid.org/0000-0000-0000-0001", False),  # right check digit, outside both ISNI blocks
+        ("https://orcid.org/0000-0002-3456-8867", False),  # the v3.4.0 placeholder
+        ("https://orcid.org/0000-0002-1825-0097-", False),  # trailing hyphen passes the unanchored schema
+    ],
+)
+def test_citation_check_rejects_bad_orcids(
+    orcid: str, valid: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CITATION.cff carries no ORCID today, so run its check on a minimal file that does (#1804)."""
+    (tmp_path / "CITATION.cff").write_text(
+        f"cff-version: 1.2.0\nmessage: m\ntitle: t\nauthors:\n  - family-names: Doe\n    orcid: {orcid}\n",
+        encoding="utf-8",
+    )
+    shutil.copytree(ROOT / "tests/fixture/cff-1.2.0", tmp_path / "tests/fixture/cff-1.2.0")
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+
+    if valid:
+        test_citation_matches_cff_schema()
+    else:
+        with pytest.raises(AssertionError, match="ORCID"):
+            test_citation_matches_cff_schema()
 
 
 @pytest.mark.release
