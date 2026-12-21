@@ -568,6 +568,8 @@ LEDGER = {
         (r"\includegraphics[width=0.5\textwidth]{figures/figure3.pdf}", []),
         (r"\ledger{nope}", ["line 1: unknown ledger key 'nope'"]),
         (r"\ledger {nope}", ["line 1: unknown ledger key 'nope'"]),
+        ("ok\n\\pending{months}", [r"line 2: ledger key 'months' exists: write \ledger{months}"]),
+        (r"\pending{later}", []),
         ("\\ledger% wrapped\n {nope} and 42", ["line 1: unknown ledger key 'nope'", "line 2: 42 is not in the ledger"]),
         ("\\ledger\n{months} and \\ref {fig:42}, \\citep[see]\n{year:1985}", []),
         (r"6.286\% \\% 42 and \ledger{nope}", []),

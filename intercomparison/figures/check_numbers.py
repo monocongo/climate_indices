@@ -8,6 +8,7 @@ holds, when it equals a value the ledger prints, or when the file lists it on a
 cross-references, labels, file inputs, package and environment names are not scanned, and
 ``\\input`` and ``\\include`` are not followed. Pass each hand-written ``.tex`` file containing
 prose. Use ``make.py --check`` for generated tables and ``numbers.tex``, not this prose checker.
+A ``\\pending{key}`` fails once the ledger holds that key.
 """
 
 from __future__ import annotations
@@ -44,6 +45,7 @@ SIGN = re.compile(r"(?<![\w.-])-")  # a minus sign, unless it joins a word or a 
 ALLOW = re.compile(r"^\s*%\s*ledger-allow:(.*)$")
 COMMENT = re.compile(r"(\\.)|%.*")  # an escape pair is kept whole, so only an unescaped % starts a comment
 KEYED = re.compile(r"\\ledger\s*\{([^{}]*)\}")
+PENDING = re.compile(r"\\pending\s*\{([^{}]*)\}")
 SKIPPED = re.compile(
     r"\\hyperref\s*\[[^\]]*\]"  # the label only: the link text is prose
     r"|\\(?:[a-zA-Z]*cite[a-zA-Z]*|[a-zA-Z]*ref|label|input|include|includegraphics|usepackage|documentclass"
@@ -88,6 +90,11 @@ def problems(text: str, entries: dict[str, Any]) -> list[str]:
             lineno += text.count("\n", start, match.start())
             start = match.start()
             found.append((lineno, f"unknown ledger key {key!r}"))
+    found += [
+        (text.count("\n", 0, match.start()) + 1, f"ledger key {key!r} exists: write \\ledger{{{key}}}")
+        for match in PENDING.finditer(text)
+        if (key := match.group(1)) in entries
+    ]
     prose = SKIPPED.sub(_mask, KEYED.sub(_mask, text))
     for lineno, line in enumerate(prose.splitlines(), 1):
         found += [
