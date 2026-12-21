@@ -445,6 +445,12 @@ def _stored_land_values(
     return values
 
 
+def _require_prepared_used(npz: Path, name: str, values: np.ndarray, run_record: dict[str, Any]) -> None:
+    """Refuse prepared ``values`` of ``name`` whose ``float64`` digest is not the one in the run's manifest."""
+    if prototype._digest(values.reshape(1, -1, values.shape[-1])) != run_record["outputs"][name]["sha256_float64"]:
+        raise SystemExit(f"{npz}: prepared {name} is not what the run used")
+
+
 def _nclimdiv_reference() -> tuple[dict[str, Path], list[str], str]:
     """The fixture's files by series name, its division codes in file order, and the checksum a record cites.
 
@@ -659,11 +665,7 @@ def compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> No
         values_b = _read_prepared(npz_b, name, allow_unchecked=True)[0][name]
         if name != "precip":  # the run stored PET and AWC, so its manifest holds their float64 digests
             for npz, values, run_record in ((npz_a, values_a, record_a), (npz_b, values_b, record_b)):
-                if (
-                    prototype._digest(values.reshape(1, -1, values.shape[-1]))
-                    != run_record["outputs"][name]["sha256_float64"]
-                ):
-                    raise SystemExit(f"{npz}: prepared {name} is not what the run used")
+                _require_prepared_used(npz, name, values, run_record)
         digests = {side: prototype.prepared_array_digest(values) for side, values in (("a", values_a), ("b", values_b))}
         prepared[name] = {
             "sha256": digests,
