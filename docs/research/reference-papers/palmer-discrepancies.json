@@ -191,7 +191,7 @@
     "reproduction": "palmer-comparison.md",
     "comparison": "`ktripa` duration factors",
     "configuration": "`library-python/scpdsi` against `ktripa`; registered H4a passed",
-    "size": "K' and unscaled Z agree to 9e-15; `dur` first differs in all 344 divisions; final index median MAE 0.29, up to 8.10, 23.5% of months change class",
+    "size": "K' and unscaled Z agree to 9e-15; `dur` first differs in all 344 divisions; final index median MAE 0.29, up to 8.10, median per-division share of months that change class 23.5%",
     "cause": "The library follows the C++ window list and correlation trimming (provenance rows 23 to 26); `scpdsi-tools` fits every window length from 1 to 48 months. Rescaling (three fixed passes against damped iteration for up to eight) and the spell rules also differ. Effects not separated",
     "history": "**Method choice** (documented differences); sizes not separated. The library equals the Wells-lineage oracle to 2.7e-7 in `dur`"
   },
