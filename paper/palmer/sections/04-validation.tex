@@ -1,6 +1,6 @@
 % budget: 1350
 % Sources: tests/fixture/palmer_literature/README.md, VALIDATION.md, docs/research/reference-papers/pdi-f-fidelity.md, docs/research/reference-papers/palmer-comparison.md.
-% Figure 2 (#1895) and Table 5 (supplement) use the stored post hoc pdi.f per-process results.
+% Figure 2 (#1895) and Table 5 use the stored post hoc pdi.f per-process results.
 % #1942 is the later build that isolates the pdi.f carry-over.
 % ledger-allow: 1 2 1895 1933 1934 2022 0.05 0.01 0.02 1633
 \section{Validation}\label{sec:validation}
@@ -60,7 +60,7 @@ Before the end-of-record changes of Section~\ref{sec:implementation}, the larges
 Afterwards, \ledger{perproc-pdsi-per-process-months} PDSI, \ledger{perproc-phdi-per-process-months} PHDI and \ledger{perproc-pmdi-per-process-months} PMDI months differ by more than \ledger{perproc-tolerance}.
 All lie in the last two years of the record, and each is attributed, by library revision, to one of the two decisions that depart from the file.
 
-The registered run puts all \ledger{divisions} divisions through one \texttt{pdi.f} process.
+The registered run puts all \ledger{divisions} divisions through one \texttt{pdi.f} process (Table~\ref{tab:pdi-per-process}).
 There the PDSI differs from the library in \ledger{perproc-pdsi-registered-divisions} divisions, and hypothesis H2a failed.
 It was expected to fail, but not for the reason registered: the end-of-record flush accounts for only part of the failing months, and Figure~\ref{fig:months-from-end} shows most of them spread through the record.
 A post hoc analysis isolated them.
@@ -113,6 +113,12 @@ These comparisons leave the evidence classes unchanged. Disagreement does not es
 \caption{Final-index agreement.}\label{tab:agreement}
 \footnotesize
 \input{../../docs/research/reference-papers/manuscript-2/tables/table4-agreement.tex}
+\end{table}
+
+\begin{table}[t]
+\caption{\texttt{pdi.f} against the library, with all divisions in one process and with one process per division (post hoc).}\label{tab:pdi-per-process}
+\footnotesize
+\input{../../docs/research/reference-papers/manuscript-2/tables/table5-pdi-per-process.tex}
 \end{table}
 
 \begin{figure}[t]
