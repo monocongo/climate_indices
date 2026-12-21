@@ -425,6 +425,11 @@ def _run_inputs(
     return manifest, run_record, arrays
 
 
+def _open_store(run_dir: Path) -> xr.Dataset:
+    """The Zarr store that ``run`` wrote into ``run_dir``."""
+    return xr.open_zarr(run_dir / "palmer.zarr", consolidated=False)
+
+
 def _stored_land_values(
     grid: xr.Dataset, name: str, lat: np.ndarray, lon: np.ndarray, run_record: dict[str, Any], out_dir: Path
 ) -> np.ndarray:
@@ -470,7 +475,7 @@ def divisions(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
     offset = 12 * (START_YEAR - NCLIMDIV_START_YEAR)
     summary: dict[str, Any] = {}
     per_division: dict[str, Any] = {}
-    with xr.open_zarr(out_dir / "palmer.zarr", consolidated=False) as grid:
+    with _open_store(out_dir) as grid:
         if not np.array_equal(grid["time"].values, _months()):
             raise SystemExit(f"{out_dir}: grid months do not match the study period")
         for names in (STANDARD, SELF_CALIBRATED):
@@ -622,8 +627,8 @@ def compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> No
         raise SystemExit(f"{npz_a} and {npz_b} are not the same cells")
     stored: dict[str, Any] = {}
     with (
-        xr.open_zarr(run_a / "palmer.zarr", consolidated=False) as grid_a,
-        xr.open_zarr(run_b / "palmer.zarr", consolidated=False) as grid_b,
+        _open_store(run_a) as grid_a,
+        _open_store(run_b) as grid_b,
     ):
         for run, grid in ((run_a, grid_a), (run_b, grid_b)):
             if not np.array_equal(grid["time"].values, _months()):
@@ -742,7 +747,7 @@ def extract(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
     _, codes, _ = _nclimdiv_reference()
     labels, _ = assign_divisions(lat, lon, _division_polygons(shapefile_zip, codes))
     months = _months()
-    with xr.open_zarr(out_dir / "palmer.zarr", consolidated=False) as grid:
+    with _open_store(out_dir) as grid:
         if not np.array_equal(grid["time"].values, months):
             raise SystemExit(f"{out_dir}: grid months do not match the study period")
         # the digest covers every month of the land cells, so the month is read from verified values
