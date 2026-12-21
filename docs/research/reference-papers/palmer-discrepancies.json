@@ -80,7 +80,7 @@
     "comparison": "E+A, overdetermined E+A",
     "configuration": "P",
     "size": "51 episodes, 415 months; up to 3.53",
-    "cause": "E+A (50 episodes): E and A both required. Overdetermined E+A (1 episode): E alone or A alone removes it",
+    "cause": "E+A (50 episodes): E and A both required within the full harmonization. Overdetermined E+A (1 episode): E alone or A alone removes it",
     "history": "**Method choice** / undocumented convention, as the two rows above"
   },
   {
