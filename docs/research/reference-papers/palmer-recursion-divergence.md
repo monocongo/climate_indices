@@ -198,7 +198,7 @@ Line numbers are for `src/climate_indices/drought/` at the pinned commit. Palmer
 
 Palmer's Table 11 (p. 34) prints the class boundaries with gaps (for example "-.49 to .49 near normal" and "-.50 to -.99 incipient drought"), so inclusivity at the boundaries is not stated. The study used left-closed magnitudes (0.50 to 0.99, 1.00 to 1.99, ...), as pre-registered.
 
-**What could not be checked in this study.** Wells, Goddard, and Hayes (2004) was not read during REFIMPL-29: the AMS host refused the fetch (HTTP 403). Apart from row E's later citation of Wells et al. (2004, p. 2337) via [`palmer-provenance.md`](../../algorithm_refs/palmer-provenance.md) (row 14 / D3), every Wells statement above is about the Python port or the provenance record. The NCEI `pdi.f` source and the Wells C++ were not consulted either during REFIMPL-29, so "follows `pdi.f`" means "follows the module docstring".
+**What could not be checked in this study.** Wells, Goddard, and Hayes (2004) was not read during REFIMPL-29: the AMS host refused the fetch (HTTP 403). Row E's statement from Wells et al. (2004, p. 2337) was checked later against the publisher PDF (`wells-2004` in `sources/sources.yaml`); every other Wells statement above is about the Python port or the provenance record. The NCEI `pdi.f` source and the Wells C++ were not consulted either during REFIMPL-29, so "follows `pdi.f`" means "follows the module docstring".
 
 ### The end-of-record flush (class F)
 
@@ -225,7 +225,7 @@ Figure 1 is rendered as manuscript 2 Figure 4 by `uv run python intercomparison/
 
 ## Limitations
 
-- Wells et al. (2004), `pdi.f` and Wells C++ sources were not consulted during this study; row E cites Wells et al. (2004, p. 2337) via [`palmer-provenance.md`](../../algorithm_refs/palmer-provenance.md).
+- Wells et al. (2004), `pdi.f` and Wells C++ sources were not consulted during this study; row E cites Wells et al. (2004, p. 2337), checked later against the publisher PDF (`wells-2004` in `sources/sources.yaml`).
 - Palmer page references come from OCR of a scan; except for the establishment condition on printed page 32.
 - Configuration F not attributed. H5's failure not attributed.
 - One fixture (344 divisions, 1895 to 2022) and one parameter set for the hypotheses.
