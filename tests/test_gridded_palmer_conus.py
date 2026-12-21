@@ -974,6 +974,25 @@ def test_a_write_that_fails_leaves_the_earlier_output_and_no_partial_file(tmp_pa
     assert out.read_text() == "later"
 
 
+def test_overlapping_writes_of_one_output_do_not_share_a_staged_file(tmp_path: Path) -> None:
+    out = tmp_path / "record.json"
+    staged: list[Path] = []
+
+    def inner(path: Path) -> None:
+        staged.append(path)
+        path.write_text("inner")
+
+    def outer(path: Path) -> None:
+        staged.append(path)
+        path.write_text("outer")
+        conus._replace_when_complete(out, inner)  # a second write of the same output starts before this one ends
+
+    conus._replace_when_complete(out, outer)
+    assert staged[0] != staged[1]
+    assert out.read_text() == "outer"
+    assert [path.name for path in tmp_path.iterdir()] == ["record.json"]
+
+
 def test_extract_writes_the_same_bytes_on_a_rerun(npz: Path, map_setup: dict[str, Path], tmp_path: Path) -> None:
     again = tmp_path / "again.npz"
     for out in (map_setup["out"], again):

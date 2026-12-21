@@ -20,6 +20,7 @@ import io
 import json
 import platform
 import sys
+import tempfile
 import time
 import zipfile
 from collections import Counter
@@ -687,8 +688,7 @@ def compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> No
         "prepared_inputs": prepared,
         "failures": failures,
     }
-    # S8707: the operator's own --out path.
-    _replace_when_complete(  # NOSONAR (S8707)
+    _replace_when_complete(
         out, lambda path: path.write_text(json.dumps(record, indent=1, allow_nan=False) + "\n", encoding="utf-8")
     )
     summary = {
@@ -701,16 +701,16 @@ def compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> No
 
 
 def _replace_when_complete(out: Path, write: Callable[[Path], object]) -> None:
-    """Run ``write`` on a temporary file beside ``out`` and move it over ``out`` once it is complete.
+    """Run ``write`` on a file in a temporary directory beside ``out`` and move it over ``out`` once it is complete.
 
     ``out`` can be a committed record that a rerun replaces; an interrupted write must not leave it truncated.
+    Each call stages in a directory of its own, so two writes of one ``out`` never share a file.
     """
-    temporary = out.with_name(f".{out.name}.partial")
-    try:
+    with tempfile.TemporaryDirectory(dir=out.parent, prefix=f".{out.name}.") as staging:
+        temporary = Path(staging) / out.name
         write(temporary)
-        temporary.replace(out)
-    finally:
-        temporary.unlink(missing_ok=True)
+        # S8707: the operator's own --out path.
+        temporary.replace(out)  # NOSONAR (S8707)
 
 
 def _write_npz(out: Path, arrays: dict[str, np.ndarray]) -> None:
@@ -756,8 +756,7 @@ def extract(npz: Path, out_dir: Path, shapefile_zip: Path, out: Path) -> None:
         axes = {"lat": grid["lat"].values, "lon": grid["lon"].values}
     division = np.full(pdsi.shape, -1, dtype=np.int16)
     division[rows, cols] = labels
-    # S8707: the operator's own --out path.
-    _write_npz(  # NOSONAR (S8707)
+    _write_npz(
         out,
         {
             **axes,
