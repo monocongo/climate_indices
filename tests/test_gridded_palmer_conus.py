@@ -746,6 +746,22 @@ def test_compare_refuses_a_store_that_fails_its_manifest(npz: Path, tmp_path: Pa
     assert not out.exists()
 
 
+def _shift_months(run: Path) -> None:
+    """Relabel a store's months, leaving every value, and so every digest, as it was."""
+    group = zarr.open_group(run / "palmer.zarr", mode="r+")
+    group["time"][:] = group["time"][:] + 1
+
+
+def test_compare_refuses_a_store_whose_months_are_not_the_studys(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    _shift_months(run_b)
+    out = tmp_path / "compare.json"
+
+    with pytest.raises(SystemExit, match="grid months do not match the study period"):
+        conus.compare(run_a, run_b, npz, npz, out)
+    assert not out.exists()
+
+
 def test_compare_reports_a_failure_set_difference(npz: Path, tmp_path: Path) -> None:
     run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
     failures = json.loads((run_b / "failures.json").read_text())
@@ -954,7 +970,7 @@ def test_extract_writes_the_drought_month_and_the_division_of_each_cell(npz: Pat
         assert str(maps["shapefile_sha256"]) == hashlib.sha256(b"zip").hexdigest()
 
 
-@pytest.mark.parametrize("fault", ["store", "shapefile", "off land", "fixture"])
+@pytest.mark.parametrize("fault", ["store", "shapefile", "off land", "fixture", "months"])
 def test_extract_refuses_what_it_cannot_verify(
     npz: Path, map_setup: dict[str, Path], monkeypatch: pytest.MonkeyPatch, fault: str
 ) -> None:
@@ -964,6 +980,7 @@ def test_extract_refuses_what_it_cannot_verify(
         "shapefile": "shapefile checksum mismatch",
         "off land": "not NaN off the land cells",
         "fixture": "reference fixture checksum mismatch",
+        "months": "grid months do not match the study period",
     }[fault]
     if fault == "store":
         _edit_store(run, "pdsi", {(378, 0, 0): 1.5}, update_manifest=False)
@@ -973,6 +990,8 @@ def test_extract_refuses_what_it_cannot_verify(
         _edit_store(
             run, "pdsi", {(378, 0, 2): 1.5}, update_manifest=False
         )  # the ocean cell; the digest covers land only
+    elif fault == "months":
+        _shift_months(run)
     else:
         monkeypatch.setattr(conus, "NCLIMDIV_ORDERED_SHA256", "0" * 64)
 
