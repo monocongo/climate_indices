@@ -890,7 +890,8 @@ def test_extract_writes_the_drought_month_and_the_division_of_each_cell(npz: Pat
         stored = grid["pdsi"].values[july_2012]
         assert maps["pdsi"].dtype == np.float32
         np.testing.assert_array_equal(maps["pdsi"], stored)  # as stored, NaN off land
-        assert np.isnan(maps["pdsi"][0, 2]) and np.isnan(maps["pdsi"][1, 1])  # ocean; no AWC
+        assert np.isnan(maps["pdsi"][0, 2])  # ocean
+        assert np.isnan(maps["pdsi"][1, 1])  # no AWC
         assert np.isfinite(maps["pdsi"][[0, 0, 1], [0, 1, 2]]).all()
         np.testing.assert_array_equal(maps["lat"], LAT)
         np.testing.assert_array_equal(maps["lon"], LON)
@@ -953,7 +954,8 @@ def test_the_committed_comparison_record_agrees_with_the_manifests_it_compares()
         assert stored["at_least"]["0.5"] == 0, name
     assert compare["same_source_files"] is True
     assert compare["same_tier"] is True
-    assert compare["failures"]["pdsi"]["equal"] and compare["failures"]["scpdsi"]["equal"]
+    assert compare["failures"]["pdsi"]["equal"]
+    assert compare["failures"]["scpdsi"]["equal"]
 
 
 def test_a_write_that_fails_leaves_the_earlier_output_and_no_partial_file(tmp_path: Path) -> None:

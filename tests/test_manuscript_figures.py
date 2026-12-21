@@ -671,7 +671,8 @@ def test_conus_division_difference_paints_each_division_with_its_median(
     assert image.get_cmap().name == pipeline.SEQUENTIAL
     for index, code in enumerate(str(code) for code in maps["codes"]):
         cells = drawn[maps["division"] == index]
-        assert cells.size and np.all(cells == np.float32(medians[code]["median_abs_difference"])), code
+        assert cells.size, code
+        assert np.all(cells == np.float32(medians[code]["median_abs_difference"])), code
     assert np.isnan(drawn[maps["division"] < 0]).all()
     assert np.nanmin(drawn) == pytest.approx(
         recorded["summary_across_divisions"]["pdsi"]["median_abs_difference"]["min"]
@@ -748,8 +749,9 @@ def test_conus_drought_month_refuses_an_extract_of_another_month(tmp_path: Path)
     maps = dict(ledger.array(MAPS, STUDY37))
     maps["month"] = np.array("2012-06")
     ledger._parsed[pipeline.rel(MAPS)] = maps
+    render = importlib.import_module("m2_fig_conus_drought_month").render
     with pytest.raises(SystemExit, match="not July 2012 on the divisions of the nClimDiv fixture"):
-        importlib.import_module("m2_fig_conus_drought_month").render(tmp_path, ledger)
+        render(out=tmp_path, ledger=ledger)
 
 
 def test_conus_drought_month_refuses_a_division_without_a_reference_value(tmp_path: Path) -> None:
@@ -759,22 +761,25 @@ def test_conus_drought_month_refuses_a_division_without_a_reference_value(tmp_pa
     july_2012 = 12 * (2012 - 1895) + 6
     reference[maps["division"][maps["division"] >= 0][0], july_2012] = np.nan  # a division that has cells
     ledger._parsed[pipeline.rel(pipeline.NCLIMDIV / "pdsi.npy")] = reference
+    render = importlib.import_module("m2_fig_conus_drought_month").render
     with pytest.raises(SystemExit, match="a division has no nClimDiv PDSI for the month"):
-        importlib.import_module("m2_fig_conus_drought_month").render(tmp_path, ledger)
+        render(out=tmp_path, ledger=ledger)
 
 
 def test_conus_division_difference_refuses_a_division_without_cells(tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     ledger.json(pipeline.DIVISIONS37, STUDY37)["divisions_without_cells"] = ["0101"]
+    render = importlib.import_module("m2_fig_conus_division_difference").render
     with pytest.raises(SystemExit, match="do not name the same divisions, all with cells"):
-        importlib.import_module("m2_fig_conus_division_difference").render(tmp_path, ledger)
+        render(out=tmp_path, ledger=ledger)
 
 
 def test_conus_division_difference_refuses_medians_that_leave_their_recorded_range(tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     ledger.json(pipeline.DIVISIONS37, STUDY37)["summary_across_divisions"]["pdsi"]["median_abs_difference"]["max"] += 1
+    render = importlib.import_module("m2_fig_conus_division_difference").render
     with pytest.raises(SystemExit, match="do not match their recorded range"):
-        importlib.import_module("m2_fig_conus_division_difference").render(tmp_path, ledger)
+        render(out=tmp_path, ledger=ledger)
 
 
 def test_conus_drought_month_stops_at_a_land_cell_without_a_value(tmp_path: Path) -> None:
@@ -784,8 +789,9 @@ def test_conus_drought_month_stops_at_a_land_cell_without_a_value(tmp_path: Path
     pdsi[np.unravel_index(np.argmax(maps["division"] >= 0), pdsi.shape)] = np.nan
     maps["pdsi"] = pdsi
     ledger._parsed[pipeline.rel(MAPS)] = maps
+    render = importlib.import_module("m2_fig_conus_drought_month").render
     with pytest.raises(SystemExit, match="a land cell has no PDSI"):
-        importlib.import_module("m2_fig_conus_drought_month").render(tmp_path, ledger)
+        render(out=tmp_path, ledger=ledger)
 
 
 def test_conus_drought_month_stops_when_the_runs_of_h1_disagree(tmp_path: Path) -> None:
@@ -793,8 +799,9 @@ def test_conus_drought_month_stops_when_the_runs_of_h1_disagree(tmp_path: Path) 
     second = copy.deepcopy(ledger.json(pipeline.MANIFEST37_SECOND, STUDY37))
     second["outputs"]["pdsi"]["sha256_float64"] = "0" * 64
     ledger._parsed[pipeline.rel(pipeline.MANIFEST37_SECOND)] = second
+    render = importlib.import_module("m2_fig_conus_drought_month").render
     with pytest.raises(SystemExit, match="H1 no longer holds"):
-        importlib.import_module("m2_fig_conus_drought_month").render(tmp_path, ledger)
+        render(out=tmp_path, ledger=ledger)
 
 
 def test_the_map_helper_refuses_an_extract_stored_south_to_north() -> None:
