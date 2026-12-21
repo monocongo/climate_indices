@@ -1630,10 +1630,20 @@ def test_second_machine_checks_both_manifests(run: str, tmp_path: Path) -> None:
         module.render(tmp_path, ledger)
 
 
-def test_second_machine_rejects_inconsistent_count(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("field", "change"),
+    [
+        ("differing", 1),
+        ("compared", -1),
+        ("nan_position_mismatches", 1),
+        ("infinity_mismatches", 1),
+        ("max_abs_difference", 1.0),
+    ],
+)
+def test_second_machine_rejects_an_inconsistent_row(field: str, change: float, tmp_path: Path) -> None:
     module = importlib.import_module("m2_evidence")
     ledger = pipeline.Ledger()
-    ledger.json(module.COMPARISON, STUDY37)["stored_outputs"]["phdi"]["differing"] += 1
+    ledger.json(module.COMPARISON, STUDY37)["stored_outputs"]["phdi"][field] += change
     with pytest.raises(SystemExit, match="inconsistent land comparison"):
         module.render(tmp_path, ledger)
 
@@ -1645,8 +1655,25 @@ def test_second_machine_rejects_inconsistent_count(tmp_path: Path) -> None:
         lambda record, manifest: manifest["tier"].update(months=527),
         lambda record, manifest: manifest["inputs"]["prcp"].update(sha256="0" * 64),
         lambda record, manifest: manifest.update(calibration_years=[1931, 1990]),
+        lambda record, manifest: record["runs"]["a"]["tier"].update(months=527),
+        lambda record, manifest: manifest["inputs"]["tavg"].update(crc32="other"),
+        lambda record, manifest: manifest["inputs"]["usgs_awc"].update(crc32="other"),
+        lambda record, manifest: record.update(same_tier=False),
+        lambda record, manifest: record.update(same_source_files=False),
+        lambda record, manifest: record.update(cells=record["cells"] - 1),
     ],
-    ids=["record-tier", "manifest-tier", "manifest-source", "manifest-calibration"],
+    ids=[
+        "record-tier",
+        "manifest-tier",
+        "manifest-source",
+        "manifest-calibration",
+        "record-tier-a",
+        "manifest-tavg",
+        "manifest-awc",
+        "same-tier",
+        "same-source-files",
+        "land-cells",
+    ],
 )
 def test_second_machine_checks_the_record_against_its_manifests(
     damage: Callable[[Any, Any], None], tmp_path: Path
