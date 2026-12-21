@@ -13,21 +13,26 @@ MACHINE2 = DIR37 / "gridded-palmer-conus-manifest-machine2.json"
 def _printed(ledger: Ledger) -> None:
     path = ROOT / "tests/fixture/palmer_literature/README.md"
     record = ledger.text(path, "refimpl-28-literature")
+    # Each pattern is one row of the outcome table, up to the threshold the manuscript quotes.
     for key, pattern in (
-        ("water-balance-months", r"H1 water balance .*?within 0\.01 in in (\d+) of (\d+) months"),
+        (
+            "water-balance-months",
+            r"H1 water balance \| One month from the printed start state: reproduced within 0\.01 in in "
+            r"(\d+) of (\d+) months",
+        ),
         ("coefficient-cases", r"H2 coefficients \| (\d+) of (\d+) testable"),
-        ("x-months", r"H5 X, pdi.f lineage .*?printed X in (\d+) of (\d+) months"),
-        ("wells-months-differing", r"H6 X, Wells lineage .*?printed X in (\d+) further months"),
+        ("x-months", r"H5 X, pdi\.f lineage \| Within 0\.02 of the printed X in (\d+) of (\d+) months"),
+        ("wells-months-differing", r"H6 X, Wells lineage \| Differs from the printed X in (\d+) further months"),
     ):
-        match = re.search(pattern, record)
+        match = re.search(rf"^\| {pattern}", record, re.MULTILINE)
         if not match:
             raise SystemExit(f"missing worked example result: {key}")
         for suffix, value in zip(("-within", "") if match.lastindex == 2 else ("",), match.groups(), strict=True):
-            ledger.derive(f"literature-{key}{suffix}", int(value), value, [path], match[0])
+            ledger.derive(f"literature-{key}{suffix}", int(value), value, [path], match[0].removeprefix("| "))
 
     path = NCLIMDIV / "provenance.json"
     notes = ledger.json(path, "nclimdiv")["notes"]
-    measured = re.search(r"Measured once.*?median of ([\d.]+), with ([\d.]+)% of months within 0\.05", notes)
+    measured = re.search(r"Measured once.*?median of ([\d.]+), with ([\d.]+)% of months within 0\.05\.", notes)
     if not measured:
         raise SystemExit("missing measured nClimDiv agreement in provenance notes")
     for key, value in zip(("pooled-median", "within-share"), measured.groups(), strict=True):

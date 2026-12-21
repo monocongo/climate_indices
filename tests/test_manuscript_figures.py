@@ -1666,6 +1666,59 @@ def test_second_machine_accepts_exact_agreement(tmp_path: Path) -> None:
     assert ledger.entries["machine-phdi"]["value"] == 0
 
 
+def _edited_prose(ledger: Any, name: str, old: str, new: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``ledger`` read the text source called ``name`` with ``old`` replaced by ``new``."""
+    read = ledger.text
+
+    def edited(path: Path, study: str) -> str:
+        text = read(path, study)
+        if path.name != name:
+            return text
+        assert old in text
+        return text.replace(old, new)
+
+    monkeypatch.setattr(ledger, "text", edited)
+
+
+@pytest.mark.parametrize(
+    ("name", "old", "new", "match"),
+    [
+        ("README.md", "within 0.01 in in", "within 0.02 in in", "water-balance-months"),
+        ("README.md", "| H2 coefficients |", "| H2 coefficient |", "coefficient-cases"),
+        ("README.md", "Within 0.02 of the printed X", "Within 0.03 of the printed X", "x-months"),
+        ("README.md", "| H6 X, Wells lineage |", "| H6 X, Wells port |", "wells-months-differing"),
+        ("palmer-provenance.md", "| 25 |", "| 27 |", "incomplete standard Palmer trace"),
+    ],
+)
+def test_prose_source_without_the_quoted_result_is_fatal(
+    name: str, old: str, new: str, match: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    _edited_prose(ledger, name, old, new, monkeypatch)
+    with pytest.raises(SystemExit, match=match):
+        module.render(tmp_path, ledger)
+
+
+def test_worked_example_results_come_from_the_outcome_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    quoted = "> H5 X, pdi.f lineage | Within 0.02 of the printed X in 31 of 40 months.\n\n"
+    _edited_prose(ledger, "README.md", "| H1 water balance |", quoted + "| H1 water balance |", monkeypatch)
+    module.render(tmp_path, ledger)
+    assert ledger.entries["literature-x-months-within"]["value"] == 32
+
+
+def test_nclimdiv_notes_must_state_the_quoted_threshold(tmp_path: Path) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    record = ledger.json(module.NCLIMDIV / "provenance.json", "nclimdiv")
+    assert "within 0.05." in record["notes"]
+    record["notes"] = record["notes"].replace("within 0.05.", "within 0.055.")
+    with pytest.raises(SystemExit, match="measured nClimDiv agreement"):
+        module.render(tmp_path, ledger)
+
+
 def test_missing_prose_source_is_fatal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     module = importlib.import_module("m2_evidence")
     monkeypatch.setattr(module, "FIDELITY", pipeline.ROOT / "missing")
