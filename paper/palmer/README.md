@@ -3,7 +3,7 @@
 Ticket: REFIMPL-42, [#1644](https://github.com/monocongo/climate_indices/issues/1644). Venue: *Journal of Hydrometeorology*, Article.
 Scope and order: [`portfolio.md`](../../docs/research/reference-papers/portfolio.md#amendment-of-2026-12-18-paper-b-first-narrowed).
 
-Sections 1 to 5 are drafted (part 1). The other sections are drafted in later pull requests, and the abstract and summary last.
+All 13 sections and the abstract have draft text. The working title, disclosures, availability statement and final scientific claims await author review. The archive and independent reviews are open.
 
 ## Build
 
@@ -22,12 +22,13 @@ CI has no LaTeX engine. It runs step 1 through `tests/test_manuscript_figures.py
 
 ## AMS template
 
-The AMS class is not in tectonic's package bundle, and CTAN holds only the obsolete version 4.3.2 (2014). The current template comes from the AMS website, which refuses automated fetches.
+Extract the root copies of `ametsocV6.2.cls` and `ametsocV6.bst` from the [official AMS template](https://www.ametsoc.org/ams/publications/author-information/latex-author-info/preparing-a-latex-manuscript-for-submission/) beside `main.tex`. Both are ignored by Git. The development build uses them if present, otherwise it uses the article stand-in.
 
-- **With the template:** put `ametsocV6.1.cls` and `ametsocV6.bst` from the AMS LaTeX template in this directory. `main.tex` then uses them. They are git-ignored: whether they may be committed is not decided.
-- **Without it:** `main.tex` loads `fallback.tex`, a stand-in on the `article` class that defines the template commands the manuscript uses and loads the packages the class loads for the text (`amsmath`, `amssymb`, `bm`, `url`, `graphicx`, `natbib`). The PDF has the text, tables, figures and references, but not the AMS layout.
+For submission, install pdfLaTeX and BibTeX with the AMS template dependencies. Use the same command with one flag.
 
-The build with the AMS class has not been run yet. The commands in `main.tex` (`\authors`, `\aff`, `\affiliation`, `\abstract`, `\acknowledgments`, `\datastatement`) are written from memory of the version 6.1 template. A public copy of `ametsocV6.1.cls` (in `rstudio/rticles`, read and not compiled) defines all six and no `\journal` command, so `main.tex` names no journal. Check them at the first build with the class from the AMS.
+    sh paper/palmer/build.sh --submission
+
+The submission build checks the original ZIP member hashes, selects the official class, flattens paths into a clean temporary directory and compiles there. A final pass settles line-number references. A failure removes any previous submission outputs. Successful runs produce `build/submission.pdf` and `build/submission.zip` containing matching flat sources. Upload the PDF initially and keep the ZIP for revision. Confirm the title, inspect continuous line numbering, equations, captions, colour accessibility and table widths, then compare the Editorial Manager proof with the reviewed PDF.
 
 ## Layout
 
@@ -39,20 +40,23 @@ The build with the AMS class has not been run yet. The commands in `main.tex` (`
 | `wordcount.py` | Counts the words of each section against its budget, and the budgets against the journal limit |
 | `build.sh` | The one build command |
 
-Generated material is read in place and never copied here: the numbers ledger, tables and figures from [`manuscript-2/`](../../docs/research/reference-papers/manuscript-2/) (`uv run python intercomparison/figures/make.py`), and [`references.bib`](../../docs/research/reference-papers/references.bib).
+The development build reads generated material in place: the numbers ledger, tables and figures from [`manuscript-2/`](../../docs/research/reference-papers/manuscript-2/) (`uv run python intercomparison/figures/make.py`), and [`references.bib`](../../docs/research/reference-papers/references.bib).
 
 ## Rules for the text
 
 - **Numbers.** Write every number as `\ledger{key}`. A year, a registered threshold or a count of figures goes on a `% ledger-allow:` line of the file that uses it. The check reads mathematics too: it stops at a constant in an equation, at the `1` of the subscript in `X_{i-1}`, and at the `64` of `x86-64`. A `% ledger-allow:` line covers its whole file, so every later use of a listed number passes.
-- **Pending numbers.** A number whose ledger entry does not exist yet is written `\pending{key}`, where `key` is the entry it will get (no digits in it, so the number check passes). It prints as a bold `[ledger: key]` in the PDF, so none can be missed. The follow-up that stores the result and adds the entry changes `\pending` to `\ledger`; the number check refuses a `\pending` key that the ledger already holds. Do not submit while any remain. Run `grep -rnF '\pending{' paper/palmer/sections` to list the lines that contain them.
+- **Missing evidence.** Resolve every pending quantity from hashed sources before submission. A number the ledger does not hold yet stays out of the text: store the result, add its entry, then write `\ledger{key}`. `main.tex` defines no `\pending` macro, and the submission build refuses one.
 - **Evidence classes.** Use the vocabulary of [`VALIDATION.md`](../../VALIDATION.md) exactly. A comparison never upgrades a status.
-- **scPDSI.** Out of the paper: no validation claim, no table row and no figure panel. Name it in Limitations (experimental since 3.4.0, lineage disclosed, rewrite under way), and in one sentence saying that the registered comparison also holds scPDSI hypotheses, which [`palmer-comparison.md`](../../docs/research/reference-papers/palmer-comparison.md#registered-results) reports.
+- **scPDSI.** Out of the paper: no validation claim, no table row and no figure panel. Name it in Limitations (experimental since 3.4.0, lineage disclosed, rewrite deferred), and in one sentence saying that the registered comparison also holds scPDSI hypotheses, which [`palmer-comparison.md`](../../docs/research/reference-papers/palmer-comparison.md#registered-results) reports.
 - **Fixtures.** Say that the standard-family fixtures in `tests/fixture/palmer/` are regression coverage generated by the library.
 - **Statements.** The AI-use, competing-interest, funding and acknowledgment texts come from [`disclosures.md`](../../docs/research/reference-papers/disclosures.md), and the Availability Statement from [`reproducibility.md`](../../docs/research/reference-papers/reproducibility.md), once the maintainer has approved them.
-- **Length.** The budgets sum to 7,050 words, against a limit of 7,500 for body text, acknowledgments and appendixes. The limit is from a search summary of the AMS page; `LIMIT` in `wordcount.py` holds it. The abstract (250 words at most), captions, tables and references are outside it.
+- **Length.** The budgets sum to 7,225 words, against a limit of 7,500 for body text, acknowledgments and appendixes. The limit is from a search summary of the AMS page, confirm before submission; `LIMIT` in `wordcount.py` holds it. The [AMS limits](https://www.ametsoc.org/ams/publications/author-information/formatting-and-manuscript-components/) are taken to exclude the availability statement, title page, abstract, captions, tables, figures and references; that list is unconfirmed. The internal budget includes availability. The abstract has its own 250-word limit. Check the final rendered counts because the source counter estimates citation lengths.
 
-## For the maintainer
+## Review and submission record
 
-- Affiliation and corresponding-author address in `main.tex`.
-- The working title.
-- Download the AMS LaTeX template and confirm its version (`ametsocV6.1`) and the length limit on the AMS pages.
+- #1945 tracks the paper. #1639 and #1953 landed. #1942 needs maintainer confirmation of the script, rerun record, Table 5 and inquiry. Keep #1626 open through #1647. Defer #1949 and #1634. The dependencies on #1634 for drafting and on Paper A for verification are superseded.
+- For #1608 and #1803 the maintainer sends the private inquiries. Record only roles, dates and outcomes. Follow up after 14 and 28 days and record nonresponse after 42 days. Recruit a drought scientist privately for #1811 and provide the review PDF.
+- Confirm the title and approve declarations under #1609. Complete the [archive rehearsal](../../docs/research/reference-papers/reproducibility.md#bundle-recipe), confirm all four identifiers, and update the software citations after registration.
+- Give a fresh verifier the manuscript, deposited files and primary sources. For #1647 record commands, environment, results and corrections for all displays, ledger values, allowlisted quantities, bibliography entries, pinned comparisons, independence and performance claims, defects and disclosures. The verifier independently selects and reruns at least two studies. Obtain a signed review of the report.
+- Seek domain feedback on operational relevance, independence, recursion and grid utility. Record the response to each comment. Then the author reads the manuscript and closes the findings. Version any revised deposits and repeat affected checks.
+- The maintainer checks identifiers, disclosures, cost worksheet, payment or waiver, cover letter, files and final proof. Submit only after sign-off. Close #1812 and #1945 after receipt of confirmation. Use the evidence for the March 8 review.

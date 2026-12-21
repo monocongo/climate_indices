@@ -1,4 +1,28 @@
 % budget: 450
 % Sources: #1644 outline; VALIDATION.md for every evidence class. scPDSI: no validation claim (#1765, #1740). No sensitivity study (#1634).
 \section{Limitations}\label{sec:limitations}
-To be drafted.
+Agreement has a different meaning in each experiment.
+Printed examples test particular stages at the precision of the printed inputs.
+The two AI transcriptions could share an error, and some columns have no independent arithmetic check.
+The operational series provides qualified independent external-product validation, with unmatched inputs and limited publication precision.
+The two code lineages share an NCDC ancestor. Their agreement can preserve a shared assumption or error, and agreement with the operational product cannot identify the program that produced it.
+Library-generated fixtures provide regression coverage only.
+
+% ledger-allow: 1985
+We did not obtain the PHDI atlas of Karl and Knight (1985) or \citet{heddinghaus1991}. We did not read the supporting information for \citet{jacobi2013} or read beyond the abstract of \citet{spade2020}.
+Our account of prior comparisons and PMDI provenance is consequently incomplete.
+The tests of establishment and abatement concern a specific set of inputs and duration factors. They cannot determine the most useful threshold for a water-management decision, or establish the source of every disagreement after several months of a spell.
+
+% ledger-allow: 3.4
+The library's self-calibrating PDSI (scPDSI), experimental since release 3.4, follows the Wells lineage through the Sibada port. Its provenance and redistribution questions remain separate from this evaluation.
+A clean-room rewrite of that path is deferred.
+The accompanying comparison report retains the registered self-calibrating hypotheses. We draw no validation conclusion for scPDSI here.
+
+The public Fortran source also uses a Julian leap rule and has synchronization and missing-temperature checks that appear defective on inspection. We did not exercise those checks.
+The preparation script excludes a block of soil records whose identifiers would otherwise collide with a division identifier.
+
+The grid run used a single soil dataset, rooting depth, calibration interval and potential evapotranspiration method.
+Available water capacity depends on how soil properties are mapped and integrated with depth. A fixed column cannot represent variation in rooting depth or access to groundwater.
+The monthly water balance also omits explicit snow storage and melt, irrigation and reservoir operations.
+We have no sensitivity experiment that would assign the divisional differences to these omissions, to capacity uncertainty or to the choice of calibration and climate inputs.
+Finally, a difference in Palmer class measures disagreement between classifications. Testing which classification better represents impacts would require independent observations of those impacts.

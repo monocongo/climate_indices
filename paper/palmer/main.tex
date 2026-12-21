@@ -2,29 +2,26 @@
 %% Venue: Journal of Hydrometeorology, Article. Build: sh paper/palmer/build.sh (see README.md).
 %% Every number is \ledger{key}; build.sh runs the check that enforces it.
 %% The AMS class and bibliography style when both are here, a stand-in otherwise (README.md, "AMS template").
-\newif\ifams
-\IfFileExists{ametsocV6.1.cls}{\IfFileExists{ametsocV6.bst}{\amstrue}{}}{}
-\ifams
-  \documentclass{ametsocV6.1}\newcommand{\refstyle}{ametsocV6}
-\else
-  \documentclass[12pt]{article}\input{fallback}\newcommand{\refstyle}{plainnat}
-\fi
+\input{format}
 \usepackage{booktabs}
 
 \input{../../docs/research/reference-papers/manuscript-2/numbers.tex}
-%% A number the ledger does not hold yet: \pending{key} names the entry it will get. It shows in the PDF,
-%% and has no digits, so check_numbers.py passes it. The hyphen is a break point, so a long key wraps. See README.md, "Rules for the text".
-\newcommand{\pending}[1]{\textbf{[ledger: {\ttfamily\hyphenchar\font=`\-\relax #1}]}}
-
+% ledger-allow: 0.05 1e-9
 %% Working title.
 \title{Validation, provenance, and performance of an open implementation of the Palmer drought indices}
 
-%% The affiliation and the corresponding-author address are the author's to supply.
-\authors{James Adams\aff{a}}
-\affiliation{\aff{a} Affiliation to be supplied}
+\authors{James Adams\correspondingauthor{James Adams, monocongo@gmail.com}}
+\affiliation{}
 
-%% Written last. AMS: one paragraph, at most 250 words.
-\abstract{To be written.}
+\abstract{How much can a choice of software change the Palmer Drought Severity Index (PDSI) for the same weather record?
+We traced an open implementation from water balance through spell assignment, checked intermediate values against printed examples and public Fortran code, and compared monthly outputs with the U.S. nClimDiv product across \ledger{divisions} climate divisions.
+The pooled median absolute PDSI difference from nClimDiv was \ledger{nclimdiv-pooled-median}, with \ledger{nclimdiv-within-share}\% of values within 0.05.
+Holding moisture anomalies and national duration factors fixed, two related spell recursions disagreed by more than $1\times10^{-9}$ in \ledger{diverge-rate}\% of division-months before corrections to end-of-record processing.
+In \ledger{diverge-category-share}\% of these disagreements the drought or wetness category changed.
+The threshold for establishing a spell accounted for most disagreements, while the largest difference arose from the offset used to test abatement.
+A post hoc experiment traced a separate dependence on division order in the public Fortran program to a dry-spell candidate retained across divisions. Its operational relevance is unknown.
+On five platforms the largest absolute difference between Rust and Python outputs within a platform was \ledger{parity-linux-x86-64-max-abs}.
+For studies that compare drought categories, reporting the recursion and treatment of unfinished spells alongside the inputs and calibration period makes the results easier to reproduce.}
 
 \begin{document}
 
@@ -41,9 +38,11 @@
 \input{sections/08-demonstration}
 \input{sections/09-limitations}
 \input{sections/10-summary}
+\clearpage
 \input{sections/acknowledgments}
 \input{sections/availability}
 
+\clearpage
 \bibliographystyle{\refstyle}
 \bibliography{../../docs/research/reference-papers/references}
 

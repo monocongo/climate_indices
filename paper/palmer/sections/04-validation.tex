@@ -4,12 +4,14 @@
 % #1942 is the later build that isolates the pdi.f carry-over.
 % ledger-allow: 1 2 1895 1933 1934 2022 0.05 0.01 0.02 1633
 \section{Validation}\label{sec:validation}
-The standard path is validated against four kinds of reference.
+We compare the standard path against four kinds of reference.
 Each is reported under the evidence class that \texttt{VALIDATION.md} gives it, and no comparison below changes a class.
 Printed worked examples give stage-level evidence.
 The operational nClimDiv product gives qualified independent external-product validation.
 The public \texttt{pdi.f} and one further implementation give a cross-implementation comparison, pre-registered under the tag \texttt{prereg/1633-1} before the runs.
 Table~\ref{tab:implementations} lists the runs and Table~\ref{tab:hypotheses} the registered hypotheses and their verdicts.
+Tables~\ref{tab:first-stage} and~\ref{tab:agreement} summarize stage and final differences.
+Table~\ref{tab:pdi-per-process} separates the process configurations.
 For the ``same class'' criterion, the maximum absolute difference must not exceed \ledger{perproc-tolerance} in any division, with matching missing values.
 The library generated the standard-family outputs in \texttt{tests/fixture/palmer/} for regression coverage only.
 
@@ -69,7 +71,8 @@ The array that holds it is not reset between divisions, so a division reads the 
 Clearing the $X_2$ array before each division makes the one-process and per-division runs agree every month.
 Without that reset, PDSI differs by more than \ledger{perproc-tolerance} in \ledger{isolation-one-process-pdsi-months} months of \ledger{isolation-one-process-pdsi-divisions} divisions, with identical Z-Index.
 The library computes each division alone and shows no such dependence.
-We tested several builds with one compiler on one platform.
+For the published build, the original Linux comparison reported \ledger{isolation-class-original} PDSI class changes and the macOS rerun found \ledger{isolation-class-rerun}.
+This discrepancy remains unexplained. The original script was unavailable.
 According to drought.gov, the public file differs from NCEI's operational code. Whether the operational run has this dependence is unknown.
 
 The skipped update is prior work.
@@ -78,7 +81,7 @@ We did not find the carry-over between divisions described in the sources we rea
 We have not read \citet{heddinghaus1991}, so we do not call it new.
 
 \subsection{Other implementations, stage by stage}
-We ran the MATLAB tool \texttt{JonKing93/pdsi}\footnote{\url{https://github.com/JonKing93/pdsi/tree/9a636117577f476a93f206897fb91dc94d4eddc2}} unmodified under GNU Octave on the same inputs.
+We ran the MATLAB tool \texttt{JonKing93/pdsi} (revision in Table~\ref{tab:implementations}) unmodified under GNU Octave on the same inputs.
 Its constants and spell logic read like the NCEI lineage, but its documentation states no derivation, so its independence from \texttt{pdi.f} is not established.
 Table~\ref{tab:first-stage} reports exploratory attribution to the first compared stage outside the equivalence tolerance.
 We skipped stages that either implementation did not expose. No difference above reporting precision remained unattributed.
@@ -91,49 +94,49 @@ Against nClimDiv its PDSI falls in the product's class in \ledger{agree-jonking9
 No run removes one of the candidate causes, a spin-up of the soil-moisture model among them, so the study does not say which accounts for the difference.
 These comparisons leave the evidence classes unchanged. Disagreement does not establish which implementation is right.
 
-\begin{table}[t]
-\caption{Implementations and configurations.}\label{tab:implementations}
-\footnotesize
+\begin{table}[htbp]
+\caption{Implementations and configurations. P0 uses native inputs and P1 uses supplied PE.}\label{tab:implementations}
+\footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table1-implementations.tex}
 \end{table}
 
-\begin{table}[t]
-\caption{Registered hypotheses and verdicts.}\label{tab:hypotheses}
-\footnotesize
+\begin{table}[htbp]
+\caption{Registered hypotheses and verdicts. Pass gives the number of divisions meeting the criterion.}\label{tab:hypotheses}
+\footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table2-hypotheses.tex}
 \end{table}
 
-\begin{table}[t]
+\begin{table}[htbp]
 \caption{First differing stage, by pair.}\label{tab:first-stage}
-\footnotesize
+\footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table3-first-stage.tex}
 \end{table}
 
-\begin{table}[t]
-\caption{Final-index agreement.}\label{tab:agreement}
-\footnotesize
+\begin{table}[htbp]
+\caption{Final-index agreement. Change is the percentage changing class between implementations. Same gives agreement with the nClimDiv class for product comparisons.}\label{tab:agreement}
+\footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table4-agreement.tex}
 \end{table}
 
-\begin{table}[t]
+\begin{table}[htbp]
 \caption{\texttt{pdi.f} against the library, with all divisions in one process and with one process per division (post hoc). Months counts the division-months that differ by more than \ledger{perproc-tolerance}, Divisions the divisions that hold them, and Max is the largest absolute difference.}\label{tab:pdi-per-process}
-\footnotesize
+\footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table5-pdi-per-process.tex}
 \end{table}
 
-\begin{figure}[t]
+\begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{../../docs/research/reference-papers/manuscript-2/figures/figure1-stage-chain.pdf}
 \caption{Stage chain by pair.}\label{fig:stage-chain}
 \end{figure}
 
-\begin{figure}[t]
+\begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{../../docs/research/reference-papers/manuscript-2/figures/figure2-months-from-end.pdf}
 \caption{Differing PDSI months across divisions by year before the end of the record (post hoc). Years with no differences are blank.}\label{fig:months-from-end}
 \end{figure}
 
-\begin{figure}[t]
+\begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{../../docs/research/reference-papers/manuscript-2/figures/figure3-max-d-ecdf.pdf}
 \caption{Per-division maximum difference.}\label{fig:max-d}
