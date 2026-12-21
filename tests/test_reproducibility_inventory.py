@@ -136,7 +136,8 @@ def test_palmer_discrepancies_match_the_study_records() -> None:
         fields, section = entries[row["id"]]
         expected = " | ".join(row[f] for f in ("comparison", "configuration", "size", "cause", "history"))
         assert fields == expected, row["id"]
-        assert f"#{row['issue']}" in section and row["reproduction"] in section, row["id"]
+        assert re.search(rf"[Ss]tudy \[#{row['issue']}\]", section), row["id"]
+        assert row["reproduction"] in section, row["id"]
     header, _, *counts = text.split("| Package | ", 1)[1].split("\n\n", 1)[0].splitlines()
     packages = [line.strip("|").split(" | ")[0].strip() for line in counts]
     assert sorted(packages) == sorted({row["package"] for row in rows} | {"Total"})
