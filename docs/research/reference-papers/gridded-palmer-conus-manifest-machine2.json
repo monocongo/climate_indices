@@ -1,0 +1,130 @@
+{
+  "software": {
+    "distribution": "climate_indices",
+    "version": "3.3.0",
+    "repository_url": "https://github.com/monocongo/climate_indices",
+    "git_commit": "6f435f92bb1f2f03693f86364e41fe99eed41265",
+    "git_commit_source": "source-checkout",
+    "git_dirty": false
+  },
+  "environment": {
+    "python": "3.14.7",
+    "numpy": "2.4.6",
+    "platform": "Linux-7.0.0-1021-aws-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "native_extension": "0.1.1"
+  },
+  "uv_lock_sha256": "76d38ec4b6015904fad8a397a85a737b3e3f8c0f9162efe3e04d69b525689798",
+  "tier": {
+    "months": 528,
+    "lat": 596,
+    "lon": 1385,
+    "land_cells": 469758,
+    "zero_land_cell_months": 2291008,
+    "content_sha256": "b8f5cad31c4ea3578bdd70d0cf53b7e04183a01a4eb346ef709e52a79c4433ce"
+  },
+  "inputs": {
+    "software": {
+      "distribution": "climate_indices",
+      "version": "3.3.0",
+      "repository_url": "https://github.com/monocongo/climate_indices",
+      "git_commit": "6f435f92bb1f2f03693f86364e41fe99eed41265",
+      "git_commit_source": "source-checkout",
+      "git_dirty": false
+    },
+    "stride": 1,
+    "cells": 469758,
+    "prcp": {
+      "size": 1799212297,
+      "sha256": "cb0e87d5f6e054bafded01eea1d3154efb7f7b3b4a3aac4d05a469439327fb59",
+      "crc32": "j8L+aw=="
+    },
+    "tavg": {
+      "size": 1526010887,
+      "sha256": "26061ee94c6b1d7c3dc4f5a49574d6095d99a30077a0a4099a379c98b7d62a9a",
+      "crc32": "tXFodg=="
+    },
+    "usgs_awc": {
+      "size": 1107534422,
+      "sha256": "d31bca9a73a3bd5cd68c8a769e35bf1948d17cb58e56e10dad5f1b71c91bf2b5",
+      "crc32": "q6TDcg=="
+    },
+    "awc_filled_cells_full_grid": 6,
+    "awc_missing_cells": 0,
+    "awc_inches_quantiles": [
+      1.0,
+      4.341786639850982,
+      5.3750457024154965,
+      6.340051548769195,
+      21.977562077341336
+    ],
+    "cells_with_nonfinite_precip": 0,
+    "cells_with_nonfinite_pet": 0,
+    "pet_seconds": 12.65854605300001,
+    "awc_seconds": 37.32714179100003,
+    "prepare_seconds": 68.96947206499999,
+    "prepare_peak_rss_bytes": 11247050752
+  },
+  "calibration_years": [
+    1981,
+    2024
+  ],
+  "driver": {
+    "mode": "process",
+    "workers": 4
+  },
+  "cells": 469758,
+  "outputs": {
+    "awc": {
+      "sha256_float64": "d0d843bbff2d7dcc47d5f165225a68865ce72816e631e29d18e011a0b2f8fc8f",
+      "sha256_float32": "f4c5b43894263f9a0471b9992f79a5dd67d539e7d7359426c8ecc720028be1fa"
+    },
+    "pet": {
+      "sha256_float64": "12b04fd82090ad9e7567478fa570f6c5c4a75e4f3565a33d5a4d58e3efc6430b",
+      "sha256_float32": "a85c76051bc7c713da0cadd249c251dfeeb8a2c3959b80e79122d3d000c12352"
+    },
+    "pdsi": {
+      "sha256_float64": "9d4963766d76979bd18a85ce01fd8bf6409ee54b0ee8ca01076cffd2654d1faa",
+      "sha256_float32": "e917c25ccb6f283f3482e1d1fd55d0b8da73eff6b1e392aff5cdad576cf7f47d"
+    },
+    "phdi": {
+      "sha256_float64": "bac95b42a97a659f3f7ee378495eb3b10b6a062dbe4e4ad0bb549452b0f01a14",
+      "sha256_float32": "ab49ab7c10d3bf14a53b89262cb4b9267e366b150538808c1041e4575349fdc8"
+    },
+    "pmdi": {
+      "sha256_float64": "a9c2ea58301b0f8150416ce8aa3b7087aa882264c6f8ee66709054316af6c313",
+      "sha256_float32": "0bf86cb10d9318a89ececf24dc05172ac062e7ea498be31e16ddf6cb85484df3"
+    },
+    "zindex": {
+      "sha256_float64": "91c0ab0fa9dccad61a97837a7590d6472a235db41600f06258936907edfae6e3",
+      "sha256_float32": "729a9a032dcf27f3c54506729cd6fba6d2ed87066e92f0ae18969fac0e4796b8"
+    },
+    "scpdsi": {
+      "sha256_float64": "c65eb7ed29c14f591db37032e5543714b0edebc4ccd9eebbb1a4807f1a600636",
+      "sha256_float32": "b8d648670e08b9b39d9ad6ab666ab68804a5558aaafe322f09a0278aebe6fa7c"
+    },
+    "scphdi": {
+      "sha256_float64": "08a7c193e2a26d18aab4291bf916a7ba1c382cd5a3133824f1b6163b8912c454",
+      "sha256_float32": "495c7c785670a3d53eeb0aef39cf4d3a358a47b3fdf6ab555389b7ebf0fe939c"
+    },
+    "scpmdi": {
+      "sha256_float64": "a2711d531e6e800f3a653b2ebec96a2fa0b7335e8499c33e3190c544e172e785",
+      "sha256_float32": "dbe4d5cc5534ae241eaf4aa8821a235202bff8c6900b057e63e8d1d748b6288b"
+    },
+    "sczindex": {
+      "sha256_float64": "ed81eef4f55aa7c0809333303f4e1a53a89f7c7d68e2125e0cac25b5d38a301d",
+      "sha256_float32": "e0ab45a595b5de2bd0e10babe67814508c15d86d39c91139d5abd06be84d059b"
+    }
+  },
+  "failures": {
+    "pdsi": {},
+    "scpdsi": {
+      "ConvergenceError": 27
+    }
+  },
+  "seconds": {
+    "pdsi": 58.817559762999736,
+    "scpdsi": 108.35670275099983,
+    "total": 226.18662041399966
+  }
+}

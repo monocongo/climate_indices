@@ -882,6 +882,111 @@
    "text": "1931",
    "value": 1931
   },
+  "conus-divisions": {
+   "metric": "per_division.pdsi",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "344",
+   "value": 344
+  },
+  "conus-h1-outputs-compared": {
+   "metric": "outputs",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-manifest-run2.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "10",
+   "value": 10
+  },
+  "conus-h2-cells": {
+   "metric": "cells",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-parity.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "4,698",
+   "value": 4698
+  },
+  "conus-h2-pdsi-max-abs-difference": {
+   "metric": "outputs.pdsi.max_abs_difference",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-parity.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "0",
+   "value": 0.0
+  },
+  "conus-h2-phdi-max-abs-difference": {
+   "metric": "outputs.phdi.max_abs_difference",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-parity.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "0",
+   "value": 0.0
+  },
+  "conus-h2-pmdi-max-abs-difference": {
+   "metric": "outputs.pmdi.max_abs_difference",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-parity.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "0",
+   "value": 0.0
+  },
+  "conus-h2-zindex-max-abs-difference": {
+   "metric": "outputs.zindex.max_abs_difference",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-parity.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "0",
+   "value": 0.0
+  },
+  "conus-land-cells": {
+   "metric": "cells.land",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "469,758",
+   "value": 469758
+  },
+  "conus-pdsi-failures": {
+   "metric": "failures.pdsi",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-manifest-a2.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "0",
+   "value": 0
+  },
+  "conus-pdsi-mad-max": {
+   "metric": "summary_across_divisions.pdsi.median_abs_difference.max",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "2.355",
+   "value": 2.3552014659574554
+  },
+  "conus-pdsi-mad-median": {
+   "metric": "summary_across_divisions.pdsi.median_abs_difference.median",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "0.553",
+   "value": 0.5531149025803159
+  },
+  "conus-pdsi-mad-min": {
+   "metric": "summary_across_divisions.pdsi.median_abs_difference.min",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "0.239",
+   "value": 0.2389335223689527
+  },
+  "conus-pdsi-mad-p10": {
+   "metric": "summary_across_divisions.pdsi.median_abs_difference.p10",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "0.329",
+   "value": 0.32905886353495295
+  },
+  "conus-pdsi-mad-p90": {
+   "metric": "summary_across_divisions.pdsi.median_abs_difference.p90",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "1.119",
+   "value": 1.1186053588840204
+  },
+  "conus-pdsi-r-median": {
+   "metric": "summary_across_divisions.pdsi.pearson_r.median",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "0.950",
+   "value": 0.9500233950761211
+  },
   "diverge-category-months": {
    "metric": "category_changes.months",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
@@ -2621,6 +2726,30 @@
    "sha256": "d47d0049998097fe0beba7ef3e681b88937ab2e3631cc139311ab3607f843778",
    "study": "refimpl-35-performance"
   },
+  "docs/research/reference-papers/gridded-palmer-conus-divisions.json": {
+   "sha256": "75728abe1b0971e4581451e21721075d7ad90da2c73b5a461e6a51256dea4d07",
+   "study": "refimpl-37-gridded-palmer"
+  },
+  "docs/research/reference-papers/gridded-palmer-conus-manifest-a2.json": {
+   "sha256": "d6352861d0e70eb1a7cf841aa76e77415c80fe807a414ceba9813143551396e2",
+   "study": "refimpl-37-gridded-palmer"
+  },
+  "docs/research/reference-papers/gridded-palmer-conus-manifest-run2.json": {
+   "sha256": "b341bccd7f9066240f9bab660404b4792e078c7aacc672f492495b4d85bc2cc6",
+   "study": "refimpl-37-gridded-palmer"
+  },
+  "docs/research/reference-papers/gridded-palmer-conus-manifest.json": {
+   "sha256": "5c125175d3f29c1a3706df38c2972a6cedabeaf4c7c9fb4fac768108feb08df3",
+   "study": "refimpl-37-gridded-palmer"
+  },
+  "docs/research/reference-papers/gridded-palmer-conus-maps.npz": {
+   "sha256": "6b63ac7c1b56a1d735096de5f2422d3c338adceb3ffed31d9f531d9f1862ef40",
+   "study": "refimpl-37-gridded-palmer"
+  },
+  "docs/research/reference-papers/gridded-palmer-conus-parity.json": {
+   "sha256": "4e26e0772bddff9bcc84f15d9784f23ead81cec198e31635baef3a183353dcaf",
+   "study": "refimpl-37-gridded-palmer"
+  },
   "docs/research/reference-papers/palmer-comparison-prereg.md": {
    "sha256": "865aa7385461abd8316c1b9fba2f46bc2dc99c438dfe18d3b532ed2f4b1d808d",
    "study": "refimpl-31-palmer"
@@ -2679,6 +2808,14 @@
   "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz": {
    "sha256": "e41726de7db4795a5a40cd6110bf193bd6178e22bdc2286cb124bc39b1fad119",
    "study": "refimpl-34-parity"
+  },
+  "tests/fixture/nclimdiv/divisions.json": {
+   "sha256": "1e2a807c89cfde40fe5472d27c4b0112c401ae3059451a1eeb37e36fde0ec766",
+   "study": "refimpl-37-gridded-palmer"
+  },
+  "tests/fixture/nclimdiv/pdsi.npy": {
+   "sha256": "cf023f1c3e34ebfe1874eba27124c437ef767b6e180009569cf39ea89e14d787",
+   "study": "refimpl-37-gridded-palmer"
   }
  },
  "studies": {
@@ -2713,6 +2850,13 @@
     "benchmarks/results/palmer_performance_grid_20261205T232246Z.json"
    ],
    "revision": "379c696243f8a652a751aef09193df0803439606"
+  },
+  "refimpl-37-gridded-palmer": {
+   "harness_commit": "ba0f6fa4e3e00af108e6cb17a89424c6e6bcf71b",
+   "manifest": "docs/research/reference-papers/gridded-palmer-conus-manifest-a2.json",
+   "manifest_sha256": "d6352861d0e70eb1a7cf841aa76e77415c80fe807a414ceba9813143551396e2",
+   "preregistration": "prereg/1639-1",
+   "protocol_version": "1.1.0"
   }
  }
 }

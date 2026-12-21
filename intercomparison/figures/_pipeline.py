@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import io
 import json
 import math
 import re
@@ -19,6 +20,8 @@ from pathlib import Path
 from typing import Any
 
 import matplotlib as mpl
+import numpy as np
+from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,6 +42,22 @@ STORES35 = {
     "library": "palmer_performance_library_20261205T231309Z.json",
     "grid": "palmer_performance_grid_20261205T232246Z.json",
 }
+
+# REFIMPL-37, the gridded CONUS Palmer demonstration: its committed records, and the nClimDiv fixture the
+# divisional comparison read. The 7.4 GiB grid is not committed; the maps come from a small extract of it.
+STUDY37 = "refimpl-37-gridded-palmer"
+DIR37 = ROOT / "docs/research/reference-papers"
+MANIFEST37 = DIR37 / "gridded-palmer-conus-manifest-a2.json"
+MANIFEST37_FIRST, MANIFEST37_SECOND = (
+    DIR37 / "gridded-palmer-conus-manifest.json",
+    DIR37 / "gridded-palmer-conus-manifest-run2.json",
+)
+DIVISIONS37 = DIR37 / "gridded-palmer-conus-divisions.json"
+PARITY37 = DIR37 / "gridded-palmer-conus-parity.json"
+MAPS37 = DIR37 / "gridded-palmer-conus-maps.npz"
+NCLIMDIV = ROOT / "tests/fixture/nclimdiv"
+NCLIMDIV_START_YEAR = 1895  # the fixtures run from January 1895
+MAP_LATITUDE = 38.0  # near the middle of CONUS; the map's x axis is scaled by its cosine
 
 # Pairs of the REFIMPL-31 comparison, in the order the tables and figures show them: library
 # backends, the pdsi() lineage, the scpdsi() lineage, then every pair against nClimDiv.
@@ -167,6 +186,13 @@ class Ledger:
     def text(self, path: Path, study: str) -> str:
         return self._read(path, study).decode("utf-8")
 
+    def array(self, path: Path, study: str) -> Any:
+        """The array of a ``.npy`` file, or the arrays of a ``.npz`` file, parsed from the bytes that are hashed."""
+        key = rel(path)
+        if key not in self._parsed:
+            self._parsed[key] = np.load(io.BytesIO(self._read(path, study)), allow_pickle=False)
+        return self._parsed[key]
+
     def _cite(self, key: str, paths: Sequence[Path]) -> tuple[list[str], str]:
         """The names and the one study of ``paths``, after checking that ``key`` is new and every path was read."""
         if not KEY.fullmatch(key):
@@ -236,6 +262,49 @@ def study31(ledger: Ledger) -> None:
         "preregistration": metrics["preregistration"],
         "protocol_version": metrics["protocol_version"],
     }
+
+
+def study37(ledger: Ledger) -> None:
+    """Record the registered REFIMPL-37 run, after checking that its divisional record and map extract cite its manifest and one set of division polygons."""
+    manifest = ledger.json(MANIFEST37, STUDY37)
+    digest = ledger.sources[rel(MANIFEST37)]["sha256"]
+    maps = ledger.array(MAPS37, STUDY37)
+    divisions = ledger.json(DIVISIONS37, STUDY37)
+    if divisions["run_manifest_sha256"] != digest or str(maps["run_manifest_sha256"]) != digest:
+        raise SystemExit("the divisional record and the map extract do not both cite the committed manifest")
+    if str(maps["shapefile_sha256"]) != divisions["shapefile"]["sha256"]:
+        raise SystemExit("the map extract and the divisional record were not made from the same division polygons")
+    ledger.studies[STUDY37] = {
+        "manifest": rel(MANIFEST37),
+        "manifest_sha256": digest,
+        "harness_commit": manifest["software"]["git_commit"],
+        "preregistration": "prereg/1639-1",
+        "protocol_version": "1.1.0",
+    }
+
+
+def paint_divisions(maps: Any, values: np.ndarray) -> np.ndarray:
+    """One value per division, in the extract's ``codes`` order, as a grid: each cell takes its division's value."""
+    division = maps["division"]
+    return np.where(division >= 0, values[np.maximum(division, 0)], np.nan).astype(np.float32)
+
+
+def draw_map(ax: Axes, maps: Any, grid: np.ndarray, **options: Any) -> Any:
+    """``grid`` on the extract's cells as an equirectangular map, its x axis scaled by cos(:data:`MAP_LATITUDE`).
+
+    The extract stores latitude north to south, as nClimGrid does. Returns the image, for a colour bar.
+    """
+    lat, lon = maps["lat"].astype(np.float64), maps["lon"].astype(np.float64)
+    if not (lat[0] > lat[-1] and lon[0] < lon[-1]):
+        raise SystemExit("the map extract is not stored north to south and west to east")
+    half_y, half_x = (lat[0] - lat[1]) / 2, (lon[1] - lon[0]) / 2
+    return ax.imshow(
+        grid,
+        extent=(lon[0] - half_x, lon[-1] + half_x, lat[-1] - half_y, lat[0] + half_y),
+        aspect=1 / np.cos(np.radians(MAP_LATITUDE)),
+        interpolation="nearest",
+        **options,
+    )
 
 
 def performance(ledger: Ledger, command: str) -> tuple[Path, dict[str, Any]]:

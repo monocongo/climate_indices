@@ -19,7 +19,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _pipeline import ROOT, Ledger, study31  # noqa: E402
+from _pipeline import ROOT, Ledger, study31, study37  # noqa: E402
 
 OUT = ROOT / "docs/research/reference-papers/manuscript-2"
 GENERATED = ("figures", "tables", "numbers.json", "numbers.tex")  # what a run writes; the rest is hand-written
@@ -36,12 +36,15 @@ MODULES = (
     "m2_fig3_max_d_ecdf",
     "m2_fig4_divergence_rate",
     "m2_fig5_performance_grid",
+    "m2_fig_conus_drought_month",
+    "m2_fig_conus_division_difference",
 )
 
 
 def build(out: Path) -> None:
     ledger = Ledger()
     study31(ledger)  # refuse mismatched stores before anything is rendered
+    study37(ledger)
     for name in MODULES:
         importlib.import_module(name).render(out, ledger)
     ledger.write(out)

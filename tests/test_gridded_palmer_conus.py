@@ -5,14 +5,18 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 import warnings
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import numpy as np
 import pytest
 import xarray as xr
+import zarr
 
 from climate_indices import provenance
 from climate_indices.drought import palmer
@@ -30,6 +34,15 @@ CELLS = ((0, 0), (0, 1), (1, 1), (1, 2))
 ROWS, COLS = [row for row, _ in CELLS], [col for _, col in CELLS]
 # what prepare records about its inputs, with each file's key standing in for its checksum
 PREPARED = {"stride": 1, **{key: {"sha256": key} for key in ("prcp", "tavg", "usgs_awc")}}
+
+
+@pytest.fixture(autouse=True)
+def _keep_library_log_level() -> Iterator[None]:
+    """``main`` quiets the library's logger for the process; give the level back to the tests that follow."""
+    log = logging.getLogger("climate_indices")
+    level = log.level
+    yield
+    log.setLevel(level)
 
 
 @pytest.fixture(name="npz")
@@ -507,3 +520,577 @@ def test_parity_of_a_sample_reports_the_largest_difference(npz: Path) -> None:
         assert record["outputs"][name]["sign_mismatches"] == 0
         assert record["outputs"][name]["finite_pairs"] == 3 * MONTHS
     assert palmer._native is not None
+
+
+# ---- compare: two runs, cell by cell (REFIMPL-37 second-machine rerun) ----
+
+
+def _run(npz: Path, out: Path) -> Path:
+    conus.run_suite(npz, LAT, LON, out, {"content_sha256": "abc"}, workers=1, mode="serial")
+    return out
+
+
+def _compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> dict[str, Any]:
+    conus.compare(run_a, run_b, npz_a, npz_b, out)
+    return json.loads(out.read_text())
+
+
+def _edit_store(run: Path, name: str, edits: dict[tuple[int, int, int], float], *, update_manifest: bool) -> None:
+    """Set stored values at ``(month, lat index, lon index)``; optionally keep the manifest's digest true to the store."""
+    group = zarr.open_group(run / "palmer.zarr", mode="r+")
+    for (month, row, col), value in edits.items():
+        group[name][month, row, col] = value
+    if update_manifest:
+        manifest = json.loads((run / "manifest.json").read_text())
+        with xr.open_zarr(run / "palmer.zarr", consolidated=False) as grid:
+            values = grid[name].isel(lat=xr.DataArray(ROWS, dims="cell"), lon=xr.DataArray(COLS, dims="cell")).values
+        manifest["outputs"][name]["sha256_float32"] = prototype._digest(values[np.newaxis])
+        (run / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+
+
+def _changed(record: dict[str, Any], section: str = "stored_outputs") -> list[str]:
+    return [name for name, measures in record[section].items() if measures["differing"]]
+
+
+def test_compare_finds_identical_runs_identical(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    out = tmp_path / "compare.json"
+
+    assert (
+        conus.main(
+            [
+                "compare",
+                "--run-a",
+                str(run_a),
+                "--run-b",
+                str(run_b),
+                "--npz-a",
+                str(npz),
+                "--npz-b",
+                str(npz),
+                "--out",
+                str(out),
+            ]
+        )
+        == 0
+    )
+
+    record = json.loads(out.read_text())
+    assert set(record["stored_outputs"]) == {*conus.STANDARD, *conus.SELF_CALIBRATED, "pet", "awc"}
+    assert set(record["prepared_inputs"]) == {"precip", "pet", "awc"}
+    for section in ("stored_outputs", "prepared_inputs"):
+        for name, measures in record[section].items():
+            assert measures["differing"] == 0, name
+            assert measures["nan_position_mismatches"] == measures["sign_mismatches"] == 0, name
+            assert measures["max_abs_difference"] == measures["max_relative_difference"] == 0.0, name
+            assert measures["largest"] == [], name
+    for name, measures in record["stored_outputs"].items():
+        assert measures["digests_equal"] == {"sha256_float64": True, "sha256_float32": True}, name
+    for name, measures in record["prepared_inputs"].items():
+        assert measures["digest_equal"] is True, name
+    assert record["stored_outputs"]["pdsi"]["compared"] == 3 * MONTHS
+    assert record["stored_outputs"]["awc"]["compared"] == 3
+    assert record["failures"]["pdsi"]["equal"] is True
+    assert record["failures"]["bytes_equal"] is True
+    assert record["runs"]["a"]["manifest_sha256"] == hashlib.sha256((run_a / "manifest.json").read_bytes()).hexdigest()
+    assert {"software", "environment", "uv_lock_sha256"} <= set(record)
+
+
+def test_compare_locates_and_sizes_one_perturbed_cell(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    # month 100 is May 1989; cell (row 0, col 1) is 31.0 N, 99.0 W
+    with xr.open_zarr(run_a / "palmer.zarr", consolidated=False) as grid:
+        before = float(grid["pdsi"].values[100, 0, 1])
+    step = 0.75 if before > 0 else -0.75  # away from zero, so the sign does not change
+    _edit_store(run_b, "pdsi", {(100, 0, 1): before + step}, update_manifest=True)
+
+    record = _compare(run_a, run_b, npz, npz, tmp_path / "compare.json")
+
+    assert _changed(record) == ["pdsi"]
+    pdsi = record["stored_outputs"]["pdsi"]
+    after = float(np.float32(before + step))
+    size = abs(after - before)
+    assert pdsi["differing"] == 1
+    assert pdsi["digests_equal"] == {"sha256_float64": True, "sha256_float32": False}
+    assert pdsi["max_abs_difference"] == pytest.approx(size, abs=1e-6)
+    assert pdsi["max_relative_difference"] == pytest.approx(size / max(abs(before), abs(after)), rel=1e-4)
+    assert pdsi["at_least"] == {"0.005": 1, "0.5": 1, "1.0": 0}
+    assert pdsi["one_ulp"] == 0
+    assert pdsi["more_than_one_ulp"] == 1
+    assert pdsi["nan_position_mismatches"] == pdsi["sign_mismatches"] == 0
+    assert pdsi["largest"] == [
+        {"lat": 31.0, "lon": -99.0, "month": "1989-05", "a": before, "b": after, "abs_difference": pytest.approx(size)}
+    ]
+    assert record["stored_outputs"]["phdi"]["digests_equal"] == {"sha256_float64": True, "sha256_float32": True}
+    assert record["prepared_inputs"]["pet"]["differing"] == 0
+
+
+def test_compare_counts_a_one_float32_spacing_difference_apart_from_a_larger_one(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    with xr.open_zarr(run_a / "palmer.zarr", consolidated=False) as grid:
+        first, second = float(grid["pdsi"].values[10, 0, 0]), float(grid["pdsi"].values[11, 0, 0])
+    _edit_store(
+        run_b,
+        "pdsi",
+        {(10, 0, 0): float(np.nextafter(np.float32(first), np.float32(np.inf))), (11, 0, 0): second + 1e-3},
+        update_manifest=True,
+    )
+
+    pdsi = _compare(run_a, run_b, npz, npz, tmp_path / "compare.json")["stored_outputs"]["pdsi"]
+
+    assert (pdsi["differing"], pdsi["one_ulp"], pdsi["more_than_one_ulp"]) == (2, 1, 1)
+    assert pdsi["max_ulp_distance"] > 1
+    assert pdsi["at_least"] == {"0.005": 0, "0.5": 0, "1.0": 0}
+
+
+@pytest.mark.parametrize("fault", ["NaN", "sign", "zero"])
+def test_compare_detects_a_nan_flip_and_a_sign_flip(npz: Path, tmp_path: Path, fault: str) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    with xr.open_zarr(run_a / "palmer.zarr", consolidated=False) as grid:
+        before = float(grid["pdsi"].values[200, 1, 2])
+    assert before != 0.0
+    after = {"NaN": np.nan, "sign": -before, "zero": 0.0}[fault]
+    _edit_store(run_b, "pdsi", {(200, 1, 2): after}, update_manifest=True)
+
+    pdsi = _compare(run_a, run_b, npz, npz, tmp_path / "compare.json")["stored_outputs"]["pdsi"]
+
+    assert pdsi["differing"] == 1
+    assert pdsi["nan_position_mismatches"] == (1 if fault == "NaN" else 0)
+    # as in the parity record, a value that becomes exactly 0 no longer has its sign
+    assert pdsi["sign_mismatches"] == (0 if fault == "NaN" else 1)
+    # the pair with a NaN has no difference to size
+    assert pdsi["compared"] == 3 * MONTHS - (1 if fault == "NaN" else 0)
+    assert (pdsi["largest"] == []) == (fault == "NaN")
+
+
+def test_compare_lists_the_largest_differences_largest_first(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    with xr.open_zarr(run_a / "palmer.zarr", consolidated=False) as grid:
+        stored = grid["pdsi"].values
+    edits = {(month, 0, 0): float(stored[month, 0, 0]) + 0.01 * (month + 1) for month in range(25)}
+    _edit_store(run_b, "pdsi", edits, update_manifest=True)
+
+    pdsi = _compare(run_a, run_b, npz, npz, tmp_path / "compare.json")["stored_outputs"]["pdsi"]
+
+    assert pdsi["differing"] == 25
+    assert [entry["month"] for entry in pdsi["largest"][:3]] == ["1983-01", "1982-12", "1982-11"]
+    assert len(pdsi["largest"]) == conus.LARGEST == 20
+    sizes = [entry["abs_difference"] for entry in pdsi["largest"]]
+    assert sizes == sorted(sizes, reverse=True)
+
+
+def test_compare_counts_an_infinity_that_the_other_run_does_not_store(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    _edit_store(run_b, "pdsi", {(200, 1, 2): np.inf}, update_manifest=True)
+
+    pdsi = _compare(run_a, run_b, npz, npz, tmp_path / "compare.json")["stored_outputs"]["pdsi"]
+
+    assert (pdsi["differing"], pdsi["infinity_mismatches"]) == (1, 1)
+    assert pdsi["nan_position_mismatches"] == pdsi["sign_mismatches"] == 0
+    assert pdsi["compared"] == 3 * MONTHS - 1  # a pair with an infinity is not finite
+    assert pdsi["largest"] == []  # and has no difference to size; the counter is the record of it
+
+
+def test_cell_differences_takes_a_shared_infinity_as_equal_without_a_warning() -> None:
+    values = np.array([[np.inf, -np.inf, 1.0]], dtype=np.float32)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        found = conus.cell_differences(values, values.copy(), np.zeros(3), np.zeros(3))
+
+    assert (found["differing"], found["infinity_mismatches"], found["compared"]) == (0, 0, 1)
+
+
+def test_cell_differences_counts_a_difference_of_exactly_half_a_unit_as_reaching_it() -> None:
+    first = np.zeros((1, 2), dtype=np.float32)
+    second = np.array([[0.5, np.nextafter(np.float32(0.5), np.float32(0))]], dtype=np.float32)
+
+    found = conus.cell_differences(first, second, np.zeros(2), np.zeros(2))
+
+    assert found["at_least"]["0.5"] == 1  # A7: a difference that reaches 0.5 is not explained
+
+
+def test_cell_differences_keeps_the_largest_of_many_differences_within_one_month() -> None:
+    cells = 3 * conus.LARGEST
+    first = np.zeros((1, cells), dtype=np.float32)
+    second = first + np.arange(1, cells + 1, dtype=np.float32)  # every cell differs, by 1 to 60
+
+    found = conus.cell_differences(first, second, np.arange(cells, dtype=float), np.zeros(cells))
+
+    assert found["differing"] == cells
+    sizes = [entry["abs_difference"] for entry in found["largest"]]
+    assert sizes == [float(size) for size in range(cells, cells - conus.LARGEST, -1)]
+    assert [entry["lat"] for entry in found["largest"]][:2] == [float(cells - 1), float(cells - 2)]
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_ordered_counts_neighbouring_floats_across_zero_as_one_step(dtype: type[np.floating[Any]]) -> None:
+    tiny = np.finfo(dtype).smallest_subnormal
+    values = np.array([-2 * tiny, -tiny, -0.0, 0.0, tiny, 2 * tiny], dtype=dtype)
+
+    steps = np.diff(conus._ordered(values).astype(np.int64))
+
+    # -0.0 and 0.0 are one value; every other neighbour pair is one representable step apart
+    assert steps.tolist() == [1, 1, 0, 1, 1]
+
+
+def test_cell_differences_counts_a_pair_that_straddles_zero_as_one_float32_spacing() -> None:
+    tiny = np.finfo(np.float32).smallest_subnormal
+    below, zero = np.array([[-tiny]], dtype=np.float32), np.array([[0.0]], dtype=np.float32)
+
+    found = conus.cell_differences(below, zero, np.array([31.0]), np.array([-100.0]))
+
+    assert (found["differing"], found["one_ulp"], found["more_than_one_ulp"], found["max_ulp_distance"]) == (1, 1, 0, 1)
+
+
+def test_compare_refuses_a_store_that_fails_its_manifest(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    _edit_store(run_b, "pdsi", {(5, 0, 0): 123.0}, update_manifest=False)
+    out = tmp_path / "compare.json"
+
+    with pytest.raises(SystemExit, match="grid values checksum mismatch for pdsi"):
+        conus.compare(run_a, run_b, npz, npz, out)
+    with pytest.raises(SystemExit, match="grid values checksum mismatch for pdsi"):
+        conus.compare(run_b, run_a, npz, npz, out)
+    assert not out.exists()
+
+
+def _shift_months(run: Path) -> None:
+    """Relabel a store's months, leaving every value, and so every digest, as it was."""
+    group = zarr.open_group(run / "palmer.zarr", mode="r+")
+    group["time"][:] = group["time"][:] + 1
+
+
+def test_compare_refuses_a_store_whose_months_are_not_the_studys(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    _shift_months(run_b)
+    out = tmp_path / "compare.json"
+
+    with pytest.raises(SystemExit, match="grid months do not match the study period"):
+        conus.compare(run_a, run_b, npz, npz, out)
+    assert not out.exists()
+
+
+def test_compare_reports_a_failure_set_difference(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    failures = json.loads((run_b / "failures.json").read_text())
+    failures["pdsi"]["cells"][0]["reason"] = "NotCalibrated"
+    failures["scpdsi"]["cells"] = []
+    (run_b / "failures.json").write_text(json.dumps(failures, indent=1) + "\n")
+    manifest = json.loads((run_b / "manifest.json").read_text())
+    manifest["failures"] = {"pdsi": {"NotCalibrated": 1}, "scpdsi": {}}
+    (run_b / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+
+    record = _compare(run_a, run_b, npz, npz, tmp_path / "compare.json")
+
+    assert record["failures"]["bytes_equal"] is False
+    assert record["failures"]["pdsi"] == {
+        "equal": False,
+        "count_a": 1,
+        "count_b": 1,
+        "only_in_a": [[30.0, -99.0, "MissingAwc"]],
+        "only_in_b": [[30.0, -99.0, "NotCalibrated"]],
+    }
+    assert record["failures"]["scpdsi"]["only_in_a"] == [[30.0, -99.0, "MissingAwc"]]
+    assert record["failures"]["scpdsi"]["only_in_b"] == []
+    assert _changed(record) == []
+
+
+def test_compare_refuses_a_failure_list_that_its_manifest_does_not_count(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    for run in (run_a, run_b):  # both lists lose the same entry, so the two still agree with each other
+        failures = json.loads((run / "failures.json").read_text())
+        failures["scpdsi"]["cells"] = []
+        (run / "failures.json").write_text(json.dumps(failures, indent=1) + "\n")
+    out = tmp_path / "compare.json"
+
+    with pytest.raises(SystemExit, match="failures.json does not hold the failures its manifest counts"):
+        conus.compare(run_a, run_b, npz, npz, out)
+    assert not out.exists()
+
+
+def test_compare_separates_an_input_difference_from_a_stored_one(npz: Path, tmp_path: Path) -> None:
+    with np.load(npz) as data:
+        arrays = dict(data)
+    arrays["pet"] = arrays["pet"].copy()
+    # the cell without AWC: its outputs are NaN and 1e-9 is below float32 spacing, so the stored grids stay equal
+    arrays["pet"][5, 2] += 1e-9
+    inputs = json.loads(str(arrays["provenance"]))
+    inputs["arrays_sha256"]["pet"] = prototype.prepared_array_digest(arrays["pet"])
+    arrays["provenance"] = np.asarray(json.dumps(inputs))
+    other = tmp_path / "other.npz"
+    np.savez(other, **arrays)
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(other, tmp_path / "b")
+
+    record = _compare(run_a, run_b, npz, other, tmp_path / "compare.json")
+
+    assert _changed(record) == []
+    assert _changed(record, "prepared_inputs") == ["pet"]
+    pet = record["prepared_inputs"]["pet"]
+    assert pet["differing"] == 1
+    assert pet["max_abs_difference"] == pytest.approx(1e-9, rel=1e-3)
+    assert pet["digest_equal"] is False
+    assert record["prepared_inputs"]["precip"]["digest_equal"] is True
+
+
+def test_compare_refuses_an_npz_that_is_not_the_runs_or_other_cells(npz: Path, tmp_path: Path) -> None:
+    run_a = _run(npz, tmp_path / "a")
+    with np.load(npz) as data:
+        arrays = dict(data)
+    reversed_cells = {
+        key: value[::-1].copy() if value.ndim and key != "provenance" else value for key, value in arrays.items()
+    }
+    inputs = json.loads(str(arrays["provenance"]))
+    inputs["arrays_sha256"] = {
+        name: prototype.prepared_array_digest(reversed_cells[name]) for name in ("precip", "pet", "awc", "lat", "lon")
+    }
+    # time runs along axis 0 of precip and pet, so only the cell axis is reversed
+    for name in ("precip", "pet"):
+        reversed_cells[name] = arrays[name][:, ::-1].copy()
+        inputs["arrays_sha256"][name] = prototype.prepared_array_digest(reversed_cells[name])
+    reversed_cells["provenance"] = np.asarray(json.dumps(inputs))
+    other = tmp_path / "other.npz"
+    np.savez(other, **reversed_cells)
+    run_b = _run(other, tmp_path / "b")
+
+    with pytest.raises(SystemExit, match="not the inputs of the run"):
+        conus.compare(run_a, run_b, npz, npz, tmp_path / "x.json")
+    with pytest.raises(SystemExit, match="not the same cells"):
+        conus.compare(run_a, run_b, npz, other, tmp_path / "x.json")
+    with pytest.raises(SystemExit, match="did not finish"):
+        conus.compare(run_a, tmp_path / "missing", npz, npz, tmp_path / "x.json")
+
+
+def _legacy_runs(npz: Path, tmp_path: Path) -> tuple[Path, Path, Path]:
+    """A prepared file without array checksums, as the A2 and A3 ``prepare`` wrote it, and two runs that record it."""
+    with np.load(npz) as data:
+        arrays = dict(data)
+    inputs = json.loads(str(arrays["provenance"]))
+    del inputs["arrays_sha256"]
+    arrays["provenance"] = np.asarray(json.dumps(inputs))
+    legacy = tmp_path / "legacy.npz"
+    np.savez(legacy, **arrays)
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    for run in (run_a, run_b):  # the manifest of a run on a file without checksums
+        manifest = json.loads((run / "manifest.json").read_text())
+        del manifest["inputs"]["arrays_sha256"]
+        (run / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    return legacy, run_a, run_b
+
+
+@pytest.mark.parametrize("name", ["pet", "awc"])
+def test_compare_refuses_prepared_values_that_the_run_did_not_use(npz: Path, tmp_path: Path, name: str) -> None:
+    legacy, run_a, run_b = _legacy_runs(npz, tmp_path)
+    with np.load(legacy) as data:
+        arrays = dict(data)
+    arrays[name] = arrays[name] + 1e-9  # the provenance, all that ties such a file to a run, is unchanged
+    other = tmp_path / "other.npz"
+    np.savez(other, **arrays)
+    out = tmp_path / "compare.json"
+
+    with pytest.raises(SystemExit, match=f"prepared {name} is not what the run used"):
+        conus.compare(run_a, run_b, legacy, other, out)
+    assert not out.exists()
+
+
+def test_compare_refuses_precipitation_that_fails_its_recorded_checksum(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    with np.load(npz) as data:
+        arrays = dict(data)
+    arrays["precip"] = arrays["precip"] + 1e-9  # no manifest holds its digest; the file's own checksum does
+    other = tmp_path / "other.npz"
+    np.savez(other, **arrays)
+
+    with pytest.raises(SystemExit, match="prepared precip checksum mismatch"):
+        conus.compare(run_a, run_b, npz, other, tmp_path / "compare.json")
+
+
+def test_compare_takes_a_prepared_file_without_checksums_but_not_a_wrong_one(npz: Path, tmp_path: Path) -> None:
+    legacy, run_a, run_b = _legacy_runs(npz, tmp_path)
+    with np.load(legacy) as data:
+        arrays = dict(data)
+    inputs = json.loads(str(arrays["provenance"]))
+
+    record = _compare(run_a, run_b, legacy, legacy, tmp_path / "compare.json")
+
+    assert record["runs"]["a"]["prepared_checksums_recorded"] is False
+    assert record["prepared_inputs"]["precip"]["digest_equal"] is True
+    assert record["prepared_inputs"]["precip"]["sha256"]["a"] == prototype.prepared_array_digest(arrays["precip"])
+    # a checksum that is recorded is still enforced, and the other commands still need one
+    inputs["arrays_sha256"] = {"awc": "0" * 64}
+    arrays["provenance"] = np.asarray(json.dumps(inputs))
+    np.savez(tmp_path / "wrong.npz", **arrays)
+    with pytest.raises(SystemExit, match="prepared awc checksum mismatch"):
+        conus._read_prepared(tmp_path / "wrong.npz", "awc", allow_unchecked=True)
+    with pytest.raises(SystemExit, match="prepared awc checksum mismatch"):
+        conus._read_prepared(legacy, "awc")
+
+
+# ---- extract: the map data the figures read ----
+
+
+@pytest.fixture(name="map_setup")
+def _map_setup(npz: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
+    shapely = pytest.importorskip("shapely")
+    run = _run(npz, tmp_path / "run")
+    fixture = tmp_path / "nclimdiv"
+    fixture.mkdir()
+    (fixture / "divisions.json").write_text('["0101", "0102"]')
+    for name in conus.STANDARD:
+        np.save(fixture / f"{name}.npy", np.zeros((2, 1536)))
+    digests = [hashlib.sha256((fixture / f"{name}.npy").read_bytes()).hexdigest() for name in conus.STANDARD]
+    digests.append(hashlib.sha256((fixture / "divisions.json").read_bytes()).hexdigest())
+    monkeypatch.setattr(conus, "NCLIMDIV", fixture)
+    monkeypatch.setattr(conus, "NCLIMDIV_ORDERED_SHA256", hashlib.sha256("".join(digests).encode()).hexdigest())
+    # lon -100 is in the first division; -99 and -98 are in the second
+    boxes = [shapely.box(-101, 29, -99.5, 32), shapely.box(-99.5, 29, -97, 32)]
+    monkeypatch.setattr(conus, "_division_polygons", lambda *args: boxes)
+    shapefile_zip = tmp_path / "divisions.zip"
+    shapefile_zip.write_bytes(b"zip")
+    monkeypatch.setattr(conus, "DIVISION_POLYGONS_SHA256", hashlib.sha256(b"zip").hexdigest())
+    return {"run": run, "zip": shapefile_zip, "out": tmp_path / "maps.npz"}
+
+
+def test_extract_writes_the_drought_month_and_the_division_of_each_cell(npz: Path, map_setup: dict[str, Path]) -> None:
+    run, out = map_setup["run"], map_setup["out"]
+
+    assert (
+        conus.main(
+            [
+                "extract",
+                "--npz",
+                str(npz),
+                "--out-dir",
+                str(run),
+                "--shapefile",
+                str(map_setup["zip"]),
+                "--out",
+                str(out),
+            ]
+        )
+        == 0
+    )
+
+    with np.load(out, allow_pickle=False) as maps, xr.open_zarr(run / "palmer.zarr", consolidated=False) as grid:
+        july_2012 = 12 * (2012 - 1981) + 6
+        assert grid["time"].values[july_2012] == np.datetime64("2012-07-01")
+        stored = grid["pdsi"].values[july_2012]
+        assert maps["pdsi"].dtype == np.float32
+        np.testing.assert_array_equal(maps["pdsi"], stored)  # as stored, NaN off land
+        assert np.isnan(maps["pdsi"][0, 2])  # ocean
+        assert np.isnan(maps["pdsi"][1, 1])  # no AWC
+        assert np.isfinite(maps["pdsi"][[0, 0, 1], [0, 1, 2]]).all()
+        np.testing.assert_array_equal(maps["lat"], LAT)
+        np.testing.assert_array_equal(maps["lon"], LON)
+        assert maps["division"].dtype == np.int16
+        # every land cell has a division, including the one with no AWC; the sea does not
+        assert maps["division"].tolist() == [[0, 1, -1], [-1, 1, 1]]
+        assert maps["codes"].tolist() == ["0101", "0102"]
+        assert str(maps["month"]) == "2012-07"
+        assert str(maps["run_manifest_sha256"]) == hashlib.sha256((run / "manifest.json").read_bytes()).hexdigest()
+        assert str(maps["shapefile_sha256"]) == hashlib.sha256(b"zip").hexdigest()
+
+
+@pytest.mark.parametrize("fault", ["store", "shapefile", "off land", "fixture", "months"])
+def test_extract_refuses_what_it_cannot_verify(
+    npz: Path, map_setup: dict[str, Path], monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    run, out = map_setup["run"], map_setup["out"]
+    message = {
+        "store": "grid values checksum mismatch for pdsi",
+        "shapefile": "shapefile checksum mismatch",
+        "off land": "not NaN off the land cells",
+        "fixture": "reference fixture checksum mismatch",
+        "months": "grid months do not match the study period",
+    }[fault]
+    if fault == "store":
+        _edit_store(run, "pdsi", {(378, 0, 0): 1.5}, update_manifest=False)
+    elif fault == "shapefile":
+        map_setup["zip"].write_bytes(b"another archive")
+    elif fault == "off land":
+        _edit_store(
+            run, "pdsi", {(378, 0, 2): 1.5}, update_manifest=False
+        )  # the ocean cell; the digest covers land only
+    elif fault == "months":
+        _shift_months(run)
+    else:
+        monkeypatch.setattr(conus, "NCLIMDIV_ORDERED_SHA256", "0" * 64)
+
+    with pytest.raises(SystemExit, match=message):
+        conus.extract(npz, run, map_setup["zip"], out)
+    assert not out.exists()
+
+
+def test_the_committed_comparison_record_agrees_with_the_manifests_it_compares() -> None:
+    """A7 reads this record, so what it says of the two runs must follow from the committed files."""
+    records = Path(__file__).resolve().parents[1] / "docs/research/reference-papers"
+    compare = json.loads((records / "gridded-palmer-conus-compare.json").read_text())
+    runs = {
+        "a": ("gridded-palmer-conus-manifest-a2.json", "gridded-palmer-conus-failures.json"),
+        "b": ("gridded-palmer-conus-manifest-machine2.json", "gridded-palmer-conus-failures-machine2.json"),
+    }
+    for side, (manifest, failures) in runs.items():
+        assert compare["runs"][side]["manifest_sha256"] == hashlib.sha256((records / manifest).read_bytes()).hexdigest()
+        assert compare["runs"][side]["failures_sha256"] == hashlib.sha256((records / failures).read_bytes()).hexdigest()
+    outputs_a, outputs_b = (json.loads((records / runs[side][0]).read_text())["outputs"] for side in ("a", "b"))
+    assert set(compare["stored_outputs"]) == set(outputs_a) == set(outputs_b)
+    for name, stored in compare["stored_outputs"].items():
+        assert stored["digests_equal"] == {
+            kind: outputs_a[name][kind] == outputs_b[name][kind] for kind in ("sha256_float64", "sha256_float32")
+        }, name
+        # the three conditions of A7 that the record can show: agreement of NaN and sign, and no difference of 0.5
+        assert stored["nan_position_mismatches"] == stored["sign_mismatches"] == stored["infinity_mismatches"] == 0, (
+            name
+        )
+        assert stored["at_least"]["0.5"] == 0, name
+    assert compare["same_source_files"] is True
+    assert compare["same_tier"] is True
+    assert compare["failures"]["pdsi"]["equal"]
+    assert compare["failures"]["scpdsi"]["equal"]
+
+
+def test_a_write_that_fails_leaves_the_earlier_output_and_no_partial_file(tmp_path: Path) -> None:
+    out = tmp_path / "record.json"
+    out.write_text("earlier")
+
+    def fails_midway(path: Path) -> None:
+        path.write_text("trunc")
+        raise OSError("disk full")
+
+    with pytest.raises(OSError, match="disk full"):
+        conus._replace_when_complete(out, fails_midway)
+    assert [path.name for path in tmp_path.iterdir()] == ["record.json"]
+    assert out.read_text() == "earlier"
+
+    conus._replace_when_complete(out, lambda path: path.write_text("later"))
+    assert [path.name for path in tmp_path.iterdir()] == ["record.json"]
+    assert out.read_text() == "later"
+
+
+def test_overlapping_writes_of_one_output_do_not_share_a_staged_file(tmp_path: Path) -> None:
+    out = tmp_path / "record.json"
+    staged: list[Path] = []
+
+    def inner(path: Path) -> None:
+        staged.append(path)
+        path.write_text("inner")
+
+    def outer(path: Path) -> None:
+        staged.append(path)
+        path.write_text("outer")
+        conus._replace_when_complete(out, inner)  # a second write of the same output starts before this one ends
+
+    conus._replace_when_complete(out, outer)
+    assert staged[0] != staged[1]
+    assert out.read_text() == "outer"
+    assert [path.name for path in tmp_path.iterdir()] == ["record.json"]
+
+
+def test_extract_writes_the_same_bytes_on_a_rerun(npz: Path, map_setup: dict[str, Path], tmp_path: Path) -> None:
+    again = tmp_path / "again.npz"
+    for out in (map_setup["out"], again):
+        conus.extract(npz, map_setup["run"], map_setup["zip"], out)
+    assert map_setup["out"].read_bytes() == again.read_bytes()
+    # two writes inside one 2 s ZIP timestamp would match even with the clock in them
+    with zipfile.ZipFile(again) as archive:
+        assert {member.date_time for member in archive.infolist()} == {(1980, 1, 1, 0, 0, 0)}
