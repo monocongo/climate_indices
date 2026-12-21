@@ -48,7 +48,7 @@ The `pdi.f`-lineage values are closer to nClimDiv on 87.6% of the P disagreement
 ## Not logged here
 
 - The 6.3% and 8-unit provenance figures reproduce (6.316%, 8.135), so no change to `tests/fixture/palmer/provenance.json`, `VALIDATION.md`, or `docs/algorithm_refs/palmer.md` is proposed.
-- Whether Wells et al. (2004) fixes E, A, or C could not be checked: the full text was not retrievable (HTTP 403).
+- Whether Wells et al. (2004) fixes E, A, or C could not be checked during REFIMPL-29: the full text was not retrievable (HTTP 403). The paper was read later: it states the ±0.5 threshold (E) and does not describe the 0.5·m abatement trigger (A) or the update of X2 in the establishing month (C). See [palmer-provenance.md](../../algorithm_refs/palmer-provenance.md), D3, D5 and D9.
 
 ## Entries from REFIMPL-08
 
