@@ -1033,6 +1033,7 @@ def test_the_committed_comparison_record_agrees_with_the_manifests_it_compares()
         assert compare["runs"][side]["manifest_sha256"] == hashlib.sha256((records / manifest).read_bytes()).hexdigest()
         assert compare["runs"][side]["failures_sha256"] == hashlib.sha256((records / failures).read_bytes()).hexdigest()
     outputs_a, outputs_b = (json.loads((records / runs[side][0]).read_text())["outputs"] for side in ("a", "b"))
+    assert set(compare["stored_outputs"]) == set(outputs_a) == set(outputs_b)
     for name, stored in compare["stored_outputs"].items():
         assert stored["digests_equal"] == {
             kind: outputs_a[name][kind] == outputs_b[name][kind] for kind in ("sha256_float64", "sha256_float32")
