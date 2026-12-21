@@ -1091,3 +1091,6 @@ def test_extract_writes_the_same_bytes_on_a_rerun(npz: Path, map_setup: dict[str
     for out in (map_setup["out"], again):
         conus.extract(npz, map_setup["run"], map_setup["zip"], out)
     assert map_setup["out"].read_bytes() == again.read_bytes()
+    # two writes inside one 2 s ZIP timestamp would match even with the clock in them
+    with zipfile.ZipFile(again) as archive:
+        assert {member.date_time for member in archive.infolist()} == {(1980, 1, 1, 0, 0, 0)}
