@@ -185,7 +185,7 @@ Months in any class containing a mechanism: E 96.6%, A 3.9%, T 3.4%, C 2.1%, F 0
 
 ### What each mechanism is, and what Palmer (1965) says
 
-Line numbers are for `src/climate_indices/drought/` at the pinned commit. Palmer quotations are from an OCR of the scanned report. Page numbers are the page of the PDF file; the establishment condition was checked visually on printed page 32.
+Line numbers are for `src/climate_indices/drought/` at the pinned commit. Palmer quotations are from an OCR of the scanned report. Page numbers are pages of the PDF file, six more than the printed number (PDF p. 38 is printed p. 32); row E gives the printed page, checked visually, and links the PDF page.
 
 | Mechanism | `pdi.f` port | Wells port | Palmer (1965) | Determined by the text? |
 | --- | --- | --- | --- | --- |
