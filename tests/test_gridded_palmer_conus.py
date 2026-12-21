@@ -742,6 +742,9 @@ def test_compare_reports_a_failure_set_difference(npz: Path, tmp_path: Path) -> 
     failures["pdsi"]["cells"][0]["reason"] = "NotCalibrated"
     failures["scpdsi"]["cells"] = []
     (run_b / "failures.json").write_text(json.dumps(failures, indent=1) + "\n")
+    manifest = json.loads((run_b / "manifest.json").read_text())
+    manifest["failures"] = {"pdsi": {"NotCalibrated": 1}, "scpdsi": {}}
+    (run_b / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
     record = _compare(run_a, run_b, npz, npz, tmp_path / "compare.json")
 
@@ -756,6 +759,19 @@ def test_compare_reports_a_failure_set_difference(npz: Path, tmp_path: Path) -> 
     assert record["failures"]["scpdsi"]["only_in_a"] == [[30.0, -99.0, "MissingAwc"]]
     assert record["failures"]["scpdsi"]["only_in_b"] == []
     assert _changed(record) == []
+
+
+def test_compare_refuses_a_failure_list_that_its_manifest_does_not_count(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    for run in (run_a, run_b):  # both lists lose the same entry, so the two still agree with each other
+        failures = json.loads((run / "failures.json").read_text())
+        failures["scpdsi"]["cells"] = []
+        (run / "failures.json").write_text(json.dumps(failures, indent=1) + "\n")
+    out = tmp_path / "compare.json"
+
+    with pytest.raises(SystemExit, match="failures.json does not hold the failures its manifest counts"):
+        conus.compare(run_a, run_b, npz, npz, out)
+    assert not out.exists()
 
 
 def test_compare_separates_an_input_difference_from_a_stored_one(npz: Path, tmp_path: Path) -> None:

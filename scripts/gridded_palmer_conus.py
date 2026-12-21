@@ -602,11 +602,16 @@ def cell_differences(a: np.ndarray, b: np.ndarray, lat: np.ndarray, lon: np.ndar
     }
 
 
-def _failure_cells(run_dir: Path) -> tuple[bytes, dict[str, set[tuple[float, float, str]]]]:
+def _failure_cells(run_dir: Path, run_record: dict[str, Any]) -> tuple[bytes, dict[str, set[tuple[float, float, str]]]]:
+    """A run's failure list, as bytes and as cells by family, once it holds what the run's manifest counts."""
     raw = (run_dir / "failures.json").read_bytes()
+    found = json.loads(raw)
+    counts = {family: dict(Counter(cell["reason"] for cell in listed["cells"])) for family, listed in found.items()}
+    if counts != run_record["failures"]:
+        raise SystemExit(f"{run_dir}: failures.json does not hold the failures its manifest counts")
     return raw, {
-        family: {(cell["lat"], cell["lon"], cell["reason"]) for cell in found["cells"]}
-        for family, found in json.loads(raw).items()
+        family: {(cell["lat"], cell["lon"], cell["reason"]) for cell in listed["cells"]}
+        for family, listed in found.items()
     }
 
 
@@ -616,7 +621,8 @@ def compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> No
     Each store is checked against its own manifest before any of its values is used, and so are the prepared
     PET and AWC, which the manifest holds ``float64`` digests of. No manifest has a digest of precipitation, so
     a prepared file without array checksums is taken at its word for it. The record separates differences
-    already in the prepared ``float64`` inputs from differences in the stored outputs.
+    already in the prepared ``float64`` inputs from differences in the stored outputs. Each failure list must hold
+    the counts per class that its manifest records; which cells failed also shows in the stores' NaN positions.
 
     Only the land cells of the prepared file are read from each store, as the manifests' digests cover only
     those; the ocean cells of a store are neither read nor compared.
@@ -664,7 +670,7 @@ def compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> No
             **cell_differences(values_a, values_b, lat, lon),
         }
         del values_a, values_b
-    failures_a, failures_b = _failure_cells(run_a), _failure_cells(run_b)
+    failures_a, failures_b = _failure_cells(run_a, record_a), _failure_cells(run_b, record_b)
     failures: dict[str, Any] = {"bytes_equal": failures_a[0] == failures_b[0]}
     for family in sorted(failures_a[1] | failures_b[1]):
         found_a, found_b = failures_a[1].get(family, set()), failures_b[1].get(family, set())
