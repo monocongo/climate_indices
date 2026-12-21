@@ -18,7 +18,7 @@ The [machine-readable ledger](palmer-discrepancies.json) preserves each study ro
 | nClimDiv | 0 | 0 | 0 | 0 | 2 | 0 | 0 | 2 | 2 |
 | Total | 5 | 4 | 2 | 4 | 6 | 7 | 1 | 29 | 21 |
 
-- P29-F and P31-F record the library defects fixed by #1665 and #1666. P46-F measures the intentional divergence from the public file after those fixes (ADR-0030). The partial-year correction #1662 changes no value in these full years.
+- P29-F and P31-F record the library defects fixed by #1665 and #1666. P46-F measures the intentional divergence from the public file after those fixes (ADR-0030). The PMDI tie fix #1662 changes no value in this fixture, and the partial-year correction #1663 cannot apply: every fixture record ends in December.
 - P46-K resolves P29-C as a retained convention. P48-K compares alternatives. The joint E+A row counts under method choice and retains the offset qualification in P29-A.
 - P48-X isolates the comparator defect in P31-S and P46-X. P48-O tests its dependence on processing order. P48-P retains a separate unexplained finding for 2,649 versus 2,648 class changes. The public file gives no basis for assigning that defect to operations.
 - P46-P resolves P31-P as arithmetic precision amplified by a branch. The numerical-noise label describes the initiating perturbation, even though the resulting index change is material.
