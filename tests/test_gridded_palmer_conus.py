@@ -884,6 +884,18 @@ def test_compare_refuses_prepared_values_that_the_run_did_not_use(npz: Path, tmp
     assert not out.exists()
 
 
+def test_compare_refuses_precipitation_that_fails_its_recorded_checksum(npz: Path, tmp_path: Path) -> None:
+    run_a, run_b = _run(npz, tmp_path / "a"), _run(npz, tmp_path / "b")
+    with np.load(npz) as data:
+        arrays = dict(data)
+    arrays["precip"] = arrays["precip"] + 1e-9  # no manifest holds its digest; the file's own checksum does
+    other = tmp_path / "other.npz"
+    np.savez(other, **arrays)
+
+    with pytest.raises(SystemExit, match="prepared precip checksum mismatch"):
+        conus.compare(run_a, run_b, npz, other, tmp_path / "compare.json")
+
+
 def test_compare_takes_a_prepared_file_without_checksums_but_not_a_wrong_one(npz: Path, tmp_path: Path) -> None:
     legacy, run_a, run_b = _legacy_runs(npz, tmp_path)
     with np.load(legacy) as data:
