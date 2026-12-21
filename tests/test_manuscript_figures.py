@@ -971,6 +971,9 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
     differences = [abs(row["a"] - row["b"]) for row in cells if row["variable"] in {"pdsi", "phdi", "pmdi", "zindex"}]
     indices = ("pdsi", "phdi", "pmdi")
     stages = fidelity["library_main_vs_pdi_f_double_per_process"]
+    # named here rather than "every stage but the indices", so a stage past Z in the store is caught
+    through_z = ("pr", "pro", "pl", "r", "tl", "et", "ro", "alpha", "beta", "gamma", "delta", "trat")
+    through_z += ("d", "kprime", "k", "z")
     expected.update(
         {
             "literature-water-balance-months-within": 33,
@@ -983,7 +986,7 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
             "nclimdiv-pooled-median": 0.0127,
             "nclimdiv-within-share": 86.2,
             "provenance-standard-step-count": 23,
-            "fidelity-stage-max-diff": max(row["max_abs"] for name, row in stages.items() if name not in indices),
+            "fidelity-stage-max-diff": max(stages[name]["max_abs"] for name in through_z),
             "fidelity-before-flush-max-diff": max(fidelity["by_revision"][i]["R0"]["max_abs"] for i in indices),
             "machine-total": len(differences),
             "machine-max": max(differences),
