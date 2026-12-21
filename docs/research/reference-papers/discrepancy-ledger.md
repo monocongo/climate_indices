@@ -7,7 +7,7 @@ Dispositions follow the categories in #1626: method choice, undocumented convent
 
 ## Palmer reconciliation for Paper B
 
-The [machine-readable ledger](palmer-discrepancies.json) preserves each study row and its historical assessment. The disposition column below counts observations by the package or comparison product most directly concerned. A product row assigns no fault. The last column counts distinct findings after grouping follow-ups. The counts include the self-calibrating observations retained in the studies, outside the manuscript scope.
+The [machine-readable ledger](palmer-discrepancies.json) preserves each study row and its historical assessment. The table below counts observations by disposition and by the package or comparison product most directly concerned. "Fixed library defect" and "comparator defect" are the #1626 categories for a defect in `climate_indices`, since fixed, and a defect in a comparator. "Survey correction" is added for P31-C, which corrects the comparator survey and is not a numerical difference. A product row assigns no fault. The last column counts distinct findings after grouping follow-ups. The counts include the self-calibrating observations retained in the studies, outside the manuscript scope.
 
 | Package | method choice | undocumented convention | fixed library defect | numerical noise | unexplained | comparator defect | survey correction | Rows | Findings |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
