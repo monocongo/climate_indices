@@ -37,10 +37,10 @@ def render(out: Path, ledger: Ledger) -> None:
         raise SystemExit("the map extract and the divisional record do not name the same divisions, all with cells")
     summary = divisions["summary_across_divisions"]["pdsi"]
     difference = np.array([per_division[code]["median_abs_difference"] for code in codes])
-    if not np.isfinite(difference).all() or not (
+    if not np.isfinite(difference).all() or (
         summary["median_abs_difference"]["min"],
         summary["median_abs_difference"]["max"],
-    ) == (
+    ) != (
         difference.min(),
         difference.max(),
     ):

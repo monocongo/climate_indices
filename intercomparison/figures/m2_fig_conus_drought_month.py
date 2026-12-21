@@ -39,7 +39,7 @@ LIMIT = 6.0  # the scale is clipped here, in PDSI units, on both sides of 0
 STANDARD = ("pdsi", "phdi", "pmdi", "zindex")
 
 
-def _record_numbers(ledger: Ledger, divisions: dict, maps: object) -> None:
+def _record_numbers(ledger: Ledger, divisions: dict) -> None:
     """The counts and outcomes of the registered run, each cited to the committed store that holds it."""
     manifest = ledger.json(MANIFEST37, STUDY37)
     first, second = ledger.json(MANIFEST37_FIRST, STUDY37), ledger.json(MANIFEST37_SECOND, STUDY37)
@@ -81,7 +81,7 @@ def render(out: Path, ledger: Ledger) -> None:
     painted = paint_divisions(maps, reference[:, month])
     if not np.isfinite(painted[maps["division"] >= 0]).all():
         raise SystemExit("a division has no nClimDiv PDSI for the month")
-    _record_numbers(ledger, divisions, maps)
+    _record_numbers(ledger, divisions)
     with style():
         fig = Figure(figsize=(FULL_WIDTH_IN, 6.2), layout="constrained")
         axes = fig.subplots(2, 1, sharex=True, sharey=True)
