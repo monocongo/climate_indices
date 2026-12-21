@@ -613,8 +613,10 @@ def _failure_cells(run_dir: Path) -> tuple[bytes, dict[str, set[tuple[float, flo
 def compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> None:
     """Compare two runs of the suite cell by cell, and the prepared inputs each was computed from.
 
-    Each store is checked against its own manifest before any of its values is used. The record separates
-    differences already in the prepared ``float64`` inputs from differences in the stored outputs.
+    Each store is checked against its own manifest before any of its values is used, and so are the prepared
+    PET and AWC, which the manifest holds ``float64`` digests of. No manifest has a digest of precipitation, so
+    a prepared file without array checksums is taken at its word for it. The record separates differences
+    already in the prepared ``float64`` inputs from differences in the stored outputs.
 
     Only the land cells of the prepared file are read from each store, as the manifests' digests cover only
     those; the ocean cells of a store are neither read nor compared.
@@ -648,6 +650,13 @@ def compare(run_a: Path, run_b: Path, npz_a: Path, npz_b: Path, out: Path) -> No
     for name in ("precip", "pet", "awc"):
         values_a = _read_prepared(npz_a, name, allow_unchecked=True)[0][name]
         values_b = _read_prepared(npz_b, name, allow_unchecked=True)[0][name]
+        if name != "precip":  # the run stored PET and AWC, so its manifest holds their float64 digests
+            for npz, values, run_record in ((npz_a, values_a, record_a), (npz_b, values_b, record_b)):
+                if (
+                    prototype._digest(values.reshape(1, -1, values.shape[-1]))
+                    != run_record["outputs"][name]["sha256_float64"]
+                ):
+                    raise SystemExit(f"{npz}: prepared {name} is not what the run used")
         digests = {side: prototype.prepared_array_digest(values) for side, values in (("a", values_a), ("b", values_b))}
         prepared[name] = {
             "sha256": digests,

@@ -810,11 +810,12 @@ def test_compare_refuses_an_npz_that_is_not_the_runs_or_other_cells(npz: Path, t
         conus.compare(run_a, tmp_path / "missing", npz, npz, tmp_path / "x.json")
 
 
-def test_compare_takes_a_prepared_file_without_checksums_but_not_a_wrong_one(npz: Path, tmp_path: Path) -> None:
+def _legacy_runs(npz: Path, tmp_path: Path) -> tuple[Path, Path, Path]:
+    """A prepared file without array checksums, as the A2 and A3 ``prepare`` wrote it, and two runs that record it."""
     with np.load(npz) as data:
         arrays = dict(data)
     inputs = json.loads(str(arrays["provenance"]))
-    del inputs["arrays_sha256"]  # as the first runs and the A2 and A3 prepare wrote it
+    del inputs["arrays_sha256"]
     arrays["provenance"] = np.asarray(json.dumps(inputs))
     legacy = tmp_path / "legacy.npz"
     np.savez(legacy, **arrays)
@@ -823,6 +824,29 @@ def test_compare_takes_a_prepared_file_without_checksums_but_not_a_wrong_one(npz
         manifest = json.loads((run / "manifest.json").read_text())
         del manifest["inputs"]["arrays_sha256"]
         (run / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    return legacy, run_a, run_b
+
+
+@pytest.mark.parametrize("name", ["pet", "awc"])
+def test_compare_refuses_prepared_values_that_the_run_did_not_use(npz: Path, tmp_path: Path, name: str) -> None:
+    legacy, run_a, run_b = _legacy_runs(npz, tmp_path)
+    with np.load(legacy) as data:
+        arrays = dict(data)
+    arrays[name] = arrays[name] + 1e-9  # the provenance, all that ties such a file to a run, is unchanged
+    other = tmp_path / "other.npz"
+    np.savez(other, **arrays)
+    out = tmp_path / "compare.json"
+
+    with pytest.raises(SystemExit, match=f"prepared {name} is not what the run used"):
+        conus.compare(run_a, run_b, legacy, other, out)
+    assert not out.exists()
+
+
+def test_compare_takes_a_prepared_file_without_checksums_but_not_a_wrong_one(npz: Path, tmp_path: Path) -> None:
+    legacy, run_a, run_b = _legacy_runs(npz, tmp_path)
+    with np.load(legacy) as data:
+        arrays = dict(data)
+    inputs = json.loads(str(arrays["provenance"]))
 
     record = _compare(run_a, run_b, legacy, legacy, tmp_path / "compare.json")
 
