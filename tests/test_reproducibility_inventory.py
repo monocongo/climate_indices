@@ -126,7 +126,9 @@ def test_palmer_discrepancies_match_the_study_records() -> None:
     ledger = [
         (match["id"], match["fields"], section)
         for section in text.split("\n## ")
-        for match in re.finditer(r"^\| (?P<id>(?:P29|P31|G37|P46|P48)-\w+)[^|]* \| (?P<fields>.*) \|$", section, re.M)
+        for match in re.finditer(
+            r"^\| (?P<id>(?:P29|P31|G37|P46|P48)-\w+)(?=\s)[^|]* \| (?P<fields>.*) \|$", section, re.M
+        )
     ]
     entries = {row_id: (fields, section) for row_id, fields, section in ledger}
     assert len(entries) == len(ledger) == len(rows) == 29, "a duplicate or missing ledger row"
