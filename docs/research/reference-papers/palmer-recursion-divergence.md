@@ -226,7 +226,7 @@ Figure 1 is rendered as manuscript 2 Figure 4 by `uv run python intercomparison/
 ## Limitations
 
 - Wells et al. (2004), `pdi.f` and Wells C++ sources were not consulted during this study; row E cites Wells et al. (2004, p. 2337), checked later against the publisher PDF (`wells-2004` in `sources/sources.yaml`).
-- Palmer page references come from OCR of a scan; except for the establishment condition on printed page 32.
+- Palmer page references come from OCR of a scan, except for the establishment condition on printed page 32, which was checked visually.
 - Configuration F not attributed. H5's failure not attributed.
 - One fixture (344 divisions, 1895 to 2022) and one parameter set for the hypotheses.
 - The harmonizing edits are string replacements on a copy of `_palmer_pdi.py`; `build_pdi_variant` fails loudly if the source changes, but a refactor would need the replacements updated.
