@@ -754,6 +754,15 @@ def test_conus_drought_month_refuses_an_extract_of_another_month(tmp_path: Path)
         render(out=tmp_path, ledger=ledger)
 
 
+def test_conus_drought_month_refuses_a_fixture_in_another_division_order(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    codes = ledger.json(pipeline.NCLIMDIV / "divisions.json", STUDY37)
+    codes[0], codes[1] = codes[1], codes[0]
+    render = importlib.import_module("m2_fig_conus_drought_month").render
+    with pytest.raises(SystemExit, match="not July 2012 on the divisions of the nClimDiv fixture"):
+        render(out=tmp_path, ledger=ledger)
+
+
 def test_conus_drought_month_refuses_a_division_without_a_reference_value(tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     maps = ledger.array(MAPS, STUDY37)
