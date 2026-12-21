@@ -106,6 +106,7 @@ def render(out: Path, ledger: Ledger) -> None:
             (partly if shown else hidden).append(hid)
         body += shown
     note = (
+        r"\emph{Pass}: the number of passing divisions. "
         f"Not shown: the registered hypotheses on the self-calibrating index ({', '.join(hidden)}) and the"
         rf" \texttt{{scpdsi}} rows of {' and '.join(partly)}, whose verdicts cover those rows too."
         r" The study record, \texttt{palmer-comparison.md}, reports them."

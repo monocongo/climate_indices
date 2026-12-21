@@ -43,5 +43,5 @@ def render(out: Path, ledger: Ledger) -> None:
                 else ledger.add(f"{key}-same", same, pct(same), source, f"{metric}.median_same_class"),
             ]
             body.append(cells)
-    head = [r"Pair & Index & Median MAE & Max $d$ & Change (\%) & Same (\%) \\"]
+    head = [r"Pair & Index & Median MAE & Max $d$ & \shortstack[r]{Class\\change (\%)} & \shortstack[r]{Same class,\\nClimDiv (\%)} \\"]
     write_table(out, "table4-agreement.tex", "p{4.6cm}lrrrr", head, body)
