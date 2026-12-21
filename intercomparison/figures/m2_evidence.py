@@ -85,11 +85,12 @@ def _machines(ledger: Ledger) -> None:
     if (
         any(other != tier for other in (b["tier"], data["runs"]["a"]["tier"], data["runs"]["b"]["tier"]))
         or any(a["inputs"][key] != b["inputs"][key] for key in ("prcp", "tavg", "usgs_awc"))
+        or a["calibration_years"] != b["calibration_years"]
         or not data["same_tier"]
         or not data["same_source_files"]
         or data["cells"] != tier["land_cells"]
     ):
-        raise SystemExit("gridded comparison inputs or land coverage differ")
+        raise SystemExit("gridded comparison inputs, calibration or land coverage differ")
     total = 0
     maximum = 0.0
     for index in ("pdsi", "phdi", "pmdi", "zindex"):

@@ -1644,8 +1644,9 @@ def test_second_machine_rejects_inconsistent_count(tmp_path: Path) -> None:
         lambda record, manifest: record["runs"]["b"]["tier"].update(months=527),
         lambda record, manifest: manifest["tier"].update(months=527),
         lambda record, manifest: manifest["inputs"]["prcp"].update(sha256="0" * 64),
+        lambda record, manifest: manifest.update(calibration_years=[1931, 1990]),
     ],
-    ids=["record-tier", "manifest-tier", "manifest-source"],
+    ids=["record-tier", "manifest-tier", "manifest-source", "manifest-calibration"],
 )
 def test_second_machine_checks_the_record_against_its_manifests(
     damage: Callable[[Any, Any], None], tmp_path: Path
@@ -1653,7 +1654,7 @@ def test_second_machine_checks_the_record_against_its_manifests(
     module = importlib.import_module("m2_evidence")
     ledger = pipeline.Ledger()
     damage(ledger.json(module.COMPARISON, STUDY37), ledger.json(module.MACHINE2, STUDY37))
-    with pytest.raises(SystemExit, match="inputs or land coverage differ"):
+    with pytest.raises(SystemExit, match="calibration or land coverage differ"):
         module.render(tmp_path, ledger)
 
 
