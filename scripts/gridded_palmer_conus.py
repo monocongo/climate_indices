@@ -569,7 +569,8 @@ def cell_differences(a: np.ndarray, b: np.ndarray, lat: np.ndarray, lon: np.ndar
         counts["compared"] += int(finite.sum())
         counts["sign_mismatches"] += int((np.sign(x[finite]) != np.sign(y[finite])).sum())
         wide_x, wide_y = x.astype(np.float64), y.astype(np.float64)
-        difference = np.where(finite, np.abs(wide_x - wide_y), 0.0)
+        # subtract only finite pairs: inf - inf is an invalid value, which warns
+        difference = np.abs(np.subtract(wide_x, wide_y, out=np.zeros_like(wide_x), where=finite))
         larger = np.maximum(np.abs(wide_x), np.abs(wide_y))
         if difference.any():
             worst_abs = max(worst_abs, float(difference.max()))

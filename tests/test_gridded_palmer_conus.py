@@ -691,6 +691,16 @@ def test_compare_counts_an_infinity_that_the_other_run_does_not_store(npz: Path,
     assert pdsi["largest"] == []  # and has no difference to size; the counter is the record of it
 
 
+def test_cell_differences_takes_a_shared_infinity_as_equal_without_a_warning() -> None:
+    values = np.array([[np.inf, -np.inf, 1.0]], dtype=np.float32)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        found = conus.cell_differences(values, values.copy(), np.zeros(3), np.zeros(3))
+
+    assert (found["differing"], found["infinity_mismatches"], found["compared"]) == (0, 0, 1)
+
+
 def test_cell_differences_keeps_the_largest_of_many_differences_within_one_month() -> None:
     cells = 3 * conus.LARGEST
     first = np.zeros((1, cells), dtype=np.float32)
