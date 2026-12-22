@@ -272,6 +272,50 @@ def test_gridded_flood_summary_matches_the_one_dimensional_summary(
         )
 
 
+def test_gridded_variables_carry_their_family_names_options_and_input_attributes() -> None:
+    grid = _run_grid(1.0, lazy=False).assign_attrs(institution="test lab")
+    energy_options = {"threshold": 1.0, "direction": "above", "min_duration": 2, "max_gap": 1}
+    flood_options = {"threshold": 1.0, "min_duration": 2}
+    cases = [
+        (
+            energy.energy_drought_events(grid, **energy_options),
+            energy_options,
+            {
+                "count": "Energy Drought Event Count",
+                "total_duration": "Energy Drought Event Total Duration",
+                "max_magnitude": "Energy Drought Event Maximum Magnitude",
+                "valid_count": "Valid Input Step Count",
+                "frequency": "Energy Drought Event Frequency",
+            },
+        ),
+        (
+            flood.flood_event_summary(grid, year_start_month=1, **flood_options),
+            flood_options,
+            {
+                "count": "Flood Event Count",
+                "total_duration": "Flood Event Total Duration",
+                "max_severity": "Flood Event Maximum Severity",
+                "max_peak": "Flood Event Maximum Peak",
+                "valid_count": "Valid Input Step Count",
+                "frequency": "Flood Event Frequency",
+            },
+        ),
+    ]
+
+    for result, options, long_names in cases:
+        assert isinstance(result, xr.Dataset)
+        # whether xarray also copies the input's attributes onto events depends on its version
+        assert {key: value for key, value in result["events"].attrs.items() if key != "institution"} == options
+        for name, long_name in long_names.items():
+            # the version, provenance, and history entries vary from run to run
+            stable = {
+                key: value
+                for key, value in result[name].attrs.items()
+                if key != "history" and not key.startswith("climate_indices_")
+            }
+            assert stable == {"institution": "test lab", "long_name": long_name, "units": "1", **options}, name
+
+
 def test_flood_raw_severity_differs_from_the_maximum_deviation_sum_per_onset_period() -> None:
     values = [2, 3, 0]
 
