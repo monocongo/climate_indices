@@ -77,12 +77,18 @@ def _mask(match: re.Match[str]) -> str:
     return " " + "\n" * match.group().count("\n")
 
 
+def _uncomment(match: re.Match[str]) -> str:
+    """Drop a comment, and part a row break (two backslashes) from the word after it, which is no command."""
+    kept = match.group(1) or ""
+    return kept + " " if kept == r"\\" else kept
+
+
 def problems(text: str, entries: dict[str, Any]) -> list[str]:
     """One message per unknown ledger key or unlisted number in ``text``."""
     printed = {number for entry in entries.values() for number in _numbers(_tokens(entry["text"]))}
     lines = text.splitlines()
     allowed = {number for line in lines if (match := ALLOW.match(line)) for number in match.group(1).split()}
-    text = "\n".join(COMMENT.sub(r"\1", line) for line in lines)
+    text = "\n".join(COMMENT.sub(_uncomment, line) for line in lines)
     found: list[tuple[int, str]] = []
     lineno, start = 1, 0
     for match in KEYED.finditer(text):

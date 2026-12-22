@@ -595,6 +595,13 @@ LEDGER = {
         (r"$x_1\times10^{3}$", ["line 1: 10 is not in the ledger", "line 1: 3 is not in the ledger"]),
         (r"$\le1\times10^{-6}$", ["line 1: 1e-6 is not in the ledger"]),
         ("% ledger-allow: 10 3\n$6.286\\times10^{+3}$", ["line 2: 6.286e3 is not in the ledger"]),
+        # two backslashes are a row break, so the word after them is no command; a third starts one
+        (r"\\pending{months}", []),
+        (r"\\\pending{months}", [r"line 1: ledger key 'months' exists: write \ledger{months}"]),
+        (r"\\ledger{nope}", []),
+        (r"\\\ledger{nope}", ["line 1: unknown ledger key 'nope'"]),
+        (r"\\ref{999}", ["line 1: 999 is not in the ledger"]),
+        (r"\\\ref{999}", []),
     ],
 )
 def test_check_numbers(text: str, expected: list[str]) -> None:
