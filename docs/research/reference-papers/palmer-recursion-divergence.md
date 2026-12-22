@@ -185,11 +185,11 @@ Months in any class containing a mechanism: E 96.6%, A 3.9%, T 3.4%, C 2.1%, F 0
 
 ### What each mechanism is, and what Palmer (1965) says
 
-Line numbers are for `src/climate_indices/drought/` at the pinned commit. Palmer quotations are from an OCR of the scanned report. Page numbers are the page of the PDF file; the printed numbers were not checked.
+Line numbers are for `src/climate_indices/drought/` at the pinned commit. Palmer quotations are from an OCR of the scanned report. Page numbers are pages of the PDF file, six more than the printed number (PDF p. 38 is printed p. 32); row E gives the printed page, checked visually, and links the PDF page.
 
 | Mechanism | `pdi.f` port | Wells port | Palmer (1965) | Determined by the text? |
 | --- | --- | --- | --- | --- |
-| **E** establishment threshold | promote at \|X\| >= 1 (`_palmer_pdi.py:375,386`) | at \|X\| >= 0.5 (`_palmer_wells.py:217,227`) | X3 is "reserved for indicating the severity of any wet spell or any drought which has become definitely established; i.e., X3 > 1.00 or X3 < -1.00" (PDF p. 38) | **Partly.** The text supports a threshold magnitude of 1.0. The quoted `X3 > 1.00 or X3 < -1.00` is strict, while the port establishes at `>= 1`, so equality handling at exactly 1.00 is not determined by the quotation. Whether Wells intends 0.5 could not be checked |
+| **E** establishment threshold | promote at \|X\| >= 1 (`_palmer_pdi.py:375,386`) | at \|X\| >= 0.5 (`_palmer_wells.py:217,227`) | [Palmer (1965), printed p. 32](https://www.ncei.noaa.gov/monitoring-content/temp-and-precip/drought/docs/palmer.pdf#page=38) establishes a spell when X1 ≥ 1.00 or X2 ≤ −1.00. The earlier OCR misread both candidates and lost equality. | **Yes** for the standard port, including equality. Wells et al. (2004, p. 2337) describe the alternative threshold of 0.5. |
 | **T** termination | a spell with \|X3\| <= 0.5 has ended (`_palmer_pdi.py:512`) | persists until the end probability reaches 100 (`:149-164`) | "as soon as the severity index reaches the 'near normal' category, which lies between -0.50 and +0.50, no drought exists" (p. 35) | **Yes, for `pdi.f`**, on that passage. The text does not say what to do when the probability and the \|X3\| <= 0.5 rule disagree |
 | **A** abatement trigger | fixed 0.15 (`_palmer_pdi.py:450,471,518`) | half the fitted slope, 0.1545 at national factors (`_palmer_wells.py:187`) | Setting X = 0.50 and ΔX = 0 in the index recurrence "one finds that Z = -0.15" and "Ue = Z + 0.15" (p. 35) | **No.** The printed 0.15 is the rounding of 0.309 × 0.5 = 0.1545. Both ports are consistent with the text; it does not say which to use. The 0.0045 gap produces the largest disagreement in the fixture |
 | **C** candidate carried | `px2` restarts from zero after an X1 promotion (`_palmer_pdi.py:384`) | X2 recomputed every month (`_palmer_wells.py:74-77`) | X1 and X2 "must be computed at every opportunity" while a spell runs; the worked example computes the opposite-sign index in the month a spell is established (p. 38) | **Open.** Weakly favours Wells: the text does not say what happens to X2 in the establishing month itself |
@@ -198,7 +198,7 @@ Line numbers are for `src/climate_indices/drought/` at the pinned commit. Palmer
 
 Palmer's Table 11 (p. 34) prints the class boundaries with gaps (for example "-.49 to .49 near normal" and "-.50 to -.99 incipient drought"), so inclusivity at the boundaries is not stated. The study used left-closed magnitudes (0.50 to 0.99, 1.00 to 1.99, ...), as pre-registered.
 
-**What could not be checked.** Wells, Goddard, and Hayes (2004) was not read: the AMS host refused the fetch (HTTP 403). Nothing in this report states what Wells says; every Wells statement above is about the Python port or the provenance record. The NCEI `pdi.f` source and the Wells C++ were not consulted either, so "follows `pdi.f`" means "follows the module docstring". A copy of the Wells paper would let the E, A and C rows be settled.
+**What could not be checked in this study.** Wells, Goddard, and Hayes (2004) was not read during REFIMPL-29: the AMS host refused the fetch (HTTP 403). Row E's statement from Wells et al. (2004, p. 2337) was checked later against the publisher PDF (`wells-2004` in `sources/sources.yaml`); every other Wells statement above is about the Python port or the provenance record. The NCEI `pdi.f` source and the Wells C++ were not consulted either during REFIMPL-29, so "follows `pdi.f`" means "follows the module docstring".
 
 ### The end-of-record flush (class F)
 
@@ -225,8 +225,8 @@ Figure 1 is rendered as manuscript 2 Figure 4 by `uv run python intercomparison/
 
 ## Limitations
 
-- Wells et al. (2004) text unread; `pdi.f` and Wells C++ sources not consulted.
-- Palmer page references come from OCR of a scan; printed page numbers unchecked.
+- Wells et al. (2004), `pdi.f` and Wells C++ sources were not consulted during this study; row E cites Wells et al. (2004, p. 2337), checked later against the publisher PDF (`wells-2004` in `sources/sources.yaml`).
+- Palmer page references come from OCR of a scan, except for the establishment condition on printed page 32, which was checked visually.
 - Configuration F not attributed. H5's failure not attributed.
 - One fixture (344 divisions, 1895 to 2022) and one parameter set for the hypotheses.
 - The harmonizing edits are string replacements on a copy of `_palmer_pdi.py`; `build_pdi_variant` fails loudly if the source changes, but a refactor would need the replacements updated.

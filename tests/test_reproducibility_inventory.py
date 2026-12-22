@@ -118,3 +118,35 @@ def test_inventory_row_matches_repository(row: list[str]) -> None:
         if sha256 in {digest for digest, _ in pairs}:
             assert (sha256, int(size[1].replace(",", ""))) in pairs
     # ponytail: any other record is a substring search, so two digests swapped within one script or document pass
+
+
+def test_palmer_discrepancies_match_the_study_records() -> None:
+    rows = json.loads((DOC.parent / "palmer-discrepancies.json").read_text(encoding="utf-8"))
+    text = (DOC.parent / "discrepancy-ledger.md").read_text(encoding="utf-8")
+    ledger = [
+        (match["id"], match["fields"], section)
+        for section in text.split("\n## ")
+        for match in re.finditer(
+            r"^\| (?P<id>(?:P29|P31|G37|P46|P48)-\w+)(?=\s)[^|]* \| (?P<fields>.*) \|$", section, re.M
+        )
+    ]
+    entries = {row_id: (fields, section) for row_id, fields, section in ledger}
+    assert len(entries) == len(ledger) == len(rows) == 29, "a duplicate or missing ledger row"
+    assert entries.keys() == {row["id"] for row in rows}
+    assert {row["finding"] for row in rows} <= entries.keys()
+    for row in rows:
+        fields, section = entries[row["id"]]
+        expected = " | ".join(row[f] for f in ("comparison", "configuration", "size", "cause", "history"))
+        assert fields == expected, row["id"]
+        assert re.search(rf"[Ss]tudy \[#{row['issue']}\]", section), row["id"]
+        declaration = section.split("\n\n")[1]  # the paragraph under the heading names the study and its report
+        assert re.findall(r"\]\(([^)]+\.md)\)", declaration) == [row["reproduction"]], row["id"]
+    header, _, *counts = text.split("| Package | ", 1)[1].split("\n\n", 1)[0].splitlines()
+    assert {row["disposition"] for row in rows} <= set(header.split(" | ")[:-2])
+    packages = [line.strip("|").split(" | ")[0].strip() for line in counts]
+    assert sorted(packages) == sorted({row["package"] for row in rows} | {"Total"})
+    for line in counts:
+        package, *numbers = line.strip("|").split(" | ")
+        subset = [row for row in rows if package.strip() in ("Total", row["package"])]
+        expected = [sum(row["disposition"] == label for row in subset) for label in header.split(" | ")[:-2]]
+        assert list(map(int, numbers)) == [*expected, len(subset), len({row["finding"] for row in subset})]
