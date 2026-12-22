@@ -1,6 +1,6 @@
 """Hand-calculated period summaries for generic run-theory events, and their gridded counterparts."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import fields
 
 import dask
@@ -167,18 +167,25 @@ def _run_grid(sign: float, lazy: bool) -> xr.DataArray:
 
 
 @pytest.fixture(params=["python", "rust"])
-def run_scan(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Run a grid comparison on each run scan; the default NumPy error policy only reaches Python."""
+def check_grid_scan(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[], None]]:
+    """Run a grid comparison on each run scan; the default NumPy error policy only reaches Python.
+
+    Yields a check to call before any series reference is computed, while only the grid can
+    have reached the extension.
+    """
     if request.param == "python":
         monkeypatch.setattr(runs, "_native", None)
-        yield
+        yield lambda: None
         return
     recorder = conftest.NativeRecorder(conftest.import_native())
     monkeypatch.setattr(runs, "_native", recorder)
+
+    def grid_reached_the_extension() -> None:
+        assert recorder.calls == {"identify_runs"}
+
     # Dask's worker threads keep their own NumPy policy
     with conftest.native_errstate(["identify_runs"]), dask.config.set(scheduler="synchronous"):
-        yield
-    assert recorder.calls == {"identify_runs"}
+        yield grid_reached_the_extension
 
 
 def _computed(result: object, lazy: bool) -> xr.Dataset:
@@ -213,12 +220,16 @@ def _assert_cell_matches_series(
         assert actual.dtype == reference.dtype, field.name
 
 
-@pytest.mark.usefixtures("run_scan")
 @pytest.mark.parametrize("lazy", [False, True])
 @pytest.mark.parametrize("min_duration, max_gap", [(1, 0), (2, 0), (2, 1)])
 @pytest.mark.parametrize("direction, threshold", [("below", -1.0), ("above", 1.0)])
 def test_gridded_energy_events_match_the_one_dimensional_summary(
-    direction: runs.Direction, threshold: float, min_duration: int, max_gap: int, lazy: bool
+    direction: runs.Direction,
+    threshold: float,
+    min_duration: int,
+    max_gap: int,
+    lazy: bool,
+    check_grid_scan: Callable[[], None],
 ) -> None:
     grid = _run_grid(-1.0 if direction == "below" else 1.0, lazy)
     # supplied labels, split where the calendar year changes: no calendar yields them
@@ -230,6 +241,7 @@ def test_gridded_energy_events_match_the_one_dimensional_summary(
     )
 
     result = _computed(result, lazy)
+    check_grid_scan()
     for site in _GRID_SERIES:
         expected = runs.summarize_runs(
             grid.sel(site=site).values,
@@ -243,13 +255,12 @@ def test_gridded_energy_events_match_the_one_dimensional_summary(
         _assert_cell_matches_series(result, site, expected, {name: getattr(expected, name) for name in names})
 
 
-@pytest.mark.usefixtures("run_scan")
 @pytest.mark.parametrize("lazy", [False, True])
 @pytest.mark.parametrize("min_duration", [1, 2])
 @pytest.mark.parametrize("threshold", [1.0, -3.0])
 @pytest.mark.parametrize("year_start_month", [1, 10])
 def test_gridded_flood_summary_matches_the_one_dimensional_summary(
-    year_start_month: int, threshold: float, min_duration: int, lazy: bool
+    year_start_month: int, threshold: float, min_duration: int, lazy: bool, check_grid_scan: Callable[[], None]
 ) -> None:
     # a non-default time dimension, so the gridded path has to forward time_dim
     grid = _run_grid(1.0, lazy).rename(time="day")
@@ -265,6 +276,7 @@ def test_gridded_flood_summary_matches_the_one_dimensional_summary(
     )
 
     result = _computed(result, lazy)
+    check_grid_scan()
     for site in _GRID_SERIES:
         values = grid.sel(site=site).values
         # flood treats a non-finite day as missing; energy keeps an infinity as an observation
