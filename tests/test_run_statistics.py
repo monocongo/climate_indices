@@ -1,9 +1,13 @@
-"""Hand-calculated period summaries for generic run-theory events."""
+"""Hand-calculated period summaries for generic run-theory events, and their gridded counterparts."""
+
+from dataclasses import fields
 
 import numpy as np
+import pandas as pd
 import pytest
+import xarray as xr
 
-from climate_indices import runs
+from climate_indices import energy, flood, runs
 from climate_indices.exceptions import DataShapeError, InputTypeError, InvalidArgumentError
 
 
@@ -132,3 +136,131 @@ def test_mixed_string_and_nan_labels_are_an_ordinary_nan_label() -> None:
 def test_period_labels_reject_unsupported_dtypes(periods: np.ndarray) -> None:
     with pytest.raises(InputTypeError, match="periods"):
         runs.summarize_runs([-2, -3], periods=periods)
+
+
+# Nine days with the year changing after the fourth. Every value and threshold is a
+# multiple of 0.5, so the deviation sums are exact in float64.
+_GRID_DATES = pd.date_range("2000-12-28", periods=9, freq="D")
+_GRID_SERIES = {
+    # the first run starts in 2000 and has most of its magnitude in 2001
+    "crosses_year": [0.0, 0.0, 2.0, 1.5, 4.0, 3.5, 0.0, 2.5, 0.0],
+    # one-step gaps that only max_gap closes, and a value equal to the threshold
+    "gaps": [3.0, 0.5, 2.0, 0.0, 0.0, 1.5, 1.0, 5.0, 2.0],
+    # no valid step in 2001, so that year's frequency is undefined
+    "missing_year": [2.0, 3.0, np.nan, 1.5, np.nan, np.nan, np.nan, np.nan, np.nan],
+    "no_events": [0.0, 1.0, 0.5, -2.0, 0.0, 1.0, 0.0, -3.0, 0.5],
+}
+
+
+def _run_grid(sign: float, lazy: bool) -> xr.DataArray:
+    """Stack the series into a (time, site) grid, negated for runs below a threshold."""
+    values = sign * np.array(list(_GRID_SERIES.values())).T
+    grid = xr.DataArray(values, dims=("time", "site"), coords={"time": _GRID_DATES, "site": list(_GRID_SERIES)})
+    return grid.chunk({"time": -1, "site": 1}) if lazy else grid
+
+
+def _assert_cell_matches_series(
+    cell: xr.Dataset, expected: runs.RunStatistics, summary_fields: dict[str, np.ndarray]
+) -> None:
+    """Compare one grid cell with its one-dimensional result, including dtypes and NaN positions."""
+    assert set(cell.data_vars) == {*summary_fields, "events"}
+    np.testing.assert_array_equal(cell["period"].values, expected.period)
+    for name, values in summary_fields.items():
+        np.testing.assert_array_equal(cell[name].values, values, err_msg=name)
+        assert cell[name].dtype == values.dtype, name
+    events = cell["events"].item()
+    assert isinstance(events, runs.RunSet)
+    for field in fields(runs.RunSet):
+        actual, reference = getattr(events, field.name), getattr(expected.events, field.name)
+        np.testing.assert_array_equal(actual, reference, err_msg=field.name)
+        assert actual.dtype == reference.dtype, field.name
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize("min_duration, max_gap", [(1, 0), (2, 0), (2, 1)])
+@pytest.mark.parametrize("direction, threshold", [("below", -1.0), ("above", 1.0)])
+def test_gridded_energy_events_match_the_one_dimensional_summary(
+    direction: runs.Direction, threshold: float, min_duration: int, max_gap: int, lazy: bool
+) -> None:
+    grid = _run_grid(-1.0 if direction == "below" else 1.0, lazy)
+    years = _GRID_DATES.year.to_numpy()
+
+    result = energy.energy_drought_events(
+        grid, threshold=threshold, direction=direction, min_duration=min_duration, max_gap=max_gap, periods=years
+    )
+
+    assert isinstance(result, xr.Dataset)
+    result = result.compute()
+    for site in _GRID_SERIES:
+        expected = runs.summarize_runs(
+            grid.sel(site=site).values,
+            periods=years,
+            threshold=threshold,
+            direction=direction,
+            min_duration=min_duration,
+            max_gap=max_gap,
+        )
+        names = ("count", "total_duration", "max_magnitude", "valid_count", "frequency")
+        _assert_cell_matches_series(result.sel(site=site), expected, {name: getattr(expected, name) for name in names})
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize("min_duration", [1, 2])
+def test_gridded_flood_summary_matches_the_one_dimensional_summary(min_duration: int, lazy: bool) -> None:
+    grid = _run_grid(1.0, lazy)
+    years = _GRID_DATES.year.to_numpy()
+
+    result = flood.flood_event_summary(grid, year_start_month=1, threshold=1.0, min_duration=min_duration)
+
+    assert isinstance(result, xr.Dataset)
+    result = result.compute()
+    for site in _GRID_SERIES:
+        expected = runs.summarize_runs(
+            grid.sel(site=site).values, periods=years, threshold=1.0, direction="above", min_duration=min_duration
+        )
+        # RunStatistics has no peak summary, so group the reference events by onset year here.
+        onset_years = years[expected.events.start_index]
+        max_peak = np.array(
+            [expected.events.peak_value[onset_years == year].max(initial=0.0) for year in expected.period]
+        )
+        _assert_cell_matches_series(
+            result.sel(site=site),
+            expected,
+            {
+                "count": expected.count,
+                "total_duration": expected.total_duration,
+                "max_severity": expected.max_magnitude,
+                "max_peak": max_peak,
+                "valid_count": expected.valid_count,
+                "frequency": expected.frequency,
+            },
+        )
+
+
+def test_flood_raw_severity_differs_from_the_maximum_deviation_sum_per_onset_period() -> None:
+    values = [2, 3, 0]
+
+    events = flood.flood_events(values, threshold=1)
+    summary = flood.flood_event_summary(values, periods=[2000, 2001, 2001], threshold=1)
+
+    # raw index values, 2 + 3, with an exclusive end
+    np.testing.assert_array_equal(events.severity, [5.0])
+    np.testing.assert_array_equal(events.end, [2])
+    # deviations above the threshold, 1 + 2, all in the onset year, with an inclusive end
+    assert isinstance(summary, flood.FloodStatistics)
+    np.testing.assert_array_equal(summary.period, [2000, 2001])
+    np.testing.assert_array_equal(summary.max_severity, [3.0, 0.0])
+    np.testing.assert_array_equal(summary.events.end_index, [1])
+
+
+def test_energy_max_magnitude_sums_deviations_below_its_threshold_per_onset_period() -> None:
+    result = energy.energy_drought_events(
+        [-2, -3, 0, -1.5], periods=[2020, 2021, 2021, 2021], threshold=-0.5, direction="below"
+    )
+
+    assert isinstance(result, runs.RunStatistics)
+    np.testing.assert_array_equal(result.events.end_index, [1, 3])
+    np.testing.assert_array_equal(result.count, [1, 1])
+    np.testing.assert_array_equal(result.total_duration, [2, 1])
+    # 1.5 + 2.5 for the run that starts in 2020, and 1.0 for the run in 2021
+    np.testing.assert_array_equal(result.max_magnitude, [4.0, 1.0])
