@@ -183,7 +183,7 @@ def check_grid_scan(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPa
     def grid_reached_the_extension() -> None:
         assert recorder.calls == {"identify_runs"}
 
-    # Dask's worker threads keep their own NumPy policy
+    # not every supported Dask and NumPy pair carries the error policy into worker threads
     with conftest.native_errstate(["identify_runs"]), dask.config.set(scheduler="synchronous"):
         yield grid_reached_the_extension
 
