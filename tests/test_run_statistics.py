@@ -164,13 +164,19 @@ def _run_grid(sign: float, lazy: bool) -> xr.DataArray:
 
 
 def _assert_cell_matches_series(
-    cell: xr.Dataset, expected: runs.RunStatistics, summary_fields: dict[str, np.ndarray]
+    result: xr.Dataset, site: str, expected: runs.RunStatistics, summary_fields: dict[str, np.ndarray]
 ) -> None:
-    """Compare one grid cell with its one-dimensional result, including dtypes and NaN positions."""
+    """Compare one grid cell with its one-dimensional result, including dtypes and NaN positions.
+
+    Dimension order is read from the whole result, since selecting a cell would hide it.
+    """
+    cell = result.sel(site=site)
     assert set(cell.data_vars) == {*summary_fields, "events"}
+    assert result["events"].dims == ("site",)
     np.testing.assert_array_equal(cell["period"].values, expected.period)
     assert cell["period"].dtype == expected.period.dtype
     for name, values in summary_fields.items():
+        assert result[name].dims == ("period", "site"), name
         np.testing.assert_array_equal(cell[name].values, values, err_msg=name)
         assert cell[name].dtype == values.dtype, name
     events = cell["events"].item()
@@ -206,7 +212,7 @@ def test_gridded_energy_events_match_the_one_dimensional_summary(
             max_gap=max_gap,
         )
         names = ("count", "total_duration", "max_magnitude", "valid_count", "frequency")
-        _assert_cell_matches_series(result.sel(site=site), expected, {name: getattr(expected, name) for name in names})
+        _assert_cell_matches_series(result, site, expected, {name: getattr(expected, name) for name in names})
 
 
 @pytest.mark.parametrize("lazy", [False, True])
@@ -244,7 +250,8 @@ def test_gridded_flood_summary_matches_the_one_dimensional_summary(
         # zero only where no event starts, so a negative peak survives
         max_peak = np.array([peaks.max() if peaks.size else 0.0 for peaks in year_peaks])
         _assert_cell_matches_series(
-            result.sel(site=site),
+            result,
+            site,
             expected,
             {
                 "count": expected.count,
