@@ -212,13 +212,22 @@ def test_gridded_energy_events_match_the_one_dimensional_summary(
 @pytest.mark.parametrize("lazy", [False, True])
 @pytest.mark.parametrize("min_duration", [1, 2])
 @pytest.mark.parametrize("threshold", [1.0, -3.0])
+@pytest.mark.parametrize("year_start_month", [1, 10])
 def test_gridded_flood_summary_matches_the_one_dimensional_summary(
-    threshold: float, min_duration: int, lazy: bool
+    year_start_month: int, threshold: float, min_duration: int, lazy: bool
 ) -> None:
-    grid = _run_grid(1.0, lazy)
-    years = _GRID_DATES.year.to_numpy(dtype=np.int64)
+    # a non-default time dimension, so the gridded path has to forward time_dim
+    grid = _run_grid(1.0, lazy).rename(time="day")
+    # hydrological years; under an October start all nine days belong to 2000
+    years = np.where(_GRID_DATES.month >= year_start_month, _GRID_DATES.year, _GRID_DATES.year - 1).astype(np.int64)
 
-    result = flood.flood_event_summary(grid, year_start_month=1, threshold=threshold, min_duration=min_duration)
+    result = flood.flood_event_summary(
+        grid,
+        year_start_month=year_start_month,
+        threshold=threshold,
+        min_duration=min_duration,
+        time_dim="day",
+    )
 
     assert isinstance(result, xr.Dataset)
     result = result.compute()
