@@ -151,6 +151,8 @@ _GRID_SERIES = {
     "no_events": [0.0, 1.0, 0.5, -2.0, 0.0, 1.0, 0.0, -3.0, 0.5],
     # an infinite step: an observation for energy, a separator for flood
     "infinite": [2.0, 2.0, np.inf, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    # events only at a negative threshold, so their flood peaks are negative
+    "negative_peaks": [-2.5, -1.5, -4.0, -4.0, -4.0, -2.0, -4.0, -4.0, -4.0],
 }
 
 
@@ -209,11 +211,14 @@ def test_gridded_energy_events_match_the_one_dimensional_summary(
 
 @pytest.mark.parametrize("lazy", [False, True])
 @pytest.mark.parametrize("min_duration", [1, 2])
-def test_gridded_flood_summary_matches_the_one_dimensional_summary(min_duration: int, lazy: bool) -> None:
+@pytest.mark.parametrize("threshold", [1.0, -3.0])
+def test_gridded_flood_summary_matches_the_one_dimensional_summary(
+    threshold: float, min_duration: int, lazy: bool
+) -> None:
     grid = _run_grid(1.0, lazy)
     years = _GRID_DATES.year.to_numpy(dtype=np.int64)
 
-    result = flood.flood_event_summary(grid, year_start_month=1, threshold=1.0, min_duration=min_duration)
+    result = flood.flood_event_summary(grid, year_start_month=1, threshold=threshold, min_duration=min_duration)
 
     assert isinstance(result, xr.Dataset)
     result = result.compute()
@@ -222,13 +227,13 @@ def test_gridded_flood_summary_matches_the_one_dimensional_summary(min_duration:
         # flood treats a non-finite day as missing; energy keeps an infinity as an observation
         series = np.where(np.isfinite(values), values, np.nan)
         expected = runs.summarize_runs(
-            series, periods=years, threshold=1.0, direction="above", min_duration=min_duration
+            series, periods=years, threshold=threshold, direction="above", min_duration=min_duration
         )
         # RunStatistics has no peak summary, so group the reference events by onset year here.
         onset_years = years[expected.events.start_index]
-        max_peak = np.array(
-            [expected.events.peak_value[onset_years == year].max(initial=0.0) for year in expected.period]
-        )
+        year_peaks = [expected.events.peak_value[onset_years == year] for year in expected.period]
+        # zero only where no event starts, so a negative peak survives
+        max_peak = np.array([peaks.max() if peaks.size else 0.0 for peaks in year_peaks])
         _assert_cell_matches_series(
             result.sel(site=site),
             expected,
