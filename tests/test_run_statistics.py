@@ -1,7 +1,9 @@
 """Hand-calculated period summaries for generic run-theory events, and their gridded counterparts."""
 
+from collections.abc import Iterator
 from dataclasses import fields
 
+import dask
 import numpy as np
 import pandas as pd
 import pytest
@@ -9,6 +11,7 @@ import xarray as xr
 
 from climate_indices import energy, flood, runs
 from climate_indices.exceptions import DataShapeError, InputTypeError, InvalidArgumentError
+from tests import conftest
 
 
 def test_period_summaries_assign_complete_events_to_onset_period() -> None:
@@ -163,6 +166,21 @@ def _run_grid(sign: float, lazy: bool) -> xr.DataArray:
     return grid.chunk({"time": -1, "site": 1}) if lazy else grid
 
 
+@pytest.fixture(params=["python", "rust"])
+def run_scan(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Run a grid comparison on each run scan; the default NumPy error policy only reaches Python."""
+    if request.param == "python":
+        monkeypatch.setattr(runs, "_native", None)
+        yield
+        return
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    monkeypatch.setattr(runs, "_native", recorder)
+    # Dask's worker threads keep their own NumPy policy
+    with conftest.native_errstate(["identify_runs"]), dask.config.set(scheduler="synchronous"):
+        yield
+    assert recorder.calls == {"identify_runs"}
+
+
 def _computed(result: object, lazy: bool) -> xr.Dataset:
     """Require every gridded variable to be lazy exactly when the input is, then compute."""
     assert isinstance(result, xr.Dataset)
@@ -195,6 +213,7 @@ def _assert_cell_matches_series(
         assert actual.dtype == reference.dtype, field.name
 
 
+@pytest.mark.usefixtures("run_scan")
 @pytest.mark.parametrize("lazy", [False, True])
 @pytest.mark.parametrize("min_duration, max_gap", [(1, 0), (2, 0), (2, 1)])
 @pytest.mark.parametrize("direction, threshold", [("below", -1.0), ("above", 1.0)])
@@ -224,6 +243,7 @@ def test_gridded_energy_events_match_the_one_dimensional_summary(
         _assert_cell_matches_series(result, site, expected, {name: getattr(expected, name) for name in names})
 
 
+@pytest.mark.usefixtures("run_scan")
 @pytest.mark.parametrize("lazy", [False, True])
 @pytest.mark.parametrize("min_duration", [1, 2])
 @pytest.mark.parametrize("threshold", [1.0, -3.0])
