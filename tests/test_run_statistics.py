@@ -163,6 +163,14 @@ def _run_grid(sign: float, lazy: bool) -> xr.DataArray:
     return grid.chunk({"time": -1, "site": 1}) if lazy else grid
 
 
+def _computed(result: object, lazy: bool) -> xr.Dataset:
+    """Require every gridded variable to be lazy exactly when the input is, then compute."""
+    assert isinstance(result, xr.Dataset)
+    for name, variable in result.data_vars.items():
+        assert (variable.chunks is not None) is lazy, name
+    return result.compute()
+
+
 def _assert_cell_matches_series(
     result: xr.Dataset, site: str, expected: runs.RunStatistics, summary_fields: dict[str, np.ndarray]
 ) -> None:
@@ -202,8 +210,7 @@ def test_gridded_energy_events_match_the_one_dimensional_summary(
         grid, threshold=threshold, direction=direction, min_duration=min_duration, max_gap=max_gap, periods=periods
     )
 
-    assert isinstance(result, xr.Dataset)
-    result = result.compute()
+    result = _computed(result, lazy)
     for site in _GRID_SERIES:
         expected = runs.summarize_runs(
             grid.sel(site=site).values,
@@ -237,8 +244,7 @@ def test_gridded_flood_summary_matches_the_one_dimensional_summary(
         time_dim="day",
     )
 
-    assert isinstance(result, xr.Dataset)
-    result = result.compute()
+    result = _computed(result, lazy)
     for site in _GRID_SERIES:
         values = grid.sel(site=site).values
         # flood treats a non-finite day as missing; energy keeps an infinity as an observation
