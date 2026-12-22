@@ -165,6 +165,7 @@ def _assert_cell_matches_series(
     """Compare one grid cell with its one-dimensional result, including dtypes and NaN positions."""
     assert set(cell.data_vars) == {*summary_fields, "events"}
     np.testing.assert_array_equal(cell["period"].values, expected.period)
+    assert cell["period"].dtype == expected.period.dtype
     for name, values in summary_fields.items():
         np.testing.assert_array_equal(cell[name].values, values, err_msg=name)
         assert cell[name].dtype == values.dtype, name
@@ -183,7 +184,7 @@ def test_gridded_energy_events_match_the_one_dimensional_summary(
     direction: runs.Direction, threshold: float, min_duration: int, max_gap: int, lazy: bool
 ) -> None:
     grid = _run_grid(-1.0 if direction == "below" else 1.0, lazy)
-    years = _GRID_DATES.year.to_numpy()
+    years = _GRID_DATES.year.to_numpy(dtype=np.int64)
 
     result = energy.energy_drought_events(
         grid, threshold=threshold, direction=direction, min_duration=min_duration, max_gap=max_gap, periods=years
@@ -208,7 +209,7 @@ def test_gridded_energy_events_match_the_one_dimensional_summary(
 @pytest.mark.parametrize("min_duration", [1, 2])
 def test_gridded_flood_summary_matches_the_one_dimensional_summary(min_duration: int, lazy: bool) -> None:
     grid = _run_grid(1.0, lazy)
-    years = _GRID_DATES.year.to_numpy()
+    years = _GRID_DATES.year.to_numpy(dtype=np.int64)
 
     result = flood.flood_event_summary(grid, year_start_month=1, threshold=1.0, min_duration=min_duration)
 
