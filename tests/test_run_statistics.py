@@ -138,8 +138,8 @@ def test_period_labels_reject_unsupported_dtypes(periods: np.ndarray) -> None:
         runs.summarize_runs([-2, -3], periods=periods)
 
 
-# Nine days with the year changing after the fourth. Every value and threshold is a
-# multiple of 0.5, so the deviation sums are exact in float64.
+# Nine days with the year changing after the fourth. Every finite value and threshold
+# is a multiple of 0.5, so the deviation sums are exact in float64.
 _GRID_DATES = pd.date_range("2000-12-28", periods=9, freq="D")
 _GRID_SERIES = {
     # the first run starts in 2000 and has most of its magnitude in 2001
@@ -149,6 +149,8 @@ _GRID_SERIES = {
     # no valid step in 2001, so that year's frequency is undefined
     "missing_year": [2.0, 3.0, np.nan, 1.5, np.nan, np.nan, np.nan, np.nan, np.nan],
     "no_events": [0.0, 1.0, 0.5, -2.0, 0.0, 1.0, 0.0, -3.0, 0.5],
+    # an infinite step: an observation for energy, a separator for flood
+    "infinite": [2.0, 2.0, np.inf, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0],
 }
 
 
@@ -216,8 +218,11 @@ def test_gridded_flood_summary_matches_the_one_dimensional_summary(min_duration:
     assert isinstance(result, xr.Dataset)
     result = result.compute()
     for site in _GRID_SERIES:
+        values = grid.sel(site=site).values
+        # flood treats a non-finite day as missing; energy keeps an infinity as an observation
+        series = np.where(np.isfinite(values), values, np.nan)
         expected = runs.summarize_runs(
-            grid.sel(site=site).values, periods=years, threshold=1.0, direction="above", min_duration=min_duration
+            series, periods=years, threshold=1.0, direction="above", min_duration=min_duration
         )
         # RunStatistics has no peak summary, so group the reference events by onset year here.
         onset_years = years[expected.events.start_index]
