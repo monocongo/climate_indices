@@ -75,8 +75,8 @@ def render(out: Path, ledger: Ledger) -> None:
     body = [
         [
             md_tex(re.sub(r",\s*`/scpdsi`$", "", run)),
-            md_tex(pin.replace("at the tagged commit", f"at commit `{commit}`")),
-            md_tex(configuration),
+            md_tex(pin.replace("at the tagged commit", f"at commit `{commit}`")).replace("@", r"@\allowbreak{}"),
+            md_tex(configuration).replace("/", r"/\allowbreak{}"),
             md_tex(rung),
         ]
         for run, pin, configuration, rung in rows
@@ -84,4 +84,4 @@ def render(out: Path, ledger: Ledger) -> None:
     ]
     body.append([rf"\multicolumn{{4}}{{p{{14cm}}}}{{\footnotesize {note}}}"])
     head = [r"Run & Implementation and pin & Configuration & Rung \\"]
-    write_table(out, "table1-implementations.tex", "p{3cm}p{5.4cm}p{4.6cm}l", head, body)
+    write_table(out, "table1-implementations.tex", "p{3.6cm}p{5cm}p{4.6cm}l", head, body)

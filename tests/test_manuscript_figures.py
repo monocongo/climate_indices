@@ -568,6 +568,10 @@ LEDGER = {
         (r"\includegraphics[width=0.5\textwidth]{figures/figure3.pdf}", []),
         (r"\ledger{nope}", ["line 1: unknown ledger key 'nope'"]),
         (r"\ledger {nope}", ["line 1: unknown ledger key 'nope'"]),
+        ("ok\n\\pending{months}", [r"line 2: ledger key 'months' exists: write \ledger{months}"]),
+        (r"\pending {months}", [r"line 1: ledger key 'months' exists: write \ledger{months}"]),
+        (r"\pending{later}", []),
+        ("% \\pending{months}", []),
         ("\\ledger% wrapped\n {nope} and 42", ["line 1: unknown ledger key 'nope'", "line 2: 42 is not in the ledger"]),
         ("\\ledger\n{months} and \\ref {fig:42}, \\citep[see]\n{year:1985}", []),
         (r"6.286\% \\% 42 and \ledger{nope}", []),
@@ -591,6 +595,13 @@ LEDGER = {
         (r"$x_1\times10^{3}$", ["line 1: 10 is not in the ledger", "line 1: 3 is not in the ledger"]),
         (r"$\le1\times10^{-6}$", ["line 1: 1e-6 is not in the ledger"]),
         ("% ledger-allow: 10 3\n$6.286\\times10^{+3}$", ["line 2: 6.286e3 is not in the ledger"]),
+        # two backslashes are a row break, so the word after them is no command; a third starts one
+        (r"\\pending{months}", []),
+        (r"\\\pending{months}", [r"line 1: ledger key 'months' exists: write \ledger{months}"]),
+        (r"\\ledger{nope}", []),
+        (r"\\\ledger{nope}", ["line 1: unknown ledger key 'nope'"]),
+        (r"\\ref{999}", ["line 1: 999 is not in the ledger"]),
+        (r"\\\ref{999}", []),
     ],
 )
 def test_check_numbers(text: str, expected: list[str]) -> None:
@@ -962,6 +973,32 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
     """Every derived ledger entry has an expected value computed here from the stores, by other code than the modules'."""
     derived = {key: entry["value"] for key, entry in _entries(built).items() if "derived" in entry}
     expected = _expected_divergence() | _expected_parity() | _expected_performance()
+    fidelity = _store("intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json")
+    cells = _store("docs/research/reference-papers/gridded-palmer-conus-compare-cells.json")
+    differences = [abs(row["a"] - row["b"]) for row in cells if row["variable"] in {"pdsi", "phdi", "pmdi", "zindex"}]
+    indices = ("pdsi", "phdi", "pmdi")
+    stages = fidelity["library_main_vs_pdi_f_double_per_process"]
+    # named here rather than "every stage but the indices", so a stage past Z in the store is caught
+    through_z = ("pr", "pro", "pl", "r", "tl", "et", "ro", "alpha", "beta", "gamma", "delta", "trat")
+    through_z += ("d", "kprime", "k", "z")
+    expected.update(
+        {
+            "literature-water-balance-months-within": 33,
+            "literature-water-balance-months": 36,
+            "literature-coefficient-cases-within": 91,
+            "literature-coefficient-cases": 92,
+            "literature-x-months-within": 32,
+            "literature-x-months": 40,
+            "literature-wells-months-differing": 7,
+            "nclimdiv-pooled-median": 0.0127,
+            "nclimdiv-within-share": 86.2,
+            "provenance-standard-step-count": 23,
+            "fidelity-stage-max-diff": max(stages[name]["max_abs"] for name in through_z),
+            "fidelity-before-flush-max-diff": max(fidelity["by_revision"][i]["R0"]["max_abs"] for i in indices),
+            "machine-total": len(differences),
+            "machine-max": max(differences),
+        }
+    )
     assert derived.keys() == expected.keys()
     assert {key: (derived[key], value) for key, value in expected.items() if derived[key] != value} == {}
 
@@ -1594,3 +1631,137 @@ def test_fig5_refuses_a_malformed_result(damage: Callable[[Any], None], match: s
     fig5 = importlib.import_module("m2_fig5_performance_grid")
     with pytest.raises(SystemExit, match=match):
         fig5.render(tmp_path, ledger)
+
+
+@pytest.mark.parametrize("run", ["a", "b"])
+def test_second_machine_checks_both_manifests(run: str, tmp_path: Path) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    ledger.json(module.COMPARISON, STUDY37)["runs"][run]["manifest_sha256"] = "0" * 64
+    with pytest.raises(SystemExit, match="different manifest"):
+        module.render(tmp_path, ledger)
+
+
+@pytest.mark.parametrize(
+    ("field", "change"),
+    [
+        ("differing", 1),
+        ("compared", -1),
+        ("nan_position_mismatches", 1),
+        ("infinity_mismatches", 1),
+        ("max_abs_difference", 1.0),
+    ],
+)
+def test_second_machine_rejects_an_inconsistent_row(field: str, change: float, tmp_path: Path) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    ledger.json(module.COMPARISON, STUDY37)["stored_outputs"]["phdi"][field] += change
+    with pytest.raises(SystemExit, match="inconsistent land comparison"):
+        module.render(tmp_path, ledger)
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda record, manifest: record["runs"]["b"]["tier"].update(months=527),
+        lambda record, manifest: manifest["tier"].update(months=527),
+        lambda record, manifest: manifest["inputs"]["prcp"].update(sha256="0" * 64),
+        lambda record, manifest: manifest.update(calibration_years=[1931, 1990]),
+        lambda record, manifest: record["runs"]["a"]["tier"].update(months=527),
+        lambda record, manifest: manifest["inputs"]["tavg"].update(crc32="other"),
+        lambda record, manifest: manifest["inputs"]["usgs_awc"].update(crc32="other"),
+        lambda record, manifest: record.update(same_tier=False),
+        lambda record, manifest: record.update(same_source_files=False),
+        lambda record, manifest: record.update(cells=record["cells"] - 1),
+    ],
+    ids=[
+        "record-tier",
+        "manifest-tier",
+        "manifest-source",
+        "manifest-calibration",
+        "record-tier-a",
+        "manifest-tavg",
+        "manifest-awc",
+        "same-tier",
+        "same-source-files",
+        "land-cells",
+    ],
+)
+def test_second_machine_checks_the_record_against_its_manifests(
+    damage: Callable[[Any, Any], None], tmp_path: Path
+) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    damage(ledger.json(module.COMPARISON, STUDY37), ledger.json(module.MACHINE2, STUDY37))
+    with pytest.raises(SystemExit, match="calibration or land coverage differ"):
+        module.render(tmp_path, ledger)
+
+
+def test_second_machine_accepts_exact_agreement(tmp_path: Path) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    row = ledger.json(module.COMPARISON, STUDY37)["stored_outputs"]["phdi"]
+    row.update(differing=0, one_ulp=0, more_than_one_ulp=0, largest=[], max_abs_difference=0.0)
+    module.render(tmp_path, ledger)
+    assert ledger.entries["machine-phdi"]["value"] == 0
+
+
+def _edited_prose(ledger: Any, name: str, old: str, new: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``ledger`` read the text source called ``name`` with ``old`` replaced by ``new``."""
+    read = ledger.text
+
+    def edited(path: Path, study: str) -> str:
+        text = read(path, study)
+        if path.name != name:
+            return text
+        assert old in text
+        return text.replace(old, new)
+
+    monkeypatch.setattr(ledger, "text", edited)
+
+
+@pytest.mark.parametrize(
+    ("name", "old", "new", "match"),
+    [
+        ("README.md", "within 0.01 in in", "within 0.02 in in", "water-balance-months"),
+        ("README.md", "| H2 coefficients |", "| H2 coefficient |", "coefficient-cases"),
+        ("README.md", "Within 0.02 of the printed X", "Within 0.03 of the printed X", "x-months"),
+        ("README.md", "| H6 X, Wells lineage |", "| H6 X, Wells port |", "wells-months-differing"),
+        ("palmer-provenance.md", "| 25 |", "| 27 |", "incomplete standard Palmer trace"),
+    ],
+)
+def test_prose_source_without_the_quoted_result_is_fatal(
+    name: str, old: str, new: str, match: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    _edited_prose(ledger, name, old, new, monkeypatch)
+    with pytest.raises(SystemExit, match=match):
+        module.render(tmp_path, ledger)
+
+
+def test_worked_example_results_come_from_the_outcome_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    quoted = "> H5 X, pdi.f lineage | Within 0.02 of the printed X in 31 of 40 months.\n\n"
+    _edited_prose(ledger, "README.md", "| H1 water balance |", quoted + "| H1 water balance |", monkeypatch)
+    module.render(tmp_path, ledger)
+    assert ledger.entries["literature-x-months-within"]["value"] == 32
+
+
+def test_nclimdiv_notes_must_state_the_quoted_threshold(tmp_path: Path) -> None:
+    module = importlib.import_module("m2_evidence")
+    ledger = pipeline.Ledger()
+    record = ledger.json(module.NCLIMDIV / "provenance.json", "nclimdiv")
+    assert "within 0.05." in record["notes"]
+    record["notes"] = record["notes"].replace("within 0.05.", "within 0.055.")
+    with pytest.raises(SystemExit, match="measured nClimDiv agreement"):
+        module.render(tmp_path, ledger)
+
+
+def test_missing_prose_source_is_fatal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    module = importlib.import_module("m2_evidence")
+    monkeypatch.setattr(module, "FIDELITY", pipeline.ROOT / "missing")
+    ledger = pipeline.Ledger()
+    with pytest.raises(FileNotFoundError, match="fidelity.json"):
+        module.render(tmp_path, ledger)

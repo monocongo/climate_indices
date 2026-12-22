@@ -106,10 +106,11 @@ def render(out: Path, ledger: Ledger) -> None:
             (partly if shown else hidden).append(hid)
         body += shown
     note = (
+        r"\emph{Pass}: the number of passing divisions. "
         f"Not shown: the registered hypotheses on the self-calibrating index ({', '.join(hidden)}) and the"
         rf" \texttt{{scpdsi}} rows of {' and '.join(partly)}, whose verdicts cover those rows too."
         r" The study record, \texttt{palmer-comparison.md}, reports them."
     )
     body.append([rf"\multicolumn{{8}}{{p{{14cm}}}}{{\footnotesize {note}}}"])
-    head = [r"ID & Pair & Stage & Criterion & Passing divisions & Max $d$ & Verdict & Known beforehand \\"]
-    write_table(out, "table2-hypotheses.tex", "lp{4.6cm}llrrlp{2.6cm}", head, body)
+    head = [r"ID & Pair & Stage & Criterion & Pass & Max $d$ & Verdict & Known before \\"]
+    write_table(out, "table2-hypotheses.tex", "lp{3.8cm}lp{1.8cm}rrlp{2.2cm}", head, body)
