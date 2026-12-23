@@ -2020,7 +2020,8 @@ def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> 
     if not any(spec.func is kernel for kernel in _REJECTING_KERNELS):
         return
     input_da = prepared.input_da
-    if input_da.size == 0 and not _uses_spatial_kernel(spec=spec, input_da=input_da):
+    no_cells = any(size == 0 for dim, size in input_da.sizes.items() if dim != spec.time_dim)
+    if no_cells and not _uses_spatial_kernel(spec=spec, input_da=input_da):
         return  # the kernel runs once per cell, so without a cell nothing rejects the window
     parameters = prepared.provenance.parameters or {}
     names = ("scale", "periodicity", "data_start_year", "calibration_year_initial", "calibration_year_final")

@@ -671,6 +671,14 @@ class TestLazyInputRejectsAtTheCall:
             index(_lazy(data), *arguments)
         assert str(lazy.value) == str(eager.value)
 
+    def test_an_empty_series_is_not_a_grid_without_cells(self):
+        # the series is still one call to the kernel, which rejects the reversed window
+        index = xarray_adapter()(indices.eddi)
+        data = _record_grid("2009-12-31", "MS", {}).isel(time=slice(0))
+        for empty in (data, data.chunk()):
+            with pytest.raises(CalibrationPeriodError, match="initial year"):
+                index(empty, 3, 2000, 2005, 2002, MONTHLY)
+
     def test_a_missing_argument_is_left_to_the_kernel(self):
         index = xarray_adapter()(indices.eddi)
         data = _record_grid("2009-12-31", "MS", {"x": 2})
