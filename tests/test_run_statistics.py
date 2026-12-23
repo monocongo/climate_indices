@@ -1,10 +1,17 @@
-"""Hand-calculated period summaries for generic run-theory events."""
+"""Hand-calculated period summaries for generic run-theory events, and their gridded counterparts."""
 
+from collections.abc import Callable, Iterator
+from dataclasses import fields
+
+import dask
 import numpy as np
+import pandas as pd
 import pytest
+import xarray as xr
 
-from climate_indices import runs
+from climate_indices import energy, flood, runs
 from climate_indices.exceptions import DataShapeError, InputTypeError, InvalidArgumentError
+from tests import conftest
 
 
 def test_period_summaries_assign_complete_events_to_onset_period() -> None:
@@ -132,3 +139,239 @@ def test_mixed_string_and_nan_labels_are_an_ordinary_nan_label() -> None:
 def test_period_labels_reject_unsupported_dtypes(periods: np.ndarray) -> None:
     with pytest.raises(InputTypeError, match="periods"):
         runs.summarize_runs([-2, -3], periods=periods)
+
+
+# Nine days with the year changing after the fourth. Every finite value and threshold
+# is a multiple of 0.5, so the deviation sums are exact in float64.
+_GRID_DATES = pd.date_range("2000-12-28", periods=9, freq="D")
+_GRID_SERIES = {
+    # the first run starts in 2000 and has most of its magnitude in 2001
+    "crosses_year": [0.0, 0.0, 2.0, 1.5, 4.0, 3.5, 0.0, 2.5, 0.0],
+    # one-step gaps that only max_gap closes, and a value equal to the threshold
+    "gaps": [3.0, 0.5, 2.0, 0.0, 0.0, 1.5, 1.0, 5.0, 2.0],
+    # no valid step in 2001, so that year's frequency is undefined
+    "missing_year": [2.0, 3.0, np.nan, 1.5, np.nan, np.nan, np.nan, np.nan, np.nan],
+    "no_events": [0.0, 1.0, 0.5, -2.0, 0.0, 1.0, 0.0, -3.0, 0.5],
+    # an infinite step: an observation for energy, a separator for flood
+    "infinite": [2.0, 2.0, np.inf, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    # events only at a negative threshold, so their flood peaks are negative
+    "negative_peaks": [-2.5, -1.5, -4.0, -4.0, -4.0, -2.0, -4.0, -4.0, -4.0],
+}
+
+
+def _run_grid(sign: float, lazy: bool) -> xr.DataArray:
+    """Stack the series into a (time, site) grid, negated for runs below a threshold."""
+    values = sign * np.array(list(_GRID_SERIES.values())).T
+    grid = xr.DataArray(values, dims=("time", "site"), coords={"time": _GRID_DATES, "site": list(_GRID_SERIES)})
+    return grid.chunk({"time": -1, "site": 1}) if lazy else grid
+
+
+@pytest.fixture(params=["python", "rust"])
+def check_grid_scan(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[], None]]:
+    """Run a grid comparison on each run scan; the default NumPy error policy only reaches Python.
+
+    Yields a check to call before any series reference is computed, while only the grid can
+    have reached the extension.
+    """
+    if request.param == "python":
+        monkeypatch.setattr(runs, "_native", None)
+        yield lambda: None
+        return
+    recorder = conftest.NativeRecorder(conftest.import_native())
+    monkeypatch.setattr(runs, "_native", recorder)
+
+    def grid_reached_the_extension() -> None:
+        assert recorder.calls == {"identify_runs"}
+
+    # not every supported Dask and NumPy pair carries the error policy into worker threads
+    with conftest.native_errstate(["identify_runs"]), dask.config.set(scheduler="synchronous"):
+        yield grid_reached_the_extension
+
+
+def _computed(result: object, lazy: bool) -> xr.Dataset:
+    """Require every gridded variable to be lazy exactly when the input is, then compute."""
+    assert isinstance(result, xr.Dataset)
+    for name, variable in result.data_vars.items():
+        assert (variable.chunks is not None) is lazy, name
+    return result.compute()
+
+
+def _assert_cell_matches_series(
+    result: xr.Dataset, site: str, expected: runs.RunStatistics, summary_fields: dict[str, np.ndarray]
+) -> None:
+    """Compare one grid cell with its one-dimensional result, including dtypes and NaN positions.
+
+    Dimension order is read from the whole result, since selecting a cell would hide it.
+    """
+    cell = result.sel(site=site)
+    assert set(cell.data_vars) == {*summary_fields, "events"}
+    assert result["events"].dims == ("site",)
+    np.testing.assert_array_equal(cell["period"].values, expected.period)
+    assert cell["period"].dtype == expected.period.dtype
+    for name, values in summary_fields.items():
+        assert result[name].dims == ("period", "site"), name
+        np.testing.assert_array_equal(cell[name].values, values, err_msg=name)
+        assert cell[name].dtype == values.dtype, name
+    events = cell["events"].item()
+    assert isinstance(events, runs.RunSet)
+    for field in fields(runs.RunSet):
+        actual, reference = getattr(events, field.name), getattr(expected.events, field.name)
+        np.testing.assert_array_equal(actual, reference, err_msg=field.name)
+        assert actual.dtype == reference.dtype, field.name
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize("min_duration, max_gap", [(1, 0), (2, 0), (2, 1)])
+@pytest.mark.parametrize("direction, threshold", [("below", -1.0), ("above", 1.0)])
+def test_gridded_energy_events_match_the_one_dimensional_summary(
+    direction: runs.Direction,
+    threshold: float,
+    min_duration: int,
+    max_gap: int,
+    lazy: bool,
+    check_grid_scan: Callable[[], None],
+) -> None:
+    grid = _run_grid(-1.0 if direction == "below" else 1.0, lazy)
+    # supplied labels, split where the calendar year changes: no calendar yields them
+    # and they are not in sorted order, so the grid has to carry them through
+    periods = np.repeat(["wet", "dry"], [4, 5])
+
+    result = energy.energy_drought_events(
+        grid, threshold=threshold, direction=direction, min_duration=min_duration, max_gap=max_gap, periods=periods
+    )
+
+    result = _computed(result, lazy)
+    check_grid_scan()
+    for site in _GRID_SERIES:
+        expected = runs.summarize_runs(
+            grid.sel(site=site).values,
+            periods=periods,
+            threshold=threshold,
+            direction=direction,
+            min_duration=min_duration,
+            max_gap=max_gap,
+        )
+        names = ("count", "total_duration", "max_magnitude", "valid_count", "frequency")
+        _assert_cell_matches_series(result, site, expected, {name: getattr(expected, name) for name in names})
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize("min_duration", [1, 2])
+@pytest.mark.parametrize("threshold", [1.0, -3.0])
+@pytest.mark.parametrize("year_start_month", [1, 10])
+def test_gridded_flood_summary_matches_the_one_dimensional_summary(
+    year_start_month: int, threshold: float, min_duration: int, lazy: bool, check_grid_scan: Callable[[], None]
+) -> None:
+    # a non-default time dimension, so the gridded path has to forward time_dim
+    grid = _run_grid(1.0, lazy).rename(time="day")
+    # hydrological years; under an October start all nine days belong to 2000
+    years = np.where(_GRID_DATES.month >= year_start_month, _GRID_DATES.year, _GRID_DATES.year - 1).astype(np.int64)
+
+    result = flood.flood_event_summary(
+        grid,
+        year_start_month=year_start_month,
+        threshold=threshold,
+        min_duration=min_duration,
+        time_dim="day",
+    )
+
+    result = _computed(result, lazy)
+    check_grid_scan()
+    for site in _GRID_SERIES:
+        values = grid.sel(site=site).values
+        # flood treats a non-finite day as missing; energy keeps an infinity as an observation
+        series = np.where(np.isfinite(values), values, np.nan)
+        expected = runs.summarize_runs(
+            series, periods=years, threshold=threshold, direction="above", min_duration=min_duration
+        )
+        # RunStatistics has no peak summary, so group the reference events by onset year here.
+        onset_years = years[expected.events.start_index]
+        year_peaks = [expected.events.peak_value[onset_years == year] for year in expected.period]
+        # zero only where no event starts, so a negative peak survives
+        max_peak = np.array([peaks.max() if peaks.size else 0.0 for peaks in year_peaks])
+        _assert_cell_matches_series(
+            result,
+            site,
+            expected,
+            {
+                "count": expected.count,
+                "total_duration": expected.total_duration,
+                "max_severity": expected.max_magnitude,
+                "max_peak": max_peak,
+                "valid_count": expected.valid_count,
+                "frequency": expected.frequency,
+            },
+        )
+
+
+def test_gridded_variables_carry_their_family_names_options_and_input_attributes() -> None:
+    grid = _run_grid(1.0, lazy=False).assign_attrs(institution="test lab")
+    energy_options = {"threshold": 1.0, "direction": "above", "min_duration": 2, "max_gap": 1}
+    flood_options = {"threshold": 1.0, "min_duration": 2}
+    cases = [
+        (
+            energy.energy_drought_events(grid, **energy_options),
+            energy_options,
+            {
+                "count": "Energy Drought Event Count",
+                "total_duration": "Energy Drought Event Total Duration",
+                "max_magnitude": "Energy Drought Event Maximum Magnitude",
+                "valid_count": "Valid Input Step Count",
+                "frequency": "Energy Drought Event Frequency",
+            },
+        ),
+        (
+            flood.flood_event_summary(grid, year_start_month=1, **flood_options),
+            flood_options,
+            {
+                "count": "Flood Event Count",
+                "total_duration": "Flood Event Total Duration",
+                "max_severity": "Flood Event Maximum Severity",
+                "max_peak": "Flood Event Maximum Peak",
+                "valid_count": "Valid Input Step Count",
+                "frequency": "Flood Event Frequency",
+            },
+        ),
+    ]
+
+    for result, options, long_names in cases:
+        assert isinstance(result, xr.Dataset)
+        # whether xarray also copies the input's attributes onto events depends on its version
+        assert {key: value for key, value in result["events"].attrs.items() if key != "institution"} == options
+        for name, long_name in long_names.items():
+            # the version, provenance, and history entries vary from run to run
+            stable = {
+                key: value
+                for key, value in result[name].attrs.items()
+                if key != "history" and not key.startswith("climate_indices_")
+            }
+            assert stable == {"institution": "test lab", "long_name": long_name, "units": "1", **options}, name
+
+
+def test_flood_raw_severity_differs_from_the_maximum_deviation_sum_per_onset_period() -> None:
+    values = [2, 3, 0]
+
+    events = flood.flood_events(values, threshold=1)
+    summary = flood.flood_event_summary(values, periods=[2000, 2001, 2001], threshold=1)
+
+    # raw index values, 2 + 3, with an exclusive end
+    np.testing.assert_array_equal(events.severity, [5.0])
+    np.testing.assert_array_equal(events.end, [2])
+    # deviations above the threshold, 1 + 2, all in the onset year, with an inclusive end
+    assert isinstance(summary, flood.FloodStatistics)
+    np.testing.assert_array_equal(summary.period, [2000, 2001])
+    np.testing.assert_array_equal(summary.max_severity, [3.0, 0.0])
+    np.testing.assert_array_equal(summary.events.end_index, [1])
+
+
+def test_energy_max_magnitude_sums_deviations_below_its_threshold_per_onset_period() -> None:
+    result = energy.energy_drought_events(
+        [-2, -3, 0, -1.5], periods=[2020, 2021, 2021, 2021], threshold=-0.5, direction="below"
+    )
+
+    assert isinstance(result, runs.RunStatistics)
+    np.testing.assert_array_equal(result.events.end_index, [1, 3])
+    np.testing.assert_array_equal(result.count, [1, 1])
+    np.testing.assert_array_equal(result.total_duration, [2, 1])
+    # 1.5 + 2.5 for the run that starts in 2020, and 1.0 for the run in 2021
+    np.testing.assert_array_equal(result.max_magnitude, [4.0, 1.0])
