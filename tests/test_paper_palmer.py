@@ -187,6 +187,11 @@ def draft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "",
         r"\section{Heading}\label{sec:test}",
         r"\section*{Summary}",
+        # TeX allows a space before an argument, and a heading may hold other commands.
+        r"\section {Summary}",
+        r"\section *{Summary}",
+        r"\section{\emph{Summary} and conclusions}",
+        r"\section{Summary}\label {sec:summary}",
         # A marker after finished prose, on one line and wrapped by an editor.
         r"Finished prose. \textbf{[Author review required: a statement.]}",
         "Finished prose. \\textbf{[Author\nreview required: a statement.]}",

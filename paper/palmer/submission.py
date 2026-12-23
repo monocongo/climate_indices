@@ -27,12 +27,15 @@ INCOMPLETE = re.compile(
 COMMENT_LINE = re.compile(r"(?m)^[ \t]*%.*(?:\n|$)")
 INLINE_COMMENT = re.compile(r"(?<!\\)%.*")
 TABLE_FIGURE = re.compile(r"\\begin\{(?:table|figure)\}.*?\\end\{(?:table|figure)\}", re.S)
-HEADING = re.compile(r"\\(?:section|subsection|subsubsection|paragraph|subparagraph)\*?(?:\[[^\]]*\])?\{[^}]*\}")
+HEADING = re.compile(
+    r"\\(?:section|subsection|subsubsection|paragraph|subparagraph)(?:\s*\*)?(?:\s*\[[^\]]*\])?\s*\{[^{}]*\}"
+)
 NON_PROSE = re.compile(
     r"\\(?:label|input|includegraphics|bibliography|begin|end|cite[a-zA-Z]*|ref|eqref|url|href|ledger)"
-    r"\*?(?:\[[^\]]*\])*\{[^}]*\}"
+    r"\*?(?:\s*\[[^\]]*\])*\s*\{[^{}]*\}"
 )
 COMMAND = re.compile(r"\\[a-zA-Z]+\*?")
+GROUP = re.compile(r"\{([^{}]*)\}")
 
 
 def _strip_comments(text: str) -> str:
@@ -45,10 +48,11 @@ def _check_complete(text: str, name: str) -> None:
 
 
 def _check_section(text: str, name: str) -> None:
-    prose = TABLE_FIGURE.sub("", text)
-    for pattern in (HEADING, NON_PROSE, COMMAND):
-        prose = pattern.sub("", prose)
-    if not re.search("[a-zA-Z]", prose):
+    prose = NON_PROSE.sub(repl="", string=TABLE_FIGURE.sub(repl="", string=text))
+    # Unwrap the innermost braces until every heading, however nested, is removed whole.
+    while (bare := GROUP.sub(repl=r" \1", string=HEADING.sub(repl="", string=prose))) != prose:
+        prose = bare
+    if not re.search("[a-zA-Z]", COMMAND.sub(repl="", string=prose)):
         raise SystemExit(f"empty section {name}")
 
 
