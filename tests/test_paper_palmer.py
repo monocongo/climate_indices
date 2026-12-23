@@ -277,10 +277,13 @@ def test_the_staged_files_are_searched_before_the_shell_tex_path(draft: Path, mo
 
     for name in ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS"):
         monkeypatch.setenv(name, "/elsewhere:")
+    monkeypatch.setenv("TEXINPUTS_pdflatex", "/elsewhere")
+    monkeypatch.setenv("BSTINPUTS.bibtex", "/elsewhere")
     monkeypatch.setattr(submission.subprocess, "run", run)
     with pytest.raises(SystemExit, match="first TeX pass"):
         submission.build(draft)
     assert [seen.get(name) for name in ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS")] == [".:/elsewhere:"] * 3
+    assert not {"TEXINPUTS_pdflatex", "BSTINPUTS.bibtex"} & seen.keys()
 
 
 def test_a_manuscript_without_an_abstract_is_refused(draft: Path) -> None:

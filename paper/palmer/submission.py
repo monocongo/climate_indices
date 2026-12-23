@@ -121,7 +121,9 @@ def build(paper: Path = PAPER) -> None:
         sources = sorted(work.iterdir())
         # Search the staged files first, so a shell TEXINPUTS cannot replace the hash-checked class or style.
         search = ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS")
-        env = os.environ | {name: f".{os.pathsep}{os.environ.get(name, '')}" for name in search}
+        per_program = tuple(f"{name}{mark}" for name in search for mark in "._")  # TEXINPUTS_pdflatex wins otherwise
+        env = {key: value for key, value in os.environ.items() if not key.startswith(per_program)}
+        env |= {name: f".{os.pathsep}{os.environ.get(name, '')}" for name in search}
         latex = ["pdflatex", "-no-shell-escape", "-halt-on-error", "-interaction=nonstopmode", MAIN]
         for command in (latex, ["bibtex", "main"], latex, latex, latex):
             subprocess.run(command, cwd=work, env=env, check=True)  # nosec B603 # fixed argv, no shell
