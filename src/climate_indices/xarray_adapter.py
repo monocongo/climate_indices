@@ -2019,13 +2019,19 @@ def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> 
     """
     if not any(spec.func is kernel for kernel in _REJECTING_KERNELS):
         return
+    input_da = prepared.input_da
+    if input_da.size == 0 and not _uses_spatial_kernel(spec=spec, input_da=input_da):
+        return  # the kernel runs once per cell, so without a cell nothing rejects the window
     parameters = prepared.provenance.parameters or {}
-    names = ("periodicity", "data_start_year", "calibration_year_initial", "calibration_year_final")
-    periodicity, data_start_year, initial, final = (parameters.get(name) for name in names)
-    if periodicity is None or data_start_year is None or initial is None or final is None:
+    names = ("scale", "periodicity", "data_start_year", "calibration_year_initial", "calibration_year_final")
+    if any(name not in parameters for name in names):
         return  # the kernel reports a missing argument
+    scale, periodicity, data_start_year, initial, final = (parameters[name] for name in names)
+    # the kernel checks these two before its window, and a custom registration may not have
+    indices._validate_periodicity(periodicity)
+    indices._validate_scale(scale, periodicity)
     plan = prepared.calendar_plan
-    n_steps = plan.all_leap_length if plan is not None else prepared.input_da.sizes[spec.time_dim]
+    n_steps = plan.all_leap_length if plan is not None else input_da.sizes[spec.time_dim]
     # like the kernel, count a partial final year as a year of the record
     n_years = -(-n_steps // periodicity.period_length)
     resolve_calibration_period(data_start_year, n_years, initial, final, policy="reject")

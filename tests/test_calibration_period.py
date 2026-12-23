@@ -15,6 +15,7 @@ from climate_indices import compute
 from climate_indices._calibration_period import CalibrationPeriod, CalibrationPeriodError, resolve_calibration_period
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import CalibrationPeriodClampedWarning, InvalidArgumentError, ShortCalibrationWarning
+from climate_indices.xarray_adapter import xarray_adapter
 
 MONTHLY = compute.Periodicity.monthly
 DAILY = compute.Periodicity.daily
@@ -636,6 +637,46 @@ class TestLazyInputRejectsAtTheCall:
             lazy = index(_lazy(data), 3, **arguments)
         assert (lazy.attrs["calibration_year_initial"], lazy.attrs["calibration_year_final"]) == years
         np.testing.assert_array_equal(lazy.transpose(*data.dims).values, index(data, 3, **arguments).values)
+
+    @pytest.mark.parametrize("index", INDICES)
+    def test_a_grid_without_cells_agrees_with_eager_input(self, index):
+        window = {"calibration_year_initial": 1990, "calibration_year_final": 2005}
+        # the kernel runs once per cell here, so without a cell nothing rejects the window
+        no_cells = _record_grid("2009-12-31", "MS", {"x": 0})
+        assert index(_lazy(no_cells), 3, **window).compute().shape == index(no_cells, 3, **window).shape == (120, 0)
+        # a spatial block goes to the kernel whole, even when it is empty
+        empty_block = _record_grid("2009-12-31", "MS", {"lat": 0, "lon": 2})
+        for data in (empty_block, _lazy(empty_block)):
+            with pytest.raises(CalibrationPeriodError, match="calibration start year"):
+                index(data, 3, **window)
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            (3, 2000, 1990, 2005, "monthly"),
+            (0, 2000, 1990, 2005, MONTHLY),
+            (3, None, 2005, 2002, MONTHLY),
+            (3, None, 2002, 2005, MONTHLY),
+        ],
+        ids=["periodicity", "scale before window", "reversed, no start year", "no start year"],
+    )
+    @pytest.mark.parametrize("kernel", [indices.eddi, indices.percentage_of_normal])
+    def test_a_custom_registration_raises_the_eager_error(self, kernel, arguments):
+        # a bare registration declares no validators, so the kernel's own argument checks decide
+        index = xarray_adapter()(kernel)
+        data = _record_grid("2009-12-31", "MS", {"x": 2})
+        with pytest.raises((InvalidArgumentError, TypeError)) as eager:
+            index(data, *arguments)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(type(eager.value)) as lazy:
+            index(_lazy(data), *arguments)
+        assert str(lazy.value) == str(eager.value)
+
+    def test_a_missing_argument_is_left_to_the_kernel(self):
+        index = xarray_adapter()(indices.eddi)
+        data = _record_grid("2009-12-31", "MS", {"x": 2})
+        lazy = index(_lazy(data), 3)
+        with pytest.raises(TypeError, match="missing"):
+            lazy.compute()
 
     @pytest.mark.filterwarnings("ignore::climate_indices.exceptions.BetaFeatureWarning")
     @pytest.mark.parametrize("name", ["spi", "spei", "spai"])
