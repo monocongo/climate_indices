@@ -156,6 +156,7 @@ def test_significance_statement_limit(tmp_path: Path, monkeypatch: pytest.Monkey
         ("\\statement S.\n\\abstract{As \\citet{x} show.}", "one paragraph"),
         ("\\statement S.\n\\abstract{See \\url{x.org}.}", "one paragraph"),
         ("\\statement S.\n\\abstract{One.\n\nTwo.}", "one paragraph"),
+        ("\\statement S.\n\\abstract{One.\\par Two.}", "one paragraph"),
         ("\\statement S.", "abstract empty"),
         ("\\abstract{Short abstract.}", "significance statement empty"),
     ],

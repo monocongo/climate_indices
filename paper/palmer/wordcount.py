@@ -121,7 +121,7 @@ def main() -> int:
         problems.append("abstract empty or over limit")
     if not 0 < significance <= STATEMENT_LIMIT:
         problems.append("significance statement empty or over limit")
-    if re.search(r"\\(?:\w*cite\w*|footnote|url|href|hyperref)|https?://|\n\s*\n", summary):
+    if re.search(r"\\(?:\w*cite\w*|footnote|url|href|hyperref)|\\par\b|https?://|\n\s*\n", summary):
         problems.append("abstract must be one paragraph without citations, links or footnotes")
     for problem in problems:
         print(problem, file=sys.stderr)
