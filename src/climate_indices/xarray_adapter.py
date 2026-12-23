@@ -1542,6 +1542,11 @@ _KERNEL_REGISTRY_KEYS: dict[Callable[..., Any], str] = {
 }
 
 
+# The kernels that reject a Calibration Period the record does not cover, by function identity.
+# The output labels assume a clamped window, so Dask input to these is checked at the call.
+_REJECTING_KERNELS: tuple[Callable[..., Any], ...] = (indices.eddi, indices.percentage_of_normal)
+
+
 @dataclass(frozen=True)
 class _AdapterSpec:
     """One ``xarray_adapter`` registration: its declared options bound to the wrapped function."""
@@ -2006,8 +2011,29 @@ def _apply_kernel(
     return _finalize_result(spec=spec, result=result_da, prepared=prepared, valid_kwargs=valid_kwargs)
 
 
+def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> None:
+    """Raise a rejecting kernel's Calibration Period error before its lazy graph is built (#1969).
+
+    The kernel checks its window only when a block runs, so the call would otherwise return output
+    labelled with years that were never used. The check needs the length of the time axis, not a value.
+    """
+    if not any(spec.func is kernel for kernel in _REJECTING_KERNELS):
+        return
+    parameters = prepared.provenance.parameters or {}
+    names = ("periodicity", "data_start_year", "calibration_year_initial", "calibration_year_final")
+    periodicity, data_start_year, initial, final = (parameters.get(name) for name in names)
+    if periodicity is None or data_start_year is None or initial is None or final is None:
+        return  # the kernel reports a missing argument
+    plan = prepared.calendar_plan
+    n_steps = plan.all_leap_length if plan is not None else prepared.input_da.sizes[spec.time_dim]
+    # like the kernel, count a partial final year as a year of the record
+    n_years = -(-n_steps // periodicity.period_length)
+    resolve_calibration_period(data_start_year, n_years, initial, final, policy="reject")
+
+
 def _run_dask(spec: _AdapterSpec, *, prepared: _PreparedCall) -> xr.DataArray:
     """Dask execution: lazy ``apply_ufunc`` with the same kernel keywords as the in-memory path."""
+    _reject_uncovered_window(spec=spec, prepared=prepared)
     result_da = _apply_kernel(spec=spec, prepared=prepared, valid_kwargs=_kernel_kwargs(prepared), parallel_dask=True)
     # NaN metrics are omitted for Dask: they would trigger a compute
     _log_completion(spec=spec, input_da=prepared.input_da, result_da=result_da, dask_backed=True)
