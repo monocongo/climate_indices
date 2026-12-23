@@ -42,7 +42,8 @@ CONTROL_SYMBOL = re.compile(r"\\[^a-zA-Z]")  # \{ and \} print a brace, they do 
 
 
 def _strip_comments(text: str) -> str:
-    return INLINE_COMMENT.sub(repl=r"\1", string=COMMENT_LINE.sub(repl="", string=text))
+    # A comment's % also swallows the line end, so it stays when the comment text goes.
+    return INLINE_COMMENT.sub(repl=lambda match: match[1] or "%", string=COMMENT_LINE.sub(repl="", string=text))
 
 
 def _check_complete(text: str, name: str) -> None:
