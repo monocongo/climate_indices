@@ -238,6 +238,21 @@ def test_a_commented_out_section_is_a_missing_section(draft: Path) -> None:
         submission.stage(draft, draft / "build")
 
 
+def test_the_staged_files_are_searched_before_the_shell_tex_path(draft: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, str] = {}
+
+    def run(command: list[str], **kwargs: object) -> None:
+        seen.update(kwargs.get("env") or {})
+        raise SystemExit("stop at the first TeX pass")
+
+    for name in ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS"):
+        monkeypatch.setenv(name, "/elsewhere:")
+    monkeypatch.setattr(submission.subprocess, "run", run)
+    with pytest.raises(SystemExit, match="first TeX pass"):
+        submission.build(draft)
+    assert [seen.get(name) for name in ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS")] == [".:/elsewhere:"] * 3
+
+
 def test_unfinished_referenced_table_blocks_submission(draft: Path) -> None:
     table = draft.parents[1] / "docs/research/reference-papers/manuscript-2/tables/table1-implementations.tex"
     table.write_text(table.read_text(encoding="utf-8").replace("Run &", "TODO Run &"), encoding="utf-8")

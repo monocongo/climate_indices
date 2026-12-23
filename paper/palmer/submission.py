@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shutil
 import subprocess  # nosec B404 # runs fixed pdflatex and bibtex commands, no shell
@@ -117,9 +118,12 @@ def build(paper: Path = PAPER) -> None:
         work = Path(temp)
         stage(paper, work)
         sources = sorted(work.iterdir())
+        # Search the staged files first, so a shell TEXINPUTS cannot replace the hash-checked class or style.
+        search = ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS")
+        env = os.environ | {name: f".{os.pathsep}{os.environ.get(name, '')}" for name in search}
         latex = ["pdflatex", "-no-shell-escape", "-halt-on-error", "-interaction=nonstopmode", MAIN]
         for command in (latex, ["bibtex", "main"], latex, latex, latex):
-            subprocess.run(command, cwd=work, check=True)  # nosec B603 # fixed argv, no shell
+            subprocess.run(command, cwd=work, env=env, check=True)  # nosec B603 # fixed argv, no shell
         log = (work / "main.log").read_text(encoding="utf-8", errors="replace")
         bib = (work / "main.blg").read_text(encoding="utf-8", errors="replace")
         if (
