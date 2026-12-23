@@ -222,6 +222,13 @@ def test_formatted_prose_section_is_not_empty(draft: Path, body: str) -> None:
     submission.stage(draft, draft / "build")
 
 
+def test_a_percent_sign_typed_as_text_is_not_a_comment(draft: Path) -> None:
+    kept = r"See \url{https://example.org/a%20b}, \href{https://example.org/c%20d}{here} and \verb|%| now."
+    (draft / "sections/10-summary.tex").write_text(f"% budget: 250\n{kept} % private note\nMore\\\\% private note\n")
+    submission.stage(draft, draft / "build")
+    assert (draft / "build/10-summary.tex").read_text() == f"{kept} \nMore\\\\\n"
+
+
 def test_unfinished_referenced_table_blocks_submission(draft: Path) -> None:
     table = draft.parents[1] / "docs/research/reference-papers/manuscript-2/tables/table1-implementations.tex"
     table.write_text(table.read_text(encoding="utf-8").replace("Run &", "TODO Run &"), encoding="utf-8")

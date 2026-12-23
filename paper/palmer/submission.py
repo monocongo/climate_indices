@@ -25,7 +25,8 @@ INCOMPLETE = re.compile(
     re.I,
 )
 COMMENT_LINE = re.compile(r"(?m)^[ \t]*%.*(?:\n|$)")
-INLINE_COMMENT = re.compile(r"(?<!\\)%.*")
+# \url, \href and \verb print a % as typed, so it starts no comment there; \\. steps over \% and \\.
+INLINE_COMMENT = re.compile(r"(\\(?:url|href)\s*\{[^{}]*\}|\\verb\*?([^a-zA-Z*\s]).*?\2|\\.)|%.*")
 TABLE_FIGURE = re.compile(r"\\begin\{(table|figure)\*?\}.*?\\end\{\1\*?\}", re.S)
 HEADING = re.compile(
     r"\\(?:section|subsection|subsubsection|paragraph|subparagraph)(?:\s*\*)?(?:\s*\[[^\]]*\])?\s*\{[^{}]*\}"
@@ -40,7 +41,7 @@ CONTROL_SYMBOL = re.compile(r"\\[^a-zA-Z]")  # \{ and \} print a brace, they do 
 
 
 def _strip_comments(text: str) -> str:
-    return INLINE_COMMENT.sub("", COMMENT_LINE.sub("", text))
+    return INLINE_COMMENT.sub(repl=r"\1", string=COMMENT_LINE.sub(repl="", string=text))
 
 
 def _check_complete(text: str, name: str) -> None:
