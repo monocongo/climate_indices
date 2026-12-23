@@ -16,7 +16,7 @@
 \abstract{The Palmer drought indices remain in operational use across the United States, yet the programs that compute them are seldom compared in detail.
 The algorithm couples a water balance to a recursion that can revise earlier months, so modest differences in implementation can alter the severity of a drought or its category.
 We measure the effect of such differences and use open, traceable code to examine where they arise.
-The National Centers for Environmental Information (NCEI) publish a Fortran program and note that it is not an exact copy of the one they run. Some other implementations we sought were unavailable to us, did not run as published or did not state their origin.
+The National Centers for Environmental Information (NCEI) publish a Fortran program and note that it is not an exact copy of the one they run. Some other implementations we sought were unavailable to us or did not run as published.
 We traced the open-source library \texttt{climate\_indices} to Palmer's 1965 report and the public Fortran, and compared implementations over \ledger{divisions} U.S. climate divisions.
 Given identical moisture anomalies, two established forms of the recursion disagreed in \ledger{diverge-rate-short}\% of months, and \ledger{diverge-category-share}\% of those months changed category.
 The public Fortran also gave results that depended on the order in which divisions were processed.
