@@ -1709,7 +1709,7 @@
    "value": 11491
   },
   "isolation-published-near-one-process": {
-   "derived": "100 x as_published/pdsi_within_0.05_of_nclimdiv_where_they_differ/a_within_0.05",
+   "derived": "as_published/pdsi_within_0.05_of_nclimdiv_where_they_differ/a_within_0.05 (stored as a fraction; text is 100 x value)",
    "sources": [
     "intercomparison/studies/refimpl-46-pdi-fidelity/results/isolation.json"
    ],
@@ -1718,7 +1718,7 @@
    "value": 0.2652244353378443
   },
   "isolation-published-near-per-division": {
-   "derived": "100 x as_published/pdsi_within_0.05_of_nclimdiv_where_they_differ/b_within_0.05",
+   "derived": "as_published/pdsi_within_0.05_of_nclimdiv_where_they_differ/b_within_0.05 (stored as a fraction; text is 100 x value)",
    "sources": [
     "intercomparison/studies/refimpl-46-pdi-fidelity/results/isolation.json"
    ],

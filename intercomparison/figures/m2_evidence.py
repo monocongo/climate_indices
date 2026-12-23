@@ -77,7 +77,7 @@ def _fortran(ledger: Ledger) -> None:
     ledger.derive("isolation-published-pdsi-months", near["months"], f"{near['months']:,}", [path], f"{metric}/months")
     for key, run in (("one-process", "a"), ("per-division", "b")):
         share = near[f"{run}_within_0.05"]
-        how = f"100 x {metric}/{run}_within_0.05"
+        how = f"{metric}/{run}_within_0.05 (stored as a fraction; text is 100 x value)"
         ledger.derive(f"isolation-published-near-{key}", share, f"{100 * share:.1f}", [path], how)
 
 
