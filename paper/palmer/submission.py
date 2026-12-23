@@ -26,7 +26,7 @@ INCOMPLETE = re.compile(
 )
 COMMENT_LINE = re.compile(r"(?m)^[ \t]*%.*(?:\n|$)")
 INLINE_COMMENT = re.compile(r"(?<!\\)%.*")
-TABLE_FIGURE = re.compile(r"\\begin\{(?:table|figure)\}.*?\\end\{(?:table|figure)\}", re.S)
+TABLE_FIGURE = re.compile(r"\\begin\{(table|figure)\*?\}.*?\\end\{\1\*?\}", re.S)
 HEADING = re.compile(
     r"\\(?:section|subsection|subsubsection|paragraph|subparagraph)(?:\s*\*)?(?:\s*\[[^\]]*\])?\s*\{[^{}]*\}"
 )

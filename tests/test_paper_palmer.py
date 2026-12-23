@@ -199,6 +199,9 @@ def draft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         # A marker after finished prose, on one line and wrapped by an editor.
         r"Finished prose. \textbf{[Author review required: a statement.]}",
         "Finished prose. \\textbf{[Author\nreview required: a statement.]}",
+        # A starred float's caption is not section prose.
+        r"\section{Summary}\begin{figure*}\caption{A caption.}\end{figure*}",
+        r"\section{Summary}\begin{table*}\caption{A caption.}\end{table*}",
     ],
 )
 def test_unfinished_sections_block_submission(draft: Path, body: str) -> None:
