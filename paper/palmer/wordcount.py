@@ -95,12 +95,11 @@ def abstract(text: str) -> str:
 def statement(text: str) -> str:
     """Extract the significance statement from main.tex."""
     text = COMMENT.sub("", COMMENT_LINE.sub("", text))
-    match = re.search(
-        r"\\statement\b(.*?)(?=\\input\b|\\section\b|\\abstract\b|\\begin\{|\\maketitle\b|$)",
-        text,
-        re.DOTALL,
-    )
-    return match.group(1).strip() if match else ""
+    match = re.search(pattern=r"\\statement\b", string=text)
+    if match is None:
+        return ""
+    end = r"\\(?:(?:input|section|abstract|maketitle)\b|begin\{)"
+    return re.split(pattern=end, string=text[match.end() :], maxsplit=1)[0].strip()
 
 
 def main() -> int:
