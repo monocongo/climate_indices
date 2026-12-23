@@ -9,6 +9,8 @@ The fixtures dataset is \textbf{[fixtures version to be supplied]} at \textbf{[f
 The input data are public: nClimDiv (\url{https://doi.org/10.7289/V5M32STR}), nClimGrid-Monthly (\url{https://doi.org/10.7289/V5SX6B56}), the U.S. Geological Survey soil-properties dataset (\url{https://doi.org/10.5066/P9TI3IS8}) and the NCEI division boundaries (\url{https://www.ncei.noaa.gov/pub/data/cirs/climdiv/CONUS_CLIMATE_DIVISIONS.shp.zip}).
 From the assembled checkout, run \texttt{uv run python intercomparison/figures/make.py} to regenerate figures, tables and the numerical ledger.
 Comparator source, including \texttt{pdi.f} (\url{https://www.ncei.noaa.gov/pub/data/nidis/software/ncei/palmer/pdi.f}), must be obtained separately at the recorded revisions.
+The soil and boundary datasets are obtained by retrieval and checked by digest; the polygons are not redistributed.
+The gridMET PDSI product displayed by Climate Engine is discussed as related work; no Climate Engine response is archived or used in this study.
 The November nClimGrid retrievals have been replaced upstream. The inventory distinguishes checks on whole files from checks on the analysis window.
 \textbf{[Redistribution terms to be supplied.]} Decisions remain open for divisional inputs, oracle arrays, soil and boundary data, the map extract and parts of the software.
 The full grid is represented by its recipe and checksums.
