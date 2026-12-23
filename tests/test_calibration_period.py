@@ -641,7 +641,8 @@ class TestLazyInputRejectsAtTheCall:
         data = _record_grid(end, frequency, {"lat": 2, "lon": 2})
         with dask.config.set(scheduler=_forbid_compute):
             lazy = index(_lazy(data), 3, **arguments)
-        assert (lazy.attrs["calibration_year_initial"], lazy.attrs["calibration_year_final"]) == years
+        assert lazy.attrs["calibration_year_initial"] == years[0]
+        assert lazy.attrs["calibration_year_final"] == years[1]
         np.testing.assert_array_equal(lazy.transpose(*data.dims).values, index(data, 3, **arguments).values)
 
     @pytest.mark.parametrize("index", INDICES)
