@@ -93,8 +93,8 @@ def test_the_manuscript_is_within_its_budgets() -> None:
     rows, problems = wordcount.report()
     assert problems == []
     assert len(rows) == 13
-    # README.md: "The budgets sum to 7,325 words".
-    assert sum(budget for _, _, budget in rows) == 7325
+    # README.md: "The budgets sum to 7,345 words".
+    assert sum(budget for _, _, budget in rows) == 7345
 
 
 def test_committed_manuscript_passes_word_count_gates() -> None:
