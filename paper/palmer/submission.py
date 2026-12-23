@@ -28,7 +28,7 @@ INCOMPLETE = re.compile(
 COMMENT_LINE = re.compile(r"(?m)^[ \t]*%.*(?:\n|$)")
 # \url, \href and \verb print a % as typed, so it starts no comment there; \\. steps over \% and \\.
 INLINE_COMMENT = re.compile(r"(\\(?:url|href)\s*\{[^{}]*\}|\\verb\*?([^a-zA-Z*\s]).*?\2|\\.)|%.*")
-TABLE_FIGURE = re.compile(r"\\begin\{(table|figure)\*?\}.*?\\end\{\1\*?\}", re.S)
+TABLE_FIGURE = re.compile(r"\\begin\s*\{(table|figure)\*?\}.*?\\end\s*\{\1\*?\}", re.S)
 HEADING = re.compile(
     r"\\(?:section|subsection|subsubsection|paragraph|subparagraph)(?:\s*\*)?(?:\s*\[[^\]]*\])?\s*\{[^{}]*\}"
 )
