@@ -14,7 +14,12 @@ import climate_indices as ci
 from climate_indices import compute
 from climate_indices._calibration_period import CalibrationPeriod, CalibrationPeriodError, resolve_calibration_period
 from climate_indices.drought import indices, palmer
-from climate_indices.exceptions import CalibrationPeriodClampedWarning, InvalidArgumentError, ShortCalibrationWarning
+from climate_indices.exceptions import (
+    CalibrationPeriodClampedWarning,
+    InvalidArgumentError,
+    PeriodicityError,
+    ShortCalibrationWarning,
+)
 from climate_indices.xarray_adapter import xarray_adapter
 
 MONTHLY = compute.Periodicity.monthly
@@ -651,24 +656,27 @@ class TestLazyInputRejectsAtTheCall:
                 index(data, 3, **window)
 
     @pytest.mark.parametrize(
-        "arguments",
+        ("arguments", "expected"),
         [
-            (3, 2000, 1990, 2005, "monthly"),
-            (0, 2000, 1990, 2005, MONTHLY),
-            (3, None, 2005, 2002, MONTHLY),
-            (3, None, 2002, 2005, MONTHLY),
+            ((3, 2000, 1990, 2005, "monthly"), PeriodicityError),
+            ((0, 2000, 1990, 2005, MONTHLY), InvalidArgumentError),
+            ((3, None, 2005, 2002, MONTHLY), CalibrationPeriodError),
+            ((3, None, 2002, 2005, MONTHLY), TypeError),
         ],
         ids=["periodicity", "scale before window", "reversed, no start year", "no start year"],
     )
     @pytest.mark.parametrize("kernel", [indices.eddi, indices.percentage_of_normal])
-    def test_a_custom_registration_raises_the_eager_error(self, kernel, arguments):
+    def test_a_custom_registration_raises_the_eager_error(self, kernel, arguments, expected):
         # a bare registration declares no validators, so the kernel's own argument checks decide
         index = xarray_adapter()(kernel)
         data = _record_grid("2009-12-31", "MS", {"x": 2})
-        with pytest.raises((InvalidArgumentError, TypeError)) as eager:
+        chunked = _lazy(data)
+        with pytest.raises(expected) as eager:
             index(data, *arguments)
-        with dask.config.set(scheduler=_forbid_compute), pytest.raises(type(eager.value)) as lazy:
-            index(_lazy(data), *arguments)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(expected) as lazy:
+            index(chunked, *arguments)
+        # raises() accepts a subclass, and two of the expected types derive from a third
+        assert eager.type is lazy.type is expected
         assert str(lazy.value) == str(eager.value)
 
     def test_an_empty_series_is_not_a_grid_without_cells(self):
