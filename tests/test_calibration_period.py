@@ -658,6 +658,14 @@ class TestLazyInputRejectsAtTheCall:
             with pytest.raises(CalibrationPeriodError, match="calibration start year"):
                 index(data, 3, **window)
 
+    @pytest.mark.parametrize("kernel", [indices.eddi, indices.percentage_of_normal])
+    def test_an_empty_block_has_no_cells_for_a_per_cell_registration(self, kernel):
+        # a bare registration runs the kernel once per cell at any rank, so an empty block never reaches it
+        index = xarray_adapter()(kernel)
+        empty_block = _record_grid("2009-12-31", "MS", {"lat": 0, "lon": 2})
+        for data in (empty_block, _lazy(empty_block)):
+            assert index(data, 3, 2000, 1990, 2005, MONTHLY).compute().shape == (120, 0, 2)
+
     @pytest.mark.parametrize(
         ("arguments", "expected"),
         [
