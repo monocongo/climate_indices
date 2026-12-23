@@ -1004,6 +1004,7 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
             "fidelity-stage-max-diff": max(stages[name]["max_abs"] for name in through_z),
             "fidelity-before-flush-max-diff": max(fidelity["by_revision"][i]["R0"]["max_abs"] for i in indices),
             "isolation-published-pdsi-months": published["months"],
+            # isolate.py passes the one-process run first, so a is that run and b the per-division one
             "isolation-published-near-one-process": published["a_within_0.05"],
             "isolation-published-near-per-division": published["b_within_0.05"],
             "machine-total": len(differences),
