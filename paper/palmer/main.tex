@@ -20,7 +20,7 @@ The National Centers for Environmental Information (NCEI) publish a Fortran prog
 We traced the open-source library \texttt{climate\_indices} to Palmer's 1965 report and the public Fortran, and compared implementations over \ledger{divisions} U.S. climate divisions.
 Given identical moisture anomalies and Palmer's duration factors, two established forms of the recursion disagreed in \ledger{diverge-rate-short}\% of months, and \ledger{diverge-category-share}\% of those months changed category.
 The public Fortran also gave results that depended on the order in which divisions were processed.
-No implementation we ran, including ours, exactly reproduced NCEI's operational product, although ours gave the same category in \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same}\% of months in the median division.
+No implementation we compared with NCEI's operational product, including ours, reproduced it exactly, although ours gave the same PDSI category in \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same}\% of months in the median division.
 Because its code, tests and statement-level provenance are public, its differences from the public Fortran can be traced to specific statements and examined by others.
 We suggest that drought indices used in public decisions be published with the code, version and conventions that produced them.}
 
