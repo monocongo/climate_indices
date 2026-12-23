@@ -605,10 +605,11 @@ class TestLazyInputRejectsAtTheCall:
     @pytest.mark.parametrize("index", INDICES)
     def test_the_error_is_the_eager_one_and_nothing_is_computed(self, index, end, frequency, arguments, cells):
         data = _record_grid(end, frequency, cells)
+        chunked = _lazy(data)
         with pytest.raises(CalibrationPeriodError) as eager:
             index(data, 3, **arguments)
         with dask.config.set(scheduler=_forbid_compute), pytest.raises(CalibrationPeriodError) as lazy:
-            index(_lazy(data), 3, **arguments)
+            index(chunked, 3, **arguments)
         assert str(lazy.value) == str(eager.value)
         assert lazy.value.argument_name == eager.value.argument_name
 
@@ -648,7 +649,8 @@ class TestLazyInputRejectsAtTheCall:
         window = {"calibration_year_initial": 1990, "calibration_year_final": 2005}
         # the kernel runs once per cell here, so without a cell nothing rejects the window
         no_cells = _record_grid("2009-12-31", "MS", {"x": 0})
-        assert index(_lazy(no_cells), 3, **window).compute().shape == index(no_cells, 3, **window).shape == (120, 0)
+        for data in (no_cells, _lazy(no_cells)):
+            assert index(data, 3, **window).compute().shape == (120, 0)
         # a spatial block goes to the kernel whole, even when it is empty
         empty_block = _record_grid("2009-12-31", "MS", {"lat": 0, "lon": 2})
         for data in (empty_block, _lazy(empty_block)):
