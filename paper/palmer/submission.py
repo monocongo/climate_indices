@@ -45,7 +45,8 @@ def _strip_comments(text: str) -> str:
 
 
 def _check_complete(text: str, name: str) -> None:
-    if INCOMPLETE.search(text) or "fallback" in text or r"\documentclass[12pt]{article}" in text:
+    # ~ is TeX's non-breaking space.
+    if INCOMPLETE.search(text.replace("~", " ")) or "fallback" in text or r"\documentclass[12pt]{article}" in text:
         raise SystemExit(f"incomplete or fallback manuscript in {name}")
 
 
