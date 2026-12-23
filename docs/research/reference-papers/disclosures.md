@@ -57,7 +57,8 @@ The study records span multiple revisions. Do not attribute all results to one r
 
 **AI use** (data and methods section):
 
-> Portions of the software engineering, test-suite generation, and figure-plotting scripts in the accompanying reproducibility package were developed with the assistance of AI coding agents operating under human-defined specifications, test-driven contracts, and deterministic verification against legacy reference outputs.
+> AI coding and writing assistants were used to write and revise the climate_indices software and tests, to write data-preparation and analysis scripts, to plot figures, to transcribe the tables of Palmer (1965) in two AI passes (the second without access to the first), to search and check the literature, to review code and pull requests, and to draft manuscript text.
+> Software work followed human-defined specifications, test-driven contracts, and deterministic verification against legacy reference outputs.
 > The models were Claude Opus 5.5 and 5.6, Sonnet 5.5 and 5.6, Fable 5.2 and Haiku 5.5 (Anthropic, in Claude Code); GPT-6.3-astra, GPT-6.2-sol, GPT-6.1-sol, GPT-6-astra and GPT-6-luna (OpenAI, in Codex and Pi); Gemini 4 Neon (Google, in Antigravity CLI); and, for review, DeepSeek V4.1 Flash, Qwen4 Max, Qwen3.8 Flash, Qwen3 Coder, GLM-5.3, Kimi K3.1 Pro and Mistral Large 4.
 > AI review services (CodeRabbit, cubic, Gitar, Qodo, Sourcery, Tessl) commented on pull requests.
 >
