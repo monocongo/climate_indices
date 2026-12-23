@@ -71,6 +71,14 @@ def _fortran(ledger: Ledger) -> None:
         for part in metric.split("."):
             value = value[part]
         ledger.add(f"isolation-{key}", value, f"{value:,}", path, metric)
+    # The metric's own key holds a dot (within_0.05), so these are read directly. Run a is the one-process run.
+    metric = "as_published/pdsi_within_0.05_of_nclimdiv_where_they_differ"
+    near = data["as_published"]["pdsi_within_0.05_of_nclimdiv_where_they_differ"]
+    ledger.derive("isolation-published-pdsi-months", near["months"], f"{near['months']:,}", [path], f"{metric}/months")
+    for key, run in (("one-process", "a"), ("per-division", "b")):
+        share = near[f"{run}_within_0.05"]
+        how = f"100 x {metric}/{run}_within_0.05"
+        ledger.derive(f"isolation-published-near-{key}", share, f"{100 * share:.1f}", [path], how)
 
 
 def _machines(ledger: Ledger) -> None:

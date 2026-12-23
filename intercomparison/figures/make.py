@@ -39,6 +39,7 @@ MODULES = (
     "m2_fig5_performance_grid",
     "m2_fig_conus_drought_month",
     "m2_fig_conus_division_difference",
+    "m2_prose",
 )
 
 

@@ -1,5 +1,5 @@
-% budget: 1000
-% Sources: docs/algorithm_refs/palmer-provenance.md, docs/research/reference-papers/pdi-f-fidelity.md (section 3).
+% budget: 1100
+% Sources: docs/algorithm_refs/palmer-provenance.md, docs/research/reference-papers/pdi-f-fidelity.md (section 3), docs/research/reference-papers/palmer-comparators.md.
 % ledger-allow: 1 2 3 0.897 0.103 1.5 2.80 0.50 17.67 2.691 -2.691 1.50 0.15 100 1.00 -1.00 0.5 1.0 2017 2023 1765
 \section{Algorithm and provenance}\label{sec:algorithm}
 
@@ -78,17 +78,23 @@ The published thresholds represent different methods. We do not declare one corr
 The standard path, \texttt{pdsi()}, follows the NCEI convention.
 The recursion of \citet{wells2004} appears here only as the second lineage against which Section~\ref{sec:divergence} measures the first.
 
-\subsection{Provenance and licence}
+\subsection{Provenance, licence and public code}
 The trace also records where the code follows \texttt{pdi.f} against a published form, for example the denominator of the potential loss when the capacity is below the surface layer, and where it follows Palmer against a secondary source.
 Each disposition is in the repository.
 
 The provenance of the code is as follows.
 The standard path follows the NCEI \texttt{pdi.f} lineage.
 It was ported in 2017 from code obtained from NCEI or drought.gov, including a translation of \texttt{pdinew.f}, and re-added in 2023 as a translation of NCEI's \texttt{pdi.f}; the exact file version is not confirmed.
-NCEI releases \texttt{pdi.f} publicly ``as is''; we found no licence statement for the file.
 The self-calibrating path follows the recursion of \citet{wells2004}.
 It was written with reference to the source of \texttt{Sibada/scPDSI} (GPL-3), a port of the authors' C++, and is not a clean-room implementation.
 The primary licence of \texttt{climate\_indices} is BSD-3-Clause.
 Its Rust routines include third-party code, some under the Boost Software License 1.0, so the distribution metadata reads \texttt{BSD-3-Clause AND BSL-1.0}.
 The licence terms for the self-calibrating path remain undetermined.
 Issue 1765 of the repository tracks a clean-room rewrite, and Section~\ref{sec:limitations} gives the status of the path.
+
+How far such a trace can go depends on what is public.
+NCEI releases \texttt{pdi.f} ``as is'', and we found no licence statement for the file. The accompanying drought.gov page explains that the code ``is not an exact copy of what is run on NCEI's internal servers''.
+Other implementations were harder to examine.
+We did not obtain the MATLAB tool of \citet{jacobi2013}. One public Perl package did not run as published. The original C++ of \citet{wells2004} carries no licence statement that we found.
+The PDSI derived from gridMET \citep{abatzoglou2013}, which Climate Engine \citep{huntington2017} displays, is documented as using modified Palmer coefficients. A brief search found no public source code for it, and we did not compare its values.
+These are gaps in what an outside reader can check, not evidence that any of these products is wrong.

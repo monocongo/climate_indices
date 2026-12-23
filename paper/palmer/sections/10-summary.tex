@@ -1,12 +1,17 @@
 % budget: 250
 % Sources: the sections above; no new claim.
 \section{Summary}\label{sec:summary}
-The standard Palmer implementation reproduced much of the published arithmetic and tracked the operational divisional product closely in aggregate.
-Yet on identical moisture anomalies the two spell recursions placed \ledger{diverge-category-months} division-months in different categories before the end-of-record corrections.
-A change in when a spell begins accounted for most disagreements. A small change in the abatement rule produced the largest one.
-A separate post hoc experiment showed that the order of divisions can affect the public Fortran program. We have no corresponding evidence for the operational system.
+Implementation details matter for the Palmer indices.
+On identical moisture anomalies, two established recursions placed \ledger{diverge-category-months} division-months in different categories before the end-of-record corrections.
+A change in when a spell begins accounted for most disagreements, and a small change in the abatement rule produced the largest one.
+The order of divisions can affect the public Fortran program, although the operational product shows little sign of it.
+The size of these effects is not evident from the published equations. We could measure and explain them because the code could be read, run and changed.
 
-The Python and Rust paths met the numerical contract on all tested platforms.
-For large grids both the grouping of cells and the choice of kernel affected runtime, and the best thread count depended on that grouping.
-For reproducible comparisons we recommend recording the software revision, recursion, end-of-record rule, input retrievals and calibration period, together with the spatial aggregation procedure.
-Where decisions turn on drought categories, checking individual transitions can reveal differences that an aggregate error or correlation conceals.
+The open implementation reproduced much of the published arithmetic and tracked the operational product closely in aggregate, without matching it exactly.
+Its Python and Rust paths met the numerical contract on all tested platforms, and it completed a continental grid.
+Its value lies less in any single number than in the fact that a difference can be traced to a statement, discussed and, where needed, corrected. That applies equally to our own code, whose end-of-record handling changed as a result of this work.
+
+We offer these suggestions in support of the agencies and developers who maintain these indices.
+Publish the code and version behind each product, and note where the operational code differs.
+Record the recursion, end-of-record rule, input retrievals, calibration period and spatial aggregation.
+Where decisions turn on drought categories, check individual transitions, which an aggregate error or correlation can conceal.

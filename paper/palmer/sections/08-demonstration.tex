@@ -2,6 +2,7 @@
 % Sources: docs/research/reference-papers/gridded-palmer-conus.md. The second-machine rerun is #1639.
 \section{Demonstration at CONUS scale}\label{sec:demonstration}
 % ledger-allow: 1981 2024 2022 2012 6 64
+The same open code also serves users whose needs fall between divisional values.
 We computed the standard indices at \ledger{conus-land-cells} land cells across the contiguous United States (CONUS).
 We used monthly nClimGrid precipitation and temperature, Thornthwaite potential evapotranspiration and available water capacity from the upper metre of the gridded National Soil Survey Geographic Database.
 The entire record, January 1981 through December 2024, served as the calibration period.
@@ -11,15 +12,15 @@ Figure~\ref{fig:july} compares the July 2012 drought at two spatial resolutions.
 The gridded field resolves variation within divisions that a single divisional value cannot show.
 To compare monthly series, we assigned each cell to the climate division containing its centre and averaged finite PDSI values with weights proportional to the cosine of latitude.
 For each division we computed the median absolute difference from nClimDiv over the common period, January 1981 through December 2022 (Fig.~\ref{fig:divisions}).
-Across \ledger{conus-divisions} divisions the medians ranged from \ledger{conus-pdsi-mad-min} to \ledger{conus-pdsi-mad-max} PDSI units, with a median of \ledger{conus-pdsi-mad-median}.
-The median Pearson correlation was \ledger{conus-pdsi-r-median}.
+Across \ledger{conus-divisions} divisions the medians ranged from \ledger{conus-pdsi-mad-min-short} to \ledger{conus-pdsi-mad-max-short} PDSI units, with a median of \ledger{conus-pdsi-mad-median-short}.
+The median Pearson correlation was \ledger{conus-pdsi-r-median-short}.
 Close tracking in time can thus coexist with substantial differences in severity.
 Computing an index before spatial averaging changes the order of nonlinear operations, and the two products also differ in climate inputs, soil constants, start date and calibration period. We did not separate these effects.
 
 We repeated the calculation on Linux x86-64 using the same frozen inputs as on macOS arm64.
 The two study revisions and their environments are recorded in the run manifests.
 At the compared land cells, \ledger{machine-total} stored single-precision values differed across the four series, comprising \ledger{machine-pdsi} PDSI, \ledger{machine-phdi} PHDI, \ledger{machine-pmdi} PMDI and \ledger{machine-zindex} Z-Index values.
-The maximum absolute difference was \ledger{machine-max}. This is numerical agreement at storage precision, with no claim of bitwise identity or comparison outside the land mask.
+The maximum absolute difference was \ledger{machine-max-short}. This is numerical agreement at storage precision, with no claim of bitwise identity or comparison outside the land mask.
 
 \begin{figure}[htbp]
 \centering
