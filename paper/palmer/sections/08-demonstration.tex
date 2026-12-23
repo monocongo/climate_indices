@@ -17,7 +17,7 @@ The median Pearson correlation was \ledger{conus-pdsi-r-median-short}.
 Close tracking in time can thus coexist with substantial differences in severity.
 Computing an index before spatial averaging changes the order of nonlinear operations, and the two products also differ in climate inputs, soil constants, start date and calibration period. We did not separate these effects.
 
-We repeated the calculation on Linux x86-64 using the same frozen inputs as on macOS arm64.
+We repeated the calculation on Linux x86-64 using the same frozen source files as on macOS arm64; each machine prepared its own inputs from them.
 The two study revisions and their environments are recorded in the run manifests.
 At the compared land cells, \ledger{machine-total} stored single-precision values differed across the four series, comprising \ledger{machine-pdsi} PDSI, \ledger{machine-phdi} PHDI, \ledger{machine-pmdi} PMDI and \ledger{machine-zindex} Z-Index values.
 The maximum absolute difference was \ledger{machine-max-short}. This is numerical agreement at storage precision, with no claim of bitwise identity or comparison outside the land mask.
