@@ -231,6 +231,13 @@ def test_a_percent_sign_typed_as_text_is_not_a_comment(draft: Path) -> None:
     assert (draft / "build/10-summary.tex").read_text() == f"{kept} \nMore\\\\\n"
 
 
+def test_a_commented_out_section_is_a_missing_section(draft: Path) -> None:
+    main = draft / "main.tex"
+    main.write_text(main.read_text().replace(r"\input{sections/10-summary}", r"% \input{sections/10-summary}"))
+    with pytest.raises(SystemExit, match="incomplete section list"):
+        submission.stage(draft, draft / "build")
+
+
 def test_unfinished_referenced_table_blocks_submission(draft: Path) -> None:
     table = draft.parents[1] / "docs/research/reference-papers/manuscript-2/tables/table1-implementations.tex"
     table.write_text(table.read_text(encoding="utf-8").replace("Run &", "TODO Run &"), encoding="utf-8")

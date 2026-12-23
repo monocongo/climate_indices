@@ -100,9 +100,9 @@ def stage(paper: Path, dest: Path) -> None:
     main = (paper / MAIN).read_text(encoding="utf-8")
     main = main.replace(r"\input{format}", r"\documentclass{ametsocV6.2}\newcommand{\refstyle}{ametsocV6}")
     sections = sorted((paper / "sections").glob("*.tex"))
-    if len(sections) != 13 or sorted(re.findall(r"\\input\{sections/([^}]+)\}", main)) != [p.stem for p in sections]:
+    clean = _strip_comments(main)  # a commented-out \input is a missing section
+    if len(sections) != 13 or sorted(re.findall(r"\\input\{sections/([^}]+)\}", clean)) != [p.stem for p in sections]:
         raise SystemExit("incomplete section list")
-    clean = _strip_comments(main)
     _check_complete(clean, MAIN)
     clean = FILE.sub(lambda match: _stage_input(match, paper, dest, sections), clean)
     (dest / MAIN).write_text(clean, encoding="utf-8")
