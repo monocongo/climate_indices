@@ -1,4 +1,6 @@
 % budget: 375
+% The grid timing settings are from benchmarks/README.md.
+% ledger-allow: 1991 2020
 % Sources: docs/research/reference-papers/palmer-performance.md.
 \section{Performance}\label{sec:performance}
 An open implementation is of practical use only if it is fast enough for routine work.
@@ -11,6 +13,7 @@ The Python recursion can advance many cells together, whereas Rust already runs 
 
 Comparing like calls, the Python to Rust time ratio fell from \ledger{perf-divisions-loop-compiled} in the divisional loop to \ledger{perf-divisions-block-compiled} in the block.
 On the full grid a single block took \ledger{perf-grid-block-python}~s in Python and \ledger{perf-grid-block-rust}~s in Rust, a ratio of \ledger{perf-grid-block-compiled-short}.
+The grid timings use a constant six-inch water capacity and 1991--2020 calibration, not the settings of Section~\ref{sec:demonstration}.
 We would therefore expect a timing based on one series to overstate the benefit of compilation for a gridded analysis.
 
 Figure~\ref{fig:performance-grid} shows why a thread count alone does not specify a workload.
