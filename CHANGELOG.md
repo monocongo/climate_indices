@@ -5,16 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.4.1] - unreleased
+## [3.4.1] - 2026-12-23
 
-A patch release with no change to any index value. Its main purpose is a Zenodo archive
-with a DOI, which 3.4.0 did not get. The Rust crate `climate-indices` is not released again.
+A patch release. Its main purpose is a Zenodo archive with a DOI, which 3.4.0 did not get.
+Every index value that both 3.4.0 and 3.4.1 compute is unchanged, but some calls that
+computed now raise an error, and some that raised now compute; see *Changed* and *Fixed*.
+The Rust crate `climate-indices` is not released again.
 
 ### Changed
 
-- A daily or hourly single series whose Calibration Period has **no observed February 29**
-  now emits a `ClimateIndicesWarning`, because every February 29 value in that fit is
-  interpolated. Grids and Dask-backed inputs are not checked (#760).
+- For an xarray single series whose **`data_start_year` differs from the first year of its
+  time coordinate**, the 30-year sample check now reads the rows that the fit calibrates on.
+  It read the rows that the coordinate's years select. A call that computed in 3.4.0 raises
+  `InsufficientDataError` if the fitted rows hold fewer than 30 years of data, and a call
+  that raised computes if only the coordinate's rows fell short (#1933).
+- A daily or hourly xarray single series whose Calibration Period has **no observed
+  February 29** now emits a `ClimateIndicesWarning`, because every February 29 value in that
+  fit is interpolated or missing. NumPy arrays, grids and Dask-backed inputs are not checked,
+  nor is a call with a complete `fitting_params` set or a positive `pool_window_days` (#760).
+- A resumed `kbdi()`, `cffwis()`, FFMC, DMC, DC or `antecedent_precipitation_index()` state
+  with a **boolean `trailing_gap_days`** now raises `InvalidArgumentError`. 3.4.0 read it as
+  0 or 1 (#1929).
 
 ### Fixed
 
@@ -24,6 +35,9 @@ with a DOI, which 3.4.0 did not get. The Rust crate `climate-indices` is not rel
 - **`kbdi()`, `cffwis()` and the FFMC, DMC and DC functions** accept a narrow NumPy integer
   `spin_up`, such as `np.int8(30)`, and a grid with an empty spatial axis. Both raised an
   error before (#1929).
+- **`kbdi()`, `cffwis()` and `antecedent_precipitation_index()`** accept Dask-backed input
+  with a zero-length time axis, which raised `ZeroDivisionError`. `cffwis()` still raises an
+  error there if it reads latitude from a coordinate that spans several chunks (#1929).
 - **`CITATION.cff`** carries the author's ORCID iD. The placeholder in 3.4.0 made Zenodo
   reject that release (#1804).
 - **`THIRD_PARTY_NOTICES.md`** and the crate `LICENSE` in the repository carry the PyETo
@@ -33,11 +47,15 @@ with a DOI, which 3.4.0 did not get. The Rust crate `climate-indices` is not rel
 
 ### Numerical changes
 
-None against 3.4.0. On 15 climate divisions and on synthetic monthly, daily and fire-weather
-input, 737 output arrays (1.2 million values) from SPI, SPEI, percentage of normal, the
-Palmer indices, KBDI, CFFWIS and the Antecedent Precipitation Index are byte-identical in
-pure Python. The Rust sources did not change. Inputs that raised an error in 3.4.0 and now
-compute (#1929) give the values that an ordinary integer `spin_up` gives.
+None: every value that both 3.4.0 and 3.4.1 compute is unchanged. On 15 climate divisions
+and on synthetic monthly, daily and fire-weather input, 737 output arrays (1.2 million
+values) from SPI, SPEI, percentage of normal, the Palmer indices, KBDI, CFFWIS and the
+Antecedent Precipitation Index are byte-identical in pure Python. The Rust sources did not
+change.
+
+Some inputs raised an error in 3.4.0 and now compute. A narrow integer `spin_up` gives the
+values that the equal `int` gives, and empty input gives an empty result (#1929). A series
+whose fitted rows hold 30 years of data gives the index fitted to those rows (#1933).
 
 ## [3.4.0] - 2026-12-14
 

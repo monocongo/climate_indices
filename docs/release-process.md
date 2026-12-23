@@ -54,10 +54,11 @@ namespace and never publishes to PyPI.
    went stale at 3.1.0 through the 3.1.1 and 3.2.0 releases.
 5. Keep the versioned `CHANGELOG.md` entry marked `unreleased` while the date is
    undecided; replace it with `## [X.Y.Z] - YYYY-MM-DD` before freezing the
-   candidate. On a tag build `tests/test_release_integrity.py` requires that day to
-   be the annotated tag's own tagger date, and any versioned release-notes document
-   present to repeat it in its opening paragraph; if the tag slips past the recorded
-   day, re-date the record, freeze the candidate again, and rehearse it.
+   candidate, and set `date-released` in `CITATION.cff` to the same day;
+   `tests/test_release_integrity.py` compares the two. On a tag build it also requires
+   that day to be the annotated tag's own tagger date, and any versioned release-notes
+   document present to repeat it in its opening paragraph; if the tag slips past the
+   recorded day, re-date both files, freeze the candidate again, and rehearse it.
 6. Reconcile the changelog, curated release notes, and migration guide with all
    changes selected for this release. Remove pre-publication draft notices from the
    release notes before freezing; refresh story-note metrics only against a named SHA.

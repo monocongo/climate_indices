@@ -21,6 +21,7 @@ Two tiers of tests:
     - CHANGELOG.md has no [Unreleased] block
     - CHANGELOG.md top entry matches pyproject.toml version
     - CITATION.cff version matches pyproject.toml version
+    - CITATION.cff date-released matches a dated CHANGELOG.md entry
     - Installed package version matches pyproject.toml
 """
 
@@ -2401,6 +2402,21 @@ def test_citation_version_matches_pyproject_version() -> None:
         f"CITATION.cff version [{citation_version}] does not match pyproject.toml "
         f"version [{pyproject_version}] — update the citation metadata with the release"
     )
+
+
+@pytest.mark.release
+def test_citation_date_matches_the_dated_changelog_entry() -> None:
+    """Once the top CHANGELOG.md entry has a date, CITATION.cff must release on that day (#1968)."""
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    entry = re.search(r"^## \[\d+\.\d+\.\d+\](.*)$", changelog, re.MULTILINE)
+    assert entry is not None, "No versioned release block (## [X.Y.Z]) found in CHANGELOG.md"
+    dated = re.fullmatch(r" - (\d{4}-\d{2}-\d{2})", entry.group(1))
+    if dated:
+        citation = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
+        assert str(citation.get("date-released")) == dated.group(1), (
+            f"CITATION.cff date-released [{citation.get('date-released')}] does not match the CHANGELOG.md "
+            f"release date [{dated.group(1)}] — update both with the release"
+        )
 
 
 def test_source_archives_leave_out_the_manuscript_and_hold_real_example_data() -> None:

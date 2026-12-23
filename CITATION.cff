@@ -5,6 +5,7 @@ message: >-
 type: software
 title: climate_indices
 version: 3.4.1
+date-released: "2026-12-23"
 abstract: >-
   climate_indices is an open-source Python library that implements published
   methods for drought, fire weather, flood potential, and energy. It also
