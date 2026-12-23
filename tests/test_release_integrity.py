@@ -656,6 +656,24 @@ def test_primary_license_is_separate_and_all_original_notices_are_preserved() ->
     )
 
 
+def test_pyeto_notice_ships_with_the_package_and_the_crate() -> None:
+    """The Thornthwaite and Hargreaves code derives from PyETo, whose BSD terms ask for its notice (#1938)."""
+    for path in ("THIRD_PARTY_NOTICES.md", "crates/climate-indices/LICENSE"):
+        text = (ROOT / path).read_text(encoding="utf-8")
+        _, found, rest = text.partition("Third-party notice for the Thornthwaite and Hargreaves PET code\n")
+        assert found, path
+        notice = " ".join(rest.split("=" * 20, maxsplit=1)[0].split())
+        for required in (
+            "https://github.com/woodcrafty/PyETo",
+            "Copyright (c) 2015, Mark Richards All rights reserved.",
+            "1. Redistributions of source code must retain the above copyright notice",
+            "2. Redistributions in binary form must reproduce the above copyright notice",
+            "3. Neither the name of the copyright holder nor the names of its contributors",
+            "EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+        ):
+            assert required in notice, f"{path}: {required}"
+
+
 def test_rust_job_proves_the_crates_package_correctly() -> None:
     """`climate-indices` must package with its README and license, and `climate-py` must not.
 

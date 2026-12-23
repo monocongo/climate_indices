@@ -15,6 +15,7 @@ The following components have third-party license terms:
 | Boost.Math Lanczos coefficients | `crates/climate-indices/src/special/mod.rs` | Boost Software License 1.0 |
 | SciPy Chandrupatla root finder | `crates/climate-indices/src/special/root.rs` | BSD-3-Clause |
 | NumPy pairwise summation | `crates/climate-indices/src/reduction.rs` | BSD-3-Clause |
+| PyETo Thornthwaite and Hargreaves PET | `src/climate_indices/drought/eto.py`, `crates/climate-indices/src/eto.rs` | BSD-3-Clause |
 
 The following block preserves the original third-party notices and complete license texts, and a provenance notice for the self-calibrating Palmer kernels.
 
@@ -252,6 +253,45 @@ chbevl.h:
 Cephes Math Library Release 2.0:  April, 1987
 Copyright 1985, 1987 by Stephen L. Moshier
 Direct inquiries to 30 Frost Street, Cambridge, MA 02140
+
+========================================================================================================================
+Third-party notice for the Thornthwaite and Hargreaves PET code
+
+src/climate_indices/drought/eto.py in the Python package is derived from PyETo:
+https://github.com/woodcrafty/PyETo
+crates/climate-indices/src/eto.rs is a Rust port of that module.
+
+PyETo LICENSE.txt:
+
+Copyright (c) 2015, Mark Richards
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+contributors may be used to endorse or promote products derived from this
+software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
 
 ========================================================================================================================
 Provenance notice for the self-calibrating Palmer kernels
