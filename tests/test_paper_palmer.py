@@ -97,6 +97,10 @@ def test_the_manuscript_is_within_its_budgets() -> None:
     assert sum(budget for _, _, budget in rows) == 7325
 
 
+def test_committed_manuscript_passes_word_count_gates() -> None:
+    assert wordcount.main() == 0
+
+
 def test_main_tex_inputs_every_section() -> None:
     inputs = set(re.findall(r"\\input\{sections/([^}]+)\}", (PAPER / "main.tex").read_text(encoding="utf-8")))
     assert inputs == {path.stem for path in (PAPER / "sections").glob("*.tex")}
@@ -132,8 +136,25 @@ def test_abstract_limit_with_nested_commands(tmp_path: Path, monkeypatch: pytest
     monkeypatch.setattr(wordcount, "SECTIONS", tmp_path / "sections")
     monkeypatch.setattr(wordcount, "report", lambda: ([], []))
     for n, status in ((249, 0), (250, 1)):
-        (tmp_path / "main.tex").write_text(r"\abstract{\ledger{divisions} " + "word " * n + "}")
+        (tmp_path / "main.tex").write_text(
+            r"\statement Short statement." + "\n" + r"\abstract{\ledger{divisions} " + "word " * n + "}"
+        )
         assert wordcount.main() == status
+
+
+def test_significance_statement_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(wordcount, "SECTIONS", tmp_path / "sections")
+    monkeypatch.setattr(wordcount, "report", lambda: ([], []))
+    for n, status in ((120, 0), (121, 1)):
+        (tmp_path / "main.tex").write_text("\\statement " + "word " * n + "\n\\abstract{Short abstract.}")
+        assert wordcount.main() == status
+
+
+def test_abstract_ignores_comment_only_lines() -> None:
+    assert wordcount.abstract("\\abstract{First sentence.\n% editorial note\nSecond sentence.}") == (
+        "First sentence.\nSecond sentence."
+    )
+    assert wordcount.abstract("\\abstract{a% note\n\nb}") == "a\n\nb"
 
 
 def test_missing_ams_template_fails(tmp_path: Path) -> None:
@@ -165,6 +186,7 @@ def draft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         r"\pending{missing}",
         "",
         r"\section{Heading}\label{sec:test}",
+        r"\section*{Summary}",
         # A marker after finished prose, on one line and wrapped by an editor.
         r"Finished prose. \textbf{[Author review required: a statement.]}",
         "Finished prose. \\textbf{[Author\nreview required: a statement.]}",
@@ -173,6 +195,20 @@ def draft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_unfinished_sections_block_submission(draft: Path, body: str) -> None:
     (draft / "sections/10-summary.tex").write_text("% budget: 250\n" + body)
     with pytest.raises(SystemExit, match="incomplete|empty"):
+        submission.stage(draft, draft / "build")
+
+
+def test_formatted_prose_section_is_not_empty(draft: Path) -> None:
+    (draft / "sections/10-summary.tex").write_text(
+        "% budget: 250\n\\section{Summary}\\emph{A complete concluding paragraph.}\n", encoding="utf-8"
+    )
+    submission.stage(draft, draft / "build")
+
+
+def test_unfinished_referenced_table_blocks_submission(draft: Path) -> None:
+    table = draft.parents[1] / "docs/research/reference-papers/manuscript-2/tables/table1-implementations.tex"
+    table.write_text(table.read_text(encoding="utf-8").replace("Run &", "TODO Run &"), encoding="utf-8")
+    with pytest.raises(SystemExit, match="incomplete"):
         submission.stage(draft, draft / "build")
 
 

@@ -5,12 +5,14 @@ from __future__ import annotations
 import hashlib
 import re
 import shutil
-import subprocess
+import subprocess  # nosec B404 # runs fixed pdflatex and bibtex commands, no shell
 import tempfile
 import zipfile
 from pathlib import Path
 
 PAPER = Path(__file__).resolve().parent
+MAIN = "main.tex"
+SUBMISSION_ZIP = "submission.zip"
 # Official files in AMS_LaTeX_Package_6.2.zip.
 AMS = {
     "ametsocV6.2.cls": "3f319c60e2c6e43a7f64edc5e42679a80ae15151339e351f4c91022c9f6cbed6",
@@ -22,10 +24,35 @@ INCOMPLETE = re.compile(
     r"|\[(?:author\s+review|proposed\s+declarations|archive\s+identifiers)|\b(?:TODO|TBD)\b",
     re.I,
 )
+COMMENT_LINE = re.compile(r"(?m)^[ \t]*%.*(?:\n|$)")
+INLINE_COMMENT = re.compile(r"(?<!\\)%.*")
+TABLE_FIGURE = re.compile(r"\\begin\{(?:table|figure)\}.*?\\end\{(?:table|figure)\}", re.S)
+HEADING = re.compile(r"\\(?:section|subsection|subsubsection|paragraph|subparagraph)\*?(?:\[[^\]]*\])?\{[^}]*\}")
+NON_PROSE = re.compile(
+    r"\\(?:label|input|includegraphics|bibliography|begin|end|cite[a-zA-Z]*|ref|eqref|url|href|ledger)"
+    r"\*?(?:\[[^\]]*\])*\{[^}]*\}"
+)
+COMMAND = re.compile(r"\\[a-zA-Z]+\*?")
 
 
-def stage(paper: Path, dest: Path) -> None:
-    """Select the AMS class unconditionally and copy only referenced source files."""
+def _strip_comments(text: str) -> str:
+    return INLINE_COMMENT.sub("", COMMENT_LINE.sub("", text))
+
+
+def _check_complete(text: str, name: str) -> None:
+    if INCOMPLETE.search(text) or "fallback" in text or r"\documentclass[12pt]{article}" in text:
+        raise SystemExit(f"incomplete or fallback manuscript in {name}")
+
+
+def _check_section(text: str, name: str) -> None:
+    prose = TABLE_FIGURE.sub("", text)
+    for pattern in (HEADING, NON_PROSE, COMMAND):
+        prose = pattern.sub("", prose)
+    if not re.search("[a-zA-Z]", prose):
+        raise SystemExit(f"empty section {name}")
+
+
+def _stage_ams(paper: Path, dest: Path) -> None:
     for name, digest in AMS.items():
         path = paper / name
         if not path.is_file() or not path.stat().st_size:
@@ -34,39 +61,44 @@ def stage(paper: Path, dest: Path) -> None:
             raise SystemExit(f"unexpected AMS file {name}")
         shutil.copyfile(path, dest / name)
 
-    main = (paper / "main.tex").read_text(encoding="utf-8")
+
+def _stage_input(match: re.Match[str], paper: Path, dest: Path, sections: list[Path]) -> str:
+    command, name = match.groups()
+    source = paper / name
+    if not source.suffix:
+        source = source.with_suffix(".bib" if command.startswith(r"\bibliography") else ".tex")
+    target = dest / source.name
+    if target.exists() or not source.stat().st_size:
+        raise SystemExit(f"duplicate or empty input {source}")
+    if source.suffix not in {".tex", ".bib"}:
+        shutil.copyfile(source, target)
+    elif source in sections:
+        text = source.read_text(encoding="utf-8")
+        clean = _strip_comments(text)
+        _check_complete(clean, target.name)
+        _check_section(clean, target.name)
+        clean = FILE.sub(lambda nested: _stage_input(nested, paper, dest, sections), clean)
+        target.write_text(clean, encoding="utf-8")
+    else:
+        text = source.read_text(encoding="utf-8")
+        _check_complete(_strip_comments(text), target.name)
+        shutil.copyfile(source, target)
+    return command + Path(name).name + "}"
+
+
+def stage(paper: Path, dest: Path) -> None:
+    """Select the AMS class unconditionally and copy only referenced source files."""
+    _stage_ams(paper, dest)
+    main = (paper / MAIN).read_text(encoding="utf-8")
     main = main.replace(r"\input{format}", r"\documentclass{ametsocV6.2}\newcommand{\refstyle}{ametsocV6}")
     sections = sorted((paper / "sections").glob("*.tex"))
     if len(sections) != 13 or sorted(re.findall(r"\\input\{sections/([^}]+)\}", main)) != [p.stem for p in sections]:
         raise SystemExit("incomplete section list")
-
-    def flatten(match: re.Match[str]) -> str:
-        command, name = match.groups()
-        source = paper / name
-        if not source.suffix:
-            source = source.with_suffix(".bib" if command.startswith(r"\bibliography") else ".tex")
-        target = dest / source.name
-        if target.exists() or not source.stat().st_size:
-            raise SystemExit(f"duplicate or empty input {source}")
-        if source in sections:
-            write(source.read_text(encoding="utf-8"), target)
-        else:
-            shutil.copyfile(source, target)
-        return command + Path(name).name + "}"
-
-    def write(text: str, target: Path) -> None:
-        text = re.sub(r"(?<!\\)%.*", "", text)
-        if INCOMPLETE.search(text) or "fallback" in text or r"\documentclass[12pt]{article}" in text:
-            raise SystemExit(f"incomplete or fallback manuscript in {target.name}")
-        if target.name != "main.tex":
-            prose = re.sub(r"\\begin\{(?:table|figure)\}.*?\\end\{(?:table|figure)\}", "", text, flags=re.S)
-            prose = re.sub(r"\\(?:\w+)(?:\{[^}]*\})?", "", prose)
-            if not re.search("[a-zA-Z]", prose):
-                raise SystemExit(f"empty section {target.name}")
-        target.write_text(FILE.sub(flatten, text), encoding="utf-8")
-
-    write(main, dest / "main.tex")
-    if r"\documentclass{ametsocV6.2}" not in main or r"\abstract{" not in main:
+    clean = _strip_comments(main)
+    _check_complete(clean, MAIN)
+    clean = FILE.sub(lambda match: _stage_input(match, paper, dest, sections), clean)
+    (dest / MAIN).write_text(clean, encoding="utf-8")
+    if r"\documentclass{ametsocV6.2}" not in clean or r"\abstract{" not in clean:
         raise SystemExit("missing AMS class or abstract")
 
 
@@ -77,9 +109,9 @@ def build(paper: Path = PAPER) -> None:
         work = Path(temp)
         stage(paper, work)
         sources = sorted(work.iterdir())
-        latex = ["pdflatex", "-no-shell-escape", "-halt-on-error", "-interaction=nonstopmode", "main.tex"]
+        latex = ["pdflatex", "-no-shell-escape", "-halt-on-error", "-interaction=nonstopmode", MAIN]
         for command in (latex, ["bibtex", "main"], latex, latex, latex):
-            subprocess.run(command, cwd=work, check=True)
+            subprocess.run(command, cwd=work, check=True)  # nosec B603 # fixed argv, no shell
         log = (work / "main.log").read_text(encoding="utf-8", errors="replace")
         bib = (work / "main.blg").read_text(encoding="utf-8", errors="replace")
         if (
@@ -91,10 +123,10 @@ def build(paper: Path = PAPER) -> None:
             or "I didn't find" in bib
         ):
             raise SystemExit("unresolved citations, references or fallback class")
-        with zipfile.ZipFile(work / "submission.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        with zipfile.ZipFile(work / SUBMISSION_ZIP, "w", zipfile.ZIP_DEFLATED) as archive:
             for path in sources:
                 archive.write(path, path.name)
-        (work / "submission.zip").replace(output / "submission.zip")
+        (work / SUBMISSION_ZIP).replace(output / SUBMISSION_ZIP)
         (work / "main.pdf").replace(output / "submission.pdf")
 
 
