@@ -1,8 +1,8 @@
 % budget: 375
 % Sources: docs/research/reference-papers/palmer-performance.md.
 \section{Performance}\label{sec:performance}
-A transparent implementation is of practical use only if it is fast enough for routine work.
-For a user with many series, the choice of how to group them matters even before choosing a backend.
+An open implementation is of practical use only if it is fast enough for routine work.
+For a user with many series, run time depends on how the series are grouped as well as on the backend.
 Table~\ref{tab:performance} separates the cost of calling the library once per series from that of processing a spatial block in a single call.
 We report medians of \ledger{perf-repetitions} runs in fresh processes on one \ledger{perf-processor}.
 For \ledger{perf-n-divisions} divisions the Python block took \ledger{perf-divisions-block-python-short}~s against \ledger{perf-divisions-loop-python}~s in the loop, a factor of \ledger{perf-divisions-vectorization-python}.

@@ -2,10 +2,10 @@
 % Sources: docs/research/reference-papers/palmer-rust-parity.md (Sentence for the manuscript).
 \section{Reproducibility across backends and platforms}\label{sec:reproducibility}
 % ledger-allow: 64
-Open code supports reproducible science only if others who run it obtain the same numbers.
-We asked two questions about the \ledger{divisions} divisional records.
-On a given machine, can the compiled kernel replace the Python calculation within the numerical contract?
-Across machines, will the same backend produce identical files?
+Open code supports reproducible science only if independent runs yield consistent results.
+We tested two properties on the \ledger{divisions} divisional records.
+The first is whether, on a given machine, the compiled kernel can replace the Python calculation within the numerical contract.
+The second is whether the same backend produces identical output across machines.
 Table~\ref{tab:parity} reports the standard family on both architectures of macOS and Linux and on Windows.
 
 On each target we compared the four index series and fitted parameters for each division.

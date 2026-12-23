@@ -37,7 +37,7 @@ The nClimDiv monthly files of NCEI give the PDSI, PHDI, PMDI and Z-Index for the
 The comparison is qualified in three ways.
 NCEI publishes two decimals.
 The precipitation and PE that we give the library are not byte-identical to NCEI's operational inputs.
-And the operational build and processing are unknown, so agreement is with a product, not with a documented algorithm.
+Finally, the operational build and processing are unknown, so agreement is with a product, not with a documented algorithm.
 This \emph{qualified independent external-product validation} covers Palmer's default duration factors, not values supplied by the caller.
 
 The pooled median absolute PDSI difference is \ledger{nclimdiv-pooled-median-short}.
@@ -79,10 +79,10 @@ In the \ledger{isolation-published-pdsi-months} months where the published build
 Both configurations read the same inputs, so input differences alone do not explain the contrast.
 This post hoc evidence is indirect. NCEI's operational code differs from the public file (Section~\ref{sec:algorithm}), and we have not seen it.
 
-The skipped update is prior work.
-The Wells C++ has a flag that its help text says reproduces ``the bug found in the FORTRAN program'': X2 keeps the previous month's value in that month, where the default recomputes it.
+The skipped update was documented before this study.
+The Wells C++ provides a flag that, according to its help text, reproduces ``the bug found in the FORTRAN program'': X2 keeps the previous month's value in that month, where the default recomputes it.
 We did not find the carry-over between divisions described in the sources we read, namely \citet{wells2004}, \citet{jacobi2013} and the Wells C++.
-We have not read \citet{heddinghaus1991}, so we do not call it new.
+Because we have not read \citet{heddinghaus1991}, we make no claim of novelty.
 
 \subsection{Other implementations, stage by stage}
 We ran the MATLAB tool \texttt{JonKing93/pdsi} (Table~\ref{tab:implementations}; \url{https://github.com/JonKing93/pdsi/tree/9a636117577f476a93f206897fb91dc94d4eddc2}) unmodified under GNU Octave on the same inputs.
@@ -96,7 +96,7 @@ Its PDSI differs beyond tolerance in every division, by up to about \ledger{h2b-
 The median division mean absolute difference is \ledger{agree-library-python-pdsi--jonking93-pdsi-mae-short}.
 Against nClimDiv its PDSI falls in the product's class in \ledger{agree-jonking93--nclimdiv-pdsi-same}\% of months in the median division, against \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same}\% for the library.
 No run removes one of the candidate causes, a spin-up of the soil-moisture model among them, so the study does not say which accounts for the difference.
-These comparisons leave the evidence classes unchanged. Disagreement does not establish which implementation is right.
+These comparisons leave the evidence classes unchanged. Disagreement does not establish which implementation is correct.
 
 \begin{table}[htbp]
 \caption{Implementations and configurations. P0 uses native inputs and P1 uses supplied PE.}\label{tab:implementations}

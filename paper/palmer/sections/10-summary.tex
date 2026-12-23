@@ -1,17 +1,16 @@
 % budget: 250
 % Sources: the sections above; no new claim.
 \section{Summary}\label{sec:summary}
-Implementation details matter for the Palmer indices.
-On identical moisture anomalies, two established recursions placed \ledger{diverge-category-months} division-months in different categories before the end-of-record corrections.
-A change in when a spell begins accounted for most disagreements, and a small change in the abatement rule produced the largest one.
-The order of divisions can affect the public Fortran program, although the operational product shows little sign of it.
-The size of these effects is not evident from the published equations. We could measure and explain them because the code could be read, run and changed.
+Given identical moisture anomalies, two established recursions placed \ledger{diverge-category-months} division-months in different categories before the end-of-record corrections.
+The threshold for establishing a spell accounted for most disagreements, and a small difference in the abatement rule produced the largest one.
+Results from the public Fortran program can depend on the order in which divisions are processed, although the operational product shows little sign of this dependence.
+The size of these effects is not evident from the published equations. Source code that could be read, run and modified made it possible to measure and explain them.
 
 The open implementation reproduced much of the published arithmetic and tracked the operational product closely in aggregate, without matching it exactly.
 Its Python and Rust paths met the numerical contract on all tested platforms, and it completed a continental grid.
-Its value lies less in any single number than in the fact that a difference can be traced to a statement, discussed and, where needed, corrected. That applies equally to our own code, whose end-of-record handling changed as a result of this work.
+Its main contribution is transparency: with public code, tests and statement-level provenance, a difference can be traced to a statement, discussed and, where needed, corrected. The same applies to our own code, whose end-of-record handling changed as a result of this work.
 
-We offer these suggestions in support of the agencies and developers who maintain these indices.
-Publish the code and version behind each product, and note where the operational code differs.
-Record the recursion, end-of-record rule, input retrievals, calibration period and spatial aggregation.
-Where decisions turn on drought categories, check individual transitions, which an aggregate error or correlation can conceal.
+In support of the agencies and developers who maintain these indices, we suggest three practices.
+The first is to publish the code and version behind each product, and to note where the operational code differs.
+The second is to record the recursion, end-of-record rule, input retrievals, calibration period and spatial aggregation.
+The third, where decisions depend on drought categories, is to check individual transitions, which an aggregate error or correlation can conceal.

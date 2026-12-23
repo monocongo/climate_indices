@@ -8,20 +8,20 @@
 \input{../../docs/research/reference-papers/manuscript-2/numbers.tex}
 % ledger-allow: 1965
 %% Working title.
-\title{Implementation details matter: an open and traceable computation of the Palmer drought indices}
+\title{An open and traceable implementation of the Palmer drought indices}
 
 \authors{James Adams\correspondingauthor{James Adams, monocongo@gmail.com}}
 \affiliation{}
 
 \abstract{The Palmer drought indices remain in operational use across the United States, yet the programs that compute them are seldom compared in detail.
-The algorithm couples a water balance to a recursion that can revise earlier months, so small coding choices can change the severity of a drought or its category.
-We show that these details matter, and that open, traceable code makes it possible to find and explain them.
+The algorithm couples a water balance to a recursion that can revise earlier months, so modest differences in implementation can alter the severity of a drought or its category.
+We measure the effect of such differences and use open, traceable code to examine where they arise.
 The National Centers for Environmental Information (NCEI) publish a Fortran program and note that it is not an exact copy of the one they run. Some other implementations we sought were unavailable to us, did not run as published or did not state their origin.
 We traced the open-source library \texttt{climate\_indices} to Palmer's 1965 report and the public Fortran, and compared implementations over \ledger{divisions} U.S. climate divisions.
 Given identical moisture anomalies, two established forms of the recursion disagreed in \ledger{diverge-rate-short}\% of months, and \ledger{diverge-category-share}\% of those months changed category.
 The public Fortran also gave results that depended on the order in which divisions were processed.
 No implementation we ran, including ours, exactly reproduced NCEI's operational product, although ours gave the same category in \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same}\% of months in the median division.
-Because its code, tests and provenance are public, its differences from the public Fortran can be traced to specific statements.
+Because its code, tests and statement-level provenance are public, its differences from the public Fortran can be traced to specific statements and examined by others.
 We suggest that drought indices used in public decisions be published with the code, version and conventions that produced them.}
 
 \begin{document}
@@ -29,10 +29,10 @@ We suggest that drought indices used in public decisions be published with the c
 \maketitle
 
 \statement
-Drought indices help communities decide when to conserve water or seek relief, and those decisions rest on software that few people ever see.
-We examined the programs behind one widely used family, the Palmer indices, and found that small programming choices can move a month from one drought category to another.
-Such choices are easy to miss in a published description, but they can be found, discussed and improved when the code is open.
-We offer an open, tested version whose steps can be followed back to the original 1965 report or to NCEI's public program, and suggest practices that can help agencies and researchers show how their drought numbers were made.
+Drought indices help communities decide when to conserve water or seek relief, and those decisions depend in part on the software that computes the indices.
+We examined the programs behind one widely used family, the Palmer indices, and found that modest differences in implementation can move a month from one drought category to another.
+Such differences are difficult to see in a published description, but they can be identified and discussed when the code is open.
+We provide an open, tested implementation whose steps can be followed back to the original 1965 report or to NCEI's public program, and suggest practices that can help agencies and researchers document how drought indices are produced.
 
 \input{sections/01-introduction}
 \input{sections/02-algorithm-provenance}
