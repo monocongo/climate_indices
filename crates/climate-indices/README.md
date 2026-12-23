@@ -187,5 +187,6 @@ not identical elapsed times.
 
 The primary license is BSD-3-Clause. The [`LICENSE`](LICENSE) file also retains
 the original NOAA public-domain notice and the complete third-party notices and
-license texts for Cephes, SciPy/xsf, NumPy, and the Boost.Math Lanczos coefficients.
+license texts for Cephes, SciPy/xsf, NumPy, PyETo, and the Boost.Math Lanczos
+coefficients.
 The Boost.Math coefficients remain under the Boost Software License 1.0.
