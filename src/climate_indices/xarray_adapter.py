@@ -1544,6 +1544,7 @@ _KERNEL_REGISTRY_KEYS: dict[Callable[..., Any], str] = {
 
 # The kernels that reject a Calibration Period the record does not cover, by function identity.
 # The output labels assume a clamped window, so Dask input to these is checked at the call.
+# The flood indices also reject one, by window rules of their own, and are not checked here.
 _REJECTING_KERNELS: tuple[Callable[..., Any], ...] = (indices.eddi, indices.percentage_of_normal)
 
 
@@ -2284,6 +2285,11 @@ def xarray_adapter(
 
     The public decorator interface and NumPy passthrough behavior are stable
     from 3.1.0 (ADR-0012).
+
+    When the record does not cover the Calibration Period, a Dask-backed call to
+    ``indices.eddi`` or ``indices.percentage_of_normal`` raises ``CalibrationPeriodError``
+    before the graph is built. The lookup is by function identity, so a wrapper around one
+    of them raises it only at compute.
 
     Args:
         calendar: Fixed periodicity, the parameter name holding an inferred/explicit

@@ -106,7 +106,9 @@ rejects unrecognized declarations.
   `CalibrationPeriodError`. Gamma, Pearson Type III, log-logistic, and GEV fits
   clamp a non-reversed window the record does not cover; EDDI, Palmer, and
   `percentage_of_normal()` reject uncovered windows with
-  `CalibrationPeriodError`. Supplied fitting parameters do not bypass the
+  `CalibrationPeriodError`. On Dask-backed input EDDI and
+  `percentage_of_normal()` raise it at the call, and Palmer raises it at
+  compute. Supplied fitting parameters do not bypass the
   reversed-window check. The flood-family EDI and Flood Index instead raise
   `InvalidArgumentError` for reversed or uncovered windows and require at least
   two complete calibration years. See the [migration guide](deprecations/api-changes.md)
