@@ -15,7 +15,7 @@
 
 The maintainer decided on 2026-12-10 that the fixtures get their own versioned dataset record. `CITATION.cff` carries no DOI yet: its header says one "will be registered and added here when available". The last release is `v3.3.0` (2026-11-25). The pre-registration tags are `prereg/1633-1` (on `7d09408abcdddbeb4ee7d423979d3ddaa3bf7a6d`) and `prereg/1639-1` (at `d38ba070`).
 
-Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VHZ](https://doi.org/10.7289/V5D21VHZ), CHIRPS3 [doi:10.15780/G2JQ0P](https://doi.org/10.15780/G2JQ0P), gridMET [doi:10.1002/joc.3413](https://doi.org/10.1002/joc.3413), CRU TS [doi:10.1038/s41597-020-0453-3](https://doi.org/10.1038/s41597-020-0453-3), nClimGrid [doi:10.7289/V5SX6B56](https://doi.org/10.7289/V5SX6B56), USGS gNATSGO soil properties [doi:10.5066/P9TI3IS8](https://doi.org/10.5066/P9TI3IS8).
+Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VHZ](https://doi.org/10.7289/V5D21VHZ), CHIRPS3 [doi:10.15780/G2JQ0P](https://doi.org/10.15780/G2JQ0P), gridMET [doi:10.1002/joc.3413](https://doi.org/10.1002/joc.3413), CRU TS [doi:10.1038/s41597-020-0453-3](https://doi.org/10.1038/s41597-020-0453-3), nClimGrid [doi:10.7289/V5SX6B56](https://doi.org/10.7289/V5SX6B56), nClimDiv [doi:10.7289/V5M32STR](https://doi.org/10.7289/V5M32STR), USGS gNATSGO soil properties [doi:10.5066/P9TI3IS8](https://doi.org/10.5066/P9TI3IS8).
 
 ## Frozen environment
 
