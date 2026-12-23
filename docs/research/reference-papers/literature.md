@@ -161,9 +161,9 @@ metadata was verified and the content was not opened, so no content claim is mad
   PET axis of manuscript 2, not for its provenance axis.
 - **Rhee and Carbone (2007).** Weekly monitoring methods of the Palmer index. Not read. The precedent the
   `GRIDMET/DROUGHT` PDSI formulation follows, as `research-notes.md` records from the provider documentation.
-- **Dai (2011).** Trends in the various forms of the PDSI. Not read. A comparison of index *forms* on one
+- **Dai (2011).** Trends in the various forms of the PDSI. Read by the maintainer (stated 2026-12-23). A comparison of index *forms* on one
   analysis, not of implementations.
-- **van der Schrier et al. (2013).** The scPDSI-based global dataset. Not read. A product, and the example of a
+- **van der Schrier et al. (2013).** The scPDSI-based global dataset. Read by the maintainer (stated 2026-12-23). A product, and the example of a
   well-documented scPDSI product this library does not reproduce.
 - **Vose et al. (2014).** nClimDiv: the dataset behind the 344-division PDSI and SPI references. Not read. It is
   the source for the input side of every nClimDiv comparison.
