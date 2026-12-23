@@ -1014,6 +1014,19 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
     assert {key: (derived[key], value) for key, value in expected.items() if derived[key] != value} == {}
 
 
+def test_prose_render_refuses_missing_or_duplicate_keys(tmp_path: Path) -> None:
+    module = importlib.import_module("m2_prose")
+    ledger = pipeline.Ledger()
+    with pytest.raises(SystemExit, match="missing ledger key"):
+        module.render(tmp_path, ledger)
+    for key in (*module.PLACES, *module.SHARES, *module.SCIENTIFIC):
+        ledger.entries[key] = {"value": 1.0, "text": "1.0"}
+    key = next(iter(module.PLACES))
+    ledger.entries[f"{key}-short"] = {"value": 1.0, "text": "1.0"}
+    with pytest.raises(SystemExit, match="duplicate ledger key"):
+        module.render(tmp_path, ledger)
+
+
 def test_prose_entries_round_the_stored_values(built: Path) -> None:
     """Each ``-short`` entry keeps the value and source of its full entry and prints fewer digits."""
     entries = _entries(built)

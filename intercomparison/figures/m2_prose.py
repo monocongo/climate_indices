@@ -32,7 +32,13 @@ SCIENTIFIC = (
 )
 
 
-def render(out: Path, ledger: Ledger) -> None:
+def render(out: Path, ledger: Ledger) -> None:  # NOSONAR (S1172) make.py calls render(out, ledger) on every module
+    """Register rounded ``-short`` forms of the prose entries; ``out`` is unused by this module."""
+    for key in (*PLACES, *SHARES, *SCIENTIFIC):
+        if key not in ledger.entries:
+            raise SystemExit(f"missing ledger key {key!r}")
+        if f"{key}-short" in ledger.entries:
+            raise SystemExit(f"duplicate ledger key {key!r}-short")
     texts = {key: f"{ledger.entries[key]['value']:.{places}f}" for key, places in PLACES.items()}
     texts |= {key: f"{100 * ledger.entries[key]['value']:.1f}" for key in SHARES}
     texts |= {key: sig(ledger.entries[key]["value"], 2) for key in SCIENTIFIC}
