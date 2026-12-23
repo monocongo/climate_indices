@@ -18,7 +18,7 @@ The algorithm couples a water balance to a recursion that can revise earlier mon
 We measure the effect of such differences and use open, traceable code to examine where they arise.
 The National Centers for Environmental Information (NCEI) publish a Fortran program and note that it is not an exact copy of the one they run. Some other implementations we sought were unavailable to us or did not run as published.
 We traced the open-source library \texttt{climate\_indices} to Palmer's 1965 report and the public Fortran, and compared implementations over \ledger{divisions} U.S. climate divisions.
-Given identical moisture anomalies, two established forms of the recursion disagreed in \ledger{diverge-rate-short}\% of months, and \ledger{diverge-category-share}\% of those months changed category.
+Given identical moisture anomalies and Palmer's duration factors, two established forms of the recursion disagreed in \ledger{diverge-rate-short}\% of months, and \ledger{diverge-category-share}\% of those months changed category.
 The public Fortran also gave results that depended on the order in which divisions were processed.
 No implementation we ran, including ours, exactly reproduced NCEI's operational product, although ours gave the same category in \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same}\% of months in the median division.
 Because its code, tests and statement-level provenance are public, its differences from the public Fortran can be traced to specific statements and examined by others.
