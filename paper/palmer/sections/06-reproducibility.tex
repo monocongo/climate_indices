@@ -10,7 +10,7 @@ Table~\ref{tab:parity} reports the standard family on both architectures of macO
 
 On each target we compared the four index series and fitted parameters for each division.
 All fitted parameters agreed exactly. Signs and the positions of missing and infinite values agreed in every comparison.
-Only Linux x86-64 showed a nonzero within-target difference, at most \ledger{parity-linux-x86-64-max-abs-short} in absolute value and \ledger{parity-linux-x86-64-max-rel-short} in relative value.
+Only Linux x86-64 showed a nonzero within-target difference, at most about \ledger{parity-linux-x86-64-max-abs-short} in absolute value and \ledger{parity-linux-x86-64-max-rel-short} in relative value.
 Thus either backend met the numerical contract for these inputs. Both implement the same specification, so this check provides no independent test of the science.
 
 We also hashed the double-precision bytes of each output and compared the hashes with those of the same backend on macOS arm64.

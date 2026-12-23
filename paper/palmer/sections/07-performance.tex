@@ -14,12 +14,12 @@ On the full grid a single block took \ledger{perf-grid-block-python}~s in Python
 We would therefore expect a timing based on one series to overstate the benefit of compilation for a gridded analysis.
 
 Figure~\ref{fig:performance-grid} shows why a thread count alone does not specify a workload.
-Splitting the grid reduced execution time even with one worker.
+Splitting the grid reduced execution time even with one worker, although the split times exclude cutting the blocks and the single call is timed whole.
 With \ledger{perf-grid-blocks-8} blocks both backends took longer on eight threads than on four.
 With \ledger{perf-grid-blocks-64} blocks Rust continued to gain through eight threads, while Python slowed with each increase.
 The experiment did not separate core scheduling from memory pressure or measure time spent holding the interpreter lock.
 
-For the same divisional workload, the median times were \ledger{perf-pdi-f-short}~s for the public Fortran program, \ledger{perf-jonking93}~s for the MATLAB tool under Octave and \ledger{perf-sibada-short}~s for the standard calculation in the R package.
+For the same divisional workload, the median times were \ledger{perf-pdi-f-short}~s for the public Fortran program, \ledger{perf-jonking93}~s for the MATLAB tool under Octave and \ledger{perf-sibada-short}~s for the standard calculation in the R package \texttt{Sibada/scPDSI} (\url{https://github.com/Sibada/scPDSI/tree/10f8c3b20465fca0547f2df60e2759d61d3d66b3}).
 These comparisons describe the tested configurations. The unoptimized Fortran timing includes process startup and text input and output, Octave ran under emulation, and the programs use different spell rules.
 Those differences prevent interpreting the times as a ranking of languages.
 

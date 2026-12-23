@@ -1,12 +1,14 @@
-% budget: 200
+% budget: 250
 % Sources: docs/research/reference-papers/reproducibility.md (Draft Availability Statement). The DOIs are #1804 and #1641.
+% ledger-allow: 3 1.0
 \availstatement
-\textbf{[Archive identifiers and permissions pending.]}
-The software concept DOI identifies the project. The version DOI identifies the archived release.
-The separate research bundle records the study commits, environments, retrieval instructions, checksums, metrics and regeneration scripts.
-The fixtures dataset has a separate version and DOI.
+The software is \texttt{climate\_indices} (\url{https://github.com/monocongo/climate_indices}), \textbf{[release version to be supplied]}, archived at \textbf{[version DOI to be supplied]}. The concept DOI, \textbf{[concept DOI to be supplied]}, identifies all versions.
+Its primary licence is BSD-3-Clause, with third-party code under the Boost Software License 1.0. The terms for the self-calibrating path are undetermined.
+The separate research bundle, \textbf{[bundle DOI to be supplied]}, records the study commits, environments, retrieval instructions, checksums, metrics and regeneration scripts.
+The fixtures dataset is \textbf{[fixtures version to be supplied]} at \textbf{[fixtures DOI to be supplied]}.
+The input data are public: nClimDiv (\url{https://doi.org/10.7289/V5M32STR}), nClimGrid-Monthly (\url{https://doi.org/10.7289/V5SX6B56}), the U.S. Geological Survey soil-properties dataset (\url{https://doi.org/10.5066/P9TI3IS8}) and the NCEI division boundaries (\url{https://www.ncei.noaa.gov/pub/data/cirs/climdiv/CONUS_CLIMATE_DIVISIONS.shp.zip}).
 From the assembled checkout, run \texttt{uv run python intercomparison/figures/make.py} to regenerate figures, tables and the numerical ledger.
-Comparator source must be obtained separately at the recorded revisions.
+Comparator source, including \texttt{pdi.f} (\url{https://www.ncei.noaa.gov/pub/data/nidis/software/ncei/palmer/pdi.f}), must be obtained separately at the recorded revisions.
 The November nClimGrid retrievals have been replaced upstream. The inventory distinguishes checks on whole files from checks on the analysis window.
-Redistribution decisions remain open for divisional inputs, oracle arrays, soil and boundary data, the map extract and parts of the software.
+\textbf{[Redistribution terms to be supplied.]} Decisions remain open for divisional inputs, oracle arrays, soil and boundary data, the map extract and parts of the software.
 The full grid is represented by its recipe and checksums.

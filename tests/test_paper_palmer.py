@@ -93,8 +93,8 @@ def test_the_manuscript_is_within_its_budgets() -> None:
     rows, problems = wordcount.report()
     assert problems == []
     assert len(rows) == 13
-    # README.md: "The budgets sum to 7,225 words".
-    assert sum(budget for _, _, budget in rows) == 7225
+    # README.md: "The budgets sum to 7,325 words".
+    assert sum(budget for _, _, budget in rows) == 7325
 
 
 def test_main_tex_inputs_every_section() -> None:
@@ -158,7 +158,18 @@ def draft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return paper
 
 
-@pytest.mark.parametrize("body", ["To be drafted.", r"\pending{missing}", "", r"\section{Heading}\label{sec:test}"])
+@pytest.mark.parametrize(
+    "body",
+    [
+        "To be drafted.",
+        r"\pending{missing}",
+        "",
+        r"\section{Heading}\label{sec:test}",
+        # A marker after finished prose, on one line and wrapped by an editor.
+        r"Finished prose. \textbf{[Author review required: a statement.]}",
+        "Finished prose. \\textbf{[Author\nreview required: a statement.]}",
+    ],
+)
 def test_unfinished_sections_block_submission(draft: Path, body: str) -> None:
     (draft / "sections/10-summary.tex").write_text("% budget: 250\n" + body)
     with pytest.raises(SystemExit, match="incomplete|empty"):

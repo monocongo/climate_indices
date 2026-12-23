@@ -93,8 +93,8 @@ The licence terms for the self-calibrating path remain undetermined.
 Issue 1765 of the repository tracks a clean-room rewrite, and Section~\ref{sec:limitations} gives the status of the path.
 
 How far such a trace can go depends on what is public.
-NCEI releases \texttt{pdi.f} ``as is'', and we found no licence statement for the file. The accompanying drought.gov page explains that the code ``is not an exact copy of what is run on NCEI's internal servers''.
+NCEI releases \texttt{pdi.f} ``as is'', and we found no licence statement for the file. The accompanying drought.gov page (\url{https://www.drought.gov/data-maps-tools/drought-indices-fortran-spi-pdsi}) explains that the code ``is not an exact copy of what is run on NCEI's internal servers''.
 Other implementations were harder to examine.
 We did not obtain the MATLAB tool of \citet{jacobi2013}. One public Perl package did not run as published. The original C++ of \citet{wells2004} carries no licence statement that we found.
-The PDSI derived from gridMET \citep{abatzoglou2013}, which Climate Engine \citep{huntington2017} displays, is documented as using modified Palmer coefficients. A brief search found no public source code for it, and we did not compare its values.
+The PDSI derived from gridMET \citep{abatzoglou2013}, which Climate Engine \citep{huntington2017} displays, is documented as using a modified version of the Palmer formula (\url{https://www.drought.gov/data-maps-tools/us-gridded-palmer-drought-severity-index-pdsi-gridmet}). A brief search found no public source code for it, and we did not compare its values.
 These are gaps in what an outside reader can check, not evidence that any of these products is wrong.

@@ -1,4 +1,4 @@
-% budget: 1425
+% budget: 1450
 % Sources: tests/fixture/palmer_literature/README.md, VALIDATION.md, docs/research/reference-papers/pdi-f-fidelity.md, docs/research/reference-papers/palmer-comparison.md.
 % Figure 2 (#1895) and Table 5 use the stored post hoc pdi.f per-process results.
 % #1942 is the later build that isolates the pdi.f carry-over.
@@ -55,9 +55,9 @@ We checked the public file \url{https://www.ncei.noaa.gov/pub/data/nidis/softwar
 We supplied the library's precipitation and PE instead of computing PE internally and compiled the program in double precision with gfortran.
 A static map assigns every statement block of the file, from the water balance to the final assignment, to the code that does the same arithmetic, and marks each exception as a recorded divergence.
 
-The Z-Index agrees with this build in every division (Figure~\ref{fig:stage-chain}), to \ledger{h1a-z-max-d-short} (Table~\ref{tab:hypotheses}).
+The Z-Index agrees with this build in every division (Figure~\ref{fig:stage-chain}), to about \ledger{h1a-z-max-d-short} (Table~\ref{tab:hypotheses}).
 In a separate comparison across library revisions we ran one division per process.
-The water balance, coefficients, $K$ and departure agree to \ledger{fidelity-stage-max-diff-short}.
+The water balance, coefficients, $K$ and departure agree to about \ledger{fidelity-stage-max-diff-short}.
 Before the end-of-record changes of Section~\ref{sec:implementation}, the largest difference over PDSI, PHDI and PMDI was \ledger{fidelity-before-flush-max-diff-short}.
 Afterwards, \ledger{perproc-pdsi-per-process-months} PDSI, \ledger{perproc-phdi-per-process-months} PHDI and \ledger{perproc-pmdi-per-process-months} PMDI months differ by more than \ledger{perproc-tolerance}.
 All lie in the last two years of the record, and each is attributed, by library revision, to one of the two decisions that depart from the file.
@@ -71,8 +71,9 @@ The array that holds it is not reset between divisions, so a division reads the 
 Clearing the $X_2$ array before each division makes the one-process and per-division runs agree every month.
 Without that reset, PDSI differs by more than \ledger{perproc-tolerance} in \ledger{isolation-one-process-pdsi-months} months of \ledger{isolation-one-process-pdsi-divisions} divisions, with identical Z-Index.
 The library computes each division alone and shows no such dependence.
-For the published build, the original Linux comparison reported \ledger{isolation-class-original} PDSI class changes and the macOS rerun found \ledger{isolation-class-rerun}.
-This discrepancy remains unexplained. The original script was unavailable.
+Our month-by-month runs used one compiler on one platform.
+In the published build, one process and one process per division give a different Palmer class in \ledger{isolation-class-rerun} PDSI months; an earlier Linux run reported \ledger{isolation-class-original}.
+Its script was not kept, so the difference between the counts is unexplained.
 The operational product shows little sign of this dependence.
 In the \ledger{isolation-published-pdsi-months} months where the published build gives different PDSI values in the two configurations, nClimDiv lies within 0.05 of the per-division value in \ledger{isolation-published-near-per-division}\% and of the one-process value in \ledger{isolation-published-near-one-process}\%.
 Both configurations read the same inputs, so input differences alone do not explain the contrast.
@@ -84,14 +85,14 @@ We did not find the carry-over between divisions described in the sources we rea
 We have not read \citet{heddinghaus1991}, so we do not call it new.
 
 \subsection{Other implementations, stage by stage}
-We ran the MATLAB tool \texttt{JonKing93/pdsi} (revision in Table~\ref{tab:implementations}) unmodified under GNU Octave on the same inputs.
+We ran the MATLAB tool \texttt{JonKing93/pdsi} (Table~\ref{tab:implementations}; \url{https://github.com/JonKing93/pdsi/tree/9a636117577f476a93f206897fb91dc94d4eddc2}) unmodified under GNU Octave on the same inputs.
 Its constants and spell logic read like the NCEI lineage, but its documentation states no derivation, so its independence from \texttt{pdi.f} is not established.
 Table~\ref{tab:first-stage} reports exploratory attribution to the first compared stage outside the equivalence tolerance.
 We skipped stages that either implementation did not expose. No difference above reporting precision remained unattributed.
 
 Against double-precision \texttt{pdi.f} with supplied PE, all stages through the Z-Index agree within tolerance. The first difference is in the recursion: the PDSI in \ledger{attr-library-python-pdsi--pdi-f-supplied-dp-pdsi} divisions and the PMDI in \ledger{attr-library-python-pdsi--pdi-f-supplied-dp-pmdi}.
 Against \texttt{JonKing93/pdsi}, the first difference is in the water balance or the coefficients in all \ledger{attr-library-python-pdsi--jonking93-divisions} divisions, most often at the potential recharge or the potential loss, so $K$ and $Z$ differ as well.
-Its PDSI differs beyond tolerance in every division, by up to \ledger{h2b-pdsi-max-d} (Figure~\ref{fig:max-d}). Hypothesis H2b failed as expected.
+Its PDSI differs beyond tolerance in every division, by up to about \ledger{h2b-pdsi-max-d} (Figure~\ref{fig:max-d}). Hypothesis H2b failed as expected.
 The median division mean absolute difference is \ledger{agree-library-python-pdsi--jonking93-pdsi-mae-short}.
 Against nClimDiv its PDSI falls in the product's class in \ledger{agree-jonking93--nclimdiv-pdsi-same}\% of months in the median division, against \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same}\% for the library.
 No run removes one of the candidate causes, a spin-up of the soil-moisture model among them, so the study does not say which accounts for the difference.

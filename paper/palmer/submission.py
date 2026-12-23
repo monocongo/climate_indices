@@ -18,7 +18,8 @@ AMS = {
 }
 FILE = re.compile(r"(\\(?:input|includegraphics|bibliography)(?:\[[^\]]*\])?\{)([^}]+)\}")
 INCOMPLETE = re.compile(
-    r"\\pending\b|to be (?:drafted|written|supplied)|\[(?:author review|proposed declarations|archive identifiers)|\b(?:TODO|TBD)\b",
+    r"\\pending\b|to\s+be\s+(?:drafted|written|supplied)"
+    r"|\[(?:author\s+review|proposed\s+declarations|archive\s+identifiers)|\b(?:TODO|TBD)\b",
     re.I,
 )
 
