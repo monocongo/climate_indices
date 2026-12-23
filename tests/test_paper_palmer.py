@@ -150,6 +150,36 @@ def test_significance_statement_limit(tmp_path: Path, monkeypatch: pytest.Monkey
         assert wordcount.main() == status
 
 
+@pytest.mark.parametrize(
+    ("main", "problem"),
+    [
+        ("\\statement S.\n\\abstract{As \\citet{x} show.}", "one paragraph"),
+        ("\\statement S.\n\\abstract{See \\url{x.org}.}", "one paragraph"),
+        ("\\statement S.\n\\abstract{One.\n\nTwo.}", "one paragraph"),
+        ("\\statement S.", "abstract empty"),
+        ("\\abstract{Short abstract.}", "significance statement empty"),
+    ],
+)
+def test_abstract_and_statement_rules(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], main: str, problem: str
+) -> None:
+    monkeypatch.setattr(wordcount, "SECTIONS", tmp_path / "sections")
+    monkeypatch.setattr(wordcount, "report", lambda: ([], []))
+    (tmp_path / "main.tex").write_text(main)
+    assert wordcount.main() == 1
+    assert problem in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("words", "status"), [(7500, 0), (7501, 1)])
+def test_body_limit_leaves_out_the_availability_statement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, words: int, status: int
+) -> None:
+    monkeypatch.setattr(wordcount, "SECTIONS", tmp_path / "sections")
+    monkeypatch.setattr(wordcount, "report", lambda: ([("a.tex", words, 9000), ("availability.tex", 100, 250)], []))
+    (tmp_path / "main.tex").write_text("\\statement S.\n\\abstract{Short abstract.}")
+    assert wordcount.main() == status
+
+
 def test_abstract_ignores_comment_only_lines() -> None:
     assert wordcount.abstract("\\abstract{First sentence.\n% editorial note\nSecond sentence.}") == (
         "First sentence.\nSecond sentence."
