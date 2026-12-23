@@ -697,6 +697,13 @@ class TestLazyInputRejectsAtTheCall:
         with pytest.raises(TypeError, match="missing"):
             lazy.compute()
 
+    def test_a_missing_time_dimension_is_left_to_xarray(self):
+        # without inference nothing has checked the dimension; the KeyError of a sizes lookup is not a ValueError
+        index = xarray_adapter(infer_params=False)(indices.eddi)
+        data = xr.DataArray(np.ones(24), dims=("x",)).chunk()
+        with pytest.raises(ValueError):
+            index(data, 3, 2000, 2000, 2001, MONTHLY)
+
     @pytest.mark.filterwarnings("ignore::climate_indices.exceptions.BetaFeatureWarning")
     @pytest.mark.parametrize("name", ["spi", "spei", "spai"])
     def test_a_clamping_index_still_reports_the_clamped_years(self, name):
