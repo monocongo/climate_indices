@@ -622,9 +622,10 @@ class TestLazyInputRejectsAtTheCall:
         [
             ("2009-12-31", "MS", {}, (2000, 2009)),
             ("2009-12-31", "MS", {"calibration_year_initial": 2002, "calibration_year_final": 2005}, (2002, 2005)),
-            # a partial final year counts as a record year
+            # a partial final year counts as a record year. The daily record's 1098 days fill only three
+            # 366-day years, and the calendar conversion pads its two days of 2003 to a fourth.
             ("2010-01-31", "MS", {"calibration_year_initial": 2000, "calibration_year_final": 2010}, (2000, 2010)),
-            ("2003-01-05", "D", {"calibration_year_initial": 2000, "calibration_year_final": 2003}, (2000, 2003)),
+            ("2003-01-02", "D", {"calibration_year_initial": 2000, "calibration_year_final": 2003}, (2000, 2003)),
         ],
         ids=["inferred", "inside", "partial final year", "daily partial final year"],
     )
