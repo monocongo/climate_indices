@@ -159,11 +159,9 @@ aggregation, so reuse the same one when passing the parameters back.
   the full contract.
 - The period must fall inside the input's year coverage. Matching it there is the
   caller's responsibility for SPI and SPEI: a request outside the record is
-  replaced with the full available record, without an error, and the result
-  metadata still records the years you asked for rather than the years used.
-  Keep the request inside the coverage if you want the two to agree. `eddi` does
-  raise `InvalidArgumentError` for out-of-range bounds, and
-  `percentage_of_normal` only partially validates them.
+  clamped as described above, with a warning and not an error, and the result
+  metadata records the years the fit used rather than the years you asked for.
+  `eddi` and `percentage_of_normal` raise `CalibrationPeriodError` instead.
 - On the command line, set `--calibration_start_year` and
   `--calibration_end_year`. The xarray API infers both from the `time` coordinate
   when they are omitted, and records inferred years in the result either way;
