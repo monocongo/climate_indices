@@ -806,7 +806,7 @@ wheels = [
 
 [[package]]
 name = "climate-indices"
-version = "3.4.0"
+version = "3.4.1"
 source = { editable = "." }
 dependencies = [
     { name = "cftime" },

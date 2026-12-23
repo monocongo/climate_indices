@@ -24,9 +24,15 @@ tests/fixture/palmer_literature/README.md text eol=lf
 docs/research/reference-papers/manuscript-2/** text eol=lf
 docs/research/reference-papers/manuscript-2/**/*.pdf binary
 
-# These two fixtures are stored as ordinary blobs, not as LFS objects, so the LFS clean
+# `git archive`, which GitHub and so Zenodo use, leaves out the unpublished manuscript and its test.
+/paper export-ignore
+/tests/test_paper_palmer.py export-ignore
+
+# These files are stored as ordinary blobs, not as LFS objects, so the LFS clean
 # filter reports them as modified on a fresh checkout and `hatch_build.py` embeds a dirty
 # tree, which the release workflow refuses (#1524). Clear the filter attributes until they
 # are stored as LFS objects.
 notebooks/fixtures/energy_era5_1991_2020.nc -filter -diff -merge -text
 tests/fixture/nclimgrid_awc/polaris_awc_1000mm.nc -filter -diff -merge -text
+# As an LFS object this one was archived as a 130-byte pointer in place of the data (#1804).
+example_data/example_nclimgrid_lowres.nc -filter -diff -merge -text

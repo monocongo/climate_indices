@@ -72,9 +72,9 @@ def _project(tmp_path: Path) -> tuple[Path, str]:
     # the intercomparison harness (REFIMPL-08) must stay out of both artifacts
     (root / "intercomparison").mkdir()
     shutil.copy2(ROOT / "intercomparison" / "contract.py", root / "intercomparison" / "contract.py")
-    # so must the unpublished manuscript (#1644)
+    # so must the unpublished manuscript (#1644); a stub, because source archives leave paper/ out
     (root / "paper" / "palmer").mkdir(parents=True)
-    shutil.copy2(ROOT / "paper" / "palmer" / "README.md", root / "paper" / "palmer" / "README.md")
+    (root / "paper" / "palmer" / "README.md").write_text("manuscript\n")
     return root, _repository(root)
 
 

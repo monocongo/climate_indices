@@ -29,6 +29,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import fnmatch
+import hashlib
 import importlib.util
 import json
 import os
@@ -1459,7 +1460,7 @@ def test_every_git_lfs_tracked_file_is_stored_as_an_lfs_pointer() -> None:
         for path, attribute, value in zip(attributes[0::3], attributes[1::3], attributes[2::3], strict=False)
         if attribute == b"filter" and value == b"lfs"
     ]
-    assert tracked_as_lfs, "no tracked file is marked filter=lfs, so the check below proves nothing"
+    # none is today; test_lfs_integrity_checks_the_staged_snapshot proves the check on files that are
     invalid_pointers = [
         path
         for path in tracked_as_lfs
@@ -2400,6 +2401,14 @@ def test_citation_version_matches_pyproject_version() -> None:
         f"CITATION.cff version [{citation_version}] does not match pyproject.toml "
         f"version [{pyproject_version}] — update the citation metadata with the release"
     )
+
+
+def test_source_archives_leave_out_the_manuscript_and_hold_real_example_data() -> None:
+    """Zenodo keeps GitHub's source archive for good, and v3.4.0's held a Git LFS pointer as example data (#1804)."""
+    attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
+    assert {"/paper export-ignore", "/tests/test_paper_palmer.py export-ignore"} <= set(attributes)
+    example = (ROOT / "example_data/example_nclimgrid_lowres.nc").read_bytes()
+    assert hashlib.sha256(example).hexdigest() == "f581dec87ad26ebbec8268ead2d47a4a9c42d9ee894d885b73bd01aba09ad320"
 
 
 def test_citation_matches_cff_schema() -> None:

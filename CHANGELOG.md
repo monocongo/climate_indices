@@ -5,6 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.1] - unreleased
+
+A patch release with no change to any index value. Its main purpose is a Zenodo archive
+with a DOI, which 3.4.0 did not get. The Rust crate `climate-indices` is not released again.
+
+### Changed
+
+- A daily or hourly single series whose Calibration Period has **no observed February 29**
+  now emits a `ClimateIndicesWarning`, because every February 29 value in that fit is
+  interpolated. Grids and Dask-backed inputs are not checked (#760).
+
+### Fixed
+
+- The Pearson Type III, log-logistic and GEV fits no longer count a **grid cell that is
+  missing from the whole record** as a failed fit, so a masked grid no longer logs a false
+  high-failure-rate warning (#1928).
+- **`kbdi()`, `cffwis()` and the FFMC, DMC and DC functions** accept a narrow NumPy integer
+  `spin_up`, such as `np.int8(30)`, and a grid with an empty spatial axis. Both raised an
+  error before (#1929).
+- **`CITATION.cff`** carries the author's ORCID iD. The placeholder in 3.4.0 made Zenodo
+  reject that release (#1804).
+- **`THIRD_PARTY_NOTICES.md`** and the crate `LICENSE` in the repository carry the PyETo
+  notice for the Thornthwaite and Hargreaves code (#1938).
+- `example_data/example_nclimgrid_lowres.nc` is stored as the data file, not as a Git LFS
+  pointer, so source archives contain it (#1804).
+
+### Numerical changes
+
+None against 3.4.0. On 15 climate divisions and on synthetic monthly, daily and fire-weather
+input, 737 output arrays (1.2 million values) from SPI, SPEI, percentage of normal, the
+Palmer indices, KBDI, CFFWIS and the Antecedent Precipitation Index are byte-identical in
+pure Python. The Rust sources did not change. Inputs that raised an error in 3.4.0 and now
+compute (#1929) give the values that an ordinary integer `spin_up` gives.
+
 ## [3.4.0] - 2026-12-14
 
 See the [release notes](docs/release-notes-3.4.0.md) and
