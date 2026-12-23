@@ -10,7 +10,7 @@ The standard calculation completed at every land cell.
 
 Figure~\ref{fig:july} compares the July 2012 drought at two spatial resolutions.
 The gridded field resolves variation within divisions that a single divisional value cannot show.
-To compare monthly series, we assigned each cell to the climate division containing its centre and averaged finite PDSI values with weights proportional to the cosine of latitude.
+To compare monthly series, we assigned each cell to the climate division containing its centre (the first of two, where divisions overlap), left out the few in none, and averaged finite PDSI values with weights proportional to the cosine of latitude.
 For each division we computed the median absolute difference from nClimDiv over the common period, January 1981 through December 2022 (Fig.~\ref{fig:divisions}).
 Across \ledger{conus-divisions} divisions the medians ranged from \ledger{conus-pdsi-mad-min-short} to \ledger{conus-pdsi-mad-max-short} PDSI units, with a median of \ledger{conus-pdsi-mad-median-short}.
 The median Pearson correlation was \ledger{conus-pdsi-r-median-short}.
