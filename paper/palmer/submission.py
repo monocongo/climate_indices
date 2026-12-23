@@ -36,6 +36,7 @@ NON_PROSE = re.compile(
 )
 COMMAND = re.compile(r"\\[a-zA-Z]+\*?")
 GROUP = re.compile(r"\{([^{}]*)\}")
+CONTROL_SYMBOL = re.compile(r"\\[^a-zA-Z]")  # \{ and \} print a brace, they do not group
 
 
 def _strip_comments(text: str) -> str:
@@ -48,6 +49,7 @@ def _check_complete(text: str, name: str) -> None:
 
 
 def _check_section(text: str, name: str) -> None:
+    text = CONTROL_SYMBOL.sub(repl=" ", string=text)
     prose = NON_PROSE.sub(repl="", string=TABLE_FIGURE.sub(repl="", string=text))
     # Unwrap the innermost braces until every heading, however nested, is removed whole.
     while (bare := GROUP.sub(repl=r" \1", string=HEADING.sub(repl="", string=prose))) != prose:

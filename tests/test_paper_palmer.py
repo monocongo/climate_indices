@@ -192,6 +192,10 @@ def draft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         r"\section *{Summary}",
         r"\section{\emph{Summary} and conclusions}",
         r"\section{Summary}\label {sec:summary}",
+        # An escaped brace prints a brace, it does not open or close a group.
+        r"\section{The \{ token}",
+        r"\section{The \} token}",
+        r"\section{\emph{A \{ b} and c}",
         # A marker after finished prose, on one line and wrapped by an editor.
         r"Finished prose. \textbf{[Author review required: a statement.]}",
         "Finished prose. \\textbf{[Author\nreview required: a statement.]}",
@@ -203,10 +207,15 @@ def test_unfinished_sections_block_submission(draft: Path, body: str) -> None:
         submission.stage(draft, draft / "build")
 
 
-def test_formatted_prose_section_is_not_empty(draft: Path) -> None:
-    (draft / "sections/10-summary.tex").write_text(
-        "% budget: 250\n\\section{Summary}\\emph{A complete concluding paragraph.}\n", encoding="utf-8"
-    )
+@pytest.mark.parametrize(
+    "body",
+    [
+        r"\section{Summary}\emph{A complete concluding paragraph.}",
+        r"\section{The \{ token} Real prose.",
+    ],
+)
+def test_formatted_prose_section_is_not_empty(draft: Path, body: str) -> None:
+    (draft / "sections/10-summary.tex").write_text("% budget: 250\n" + body, encoding="utf-8")
     submission.stage(draft, draft / "build")
 
 
