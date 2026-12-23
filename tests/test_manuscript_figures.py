@@ -1035,6 +1035,10 @@ def test_prose_entries_round_the_stored_values(built: Path) -> None:
     for key, entry in short.items():
         assert entry | {"text": ""} == entries[key] | {"text": ""}, key
         assert len(entry["text"]) < len(entries[key]["text"]), key
+        # Within 20% of the stored value, so too few decimal places cannot print a quantity as 0.
+        printed = float(entry["text"].removeprefix(r"\ensuremath{").rstrip("}").replace(r"\times10^{", "e"))
+        stored = entry["value"] * (100 if key in ("diverge-h5-rate", "diverge-rate", "diverge-rate-min") else 1)
+        assert math.isclose(printed, stored, rel_tol=0.2), key
     text = {key: entry["text"] for key, entry in short.items()}
     assert (text["diverge-rate"], text["h3-share-percent"], text["diverge-h5-rate"]) == ("6.3", "6.3", "4.0")
     assert text["conus-pdsi-r-median"] == "0.95"
