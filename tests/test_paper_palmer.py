@@ -283,6 +283,13 @@ def test_the_staged_files_are_searched_before_the_shell_tex_path(draft: Path, mo
     assert [seen.get(name) for name in ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS")] == [".:/elsewhere:"] * 3
 
 
+def test_a_manuscript_without_an_abstract_is_refused(draft: Path) -> None:
+    main = draft / "main.tex"
+    main.write_text(main.read_text().replace(r"\abstract{", r"\abstrakt{"))
+    with pytest.raises(SystemExit, match="missing AMS class or abstract"):
+        submission.stage(draft, draft / "build")
+
+
 def test_unfinished_referenced_table_blocks_submission(draft: Path) -> None:
     table = draft.parents[1] / "docs/research/reference-papers/manuscript-2/tables/table1-implementations.tex"
     table.write_text(table.read_text(encoding="utf-8").replace("Run &", "TODO Run &"), encoding="utf-8")
