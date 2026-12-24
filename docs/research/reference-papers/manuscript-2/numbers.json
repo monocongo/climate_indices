@@ -1043,6 +1043,15 @@
    "text": "30.0",
    "value": 0.299943
   },
+  "diverge-category-share-of-all": {
+   "derived": "category_changes.months over headline.P.months",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "1.9",
+   "value": 0.018944555474806203
+  },
   "diverge-class-a-c-episodes": {
    "metric": "attribution.episodes_by_label.A+C",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
@@ -3237,7 +3246,7 @@
    "study": "nclimdiv"
   },
   "tests/fixture/palmer_literature/README.md": {
-   "sha256": "ac908a208c07f436fd8b03545644b3c70b6dbe77cffad2ce193005ad90baf401",
+   "sha256": "cd0be754b99c7db17344404b2e01091ae8a9f8172b01e97bfe0a82e3b94d6e03",
    "study": "refimpl-28-literature"
   }
  },

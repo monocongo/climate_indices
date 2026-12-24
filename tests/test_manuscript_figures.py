@@ -201,6 +201,13 @@ def test_ledger_max_d_agrees_with_the_per_division_metrics(built: Path) -> None:
         assert entries[f"agree-{pipeline.slug(pair)}-pdsi-max-d"]["value"] == largest[pair]
 
 
+def test_table4_says_category_and_not_the_registered_same_class_criterion(built: Path) -> None:
+    """Table 2 uses "same class" for the registered d <= 1e-6 criterion, so Table 4 says "category"."""
+    table = (built / "tables" / "table4-agreement.tex").read_text(encoding="utf-8")
+    assert r"\shortstack[r]{Category\\change (\%)} & \shortstack[r]{Same category,\\nClimDiv (\%)}" in table
+    assert "class" not in table.lower()
+
+
 def test_the_manuscript_pairs_are_the_standard_family() -> None:
     assert pipeline.PAIRS_M2 == STANDARD_PAIRS
 
@@ -874,9 +881,11 @@ def _perf_row(doc: dict[str, Any], **match: Any) -> dict[str, Any]:
 
 
 def _expected_divergence() -> dict[str, Any]:
-    rates = _store(DIVERGENCE)["per_division_rate_P"]
+    stored = _store(DIVERGENCE)
+    rates = stored["per_division_rate_P"]
     ranked = sorted(rates, key=lambda division: (rates[division], division))
     return {
+        "diverge-category-share-of-all": stored["category_changes"]["months"] / stored["headline"]["P"]["months"],
         "diverge-rate-median": float(np.median(list(rates.values()))),
         "diverge-rate-min-division": ranked[0],
         "diverge-rate-max-division": ranked[-1],
@@ -1056,6 +1065,7 @@ def test_new_outputs_print_the_numbers_of_the_source_documents(built: Path) -> N
     text = {key: entry["text"] for key, entry in entries.items()}
     assert [text[f"diverge-rate-{k}"] for k in ("min", "median", "max")] == ["0.52", "6.1", "16.0"]
     assert [text[f"diverge-rate-{k}-division"] for k in ("min", "max")] == ["3207", "3906"]
+    assert (text["diverge-category-share"], text["diverge-category-share-of-all"]) == ("30.0", "1.9")
     assert (text["diverge-disagreeing"], text["diverge-months"], text["diverge-rate"]) == ("33,373", "528,384", "6.316")
     assert (text["diverge-max-abs-diff"], text["diverge-episodes"], text["diverge-h5-passed"]) == (
         "8.135",

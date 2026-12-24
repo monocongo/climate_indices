@@ -157,6 +157,9 @@ def _record(ledger: Ledger, stored: dict[str, Any], rates: dict[str, float]) -> 
         pct(stored["category_changes"]["share_of_disagreeing_months"]),
         "category_changes.share_of_disagreeing_months",
     )
+    of_all = stored["category_changes"]["months"] / headline["months"]
+    how = "category_changes.months over headline.P.months"
+    ledger.derive("diverge-category-share-of-all", of_all, pct(of_all), [RESULTS29], how)
     for name in sorted(stored["attribution"]["episodes_by_label"]):
         for unit in ("episodes", "months"):
             value = stored["attribution"][f"{unit}_by_label"][name]

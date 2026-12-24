@@ -1,20 +1,18 @@
 % budget: 750
 % Sources: docs/research/reference-papers/palmer-recursion-divergence.md, pdi-f-fidelity.md (section 4.4), tests/test_palmer_literature.py.
-% ledger-allow: 1e-9 1e-5 1 2 3 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 0501 1915 12 100
+% ledger-allow: 1e-9 1e-5 1 2 3 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 0501 1891 1915 12 100
 \section{The recursion divergence}\label{sec:divergence}
-The comparisons above vary many details at once. Here we vary only the recursion, to isolate the effect of its conventions.
+The comparisons above vary many details at once. This controlled experiment varies only the recursion; the Wells rules with Palmer's factors are not the published self-calibrating index.
 We compared the library's \texttt{pdi.f} and Wells ports before the end-of-record changes of Section~\ref{sec:implementation}.
 Both used the library's Z-Index for each of the \ledger{divisions} divisions and Palmer's national duration factors.
-This held the water balance and calibration constant.
 We committed the hypotheses and thresholds before the analysis.
 Recorded deviations changed how episodes are classified and what two of the statistics measure, and no threshold changed.
 A month disagrees when the two PDSI values differ by more than $1\times10^{-9}$.
 
 The recursions disagree in \ledger{diverge-disagreeing} of \ledger{diverge-months} division-months, \ledger{diverge-rate-short}\%, by up to about \ledger{diverge-max-abs-diff-short} PDSI units.
-Disagreement occurs in every division: the rate ranges from \ledger{diverge-rate-min-short}\% in division \ledger{diverge-rate-min-division} to \ledger{diverge-rate-max}\% in division \ledger{diverge-rate-max-division}, with a median of \ledger{diverge-rate-median}\% (Figure~\ref{fig:divergence-rate}).
-In \ledger{diverge-category-months} of the disagreeing months (\ledger{diverge-category-share}\%) the values fall in different Palmer categories.
-After the flush changes, the cross-implementation study found nearly the same rate, \ledger{h3-share-percent-short}\% to one decimal, and a largest difference that rounds to the same value.
-We did not attribute the small change in rate.
+The rate ranges from \ledger{diverge-rate-min-short}\% in division \ledger{diverge-rate-min-division} to \ledger{diverge-rate-max}\% in division \ledger{diverge-rate-max-division}, with a median of \ledger{diverge-rate-median}\% (Figure~\ref{fig:divergence-rate}).
+In \ledger{diverge-category-months} of the disagreeing months (\ledger{diverge-category-share}\%, or \ledger{diverge-category-share-of-all}\% of all months) the values fall in different Palmer categories.
+After the flush changes, the cross-implementation study found nearly the same rate, \ledger{h3-share-percent-short}\% to one decimal, and the same rounded largest difference. The small change in rate is unattributed.
 
 We substituted Wells rules in an in-memory copy of the \texttt{pdi.f} port, individually, together and with each rule omitted in turn.
 An episode is a maximal run of disagreeing months in one division.
@@ -38,7 +36,8 @@ The Wells port instead tests whether the end probability reaches 100 within tole
 When $X_1$ establishes a spell, the library's \texttt{pdi.f} port leaves $X_2$ at its initial zero, whereas the Wells port recomputes it.
 The public Fortran skips the assignment (Section~\ref{sec:validation}).
 In a later comparison of Fortran variants, restarting at zero and recomputing differed by more than 0.005 in \ledger{isolation-update-restart-months} PDSI months.
-Agreement with nClimDiv weakly favours zero over recomputation; Palmer's text leaves the choice open.
+Agreement with nClimDiv weakly favours zero over recomputation.
+Palmer's text leaves the choice open, and his one worked case (Table 12, May 1891) gives zero under either rule.
 \item[End-of-record flush (F).]
 At the revision studied, the recursion ported from \texttt{pdi.f} kept its stale high-water mark and rewrote months that a closed spell had resolved.
 F alone is necessary in \ledger{diverge-class-f-episodes} episodes, and the library no longer has it (Section~\ref{sec:implementation}).
