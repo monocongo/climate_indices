@@ -151,6 +151,26 @@ time-integrated window total. Only metadata changes; fitted
 values are identical. Code that assumed `units == "1"` on `beta`, `loc`, or `scale`
 should read `attrs.get("units")` instead. Unit conversion is out of scope.
 
+## Upgrade considerations for 3.4.1
+
+If your code handles errors from Dask's `compute()`, include the index call
+in the same `try` block. On Dask input, `eddi()` and `percentage_of_normal()`
+now raise `CalibrationPeriodError` at the call when the record does not cover
+the requested years. With Dask weather inputs, `kbdi()` also checks an
+in-memory `mean_annual_precipitation` array at the call.
+
+If a single xarray series now raises `InsufficientDataError`, check that
+`data_start_year` identifies the first year of your data and that the
+Calibration Period contains 30 years of observations. This check also
+applies when a custom `xarray_adapter` function takes its calibration years
+by position or uses default years.
+
+When resuming a fire-weather or Antecedent Precipitation Index calculation,
+pass the saved `trailing_gap_days` count as an integer. A boolean now raises
+`InvalidArgumentError`. Also check scalar precipitation before calling
+`ffmc()` or `cffwis()` with an empty time axis. Negative values now raise
+`InvalidArgumentError` even when there are no days to process.
+
 ## Upgrade considerations for 3.4.0
 
 Version 3.4.0 deprecates two undocumented names (see
