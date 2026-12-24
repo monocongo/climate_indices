@@ -168,6 +168,11 @@ def resolve_calibration_period(
         CalibrationPeriodError: The window is reversed (under either policy), or the
             record does not cover it (under ``"reject"``).
     """
+    # in a caller's narrow NumPy type, a row index overflows once multiplied by the year length
+    data_start_year, calibration_start_year, calibration_end_year = (
+        int(year) if isinstance(year, np.integer) else year
+        for year in (data_start_year, calibration_start_year, calibration_end_year)
+    )
     if calibration_start_year > calibration_end_year:
         raise CalibrationPeriodError(
             f"Invalid calibration period: initial year ({calibration_start_year}) "
