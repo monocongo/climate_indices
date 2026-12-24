@@ -25,8 +25,9 @@ The Rust crate `climate-indices` is not released again.
   only, so such a call on a single series with missing values can now raise
   `InsufficientDataError`. `spi()`, `spei()` and `standardized_index()` already checked
   positional years (#1933).
-- A daily or hourly xarray single series that **has missing values** and whose Calibration
-  Period has **no observed February 29** now emits a `ClimateIndicesWarning`, because every
+- In `spi()`, `spei()` and `standardized_index()`, a daily or hourly xarray single series
+  that **has missing values** and whose Calibration Period has **no observed February 29**
+  now emits a `ClimateIndicesWarning`, if it passes the 30-year sample check, because every
   February 29 value in that fit is interpolated or missing. The check reads the first input
   only, so not the PET of `spei()`. NumPy arrays, grids and Dask-backed inputs are not
   checked, nor is a call with a complete `fitting_params` set or a positive
@@ -35,7 +36,7 @@ The Rust crate `climate-indices` is not released again.
   with a **boolean `trailing_gap_days`** now raises `InvalidArgumentError`. 3.4.0 read it as
   0 or 1 (#1929).
 - **`ffmc()` and `cffwis()` with empty time input** now reject a negative scalar
-  precipitation with `InvalidArgumentError`. 3.4.0 returned an empty array (#1929).
+  precipitation with `InvalidArgumentError`. 3.4.0 returned empty output (#1929).
 
 ### Fixed
 
@@ -44,11 +45,12 @@ The Rust crate `climate-indices` is not released again.
   high-failure-rate warning (#1928).
 - **`kbdi()`, `cffwis()` and the FFMC, DMC and DC functions** accept a grid with an empty
   spatial axis, which raised an error before, and treat a narrow NumPy integer `spin_up`,
-  such as `np.int8(30)`, as the equal `int`. 3.4.0 raised an error if the record length did
-  not fit the narrow type, and could return an array of the wrong length for a `spin_up`
-  longer than the record (#1929).
-- **`kbdi()`** on Dask-backed weather rejects an invalid in-memory
-  `mean_annual_precipitation` array at the call. 3.4.0 failed only at compute (#1929).
+  such as `np.int8(30)`, as the equal `int`. 3.4.0 could raise an error when the record
+  length did not fit the narrow type, or return an array of the wrong length for a
+  `spin_up` longer than the record (#1929).
+- **`kbdi()`** returning a lazy result from Dask-backed weather rejects a zero, negative
+  or infinite in-memory `mean_annual_precipitation` array at the call. 3.4.0 failed only at
+  compute (#1929).
 - **`kbdi()`, `cffwis()` and `antecedent_precipitation_index()`** accept Dask-backed input
   with a zero-length time axis, which raised `ZeroDivisionError`. `cffwis()` still raises an
   error there if it reads latitude from a coordinate that spans several chunks (#1929).
