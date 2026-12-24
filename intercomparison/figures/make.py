@@ -30,6 +30,7 @@ MODULES = (
     "m2_table3_first_stage",
     "m2_table4_agreement",
     "m2_table5_pdi_per_process",
+    "m2_matched_inputs",
     "m2_table6_parity",
     "m2_table7_performance",
     "m2_fig1_stage_chain",

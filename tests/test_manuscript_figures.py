@@ -1035,8 +1035,8 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
             "literature-x-months-within": 32,
             "literature-x-months": 40,
             "literature-wells-months-differing": 7,
-            "nclimdiv-pooled-median": 0.0127,
-            "nclimdiv-within-share": 86.2,
+            "matched-last-month": "2026-11",
+            "matched-constants-share": 1 - 904 / 72674,
             "provenance-standard-step-count": 23,
             "fidelity-stage-max-diff": max(stages[name]["max_abs"] for name in through_z),
             "fidelity-before-flush-max-diff": max(fidelity["by_revision"][i]["R0"]["max_abs"] for i in indices),
@@ -1855,14 +1855,83 @@ def test_worked_example_results_come_from_the_outcome_table(tmp_path: Path, monk
     assert ledger.entries["literature-x-months-within"]["value"] == 32
 
 
-def test_nclimdiv_notes_must_state_the_quoted_threshold(tmp_path: Path) -> None:
-    module = importlib.import_module("m2_evidence")
+MATCHED = "intercomparison/studies/palmer-matched-inputs/results/matched.json"
+PROGRAMS = "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json"
+
+
+def _spoil(store: Any, path: tuple[str, ...], value: Any) -> None:
+    for key in path[:-1]:
+        store = store[key]
+    store[path[-1]] = value
+
+
+@pytest.mark.parametrize(
+    ("name", "path", "value", "match"),
+    [
+        (MATCHED, ("matched", "1895-2022", "pmdi", "over_0.0051"), 1, "no longer matches nClimDiv"),
+        (MATCHED, ("matched", "without_last_24_months", "z", "over_0.0051"), 1, "last 24 months"),
+        (MATCHED, ("attribution", "paper", "max_abs"), 7.0, "registered comparison"),
+        (MATCHED, ("attribution", "constants_and_revisions_to_2024", "over_0.05"), 1, "December 2024"),
+        (MATCHED, ("environment", "git_dirty"), True, "uncommitted"),
+        (PROGRAMS, ("pdi_v2", "against_product_over_0.01", "z", "over"), 1, "pdi_v2.f90"),
+        (PROGRAMS, ("inputs", "tmpcdv", "sha256"), "0" * 64, "other inputs"),
+    ],
+)
+def test_matched_inputs_refuses_a_record_that_does_not_support_the_text(
+    name: str, path: tuple[str, ...], value: Any, match: str, tmp_path: Path
+) -> None:
+    """The paper says "every division and month", so a record with one exception must stop the build."""
     ledger = pipeline.Ledger()
-    record = ledger.json(module.NCLIMDIV / "provenance.json", "nclimdiv")
-    assert "within 0.05." in record["notes"]
-    record["notes"] = record["notes"].replace("within 0.05.", "within 0.055.")
-    with pytest.raises(SystemExit, match="measured nClimDiv agreement"):
-        module.render(tmp_path, ledger)
+    _spoil(store=ledger.json(pipeline.ROOT / name, pipeline.STUDY_MATCHED), path=path, value=value)
+    with pytest.raises(SystemExit, match=match):
+        importlib.import_module("m2_matched_inputs").render(tmp_path, ledger)
+
+
+def test_matched_inputs_print_the_numbers_of_the_report(built: Path) -> None:
+    text = {key: entry["text"] for key, entry in _entries(built).items() if key.startswith(("matched-", "nclimdiv-"))}
+    assert (text["nclimdiv-pooled-median"], text["nclimdiv-within-share"]) == ("0.0127", "86.2")
+    assert (text["matched-months"], text["matched-record-months"], text["matched-last-month"]) == (
+        "528,384",
+        "544,552",
+        "November 2026",
+    )
+    assert [text[f"matched-late-{k}"] for k in ("pdsi", "phdi", "pdsi-divisions", "pdsi-max")] == [
+        "137",
+        "3",
+        "50",
+        "5.4",
+    ]
+    assert [text[f"matched-constants-{k}"] for k in ("over", "share")] == ["904", "98.8"]
+    assert [text[f"matched-z-{k}-share"] for k in ("pdi", "wells")] == ["99.7", "94.6"]
+    assert [text[f"matched-x2-{k}"] for k in ("months", "zero", "updated")] == ["181", "181", "10"]
+    assert text["matched-pdi-nearer-share"] == "96.6"
+    assert [text[f"matched-isolation-{k}"] for k in ("months", "per-division", "one-process")] == [
+        "10,488",
+        "100.0",
+        "0",
+    ]
+
+
+def test_nclimdiv_inputs_table_starts_from_the_registered_inputs_and_ends_at_the_published_precision(
+    built: Path,
+) -> None:
+    lines = (built / "tables" / "table-nclimdiv-inputs.tex").read_text(encoding="utf-8").splitlines()
+    rows = [
+        [cell.strip() for cell in line.removesuffix(r" \\").split(" & ")] for line in lines if line.count(" & ") == 4
+    ]
+    assert [row[1:] for row in rows[1:6]] == [
+        ["72,674", "3,536", "7.63", "0.033"],
+        ["904", "524", "6.02", "0.0030"],
+        ["606", "509", "6.02", "0.0026"],
+        ["8", "8", "4.04", "0.0025"],
+        ["0", "0", "0.00500", "0.0025"],
+    ]
+    assert [row[:3] for row in rows[-4:]] == [
+        ["PDSI", "137", "128"],
+        ["PHDI", "3", "0"],
+        ["PMDI", "0", "0"],
+        ["Z-Index", "0", "0"],
+    ]
 
 
 def test_missing_prose_source_is_fatal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

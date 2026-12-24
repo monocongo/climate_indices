@@ -1969,32 +1969,513 @@
    "text": "10",
    "value": 10
   },
-  "nclimdiv-pooled-median": {
-   "derived": "Measured once in notes, pooled-median",
+  "matched-constants-and-revisions-mae": {
+   "metric": "attribution.constants_and_revisions.median_division_mae",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.0026",
+   "value": 0.002568
+  },
+  "matched-constants-and-revisions-max-d": {
+   "metric": "attribution.constants_and_revisions.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "6.02",
+   "value": 6.021037
+  },
+  "matched-constants-and-revisions-over": {
+   "metric": "attribution.constants_and_revisions.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "606",
+   "value": 606
+  },
+  "matched-constants-and-revisions-over-one": {
+   "metric": "attribution.constants_and_revisions.over_1",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "509",
+   "value": 509
+  },
+  "matched-constants-and-revisions-to-2023-mae": {
+   "metric": "attribution.constants_and_revisions_to_2023.median_division_mae",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.0025",
+   "value": 0.002499
+  },
+  "matched-constants-and-revisions-to-2023-max-d": {
+   "metric": "attribution.constants_and_revisions_to_2023.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "4.04",
+   "value": 4.035878
+  },
+  "matched-constants-and-revisions-to-2023-over": {
+   "metric": "attribution.constants_and_revisions_to_2023.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "8",
+   "value": 8
+  },
+  "matched-constants-and-revisions-to-2023-over-one": {
+   "metric": "attribution.constants_and_revisions_to_2023.over_1",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "8",
+   "value": 8
+  },
+  "matched-constants-mae": {
+   "metric": "attribution.constants.median_division_mae",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.0030",
+   "value": 0.00298
+  },
+  "matched-constants-max-d": {
+   "metric": "attribution.constants.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "6.02",
+   "value": 6.021037
+  },
+  "matched-constants-over": {
+   "metric": "attribution.constants.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "904",
+   "value": 904
+  },
+  "matched-constants-over-one": {
+   "metric": "attribution.constants.over_1",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "524",
+   "value": 524
+  },
+  "matched-constants-revisions-and-length-mae": {
+   "metric": "attribution.constants_revisions_and_length.median_division_mae",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.0025",
+   "value": 0.002499
+  },
+  "matched-constants-revisions-and-length-max-d": {
+   "metric": "attribution.constants_revisions_and_length.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.00500",
+   "value": 0.005002
+  },
+  "matched-constants-revisions-and-length-over": {
+   "metric": "attribution.constants_revisions_and_length.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-constants-revisions-and-length-over-one": {
+   "metric": "attribution.constants_revisions_and_length.over_1",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-constants-share": {
+   "derived": "1 - attribution.constants.over_0.05 / attribution.paper.over_0.05",
    "sources": [
-    "tests/fixture/nclimdiv/provenance.json"
+    "intercomparison/studies/palmer-matched-inputs/results/matched.json"
    ],
-   "study": "nclimdiv",
+   "study": "palmer-matched-inputs",
+   "text": "98.8",
+   "value": 0.9875608883507169
+  },
+  "matched-isolation-months": {
+   "metric": "pdi_f.published.pdsi_1895-2022_where_the_processes_differ.months",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json",
+   "study": "palmer-matched-inputs",
+   "text": "10,488",
+   "value": 10488
+  },
+  "matched-isolation-one-process": {
+   "metric": "pdi_f.published.pdsi_1895-2022_where_the_processes_differ.one_process_share",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0.0
+  },
+  "matched-isolation-per-division": {
+   "metric": "pdi_f.published.pdsi_1895-2022_where_the_processes_differ.per_division_share",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json",
+   "study": "palmer-matched-inputs",
+   "text": "100.0",
+   "value": 1.0
+  },
+  "matched-last-month": {
+   "derived": "record.last_month, in words",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/matched.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "November 2026",
+   "value": "2026-11"
+  },
+  "matched-late-pdsi": {
+   "metric": "over_published_precision.pdsi.months",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "137",
+   "value": 137
+  },
+  "matched-late-pdsi-divisions": {
+   "metric": "over_published_precision.pdsi.divisions",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "50",
+   "value": 50
+  },
+  "matched-late-pdsi-max": {
+   "metric": "matched.whole_record.pdsi.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "5.4",
+   "value": 5.356046
+  },
+  "matched-late-phdi": {
+   "metric": "over_published_precision.phdi.months",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "3",
+   "value": 3
+  },
+  "matched-months": {
+   "metric": "matched.1895-2022.pdsi.months",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "528,384",
+   "value": 528384
+  },
+  "matched-paper-mae": {
+   "metric": "attribution.paper.median_division_mae",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.033",
+   "value": 0.032964
+  },
+  "matched-paper-max-d": {
+   "metric": "attribution.paper.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "7.63",
+   "value": 7.633584
+  },
+  "matched-paper-over": {
+   "metric": "attribution.paper.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "72,674",
+   "value": 72674
+  },
+  "matched-paper-over-one": {
+   "metric": "attribution.paper.over_1",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "3,536",
+   "value": 3536
+  },
+  "matched-pdi-nearer-share": {
+   "metric": "nearer_recursion.pdi_nearer_share",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "96.6",
+   "value": 0.966226
+  },
+  "matched-record-months": {
+   "metric": "matched.whole_record.pdsi.months",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "544,552",
+   "value": 544552
+  },
+  "matched-to-2022-pdsi-mae": {
+   "metric": "matched.1895-2022.pdsi.median_division_mae",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.0025",
+   "value": 0.002499
+  },
+  "matched-to-2022-pdsi-max-d": {
+   "metric": "matched.1895-2022.pdsi.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.00500",
+   "value": 0.005002
+  },
+  "matched-to-2022-pdsi-over": {
+   "metric": "matched.1895-2022.pdsi.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-to-2022-pdsi-over-one": {
+   "metric": "matched.1895-2022.pdsi.over_1",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-to-2022-phdi-mae": {
+   "metric": "matched.1895-2022.phdi.median_division_mae",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.0025",
+   "value": 0.002502
+  },
+  "matched-to-2022-phdi-max-d": {
+   "metric": "matched.1895-2022.phdi.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.00500",
+   "value": 0.005002
+  },
+  "matched-to-2022-phdi-over": {
+   "metric": "matched.1895-2022.phdi.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-to-2022-phdi-over-one": {
+   "metric": "matched.1895-2022.phdi.over_1",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-to-2022-pmdi-mae": {
+   "metric": "matched.1895-2022.pmdi.median_division_mae",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.0025",
+   "value": 0.002499
+  },
+  "matched-to-2022-pmdi-max-d": {
+   "metric": "matched.1895-2022.pmdi.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.00500",
+   "value": 0.005005
+  },
+  "matched-to-2022-pmdi-over": {
+   "metric": "matched.1895-2022.pmdi.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-to-2022-pmdi-over-one": {
+   "metric": "matched.1895-2022.pmdi.over_1",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-to-2022-z-mae": {
+   "metric": "matched.1895-2022.z.median_division_mae",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.0025",
+   "value": 0.002502
+  },
+  "matched-to-2022-z-max-d": {
+   "metric": "matched.1895-2022.z.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.00500",
+   "value": 0.005002
+  },
+  "matched-to-2022-z-over": {
+   "metric": "matched.1895-2022.z.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-to-2022-z-over-one": {
+   "metric": "matched.1895-2022.z.over_1",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-whole-pdsi-mae": {
+   "metric": "matched.whole_record.pdsi.median_division_mae",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.0025",
+   "value": 0.002506
+  },
+  "matched-whole-pdsi-max-d": {
+   "metric": "matched.whole_record.pdsi.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "5.36",
+   "value": 5.356046
+  },
+  "matched-whole-pdsi-over": {
+   "metric": "matched.whole_record.pdsi.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "137",
+   "value": 137
+  },
+  "matched-whole-pdsi-over-one": {
+   "metric": "matched.whole_record.pdsi.over_1",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "128",
+   "value": 128
+  },
+  "matched-whole-phdi-mae": {
+   "metric": "matched.whole_record.phdi.median_division_mae",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.0025",
+   "value": 0.002502
+  },
+  "matched-whole-phdi-max-d": {
+   "metric": "matched.whole_record.phdi.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.392",
+   "value": 0.391776
+  },
+  "matched-whole-phdi-over": {
+   "metric": "matched.whole_record.phdi.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "3",
+   "value": 3
+  },
+  "matched-whole-phdi-over-one": {
+   "metric": "matched.whole_record.phdi.over_1",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-whole-pmdi-mae": {
+   "metric": "matched.whole_record.pmdi.median_division_mae",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.0025",
+   "value": 0.0025
+  },
+  "matched-whole-pmdi-max-d": {
+   "metric": "matched.whole_record.pmdi.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.00500",
+   "value": 0.005005
+  },
+  "matched-whole-pmdi-over": {
+   "metric": "matched.whole_record.pmdi.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-whole-pmdi-over-one": {
+   "metric": "matched.whole_record.pmdi.over_1",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-whole-z-mae": {
+   "metric": "matched.whole_record.z.median_division_mae",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.0025",
+   "value": 0.002502
+  },
+  "matched-whole-z-max-d": {
+   "metric": "matched.whole_record.z.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.00500",
+   "value": 0.005002
+  },
+  "matched-whole-z-over": {
+   "metric": "matched.whole_record.z.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-whole-z-over-one": {
+   "metric": "matched.whole_record.z.over_1",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0",
+   "value": 0
+  },
+  "matched-x2-months": {
+   "metric": "x2_at_establishment.months",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "181",
+   "value": 181
+  },
+  "matched-x2-updated": {
+   "metric": "x2_at_establishment.updated_matches",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "10",
+   "value": 10
+  },
+  "matched-x2-zero": {
+   "metric": "x2_at_establishment.zero_matches",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "181",
+   "value": 181
+  },
+  "matched-z-pdi-share": {
+   "metric": "published_z.pdi.all_months.share",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "99.7",
+   "value": 0.997371
+  },
+  "matched-z-wells-share": {
+   "metric": "published_z.wells.all_months.share",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "94.6",
+   "value": 0.945625
+  },
+  "nclimdiv-pooled-median": {
+   "metric": "attribution.paper.median_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
    "text": "0.0127",
-   "value": 0.0127
+   "value": 0.012729
   },
   "nclimdiv-pooled-median-short": {
-   "derived": "Measured once in notes, pooled-median",
-   "sources": [
-    "tests/fixture/nclimdiv/provenance.json"
-   ],
-   "study": "nclimdiv",
+   "metric": "attribution.paper.median_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
    "text": "0.013",
-   "value": 0.0127
+   "value": 0.012729
   },
   "nclimdiv-within-share": {
-   "derived": "Measured once in notes, within-share",
-   "sources": [
-    "tests/fixture/nclimdiv/provenance.json"
-   ],
-   "study": "nclimdiv",
+   "metric": "attribution.paper.within_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
    "text": "86.2",
-   "value": 86.2
+   "value": 0.86246
   },
   "parity-divisions": {
    "metric": "divisions_count",
@@ -3276,6 +3757,14 @@
    "sha256": "430f1cd9d0e142fb329451e1f3b4350aebea0c3e833b20aa9a191cc872102762",
    "study": "refimpl-29-divergence"
   },
+  "intercomparison/studies/palmer-matched-inputs/results/matched.json": {
+   "sha256": "35909932006a35f97a2389f70a6612e51cd78ee36321b8c2cf39a6e02eaf3d7a",
+   "study": "palmer-matched-inputs"
+  },
+  "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json": {
+   "sha256": "3e62196924183d54a228a75bc96a267836be43d80de97a698a170170ce873a2e",
+   "study": "palmer-matched-inputs"
+  },
   "intercomparison/studies/refimpl-31-palmer/results/attribution.json": {
    "sha256": "5dd3d1503e3013003bfaf849ab9b2eeb23fe097498eb4f0907ca988ec0ddc6cf",
    "study": "refimpl-31-palmer"
@@ -3341,16 +3830,17 @@
    "sha256": "cf023f1c3e34ebfe1874eba27124c437ef767b6e180009569cf39ea89e14d787",
    "study": "refimpl-37-gridded-palmer"
   },
-  "tests/fixture/nclimdiv/provenance.json": {
-   "sha256": "698bcb3f79d197eab137826df86d9b9b46895416baec58ba7cb57d47db29975d",
-   "study": "nclimdiv"
-  },
   "tests/fixture/palmer_literature/README.md": {
    "sha256": "d4a00a6eec358fd909f225c8c690e661a5632c7e85ecd9eb96940a38f64ca779",
    "study": "refimpl-28-literature"
   }
  },
  "studies": {
+  "palmer-matched-inputs": {
+   "harness_commit": "c96d3ce5c9217b83211ba9b9d52cc095e162b85b",
+   "record": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "record_sha256": "35909932006a35f97a2389f70a6612e51cd78ee36321b8c2cf39a6e02eaf3d7a"
+  },
   "refimpl-29-divergence": {
    "pinned_commit": "273c71120452025ac0f57eda579a513ab1efdbf0",
    "results": "palmer-recursion-divergence-results.json"

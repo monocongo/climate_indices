@@ -19,6 +19,7 @@ benchmarks/results/palmer_performance_*.json text eol=lf
 docs/research/reference-papers/palmer-comparison*.md text eol=lf
 docs/algorithm_refs/palmer-provenance.md text eol=lf
 intercomparison/studies/refimpl-46-pdi-fidelity/results/*.json text eol=lf
+intercomparison/studies/palmer-matched-inputs/results/*.json text eol=lf
 tests/fixture/nclimdiv/provenance.json text eol=lf
 tests/fixture/palmer_literature/README.md text eol=lf
 docs/research/reference-papers/manuscript-2/** text eol=lf
