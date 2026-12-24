@@ -499,9 +499,11 @@ class TestReportsTheWindowUsed:
         )
         assert int(result["n_valid"][0]) == used[1] - used[0] + 1
         attrs = result["alpha"].attrs
-        assert (attrs["calibration_year_initial"], attrs["calibration_year_final"]) == used
+        labelled = (attrs["calibration_year_initial"], attrs["calibration_year_final"])
+        assert labelled == used
         parameters = json.loads(attrs["climate_indices_provenance"])["parameters"]
-        assert (parameters["calibration_year_initial"], parameters["calibration_year_final"]) == used
+        recorded = (parameters["calibration_year_initial"], parameters["calibration_year_final"])
+        assert recorded == used
 
     def test_xarray_sample_size_check_reads_the_window_the_fit_uses(self):
         # 1981-2010 selects only 21 of this record's years, but the fit clamps to all 31 and
