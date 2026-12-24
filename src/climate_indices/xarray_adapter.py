@@ -3885,6 +3885,9 @@ def fit_diagnostics(
         dimension (``month`` for monthly data, ``dayofyear`` for daily data) plus the
         input's cell dimensions, each variable carrying CF attributes and provenance
         (scale, distribution, calibration period, version, and history). The
+        calibration years are the ones the diagnostics read, not the ones requested;
+        with a complete ``fitting_params`` set, no ``CalibrationPeriodClampedWarning``
+        reports a difference between them. The
         dimensional parameters (``beta``, ``loc``, ``scale``) carry the input's ``units``
         string unchanged for both aggregations, so a ``sum`` of rate samples is their
         unweighted sum, not a time-integrated total;

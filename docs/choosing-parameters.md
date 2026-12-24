@@ -162,7 +162,9 @@ aggregation, so reuse the same one when passing the parameters back.
   clamped as described above, with a warning and not an error, and the result
   metadata records the years the fit used rather than the years you asked for.
   With a complete `fitting_params` set nothing is fitted, and the metadata keeps
-  your request. `eddi` and `percentage_of_normal` raise `CalibrationPeriodError`
+  your request. `fit_diagnostics()` differs: it scores the supplied parameters on
+  the record's values, so its metadata still holds the years it read, and no
+  warning says that they changed. `eddi` and `percentage_of_normal` raise `CalibrationPeriodError`
   instead of clamping.
 - On the command line, set `--calibration_start_year` and
   `--calibration_end_year`. The xarray API infers both from the `time` coordinate

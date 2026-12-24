@@ -1164,7 +1164,10 @@ def fit_diagnostics(
 
     Returns:
         A :class:`climate_indices.compute.FitDiagnostics` for numpy.ndarray input,
-        or an ``xr.Dataset`` of the diagnostics for xarray.DataArray input.
+        or an ``xr.Dataset`` of the diagnostics for xarray.DataArray input. The
+        Dataset's calibration-year attributes hold the years the diagnostics read,
+        not the years requested. With a complete ``fitting_params`` set, no
+        ``CalibrationPeriodClampedWarning`` reports a difference between them.
     """
     return _delegate(_fit_diagnostics_impl, values, scale, distribution, *args, **kwargs)
 
