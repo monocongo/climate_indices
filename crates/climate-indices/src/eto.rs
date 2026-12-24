@@ -4,6 +4,10 @@
 //! the parity oracle: the same operation order, the same libm call sites, and
 //! the same NaN propagation as NumPy. Validation, warnings, reshaping, and
 //! truncation stay in the Python package.
+//!
+//! Licensing: derived from PyETo (<https://github.com/woodcrafty/PyETo>) through
+//! `drought/eto.py`. PyETo's BSD-3-Clause text is retained in this crate's LICENSE.
+//! Copyright (c) 2015, Mark Richards.
 
 use std::f64::consts::PI;
 

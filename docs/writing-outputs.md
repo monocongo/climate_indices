@@ -218,8 +218,8 @@ print(record["software"]["git_commit"], record["parameters"]["periodicity"])
 assert bool(reopened["spi"].isel(time=slice(0, 2)).isnull().all())
 ```
 
-The xarray result carries `scale`, `distribution`, the requested calibration
-years, `climate_indices_version`, and a `history` entry. A command-line NetCDF
+The xarray result carries `scale`, `distribution`, the calibration years the fit
+used, `climate_indices_version`, and a `history` entry. A command-line NetCDF
 output carries the same provenance: its variable attributes come from the CF
 metadata registry (`long_name`, `units`, `references`, and any registered
 variant), plus `climate_indices_version` and a `history` entry, and the scale

@@ -162,7 +162,11 @@ aggregation, so reuse the same one when passing the parameters back.
   clamped as described above, with a warning and not an error, and the result
   metadata records the years the fit used rather than the years you asked for.
   With a complete `fitting_params` set nothing is fitted, and the metadata keeps
-  your request. `eddi` and `percentage_of_normal` raise `CalibrationPeriodError`
+  your request. `fit_diagnostics()` differs: it scores the supplied parameters on
+  the record's values, so its metadata still holds the years it read, and no
+  warning says that they changed. The exception for both is a complete Pearson
+  Type III set that is unusable for most values: it falls back to a gamma fit,
+  which emits the warning. `eddi` and `percentage_of_normal` raise `CalibrationPeriodError`
   instead of clamping.
 - On the command line, set `--calibration_start_year` and
   `--calibration_end_year`. The xarray API infers both from the `time` coordinate
@@ -210,8 +214,8 @@ with warnings.catch_warnings(record=True) as caught:
 print([f"{warning.category.__name__}: {warning.message}" for warning in caught])
 print(result.attrs["distribution"], result.attrs["calibration_year_initial"])
 
-# The recorded years are the requested ones: confirm they fall inside the record,
-# or the fit used everything while the metadata says otherwise.
+# The recorded years are the ones the fit used. They differ from the requested
+# ones when the record does not cover the request.
 years = precip["time"].dt.year
 print("coverage:", int(years[0]), int(years[-1]))
 ```
@@ -220,5 +224,5 @@ A `GoodnessOfFitWarning` or `ShortCalibrationWarning` here is a fit report, not 
 failure — decide whether the period or distribution should change. Under
 `scheduler="processes"` those warnings are raised in the workers, so they appear
 on the workers' stderr rather than in `caught` ({doc}`performance` explains the
-scheduler choice). The result records `distribution` and the requested
-calibration years, alongside `scale` and `climate_indices_version`.
+scheduler choice). The result records `distribution` and the
+calibration years the fit used, alongside `scale` and `climate_indices_version`.

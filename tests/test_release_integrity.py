@@ -659,6 +659,28 @@ def test_primary_license_is_separate_and_all_original_notices_are_preserved() ->
     )
 
 
+# PyETo's LICENSE.txt at commit 79ddd88d, with each run of whitespace collapsed to one space.
+PYETO_LICENSE_SHA256 = "bc670dd2a1521331feb3b45ab0befd4c93c2a6ec25e555d42364d1b53557dbd7"
+
+
+def test_pyeto_notice_ships_with_the_package_and_the_crate() -> None:
+    """The Thornthwaite and Hargreaves code derives from PyETo, whose BSD terms ask for its notice (#1938)."""
+    for path in ("THIRD_PARTY_NOTICES.md", "crates/climate-indices/LICENSE"):
+        text = (ROOT / path).read_text(encoding="utf-8")
+        _, found, rest = text.partition("Third-party notice for the Thornthwaite and Hargreaves PET code\n")
+        assert found, path
+        # the notice ends at the next separator, or at the closing fence if it is the last one
+        notice = " ".join(rest.split("=" * 20, maxsplit=1)[0].split("\n```", maxsplit=1)[0].split())
+        provenance, _, license_text = notice.partition("PyETo LICENSE.txt: ")
+        for name in (
+            "https://github.com/woodcrafty/PyETo",
+            "src/climate_indices/drought/eto.py",
+            "crates/climate-indices/src/eto.rs",
+        ):
+            assert name in provenance, (path, name)
+        assert hashlib.sha256(license_text.encode()).hexdigest() == PYETO_LICENSE_SHA256, path
+
+
 def test_rust_job_proves_the_crates_package_correctly() -> None:
     """`climate-indices` must package with its README and license, and `climate-py` must not.
 
