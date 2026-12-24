@@ -235,8 +235,8 @@ def test_table9_printed_identities(region: str) -> None:
 # Printed inconsistencies in Table 12, each with the arithmetic of its own row or neighbours.
 _TABLE12_INCONSISTENT = {
     (1889, 6): "x1",  # X1(May) 0.95 + dX1 0.25 = 1.20, printed 1.10
-    (1890, 6): "z_over_3",  # Z = -2.92 but Z/3 = -0.94 (Z = -2.82)
-    (1891, 7): "z_over_3",  # Z = 4.22 but Z/3 = 1.74 (Z = 5.22)
+    (1890, 6): "z_over_3",  # Z = -2.92 (Table 5 d x Table 3 K agrees), so Z/3 = -0.97, printed -0.94
+    (1891, 7): "z_over_3",  # Z = 4.22 (Table 5 d x Table 3 K agrees), so Z/3 = 1.41, printed 1.74
 }
 
 
@@ -323,10 +323,10 @@ _WATER_BALANCE_COLUMNS = (
 
 # One month of the water balance from the printed start state: months where the library differs
 # from the print by more than one print unit even from the printed state, with the measured
-# deviation. Print rounding of P, PE, Ss and Su explains 1933-08 but not 1934-05 (0.0201 against
-# a print-rounding bound of 0.016) and only just misses 1934-07 (0.0124 against 0.0115); in each,
-# the printed loss is smaller than (PE - P) S'u / AWC with the printed values. Logged in the
-# discrepancy ledger (#1626).
+# deviation. Print rounding of P, PE, Ss and Su fully explains none of them: the printed inputs of
+# 1933-08 allow a loss of 1.1168 to 1.1304 against the printed 1.11, 1934-05 is 0.0201 against a
+# print-rounding bound of 0.016, and 1934-07 is 0.0124 against 0.0115. In each, the printed loss is
+# smaller than (PE - P) S'u / AWC with the printed values. Logged in the discrepancy ledger (#1626).
 _WATER_BALANCE_EXCEEDS = {(1933, 8): 0.012, (1934, 5): 0.0201, (1934, 7): 0.0124}
 
 # A difference in one month's Su moves Su, L and ET by the same amount, so only those columns may
@@ -564,8 +564,8 @@ def _months(rows: list[dict[str, str]], mask: np.ndarray) -> list[tuple[int, int
 
 # Months where the library's pdi.f recursion differs from the printed X by more than 0.02, each
 # downstream of one of the three printed inconsistencies: June 1889 X1 (carried into X3 until the
-# spell ends in August), June 1890 Z (the extra 0.033 in Z/3 decays by 0.897 a month) and July 1891 Z
-# (Z/3 prints 1.74, i.e. Z = 5.22, not 4.22).
+# spell ends in August), June 1890 Z/3 (the slip of 0.033 decays by 0.897 a month) and July 1891 Z/3
+# (1.74 printed for 4.22 / 3 = 1.41). Z is right in both months; the printed recursion used the slipped Z/3.
 _H5_EXCEEDS = [(1889, 6), (1889, 7), (1890, 6), (1890, 7), (1890, 8), (1890, 9), (1890, 10), (1891, 7)]
 
 
@@ -577,9 +577,10 @@ def test_h5_pdi_recursion_reproduces_table_12_where_the_paper_is_consistent() ->
 
 
 def test_h5_the_eight_months_follow_from_the_three_printed_inconsistencies() -> None:
-    """Counterfactual: repair the three cells from the print's own arithmetic and every month matches.
+    """Counterfactual: allow for the three slips with the print's own arithmetic and every month matches.
 
-    June 1890 and July 1891 take Z = 3 x the printed Z/3 (the value the printed recursion consumed).
+    The slips of June 1890 and July 1891 are in Z/3, not in Z. The printed recursion used the slipped
+    Z/3, so those months take Z = 3 x the printed Z/3 here to follow it.
     June 1889 X1 is 0.95 + 0.25 = 1.20, which the library gives (1.208); its printed 1.10 carried
     into X3 for June and July, whose printed-recursion values are 1.20 and 1.196.
     """
@@ -603,7 +604,7 @@ def test_h6_wells_recursion_differs_from_table_12_by_the_establishment_threshold
     Fed the same Z, the Wells recursion differs from the printed X in 7 months where the pdi.f
     recursion agrees with it. Switching only the establishment threshold (mechanism E of
     docs/research/reference-papers/palmer-recursion-divergence.md, #1631) in a copy of the pdi.f
-    recursion reproduces the Wells series exactly, so the divergence is that one rule.
+    recursion reproduces the Wells series within 1e-9, so the divergence is that one rule.
     """
     rows = _rows("table12_severity_western_kansas.csv")
     z = _table12_z_series()
@@ -637,4 +638,4 @@ def test_h6_wells_recursion_differs_from_table_12_by_the_establishment_threshold
     harmonized = variant.calculate(
         z.reshape(4, 12, 1), variant.PdiDurationFactors(factors.wetm, factors.wetb, factors.drym, factors.dryb)
     ).pdsi.reshape(-1)[3:43]
-    np.testing.assert_allclose(harmonized, _wells_x(z), atol=1e-9)
+    np.testing.assert_allclose(harmonized, _wells_x(z), rtol=0, atol=1e-9)

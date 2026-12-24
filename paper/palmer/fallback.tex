@@ -1,14 +1,17 @@
-% Stand-in for ametsocV6.1.cls, which the AMS distributes only from its website (README.md, "AMS template").
+% Stand-in for ametsocV6.2.cls, which the AMS distributes only from its website (README.md, "AMS template").
 % It defines the template commands that main.tex uses, so that the text builds. It is not the AMS format.
 \usepackage[margin=1in]{geometry}
 \usepackage{graphicx}
 \usepackage[round]{natbib}
 \usepackage{amsmath,amssymb,bm,url}
+\emergencystretch=3em % long URLs in the text
+\newcommand{\correspondingauthor}[1]{}
 \newcommand{\authors}[1]{\author{#1}}
 \newcommand{\aff}[1]{\textsuperscript{#1}}
 \newcommand{\affiliation}[1]{\date{#1}}
 \renewcommand{\abstract}[1]{\gdef\abstracttext{#1}}
 \let\plainmaketitle\maketitle
 \renewcommand{\maketitle}{\plainmaketitle\begin{quote}\textbf{Abstract.} \abstracttext\end{quote}}
+\newcommand{\statement}{\paragraph*{Significance statement:}}
 \newcommand{\acknowledgments}{\section*{Acknowledgments}}
-\newcommand{\datastatement}{\section*{Data availability statement}}
+\newcommand{\availstatement}{\section*{Data availability statement}}

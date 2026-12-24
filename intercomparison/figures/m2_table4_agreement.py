@@ -1,8 +1,9 @@
 """Manuscript 2, Table 4: final-index agreement for the standard-family pairs of REFIMPL-31 (exploratory).
 
 Per pair and index: the median over divisions of the per-division mean absolute difference, the
-largest per-division maximum ``d``, the median share of months that change class on Palmer's
-boundaries and, against nClimDiv, the median same-class share. Source: ``results/exploratory.json``.
+largest per-division maximum ``d``, the median share of months that change Palmer category and,
+against nClimDiv, the median share in the same category. The headers do not say "class": Table 2
+uses "same class" for the registered criterion on ``d``. Source: ``results/exploratory.json``.
 """
 
 from __future__ import annotations
@@ -44,6 +45,6 @@ def render(out: Path, ledger: Ledger) -> None:
             ]
             body.append(cells)
     head = [
-        r"Pair & Index & Median MAE & Max $d$ & \shortstack[r]{Class\\change (\%)} & \shortstack[r]{Same class,\\nClimDiv (\%)} \\"
+        r"Pair & Index & Median MAE & Max $d$ & \shortstack[r]{Category\\change (\%)} & \shortstack[r]{Same category,\\nClimDiv (\%)} \\"
     ]
     write_table(out, "table4-agreement.tex", "p{4.6cm}lrrrr", head, body)

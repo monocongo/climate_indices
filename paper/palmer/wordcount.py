@@ -16,9 +16,12 @@ from pathlib import Path
 
 SECTIONS = Path(__file__).resolve().parent / "sections"
 LIMIT = 7500  # JHM Article, from a search summary of the AMS page: confirm before submission (portfolio.md)
+ABSTRACT_LIMIT = 250
+STATEMENT_LIMIT = 120
 
 BUDGET = re.compile(r"^%\s*budget:\s*(\d+)\s*$", re.MULTILINE)
 COMMENT = re.compile(r"(?<!\\)%.*")
+COMMENT_LINE = re.compile(r"(?m)^[ \t]*%.*(?:\n|$)")
 # Floats and display mathematics.
 UNCOUNTED = re.compile(
     r"\\begin\{(figure|table|equation|displaymath|align|flalign|alignat|gather|multline)\*?\}.*?\\end\{\1\*?\}"
@@ -76,11 +79,50 @@ def report(sections: Path = SECTIONS, limit: int = LIMIT) -> tuple[list[tuple[st
     return rows, problems
 
 
+def abstract(text: str) -> str:
+    """Extract the single abstract argument, including nested ledger macros."""
+    text = COMMENT.sub("", COMMENT_LINE.sub("", text))
+    start = re.search(r"\\abstract\s*\{", text)
+    if start:
+        level = 1
+        for brace in re.finditer(r"(?<!\\)[{}]", text[start.end() :]):
+            level += 1 if brace[0] == "{" else -1
+            if level == 0:
+                return text[start.end() : start.end() + brace.start()].strip()
+    return ""
+
+
+def statement(text: str) -> str:
+    """Extract the significance statement from main.tex."""
+    text = COMMENT.sub("", COMMENT_LINE.sub("", text))
+    match = re.search(pattern=r"\\statement\b", string=text)
+    if match is None:
+        return ""
+    end = r"\\(?:(?:input|section|abstract|maketitle)\b|begin\{)"
+    return re.split(pattern=end, string=text[match.end() :], maxsplit=1)[0].strip()
+
+
 def main() -> int:
     rows, problems = report()
     for name, words, budget in rows:
         print(f"{words:6d} / {budget:<6d} {name}")
     print(f"{sum(row[1] for row in rows):6d} / {sum(row[2] for row in rows):<6d} total (limit {LIMIT})")
+    body = sum(words for name, words, _ in rows if name != "availability.tex")
+    main_text = (SECTIONS.parent / "main.tex").read_text(encoding="utf-8")
+    summary = abstract(main_text)
+    length = count(summary)
+    significance = count(statement(main_text))
+    print(
+        f"JHM estimates  body {body}/{LIMIT}  abstract {length}/{ABSTRACT_LIMIT}  significance {significance}/{STATEMENT_LIMIT}"
+    )
+    if body > LIMIT:
+        problems.append("JHM body over limit")
+    if not 0 < length <= ABSTRACT_LIMIT:
+        problems.append("abstract empty or over limit")
+    if not 0 < significance <= STATEMENT_LIMIT:
+        problems.append("significance statement empty or over limit")
+    if re.search(r"\\(?:\w*cite\w*|footnote|url|href|hyperref)|\\par\b|https?://|\n\s*\n", summary):
+        problems.append("abstract must be one paragraph without citations, links or footnotes")
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0

@@ -1,16 +1,40 @@
-% budget: 450
+% budget: 375
+% The grid timing settings are from benchmarks/README.md.
+% ledger-allow: 1991 2020
 % Sources: docs/research/reference-papers/palmer-performance.md.
 \section{Performance}\label{sec:performance}
-To be drafted.
+An open implementation is of practical use only if it is fast enough for routine work.
+For a user with many series, run time depends on how the series are grouped as well as on the backend.
+Table~\ref{tab:performance} separates the cost of calling the library once per series from that of processing a spatial block in a single call.
+The Rust times require NumPy's floating-point error policy to be \texttt{ignore}; under NumPy's default, \texttt{pdsi()} runs in Python.
+We report medians of \ledger{perf-repetitions} runs in fresh processes on one \ledger{perf-processor}.
+For \ledger{perf-n-divisions} divisions the Python block took \ledger{perf-divisions-block-python-short}~s against \ledger{perf-divisions-loop-python}~s in the loop, a factor of \ledger{perf-divisions-vectorization-python}.
+The corresponding ratio for Rust was \ledger{perf-divisions-vectorization-rust-short}.
+The Python recursion can advance many cells together, whereas Rust already runs the individual recursion in compiled code.
 
-\begin{table}[t]
+Comparing like calls, the Python to Rust time ratio fell from \ledger{perf-divisions-loop-compiled} in the divisional loop to \ledger{perf-divisions-block-compiled} in the block.
+On the full grid a single block took \ledger{perf-grid-block-python}~s in Python and \ledger{perf-grid-block-rust}~s in Rust, a ratio of \ledger{perf-grid-block-compiled-short}.
+The grid timings use a constant six-inch water capacity and 1991--2020 calibration, not the settings of Section~\ref{sec:demonstration}.
+We would therefore expect a timing based on one series to overstate the benefit of compilation for a gridded analysis.
+
+Figure~\ref{fig:performance-grid} shows why a thread count alone does not specify a workload.
+Splitting the grid reduced execution time even with one worker, although the split times exclude cutting the blocks and the single call is timed whole.
+With \ledger{perf-grid-blocks-8} blocks both backends took longer on eight threads than on four.
+With \ledger{perf-grid-blocks-64} blocks Rust continued to gain through eight threads, while Python slowed with each increase.
+The experiment did not separate core scheduling from memory pressure or measure time spent holding the interpreter lock.
+
+For the same divisional workload, the median times were \ledger{perf-pdi-f-short}~s for the public Fortran program, \ledger{perf-jonking93}~s for the MATLAB tool under Octave and \ledger{perf-sibada-short}~s for the standard calculation in the R package \texttt{Sibada/scPDSI} (\url{https://github.com/Sibada/scPDSI/tree/10f8c3b20465fca0547f2df60e2759d61d3d66b3}).
+These comparisons describe the tested configurations. The unoptimized Fortran timing includes process startup and text input and output, Octave ran under emulation, and the programs use different spell rules.
+Those differences prevent interpreting the times as a ranking of languages.
+
+\begin{table}[htbp]
 \caption{Performance of \texttt{pdsi()}: vectorization, the compiled kernel and other implementations.}\label{tab:performance}
 \footnotesize
-\setlength{\tabcolsep}{2pt}
+\setlength{\tabcolsep}{1pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table7-performance.tex}
 \end{table}
 
-\begin{figure}[t]
+\begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{../../docs/research/reference-papers/manuscript-2/figures/figure5-performance-grid.pdf}
 \caption{Wall clock and efficiency of \texttt{pdsi()} on the full grid, by thread count. Pool times are execution only: the blocks are cut and copied before the timer starts. The one-eager-block call has no such step, so the reference lines include all of their work.}\label{fig:performance-grid}

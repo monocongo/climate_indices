@@ -32,6 +32,8 @@ their terms, is in [Provenance and licence statement](#provenance-and-licence-st
 | Palmer 1965 | Palmer, W. C. (1965), *Meteorological Drought*, U.S. Weather Bureau Research Paper No. 45; the NCEI scan, read from page images. Page numbers are the printed ones. | `ncei.noaa.gov/monitoring-content/temp-and-precip/drought/docs/palmer.pdf` |
 | Alley 1984 | Alley, W. M. (1984), The Palmer Drought Severity Index: limitations and assumptions, *J. Climate Appl. Meteor.* 23, 1100-1109; scanned copy, read from page images. | local copy |
 | Karl 1986 | Karl, T. R. (1986), The sensitivity of the Palmer Drought Severity Index and Palmer's Z-index to their calibration coefficients including potential evapotranspiration, *J. Climate Appl. Meteor.* 25, 77-86; scanned copy, read from page images. | local copy |
+| Heddinghaus and Sabol 1991 | Heddinghaus, T. R., and Sabol, P. (1991), A review of the Palmer Drought Severity Index and where do we go from here? *Preprints, 7th Conf. on Applied Climatology*, AMS, 242-246; scanned copy, read in full on 2026-12-23. The NCEI readme cites it. | `ncei.noaa.gov/monitoring-content/temp-and-precip/drought/docs/heddinghaus-sabol-pmdi-article.pdf` |
+| Jacobi 2013 | Jacobi, J., Perrone, D., Duncan, L. L., and Hornberger, G. (2013), A tool for calculating the Palmer drought indices, *Water Resour. Res.* 49, 6086-6089; read in full on 2026-12-19, without its supporting information. Used for D1 only. | local copy |
 | Wells 2004 | Wells, N., Goddard, S., and Hayes, M. J. (2004), A self-calibrating Palmer Drought Severity Index, *J. Climate* 17, 2335-2351; text and page images. | local copy |
 | Heim 2002 | Heim, R. R., Jr. (2002), A review of twentieth-century drought indices used in the United States, *Bull. Amer. Meteor. Soc.* 83, 1149-1165. A secondary source, used for the PMDI description only. | local copy |
 | Wells C++ (Sibada port) | `src/pdsi.cpp`, `src/pdsi_ext.cpp`, `src/pdsi.h` and `R/scpdsi.R` of `Sibada/scPDSI` 0.1.3 (GPL-3), commit `10f8c3b`. Read for this record; no source file is vendored. It is a port of the Wells, Goddard and Hayes C++, not the original. The self-calibrating path was written with reference to it (see the [statement](#provenance-and-licence-statement)). | `github.com/Sibada/scPDSI` |
@@ -39,9 +41,7 @@ their terms, is in [Provenance and licence statement](#provenance-and-licence-st
 | `pdi.f` | NCEI's public Fortran (2013-04-03, 899 lines), read in full and compiled outside the repository for the comparison in D9. drought.gov: "not an exact copy of what is run on NCEI's internal servers, but represents general use version approved for public release", furnished "as is"; no licence is stated. Not vendored. | `ncei.noaa.gov/pub/data/nidis/software/ncei/palmer/pdi.f` |
 | Wells C++ (original) | `src/scpdsi.cpp` (v2.0, 5,179 lines) and the manual, from the authors' distribution. Read only. No licence is stated in the zip or the manual. Its header says it derives from NCDC `pdsi.f` and `palmcode.f`. | `greenleaf.unl.edu/downloads/scPDSI.zip` |
 
-**Sources not opened.** Heddinghaus and Sabol (1991), Karl and Knight (1985),
-and Jacobi et al. (2013). The NCEI readme cites Heddinghaus and Sabol; that
-citation is NCEI's, not a reading of the paper.
+**Source not opened.** Karl and Knight (1985).
 
 ## Steps
 
@@ -49,7 +49,7 @@ citation is NCEI's, not a reading of the paper.
 
 | # | Step | Source | Python | Rust | Deviation or note | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | PE (potential evapotranspiration) | Palmer 1965 p. 7: PE is "Thornthwaite's potential evapotranspiration term"; Alley 1984 p. 1101 and Karl 1986 p. 78 say the same. `pdi.f` computes it internally (294-315): Thornthwaite from the fitted `B`, `H` and `TLA` of `soilcnst.asc`, 0 at or below 32 °F, a separate form at or above 80 °F, and a Julian leap rule (280) that gives February 1900 29 days | Input to the Palmer functions. Thornthwaite: `drought/eto.py:eto_thornthwaite` | `eto.rs:thornthwaite` | The Palmer code accepts any PE series; it does not compute PE. The committed `pet.npy` fixtures equal `pdi.f`'s single-precision PE, Julian February 1900 included (D9). | V+R |
+| 1 | PE (potential evapotranspiration) | Palmer 1965 p. 7: PE is "Thornthwaite's potential evapotranspiration term"; Alley 1984 p. 1101 and Karl 1986 p. 78 say the same. `pdi.f` computes it internally (294-315): Thornthwaite from the fitted `B`, `H` and `TLA` of `soilcnst.asc`, 0 at or below 32 °F, a separate form at or above 80 °F, and a Julian leap rule (280) that gives February 1900 29 days | Input to the Palmer functions. Thornthwaite: `drought/eto.py:eto_thornthwaite` | `eto.rs:thornthwaite` | The Palmer code accepts any PE series; it does not compute PE. The committed `pet.npy` fixtures equal `pdi.f`'s single-precision PE, Julian February 1900 included (D9). They use the constants of `soilcnst.asc`, dated 1998. NCEI later published `soilconstdiv.`, dated 2024-01-22 (`ncei-soilconstdiv-2024` in `sources.yaml`): `B` and `H` differ in all 344 divisions, the capacities and `TLA` in none. | V+R |
 | 2 | Layer capacities | Palmer 1965 p. 8: 1 in. surface layer, remainder underlying (6 = 1 + 5 in Kansas, 10 = 1 + 9 in Iowa). Alley 1984 p. 1101: 25 mm in the surface layer. Wells C++ `CalcActual` (`pdsi.cpp:2959`, `2966`). `pdi.f` 228, 237-240: the input `WCBOT` is the underlying layer; `WCTOP = 1.0`, `WCTOT = WCBOT + WCTOP`; both layers start full | `AWCTOP = 1.0` (`palmer.py:30`); `_get_awc_bot` = `max(awc - 1, 0)` (111) | `awc_bottom` (`palmer.rs:33`) | `awc` is the total, so `awc = WCBOT + 1`. The sources do not address `awc < 1`. The code still starts the surface layer at 1.0. See D1. | V+R |
 | 3 | Actual loss, recharge, runoff, ET; layer update | Palmer 1965 p. 7, Eqs. (1) and (2): `Ls = S's or (PE - P)`, whichever is smaller; `Lu = (PE - P - Ls)·S'u/AWC`, `Lu <= S'u`; no runoff until both layers are at capacity. Alley 1984 p. 1101 states the same rules. Wells C++ `CalcActual` (`pdsi.cpp:2945-3016`). `pdi.f` 331-379 | `_calc_recharge` (143), `_calc_water_balances` (348) | `recharge` (61), `water_balance` (215) | Vectorized with `np.where`. UL divides by `awc_bot + AWCTOP = max(awc, 1)` (`palmer.py:202`, `palmer.rs:90`), as `pdi.f` does (`WCTOT`, 372); Palmer 1965 Eq. (2), Alley 1984 Eq. (2) and the Wells C++ `CalcActual` divide by `AWC`. The forms agree for the AWC values in use (`>= 1` in); see D1. | V+R |
 | 4 | PR, potential recharge | Palmer 1965 p. 10, Eq. (3): `PR = AWC - S'`. Alley 1984 p. 1101, Eq. (1): `PR = AWC - (Ss + Su)`. Wells C++ `CalcPR` (`pdsi.cpp:2913`). `pdi.f` 290: `PR = WCBOT + WCTOP - SP` | `pr = awc_bot + AWCTOP - sp` (`palmer.py:363`) | `water_balance` (`palmer.rs:276`) | The `pdi.f` form. Equals `AWC - S'` when `awc >= 1`. | V+R |
@@ -85,7 +85,7 @@ citation is NCEI's, not a reading of the paper.
 | 19 | Backtracking, assignment of X | Palmer 1965 p. 33: while X3 is 0, X takes X1 or X2 according to which reached zero first, applied back through the period. Alley 1984 p. 1104: "(i) assign X = X1 until X1 = 0; (ii) then assign X = X2 until X2 = 0; (iii) repeat steps (i) and (ii) until a month was reached which already had an X value assigned". Wells C++ `Backtrack` (`pdsi.cpp:3562-3578`) and `ChooseX` (3626-3640). `pdi.f` ASSIGN (792-855) and label 240 (754-766) | pdi: `_backtrack_assigned_values` (`_palmer_pdi.py:245`), `_flush_spells` (270), `_assign` (299), `_finish_up` (540). Wells: `_backtrack` (`_palmer_wells.py:80`), `_assign_period` (258) | pdi: `backtrack` (`palmer_pdi.rs:156`), `flush` (178), `assign` (192), `finish_up` (380). Wells: `backtrack` (`palmer_wells.rs:96`), `assign_period` (304) | The end-of-record flush rewrites only the months still pending. `pdi.f` never resets the main program's `k8max` (ASSIGN's `k8max = k8` at 851 sets a local), so it re-flushes months a closed spell had resolved; the code stopped reproducing that in #1665 (ADR-0030) and `pdi.f` still does; see D9. Code uses exact-zero comparisons where the C++ uses `tolerance` in `Backtrack` (`pdsi.cpp:3575`); see {doc}`palmer` "Exact-zero comparisons". | V+R |
 | 20 | PDSI selection | Palmer 1965 p. 33 (rule above). Alley 1984 p. 1104 and Wells 2004 p. 2337: with no established spell, the PDSI is X1 or X2, "whichever has the largest absolute value"; with an established spell it is X3. NCEI readme: "Only one value is selected as the PDSI drought index for the month." `pdi.f` CASE (875-880) | `_record_index_values` (`_palmer_pdi.py:222`) | `palmer_pdi.rs:record` (147) | None of the opened papers says which of X1 and X2 wins a tie in absolute value; `pdi.f` CASE gives X1 (879). See D2. `_record_index_values` only stores what backtracking assigned (row 19); the largest-\|X\| comparison is in `_case` (`_palmer_pdi.py:211`) and supplies the near-real-time PMDI. | V |
 | 21 | PHDI | Karl 1986 p. 83: the PHDI "does not change sign until Pe equals 100%, and it only differs from the actual value of the PDSI when a series of months are encountered when 0 < Pe < 100%". Heim 2002 p. 1156: the X3 term "has come to be known as the Palmer Hydrological Drought Index". NCEI readme item 2. Wells C++ `getPHDI` (`pdsi.cpp:3982-3993`): PHDI = X3 when X3 is nonzero, else X. `pdi.f` 733-734, 761-763, 810-811, 843-845: the same rule | `_record_index_values` (`_palmer_pdi.py:236`); Wells lineage `_palmer_wells.py:348` | `palmer_pdi.rs:record`; `palmer_wells.rs` (403-423) | No source gives an equation labelled PHDI; the rule is `pdi.f`'s and the C++'s, consistent with Karl's and Heim's descriptions. Karl and Knight (1985), the cited PHDI atlas, was not opened. | V+R |
-| 22 | PMDI | Heim 2002 p. 1156: the NWS modification "allows computation of the PDSI operationally by taking the sum of the wet and dry terms after they have been weighted by their probabilities (P and 100% - P, where P = the probability that the spell is over)", citing Heddinghaus and Sabol (1991). NCEI readme item 4: "a weighted average of the wet and dry index terms, using the probability as the weighting factor". Wells C++ `getWPLM` (`pdsi.cpp:3945-3980`). `pdi.f` CASE (861-899) | `_case` (`_palmer_pdi.py:203`); `_pmdi` (`_palmer_wells.py:104`) | `palmer_pdi.rs:case` (64); `palmer_wells.rs:pmdi` (123) | **Tie behaviour matches `pdi.f` and `getWPLM`; tolerance behaviour differs from `getWPLM` only**; see D2. `pdi.f` gives every month flushed at the end of the record the final month's PMDI; the library gives each month its own ([#1666](https://github.com/monocongo/climate_indices/issues/1666), ADR-0030); see D9. Alley 1984 p. 1104 describes an earlier operational rule, from a 1983 personal communication with Heddinghaus: X3 when 0 < Pe <= 50, else the X1 or X2 of opposite sign to X3; that rule is not the weighted average and is not implemented. Neither function cites Heddinghaus and Sabol; the paper was not opened. | S (Heim, NCEI) + R |
+| 22 | PMDI | Heddinghaus and Sabol 1991 p. 243, in words, for an operational weekly index: the modification "takes the sum of the wet and dry terms after they have been weighted by their probabilities", and equals the PDSI when the probability is 0% or 100%. Heim 2002 p. 1156: the NWS modification "allows computation of the PDSI operationally by taking the sum of the wet and dry terms after they have been weighted by their probabilities (P and 100% - P, where P = the probability that the spell is over)", citing Heddinghaus and Sabol (1991). NCEI readme item 4: "a weighted average of the wet and dry index terms, using the probability as the weighting factor". Wells C++ `getWPLM` (`pdsi.cpp:3945-3980`). `pdi.f` CASE (861-899) | `_case` (`_palmer_pdi.py:203`); `_pmdi` (`_palmer_wells.py:104`) | `palmer_pdi.rs:case` (64); `palmer_wells.rs:pmdi` (123) | **Tie behaviour matches `pdi.f` and `getWPLM`; tolerance behaviour differs from `getWPLM` only**; see D2. `pdi.f` gives every month flushed at the end of the record the final month's PMDI; the library gives each month its own ([#1666](https://github.com/monocongo/climate_indices/issues/1666), ADR-0030); see D9. Alley 1984 p. 1104 describes an earlier operational rule, from a 1983 personal communication with Heddinghaus: X3 when 0 < Pe <= 50, else the X1 or X2 of opposite sign to X3; that rule is not the weighted average and is not implemented. Heddinghaus and Sabol 1991 p. 243 describe the same rule for a drought, as the "previous system" at the Climate Analysis Center: X3 up to 50%, X1 above it. Their paper gives no rule for X3 = 0 and no tie rule; those are `pdi.f`'s. Neither function cites it. | V+R |
 
 ### 5. Self-calibrating replacements (Wells lineage)
 
@@ -113,9 +113,13 @@ the AWC values in use (`>= 1` in). UL divides by the same combined capacity
 `awc == 0` difference is closed (issue #1664). For `awc < 1` the underlying layer
 starts empty and the loss stays zero, so no output value changes; the expression
 then differs from Palmer Eq. (2), Alley Eq. (2) and the Wells `CalcActual`, as PL
-does. A removed 2023 comment tied an `awc + 1` denominator to NCEI's
-pre-2013 code (Jacobi et al. 2013, not opened). The likeliest reading is that
-users passed the total capacity as `WCBOT`; that is an inference.
+does. NCDC's program once differed here. Jacobi et al. (2013, p. 6088) report that
+it divided the underlying-layer loss by `AWC + 1`, where `AWC` is already the
+combined capacity of both layers, and that it was changed in April 2013 to divide
+by `AWC`. The public `pdi.f`, dated 2013-04-03, has the changed form. A comment
+removed from this repository in 2023 (`2c2d2e62`) said the same. Jacobi et al. found
+no justification for the extra inch. Reading a total capacity as `WCBOT` would
+produce it, but that is an inference.
 
 **D2. PMDI near-normal and tolerance rules.** With no established spell
 (`x3 == 0`), `pdi.f` CASE returns `X1` unless `ABS(X2) .GT. ABS(X1)` (878-879),
@@ -287,16 +291,15 @@ only input.
 
 ## Unresolved rows
 
-These are the steps with no located primary source, for REFIMPL-06 (#1608).
-Two items listed in the first version of this record are now settled. NCEI `pdi.f`
+These are the steps that no located primary source covers in full, for REFIMPL-06 (#1608).
+Three items listed in earlier versions of this record are now settled. NCEI `pdi.f`
 is publicly available, and its statement labels are verified (rows 14-22). The
 original Wells C++ has been opened: D5 and D6 are properties of the original code,
-and D7's three passes belong to the port alone.
+and D7's three passes belong to the port alone. Jacobi et al. (2013) has been read (D1).
 
-1. **PMDI (row 22).** The probability-weighted rule rests on Heim (2002),
-   NCEI's description, `pdi.f` and the Wells C++. Heddinghaus and Sabol (1991),
-   the primary source, was not opened, so D2's tie rule follows the reference
-   code, not a paper.
+1. **PMDI (row 22).** Heddinghaus and Sabol (1991, p. 243), the primary source,
+   give the probability weighting in words. They give no rule for X3 = 0 and no
+   tie rule, so those parts of the step, D2's tie rule among them, follow the
+   reference code, not a paper.
 2. **PHDI (row 21).** Described in Karl 1986 and Heim 2002 but no formula is
    given; Karl and Knight (1985), the PHDI atlas, was not opened.
-3. **Jacobi et al. (2013)** was not opened (D1).

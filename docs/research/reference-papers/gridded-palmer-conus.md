@@ -302,6 +302,8 @@ Distributions across the 344 divisions:
 
 The two series differ in soil constants, Calibration Period, start of record (1981 against 1895), climate inputs, and order of operations (cells computed, then averaged). This study does not separate those causes; REFIMPL-32 ([#1634](https://github.com/monocongo/climate_indices/issues/1634)) is to vary the Calibration Period, the soil constant and the start of record one at a time. The differences are entries G37-DIV (`pdsi()`) and G37-SC (`scpdsi()`) of the [discrepancy ledger](discrepancy-ledger.md).
 
+**Clarification, 2026-12-24.** The PET formulation differs too, so "as nClimDiv uses" under [Fixed choices](#fixed-choices) holds for the method's name only. NCEI's public `pdi.f` (lines 294-315) reads its heat-index constants from a file and uses a separate sine form at or above 80 °F. The library's `eto_thornthwaite` takes the heat index from the mean monthly temperatures of the record it is given and has no separate hot form. The day-length terms also differ. This study did not compare the two PETs or the two sets of climate inputs.
+
 ### Exploratory: the largest divisional differences
 
 Chosen after seeing the results, and not explained by any test here. The five divisions with the largest `pdsi()` PDSI median absolute difference are also the five largest for `scpdsi()`:

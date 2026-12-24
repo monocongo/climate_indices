@@ -1,0 +1,7 @@
+\newif\ifams
+\IfFileExists{ametsocV6.2.cls}{\IfFileExists{ametsocV6.bst}{\amstrue}{}}{}
+\ifams
+  \documentclass{ametsocV6.2}\newcommand{\refstyle}{ametsocV6}
+\else
+  \documentclass[12pt]{article}\input{fallback}\newcommand{\refstyle}{plainnat}
+\fi

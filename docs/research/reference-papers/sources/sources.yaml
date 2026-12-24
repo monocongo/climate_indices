@@ -193,21 +193,22 @@ sources:
   citation: Heddinghaus, T. R., and Sabol, P. (1991), A review of the Palmer Drought Severity Index and where do
     we go from here? Preprints, 7th Conf. on Applied Climatology, AMS, 242-246.
   doi: null
-  url: null
-  status: not-opened
-  opened_in: null
+  url: https://www.ncei.noaa.gov/monitoring-content/temp-and-precip/drought/docs/heddinghaus-sabol-pmdi-article.pdf
+  status: opened
+  opened_in: docs/algorithm_refs/palmer-provenance.md
   license_class: unknown
   license_evidence: null
   committable: 'no'
-  local_path: null
-  sha256: null
+  local_path: local/heddinghaus-sabol-1991.pdf
+  sha256: 15e79ea5eaca904d54e4882d66213b92224c415e42bed89545edd32204787e7b
   supports:
   - row 22
   - D2
   tickets:
   - REFIMPL-06
   - REFIMPL-26
-  notes: 'Not opened; primary source for PMDI. Availability unknown; a #1630 comment says print-only.'
+  - REFIMPL-42
+  notes: Primary source for PMDI; scanned copy from NCEI, read in full 2026-12-23; kept under local/.
 - id: karl-knight-1985
   kind: paper
   family: palmer
@@ -307,6 +308,25 @@ sources:
   - REFIMPL-29
   - REFIMPL-46
   notes: 'Sha256 matches REFIMPL-30''s copy (PR #1660); Last-Modified 1998-01-12.'
+- id: ncei-soilconstdiv-2024
+  kind: data
+  family: palmer
+  citation: 'NCEI, soilconstdiv., the soil constants file of pub/data/cirs/software/palmer, dated 2024-01-22.'
+  doi: null
+  url: http://web.archive.org/web/20250803222745id_/https://www.ncei.noaa.gov/pub/data/cirs/software/palmer/soilconstdiv.
+  status: opened
+  opened_in: docs/algorithm_refs/palmer-provenance.md
+  license_class: unknown
+  license_evidence: https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf
+    (states NCEI data are public domain in the US; applicability to this software file is not confirmed)
+  committable: 'no'
+  local_path: external/ncei-soilconstdiv-2024/soilconstdiv.
+  sha256: 3dfbb2759d6b7181bc395e475f481c96a4d6172d3bb4261c64c4183ea6a1190d
+  supports:
+  - row 1
+  tickets:
+  - REFIMPL-42
+  notes: Last-Modified 2024-01-22; the url is a web archive copy, because the NCEI URL gives 404 (2026-12-24).
 - id: wells-cpp-original
   kind: code
   family: palmer
@@ -402,6 +422,24 @@ sources:
   - REFIMPL-06
   - REFIMPL-30
   notes: 'Lead from research-notes.md; REFIMPL-30 (PR #1660) ran it at 9a636117; licence not checked.'
+- id: vose-2014
+  kind: paper
+  family: palmer
+  citation: Vose, R. S., et al. (2014), Improved historical temperature and precipitation time series for U.S. climate
+    divisions, J. Appl. Meteor. Climatol. 53(5), 1232-1251.
+  doi: 10.1175/JAMC-D-13-0248.1
+  url: https://www.ncei.noaa.gov/monitoring-content/monitoring-references/docs/vose-et-al-2014.pdf
+  status: opened
+  opened_in: docs/research/reference-papers/literature.md
+  license_class: unknown
+  license_evidence: null
+  committable: 'no'
+  local_path: local/vose-2014.pdf
+  sha256: 5abc8ba8e3d12ecbc0ee246a4ac2b246d4714de5669dba2472eea77a15c0035c
+  supports: []
+  tickets:
+  - REFIMPL-42
+  notes: The nClimDiv dataset paper; copy from NCEI, read in full 2026-12-23; kept under local/.
 - id: cru-scpdsi-global-2025
   kind: data
   family: palmer

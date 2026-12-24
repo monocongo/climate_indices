@@ -59,8 +59,11 @@ All were re-read at 600 dpi: the CSV matches the page.
 | Table 9, western Kansas, April and May, row K | 1.38 (April), 1.54 (May) | `17.67 K' / 15.41` gives 1.54 (April), 1.38 (May), which is also what Table 3 column 7 prints | The K values for April and May are transposed in Table 9. Table 3 is used as the reference. Table 4's Z values agree with Table 3. |
 | Table 9, western Kansas, February, row D-bar K' | blank | `0.43 x 1.92 = 0.83` | One illegible/omitted cell, left empty. |
 | Table 12, June 1889, X1 | 1.10 | X1 (May) 0.95 + dX1 0.25 = 1.20 | X1 and X3 carry 1.10 forward, so the printed X3 from June 1889 onward is 0.10 below the value the corrected X1 gives (an offset decaying by 0.897 a month). |
-| Table 12, June 1890, Z | -2.92 | Z/3 prints -0.94, i.e. Z = -2.82; the printed dX2 (-0.84) is consistent with -0.94 | The Z column and Z/3 column disagree. |
-| Table 12, July 1891, Z | 4.22 | Z/3 prints 1.74, i.e. Z = 5.22; printed dX3 (1.46) and X3 (4.21) are consistent with 1.74 | The Z column and Z/3 column disagree. |
+| Table 12, June 1890, Z/3 | -0.94 | -2.92 / 3 = -0.97. Z itself is right: Table 5 d x Table 3 K = -2.28 x 1.28 = -2.92 | The printed dX2 (-0.84) uses -0.94, so the slip carries into X2 and then X3. |
+| Table 12, July 1891, Z/3 | 1.74 | 4.22 / 3 = 1.41. Z itself is right: Table 5 d x Table 3 K = 3.06 x 1.38 = 4.22 | The printed dX3 (1.46) and X3 (4.21) use 1.74, so the slip carries into X3. |
+
+The two Table 5 departures were read from the scan (p. 16) for this check; Table 5 itself is not transcribed here.
+An earlier version of this list named Z as the wrong value in those two rows.
 
 ## Hypotheses and tolerances (committed before any library comparison was run)
 
@@ -106,12 +109,12 @@ rounding that the paper itself documents, and one count was mis-stated; the tole
 
 | Stage | Outcome |
 | --- | --- |
-| H1 water balance | One month from the printed start state: reproduced within 0.01 in in 33 of 36 months. 1933-08 (0.012), 1934-05 (0.0201) and 1934-07 (0.0124) are not. Print rounding of P, PE, Ss and Su explains 1933-08 but not 1934-05 (print-rounding bound 0.016) and only just misses 1934-07 (print-rounding bound 0.0115). In all three the printed loss is smaller than `(PE - P) S'u / AWC` computed from the printed values; cause not established. Carrying the library's own state over the 36 months drifts from the print by up to 0.0286 (S'u, July 1934), as expected when 72 inputs are rounded to 0.01. |
+| H1 water balance | One month from the printed start state: reproduced within 0.01 in in 33 of 36 months. 1933-08 (0.012), 1934-05 (0.0201) and 1934-07 (0.0124) are not. Print rounding fully explains none of them: the printed inputs of 1933-08 allow a loss of 1.1168 to 1.1304 against the printed 1.11, 1934-05 exceeds its print-rounding bound of 0.016, and 1934-07 only just exceeds its bound of 0.0115. In all three the printed loss is smaller than `(PE - P) S'u / AWC` computed from the printed values; cause not established. Carrying the library's own state over the 36 months drifts from the print by up to 0.0286 (S'u, July 1934), as expected when 72 inputs are rounded to 0.01. |
 | H2 coefficients | 91 of 92 testable Table 3 values lie inside the interval implied by Table 2's rounded means, widened by Table 3's own four-place rounding (75 of the 92 intervals are narrower than 0.02, so informative). Western Kansas May beta prints 0.1155; R = 0.38 and PR = 3.36 allow at most 0.1148. |
 | H3 K normalization | Reproduced for both regions within the propagated bound (largest difference 0.0053, western Kansas). Equation 26 for K' from Table 2's means and Table 9's D-bar holds in 23 of 24 months; central Iowa December prints 1.55 where the means give 1.566 (0.016 against a bound of 0.013). |
 | H4 P-hat, d, Z | Reproduced for all 36 months within the propagated bound (largest differences: P-hat 0.0142, d 0.0142, Z 0.0272). |
-| H5 X, pdi.f lineage | Within 0.02 of the printed X in 32 of 40 months. The other eight (1889-06, 1889-07, 1890-06 to 1890-10, 1891-07) follow from the three printing inconsistencies: with Z repaired to three times the printed Z/3 in June 1890 and July 1891, and June 1889 X1 taken as 0.95 + 0.25, every month is within 0.02. The set of eight is defined by that tolerance: November and December 1890 (0.016 and 0.0197) are also downstream of the June 1890 Z error but fall inside it. |
-| H6 X, Wells lineage | Differs from the printed X in 7 further months where pdi.f agrees (1889-02 to 1889-05, 1890-01 to 1890-03). Switching only the establishment threshold in a copy of the pdi.f recursion (mechanism E of #1631) reproduces the Wells series exactly on this input. |
+| H5 X, pdi.f lineage | Within 0.02 of the printed X in 32 of 40 months. The other eight (1889-06, 1889-07, 1890-06 to 1890-10, 1891-07) follow from the three printing inconsistencies: with Z set to three times the printed Z/3 that the printed recursion used in June 1890 and July 1891, and June 1889 X1 taken as 0.95 + 0.25, every month is within 0.02. The set of eight is defined by that tolerance: November and December 1890 (0.016 and 0.0197) are also downstream of the June 1890 Z/3 slip but fall inside it. |
+| H6 X, Wells lineage | Differs from the printed X in 7 further months where pdi.f agrees (1889-02 to 1889-05, 1890-01 to 1890-03). Switching only the establishment threshold in a copy of the pdi.f recursion (mechanism E of #1631) reproduces the Wells series within 1e-9 on this input. |
 
 Limits of the transcription audits: they catch gross slips, not last-digit ones (a 0.01 error
 goes unnoticed in most Table 1 and Table 4 cells). Some columns are unconstrained or only

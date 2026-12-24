@@ -1,9 +1,27 @@
-% budget: 450
+% budget: 305
 % Sources: docs/research/reference-papers/palmer-rust-parity.md (Sentence for the manuscript).
 \section{Reproducibility across backends and platforms}\label{sec:reproducibility}
-To be drafted.
+% ledger-allow: 64
+Open code supports reproducible science only if independent runs yield consistent results.
+We tested two properties on the \ledger{divisions} divisional records.
+The first is whether, on a given machine, the compiled kernel can replace the Python calculation within the numerical contract.
+The second is whether the same backend produces identical output across machines.
+Table~\ref{tab:parity} reports the standard family on both architectures of macOS and Linux and on Windows.
 
-\begin{table}[t]
+On each target we compared the four index series and fitted parameters for each division.
+All fitted parameters agreed exactly. Signs and the positions of missing and infinite values agreed in every comparison.
+Only Linux x86-64 showed a nonzero within-target difference, at most about \ledger{parity-linux-x86-64-max-abs-short} in absolute value and \ledger{parity-linux-x86-64-max-rel-short} in relative value.
+Thus either backend met the numerical contract for these inputs. Both implement the same specification, so this check provides no independent test of the science.
+
+We had also expected each backend to be bit-identical across platforms.
+Hashes of the double-precision bytes of each output, compared with those of the same backend on macOS arm64, refuted this.
+One changed month suffices to change the digest of a whole series.
+For example, on Linux x86-64 the Rust path differed in \ledger{parity-linux-x86-64-rust-outputs} of \ledger{parity-outputs} outputs across \ledger{parity-linux-x86-64-rust-divisions}, and Python in \ledger{parity-linux-x86-64-python-outputs} outputs.
+Even where the two paths agreed exactly within a target, the output could differ from the reference on another target.
+The stored hashes establish which outputs changed. They cannot recover the size of the changes.
+For exact replication we therefore record the target and backend with the software revision. A comparison on another platform also needs a numerical tolerance and access to the values.
+
+\begin{table}[htbp]
 \caption{Rust and Python \texttt{pdsi()} on the release targets. The first three columns compare the two paths on each target; the last two count the outputs that differ from macOS arm64.}\label{tab:parity}
 \footnotesize
 \setlength{\tabcolsep}{3pt}

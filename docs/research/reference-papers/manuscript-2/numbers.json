@@ -133,6 +133,13 @@
    "text": "0.083",
    "value": 0.08304538391721505
   },
+  "agree-library-python-pdsi--jonking93-pdsi-mae-short": {
+   "metric": "library-python/pdsi vs jonking93.pdsi.median_mae",
+   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
+   "study": "refimpl-31-palmer",
+   "text": "0.08",
+   "value": 0.08304538391721505
+  },
   "agree-library-python-pdsi--jonking93-pdsi-max-d": {
    "metric": "library-python/pdsi vs jonking93.pdsi.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
@@ -180,6 +187,13 @@
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
    "study": "refimpl-31-palmer",
    "text": "7.63",
+   "value": 7.633584283141418
+  },
+  "agree-library-python-pdsi--nclimdiv-pdsi-max-d-short": {
+   "metric": "library-python/pdsi vs nclimdiv.pdsi.max_d",
+   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
+   "study": "refimpl-31-palmer",
+   "text": "7.6",
    "value": 7.633584283141418
   },
   "agree-library-python-pdsi--nclimdiv-pdsi-same": {
@@ -952,6 +966,13 @@
    "text": "2.355",
    "value": 2.3552014659574554
   },
+  "conus-pdsi-mad-max-short": {
+   "metric": "summary_across_divisions.pdsi.median_abs_difference.max",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "2.4",
+   "value": 2.3552014659574554
+  },
   "conus-pdsi-mad-median": {
    "metric": "summary_across_divisions.pdsi.median_abs_difference.median",
    "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
@@ -959,11 +980,25 @@
    "text": "0.553",
    "value": 0.5531149025803159
   },
+  "conus-pdsi-mad-median-short": {
+   "metric": "summary_across_divisions.pdsi.median_abs_difference.median",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "0.6",
+   "value": 0.5531149025803159
+  },
   "conus-pdsi-mad-min": {
    "metric": "summary_across_divisions.pdsi.median_abs_difference.min",
    "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
    "study": "refimpl-37-gridded-palmer",
    "text": "0.239",
+   "value": 0.2389335223689527
+  },
+  "conus-pdsi-mad-min-short": {
+   "metric": "summary_across_divisions.pdsi.median_abs_difference.min",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "0.2",
    "value": 0.2389335223689527
   },
   "conus-pdsi-mad-p10": {
@@ -987,6 +1022,13 @@
    "text": "0.950",
    "value": 0.9500233950761211
   },
+  "conus-pdsi-r-median-short": {
+   "metric": "summary_across_divisions.pdsi.pearson_r.median",
+   "source": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
+   "study": "refimpl-37-gridded-palmer",
+   "text": "0.95",
+   "value": 0.9500233950761211
+  },
   "diverge-category-months": {
    "metric": "category_changes.months",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
@@ -1000,6 +1042,15 @@
    "study": "refimpl-29-divergence",
    "text": "30.0",
    "value": 0.299943
+  },
+  "diverge-category-share-of-all": {
+   "derived": "category_changes.months over headline.P.months",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "1.9",
+   "value": 0.018944555474806203
   },
   "diverge-class-a-c-episodes": {
    "metric": "attribution.episodes_by_label.A+C",
@@ -1323,11 +1374,41 @@
    "text": "4.03",
    "value": 0.040277
   },
+  "diverge-h5-rate-short": {
+   "metric": "hypotheses.H5.rate",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "4.0",
+   "value": 0.040277
+  },
   "diverge-max-abs-diff": {
    "metric": "headline.P.max_abs_diff",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
    "text": "8.135",
+   "value": 8.135098529822502
+  },
+  "diverge-max-abs-diff-division": {
+   "metric": "largest_by_label.A.division",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "0501",
+   "value": "0501"
+  },
+  "diverge-max-abs-diff-month": {
+   "derived": "largest_by_label.A.year and month",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "October 1915",
+   "value": "1915-10"
+  },
+  "diverge-max-abs-diff-short": {
+   "metric": "headline.P.max_abs_diff",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "8.1",
    "value": 8.135098529822502
   },
   "diverge-months": {
@@ -1385,6 +1466,20 @@
    "text": "3207",
    "value": "3207"
   },
+  "diverge-rate-min-short": {
+   "metric": "per_division_rate_P.3207",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "0.5",
+   "value": 0.005208
+  },
+  "diverge-rate-short": {
+   "metric": "headline.P.disagree_rate",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "6.3",
+   "value": 0.06316050448158915
+  },
   "divisions": {
    "metric": "divisions",
    "source": "intercomparison/studies/refimpl-31-palmer/results/inputs.json",
@@ -1401,6 +1496,15 @@
    "text": "\\ensuremath{5.52\\times10^{-12}}",
    "value": 5.516476164757478e-12
   },
+  "fidelity-before-flush-max-diff-short": {
+   "derived": "Max R0 max_abs of PDSI, PHDI, PMDI",
+   "sources": [
+    "intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json"
+   ],
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "\\ensuremath{5.5\\times10^{-12}}",
+   "value": 5.516476164757478e-12
+  },
   "fidelity-stage-max-diff": {
    "derived": "Max per-process max_abs through Z",
    "sources": [
@@ -1410,11 +1514,27 @@
    "text": "\\ensuremath{3.21\\times10^{-11}}",
    "value": 3.2095215374283725e-11
   },
+  "fidelity-stage-max-diff-short": {
+   "derived": "Max per-process max_abs through Z",
+   "sources": [
+    "intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json"
+   ],
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "\\ensuremath{3.2\\times10^{-11}}",
+   "value": 3.2095215374283725e-11
+  },
   "h1a-z-max-d": {
    "metric": "hypotheses.H1a.rows.0.max_d",
    "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
    "study": "refimpl-31-palmer",
    "text": "\\ensuremath{4.22\\times10^{-12}}",
+   "value": 4.2161829583164945e-12
+  },
+  "h1a-z-max-d-short": {
+   "metric": "hypotheses.H1a.rows.0.max_d",
+   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
+   "study": "refimpl-31-palmer",
+   "text": "\\ensuremath{4.2\\times10^{-12}}",
    "value": 4.2161829583164945e-12
   },
   "h1a-z-pass": {
@@ -1578,6 +1698,13 @@
    "text": "6.286",
    "value": 6.285769440406977
   },
+  "h3-share-percent-short": {
+   "metric": "hypotheses.H3.share_percent",
+   "source": "intercomparison/studies/refimpl-31-palmer/results/verdicts.json",
+   "study": "refimpl-31-palmer",
+   "text": "6.3",
+   "value": 6.285769440406977
+  },
   "isolation-class-original": {
    "metric": "expectations.as_published/pdsi_class_changes/upper_inclusive.expected",
    "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/isolation.json",
@@ -1605,6 +1732,33 @@
    "study": "refimpl-48-isolation",
    "text": "11,491",
    "value": 11491
+  },
+  "isolation-published-near-one-process": {
+   "derived": "as_published/pdsi_within_0.05_of_nclimdiv_where_they_differ/a_within_0.05 (stored as a fraction; text is 100 x value)",
+   "sources": [
+    "intercomparison/studies/refimpl-46-pdi-fidelity/results/isolation.json"
+   ],
+   "study": "refimpl-48-isolation",
+   "text": "26.5",
+   "value": 0.2652244353378443
+  },
+  "isolation-published-near-per-division": {
+   "derived": "as_published/pdsi_within_0.05_of_nclimdiv_where_they_differ/b_within_0.05 (stored as a fraction; text is 100 x value)",
+   "sources": [
+    "intercomparison/studies/refimpl-46-pdi-fidelity/results/isolation.json"
+   ],
+   "study": "refimpl-48-isolation",
+   "text": "88.1",
+   "value": 0.880872962927666
+  },
+  "isolation-published-pdsi-months": {
+   "derived": "as_published/pdsi_within_0.05_of_nclimdiv_where_they_differ/months",
+   "sources": [
+    "intercomparison/studies/refimpl-46-pdi-fidelity/results/isolation.json"
+   ],
+   "study": "refimpl-48-isolation",
+   "text": "10,493",
+   "value": 10493
   },
   "isolation-update-restart-months": {
    "metric": "x2_rule_in_the_establishing_month.zero_vs_updated.months",
@@ -1685,6 +1839,15 @@
    "text": "\\ensuremath{4.77\\times10^{-7}}",
    "value": 4.76837158203125e-07
   },
+  "machine-max-short": {
+   "derived": "Max max_abs_difference for pdsi, phdi, pmdi, zindex",
+   "sources": [
+    "docs/research/reference-papers/gridded-palmer-conus-compare.json"
+   ],
+   "study": "refimpl-37-gridded-palmer",
+   "text": "\\ensuremath{4.8\\times10^{-7}}",
+   "value": 4.76837158203125e-07
+  },
   "machine-pdsi": {
    "metric": "stored_outputs.pdsi.differing",
    "source": "docs/research/reference-papers/gridded-palmer-conus-compare.json",
@@ -1729,6 +1892,15 @@
    ],
    "study": "nclimdiv",
    "text": "0.0127",
+   "value": 0.0127
+  },
+  "nclimdiv-pooled-median-short": {
+   "derived": "Measured once in notes, pooled-median",
+   "sources": [
+    "tests/fixture/nclimdiv/provenance.json"
+   ],
+   "study": "nclimdiv",
+   "text": "0.013",
    "value": 0.0127
   },
   "nclimdiv-within-share": {
@@ -1859,6 +2031,15 @@
    "text": "\\ensuremath{5.33\\times10^{-15}}",
    "value": 5.329070518200751e-15
   },
+  "parity-linux-x86-64-max-abs-short": {
+   "derived": "largest max_abs of the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "\\ensuremath{5.3\\times10^{-15}}",
+   "value": 5.329070518200751e-15
+  },
   "parity-linux-x86-64-max-rel": {
    "derived": "largest max_rel of the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
    "sources": [
@@ -1866,6 +2047,15 @@
    ],
    "study": "refimpl-34-parity",
    "text": "\\ensuremath{1.56\\times10^{-11}}",
+   "value": 1.555915787460419e-11
+  },
+  "parity-linux-x86-64-max-rel-short": {
+   "derived": "largest max_rel of the summaries pdsi.pdsi, pdsi.phdi, pdsi.pmdi, pdsi.zindex",
+   "sources": [
+    "intercomparison/studies/refimpl-34-parity/results/parity-x86_64-unknown-linux-gnu.json.gz"
+   ],
+   "study": "refimpl-34-parity",
+   "text": "\\ensuremath{1.6\\times10^{-11}}",
    "value": 1.555915787460419e-11
   },
   "parity-linux-x86-64-nan": {
@@ -2270,6 +2460,13 @@
    "text": "1.39",
    "value": 1.3890637500444427
   },
+  "perf-divisions-block-python-short": {
+   "metric": "rows.6.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
+   "study": "refimpl-35-performance",
+   "text": "1.4",
+   "value": 1.3890637500444427
+  },
   "perf-divisions-block-rust": {
    "metric": "rows.7.summary.median_s",
    "source": "benchmarks/results/palmer_performance_library_20261205T231309Z.json",
@@ -2382,6 +2579,15 @@
    "text": "1.72",
    "value": 1.7224373471768732
   },
+  "perf-divisions-vectorization-rust-short": {
+   "derived": "loop median over block median",
+   "sources": [
+    "benchmarks/results/palmer_performance_library_20261205T231309Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "1.7",
+   "value": 1.7224373471768732
+  },
   "perf-efficiency-cores": {
    "metric": "hardware.core_levels.1.physical_cores",
    "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
@@ -2403,6 +2609,15 @@
    ],
    "study": "refimpl-35-performance",
    "text": "5.87",
+   "value": 5.872752255294769
+  },
+  "perf-grid-block-compiled-short": {
+   "derived": "Python median over Rust median",
+   "sources": [
+    "benchmarks/results/palmer_performance_grid_20261205T232246Z.json"
+   ],
+   "study": "refimpl-35-performance",
+   "text": "5.9",
    "value": 5.872752255294769
   },
   "perf-grid-block-python": {
@@ -2544,6 +2759,13 @@
    "text": "1.35",
    "value": 1.3501782499952242
   },
+  "perf-pdi-f-short": {
+   "metric": "rows.0.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "1.5",
+   "value": 1.4539504159474745
+  },
   "perf-platform": {
    "metric": "hardware.platform",
    "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
@@ -2615,6 +2837,13 @@
    "study": "refimpl-35-performance",
    "text": "0.203",
    "value": 0.203
+  },
+  "perf-sibada-short": {
+   "metric": "rows.3.summary.median_s",
+   "source": "benchmarks/results/palmer_performance_comparators_20261205T230113Z.json",
+   "study": "refimpl-35-performance",
+   "text": "0.2",
+   "value": 0.22
   },
   "perf-startup-jonking93": {
    "metric": "rows.8.summary.median_s",
@@ -2916,7 +3145,7 @@
    "study": "refimpl-35-performance"
   },
   "docs/algorithm_refs/palmer-provenance.md": {
-   "sha256": "42118df70114d25958dc5f2093551826844a33d530d23da41a0ec18847d66523",
+   "sha256": "76547f7e333515b49b64999eed95b2a69b1104fe47531b6ae2da5cea1998c2ad",
    "study": "refimpl-26-provenance"
   },
   "docs/research/reference-papers/gridded-palmer-conus-compare.json": {
@@ -2956,7 +3185,7 @@
    "study": "refimpl-31-palmer"
   },
   "docs/research/reference-papers/palmer-comparison.md": {
-   "sha256": "9ed1b0145af66148af3fe362c3cd1d5c46aaf4ff238a64180c47e705751baf08",
+   "sha256": "f8b9f85d2e88f6d34370233f695b3319cca7ee3a68c983105b06e6945ba2e686",
    "study": "refimpl-31-palmer"
   },
   "docs/research/reference-papers/palmer-recursion-divergence-results.json": {
@@ -3033,7 +3262,7 @@
    "study": "nclimdiv"
   },
   "tests/fixture/palmer_literature/README.md": {
-   "sha256": "ac908a208c07f436fd8b03545644b3c70b6dbe77cffad2ce193005ad90baf401",
+   "sha256": "d4a00a6eec358fd909f225c8c690e661a5632c7e85ecd9eb96940a38f64ca779",
    "study": "refimpl-28-literature"
   }
  },

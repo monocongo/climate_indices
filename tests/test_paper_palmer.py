@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import json
+import os
 import re
 import shutil
 import subprocess
@@ -90,8 +93,12 @@ def test_the_manuscript_is_within_its_budgets() -> None:
     rows, problems = wordcount.report()
     assert problems == []
     assert len(rows) == 13
-    # README.md: "The budgets sum to 7,050 words".
-    assert sum(budget for _, _, budget in rows) == 7050
+    # README.md: "The budgets sum to 7,345 words".
+    assert sum(budget for _, _, budget in rows) == 7345
+
+
+def test_committed_manuscript_passes_word_count_gates() -> None:
+    assert wordcount.main() == 0
 
 
 def test_main_tex_inputs_every_section() -> None:
@@ -120,3 +127,230 @@ def test_the_build_refuses_a_symlinked_output_directory(tmp_path: Path) -> None:
 def test_the_manuscript_quotes_only_ledger_numbers() -> None:
     check_numbers = _load(ROOT / "intercomparison" / "figures" / "check_numbers.py")
     assert check_numbers.main([str(PAPER / "main.tex"), *map(str, sorted((PAPER / "sections").glob("*.tex")))]) == 0
+
+
+submission = _load(PAPER / "submission.py")
+
+
+def test_abstract_limit_with_nested_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(wordcount, "SECTIONS", tmp_path / "sections")
+    monkeypatch.setattr(wordcount, "report", lambda: ([], []))
+    for n, status in ((249, 0), (250, 1)):
+        (tmp_path / "main.tex").write_text(
+            r"\statement Short statement." + "\n" + r"\abstract{\ledger{divisions} " + "word " * n + "}"
+        )
+        assert wordcount.main() == status
+
+
+def test_significance_statement_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(wordcount, "SECTIONS", tmp_path / "sections")
+    monkeypatch.setattr(wordcount, "report", lambda: ([], []))
+    for n, status in ((120, 0), (121, 1)):
+        (tmp_path / "main.tex").write_text("\\statement " + "word " * n + "\n\\abstract{Short abstract.}")
+        assert wordcount.main() == status
+
+
+@pytest.mark.parametrize(
+    ("main", "problem"),
+    [
+        ("\\statement S.\n\\abstract{As \\citet{x} show.}", "one paragraph"),
+        ("\\statement S.\n\\abstract{See \\url{x.org}.}", "one paragraph"),
+        ("\\statement S.\n\\abstract{One.\n\nTwo.}", "one paragraph"),
+        ("\\statement S.\n\\abstract{One.\\par Two.}", "one paragraph"),
+        ("\\statement S.", "abstract empty"),
+        ("\\abstract{Short abstract.}", "significance statement empty"),
+    ],
+)
+def test_abstract_and_statement_rules(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], main: str, problem: str
+) -> None:
+    monkeypatch.setattr(wordcount, "SECTIONS", tmp_path / "sections")
+    monkeypatch.setattr(wordcount, "report", lambda: ([], []))
+    (tmp_path / "main.tex").write_text(main)
+    assert wordcount.main() == 1
+    assert problem in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("words", "status"), [(7500, 0), (7501, 1)])
+def test_body_limit_leaves_out_the_availability_statement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, words: int, status: int
+) -> None:
+    monkeypatch.setattr(wordcount, "SECTIONS", tmp_path / "sections")
+    monkeypatch.setattr(wordcount, "report", lambda: ([("a.tex", words, 9000), ("availability.tex", 100, 250)], []))
+    (tmp_path / "main.tex").write_text("\\statement S.\n\\abstract{Short abstract.}")
+    assert wordcount.main() == status
+
+
+def test_abstract_ignores_comment_only_lines() -> None:
+    assert wordcount.abstract("\\abstract{First sentence.\n% editorial note\nSecond sentence.}") == (
+        "First sentence.\nSecond sentence."
+    )
+    assert wordcount.abstract("\\abstract{a% note\n\nb}") == "a\n\nb"
+
+
+def test_missing_ams_template_fails(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="ametsocV6.2.cls"):
+        submission.stage(tmp_path, tmp_path / "flat")
+
+
+@pytest.fixture
+def draft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    paper = tmp_path / "paper/palmer"
+    shutil.copytree(PAPER, paper, ignore=shutil.ignore_patterns("build", "ametsoc*"))
+    (paper / "build").mkdir()
+    records = Path("docs/research/reference-papers")
+    shutil.copytree(ROOT / records / "manuscript-2", tmp_path / records / "manuscript-2")
+    shutil.copy2(ROOT / records / "references.bib", tmp_path / records)
+    monkeypatch.setattr(submission, "AMS", dict.fromkeys(submission.AMS, hashlib.sha256(b"test input").hexdigest()))
+    for name in submission.AMS:
+        (paper / name).write_text("test input")
+    for path in (paper / "main.tex", *paper.glob("sections/*.tex")):
+        text = re.sub(r"\\textbf\{\[.*?\]\}", "", path.read_text()).replace("to be supplied", "confirmed")
+        path.write_text(text)
+    return paper
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "To be drafted.",
+        r"\pending{missing}",
+        "",
+        r"\section{Heading}\label{sec:test}",
+        r"\section*{Summary}",
+        # TeX allows a space before an argument, and a heading may hold other commands.
+        r"\section {Summary}",
+        r"\section *{Summary}",
+        r"\section{\emph{Summary} and conclusions}",
+        r"\section{Summary}\label {sec:summary}",
+        # An escaped brace prints a brace, it does not open or close a group.
+        r"\section{The \{ token}",
+        r"\section{The \} token}",
+        r"\section{\emph{A \{ b} and c}",
+        # A marker after finished prose, on one line and wrapped by an editor.
+        r"Finished prose. \textbf{[Author review required: a statement.]}",
+        "Finished prose. \\textbf{[Author\nreview required: a statement.]}",
+        r"\section{Summary}\begin {figure}\caption{A caption.}\end {figure}",
+        # TeX's non-breaking space is still a space.
+        "Finished prose. The DOI is to~be~supplied.",
+        # A starred float's caption is not section prose.
+        r"\section{Summary}\begin{figure*}\caption{A caption.}\end{figure*}",
+        r"\section{Summary}\begin{table*}\caption{A caption.}\end{table*}",
+    ],
+)
+def test_unfinished_sections_block_submission(draft: Path, body: str) -> None:
+    (draft / "sections/10-summary.tex").write_text("% budget: 250\n" + body)
+    with pytest.raises(SystemExit, match="incomplete|empty"):
+        submission.stage(draft, draft / "build")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        r"\section{Summary}\emph{A complete concluding paragraph.}",
+        r"\section{The \{ token} Real prose.",
+    ],
+)
+def test_formatted_prose_section_is_not_empty(draft: Path, body: str) -> None:
+    (draft / "sections/10-summary.tex").write_text("% budget: 250\n" + body, encoding="utf-8")
+    submission.stage(draft, draft / "build")
+
+
+def test_a_percent_sign_typed_as_text_is_not_a_comment(draft: Path) -> None:
+    kept = (
+        r"See \url{https://example.org/a%20b}, \href{https://example.org/c%20d}{here} and \verb|%| in 97\% of months."
+    )
+    (draft / "sections/10-summary.tex").write_text(
+        f"% budget: 250\n{kept} % private note\nMore\\\\% private note\ninter% note\ncomparison\n"
+    )
+    submission.stage(draft, draft / "build")
+    assert (draft / "build/10-summary.tex").read_text() == f"{kept} %\nMore\\\\%\ninter%\ncomparison\n"
+
+
+def test_a_commented_out_section_is_a_missing_section(draft: Path) -> None:
+    main = draft / "main.tex"
+    main.write_text(main.read_text().replace(r"\input{sections/10-summary}", r"% \input{sections/10-summary}"))
+    with pytest.raises(SystemExit, match="incomplete section list"):
+        submission.stage(draft, draft / "build")
+
+
+def test_the_staged_files_are_searched_before_the_shell_tex_path(draft: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, str] = {}
+    compiled: list[str] = []
+
+    def run(command: list[str], *, cwd: Path, env: dict[str, str], **_: object) -> None:
+        seen.update(env)
+        compiled.append((cwd / "main.tex").read_text(encoding="utf-8"))
+        raise SystemExit("stop at the first TeX pass")
+
+    for name in ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS"):
+        monkeypatch.setenv(name, "/elsewhere:")
+    monkeypatch.setenv("TEXINPUTS_pdflatex", "/elsewhere")
+    monkeypatch.setenv("BSTINPUTS.bibtex", "/elsewhere")
+    monkeypatch.setattr(submission.subprocess, "run", run)
+    with pytest.raises(SystemExit, match="first TeX pass"):
+        submission.build(draft)
+    assert [seen.get(name) for name in ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS")] == [".:/elsewhere:"] * 3
+    assert not {"TEXINPUTS_pdflatex", "BSTINPUTS.bibtex"} & seen.keys()
+    # "." is the staged folder: TeX reads the file that goes into the archive, not the draft.
+    assert len(compiled) == 1
+    assert r"\input{10-summary}" in compiled[0]
+    assert r"\input{sections/" not in compiled[0]
+
+
+def test_a_manuscript_without_an_abstract_is_refused(draft: Path) -> None:
+    main = draft / "main.tex"
+    main.write_text(main.read_text().replace(r"\abstract{", r"\abstrakt{"))
+    with pytest.raises(SystemExit, match="missing AMS class or abstract"):
+        submission.stage(draft, draft / "build")
+
+
+def test_unfinished_referenced_table_blocks_submission(draft: Path) -> None:
+    table = draft.parents[1] / "docs/research/reference-papers/manuscript-2/tables/table1-implementations.tex"
+    table.write_text(table.read_text(encoding="utf-8").replace("Run &", "TODO Run &"), encoding="utf-8")
+    with pytest.raises(SystemExit, match="incomplete"):
+        submission.stage(draft, draft / "build")
+
+
+def test_submission_is_flat_and_has_no_fallback(draft: Path) -> None:
+    dest = draft / "build"
+    submission.stage(draft, dest)
+    assert len(list(dest.glob("*.pdf"))) == len(list(dest.glob("table*.tex"))) == 7
+    assert (dest / "references.bib").is_file()
+    for path in dest.glob("*.tex"):
+        text = path.read_text()
+        assert "fallback" not in text
+        assert all("/" not in match[2] for match in submission.FILE.finditer(text))
+
+
+def test_displays_are_cited_in_order_and_numbers_checked() -> None:
+    text = "\n".join(path.read_text() for path in sorted(PAPER.glob("sections/*.tex")))
+    for kind in ("tab", "fig"):
+        labels = re.findall(r"\\label\{(" + kind + r":[^}]+)\}", text)
+        assert len(labels) == 7
+        assert labels == list(dict.fromkeys(re.findall(r"\\ref\{(" + kind + r":[^}]+)\}", text)))
+    checker = _load(ROOT / "intercomparison/figures/check_numbers.py")
+    entries = json.loads(checker.LEDGER.read_text())["entries"]
+    assert not checker.problems(text, entries)
+    assert (
+        "23789 is not in the ledger" in checker.problems(text.replace(r"\ledger{machine-total}", "23789"), entries)[0]
+    )
+
+
+def test_failure_before_compilation_removes_old_submission(draft: Path) -> None:
+    for name in ("submission.pdf", "submission.zip"):
+        (draft / "build" / name).write_bytes(b"stale")
+    result = subprocess.run(
+        ["/bin/sh", "build.sh", "--submission"],
+        cwd=draft,
+        env={**os.environ, "PATH": "/bin:/usr/bin"},
+        capture_output=True,
+    )
+    assert result.returncode != 0
+    assert not list((draft / "build").glob("submission.*"))
+
+
+def test_wrong_class_rejected(draft: Path) -> None:
+    (draft / "ametsocV6.2.cls").write_text("article stand-in")
+    with pytest.raises(SystemExit, match="unexpected AMS"):
+        submission.stage(draft, draft / "build")

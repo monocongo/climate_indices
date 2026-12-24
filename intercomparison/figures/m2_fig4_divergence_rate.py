@@ -5,12 +5,13 @@ divisions, the share of its months in which ``pdi.f`` and the Wells recursion, r
 Palmer's national duration factors, differ by more than 1e-9. The bars are ranked, with the median marked
 and the lowest and highest divisions labelled. The store does not hold each division's dominant class, so the
 bars carry no class colouring. The ledger also takes the other values the text will quote from the same
-store: the headline, the observed value of each hypothesis, the episodes, the category changes, and the
-months and episodes in each class.
+store: the headline and where its largest difference is, the observed value of each hypothesis, the episodes,
+the category changes, and the months and episodes in each class.
 """
 
 from __future__ import annotations
 
+import calendar
 import re
 import statistics
 from pathlib import Path
@@ -122,6 +123,22 @@ def _check(stored: Any) -> dict[str, float]:
         and abs(h1["max_abs_diff"] - stored["headline"]["P"]["max_abs_diff"]) < 1e-6,
         "category_changes, H5 and H1 do not follow from the headline counts",
     )
+    # The text gives the division and month of the largest disagreement as an effect of the abatement offset, class A.
+    size, division, year, month = (
+        _get(stored, "largest_by_label", "A", name) for name in ("abs_diff", "division", "year", "month")
+    )
+    _require(
+        is_number(size) and abs(size - stored["headline"]["P"]["max_abs_diff"]) < 1e-6,
+        "the largest disagreement is not in class A",
+    )
+    _require(
+        isinstance(division, str)
+        and re.fullmatch(r"\d{4}", division) is not None
+        and type(year) is int
+        and type(month) is int
+        and 1 <= month <= 12,
+        "largest_by_label.A must hold a division, a year and a month",
+    )
     commit = _get(stored, "pinned_commit")
     _require(isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit) is not None, "no pinned commit")
     return rates
@@ -145,6 +162,15 @@ def _record(ledger: Ledger, stored: dict[str, Any], rates: dict[str, float]) -> 
     add("disagreeing", count(headline["disagree_counts"]["1e-09"]), "headline.P.disagree_counts.1e-09")
     add("rate", sig(100 * headline["disagree_rate"], 4), "headline.P.disagree_rate")
     add("max-abs-diff", sig(headline["max_abs_diff"], 4), "headline.P.max_abs_diff")
+    peak = stored["largest_by_label"]["A"]
+    add("max-abs-diff-division", peak["division"], "largest_by_label.A.division")
+    ledger.derive(
+        "diverge-max-abs-diff-month",
+        f"{peak['year']}-{peak['month']:02d}",
+        f"{calendar.month_name[peak['month']]} {peak['year']}",
+        [RESULTS29],
+        "largest_by_label.A.year and month",
+    )
     for hid, fields in OBSERVED.items():
         result, h = stored["hypotheses"][hid], hid.lower()
         add(f"{h}-passed", "pass" if result["pass"] else "fail", f"hypotheses.{hid}.pass")
@@ -157,6 +183,9 @@ def _record(ledger: Ledger, stored: dict[str, Any], rates: dict[str, float]) -> 
         pct(stored["category_changes"]["share_of_disagreeing_months"]),
         "category_changes.share_of_disagreeing_months",
     )
+    of_all = stored["category_changes"]["months"] / headline["months"]
+    how = "category_changes.months over headline.P.months"
+    ledger.derive("diverge-category-share-of-all", of_all, pct(of_all), [RESULTS29], how)
     for name in sorted(stored["attribution"]["episodes_by_label"]):
         for unit in ("episodes", "months"):
             value = stored["attribution"][f"{unit}_by_label"][name]

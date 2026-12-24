@@ -15,35 +15,35 @@ The spell recursion is one module whose input is a Z-Index series, so any Z-Inde
 For gridded input a block path runs the recursion over many cells together.
 Each month, masks select one branch of the state machine per active cell, without a loop over cells.
 
-Three decisions, recorded in ADR-0030 in the repository, set the library apart from \texttt{pdi.f} or bring it back to it.
+Three decisions, recorded in ADR-0030 in the repository, set the library apart from \texttt{pdi.f} or restore agreement with it.
 At the end of a record \texttt{pdi.f} flushes the months still undecided.
-A stale high-water mark makes it rewrite months that a closed spell had already resolved, and it gives every flushed month the PMDI of the final month.
+A stale high-water mark makes it rewrite months that a closed spell had already resolved, and, for a record that ends in December, it gives every flushed month the PMDI of the final month.
 The library flushes only the months still pending and gives each its own PMDI; these two are deliberate departures.
 The third decision is a correction toward \texttt{pdi.f}: the recursion stops at the last real month of a record that ends before December, as \texttt{pdi.f} does, and the padding of the final calendar year never enters it.
-Without the first two, appending data to a record could change months that a spell had resolved long before.
+Without the first, appending data to a record could change months that a spell had resolved long before.
 Section~\ref{sec:validation} measures the months they change.
 
 \subsection{Rust kernels}
 An optional compiled backend ports the loops and state machines of the Palmer family: the water balance, $K'$ and $\bar D$, the raw Z-Index and the spell recursion.
 Python uses NumPy for the CAFEC ratios, the ratio inside $K'$ and the normalization of $K$.
-The kernels live in a pure-Rust crate that knows nothing of Python.
-A second crate holds the bindings and no algorithm.
+The kernels form a pure-Rust crate that has no Python dependency.
+A second crate contains the bindings and no algorithm.
 
-One module imports the extension, inside a guard.
-Without it every computation runs in Python. Both backends share the public API and numerical contract.
-A shared gate admits only plain, aligned double-precision data, and the module that owns the computation adds its own rule: a scalar AWC goes to Rust only when it is a Python \texttt{int} or \texttt{float} or a NumPy \texttt{float64}.
+A single module imports the extension conditionally.
+Without the extension, every computation runs in Python. Both backends share the public API and numerical contract.
+A shared gate admits only plain, aligned double-precision data, and only when NumPy's floating-point error policy is set to \texttt{ignore}. Under NumPy's default policy, every call stays in Python.
 Input that the kernels do not accept keeps the Python path, which computes it or raises its own error.
 A runtime error in the extension propagates and is never retried silently in Python.
 
 The Python recursion advances all active cells together.
 The Rust kernel runs the same state machine one cell at a time, with the same branch order and the same exact comparisons with zero.
-The Python functions stay, directly testable, as the oracle for the kernels until a separate decision retires them.
+The Python functions remain directly testable and serve as the oracle for the kernels until a separate decision retires them.
 
 \subsection{Numerical contract}
 The registry sets both relative and absolute tolerances to $1\times10^{-10}$.
 The parity tests also require matching signs, zeros and NaN positions.
 The recursion branches on exact comparisons with zero and on fixed thresholds.
-A difference of one unit in the last place upstream of such a comparison could therefore flip a branch and move an index by much more than the tolerance, and agreement on one set of inputs does not exclude that on another.
+A difference of one unit in the last place upstream of such a comparison could therefore change the branch taken and move an index by much more than the tolerance, and agreement on one set of inputs does not exclude that on another.
 We test all \ledger{divisions} divisions and series with values on selected spell thresholds and one unit in the last place to either side.
 Both compare outputs, not the internal state of the recursion, so they show that outputs agree, not that two paths took the same branch.
 Section~\ref{sec:reproducibility} reports the division results for each release target.

@@ -1,4 +1,35 @@
-% budget: 450
+% budget: 415
 % Sources: docs/research/reference-papers/gridded-palmer-conus.md. The second-machine rerun is #1639.
 \section{Demonstration at CONUS scale}\label{sec:demonstration}
-To be drafted.
+% ledger-allow: 1 1981 2024 2022 2012 6 64
+The same open implementation also supports applications that need finer spatial detail than the climate divisions provide.
+We computed the standard indices at \ledger{conus-land-cells} land cells across the contiguous United States (CONUS).
+We used monthly nClimGrid precipitation and temperature (\url{https://doi.org/10.7289/V5SX6B56}), Thornthwaite potential evapotranspiration and available water capacity from the upper metre of the gridded National Soil Survey Geographic Database (\url{https://doi.org/10.5066/P9TI3IS8}), with a floor of 1~in.
+The whole analysis window, January 1981 through December 2024, served as the calibration period.
+The standard calculation completed at every land cell.
+
+Figure~\ref{fig:july} compares the July 2012 drought at two spatial resolutions.
+The gridded field resolves variation within divisions that a single divisional value cannot show.
+To compare monthly series, we assigned each cell to the climate division containing its centre (the first of two, where divisions overlap), left out the few in none, and averaged finite PDSI values with weights proportional to the cosine of latitude.
+For each division we computed the median absolute difference from nClimDiv over the common period, January 1981 through December 2022 (Fig.~\ref{fig:divisions}).
+Across \ledger{conus-divisions} divisions the medians ranged from \ledger{conus-pdsi-mad-min-short} to \ledger{conus-pdsi-mad-max-short} PDSI units, with a median of \ledger{conus-pdsi-mad-median-short}.
+The median Pearson correlation was \ledger{conus-pdsi-r-median-short}.
+Close tracking in time can thus coexist with substantial differences in severity.
+Computing an index before spatial averaging changes the order of nonlinear operations, and the two products also differ in PE formulation, soil constants, start date, calibration period and perhaps climate data. We did not separate these effects.
+
+We repeated the calculation on Linux x86-64 using the same frozen source files as on macOS arm64; each machine prepared its own inputs from them.
+The two study revisions and their environments are recorded in the run manifests.
+At the compared land cells, \ledger{machine-total} stored single-precision values differed across the four series, comprising \ledger{machine-pdsi} PDSI, \ledger{machine-phdi} PHDI, \ledger{machine-pmdi} PMDI and \ledger{machine-zindex} Z-Index values.
+The maximum absolute difference was \ledger{machine-max-short}. This is numerical agreement at storage precision, with no claim of bitwise identity or comparison outside the land mask.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{../../docs/research/reference-papers/manuscript-2/figures/figure-conus-drought-month.pdf}
+\caption{July 2012 PDSI across CONUS from (a) the cellwise calculation and (b) nClimDiv, with each division's value displayed on the same grid. Brown indicates dry conditions and green wet conditions. Both panels use a common scale centred on zero and saturated at $\pm 6$ PDSI units.}\label{fig:july}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{../../docs/research/reference-papers/manuscript-2/figures/figure-conus-division-difference.pdf}
+\caption{Median absolute monthly difference in PDSI units between the latitude-weighted mean of grid cells in each division and its published nClimDiv series, January 1981 to December 2022. Each division has one colour. Larger values show greater disagreement irrespective of which series was drier.}\label{fig:divisions}
+\end{figure}
