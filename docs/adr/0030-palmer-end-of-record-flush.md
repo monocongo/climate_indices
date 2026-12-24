@@ -110,8 +110,7 @@ updates this record's status line.
   the maximum PMDI difference falls from 5.5748 to 1.7026, the PDSI mean from 0.0432 to
   0.0428, and the PMDI median from 0.0191 to 0.0190; the PDSI median (0.0127) and the 86.2%
   within 0.05 are unchanged. `tests/test_nclimdiv_reference.py` records the new measurements.
-- **NCEI's later program keeps the behaviour of decision 1 and has that of decision 2** (added
-  2026-12-24). `pdi_v2.f90`, dated 2024-01-22, still rewrites resolved months at the end of a
+- **NCEI's later program agrees with decision 2 and not with decision 1** (added 2026-12-24). `pdi_v2.f90`, dated 2024-01-22, still rewrites resolved months at the end of a
   record, but gives each pending month its own PMDI. The operational product shows the same: in the
   files of 2026-12-07 its PDSI differs from the library's in 137 of 544,552 months, all in the last
   24, and its PMDI in none. The difference is temporary: in a record that was cut in December 2022
