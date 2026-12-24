@@ -57,8 +57,9 @@ rejects unrecognized declarations.
   against, and it must fall inside the input's year coverage. A window the
   record does not cover is clamped by the gamma, Pearson Type III, log-logistic,
   GEV and beta fits, the empirical ranking and SPAI, which emit
-  `CalibrationPeriodClampedWarning`, and the xarray result's `calibration_year_initial` and `calibration_year_final`
-  attributes name the years the fit used.
+  `CalibrationPeriodClampedWarning`, and the xarray result's
+  `calibration_year_initial` and `calibration_year_final` attributes name the
+  years the fit used.
 - Distribution fitting can emit `ShortCalibrationWarning` for periods shorter
   than 30 years. It can also warn about fitting reliability when more than 20%
   of the calibration values are missing.
@@ -101,13 +102,13 @@ rejects unrecognized declarations.
   output pinned at -3.09. SPEI substitutes the same zeroed parameters and does
   not enable that fallback. Use gamma for strongly zero-inflated
   precipitation, and inspect output and fit diagnostics.
-- SPI, SPEI, `standardized_index()`, EDDI, Palmer, and
+- SPI, SPEI, SPAI, `standardized_index()`, EDDI, Palmer, and
   `percentage_of_normal()` reject a reversed Calibration Period with
   `CalibrationPeriodError`, except in
   [one xarray case](troubleshooting.md#calibration-period-reversed-or-outside-the-record)
   that raises `InsufficientDataError`. Distribution fits and the empirical
-  ranking clamp a non-reversed window the record does not cover; EDDI, Palmer, and
-  `percentage_of_normal()` reject uncovered windows with
+  ranking clamp a non-reversed window the record does not cover; EDDI, Palmer,
+  and `percentage_of_normal()` reject uncovered windows with
   `CalibrationPeriodError`. On Dask-backed input EDDI and
   `percentage_of_normal()` raise it at the call, and Palmer raises it at
   compute. Supplied fitting parameters do not bypass the
@@ -218,9 +219,9 @@ warnings.filterwarnings("ignore", message="Mean of empty slice", category=Runtim
 | Dask `time` chunk | Not applicable | Enforced, except the PET adapters and `pci` | Not applicable |
 
 The coverage checks are index-specific: EDDI, Palmer, and percentage of normal
-reject uncovered windows. SPI and SPEI fits clamp them and emit
-`CalibrationPeriodClampedWarning`. Indices that accept a Calibration Period
-reject reversed windows; exception classes differ as described above.
+reject uncovered windows. Distribution fits and the empirical ranking clamp them
+and emit `CalibrationPeriodClampedWarning`. Indices that accept a Calibration
+Period reject reversed windows; exception classes differ as described above.
 
 ## See also
 
