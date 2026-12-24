@@ -4145,11 +4145,11 @@
    "study": "refimpl-37-gridded-palmer"
   },
   "docs/research/reference-papers/palmer-comparison-prereg.md": {
-   "sha256": "865aa7385461abd8316c1b9fba2f46bc2dc99c438dfe18d3b532ed2f4b1d808d",
+   "sha256": "b4b3ccfda0a6213c17b69ae2a6208f4bdbf5c5d7463c075ca7d87891c057137f",
    "study": "refimpl-31-palmer"
   },
   "docs/research/reference-papers/palmer-comparison.md": {
-   "sha256": "f8b9f85d2e88f6d34370233f695b3319cca7ee3a68c983105b06e6945ba2e686",
+   "sha256": "94695e5fbc12a1408d7800e63ea70fb25c171b470ac0f12415356989ad30f50d",
    "study": "refimpl-31-palmer"
   },
   "docs/research/reference-papers/palmer-recursion-divergence-results.json": {
