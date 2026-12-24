@@ -3411,6 +3411,8 @@ def palmer_pdsi(
         awc: Available water capacity (soil constant) in inches. A scalar, or a
             DataArray whose cell coordinates match the precipitation grid (its
             dimensions may be a subset of the precipitation's cell dimensions).
+            A masked, NaN, or negative value means the AWC is missing; a value from
+            0 to 1 acts as 1 inch, the surface layer's capacity.
         data_start_year: Initial year of the input dataset. Required for NumPy
             inputs; inferred from the first time coordinate for xarray inputs.
         calibration_year_initial: Initial year of the calibration period. Required
@@ -3441,10 +3443,10 @@ def palmer_pdsi(
             ``precips`` and ``pet`` share a cell dimension with differing coordinates.
         ValueError: If a NumPy call omits a required temporal parameter, or the
             precipitation and PET shapes are incompatible.
-        ConvergenceError: If a single series cannot be calibrated, or a
-            duration-factor override is unusable (see ``palmer.pdsi()``). An
-            xarray input with a cell dimension on any input does not raise for
-            calibration: the affected cells are NaN.
+        ConvergenceError: If a single series cannot be calibrated (for example,
+            its AWC is missing), or a duration-factor override is unusable (see
+            ``palmer.pdsi()``). An xarray input with a cell dimension on any
+            input does not raise for calibration: the affected cells are NaN.
 
     Notes:
         - A 3-D or higher xarray input normally reaches ``palmer.pdsi()`` as one
@@ -3551,6 +3553,9 @@ def palmer_pdsi(
             "precipitation's cell dimensions."
         )
     use_spatial_kernel, awc_for_ufunc = _spatial_kernel_cell_param(precips_da, awc, time_dim)
+    if isinstance(awc_for_ufunc, np.ndarray):
+        # np.vectorize, on the per-cell path, drops the mask of a scalar AWC
+        awc_for_ufunc = palmer._missing_awc_as_nan(awc_for_ufunc)
     kernel = _pdsi_kernel_for(precips_da, pet_da, awc, use_spatial_kernel)
 
     calculation_metadata: dict[str, Any] = {

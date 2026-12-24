@@ -1264,9 +1264,10 @@ def _palmers_scpdsi(
     ``scpdsi()`` rejects a spatial block and stays per-location (ADR-0011), so a
     grid chunk loops over its cells -- the CLI's multiprocessing already
     parallelizes chunks -- while a divisions call computes its one location
-    directly. A location whose calibration cannot fit usable duration factors
-    (``ConvergenceError``/``InsufficientDataError``) is left missing instead of
-    aborting the run, matching the all-missing shortcut in ``palmer.pdsi()``.
+    directly. A location without an AWC, or whose calibration cannot fit usable
+    duration factors (``ConvergenceError``/``InsufficientDataError``), is left
+    missing instead of aborting the run, matching the all-missing shortcut in
+    ``palmer.pdsi()``.
 
     :param precips: precipitation block, time-major when spatial_time_major
     :param pet: PET block matching precips

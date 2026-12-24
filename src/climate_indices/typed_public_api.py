@@ -1064,6 +1064,8 @@ def pdsi(
             ``precips``.
         awc: Available water capacity (soil constant) in inches. A scalar, a NumPy
             array, or a DataArray whose cell coordinates match the precipitation grid.
+            A masked, NaN, or negative value means the AWC is missing; a value from
+            0 to 1 acts as 1 inch, the surface layer's capacity.
         data_start_year: Initial year of the input dataset (required for NumPy,
             optional for xarray).
         calibration_year_initial: Initial year of the calibration period (required
