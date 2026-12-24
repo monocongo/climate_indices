@@ -240,6 +240,16 @@ def test_process_comparison_counts_which_run_matches_the_product():
 # --- the stored records -----------------------------------------------------
 
 
+def test_extension_counts_what_the_longer_record_confirms():
+    library = {name: np.zeros((2, 4)) for name in ("pdsi", "phdi")}
+    cut = {"pdsi": np.array([[0, 0, 2.0, -1.0], [0, 0, 0, 3.0]]), "phdi": np.zeros((2, 4))}
+    # the added months settle the first difference as the library had it, keep the second, and move the third
+    extended = {"pdsi": np.array([[0, 0, 0.0, -1.0, 9], [0, 0, 0, 1.0, 9]]), "phdi": np.zeros((2, 5))}
+    found = programs.after_extension(cut=cut, library_cut=library, extended=extended, limit=0.0101)
+    assert found["pdsi"] == {"months": 3, "divisions": 2, "max_abs": 3.0, "returned_to_the_library": 1, "kept": 1}
+    assert found["phdi"]["months"] == 0
+
+
 def test_calibration_comparison_gives_the_line_and_what_calibration_leaves():
     change = np.array([-2.0, -1.0, 0.0, 1.0])
     assert calibration.against_grid(change, 0.5 * change + 0.25) == {
@@ -321,6 +331,13 @@ def test_later_ncei_program_reproduces_the_product_and_the_library_up_to_the_rec
     }
     assert v2["pe_against_ours"]["over_0.0051"] == 0
     assert v2["outputs_unchanged_in_reversed_division_order"] is True
+
+
+def test_an_extended_record_gives_the_library_value_in_every_month_that_ncei_overwrites(programs_record):
+    found = programs_record["pdi_v2"]["record_cut_in_2022_then_extended"]
+    for index, months in (("pdsi", 185), ("phdi", 20)):
+        assert found[index]["months"] == found[index]["returned_to_the_library"] == months
+        assert found[index]["kept"] == 0
 
 
 def test_product_has_the_value_of_one_process_per_division(programs_record):

@@ -222,6 +222,25 @@ def within(run: matched.Series, product: matched.Series, limit: float) -> dict[s
     return out
 
 
+def after_extension(
+    *, cut: matched.Series, library_cut: matched.Series, extended: matched.Series, limit: float
+) -> dict[str, dict[str, float | int]]:
+    """Where a program and the library differ on a cut record, which of the two the longer record confirms."""
+    out = {}
+    for name in ("pdsi", "phdi"):
+        gap = np.abs(cut[name] - library_cut[name])
+        apart = gap > limit
+        later = extended[name][:, : gap.shape[1]]
+        out[name] = {
+            "months": int(apart.sum()),
+            "divisions": int(apart.any(axis=1).sum()),
+            "max_abs": matched._number(gap.max()),
+            "returned_to_the_library": int((np.abs(later - library_cut[name])[apart] <= limit).sum()),
+            "kept": int((np.abs(later - cut[name])[apart] <= limit).sum()),
+        }
+    return out
+
+
 # --- the run ----------------------------------------------------------------
 
 
@@ -236,24 +255,31 @@ def programs_document(archive: Path, *, work: Path) -> dict[str, Any]:
 
     # pdi_v2.f90, unchanged, with the divisions in file order and in the opposite order
     v2 = build(sources["pdi_v2.f90"], work / "pdi_v2", FLAGS)
-    files = control_files(**period)
-    elements = {
-        "data/tmpc02dv.": element_rows(temperature, divisions=divisions, element=2, missing=-99.90),
-        "data/pcpn01dv.": element_rows(precips, divisions=divisions, element=1, missing=-9.99),
-    }
     constants = soil.read_text().splitlines(keepends=True)
-    orders = {"v2": constants, "v2-reversed": constants[::-1]}
+    to_2022 = {"last_year": START + PAPER_MONTHS // 12 - 1, "last_month": 12}
+    runs = {"v2": (period, constants), "v2-reversed": (period, constants[::-1]), "v2-to-2022": (to_2022, constants)}
     with concurrent.futures.ThreadPoolExecutor() as pool:
-        for done in [pool.submit(run_v2, v2, work / name, files, elements, order) for name, order in orders.items()]:
-            done.result()
+        jobs = []
+        for name, (end, order) in runs.items():
+            length = (end["last_year"] - START) * 12 + end["last_month"]
+            elements = {
+                "data/tmpc02dv.": element_rows(temperature[:, :length], divisions=divisions, element=2, missing=-99.90),
+                "data/pcpn01dv.": element_rows(precips[:, :length], divisions=divisions, element=1, missing=-9.99),
+            }
+            jobs.append(pool.submit(run_v2, v2, work / name, control_files(**end), elements, order))
+        for job in jobs:
+            job.result()
     outputs = {name: read_v2(work / "v2/meta" / file, divisions, months) for name, file in V2_FILES.items()}
+    cut = {name: read_v2(work / "v2-to-2022/meta" / file, divisions, PAPER_MONTHS) for name, file in V2_FILES.items()}
     same_order = [
         sorted((work / "v2/meta" / file).read_text().splitlines())
         == sorted((work / "v2-reversed/meta" / file).read_text().splitlines())
         for file in V2_OUTPUTS
     ]
     v2_pe = read_v2(work / "v2/meta/pedat.div", divisions, months)
-    library = matched.run_library(precips, pet, soils[2024][:, 0] + 1.0)
+    awc = soils[2024][:, 0] + 1.0
+    library = matched.run_library(precips, pet, awc)
+    library_cut = matched.run_library(precips[:, :PAPER_MONTHS], pet[:, :PAPER_MONTHS], awc)
 
     # pdi.f, with the 2024 constants
     edited = set_period(sources["pdi.f"].read_text(), **period)
@@ -270,15 +296,14 @@ def programs_document(archive: Path, *, work: Path) -> dict[str, Any]:
         rows_p = fortran_rows(precips, divisions=divisions, missing=-9.99, supplied=supplied)
         together = run_pdi_f(executable, soil, rows_t, rows_p, divisions, months)
         apart = per_division(executable, soil, rows_t, rows_p, divisions, months)
-        to_2022 = slice(None, PAPER_MONTHS)
         pdi_f[name] = {
             "flags": list(flags),
             "one_process": matched.by_period(together, product),
             "per_division": matched.by_period(apart, product),
             "pdsi_1895-2022_where_the_processes_differ": compare_processes(
-                one_process=together["pdsi"][:, to_2022],
-                per_division=apart["pdsi"][:, to_2022],
-                product=product["pdsi"][:, to_2022],
+                one_process=together["pdsi"][:, :PAPER_MONTHS],
+                per_division=apart["pdsi"][:, :PAPER_MONTHS],
+                product=product["pdsi"][:, :PAPER_MONTHS],
             ),
         }
     version = subprocess.run(["gfortran", "--version"], check=True, capture_output=True, text=True)  # nosec B603 B607
@@ -297,6 +322,9 @@ def programs_document(archive: Path, *, work: Path) -> dict[str, Any]:
                 "max_abs": matched._number(np.abs(v2_pe - pet).max()),
             },
             "outputs_unchanged_in_reversed_division_order": all(same_order),
+            "record_cut_in_2022_then_extended": after_extension(
+                cut=cut, library_cut=library_cut, extended=outputs, limit=0.0101
+            ),
         },
         "pdi_f": pdi_f,
     }
