@@ -38,6 +38,9 @@ The Rust crate `climate-indices` is not released again.
 - **`kbdi()`, `cffwis()` and `antecedent_precipitation_index()`** accept Dask-backed input
   with a zero-length time axis, which raised `ZeroDivisionError`. `cffwis()` still raises an
   error there if it reads latitude from a coordinate that spans several chunks (#1929).
+- **`eddi()` and `percentage_of_normal()`** on Dask-backed input raise `CalibrationPeriodError` at the call for a
+  Calibration Period that the record does not cover, as they do on eager input. 3.4.0 returned an array labelled with
+  years that were never used, and raised only at compute (#1969).
 - **`CITATION.cff`** carries the author's ORCID iD. The placeholder in 3.4.0 made Zenodo
   reject that release (#1804).
 - **`THIRD_PARTY_NOTICES.md`** and the crate `LICENSE` in the repository carry the PyETo
