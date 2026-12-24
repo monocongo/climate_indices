@@ -2,7 +2,7 @@
 
 The table goes from the inputs of the registered comparison to those that NCEI has published, one change at a time.
 The text says "every division and month", so a record with an exception stops the build. Sources:
-``matched.json`` and ``ncei-programs.json`` of ``intercomparison/studies/palmer-matched-inputs``.
+``matched.json``, ``ncei-programs.json`` and ``calibration.json`` of ``intercomparison/studies/palmer-matched-inputs``.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ from _pipeline import (
 )
 
 RECORD, PROGRAMS = RESULTS_MATCHED / "matched.json", RESULTS_MATCHED / "ncei-programs.json"
+CALIBRATION = RESULTS_MATCHED / "calibration.json"
 INDEX_LABELS = {"pdsi": "PDSI", "phdi": "PHDI", "pmdi": "PMDI", "z": "Z-Index"}
 TO_2022, WHOLE, RESOLVED = "1895-2022", "whole_record", "without_last_24_months"
 # each row adds one change to the row above it
@@ -100,6 +101,26 @@ def _numbers(ledger: Ledger, record: dict[str, Any], programs: dict[str, Any], l
         add(f"matched-isolation-{run.replace('_', '-')}", f"{metric}.{run}_share", value, pct(value), source=PROGRAMS)
 
 
+def _calibration(ledger: Ledger, record: dict[str, Any], inputs: dict[str, Any]) -> None:
+    """The run that changes only the calibration period, against the grid of Section 8."""
+    if record["environment"]["git_dirty"] or record["inputs"] != inputs:
+        raise SystemExit("calibration.json has other inputs, or comes from a checkout with uncommitted files")
+    found = record["mean_difference_against_grid"]
+    if found["pearson_r"] < 0.99 or abs(found["slope_of_grid_on_calibration"] - 1) > 0.02:
+        raise SystemExit("the calibration period alone no longer gives the grid's mean differences")
+    for key, name, text in (
+        ("r", "pearson_r", "{:.3f}"),
+        ("slope", "slope_of_grid_on_calibration", "{:.2f}"),
+        ("grid-mean", "median_abs_grid", "{:.2f}"),
+        ("left", "median_abs_grid_minus_calibration", "{:.2f}"),
+    ):
+        path = f"mean_difference_against_grid.{name}"
+        ledger.add(f"calibration-only-{key}", found[name], text.format(found[name]), CALIBRATION, path)
+    middle = record["summary_across_divisions"]["median_abs_difference"]["median"]
+    path = "summary_across_divisions.median_abs_difference.median"
+    ledger.add("calibration-only-median-abs", middle, f"{middle:.1f}", CALIBRATION, path)
+
+
 def _counted(value: int) -> tuple[int, str]:
     return value, count(value)
 
@@ -116,6 +137,7 @@ def render(out: Path, ledger: Ledger) -> None:
     year, month = record["record"]["last_month"].split("-")
     last_month = f"{MONTHS[int(month) - 1]} {year}"
     _numbers(ledger, record, programs, last_month)
+    _calibration(ledger, ledger.json(CALIBRATION, STUDY_MATCHED), record["inputs"])
 
     def row(label: str, key: str, metric: str, values: dict[str, Any]) -> list[str]:
         return [

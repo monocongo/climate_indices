@@ -1,0 +1,2599 @@
+{
+  "backend": "python",
+  "calibration_years": [
+    1981,
+    2024
+  ],
+  "environment": {
+    "git_commit": "5599ccacc412b7d0c2989fa16c583a038e4fc78b",
+    "git_dirty": false,
+    "numpy": "2.4.6",
+    "pandas": "3.1.2",
+    "platform": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+    "python": "3.14.7",
+    "scipy": "1.17.1",
+    "uv_lock_sha256": "25f069df8d05094c9d6ef839f4d896cd8b677623272be7bb8aa0dbff0fef727f"
+  },
+  "grid": {
+    "path": "docs/research/reference-papers/gridded-palmer-conus-divisions.json",
+    "sha256": "75728abe1b0971e4581451e21721075d7ad90da2c73b5a461e6a51256dea4d07"
+  },
+  "inputs": {
+    "pcpndv": {
+      "path": "dl-nclimdiv-current-20261207/pcpndv",
+      "sha256": "f8fb6e1026d12b9c7f0cf58f29adeb16107322f665b7b204fe2d039448a4f70b"
+    },
+    "pdsidv": {
+      "path": "dl-nclimdiv-current-20261207/pdsidv",
+      "sha256": "231af2020a242f503b49459016d6e6300ba4cb35e69b827931bdc4751d4a8519"
+    },
+    "phdidv": {
+      "path": "dl-nclimdiv-current-20261207/phdidv",
+      "sha256": "ebbb07f06c1a0cab28c2abd724ec3da3e5243a293a2c26690f220ae9448d4a8b"
+    },
+    "pmdidv": {
+      "path": "dl-nclimdiv-current-20261207/pmdidv",
+      "sha256": "873dbac93b077ec1c842821cfa2ac50877be1b4adc6313b8cc66a5d5ac5b5d54"
+    },
+    "soil_1998": {
+      "path": "dl-pdif/soilcnst.asc",
+      "sha256": "40fc3a55a0c91aa1f83ce753b45950b2dbebad7c2fb7d23c9e829416cae588c2"
+    },
+    "soil_2024": {
+      "path": "dl-v2data/soilconstdiv.",
+      "sha256": "3dfbb2759d6b7181bc395e475f481c96a4d6172d3bb4261c64c4183ea6a1190d"
+    },
+    "tmpcdv": {
+      "path": "dl-nclimdiv-current-20261207/tmpcdv",
+      "sha256": "75957044bd7676bdb647159952e2d632b00a6548b069fa72eb64784cdedebf11"
+    },
+    "zndxdv": {
+      "path": "dl-nclimdiv-current-20261207/zndxdv",
+      "sha256": "ad26da96451a563c5a6239d18a3b0f0685be65f8972d4c3978be86fa1333142a"
+    }
+  },
+  "largest_mean_differences": {
+    "calibration": [
+      [
+        "3906",
+        -2.490951
+      ],
+      [
+        "3209",
+        -2.147596
+      ],
+      [
+        "3907",
+        -2.132974
+      ],
+      [
+        "3903",
+        -1.989794
+      ],
+      [
+        "3905",
+        -1.884734
+      ],
+      [
+        "2502",
+        -1.863192
+      ],
+      [
+        "3909",
+        -1.830011
+      ],
+      [
+        "3902",
+        -1.791847
+      ],
+      [
+        "3908",
+        -1.728614
+      ],
+      [
+        "2109",
+        -1.667688
+      ]
+    ],
+    "grid": [
+      [
+        "3906",
+        -2.479235
+      ],
+      [
+        "3907",
+        -2.139858
+      ],
+      [
+        "3209",
+        -2.12985
+      ],
+      [
+        "3903",
+        -1.929786
+      ],
+      [
+        "3905",
+        -1.856609
+      ],
+      [
+        "2502",
+        -1.842088
+      ],
+      [
+        "3902",
+        -1.839639
+      ],
+      [
+        "2109",
+        -1.774876
+      ],
+      [
+        "3908",
+        -1.75174
+      ],
+      [
+        "3909",
+        -1.743905
+      ]
+    ]
+  },
+  "max_abs_with_the_product_calibration": 0.005001,
+  "mean_difference_against_grid": {
+    "intercept": -0.017725,
+    "median_abs_calibration": 0.489881,
+    "median_abs_grid": 0.484685,
+    "median_abs_grid_minus_calibration": 0.043563,
+    "pearson_r": 0.995728,
+    "slope_of_grid_on_calibration": 0.996711
+  },
+  "per_division": {
+    "0101": {
+      "mean_difference": -0.47634694406683986,
+      "median_abs_difference": 0.3529932337370727,
+      "months": 504,
+      "pearson_r": 0.9510402873684872,
+      "share_within_0_5": 0.621031746031746
+    },
+    "0102": {
+      "mean_difference": -0.1845595672263201,
+      "median_abs_difference": 0.18809967405864844,
+      "months": 504,
+      "pearson_r": 0.9769777581940156,
+      "share_within_0_5": 0.8551587301587301
+    },
+    "0103": {
+      "mean_difference": -0.17396763131447657,
+      "median_abs_difference": 0.18763496756718517,
+      "months": 504,
+      "pearson_r": 0.9817257984648584,
+      "share_within_0_5": 0.8650793650793651
+    },
+    "0104": {
+      "mean_difference": -0.0857029035412568,
+      "median_abs_difference": 0.16107896815158695,
+      "months": 504,
+      "pearson_r": 0.9753247194735579,
+      "share_within_0_5": 0.9087301587301587
+    },
+    "0105": {
+      "mean_difference": 0.1800152656700007,
+      "median_abs_difference": 0.1993693764718174,
+      "months": 504,
+      "pearson_r": 0.9578531745204227,
+      "share_within_0_5": 0.875
+    },
+    "0106": {
+      "mean_difference": 0.013804121909454096,
+      "median_abs_difference": 0.16429244814057667,
+      "months": 504,
+      "pearson_r": 0.9650645551209402,
+      "share_within_0_5": 0.8988095238095238
+    },
+    "0107": {
+      "mean_difference": -0.09528723023077777,
+      "median_abs_difference": 0.23733738900582424,
+      "months": 504,
+      "pearson_r": 0.9554238243894222,
+      "share_within_0_5": 0.8273809523809523
+    },
+    "0108": {
+      "mean_difference": -0.12775595673935802,
+      "median_abs_difference": 0.15288403697515485,
+      "months": 504,
+      "pearson_r": 0.9623775829266973,
+      "share_within_0_5": 0.8968253968253969
+    },
+    "0201": {
+      "mean_difference": 0.9600146223670456,
+      "median_abs_difference": 0.8085056468277738,
+      "months": 504,
+      "pearson_r": 0.9284643461936053,
+      "share_within_0_5": 0.34325396825396826
+    },
+    "0202": {
+      "mean_difference": 1.3112259855643253,
+      "median_abs_difference": 1.1925426186508798,
+      "months": 504,
+      "pearson_r": 0.9312258194961799,
+      "share_within_0_5": 0.21825396825396826
+    },
+    "0203": {
+      "mean_difference": 0.7917188696607601,
+      "median_abs_difference": 0.6890453455835915,
+      "months": 504,
+      "pearson_r": 0.9577370929436988,
+      "share_within_0_5": 0.3948412698412698
+    },
+    "0204": {
+      "mean_difference": 1.3480612943905315,
+      "median_abs_difference": 1.2526680624679634,
+      "months": 504,
+      "pearson_r": 0.9393593011059008,
+      "share_within_0_5": 0.1884920634920635
+    },
+    "0205": {
+      "mean_difference": 0.47804116686151,
+      "median_abs_difference": 0.4019696778296946,
+      "months": 504,
+      "pearson_r": 0.9664076446969784,
+      "share_within_0_5": 0.6150793650793651
+    },
+    "0206": {
+      "mean_difference": 0.700533780362565,
+      "median_abs_difference": 0.5858077370900683,
+      "months": 504,
+      "pearson_r": 0.9584201602966771,
+      "share_within_0_5": 0.4027777777777778
+    },
+    "0207": {
+      "mean_difference": 0.4596593793813557,
+      "median_abs_difference": 0.4531659308802982,
+      "months": 504,
+      "pearson_r": 0.9880652878460235,
+      "share_within_0_5": 0.5376984126984127
+    },
+    "0301": {
+      "mean_difference": -0.30386276893169395,
+      "median_abs_difference": 0.20592425767876749,
+      "months": 504,
+      "pearson_r": 0.9658511807238601,
+      "share_within_0_5": 0.8472222222222222
+    },
+    "0302": {
+      "mean_difference": -0.39306960075114555,
+      "median_abs_difference": 0.24535635567787661,
+      "months": 504,
+      "pearson_r": 0.9641268036618657,
+      "share_within_0_5": 0.7658730158730159
+    },
+    "0303": {
+      "mean_difference": -0.21301021152174218,
+      "median_abs_difference": 0.171877681745218,
+      "months": 504,
+      "pearson_r": 0.9738140042109832,
+      "share_within_0_5": 0.9007936507936508
+    },
+    "0304": {
+      "mean_difference": -0.545618499956738,
+      "median_abs_difference": 0.3817239997073547,
+      "months": 504,
+      "pearson_r": 0.9541921033778478,
+      "share_within_0_5": 0.5932539682539683
+    },
+    "0305": {
+      "mean_difference": -0.36158114885587295,
+      "median_abs_difference": 0.1928860242623338,
+      "months": 504,
+      "pearson_r": 0.9475482214671184,
+      "share_within_0_5": 0.8234126984126984
+    },
+    "0306": {
+      "mean_difference": -0.08378106509873291,
+      "median_abs_difference": 0.12060886649585517,
+      "months": 504,
+      "pearson_r": 0.9720979397759985,
+      "share_within_0_5": 0.9067460317460317
+    },
+    "0307": {
+      "mean_difference": -0.5384207926693686,
+      "median_abs_difference": 0.39276203612838323,
+      "months": 504,
+      "pearson_r": 0.9711389584062904,
+      "share_within_0_5": 0.5753968253968254
+    },
+    "0308": {
+      "mean_difference": -0.5090011185202638,
+      "median_abs_difference": 0.34588068549906903,
+      "months": 504,
+      "pearson_r": 0.9447448936923287,
+      "share_within_0_5": 0.6666666666666666
+    },
+    "0309": {
+      "mean_difference": -0.24147987832968823,
+      "median_abs_difference": 0.15933196695494733,
+      "months": 504,
+      "pearson_r": 0.9384348402740544,
+      "share_within_0_5": 0.8373015873015873
+    },
+    "0401": {
+      "mean_difference": 0.4784952169226738,
+      "median_abs_difference": 0.36829797781330564,
+      "months": 504,
+      "pearson_r": 0.942825306841216,
+      "share_within_0_5": 0.6587301587301587
+    },
+    "0402": {
+      "mean_difference": 0.08633911609844981,
+      "median_abs_difference": 0.2989468871727503,
+      "months": 504,
+      "pearson_r": 0.9899612440636316,
+      "share_within_0_5": 0.7996031746031746
+    },
+    "0403": {
+      "mean_difference": 0.45619332770879145,
+      "median_abs_difference": 0.37738719673899246,
+      "months": 504,
+      "pearson_r": 0.9798740470475685,
+      "share_within_0_5": 0.6071428571428571
+    },
+    "0404": {
+      "mean_difference": 0.582421902950303,
+      "median_abs_difference": 0.48431465536263807,
+      "months": 504,
+      "pearson_r": 0.9526697473357453,
+      "share_within_0_5": 0.5099206349206349
+    },
+    "0405": {
+      "mean_difference": 0.8059225849093721,
+      "median_abs_difference": 0.644875569827485,
+      "months": 504,
+      "pearson_r": 0.9479105033387563,
+      "share_within_0_5": 0.44246031746031744
+    },
+    "0406": {
+      "mean_difference": 1.255135772318414,
+      "median_abs_difference": 1.3140067924165963,
+      "months": 504,
+      "pearson_r": 0.955354023972342,
+      "share_within_0_5": 0.2619047619047619
+    },
+    "0407": {
+      "mean_difference": 0.8325935269930199,
+      "median_abs_difference": 0.7310185103197886,
+      "months": 504,
+      "pearson_r": 0.959974503865524,
+      "share_within_0_5": 0.31547619047619047
+    },
+    "0501": {
+      "mean_difference": 0.04068662525861459,
+      "median_abs_difference": 0.1441173387646899,
+      "months": 504,
+      "pearson_r": 0.9800844774542997,
+      "share_within_0_5": 0.9365079365079365
+    },
+    "0502": {
+      "mean_difference": 0.3973265708065825,
+      "median_abs_difference": 0.33651823461330044,
+      "months": 504,
+      "pearson_r": 0.9809166323427355,
+      "share_within_0_5": 0.7599206349206349
+    },
+    "0503": {
+      "mean_difference": 0.29360586648053366,
+      "median_abs_difference": 0.16746817578741047,
+      "months": 504,
+      "pearson_r": 0.9508669816772831,
+      "share_within_0_5": 0.8412698412698413
+    },
+    "0504": {
+      "mean_difference": -0.13861366906253103,
+      "median_abs_difference": 0.12702521499108593,
+      "months": 504,
+      "pearson_r": 0.9875116385628634,
+      "share_within_0_5": 0.9742063492063492
+    },
+    "0505": {
+      "mean_difference": 0.3652130031990453,
+      "median_abs_difference": 0.29050301910245935,
+      "months": 504,
+      "pearson_r": 0.9798328482717376,
+      "share_within_0_5": 0.8313492063492064
+    },
+    "0601": {
+      "mean_difference": -0.23926965076636933,
+      "median_abs_difference": 0.21857275636279416,
+      "months": 504,
+      "pearson_r": 0.9565444008760883,
+      "share_within_0_5": 0.7777777777777778
+    },
+    "0602": {
+      "mean_difference": -0.24019855023119174,
+      "median_abs_difference": 0.15745086303086453,
+      "months": 504,
+      "pearson_r": 0.9684120531443677,
+      "share_within_0_5": 0.8174603174603174
+    },
+    "0603": {
+      "mean_difference": 0.02905798252325802,
+      "median_abs_difference": 0.1634882847029182,
+      "months": 504,
+      "pearson_r": 0.9741376828889221,
+      "share_within_0_5": 0.8988095238095238
+    },
+    "0701": {
+      "mean_difference": -0.015777668400543225,
+      "median_abs_difference": 0.11796870073662213,
+      "months": 504,
+      "pearson_r": 0.9799044232130661,
+      "share_within_0_5": 0.9265873015873016
+    },
+    "0702": {
+      "mean_difference": 0.27970751792736165,
+      "median_abs_difference": 0.2148448308281623,
+      "months": 504,
+      "pearson_r": 0.9745964516283857,
+      "share_within_0_5": 0.8452380952380952
+    },
+    "0801": {
+      "mean_difference": 0.2616390639878481,
+      "median_abs_difference": 0.19267066298400057,
+      "months": 504,
+      "pearson_r": 0.9680484790977616,
+      "share_within_0_5": 0.8154761904761905
+    },
+    "0802": {
+      "mean_difference": 0.43289081634782517,
+      "median_abs_difference": 0.34675106358780095,
+      "months": 504,
+      "pearson_r": 0.9709209837768686,
+      "share_within_0_5": 0.7123015873015873
+    },
+    "0803": {
+      "mean_difference": 0.7204081631483633,
+      "median_abs_difference": 0.595506084971902,
+      "months": 504,
+      "pearson_r": 0.9511273853614829,
+      "share_within_0_5": 0.42658730158730157
+    },
+    "0804": {
+      "mean_difference": 0.465546447558347,
+      "median_abs_difference": 0.3783494881163929,
+      "months": 504,
+      "pearson_r": 0.9680819483318095,
+      "share_within_0_5": 0.6527777777777778
+    },
+    "0805": {
+      "mean_difference": 0.3633584965750722,
+      "median_abs_difference": 0.28572210835549283,
+      "months": 504,
+      "pearson_r": 0.9697414037549319,
+      "share_within_0_5": 0.7380952380952381
+    },
+    "0806": {
+      "mean_difference": 0.16656912657975137,
+      "median_abs_difference": 0.15259803180218157,
+      "months": 504,
+      "pearson_r": 0.9746139323215384,
+      "share_within_0_5": 0.9146825396825397
+    },
+    "0807": {
+      "mean_difference": 0.8457967705231294,
+      "median_abs_difference": 0.6429761093850134,
+      "months": 504,
+      "pearson_r": 0.9184881126208234,
+      "share_within_0_5": 0.4007936507936508
+    },
+    "0901": {
+      "mean_difference": 0.13609972710126286,
+      "median_abs_difference": 0.17744351750149973,
+      "months": 504,
+      "pearson_r": 0.9624698952141026,
+      "share_within_0_5": 0.878968253968254
+    },
+    "0902": {
+      "mean_difference": -0.03185794116966274,
+      "median_abs_difference": 0.24919782838452198,
+      "months": 504,
+      "pearson_r": 0.9389555490203173,
+      "share_within_0_5": 0.7718253968253969
+    },
+    "0903": {
+      "mean_difference": 0.41099055440333276,
+      "median_abs_difference": 0.3781872732395507,
+      "months": 504,
+      "pearson_r": 0.9565022827808562,
+      "share_within_0_5": 0.6746031746031746
+    },
+    "0904": {
+      "mean_difference": 0.2307191735367167,
+      "median_abs_difference": 0.33470902810308123,
+      "months": 504,
+      "pearson_r": 0.9481922917443386,
+      "share_within_0_5": 0.7162698412698413
+    },
+    "0905": {
+      "mean_difference": -0.0016999702137892848,
+      "median_abs_difference": 0.3284580389936488,
+      "months": 504,
+      "pearson_r": 0.958476021285288,
+      "share_within_0_5": 0.6964285714285714
+    },
+    "0906": {
+      "mean_difference": 0.20009257598986388,
+      "median_abs_difference": 0.2861470238253191,
+      "months": 504,
+      "pearson_r": 0.9817303869005948,
+      "share_within_0_5": 0.7301587301587301
+    },
+    "0907": {
+      "mean_difference": 0.19231255990582968,
+      "median_abs_difference": 0.2539705323694399,
+      "months": 504,
+      "pearson_r": 0.9570875415807484,
+      "share_within_0_5": 0.7916666666666666
+    },
+    "0908": {
+      "mean_difference": 0.3054917682045348,
+      "median_abs_difference": 0.25709309632184674,
+      "months": 504,
+      "pearson_r": 0.9642157837850797,
+      "share_within_0_5": 0.7579365079365079
+    },
+    "0909": {
+      "mean_difference": 0.558348321169005,
+      "median_abs_difference": 0.4707057713384055,
+      "months": 504,
+      "pearson_r": 0.9328902076457699,
+      "share_within_0_5": 0.5376984126984127
+    },
+    "1001": {
+      "mean_difference": 0.3553488878323776,
+      "median_abs_difference": 0.26068675396796537,
+      "months": 504,
+      "pearson_r": 0.9322773758444094,
+      "share_within_0_5": 0.7063492063492064
+    },
+    "1002": {
+      "mean_difference": 0.4111432517966905,
+      "median_abs_difference": 0.242725752780105,
+      "months": 504,
+      "pearson_r": 0.953641184912729,
+      "share_within_0_5": 0.7023809523809523
+    },
+    "1003": {
+      "mean_difference": 0.43418071690048454,
+      "median_abs_difference": 0.254728776507009,
+      "months": 504,
+      "pearson_r": 0.9607077797509807,
+      "share_within_0_5": 0.6904761904761905
+    },
+    "1004": {
+      "mean_difference": 0.6392856395235618,
+      "median_abs_difference": 0.4917486373824673,
+      "months": 504,
+      "pearson_r": 0.950221929683706,
+      "share_within_0_5": 0.5158730158730159
+    },
+    "1005": {
+      "mean_difference": 0.6453641858374533,
+      "median_abs_difference": 0.4888713237152188,
+      "months": 504,
+      "pearson_r": 0.9662911286290778,
+      "share_within_0_5": 0.5099206349206349
+    },
+    "1006": {
+      "mean_difference": 0.6414470728636446,
+      "median_abs_difference": 0.5243823920835713,
+      "months": 504,
+      "pearson_r": 0.9693379130309261,
+      "share_within_0_5": 0.4603174603174603
+    },
+    "1007": {
+      "mean_difference": 0.5865565548028494,
+      "median_abs_difference": 0.47991657039757485,
+      "months": 504,
+      "pearson_r": 0.9796709909267068,
+      "share_within_0_5": 0.5119047619047619
+    },
+    "1008": {
+      "mean_difference": 0.32150665645951976,
+      "median_abs_difference": 0.216826792773067,
+      "months": 504,
+      "pearson_r": 0.9646251539874956,
+      "share_within_0_5": 0.7162698412698413
+    },
+    "1009": {
+      "mean_difference": 0.37118321812676286,
+      "median_abs_difference": 0.43254651707983094,
+      "months": 504,
+      "pearson_r": 0.9852038331188888,
+      "share_within_0_5": 0.5376984126984127
+    },
+    "1010": {
+      "mean_difference": -0.10916734331627453,
+      "median_abs_difference": 0.1074245032238812,
+      "months": 504,
+      "pearson_r": 0.9913242989101868,
+      "share_within_0_5": 0.9623015873015873
+    },
+    "1101": {
+      "mean_difference": -1.0217983847375487,
+      "median_abs_difference": 0.8080451605164163,
+      "months": 504,
+      "pearson_r": 0.914708362538413,
+      "share_within_0_5": 0.3115079365079365
+    },
+    "1102": {
+      "mean_difference": -0.932792416097486,
+      "median_abs_difference": 0.8597251359392707,
+      "months": 504,
+      "pearson_r": 0.941290200015741,
+      "share_within_0_5": 0.30158730158730157
+    },
+    "1103": {
+      "mean_difference": -0.6695495793402391,
+      "median_abs_difference": 0.4873703588808067,
+      "months": 504,
+      "pearson_r": 0.9538569310785199,
+      "share_within_0_5": 0.501984126984127
+    },
+    "1104": {
+      "mean_difference": -0.6863150396303916,
+      "median_abs_difference": 0.47913159637087455,
+      "months": 504,
+      "pearson_r": 0.9351926315773664,
+      "share_within_0_5": 0.5178571428571429
+    },
+    "1105": {
+      "mean_difference": -0.8169534145430867,
+      "median_abs_difference": 0.6290365208993722,
+      "months": 504,
+      "pearson_r": 0.9245373300820556,
+      "share_within_0_5": 0.3948412698412698
+    },
+    "1106": {
+      "mean_difference": -0.7372241935967886,
+      "median_abs_difference": 0.6489254544042707,
+      "months": 504,
+      "pearson_r": 0.9532512995253007,
+      "share_within_0_5": 0.39285714285714285
+    },
+    "1107": {
+      "mean_difference": -0.9423342518443414,
+      "median_abs_difference": 0.7249899023464238,
+      "months": 504,
+      "pearson_r": 0.8964030776421891,
+      "share_within_0_5": 0.35912698412698413
+    },
+    "1108": {
+      "mean_difference": -0.539276597672427,
+      "median_abs_difference": 0.43777502572386356,
+      "months": 504,
+      "pearson_r": 0.9680544522199299,
+      "share_within_0_5": 0.5615079365079365
+    },
+    "1109": {
+      "mean_difference": -0.7276596449686361,
+      "median_abs_difference": 0.6182214743154717,
+      "months": 504,
+      "pearson_r": 0.9473562187685985,
+      "share_within_0_5": 0.40674603174603174
+    },
+    "1201": {
+      "mean_difference": -0.7144349864683958,
+      "median_abs_difference": 0.5166198507067304,
+      "months": 504,
+      "pearson_r": 0.9349600107007114,
+      "share_within_0_5": 0.48412698412698413
+    },
+    "1202": {
+      "mean_difference": -0.6270481699606637,
+      "median_abs_difference": 0.519352662809602,
+      "months": 504,
+      "pearson_r": 0.9527150590403273,
+      "share_within_0_5": 0.49007936507936506
+    },
+    "1203": {
+      "mean_difference": -0.8018501254145329,
+      "median_abs_difference": 0.6585337367713717,
+      "months": 504,
+      "pearson_r": 0.9354083001662833,
+      "share_within_0_5": 0.40476190476190477
+    },
+    "1204": {
+      "mean_difference": -0.8887937825502293,
+      "median_abs_difference": 0.7302878130627231,
+      "months": 504,
+      "pearson_r": 0.9138897709827412,
+      "share_within_0_5": 0.34523809523809523
+    },
+    "1205": {
+      "mean_difference": -1.075261925521035,
+      "median_abs_difference": 0.8520746214270699,
+      "months": 504,
+      "pearson_r": 0.9002716207345309,
+      "share_within_0_5": 0.24404761904761904
+    },
+    "1206": {
+      "mean_difference": -0.6318217835654392,
+      "median_abs_difference": 0.5610086626551087,
+      "months": 504,
+      "pearson_r": 0.9585445637801301,
+      "share_within_0_5": 0.44841269841269843
+    },
+    "1207": {
+      "mean_difference": -0.8357049712001928,
+      "median_abs_difference": 0.7298979130762784,
+      "months": 504,
+      "pearson_r": 0.9430671247910932,
+      "share_within_0_5": 0.3333333333333333
+    },
+    "1208": {
+      "mean_difference": -0.9872772316377963,
+      "median_abs_difference": 0.8637576547574116,
+      "months": 504,
+      "pearson_r": 0.916079118002799,
+      "share_within_0_5": 0.32936507936507936
+    },
+    "1209": {
+      "mean_difference": -1.1813554123374643,
+      "median_abs_difference": 1.115462994458592,
+      "months": 504,
+      "pearson_r": 0.9035100176597115,
+      "share_within_0_5": 0.2261904761904762
+    },
+    "1301": {
+      "mean_difference": -1.1011997319571494,
+      "median_abs_difference": 1.0542170707702754,
+      "months": 504,
+      "pearson_r": 0.9643921499942291,
+      "share_within_0_5": 0.19246031746031747
+    },
+    "1302": {
+      "mean_difference": -1.142739724424782,
+      "median_abs_difference": 1.0554901365972176,
+      "months": 504,
+      "pearson_r": 0.9458825056188394,
+      "share_within_0_5": 0.20634920634920634
+    },
+    "1303": {
+      "mean_difference": -1.4121646081287083,
+      "median_abs_difference": 1.3818788119192722,
+      "months": 504,
+      "pearson_r": 0.9344308079271434,
+      "share_within_0_5": 0.15079365079365079
+    },
+    "1304": {
+      "mean_difference": -1.0353619522682724,
+      "median_abs_difference": 0.9435731054070813,
+      "months": 504,
+      "pearson_r": 0.9595395002798568,
+      "share_within_0_5": 0.20833333333333334
+    },
+    "1305": {
+      "mean_difference": -0.9619599449123639,
+      "median_abs_difference": 0.8200260008106623,
+      "months": 504,
+      "pearson_r": 0.9522422661795342,
+      "share_within_0_5": 0.26785714285714285
+    },
+    "1306": {
+      "mean_difference": -0.6413631434444843,
+      "median_abs_difference": 0.446276067958732,
+      "months": 504,
+      "pearson_r": 0.9567581337595876,
+      "share_within_0_5": 0.5357142857142857
+    },
+    "1307": {
+      "mean_difference": -0.7595937896028968,
+      "median_abs_difference": 0.6487383992829642,
+      "months": 504,
+      "pearson_r": 0.9474223208992952,
+      "share_within_0_5": 0.4146825396825397
+    },
+    "1308": {
+      "mean_difference": -0.7777539952119408,
+      "median_abs_difference": 0.588194995614973,
+      "months": 504,
+      "pearson_r": 0.9425662437202902,
+      "share_within_0_5": 0.4107142857142857
+    },
+    "1309": {
+      "mean_difference": -0.6490789633223248,
+      "median_abs_difference": 0.5120503001918562,
+      "months": 504,
+      "pearson_r": 0.9691998725407298,
+      "share_within_0_5": 0.49206349206349204
+    },
+    "1401": {
+      "mean_difference": -0.1962706903710862,
+      "median_abs_difference": 0.15885721332119696,
+      "months": 504,
+      "pearson_r": 0.9879458984738255,
+      "share_within_0_5": 0.8650793650793651
+    },
+    "1402": {
+      "mean_difference": -0.3796329781730218,
+      "median_abs_difference": 0.29991358056006867,
+      "months": 504,
+      "pearson_r": 0.9800522242044898,
+      "share_within_0_5": 0.7440476190476191
+    },
+    "1403": {
+      "mean_difference": -0.5073515050109645,
+      "median_abs_difference": 0.3339710921436492,
+      "months": 504,
+      "pearson_r": 0.964904785690254,
+      "share_within_0_5": 0.621031746031746
+    },
+    "1404": {
+      "mean_difference": -0.21221777297690478,
+      "median_abs_difference": 0.17922490133766866,
+      "months": 504,
+      "pearson_r": 0.9880764095389949,
+      "share_within_0_5": 0.8869047619047619
+    },
+    "1405": {
+      "mean_difference": -0.6371252900789712,
+      "median_abs_difference": 0.3984888958661079,
+      "months": 504,
+      "pearson_r": 0.9475281854488657,
+      "share_within_0_5": 0.5714285714285714
+    },
+    "1406": {
+      "mean_difference": -0.7456293907118539,
+      "median_abs_difference": 0.43727578243420584,
+      "months": 504,
+      "pearson_r": 0.9127612362950517,
+      "share_within_0_5": 0.5317460317460317
+    },
+    "1407": {
+      "mean_difference": -0.4907802550154236,
+      "median_abs_difference": 0.34611172064076257,
+      "months": 504,
+      "pearson_r": 0.9713536776752577,
+      "share_within_0_5": 0.6587301587301587
+    },
+    "1408": {
+      "mean_difference": -0.8505486901531853,
+      "median_abs_difference": 0.7302213130147972,
+      "months": 504,
+      "pearson_r": 0.946460633374115,
+      "share_within_0_5": 0.30158730158730157
+    },
+    "1409": {
+      "mean_difference": -1.0124230751492083,
+      "median_abs_difference": 0.7685410497016143,
+      "months": 504,
+      "pearson_r": 0.9132887933724179,
+      "share_within_0_5": 0.30357142857142855
+    },
+    "1501": {
+      "mean_difference": -0.7295240633045667,
+      "median_abs_difference": 0.5414469854521202,
+      "months": 504,
+      "pearson_r": 0.9276193094466255,
+      "share_within_0_5": 0.47023809523809523
+    },
+    "1502": {
+      "mean_difference": -0.55293548174161,
+      "median_abs_difference": 0.4373831610660698,
+      "months": 504,
+      "pearson_r": 0.9539846517558255,
+      "share_within_0_5": 0.5654761904761905
+    },
+    "1503": {
+      "mean_difference": -0.6883892246243691,
+      "median_abs_difference": 0.5252531617811064,
+      "months": 504,
+      "pearson_r": 0.949942438680159,
+      "share_within_0_5": 0.48412698412698413
+    },
+    "1504": {
+      "mean_difference": -0.7026848203829391,
+      "median_abs_difference": 0.538328950441227,
+      "months": 504,
+      "pearson_r": 0.9470086014126088,
+      "share_within_0_5": 0.46825396825396826
+    },
+    "1601": {
+      "mean_difference": -0.5762126412223145,
+      "median_abs_difference": 0.34787984107722875,
+      "months": 504,
+      "pearson_r": 0.9437205195380847,
+      "share_within_0_5": 0.5734126984126984
+    },
+    "1602": {
+      "mean_difference": -0.19226755896347328,
+      "median_abs_difference": 0.18663894235350154,
+      "months": 504,
+      "pearson_r": 0.9834613611956609,
+      "share_within_0_5": 0.8968253968253969
+    },
+    "1603": {
+      "mean_difference": -0.2933630446094779,
+      "median_abs_difference": 0.17207803372734498,
+      "months": 504,
+      "pearson_r": 0.9636011832467178,
+      "share_within_0_5": 0.8134920634920635
+    },
+    "1604": {
+      "mean_difference": -0.44948841554073593,
+      "median_abs_difference": 0.2063024117516826,
+      "months": 504,
+      "pearson_r": 0.9263563420385248,
+      "share_within_0_5": 0.6547619047619048
+    },
+    "1605": {
+      "mean_difference": -0.14240464337956135,
+      "median_abs_difference": 0.13573243402129287,
+      "months": 504,
+      "pearson_r": 0.9687687490271238,
+      "share_within_0_5": 0.875
+    },
+    "1606": {
+      "mean_difference": -0.026990524223629103,
+      "median_abs_difference": 0.25773484263060586,
+      "months": 504,
+      "pearson_r": 0.9211118607333149,
+      "share_within_0_5": 0.6904761904761905
+    },
+    "1607": {
+      "mean_difference": -0.16855399086553718,
+      "median_abs_difference": 0.19728107398566824,
+      "months": 504,
+      "pearson_r": 0.9678942559218272,
+      "share_within_0_5": 0.7996031746031746
+    },
+    "1608": {
+      "mean_difference": -0.026406784481528972,
+      "median_abs_difference": 0.19635166961190487,
+      "months": 504,
+      "pearson_r": 0.9670163621407415,
+      "share_within_0_5": 0.8234126984126984
+    },
+    "1609": {
+      "mean_difference": 0.221675314806319,
+      "median_abs_difference": 0.2412756772523117,
+      "months": 504,
+      "pearson_r": 0.9640709099682209,
+      "share_within_0_5": 0.8154761904761905
+    },
+    "1701": {
+      "mean_difference": -0.6726860127300978,
+      "median_abs_difference": 0.46881017578323547,
+      "months": 504,
+      "pearson_r": 0.9445549735933052,
+      "share_within_0_5": 0.5218253968253969
+    },
+    "1702": {
+      "mean_difference": -0.48898223137416486,
+      "median_abs_difference": 0.3499293635115156,
+      "months": 504,
+      "pearson_r": 0.9403172836465415,
+      "share_within_0_5": 0.6428571428571429
+    },
+    "1703": {
+      "mean_difference": -0.44570523928231887,
+      "median_abs_difference": 0.2894400448874155,
+      "months": 504,
+      "pearson_r": 0.9606175847194007,
+      "share_within_0_5": 0.6468253968253969
+    },
+    "1801": {
+      "mean_difference": 0.31375108542955166,
+      "median_abs_difference": 0.23470522159216606,
+      "months": 504,
+      "pearson_r": 0.9757556273442308,
+      "share_within_0_5": 0.7341269841269841
+    },
+    "1802": {
+      "mean_difference": 0.484708847056229,
+      "median_abs_difference": 0.3075132696699632,
+      "months": 504,
+      "pearson_r": 0.9496128628397628,
+      "share_within_0_5": 0.6587301587301587
+    },
+    "1803": {
+      "mean_difference": 0.33717935077852845,
+      "median_abs_difference": 0.22896055027699241,
+      "months": 504,
+      "pearson_r": 0.9335131337489778,
+      "share_within_0_5": 0.7638888888888888
+    },
+    "1804": {
+      "mean_difference": 0.006523099334600246,
+      "median_abs_difference": 0.1707322090796385,
+      "months": 504,
+      "pearson_r": 0.9846301035618361,
+      "share_within_0_5": 0.9067460317460317
+    },
+    "1805": {
+      "mean_difference": 0.2844844821842425,
+      "median_abs_difference": 0.19608868072316532,
+      "months": 504,
+      "pearson_r": 0.9605811712373006,
+      "share_within_0_5": 0.8690476190476191
+    },
+    "1806": {
+      "mean_difference": -0.10221724820668412,
+      "median_abs_difference": 0.13808117029481037,
+      "months": 504,
+      "pearson_r": 0.9739989875680244,
+      "share_within_0_5": 0.8928571428571429
+    },
+    "1807": {
+      "mean_difference": -0.09050846564363164,
+      "median_abs_difference": 0.09766710711861329,
+      "months": 504,
+      "pearson_r": 0.9901802036676182,
+      "share_within_0_5": 0.8928571428571429
+    },
+    "1808": {
+      "mean_difference": -0.21150648180416115,
+      "median_abs_difference": 0.15839993089003013,
+      "months": 504,
+      "pearson_r": 0.9813229810103297,
+      "share_within_0_5": 0.8670634920634921
+    },
+    "1901": {
+      "mean_difference": -0.3264664107338221,
+      "median_abs_difference": 0.19036687653751722,
+      "months": 504,
+      "pearson_r": 0.9330324664563987,
+      "share_within_0_5": 0.75
+    },
+    "1902": {
+      "mean_difference": -0.5538816100866325,
+      "median_abs_difference": 0.4036874447476449,
+      "months": 504,
+      "pearson_r": 0.9344610896907695,
+      "share_within_0_5": 0.5813492063492064
+    },
+    "1903": {
+      "mean_difference": -0.6910691363838372,
+      "median_abs_difference": 0.43953646000597735,
+      "months": 504,
+      "pearson_r": 0.8918326147944388,
+      "share_within_0_5": 0.5456349206349206
+    },
+    "2001": {
+      "mean_difference": 0.23876082664774562,
+      "median_abs_difference": 0.221528486467362,
+      "months": 504,
+      "pearson_r": 0.9724682802372994,
+      "share_within_0_5": 0.8373015873015873
+    },
+    "2002": {
+      "mean_difference": -0.12113954974643192,
+      "median_abs_difference": 0.18158339236867094,
+      "months": 504,
+      "pearson_r": 0.9665535479952975,
+      "share_within_0_5": 0.8412698412698413
+    },
+    "2003": {
+      "mean_difference": -0.5095703333634513,
+      "median_abs_difference": 0.35943492951273015,
+      "months": 504,
+      "pearson_r": 0.9478218046762539,
+      "share_within_0_5": 0.5952380952380952
+    },
+    "2004": {
+      "mean_difference": -0.19282959486943466,
+      "median_abs_difference": 0.14426248463175845,
+      "months": 504,
+      "pearson_r": 0.9727860665025051,
+      "share_within_0_5": 0.9166666666666666
+    },
+    "2005": {
+      "mean_difference": -1.0463940169593788,
+      "median_abs_difference": 0.8835809376639613,
+      "months": 504,
+      "pearson_r": 0.912041700513446,
+      "share_within_0_5": 0.32341269841269843
+    },
+    "2006": {
+      "mean_difference": -1.095789071677831,
+      "median_abs_difference": 0.9107455917672396,
+      "months": 504,
+      "pearson_r": 0.8917126109053977,
+      "share_within_0_5": 0.2718253968253968
+    },
+    "2007": {
+      "mean_difference": -1.217788714715667,
+      "median_abs_difference": 1.0088724115006085,
+      "months": 504,
+      "pearson_r": 0.8824553301874813,
+      "share_within_0_5": 0.2619047619047619
+    },
+    "2008": {
+      "mean_difference": -0.8412351136779199,
+      "median_abs_difference": 0.6646880894153415,
+      "months": 504,
+      "pearson_r": 0.9211961416502296,
+      "share_within_0_5": 0.39285714285714285
+    },
+    "2009": {
+      "mean_difference": -1.1421855320704821,
+      "median_abs_difference": 0.9636834234984815,
+      "months": 504,
+      "pearson_r": 0.8889567162409862,
+      "share_within_0_5": 0.2896825396825397
+    },
+    "2010": {
+      "mean_difference": -1.0939592372545899,
+      "median_abs_difference": 0.8510361587274319,
+      "months": 504,
+      "pearson_r": 0.8747200452460284,
+      "share_within_0_5": 0.34325396825396826
+    },
+    "2101": {
+      "mean_difference": -1.006769477079089,
+      "median_abs_difference": 0.9549250333230235,
+      "months": 504,
+      "pearson_r": 0.9637807723081099,
+      "share_within_0_5": 0.19047619047619047
+    },
+    "2102": {
+      "mean_difference": -0.21524043735681175,
+      "median_abs_difference": 0.16878529775759898,
+      "months": 504,
+      "pearson_r": 0.9790308564896336,
+      "share_within_0_5": 0.8095238095238095
+    },
+    "2103": {
+      "mean_difference": 0.18180661014148286,
+      "median_abs_difference": 0.12644866894723855,
+      "months": 504,
+      "pearson_r": 0.9763816601248619,
+      "share_within_0_5": 0.9027777777777778
+    },
+    "2104": {
+      "mean_difference": -1.481353453311749,
+      "median_abs_difference": 1.242789135087301,
+      "months": 504,
+      "pearson_r": 0.9192301766921817,
+      "share_within_0_5": 0.12103174603174603
+    },
+    "2105": {
+      "mean_difference": -0.9128283898649691,
+      "median_abs_difference": 0.8604199046648857,
+      "months": 504,
+      "pearson_r": 0.972022000080179,
+      "share_within_0_5": 0.21428571428571427
+    },
+    "2106": {
+      "mean_difference": -0.5369492724122867,
+      "median_abs_difference": 0.5176874680828816,
+      "months": 504,
+      "pearson_r": 0.9830384893558247,
+      "share_within_0_5": 0.47619047619047616
+    },
+    "2107": {
+      "mean_difference": -1.5933722788411175,
+      "median_abs_difference": 1.5150588887855374,
+      "months": 504,
+      "pearson_r": 0.9526036354506924,
+      "share_within_0_5": 0.0873015873015873
+    },
+    "2108": {
+      "mean_difference": -1.552752138767762,
+      "median_abs_difference": 1.5538095970059125,
+      "months": 504,
+      "pearson_r": 0.9473796556599576,
+      "share_within_0_5": 0.11904761904761904
+    },
+    "2109": {
+      "mean_difference": -1.6676875488443885,
+      "median_abs_difference": 1.6469633380978301,
+      "months": 504,
+      "pearson_r": 0.9162134452813531,
+      "share_within_0_5": 0.0992063492063492
+    },
+    "2201": {
+      "mean_difference": -0.31018886218036595,
+      "median_abs_difference": 0.2517424285280111,
+      "months": 504,
+      "pearson_r": 0.9567652170633744,
+      "share_within_0_5": 0.8134920634920635
+    },
+    "2202": {
+      "mean_difference": -0.5365236737080378,
+      "median_abs_difference": 0.4808465247682958,
+      "months": 504,
+      "pearson_r": 0.9562688522973735,
+      "share_within_0_5": 0.5218253968253969
+    },
+    "2203": {
+      "mean_difference": -0.6594071295058388,
+      "median_abs_difference": 0.4812407261367999,
+      "months": 504,
+      "pearson_r": 0.8916121596290305,
+      "share_within_0_5": 0.5119047619047619
+    },
+    "2204": {
+      "mean_difference": -0.28905823119146495,
+      "median_abs_difference": 0.1923128955745177,
+      "months": 504,
+      "pearson_r": 0.9643850796118384,
+      "share_within_0_5": 0.8412698412698413
+    },
+    "2205": {
+      "mean_difference": -0.47912974737451247,
+      "median_abs_difference": 0.3489406027730846,
+      "months": 504,
+      "pearson_r": 0.9450074510578491,
+      "share_within_0_5": 0.6547619047619048
+    },
+    "2206": {
+      "mean_difference": -0.2241027869734425,
+      "median_abs_difference": 0.20113517308664047,
+      "months": 504,
+      "pearson_r": 0.9642884561985221,
+      "share_within_0_5": 0.8432539682539683
+    },
+    "2207": {
+      "mean_difference": -0.45570058244838824,
+      "median_abs_difference": 0.28815629686157873,
+      "months": 504,
+      "pearson_r": 0.8983492181242546,
+      "share_within_0_5": 0.6706349206349206
+    },
+    "2208": {
+      "mean_difference": -0.31402872715045,
+      "median_abs_difference": 0.18140873970380833,
+      "months": 504,
+      "pearson_r": 0.944839256060167,
+      "share_within_0_5": 0.7757936507936508
+    },
+    "2209": {
+      "mean_difference": -0.17796287996087107,
+      "median_abs_difference": 0.15397353144783987,
+      "months": 504,
+      "pearson_r": 0.9610903422235128,
+      "share_within_0_5": 0.8670634920634921
+    },
+    "2210": {
+      "mean_difference": -0.1600734646446502,
+      "median_abs_difference": 0.16483936822226947,
+      "months": 504,
+      "pearson_r": 0.9509905958838168,
+      "share_within_0_5": 0.8055555555555556
+    },
+    "2301": {
+      "mean_difference": -0.8146355267266693,
+      "median_abs_difference": 0.6043643612839303,
+      "months": 504,
+      "pearson_r": 0.929282466055125,
+      "share_within_0_5": 0.4384920634920635
+    },
+    "2302": {
+      "mean_difference": -1.0638033111400869,
+      "median_abs_difference": 0.8801206646177535,
+      "months": 504,
+      "pearson_r": 0.9202733471023377,
+      "share_within_0_5": 0.3134920634920635
+    },
+    "2303": {
+      "mean_difference": -0.8812971829599923,
+      "median_abs_difference": 0.7064087706759808,
+      "months": 504,
+      "pearson_r": 0.9408506807762949,
+      "share_within_0_5": 0.33134920634920634
+    },
+    "2304": {
+      "mean_difference": -0.8737306327438953,
+      "median_abs_difference": 0.6637694936732794,
+      "months": 504,
+      "pearson_r": 0.915587996283101,
+      "share_within_0_5": 0.375
+    },
+    "2305": {
+      "mean_difference": -0.800935831039969,
+      "median_abs_difference": 0.640254895083186,
+      "months": 504,
+      "pearson_r": 0.9317572641228418,
+      "share_within_0_5": 0.35912698412698413
+    },
+    "2306": {
+      "mean_difference": -0.3148882388278592,
+      "median_abs_difference": 0.24702084202784813,
+      "months": 504,
+      "pearson_r": 0.9670417118476243,
+      "share_within_0_5": 0.7916666666666666
+    },
+    "2401": {
+      "mean_difference": 0.6542402956529265,
+      "median_abs_difference": 0.3297591805832426,
+      "months": 504,
+      "pearson_r": 0.9272103656603923,
+      "share_within_0_5": 0.5952380952380952
+    },
+    "2402": {
+      "mean_difference": 0.3358973490759469,
+      "median_abs_difference": 0.22790031991542126,
+      "months": 504,
+      "pearson_r": 0.9736567679444317,
+      "share_within_0_5": 0.7242063492063492
+    },
+    "2403": {
+      "mean_difference": 0.544836327835685,
+      "median_abs_difference": 0.41673949313425007,
+      "months": 504,
+      "pearson_r": 0.9580126230839966,
+      "share_within_0_5": 0.5833333333333334
+    },
+    "2404": {
+      "mean_difference": 0.48697883187372176,
+      "median_abs_difference": 0.433426502075712,
+      "months": 504,
+      "pearson_r": 0.9818952205418366,
+      "share_within_0_5": 0.5793650793650794
+    },
+    "2405": {
+      "mean_difference": 0.49400595760986044,
+      "median_abs_difference": 0.3189226118041095,
+      "months": 504,
+      "pearson_r": 0.9741047091642736,
+      "share_within_0_5": 0.7142857142857143
+    },
+    "2406": {
+      "mean_difference": -0.28121290903369645,
+      "median_abs_difference": 0.21381543535938163,
+      "months": 504,
+      "pearson_r": 0.9501780846614418,
+      "share_within_0_5": 0.9027777777777778
+    },
+    "2407": {
+      "mean_difference": -0.36275597766841533,
+      "median_abs_difference": 0.24067511534458153,
+      "months": 504,
+      "pearson_r": 0.976867921957747,
+      "share_within_0_5": 0.7003968253968254
+    },
+    "2501": {
+      "mean_difference": -0.05724252576429948,
+      "median_abs_difference": 0.30022939022372724,
+      "months": 504,
+      "pearson_r": 0.9894451882971723,
+      "share_within_0_5": 0.751984126984127
+    },
+    "2502": {
+      "mean_difference": -1.8631922195206956,
+      "median_abs_difference": 1.8097000394547385,
+      "months": 504,
+      "pearson_r": 0.9510748489851957,
+      "share_within_0_5": 0.07738095238095238
+    },
+    "2503": {
+      "mean_difference": -1.525636631680937,
+      "median_abs_difference": 1.5119416878523628,
+      "months": 504,
+      "pearson_r": 0.9592837999868522,
+      "share_within_0_5": 0.08333333333333333
+    },
+    "2505": {
+      "mean_difference": -1.2194392059654586,
+      "median_abs_difference": 1.0573845298240183,
+      "months": 504,
+      "pearson_r": 0.9666613652702156,
+      "share_within_0_5": 0.16666666666666666
+    },
+    "2506": {
+      "mean_difference": -1.112040075355397,
+      "median_abs_difference": 0.9799797085916442,
+      "months": 504,
+      "pearson_r": 0.9565987103586446,
+      "share_within_0_5": 0.14285714285714285
+    },
+    "2507": {
+      "mean_difference": -0.4482556737864835,
+      "median_abs_difference": 0.26747490841346,
+      "months": 504,
+      "pearson_r": 0.9781956222756282,
+      "share_within_0_5": 0.6587301587301587
+    },
+    "2508": {
+      "mean_difference": -0.8495808631670008,
+      "median_abs_difference": 0.7321315801193682,
+      "months": 504,
+      "pearson_r": 0.9679183318254444,
+      "share_within_0_5": 0.2857142857142857
+    },
+    "2509": {
+      "mean_difference": -0.24269329014747473,
+      "median_abs_difference": 0.25724512769001184,
+      "months": 504,
+      "pearson_r": 0.9902590024004142,
+      "share_within_0_5": 0.7996031746031746
+    },
+    "2601": {
+      "mean_difference": 0.3483723066997943,
+      "median_abs_difference": 0.42937760309962536,
+      "months": 504,
+      "pearson_r": 0.9749603185498782,
+      "share_within_0_5": 0.6051587301587301
+    },
+    "2602": {
+      "mean_difference": 0.7343418299475154,
+      "median_abs_difference": 0.6624488872298113,
+      "months": 504,
+      "pearson_r": 0.9757597618848467,
+      "share_within_0_5": 0.373015873015873
+    },
+    "2603": {
+      "mean_difference": 0.7601803703869785,
+      "median_abs_difference": 0.7168287009645833,
+      "months": 504,
+      "pearson_r": 0.9675989347879451,
+      "share_within_0_5": 0.3333333333333333
+    },
+    "2604": {
+      "mean_difference": 0.6343663731307229,
+      "median_abs_difference": 0.5217712337430351,
+      "months": 504,
+      "pearson_r": 0.9598544612891686,
+      "share_within_0_5": 0.48214285714285715
+    },
+    "2701": {
+      "mean_difference": -0.6024560441748642,
+      "median_abs_difference": 0.4121001522607016,
+      "months": 504,
+      "pearson_r": 0.9293359658909809,
+      "share_within_0_5": 0.5793650793650794
+    },
+    "2702": {
+      "mean_difference": -0.6840704266604813,
+      "median_abs_difference": 0.5087883554070181,
+      "months": 504,
+      "pearson_r": 0.9541867307504801,
+      "share_within_0_5": 0.49206349206349204
+    },
+    "2801": {
+      "mean_difference": -0.13763750810256747,
+      "median_abs_difference": 0.11635242324599515,
+      "months": 504,
+      "pearson_r": 0.967970433496866,
+      "share_within_0_5": 0.9166666666666666
+    },
+    "2802": {
+      "mean_difference": -0.09151790634985704,
+      "median_abs_difference": 0.11214286362564252,
+      "months": 504,
+      "pearson_r": 0.9841691262281789,
+      "share_within_0_5": 0.9345238095238095
+    },
+    "2803": {
+      "mean_difference": 0.032907974470811875,
+      "median_abs_difference": 0.11956742972107393,
+      "months": 504,
+      "pearson_r": 0.9861040442558683,
+      "share_within_0_5": 0.9345238095238095
+    },
+    "2901": {
+      "mean_difference": 0.8397405332952893,
+      "median_abs_difference": 0.7746412923334092,
+      "months": 504,
+      "pearson_r": 0.9546239773611045,
+      "share_within_0_5": 0.30357142857142855
+    },
+    "2902": {
+      "mean_difference": -0.07145307898469365,
+      "median_abs_difference": 0.2501517369386375,
+      "months": 504,
+      "pearson_r": 0.9964865082809714,
+      "share_within_0_5": 0.876984126984127
+    },
+    "2903": {
+      "mean_difference": 0.17381825115869157,
+      "median_abs_difference": 0.1796467415692209,
+      "months": 504,
+      "pearson_r": 0.9872261292392307,
+      "share_within_0_5": 0.9146825396825397
+    },
+    "2904": {
+      "mean_difference": 0.38734180057128387,
+      "median_abs_difference": 0.3154571885788675,
+      "months": 504,
+      "pearson_r": 0.9751428420594448,
+      "share_within_0_5": 0.6567460317460317
+    },
+    "2905": {
+      "mean_difference": 0.41952920463434207,
+      "median_abs_difference": 0.41465236826115287,
+      "months": 504,
+      "pearson_r": 0.9730200544175498,
+      "share_within_0_5": 0.5773809523809523
+    },
+    "2906": {
+      "mean_difference": 0.6308573559131803,
+      "median_abs_difference": 0.6187380755554268,
+      "months": 504,
+      "pearson_r": 0.9796339511791045,
+      "share_within_0_5": 0.4107142857142857
+    },
+    "2907": {
+      "mean_difference": 0.4720496522341177,
+      "median_abs_difference": 0.3795257414310853,
+      "months": 504,
+      "pearson_r": 0.9738736245291797,
+      "share_within_0_5": 0.5932539682539683
+    },
+    "2908": {
+      "mean_difference": 0.19129390954989814,
+      "median_abs_difference": 0.2984744511362033,
+      "months": 504,
+      "pearson_r": 0.9935961374675077,
+      "share_within_0_5": 0.7301587301587301
+    },
+    "3001": {
+      "mean_difference": -0.6663993707692942,
+      "median_abs_difference": 0.616510711980452,
+      "months": 504,
+      "pearson_r": 0.9192534776487772,
+      "share_within_0_5": 0.43452380952380953
+    },
+    "3002": {
+      "mean_difference": -0.8309609254137735,
+      "median_abs_difference": 0.5697472306178719,
+      "months": 504,
+      "pearson_r": 0.9055765171145446,
+      "share_within_0_5": 0.44642857142857145
+    },
+    "3003": {
+      "mean_difference": -0.49965340549745857,
+      "median_abs_difference": 0.39522479485062445,
+      "months": 504,
+      "pearson_r": 0.9378532485325066,
+      "share_within_0_5": 0.5853174603174603
+    },
+    "3004": {
+      "mean_difference": -0.05301782304967705,
+      "median_abs_difference": 0.12371118224120985,
+      "months": 504,
+      "pearson_r": 0.9824993243661939,
+      "share_within_0_5": 0.9345238095238095
+    },
+    "3005": {
+      "mean_difference": -0.49103274934965174,
+      "median_abs_difference": 0.3004133860331375,
+      "months": 504,
+      "pearson_r": 0.9342257281320354,
+      "share_within_0_5": 0.6527777777777778
+    },
+    "3006": {
+      "mean_difference": -0.7052172343987853,
+      "median_abs_difference": 0.6374944200030588,
+      "months": 504,
+      "pearson_r": 0.942490871293999,
+      "share_within_0_5": 0.39285714285714285
+    },
+    "3007": {
+      "mean_difference": -1.2050516602740495,
+      "median_abs_difference": 0.9843340698611864,
+      "months": 504,
+      "pearson_r": 0.8919205704749749,
+      "share_within_0_5": 0.251984126984127
+    },
+    "3008": {
+      "mean_difference": -0.7684938255442025,
+      "median_abs_difference": 0.6172087749556406,
+      "months": 504,
+      "pearson_r": 0.8978776478391612,
+      "share_within_0_5": 0.43253968253968256
+    },
+    "3009": {
+      "mean_difference": -0.9070264868617035,
+      "median_abs_difference": 0.8085446046120517,
+      "months": 504,
+      "pearson_r": 0.9028394484140162,
+      "share_within_0_5": 0.2976190476190476
+    },
+    "3010": {
+      "mean_difference": -1.1036752848759657,
+      "median_abs_difference": 1.0005140177244447,
+      "months": 504,
+      "pearson_r": 0.8896754372862519,
+      "share_within_0_5": 0.26785714285714285
+    },
+    "3101": {
+      "mean_difference": -0.06613997285999848,
+      "median_abs_difference": 0.17901715827652065,
+      "months": 504,
+      "pearson_r": 0.9830982678711798,
+      "share_within_0_5": 0.876984126984127
+    },
+    "3102": {
+      "mean_difference": -0.07660237740997868,
+      "median_abs_difference": 0.1593092494592711,
+      "months": 504,
+      "pearson_r": 0.9737220198845701,
+      "share_within_0_5": 0.8670634920634921
+    },
+    "3103": {
+      "mean_difference": 0.03230978502931477,
+      "median_abs_difference": 0.1575172378813947,
+      "months": 504,
+      "pearson_r": 0.9768125201118845,
+      "share_within_0_5": 0.9325396825396826
+    },
+    "3104": {
+      "mean_difference": 0.5839037653539656,
+      "median_abs_difference": 0.4353631304873071,
+      "months": 504,
+      "pearson_r": 0.9469873990349006,
+      "share_within_0_5": 0.5396825396825397
+    },
+    "3105": {
+      "mean_difference": 0.6684360152602031,
+      "median_abs_difference": 0.49623995130754806,
+      "months": 504,
+      "pearson_r": 0.9338548629339042,
+      "share_within_0_5": 0.5
+    },
+    "3106": {
+      "mean_difference": 0.10973636676242657,
+      "median_abs_difference": 0.22992567860717072,
+      "months": 504,
+      "pearson_r": 0.9587280395559273,
+      "share_within_0_5": 0.8273809523809523
+    },
+    "3107": {
+      "mean_difference": 0.013997305496813545,
+      "median_abs_difference": 0.11085380736862605,
+      "months": 504,
+      "pearson_r": 0.9837754403854302,
+      "share_within_0_5": 0.9484126984126984
+    },
+    "3108": {
+      "mean_difference": 0.15210277556043128,
+      "median_abs_difference": 0.14091730463305407,
+      "months": 504,
+      "pearson_r": 0.9674089472815391,
+      "share_within_0_5": 0.9226190476190477
+    },
+    "3201": {
+      "mean_difference": -0.33206757316778657,
+      "median_abs_difference": 0.286639978695139,
+      "months": 504,
+      "pearson_r": 0.9757574059349312,
+      "share_within_0_5": 0.8253968253968254
+    },
+    "3202": {
+      "mean_difference": -0.8250391494551407,
+      "median_abs_difference": 0.6713641533003125,
+      "months": 504,
+      "pearson_r": 0.9688700323594813,
+      "share_within_0_5": 0.3472222222222222
+    },
+    "3203": {
+      "mean_difference": -1.1178807103670223,
+      "median_abs_difference": 1.017640046678159,
+      "months": 504,
+      "pearson_r": 0.9604276055397868,
+      "share_within_0_5": 0.20238095238095238
+    },
+    "3204": {
+      "mean_difference": -0.6682856707121018,
+      "median_abs_difference": 0.4292706051809127,
+      "months": 504,
+      "pearson_r": 0.9463466513700425,
+      "share_within_0_5": 0.5714285714285714
+    },
+    "3205": {
+      "mean_difference": -1.1237956977656407,
+      "median_abs_difference": 0.9468617506968633,
+      "months": 504,
+      "pearson_r": 0.9574335307070715,
+      "share_within_0_5": 0.21825396825396826
+    },
+    "3206": {
+      "mean_difference": -1.525681449417217,
+      "median_abs_difference": 1.498478109238106,
+      "months": 504,
+      "pearson_r": 0.9615263776260367,
+      "share_within_0_5": 0.1111111111111111
+    },
+    "3207": {
+      "mean_difference": -0.11719636672506968,
+      "median_abs_difference": 0.16492881309332952,
+      "months": 504,
+      "pearson_r": 0.9630340964506658,
+      "share_within_0_5": 0.9067460317460317
+    },
+    "3208": {
+      "mean_difference": -1.2031310168899236,
+      "median_abs_difference": 0.9027174517548024,
+      "months": 504,
+      "pearson_r": 0.9556906562248217,
+      "share_within_0_5": 0.20436507936507936
+    },
+    "3209": {
+      "mean_difference": -2.1475963023836564,
+      "median_abs_difference": 1.9451527085035678,
+      "months": 504,
+      "pearson_r": 0.9469595432182261,
+      "share_within_0_5": 0.04563492063492063
+    },
+    "3301": {
+      "mean_difference": -0.777208277073158,
+      "median_abs_difference": 0.630406560278908,
+      "months": 504,
+      "pearson_r": 0.9272242368773616,
+      "share_within_0_5": 0.4226190476190476
+    },
+    "3302": {
+      "mean_difference": -0.9117358445334418,
+      "median_abs_difference": 0.7557868417463057,
+      "months": 504,
+      "pearson_r": 0.9104250715630564,
+      "share_within_0_5": 0.31746031746031744
+    },
+    "3303": {
+      "mean_difference": -0.9356938164788858,
+      "median_abs_difference": 0.8191990276613081,
+      "months": 504,
+      "pearson_r": 0.936992627739507,
+      "share_within_0_5": 0.30952380952380953
+    },
+    "3304": {
+      "mean_difference": -0.9508323357379145,
+      "median_abs_difference": 0.7824981876514113,
+      "months": 504,
+      "pearson_r": 0.9184355856654,
+      "share_within_0_5": 0.2876984126984127
+    },
+    "3305": {
+      "mean_difference": -0.5020250937851118,
+      "median_abs_difference": 0.3816380307051974,
+      "months": 504,
+      "pearson_r": 0.9595389739547361,
+      "share_within_0_5": 0.6567460317460317
+    },
+    "3306": {
+      "mean_difference": -0.6474088964781262,
+      "median_abs_difference": 0.5423663609384295,
+      "months": 504,
+      "pearson_r": 0.9525243576320668,
+      "share_within_0_5": 0.4642857142857143
+    },
+    "3307": {
+      "mean_difference": -0.5527952938015532,
+      "median_abs_difference": 0.3859624673489861,
+      "months": 504,
+      "pearson_r": 0.9550515185739384,
+      "share_within_0_5": 0.6170634920634921
+    },
+    "3308": {
+      "mean_difference": -0.5467730919887843,
+      "median_abs_difference": 0.2991536558081447,
+      "months": 504,
+      "pearson_r": 0.9126177425201458,
+      "share_within_0_5": 0.7400793650793651
+    },
+    "3309": {
+      "mean_difference": -0.2594806189839584,
+      "median_abs_difference": 0.1957291061925004,
+      "months": 504,
+      "pearson_r": 0.981436723858264,
+      "share_within_0_5": 0.8888888888888888
+    },
+    "3310": {
+      "mean_difference": -0.4381138595166693,
+      "median_abs_difference": 0.3480386579057747,
+      "months": 504,
+      "pearson_r": 0.9649465156174202,
+      "share_within_0_5": 0.748015873015873
+    },
+    "3401": {
+      "mean_difference": -0.33381081637706195,
+      "median_abs_difference": 0.2492632775178596,
+      "months": 504,
+      "pearson_r": 0.974539608674386,
+      "share_within_0_5": 0.7837301587301587
+    },
+    "3402": {
+      "mean_difference": -0.8141378997131493,
+      "median_abs_difference": 0.6221791888520151,
+      "months": 504,
+      "pearson_r": 0.946855938007522,
+      "share_within_0_5": 0.3948412698412698
+    },
+    "3403": {
+      "mean_difference": -0.9182874528418522,
+      "median_abs_difference": 0.7693429480327887,
+      "months": 504,
+      "pearson_r": 0.9340426673707227,
+      "share_within_0_5": 0.3055555555555556
+    },
+    "3404": {
+      "mean_difference": -0.6902970990757565,
+      "median_abs_difference": 0.5674857619925217,
+      "months": 504,
+      "pearson_r": 0.95924708556503,
+      "share_within_0_5": 0.4583333333333333
+    },
+    "3405": {
+      "mean_difference": -0.8623078453886607,
+      "median_abs_difference": 0.6732241465356712,
+      "months": 504,
+      "pearson_r": 0.9441580804754466,
+      "share_within_0_5": 0.4007936507936508
+    },
+    "3406": {
+      "mean_difference": -0.7624457157246333,
+      "median_abs_difference": 0.5103112033775894,
+      "months": 504,
+      "pearson_r": 0.902627503131148,
+      "share_within_0_5": 0.49404761904761907
+    },
+    "3407": {
+      "mean_difference": -0.6405467755515284,
+      "median_abs_difference": 0.4817729921277428,
+      "months": 504,
+      "pearson_r": 0.9604205559287878,
+      "share_within_0_5": 0.5158730158730159
+    },
+    "3408": {
+      "mean_difference": -0.6423942758444628,
+      "median_abs_difference": 0.48033939362110867,
+      "months": 504,
+      "pearson_r": 0.9620323630852033,
+      "share_within_0_5": 0.5138888888888888
+    },
+    "3409": {
+      "mean_difference": -0.4014233646047852,
+      "median_abs_difference": 0.2677234376033848,
+      "months": 504,
+      "pearson_r": 0.967852604820566,
+      "share_within_0_5": 0.7202380952380952
+    },
+    "3501": {
+      "mean_difference": 0.4967440137392129,
+      "median_abs_difference": 0.39787258402492437,
+      "months": 504,
+      "pearson_r": 0.9377853967291366,
+      "share_within_0_5": 0.6071428571428571
+    },
+    "3502": {
+      "mean_difference": 0.3432825166085503,
+      "median_abs_difference": 0.26928731844032516,
+      "months": 504,
+      "pearson_r": 0.9373041866965133,
+      "share_within_0_5": 0.7658730158730159
+    },
+    "3503": {
+      "mean_difference": 0.4403639807528722,
+      "median_abs_difference": 0.37185291135599485,
+      "months": 504,
+      "pearson_r": 0.9672442320133615,
+      "share_within_0_5": 0.6587301587301587
+    },
+    "3504": {
+      "mean_difference": 0.2233443156185553,
+      "median_abs_difference": 0.19055809648094424,
+      "months": 504,
+      "pearson_r": 0.9488804151327446,
+      "share_within_0_5": 0.8234126984126984
+    },
+    "3505": {
+      "mean_difference": 0.24100551247845212,
+      "median_abs_difference": 0.2569929984464089,
+      "months": 504,
+      "pearson_r": 0.9773334187131005,
+      "share_within_0_5": 0.8214285714285714
+    },
+    "3506": {
+      "mean_difference": 0.23467432806581912,
+      "median_abs_difference": 0.2125982055518465,
+      "months": 504,
+      "pearson_r": 0.9871507497356482,
+      "share_within_0_5": 0.8571428571428571
+    },
+    "3507": {
+      "mean_difference": 0.6819086168182293,
+      "median_abs_difference": 0.5374662409308868,
+      "months": 504,
+      "pearson_r": 0.9676158011746332,
+      "share_within_0_5": 0.4662698412698413
+    },
+    "3508": {
+      "mean_difference": 0.2742376832308353,
+      "median_abs_difference": 0.2600561549242807,
+      "months": 504,
+      "pearson_r": 0.9767470205151536,
+      "share_within_0_5": 0.7698412698412699
+    },
+    "3509": {
+      "mean_difference": 0.25098470866247297,
+      "median_abs_difference": 0.2622534245137107,
+      "months": 504,
+      "pearson_r": 0.9948483310549788,
+      "share_within_0_5": 0.8313492063492064
+    },
+    "3601": {
+      "mean_difference": -0.5295165295360023,
+      "median_abs_difference": 0.3576987905622987,
+      "months": 504,
+      "pearson_r": 0.952413050707449,
+      "share_within_0_5": 0.6150793650793651
+    },
+    "3602": {
+      "mean_difference": -0.4373590122465635,
+      "median_abs_difference": 0.2732185761691158,
+      "months": 504,
+      "pearson_r": 0.9166722346982581,
+      "share_within_0_5": 0.7400793650793651
+    },
+    "3603": {
+      "mean_difference": -0.264415903654977,
+      "median_abs_difference": 0.15854107947842588,
+      "months": 504,
+      "pearson_r": 0.9542389843007569,
+      "share_within_0_5": 0.8134920634920635
+    },
+    "3604": {
+      "mean_difference": -0.14009996102319394,
+      "median_abs_difference": 0.13624999118940162,
+      "months": 504,
+      "pearson_r": 0.973294577142523,
+      "share_within_0_5": 0.8472222222222222
+    },
+    "3605": {
+      "mean_difference": -0.5311236152490395,
+      "median_abs_difference": 0.27559025965502393,
+      "months": 504,
+      "pearson_r": 0.9512818835036415,
+      "share_within_0_5": 0.6706349206349206
+    },
+    "3606": {
+      "mean_difference": -0.871460842963019,
+      "median_abs_difference": 0.6756193664048309,
+      "months": 504,
+      "pearson_r": 0.9232001116845022,
+      "share_within_0_5": 0.34325396825396826
+    },
+    "3607": {
+      "mean_difference": -0.5775052357253889,
+      "median_abs_difference": 0.3415820903874376,
+      "months": 504,
+      "pearson_r": 0.9484225823394369,
+      "share_within_0_5": 0.6190476190476191
+    },
+    "3608": {
+      "mean_difference": -0.3261774165323143,
+      "median_abs_difference": 0.2010210404356097,
+      "months": 504,
+      "pearson_r": 0.984427215027147,
+      "share_within_0_5": 0.7321428571428571
+    },
+    "3609": {
+      "mean_difference": -0.6200821415416273,
+      "median_abs_difference": 0.48100192239952355,
+      "months": 504,
+      "pearson_r": 0.9569989144908533,
+      "share_within_0_5": 0.5138888888888888
+    },
+    "3610": {
+      "mean_difference": -0.5447283276643349,
+      "median_abs_difference": 0.4651505223154597,
+      "months": 504,
+      "pearson_r": 0.9351626668426528,
+      "share_within_0_5": 0.5317460317460317
+    },
+    "3701": {
+      "mean_difference": -0.6577456561075894,
+      "median_abs_difference": 0.4127179132327763,
+      "months": 504,
+      "pearson_r": 0.8927815921868392,
+      "share_within_0_5": 0.5615079365079365
+    },
+    "3801": {
+      "mean_difference": 0.38459149487649524,
+      "median_abs_difference": 0.29531990350564996,
+      "months": 504,
+      "pearson_r": 0.9582686007485275,
+      "share_within_0_5": 0.7658730158730159
+    },
+    "3802": {
+      "mean_difference": 0.5323173507956339,
+      "median_abs_difference": 0.44849212906721814,
+      "months": 504,
+      "pearson_r": 0.9692465128585765,
+      "share_within_0_5": 0.5535714285714286
+    },
+    "3803": {
+      "mean_difference": 0.553696987037658,
+      "median_abs_difference": 0.4618457217331695,
+      "months": 504,
+      "pearson_r": 0.9572166313275509,
+      "share_within_0_5": 0.5357142857142857
+    },
+    "3804": {
+      "mean_difference": -0.11578133157544737,
+      "median_abs_difference": 0.17407251659176687,
+      "months": 504,
+      "pearson_r": 0.9669180767649581,
+      "share_within_0_5": 0.8591269841269841
+    },
+    "3805": {
+      "mean_difference": 0.15057554953940586,
+      "median_abs_difference": 0.237965462544841,
+      "months": 504,
+      "pearson_r": 0.9775853137470507,
+      "share_within_0_5": 0.875
+    },
+    "3806": {
+      "mean_difference": 0.012343716009825468,
+      "median_abs_difference": 0.19294496637169017,
+      "months": 504,
+      "pearson_r": 0.9774261313916041,
+      "share_within_0_5": 0.9126984126984127
+    },
+    "3807": {
+      "mean_difference": 0.0026748297212009797,
+      "median_abs_difference": 0.22769050270179067,
+      "months": 504,
+      "pearson_r": 0.9599794504996602,
+      "share_within_0_5": 0.873015873015873
+    },
+    "3901": {
+      "mean_difference": -1.292907901423148,
+      "median_abs_difference": 0.9508954779634672,
+      "months": 504,
+      "pearson_r": 0.9670560998711683,
+      "share_within_0_5": 0.2619047619047619
+    },
+    "3902": {
+      "mean_difference": -1.7918470425463318,
+      "median_abs_difference": 1.5617210762879257,
+      "months": 504,
+      "pearson_r": 0.9345048924062983,
+      "share_within_0_5": 0.09722222222222222
+    },
+    "3903": {
+      "mean_difference": -1.9897944665898404,
+      "median_abs_difference": 1.8416690825942763,
+      "months": 504,
+      "pearson_r": 0.9440309715186208,
+      "share_within_0_5": 0.047619047619047616
+    },
+    "3904": {
+      "mean_difference": -1.046593026582056,
+      "median_abs_difference": 0.7835041376028119,
+      "months": 504,
+      "pearson_r": 0.9813537400817175,
+      "share_within_0_5": 0.30753968253968256
+    },
+    "3905": {
+      "mean_difference": -1.8847339271433905,
+      "median_abs_difference": 1.576740783230028,
+      "months": 504,
+      "pearson_r": 0.9629380886768298,
+      "share_within_0_5": 0.06349206349206349
+    },
+    "3906": {
+      "mean_difference": -2.4909506365764646,
+      "median_abs_difference": 2.4073089922796633,
+      "months": 504,
+      "pearson_r": 0.9126096215655592,
+      "share_within_0_5": 0.04365079365079365
+    },
+    "3907": {
+      "mean_difference": -2.132973868049577,
+      "median_abs_difference": 2.148020243803537,
+      "months": 504,
+      "pearson_r": 0.944217940232322,
+      "share_within_0_5": 0.05555555555555555
+    },
+    "3908": {
+      "mean_difference": -1.7286143597196524,
+      "median_abs_difference": 1.6991097130881125,
+      "months": 504,
+      "pearson_r": 0.9452517833668883,
+      "share_within_0_5": 0.08531746031746032
+    },
+    "3909": {
+      "mean_difference": -1.830010737263851,
+      "median_abs_difference": 1.6494990855137999,
+      "months": 504,
+      "pearson_r": 0.9487910079534166,
+      "share_within_0_5": 0.06349206349206349
+    },
+    "4001": {
+      "mean_difference": -0.4854902724364694,
+      "median_abs_difference": 0.3391292733559367,
+      "months": 504,
+      "pearson_r": 0.9629739964572853,
+      "share_within_0_5": 0.6150793650793651
+    },
+    "4002": {
+      "mean_difference": -0.8150949853365234,
+      "median_abs_difference": 0.6092570091616831,
+      "months": 504,
+      "pearson_r": 0.9274798330166266,
+      "share_within_0_5": 0.43253968253968256
+    },
+    "4003": {
+      "mean_difference": -0.7415095683712968,
+      "median_abs_difference": 0.6713865416704152,
+      "months": 504,
+      "pearson_r": 0.9410859656266266,
+      "share_within_0_5": 0.37103174603174605
+    },
+    "4004": {
+      "mean_difference": -0.4883347271466271,
+      "median_abs_difference": 0.368052465683678,
+      "months": 504,
+      "pearson_r": 0.9302465953056671,
+      "share_within_0_5": 0.626984126984127
+    },
+    "4101": {
+      "mean_difference": 0.047559819793457504,
+      "median_abs_difference": 0.1777726343688908,
+      "months": 504,
+      "pearson_r": 0.992985668455407,
+      "share_within_0_5": 0.9623015873015873
+    },
+    "4102": {
+      "mean_difference": -0.2122019051439157,
+      "median_abs_difference": 0.1720792350882998,
+      "months": 504,
+      "pearson_r": 0.977912542129577,
+      "share_within_0_5": 0.7658730158730159
+    },
+    "4103": {
+      "mean_difference": -0.6719318825567608,
+      "median_abs_difference": 0.5193968190548264,
+      "months": 504,
+      "pearson_r": 0.9514950550925959,
+      "share_within_0_5": 0.4880952380952381
+    },
+    "4104": {
+      "mean_difference": -0.49146962907342556,
+      "median_abs_difference": 0.2603138962772482,
+      "months": 504,
+      "pearson_r": 0.9462706985763489,
+      "share_within_0_5": 0.5813492063492064
+    },
+    "4105": {
+      "mean_difference": 0.5701018548382311,
+      "median_abs_difference": 0.47387332317394526,
+      "months": 504,
+      "pearson_r": 0.972522454032817,
+      "share_within_0_5": 0.5238095238095238
+    },
+    "4106": {
+      "mean_difference": 0.25390678361932073,
+      "median_abs_difference": 0.2842365500929831,
+      "months": 504,
+      "pearson_r": 0.9709172408927593,
+      "share_within_0_5": 0.6865079365079365
+    },
+    "4107": {
+      "mean_difference": 0.2705203121165704,
+      "median_abs_difference": 0.25509109301347843,
+      "months": 504,
+      "pearson_r": 0.9745170050445398,
+      "share_within_0_5": 0.6924603174603174
+    },
+    "4108": {
+      "mean_difference": -0.47973099633138516,
+      "median_abs_difference": 0.2566276615101506,
+      "months": 504,
+      "pearson_r": 0.9141390951364992,
+      "share_within_0_5": 0.7083333333333334
+    },
+    "4109": {
+      "mean_difference": 0.5652357782410522,
+      "median_abs_difference": 0.4052779341403875,
+      "months": 504,
+      "pearson_r": 0.9650750200320924,
+      "share_within_0_5": 0.5476190476190477
+    },
+    "4110": {
+      "mean_difference": 0.47328392419111776,
+      "median_abs_difference": 0.38074306814505077,
+      "months": 504,
+      "pearson_r": 0.964863899945759,
+      "share_within_0_5": 0.6468253968253969
+    },
+    "4201": {
+      "mean_difference": -0.22921031717215326,
+      "median_abs_difference": 0.2379827607574958,
+      "months": 504,
+      "pearson_r": 0.9699623708782468,
+      "share_within_0_5": 0.7698412698412699
+    },
+    "4202": {
+      "mean_difference": 0.2054123708136771,
+      "median_abs_difference": 0.3534742180159829,
+      "months": 504,
+      "pearson_r": 0.982172607651802,
+      "share_within_0_5": 0.6666666666666666
+    },
+    "4203": {
+      "mean_difference": -0.051456496865583595,
+      "median_abs_difference": 0.31942706351368844,
+      "months": 504,
+      "pearson_r": 0.9922063430634911,
+      "share_within_0_5": 0.751984126984127
+    },
+    "4204": {
+      "mean_difference": 0.30180408487300886,
+      "median_abs_difference": 0.20755580922360187,
+      "months": 504,
+      "pearson_r": 0.9748688173809367,
+      "share_within_0_5": 0.8452380952380952
+    },
+    "4205": {
+      "mean_difference": -0.055829774067978004,
+      "median_abs_difference": 0.12198018374660835,
+      "months": 504,
+      "pearson_r": 0.985732131930105,
+      "share_within_0_5": 0.9543650793650794
+    },
+    "4206": {
+      "mean_difference": 0.46555202262434636,
+      "median_abs_difference": 0.4707225293101195,
+      "months": 504,
+      "pearson_r": 0.9749338476539314,
+      "share_within_0_5": 0.5337301587301587
+    },
+    "4207": {
+      "mean_difference": 0.5334401575802799,
+      "median_abs_difference": 0.3518105280925401,
+      "months": 504,
+      "pearson_r": 0.957503231644906,
+      "share_within_0_5": 0.6468253968253969
+    },
+    "4301": {
+      "mean_difference": -0.9240559609965923,
+      "median_abs_difference": 0.7582891708822087,
+      "months": 504,
+      "pearson_r": 0.9116479557587308,
+      "share_within_0_5": 0.35119047619047616
+    },
+    "4302": {
+      "mean_difference": -0.8818778886091385,
+      "median_abs_difference": 0.605568284655182,
+      "months": 504,
+      "pearson_r": 0.9013159417570056,
+      "share_within_0_5": 0.42063492063492064
+    },
+    "4303": {
+      "mean_difference": -0.5371277921099807,
+      "median_abs_difference": 0.42027245468242486,
+      "months": 504,
+      "pearson_r": 0.9428015654510266,
+      "share_within_0_5": 0.5694444444444444
+    },
+    "4401": {
+      "mean_difference": -0.2219142393434418,
+      "median_abs_difference": 0.1291607309086471,
+      "months": 504,
+      "pearson_r": 0.9754320696657985,
+      "share_within_0_5": 0.8035714285714286
+    },
+    "4402": {
+      "mean_difference": -0.11567672415848118,
+      "median_abs_difference": 0.08848880839574093,
+      "months": 504,
+      "pearson_r": 0.9807902134910933,
+      "share_within_0_5": 0.9265873015873016
+    },
+    "4403": {
+      "mean_difference": -0.171218757668294,
+      "median_abs_difference": 0.12284890509027052,
+      "months": 504,
+      "pearson_r": 0.966875421533759,
+      "share_within_0_5": 0.8849206349206349
+    },
+    "4404": {
+      "mean_difference": -0.20664125894866162,
+      "median_abs_difference": 0.11138343194701972,
+      "months": 504,
+      "pearson_r": 0.9642221762706532,
+      "share_within_0_5": 0.8869047619047619
+    },
+    "4405": {
+      "mean_difference": -0.41650437977848476,
+      "median_abs_difference": 0.2746402662154671,
+      "months": 504,
+      "pearson_r": 0.9544174651986889,
+      "share_within_0_5": 0.7242063492063492
+    },
+    "4406": {
+      "mean_difference": -0.326571638185502,
+      "median_abs_difference": 0.19369136711941648,
+      "months": 504,
+      "pearson_r": 0.9700708116590332,
+      "share_within_0_5": 0.7876984126984127
+    },
+    "4501": {
+      "mean_difference": 0.4703194072564519,
+      "median_abs_difference": 0.3168777047822776,
+      "months": 504,
+      "pearson_r": 0.8912309991842562,
+      "share_within_0_5": 0.6785714285714286
+    },
+    "4502": {
+      "mean_difference": -0.10599446417477615,
+      "median_abs_difference": 0.17079171372780189,
+      "months": 504,
+      "pearson_r": 0.9864468143060329,
+      "share_within_0_5": 0.9404761904761905
+    },
+    "4503": {
+      "mean_difference": 0.046414172320218335,
+      "median_abs_difference": 0.16750846413340661,
+      "months": 504,
+      "pearson_r": 0.9711158794778381,
+      "share_within_0_5": 0.9384920634920635
+    },
+    "4504": {
+      "mean_difference": 0.17779125717944114,
+      "median_abs_difference": 0.22996265231574264,
+      "months": 504,
+      "pearson_r": 0.9395432098423173,
+      "share_within_0_5": 0.8313492063492064
+    },
+    "4505": {
+      "mean_difference": 0.14198493193038908,
+      "median_abs_difference": 0.19743670151187576,
+      "months": 504,
+      "pearson_r": 0.9399652342965898,
+      "share_within_0_5": 0.8293650793650794
+    },
+    "4506": {
+      "mean_difference": 0.26535879069202734,
+      "median_abs_difference": 0.1787755164453729,
+      "months": 504,
+      "pearson_r": 0.9473562779498728,
+      "share_within_0_5": 0.8253968253968254
+    },
+    "4507": {
+      "mean_difference": 0.36305955647809873,
+      "median_abs_difference": 0.25932264454466303,
+      "months": 504,
+      "pearson_r": 0.9833728385708805,
+      "share_within_0_5": 0.7638888888888888
+    },
+    "4508": {
+      "mean_difference": 0.3289671373556949,
+      "median_abs_difference": 0.20326714271257745,
+      "months": 504,
+      "pearson_r": 0.982983666886745,
+      "share_within_0_5": 0.7797619047619048
+    },
+    "4509": {
+      "mean_difference": -0.05248179878600743,
+      "median_abs_difference": 0.16074115934405553,
+      "months": 504,
+      "pearson_r": 0.9859959141266732,
+      "share_within_0_5": 0.9146825396825397
+    },
+    "4510": {
+      "mean_difference": 0.5745189596019508,
+      "median_abs_difference": 0.3393267597194911,
+      "months": 504,
+      "pearson_r": 0.9358886548706911,
+      "share_within_0_5": 0.6527777777777778
+    },
+    "4601": {
+      "mean_difference": -0.5446527461911612,
+      "median_abs_difference": 0.39768851476154077,
+      "months": 504,
+      "pearson_r": 0.9590232142118005,
+      "share_within_0_5": 0.626984126984127
+    },
+    "4602": {
+      "mean_difference": -0.1929432980722506,
+      "median_abs_difference": 0.14937323679189102,
+      "months": 504,
+      "pearson_r": 0.9786379189344293,
+      "share_within_0_5": 0.9265873015873016
+    },
+    "4603": {
+      "mean_difference": -0.4682246931396131,
+      "median_abs_difference": 0.301333334720029,
+      "months": 504,
+      "pearson_r": 0.9279846588596534,
+      "share_within_0_5": 0.7242063492063492
+    },
+    "4604": {
+      "mean_difference": -0.18032758645151362,
+      "median_abs_difference": 0.13440446431928266,
+      "months": 504,
+      "pearson_r": 0.9674120148451262,
+      "share_within_0_5": 0.9087301587301587
+    },
+    "4605": {
+      "mean_difference": -0.2738814760063332,
+      "median_abs_difference": 0.19425976292838026,
+      "months": 504,
+      "pearson_r": 0.9736982201828884,
+      "share_within_0_5": 0.8472222222222222
+    },
+    "4606": {
+      "mean_difference": -0.40120942457707487,
+      "median_abs_difference": 0.17658473893855586,
+      "months": 504,
+      "pearson_r": 0.9292830437425,
+      "share_within_0_5": 0.7777777777777778
+    },
+    "4701": {
+      "mean_difference": -0.4594077271091398,
+      "median_abs_difference": 0.33929848062487267,
+      "months": 504,
+      "pearson_r": 0.9508513001103491,
+      "share_within_0_5": 0.6944444444444444
+    },
+    "4702": {
+      "mean_difference": -0.3698813390611875,
+      "median_abs_difference": 0.2331700339321653,
+      "months": 504,
+      "pearson_r": 0.9409273100894692,
+      "share_within_0_5": 0.7162698412698413
+    },
+    "4703": {
+      "mean_difference": -0.46233251299576994,
+      "median_abs_difference": 0.25326878167707284,
+      "months": 504,
+      "pearson_r": 0.9463791332164653,
+      "share_within_0_5": 0.7063492063492064
+    },
+    "4704": {
+      "mean_difference": -1.3735797444236388,
+      "median_abs_difference": 1.2610647978956564,
+      "months": 504,
+      "pearson_r": 0.901062652105619,
+      "share_within_0_5": 0.1765873015873016
+    },
+    "4705": {
+      "mean_difference": -1.1987880166198996,
+      "median_abs_difference": 0.9946479465441422,
+      "months": 504,
+      "pearson_r": 0.917253584802128,
+      "share_within_0_5": 0.21626984126984128
+    },
+    "4706": {
+      "mean_difference": -1.2690653481765273,
+      "median_abs_difference": 1.1643420462049614,
+      "months": 504,
+      "pearson_r": 0.9234416191096655,
+      "share_within_0_5": 0.18253968253968253
+    },
+    "4707": {
+      "mean_difference": -1.4184834105394515,
+      "median_abs_difference": 1.2881255693239702,
+      "months": 504,
+      "pearson_r": 0.8939030113847996,
+      "share_within_0_5": 0.22023809523809523
+    },
+    "4708": {
+      "mean_difference": -1.433091087864015,
+      "median_abs_difference": 1.366138889787575,
+      "months": 504,
+      "pearson_r": 0.9237666401780564,
+      "share_within_0_5": 0.1527777777777778
+    },
+    "4709": {
+      "mean_difference": -1.2311185689664121,
+      "median_abs_difference": 1.027420759813797,
+      "months": 504,
+      "pearson_r": 0.8862129937922314,
+      "share_within_0_5": 0.23412698412698413
+    },
+    "4801": {
+      "mean_difference": 0.050894300550607216,
+      "median_abs_difference": 0.20364032237333513,
+      "months": 504,
+      "pearson_r": 0.9712932707048272,
+      "share_within_0_5": 0.8273809523809523
+    },
+    "4802": {
+      "mean_difference": -0.0074352458780440975,
+      "median_abs_difference": 0.12476566984750526,
+      "months": 504,
+      "pearson_r": 0.9917030586416866,
+      "share_within_0_5": 0.9742063492063492
+    },
+    "4803": {
+      "mean_difference": 0.9404076787804123,
+      "median_abs_difference": 0.843650980485418,
+      "months": 504,
+      "pearson_r": 0.9729103499758058,
+      "share_within_0_5": 0.21825396825396826
+    },
+    "4804": {
+      "mean_difference": 0.4639810307479885,
+      "median_abs_difference": 0.43917067844712165,
+      "months": 504,
+      "pearson_r": 0.9863345628649298,
+      "share_within_0_5": 0.5952380952380952
+    },
+    "4805": {
+      "mean_difference": 0.7511390777915964,
+      "median_abs_difference": 0.621474158229846,
+      "months": 504,
+      "pearson_r": 0.9703270151119838,
+      "share_within_0_5": 0.35714285714285715
+    },
+    "4806": {
+      "mean_difference": -0.7124925981282416,
+      "median_abs_difference": 0.4997685763487606,
+      "months": 504,
+      "pearson_r": 0.9864284184083003,
+      "share_within_0_5": 0.5
+    },
+    "4807": {
+      "mean_difference": -0.4087608774546016,
+      "median_abs_difference": 0.2889223307278145,
+      "months": 504,
+      "pearson_r": 0.9836881483752444,
+      "share_within_0_5": 0.6071428571428571
+    },
+    "4808": {
+      "mean_difference": 0.40862091317294547,
+      "median_abs_difference": 0.3948395806131002,
+      "months": 504,
+      "pearson_r": 0.9929621236061885,
+      "share_within_0_5": 0.5575396825396826
+    },
+    "4809": {
+      "mean_difference": 0.5429803488449869,
+      "median_abs_difference": 0.412780748187338,
+      "months": 504,
+      "pearson_r": 0.9827134561028094,
+      "share_within_0_5": 0.5833333333333334
+    },
+    "4810": {
+      "mean_difference": 0.7698375020521764,
+      "median_abs_difference": 0.7150626673699105,
+      "months": 504,
+      "pearson_r": 0.9804518239102281,
+      "share_within_0_5": 0.2976190476190476
+    }
+  },
+  "period": [
+    "1981-01",
+    "2022-12"
+  ],
+  "schema_version": 1,
+  "summary_across_divisions": {
+    "mean_difference": {
+      "divisions": 344,
+      "max": 1.3480612943905315,
+      "median": -0.2619482613194677,
+      "min": -2.4909506365764646,
+      "p10": -1.0995765338733539,
+      "p90": 0.5331033155448861
+    },
+    "median_abs_difference": {
+      "divisions": 344,
+      "max": 2.4073089922796633,
+      "median": 0.37007544458465025,
+      "min": 0.08848880839574093,
+      "p10": 0.1597547246716798,
+      "p90": 0.9610559064458439
+    },
+    "pearson_r": {
+      "divisions": 344,
+      "max": 0.9964865082809714,
+      "median": 0.9584480907909825,
+      "min": 0.8747200452460284,
+      "p10": 0.9163510821064246,
+      "p90": 0.9829026036515643
+    },
+    "share_within_0_5": {
+      "divisions": 344,
+      "max": 0.9742063492063492,
+      "median": 0.6160714285714286,
+      "min": 0.04365079365079365,
+      "p10": 0.22857142857142862,
+      "p90": 0.8956349206349207
+    }
+  }
+}

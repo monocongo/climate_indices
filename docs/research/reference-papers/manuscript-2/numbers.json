@@ -203,6 +203,15 @@
    "text": "97.2",
    "value": 0.9720052083333334
   },
+  "agree-library-python-pdsi--nclimdiv-pdsi-same-min": {
+   "derived": "min over divisions of same_class, row 7, stage pdsi, library-python/pdsi vs nclimdiv",
+   "sources": [
+    "intercomparison/studies/refimpl-31-palmer/results/metrics.json.gz"
+   ],
+   "study": "refimpl-31-palmer",
+   "text": "80.5",
+   "value": 0.8046875
+  },
   "agree-library-python-pdsi--nclimdiv-phdi-change": {
    "metric": "library-python/pdsi vs nclimdiv.phdi.median_share",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
@@ -888,6 +897,41 @@
    "study": "refimpl-31-palmer",
    "text": "1990",
    "value": 1990
+  },
+  "calibration-only-grid-mean": {
+   "metric": "mean_difference_against_grid.median_abs_grid",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/calibration.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.48",
+   "value": 0.484685
+  },
+  "calibration-only-left": {
+   "metric": "mean_difference_against_grid.median_abs_grid_minus_calibration",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/calibration.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.04",
+   "value": 0.043563
+  },
+  "calibration-only-median-abs": {
+   "metric": "summary_across_divisions.median_abs_difference.median",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/calibration.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.4",
+   "value": 0.37007544458465025
+  },
+  "calibration-only-r": {
+   "metric": "mean_difference_against_grid.pearson_r",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/calibration.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.996",
+   "value": 0.995728
+  },
+  "calibration-only-slope": {
+   "metric": "mean_difference_against_grid.slope_of_grid_on_calibration",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/calibration.json",
+   "study": "palmer-matched-inputs",
+   "text": "1.00",
+   "value": 0.996711
   },
   "calibration-start": {
    "metric": "calibration_years.0",
@@ -3775,6 +3819,13 @@
    "text": "177",
    "value": 177
   },
+  "perproc-pdsi-per-process-same": {
+   "metric": "pdsi.same_category_as_nclimdiv_in_the_median_division.one_process_per_division.as_computed",
+   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json",
+   "study": "refimpl-31-palmer",
+   "text": "97.1",
+   "value": 0.9713541666666666
+  },
   "perproc-pdsi-registered-divisions": {
    "metric": "pdsi.registered_single_process_vs_library.divisions",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json",
@@ -3802,6 +3853,13 @@
    "study": "refimpl-31-palmer",
    "text": "11,667",
    "value": 11667
+  },
+  "perproc-pdsi-registered-same": {
+   "metric": "pdsi.same_category_as_nclimdiv_in_the_median_division.registered_single_process.as_computed",
+   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json",
+   "study": "refimpl-31-palmer",
+   "text": "96.7",
+   "value": 0.966796875
   },
   "perproc-phdi-per-process-divisions": {
    "metric": "phdi.one_process_per_division_vs_library.divisions",
@@ -3831,6 +3889,13 @@
    "text": "24",
    "value": 24
   },
+  "perproc-phdi-per-process-same": {
+   "metric": "phdi.same_category_as_nclimdiv_in_the_median_division.one_process_per_division.as_computed",
+   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json",
+   "study": "refimpl-31-palmer",
+   "text": "97.2",
+   "value": 0.9716796875
+  },
   "perproc-phdi-registered-divisions": {
    "metric": "phdi.registered_single_process_vs_library.divisions",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json",
@@ -3858,6 +3923,13 @@
    "study": "refimpl-31-palmer",
    "text": "12,337",
    "value": 12337
+  },
+  "perproc-phdi-registered-same": {
+   "metric": "phdi.same_category_as_nclimdiv_in_the_median_division.registered_single_process.as_computed",
+   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json",
+   "study": "refimpl-31-palmer",
+   "text": "96.8",
+   "value": 0.9677734375
   },
   "perproc-pmdi-per-process-divisions": {
    "metric": "pmdi.one_process_per_division_vs_library.divisions",
@@ -3887,6 +3959,13 @@
    "text": "858",
    "value": 858
   },
+  "perproc-pmdi-per-process-same": {
+   "metric": "pmdi.same_category_as_nclimdiv_in_the_median_division.one_process_per_division.as_computed",
+   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json",
+   "study": "refimpl-31-palmer",
+   "text": "96.5",
+   "value": 0.96484375
+  },
   "perproc-pmdi-registered-divisions": {
    "metric": "pmdi.registered_single_process_vs_library.divisions",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json",
@@ -3914,6 +3993,13 @@
    "study": "refimpl-31-palmer",
    "text": "16,178",
    "value": 16178
+  },
+  "perproc-pmdi-registered-same": {
+   "metric": "pmdi.same_category_as_nclimdiv_in_the_median_division.registered_single_process.as_computed",
+   "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json",
+   "study": "refimpl-31-palmer",
+   "text": "96.1",
+   "value": 0.9609375
   },
   "perproc-tolerance": {
    "metric": "tolerance",
@@ -4006,6 +4092,10 @@
    "sha256": "93a754e79c8200bacebd65dc71514e13bcf2e4ffcf1ad9db6d5bbd87e641315d",
    "study": "palmer-jonking93-variants"
   },
+  "intercomparison/studies/palmer-matched-inputs/results/calibration.json": {
+   "sha256": "1d639876d401c3419ede26e8d70641b6a22a5488b7440f2290e563c5c3bb31d6",
+   "study": "palmer-matched-inputs"
+  },
   "intercomparison/studies/palmer-matched-inputs/results/matched.json": {
    "sha256": "35909932006a35f97a2389f70a6612e51cd78ee36321b8c2cf39a6e02eaf3d7a",
    "study": "palmer-matched-inputs"
@@ -4019,8 +4109,8 @@
    "study": "refimpl-31-palmer"
   },
   "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json": {
-   "harness_commit": "c76634800c1109bf277af97f507a7a890587e7c6",
-   "sha256": "4675907dfe3ebddd202c046540cb95ae755763c8f6e66e5031abbe3b0496580e",
+   "harness_commit": "5599ccacc412b7d0c2989fa16c583a038e4fc78b",
+   "sha256": "6f9d3f51ae8e0030f90c40907e0915ba81c605bdb6f99baac0144acb8cd23d9b",
    "study": "refimpl-31-palmer"
   },
   "intercomparison/studies/refimpl-31-palmer/results/exploratory.json": {

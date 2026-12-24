@@ -13,24 +13,43 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
-from _pipeline import CATEGORICAL, FULL_WIDTH_IN, PAIRS31, PAIRS_M2, RESULTS31, STUDY31, Ledger, save, style
+from _pipeline import (
+    CATEGORICAL,
+    FULL_WIDTH_IN,
+    PAIRS31,
+    PAIRS_M2,
+    RESULTS31,
+    STUDY31,
+    Ledger,
+    pct,
+    save,
+    slug,
+    style,
+)
 from matplotlib.figure import Figure
 
 PANELS = tuple(
     (title, tuple(pair for pair in pairs if pair in PAIRS_M2))
     for title, pairs in (("Between implementations", PAIRS31[2:9]), ("Against nClimDiv", PAIRS31[9:]))
 )
+PRODUCT = "library-python/pdsi vs nclimdiv"
 IDENTICAL = PAIRS31[:2]  # the check below is on every registered pair
 LINES = ((0.005, "0.005", "center"), (0.5, "0.5 ", "right"), (1.0, " 1", "left"))
 DASHES = ("-", "--", "-.", ":")
 
 
 def render(out: Path, ledger: Ledger) -> None:
-    metrics = ledger.json(RESULTS31 / "metrics.json.gz", STUDY31)
+    source = RESULTS31 / "metrics.json.gz"
+    metrics = ledger.json(source, STUDY31)
     d: dict[str, list[float]] = defaultdict(list)
+    same: list[float] = []
     for record in metrics["records"]:
-        if record["row"] == 5 and record["options"].get("stage") == "pdsi":
+        if record["options"].get("stage") != "pdsi":
+            continue
+        if record["row"] == 5:
             d[record["options"]["pair"]].append(record["values"]["d"])
+        elif record["row"] == 7 and record["options"]["pair"] == PRODUCT:
+            same.append(record["values"]["same_class"])
     if set(d) != set(PAIRS31):
         raise SystemExit(f"metrics pairs differ from PAIRS31: {sorted(set(d) ^ set(PAIRS31))}")
     divisions = {len(values) for values in d.values()}
@@ -40,6 +59,10 @@ def render(out: Path, ledger: Ledger) -> None:
     if zero != set(IDENTICAL) or any(value <= 0 for pair in PAIRS31[2:] for value in d[pair]):
         raise SystemExit("the pairs with d = 0 are no longer exactly the two library backend pairs")
     n = divisions.pop()
+    if len(same) != n:
+        raise SystemExit(f"{PRODUCT}: {len(same)} category shares for {n} divisions")
+    how = f"min over divisions of same_class, row 7, stage pdsi, {PRODUCT}"
+    ledger.derive(f"agree-{slug(PRODUCT)}-pdsi-same-min", min(same), pct(min(same)), [source], how)
     with style():
         fig = Figure(figsize=(FULL_WIDTH_IN, 4.2), layout="constrained")
         axes = fig.subplots(1, 2, sharex=True, sharey=True)

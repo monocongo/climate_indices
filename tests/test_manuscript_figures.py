@@ -1035,6 +1035,7 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
             "literature-x-months-within": 32,
             "literature-x-months": 40,
             "literature-wells-months-differing": 7,
+            "agree-library-python-pdsi--nclimdiv-pdsi-same-min": 1236 / 1536,
             "matched-last-month": "2026-11",
             "matched-constants-share": 1 - 904 / 72674,
             "provenance-standard-step-count": 23,
@@ -1950,6 +1951,39 @@ def test_jonking93_variants_print_the_numbers_of_the_report(built: Path) -> None
         ["0.048", "38.3", "27"],
         ["0.000", "3.7", "0"],
     ]
+
+
+def test_calibration_and_category_shares_print_the_numbers_of_the_reports(built: Path) -> None:
+    text = {key: entry["text"] for key, entry in _entries(built).items()}
+    assert [text[f"calibration-only-{key}"] for key in ("r", "slope", "grid-mean", "left", "median-abs")] == [
+        "0.996",
+        "1.00",
+        "0.48",
+        "0.04",
+        "0.4",
+    ]
+    assert [text[f"perproc-pdsi-{run}-same"] for run in ("registered", "per-process")] == ["96.7", "97.1"]
+    assert text["agree-library-python-pdsi--nclimdiv-pdsi-same-min"] == "80.5"
+
+
+CALIBRATION = "intercomparison/studies/palmer-matched-inputs/results/calibration.json"
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "match"),
+    [
+        (("mean_difference_against_grid", "pearson_r"), 0.9, "no longer gives"),
+        (("mean_difference_against_grid", "slope_of_grid_on_calibration"), 0.9, "no longer gives"),
+        (("inputs", "tmpcdv", "sha256"), "0" * 64, "other inputs"),
+    ],
+)
+def test_calibration_refuses_a_record_that_does_not_support_the_text(
+    path: tuple[str, ...], value: Any, match: str, tmp_path: Path
+) -> None:
+    ledger = pipeline.Ledger()
+    _spoil(store=ledger.json(pipeline.ROOT / CALIBRATION, pipeline.STUDY_MATCHED), path=path, value=value)
+    with pytest.raises(SystemExit, match=match):
+        importlib.import_module("m2_matched_inputs").render(tmp_path, ledger)
 
 
 def test_nclimdiv_inputs_table_starts_from_the_registered_inputs_and_ends_at_the_published_precision(
