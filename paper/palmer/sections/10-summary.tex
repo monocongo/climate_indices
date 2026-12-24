@@ -8,7 +8,7 @@ Results from the public Fortran program can depend on the order in which divisio
 The size of these effects is not evident from the published equations. Source code that could be read, run and modified made it possible to measure and explain them.
 
 The open implementation reproduced much of the published arithmetic. Given NCEI's inputs, it matched the operational product to its two published decimals in every division and month from 1895 to 2022.
-Before that, the largest departures came from the version of one input file, not from the code.
+On the older inputs, most departures came from the version of one input file, not from the code.
 Its Python and Rust paths met the numerical contract on all tested platforms, and it completed a continental grid.
 Its main contribution is transparency: with public code, tests and statement-level provenance, a difference can be traced to a statement, discussed and, where needed, corrected. The same applies to our own code, whose end-of-record handling changed through this work.
 
