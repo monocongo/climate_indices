@@ -1,10 +1,10 @@
-% budget: 450
+% budget: 415
 % Sources: docs/research/reference-papers/gridded-palmer-conus.md. The second-machine rerun is #1639.
 \section{Demonstration at CONUS scale}\label{sec:demonstration}
-% ledger-allow: 1981 2024 2022 2012 6 64
+% ledger-allow: 1 1981 2024 2022 2012 6 64
 The same open implementation also supports applications that need finer spatial detail than the climate divisions provide.
 We computed the standard indices at \ledger{conus-land-cells} land cells across the contiguous United States (CONUS).
-We used monthly nClimGrid precipitation and temperature (\url{https://doi.org/10.7289/V5SX6B56}), Thornthwaite potential evapotranspiration and available water capacity from the upper metre of the gridded National Soil Survey Geographic Database (\url{https://doi.org/10.5066/P9TI3IS8}).
+We used monthly nClimGrid precipitation and temperature (\url{https://doi.org/10.7289/V5SX6B56}), Thornthwaite potential evapotranspiration and available water capacity from the upper metre of the gridded National Soil Survey Geographic Database (\url{https://doi.org/10.5066/P9TI3IS8}), with a floor of 1~in.
 The whole analysis window, January 1981 through December 2024, served as the calibration period.
 The standard calculation completed at every land cell.
 
@@ -15,7 +15,7 @@ For each division we computed the median absolute difference from nClimDiv over 
 Across \ledger{conus-divisions} divisions the medians ranged from \ledger{conus-pdsi-mad-min-short} to \ledger{conus-pdsi-mad-max-short} PDSI units, with a median of \ledger{conus-pdsi-mad-median-short}.
 The median Pearson correlation was \ledger{conus-pdsi-r-median-short}.
 Close tracking in time can thus coexist with substantial differences in severity.
-Computing an index before spatial averaging changes the order of nonlinear operations, and the two products also differ in climate inputs, soil constants, start date and calibration period. We did not separate these effects.
+Computing an index before spatial averaging changes the order of nonlinear operations, and the two products also differ in PE formulation, soil constants, start date, calibration period and perhaps climate data. We did not separate these effects.
 
 We repeated the calculation on Linux x86-64 using the same frozen source files as on macOS arm64; each machine prepared its own inputs from them.
 The two study revisions and their environments are recorded in the run manifests.

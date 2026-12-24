@@ -323,10 +323,10 @@ _WATER_BALANCE_COLUMNS = (
 
 # One month of the water balance from the printed start state: months where the library differs
 # from the print by more than one print unit even from the printed state, with the measured
-# deviation. Print rounding of P, PE, Ss and Su explains 1933-08 but not 1934-05 (0.0201 against
-# a print-rounding bound of 0.016) and only just misses 1934-07 (0.0124 against 0.0115); in each,
-# the printed loss is smaller than (PE - P) S'u / AWC with the printed values. Logged in the
-# discrepancy ledger (#1626).
+# deviation. Print rounding of P, PE, Ss and Su fully explains none of them: the printed inputs of
+# 1933-08 allow a loss of 1.1168 to 1.1304 against the printed 1.11, 1934-05 is 0.0201 against a
+# print-rounding bound of 0.016, and 1934-07 is 0.0124 against 0.0115. In each, the printed loss is
+# smaller than (PE - P) S'u / AWC with the printed values. Logged in the discrepancy ledger (#1626).
 _WATER_BALANCE_EXCEEDS = {(1933, 8): 0.012, (1934, 5): 0.0201, (1934, 7): 0.0124}
 
 # A difference in one month's Su moves Su, L and ET by the same amount, so only those columns may

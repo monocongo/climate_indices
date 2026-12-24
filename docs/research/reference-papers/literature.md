@@ -67,7 +67,9 @@ of indices, or of a product against its own documentation. Six kinds of prior wo
 | Stagge et al. (2015), *Int. J. Climatol.* | Candidate distributions for SPI and SPEI | 0.5° gridded Watch Forcing Dataset over Europe; abstract read | The two-parameter gamma is recommended for SPI across all accumulation periods and regions within Europe, and the generalized extreme value distribution for SPEI. The Weibull serves the short-accumulation group (1-2 months) only | A distribution study, contested by a published comment and response; the Weibull result covers short accumulations, not all of them |
 | Pieper et al. (2020), *HESS* | A universal SPI candidate distribution for observations and simulations | Not read | Not stated here; the title only | A distribution study, not a package comparison |
 
-The Palmer literature adds no implementation comparison beyond Jacobi et al. (2013). Dai (2011) and van der
+In the Palmer literature read, two papers compare implementations. Wells et al. (2004, pp. 2347-2348) compared
+the NCDC program, the CPC product and the scPDSI by category frequency over the same 344 divisions, without
+separating the causes, and Jacobi et al. (2013) compared a MATLAB tool with the NCDC Fortran. Dai (2011) and van der
 Schrier et al. (2013) compare index *forms* and produce datasets; Karl (1986) and Alley (1984) analyse the index's
 sensitivity and assumptions; Ficklin et al. (2015) substitutes one PET method inside one tool.
 

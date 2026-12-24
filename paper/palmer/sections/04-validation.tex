@@ -1,22 +1,19 @@
-% budget: 1450
+% budget: 1485
 % Sources: tests/fixture/palmer_literature/README.md, VALIDATION.md, docs/research/reference-papers/pdi-f-fidelity.md, docs/research/reference-papers/palmer-comparison.md.
 % Figure 2 (#1895) and Table 5 use the stored post hoc pdi.f per-process results.
 % #1942 is the later build that isolates the pdi.f carry-over.
-% ledger-allow: 1 2 3 1889 1890 1891 1895 1933 1934 2022 0.005 0.05 0.01 0.02 0.5 1633
+% ledger-allow: 1 2 3 12 1889 1890 1891 1895 1933 1934 1998 2022 0.005 0.05 0.01 0.02 0.5 1633
 \section{Validation}\label{sec:validation}
 We compare the standard path against four kinds of reference.
 Each is reported under the evidence class that \texttt{VALIDATION.md} gives it, and no comparison below changes a class.
 Printed worked examples give stage-level evidence.
 The operational nClimDiv product gives qualified independent external-product validation.
 The public \texttt{pdi.f} and one further implementation give a cross-implementation comparison, pre-registered under the tag \texttt{prereg/1633-1} before the runs.
-Table~\ref{tab:implementations} lists the runs and Table~\ref{tab:hypotheses} the registered hypotheses and their verdicts.
-Tables~\ref{tab:first-stage} and~\ref{tab:agreement} summarize stage and final differences.
-Table~\ref{tab:pdi-per-process} separates the process configurations.
+Tables~\ref{tab:implementations} and~\ref{tab:hypotheses} list the runs and the registered hypotheses, Tables~\ref{tab:first-stage} and~\ref{tab:agreement} the stage and final differences, and Table~\ref{tab:pdi-per-process} the process configurations.
 For the ``same class'' criterion, the maximum absolute difference must not exceed \ledger{perproc-tolerance} in any division, with matching missing values.
-The library generated the standard-family outputs in \texttt{tests/fixture/palmer/} for regression coverage only.
 
 \subsection{Printed worked examples}
-\citet{palmer1965} prints worked examples with every intermediate column.
+\citet{palmer1965} prints worked examples with their intermediate columns.
 We transcribed six tables twice from the scan, the second pass blind.
 Before comparing results we checked column sums, identities such as $d = P - \hat P$, and recurrences.
 The print contains arithmetic inconsistencies.
@@ -24,27 +21,27 @@ We left them uncorrected in the transcription and handled each in the tests.
 The tolerances were fixed from the print precision before the library was run: 0.01~in for the water balance and 0.02 for $X$; the bounds for the other stages propagate the rounding of the printed inputs, and one of them was corrected once after the first run for a rounding that the print documents.
 
 Starting each month from the printed state, the water balance agrees within 0.01~in.\ for \ledger{literature-water-balance-months-within} of \ledger{literature-water-balance-months} months.
-Print rounding can explain the discrepancy in August 1933 but not those in May and July 1934.
+Print rounding fully explains none of the other three: in each, Palmer prints a smaller loss than his printed inputs imply.
 Allowing also for the four-place rounding of each printed coefficient, the CAFEC coefficients lie inside the interval that the rounding of the printed means implies in \ledger{literature-coefficient-cases-within} of \ledger{literature-coefficient-cases} testable cases.
 The normalization of $K$, and $\hat P$, $d$ and $Z$, agree within propagated print rounding.
 A separate check of the printed $K'$ equation, not the library routine, leaves one unexplained exception: central Iowa in December.
 Started from the state that Palmer gives for the month before his recursion table begins and fed the printed $Z$, the recursion of the standard path reproduces the printed $X$ within 0.02 in \ledger{literature-x-months-within} of \ledger{literature-x-months} months.
 The remaining months follow from three slips in the print: $X_1$ in June 1889, and $Z/3$ in June 1890 and July 1891, where the printed $Z$ agrees with Palmer's departures and $K$.
 With the first corrected and the slipped $Z/3$ carried forward as Palmer did, every month is within 0.02.
+\citet{jacobi2013} had already replicated this table, Palmer's Table 12.
 This is stage-level evidence on printed excerpts, not a full-series validation.
 
 \subsection{The operational nClimDiv product}
 The nClimDiv monthly files of NCEI give the PDSI, PHDI, PMDI and Z-Index for the \ledger{divisions} climate divisions from January 1895 to December 2022, and we compare against them division by division and month by month.
 The comparison is qualified in three ways.
 NCEI publishes two decimals.
-The precipitation and PE that we give the library are not byte-identical to NCEI's operational inputs.
-Finally, the operational build and processing are unknown, so agreement is with a product, not with a documented algorithm.
+Our PE uses the heat-index constants published with \texttt{pdi.f}, dated 1998, which NCEI has since revised, and our record stops in 2022 although the product's continues.
+Finally, NCEI has not documented the operational build, so agreement is with a product, not with a documented algorithm.
 This \emph{qualified independent external-product validation} covers Palmer's default duration factors, not values supplied by the caller.
 Despite the name, library and product probably share a lineage: the standard path follows NCEI's public program. Palmer's tables predate both.
 
 The pooled median absolute PDSI difference is \ledger{nclimdiv-pooled-median-short}.
 Across all divisions, \ledger{nclimdiv-within-share}\% of months lie within 0.05 of the product.
-We measured this once on the committed fixtures; a test asserts ceilings on the differences, not these values.
 The exploratory nClimDiv comparisons in Table~\ref{tab:agreement} use a different statistic.
 The median of the divisions' mean absolute PDSI differences is \ledger{agree-library-python-pdsi--nclimdiv-pdsi-mae}.
 In the median division \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same}\% of months fall in the same Palmer category as the product, and the largest single difference in any division is \ledger{agree-library-python-pdsi--nclimdiv-pdsi-max-d-short}.
@@ -55,7 +52,7 @@ That run includes the carry-over described below, so the shares are not like for
 \subsection{The public NCEI program, statement by statement}
 The public NCEI program is the reference code of the lineage that the standard path follows, so we compared the two statement by statement and month by month.
 We checked the public file \url{https://www.ncei.noaa.gov/pub/data/nidis/software/ncei/palmer/pdi.f} against the full digest in the build script (abbreviated in Table~\ref{tab:implementations}).
-We supplied the library's precipitation and PE instead of computing PE internally and compiled the program in double precision with gfortran.
+We gave both the same precipitation and PE, with PE equal to that of \texttt{pdi.f} from its 1998 constants, and compiled the program in double precision with gfortran.
 A static map assigns every statement block of the file, from the water balance to the final assignment, to the code that does the same arithmetic, and marks each exception as a recorded divergence.
 
 The Z-Index agrees with this build in every division (Figure~\ref{fig:stage-chain}), to about \ledger{h1a-z-max-d-short} (Table~\ref{tab:hypotheses}).
@@ -67,19 +64,19 @@ All lie in the last two years of the record, and each is attributed, by library 
 
 The registered run puts all \ledger{divisions} divisions through one \texttt{pdi.f} process (Table~\ref{tab:pdi-per-process}).
 There the PDSI differs from the library in \ledger{perproc-pdsi-registered-divisions} divisions, and hypothesis H2a failed.
-It was expected to fail, but not for the reason registered: the end-of-record flush accounts for only part of the failing months, and Figure~\ref{fig:months-from-end} shows most of them spread through the record.
+It was expected to fail, but the registered reason, the end-of-record flush, accounts for only part of the failing months; Figure~\ref{fig:months-from-end} shows most of them spread through the record.
 A post hoc analysis isolated them.
 In the month in which $X_1$ establishes a spell, \texttt{pdi.f} skips the assignment of the dry candidate $X_2$.
 The array that holds it is not reset between divisions, so a division reads the value that its predecessor left.
 Clearing the $X_2$ array before each division makes the one-process and per-division runs agree every month.
 Without that reset, PDSI differs by more than \ledger{perproc-tolerance} in \ledger{isolation-one-process-pdsi-months} months of \ledger{isolation-one-process-pdsi-divisions} divisions, with identical Z-Index.
 The library computes each division alone and shows no such dependence.
-Our month-by-month runs used one compiler on one platform.
+This follows from the source, because arrays of a main program keep their values; our month counts come from one compiler on one platform.
 In the published build, one process and one process per division give a different Palmer category in \ledger{isolation-class-rerun} PDSI months.
 The operational product shows little sign of this dependence.
 In the \ledger{isolation-published-pdsi-months} months where the published build gives different PDSI values in the two configurations, nClimDiv lies within 0.05 of the per-division value in \ledger{isolation-published-near-per-division}\% and of the one-process value in \ledger{isolation-published-near-one-process}\%.
 Both configurations read the same inputs, so input differences alone do not explain the contrast.
-This post hoc evidence is indirect. NCEI's operational code differs from the public file (Section~\ref{sec:algorithm}), and we have not seen it.
+This post hoc evidence is indirect, because NCEI has not said which program it runs.
 
 The skipped update was documented before this study.
 The Wells C++ provides a flag that, according to its help text, reproduces ``the bug found in the FORTRAN program'': X2 keeps the previous month's value in that month, where the default recomputes it.
@@ -87,7 +84,8 @@ We did not find the carry-over between divisions described in the sources we rea
 Because we have not read \citet{heddinghaus1991}, we make no claim of novelty.
 
 \subsection{Other implementations, stage by stage}
-We ran the MATLAB tool \texttt{JonKing93/pdsi} (Table~\ref{tab:implementations}; \url{https://github.com/JonKing93/pdsi/tree/9a636117577f476a93f206897fb91dc94d4eddc2}) unmodified under GNU Octave on the same inputs.
+We ran the water-balance and recursion functions of the MATLAB tool \texttt{JonKing93/pdsi} (Table~\ref{tab:implementations}; \url{https://github.com/JonKing93/pdsi/tree/9a636117577f476a93f206897fb91dc94d4eddc2}) unmodified under GNU Octave on the same inputs.
+Its main function computes its own PE, so a driver of ours repeats its coefficient, $K$ and $Z$ steps with the supplied PE.
 Its constants and spell logic read like the NCEI lineage.
 Its documentation credits a script by Dave Meko but does not say what that script was based on, so its independence from \texttt{pdi.f} is not established.
 Table~\ref{tab:first-stage} reports exploratory attribution to the first compared stage outside the equivalence tolerance.
