@@ -1,5 +1,6 @@
 """pdsi() must never turn a missing or uncomputable month into a number (#1710)."""
 
+import functools
 import warnings
 from collections.abc import Callable, Iterator
 from typing import Any, Literal
@@ -327,10 +328,14 @@ def test_xarray_stations_with_one_masked_awc_are_missing(
     if chunked:
         precips, pet = (values.chunk({"time": -1, "station": 1}) for values in (precips, pet))
 
+    calculate: Callable[[], xr.Dataset] = functools.partial(
+        climate_indices.pdsi, precips, pet, awc, calibration_year_initial=1981, calibration_year_final=2000
+    )
+    if chunked:
+        calculate = calculate().compute  # the Dask graph warns when it is computed, not when it is built
+
     with pytest.warns(MissingDataWarning):
-        result = climate_indices.pdsi(
-            precips, pet, awc, calibration_year_initial=1981, calibration_year_final=2000
-        ).compute()
+        result = calculate()
 
     for name in ("pdsi", "phdi", "pmdi", "z_index"):
         assert np.isnan(result[name].values).all()
