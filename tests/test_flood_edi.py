@@ -103,8 +103,14 @@ def test_edi_rejects_invalid_input() -> None:
         ((np.int8(100), np.int8(100), np.int8(127)), 31),
         ((np.int8(100), 100, 130), 31),
         ((np.int8(-128), np.int8(-128), np.int8(0)), 130),
+        ((np.uint8(250), np.uint8(250), np.uint8(255)), 31),
     ],
-    ids=["record-ends-past-the-type", "calibration-ends-past-the-type", "row-offset-past-the-type"],
+    ids=[
+        "record-ends-past-the-type",
+        "calibration-ends-past-the-type",
+        "row-offset-past-the-type",
+        "record-ends-past-the-unsigned-type",
+    ],
 )
 def test_edi_matches_python_integers_for_narrow_integer_years(years: tuple[int, int, int], record_years: int) -> None:
     pe = np.random.default_rng(0).gamma(2.0, 30.0, size=record_years * 366)

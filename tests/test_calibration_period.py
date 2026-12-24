@@ -799,6 +799,16 @@ class TestNarrowIntegerYears:
         assert period == resolve_calibration_period(start, n_years, initial, final, policy=policy)
         assert {type(period.start_year), type(period.end_year), type(period.start_index)} == {int}
 
+    def test_an_uncovered_window_is_clamped_or_rejected(self):
+        """The record's last year, 130, does not fit the caller's type."""
+        years = (np.int8(100), 31, np.int8(90), np.int8(120))
+        period = resolve_calibration_period(*years, policy="clamp")
+        assert (period.start_year, period.end_year, period.start_index) == (100, 130, 0)
+        with pytest.raises(
+            CalibrationPeriodError, match=r"calibration start year \(90\) is before data start year \(100\)"
+        ):
+            resolve_calibration_period(*years, policy="reject")
+
     @pytest.mark.parametrize(
         ("width", "periodicity", "n_years", "years"),
         [
