@@ -418,7 +418,7 @@ da_extended = xr.open_dataarray("extended_data.nc")
 
 **Cause:** EDDI, Palmer and `percentage_of_normal()` reject a calibration period that the record does not cover. SPI, SPEI and `standardized_index()` do not raise: they use years that the record has, and emit [CalibrationPeriodClampedWarning](#calibrationperiodclampedwarning). With a complete `fitting_params` set they fit nothing and emit no such warning, and the xarray result's metadata keeps the years you asked for, which need not be the years the parameters came from. A gamma set is complete only with `prob_zero`, and a beta set only with `prob_zero` and `prob_one`: a missing one is counted over the clamped years, with no warning.
 
-All of them raise `CalibrationPeriodError` for a reversed period, whose initial year is after its final year. The one exception is a single-series (1-D) in-memory `xarray.DataArray` containing NaNs, for which SPI, SPEI and `standardized_index()` report it as `InsufficientDataError: Calibration period (2010-1995) contains no data points`.
+All of them raise `CalibrationPeriodError` for a reversed period, whose initial year is after its final year. The one exception is a single-series (1-D) in-memory `xarray.DataArray` containing NaNs (for SPEI, NaNs in the precipitation), for which SPI, SPEI and `standardized_index()` report it as `InsufficientDataError: Calibration period (2010-1995) contains no data points`.
 
 **Solution:** Use calibration years inside the record, in order:
 

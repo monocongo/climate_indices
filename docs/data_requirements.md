@@ -103,7 +103,9 @@ rejects unrecognized declarations.
   precipitation, and inspect output and fit diagnostics.
 - SPI, SPEI, `standardized_index()`, EDDI, Palmer, and
   `percentage_of_normal()` reject a reversed Calibration Period with
-  `CalibrationPeriodError`. Gamma, Pearson Type III, log-logistic, and GEV fits
+  `CalibrationPeriodError`, except in
+  [one xarray case](troubleshooting.md#calibration-period-reversed-or-outside-the-record)
+  that raises `InsufficientDataError`. Gamma, Pearson Type III, log-logistic, and GEV fits
   clamp a non-reversed window the record does not cover; EDDI, Palmer, and
   `percentage_of_normal()` reject uncovered windows with
   `CalibrationPeriodError`. On Dask-backed input EDDI and
