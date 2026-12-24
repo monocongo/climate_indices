@@ -93,6 +93,7 @@ ClimateIndicesError (base exception)
 ├── DataShapeError
 ├── InputTypeError
 └── InvalidArgumentError
+    ├── CalibrationPeriodError (also a ValueError)
     └── PeriodicityError
 
 ClimateIndicesWarning (base warning)
@@ -102,6 +103,9 @@ ClimateIndicesWarning (base warning)
 ├── GoodnessOfFitWarning
 └── InputAlignmentWarning
 ```
+
+`CalibrationPeriodError` has no public import path. Catch it as
+`InvalidArgumentError` or `ValueError`.
 
 ### Catching all library errors
 
