@@ -271,9 +271,16 @@ def test_xarray_cell_dimension_only_on_pet_isolates_uncomputable_cells(series: _
     assert np.isnan(values[:, 1]).all()
 
 
-def test_xarray_grid_leaves_a_cell_with_a_negative_awc_missing(series: _Series) -> None:
+@pytest.mark.parametrize(
+    "awc",
+    [
+        xr.DataArray([[_AWC, _AWC], [-9999.0, _AWC]], dims=("lat", "lon")),
+        np.ma.array([[_AWC, _AWC], [4.0, _AWC]], mask=[[False, False], [True, False]]),
+    ],
+    ids=["negative", "masked"],
+)
+def test_xarray_grid_leaves_a_cell_without_an_awc_missing(series: _Series, awc: xr.DataArray | np.ndarray) -> None:
     precips, pet = (_monthly(np.tile(values[:, None, None], (1, 2, 2)), "lat", "lon") for values in series)
-    awc = xr.DataArray([[_AWC, _AWC], [-9999.0, _AWC]], dims=("lat", "lon"))
 
     with pytest.warns(MissingDataWarning):
         result = climate_indices.pdsi(precips, pet, awc, calibration_year_initial=1981, calibration_year_final=2000)
