@@ -29,6 +29,7 @@ CALIBRATION = RESULTS_MATCHED / "calibration.json"
 INDEX_LABELS = {"pdsi": "PDSI", "phdi": "PHDI", "pmdi": "PMDI", "z": "Z-Index"}
 TO_2022, WHOLE, RESOLVED = "1895-2022", "whole_record", "without_last_24_months"
 MONTHS_TO_2022 = 1536  # January 1895 to December 2022, the MONTHS of study.py
+OVER_PUBLISHED, OVER = "over_0.0051", "over_0.05"  # counts of months in the matched record
 # each row adds one change to the row above it
 STEPS = {
     "paper": "1998 constants, record to December 2022 (registered)",
@@ -50,19 +51,24 @@ def _check(record: dict[str, Any], programs: dict[str, Any], registered: dict[st
     expected = {TO_2022: whole["divisions"] * MONTHS_TO_2022, WHOLE: whole["division_months"]}
     if any(record["matched"][p][index]["months"] != n for p, n in expected.items() for index in INDEX_LABELS):
         raise SystemExit("an index of the matched record does not cover every division and month")
-    if any(record["matched"][TO_2022][index]["over_0.0051"] for index in INDEX_LABELS):
-        raise SystemExit("the library no longer matches nClimDiv to two decimals in every month to 2022")
-    if any(record["matched"][RESOLVED][index]["over_0.0051"] for index in INDEX_LABELS):
+    if any(record["matched"][TO_2022][index][OVER_PUBLISHED] for index in INDEX_LABELS):
+        raise SystemExit("the library no longer matches nClimDiv within 0.0051 in every month to 2022")
+    if any(record["matched"][RESOLVED][index][OVER_PUBLISHED] for index in INDEX_LABELS):
         raise SystemExit("a difference from nClimDiv lies before the last 24 months")
+    if any(record["matched"][WHOLE][index][OVER_PUBLISHED] for index in ("pmdi", "z")):
+        raise SystemExit("PMDI or Z-Index differs from nClimDiv in the last 24 months")
     first = record["attribution"]["paper"]
     if (first["median_division_mae"], first["max_abs"]) != (
         round(registered["median_mae"], 6),
         round(registered["max_d"], 6),
     ):
         raise SystemExit("the first line of the attribution is not the registered comparison")
-    if record["attribution"]["constants_and_revisions_to_2024"]["over_0.05"]:
+    if record["attribution"]["constants_and_revisions_to_2024"][OVER]:
         raise SystemExit("a record to December 2024 no longer removes every difference")
-    if any(row["over"] for row in programs["pdi_v2"]["against_product_over_0.01"].values()):
+    v2 = programs["pdi_v2"]["against_product_over_0.01"]
+    if {index: row["months"] for index, row in v2.items()} != dict.fromkeys(INDEX_LABELS, whole["division_months"]):
+        raise SystemExit("the run of pdi_v2.f90 does not cover every index, division and month")
+    if any(row["over"] for row in v2.values()):
         raise SystemExit("pdi_v2.f90 no longer gives the product within 0.01 in every month")
 
 
@@ -73,7 +79,7 @@ def _numbers(ledger: Ledger, record: dict[str, Any], programs: dict[str, Any], l
     first, constants = record["attribution"]["paper"], record["attribution"]["constants"]
     add("nclimdiv-pooled-median", "attribution.paper.median_abs", first["median_abs"], sig(first["median_abs"], 3))
     add("nclimdiv-within-share", "attribution.paper.within_0.05", first["within_0.05"], pct(first["within_0.05"]))
-    share = 1 - constants["over_0.05"] / first["over_0.05"]
+    share = 1 - constants[OVER] / first[OVER]
     how = "1 - attribution.constants.over_0.05 / attribution.paper.over_0.05"
     ledger.derive("matched-constants-share", share, pct(share), [RECORD], how)
 
@@ -154,7 +160,7 @@ def render(out: Path, ledger: Ledger) -> None:
     def row(label: str, key: str, metric: str, values: dict[str, Any]) -> list[str]:
         return [
             label,
-            ledger.add(f"{key}-over", values["over_0.05"], count(values["over_0.05"]), RECORD, f"{metric}.over_0.05"),
+            ledger.add(f"{key}-over", values[OVER], count(values[OVER]), RECORD, f"{metric}.{OVER}"),
             ledger.add(f"{key}-over-one", values["over_1"], count(values["over_1"]), RECORD, f"{metric}.over_1"),
             ledger.add(f"{key}-max-d", values["max_abs"], sig(values["max_abs"], 3), RECORD, f"{metric}.max_abs"),
             ledger.add(

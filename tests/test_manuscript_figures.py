@@ -1879,10 +1879,19 @@ def _spoil(store: Any, path: tuple[str, ...], value: Any) -> None:
         (MATCHED, ("matched", "whole_record", "z", "months"), 544_551, "does not cover every"),
         (MATCHED, ("matched", "1895-2022", "pmdi", "over_0.0051"), 1, "no longer matches nClimDiv"),
         (MATCHED, ("matched", "without_last_24_months", "z", "over_0.0051"), 1, "last 24 months"),
+        (MATCHED, ("matched", "whole_record", "pmdi", "over_0.0051"), 1, "PMDI or Z-Index"),
+        (MATCHED, ("matched", "whole_record", "z", "over_0.0051"), 1, "PMDI or Z-Index"),
         (MATCHED, ("attribution", "paper", "max_abs"), 7.0, "registered comparison"),
         (MATCHED, ("attribution", "constants_and_revisions_to_2024", "over_0.05"), 1, "December 2024"),
         (MATCHED, ("environment", "git_dirty"), True, "uncommitted"),
-        (PROGRAMS, ("pdi_v2", "against_product_over_0.01", "z", "over"), 1, "pdi_v2.f90"),
+        (PROGRAMS, ("pdi_v2", "against_product_over_0.01", "z", "over"), 1, "pdi_v2.f90 no longer gives"),
+        (PROGRAMS, ("pdi_v2", "against_product_over_0.01"), {}, "pdi_v2.f90 does not cover every index"),
+        (
+            PROGRAMS,
+            ("pdi_v2", "against_product_over_0.01", "z", "months"),
+            544_551,
+            "pdi_v2.f90 does not cover every index",
+        ),
         (PROGRAMS, ("inputs", "tmpcdv", "sha256"), "0" * 64, "other inputs"),
     ],
 )
@@ -1892,8 +1901,9 @@ def test_matched_inputs_refuses_a_record_that_does_not_support_the_text(
     """The paper says "every division and month", so a record with one exception must stop the build."""
     ledger = pipeline.Ledger()
     _spoil(store=ledger.json(pipeline.ROOT / name, pipeline.STUDY_MATCHED), path=path, value=value)
+    module = importlib.import_module("m2_matched_inputs")
     with pytest.raises(SystemExit, match=match):
-        importlib.import_module("m2_matched_inputs").render(tmp_path, ledger)
+        module.render(tmp_path, ledger)
 
 
 def test_matched_inputs_print_the_numbers_of_the_report(built: Path) -> None:
@@ -1937,8 +1947,9 @@ def test_jonking93_variants_refuse_a_record_that_does_not_support_the_text(
 ) -> None:
     ledger = pipeline.Ledger()
     _spoil(store=ledger.json(pipeline.ROOT / JONKING93, pipeline.STUDY_JONKING93), path=path, value=value)
+    module = importlib.import_module("m2_jonking93")
     with pytest.raises(SystemExit, match=match):
-        importlib.import_module("m2_jonking93").render(tmp_path, ledger)
+        module.render(tmp_path, ledger)
 
 
 def test_jonking93_variants_print_the_numbers_of_the_report(built: Path) -> None:
@@ -1995,8 +2006,9 @@ def test_calibration_refuses_a_record_that_does_not_support_the_text(
 ) -> None:
     ledger = pipeline.Ledger()
     _spoil(store=ledger.json(pipeline.ROOT / CALIBRATION, pipeline.STUDY_MATCHED), path=path, value=value)
+    module = importlib.import_module("m2_matched_inputs")
     with pytest.raises(SystemExit, match=match):
-        importlib.import_module("m2_matched_inputs").render(tmp_path, ledger)
+        module.render(tmp_path, ledger)
 
 
 def test_nclimdiv_inputs_table_starts_from_the_registered_inputs_and_ends_at_the_published_precision(
