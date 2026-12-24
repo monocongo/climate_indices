@@ -577,7 +577,7 @@ def test_h5_pdi_recursion_reproduces_table_12_where_the_paper_is_consistent() ->
 
 
 def test_h5_the_eight_months_follow_from_the_three_printed_inconsistencies() -> None:
-    """Counterfactual: undo the three slips' effect with the print's own arithmetic and every month matches.
+    """Counterfactual: allow for the three slips with the print's own arithmetic and every month matches.
 
     The slips of June 1890 and July 1891 are in Z/3, not in Z. The printed recursion used the slipped
     Z/3, so those months take Z = 3 x the printed Z/3 here to follow it.

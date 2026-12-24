@@ -37,7 +37,7 @@ When $X_1$ establishes a spell, the library's \texttt{pdi.f} port leaves $X_2$ a
 The public Fortran skips the assignment (Section~\ref{sec:validation}).
 In a later comparison of Fortran variants, restarting at zero and recomputing differed by more than 0.005 in \ledger{isolation-update-restart-months} PDSI months.
 Agreement with nClimDiv weakly favours zero over recomputation.
-Palmer's text leaves the choice open, and his one worked case (Table 12, May 1891) gives zero under either rule.
+Palmer's text leaves the choice open; his Table 12 recomputes $X_2$ in May 1891, where both rules give zero.
 \item[End-of-record flush (F).]
 At the revision studied, the recursion ported from \texttt{pdi.f} kept its stale high-water mark and rewrote months that a closed spell had resolved.
 F alone is necessary in \ledger{diverge-class-f-episodes} episodes, and the library no longer has it (Section~\ref{sec:implementation}).

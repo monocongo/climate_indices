@@ -14,12 +14,12 @@
 \affiliation{}
 
 \abstract{The Palmer drought indices remain in operational use across the United States, yet the programs that compute them are seldom compared in detail.
-The algorithm couples a water balance to a recursion that can revise earlier months, so modest differences in implementation can alter a drought's severity or category.
+The algorithm couples a water balance to a recursion that can revise earlier months, so modest implementation differences can alter a drought's severity or category.
 We measure the effect of such differences and use open, traceable code to examine where they arise.
-The National Centers for Environmental Information (NCEI) publish a Fortran program and note that it is not an exact copy of the one they run. Some others were unavailable or did not run as published.
+The National Centers for Environmental Information (NCEI) publish a Fortran program and note that it is not an exact copy of the one they run. Others we sought were unavailable or did not run as published.
 We traced the open-source library \texttt{climate\_indices} to Palmer's 1965 report and the public Fortran, and compared implementations over \ledger{divisions} U.S. climate divisions.
 Given identical moisture anomalies and Palmer's duration factors, two established forms of the recursion disagreed in \ledger{diverge-rate-short}\% of months and gave different categories in \ledger{diverge-category-share-of-all}\%; this controlled pairing is not the published self-calibrating index.
-The public Fortran's results depended on the order of the divisions; run one division at a time, it matched ours except near the record's end.
+The public Fortran's results depended on division order; in double precision, run one division at a time, it matched ours except near the record's end.
 No implementation we compared, including ours, reproduced NCEI's operational product exactly, although ours gave the same PDSI category in \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same}\% of months in the median division.
 Because its code, tests and statement-level provenance are public, its differences from the public Fortran can be traced to specific statements.
 We suggest that drought indices used in public decisions be published with the code, version and conventions that produced them.}

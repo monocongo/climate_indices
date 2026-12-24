@@ -2,7 +2,7 @@
 % Sources: tests/fixture/palmer_literature/README.md, VALIDATION.md, docs/research/reference-papers/pdi-f-fidelity.md, docs/research/reference-papers/palmer-comparison.md.
 % Figure 2 (#1895) and Table 5 use the stored post hoc pdi.f per-process results.
 % #1942 is the later build that isolates the pdi.f carry-over.
-% ledger-allow: 1 2 3 4 1889 1890 1891 1895 1933 1934 2022 0.005 0.05 0.01 0.02 0.5 1633
+% ledger-allow: 1 2 3 1889 1890 1891 1895 1933 1934 2022 0.005 0.05 0.01 0.02 0.5 1633
 \section{Validation}\label{sec:validation}
 We compare the standard path against four kinds of reference.
 Each is reported under the evidence class that \texttt{VALIDATION.md} gives it, and no comparison below changes a class.
@@ -40,7 +40,7 @@ NCEI publishes two decimals.
 The precipitation and PE that we give the library are not byte-identical to NCEI's operational inputs.
 Finally, the operational build and processing are unknown, so agreement is with a product, not with a documented algorithm.
 This \emph{qualified independent external-product validation} covers Palmer's default duration factors, not values supplied by the caller.
-Despite the name, library and product share a lineage, because the standard path follows NCEI's public program. Palmer's tables predate both.
+Despite the name, library and product probably share a lineage: the standard path follows NCEI's public program. Palmer's tables predate both.
 
 The pooled median absolute PDSI difference is \ledger{nclimdiv-pooled-median-short}.
 Across all divisions, \ledger{nclimdiv-within-share}\% of months lie within 0.05 of the product.
@@ -114,7 +114,7 @@ Disagreement does not establish which implementation is correct.
 \end{table}
 
 \begin{table}[htbp]
-\caption{First differing stage, by pair. Stages that either side does not expose are skipped. The nClimDiv product and the published \texttt{pdi.f} build give two decimals, so pairs with either cannot meet the equivalence tolerance of \ledger{perproc-tolerance}, however well they agree.}\label{tab:first-stage}
+\caption{First differing stage, by pair. Stages that either side does not expose are skipped. The nClimDiv product and the published \texttt{pdi.f} build give two decimals, and rounding alone can exceed the equivalence tolerance of \ledger{perproc-tolerance}. Rounding accounts for the $Z$ differences between the library and the published build; the nClimDiv differences are larger.}\label{tab:first-stage}
 \footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table3-first-stage.tex}
 \end{table}
@@ -134,7 +134,7 @@ Disagreement does not establish which implementation is correct.
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{../../docs/research/reference-papers/manuscript-2/figures/figure1-stage-chain.pdf}
-\caption{Stage chain by pair: the share of divisions in which a stage is numerically identical or equivalent (maximum absolute difference at most \ledger{perproc-tolerance}). Blank cells are stages that one side of the pair does not expose. TL is the total moisture loss and dur the duration factors. The nClimDiv product and the published \texttt{pdi.f} build give two decimals, so rows with either cannot meet the tolerance and carry little information.}\label{fig:stage-chain}
+\caption{Stage chain by pair: the share of divisions in which a stage is numerically identical or equivalent (maximum absolute difference at most \ledger{perproc-tolerance}). Blank cells are stages that one side of the pair does not expose. TL is the total moisture loss, $T$ the ratio of demand to supply in $K'$, and dur the duration factors. The nClimDiv product and the published \texttt{pdi.f} build give two decimals, so rounding alone can fail these rows; the nClimDiv differences are larger than rounding.}\label{fig:stage-chain}
 \end{figure}
 
 \begin{figure}[htbp]
@@ -146,5 +146,5 @@ Disagreement does not establish which implementation is correct.
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{../../docs/research/reference-papers/manuscript-2/figures/figure3-max-d-ecdf.pdf}
-\caption{Largest absolute PDSI difference in each division, as a cumulative share of divisions. Dotted lines mark the reporting precision of two decimals (0.005) and the widths of Palmer's categories: 0.5 for absolute values between 0.5 and 1, and 1 for those between 1 and 4.}\label{fig:max-d}
+\caption{Largest absolute PDSI difference in each division, as a cumulative share of divisions. Vertical lines mark the reporting precision of two decimals (0.005) and the widths of Palmer's categories: 0.5 for absolute values between 0.5 and 1, and 1 for the other bounded categories.}\label{fig:max-d}
 \end{figure}
