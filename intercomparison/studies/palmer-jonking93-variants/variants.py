@@ -7,7 +7,8 @@ have:
   floor, so a month can have a negative loss. The variant edits a copy of the file, and stops if the line is absent.
 * ``monthly_t``: ``pdsi.m`` divides two rows as matrices, which gives one ratio of demand to supply per site. The
   variant forms one per calendar month, as Palmer does.
-* ``full_start``: the soil starts full, not from ten years of mean climate.
+* ``one_run``: ``pdsi.m`` runs the calibration years as a separate water balance, and starts both runs from ten years of
+  mean climate. The variant takes the calibration years from one run, with the soil full in the first month.
 * ``all_three``.
 
 Each runs on the registered inputs and on NCEI's inputs (``../palmer-matched-inputs``). The driver needs whole years,
@@ -51,8 +52,8 @@ VARIANTS: dict[str, tuple[bool, tuple[str, ...]]] = {
     "as_published": (False, ()),
     "loss_floored": (True, ()),
     "monthly_t": (False, ("JK_MONTHLY_T",)),
-    "full_start": (False, ("JK_FULL_START",)),
-    "all_three": (True, ("JK_MONTHLY_T", "JK_FULL_START")),
+    "one_run": (False, ("JK_ONE_RUN",)),
+    "all_three": (True, ("JK_MONTHLY_T", "JK_ONE_RUN")),
 }
 LOSS, FLOORED = "losses(m,:) = es + eu;", "losses(m,:) = es + max(eu, 0);"
 WORKERS = 5  # ponytail: containers at once, each one emulated core; raise it on a host with more

@@ -10,7 +10,7 @@ Pin  = load('/work/data/precip_in.txt');   % 344 x 1536, inches
 PEin = load('/work/data/pet_in.txt');      % 344 x 1536, inches
 awc  = load('/work/data/awc.txt');         % 344 x 1, inches
 % Post hoc variants (issue 1644, intercomparison/studies/palmer-jonking93-variants); the registered run sets neither.
-monthlyT = strcmp(getenv('JK_MONTHLY_T'), '1'); fullStart = strcmp(getenv('JK_FULL_START'), '1');
+monthlyT = strcmp(getenv('JK_MONTHLY_T'), '1'); oneRun = strcmp(getenv('JK_ONE_RUN'), '1');
 nDiv = size(Pin, 1); nTime = size(Pin, 2); nYears = nTime / 12;
 years = [1895, 1894 + nYears]; calibYears = [1931 1990];
 yrs = years(1):years(2); calib = yrs >= calibYears(1) & yrs <= calibYears(2); nCalib = sum(calib);
@@ -27,9 +27,14 @@ for k = 1:nDiv
   Pmean = mean(Pcalib, 2); PEmean = mean(PEcalib, 2);
   s = soilMoisture(repmat(Pmean, [10, 1]), repmat(PEmean, [10, 1]), awcs, awcu, awcs, awcu, 1);
   ssi = s.ssi(end-11); sui = s.sui(end-11);
-  if fullStart, ssi = awcs; sui = awcu; end
-  s = soilMoisture(Pcalib(:), PEcalib(:), awcs, awcu, ssi, sui, 2);
-  m = @(v) mean(reshape(v, [12, nCalib]), 2);
+  if oneRun  % as Palmer and pdi.f: the calibration years of one water balance, full at the first month
+    ssi = awcs; sui = awcu;
+    s = soilMoisture(P(:), PE(:), awcs, awcu, ssi, sui, 2);
+    m = @(v) mean(reshape(v, [12, nYears])(:, calib), 2);
+  else
+    s = soilMoisture(Pcalib(:), PEcalib(:), awcs, awcu, ssi, sui, 2);
+    m = @(v) mean(reshape(v, [12, nCalib]), 2);
+  end
   et = m(s.et); r = m(s.r); pr = m(s.pr); ro = m(s.ro); pro = m(s.pro); loss = m(s.loss); ploss = m(s.ploss);
   alpha = et ./ PEmean; alpha(PEmean == 0 & et == 0) = 1; alpha(PEmean == 0 & et ~= 0) = 0;
   beta = r ./ pr; beta(pr == 0 & r == 0) = 1; beta(pr == 0 & r ~= 0) = 0;
@@ -62,7 +67,7 @@ for n = 1:numel(names)
 end
 printf('supplied-pe finite X: %d of %d\n', sum(isfinite(X(:))), numel(X));
 
-if monthlyT || fullStart || ~exist('/work/data/temp_c_0101.txt', 'file'), return, end
+if monthlyT || oneRun || ~exist('/work/data/temp_c_0101.txt', 'file'), return, end
 T = load('/work/data/temp_c_0101.txt');
 lat = atand(0.6899);
 [Xp, Xmp, Zp] = pdsi(T, Pin(1, :)' * 25.4, years, lat, 25.4, (awc(1) - 1) * 25.4, calibYears);
