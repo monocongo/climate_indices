@@ -95,3 +95,9 @@ def test_edi_rejects_invalid_input() -> None:
         values = _pe_years(1, invalid)
         with pytest.raises(InvalidArgumentError):
             flood.edi(values, 2000, 2000, 2001)
+
+
+def test_edi_accepts_narrow_integer_years_when_the_record_ends_past_the_type() -> None:
+    pe = np.random.default_rng(0).gamma(2.0, 30.0, size=31 * 366)
+    narrow = flood.edi(pe, *(np.int8(year) for year in (100, 100, 127)))
+    np.testing.assert_array_equal(narrow, flood.edi(pe, 100, 100, 127))

@@ -80,7 +80,7 @@ def edi(
         )
         or calibration_year_initial < data_start_year
         or calibration_year_final <= calibration_year_initial
-        or calibration_year_final >= data_start_year + complete_years
+        or calibration_year_final >= int(data_start_year) + complete_years
     ):
         raise InvalidArgumentError(
             "Calibration Period must span at least two complete input years.",
