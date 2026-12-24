@@ -1,6 +1,6 @@
 """Palmer (1965) printed worked examples against the library, stage by stage (REFIMPL-28, #1630).
 
-The numbers are transcribed from Tables 1, 2, 3, 4, 9 and 12 of Palmer, W. C. (1965),
+The numbers are transcribed from Tables 1-6, 9, 12, 13 and 16 of Palmer, W. C. (1965),
 *Meteorological Drought*, U.S. Weather Bureau Research Paper No. 45, in
 ``tests/fixture/palmer_literature/``. The tolerances, the hypotheses and the printing
 inconsistencies found in the paper are described in that directory's README. They were
@@ -14,7 +14,7 @@ Three kinds of test live here:
 * *Stage tests* feed the printed inputs of one stage to the library function that owns
   that stage and compare with the printed outputs. A bound is the sum of the half-units of
   every rounded printed quantity that enters the result, weighted by its coefficient.
-* A *fixture-integrity* test hashes the six CSVs and compares the digest with
+* A *fixture-integrity* test hashes the ten CSVs and compares the digest with
   ``provenance.json``; it guards the cells that no audit constrains.
 
 Where the library does not reproduce the print, the test pins the measured deviation and
@@ -26,6 +26,7 @@ import hashlib
 import importlib.util
 import json
 import math
+from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
 from pathlib import Path
 from types import ModuleType
@@ -86,11 +87,11 @@ def python_path(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_fixture_checksum_matches_provenance() -> None:
-    """The six CSVs, concatenated in filename-sorted order, are what the provenance records."""
+    """The ten CSVs, concatenated in filename-sorted order, are what the provenance records."""
     digest = hashlib.sha256()
     for path in sorted(FIXTURE.glob("table*.csv")):
         digest.update(path.read_bytes())
-    assert len(list(FIXTURE.glob("table*.csv"))) == 6
+    assert len(list(FIXTURE.glob("table*.csv"))) == 10
     assert digest.hexdigest() == _PROVENANCE["checksum_sha256"]
 
 
@@ -319,6 +320,96 @@ def test_table12_printing_errors_have_the_documented_size() -> None:
     # Z(July 1891) / 3 against the printed Z/3 of 1.74
     z_july = rows[(1891, 7)]
     assert float(z_july["z"]) / 3 - float(z_july["z_over_3"]) == pytest.approx(-0.3333, abs=0.0005)
+
+
+_FULL = {
+    "western_kansas": ("table5_departures_western_kansas.csv", "table13_severity_western_kansas_1887_1962.csv"),
+    "central_iowa": ("table6_departures_central_iowa.csv", "table16_severity_central_iowa_1930_1962.csv"),
+}
+_MONTH_NAMES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def _series(name: str) -> dict[tuple[int, int], Decimal]:
+    """A year-by-month table as {(year, month): printed value}, without its summary rows."""
+    return {
+        (int(row["year"]), month): Decimal(row[column])
+        for row in _rows(name)
+        if row["year"].isdigit()
+        for month, column in enumerate(_MONTH_NAMES, start=1)
+    }
+
+
+def _z_from_departures(region: str) -> dict[tuple[int, int], Decimal]:
+    """Z = d K with Table 3's K, rounded to 0.01 with halves away from zero (README, rule 1)."""
+    weights = [Decimal(row["k_weight"]) for row in _region(_rows("table3_coefficients.csv"), region)]
+    return {
+        (year, month): (d * weights[month - 1]).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        for (year, month), d in _series(_FULL[region][0]).items()
+    }
+
+
+# The cells against the printed summary rows: (month, row) -> what the cells give. Iowa's two cell misprints
+# (November 1931 without a digit, August 1957 with the wrong sign) break the sums of their columns.
+_DEPARTURE_SUMS_BROKEN = {
+    "western_kansas": {(5, "sum_plus"): 47.63, (8, "mean_d"): -0.011, (12, "sum_minus"): 14.23},
+    "central_iowa": {
+        (8, "sum_plus"): 26.46,
+        (8, "sum_minus"): 27.23,
+        (8, "mean_d"): -0.029,
+        (11, "sum_plus"): 13.89,
+        (11, "mean_d"): -0.149,
+        (11, "mean_abs_d"): 1.178,
+    },
+}
+
+
+@pytest.mark.parametrize(("region", "first"), [("western_kansas", 1887), ("central_iowa", 1931)])
+def test_departures_add_to_the_printed_sums_except_in_the_documented_cells(region: str, first: int) -> None:
+    """Tables 5 and 6: positive and negative sums, mean and mean absolute d over the calibration years to 1957."""
+    name = _FULL[region][0]
+    printed = {row["year"]: row for row in _rows(name) if not row["year"].isdigit()}
+    cells = _series(name)
+    broken: dict[tuple[int, str], float] = {}
+    for month, column in enumerate(_MONTH_NAMES, start=1):
+        values = [cells[year, month] for year in range(first, 1958)]
+        plus, minus = sum(v for v in values if v > 0), -sum(v for v in values if v < 0)
+        half = Decimal("0.005")
+        for row, found, tolerance in (
+            ("sum_plus", plus, 0),
+            ("sum_minus", minus, 0),
+            ("mean_d", (plus - minus) / len(values), half),
+            ("mean_abs_d", (plus + minus) / len(values), half),
+        ):
+            if abs(found - Decimal(printed[row][column])) > tolerance:
+                broken[month, row] = round(float(found), 3)
+    assert broken == _DEPARTURE_SUMS_BROKEN[region]
+
+
+def test_corrected_iowa_departures_restore_the_printed_sums() -> None:
+    """November 1931 as 4.85 and August 1957 as +0.39 give back every printed sum of their columns."""
+    name = _FULL["central_iowa"][0]
+    cells = _series(name) | _IOWA_CORRECTED
+    printed = {row["year"]: row for row in _rows(name) if not row["year"].isdigit()}
+    for month, column in ((8, "aug"), (11, "nov")):
+        values = [cells[year, month] for year in range(1931, 1958)]
+        assert sum(v for v in values if v > 0) == Decimal(printed["sum_plus"][column])
+        assert -sum(v for v in values if v < 0) == Decimal(printed["sum_minus"][column])
+
+
+_IOWA_CORRECTED = {(1931, 11): Decimal("4.85"), (1957, 8): Decimal("0.39")}
+
+
+def test_full_tables_agree_with_the_worked_examples_that_overlap_them() -> None:
+    """Table 5's d is Table 4's, Table 13's X is Table 12's, and d K rounds to their printed Z in 75 of 76 months."""
+    departures, severity = (_series(name) for name in _FULL["western_kansas"])
+    z = _z_from_departures("western_kansas")
+    table4 = {_ym(row): row for row in _rows("table4_moisture_departures_western_kansas.csv")}
+    table12 = {_ym(row): row for row in _rows("table12_severity_western_kansas.csv")}
+    assert (len(table4), len(table12)) == (36, 40)
+    assert [tag for tag, row in table4.items() if departures[tag] != Decimal(row["d_in"])] == []
+    assert [tag for tag, row in table12.items() if severity[tag] != Decimal(row["x"])] == []
+    assert [tag for tag, row in table4.items() if z[tag] != Decimal(row["z_big_in"])] == []
+    assert [tag for tag, row in table12.items() if z[tag] != Decimal(row["z"])] == [(1889, 4)]
 
 
 # ---------------------------------------------------------------------------
