@@ -243,6 +243,15 @@ def test_missing_awc_does_not_raise_without_precipitation(
     assert result[4] is None
 
 
+@pytest.mark.parametrize("index", [palmer.pdsi, palmer.scpdsi])
+def test_awc_below_the_surface_layer_capacity_acts_as_one_inch(series: _Series, index: Callable[..., Any]) -> None:
+    one_inch = index(*series, 1.0, *_YEARS)[:4]
+    for awc in (0.0, 0.5):
+        for values, expected in zip(index(*series, awc, *_YEARS)[:4], one_inch, strict=True):
+            assert np.isfinite(expected).all()
+            np.testing.assert_array_equal(values, expected)
+
+
 def _monthly(values: np.ndarray, *dims: str) -> xr.DataArray:
     coords = {"time": pd.date_range("1981-01-01", periods=values.shape[0], freq="MS")}
     return xr.DataArray(values, coords=coords, dims=("time", *dims), attrs={"units": "inches"})
