@@ -1912,6 +1912,46 @@ def test_matched_inputs_print_the_numbers_of_the_report(built: Path) -> None:
     ]
 
 
+JONKING93 = "intercomparison/studies/palmer-jonking93-variants/results/variants.json"
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "match"),
+    [
+        (("registered_inputs", "as_published", "own_recursion", "max_abs"), 7.0, "not the registered run"),
+        (("registered_inputs", "all_three", "library_recursion", "divisions_over_5"), 1, "account for"),
+        (("environment", "git_dirty"), True, "uncommitted"),
+    ],
+)
+def test_jonking93_variants_refuse_a_record_that_does_not_support_the_text(
+    path: tuple[str, ...], value: Any, match: str, tmp_path: Path
+) -> None:
+    ledger = pipeline.Ledger()
+    _spoil(store=ledger.json(pipeline.ROOT / JONKING93, pipeline.STUDY_JONKING93), path=path, value=value)
+    with pytest.raises(SystemExit, match=match):
+        importlib.import_module("m2_jonking93").render(tmp_path, ledger)
+
+
+def test_jonking93_variants_print_the_numbers_of_the_report(built: Path) -> None:
+    entries = _entries(built)
+    cells = {
+        (variant, recursion): [
+            entries[f"jk-{variant}-{recursion}-{name}"]["text"] for name in ("mae", "max-d", "over-5")
+        ]
+        for variant in ("as-published", "loss-floored", "monthly-t", "one-run", "all-three")
+        for recursion in ("own", "library")
+    }
+    assert cells["as-published", "own"] == ["0.083", "38.3", "33"]
+    assert cells["loss-floored", "own"][0] == "0.055"
+    assert [cells[v, "library"] for v in ("as-published", "loss-floored", "monthly-t", "one-run", "all-three")] == [
+        ["0.055", "38.3", "33"],
+        ["0.025", "8.2", "21"],
+        ["0.037", "38.1", "27"],
+        ["0.048", "38.3", "27"],
+        ["0.000", "3.7", "0"],
+    ]
+
+
 def test_nclimdiv_inputs_table_starts_from_the_registered_inputs_and_ends_at_the_published_precision(
     built: Path,
 ) -> None:

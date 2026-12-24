@@ -58,6 +58,8 @@ MAPS37 = DIR37 / "gridded-palmer-conus-maps.npz"
 NCLIMDIV = ROOT / "tests/fixture/nclimdiv"
 STUDY_MATCHED = "palmer-matched-inputs"
 RESULTS_MATCHED = ROOT / "intercomparison/studies" / STUDY_MATCHED / "results"
+STUDY_JONKING93 = "palmer-jonking93-variants"
+RESULTS_JONKING93 = ROOT / "intercomparison/studies" / STUDY_JONKING93 / "results"
 NCLIMDIV_START_YEAR = 1895  # the fixtures run from January 1895
 MAP_LATITUDE = 38.0  # near the middle of CONUS; the map's x axis is scaled by its cosine
 
