@@ -13,11 +13,15 @@ import hashlib
 import json
 import math
 import subprocess  # nosec B404 # runs gfortran and the program it builds, with literal arguments and no shell
+import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "intercomparison"))
+import contract  # noqa: E402
+
 PDI_SHA256 = "e0c58ccbdc5fe694e9218e317065cf14cb6095de329e1dd43087fab67f20cb9e"
 YEARS = (1901, 1906)
 MONTHS = 12 * (YEARS[1] - YEARS[0] + 1)
@@ -127,7 +131,7 @@ def run(executable: Path, z: list[float]) -> dict[str, list[float]]:
 
 
 def record(pdi_f: Path) -> dict[str, dict[str, object]]:
-    data = pdi_f.read_bytes()
+    data = pdi_f.read_bytes()  # NOSONAR (S8707) from path_arg, and refused below if its digest differs
     if hashlib.sha256(data).hexdigest() != PDI_SHA256:
         raise SystemExit(f"{pdi_f} is not the registered pdi.f ({PDI_SHA256})")
     with tempfile.TemporaryDirectory() as scratch:
@@ -151,10 +155,11 @@ def record(pdi_f: Path) -> dict[str, dict[str, object]]:
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("pdi_f", type=Path)
-    parser.add_argument("--out", type=Path, default=ROOT / "tests/fixture/palmer_ties/pdi_ties.json")
+    parser.add_argument("pdi_f", type=contract.path_arg)
+    parser.add_argument("--out", type=contract.path_arg, default=ROOT / "tests/fixture/palmer_ties/pdi_ties.json")
     arguments = parser.parse_args(argv)
-    arguments.out.write_text(json.dumps(record(arguments.pdi_f), indent=1) + "\n")
+    document = json.dumps(record(arguments.pdi_f), indent=1) + "\n"
+    arguments.out.write_text(document)  # NOSONAR (S8707) operator-chosen output through path_arg
 
 
 if __name__ == "__main__":
