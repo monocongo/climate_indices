@@ -709,8 +709,10 @@ class TestLazyInputRejectsAtTheCall:
         # without inference nothing has checked the dimension; the KeyError of a sizes lookup is not a ValueError
         index = xarray_adapter(infer_params=False)(indices.eddi)
         data = xr.DataArray(np.ones(24), dims=("x",)).chunk()
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError) as error:
             index(data, 3, 2000, 2000, 2001, MONTHLY)
+        # a dimension read as empty would raise this subclass instead
+        assert not isinstance(error.value, CalibrationPeriodError)
 
     @pytest.mark.filterwarnings("ignore::climate_indices.exceptions.BetaFeatureWarning")
     @pytest.mark.parametrize("name", ["spi", "spei", "spai"])

@@ -2022,7 +2022,7 @@ def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> 
         return
     input_da = prepared.input_da
     if spec.time_dim not in input_da.dims:
-        return  # apply_ufunc reports the missing core dimension
+        return  # apply_ufunc raises for the missing core dimension
     no_cells = any(size == 0 for dim, size in input_da.sizes.items() if dim != spec.time_dim)
     if no_cells and not _uses_spatial_kernel(spec=spec, input_da=input_da):
         return  # the kernel runs once per cell, so without a cell nothing rejects the window
