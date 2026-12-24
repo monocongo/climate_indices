@@ -9,8 +9,10 @@ addpath('/work/upstream');
 Pin  = load('/work/data/precip_in.txt');   % 344 x 1536, inches
 PEin = load('/work/data/pet_in.txt');      % 344 x 1536, inches
 awc  = load('/work/data/awc.txt');         % 344 x 1, inches
-nDiv = size(Pin, 1); nYears = 128; nTime = 12 * nYears;
-years = [1895 2022]; calibYears = [1931 1990];
+% Post hoc variants (issue 1644, intercomparison/studies/palmer-jonking93-variants); the registered run sets neither.
+monthlyT = strcmp(getenv('JK_MONTHLY_T'), '1'); fullStart = strcmp(getenv('JK_FULL_START'), '1');
+nDiv = size(Pin, 1); nTime = size(Pin, 2); nYears = nTime / 12;
+years = [1895, 1894 + nYears]; calibYears = [1931 1990];
 yrs = years(1):years(2); calib = yrs >= calibYears(1) & yrs <= calibYears(2); nCalib = sum(calib);
 
 X = nan(nDiv, nTime); Xm = nan(nDiv, nTime); Zall = nan(nDiv, nTime);
@@ -25,6 +27,7 @@ for k = 1:nDiv
   Pmean = mean(Pcalib, 2); PEmean = mean(PEcalib, 2);
   s = soilMoisture(repmat(Pmean, [10, 1]), repmat(PEmean, [10, 1]), awcs, awcu, awcs, awcu, 1);
   ssi = s.ssi(end-11); sui = s.sui(end-11);
+  if fullStart, ssi = awcs; sui = awcu; end
   s = soilMoisture(Pcalib(:), PEcalib(:), awcs, awcu, ssi, sui, 2);
   m = @(v) mean(reshape(v, [12, nCalib]), 2);
   et = m(s.et); r = m(s.r); pr = m(s.pr); ro = m(s.ro); pro = m(s.pro); loss = m(s.loss); ploss = m(s.ploss);
@@ -37,6 +40,7 @@ for k = 1:nDiv
   Pcafec = alpha .* PE + beta .* prf + gamma .* prof - delta .* plossf;
   D = P - Pcafec; Dmean = mean(abs(D(:, calib)), 2);
   w = (PEmean + r + ro)' / (Pmean + loss)' + 2.8;   % as upstream pdsi.m: matrix right-division, one scalar per site
+  if monthlyT, w = (PEmean + r + ro) ./ (Pmean + loss) + 2.8; end
   Kprime = 1.5 * log10(w ./ Dmean) + 0.5;
   K = (17.67 / sum(Dmean .* Kprime)) .* Kprime;
   Z = K .* D;
@@ -44,7 +48,7 @@ for k = 1:nDiv
   X(k, :) = x'; Xm(k, :) = xm'; Zall(k, :) = Z(:)';
   pr_all(k, :) = prf(:)'; pro_all(k, :) = prof(:)'; ploss_all(k, :) = plossf(:)'; D_all(k, :) = D(:)';
   alpha_all(k, :) = alpha'; beta_all(k, :) = beta'; gamma_all(k, :) = gamma'; delta_all(k, :) = delta';
-  Kprime_all(k, :) = Kprime'; K_all(k, :) = K'; trat_all(k, :) = (w - 2.8) * ones(1, 12);
+  Kprime_all(k, :) = Kprime'; K_all(k, :) = K'; trat_all(k, :) = (w - 2.8)' .* ones(1, 12);
   if mod(k, 50) == 0, printf('%d/%d\n', k, nDiv); end
 end
 % -double writes 16 digits; plain -ascii writes 8, too few for the protocol's equivalent class
@@ -58,6 +62,7 @@ for n = 1:numel(names)
 end
 printf('supplied-pe finite X: %d of %d\n', sum(isfinite(X(:))), numel(X));
 
+if monthlyT || fullStart || ~exist('/work/data/temp_c_0101.txt', 'file'), return, end
 T = load('/work/data/temp_c_0101.txt');
 lat = atand(0.6899);
 [Xp, Xmp, Zp] = pdsi(T, Pin(1, :)' * 25.4, years, lat, 25.4, (awc(1) - 1) * 25.4, calibYears);

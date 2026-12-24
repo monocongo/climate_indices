@@ -1,0 +1,75 @@
+"""The post hoc variants of JonKing93/pdsi: the upstream edit, the inputs, and what the stored record supports."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+STUDY = ROOT / "intercomparison/studies/palmer-jonking93-variants"
+
+
+def _load():
+    sys.path.insert(0, str(STUDY))
+    try:
+        spec = importlib.util.spec_from_file_location("jonking93_variants", STUDY / "variants.py")
+        assert spec is not None
+        assert spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.path.remove(str(STUDY))
+
+
+variants = _load()
+
+
+def test_loss_edit_floors_the_recorded_loss_and_needs_exactly_one_line():
+    source = "        r(m,:) = rs + ru;\n        losses(m,:) = es + eu;\n    end\n"
+    assert variants.floor_loss(source) == source.replace("es + eu", "es + max(eu, 0)")
+    for changed in (source.replace("es + eu", "es+eu"), source + source):
+        with pytest.raises(SystemExit, match="soilMoisture.m"):
+            variants.floor_loss(changed)
+
+
+def test_pins_are_those_of_the_registered_recipe():
+    commit, image = variants.pins()
+    recorded = json.loads((ROOT / "intercomparison/studies/refimpl-31-palmer/results/inputs.json").read_text())
+    assert (commit, image) == tuple(recorded["runs"]["jonking93"][key] for key in ("upstream_commit", "image"))
+
+
+def test_written_inputs_keep_whole_years_and_every_digit(tmp_path):
+    values = np.linspace(0.1, 3.0, 26).reshape(1, 26) / 3
+    assert variants.write_inputs(tmp_path, precips=values, pet=values, awc=np.array([6.0])) == 24
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "precip_in.txt"), values[0, :24])
+
+
+@pytest.fixture(scope="module")
+def record():
+    return json.loads(variants.RECORD.read_text())
+
+
+def test_unpatched_run_reproduces_the_registered_one(record):
+    assert record["environment"]["git_dirty"] is False
+    registered = json.loads((ROOT / "intercomparison/studies/refimpl-31-palmer/results/exploratory.json").read_text())[
+        "library-python/pdsi vs jonking93"
+    ]["pdsi"]
+    found = record["registered_inputs"]["as_published"]["own_recursion"]
+    assert found["median_division_mae"] == pytest.approx(registered["median_mae"], abs=1e-6)
+    assert found["max_abs"] == pytest.approx(registered["max_d"], abs=1e-6)
+
+
+def test_the_unfloored_loss_accounts_for_the_largest_differences(record):
+    runs = record["registered_inputs"]
+    assert set(runs) == set(variants.VARIANTS)
+    largest = {name: run["library_recursion"]["max_abs"] for name, run in runs.items()}
+    assert largest["as_published"] > 30
+    assert largest["loss_floored"] < 10
+    assert largest["all_three"] == min(largest.values())
+    assert runs["all_three"]["library_recursion"]["divisions_over_5"] == 0
