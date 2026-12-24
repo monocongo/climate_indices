@@ -155,12 +155,14 @@ metadata was verified and the content was not opened, so no content claim is mad
   The paper gives X1, X2 and X3 in summary and says that
   how backtracking works is outside its scope (p. 2337). It describes neither the update of X2 in the month
   a spell is established nor a value carried from one location to the next, and it names no fault in the
-  NCDC program.
+  NCDC program. Page 2348 says the CPC product uses a different method for the potential evapotranspiration and
+  for K', the two differences that manuscript 2 cites.
 - **Jacobi et al. (2013).** The MATLAB tool, checked against the NCDC Fortran. The closest precedent for
   manuscript 2. Read from a local copy; it names two causes but reports only their combined effect. Re-read
   in full for REFIMPL-48 (2026-12-19; the supporting information was not read): the two causes are the PE
   equation and the water-balance denominator, and neither is the X2 update or a value carried between
-  divisions.
+  divisions. An initial version of the tool "was able to replicate the example table (Table 12)" of Palmer
+  (p. 6087); the paper gives no numbers for that check.
 - **Ficklin et al. (2015).** The Penman-Monteith PET method inside a Palmer tool. Not read. A precedent for the
   PET axis of manuscript 2, not for its provenance axis.
 - **Rhee and Carbone (2007).** Weekly monitoring methods of the Palmer index. Not read. The precedent the
@@ -265,8 +267,9 @@ A paper that states only those adds nothing.
 
 ## Not verified, and for the maintainer
 
-- **Publisher-blocked full texts.** Wiley returned 403 for Wells et al. (2004) in an earlier ticket. The AMS articles were not opened for this
-  review, except Vose et al. (2014), read on 2026-12-23 from NCEI's copy. Bibliographic fields are verified; content
+- **Publisher-blocked full texts.** Wiley returned 403 for Wells et al. (2004) in an earlier ticket. The AMS papers were not opened for this
+  review, except Vose et al. (2014) and Heddinghaus and Sabol (1991), read on 2026-12-23 from NCEI's copies, and
+  Wells et al. (2004), read for REFIMPL-48 from a local copy. Bibliographic fields are verified; content
   claims for the unopened works are carried from `research-notes.md` and are marked as carried.
 - **Pagination absent from the record.** Carbone et al. (2018) has no page range in Crossref or OpenAlex.
 - **Second-hand content.** The annotations for Guttman (1999), McKee et al. (1993) and Beguería et al. (2014)
