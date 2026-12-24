@@ -667,7 +667,8 @@ def test_pyeto_notice_ships_with_the_package_and_the_crate() -> None:
         text = (ROOT / path).read_text(encoding="utf-8")
         _, found, rest = text.partition("Third-party notice for the Thornthwaite and Hargreaves PET code\n")
         assert found, path
-        notice = " ".join(rest.split("=" * 20, maxsplit=1)[0].split())
+        # the notice ends at the next separator, or at the closing fence if it is the last one
+        notice = " ".join(rest.split("=" * 20, maxsplit=1)[0].split("```", maxsplit=1)[0].split())
         provenance, _, license_text = notice.partition("PyETo LICENSE.txt: ")
         for name in (
             "https://github.com/woodcrafty/PyETo",
