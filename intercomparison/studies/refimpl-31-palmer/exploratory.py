@@ -10,7 +10,7 @@ usage:
         runs the recorded double-precision pdi.f executable once per division, each in a fresh process,
         and compares it with the library's pdsi() and with the registered single-process run;
         stops before running anything unless the inputs, the executable, the soil file and the runs it
-        reads match the committed results/inputs.json;
+        reads match RESULTS_DIR/inputs.json, which `study.py compare` writes;
         writes RESULTS_DIR/exploratory-pdi-per-process.json (RESULTS_DIR defaults to DIR/results)
 """
 
@@ -141,21 +141,22 @@ def soil_problems(run: Path, soilcnst_sha256: str) -> list[str]:
     return problems
 
 
-def registered_problems(work: Path, runs: dict[str, study.Stages | None], divisions: list[str]) -> list[str]:
-    """Why ``work`` and the checkout are not the registered run, by the committed manifest; empty when they are."""
-    recorded = study.contract.read_json(RECORDED)
+def registered_problems(
+    work: Path, runs: dict[str, study.Stages | None], divisions: list[str], recorded: dict[str, Any]
+) -> list[str]:
+    """Why ``work`` and the checkout are not the run that the manifest ``recorded`` describes; empty when they are."""
     current = study.input_manifest(divisions)
     problems = [] if current["divisions"] == recorded["divisions"] else ["the division list differs"]
     # temps.npy is skipped: only the as-published pdi.f reads it (prep.py without ``supplied``), and the T1 1.0.1 sign
     # fix (#1722) changed 14 of them after the registered run. The supplied-PE run reads pet.npy and precips.npy.
     problems += [
-        f"input differs from the registered run: {path}"
+        f"input differs from the run under analysis: {path}"
         for path, digest in current["inputs"].items()
         if not path.endswith("/temps.npy") and recorded["inputs"].get(path) != digest
     ]
     problems += [f"run absent: {name}" for name, stages in runs.items() if stages is None]
     problems += [
-        f"{directory}: its provenance is not the registered one"
+        f"{directory}: its provenance is not the recorded one"
         for directory, record in study.run_provenance(work, runs).items()
         if record != recorded["runs"].get(directory)
     ]
@@ -163,7 +164,7 @@ def registered_problems(work: Path, runs: dict[str, study.Stages | None], divisi
     registered = recorded["runs"][DOUBLE]
     executable = run / "pdi"
     if not executable.is_file() or study.contract.sha256_file(executable) != registered["pdi_executable_sha256"]:
-        problems.append(f"{executable} is not the file the registered run recorded")
+        problems.append(f"{executable} is not the file the run under analysis recorded")
     return problems + soil_problems(run, registered["soilcnst_sha256"])
 
 
@@ -171,8 +172,11 @@ def pdi_per_process(work: Path, results: Path) -> dict[str, Any]:
     divisions = study.all_divisions()
     names = (study.LIBRARY_PDSI, DOUBLE, SINGLE, "nclimdiv")
     runs = {name: study.load_run(name, work, divisions) for name in names}
-    if problems := registered_problems(work, runs, divisions):
-        raise SystemExit("not the registered run; nothing was run:\n  " + "\n  ".join(problems))
+    manifest = results / study.INPUT_MANIFEST
+    if not manifest.is_file():
+        raise SystemExit(f"{manifest} is absent: run `study.py compare` first, or name its results directory")
+    if problems := registered_problems(work, runs, divisions, study.contract.read_json(manifest)):
+        raise SystemExit("not the run under analysis; nothing was run:\n  " + "\n  ".join(problems))
     present = {name: stages for name, stages in runs.items() if stages is not None}
     library, registered, single, nclimdiv = (present[name] for name in names)
     run = study.run_directory(DOUBLE, work)
