@@ -222,6 +222,13 @@ def test_missing_awc_raises_for_a_single_series(series: _Series, index: Callable
         index(precips, pet, awc, *_YEARS)
 
 
+@pytest.mark.parametrize("index", [palmer.pdsi, palmer.scpdsi])
+def test_missing_awc_does_not_hide_an_invalid_calibration_period(series: _Series, index: Callable[..., Any]) -> None:
+    """The CLI skips a location on ConvergenceError, so a bad argument must win."""
+    with pytest.raises(ValueError, match="calibration"):
+        index(*series, -9999.0, 1981, 1970, 2000)
+
+
 @_MISSING_AWCS
 @pytest.mark.parametrize("index", [palmer.pdsi, palmer.scpdsi])
 def test_missing_awc_does_not_raise_without_precipitation(
