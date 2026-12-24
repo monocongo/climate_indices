@@ -130,6 +130,15 @@ def test_table2_columns_add_to_the_printed_sums(region: str) -> None:
     np.testing.assert_allclose(surface_plus_under, _col(rows, "s_prime_in"), atol=AUDIT_ATOL)
 
 
+@pytest.mark.parametrize(("region", "awc"), [("western_kansas", 6.0), ("central_iowa", 10.0)])
+def test_table2_means_close_the_water_balance(region: str, awc: float) -> None:
+    """PR + S' = AWC in every month, and P = ET + R + RO - L up to the rounding of the five means."""
+    rows = _region(_rows("table2_long_term_means.csv"), region)
+    np.testing.assert_allclose(_col(rows, "pr_in") + _col(rows, "s_prime_in"), awc, rtol=0, atol=1e-9)
+    supply = _col(rows, "et_in") + _col(rows, "r_in") + _col(rows, "ro_in") - _col(rows, "l_in")
+    np.testing.assert_allclose(supply, _col(rows, "p_in"), rtol=0, atol=5 * HALF_2DP + 1e-9)
+
+
 # The printed row has these two columns transposed; the P-hat, d, z and Z columns are consistent
 # with the swapped pair (README, "Printing inconsistencies found").
 _TABLE4_TRANSPOSED = {(1934, 4)}
@@ -193,6 +202,14 @@ _TABLE9_TRANSPOSED = {("western_kansas", 4), ("western_kansas", 5)}
 _TABLE9_EQ26_EXCEEDS = {("central_iowa", 12): 0.0158}
 
 
+def _eq26_terms(means: dict[str, str], dbar: float) -> tuple[float, float]:
+    """Equation 26's demand ratio T from the printed means, and what their rounding allows in K'."""
+    mean = {key: _num(text) for key, text in means.items() if key != "region"}
+    t_ratio = (mean["pe_in"] + mean["r_in"] + mean["ro_in"]) / (mean["p_in"] + mean["l_in"])
+    d_t = (3 * HALF_2DP + t_ratio * 2 * HALF_2DP) / (mean["p_in"] + mean["l_in"])
+    return t_ratio, 1.5 / math.log(10) * (d_t / (t_ratio + 2.8) + HALF_2DP / dbar) + HALF_2DP
+
+
 @pytest.mark.parametrize("region", ["western_kansas", "central_iowa"])
 def test_table9_printed_identities(region: str) -> None:
     """D K', its printed sum, K = 17.67 K' / sum, and Equation 26 for K' from Table 2's means."""
@@ -220,10 +237,7 @@ def test_table9_printed_identities(region: str) -> None:
             )
             assert k_weight == k3[month], (region, month)
         # Equation 26: K' = 1.5 log10[((PE + R + RO) / (P + L) + 2.80) / D] + 0.50
-        mean = {key: _num(text) for key, text in means[month].items() if key not in ("region",)}
-        t_ratio = (mean["pe_in"] + mean["r_in"] + mean["ro_in"]) / (mean["p_in"] + mean["l_in"])
-        d_t = (3 * HALF_2DP + t_ratio * 2 * HALF_2DP) / (mean["p_in"] + mean["l_in"])
-        bound = 1.5 / math.log(10) * (d_t / (t_ratio + 2.8) + HALF_2DP / dbar) + HALF_2DP
+        t_ratio, bound = _eq26_terms(means[month], dbar)
         deviation = abs(1.5 * math.log10((t_ratio + 2.8) / dbar) + 0.5 - k_prime)
         if (region, month) in _TABLE9_EQ26_EXCEEDS:
             assert bound < deviation == pytest.approx(_TABLE9_EQ26_EXCEEDS[(region, month)], abs=0.0005)
@@ -470,6 +484,30 @@ def test_h2_cafec_coefficients_follow_from_the_printed_means() -> None:
 
 
 @pytest.mark.parametrize("region", ["western_kansas", "central_iowa"])
+def test_k_prime_follows_from_the_printed_means(region: str, python_path: None) -> None:
+    """The library's Equation 26, fed Table 2's means and Table 9's D-bar, gives Table 9's K'.
+
+    One year is enough: with every coefficient zero, P-hat is 0 and that year's P is its mean departure.
+    """
+    means = _region(_rows("table2_long_term_means.csv"), region)
+    table9 = _region(_rows("table9_k_factors.csv"), region)
+    dbar, printed = _col(table9, "d_bar_in"), _col(table9, "k_prime")
+    prepared = palmer._initialize_prepared(dbar, np.zeros(12), 10.0, 2000, 2000, 2000)
+    for name in ("alpha", "beta", "gamma", "delta"):
+        setattr(prepared, name, np.zeros((12, 1)))
+    for name in ("prdat", "spdat", "pldat"):
+        setattr(prepared, name, np.zeros((1, 12, 1)))
+    for total, column in (("petsum", "pe"), ("rsum", "r"), ("rosum", "ro"), ("psum", "p"), ("tlsum", "l")):
+        setattr(prepared, total, _col(means, f"{column}_in").reshape(12, 1))
+    palmer._calc_zindex_factors(prepared)
+    library_dbar, k_prime = palmer._calc_k_prime_and_dbar(prepared)
+    np.testing.assert_allclose(library_dbar[:, 0], dbar, rtol=1e-12)
+    for index, (row, value) in enumerate(zip(means, k_prime[:, 0], strict=True)):
+        excess = _TABLE9_EQ26_EXCEEDS.get((region, index + 1), 0.0)
+        assert abs(value - printed[index]) <= max(_eq26_terms(row, dbar[index])[1], excess + 0.0005), index + 1
+
+
+@pytest.mark.parametrize("region", ["western_kansas", "central_iowa"])
 def test_h3_k_factors_normalize_to_table_3(region: str, monkeypatch: pytest.MonkeyPatch, python_path: None) -> None:
     """Given Table 9's printed D-bar and K', the library's K = 17.67 K' / sum(D-bar K') is Table 3's K.
 
@@ -639,3 +677,20 @@ def test_h6_wells_recursion_differs_from_table_12_by_the_establishment_threshold
         z.reshape(4, 12, 1), variant.PdiDurationFactors(factors.wetm, factors.wetb, factors.drym, factors.dryb)
     ).pdsi.reshape(-1)[3:43]
     np.testing.assert_allclose(harmonized, _wells_x(z), rtol=0, atol=1e-9)
+
+
+# Alley, W. M. (1984), J. Climate Appl. Meteor., 23, 1100-1109, Table 2: Washington, DC, December 1931 to
+# December 1932. The month before is set so that December's X3 is the printed -4.75.
+_ALLEY_Z = [-2.75, 0.36, -0.51, 3.83, -0.89, 1.15, -0.34, -1.41, -2.89, 0.05, 4.12, 4.08, 1.88]
+_ALLEY_X = [-4.75, 0.12, -0.17, 1.28, 0.85, 1.15, -0.11, -0.57, -1.47, 0.02, 1.39, 2.61, 2.97]
+
+
+def test_pdi_recursion_reproduces_alley_table_2() -> None:
+    """A second author's worked example, with a drought that ends and one attempt that fails: 13 of 13 months.
+
+    The bound is the rounding of Z/3 summed over the recursion's memory, 0.00167 / 0.103, and of X.
+    """
+    before = 3 * (_ALLEY_X[0] - _ALLEY_Z[0] / 3) / 0.897
+    z = np.zeros(48)
+    z[2 : 3 + len(_ALLEY_Z)] = [before, *_ALLEY_Z]
+    np.testing.assert_allclose(_pdi_x(z)[: len(_ALLEY_X)], _ALLEY_X, rtol=0, atol=HALF_2DP / 3 / 0.103 + HALF_2DP)

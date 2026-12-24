@@ -127,8 +127,11 @@ digest was recorded. The Table 12 count of 32 matching months depends on the 0.0
 tolerance: November and December 1890 (0.016, 0.0197) are inside it and October 1890 (0.0210)
 is not.
 
-Not tested: Table 9 Equation 26 produces K' only inside the library's calibration loop, so
-the library is exercised for the normalization step (D-bar injected), not for K' itself.
+Added on 2026-12-24 (#1644), after the results above were known: the library's own Equation 26,
+fed Table 2's means and Table 9's D-bar, gives the printed K' in the same 23 of 24 months; Table 2
+satisfies `PR + S' = AWC` exactly and `P = ET + R + RO - L` within its rounding; and the pdi.f
+recursion reproduces Table 2 of Alley (1984), a second author's worked example, in all 13 months.
+
 Seventeen of the 92 coefficient intervals are wider than 0.02 (the test's `informative`
 counter pins the other 75), so H2 does not constrain a last-digit transcription slip in those
 cells.
