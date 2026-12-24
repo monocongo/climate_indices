@@ -102,7 +102,7 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 | R32 | All differing stored values and their prepared input classifications | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-palmer-conus-compare-cells.json` | 4f6ede37a4dc0718ceb11f3d156e0471ae30d39eed558b9505c5b4edf0dc172b | — |
 | R33 | REFIMPL-29 (#1631) recursion-divergence results, registered run at `46481c48` | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/palmer-recursion-divergence-results-46481c48.json` | 499e147850432e264819ac73b0749a3a6dd25e24905780d298b102025325ba39 | — |
 | R34 | REFIMPL-29 reduced divergence sequences, registered run | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/palmer-recursion-divergence-sequences-46481c48.json` | c682cefe030d2ad6aac4433db1d02e8e45cbd28ca2afa4f1b6e3347091bf755b | — |
-| R35 | Library on NCEI's inputs (#1644, post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-matched-inputs/results/matched.json` | 35909932006a35f97a2389f70a6612e51cd78ee36321b8c2cf39a6e02eaf3d7a | — |
+| R35 | Library on NCEI's inputs (#1644, post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-matched-inputs/results/matched.json` | baaa5ea431160c45e2516a06d6ac3308ac44074c2888d313b3d28889a61f0d97 | — |
 | R36 | NCEI's two programs on the same inputs (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json` | b4c945ed8a2ba9e77528e7a0a8ac07a8cbd4aa65ee9720358dead0ae0410bd30 | — |
 | R37 | Library with the grid's calibration period on NCEI's inputs (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-matched-inputs/results/calibration.json` | 1d639876d401c3419ede26e8d70641b6a22a5488b7440f2290e563c5c3bb31d6 | — |
 | R38 | `JonKing93/pdsi` without each of three rules (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-jonking93-variants/results/variants.json` | 93a754e79c8200bacebd65dc71514e13bcf2e4ffcf1ad9db6d5bbd87e641315d | — |
@@ -198,7 +198,7 @@ uv run python intercomparison/studies/palmer-matched-inputs/matched.py --inputs 
 uv run python intercomparison/studies/palmer-matched-inputs/ncei_programs.py --inputs "$NCEI" --results "$RUN/matched"
 uv run python intercomparison/studies/palmer-matched-inputs/calibration.py --inputs "$NCEI" --results "$RUN/matched"
 uv run python intercomparison/studies/palmer-jonking93-variants/variants.py --inputs "$NCEI" --results "$RUN/variants"
-uv run python scripts/measure_palmer_parity.py measure --out "$RUN/parity.json"
+(REPO="$PWD" && cd "$RUN" && "$REPO/.venv/bin/python" "$REPO/scripts/measure_palmer_parity.py" measure --out parity.json)
 ```
 
 The recursion scripts write into their checkout, so they get one of their own. The first exits 1 because H5 fails.
@@ -236,7 +236,7 @@ uv run python $FIDELITY/fidelity.py compare --work "$WORK" --results "$RUN/fidel
 uv run python $FIDELITY/isolate.py --work "$WORK" --results "$RUN/fidelity"
 ```
 
-**5. Compare, then store.** Compare each new record with the committed one before you copy it. Only the environment and dates may differ. If a result differs, stop and find out why. Then, on a branch: copy the records to the paths of R1 to R14 and R35 to R38 (`gzip -n -9` for `metrics.json` and the parity reports), update their digests in this file, run `uv run python intercomparison/figures/make.py`, update the figure digests, and run `uv run pytest tests/test_manuscript_figures.py tests/test_reproducibility_inventory.py tests/test_palmer_matched_inputs.py tests/test_palmer_jonking93_variants.py`. Remove the second checkout with `git worktree remove "$RUN/section5"` once its two files are copied; git asks for `--force` because they are uncommitted.
+**5. Compare, then store.** Compare each new record with the committed one before you copy it. Only the environment, dates, commits and the digests of the built executables may differ (`isolation.json` also keeps its known count of 2,648 against an expected 2,649). If a result differs, stop and find out why. Then, on a branch: copy the records to the paths of R1 to R14 and R35 to R38 (`gzip -n -9` for `metrics.json` and the parity reports), update their digests in this file, run `uv run python intercomparison/figures/make.py`, update the figure digests, and run `uv run pytest tests/test_manuscript_figures.py tests/test_reproducibility_inventory.py tests/test_palmer_matched_inputs.py tests/test_palmer_jonking93_variants.py`. Remove the second checkout with `git worktree remove "$RUN/section5"` once its two files are copied; git asks for `--force` because they are uncommitted.
 
 ## Figures and tables
 

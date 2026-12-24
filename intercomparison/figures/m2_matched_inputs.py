@@ -74,6 +74,8 @@ def _numbers(ledger: Ledger, record: dict[str, Any], programs: dict[str, Any], l
 
     months = record["matched"][TO_2022]["pdsi"]["months"]
     add("matched-months", f"matched.{TO_2022}.pdsi.months", months, count(months))
+    value = record["matched"][TO_2022]["pdsi"]["rounded_to_another_hundredth"]
+    add("matched-rounding-pdsi", f"matched.{TO_2022}.pdsi.rounded_to_another_hundredth", *_counted(value))
     months = record["matched"][WHOLE]["pdsi"]["months"]
     add("matched-record-months", f"matched.{WHOLE}.pdsi.months", months, count(months))
     ledger.derive(

@@ -1,13 +1,13 @@
-% budget: 1755
+% budget: 1785
 % Sources: tests/fixture/palmer_literature/README.md, VALIDATION.md, docs/research/reference-papers/pdi-f-fidelity.md, docs/research/reference-papers/palmer-comparison.md.
 % Figure 2 (#1895) and Table 5 use the stored post hoc pdi.f per-process results.
 % #1942 is the later build that isolates the pdi.f carry-over. The comparison on NCEI's inputs and the variants of JonKing93/pdsi are in palmer-matched-inputs.md.
-% ledger-allow: 1 2 3 12 1889 1887 1890 1891 1895 1930 1933 1934 1962 1998 2022 0.005 0.05 0.01 0.02 0.5 1633
+% ledger-allow: 1 2 3 12 1889 1887 1890 1891 1895 1930 1933 1934 1962 1998 2022 0.005 0.0051 0.05 0.01 0.02 0.5 28 1900 1633
 \section{Validation}\label{sec:validation}
 We compare the standard path against four kinds of reference.
 Each is reported under the evidence class that \texttt{VALIDATION.md} gives it, and no comparison below changes a class.
 Printed worked examples give stage-level evidence.
-The operational nClimDiv product gives qualified independent external-product validation.
+On the registered inputs, the operational nClimDiv product gives qualified independent external-product validation.
 The public \texttt{pdi.f} and one further implementation give a cross-implementation comparison, pre-registered under the tag \texttt{prereg/1633-1} before the runs.
 Tables~\ref{tab:implementations} and~\ref{tab:hypotheses} list the runs and the registered hypotheses, Tables~\ref{tab:first-stage} and~\ref{tab:agreement} the stage and final differences, and Table~\ref{tab:pdi-per-process} the process configurations. Table~\ref{tab:nclimdiv-inputs} gives a post hoc comparison on NCEI's inputs.
 For the ``same class'' criterion, the maximum absolute difference must not exceed \ledger{perproc-tolerance} in any division, with matching missing values.
@@ -33,12 +33,13 @@ With the first corrected and the slipped $Z/3$ carried forward as Palmer did, ev
 Palmer also prints $d$ and $X$ for whole records.
 From his $d$ and $K$ for western Kansas, 1887 to 1962, the recursion reproduces $X$ within 0.02 in \ledger{literature-kansas-months-within} of \ledger{literature-kansas-months} months; a draft count was known when the rules of this test were fixed.
 Most of the others follow slips in the print that persist until the spell ends.
-Palmer's table keeps the established index in four months, and the wet candidate in three, where his written rule assigns the other candidate; \texttt{pdi.f} and the library follow the written rule.
+With these allowed for, Palmer's table keeps the established index in four months, and the wet candidate in three, where his written rule assigns the other candidate; \texttt{pdi.f} and the library follow the written rule.
 For central Iowa, 1930 to 1962, the count is \ledger{literature-iowa-months-within} of \ledger{literature-iowa-months} with two misprinted departures corrected, and we did not trace the rest.
 This is stage-level evidence, not a full-series validation from climate data.
 
 \subsection{The operational nClimDiv product}
 Given the temperature, precipitation, constants and PE formula that NCEI has published, the library matches the PDSI, PHDI, PMDI and Z-Index of the nClimDiv monthly files to their two decimals in each of the \ledger{matched-months} division-months from 1895 to 2022 (Table~\ref{tab:nclimdiv-inputs}).
+No difference exceeds 0.0051; in \ledger{matched-rounding-pdsi} PDSI months the library's value lies just past a rounding boundary and rounds to the next hundredth.
 The comparison takes NCEI's PE inputs as given, so it tests the water balance, the coefficients and the recursion, but not PE.
 It is post hoc: we knew the outcome from an earlier check.
 Over the whole record, to \ledger{matched-last-month}, the PDSI differs in \ledger{matched-late-pdsi} months and the PHDI in \ledger{matched-late-phdi}, all in the last two years, where the product follows the end-of-record rule of NCEI's programs and not ours (Section~\ref{sec:implementation}).
@@ -46,12 +47,12 @@ NCEI's later program, \texttt{pdi\_v2.f90}, compiled unchanged with control file
 
 The inputs of the registered runs were older: the heat-index constants published with \texttt{pdi.f}, dated 1998, and a record that stops in 2022.
 With them, \ledger{nclimdiv-within-share}\% of PDSI months lie within 0.05 of the product, the pooled median absolute difference is \ledger{nclimdiv-pooled-median-short} and the largest difference is \ledger{agree-library-python-pdsi--nclimdiv-pdsi-max-d-short}.
-The constants account for \ledger{matched-constants-share}\% of the months outside 0.05; revised climate data and the later end of the record account for the rest.
+The PE constants account for \ledger{matched-constants-share}\% of the months outside 0.05; revised climate data and the later end of the record account for the rest.
 Tables~\ref{tab:first-stage} and~\ref{tab:agreement} and the figures of this section keep the registered inputs.
 On these, \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same}\% of months in the median division, and \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same-min}\% in the lowest, fall in the same Palmer category as the product.
 Double-precision \texttt{pdi.f} gives a median of \ledger{perproc-pdsi-registered-same}\% in one process, which includes the carry-over described below, and \ledger{perproc-pdsi-per-process-same}\% with one process per division.
 
-NCEI publishes two decimals and has not documented the operational build, so agreement is with a product, not with a documented algorithm.
+NCEI has not documented the operational build, so agreement is with a product, not with a documented algorithm.
 \texttt{VALIDATION.md} classes the comparison on the registered inputs as \emph{qualified independent external-product validation}, for Palmer's default duration factors.
 Despite the name, library and product probably share a lineage, because the standard path follows NCEI's public program, so we do not call the match on NCEI's inputs independent validation.
 
@@ -80,7 +81,7 @@ The library computes each division alone and shows no such dependence.
 This follows from the source, because arrays of a main program keep their values; our month counts come from one compiler on one platform.
 In the published build, one process and one process per division give a different Palmer category in \ledger{isolation-class-rerun} PDSI months.
 The operational product does not show this dependence.
-With NCEI's current inputs the two configurations give different PDSI values in \ledger{matched-isolation-months} months from 1895 to 2022. The product has the per-division value in every one of them and the one-process value in none.
+With NCEI's current inputs the two configurations of the published build give different PDSI values in \ledger{matched-isolation-months} months from 1895 to 2022. The product has the per-division value in every one of them and the one-process value in none.
 This post hoc evidence is indirect, because NCEI has not said which program it runs.
 
 The skipped update was documented before this study.
@@ -136,7 +137,7 @@ Disagreement does not establish which implementation is correct.
 \end{table}
 
 \begin{table}[htbp]
-\caption{The standard path against nClimDiv as its inputs change to NCEI's (post hoc). In the first block each row adds one change to the row above. The second and third columns count division-months by absolute difference, Max $d$ is the largest, and Median MAE is the median of the divisions' mean absolute differences.}\label{tab:nclimdiv-inputs}
+\caption{The standard path against nClimDiv as its inputs change to NCEI's (post hoc). In the first block each row adds one change to the row above; the second row also gives February 1900 its 28 days, where \texttt{pdi.f} has a leap year. The second and third columns count division-months by absolute difference, Max $d$ is the largest, and Median MAE is the median of the divisions' mean absolute differences.}\label{tab:nclimdiv-inputs}
 \footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table-nclimdiv-inputs.tex}
 \end{table}
@@ -144,7 +145,7 @@ Disagreement does not establish which implementation is correct.
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{../../docs/research/reference-papers/manuscript-2/figures/figure1-stage-chain.pdf}
-\caption{Stage chain by pair: the share of divisions in which a stage is numerically identical or equivalent (maximum absolute difference at most \ledger{perproc-tolerance}). Blank cells are stages that one side of the pair does not expose. TL is the total moisture loss, $T$ the ratio of demand to supply in $K'$, and dur the duration factors. The nClimDiv product and the published \texttt{pdi.f} build give two decimals, so rounding alone can fail these rows. The nClimDiv row uses the registered inputs, whose 1998 constants add to the differences.}\label{fig:stage-chain}
+\caption{Stage chain by pair: the share of divisions in which a stage is numerically identical or equivalent (maximum absolute difference at most \ledger{perproc-tolerance}). Blank cells are stages that one side of the pair does not expose. TL is the total moisture loss, $T$ the ratio of demand to supply in $K'$, and dur the duration factors. The nClimDiv product and the published \texttt{pdi.f} build give two decimals, so rounding alone can fail these rows. The four nClimDiv rows use the registered inputs, whose 1998 constants add to the differences.}\label{fig:stage-chain}
 \end{figure}
 
 \begin{figure}[htbp]

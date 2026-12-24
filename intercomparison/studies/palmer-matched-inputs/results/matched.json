@@ -102,7 +102,7 @@
   },
   "backend": "python",
   "environment": {
-    "git_commit": "c96d3ce5c9217b83211ba9b9d52cc095e162b85b",
+    "git_commit": "d4f3d96ee30439071a4b40a8c5164542c0faa9fa",
     "git_dirty": false,
     "numpy": "2.4.6",
     "pandas": "3.1.2",
@@ -164,6 +164,7 @@
         "over_0.0051": 0,
         "over_0.05": 0,
         "over_1": 0,
+        "rounded_to_another_hundredth": 36,
         "same_category": {
           "after_rounding": 1.0,
           "as_computed": 0.994792
@@ -177,6 +178,7 @@
         "over_0.0051": 0,
         "over_0.05": 0,
         "over_1": 0,
+        "rounded_to_another_hundredth": 43,
         "same_category": {
           "after_rounding": 1.0,
           "as_computed": 0.995443
@@ -190,6 +192,7 @@
         "over_0.0051": 0,
         "over_0.05": 0,
         "over_1": 0,
+        "rounded_to_another_hundredth": 51,
         "same_category": {
           "after_rounding": 1.0,
           "as_computed": 0.994141
@@ -202,7 +205,8 @@
         "months": 528384,
         "over_0.0051": 0,
         "over_0.05": 0,
-        "over_1": 0
+        "over_1": 0,
+        "rounded_to_another_hundredth": 28
       }
     },
     "whole_record": {
@@ -214,6 +218,7 @@
         "over_0.0051": 137,
         "over_0.05": 137,
         "over_1": 128,
+        "rounded_to_another_hundredth": 174,
         "same_category": {
           "after_rounding": 1.0,
           "as_computed": 0.994315
@@ -227,6 +232,7 @@
         "over_0.0051": 3,
         "over_0.05": 3,
         "over_1": 0,
+        "rounded_to_another_hundredth": 47,
         "same_category": {
           "after_rounding": 1.0,
           "as_computed": 0.994946
@@ -240,6 +246,7 @@
         "over_0.0051": 0,
         "over_0.05": 0,
         "over_1": 0,
+        "rounded_to_another_hundredth": 52,
         "same_category": {
           "after_rounding": 1.0,
           "as_computed": 0.994315
@@ -252,7 +259,8 @@
         "months": 544552,
         "over_0.0051": 0,
         "over_0.05": 0,
-        "over_1": 0
+        "over_1": 0,
+        "rounded_to_another_hundredth": 29
       }
     },
     "without_last_24_months": {
@@ -264,6 +272,7 @@
         "over_0.0051": 0,
         "over_0.05": 0,
         "over_1": 0,
+        "rounded_to_another_hundredth": 37,
         "same_category": {
           "after_rounding": 1.0,
           "as_computed": 0.994869
@@ -277,6 +286,7 @@
         "over_0.0051": 0,
         "over_0.05": 0,
         "over_1": 0,
+        "rounded_to_another_hundredth": 44,
         "same_category": {
           "after_rounding": 1.0,
           "as_computed": 0.99551
@@ -290,6 +300,7 @@
         "over_0.0051": 0,
         "over_0.05": 0,
         "over_1": 0,
+        "rounded_to_another_hundredth": 51,
         "same_category": {
           "after_rounding": 1.0,
           "as_computed": 0.994227
@@ -302,7 +313,8 @@
         "months": 536296,
         "over_0.0051": 0,
         "over_0.05": 0,
-        "over_1": 0
+        "over_1": 0,
+        "rounded_to_another_hundredth": 29
       }
     }
   },

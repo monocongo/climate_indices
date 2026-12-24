@@ -2554,6 +2554,13 @@
    "text": "544,552",
    "value": 544552
   },
+  "matched-rounding-pdsi": {
+   "metric": "matched.1895-2022.pdsi.rounded_to_another_hundredth",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "36",
+   "value": 36
+  },
   "matched-to-2022-pdsi-mae": {
    "metric": "matched.1895-2022.pdsi.median_division_mae",
    "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
@@ -4165,7 +4172,7 @@
    "study": "palmer-matched-inputs"
   },
   "intercomparison/studies/palmer-matched-inputs/results/matched.json": {
-   "sha256": "35909932006a35f97a2389f70a6612e51cd78ee36321b8c2cf39a6e02eaf3d7a",
+   "sha256": "baaa5ea431160c45e2516a06d6ac3308ac44074c2888d313b3d28889a61f0d97",
    "study": "palmer-matched-inputs"
   },
   "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json": {
@@ -4249,9 +4256,9 @@
    "record_sha256": "93a754e79c8200bacebd65dc71514e13bcf2e4ffcf1ad9db6d5bbd87e641315d"
   },
   "palmer-matched-inputs": {
-   "harness_commit": "c96d3ce5c9217b83211ba9b9d52cc095e162b85b",
+   "harness_commit": "d4f3d96ee30439071a4b40a8c5164542c0faa9fa",
    "record": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
-   "record_sha256": "35909932006a35f97a2389f70a6612e51cd78ee36321b8c2cf39a6e02eaf3d7a"
+   "record_sha256": "baaa5ea431160c45e2516a06d6ac3308ac44074c2888d313b3d28889a61f0d97"
   },
   "refimpl-29-divergence": {
    "pinned_commit": "273c71120452025ac0f57eda579a513ab1efdbf0",

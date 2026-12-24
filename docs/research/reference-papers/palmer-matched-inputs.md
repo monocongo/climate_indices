@@ -59,6 +59,7 @@ PDSI, 1895-2022. Each row adds one change to the row above.
 - The record end matters because the indices of months still undecided when a record ends depend on later data. The product had those data, and the registered inputs did not.
 - The first row reproduces the registered comparison: 86.2% of months within 0.05, a pooled median of 0.0127, a largest difference of 7.6.
 - Before 2021 no month differs by more than 0.05 once the constants and the revised series are NCEI's.
+- Agreement means within 0.0051. In 36 PDSI, 43 PHDI, 51 PMDI and 28 Z months of 1895-2022 the difference is more than half a hundredth, by at most 0.000005: the library's value lies just past a rounding boundary and rounds to the next hundredth.
 - The rows with the 1998 constants keep `pdi.f`'s Julian leap rule for February 1900, because that is how the registered PE was made.
 
 ### 4.2 After 2022

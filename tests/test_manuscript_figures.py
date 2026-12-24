@@ -1974,6 +1974,7 @@ def test_calibration_and_category_shares_print_the_numbers_of_the_reports(built:
     assert [text[f"perproc-pdsi-{run}-same"] for run in ("registered", "per-process")] == ["96.7", "97.1"]
     assert text["agree-library-python-pdsi--nclimdiv-pdsi-same-min"] == "80.5"
     assert [text[f"matched-extension-{index}"] for index in ("pdsi", "phdi")] == ["185", "20"]
+    assert text["matched-rounding-pdsi"] == "36"
 
 
 CALIBRATION = "intercomparison/studies/palmer-matched-inputs/results/calibration.json"
