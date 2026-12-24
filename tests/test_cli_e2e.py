@@ -679,7 +679,8 @@ def test_palmers_leaves_a_grid_cell_with_an_undeclared_awc_fill_value_missing(
     ]:
         with xr.open_dataset(tmp_path / f"palmers_{variable_name}.nc") as dataset:
             written = dataset[variable_name].transpose("lat", "lon", "time").values
-        assert np.isfinite(expected).all()
+        # only the months the record has not reached yet
+        np.testing.assert_array_equal(np.isnan(expected), np.isnan(precips))
         assert np.isnan(written[0, 1]).all()
         for lat, lon in ((0, 0), (1, 0), (1, 1)):
             np.testing.assert_allclose(written[lat, lon], expected, equal_nan=True)
