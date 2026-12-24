@@ -51,7 +51,7 @@ No AMS requirement for an author contribution section was retrieved.
 
 ### Paper B (Palmer)
 
-The [working text](../../../paper/palmer/sections/03b-ai-tools.tex) fills the December 20 template on #1609 and corrects it where it does not match the records below. Both AI transcription passes, literature work, analysis scripts, plotting, code review and drafting belong in the account. Model names and versions come from session logs since 2026-11-01. A log shows that a model ran in this repository, not that it touched the manuscript, so the author trims the list before approval. Example tool names on #1609 are insufficient evidence of use.
+The [working text](https://github.com/monocongo/climate_indices/blob/main/paper/palmer/sections/03b-ai-tools.tex) fills the December 20 template on #1609 and corrects it where it does not match the records below. Both AI transcription passes, literature work, analysis scripts, plotting, code review and drafting belong in the account. Model names and versions come from session logs since 2026-11-01. A log shows that a model ran in this repository, not that it touched the manuscript, so the author trims the list before approval. Example tool names on #1609 are insufficient evidence of use.
 
 The study records span multiple revisions. Do not attribute all results to one release. Sentences marked **[Author review required]** are attestations the author has not yet made; they stay marked, and block the submission build, until a signed record supports them. The author confirmed the contact details and lack of affiliation. Written approval of the title, authorship, roles, funding, interests, acknowledgments and final disclosure remains outstanding.
 
