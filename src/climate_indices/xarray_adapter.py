@@ -3887,7 +3887,8 @@ def fit_diagnostics(
         (scale, distribution, calibration period, version, and history). The
         calibration years are the ones the diagnostics read, not the ones requested;
         with a complete ``fitting_params`` set, no ``CalibrationPeriodClampedWarning``
-        reports a difference between them. The
+        reports a difference between them, unless a Pearson Type III set is unusable
+        for most values and falls back to a gamma fit. The
         dimensional parameters (``beta``, ``loc``, ``scale``) carry the input's ``units``
         string unchanged for both aggregations, so a ``sum`` of rate samples is their
         unweighted sum, not a time-integrated total;

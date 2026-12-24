@@ -1167,7 +1167,8 @@ def fit_diagnostics(
         or an ``xr.Dataset`` of the diagnostics for xarray.DataArray input. The
         Dataset's calibration-year attributes hold the years the diagnostics read,
         not the years requested. With a complete ``fitting_params`` set, no
-        ``CalibrationPeriodClampedWarning`` reports a difference between them.
+        ``CalibrationPeriodClampedWarning`` reports a difference between them, unless
+        a Pearson Type III set is unusable for most values and falls back to a gamma fit.
     """
     return _delegate(_fit_diagnostics_impl, values, scale, distribution, *args, **kwargs)
 

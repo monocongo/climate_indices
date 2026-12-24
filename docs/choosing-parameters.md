@@ -164,7 +164,9 @@ aggregation, so reuse the same one when passing the parameters back.
   With a complete `fitting_params` set nothing is fitted, and the metadata keeps
   your request. `fit_diagnostics()` differs: it scores the supplied parameters on
   the record's values, so its metadata still holds the years it read, and no
-  warning says that they changed. `eddi` and `percentage_of_normal` raise `CalibrationPeriodError`
+  warning says that they changed. The exception for both is a complete Pearson
+  Type III set that is unusable for most values: it falls back to a gamma fit,
+  which emits the warning. `eddi` and `percentage_of_normal` raise `CalibrationPeriodError`
   instead of clamping.
 - On the command line, set `--calibration_start_year` and
   `--calibration_end_year`. The xarray API infers both from the `time` coordinate
