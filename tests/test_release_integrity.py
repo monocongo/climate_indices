@@ -29,6 +29,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import fnmatch
+import hashlib
 import importlib.util
 import json
 import os
@@ -656,6 +657,10 @@ def test_primary_license_is_separate_and_all_original_notices_are_preserved() ->
     )
 
 
+# PyETo's LICENSE.txt at commit 79ddd88d, with each run of whitespace collapsed to one space.
+PYETO_LICENSE_SHA256 = "bc670dd2a1521331feb3b45ab0befd4c93c2a6ec25e555d42364d1b53557dbd7"
+
+
 def test_pyeto_notice_ships_with_the_package_and_the_crate() -> None:
     """The Thornthwaite and Hargreaves code derives from PyETo, whose BSD terms ask for its notice (#1938)."""
     for path in ("THIRD_PARTY_NOTICES.md", "crates/climate-indices/LICENSE"):
@@ -663,15 +668,9 @@ def test_pyeto_notice_ships_with_the_package_and_the_crate() -> None:
         _, found, rest = text.partition("Third-party notice for the Thornthwaite and Hargreaves PET code\n")
         assert found, path
         notice = " ".join(rest.split("=" * 20, maxsplit=1)[0].split())
-        for required in (
-            "https://github.com/woodcrafty/PyETo",
-            "Copyright (c) 2015, Mark Richards All rights reserved.",
-            "1. Redistributions of source code must retain the above copyright notice",
-            "2. Redistributions in binary form must reproduce the above copyright notice",
-            "3. Neither the name of the copyright holder nor the names of its contributors",
-            "EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
-        ):
-            assert required in notice, f"{path}: {required}"
+        provenance, _, license_text = notice.partition("PyETo LICENSE.txt: ")
+        assert "https://github.com/woodcrafty/PyETo" in provenance, path
+        assert hashlib.sha256(license_text.encode()).hexdigest() == PYETO_LICENSE_SHA256, path
 
 
 def test_rust_job_proves_the_crates_package_correctly() -> None:
