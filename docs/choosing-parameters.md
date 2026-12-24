@@ -161,7 +161,9 @@ aggregation, so reuse the same one when passing the parameters back.
   caller's responsibility for SPI and SPEI: a request outside the record is
   clamped as described above, with a warning and not an error, and the result
   metadata records the years the fit used rather than the years you asked for.
-  `eddi` and `percentage_of_normal` raise `CalibrationPeriodError` instead.
+  With a complete `fitting_params` set nothing is fitted, and the metadata keeps
+  your request. `eddi` and `percentage_of_normal` raise `CalibrationPeriodError`
+  instead of clamping.
 - On the command line, set `--calibration_start_year` and
   `--calibration_end_year`. The xarray API infers both from the `time` coordinate
   when they are omitted, and records inferred years in the result either way;
