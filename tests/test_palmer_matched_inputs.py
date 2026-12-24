@@ -30,6 +30,8 @@ def _load(name: str):
 
 
 matched = _load("matched")
+sys.modules["matched"] = matched
+programs = _load("ncei_programs")
 
 
 def _soil(b: float = 1.6432, h: float = 72.7011, tla: float = -0.6899) -> np.ndarray:
@@ -175,6 +177,63 @@ def test_one_block_equals_one_call_per_division():
         single = matched.run_library(precips[row : row + 1], pet[row : row + 1], awc[row : row + 1])
         for name in _INDEXES:
             np.testing.assert_array_equal(block[name][row], single[name][0])
+
+
+# --- NCEI's programs --------------------------------------------------------
+
+
+def test_control_files_name_the_period_and_every_output_the_program_reads_back():
+    files = programs.control_files(last_year=2026, last_month=11)
+    assert files["meta/control.status"] == "2026 11\n"
+    parameters = files["input/pdinew.parameter"].splitlines()
+    assert parameters[:7] == ["1931", "1990", "1895", "1895", "2026", "-99.99", "10"]
+    assert parameters[7:] == ["1"] * 23
+    names = files["meta/pdinew.outputfiles"].splitlines()
+    assert len(names) == 24
+    assert {name[:12] for name in names} == {"../metadata/"}  # the program skips twelve columns
+    assert {"pdsi.index.div", "phdi.index.div", "pmdi.index.div", "z.index.div"} <= {name[12:] for name in names}
+
+
+def test_element_rows_match_the_columns_that_pdi_v2_reads():
+    values = np.arange(24, dtype=float).reshape(1, 24) - 1
+    values[0, 23] = np.nan
+    first, last = programs.element_rows(values, divisions=["4110"], element=1, missing=-9.99).splitlines()
+    assert first[:7] == "TX04110"  # what the program greps for: state letters, i3.3 state, i2.2 division
+    assert (first[7:9], first[9:13], len(first)) == ("01", "1895", 13 + 13 * 7)
+    assert float(first[13:20]) == -1.0
+    assert first[17] == "."  # the program tells two decimals from one by this column
+    assert float(last[13 + 11 * 7 : 13 + 12 * 7]) == -9.99
+
+
+def test_pdi_f_rows_match_the_columns_that_pdi_f_reads():
+    values = np.arange(12, dtype=float).reshape(1, 12)
+    assert programs.fortran_rows(values, divisions=["0101"], missing=-9.99, supplied=False) == [
+        " 101 1895" + "".join(f"{v:7.2f}" for v in range(12)) + "\n"
+    ]
+    (row,) = programs.fortran_rows(values, divisions=["0101"], missing=-9.99, supplied=True)
+    assert len(row) == 9 + 12 * 20 + 1
+
+
+def test_period_edit_fails_when_a_statement_is_not_found_once():
+    source = "nendyr=2000, nendmo= 9, iouteyr=2000)"
+    assert programs.set_period(source, last_year=2026, last_month=11) == "nendyr=2026, nendmo=11, iouteyr=2026)"
+    with pytest.raises(SystemExit, match="matches 0 times"):
+        programs.set_period("nendyr=2000,", last_year=2026, last_month=11)
+
+
+def test_process_comparison_counts_which_run_matches_the_product():
+    product = np.array([[1.0, 2.0, 3.0]])
+    found = programs.compare_processes(
+        one_process=np.array([[1.0, 2.5, 3.0]]), per_division=np.array([[1.0, 2.0, 3.0]]), product=product
+    )
+    assert found == {
+        "months": 1,
+        "max_abs": 0.5,
+        "one_process_matches": 0,
+        "per_division_matches": 1,
+        "one_process_share": 0.0,
+        "per_division_share": 1.0,
+    }
 
 
 # --- the stored record ------------------------------------------------------

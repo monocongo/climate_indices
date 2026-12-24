@@ -32,7 +32,7 @@ import argparse
 import json
 import logging
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -99,10 +99,10 @@ Series = dict[str, np.ndarray]  # index name -> (division, month)
 # --- inputs -----------------------------------------------------------------
 
 
-def check_archive(archive: Path) -> dict[str, Path]:
-    """The path of each input, once its SHA-256 is the one in ``INPUTS``."""
+def check_archive(archive: Path, inputs: Mapping[str, tuple[str, str]] = INPUTS) -> dict[str, Path]:
+    """The path of each input, once its SHA-256 is the expected one."""
     paths = {}
-    for name, (relative, expected) in INPUTS.items():
+    for name, (relative, expected) in inputs.items():
         path = archive / relative
         if not path.is_file():
             raise SystemExit(f"{path} is absent")
@@ -394,7 +394,8 @@ def attribution(
 # --- the run ----------------------------------------------------------------
 
 
-def study_document(archive: Path, *, work: Path) -> dict[str, Any]:
+def load_archive(archive: Path) -> tuple[np.ndarray, np.ndarray, Series, dict[int, np.ndarray]]:
+    """Temperature, precipitation, the four published indices and both constants files, checked against each other."""
     paths = check_archive(archive)
     divisions = study.all_divisions()
     temperature = read_nclimdiv(paths["tmpcdv"], element="02", missing=-99.90, divisions=divisions)
@@ -409,10 +410,16 @@ def study_document(archive: Path, *, work: Path) -> dict[str, Any]:
         1998: read_soil(paths["soil_1998"], divisions=divisions, skip=SOIL_1998_SKIP),
         2024: read_soil(paths["soil_2024"], divisions=divisions),
     }
-    awc = soils[2024][:, 0] + 1.0
     capacities = json.loads((ROOT / "tests/fixture/palmer_awc.json").read_text())
-    if not np.allclose(awc, [capacities[d] for d in divisions], rtol=0, atol=1e-3):
+    if not np.allclose(soils[2024][:, 0] + 1.0, [capacities[d] for d in divisions], rtol=0, atol=1e-3):
         raise SystemExit("the capacities of soilconstdiv. are not those of tests/fixture/palmer_awc.json")
+    return temperature, precips, product, soils
+
+
+def study_document(archive: Path, *, work: Path) -> dict[str, Any]:
+    divisions = study.all_divisions()
+    temperature, precips, product, soils = load_archive(archive)
+    awc = soils[2024][:, 0] + 1.0
 
     pet = potential_evapotranspiration(temperature, soils[2024])
     work.mkdir(parents=True, exist_ok=True)
@@ -470,6 +477,19 @@ def study_document(archive: Path, *, work: Path) -> dict[str, Any]:
     }
 
 
+def write_record(path: Path, document: Callable[[], dict[str, Any]], *, allow_dirty: bool) -> None:
+    """Write ``document()`` with the environment, from a clean checkout that does not change during the run."""
+    started_at = _provenance.snapshot(ROOT)
+    environment = _provenance.environment(ROOT)
+    if environment["git_dirty"] and not allow_dirty:
+        raise SystemExit("the checkout has uncommitted files; commit them first, or pass --allow-dirty")
+    content = document()
+    study._require_unchanged(started_at)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    contract.write_json(path, {**content, "environment": environment})
+    print(f"wrote {path}")
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Compare pdsi() with nClimDiv on NCEI's own inputs.")
     parser.add_argument("--inputs", type=contract.path_arg, required=True, help="directory that has NCEI's files")
@@ -477,16 +497,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--allow-dirty", action="store_true")
     arguments = parser.parse_args(argv)
     structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.WARNING))
-
-    started_at = _provenance.snapshot(ROOT)
-    environment = _provenance.environment(ROOT)
-    if environment["git_dirty"] and not arguments.allow_dirty:
-        raise SystemExit("the checkout has uncommitted files; commit them first, or pass --allow-dirty")
-    document = study_document(arguments.inputs, work=HERE / "work")
-    study._require_unchanged(started_at)
-    arguments.results.mkdir(parents=True, exist_ok=True)
-    contract.write_json(arguments.results / RECORD.name, {**document, "environment": environment})
-    print(f"wrote {arguments.results / RECORD.name}")
+    write_record(
+        arguments.results / RECORD.name,
+        lambda: study_document(arguments.inputs, work=HERE / "work"),
+        allow_dirty=arguments.allow_dirty,
+    )
 
 
 if __name__ == "__main__":
