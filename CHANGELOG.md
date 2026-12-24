@@ -17,24 +17,38 @@ The Rust crate `climate-indices` is not released again.
 - For an xarray single series whose **`data_start_year` differs from the first year of its
   time coordinate**, the 30-year sample check now reads the rows that the fit calibrates on.
   It read the rows that the coordinate's years select. A call that computed in 3.4.0 raises
-  `InsufficientDataError` if the fitted rows hold fewer than 30 years of data, and a call
-  that raised computes if only the coordinate's rows fell short (#1933).
-- A daily or hourly xarray single series whose Calibration Period has **no observed
-  February 29** now emits a `ClimateIndicesWarning`, because every February 29 value in that
-  fit is interpolated or missing. NumPy arrays, grids and Dask-backed inputs are not checked,
-  nor is a call with a complete `fitting_params` set or a positive `pool_window_days` (#760).
+  `InsufficientDataError` if the fitted rows hold fewer than 30 years of data, also when
+  `fitting_params` supplies the whole fit, and a call that raised computes if only the
+  coordinate's rows fell short (#1933).
+- A **function that you decorate with `xarray_adapter`** now gets the 30-year sample check
+  on calibration years passed by position or left at their defaults. 3.4.0 checked keywords
+  only, so such a call on a single series with missing values can now raise
+  `InsufficientDataError`. `spi()`, `spei()` and `standardized_index()` already checked
+  positional years (#1933).
+- A daily or hourly xarray single series that **has missing values** and whose Calibration
+  Period has **no observed February 29** now emits a `ClimateIndicesWarning`, because every
+  February 29 value in that fit is interpolated or missing. The check reads the first input
+  only, so not the PET of `spei()`. NumPy arrays, grids and Dask-backed inputs are not
+  checked, nor is a call with a complete `fitting_params` set or a positive
+  `pool_window_days` (#760).
 - A resumed `kbdi()`, `cffwis()`, FFMC, DMC, DC or `antecedent_precipitation_index()` state
   with a **boolean `trailing_gap_days`** now raises `InvalidArgumentError`. 3.4.0 read it as
   0 or 1 (#1929).
+- **`ffmc()` and `cffwis()` with empty time input** now reject a negative scalar
+  precipitation with `InvalidArgumentError`. 3.4.0 returned an empty array (#1929).
 
 ### Fixed
 
 - The Pearson Type III, log-logistic and GEV fits no longer count a **grid cell that is
   missing from the whole record** as a failed fit, so a masked grid no longer logs a false
   high-failure-rate warning (#1928).
-- **`kbdi()`, `cffwis()` and the FFMC, DMC and DC functions** accept a narrow NumPy integer
-  `spin_up`, such as `np.int8(30)`, and a grid with an empty spatial axis. Both raised an
-  error before (#1929).
+- **`kbdi()`, `cffwis()` and the FFMC, DMC and DC functions** accept a grid with an empty
+  spatial axis, which raised an error before, and treat a narrow NumPy integer `spin_up`,
+  such as `np.int8(30)`, as the equal `int`. 3.4.0 raised an error if the record length did
+  not fit the narrow type, and could return an array of the wrong length for a `spin_up`
+  longer than the record (#1929).
+- **`kbdi()`** on Dask-backed weather rejects an invalid in-memory
+  `mean_annual_precipitation` array at the call. 3.4.0 failed only at compute (#1929).
 - **`kbdi()`, `cffwis()` and `antecedent_precipitation_index()`** accept Dask-backed input
   with a zero-length time axis, which raised `ZeroDivisionError`. `cffwis()` still raises an
   error there if it reads latitude from a coordinate that spans several chunks (#1929).
