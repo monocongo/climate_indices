@@ -314,19 +314,19 @@ sources:
   citation: 'NCEI, soilconstdiv., the soil constants file of pub/data/cirs/software/palmer, dated 2024-01-22.'
   doi: null
   url: http://web.archive.org/web/20250803222745id_/https://www.ncei.noaa.gov/pub/data/cirs/software/palmer/soilconstdiv.
-  status: located
-  opened_in: null
+  status: opened
+  opened_in: docs/algorithm_refs/palmer-provenance.md
   license_class: unknown
   license_evidence: https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf
     (states NCEI data are public domain in the US; applicability to this software file is not confirmed)
   committable: 'no'
   local_path: external/ncei-soilconstdiv-2024/soilconstdiv.
   sha256: 3dfbb2759d6b7181bc395e475f481c96a4d6172d3bb4261c64c4183ea6a1190d
-  supports: []
+  supports:
+  - row 1
   tickets:
   - REFIMPL-42
-  notes: 'Revises the heat-index constants of soilcnst.asc for all 344 divisions, with the same capacities and latitudes;
-    Last-Modified 2024-01-22; the NCEI URL gives 404 (2026-12-24), so the url is a web archive copy.'
+  notes: Last-Modified 2024-01-22; the url is a web archive copy, because the NCEI URL gives 404 (2026-12-24).
 - id: wells-cpp-original
   kind: code
   family: palmer
