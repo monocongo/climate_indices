@@ -22,6 +22,12 @@ def _printed(ledger: Ledger) -> None:
         ),
         ("coefficient-cases", r"H2 coefficients \| (\d+) of (\d+) testable"),
         ("x-months", r"H5 X, pdi\.f lineage \| Within 0\.02 of the printed X in (\d+) of (\d+) months"),
+        (
+            "kansas-months",
+            r"H7 full tables, main benchmark \| Within 0\.02 of the printed X in (\d+) of (\d+) western Kansas months",
+        ),
+        ("iowa-months", r"H7 full tables, secondary \| .*?, and in (\d+) of (\d+) with the two misprinted"),
+        ("threshold-months", r"H7 establishment threshold \| .*? in (\d+) of (\d+) western Kansas months"),
         ("wells-months-differing", r"H6 X, Wells lineage \| Differs from the printed X in (\d+) further months"),
     ):
         match = re.search(rf"^\| {pattern}", record, re.MULTILINE)

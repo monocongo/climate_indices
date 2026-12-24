@@ -159,6 +159,23 @@ rounding that the paper itself documents, and one count was mis-stated; the tole
 | H4 P-hat, d, Z | Reproduced for all 36 months within the propagated bound (largest differences: P-hat 0.0142, d 0.0142, Z 0.0272). |
 | H5 X, pdi.f lineage | Within 0.02 of the printed X in 32 of 40 months. The other eight (1889-06, 1889-07, 1890-06 to 1890-10, 1891-07) follow from the three printing inconsistencies: with Z set to three times the printed Z/3 that the printed recursion used in June 1890 and July 1891, and June 1889 X1 taken as 0.95 + 0.25, every month is within 0.02. The set of eight is defined by that tolerance: November and December 1890 (0.016 and 0.0197) are also downstream of the June 1890 Z/3 slip but fall inside it. |
 | H6 X, Wells lineage | Differs from the printed X in 7 further months where pdi.f agrees (1889-02 to 1889-05, 1890-01 to 1890-03). Switching only the establishment threshold in a copy of the pdi.f recursion (mechanism E of #1631) reproduces the Wells series within 1e-9 on this input. |
+| H7 full tables, main benchmark | Within 0.02 of the printed X in 789 of 912 western Kansas months from the d of Table 5. |
+| H7 full tables, secondary | Within 0.02 of the printed X in 235 of 396 central Iowa months from the d of Table 6, and in 245 of 396 with the two misprinted departures corrected. |
+| H7 establishment threshold | Where the pdi.f and Wells recursions differ by more than 0.02, the printed X is nearer the pdi.f recursion in 56 of 56 western Kansas months. |
+
+**Kansas misses by the categories above.** 15 slips that persist account for 111 of the 123 months.
+The largest are -0.88 (November 1948), +0.40 (August 1952), +0.35 (July 1891) and +0.20 (April 1911);
+the other eleven are at most 0.10. With each carried forward, 12 months are left: one sign misprint (April 1887, -0.84 for
++0.84), seven selections (February 1910, October and November 1911 and December 1914, where Palmer
+keeps X3, and February to April 1932, where he keeps X1), three at the end of the record (October to
+December 1962) and one unexplained cell (October 1909, 0.33 for 0.07).
+
+**The establishment threshold.** On the same Z the Wells recursion is within 0.02 in 735 Kansas
+months. For Iowa the printed X is nearer the pdi.f recursion in 9 of the 19 months where the two
+differ as printed, and in 22 of 32 as corrected. The recursions differ in more than the threshold, so this is not a test of it alone.
+
+**Against the drafts.** The Kansas count equals the draft count. For Iowa the draft gave 236 and 246:
+it used a tolerance of 0.0201, and July 1945 differs by 0.02003.
 
 Limits of the transcription audits: they catch gross slips, not last-digit ones (a 0.01 error
 goes unnoticed in most Table 1 and Table 4 cells). Some columns are unconstrained or only

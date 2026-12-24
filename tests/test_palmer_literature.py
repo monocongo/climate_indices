@@ -727,6 +727,19 @@ def test_h5_the_eight_months_follow_from_the_three_printed_inconsistencies() -> 
     assert _months(rows, deviation > X_ATOL) == []
 
 
+@lru_cache(maxsize=1)
+def _characterization() -> ModuleType:
+    """The script of the recursion comparison: it traces the pdi.f recursion and edits copies of it."""
+    spec = importlib.util.spec_from_file_location(
+        "characterize_palmer_recursion_divergence", ROOT / "scripts" / "characterize_palmer_recursion_divergence.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    return script
+
+
 def test_h6_wells_recursion_differs_from_table_12_by_the_establishment_threshold() -> None:
     """Wells et al. establish a spell at |X| >= 0.5; Palmer's printed example, like pdi.f, uses 1.
 
@@ -749,13 +762,7 @@ def test_h6_wells_recursion_differs_from_table_12_by_the_establishment_threshold
         (1890, 3),
     ]
 
-    spec = importlib.util.spec_from_file_location(
-        "characterize_palmer_recursion_divergence", ROOT / "scripts" / "characterize_palmer_recursion_divergence.py"
-    )
-    assert spec is not None
-    assert spec.loader is not None
-    script: ModuleType = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(script)
+    script = _characterization()
     try:
         variant: Any = script.build_pdi_variant(("E",))
     except RuntimeError as error:  # the variant edits the library source text by design
@@ -768,6 +775,114 @@ def test_h6_wells_recursion_differs_from_table_12_by_the_establishment_threshold
         z.reshape(4, 12, 1), variant.PdiDurationFactors(factors.wetm, factors.wetb, factors.drym, factors.dryb)
     ).pdsi.reshape(-1)[3:43]
     np.testing.assert_allclose(harmonized, _wells_x(z), rtol=0, atol=1e-9)
+
+
+def _full_series(
+    region: str, corrected: dict[tuple[int, int], Decimal] | None = None
+) -> tuple[list[tuple[int, int]], np.ndarray, np.ndarray]:
+    """The months, the Z of rule 1 and the printed X of one region's full tables."""
+    weights = [Decimal(row["k_weight"]) for row in _region(_rows("table3_coefficients.csv"), region)]
+    z = _z_from_departures(region)
+    for (year, month), d in (corrected or {}).items():
+        z[year, month] = (d * weights[month - 1]).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    x = _series(_FULL[region][1])
+    assert list(z) == list(x)
+    return list(z), np.array([float(value) for value in z.values()]), np.array([float(x[tag]) for tag in z])
+
+
+def _trace(z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """PDSI of the pdi.f recursion, and X1, X2, X3 and Pe of every month."""
+    factors = DurationFactors.from_defaults()
+    pdi_factors = PdiDurationFactors.from_fitted(factors.wetm, factors.wetb, factors.drym, factors.dryb)
+    result, rows = _characterization().trace_pdi(z, pdi_factors)
+    x = np.asarray(result.pdsi).reshape(-1)
+    assert np.isfinite(x).all()
+    return x, np.array([row["post"] for row in rows])
+
+
+# Rule 2's count, the same count for the Wells recursion, and where the two recursions differ by more
+# than 0.02: how many months, and in how many of them the printed X is nearer the pdi.f recursion.
+@pytest.mark.parametrize(
+    ("region", "corrected", "counts"),
+    [
+        ("western_kansas", None, (912, 789, 735, 56, 56)),
+        ("central_iowa", None, (396, 235, 233, 19, 9)),
+        ("central_iowa", _IOWA_CORRECTED, (396, 245, 230, 32, 22)),
+    ],
+    ids=["kansas", "iowa-as-printed", "iowa-corrected"],
+)
+def test_h7_recursions_on_the_full_tables(
+    region: str, corrected: dict[tuple[int, int], Decimal] | None, counts: tuple[int, ...]
+) -> None:
+    """Tables 5 and 6 through the recursion against Tables 13 and 16, by the rules in the README."""
+    _, z, printed = _full_series(region, corrected)
+    pdi, _ = _trace(z)
+    wells = np.asarray(_palmer_wells.calculate(z, factors=DurationFactors.from_defaults()).pdsi)
+    differ = np.abs(pdi - wells) > X_ATOL
+    nearer_pdi = np.abs(pdi - printed) < np.abs(wells - printed)
+    found = (
+        printed.size,
+        int((np.abs(pdi - printed) <= X_ATOL).sum()),
+        int((np.abs(wells - printed) <= X_ATOL).sum()),
+        int(differ.sum()),
+        int((differ & nearer_pdi).sum()),
+    )
+    assert found == counts
+
+
+# Months in which Palmer's worksheet steps away from its own recurrence and then carries the step on.
+_KANSAS_SLIPS = [
+    (1889, 6),
+    (1890, 6),
+    (1891, 7),
+    (1893, 11),
+    (1895, 2),
+    (1899, 7),
+    (1904, 1),
+    (1911, 4),
+    (1912, 1),
+    (1913, 8),
+    (1928, 12),
+    (1930, 6),
+    (1942, 1),
+    (1948, 11),
+    (1952, 8),
+]
+_KANSAS_SIGN = [(1887, 4)]
+# Palmer kept X3 in the first four and X1 in the last three, where his written rule takes the other candidate.
+_KANSAS_SELECTION = {
+    (1910, 2): 2,
+    (1911, 10): 2,
+    (1911, 11): 2,
+    (1914, 12): 2,
+    (1932, 2): 0,
+    (1932, 3): 0,
+    (1932, 4): 0,
+}
+_KANSAS_END = [(1962, 10), (1962, 11), (1962, 12)]
+_KANSAS_UNEXPLAINED = [(1909, 10)]  # 0.33 printed for 0.07; November follows from 0.07
+
+
+def test_h7_kansas_misses_by_category() -> None:
+    """With the 15 slips carried forward as Palmer did, 12 months of 912 are left, each in its category."""
+    tags, z, printed = _full_series("western_kansas")
+    x, candidates = _trace(z)
+    for tag in _KANSAS_SLIPS:
+        month = tags.index(tag)
+        assert abs(x[month] - printed[month]) > X_ATOL, tag  # a slip is not already the effect of an earlier one
+        z[month] += 3 * (printed[month] - x[month])
+        x, candidates = _trace(z)
+        assert abs(x[month + 1] - printed[month + 1]) <= X_ATOL, tag  # the next month continues from the print
+    left = {tag: i for i, tag in enumerate(tags) if abs(x[i] - printed[i]) > X_ATOL}
+    assert sorted(left) == sorted([*_KANSAS_SIGN, *_KANSAS_SELECTION, *_KANSAS_END, *_KANSAS_UNEXPLAINED])
+    for tag in _KANSAS_SIGN:
+        assert abs(printed[left[tag]] + x[left[tag]]) <= X_ATOL, tag
+    for tag, candidate in _KANSAS_SELECTION.items():
+        assert abs(candidates[left[tag], candidate] - printed[left[tag]]) <= X_ATOL, tag
+    undecided = (candidates[:, 3] > 0) & (candidates[:, 3] < 100)
+    last_decided = int(np.flatnonzero(~undecided)[-1])
+    for tag in _KANSAS_END:
+        assert left[tag] > last_decided, tag
 
 
 # Alley, W. M. (1984), J. Climate Appl. Meteor., 23, 1100-1109, Table 2: Washington, DC, December 1931 to

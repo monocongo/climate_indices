@@ -2158,6 +2158,60 @@
    "text": "91",
    "value": 91
   },
+  "literature-iowa-months": {
+   "derived": "H7 full tables, secondary | Within 0.02 of the printed X in 235 of 396 central Iowa months from the d of Table 6, and in 245 of 396 with the two misprinted",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "396",
+   "value": 396
+  },
+  "literature-iowa-months-within": {
+   "derived": "H7 full tables, secondary | Within 0.02 of the printed X in 235 of 396 central Iowa months from the d of Table 6, and in 245 of 396 with the two misprinted",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "245",
+   "value": 245
+  },
+  "literature-kansas-months": {
+   "derived": "H7 full tables, main benchmark | Within 0.02 of the printed X in 789 of 912 western Kansas months",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "912",
+   "value": 912
+  },
+  "literature-kansas-months-within": {
+   "derived": "H7 full tables, main benchmark | Within 0.02 of the printed X in 789 of 912 western Kansas months",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "789",
+   "value": 789
+  },
+  "literature-threshold-months": {
+   "derived": "H7 establishment threshold | Where the pdi.f and Wells recursions differ by more than 0.02, the printed X is nearer the pdi.f recursion in 56 of 56 western Kansas months",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "56",
+   "value": 56
+  },
+  "literature-threshold-months-within": {
+   "derived": "H7 establishment threshold | Where the pdi.f and Wells recursions differ by more than 0.02, the printed X is nearer the pdi.f recursion in 56 of 56 western Kansas months",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "56",
+   "value": 56
+  },
   "literature-water-balance-months": {
    "derived": "H1 water balance | One month from the printed start state: reproduced within 0.01 in in 33 of 36 months",
    "sources": [
@@ -4170,7 +4224,7 @@
    "study": "refimpl-37-gridded-palmer"
   },
   "tests/fixture/palmer_literature/README.md": {
-   "sha256": "d4a00a6eec358fd909f225c8c690e661a5632c7e85ecd9eb96940a38f64ca779",
+   "sha256": "796fd777ff1a4a4c819687814dd612eab2e09e4e26bd607d4c1c6ff11d9b2115",
    "study": "refimpl-28-literature"
   }
  },
