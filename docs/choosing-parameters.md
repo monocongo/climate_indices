@@ -212,8 +212,8 @@ with warnings.catch_warnings(record=True) as caught:
 print([f"{warning.category.__name__}: {warning.message}" for warning in caught])
 print(result.attrs["distribution"], result.attrs["calibration_year_initial"])
 
-# The recorded years are the requested ones: confirm they fall inside the record,
-# or the fit used everything while the metadata says otherwise.
+# The recorded years are the ones the fit used. They differ from the requested
+# ones when the record does not cover the request.
 years = precip["time"].dt.year
 print("coverage:", int(years[0]), int(years[-1]))
 ```
@@ -222,5 +222,5 @@ A `GoodnessOfFitWarning` or `ShortCalibrationWarning` here is a fit report, not 
 failure — decide whether the period or distribution should change. Under
 `scheduler="processes"` those warnings are raised in the workers, so they appear
 on the workers' stderr rather than in `caught` ({doc}`performance` explains the
-scheduler choice). The result records `distribution` and the requested
-calibration years, alongside `scale` and `climate_indices_version`.
+scheduler choice). The result records `distribution` and the
+calibration years the fit used, alongside `scale` and `climate_indices_version`.
