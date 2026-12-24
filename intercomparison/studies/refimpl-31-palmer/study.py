@@ -397,6 +397,24 @@ def _compare_stage(
     return difference["class"], records, scalars
 
 
+def same_category(values: np.ndarray, product: np.ndarray) -> dict[str, float]:
+    """Share of months in the same Palmer class, for the median division of two ``(division, month)`` series.
+
+    ``as_computed`` is the rule of the registered comparison: the unrounded value against the published one.
+    ``after_rounding`` first rounds the value to the two decimals that NCEI publishes. A value next to a
+    class boundary can fall on one side of it before rounding and on the other side after it.
+    """
+
+    def share(rows: np.ndarray) -> float:
+        shares = [
+            metrics.category_agreement(row, target, scale=PDSI_EDGES)["same_class"]
+            for row, target in zip(rows, product, strict=True)
+        ]
+        return float(np.median(shares))
+
+    return {"as_computed": share(values), "after_rounding": share(np.round(values, 2))}
+
+
 def compare_pair(
     a: Stages,
     b: Stages,

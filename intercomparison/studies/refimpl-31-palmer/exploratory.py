@@ -201,6 +201,14 @@ def pdi_per_process(work: Path, results: Path) -> dict[str, Any]:
             "registered_run_within_0.05_of_nclimdiv_where_it_differs_from_library": _closer_to_product(
                 library[index], registered[index], nclimdiv[index]
             ),
+            "same_category_as_nclimdiv_in_the_median_division": {
+                name: study.same_category(values[index], nclimdiv[index])
+                for name, values in (
+                    ("library", library),
+                    ("one_process_per_division", alone),
+                    ("registered_single_process", registered),
+                )
+            },
         }
     study.contract.write_json(results / "exploratory-pdi-per-process.json", study.metrics.jsonable(document))
     return document

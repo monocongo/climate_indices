@@ -32,6 +32,7 @@ def _load(name: str):
 matched = _load("matched")
 sys.modules["matched"] = matched
 programs = _load("ncei_programs")
+calibration = _load("calibration")
 
 
 def _soil(b: float = 1.6432, h: float = 72.7011, tla: float = -0.6899) -> np.ndarray:
@@ -239,6 +240,18 @@ def test_process_comparison_counts_which_run_matches_the_product():
 # --- the stored records -----------------------------------------------------
 
 
+def test_calibration_comparison_gives_the_line_and_what_calibration_leaves():
+    change = np.array([-2.0, -1.0, 0.0, 1.0])
+    assert calibration.against_grid(change, 0.5 * change + 0.25) == {
+        "pearson_r": 1.0,
+        "slope_of_grid_on_calibration": 0.5,
+        "intercept": 0.25,
+        "median_abs_grid": 0.5,  # of 0.75, 0.25, 0.25 and 0.75
+        "median_abs_calibration": 1.0,
+        "median_abs_grid_minus_calibration": 0.5,  # of 1.25, 0.75, 0.25 and 0.25
+    }
+
+
 @pytest.fixture(scope="module")
 def record() -> dict:
     return json.loads(matched.RECORD.read_text())
@@ -249,7 +262,12 @@ def programs_record() -> dict:
     return json.loads(programs.RECORD.read_text())
 
 
-@pytest.mark.parametrize("name", ["record", "programs_record"])
+@pytest.fixture(scope="module")
+def calibration_record() -> dict:
+    return json.loads(calibration.RECORD.read_text())
+
+
+@pytest.mark.parametrize("name", ["record", "programs_record", "calibration_record"])
 def test_records_come_from_a_clean_commit_and_the_named_files(name, request):
     stored = request.getfixturevalue(name)
     assert stored["environment"]["git_dirty"] is False
@@ -308,6 +326,20 @@ def test_later_ncei_program_reproduces_the_product_and_the_library_up_to_the_rec
 def test_product_has_the_value_of_one_process_per_division(programs_record):
     found = programs_record["pdi_f"]["published"]["pdsi_1895-2022_where_the_processes_differ"]
     assert (found["months"], found["per_division_matches"], found["one_process_matches"]) == (10_488, 10_488, 0)
+
+
+def test_the_calibration_period_alone_gives_the_mean_differences_of_the_grid(calibration_record):
+    grid = calibration_record["grid"]
+    assert grid["sha256"] == matched.contract.sha256_file(_ROOT / grid["path"])
+    assert calibration_record["calibration_years"] == [1981, 2024]
+    assert calibration_record["max_abs_with_the_product_calibration"] <= matched.PUBLISHED
+    against = calibration_record["mean_difference_against_grid"]
+    assert against["pearson_r"] > 0.99
+    assert against["slope_of_grid_on_calibration"] == pytest.approx(1.0, abs=0.02)
+    assert against["median_abs_grid_minus_calibration"] < 0.1 * against["median_abs_grid"] + 0.005
+    # the largest differences are in the northern Plains: South Dakota, North Dakota, Nebraska and Minnesota
+    states = {division[:2] for rows in calibration_record["largest_mean_differences"].values() for division, _ in rows}
+    assert states == {"39", "32", "25", "21"}
 
 
 @pytest.mark.skipif(_ARCHIVE is None, reason="CLIMATE_INDICES_NCEI_ARCHIVE is not set")

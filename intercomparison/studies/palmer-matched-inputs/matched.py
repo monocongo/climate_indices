@@ -44,7 +44,7 @@ ROOT = HERE.parents[2]
 sys.path[:0] = [str(HERE.parent / "refimpl-31-palmer"), str(ROOT / "scripts")]
 import characterize_palmer_recursion_divergence as divergence  # noqa: E402
 import study  # noqa: E402
-from study import _provenance, contract, metrics  # noqa: E402
+from study import _provenance, contract  # noqa: E402
 
 RECORD = HERE / "results/matched.json"
 # name -> (path under --inputs, SHA-256). Where each file came from: docs/research/reference-papers/sources.yaml
@@ -194,8 +194,14 @@ def potential_evapotranspiration(temperature: np.ndarray, soil: np.ndarray, *, j
 # --- the library ------------------------------------------------------------
 
 
-def run_library(precips: np.ndarray, pet: np.ndarray, awc: np.ndarray) -> Series:
-    """``pdsi()`` on ``(division, month)`` inputs, Python path, calibrated on 1931-1990."""
+def run_library(
+    precips: np.ndarray,
+    pet: np.ndarray,
+    awc: np.ndarray,
+    *,
+    calibration: tuple[int, int] = (study.CAL_FIRST, study.CAL_LAST),
+) -> Series:
+    """``pdsi()`` on ``(division, month)`` inputs, Python path, calibrated on 1931-1990 unless told otherwise."""
     from climate_indices.drought import palmer
 
     previous, palmer._native = palmer._native, None
@@ -206,8 +212,8 @@ def run_library(precips: np.ndarray, pet: np.ndarray, awc: np.ndarray) -> Series
             pet=pet.T[:, :, np.newaxis],
             awc=awc[:, np.newaxis],
             data_start_year=START,
-            calibration_year_initial=study.CAL_FIRST,
-            calibration_year_final=study.CAL_LAST,
+            calibration_year_initial=calibration[0],
+            calibration_year_final=calibration[1],
             spatial_time_major=True,
         )
     finally:
@@ -256,20 +262,8 @@ def difference(library: np.ndarray, published: np.ndarray) -> dict[str, float | 
 
 
 def same_category(library: np.ndarray, published: np.ndarray) -> dict[str, float]:
-    """Share of months in the same Palmer class, for the median division.
-
-    ``as_computed`` is the rule of the registered comparison: the library's unrounded value against the published
-    one. ``after_rounding`` first rounds the library to the two decimals that NCEI publishes.
-    """
-
-    def share(values: np.ndarray) -> float:
-        shares = [
-            metrics.category_agreement(row, target, scale=study.PDSI_EDGES)["same_class"]
-            for row, target in zip(values, published, strict=True)
-        ]
-        return _number(np.median(shares))
-
-    return {"as_computed": share(library), "after_rounding": share(np.round(library, 2))}
+    """:func:`study.same_category`, to the six decimals of this record."""
+    return {rule: _number(share) for rule, share in study.same_category(library, published).items()}
 
 
 def by_period(library: Series, product: Series) -> dict[str, dict[str, Any]]:
