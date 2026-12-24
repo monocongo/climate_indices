@@ -94,8 +94,9 @@ that must not refit — compute the parameters and pass them as `fitting_params`
 caveat. Two limits apply. A reused gamma fit fixes the continuous part of the
 distribution only; the zero mass is counted from the values each call receives
 unless the saved `fitting_params` also carries `prob_zero` (or the deprecated
-`probabilities_of_zero`), which then sets the mass too (ADR-0015). And per-cell
-parameter arrays align only on the NumPy API or on a whole-grid in-memory call:
+`probabilities_of_zero`), which then sets the mass too and makes the gamma set
+complete (ADR-0015). And per-cell parameter arrays align only on the NumPy API or
+on a whole-grid in-memory call:
 the xarray adapter passes one `fitting_params` value to every Dask block, so a
 Dask run should reuse period-only parameters, or let each block fit.
 
@@ -162,8 +163,8 @@ aggregation, so reuse the same one when passing the parameters back.
   clamped as described above, with a warning and not an error, and the result
   metadata records the years the fit used rather than the years you asked for.
   With a complete `fitting_params` set nothing is fitted, and the metadata keeps
-  your request; a gamma set is complete only with `prob_zero`. `eddi` and
-  `percentage_of_normal` raise `CalibrationPeriodError` instead of clamping.
+  your request. `eddi` and `percentage_of_normal` raise `CalibrationPeriodError`
+  instead of clamping.
 - On the command line, set `--calibration_start_year` and
   `--calibration_end_year`. The xarray API infers both from the `time` coordinate
   when they are omitted, and records inferred years in the result either way;
