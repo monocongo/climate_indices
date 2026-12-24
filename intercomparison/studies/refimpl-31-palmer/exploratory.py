@@ -160,8 +160,10 @@ def registered_problems(
         for directory, record in study.run_provenance(work, runs).items()
         if record != recorded["runs"].get(directory)
     ]
+    registered = recorded["runs"].get(DOUBLE)
+    if registered is None:  # study.py compare leaves an absent run out of the manifest
+        return [*problems, f"run not in the manifest: {DOUBLE}"]
     run = study.run_directory(DOUBLE, work)
-    registered = recorded["runs"][DOUBLE]
     executable = run / "pdi"
     if not executable.is_file() or study.contract.sha256_file(executable) != registered["pdi_executable_sha256"]:
         problems.append(f"{executable} is not the file the run under analysis recorded")

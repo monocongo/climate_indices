@@ -820,6 +820,13 @@ def test_the_per_process_rerun_refuses_a_work_directory_that_is_not_the_run_unde
     assert [path.name for path in results.iterdir()] == [study.INPUT_MANIFEST]  # nothing was written either
 
 
+def test_the_run_check_reports_a_manifest_without_the_double_precision_run(tmp_path: Path) -> None:
+    """``study.py compare`` leaves an absent run out of the manifest, unless it was given the registered tag."""
+    manifest = {**study.input_manifest(["0101"]), "runs": {}}
+    problems = exploratory.registered_problems(tmp_path, {"pdi_f-supplied-dp": None}, ["0101"], manifest)
+    assert problems == ["run absent: pdi_f-supplied-dp", "run not in the manifest: pdi_f-supplied-dp"]
+
+
 def test_the_per_process_rerun_needs_the_manifest_of_its_own_results(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="run `study.py compare` first"):
         exploratory.pdi_per_process(tmp_path / "work", tmp_path / "results")
