@@ -1,5 +1,6 @@
 """Regression tests for the Palmer parity measurement and report comparison."""
 
+import hashlib
 import json
 from pathlib import Path
 from types import ModuleType
@@ -76,3 +77,37 @@ def test_division_rejects_a_backend_that_never_runs_native_kernels(monkeypatch: 
     with pytest.raises(RuntimeError, match="4002 pdsi: Rust kernels not called:.*palmer_pdi"):
         measure_palmer_parity._division("4002")
     assert palmer._native is previous
+
+
+def test_measure_records_the_commit_and_the_lock_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stats = {
+        "max_abs": 0.0,
+        "max_rel": 0.0,
+        "sign_mismatches": 0,
+        "nan_mismatches": 0,
+        "infinite_mismatches": 0,
+        "rust_sha256": "same",
+        "python_sha256": "same",
+    }
+    block = dict.fromkeys((*measure_palmer_parity.OUTPUTS, "params"), stats)
+
+    class Pool:
+        def __init__(self, workers: int) -> None: ...
+
+        def __enter__(self) -> "Pool":
+            return self
+
+        def __exit__(self, *_: object) -> None: ...
+
+        def map(self, _: object, names: list[str]) -> list[tuple[str, dict[str, object]]]:
+            return [(name, {"pdsi": block, "scpdsi": block}) for name in names]
+
+    monkeypatch.setattr(_native_backend, "EXTENSION", ModuleType("extension"))
+    monkeypatch.setattr(measure_palmer_parity, "ProcessPoolExecutor", Pool)
+    monkeypatch.chdir(tmp_path)
+    assert measure_palmer_parity.measure(Path("parity.json"), workers=1) == 0
+    environment = json.loads((tmp_path / "parity.json").read_text(encoding="utf-8"))["environment"]
+    lock = (measure_palmer_parity.ROOT / "uv.lock").read_bytes()
+    assert environment["uv_lock_sha256"] == hashlib.sha256(lock).hexdigest()
+    assert len(environment["git_commit"]) == 40
+    assert isinstance(environment["git_dirty"], bool)
