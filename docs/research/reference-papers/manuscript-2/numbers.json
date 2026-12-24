@@ -3129,7 +3129,7 @@
    "study": "refimpl-35-performance"
   },
   "docs/algorithm_refs/palmer-provenance.md": {
-   "sha256": "311ba5d19cd64ddddce290ded0321d84349e95f001fe0f9e9faf01e77528b22e",
+   "sha256": "05f66eb8ff4a3e1bd0047e7622394d817b603df0dcc6dd9434716a8bc72858fd",
    "study": "refimpl-26-provenance"
   },
   "docs/research/reference-papers/gridded-palmer-conus-compare.json": {
