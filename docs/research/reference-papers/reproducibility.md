@@ -240,7 +240,8 @@ uv run python $FIDELITY/isolate.py --work "$WORK" --results "$RUN/fidelity"
 
 - the environment, dates and commits;
 - the digests of the built executables, and in `fidelity.json` also `double_is_the_refimpl31_executable` and the source digest of the current library;
-- in `inputs.json`, the digests of the 14 `temps.npy` files that were corrected after the registered run ([#1722](https://github.com/monocongo/climate_indices/issues/1722)), and so `manifest_sha256` in `metrics.json`.
+- in `inputs.json`, the digests of the 14 `temps.npy` files that were corrected after the registered run ([#1722](https://github.com/monocongo/climate_indices/issues/1722)), and so `manifest_sha256` in `metrics.json`;
+- in `ncei-programs.json`, 48 added `rounded_to_another_hundredth` counts under `pdi_f`. The committed file is older than that count.
 
 `isolation.json` keeps its known count of 2,648 against an expected 2,649. If a result differs, stop and find out why.
 
