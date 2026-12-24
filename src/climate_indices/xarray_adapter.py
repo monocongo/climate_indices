@@ -537,7 +537,8 @@ def _effective_calibration_years(
         return initial, final
     first_year, last_year = _infer_calibration_period(time_coord)
     if data_start_year is not None:
-        first_year, last_year = data_start_year, data_start_year + last_year - first_year
+        # subtract first: NumPy 2 raises if a calendar year is added to an int8 start
+        first_year, last_year = data_start_year, data_start_year + (last_year - first_year)
     period = resolve_calibration_period(first_year, last_year - first_year + 1, initial, final, policy="clamp")
     return period.start_year, period.end_year
 
@@ -3884,6 +3885,10 @@ def fit_diagnostics(
         dimension (``month`` for monthly data, ``dayofyear`` for daily data) plus the
         input's cell dimensions, each variable carrying CF attributes and provenance
         (scale, distribution, calibration period, version, and history). The
+        calibration years are the ones the diagnostics read, not the ones requested;
+        with a complete ``fitting_params`` set, no ``CalibrationPeriodClampedWarning``
+        reports a difference between them, unless a Pearson Type III set is unusable
+        for most values and falls back to a gamma fit. The
         dimensional parameters (``beta``, ``loc``, ``scale``) carry the input's ``units``
         string unchanged for both aggregations, so a ``sum`` of rate samples is their
         unweighted sum, not a time-integrated total;
@@ -3970,6 +3975,16 @@ def fit_diagnostics(
     variable_names = (*parameter_slots, *_FIT_DIAGNOSTICS_FIELDS)
 
     calculation_metadata = {key: value for key, value in provided.items() if key != "fitting_params"}
+    # report the years the diagnostics read, not the ones requested (#1050). That holds for a
+    # complete fitting_params set too: nothing is fitted, but it is scored on the window's values.
+    calculation_metadata["calibration_year_initial"], calculation_metadata["calibration_year_final"] = (
+        _effective_calibration_years(
+            input_da[time_dim],
+            provided["calibration_year_initial"],
+            provided["calibration_year_final"],
+            provided["data_start_year"],
+        )
+    )
     if fitting_params:
         calculation_metadata["fitting_params"] = f"dict(keys={','.join(sorted(fitting_params))})"
     outputs = tuple(
