@@ -280,6 +280,7 @@ def test_xarray_grid_leaves_a_cell_with_a_negative_awc_missing(series: _Series) 
 
     clean = palmer.pdsi(*series, _AWC, *_YEARS)[:4]
     for name, expected in zip(("pdsi", "phdi", "pmdi", "z_index"), clean, strict=True):
+        assert np.isfinite(expected).all()
         values = result[name].transpose("time", "lat", "lon").values
         assert np.isnan(values[:, 1, 0]).all()
         for lat, lon in ((0, 0), (0, 1), (1, 1)):
@@ -295,6 +296,7 @@ def test_xarray_station_with_a_negative_awc_is_missing(series: _Series) -> None:
         result = climate_indices.pdsi(precips, pet, awc, calibration_year_initial=1981, calibration_year_final=2000)
 
     values = result["pdsi"].transpose("time", "station").values
+    assert np.isfinite(values[:, 0]).all()
     np.testing.assert_array_equal(values[:, 0], palmer.pdsi(*series, _AWC, *_YEARS)[0])
     assert np.isnan(values[:, 1]).all()
 
