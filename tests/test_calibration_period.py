@@ -811,6 +811,13 @@ class TestNarrowIntegerYears:
         narrow = indices.percentage_of_normal(values, 1, *(width(year) for year in years), periodicity)
         np.testing.assert_array_equal(narrow, indices.percentage_of_normal(values, 1, *years, periodicity))
 
+    def test_percentage_of_normal_averages_the_same_rows_for_zero_dimensional_years(self):
+        years = (1895, 1991, 2020)
+        values = np.random.default_rng(0).gamma(2.0, 30.0, size=126 * DAILY.period_length)
+        # the form that a scalar NetCDF variable's ``.values`` has
+        narrow = indices.percentage_of_normal(values, 1, *(np.array(year, dtype=np.int16) for year in years), DAILY)
+        np.testing.assert_array_equal(narrow, indices.percentage_of_normal(values, 1, *years, DAILY))
+
     def test_scpdsi_calibrates_on_the_same_rows(self):
         precips, pet = _record(31) / 25.4, _record(31, seed=1) / 25.4
         narrow = palmer.scpdsi(precips, pet, 5.0, *(np.int8(year) for year in (1, 1, 31)))
