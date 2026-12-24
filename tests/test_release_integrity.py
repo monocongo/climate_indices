@@ -669,7 +669,12 @@ def test_pyeto_notice_ships_with_the_package_and_the_crate() -> None:
         assert found, path
         notice = " ".join(rest.split("=" * 20, maxsplit=1)[0].split())
         provenance, _, license_text = notice.partition("PyETo LICENSE.txt: ")
-        assert "https://github.com/woodcrafty/PyETo" in provenance, path
+        for name in (
+            "https://github.com/woodcrafty/PyETo",
+            "src/climate_indices/drought/eto.py",
+            "crates/climate-indices/src/eto.rs",
+        ):
+            assert name in provenance, (path, name)
         assert hashlib.sha256(license_text.encode()).hexdigest() == PYETO_LICENSE_SHA256, path
 
 
