@@ -13,8 +13,8 @@ Papers A, B and C are defined in [portfolio.md](portfolio.md).
 | Question | Decision (maintainer, 2026-12-04) |
 | --- | --- |
 | Venue of B | *Journal of Hydrometeorology* (JHM), fallback *Journal of Applied Meteorology and Climatology* (JAMC). [*GMD* is dropped](#gmd-considered-and-not-chosen) because of its AI policy |
-| AI tools to name | Claude models in Claude Code, OpenAI GPT models, DeepSeek and Kimi models, and CodeRabbit review |
-| Workflow to describe | Specification-driven development, the `mattpocock/skills` and `superpowers` skill packs, skills written by the maintainer, and repeated rounds of review and of resolving findings and conflicts until CI passes |
+| AI tools to name | Claude models in Claude Code, OpenAI GPT models, DeepSeek and Kimi models, and CodeRabbit review. Amended 2026-12-22 for B: also Gemini, Qwen, GLM and Mistral models, model versions from session logs, and the other review services |
+| Workflow to describe | For A only (amended 2026-12-22): specification-driven development, the `mattpocock/skills` and `superpowers` skill packs, skills written by the maintainer, and repeated rounds of review and of resolving findings and conflicts until CI passes |
 | Competing interests | The maintainer develops `climate_indices`; the maintainer worked on it earlier as a contractor or cooperative-institute employee supporting NOAA/NCEI, with no current tie |
 | Funding | No external funding |
 | Manuscript drafting | AI tools draft; the maintainer revises and takes responsibility |
@@ -51,14 +51,30 @@ No AMS requirement for an author contribution section was retrieved.
 
 ### Paper B (Palmer)
 
+The [working text](../../../paper/palmer/sections/03b-ai-tools.tex) fills the December 20 template on #1609 and corrects it where it does not match the records below. Both AI transcription passes, literature work, analysis scripts, plotting, code review and drafting belong in the account. Model names and versions come from session logs since 2026-11-01. A log shows that a model ran in this repository, not that it touched the manuscript, so the author trims the list before approval. Example tool names on #1609 are insufficient evidence of use.
+
+The study records span multiple revisions. Do not attribute all results to one release. Sentences marked **[Author review required]** are attestations the author has not yet made; they stay marked, and block the submission build, until a signed record supports them. The author confirmed the contact details and lack of affiliation. Written approval of the title, authorship, roles, funding, interests, acknowledgments and final disclosure remains outstanding.
+
 **AI use** (data and methods section):
 
-> The author made substantive use of AI tools in this study.
-> Claude models (Anthropic) run in Claude Code, OpenAI GPT models, and DeepSeek and Kimi models were used to write and revise software and tests; to write and run data-preparation and analysis scripts; to transcribe tables printed by Palmer (1965), in two passes that were both made by AI tools; to search and check the literature; to review code, documents, and pull requests, and to resolve review findings and merge conflicts; and to draft research notes and manuscript text.
-> AI review services, including CodeRabbit, commented on pull requests.
-> The work followed a specification-driven workflow, using written tickets and committed protocol documents, the agent skill packs mattpocock/skills (https://github.com/mattpocock/skills) and superpowers (https://github.com/obra/superpowers), and skills written by the author, with repeated rounds of review and of resolving findings and merge conflicts until continuous integration passed.
-> The author revised the manuscript text drafted by AI tools.
-> The author directed the work, decided what to merge and which scientific claims to accept, and is responsible for the whole content of this article, including the parts produced by AI tools.
+> AI coding and writing assistants were used to write and revise the climate_indices software and tests, to write data-preparation and analysis scripts, to plot figures, to transcribe the tables of Palmer (1965) in two AI passes (the second without access to the first), to search and check the literature, to review code and pull requests, and to draft manuscript text.
+> Software work followed human-defined specifications, test-driven contracts, and deterministic verification against legacy reference outputs.
+> The models were Claude Opus 5.5 and 5.6, Sonnet 5.5 and 5.6, Fable 5.2 and Haiku 5.5 (Anthropic, in Claude Code); GPT-6.3-astra, GPT-6.2-sol, GPT-6.1-sol, GPT-6-astra and GPT-6-luna (OpenAI, in Codex and Pi); Gemini 4 Neon (Google, in Antigravity CLI); and, for review, DeepSeek V4.1 Flash, Qwen4 Max, Qwen3.8 Flash, Qwen3 Coder, GLM-5.3, GLM-5.3 Flash, Kimi K3.1 Pro and Mistral Large 4.
+> **[Author review required: trim both model lists to confirmed use.]**
+> AI review services (CodeRabbit, cubic, Gitar, Greptile, Qodo, Sourcery, Tessl) commented on pull requests.
+>
+> **[Author review required: All scientific algorithms, numerical tolerances, and validation benchmarks were reviewed, executed, and verified by the author on independent hardware.]**
+>
+> **[Author review required: visual check of the transcribed Palmer (1965) tables against the scan.]**
+
+**AI use** (acknowledgments section):
+
+> During the preparation of this manuscript, the author made substantive use of generative AI coding and writing assistants—specifically Claude Opus 5.5 and 5.6, Sonnet 5.5 and 5.6, Fable 5.2 and Haiku 5.5 (Anthropic, in Claude Code); GPT-6.3-astra, GPT-6.2-sol, GPT-6.1-sol, GPT-6-astra and GPT-6-luna (OpenAI, in Codex and Pi); Gemini 4 Neon (Google, in Antigravity CLI); and, for review, DeepSeek V4.1 Flash, Qwen4 Max, Qwen3.8 Flash, Qwen3 Coder, GLM-5.3, GLM-5.3 Flash, Kimi K3.1 Pro and Mistral Large 4—to search and check the literature; to compile the provenance record; to transcribe tables printed by Palmer (1965), in two AI passes, the second without access to the first; to write data-preparation, analysis and figure scripts; to structure manuscript sections; to draft prose from author-specified outlines and quantitative outputs; to format LaTeX tables and equations; and to refine language.
+> The numerical results and reference-implementation comparisons were computed by deterministic, version-controlled programs at the revisions recorded for each study, not generated by AI models.
+> **[Author review required: The author revised the manuscript text drafted by AI tools.]**
+> The author takes full responsibility for the scientific accuracy and final content of the published article.
+>
+> **[Author review required: The author independently verified all citations, equations, and quantitative claims against primary literature and reproducible script outputs.]**
 
 **Competing interests:**
 
@@ -76,7 +92,7 @@ No AMS requirement for an author contribution section was retrieved.
 
 **Acknowledgments:**
 
-> The author thanks the contributors to the climate_indices code, and NOAA's National Centers for Environmental Information for making the climate-division data, the nClimGrid data, and the pdi.f source publicly available.
+> The author thanks the contributors to the climate_indices code, and NOAA's National Centers for Environmental Information for making the climate-division data, the nClimGrid data, and the pdi.f source publicly available, and the U.S. Geological Survey for its soil-properties dataset.
 
 ### Paper A (intercomparison)
 
@@ -111,7 +127,7 @@ No AMS requirement for an author contribution section was retrieved.
 Before submission, add the providers of any input or service that the paper uses and that is not named here ([#1719](https://github.com/monocongo/climate_indices/issues/1719), [#1720](https://github.com/monocongo/climate_indices/issues/1720), [#1723](https://github.com/monocongo/climate_indices/issues/1723), [#1622](https://github.com/monocongo/climate_indices/issues/1622)), and remove those it does not use.
 [inputs.md](inputs.md) holds the citations and licence terms for the data availability statement.
 It does not hold the T2 terms or a licence for the Wells and `pdi.f` sources; the open items below cover them.
-For B, do the same for the soil data ([#1639](https://github.com/monocongo/climate_indices/issues/1639)) and the global scPDSI product ([#1740](https://github.com/monocongo/climate_indices/issues/1740)).
+For B, do the same for the global scPDSI product ([#1740](https://github.com/monocongo/climate_indices/issues/1740)).
 
 ## JOSS (C, deferred)
 

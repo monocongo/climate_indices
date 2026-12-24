@@ -695,7 +695,9 @@ def test_conus_division_difference_paints_each_division_with_its_median(
 
 def test_conus_ledger_entries_hold_the_registered_counts_and_distribution(built: Path) -> None:
     entries = _entries(built)
-    assert {key: entries[key]["text"] for key in entries if key.startswith("conus-")} == {
+    assert {
+        key: entries[key]["text"] for key in entries if key.startswith("conus-") and not key.endswith("-short")
+    } == {
         "conus-land-cells": "469,758",
         "conus-divisions": "344",
         "conus-pdsi-failures": "0",
@@ -971,9 +973,15 @@ def test_reproducibility_names_the_digest_of_each_output_it_cites() -> None:
 
 def test_derived_entries_are_recomputed_independently_from_the_stores(built: Path) -> None:
     """Every derived ledger entry has an expected value computed here from the stores, by other code than the modules'."""
-    derived = {key: entry["value"] for key, entry in _entries(built).items() if "derived" in entry}
+    derived = {
+        key: entry["value"]
+        for key, entry in _entries(built).items()
+        if "derived" in entry and not key.endswith("-short")  # test_prose_entries_round_the_stored_values
+    }
     expected = _expected_divergence() | _expected_parity() | _expected_performance()
     fidelity = _store("intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json")
+    isolation = _store("intercomparison/studies/refimpl-46-pdi-fidelity/results/isolation.json")
+    published = isolation["as_published"]["pdsi_within_0.05_of_nclimdiv_where_they_differ"]
     cells = _store("docs/research/reference-papers/gridded-palmer-conus-compare-cells.json")
     differences = [abs(row["a"] - row["b"]) for row in cells if row["variable"] in {"pdsi", "phdi", "pmdi", "zindex"}]
     indices = ("pdsi", "phdi", "pmdi")
@@ -995,12 +1003,51 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
             "provenance-standard-step-count": 23,
             "fidelity-stage-max-diff": max(stages[name]["max_abs"] for name in through_z),
             "fidelity-before-flush-max-diff": max(fidelity["by_revision"][i]["R0"]["max_abs"] for i in indices),
+            "isolation-published-pdsi-months": published["months"],
+            # isolate.py passes the one-process run first, so a is that run and b the per-division one
+            "isolation-published-near-one-process": published["a_within_0.05"],
+            "isolation-published-near-per-division": published["b_within_0.05"],
             "machine-total": len(differences),
             "machine-max": max(differences),
         }
     )
     assert derived.keys() == expected.keys()
     assert {key: (derived[key], value) for key, value in expected.items() if derived[key] != value} == {}
+
+
+def test_prose_render_refuses_missing_or_duplicate_keys(tmp_path: Path) -> None:
+    module = importlib.import_module("m2_prose")
+    ledger = pipeline.Ledger()
+    with pytest.raises(SystemExit, match="missing ledger key"):
+        module.render(tmp_path, ledger)
+    for key in (*module.PLACES, *module.SHARES, *module.SCIENTIFIC):
+        ledger.entries[key] = {"value": 1.0, "text": "1.0"}
+    key = next(iter(module.PLACES))
+    ledger.entries[f"{key}-short"] = {"value": 1.0, "text": "1.0"}
+    with pytest.raises(SystemExit, match="duplicate ledger key"):
+        module.render(tmp_path, ledger)
+
+
+def test_prose_entries_round_the_stored_values(built: Path) -> None:
+    """Each ``-short`` entry keeps the value and source of its full entry and prints fewer digits."""
+    entries = _entries(built)
+    short = {key.removesuffix("-short"): entry for key, entry in entries.items() if key.endswith("-short")}
+    assert short
+    for key, entry in short.items():
+        assert entry | {"text": ""} == entries[key] | {"text": ""}, key
+        assert len(entry["text"]) < len(entries[key]["text"]), key
+        # Correct to half a unit in the last printed place, and never a nonzero quantity printed as 0.
+        mantissa, _, exponent = entry["text"].removeprefix(r"\ensuremath{").rstrip("}").partition(r"\times10^{")
+        unit = 10.0 ** (int(exponent or 0) - len(mantissa.partition(".")[2]))
+        stored = entry["value"] * (100 if key in ("diverge-h5-rate", "diverge-rate", "diverge-rate-min") else 1)
+        assert abs(float(mantissa) * 10.0 ** int(exponent or 0) - stored) <= 0.5 * unit * (1 + 1e-9), key
+        assert float(mantissa) != 0 or stored == 0, key
+    text = {key: entry["text"] for key, entry in short.items()}
+    assert (text["diverge-rate"], text["h3-share-percent"], text["diverge-h5-rate"]) == ("6.3", "6.3", "4.0")
+    assert text["conus-pdsi-r-median"] == "0.95"
+    assert text["h1a-z-max-d"] == r"\ensuremath{4.2\times10^{-12}}"
+    near = [entries[f"isolation-published-near-{run}"]["text"] for run in ("one-process", "per-division")]
+    assert near == ["26.5", "88.1"]
 
 
 def test_new_outputs_print_the_numbers_of_the_source_documents(built: Path) -> None:

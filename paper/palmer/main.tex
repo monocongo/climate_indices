@@ -2,33 +2,37 @@
 %% Venue: Journal of Hydrometeorology, Article. Build: sh paper/palmer/build.sh (see README.md).
 %% Every number is \ledger{key}; build.sh runs the check that enforces it.
 %% The AMS class and bibliography style when both are here, a stand-in otherwise (README.md, "AMS template").
-\newif\ifams
-\IfFileExists{ametsocV6.1.cls}{\IfFileExists{ametsocV6.bst}{\amstrue}{}}{}
-\ifams
-  \documentclass{ametsocV6.1}\newcommand{\refstyle}{ametsocV6}
-\else
-  \documentclass[12pt]{article}\input{fallback}\newcommand{\refstyle}{plainnat}
-\fi
+\input{format}
 \usepackage{booktabs}
 
 \input{../../docs/research/reference-papers/manuscript-2/numbers.tex}
-%% A number the ledger does not hold yet: \pending{key} names the entry it will get. It shows in the PDF,
-%% and has no digits, so check_numbers.py passes it. The hyphen is a break point, so a long key wraps. See README.md, "Rules for the text".
-\newcommand{\pending}[1]{\textbf{[ledger: {\ttfamily\hyphenchar\font=`\-\relax #1}]}}
-
+% ledger-allow: 1965
 %% Working title.
-\title{Validation, provenance, and performance of an open implementation of the Palmer drought indices}
+\title{An open and traceable implementation of the Palmer drought indices}
 
-%% The affiliation and the corresponding-author address are the author's to supply.
-\authors{James Adams\aff{a}}
-\affiliation{\aff{a} Affiliation to be supplied}
+\authors{James Adams\correspondingauthor{James Adams, monocongo@gmail.com}}
+\affiliation{}
 
-%% Written last. AMS: one paragraph, at most 250 words.
-\abstract{To be written.}
+\abstract{The Palmer drought indices remain in operational use across the United States, yet the programs that compute them are seldom compared in detail.
+The algorithm couples a water balance to a recursion that can revise earlier months, so modest differences in implementation can alter the severity of a drought or its category.
+We measure the effect of such differences and use open, traceable code to examine where they arise.
+The National Centers for Environmental Information (NCEI) publish a Fortran program and note that it is not an exact copy of the one they run. Some other implementations we sought were unavailable to us or did not run as published.
+We traced the open-source library \texttt{climate\_indices} to Palmer's 1965 report and the public Fortran, and compared implementations over \ledger{divisions} U.S. climate divisions.
+Given identical moisture anomalies and Palmer's duration factors, two established forms of the recursion disagreed in \ledger{diverge-rate-short}\% of months, and \ledger{diverge-category-share}\% of those months changed category.
+The public Fortran also gave results that depended on the order in which divisions were processed.
+No implementation we compared with NCEI's operational product, including ours, reproduced it exactly, although ours gave the same PDSI category in \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same}\% of months in the median division.
+Because its code, tests and statement-level provenance are public, its differences from the public Fortran can be traced to specific statements and examined by others.
+We suggest that drought indices used in public decisions be published with the code, version and conventions that produced them.}
 
 \begin{document}
 
 \maketitle
+
+\statement
+Drought indices help communities decide when to conserve water or seek relief, and those decisions depend in part on the software that computes the indices.
+We examined the programs behind one widely used family, the Palmer indices, and found that modest differences in implementation can move a month from one drought category to another.
+Such differences are difficult to see in a published description, but they can be identified and discussed when the code is open.
+We provide an open, tested implementation whose steps can be followed back to the original 1965 report or to NCEI's public program, and suggest practices that can help agencies and researchers document how drought indices are produced.
 
 \input{sections/01-introduction}
 \input{sections/02-algorithm-provenance}
@@ -41,9 +45,11 @@
 \input{sections/08-demonstration}
 \input{sections/09-limitations}
 \input{sections/10-summary}
+\clearpage
 \input{sections/acknowledgments}
 \input{sections/availability}
 
+\clearpage
 \bibliographystyle{\refstyle}
 \bibliography{../../docs/research/reference-papers/references}
 
