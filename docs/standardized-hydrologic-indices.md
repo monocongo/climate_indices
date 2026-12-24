@@ -93,9 +93,9 @@ and {doc}`choosing-parameters`. In particular:
   a shorter one emits `ShortCalibrationWarning`. A window that starts inside
   the record and ends one year past it is cut at the record's last year. Any
   other window the record does not cover is replaced by the full record. Both
-  emit `CalibrationPeriodClampedWarning`, and the result's
-  `calibration_year_initial` and `calibration_year_final` attributes hold the
-  years used.
+  emit `CalibrationPeriodClampedWarning`, which names the years used. An xarray
+  result also holds them in its `calibration_year_initial` and
+  `calibration_year_final` attributes.
 - The first `scale - 1` outputs are NaN because no complete accumulation
   window exists before them — 2 leading NaNs for the SRI recipe and 11 for the
   SSI recipe. Those steps are also missing from the fitted calibration sample
