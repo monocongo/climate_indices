@@ -284,6 +284,19 @@ def test_xarray_grid_leaves_a_cell_with_a_negative_awc_missing(series: _Series) 
             np.testing.assert_array_equal(values[:, lat, lon], expected)
 
 
+def test_xarray_station_with_a_negative_awc_is_missing(series: _Series) -> None:
+    """Each station reaches pdsi() as a one-cell block, which must not raise like a single series."""
+    precips, pet = (_monthly(np.stack([values, values], axis=1), "station") for values in series)
+    awc = xr.DataArray([_AWC, -9999.0], dims="station")
+
+    with pytest.warns(MissingDataWarning):
+        result = climate_indices.pdsi(precips, pet, awc, calibration_year_initial=1981, calibration_year_final=2000)
+
+    values = result["pdsi"].transpose("time", "station").values
+    np.testing.assert_array_equal(values[:, 0], palmer.pdsi(*series, _AWC, *_YEARS)[0])
+    assert np.isnan(values[:, 1]).all()
+
+
 def test_xarray_record_without_a_complete_year_names_the_incomplete_year(series: _Series) -> None:
     precips, pet = series
 
