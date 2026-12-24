@@ -41,6 +41,8 @@ error message:
   - [Input Shape Errors](troubleshooting.md#input-shape-errors)
 * - `Insufficient data for scale`
   - [Data Sufficiency Errors](troubleshooting.md#data-sufficiency-errors)
+* - `Invalid calibration period` / `CalibrationPeriodError`
+  - [Data Sufficiency Errors](troubleshooting.md#data-sufficiency-errors)
 * - `Calibration period contains no data points`
   - [Data Sufficiency Errors](troubleshooting.md#data-sufficiency-errors)
 * - `Insufficient non-NaN data in calibration period`
