@@ -39,6 +39,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
 import textwrap
 import tomllib
 from datetime import date
@@ -2446,20 +2447,28 @@ def test_citation_date_guard(
 
 
 def test_source_archives_leave_out_the_manuscript_and_hold_real_example_data() -> None:
-    """Zenodo keeps GitHub's source archive for good, and v3.4.0's held a Git LFS pointer as example data (#1804)."""
-    attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
-    assert {"/paper export-ignore", "/tests/test_paper_palmer.py export-ignore"} <= set(attributes)
-    example = (ROOT / "example_data/example_nclimgrid_lowres.nc").read_bytes()
+    """Zenodo keeps GitHub's source archive for good, and v3.4.0's held a Git LFS pointer as example data (#1804).
+
+    Reads the archive of the committed HEAD, without the LFS filter, which GitHub does not run either.
+    """
+    no_lfs = ["-c", "filter.lfs.smudge=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false"]
+    command = ["git", *no_lfs, "archive", "--format=tar", "HEAD"]
+    names, pointers, example = [], [], b""
+    with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE) as git:
+        with tarfile.open(fileobj=git.stdout, mode="r|") as archive:
+            for member in archive:
+                names.append(member.name)
+                if not member.isfile():
+                    continue
+                data = archive.extractfile(member).read()
+                if data.startswith(b"version https://git-lfs.github.com/spec/v1\n"):
+                    pointers.append(member.name)
+                if member.name == "example_data/example_nclimgrid_lowres.nc":
+                    example = data
+    assert git.returncode == 0
+    assert not [name for name in names if name.split("/")[0] == "paper" or name == "tests/test_paper_palmer.py"]
+    assert not pointers, f"archived as Git LFS pointers in place of data: {pointers}"
     assert hashlib.sha256(example).hexdigest() == "f581dec87ad26ebbec8268ead2d47a4a9c42d9ee894d885b73bd01aba09ad320"
-    # `git archive` writes the stored blob, and a checkout with Git LFS shows the data either way
-    pointers = subprocess.run(
-        ["git", "grep", "--cached", "-l", "-e", r"^version https://git-lfs\.github\.com/spec/v1$"],
-        cwd=ROOT,
-        capture_output=True,
-    )
-    assert pointers.returncode == 1, (
-        f"tracked files stored as Git LFS pointers: {pointers.stdout!r} {pointers.stderr!r}"
-    )
 
 
 def test_citation_matches_cff_schema() -> None:
