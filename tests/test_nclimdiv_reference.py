@@ -9,8 +9,9 @@ the two entry points hold different validation status (see VALIDATION.md's
 - ``pdsi()`` (PDSI, PHDI, PMDI, Z-Index) uses the same fixed, nationally
   uniform duration/K factors as the operational nClimDiv product, so this is
   qualified independent external-product validation. NCEI publishes two
-  decimal places and the committed inputs are not byte-identical to NCEI's
-  operational inputs, which sets a practical agreement floor near 0.013.
+  decimal places, and the committed PE comes from heat-index constants dated
+  1998, which NCEI has since revised. On NCEI's current inputs ``pdsi()``
+  matches the product to two decimals (``palmer-matched-inputs.md``).
 - ``scpdsi()`` self-calibrates duration and K-prime factors per division while
   nClimDiv does not, so the same comparison is characterization only --
   expected divergence, not a defect. ``tests/test_scpdsi.py`` checks reference
@@ -185,8 +186,8 @@ def test_pdsi_vs_noaa_nclimdiv_qualified_external_validation(
     ``tests/fixture/nclimdiv/provenance.json``, which records that same median
     alongside 86.2% of months within 0.05 (a fraction this test does not
     recompute). The "qualified" qualifier covers NCEI's two-decimal published
-    precision and the non-identical committed inputs, which put the practical
-    agreement floor near 0.013; see VALIDATION.md's "Palmer Validation
+    precision and the committed PE, which comes from NCEI's 1998 constants and
+    accounts for most of the difference; see VALIDATION.md's "Palmer Validation
     Classification" section.
     """
     summary = _summarize_diffs("pdsi", palmer_pdsi_results, palmer_division_dirs, row_by_division, nclimdiv)

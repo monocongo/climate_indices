@@ -85,6 +85,8 @@ Median over divisions of the per-division mean absolute difference (MAE), the la
 
 The medians are of per-division MAEs, not the pooled median absolute difference of 0.0127 that `VALIDATION.md` reports for `pdsi()` against nClimDiv. The scPDSI pairs against nClimDiv are characterization only: nClimDiv uses fixed national factors and scPDSI self-calibrates. The PHDI and PMDI rows are in `results/exploratory.json`.
 
+**Follow-up, 2026-12-24 ([#1644](https://github.com/monocongo/climate_indices/issues/1644)): the nClimDiv rows measure the inputs.** The PE that every run here reads comes from NCEI's 1998 heat-index constants, and the record stops in 2022. On NCEI's current inputs `pdsi()` matches the product's PDSI, PHDI, PMDI and Z-Index to two decimals in all 528,384 months of 1895-2022. The constants alone account for 98.8% of the months more than 0.05 away. See [`palmer-matched-inputs.md`](palmer-matched-inputs.md). The table keeps the registered inputs.
+
 ### Post hoc: `pdi.f` run one division per process
 
 **Why.** H2a failed in 310 divisions. The registered explanation is ADR-0030's end-of-record flush, which the public `pdi.f` runs on the last deferral run of a record. That run is usually near the end, but ADR-0030 (Consequences) says it can lie two or more years before it, so distance from the end does not by itself exclude the flush. Of the 11,667 PDSI months that differ by more than 1e-6, only 271 are in the last 24 months, and in the median division the first differing month is 1,230 months before the end of the record. The differences are 1,198 episodes (median 6 months). The one-process-per-division rerun below was made to separate the two readings. Where the library and `pdi.f` disagree, the library is within 0.05 of nClimDiv in 87.5% of the months and `pdi.f` in 30.5%.
@@ -112,6 +114,8 @@ In the registered single-process runs the single-precision build (`pdi_f-supplie
 ### `jonking93`
 
 All 344 divisions differ from the library at the water balance or the coefficients, and so in K and Z. The pre-registered candidate causes, the ten-year spin-up and the scalar T per site, are not separated here; the study has no run that removes one of them.
+
+**Follow-up, 2026-12-24 ([#1644](https://github.com/monocongo/climate_indices/issues/1644)): separated.** The paragraph above is the study's text and is kept as written. Variants of the same Octave run remove three rules one at a time: the loss from the under layer without a floor at zero, one ratio of demand to supply per site, and the calibration years in a separate water balance. With the library's recursion on its Z, flooring the loss takes the largest PDSI difference from 38.3 to 8.2, and removing all three takes the median division MAE from 0.055 to 0.000 and the largest difference to 3.7. The start-up years were a registered candidate; the floor was not. See [section 4.6 of the matched-input report](palmer-matched-inputs.md#46-jonking93pdsi) and ledger entry P31-J. The registered H2b verdict is unchanged.
 
 ### `scpdsi-tools` is not Wells-like
 

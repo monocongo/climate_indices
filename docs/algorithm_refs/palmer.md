@@ -142,8 +142,9 @@ validation comes from the NOAA NCEI nClimDiv comparison in
 `tests/test_nclimdiv_reference.py`: all 344 climate divisions, January 1895
 through December 2022, median absolute difference 0.0127 with 86.2% of months
 within 0.05. The comparison is qualified because NCEI publishes two decimal
-places and the committed precipitation/PET inputs are not byte-identical to
-NCEI's operational inputs, which sets a practical floor near 0.013.
+places and the committed PE comes from the heat-index constants of 1998, which
+NCEI has since revised. On NCEI's current inputs `pdsi()` matches the product to
+its two decimals ([study](../research/reference-papers/palmer-matched-inputs.md)).
 
 Stage-level evidence from the literature is in `tests/test_palmer_literature.py`
 (also marked `validation`): it checks the water balance, CAFEC coefficients, K

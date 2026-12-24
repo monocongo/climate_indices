@@ -116,14 +116,14 @@
     "issue": 1631,
     "package": "climate_indices",
     "index": "PDSI",
-    "disposition": "unexplained",
+    "disposition": "method choice",
     "finding": "P29-H5",
     "reproduction": "palmer-recursion-divergence.md",
     "comparison": "H5 lookback failure",
     "configuration": "P",
     "size": "9,990 of 248,033 months (4.03%) disagree after three same-sign established months with \\|X3\\| > 1.5 in both machines",
-    "cause": "The measured month can end or change the spell. This test does not locate disagreement relative to spell boundaries (D4). Which classes cause it was not attributed",
-    "history": "**Unexplained** (not attributed)"
+    "cause": "The measured month can end or change the spell. This test does not locate disagreement relative to spell boundaries (D4). Which classes cause it was not attributed. *Attributed on 2026-12-24, after the fact: in 96.7% of the months the two X3 values already differed the month before, and 91.3% lie in episodes where the establishment threshold alone is necessary*",
+    "history": "**Unexplained** (not attributed) *at the pinned commit; **method choice** since the 2026-12-24 rerun, as P29-E*"
   },
   {
     "id": "P29-FIT",
@@ -172,14 +172,14 @@
     "issue": 1633,
     "package": "JonKing93/pdsi",
     "index": "standard Palmer",
-    "disposition": "unexplained",
+    "disposition": "method choice",
     "finding": "P31-J",
     "reproduction": "palmer-comparison.md",
     "comparison": "`jonking93` water balance and K",
     "configuration": "`library-python/pdsi` against `jonking93`, supplied PE; registered H2b, failed",
     "size": "PDSI and PMDI category-changing in all 344 divisions (up to 38.3); first differing stage `pr` in 121, `pl` in 110, `beta` in 48, `alpha` in 30, `delta` in 27, `gamma` in 8; K' and Z differ in every division",
-    "cause": "Candidates registered as exploratory: the ten-year spin-up of its water balance and its scalar T per site by matrix right-division. Not separated; no run removes either",
-    "history": "**Unexplained**; probably **method choice** of the comparator (start-up and T). Not a defect in `climate_indices` on this evidence, since the library agrees with `pdi.f` through Z. A single-factor run of `jonking93` would separate the two"
+    "cause": "Candidates registered as exploratory: the ten-year spin-up of its water balance and its scalar T per site by matrix right-division. Not separated; no run removes either *Separated on 2026-12-24 ([#1644](https://github.com/monocongo/climate_indices/issues/1644), post hoc): a soil-moisture loss that is not floored at zero, the scalar T, and calibration years from a separate water balance. With the library's recursion, flooring the loss alone takes the largest difference from 38.3 to 8.2, and all three take the median MAE from 0.055 to 0.000 and the largest to 3.7.*",
+    "history": "**Unexplained**; probably **method choice** of the comparator (start-up and T). Not a defect in `climate_indices` on this evidence, since the library agrees with `pdi.f` through Z. A single-factor run of `jonking93` would separate the two. *Done on 2026-12-24: **method choice** of the comparator, in three rules. The months left after all three (0.6%) were not traced*"
   },
   {
     "id": "P31-K",
@@ -234,7 +234,7 @@
     "comparison": "grid against divisional product",
     "configuration": "`pdsi()` PDSI against nClimDiv PDSI",
     "size": "median across divisions of the median absolute difference 0.55; largest **2.36** (division 3907, mean difference -2.14, r 0.942)",
-    "cause": "Not isolated: soil constants, Calibration Period, start of record, climate inputs and order of operations differ together",
+    "cause": "Not isolated: soil constants, Calibration Period, start of record, climate inputs and order of operations differ together. *Post hoc, 2026-12-24: the Calibration Period alone reproduces the mean difference per division (r = 0.996, slope 1.00) and leaves a median of 0.04 of 0.48; the other factors are not separated*",
     "history": "**Unexplained**; REFIMPL-32 ([#1634](https://github.com/monocongo/climate_indices/issues/1634)) is to vary the Calibration Period, soil constant and start of record"
   },
   {

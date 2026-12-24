@@ -1259,6 +1259,11 @@ def pdsi(
     Palmer Modified Drought Index (PMDI), and
     Palmer Z-Index.
 
+    The PDSI and PHDI of the latest months are provisional: while a spell is
+    undecided at the end of the record, they can change when later months are
+    added. In those months they can also differ from NCEI's product, which
+    rewrites some months that are already resolved (ADR-0030).
+
     Args:
         precips: Time series of monthly precipitation values, in inches, or
             a time-major spatial block with shape ``(time, *cells)`` and three
