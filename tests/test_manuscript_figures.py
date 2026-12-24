@@ -1875,6 +1875,8 @@ def _spoil(store: Any, path: tuple[str, ...], value: Any) -> None:
 @pytest.mark.parametrize(
     ("name", "path", "value", "match"),
     [
+        (MATCHED, ("matched", "1895-2022", "phdi", "months"), 528_383, "does not cover every"),
+        (MATCHED, ("matched", "whole_record", "z", "months"), 544_551, "does not cover every"),
         (MATCHED, ("matched", "1895-2022", "pmdi", "over_0.0051"), 1, "no longer matches nClimDiv"),
         (MATCHED, ("matched", "without_last_24_months", "z", "over_0.0051"), 1, "last 24 months"),
         (MATCHED, ("attribution", "paper", "max_abs"), 7.0, "registered comparison"),

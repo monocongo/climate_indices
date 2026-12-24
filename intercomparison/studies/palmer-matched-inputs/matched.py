@@ -262,7 +262,11 @@ def difference(library: np.ndarray, published: np.ndarray) -> dict[str, float | 
 
 
 def rounded_to_another_hundredth(library: np.ndarray, published: np.ndarray) -> int:
-    """Months more than half a hundredth from a two-decimal value, however little."""
+    """Months whose gap from the published two-decimal value is above 0.005 by more than 1e-9.
+
+    Such a value rounds to another hundredth than the published one. One that is past the boundary by less than
+    1e-9 is not counted.
+    """
     gap = np.abs(library - published)
     return int((gap[np.isfinite(gap)] > 0.005 + 1e-9).sum())  # the allowance is for the binary form of 0.005
 

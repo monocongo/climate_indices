@@ -28,6 +28,7 @@ RECORD, PROGRAMS = RESULTS_MATCHED / "matched.json", RESULTS_MATCHED / "ncei-pro
 CALIBRATION = RESULTS_MATCHED / "calibration.json"
 INDEX_LABELS = {"pdsi": "PDSI", "phdi": "PHDI", "pmdi": "PMDI", "z": "Z-Index"}
 TO_2022, WHOLE, RESOLVED = "1895-2022", "whole_record", "without_last_24_months"
+MONTHS_TO_2022 = 1536  # January 1895 to December 2022, the MONTHS of study.py
 # each row adds one change to the row above it
 STEPS = {
     "paper": "1998 constants, record to December 2022 (registered)",
@@ -45,6 +46,10 @@ def _check(record: dict[str, Any], programs: dict[str, Any], registered: dict[st
         raise SystemExit("a matched-input record was written from a checkout with uncommitted files")
     if record["inputs"] != programs["inputs"]:
         raise SystemExit("the matched-input records were made from other inputs")
+    whole = record["record"]
+    expected = {TO_2022: whole["divisions"] * MONTHS_TO_2022, WHOLE: whole["division_months"]}
+    if any(record["matched"][p][index]["months"] != n for p, n in expected.items() for index in INDEX_LABELS):
+        raise SystemExit("an index of the matched record does not cover every division and month")
     if any(record["matched"][TO_2022][index]["over_0.0051"] for index in INDEX_LABELS):
         raise SystemExit("the library no longer matches nClimDiv to two decimals in every month to 2022")
     if any(record["matched"][RESOLVED][index]["over_0.0051"] for index in INDEX_LABELS):
