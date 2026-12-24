@@ -411,30 +411,33 @@ da_extended = xr.open_dataarray("extended_data.nc")
 ```
 :::
 
-### Empty calibration period
+### Calibration period reversed or outside the record
 
 :::{warning}
-**Error:** `InsufficientDataError: Calibration period (1950-1980) contains no data points. Check that calibration years overlap with time coordinate range.`
+**Error:** `CalibrationPeriodError: Invalid calibration period: calibration start year (1950) is before data start year (1990)`
 
-**Cause:** The specified calibration period falls completely outside your data's time range. This preflight applies to a single-series (1-D) in-memory input containing NaNs; gridded, Dask-backed, and NaN-free inputs are not checked here.
+**Cause:** EDDI, Palmer and `percentage_of_normal()` reject a calibration period that the record does not cover. SPI, SPEI and `standardized_index()` do not raise: they use years that the record has, and emit [CalibrationPeriodClampedWarning](#calibrationperiodclampedwarning). With a complete `fitting_params` set they fit nothing and emit no such warning, and the xarray result's metadata keeps the years you asked for, which need not be the years the parameters came from. The exception is a complete Pearson Type III set that is unusable for most values: SPI and `standardized_index()` fall back to a gamma fit, which does warn. A gamma set is complete only with `prob_zero`, and a beta set only with `prob_zero` and `prob_one`. If `alpha` and `beta` are supplied without them, those probabilities are counted over the clamped years and no warning is emitted.
 
-**Solution:** Adjust calibration period to match your data:
+All of them raise `CalibrationPeriodError` for a reversed period, whose initial year is after its final year. The one exception is a single-series (1-D) in-memory `xarray.DataArray` containing NaNs (for SPEI, NaNs in the precipitation), for which SPI, SPEI and `standardized_index()` report it as `InsufficientDataError: Calibration period (2010-1995) contains no data points`. The standardized energy indices, `energy.srepi()`, `energy.srli()` and `energy.standardized_demand_index()`, treat both cases as `standardized_index()` does.
+
+**Solution:** Use calibration years inside the record, in order:
 
 ```python
+import climate_indices
+
 # check data time range
-print(f"Data range: {da.time.min().values} to {da.time.max().values}")
+print(f"Data range: {pet_da.time.min().values} to {pet_da.time.max().values}")
 
 # adjust calibration years
-result = indices.spi(
-    da,
+result = climate_indices.eddi(
+    pet_da,
     scale=6,
-    distribution=indices.Distribution.gamma,
     calibration_year_initial=1990,  # within data range
     calibration_year_final=2020,
 )
 
-# OR use automatic inference (xarray path)
-result = indices.spi(da, scale=6, distribution=indices.Distribution.gamma)
+# OR let the time coordinate set them
+result = climate_indices.eddi(pet_da, scale=6)
 ```
 :::
 
@@ -895,8 +898,9 @@ names the contract it enforces:
   values upstream instead.
 - **Calibration Period:** `data_start_year` and the calibration years in the
   notebook's `pipeline_config` must match the prepared store and its
-  `manifest.json`. See [Empty calibration period](#empty-calibration-period) and
-  [ShortCalibrationWarning](#shortcalibrationwarning).
+  `manifest.json`. See
+  [Calibration period reversed or outside the record](#calibration-period-reversed-or-outside-the-record)
+  and [ShortCalibrationWarning](#shortcalibrationwarning).
 - **Missing data:** missing values must be `NaN`, missingness must match
   between precipitation and PET, and no cell may be partially missing across
   the time series, because distribution fitting needs one complete series per
@@ -988,9 +992,9 @@ result = indices.spi(
 
 **Warning:** `CalibrationPeriodClampedWarning: Calibration period 1981-2010 is not covered by the record, so the fit used 1990-2020 instead.`
 
-**Cause:** The requested calibration years are not all inside the input's years. The gamma, Pearson Type III, log-logistic and GEV fits clamp such a window: a window that ends one year past the record keeps its start and is cut at the last year, and any other window the record does not cover is replaced by the whole record.
+**Cause:** The requested calibration years are not all inside the input's years. The gamma, Pearson Type III, log-logistic, GEV and beta fits, the empirical ranking and SPAI clamp such a window: a window that starts inside the record and ends one year past it keeps its start and is cut at the last year, and any other window the record does not cover is replaced by the whole record.
 
-**Impact:** The result is valid, but its parameters come from the years the warning names, not the years you asked for. The xarray result's `calibration_year_initial` and `calibration_year_final` attributes hold the years the fit used, and the warning's `requested_years` and `effective_years` attributes hold both windows.
+**Impact:** The result is valid, but it was calibrated on the years the warning names, not the years you asked for. The xarray result's `calibration_year_initial` and `calibration_year_final` attributes hold the years the fit used, and the warning's `requested_years` and `effective_years` attributes hold both windows.
 
 **Solution:** Request a window inside the record, or accept the years the warning names:
 

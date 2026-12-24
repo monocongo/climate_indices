@@ -41,6 +41,8 @@ error message:
   - [Input Shape Errors](troubleshooting.md#input-shape-errors)
 * - `Insufficient data for scale`
   - [Data Sufficiency Errors](troubleshooting.md#data-sufficiency-errors)
+* - `Invalid calibration period` / `CalibrationPeriodError`
+  - [Data Sufficiency Errors](troubleshooting.md#data-sufficiency-errors)
 * - `Calibration period contains no data points`
   - [Data Sufficiency Errors](troubleshooting.md#data-sufficiency-errors)
 * - `Insufficient non-NaN data in calibration period`
@@ -91,6 +93,7 @@ ClimateIndicesError (base exception)
 ├── DataShapeError
 ├── InputTypeError
 └── InvalidArgumentError
+    ├── CalibrationPeriodError (also a ValueError)
     └── PeriodicityError
 
 ClimateIndicesWarning (base warning)
@@ -100,6 +103,9 @@ ClimateIndicesWarning (base warning)
 ├── GoodnessOfFitWarning
 └── InputAlignmentWarning
 ```
+
+`CalibrationPeriodError` has no public import path. Catch it as
+`InvalidArgumentError` or `ValueError`.
 
 ### Catching all library errors
 
