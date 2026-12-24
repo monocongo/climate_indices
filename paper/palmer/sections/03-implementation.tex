@@ -1,6 +1,6 @@
-% budget: 650
+% budget: 690
 % Sources: docs/architecture.md (optional Rust backend), docs/adr/0030-palmer-end-of-record-flush.md.
-% ledger-allow: 1 1e-10 0030
+% ledger-allow: 1 1e-10 0030 2022 2026
 \section{Implementation}\label{sec:implementation}
 
 \subsection{Python reference path and vectorized block path}
@@ -21,6 +21,9 @@ A stale high-water mark makes it rewrite months that a closed spell had already 
 The library flushes only the months still pending and gives each its own PMDI; these two are deliberate departures.
 The third decision is a correction toward \texttt{pdi.f}: the recursion stops at the last real month of a record that ends before December, as \texttt{pdi.f} does, and the padding of the final calendar year never enters it.
 Without the first, appending data to a record could change months that a spell had resolved long before.
+NCEI's later program, \texttt{pdi\_v2.f90}, corrects the second behaviour but keeps the first, and so does the operational PDSI.
+In the release of December 2026 this affects \ledger{matched-late-pdsi} of \ledger{matched-record-months} PDSI months, all in the last two years.
+When we cut a record in December 2022 and then extended it, all \ledger{matched-extension-pdsi} PDSI months in which that program had differed from the library returned to the library's value.
 Section~\ref{sec:validation} measures the months they change.
 
 \subsection{Rust kernels}

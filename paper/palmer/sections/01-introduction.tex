@@ -1,6 +1,6 @@
-% budget: 760
+% budget: 685
 % Sources: docs/research/reference-papers/literature.md (Manuscript 2), docs/research/reference-papers/portfolio.md (working claim).
-% ledger-allow: 1e-9
+% ledger-allow: 1895 2022
 \section{Introduction}\label{sec:introduction}
 The Palmer Drought Severity Index (PDSI) and its relatives remain in operational use in the United States.
 The National Centers for Environmental Information (NCEI) publish, in the nClimDiv dataset \citep{vose2014}, the PDSI, the Palmer Hydrological Drought Index (PHDI), the Palmer Modified Drought Index (PMDI) and the Palmer Z-Index for every contiguous-U.S.\ division, and the computation traces to Palmer's report \citep{palmer1965}.
@@ -30,11 +30,7 @@ We found no earlier work that combines a statement-level trace of two lineages w
 That statement rests on the literature we read.
 A published trace at equation-and-coefficient resolution that also reports the month share and per-mechanism decomposition of the disagreement on a national product would narrow it.
 
-Three results frame what follows.
-The Z-Index of the library agrees with a double-precision build of NCEI's public Fortran program \texttt{pdi.f} to within about \ledger{h1a-z-max-d-short} in all \ledger{h1a-z-pass} divisions.
-The two recursions differed by more than $1\times10^{-9}$ in \ledger{diverge-rate-short}\% of division-months on the same Z-Index with Palmer's duration factors.
-The main difference was the threshold for establishing a spell (Section~\ref{sec:divergence}).
-The public \texttt{pdi.f}, as we built and ran it, also gives a division a result that depends on which division ran before it, a dependence the library does not have (Section~\ref{sec:validation}).
+Given NCEI's inputs, the library matches the operational PDSI, PHDI, PMDI and Z-Index to the two published decimals in all \ledger{matched-months} division-months from 1895 to 2022 (Section~\ref{sec:validation}).
 
 The scope is the standard family: the PDSI, the PHDI, the PMDI and the Z-Index.
 The computation is described in Section~\ref{sec:algorithm}, its implementation in Python and Rust in Section~\ref{sec:implementation}, and a demonstration on a continental grid in Section~\ref{sec:demonstration}.

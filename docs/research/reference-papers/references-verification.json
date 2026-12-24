@@ -2,18 +2,12 @@
   "issued": "2026-11-22",
   "source": "Crossref REST API, api.crossref.org/works/{doi}, for entries with a doi; the publisher, agency or library page named by record_url otherwise",
   "entries": {
-    "abatzoglou2013": {
-      "check": "crossref",
-      "doi": "10.1002/joc.3413",
-      "title": "Development of gridded surface meteorological data for ecological applications and modelling",
-      "first_author_family": "Abatzoglou",
-      "issued": "2011-12-21",
-      "published_print": "2013-01",
-      "container": "International Journal of Climatology",
-      "volume": "33",
-      "issue": "1",
-      "pages": "121-131",
-      "checked": "2026-11-22"
+    "adams2018": {
+      "check": "record",
+      "record_url": "https://ams.confex.com/ams/98Annual/webprogram/Paper322929.html",
+      "record_states": "Abstract page of the 98th American Meteorological Society Annual Meeting: poster 284, 'A Python Reference Implementation of Standard Drought and Climate Indicators', Monday, 8 January 2018, Exhibit Hall 3 (ACC), Austin, Texas; James Adams (NOAA, Asheville, NC), S. Ansari and D. S. Arndt. No DOI is given.",
+      "year": "2018",
+      "checked": "2026-12-24"
     },
     "allen2025": {
       "check": "crossref",
@@ -166,19 +160,6 @@
       "volume": "125",
       "issue": "18",
       "pages": "e2019JD031946",
-      "checked": "2026-11-22"
-    },
-    "huntington2017": {
-      "check": "crossref",
-      "doi": "10.1175/bams-d-15-00324.1",
-      "title": "Climate Engine: Cloud Computing and Visualization of Climate and Remote Sensing Data for Advanced Natural Resource Monitoring and Process Understanding",
-      "first_author_family": "Huntington",
-      "issued": "2017-11",
-      "published_print": "2017-11",
-      "container": "Bulletin of the American Meteorological Society",
-      "volume": "98",
-      "issue": "11",
-      "pages": "2397-2410",
       "checked": "2026-11-22"
     },
     "jacobi2013": {

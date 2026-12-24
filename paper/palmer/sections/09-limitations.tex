@@ -1,18 +1,19 @@
-% budget: 450
+% budget: 380
 % Sources: #1644 outline; VALIDATION.md for every evidence class. scPDSI: no validation claim (#1765, #1740). No sensitivity study (#1634).
 \section{Limitations}\label{sec:limitations}
 Agreement has a different meaning in each experiment.
 Printed examples test particular stages at the precision of the printed inputs.
 The two AI transcriptions could share an error, and some columns have no independent arithmetic check.
-The operational series provides qualified independent external-product validation, with unmatched inputs and limited publication precision.
+The operational series provides qualified independent external-product validation, with limited publication precision.
+The match on NCEI's inputs takes the PE inputs as given and is not independent validation, because the library follows NCEI's public program.
 The two code lineages share an NCDC ancestor. Their agreement can preserve a shared assumption or error, and agreement with the operational product cannot identify the program that produced it.
 Library-generated fixtures provide regression coverage only.
 
 The tests of establishment and abatement concern a specific set of inputs and duration factors. They cannot determine the most useful threshold for a water-management decision, or establish the source of every disagreement after several months of a spell.
 
-% ledger-allow: 3.4
+% ledger-allow: 3.4 1765
 Experimental since release 3.4, the library's self-calibrating PDSI (scPDSI) follows the Wells lineage through the Sibada port; its provenance and redistribution questions remain separate from this evaluation.
-A clean-room rewrite is under way, we have adopted no external product to validate it, the three-pass rescaling policy stands, and the global characterization is deferred.
+A clean-room rewrite is planned (issue 1765 of the repository), we have adopted no external product to validate it, the three-pass rescaling policy stands, and the global characterization is deferred.
 The accompanying comparison report retains the registered self-calibrating hypotheses. We draw no validation conclusion for scPDSI here.
 
 The public Fortran source also uses a Julian leap rule and has synchronization and missing-temperature checks that appear defective on inspection. We did not exercise those checks.
@@ -21,5 +22,5 @@ The preparation script excludes a block of soil records whose identifiers would 
 The grid run used a single soil dataset, rooting depth, calibration interval and potential evapotranspiration method.
 Available water capacity depends on how soil properties are mapped and integrated with depth. A fixed column cannot represent variation in rooting depth or access to groundwater.
 The monthly water balance also omits explicit snow storage and melt, irrigation and reservoir operations.
-We have no sensitivity experiment that would assign the divisional differences to these omissions, to capacity uncertainty or to the choice of calibration and climate inputs.
+Apart from the calibration period (Section~\ref{sec:demonstration}), we have no sensitivity experiment that would assign the divisional differences to these omissions, to capacity uncertainty or to the climate inputs.
 Finally, a difference in Palmer category measures disagreement between classifications. Testing which classification better represents impacts would require independent observations of those impacts.

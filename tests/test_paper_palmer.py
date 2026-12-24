@@ -100,8 +100,8 @@ def test_the_manuscript_is_within_its_budgets() -> None:
     rows, problems = wordcount.report()
     assert problems == []
     assert len(rows) == 13
-    # README.md: "The budgets sum to 7,095 words"; the availability statement is outside the limit.
-    assert sum(budget for name, _, budget in rows if name != "availability.tex") == 7095
+    # README.md: "The budgets sum to 7,325 words"; the availability statement is outside the limit.
+    assert sum(budget for name, _, budget in rows if name != "availability.tex") == 7325
 
 
 def test_committed_manuscript_passes_word_count_gates() -> None:
@@ -322,7 +322,7 @@ def test_unfinished_referenced_table_blocks_submission(draft: Path) -> None:
 def test_submission_is_flat_and_has_no_fallback(draft: Path) -> None:
     dest = draft / "build"
     submission.stage(draft, dest)
-    assert len(list(dest.glob("*.pdf"))) == len(list(dest.glob("table*.tex"))) == 7
+    assert (len(list(dest.glob("*.pdf"))), len(list(dest.glob("table*.tex")))) == (7, 8)
     assert (dest / "references.bib").is_file()
     for path in dest.glob("*.tex"):
         text = path.read_text()
@@ -332,9 +332,9 @@ def test_submission_is_flat_and_has_no_fallback(draft: Path) -> None:
 
 def test_displays_are_cited_in_order_and_numbers_checked() -> None:
     text = "\n".join(path.read_text() for path in sorted(PAPER.glob("sections/*.tex")))
-    for kind in ("tab", "fig"):
+    for kind, count in (("tab", 8), ("fig", 7)):
         labels = re.findall(r"\\label\{(" + kind + r":[^}]+)\}", text)
-        assert len(labels) == 7
+        assert len(labels) == count
         assert labels == list(dict.fromkeys(re.findall(r"\\ref\{(" + kind + r":[^}]+)\}", text)))
     checker = _load(ROOT / "intercomparison/figures/check_numbers.py")
     entries = json.loads(checker.LEDGER.read_text())["entries"]

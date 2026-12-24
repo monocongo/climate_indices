@@ -1,6 +1,6 @@
-% budget: 780
+% budget: 880
 % Sources: docs/research/reference-papers/palmer-recursion-divergence.md, pdi-f-fidelity.md (section 4.4), tests/test_palmer_literature.py.
-% ledger-allow: 1e-9 1e-5 1 -2 2 3 0.897 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 1891 12 100
+% ledger-allow: 1e-9 1e-5 1 -2 2 3 0.897 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 0.02 0.025 1891 12 100
 \section{The recursion divergence}\label{sec:divergence}
 The comparisons above vary many details at once. This controlled experiment varies only the recursion; the Wells rules with Palmer's factors are not the published self-calibrating index.
 We compared the library's \texttt{pdi.f} and Wells ports.
@@ -25,6 +25,7 @@ Where none is necessary, we label the episode overdetermined.
 With no established spell, \texttt{pdi.f} promotes a candidate at $|X| \ge 1$, the Wells port at $|X| \ge 0.5$ \citep{wells2004}.
 On Table 12 of \citet{palmer1965}, the Wells port misses the printed $X$ in \ledger{literature-wells-months-differing} additional months where the \texttt{pdi.f} port agrees within tolerance.
 Changing only this threshold in the latter reproduces the Wells series within $1\times10^{-9}$ on that input.
+In Palmer's full table for western Kansas, the printed $X$ is nearer the \texttt{pdi.f} port in \ledger{literature-threshold-months-within} of the \ledger{literature-threshold-months} months where the two differ by more than 0.02. The ports differ in more than the threshold, so this does not test it alone.
 E alone is the necessary mechanism of \ledger{diverge-class-e-episodes} episodes, which cover \ledger{diverge-class-e-months} of the \ledger{diverge-disagreeing} disagreeing months.
 \item[Abatement offset (A).]
 \texttt{pdi.f} offsets the Z-Index by the printed 0.15, adding it for the effective wetness and subtracting it for the effective dryness, and the Wells recursion by half the fitted slope, 0.1545 at Palmer's factors.
@@ -39,9 +40,9 @@ T alone changes no month; it matters only together with E, in \ledger{diverge-wi
 When $X_1$ establishes a spell, the library's \texttt{pdi.f} port leaves $X_2$ at its initial zero, whereas the Wells port recomputes it.
 The public Fortran skips the assignment (Section~\ref{sec:validation}).
 In a later comparison of Fortran variants, restarting at zero and recomputing differed by more than 0.005 in \ledger{isolation-update-restart-months} PDSI months.
-Agreement with nClimDiv weakly favours zero over recomputation.
+On NCEI's inputs, \ledger{matched-x2-months} months can tell the two rules apart: nClimDiv agrees with zero in \ledger{matched-x2-zero} of them and with recomputation in \ledger{matched-x2-updated}.
 Palmer states no rule for this month, but he treats wet spells ``in the same fashion as dry periods'' \citep[p.~30]{palmer1965}, and his Table 12 recomputes $X_2$ in May 1891, where both rules give zero.
-Both point to recomputation; the library keeps zero to follow \texttt{pdi.f}.
+Both point to recomputation; the library keeps zero, as \texttt{pdi.f} and the product do.
 \item[Tolerances.]
 No episode needs the Wells port's tolerance of $1\times10^{-5}$ for abatement and end probability.
 \end{description}
@@ -49,7 +50,8 @@ Full harmonization leaves \ledger{diverge-h2-residual-episodes} residual episode
 To test floating-point effects, we applied each port's formula for the fraction of past severity carried forward to both ports in separate runs.
 Counting each episode once, those that disappeared in either run accounted for \ledger{diverge-h3-floating-point-share}\% of disagreeing months.
 
-On \ledger{diverge-h4-pdi-closer-share}\% of the disagreeing months the \texttt{pdi.f} recursion is nearer to nClimDiv than the Wells recursion, with no ties.
+On \ledger{diverge-h4-pdi-closer-share}\% of the disagreeing months the \texttt{pdi.f} recursion is nearer to nClimDiv than the Wells recursion, with no ties. On NCEI's inputs the share is \ledger{matched-pdi-nearer-share}\% (post hoc).
+Fed with the product's own Z-Index, the \texttt{pdi.f} rules give its PDSI within 0.025 in \ledger{matched-z-pdi-share}\% of all months and the Wells rules in \ledger{matched-z-wells-share}\%.
 This is agreement with a product and does not establish which convention is correct.
 One hypothesis failed.
 The recursions were expected to agree where neither is near a spell boundary, but after three months of an established spell of one sign with $|X_3|$ above 1.5 in both, \ledger{diverge-h5-rate-short}\% of \ledger{diverge-h5-n} months still disagree, against a threshold of 0.5\%.
