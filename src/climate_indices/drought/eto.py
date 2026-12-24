@@ -4,6 +4,7 @@ Credits
 -------
 Derived from original code found in PyETo:
 https://github.com/woodcrafty/PyETo
+Copyright (c) 2015, Mark Richards. BSD-3-Clause; see THIRD_PARTY_NOTICES.md.
 
 References
 ----------
