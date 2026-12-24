@@ -210,7 +210,9 @@ def test_block_leaves_a_cell_without_an_awc_missing(series: _Series, awc: np.nda
         assert np.isnan(values[:, 0, 1]).all()
 
 
-_MISSING_AWCS = pytest.mark.parametrize("awc", [np.ma.masked, -9999.0, np.nan], ids=["masked", "negative", "nan"])
+_MISSING_AWCS = pytest.mark.parametrize(
+    "awc", [np.ma.masked, -9999.0, -0.1, np.nan], ids=["masked", "negative", "just below zero", "nan"]
+)
 
 
 @_MISSING_AWCS
