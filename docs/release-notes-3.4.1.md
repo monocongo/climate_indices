@@ -1,6 +1,6 @@
 # climate_indices 3.4.1 release notes
 
-The release date is 2026-12-23. This patch fixes input checks, fitting warnings
+The release date is 2026-12-26. This patch fixes input checks, fitting warnings
 and citation metadata. Index values stay the same wherever both 3.4.0 and
 3.4.1 compute them. Some calls now raise an error or succeed for the first
 time. See the [upgrade guidance](deprecations/api-changes.md#upgrade-considerations-for-341)
