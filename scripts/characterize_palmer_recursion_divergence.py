@@ -9,7 +9,7 @@ Hypotheses, thresholds and class definitions are pre-registered in
 results was added after the hypotheses were read (deviation D5) and changes no verdict.
 
 Run: ``uv run python scripts/characterize_palmer_recursion_divergence.py``
-(about 3 minutes; writes ``palmer-recursion-divergence-results.json``).
+(writes ``palmer-recursion-divergence-results.json``).
 ``... probe`` reruns the exploratory first-state-divergence probe quoted in deviation D1.
 Any other argument is rejected. The full run refuses to write when the studied modules
 differ from the pinned commit, and exits 1 when a pre-registered hypothesis fails.

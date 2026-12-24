@@ -143,7 +143,7 @@ Each row names the entry point and links to the study's own reproduction section
 | Study | Ticket | Command | Where the rest is | Compare with |
 | --- | --- | --- | --- | --- |
 | Palmer (1965) literature check | [#1630](https://github.com/monocongo/climate_indices/issues/1630) | `uv run pytest -m validation tests/test_palmer_literature.py` (without `-m validation` the default `addopts` collects none and pytest exits 5) | [fixture README](../../../tests/fixture/palmer_literature/README.md) | pass or fail |
-| Recursion divergence | [#1631](https://github.com/monocongo/climate_indices/issues/1631) | `uv run python scripts/characterize_palmer_recursion_divergence.py` (about 4 minutes; it exits 1 because H5 fails, as the study reports), then `uv run python scripts/find_palmer_minimal_sequences.py` (about 2). Both write into the checkout. They refuse to run when a recursion module differs from the commit they name (`PINNED_COMMIT`). The registered run is R33 and R34, in a checkout of `9e99e05f` | [Status line](palmer-recursion-divergence.md) | R12, R13; the study reports byte-identical reruns |
+| Recursion divergence | [#1631](https://github.com/monocongo/climate_indices/issues/1631) | `uv run python scripts/characterize_palmer_recursion_divergence.py` (it exits 1 because H5 fails, as the study reports), then `uv run python scripts/find_palmer_minimal_sequences.py`. Both write into the checkout. They refuse to run when a recursion module differs from the commit they name (`PINNED_COMMIT`). The registered run is R33 and R34, in a checkout of `9e99e05f` | [Status line](palmer-recursion-divergence.md) | R12, R13; the study reports byte-identical reruns |
 | Pre-registered comparison | [#1633](https://github.com/monocongo/climate_indices/issues/1633) | the "Analysis code" block, then `verdicts.py` and `exploratory.py summary` | [Analysis code](palmer-comparison-prereg.md#analysis-code), [Reproduce](palmer-comparison.md#reproduce) | R1 to R6. The stored `metrics.json.gz` regenerates R4 and R5 without the containers (see [Fresh-machine check](#fresh-machine-check)) |
 | Library on NCEI's inputs | [#1644](https://github.com/monocongo/climate_indices/issues/1644) | `matched.py`, `ncei_programs.py` and `calibration.py` in `intercomparison/studies/palmer-matched-inputs/`, and `variants.py` in `intercomparison/studies/palmer-jonking93-variants/`, each with `--inputs` naming a directory that has I15, I16 and I23 to I25 | [Report](palmer-matched-inputs.md) | R35 to R38 |
 | scPDSI rescale passes | [#1635](https://github.com/monocongo/climate_indices/issues/1635) | `uv run python scripts/measure_scpdsi_rescale_passes.py` | [Measurement](scpdsi-decisions.md#measurement) | R14 |
@@ -208,7 +208,7 @@ git worktree add --detach "$RUN/section5" "$TAG"
 (cd "$RUN/section5" && uv sync --locked && uv run maturin develop --release && { uv run python scripts/characterize_palmer_recursion_divergence.py; uv run python scripts/find_palmer_minimal_sequences.py; })
 ```
 
-The parity workflow (`palmer-reproducibility`, started by hand on the tag) gives the reports of the five platforms. Its job for the Rust comparison fails by design where platforms differ, so compare the counts with the paper's platform table. The gridded study has its own [Reproduce](gridded-palmer-conus.md#reproduce) section; run its commands at the tag instead of the commits it names.
+The parity workflow (`palmer-reproducibility`, started by hand on the tag) gives the reports of the five platforms. Its job for the Rust comparison fails by design where platforms differ, so compare the counts with the paper's platform table. The gridded study has its own [Reproduce](gridded-palmer-conus.md#reproduce) section. Its commands write into their checkout as well, and need the `aws` extra. Run them at the tag instead of the commits it names, in another worktree of their own, made like `$RUN/section5` but with the `uv sync` line of that section.
 
 **3. The registered comparison.** All seven runs must come from the same clean commit.
 
@@ -236,7 +236,17 @@ uv run python $FIDELITY/fidelity.py compare --work "$WORK" --results "$RUN/fidel
 uv run python $FIDELITY/isolate.py --work "$WORK" --results "$RUN/fidelity"
 ```
 
-**5. Compare, then store.** Compare each new record with the committed one before you copy it. Only the environment, dates, commits and the digests of the built executables may differ (`isolation.json` also keeps its known count of 2,648 against an expected 2,649). If a result differs, stop and find out why. Then, on a branch: copy the records to the paths of R1 to R13 and R35 to R38, and `fidelity.json` and `isolation.json` to `intercomparison/studies/refimpl-46-pdi-fidelity/results/` (`gzip -n -9` for `metrics.json` and the parity reports), update their digests in this file, run `uv run python intercomparison/figures/make.py`, update the figure digests, and run `uv run pytest tests/test_manuscript_figures.py tests/test_reproducibility_inventory.py tests/test_palmer_matched_inputs.py tests/test_palmer_jonking93_variants.py`. Remove the second checkout with `git worktree remove "$RUN/section5"` once its two files are copied; git asks for `--force` because they are uncommitted.
+**5. Compare, then store.** Compare each new record with the committed one before you copy it. Only these may differ:
+
+- the environment, dates and commits;
+- the digests of the built executables, and in `fidelity.json` also `double_is_the_refimpl31_executable` and the source digest of the current library;
+- in `inputs.json`, the digests of the 14 `temps.npy` files that were corrected after the registered run ([#1722](https://github.com/monocongo/climate_indices/issues/1722)), and so `manifest_sha256` in `metrics.json`.
+
+`isolation.json` keeps its known count of 2,648 against an expected 2,649. If a result differs, stop and find out why.
+
+Then, on a branch, store every new record beside the original, with the tag in its name, for example `metrics-v3.4.1.json.gz` (`gzip -n -9` for `metrics.json` and the parity reports). This applies to R1 to R13, R35 to R38, and `fidelity.json` and `isolation.json` in `intercomparison/studies/refimpl-46-pdi-fidelity/results/`. Replace no original: they are the runs that the reports state, and the paper's figures and tables keep reading them. Add a row for each new file to the [inventory](#artifact-inventory), update the row count in its test, and record the rerun as a dated amendment in each study's report. Then run `uv run python intercomparison/figures/make.py --check` and `uv run pytest tests/test_manuscript_figures.py tests/test_reproducibility_inventory.py tests/test_palmer_matched_inputs.py tests/test_palmer_jonking93_variants.py`.
+
+Remove the second checkout with `git worktree remove "$RUN/section5"` once its two files are copied; git asks for `--force` because they are uncommitted.
 
 ## Figures and tables
 
