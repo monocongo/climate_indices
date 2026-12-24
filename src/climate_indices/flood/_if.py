@@ -79,6 +79,12 @@ def flood_index(
             "Calibration years must be integers.",
             argument_name="data_start_year/calibration_year_initial/calibration_year_final",
         )
+    # a row index in a caller's narrow NumPy type overflows once multiplied by the year length
+    data_start_year, calibration_year_initial, calibration_year_final = (
+        int(data_start_year),
+        int(calibration_year_initial),
+        int(calibration_year_final),
+    )
     series = values.reshape(-1) if values.ndim == 2 else values
     offset = date(2000, int(year_start_month), 1).timetuple().tm_yday - 1
     last_year = data_start_year + (series.shape[0] - offset) // _DAYS_PER_YEAR - 1

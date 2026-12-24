@@ -139,6 +139,17 @@ class CalibrationPeriod:
         return slice(self.start_index, self.end_index + 1)
 
 
+def python_year(year: Any) -> Any:
+    """Return a NumPy integer, scalar or 0-d array, as a Python integer, and any other value as given.
+
+    In a caller's narrow NumPy type, a year can overflow once a record length is added, and a
+    row index once it is multiplied by the year length.
+    """
+    if isinstance(year, np.generic | np.ndarray) and year.ndim == 0 and year.dtype.kind in "iu":
+        return int(year)
+    return year
+
+
 def resolve_calibration_period(
     data_start_year: int,
     n_years: int,
@@ -168,6 +179,9 @@ def resolve_calibration_period(
         CalibrationPeriodError: The window is reversed (under either policy), or the
             record does not cover it (under ``"reject"``).
     """
+    data_start_year, calibration_start_year, calibration_end_year = (
+        python_year(year) for year in (data_start_year, calibration_start_year, calibration_end_year)
+    )
     if calibration_start_year > calibration_end_year:
         raise CalibrationPeriodError(
             f"Invalid calibration period: initial year ({calibration_start_year}) "

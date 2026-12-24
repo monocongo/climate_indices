@@ -80,7 +80,7 @@ def edi(
         )
         or calibration_year_initial < data_start_year
         or calibration_year_final <= calibration_year_initial
-        or calibration_year_final >= data_start_year + complete_years
+        or calibration_year_final >= int(data_start_year) + complete_years
     ):
         raise InvalidArgumentError(
             "Calibration Period must span at least two complete input years.",
@@ -93,8 +93,9 @@ def edi(
         )
         padded[: series.shape[0]] = series
     years = padded.reshape(padded.shape[0] // _DAYS_PER_YEAR, _DAYS_PER_YEAR, *series.shape[1:])
-    calibration_start = calibration_year_initial - data_start_year
-    calibration_end = calibration_year_final - data_start_year + 1
+    # an offset in a caller's narrow NumPy type can overflow
+    calibration_start = int(calibration_year_initial) - int(data_start_year)
+    calibration_end = int(calibration_year_final) - int(data_start_year) + 1
     native_result = flood_native.edi(years, calibration_start, calibration_end)
     if native_result is not None:
         return native_result.reshape(padded.shape[0], *series.shape[1:])[: series.shape[0]].reshape(values.shape)

@@ -986,3 +986,17 @@ def test_pearson_zero_mass_accepts_a_classic_zero_pinned_to_an_upper_support_lim
     )
     np.testing.assert_array_equal(result.zero_share, 1.0)
     np.testing.assert_array_equal(result.n_valid, 0)
+
+
+@pytest.mark.parametrize("window", [{}, {"calibration_year_initial": 105, "calibration_year_final": 120}])
+def test_narrow_integer_start_year_tests_the_same_rows(window):
+    """The record's last year, 139, does not fit the start year's type."""
+    values = np.random.default_rng(0).uniform(size=40 * 12)
+    narrow, plain = (
+        suitability.pit_uniformity(
+            values, 1, distribution=Distribution.normal, periodicity=MONTHLY, data_start_year=start, **window
+        )
+        for start in (np.int8(100), 100)
+    )
+    np.testing.assert_array_equal(narrow.ks_statistic, plain.ks_statistic)
+    np.testing.assert_array_equal(narrow.n_valid, plain.n_valid)

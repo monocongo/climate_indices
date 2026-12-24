@@ -73,3 +73,14 @@ def test_flood_index_rejects_invalid_inputs() -> None:
         values[-1] = invalid
         with pytest.raises(InvalidArgumentError):
             flood.flood_index(values, 2000, 2000, 2001, year_start_month=1)
+
+
+@pytest.mark.parametrize("use_native", [True, False])
+@pytest.mark.parametrize("width", [np.int16, np.int8])
+def test_flood_index_reads_the_same_rows_for_narrow_integer_years(monkeypatch, width, use_native) -> None:
+    n_years, years = (126, (1895, 1991, 2020)) if width is np.int16 else (31, (1, 1, 31))
+    pe = np.random.default_rng(0).gamma(2.0, 30.0, size=n_years * 366)
+    if not use_native:
+        monkeypatch.setattr("climate_indices.flood._native.flood_index", lambda *args: None)
+    narrow = flood.flood_index(pe, *(width(year) for year in years), year_start_month=1)
+    np.testing.assert_array_equal(narrow, flood.flood_index(pe, *years, year_start_month=1))
