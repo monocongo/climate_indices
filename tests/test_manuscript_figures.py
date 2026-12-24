@@ -1031,10 +1031,12 @@ def test_prose_render_refuses_missing_or_duplicate_keys(tmp_path: Path) -> None:
         module.render(tmp_path, ledger)
     for key in (*module.PLACES, *module.SHARES, *module.SCIENTIFIC):
         ledger.entries[key] = {"value": 1.0, "text": "1.0"}
-    key = next(iter(module.PLACES))
-    ledger.entries[f"{key}-short"] = {"value": 1.0, "text": "1.0"}
-    with pytest.raises(SystemExit, match="duplicate ledger key"):
-        module.render(tmp_path, ledger)
+    for group in (module.PLACES, module.SHARES, module.SCIENTIFIC):
+        short = f"{next(iter(group))}-short"
+        ledger.entries[short] = {"value": 1.0, "text": "1.0"}
+        with pytest.raises(SystemExit, match="duplicate ledger key"):
+            module.render(tmp_path, ledger)
+        del ledger.entries[short]
 
 
 def test_prose_entries_round_the_stored_values(built: Path) -> None:
