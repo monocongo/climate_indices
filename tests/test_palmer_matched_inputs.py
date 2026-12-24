@@ -236,16 +236,86 @@ def test_process_comparison_counts_which_run_matches_the_product():
     }
 
 
-# --- the stored record ------------------------------------------------------
+# --- the stored records -----------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def record() -> dict:
+    return json.loads(matched.RECORD.read_text())
+
+
+@pytest.fixture(scope="module")
+def programs_record() -> dict:
+    return json.loads(programs.RECORD.read_text())
+
+
+@pytest.mark.parametrize("name", ["record", "programs_record"])
+def test_records_come_from_a_clean_commit_and_the_named_files(name, request):
+    stored = request.getfixturevalue(name)
+    assert stored["environment"]["git_dirty"] is False
+    assert stored["inputs"] == {
+        key: {"path": relative, "sha256": digest} for key, (relative, digest) in matched.INPUTS.items()
+    }
+
+
+@pytest.mark.parametrize("index", _INDEXES)
+def test_library_gives_the_product_to_its_two_decimals_from_1895_to_2022(record, index):
+    found = record["matched"]["1895-2022"][index]
+    assert (found["months"], found["over_0.0051"]) == (528_384, 0)
+    assert found["max_abs"] <= 0.0051
+
+
+def test_every_later_difference_is_in_the_last_24_months(record):
+    over = record["over_published_precision"]
+    assert {name: over[name]["months"] for name in _INDEXES} == {"pdsi": 137, "phdi": 3, "pmdi": 0, "z": 0}
+    assert all(row["in_last_24_months"] == row["months"] for row in over.values())
+    assert all(row["over_0.0051"] == 0 for row in record["matched"]["without_last_24_months"].values())
+
+
+def test_attribution_starts_from_the_comparison_that_the_paper_registered(record):
+    first = record["attribution"]["paper"]
+    assert (round(first["median_abs"], 4), round(100 * first["within_0.05"], 1)) == (0.0127, 86.2)
+    over = {name: row["over_0.05"] for name, row in record["attribution"].items()}
+    assert (over["paper"], over["constants"], over["constants_revisions_and_length"]) == (72_674, 904, 0)
+
+
+def test_published_z_and_x2_records_support_the_statements_about_the_recursions(record):
+    rules = record["published_z"]
+    assert round(100 * rules["pdi"]["all_months"]["share"], 1) == 99.7
+    assert round(100 * rules["wells"]["all_months"]["share"], 1) == 94.6
+    assert record["x2_at_establishment"] == {"months": 181, "zero_matches": 181, "updated_matches": 10}
+    assert round(100 * record["nearer_recursion"]["pdi_nearer_share"], 1) == 96.6
+
+
+def test_the_pet_fixture_comes_from_the_1998_constants(record):
+    """tests/fixture/palmer/provenance.json states the origin; two float-32 constants explain the last digits."""
+    assert record["files_against_fixtures"]["pet_max_abs_from_1998_constants"] < 2e-5
+
+
+def test_later_ncei_program_reproduces_the_product_and_the_library_up_to_the_record_end(programs_record):
+    v2 = programs_record["pdi_v2"]
+    assert {name: row["over"] for name, row in v2["against_product_over_0.01"].items()} == dict.fromkeys(_INDEXES, 0)
+    assert {name: row["over"] for name, row in v2["against_library_over_0.01"].items()} == {
+        "pdsi": 137,
+        "phdi": 3,
+        "pmdi": 0,
+        "z": 0,
+    }
+    assert v2["pe_against_ours"]["over_0.0051"] == 0
+    assert v2["outputs_unchanged_in_reversed_division_order"] is True
+
+
+def test_product_has_the_value_of_one_process_per_division(programs_record):
+    found = programs_record["pdi_f"]["published"]["pdsi_1895-2022_where_the_processes_differ"]
+    assert (found["months"], found["per_division_matches"], found["one_process_matches"]) == (10_488, 10_488, 0)
 
 
 @pytest.mark.skipif(_ARCHIVE is None, reason="CLIMATE_INDICES_NCEI_ARCHIVE is not set")
 @pytest.mark.validation
-def test_full_comparison_reproduces_the_stored_record(tmp_path):
-    stored = json.loads(matched.RECORD.read_text())
-    document = matched.study_document(Path(_ARCHIVE), work=tmp_path)
-    for key in ("matched", "attribution", "published_z", "x2_at_establishment", "nearer_recursion"):
-        _assert_close(json.loads(json.dumps(document[key])), stored[key], key)
+def test_full_comparison_reproduces_the_stored_record(tmp_path, record):
+    document = json.loads(json.dumps(matched.study_document(Path(str(_ARCHIVE)), work=tmp_path)))
+    for key in document.keys() - {"pe"}:  # its digest depends on the math library
+        _assert_close(document[key], record[key], key)
 
 
 def _assert_close(actual, expected, path):
@@ -254,6 +324,6 @@ def _assert_close(actual, expected, path):
         for key in expected:
             _assert_close(actual[key], expected[key], f"{path}/{key}")
     elif isinstance(expected, float):
-        assert actual == pytest.approx(expected, abs=1e-9), path
+        assert actual == pytest.approx(expected, abs=2e-6), path  # values are stored to six decimals
     else:
         assert actual == expected, path
