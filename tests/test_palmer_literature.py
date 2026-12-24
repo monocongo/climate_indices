@@ -604,7 +604,7 @@ def test_h6_wells_recursion_differs_from_table_12_by_the_establishment_threshold
     Fed the same Z, the Wells recursion differs from the printed X in 7 months where the pdi.f
     recursion agrees with it. Switching only the establishment threshold (mechanism E of
     docs/research/reference-papers/palmer-recursion-divergence.md, #1631) in a copy of the pdi.f
-    recursion reproduces the Wells series exactly, so the divergence is that one rule.
+    recursion reproduces the Wells series within 1e-9, so the divergence is that one rule.
     """
     rows = _rows("table12_severity_western_kansas.csv")
     z = _table12_z_series()
@@ -638,4 +638,4 @@ def test_h6_wells_recursion_differs_from_table_12_by_the_establishment_threshold
     harmonized = variant.calculate(
         z.reshape(4, 12, 1), variant.PdiDurationFactors(factors.wetm, factors.wetb, factors.drym, factors.dryb)
     ).pdsi.reshape(-1)[3:43]
-    np.testing.assert_allclose(harmonized, _wells_x(z), atol=1e-9)
+    np.testing.assert_allclose(harmonized, _wells_x(z), rtol=0, atol=1e-9)

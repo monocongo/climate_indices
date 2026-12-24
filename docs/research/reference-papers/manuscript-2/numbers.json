@@ -3246,7 +3246,7 @@
    "study": "nclimdiv"
   },
   "tests/fixture/palmer_literature/README.md": {
-   "sha256": "77e9dc3ad851e12b1fa07a0c26ac7efe84331be06f55e9b0ea949ab9cb25c073",
+   "sha256": "d4a00a6eec358fd909f225c8c690e661a5632c7e85ecd9eb96940a38f64ca779",
    "study": "refimpl-28-literature"
   }
  },
