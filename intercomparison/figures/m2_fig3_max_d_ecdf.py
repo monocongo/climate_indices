@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from _pipeline import (
@@ -38,18 +39,23 @@ LINES = ((0.005, "0.005", "center"), (0.5, "0.5 ", "right"), (1.0, " 1", "left")
 DASHES = ("-", "--", "-.", ":")
 
 
-def render(out: Path, ledger: Ledger) -> None:
-    source = RESULTS31 / "metrics.json.gz"
-    metrics = ledger.json(source, STUDY31)
+def _pdsi_values(records: list[dict[str, Any]]) -> tuple[dict[str, list[float]], list[float]]:
+    """``d`` of every division by pair, and the share of months in nClimDiv's category in every division."""
     d: dict[str, list[float]] = defaultdict(list)
     same: list[float] = []
-    for record in metrics["records"]:
+    for record in records:
         if record["options"].get("stage") != "pdsi":
             continue
         if record["row"] == 5:
             d[record["options"]["pair"]].append(record["values"]["d"])
         elif record["row"] == 7 and record["options"]["pair"] == PRODUCT:
             same.append(record["values"]["same_class"])
+    return d, same
+
+
+def render(out: Path, ledger: Ledger) -> None:
+    source = RESULTS31 / "metrics.json.gz"
+    d, same = _pdsi_values(ledger.json(source, STUDY31)["records"])
     if set(d) != set(PAIRS31):
         raise SystemExit(f"metrics pairs differ from PAIRS31: {sorted(set(d) ^ set(PAIRS31))}")
     divisions = {len(values) for values in d.values()}

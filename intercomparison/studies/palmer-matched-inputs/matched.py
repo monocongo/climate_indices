@@ -173,7 +173,7 @@ def potential_evapotranspiration(temperature: np.ndarray, soil: np.ndarray, *, j
     power law to 80 F, and a sine curve that needs no heat index from there. ``julian_1900`` gives February 1900 a
     29th day, as the public ``pdi.f`` does.
     """
-    n_divisions, n_months = temperature.shape
+    n_months = temperature.shape[1]
     month = np.arange(n_months) % 12
     year = START + np.arange(n_months) // 12
     leap = (year % 4 == 0) & ((year % 100 != 0) | (year % 400 == 0) | (julian_1900 & (year == 1900)))

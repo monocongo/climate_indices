@@ -43,12 +43,13 @@ def _land_on(z: list[float], month: int, value: float) -> np.ndarray:
     raise AssertionError(f"no Z near {z[month]} gives {value}")
 
 
-@pytest.fixture(params=["python", "rust"], autouse=True)
+@pytest.fixture(params=["python", "rust"])
 def backend(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setattr(palmer, "_native", conftest.import_native() if request.param == "rust" else None)
     return request.param
 
 
+@pytest.mark.usefixtures("backend")
 @pytest.mark.parametrize("name", _SEQUENCES)
 def test_recursion_takes_the_side_of_each_limit_that_pdi_f_takes(name: str) -> None:
     sequence = _SEQUENCES[name]

@@ -67,6 +67,25 @@ def _get(node: Any, *path: str) -> Any:
     return node
 
 
+def _check_post_hoc(stored: Any, h5: dict[str, Any]) -> None:
+    """The post hoc block: whole, and on the same months as hypothesis H5."""
+    drought, found = (_get(stored, "post_hoc", part) for part in ("drought_classes", "h5"))
+    _require(
+        isinstance(drought, dict)
+        and list(drought) == list(DROUGHT_CLASSES)
+        and all(type(_get(row, name)) is int for row in drought.values() for name in ("months", "leave", "enter"))
+        and all(0 <= row["leave"] <= row["months"] for row in drought.values()),
+        "post_hoc.drought_classes must count the months in, leaving and entering -2, -3 and -4",
+    )
+    _require(
+        isinstance(found, dict)
+        and (found.get("months"), found.get("disagreeing")) == (h5["n"], h5["disagreeing"])
+        and all(type(found.get(name)) is int and found[name] <= h5["disagreeing"] for name in H5_CAUSES)
+        and list(_get(found, "over") or ()) == list(H5_SIZES),
+        "post_hoc.h5 must split the months of H5",
+    )
+
+
 def _check(stored: Any) -> dict[str, float]:
     """The per-division rates, after checking that the store is whole and adds up to its own headline."""
     rates = _get(stored, "per_division_rate_P")
@@ -148,21 +167,7 @@ def _check(stored: Any) -> dict[str, float]:
         all(type(n) is int for n in over) and over == sorted(over, reverse=True),
         "the counts over 0.01, 0.5 and 1.0 must be whole numbers that do not grow with the limit",
     )
-    drought, found = (_get(stored, "post_hoc", part) for part in ("drought_classes", "h5"))
-    _require(
-        isinstance(drought, dict)
-        and list(drought) == list(DROUGHT_CLASSES)
-        and all(type(_get(row, name)) is int for row in drought.values() for name in ("months", "leave", "enter"))
-        and all(0 <= row["leave"] <= row["months"] for row in drought.values()),
-        "post_hoc.drought_classes must count the months in, leaving and entering -2, -3 and -4",
-    )
-    _require(
-        isinstance(found, dict)
-        and (found.get("months"), found.get("disagreeing")) == (h5["n"], h5["disagreeing"])
-        and all(type(found.get(name)) is int and found[name] <= h5["disagreeing"] for name in H5_CAUSES)
-        and list(_get(found, "over") or ()) == list(H5_SIZES),
-        "post_hoc.h5 must split the months of H5",
-    )
+    _check_post_hoc(stored, h5)
     commit = _get(stored, "pinned_commit")
     _require(isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit) is not None, "no pinned commit")
     return rates

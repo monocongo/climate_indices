@@ -29,7 +29,7 @@ def _check(record: dict[str, Any], registered: dict[str, Any]) -> None:
         raise SystemExit("the three causes no longer account for the difference")
 
 
-def render(out: Path, ledger: Ledger) -> None:
+def render(out: Path, ledger: Ledger) -> None:  # NOSONAR (S1172) make.py calls render(out, ledger) on every module
     record = ledger.json(RECORD, STUDY_JONKING93)
     _check(record, ledger.json(RESULTS31 / "exploratory.json", STUDY31)["library-python/pdsi vs jonking93"]["pdsi"])
     ledger.studies[STUDY_JONKING93] = {
