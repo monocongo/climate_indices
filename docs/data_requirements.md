@@ -55,9 +55,9 @@ rejects unrecognized declarations.
 
 - The calibration period is the baseline the index is fitted or ranked
   against, and it must fall inside the input's year coverage. A window the
-  record does not cover is clamped by the gamma, Pearson Type III, log-logistic
-  and GEV fits, which emit `CalibrationPeriodClampedWarning`, and the
-  xarray result's `calibration_year_initial` and `calibration_year_final`
+  record does not cover is clamped by the gamma, Pearson Type III, log-logistic,
+  GEV and beta fits, the empirical ranking and SPAI, which emit
+  `CalibrationPeriodClampedWarning`, and the xarray result's `calibration_year_initial` and `calibration_year_final`
   attributes name the years the fit used.
 - Distribution fitting can emit `ShortCalibrationWarning` for periods shorter
   than 30 years. It can also warn about fitting reliability when more than 20%
@@ -105,8 +105,8 @@ rejects unrecognized declarations.
   `percentage_of_normal()` reject a reversed Calibration Period with
   `CalibrationPeriodError`, except in
   [one xarray case](troubleshooting.md#calibration-period-reversed-or-outside-the-record)
-  that raises `InsufficientDataError`. Gamma, Pearson Type III, log-logistic, and GEV fits
-  clamp a non-reversed window the record does not cover; EDDI, Palmer, and
+  that raises `InsufficientDataError`. Distribution fits and the empirical
+  ranking clamp a non-reversed window the record does not cover; EDDI, Palmer, and
   `percentage_of_normal()` reject uncovered windows with
   `CalibrationPeriodError`. On Dask-backed input EDDI and
   `percentage_of_normal()` raise it at the call, and Palmer raises it at
