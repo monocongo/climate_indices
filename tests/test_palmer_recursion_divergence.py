@@ -17,9 +17,10 @@ updated, not relaxed, if either recursion is deliberately changed.  #1665 (ADR-0
 for class F: the end-of-record flush now rewrites only the months still pending, so the library
 no longer disagrees with Wells on the F case, "E+F" reclassifies as "E", and the "E+T+C" case
 loses the five months (15-19) its stale flush had rewritten.  ``_CASES`` keeps
-the sequences and the values recorded at the pinned commit (the committed JSON); the two
-overrides below say what the current library returns.  Sequences are left-padded
-with zeros to whole years, which both recursions treat as no-ops.
+the sequences and the values of the registered run (commit 46481c48, whose record is kept in
+``*-46481c48.json``); the two overrides below say what the current library returns.  The rerun on
+the current code (deviation D5) has its own sequences, and the tests read those from its record.
+Sequences are left-padded with zeros to whole years, which both recursions treat as no-ops.
 """
 
 import importlib.util
@@ -37,7 +38,9 @@ from climate_indices.drought._palmer_duration import DurationFactors
 from climate_indices.drought._palmer_pdi import PdiDurationFactors
 
 ROOT = Path(__file__).resolve().parents[1]
-SEQUENCES = ROOT / "docs" / "research" / "reference-papers" / "palmer-recursion-divergence-sequences.json"
+_RECORDS = ROOT / "docs" / "research" / "reference-papers"
+SEQUENCES = _RECORDS / "palmer-recursion-divergence-sequences.json"
+REGISTERED_SEQUENCES = _RECORDS / "palmer-recursion-divergence-sequences-46481c48.json"
 needs_checkout_import = pytest.mark.skipif(
     Path(_palmer_pdi.__file__).resolve() != (ROOT / "src/climate_indices/drought/_palmer_pdi.py").resolve(),
     reason="the source pin only accepts a package imported from this checkout",
@@ -210,7 +213,7 @@ _CASES = {
 }
 
 
-# What the library returns after #1665, where it differs from the pinned-commit record in _CASES.
+# What the library returns after #1665, where it differs from the registered record in _CASES.
 _LIVE_EXPECTED: dict[str, dict[int, tuple[float, float]]] = {
     "F": {},
     # months 15-19 were stale-flush victims at the pinned commit; only 20-23 still differ
@@ -253,6 +256,16 @@ def test_sequence_still_reproduces_its_class(label: str) -> None:
     """The study's own classifier must still return the class the case is named for."""
     active, _ = _CASES[label]
     assert _load_finder().label_of(active) == _CLASS_AFTER_1665.get(label, label)
+
+
+@pytest.mark.parametrize("label", sorted(json.loads(SEQUENCES.read_text())))
+def test_current_sequence_pins_both_recursions_and_keeps_its_class(label: str) -> None:
+    record = json.loads(SEQUENCES.read_text())[label]
+    pdi, wells = _run(record["z"])
+    np.testing.assert_allclose(pdi, record["pdi_pdsi"], rtol=0, atol=1e-8)
+    np.testing.assert_allclose(wells, record["wells_pdsi"], rtol=0, atol=1e-8)
+    assert np.flatnonzero(np.abs(pdi - wells) > 1e-9)[0] == record["first_differing_index"]
+    assert _load_finder().label_of(record["z"]) == label
 
 
 def test_flush_fix_resolves_the_f_case_to_the_wells_value() -> None:
@@ -404,6 +417,57 @@ def test_h5_measures_the_lookback_not_the_current_spell() -> None:
     assert counts == (1, 1)
 
 
+def test_traces_follow_the_current_recursion() -> None:
+    """Both traces wrap ``_advance_month``, so each must accept every argument the library passes it."""
+    study = _load_finder().c
+    z = np.concatenate([np.zeros(2), np.asarray(_CASES["E+C"][0]), np.zeros(4)])
+    factors, _ = study.default_factors()
+    expected = _palmer_pdi.calculate(z.reshape(-1, 12, 1), factors)
+    original = _palmer_pdi._advance_month
+
+    pdsi, x3 = study.trace_pdi_x3(z=z, factors=factors)
+    result, rows = study.trace_pdi(z=z, factors=factors)
+
+    np.testing.assert_array_equal(pdsi, expected.pdsi.reshape(-1))
+    np.testing.assert_array_equal(result.pdsi, expected.pdsi)
+    assert x3.tolist() == [row["post"][2] for row in rows]
+    assert len(rows) == z.size
+    assert _palmer_pdi._advance_month is original
+
+
+def test_drought_classes_count_the_months_that_leave_and_enter() -> None:
+    study = _load_finder().c
+    moves = study._drought_class_moves(
+        pdi_pdsi={"test": np.array([-2.0, -3.5, -4.0, -1.99, 1.0])},
+        wells_pdsi={"test": np.array([-1.99, -3.5, -3.9, -2.0, 1.0])},
+    )
+    assert moves == {
+        "-2": {"months": 3, "leave": 1, "enter": 1},
+        "-3": {"months": 2, "leave": 0, "enter": 0},
+        "-4": {"months": 1, "leave": 1, "enter": 0},
+    }
+
+
+def test_h5_attribution_separates_a_carried_gap_from_a_new_one() -> None:
+    study = _load_finder().c
+    pdi_x3 = np.array([2.0, 2.0, 2.0, 2.0, 2.0, 2.0])
+    wells_x3 = np.array([2.0, 2.0, 2.0, 2.4, 2.3, 2.0])
+    found = study._h5_attribution(
+        base={"test": np.array([False, False, False, True, True, False])},
+        gaps={"test": np.array([0.0, 0.0, 0.0, 0.6, 0.3, 0.0])},
+        x3_pairs={"test": (pdi_x3, wells_x3)},
+        episode_labels={"test": [(3, 5, "E+T")]},
+    )
+    assert found == {
+        "months": 3,
+        "disagreeing": 2,
+        "x3_already_differed": 1,  # month 4 follows a gap; month 3 opens one
+        "threshold_alone": 0,
+        "threshold_necessary": 2,
+        "over": {"0.25": 2, "0.5": 1},
+    }
+
+
 @pytest.mark.parametrize("link_parent", [True, False])
 def test_results_reject_symlink_escapes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, link_parent: bool) -> None:
     study = _load_finder().c
@@ -436,9 +500,9 @@ def test_results_accept_a_parent_symlink_inside_the_checkout(monkeypatch: pytest
     assert json.loads((tmp_path / "output" / "results.json").read_text()) == {"ok": True}
 
 
-def test_sequences_match_the_committed_json() -> None:
-    """The hand-copied literals must equal the generator's committed output."""
-    document = json.loads(SEQUENCES.read_text())
+def test_registered_sequences_match_the_committed_json() -> None:
+    """The hand-copied literals must equal the generator's output at the registered commit."""
+    document = json.loads(REGISTERED_SEQUENCES.read_text())
     for label, (active, expected) in _CASES.items():
         record = document[label]
         assert active == pytest.approx(record["z"], abs=1e-12)

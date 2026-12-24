@@ -1033,15 +1033,15 @@
    "metric": "category_changes.months",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "10,010",
-   "value": 10010
+   "text": "9,860",
+   "value": 9860
   },
   "diverge-category-share": {
    "metric": "category_changes.share_of_disagreeing_months",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "30.0",
-   "value": 0.299943
+   "text": "29.7",
+   "value": 0.296872
   },
   "diverge-category-share-of-all": {
    "derived": "category_changes.months over headline.P.months",
@@ -1050,7 +1050,7 @@
    ],
    "study": "refimpl-29-divergence",
    "text": "1.9",
-   "value": 0.018944555474806203
+   "value": 0.018660671027131783
   },
   "diverge-class-a-c-episodes": {
    "metric": "attribution.episodes_by_label.A+C",
@@ -1126,43 +1126,29 @@
    "metric": "attribution.episodes_by_label.E+C",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "40",
-   "value": 40
+   "text": "39",
+   "value": 39
   },
   "diverge-class-e-c-months": {
    "metric": "attribution.months_by_label.E+C",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "350",
-   "value": 350
+   "text": "338",
+   "value": 338
   },
   "diverge-class-e-episodes": {
    "metric": "attribution.episodes_by_label.E",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "3,415",
-   "value": 3415
-  },
-  "diverge-class-e-f-episodes": {
-   "metric": "attribution.episodes_by_label.E+F",
-   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
-   "study": "refimpl-29-divergence",
-   "text": "4",
-   "value": 4
-  },
-  "diverge-class-e-f-months": {
-   "metric": "attribution.months_by_label.E+F",
-   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
-   "study": "refimpl-29-divergence",
-   "text": "75",
-   "value": 75
+   "text": "3,420",
+   "value": 3420
   },
   "diverge-class-e-months": {
    "metric": "attribution.months_by_label.E",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "30,212",
-   "value": 30212
+   "text": "30,287",
+   "value": 30287
   },
   "diverge-class-e-t-a-episodes": {
    "metric": "attribution.episodes_by_label.E+T+A",
@@ -1206,34 +1192,6 @@
    "text": "1,008",
    "value": 1008
   },
-  "diverge-class-f-episodes": {
-   "metric": "attribution.episodes_by_label.F",
-   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
-   "study": "refimpl-29-divergence",
-   "text": "38",
-   "value": 38
-  },
-  "diverge-class-f-months": {
-   "metric": "attribution.months_by_label.F",
-   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
-   "study": "refimpl-29-divergence",
-   "text": "133",
-   "value": 133
-  },
-  "diverge-class-overdetermined-a-f-episodes": {
-   "metric": "attribution.episodes_by_label.overdetermined:A+F",
-   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
-   "study": "refimpl-29-divergence",
-   "text": "1",
-   "value": 1
-  },
-  "diverge-class-overdetermined-a-f-months": {
-   "metric": "attribution.months_by_label.overdetermined:A+F",
-   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
-   "study": "refimpl-29-divergence",
-   "text": "4",
-   "value": 4
-  },
   "diverge-class-overdetermined-e-a-episodes": {
    "metric": "attribution.episodes_by_label.overdetermined:E+A",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
@@ -1248,33 +1206,82 @@
    "text": "5",
    "value": 5
   },
-  "diverge-class-overdetermined-e-f-episodes": {
-   "metric": "attribution.episodes_by_label.overdetermined:E+F",
-   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
-   "study": "refimpl-29-divergence",
-   "text": "4",
-   "value": 4
-  },
-  "diverge-class-overdetermined-e-f-months": {
-   "metric": "attribution.months_by_label.overdetermined:E+F",
-   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
-   "study": "refimpl-29-divergence",
-   "text": "11",
-   "value": 11
-  },
   "diverge-disagreeing": {
    "metric": "headline.P.disagree_counts.1e-09",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "33,373",
-   "value": 33373
+   "text": "33,213",
+   "value": 33213
+  },
+  "diverge-drought-2-enter": {
+   "metric": "post_hoc.drought_classes.-2.enter",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "1",
+   "value": 1
+  },
+  "diverge-drought-2-leave": {
+   "metric": "post_hoc.drought_classes.-2.leave",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "619",
+   "value": 619
+  },
+  "diverge-drought-2-months": {
+   "metric": "post_hoc.drought_classes.-2.months",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "100,342",
+   "value": 100342
+  },
+  "diverge-drought-3-enter": {
+   "metric": "post_hoc.drought_classes.-3.enter",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "1",
+   "value": 1
+  },
+  "diverge-drought-3-leave": {
+   "metric": "post_hoc.drought_classes.-3.leave",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "239",
+   "value": 239
+  },
+  "diverge-drought-3-months": {
+   "metric": "post_hoc.drought_classes.-3.months",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "46,076",
+   "value": 46076
+  },
+  "diverge-drought-4-enter": {
+   "metric": "post_hoc.drought_classes.-4.enter",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "0",
+   "value": 0
+  },
+  "diverge-drought-4-leave": {
+   "metric": "post_hoc.drought_classes.-4.leave",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "67",
+   "value": 67
+  },
+  "diverge-drought-4-months": {
+   "metric": "post_hoc.drought_classes.-4.months",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "17,892",
+   "value": 17892
   },
   "diverge-episodes": {
    "metric": "episodes",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "3,832",
-   "value": 3832
+   "text": "3,789",
+   "value": 3789
   },
   "diverge-h1-max-abs-diff": {
    "metric": "hypotheses.H1.max_abs_diff",
@@ -1294,8 +1301,8 @@
    "metric": "hypotheses.H1.rate",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "6.316",
-   "value": 0.063161
+   "text": "6.286",
+   "value": 0.062858
   },
   "diverge-h2-passed": {
    "metric": "hypotheses.H2.pass",
@@ -1336,8 +1343,8 @@
    "metric": "hypotheses.H4.pdi_closer_share",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "87.6",
-   "value": 0.876427
+   "text": "88.1",
+   "value": 0.880679
   },
   "diverge-h4-ties": {
    "metric": "hypotheses.H4.ties",
@@ -1346,12 +1353,21 @@
    "text": "0",
    "value": 0
   },
+  "diverge-h5-carried-share": {
+   "derived": "post_hoc.h5.x3_already_differed over disagreeing",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "96.7",
+   "value": 0.9666063166364917
+  },
   "diverge-h5-disagreeing": {
    "metric": "hypotheses.H5.disagreeing",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "9,990",
-   "value": 9990
+   "text": "9,942",
+   "value": 9942
   },
   "diverge-h5-n": {
    "metric": "hypotheses.H5.n",
@@ -1359,6 +1375,24 @@
    "study": "refimpl-29-divergence",
    "text": "248,033",
    "value": 248033
+  },
+  "diverge-h5-over-half-share": {
+   "derived": "post_hoc.h5.over.0.5 over months",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "0.15",
+   "value": 0.00147964182185435
+  },
+  "diverge-h5-over-quarter-share": {
+   "derived": "post_hoc.h5.over.0.25 over months",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "0.30",
+   "value": 0.0029754105300504366
   },
   "diverge-h5-passed": {
    "metric": "hypotheses.H5.pass",
@@ -1371,15 +1405,24 @@
    "metric": "hypotheses.H5.rate",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "4.03",
-   "value": 0.040277
+   "text": "4.01",
+   "value": 0.040083
   },
   "diverge-h5-rate-short": {
    "metric": "hypotheses.H5.rate",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
    "text": "4.0",
-   "value": 0.040277
+   "value": 0.040083
+  },
+  "diverge-h5-threshold-alone-share": {
+   "derived": "post_hoc.h5.threshold_alone over disagreeing",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "91.3",
+   "value": 0.9134982900824784
   },
   "diverge-max-abs-diff": {
    "metric": "headline.P.max_abs_diff",
@@ -1418,19 +1461,51 @@
    "text": "528,384",
    "value": 528384
   },
+  "diverge-over-half": {
+   "metric": "headline.P.disagree_counts.0.5",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "7,048",
+   "value": 7048
+  },
+  "diverge-over-half-share": {
+   "derived": "headline.P.disagree_counts.0.5 over headline.P.months",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "1.3",
+   "value": 0.013338783914728682
+  },
+  "diverge-over-one": {
+   "metric": "headline.P.disagree_counts.1.0",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "1,006",
+   "value": 1006
+  },
+  "diverge-over-one-share": {
+   "derived": "headline.P.disagree_counts.1.0 over headline.P.months",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "0.19",
+   "value": 0.0019039183624031007
+  },
   "diverge-rate": {
    "metric": "headline.P.disagree_rate",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "6.316",
-   "value": 0.06316050448158915
+   "text": "6.286",
+   "value": 0.06285769440406977
   },
   "diverge-rate-max": {
-   "metric": "per_division_rate_P.3906",
+   "metric": "per_division_rate_P.0101",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
-   "text": "16.0",
-   "value": 0.160156
+   "text": "15.6",
+   "value": 0.155599
   },
   "diverge-rate-max-division": {
    "derived": "the division with the largest per_division_rate_P value",
@@ -1438,8 +1513,8 @@
     "docs/research/reference-papers/palmer-recursion-divergence-results.json"
    ],
    "study": "refimpl-29-divergence",
-   "text": "3906",
-   "value": "3906"
+   "text": "0101",
+   "value": "0101"
   },
   "diverge-rate-median": {
    "derived": "median of the 344 per_division_rate_P values",
@@ -1447,8 +1522,8 @@
     "docs/research/reference-papers/palmer-recursion-divergence-results.json"
    ],
    "study": "refimpl-29-divergence",
-   "text": "6.1",
-   "value": 0.060872499999999996
+   "text": "6.0",
+   "value": 0.059896
   },
   "diverge-rate-min": {
    "metric": "per_division_rate_P.3207",
@@ -1478,7 +1553,16 @@
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
    "study": "refimpl-29-divergence",
    "text": "6.3",
-   "value": 0.06316050448158915
+   "value": 0.06285769440406977
+  },
+  "diverge-with-t-episodes": {
+   "derived": "sum of attribution.episodes_by_label over E+T, E+T+A, E+T+C",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "90",
+   "value": 90
   },
   "divisions": {
    "metric": "divisions",
@@ -3189,7 +3273,7 @@
    "study": "refimpl-31-palmer"
   },
   "docs/research/reference-papers/palmer-recursion-divergence-results.json": {
-   "sha256": "499e147850432e264819ac73b0749a3a6dd25e24905780d298b102025325ba39",
+   "sha256": "430f1cd9d0e142fb329451e1f3b4350aebea0c3e833b20aa9a191cc872102762",
    "study": "refimpl-29-divergence"
   },
   "intercomparison/studies/refimpl-31-palmer/results/attribution.json": {
@@ -3268,7 +3352,7 @@
  },
  "studies": {
   "refimpl-29-divergence": {
-   "pinned_commit": "46481c48c79e878eb50ce3398ba062fd3a1ff38c",
+   "pinned_commit": "273c71120452025ac0f57eda579a513ab1efdbf0",
    "results": "palmer-recursion-divergence-results.json"
   },
   "refimpl-31-palmer": {

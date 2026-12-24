@@ -5,10 +5,11 @@ substitution is the floating-point isolation runs (P-fp, P-fp2), which patch the
 weighting-fraction expression in memory and restore it afterwards.
 
 Hypotheses, thresholds and class definitions are pre-registered in
-``docs/research/reference-papers/palmer-recursion-divergence.md``.
+``docs/research/reference-papers/palmer-recursion-divergence.md``. The ``post_hoc`` block of the
+results was added after the hypotheses were read (deviation D5) and changes no verdict.
 
 Run: ``uv run python scripts/characterize_palmer_recursion_divergence.py``
-(about 10 minutes; writes ``palmer-recursion-divergence-results.json``).
+(about 3 minutes; writes ``palmer-recursion-divergence-results.json``).
 ``... probe`` reruns the exploratory first-state-divergence probe quoted in deviation D1.
 Any other argument is rejected. The full run refuses to write when the studied modules
 differ from the pinned commit, and exits 1 when a pre-registered hypothesis fails.
@@ -40,7 +41,8 @@ NCLIMDIV = ROOT / "tests" / "fixture" / "nclimdiv"
 START_YEAR = 1895
 DISAGREE = 1e-9
 THRESHOLDS = (1e-9, 0.01, 0.5, 1.0)
-PINNED_COMMIT = "46481c48c79e878eb50ce3398ba062fd3a1ff38c"
+# The registered run was at 46481c48 (#1631); its record is kept in ``*-46481c48.json``.
+PINNED_COMMIT = "273c71120452025ac0f57eda579a513ab1efdbf0"
 STUDIED_SOURCES = (
     "src/climate_indices/drought/_palmer_pdi.py",
     "src/climate_indices/drought/_palmer_wells.py",
@@ -186,10 +188,10 @@ def trace_pdi(z: np.ndarray, factors: PdiDurationFactors) -> tuple[_palmer_pdi.P
 
         return wrapper
 
-    def advance(fac: Any, state: Any, year: int, month: int) -> None:
+    def advance(fac: Any, state: Any, year: int, month: int, active: np.ndarray | None = None) -> None:
         entered.clear()
         pre = (float(state.pro[0]), float(state.x3[0]))
-        originals["_advance_month"](fac, state, year, month)
+        originals["_advance_month"](fac, state, year, month, active)
         rows.append(
             {
                 "pre_pro": pre[0],
@@ -332,8 +334,8 @@ MECHANISMS: dict[str, list[tuple[str, str, int]]] = {
         ),
     ],
     # Mechanism F (the stale-``k8max`` end-of-record flush) was removed from the library by
-    # #1665 (ADR-0030), so there is no source text left to harmonize. The pinned results
-    # JSON still records it, and a rerun is refused by ``verify_pinned_sources``.
+    # #1665 (ADR-0030), so there is no source text left to harmonize. Only the registered
+    # record (``palmer-recursion-divergence-results-46481c48.json``) holds it.
     "Tol": [
         ("_py_min(state.v, 0.0)", "_py_min(state.v + 1e-5, 0.0)", 1),
         ("_py_max(state.v, 0.0)", "_py_max(state.v - 1e-5, 0.0)", 1),
@@ -385,14 +387,13 @@ def build_pdi_variant(mechs: tuple[str, ...]) -> types.ModuleType:
 
 def variant_masks(mechs: tuple[str, ...], wells_cache: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     module = build_pdi_variant(mechs)
-    masks = {}
-    for division in divisions():
-        z = load_z(division)
-        pdi_f, _ = default_factors()
-        factors = module.PdiDurationFactors(pdi_f.wetm, pdi_f.wetb, pdi_f.drym, pdi_f.dryb)
-        pdsi = module.calculate(z.reshape(-1, 12, 1), factors).pdsi.reshape(-1)
-        masks[division] = np.abs(pdsi - wells_cache[division]) > DISAGREE
-    return masks
+    divs = divisions()
+    pdi_f, _ = default_factors()
+    factors = module.PdiDurationFactors(pdi_f.wetm, pdi_f.wetb, pdi_f.drym, pdi_f.dryb)
+    # one call, one cell per division: the recursion keeps cells independent
+    z = np.stack([load_z(division) for division in divs], axis=-1)
+    pdsi = module.calculate(z.reshape(-1, 12, len(divs)), factors).pdsi.reshape(z.shape)
+    return {d: np.abs(pdsi[:, cell] - wells_cache[d]) > DISAGREE for cell, d in enumerate(divs)}
 
 
 def episode_label(full: np.ndarray, loo: dict[str, np.ndarray], singles: dict[str, np.ndarray], s: int, e: int) -> str:
@@ -481,8 +482,8 @@ def trace_pdi_x3(z: np.ndarray, factors: PdiDurationFactors) -> tuple[np.ndarray
     original = _palmer_pdi._advance_month
     x3: list[float] = []
 
-    def advance(fac: Any, state: Any, year: int, month: int) -> None:
-        original(fac, state, year, month)
+    def advance(fac: Any, state: Any, year: int, month: int, active: np.ndarray | None = None) -> None:
+        original(fac, state, year, month, active)
         x3.append(float(state.px3[year, month, 0]))
 
     _palmer_pdi._advance_month = advance  # type: ignore[assignment]
@@ -601,6 +602,17 @@ def _descriptive(
     }
 
 
+def _h5_months(x3_p: np.ndarray, x3_w: np.ndarray, n_series: int) -> list[int]:
+    """Months after three same-sign established months in both machines."""
+    months = []
+    for month in range(3, n_series):
+        window_p, window_w = x3_p[month - 3 : month], x3_w[month - 3 : month]
+        same_sign = np.all(np.sign(window_p) == np.sign(window_w)) and np.all(np.sign(window_p) == np.sign(window_p[0]))
+        if same_sign and np.all(np.abs(window_p) > 1.5) and np.all(np.abs(window_w) > 1.5):
+            months.append(month)
+    return months
+
+
 def _h5_counts(
     divs: tuple[str, ...],
     base: dict[str, np.ndarray],
@@ -610,16 +622,62 @@ def _h5_counts(
     """Months after three same-sign established months in both machines, and how many disagree."""
     h5_n = h5_bad = 0
     for d in divs:
-        x3_p, x3_w = x3_pairs[d]
-        for month in range(3, n_series):
-            window_p, window_w = x3_p[month - 3 : month], x3_w[month - 3 : month]
-            same_sign = np.all(np.sign(window_p) == np.sign(window_w)) and np.all(
-                np.sign(window_p) == np.sign(window_p[0])
-            )
-            if same_sign and np.all(np.abs(window_p) > 1.5) and np.all(np.abs(window_w) > 1.5):
-                h5_n += 1
-                h5_bad += int(base[d][month])
+        months = _h5_months(*x3_pairs[d], n_series=n_series)
+        h5_n += len(months)
+        h5_bad += int(base[d][months].sum())
     return h5_n, h5_bad
+
+
+def _h5_attribution(
+    base: dict[str, np.ndarray],
+    gaps: dict[str, np.ndarray],
+    x3_pairs: dict[str, tuple[np.ndarray, np.ndarray]],
+    episode_labels: dict[str, list[tuple[int, int, str]]],
+) -> dict[str, Any]:
+    """Why the H5 months disagree (post hoc, after H5 failed; it changes no verdict).
+
+    ``x3_already_differed`` counts the disagreeing months that follow a month in which the two
+    established indices already differed, so the gap was carried and not opened there. The
+    threshold counts say how many lie in an episode where mechanism E alone is necessary, or is
+    one of the necessary mechanisms. ``over`` counts the H5 months whose PDSI gap exceeds a size.
+    """
+    found: dict[str, Any] = dict.fromkeys(
+        ("months", "disagreeing", "x3_already_differed", "threshold_alone", "threshold_necessary"), 0
+    )
+    over = {"0.25": 0, "0.5": 0}
+    for d, (x3_p, x3_w) in x3_pairs.items():
+        label_at = {month: label for s, e, label in episode_labels[d] for month in range(s, e)}
+        for month in _h5_months(x3_p, x3_w, n_series=x3_p.size):
+            found["months"] += 1
+            for size in over:
+                over[size] += int(gaps[d][month] > float(size))
+            if not base[d][month]:
+                continue
+            found["disagreeing"] += 1
+            found["x3_already_differed"] += int(abs(x3_p[month - 1] - x3_w[month - 1]) > STATE_TOL)
+            necessary = [] if label_at[month].startswith("overdetermined") else label_at[month].split("+")
+            found["threshold_alone"] += int(necessary == ["E"])
+            found["threshold_necessary"] += int("E" in necessary)
+    return {**found, "over": over}
+
+
+def _drought_class_moves(
+    pdi_pdsi: dict[str, np.ndarray], wells_pdsi: dict[str, np.ndarray]
+) -> dict[str, dict[str, int]]:
+    """Months at or below each drought threshold under the pdi.f rules, and how many leave or enter it (post hoc).
+
+    A month leaves when the Wells rules put it above the threshold, and enters when only they put it
+    at or below. The thresholds are the lower-inclusive edges of Palmer's drought classes.
+    """
+    pdi, wells = (np.concatenate([values[d] for d in pdi_pdsi]) for values in (pdi_pdsi, wells_pdsi))
+    return {
+        str(edge): {
+            "months": int(np.sum(pdi <= edge)),
+            "leave": int(np.sum((pdi <= edge) & (wells > edge))),
+            "enter": int(np.sum((pdi > edge) & (wells <= edge))),
+        }
+        for edge in (-2, -3, -4)
+    }
 
 
 def _hypotheses(
@@ -696,6 +754,15 @@ def run_all() -> dict[str, Any]:
         "disagreeing_months_by_calendar_month": {str(i + 1): int(v) for i, v in enumerate(descriptive["by_season"])},
         "per_division_rate_P": {k: round(v, 6) for k, v in per_division_p.items()},
         "hypotheses": _hypotheses(head_p, floating_point_months, attribution, h5_n, h5_bad),
+        "post_hoc": {
+            "drought_classes": _drought_class_moves(pdi_pdsi=pdi_pdsi, wells_pdsi=wells_pdsi),
+            "h5": _h5_attribution(
+                base=base,
+                gaps={d: np.abs(pdi_pdsi[d] - wells_pdsi[d]) for d in divs},
+                x3_pairs=x3_pairs,
+                episode_labels=episode_labels,
+            ),
+        },
     }
 
 

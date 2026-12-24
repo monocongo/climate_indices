@@ -1,18 +1,20 @@
 % budget: 780
 % Sources: docs/research/reference-papers/palmer-recursion-divergence.md, pdi-f-fidelity.md (section 4.4), tests/test_palmer_literature.py.
-% ledger-allow: 1e-9 1e-5 1 2 3 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 1891 12 100
+% ledger-allow: 1e-9 1e-5 1 -2 2 3 0.897 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 1891 12 100
 \section{The recursion divergence}\label{sec:divergence}
 The comparisons above vary many details at once. This controlled experiment varies only the recursion; the Wells rules with Palmer's factors are not the published self-calibrating index.
-We compared the library's \texttt{pdi.f} and Wells ports before the end-of-record changes of Section~\ref{sec:implementation}.
+We compared the library's \texttt{pdi.f} and Wells ports.
 Both used the library's Z-Index for each of the \ledger{divisions} divisions and Palmer's national duration factors.
 We committed the hypotheses and thresholds before the analysis.
-Recorded deviations added two mechanisms (C and F, below) after a first run and redefined two of the statistics; no threshold changed.
+Recorded deviations added two mechanisms after a first run left some episodes unexplained, and redefined two of the statistics; no threshold changed.
+One of the two, an end-of-record rule, has since been removed from the library (Section~\ref{sec:implementation}). We report a rerun on the current code, which changes no verdict.
 A month disagrees when the two PDSI values differ by more than $1\times10^{-9}$.
 
 The recursions disagree in \ledger{diverge-disagreeing} of \ledger{diverge-months} division-months, \ledger{diverge-rate-short}\%, by up to about \ledger{diverge-max-abs-diff-short} PDSI units.
 The rate ranges from \ledger{diverge-rate-min-short}\% in division \ledger{diverge-rate-min-division} to \ledger{diverge-rate-max}\% in division \ledger{diverge-rate-max-division}, with a median of \ledger{diverge-rate-median}\% (Figure~\ref{fig:divergence-rate}).
 In \ledger{diverge-category-months} of the disagreeing months (\ledger{diverge-category-share}\%, or \ledger{diverge-category-share-of-all}\% of all months) the values fall in different Palmer categories.
-After the flush changes, the cross-implementation study found nearly the same rate, \ledger{h3-share-percent-short}\% to one decimal, and the same rounded largest difference. Those changes alone account for the small shift.
+The difference exceeds 0.5 in \ledger{diverge-over-half-share}\% of all months and 1 in \ledger{diverge-over-one-share}\%.
+Of the \ledger{diverge-drought-2-months} months with a PDSI of $-2$ or less under the \texttt{pdi.f} rules, \ledger{diverge-drought-2-leave} leave that class under the Wells rules.
 
 We substituted Wells rules in an in-memory copy of the \texttt{pdi.f} port, individually, together and with each rule omitted in turn.
 An episode is a maximal run of disagreeing months in one division.
@@ -32,6 +34,7 @@ The \ledger{diverge-class-a-episodes} episodes in which A alone is necessary cov
 \item[Termination (T).]
 Outside abatement, \texttt{pdi.f} treats a previous $|X_3| \le 0.5$ as the end of a spell.
 The Wells port instead tests whether the end probability reaches 100 within tolerance.
+T alone changes no month; it matters only together with E, in \ledger{diverge-with-t-episodes} episodes.
 \item[Candidate carried (C).]
 When $X_1$ establishes a spell, the library's \texttt{pdi.f} port leaves $X_2$ at its initial zero, whereas the Wells port recomputes it.
 The public Fortran skips the assignment (Section~\ref{sec:validation}).
@@ -39,12 +42,8 @@ In a later comparison of Fortran variants, restarting at zero and recomputing di
 Agreement with nClimDiv weakly favours zero over recomputation.
 Palmer states no rule for this month, but he treats wet spells ``in the same fashion as dry periods'' \citep[p.~30]{palmer1965}, and his Table 12 recomputes $X_2$ in May 1891, where both rules give zero.
 Both point to recomputation; the library keeps zero to follow \texttt{pdi.f}.
-\item[End-of-record flush (F).]
-At the revision studied, the recursion ported from \texttt{pdi.f} kept its stale high-water mark and rewrote months that a closed spell had resolved.
-F alone is necessary in \ledger{diverge-class-f-episodes} episodes, and the library no longer has it (Section~\ref{sec:implementation}).
 \item[Tolerances.]
-The Wells port uses a tolerance of $1\times10^{-5}$ for abatement and end probability.
-No episode needs it: leaving it out of the full harmonization leaves no month above $1\times10^{-9}$.
+No episode needs the Wells port's tolerance of $1\times10^{-5}$ for abatement and end probability.
 \end{description}
 Full harmonization leaves \ledger{diverge-h2-residual-episodes} residual episodes out of \ledger{diverge-episodes}.
 To test floating-point effects, we applied each port's formula for the fraction of past severity carried forward to both ports in separate runs.
@@ -54,7 +53,8 @@ On \ledger{diverge-h4-pdi-closer-share}\% of the disagreeing months the \texttt{
 This is agreement with a product and does not establish which convention is correct.
 One hypothesis failed.
 The recursions were expected to agree where neither is near a spell boundary, but after three months of an established spell of one sign with $|X_3|$ above 1.5 in both, \ledger{diverge-h5-rate-short}\% of \ledger{diverge-h5-n} months still disagree, against a threshold of 0.5\%.
-The test looks back only three months, so it cannot place the disagreement relative to spell boundaries, and we did not attribute these months to a mechanism.
+In \ledger{diverge-h5-carried-share}\% of these months the two $X_3$ values already differed the month before, and within a spell such a gap shrinks only by the factor 0.897 a month.
+The threshold alone is necessary in the episodes that hold \ledger{diverge-h5-threshold-alone-share}\% of them.
 The hypotheses and attribution cover one fixture and one parameter set.
 
 \begin{figure}[htbp]

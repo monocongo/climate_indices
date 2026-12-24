@@ -367,9 +367,14 @@ def _store(name: str) -> Any:
 
 def _pointed_at(entry: dict[str, Any]) -> Any:
     """The source value a ledger entry's dotted ``metric`` names, or the length of a container."""
-    node = _store(entry["source"])
-    for part in entry["metric"].split("."):
-        node = node[int(part)] if isinstance(node, list) else node[part]
+    node, parts = _store(entry["source"]), entry["metric"].split(".")
+    while parts:
+        if isinstance(node, list):
+            node, parts = node[int(parts[0])], parts[1:]
+            continue
+        # a name can hold a dot itself, such as the limit "0.5"
+        size = next(n for n in range(1, len(parts) + 1) if ".".join(parts[:n]) in node)
+        node, parts = node[".".join(parts[:size])], parts[size:]
     return len(node) if isinstance(node, (dict, list)) else node
 
 
@@ -897,7 +902,16 @@ def _expected_divergence() -> dict[str, Any]:
     rates = stored["per_division_rate_P"]
     ranked = sorted(rates, key=lambda division: (rates[division], division))
     peak = max(stored["largest_by_label"].values(), key=lambda record: record["abs_diff"])
+    sizes, h5 = stored["headline"]["P"]["disagree_counts"], stored["post_hoc"]["h5"]
+    episodes = stored["attribution"]["episodes_by_label"]
     return {
+        "diverge-over-half-share": sizes["0.5"] / 528384,
+        "diverge-over-one-share": sizes["1.0"] / 528384,
+        "diverge-h5-carried-share": h5["x3_already_differed"] / 9942,
+        "diverge-h5-threshold-alone-share": h5["threshold_alone"] / 9942,
+        "diverge-h5-over-quarter-share": h5["over"]["0.25"] / 248033,
+        "diverge-h5-over-half-share": h5["over"]["0.5"] / 248033,
+        "diverge-with-t-episodes": episodes["E+T"] + episodes["E+T+A"] + episodes["E+T+C"],
         "diverge-max-abs-diff-month": f"{peak['year']}-{peak['month']:02d}",
         "diverge-category-share-of-all": stored["category_changes"]["months"] / stored["headline"]["P"]["months"],
         "diverge-rate-median": float(np.median(list(rates.values()))),
@@ -1079,24 +1093,28 @@ def test_new_outputs_print_the_numbers_of_the_source_documents(built: Path) -> N
     """The values palmer-recursion-divergence.md and benchmarks/README.md quote, as the ledger prints them."""
     entries = _entries(built)
     text = {key: entry["text"] for key, entry in entries.items()}
-    assert [text[f"diverge-rate-{k}"] for k in ("min", "median", "max")] == ["0.52", "6.1", "16.0"]
-    assert [text[f"diverge-rate-{k}-division"] for k in ("min", "max")] == ["3207", "3906"]
-    assert (text["diverge-category-share"], text["diverge-category-share-of-all"]) == ("30.0", "1.9")
-    assert (text["diverge-disagreeing"], text["diverge-months"], text["diverge-rate"]) == ("33,373", "528,384", "6.316")
+    assert [text[f"diverge-rate-{k}"] for k in ("min", "median", "max")] == ["0.52", "6.0", "15.6"]
+    assert [text[f"diverge-rate-{k}-division"] for k in ("min", "max")] == ["3207", "0101"]
+    assert (text["diverge-category-share"], text["diverge-category-share-of-all"]) == ("29.7", "1.9")
+    assert (text["diverge-disagreeing"], text["diverge-months"], text["diverge-rate"]) == ("33,213", "528,384", "6.286")
     assert [text[f"diverge-max-abs-diff-{k}"] for k in ("division", "month")] == ["0501", "October 1915"]
     assert (text["diverge-max-abs-diff"], text["diverge-episodes"], text["diverge-h5-passed"]) == (
         "8.135",
-        "3,832",
+        "3,789",
         "fail",
     )
-    assert (text["diverge-class-e-episodes"], text["diverge-class-e-months"]) == ("3,415", "30,212")
+    assert (text["diverge-class-e-episodes"], text["diverge-class-e-months"]) == ("3,420", "30,287")
+    assert [text[f"diverge-{k}-share"] for k in ("over-half", "over-one")] == ["1.3", "0.19"]
+    assert [text[f"diverge-drought-2-{k}"] for k in ("months", "leave", "enter")] == ["100,342", "619", "1"]
+    assert [text[f"diverge-h5-{k}-share"] for k in ("carried", "threshold-alone")] == ["96.7", "91.3"]
+    assert text["diverge-with-t-episodes"] == "90"
     assert text["perf-pdi-f"] == "1.45"
     assert text["perf-divisions-loop-compiled"] == "932"
     assert (text["perf-super-cores"], text["perf-repetitions"], text["perf-memory-gib"]) == ("4", "5", "32")
     assert entries["diverge-rate-median"]["derived"]
     assert entries["perf-pdi-f"]["metric"].endswith("summary.median_s")
     studies = json.loads((built / "numbers.json").read_text(encoding="utf-8"))["studies"]
-    assert studies[pipeline.STUDY29]["pinned_commit"] == "46481c48c79e878eb50ce3398ba062fd3a1ff38c"
+    assert studies[pipeline.STUDY29]["pinned_commit"] == "273c71120452025ac0f57eda579a513ab1efdbf0"
     assert studies[pipeline.STUDY35]["revision"].startswith("379c6962")
 
 
@@ -1211,7 +1229,7 @@ def test_fig4_ranks_the_344_rates_and_labels_the_extremes(tmp_path: Path, monkey
     ax = _drawn(module="m2_fig4_divergence_rate", tmp_path=tmp_path, monkeypatch=monkeypatch).axes[0]
     rates = _store(DIVERGENCE)["per_division_rate_P"]
     np.testing.assert_allclose([patch.get_width() for patch in ax.patches], 100 * np.array(sorted(rates.values())))
-    assert [text.get_text() for text in ax.texts] == ["median 6.1%", "3207: 0.52%", "3906: 16.0%"]
+    assert [text.get_text() for text in ax.texts] == ["median 6.0%", "3207: 0.52%", "0101: 15.6%"]
     assert ax.lines[0].get_xdata()[0] == pytest.approx(100 * np.median(list(rates.values())))
 
 
@@ -1299,10 +1317,10 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         (lambda doc: doc["per_division_rate_P"].update({"0101": True}), "per_division_rate_P must hold 344"),
         (lambda doc: doc["per_division_rate_P"].update({"0101": 1.5}), "per_division_rate_P must hold 344"),
         (lambda doc: doc["per_division_rate_P"].update({"0101": 0.17}), "do not add up to the headline"),
-        (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"1e-09": 33374}), "do not add up to the headline"),
+        (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"1e-09": 33214}), "do not add up to the headline"),
         (lambda doc: doc["headline"]["P"].update({"months": 528385}), "headline.P must count"),
-        (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"1e-09": 33373.0}), "headline.P must count"),
-        (lambda doc: doc["attribution"]["episodes_by_label"].update({"E": 3416}), "episodes and months by class"),
+        (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"1e-09": 33213.0}), "headline.P must count"),
+        (lambda doc: doc["attribution"]["episodes_by_label"].update({"E": 3421}), "episodes and months by class"),
         (lambda doc: doc["attribution"]["months_by_label"].pop("E"), "episodes and months by class"),
         (lambda doc: doc["category_changes"].update({"months": 1.5}), "category_changes must hold"),
         (lambda doc: doc["hypotheses"].pop("H3"), "hypotheses must hold H1 to H5"),
@@ -1322,6 +1340,9 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         (lambda doc: doc["largest_by_label"].pop("A"), "largest disagreement is not in class A"),
         (lambda doc: doc["largest_by_label"]["A"].pop("division"), "must hold a division, a year and a month"),
         (lambda doc: doc["largest_by_label"]["A"].update({"month": 0}), "must hold a division, a year and a month"),
+        (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"0.5": 900}), "do not grow with the limit"),
+        (lambda doc: doc["post_hoc"]["drought_classes"].pop("-3"), "post_hoc.drought_classes must count"),
+        (lambda doc: doc["post_hoc"]["h5"].update({"disagreeing": 1}), "post_hoc.h5 must split"),
     ],
     ids=[
         "division-missing",
@@ -1348,6 +1369,9 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         "no-class-a-peak",
         "peak-without-division",
         "peak-month-zero",
+        "sizes-not-ordered",
+        "no-drought-class",
+        "h5-split-off",
     ],
 )
 def test_fig4_refuses_a_malformed_store(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
