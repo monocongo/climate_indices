@@ -91,3 +91,9 @@ provenance row 22 and D2; record the page in its notes file."
 | `dficklin-cageo-paper` | code | located | no |
 | `jonking93-pdsi` | code | located | no |
 | `vose-2014` | paper | opened | no |
+| `cru-scpdsi-global-2025` | data | opened | no |
+| `cru-scpdsi-readme-2025` | data-doc | opened | no |
+| `vanderschrier-2013` | paper | located | no |
+| `barichivich-2026` | paper | located | no |
+| `webb-2000` | data | located | no |
+| `dai-gdex-d299000` | data | opened | no |
