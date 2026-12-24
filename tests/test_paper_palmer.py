@@ -257,7 +257,9 @@ def test_formatted_prose_section_is_not_empty(draft: Path, body: str) -> None:
 
 
 def test_a_percent_sign_typed_as_text_is_not_a_comment(draft: Path) -> None:
-    kept = r"See \url{https://example.org/a%20b}, \href{https://example.org/c%20d}{here} and \verb|%| now."
+    kept = (
+        r"See \url{https://example.org/a%20b}, \href{https://example.org/c%20d}{here} and \verb|%| in 97\% of months."
+    )
     (draft / "sections/10-summary.tex").write_text(
         f"% budget: 250\n{kept} % private note\nMore\\\\% private note\ninter% note\ncomparison\n"
     )
