@@ -276,9 +276,11 @@ def test_a_commented_out_section_is_a_missing_section(draft: Path) -> None:
 
 def test_the_staged_files_are_searched_before_the_shell_tex_path(draft: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: dict[str, str] = {}
+    compiled: list[str] = []
 
-    def run(command: list[str], **kwargs: object) -> None:
-        seen.update(kwargs.get("env") or {})
+    def run(command: list[str], *, cwd: Path, env: dict[str, str], **_: object) -> None:
+        seen.update(env)
+        compiled.append((cwd / "main.tex").read_text(encoding="utf-8"))
         raise SystemExit("stop at the first TeX pass")
 
     for name in ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS"):
@@ -290,6 +292,10 @@ def test_the_staged_files_are_searched_before_the_shell_tex_path(draft: Path, mo
         submission.build(draft)
     assert [seen.get(name) for name in ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS")] == [".:/elsewhere:"] * 3
     assert not {"TEXINPUTS_pdflatex", "BSTINPUTS.bibtex"} & seen.keys()
+    # "." is the staged folder: TeX reads the file that goes into the archive, not the draft.
+    assert len(compiled) == 1
+    assert r"\input{10-summary}" in compiled[0]
+    assert r"\input{sections/" not in compiled[0]
 
 
 def test_a_manuscript_without_an_abstract_is_refused(draft: Path) -> None:
