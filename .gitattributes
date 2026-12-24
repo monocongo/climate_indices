@@ -22,6 +22,7 @@ intercomparison/studies/refimpl-46-pdi-fidelity/results/*.json text eol=lf
 intercomparison/studies/palmer-matched-inputs/results/*.json text eol=lf
 intercomparison/studies/palmer-jonking93-variants/results/*.json text eol=lf
 tests/fixture/nclimdiv/provenance.json text eol=lf
+tests/fixture/palmer_ties/pdi_ties.json text eol=lf
 tests/fixture/palmer_literature/README.md text eol=lf
 docs/research/reference-papers/manuscript-2/** text eol=lf
 docs/research/reference-papers/manuscript-2/**/*.pdf binary
