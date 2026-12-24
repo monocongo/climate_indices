@@ -57,6 +57,9 @@ The Rust crate `climate-indices` is not released again.
 - **`eddi()` and `percentage_of_normal()`** on Dask-backed input raise `CalibrationPeriodError` at the call for a
   Calibration Period that the record does not cover, as they do on eager input. 3.4.0 returned an array labelled with
   years that were never used, and raised only at compute (#1969).
+- **`fit_diagnostics()`** on xarray input labels its variables, and their provenance record, with the calibration years
+  it read. When the record did not cover the requested Calibration Period, 3.4.0 kept the requested years. The
+  diagnostics themselves are unchanged (#1969).
 - **`CITATION.cff`** carries the author's ORCID iD. The placeholder in 3.4.0 made Zenodo
   reject that release (#1804).
 - **`THIRD_PARTY_NOTICES.md`** and the crate `LICENSE` in the repository carry the PyETo
