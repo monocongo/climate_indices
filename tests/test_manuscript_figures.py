@@ -884,7 +884,9 @@ def _expected_divergence() -> dict[str, Any]:
     stored = _store(DIVERGENCE)
     rates = stored["per_division_rate_P"]
     ranked = sorted(rates, key=lambda division: (rates[division], division))
+    peak = max(stored["largest_by_label"].values(), key=lambda record: record["abs_diff"])
     return {
+        "diverge-max-abs-diff-month": f"{peak['year']}-{peak['month']:02d}",
         "diverge-category-share-of-all": stored["category_changes"]["months"] / stored["headline"]["P"]["months"],
         "diverge-rate-median": float(np.median(list(rates.values()))),
         "diverge-rate-min-division": ranked[0],
@@ -1069,6 +1071,7 @@ def test_new_outputs_print_the_numbers_of_the_source_documents(built: Path) -> N
     assert [text[f"diverge-rate-{k}-division"] for k in ("min", "max")] == ["3207", "3906"]
     assert (text["diverge-category-share"], text["diverge-category-share-of-all"]) == ("30.0", "1.9")
     assert (text["diverge-disagreeing"], text["diverge-months"], text["diverge-rate"]) == ("33,373", "528,384", "6.316")
+    assert [text[f"diverge-max-abs-diff-{k}"] for k in ("division", "month")] == ["0501", "October 1915"]
     assert (text["diverge-max-abs-diff"], text["diverge-episodes"], text["diverge-h5-passed"]) == (
         "8.135",
         "3,832",
@@ -1303,6 +1306,8 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         (lambda doc: doc["hypotheses"]["H5"].update({"rate": 0.5}), "do not follow from the headline counts"),
         (lambda doc: doc["hypotheses"]["H1"].update({"rate": 0.5}), "do not follow from the headline counts"),
         (lambda doc: doc["hypotheses"]["H1"].update({"max_abs_diff": 9.0}), "do not follow from the headline counts"),
+        (lambda doc: doc["largest_by_label"]["A"].update({"abs_diff": 8.0}), "largest disagreement is not in class A"),
+        (lambda doc: doc["largest_by_label"].pop("A"), "largest disagreement is not in class A"),
     ],
     ids=[
         "division-missing",
@@ -1325,6 +1330,8 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         "h5-rate-off",
         "h1-rate-off",
         "h1-max-off",
+        "peak-in-another-class",
+        "no-class-a-peak",
     ],
 )
 def test_fig4_refuses_a_malformed_store(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:

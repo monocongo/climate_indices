@@ -1,6 +1,6 @@
 % budget: 780
 % Sources: docs/research/reference-papers/palmer-recursion-divergence.md, pdi-f-fidelity.md (section 4.4), tests/test_palmer_literature.py.
-% ledger-allow: 1e-9 1e-5 1 2 3 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 0501 1891 1915 12 100
+% ledger-allow: 1e-9 1e-5 1 2 3 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 1891 12 100
 \section{The recursion divergence}\label{sec:divergence}
 The comparisons above vary many details at once. This controlled experiment varies only the recursion; the Wells rules with Palmer's factors are not the published self-calibrating index.
 We compared the library's \texttt{pdi.f} and Wells ports before the end-of-record changes of Section~\ref{sec:implementation}.
@@ -27,7 +27,7 @@ E alone is the necessary mechanism of \ledger{diverge-class-e-episodes} episodes
 \item[Abatement offset (A).]
 \texttt{pdi.f} offsets the Z-Index by the printed 0.15, adding it for the effective wetness and subtracting it for the effective dryness, and the Wells recursion by half the fitted slope, 0.1545 at Palmer's factors.
 The printed 0.15 is the rounding of $0.309\times0.5$, so both are consistent with the text.
-The gap of 0.0045 produces the largest disagreement of the fixture, \ledger{diverge-max-abs-diff-short} units, in division 0501 in October 1915.
+The gap of 0.0045 produces the largest disagreement of the fixture, \ledger{diverge-max-abs-diff-short} units, in division \ledger{diverge-max-abs-diff-division} in \ledger{diverge-max-abs-diff-month}.
 The \ledger{diverge-class-a-episodes} episodes in which A alone is necessary cover \ledger{diverge-class-a-months} months.
 \item[Termination (T).]
 Outside abatement, \texttt{pdi.f} treats a previous $|X_3| \le 0.5$ as the end of a spell.

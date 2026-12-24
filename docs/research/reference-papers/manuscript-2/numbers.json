@@ -1388,6 +1388,22 @@
    "text": "8.135",
    "value": 8.135098529822502
   },
+  "diverge-max-abs-diff-division": {
+   "metric": "largest_by_label.A.division",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "0501",
+   "value": "0501"
+  },
+  "diverge-max-abs-diff-month": {
+   "derived": "largest_by_label.A.year and month",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "October 1915",
+   "value": "1915-10"
+  },
   "diverge-max-abs-diff-short": {
    "metric": "headline.P.max_abs_diff",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
