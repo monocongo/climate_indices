@@ -1308,6 +1308,8 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         (lambda doc: doc["hypotheses"]["H1"].update({"max_abs_diff": 9.0}), "do not follow from the headline counts"),
         (lambda doc: doc["largest_by_label"]["A"].update({"abs_diff": 8.0}), "largest disagreement is not in class A"),
         (lambda doc: doc["largest_by_label"].pop("A"), "largest disagreement is not in class A"),
+        (lambda doc: doc["largest_by_label"]["A"].pop("division"), "must hold a division, a year and a month"),
+        (lambda doc: doc["largest_by_label"]["A"].update({"month": 0}), "must hold a division, a year and a month"),
     ],
     ids=[
         "division-missing",
@@ -1332,6 +1334,8 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         "h1-max-off",
         "peak-in-another-class",
         "no-class-a-peak",
+        "peak-without-division",
+        "peak-month-zero",
     ],
 )
 def test_fig4_refuses_a_malformed_store(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:

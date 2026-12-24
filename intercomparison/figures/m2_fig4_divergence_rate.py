@@ -124,10 +124,20 @@ def _check(stored: Any) -> dict[str, float]:
         "category_changes, H5 and H1 do not follow from the headline counts",
     )
     # The text gives the division and month of the largest disagreement as an effect of the abatement offset, class A.
-    peak = _get(stored, "largest_by_label", "A", "abs_diff")
+    size, division, year, month = (
+        _get(stored, "largest_by_label", "A", name) for name in ("abs_diff", "division", "year", "month")
+    )
     _require(
-        is_number(peak) and abs(peak - stored["headline"]["P"]["max_abs_diff"]) < 1e-6,
+        is_number(size) and abs(size - stored["headline"]["P"]["max_abs_diff"]) < 1e-6,
         "the largest disagreement is not in class A",
+    )
+    _require(
+        isinstance(division, str)
+        and re.fullmatch(r"\d{4}", division) is not None
+        and type(year) is int
+        and type(month) is int
+        and 1 <= month <= 12,
+        "largest_by_label.A must hold a division, a year and a month",
     )
     commit = _get(stored, "pinned_commit")
     _require(isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit) is not None, "no pinned commit")
