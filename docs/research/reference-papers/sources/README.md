@@ -78,7 +78,7 @@ provenance row 22 and D2; record the page in its notes file."
 | `heim-2002` | paper | opened | no |
 | `ncei-divisional-readme` | data-doc | opened | no |
 | `sibada-scpdsi-0.1.3` | code | opened | no |
-| `heddinghaus-sabol-1991` | paper | not-opened | no |
+| `heddinghaus-sabol-1991` | paper | opened | no |
 | `karl-knight-1985` | paper | not-opened | no |
 | `jacobi-2013` | paper | opened | no |
 | `ncei-pdi-f` | code | opened | no |
@@ -89,3 +89,4 @@ provenance row 22 and D2; record the page in its notes file."
 | `spade-2020` | paper | located | no |
 | `dficklin-cageo-paper` | code | located | no |
 | `jonking93-pdsi` | code | located | no |
+| `vose-2014` | paper | opened | no |

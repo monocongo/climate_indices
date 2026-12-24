@@ -61,8 +61,9 @@ When $X_3=0$ it takes the candidate of larger magnitude, with ties going to $X_1
 Otherwise it takes $X_3$ unless $0<P_e<100$.
 In that interval it takes $(1-P_e/100)\,X_3 + (P_e/100)\,X_j$, with $X_j$ the candidate of the opposite sign.
 The PHDI takes $X_3$ when nonzero and the PDSI otherwise.
-\citet[p.~33]{palmer1965} and \citet[p.~1104]{alley1984} describe the backtracking; the other selection rules, the PHDI and PMDI formulas among them, are taken from the reference code.
-\citet{karl1986} describes the PHDI, and NCEI attributes the PMDI to \citet{heddinghaus1991}.
+\citet[p.~33]{palmer1965} and \citet[p.~1104]{alley1984} describe the backtracking, and \citet{karl1986} describes the PHDI.
+\citet[p.~243]{heddinghaus1991}, to whom NCEI attributes the PMDI, describe its probability weighting in words, for an operational weekly index.
+The other selection rules, among them the PHDI formula and the PMDI's rule for $X_3=0$, are taken from the reference code.
 
 \subsection{Two recursion lineages}
 The library implements two published establishment thresholds.
