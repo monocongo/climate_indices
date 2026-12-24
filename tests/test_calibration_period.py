@@ -479,6 +479,29 @@ class TestReportsTheWindowUsed:
             parameters = json.loads(attrs["climate_indices_provenance"])["parameters"]
             assert (parameters["calibration_year_initial"], parameters["calibration_year_final"]) == (1990, 2020)
 
+    @pytest.mark.parametrize(
+        ("data_start_year", "requested", "used"),
+        [
+            pytest.param(None, (1995, 2010), (1995, 2010), id="covered"),
+            pytest.param(None, (1995, 2021), (1995, 2020), id="one-year-past"),
+            pytest.param(1980, (1981, 2010), (1981, 2010), id="shifted-start"),
+        ],
+    )
+    def test_fit_diagnostics_reports_the_years_it_reads(self, data_start_year, requested, used):
+        result = ci.fit_diagnostics(
+            _monthly_precip(1990, 31),
+            1,
+            indices.Distribution.gamma,
+            data_start_year=data_start_year,
+            calibration_year_initial=requested[0],
+            calibration_year_final=requested[1],
+        )
+        assert int(result["n_valid"][0]) == used[1] - used[0] + 1
+        attrs = result["alpha"].attrs
+        assert (attrs["calibration_year_initial"], attrs["calibration_year_final"]) == used
+        parameters = json.loads(attrs["climate_indices_provenance"])["parameters"]
+        assert (parameters["calibration_year_initial"], parameters["calibration_year_final"]) == used
+
     def test_xarray_sample_size_check_reads_the_window_the_fit_uses(self):
         # 1981-2010 selects only 21 of this record's years, but the fit clamps to all 31 and
         # a single missing month leaves them well above the 30-year minimum
