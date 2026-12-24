@@ -97,7 +97,16 @@ def test_edi_rejects_invalid_input() -> None:
             flood.edi(values, 2000, 2000, 2001)
 
 
-def test_edi_accepts_narrow_integer_years_when_the_record_ends_past_the_type() -> None:
-    pe = np.random.default_rng(0).gamma(2.0, 30.0, size=31 * 366)
-    narrow = flood.edi(pe, *(np.int8(year) for year in (100, 100, 127)))
-    np.testing.assert_array_equal(narrow, flood.edi(pe, 100, 100, 127))
+@pytest.mark.parametrize(
+    ("years", "record_years"),
+    [
+        ((np.int8(100), np.int8(100), np.int8(127)), 31),
+        ((np.int8(100), 100, 130), 31),
+        ((np.int8(-128), np.int8(-128), np.int8(0)), 130),
+    ],
+    ids=["record-ends-past-the-type", "calibration-ends-past-the-type", "row-offset-past-the-type"],
+)
+def test_edi_matches_python_integers_for_narrow_integer_years(years: tuple[int, int, int], record_years: int) -> None:
+    pe = np.random.default_rng(0).gamma(2.0, 30.0, size=record_years * 366)
+    narrow = flood.edi(pe, *years)
+    np.testing.assert_array_equal(narrow, flood.edi(pe, *(int(year) for year in years)))
