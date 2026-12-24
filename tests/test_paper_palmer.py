@@ -80,6 +80,13 @@ def test_a_section_over_budget_and_budgets_over_the_limit_are_reported(tmp_path:
     assert problems == ["a.tex: 3 words, budget 2", "b.tex: no '% budget: N' line", "budgets total 2, limit 1"]
 
 
+def test_the_budget_sum_leaves_out_the_availability_statement(tmp_path: Path) -> None:
+    (tmp_path / "a.tex").write_text("% budget: 10\nText.\n", encoding="utf-8")
+    (tmp_path / "availability.tex").write_text("% budget: 5\nText.\n", encoding="utf-8")
+    assert wordcount.report(tmp_path, limit=10)[1] == []
+    assert wordcount.report(tmp_path, limit=9)[1] == ["budgets total 10, limit 9"]
+
+
 def test_a_directory_with_no_budgeted_sections_is_a_failure(tmp_path: Path) -> None:
     assert wordcount.report(tmp_path) == ([], [f"no sections with a '% budget: N' line in {tmp_path}"])
 
@@ -93,8 +100,8 @@ def test_the_manuscript_is_within_its_budgets() -> None:
     rows, problems = wordcount.report()
     assert problems == []
     assert len(rows) == 13
-    # README.md: "The budgets sum to 7,345 words".
-    assert sum(budget for _, _, budget in rows) == 7345
+    # README.md: "The budgets sum to 7,095 words"; the availability statement is outside the limit.
+    assert sum(budget for name, _, budget in rows if name != "availability.tex") == 7095
 
 
 def test_committed_manuscript_passes_word_count_gates() -> None:
@@ -333,7 +340,8 @@ def test_displays_are_cited_in_order_and_numbers_checked() -> None:
     entries = json.loads(checker.LEDGER.read_text())["entries"]
     assert not checker.problems(text, entries)
     assert (
-        "23789 is not in the ledger" in checker.problems(text.replace(r"\ledger{machine-total}", "23789"), entries)[0]
+        "23789 is typed, not a ledger key"
+        in checker.problems(text.replace(r"\ledger{machine-total}", "23789"), entries)[0]
     )
 
 

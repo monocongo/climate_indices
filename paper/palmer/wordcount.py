@@ -4,8 +4,9 @@
 
 Each ``sections/*.tex`` file gives its budget on a ``% budget: N`` line. The budgets must fit
 ``LIMIT``, the journal's length limit for body text, acknowledgments and appendixes. The abstract,
-captions, tables, figures and references are outside it and are not counted. Display equations are
-not counted either, and a citation counts as three words for each key.
+availability statement, captions, tables, figures and references are outside it. The availability
+statement has a budget of its own that the sum leaves out. Display equations are not counted, and a
+citation counts as three words for each key.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import re
 import sys
 from pathlib import Path
 
+OUTSIDE_LIMIT = "availability.tex"
 SECTIONS = Path(__file__).resolve().parent / "sections"
 LIMIT = 7500  # JHM Article, from a search summary of the AMS page: confirm before submission (portfolio.md)
 ABSTRACT_LIMIT = 250
@@ -74,7 +76,7 @@ def report(sections: Path = SECTIONS, limit: int = LIMIT) -> tuple[list[tuple[st
             problems.append(f"{path.name}: {rows[-1][1]} words, budget {rows[-1][2]}")
     if not rows:  # a missing or budget-less section set must fail, not pass both gates
         problems.append(f"no sections with a '% budget: N' line in {sections}")
-    if (total := sum(row[2] for row in rows)) > limit:
+    if (total := sum(row[2] for row in rows if row[0] != OUTSIDE_LIMIT)) > limit:
         problems.append(f"budgets total {total}, limit {limit}")
     return rows, problems
 
@@ -106,8 +108,9 @@ def main() -> int:
     rows, problems = report()
     for name, words, budget in rows:
         print(f"{words:6d} / {budget:<6d} {name}")
-    print(f"{sum(row[1] for row in rows):6d} / {sum(row[2] for row in rows):<6d} total (limit {LIMIT})")
-    body = sum(words for name, words, _ in rows if name != "availability.tex")
+    inside = [row for row in rows if row[0] != OUTSIDE_LIMIT]
+    body = sum(words for _, words, _ in inside)
+    print(f"{body:6d} / {sum(row[2] for row in inside):<6d} total without {OUTSIDE_LIMIT} (limit {LIMIT})")
     main_text = (SECTIONS.parent / "main.tex").read_text(encoding="utf-8")
     summary = abstract(main_text)
     length = count(summary)
