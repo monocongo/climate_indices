@@ -1,8 +1,8 @@
 """pdsi() must never turn a missing or uncomputable month into a number (#1710)."""
 
 import warnings
-from collections.abc import Iterator
-from typing import Literal
+from collections.abc import Callable, Iterator
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -186,6 +186,54 @@ def test_partial_final_calibration_year_is_named_as_the_reason(series: _Series) 
         palmer.pdsi(precips[:235], pet[:235], _AWC, *_YEARS)
 
 
+@pytest.mark.parametrize(
+    "awc",
+    [
+        # the mask hides a plausible AWC, so only reading the mask can catch it
+        np.ma.array([[_AWC, 4.0]], mask=[[False, True]]),
+        np.array([[_AWC, -9999.0]]),
+    ],
+    ids=["masked", "negative"],
+)
+def test_block_leaves_a_cell_without_an_awc_missing(series: _Series, awc: np.ndarray) -> None:
+    precips, pet = series
+    block = np.stack([precips, precips], axis=1)[:, None, :]
+    pet_block = np.stack([pet, pet], axis=1)[:, None, :]
+
+    with pytest.warns(MissingDataWarning, match=r"1 cell\(s\) cannot be calibrated.*; 0 cell") as caught:
+        result = palmer.pdsi(block, pet_block, awc, *_YEARS, spatial_time_major=True)[:4]
+
+    assert len(caught) == 1
+    clean = palmer.pdsi(precips, pet, _AWC, *_YEARS)[:4]
+    for values, expected in zip(result, clean, strict=True):
+        np.testing.assert_array_equal(values[:, 0, 0], expected)
+        assert np.isnan(values[:, 0, 1]).all()
+
+
+_MISSING_AWCS = pytest.mark.parametrize("awc", [np.ma.masked, -9999.0, np.nan], ids=["masked", "negative", "nan"])
+
+
+@_MISSING_AWCS
+@pytest.mark.parametrize("index", [palmer.pdsi, palmer.scpdsi])
+def test_missing_awc_raises_for_a_single_series(series: _Series, index: Callable[..., Any], awc: float) -> None:
+    precips, pet = series
+
+    with pytest.raises(ConvergenceError, match="AWC is missing"):
+        index(precips, pet, awc, *_YEARS)
+
+
+@_MISSING_AWCS
+@pytest.mark.parametrize("index", [palmer.pdsi, palmer.scpdsi])
+def test_missing_awc_does_not_raise_without_precipitation(
+    series: _Series, index: Callable[..., Any], awc: float
+) -> None:
+    result = index(np.full(_N_MONTHS, np.nan), series[1], awc, *_YEARS)
+
+    for values in result[:4]:
+        assert np.isnan(values).all()
+    assert result[4] is None
+
+
 def _monthly(values: np.ndarray, *dims: str) -> xr.DataArray:
     coords = {"time": pd.date_range("1981-01-01", periods=values.shape[0], freq="MS")}
     return xr.DataArray(values, coords=coords, dims=("time", *dims), attrs={"units": "inches"})
@@ -212,6 +260,21 @@ def test_xarray_cell_dimension_only_on_pet_isolates_uncomputable_cells(series: _
     values = result["pdsi"].transpose("time", "station").values
     np.testing.assert_array_equal(values[:, 0], palmer.pdsi(precips, pet, _AWC, *_YEARS)[0])
     assert np.isnan(values[:, 1]).all()
+
+
+def test_xarray_grid_leaves_a_cell_with_a_negative_awc_missing(series: _Series) -> None:
+    precips, pet = (_monthly(np.tile(values[:, None, None], (1, 2, 2)), "lat", "lon") for values in series)
+    awc = xr.DataArray([[_AWC, _AWC], [-9999.0, _AWC]], dims=("lat", "lon"))
+
+    with pytest.warns(MissingDataWarning):
+        result = climate_indices.pdsi(precips, pet, awc, calibration_year_initial=1981, calibration_year_final=2000)
+
+    clean = palmer.pdsi(*series, _AWC, *_YEARS)[:4]
+    for name, expected in zip(("pdsi", "phdi", "pmdi", "z_index"), clean, strict=True):
+        values = result[name].transpose("time", "lat", "lon").values
+        assert np.isnan(values[:, 1, 0]).all()
+        for lat, lon in ((0, 0), (0, 1), (1, 1)):
+            np.testing.assert_array_equal(values[:, lat, lon], expected)
 
 
 def test_xarray_record_without_a_complete_year_names_the_incomplete_year(series: _Series) -> None:

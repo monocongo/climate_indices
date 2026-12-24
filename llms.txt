@@ -2137,6 +2137,10 @@ fill a missing month with a constant monthly value before the computation.
   `ConvergenceError`; in a spatial block that cell is NaN. An entirely missing
   precipitation series is the exception: `pdsi()` returns all-NaN outputs and
   `None` parameters without raising.
+- A location whose AWC is missing (masked, NaN, or negative, such as a -9999
+  missing code) cannot be calibrated either. `pdsi()` treats it as above, and
+  `scpdsi()` raises `ConvergenceError`. An AWC from 0 to 1 inch is valid and acts
+  as 1 inch, the capacity of the surface layer.
 - A calibration period that ends in a partial final year cannot be calibrated.
   The xarray entry point therefore infers a final calibration year whose December
   is in the record. A record that contains no complete calendar year has no such

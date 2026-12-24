@@ -1119,6 +1119,20 @@ def _fill_masked_with_nan(values: np.ndarray) -> np.ndarray:
     return np.ma.filled(values.astype(float), np.nan)
 
 
+def _missing_awc_as_nan(awc: float | np.ndarray) -> float | np.ndarray:
+    """
+    Replace a masked or negative AWC with NaN; return any other AWC unchanged.
+
+    ``_get_awc_bot`` clamps the lower layer at zero, so a missing code such as
+    -9999 would otherwise be computed as a 1-inch soil. A valid AWC comes back as
+    the same object because the native dispatch reads its type (``_native_awc``).
+    """
+    if isinstance(awc, np.ndarray):
+        awc = _fill_masked_with_nan(awc)
+    negative = np.asarray(awc) < 0
+    return np.where(negative, np.nan, awc) if negative.any() else awc
+
+
 def _palmer_calculation(
     index_type: str,
     calculate_prepared: Callable[[_PalmerPrepared, int], _PalmerResult],
@@ -1184,6 +1198,7 @@ def _palmer_calculation(
             )
             return _PalmerResult(precips, precips, precips, precips, None)
 
+        awc = _missing_awc_as_nan(awc)
         prepared, original_length = _prepare_palmer_data(
             precips,
             pet,
@@ -1208,6 +1223,12 @@ def _palmer_calculation(
                 prepared.wetb = duration_factors.wetb
                 prepared.drym = duration_factors.drym
                 prepared.dryb = duration_factors.dryb
+        # a spatial block marks its own cells without an AWC; see _record_ends
+        if not prepared.cell_shape and np.isnan(prepared.awc_bot).any():
+            raise ConvergenceError(
+                "Palmer calibration failed: the AWC is missing (masked, NaN, or negative)",
+                algorithm="Palmer calibration",
+            )
         result = calculate_prepared(prepared, original_length)
         duration_ms = (time.perf_counter() - t0) * 1000.0
         log.info(
@@ -1249,7 +1270,8 @@ def pdsi(
             shape.
         awc: Available water capacity (soil constant), in inches. A scalar,
             or an array broadcastable to precips' cell shape for a spatial
-            block.
+            block. A masked, NaN, or negative value means the AWC is missing;
+            a value from 0 to 1 acts as 1 inch, the surface layer's capacity.
         data_start_year: Initial year of the input precipitation and PET
             datasets, both of which are assumed to start in January of this
             year.
@@ -1304,16 +1326,17 @@ def pdsi(
         ConvergenceError: If a supplied duration-factor override does not
             yield contracting recurrence coefficients, or if a single location
             cannot be calibrated: a month is missing before the calibration
-            period ends, or a K factor is not finite (never raised for
-            all-missing input, which returns the NaN arrays and ``None``
-            parameters described above).
+            period ends, the AWC is missing, or a K factor is not finite
+            (never raised for all-missing input, which returns the NaN arrays
+            and ``None`` parameters described above).
 
     Missing data:
         The first missing precipitation or PET month ends a location's record.
         If it falls after the calibration period, the months before it are
         computed as for a record that ends there, and all four outputs are NaN
-        from it onward. A spatial block does not raise for a location that
-        cannot be calibrated: that cell is NaN in all four outputs and a
+        from it onward. A location without an AWC cannot be calibrated. A
+        spatial block does not raise for a location that cannot be
+        calibrated: that cell is NaN in all four outputs and a
         :class:`~climate_indices.exceptions.MissingDataWarning` gives two
         counts: cells that cannot be calibrated (excluding cells with no
         precipitation at all) and cells cut short after the calibration period.
@@ -1363,7 +1386,9 @@ def scpdsi(
     Args:
         precips: Monthly precipitation values in inches.
         pet: Monthly potential evapotranspiration values in inches.
-        awc: Available water capacity in inches.
+        awc: Available water capacity in inches. A masked, NaN, or negative
+            value means the AWC is missing; a value from 0 to 1 acts as 1 inch,
+            the surface layer's capacity.
         data_start_year: First calendar year represented by the inputs, which
             are assumed to begin in January.
         calibration_year_initial: First year of the inclusive calibration
@@ -1395,11 +1420,12 @@ def scpdsi(
             across a block's cells.
         InsufficientDataError: If the calibration period cannot supply a
             complete duration-factor fitting window.
-        ConvergenceError: If a numerical calibration stage produces unusable
-            factors, percentile anchors, or recurrence denominators. The
-            duration-factor fit must yield contracting recurrence coefficients;
-            a short or climatologically skewed calibration period can pull a
-            fitted slope non-positive and trigger this (see
+        ConvergenceError: If the AWC is missing, or if a numerical calibration
+            stage produces unusable factors, percentile anchors, or recurrence
+            denominators. The duration-factor fit must yield contracting
+            recurrence coefficients; a short or climatologically skewed
+            calibration period can pull a fitted slope non-positive and trigger
+            this (see
             :func:`climate_indices.drought.self_calibration.duration_factors`).
     """
     if np.ndim(precips) > 2 or np.ndim(pet) > 2:

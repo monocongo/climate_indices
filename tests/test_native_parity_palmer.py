@@ -226,6 +226,20 @@ def test_spatial_block_with_fully_missing_cells(monkeypatch, palmer_division_inp
     _assert_parity(rust, python)
 
 
+@pytest.mark.filterwarnings("ignore::climate_indices.exceptions.MissingDataWarning")
+def test_spatial_block_with_missing_awc_cells(monkeypatch, palmer_division_inputs) -> None:
+    precips, pet, awc = palmer_division_inputs["0101"]
+    precips, pet = (np.stack([values] * 3, axis=1)[:, None, :] for values in (precips, pet))
+    awcs = np.ma.array([[awc, -9999.0, 4.0]], mask=[[False, False, True]])
+
+    rust, python, calls = _rust_and_python(monkeypatch, _pdsi(precips, pet, awcs, spatial_time_major=True))
+    assert calls == _PDSI_KERNELS
+    for values in python[:4]:
+        assert np.isfinite(values[:, 0, 0]).all()
+        assert np.isnan(values[:, 0, 1:]).all()
+    _assert_parity(rust, python, rtol=PINNED_RTOL, atol=PINNED_ATOL)
+
+
 def test_supplied_fitting_params_match(monkeypatch, palmer_division_inputs) -> None:
     precips, pet, awc = palmer_division_inputs["2101"]
     with np.errstate(all="ignore"):
