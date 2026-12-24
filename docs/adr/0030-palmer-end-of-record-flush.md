@@ -116,7 +116,7 @@ updates this record's status line.
   files of 2026-12-07 its PDSI differs from the library's in 137 of 544,552 months, all in the last
   24, and its PMDI in none. The difference is temporary: in a record that was cut in December 2022
   and then extended, all 185 such PDSI months returned to the library's value. See
-  [`palmer-matched-inputs.md`](../research/reference-papers/palmer-matched-inputs.md).
+  [`palmer-matched-inputs.md`](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/palmer-matched-inputs.md).
 - **Decision 2 changes PMDI for some months still pending at the end of a record.**
   Compared with decision 1 alone, 606 months in 182 fixture divisions change by more
   than 5e-5. The largest change is 4.34 in division 0207. Decision 2 does not change
