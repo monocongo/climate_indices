@@ -2410,7 +2410,8 @@ def test_citation_date_matches_the_dated_changelog_entry() -> None:
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     entry = re.search(r"^## \[\d+\.\d+\.\d+\](.*)$", changelog, re.MULTILINE)
     assert entry is not None, "No versioned release block (## [X.Y.Z]) found in CHANGELOG.md"
-    dated = re.fullmatch(r" - (\d{4}-\d{2}-\d{2})", entry.group(1))
+    # match, not fullmatch: trailing text after the date must not turn the comparison off
+    dated = re.match(r" - (\d{4}-\d{2}-\d{2})", entry.group(1))
     if dated:
         citation = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
         assert str(citation.get("date-released")) == dated.group(1), (
@@ -2419,12 +2420,46 @@ def test_citation_date_matches_the_dated_changelog_entry() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    ("heading_suffix", "date_released", "accepted"),
+    [
+        (" - unreleased", None, True),
+        (" - 2026-10-10", '"2026-10-10"', True),
+        (" - 2026-10-10", '"2026-10-09"', False),
+        (" - 2026-10-10", None, False),
+        (" - 2026-10-10 ", '"2026-10-09"', False),
+    ],
+)
+def test_citation_date_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, heading_suffix: str, date_released: str | None, accepted: bool
+) -> None:
+    """A dated changelog entry requires the same day in CITATION.cff; an unreleased one requires none."""
+    (tmp_path / "CHANGELOG.md").write_text(f"## [3.0.0]{heading_suffix}\n", encoding="utf-8")
+    line = f"date-released: {date_released}\n" if date_released else ""
+    (tmp_path / "CITATION.cff").write_text(f"version: 3.0.0\n{line}", encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    if accepted:
+        test_citation_date_matches_the_dated_changelog_entry()
+    else:
+        with pytest.raises(AssertionError, match="date-released"):
+            test_citation_date_matches_the_dated_changelog_entry()
+
+
 def test_source_archives_leave_out_the_manuscript_and_hold_real_example_data() -> None:
     """Zenodo keeps GitHub's source archive for good, and v3.4.0's held a Git LFS pointer as example data (#1804)."""
     attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
     assert {"/paper export-ignore", "/tests/test_paper_palmer.py export-ignore"} <= set(attributes)
     example = (ROOT / "example_data/example_nclimgrid_lowres.nc").read_bytes()
     assert hashlib.sha256(example).hexdigest() == "f581dec87ad26ebbec8268ead2d47a4a9c42d9ee894d885b73bd01aba09ad320"
+    # `git archive` writes the stored blob, and a checkout with Git LFS shows the data either way
+    pointers = subprocess.run(
+        ["git", "grep", "--cached", "-l", "-e", r"^version https://git-lfs\.github\.com/spec/v1$"],
+        cwd=ROOT,
+        capture_output=True,
+    )
+    assert pointers.returncode == 1, (
+        f"tracked files stored as Git LFS pointers: {pointers.stdout!r} {pointers.stderr!r}"
+    )
 
 
 def test_citation_matches_cff_schema() -> None:
