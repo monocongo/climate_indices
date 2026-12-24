@@ -137,6 +137,8 @@ rejects unrecognized declarations.
   the same for PET. `percentage_of_normal` and PCI use their supplied
   rainfall values unmodified, so fix sign conventions upstream instead of
   relying on a clip.
+  A missing value that is still stored as a negative number is clipped to a dry
+  day too: see [Finite missing-value codes](#finite-missing-value-codes).
 - Dask-backed xarray input to the index adapters must keep the full `time`
   dimension in a single chunk; spatial chunks remain free to parallelize.
   Those adapters never rechunk implicitly and raise
@@ -149,6 +151,47 @@ rejects unrecognized declarations.
   directly to `indices.pci` without the chunk validation, so a split `time`
   dimension is not rejected and accessing `.values` may eagerly materialize
   the rainfall data.
+
+### Finite missing-value codes
+
+Some files store a missing day as an ordinary number that is not the declared fill
+value, so it survives decoding. In the preliminary NOAA nClimGrid-Daily file for
+July 2026, five days hold `-999.9921875` mm in 469,758 cells each, while the
+variable declares a NaN fill value and a valid range of 0 to 2,000 mm. The index
+then clips the code to zero, and the missing day counts as a dry day in every
+window that contains it.
+
+Mask values outside the provider's valid range before you call an index:
+
+```{doctest}
+>>> import xarray as xr
+>>> from climate_indices.compute import sum_to_scale
+>>> prcp = xr.DataArray([0.0, 5.0, -999.9921875, float("nan"), 0.0, 0.0], dims="time")
+>>> clean = prcp.where((prcp >= 0.0) & (prcp <= 2000.0))
+>>> clean.values.tolist()
+[0.0, 5.0, nan, nan, 0.0, 0.0]
+```
+
+The zeros and the 5 mm day survive, and both missing days are NaN. A trailing
+two-day window that contains a masked day stays missing, and a window of two dry
+days sums to zero. With the code clipped to zero instead, the window of 5 mm and
+the missing day reports 5 mm:
+
+```{doctest}
+>>> sum_to_scale(clean.values, 2).tolist()
+[nan, 5.0, nan, nan, nan, 0.0]
+>>> sum_to_scale(prcp.clip(min=0.0).values, 2).tolist()
+[nan, 5.0, 5.0, nan, nan, 0.0]
+```
+
+- A check for finite values does not find the code, because `-999.9921875` is
+  finite. Neither does the declared fill value, which is NaN here.
+- Take the bounds from the provider, such as the variable's `valid_range` or
+  `valid_min` and `valid_max`, and convert them to the units of the decoded data
+  first. The 2,000 mm limit above belongs to this product, not to precipitation in
+  general.
+- A complete time axis does not show the problem. Count the values you masked for
+  each timestep: a day with no valid cell is a missing day.
 
 ## Masked grids
 
