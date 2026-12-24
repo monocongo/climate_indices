@@ -537,7 +537,8 @@ def _effective_calibration_years(
         return initial, final
     first_year, last_year = _infer_calibration_period(time_coord)
     if data_start_year is not None:
-        first_year, last_year = data_start_year, data_start_year + last_year - first_year
+        # subtract first: NumPy 2 raises if a calendar year is added to an int8 start
+        first_year, last_year = data_start_year, data_start_year + (last_year - first_year)
     period = resolve_calibration_period(first_year, last_year - first_year + 1, initial, final, policy="clamp")
     return period.start_year, period.end_year
 

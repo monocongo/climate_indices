@@ -485,6 +485,7 @@ class TestReportsTheWindowUsed:
             pytest.param(None, (1995, 2010), (1995, 2010), id="covered"),
             pytest.param(None, (1995, 2021), (1995, 2020), id="one-year-past"),
             pytest.param(1980, (1981, 2010), (1981, 2010), id="shifted-start"),
+            pytest.param(np.int8(1), (1, 32), (1, 31), id="int8-start"),
         ],
     )
     def test_fit_diagnostics_reports_the_years_it_reads(self, data_start_year, requested, used):
