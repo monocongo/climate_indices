@@ -3552,6 +3552,9 @@ def palmer_pdsi(
             "precipitation's cell dimensions."
         )
     use_spatial_kernel, awc_for_ufunc = _spatial_kernel_cell_param(precips_da, awc, time_dim)
+    if isinstance(awc_for_ufunc, np.ndarray):
+        # np.vectorize, on the per-cell path, drops the mask of a scalar AWC
+        awc_for_ufunc = palmer._missing_awc_as_nan(awc_for_ufunc)
     kernel = _pdsi_kernel_for(precips_da, pet_da, awc, use_spatial_kernel)
 
     calculation_metadata: dict[str, Any] = {

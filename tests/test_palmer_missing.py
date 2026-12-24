@@ -297,6 +297,25 @@ def test_xarray_station_with_a_negative_awc_is_missing(series: _Series) -> None:
     assert np.isnan(values[:, 1]).all()
 
 
+@pytest.mark.parametrize("chunked", [False, True], ids=["eager", "dask"])
+@pytest.mark.parametrize("awc", [np.ma.masked, np.ma.array(_AWC, mask=True)], ids=["constant", "0-d"])
+def test_xarray_stations_with_one_masked_awc_are_missing(
+    series: _Series, awc: np.ma.MaskedArray, chunked: bool
+) -> None:
+    """The per-station path runs through np.vectorize, which reads the value under a scalar's mask."""
+    precips, pet = (_monthly(np.stack([values, values], axis=1), "station") for values in series)
+    if chunked:
+        precips, pet = (values.chunk({"time": -1, "station": 1}) for values in (precips, pet))
+
+    with pytest.warns(MissingDataWarning):
+        result = climate_indices.pdsi(
+            precips, pet, awc, calibration_year_initial=1981, calibration_year_final=2000
+        ).compute()
+
+    for name in ("pdsi", "phdi", "pmdi", "z_index"):
+        assert np.isnan(result[name].values).all()
+
+
 def test_xarray_record_without_a_complete_year_names_the_incomplete_year(series: _Series) -> None:
     precips, pet = series
 
