@@ -1127,7 +1127,7 @@ def _missing_awc_as_nan(awc: float | np.ndarray) -> float | np.ndarray:
     -9999 would otherwise be computed as a 1-inch soil. A valid AWC comes back as
     the same object because the native dispatch reads its type (``_native_awc``).
     """
-    if isinstance(awc, np.ndarray):
+    if isinstance(awc, np.ndarray) and np.ma.is_masked(awc):
         awc = _fill_masked_with_nan(awc)
     negative = np.asarray(awc) < 0
     return np.where(negative, np.nan, awc) if negative.any() else awc

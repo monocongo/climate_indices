@@ -268,12 +268,12 @@ def test_awc_edge_cases_match(monkeypatch, palmer_division_inputs, awc: Any, ind
     _assert_parity(rust, python)
 
 
-@pytest.mark.parametrize("awc", [np.float32(5.0), True, np.array([4.0, 5.0])])
+@pytest.mark.parametrize("awc", [np.float32(5.0), True, np.array([4.0, 5.0]), np.ma.array([4.0], mask=[False])])
 def test_awc_without_float64_semantics_keeps_the_python_water_balance(monkeypatch, palmer_division_inputs, awc) -> None:
     precips, pet, _ = palmer_division_inputs["3601"]
     rust, python, calls = _rust_and_python(monkeypatch, _pdsi(precips, pet, awc))
     assert "palmer_water_balance" not in calls
-    _assert_parity(rust, python, error=ValueError if isinstance(awc, np.ndarray) else None)
+    _assert_parity(rust, python, error=ValueError if np.size(awc) > 1 else None)
 
 
 @pytest.mark.parametrize("index", [_pdsi, _scpdsi], ids=["pdsi", "scpdsi"])
