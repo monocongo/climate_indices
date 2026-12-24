@@ -58,7 +58,7 @@ namespace and never publishes to PyPI.
    `tests/test_release_integrity.py` compares the two. On a tag build it also requires
    that day to be the annotated tag's own tagger date, and any versioned release-notes
    document present to repeat it in its opening paragraph; if the tag slips past the
-   recorded day, re-date both files, freeze the candidate again, and rehearse it.
+   recorded day, re-date all of them, freeze the candidate again, and rehearse it.
 6. Reconcile the changelog, curated release notes, and migration guide with all
    changes selected for this release. Remove pre-publication draft notices from the
    release notes before freezing; refresh story-note metrics only against a named SHA.
