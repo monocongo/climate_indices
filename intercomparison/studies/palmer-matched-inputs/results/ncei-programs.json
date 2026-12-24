@@ -1,6 +1,6 @@
 {
   "environment": {
-    "git_commit": "c96d3ce5c9217b83211ba9b9d52cc095e162b85b",
+    "git_commit": "da6636654373cf3fe376723054eeb7e00d247d2d",
     "git_dirty": false,
     "numpy": "2.4.6",
     "pandas": "3.1.2",
@@ -740,6 +740,22 @@
     "pe_against_ours": {
       "max_abs": 0.005006,
       "over_0.0051": 0
+    },
+    "record_cut_in_2022_then_extended": {
+      "pdsi": {
+        "divisions": 49,
+        "kept": 0,
+        "max_abs": 3.702978,
+        "months": 185,
+        "returned_to_the_library": 185
+      },
+      "phdi": {
+        "divisions": 11,
+        "kept": 0,
+        "max_abs": 0.606227,
+        "months": 20,
+        "returned_to_the_library": 20
+      }
     }
   },
   "programs": {

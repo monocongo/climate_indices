@@ -99,6 +99,11 @@ def _numbers(ledger: Ledger, record: dict[str, Any], programs: dict[str, Any], l
     for run in ("per_division", "one_process"):
         value = found[f"{run}_share"]
         add(f"matched-isolation-{run.replace('_', '-')}", f"{metric}.{run}_share", value, pct(value), source=PROGRAMS)
+    for index, found in programs["pdi_v2"]["record_cut_in_2022_then_extended"].items():
+        if found["returned_to_the_library"] != found["months"]:
+            raise SystemExit(f"{index}: the longer record no longer gives the library's value in every month")
+        metric = f"pdi_v2.record_cut_in_2022_then_extended.{index}.months"
+        add(f"matched-extension-{index}", metric, *_counted(found["months"]), source=PROGRAMS)
 
 
 def _calibration(ledger: Ledger, record: dict[str, Any], inputs: dict[str, Any]) -> None:

@@ -64,6 +64,10 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 | I20 | NCEI nClimDiv operational Palmer indices, 344 divisions (comparison targets) | shipped | US Government work, public domain | `tests/fixture/nclimdiv` | c1bf2b37296d2518ffda33ad5445f2ec3d5958397bb686e30c12524bb9d0857f | `tests/fixture/nclimdiv/provenance.json` |
 | I21 | Palmer (1965) Tables 1-6, 9, 12, 13 and 16, transcribed | shipped | Assumed US Government work (Weather Bureau); the scan is not redistributed | `tests/fixture/palmer_literature` | db45599d5ae2b700a631cc8b3cd61882c4eb23c26a0d40fcbba55de7fc0dc31b | `tests/fixture/palmer_literature/provenance.json` |
 | I22 | Palmer (1965) scan, 65 pages (the transcription's source) | not archived | `sources.yaml`: licence unknown, not committable | [NCEI download](https://ncei.noaa.gov/monitoring-content/temp-and-precip/drought/docs/palmer.pdf) | 9b52259f8732de597f4c8c34982b196a03a5dc2668fdca0d0a5b22cf60d1e65f | `tests/fixture/palmer_literature/README.md` |
+| I23 | NCEI nClimDiv monthly files stamped 2026-12-07: temperature, precipitation, PDSI, PHDI, PMDI and Z-Index, six files concatenated, 27,044,472 bytes | not archived | US Government work, public domain | [NCEI download](https://www.ncei.noaa.gov/monitoring-content/data/us/climdiv/monthly/current/), replaced every month | 907283514dfb8c23a634ca16477533229da2294d2e6c4279e9006f712e540abe | `docs/research/reference-papers/sources/sources.yaml` |
+| I24 | NCEI `soilconstdiv.`, the constants dated 2024-01-22 | retrieval + digest | not stated; `sources.yaml` classes it `unknown` | [web archive copy](http://web.archive.org/web/20250803222745id_/https://www.ncei.noaa.gov/pub/data/cirs/software/palmer/soilconstdiv.) | 3dfbb2759d6b7181bc395e475f481c96a4d6172d3bb4261c64c4183ea6a1190d | `docs/research/reference-papers/sources/sources.yaml` |
+| I25 | NCEI `pdi_v2.f90` | retrieval + digest | not stated; `sources.yaml` classes it `unknown` | [web archive copy](http://web.archive.org/web/20250218053536/https://www.ncei.noaa.gov/pub/data/cirs/software/palmer/pdi_v2.f90) | 57c4842bd2255b0ef23bdba6c5257b306d8fb536de57388516e4576654c2bef2 | `docs/research/reference-papers/sources/sources.yaml` |
+| I26 | Z sequences on the branch limits of the recursion, and what `pdi.f` (I15) gives for them | shipped | BSD-3-Clause (project output) | `tests/fixture/palmer_ties/pdi_ties.json` | caf8f807f2f069a7681817738bb242ba77073b38cdcc6955d78dabb0e1a4678e | `scripts/record_palmer_tie_sequences.py` |
 | R1 | REFIMPL-31 (#1633) per-division metrics of the registered comparison; gzip, digest of the uncompressed file | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/metrics.json.gz` | c6bcc95cb39be1b262628698b08501656fca2dcafc0acfbebcd100193be50b57 | — |
 | R2 | REFIMPL-31 inputs: checksums and provenance of every run | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/inputs.json` | 85387e143500611de6d42cbfe8d892b5942f1747ca76d9887829ae414a660283 | — |
 | R3 | REFIMPL-31 stage attribution | shipped | BSD-3-Clause (project output) | `intercomparison/studies/refimpl-31-palmer/results/attribution.json` | 5dd3d1503e3013003bfaf849ab9b2eeb23fe097498eb4f0907ca988ec0ddc6cf | — |
@@ -98,6 +102,10 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 | R32 | All differing stored values and their prepared input classifications | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/gridded-palmer-conus-compare-cells.json` | 4f6ede37a4dc0718ceb11f3d156e0471ae30d39eed558b9505c5b4edf0dc172b | — |
 | R33 | REFIMPL-29 (#1631) recursion-divergence results, registered run at `46481c48` | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/palmer-recursion-divergence-results-46481c48.json` | 499e147850432e264819ac73b0749a3a6dd25e24905780d298b102025325ba39 | — |
 | R34 | REFIMPL-29 reduced divergence sequences, registered run | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/palmer-recursion-divergence-sequences-46481c48.json` | c682cefe030d2ad6aac4433db1d02e8e45cbd28ca2afa4f1b6e3347091bf755b | — |
+| R35 | Library on NCEI's inputs (#1644, post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-matched-inputs/results/matched.json` | 35909932006a35f97a2389f70a6612e51cd78ee36321b8c2cf39a6e02eaf3d7a | — |
+| R36 | NCEI's two programs on the same inputs (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json` | b4c945ed8a2ba9e77528e7a0a8ac07a8cbd4aa65ee9720358dead0ae0410bd30 | — |
+| R37 | Library with the grid's calibration period on NCEI's inputs (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-matched-inputs/results/calibration.json` | 1d639876d401c3419ede26e8d70641b6a22a5488b7440f2290e563c5c3bb31d6 | — |
+| R38 | `JonKing93/pdsi` without each of three rules (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-jonking93-variants/results/variants.json` | 93a754e79c8200bacebd65dc71514e13bcf2e4ffcf1ad9db6d5bbd87e641315d | — |
 
 **Before depositing.** These are the open points that the records state; none is settled here.
 
@@ -134,9 +142,10 @@ Each row names the entry point and links to the study's own reproduction section
 
 | Study | Ticket | Command | Where the rest is | Compare with |
 | --- | --- | --- | --- | --- |
-| Palmer (1965) literature check | [#1630](https://github.com/monocongo/climate_indices/issues/1630) | `uv run pytest -m validation tests/test_palmer_literature.py` (20 tests; without `-m validation` the default `addopts` collects none and pytest exits 5) | [fixture README](../../../tests/fixture/palmer_literature/README.md) | pass or fail |
-| Recursion divergence | [#1631](https://github.com/monocongo/climate_indices/issues/1631) | In a checkout of `9e99e05f` (the merge of [#1658](https://github.com/monocongo/climate_indices/pull/1658)), not the release tag: `uv run python scripts/characterize_palmer_recursion_divergence.py` (about 10 minutes; it exits 1 because H5 fails, as the study reports), then `uv run python scripts/find_palmer_minimal_sequences.py` (about 4). Neither script exists at the study pin `46481c48`. Since [#1665](https://github.com/monocongo/climate_indices/issues/1665), the first script refuses to run, because `_palmer_pdi.py` no longer matches that pin | [Status line](palmer-recursion-divergence.md) | R12, R13; the study reports byte-identical reruns |
+| Palmer (1965) literature check | [#1630](https://github.com/monocongo/climate_indices/issues/1630) | `uv run pytest -m validation tests/test_palmer_literature.py` (without `-m validation` the default `addopts` collects none and pytest exits 5) | [fixture README](../../../tests/fixture/palmer_literature/README.md) | pass or fail |
+| Recursion divergence | [#1631](https://github.com/monocongo/climate_indices/issues/1631) | `uv run python scripts/characterize_palmer_recursion_divergence.py` (about 15 minutes; it exits 1 because H5 fails, as the study reports), then `uv run python scripts/find_palmer_minimal_sequences.py` (about 4). Both write into the checkout. They refuse to run when a recursion module differs from the commit they name (`PINNED_COMMIT`). The registered run is R33 and R34, in a checkout of `9e99e05f` | [Status line](palmer-recursion-divergence.md) | R12, R13; the study reports byte-identical reruns |
 | Pre-registered comparison | [#1633](https://github.com/monocongo/climate_indices/issues/1633) | the "Analysis code" block, then `verdicts.py` and `exploratory.py summary` | [Analysis code](palmer-comparison-prereg.md#analysis-code), [Reproduce](palmer-comparison.md#reproduce) | R1 to R6. The stored `metrics.json.gz` regenerates R4 and R5 without the containers (see [Fresh-machine check](#fresh-machine-check)) |
+| Library on NCEI's inputs | [#1644](https://github.com/monocongo/climate_indices/issues/1644) | `matched.py`, `ncei_programs.py` and `calibration.py` in `intercomparison/studies/palmer-matched-inputs/`, and `variants.py` in `intercomparison/studies/palmer-jonking93-variants/`, each with `--inputs` naming a directory that has I15, I16 and I23 to I25 | [Report](palmer-matched-inputs.md) | R35 to R38 |
 | scPDSI rescale passes | [#1635](https://github.com/monocongo/climate_indices/issues/1635) | `uv run python scripts/measure_scpdsi_rescale_passes.py` | [Measurement](scpdsi-decisions.md#measurement) | R14 |
 | Rust and Python parity | [#1636](https://github.com/monocongo/climate_indices/issues/1636) | `uv run python scripts/measure_palmer_parity.py measure --out parity.json` (about 25 seconds), then `compare` | [Status line](palmer-rust-parity.md) | R7 to R11 |
 | Performance | [#1637](https://github.com/monocongo/climate_indices/issues/1637) | the Commands block in the benchmark README | [Palmer family performance](../../../benchmarks/README.md#palmer-family-performance-refimpl-35-1637) | R21 to R23 (hours; the full grid takes about three) |
@@ -154,6 +163,80 @@ uv run python scripts/measure_palmer_parity.py compare stored/parity-aarch64-app
 ```
 
 On macOS arm64 the last command must print `rust: 2 reports, 0 differing outputs`, and the same with `--backend python`. On another platform it reports the differences that [`palmer-rust-parity.md`](palmer-rust-parity.md) tabulates: against the macOS arm64 report, 1,980 Rust outputs on either Linux target, 9 on macOS x86-64 and 14 on Windows; and for the Python path 1,980 on Linux aarch64, 23 on Linux x86-64, 9 and 14.
+
+### All Palmer studies at one release tag
+
+The sections above pin the checkouts of the historical runs. To repeat every study on one release, use this sheet. Rehearse it on the release candidate first.
+
+Rules:
+
+- Every result goes to `$RUN`, outside the checkout. The scripts refuse a checkout with uncommitted files, so a result written into it stops the next step.
+- `RUN` and `NCEI` are absolute paths. The scripts refuse a relative path that leaves the working directory.
+- Docker runs `JonKing93/pdsi` and must be up. Do not upgrade `gfortran` or the Command Line Tools between the first build and the last step, because later steps check the compiler and the executables.
+- `NCEI` has the files of I15, I16 and I23 to I25 under the relative paths that `INPUTS` in `matched.py` and `PROGRAMS` in `ncei_programs.py` give.
+
+**1. Set up.** The last command must print nothing.
+
+```bash
+TAG=v3.4.1
+NCEI=/absolute/path/to/ncei-files
+RUN=/absolute/path/outside/the/checkout
+WORK="$RUN/work"
+git checkout --detach "$TAG"
+uv sync --locked
+uv run maturin develop --release
+mkdir -p "$WORK/library" "$RUN/matched" "$RUN/variants" "$RUN/fidelity"
+git status --porcelain
+```
+
+**2. Independent studies.** These can run at the same time as each other and as step 3.
+
+```bash
+uv run pytest -m validation tests/test_palmer_literature.py
+uv run pytest tests/test_palmer_ties.py
+uv run python intercomparison/studies/palmer-matched-inputs/matched.py --inputs "$NCEI" --results "$RUN/matched"
+uv run python intercomparison/studies/palmer-matched-inputs/ncei_programs.py --inputs "$NCEI" --results "$RUN/matched"
+uv run python intercomparison/studies/palmer-matched-inputs/calibration.py --inputs "$NCEI" --results "$RUN/matched"
+uv run python intercomparison/studies/palmer-jonking93-variants/variants.py --inputs "$NCEI" --results "$RUN/variants"
+uv run python scripts/measure_palmer_parity.py measure --out "$RUN/parity.json"
+```
+
+The recursion scripts write into their checkout, so they get one of their own. The first exits 1 because H5 fails.
+
+```bash
+git worktree add --detach "$RUN/section5" "$TAG"
+(cd "$RUN/section5" && uv sync --locked && uv run maturin develop --release && { uv run python scripts/characterize_palmer_recursion_divergence.py; uv run python scripts/find_palmer_minimal_sequences.py; })
+```
+
+The parity workflow (`palmer-reproducibility`, started by hand on the tag) gives the reports of the five platforms. Its job for the Rust comparison fails by design where platforms differ, so compare the counts with Table 6. The gridded study has its own [Reproduce](gridded-palmer-conus.md#reproduce) section; run its commands at the tag instead of the commits it names.
+
+**3. The registered comparison.** All seven runs must come from the same clean commit.
+
+```bash
+STUDY=intercomparison/studies/refimpl-31-palmer
+RECIPES=docs/research/reference-papers/containers
+.venv/bin/python $STUDY/study.py library --work "$WORK" --backend python
+.venv/bin/python $STUDY/study.py library --work "$WORK" --backend native
+for MODE in published supplied-sp supplied-dp; do bash $RECIPES/palmer-ncei-pdi/run.sh . "$WORK/pdi_f-$MODE" $MODE; done
+bash $RECIPES/palmer-jonking93/run.sh . "$WORK/jonking93"
+bash $RECIPES/palmer-ktripa/run.sh . "$WORK/ktripa"
+.venv/bin/python $STUDY/study.py compare --work "$WORK" --prereg-tag prereg/1633-1
+.venv/bin/python $STUDY/verdicts.py "$WORK/results"
+.venv/bin/python $STUDY/exploratory.py summary "$WORK/results"
+.venv/bin/python $STUDY/exploratory.py pdi-per-process --work "$WORK" "$WORK/results"
+```
+
+**4. `pdi.f` statement by statement**, on the builds of step 3.
+
+```bash
+FIDELITY=intercomparison/studies/refimpl-46-pdi-fidelity
+for PAIR in R0:394c23fa R1:0f37cefa R2:0fb9c78a R3:4aadaa0a; do mkdir -p "$RUN/src/${PAIR%%:*}"; git archive ${PAIR##*:} src | tar -x -C "$RUN/src/${PAIR%%:*}"; PYTHONPATH="$RUN/src/${PAIR%%:*}/src" uv run python $FIDELITY/fidelity.py library "$WORK/library/${PAIR%%:*}.npz" --revision $(git rev-parse ${PAIR##*:}); done
+uv run python $FIDELITY/fidelity.py library "$WORK/library/main.npz" --revision $(git rev-parse HEAD) --stages
+uv run python $FIDELITY/fidelity.py compare --work "$WORK" --results "$RUN/fidelity"
+uv run python $FIDELITY/isolate.py --work "$WORK" --results "$RUN/fidelity"
+```
+
+**5. Compare, then store.** Compare each new record with the committed one before you copy it. Only the environment and dates may differ. If a result differs, stop and find out why. Then, on a branch: copy the records to the paths of R1 to R14 and R35 to R38 (`gzip -n -9` for `metrics.json` and the parity reports), update their digests in this file, run `uv run python intercomparison/figures/make.py`, update the figure digests, and run `uv run pytest tests/test_manuscript_figures.py tests/test_reproducibility_inventory.py tests/test_palmer_matched_inputs.py tests/test_palmer_jonking93_variants.py`. Remove the second checkout with `git worktree remove "$RUN/section5"` once its two files are copied; git asks for `--force` because they are uncommitted.
 
 ## Figures and tables
 

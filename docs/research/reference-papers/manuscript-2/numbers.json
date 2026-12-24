@@ -2433,6 +2433,20 @@
    "text": "98.8",
    "value": 0.9875608883507169
   },
+  "matched-extension-pdsi": {
+   "metric": "pdi_v2.record_cut_in_2022_then_extended.pdsi.months",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json",
+   "study": "palmer-matched-inputs",
+   "text": "185",
+   "value": 185
+  },
+  "matched-extension-phdi": {
+   "metric": "pdi_v2.record_cut_in_2022_then_extended.phdi.months",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json",
+   "study": "palmer-matched-inputs",
+   "text": "20",
+   "value": 20
+  },
   "matched-isolation-months": {
    "metric": "pdi_f.published.pdsi_1895-2022_where_the_processes_differ.months",
    "source": "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json",
@@ -4155,7 +4169,7 @@
    "study": "palmer-matched-inputs"
   },
   "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json": {
-   "sha256": "3e62196924183d54a228a75bc96a267836be43d80de97a698a170170ce873a2e",
+   "sha256": "b4c945ed8a2ba9e77528e7a0a8ac07a8cbd4aa65ee9720358dead0ae0410bd30",
    "study": "palmer-matched-inputs"
   },
   "intercomparison/studies/refimpl-31-palmer/results/attribution.json": {

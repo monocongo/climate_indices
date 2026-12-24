@@ -47,7 +47,7 @@ import study  # noqa: E402
 from study import _provenance, contract  # noqa: E402
 
 RECORD = HERE / "results/matched.json"
-# name -> (path under --inputs, SHA-256). Where each file came from: docs/research/reference-papers/sources.yaml
+# name -> (path under --inputs, SHA-256). Where each file came from: docs/research/reference-papers/sources/sources.yaml
 INPUTS = {
     "tmpcdv": (
         "dl-nclimdiv-current-20261207/tmpcdv",
