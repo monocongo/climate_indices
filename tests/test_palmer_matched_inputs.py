@@ -170,6 +170,28 @@ def test_same_category_counts_a_rounded_value_on_an_edge_as_the_product_does():
     assert summary == {"as_computed": 0.5, "after_rounding": 1.0}
 
 
+def test_periods_count_only_their_own_months():
+    # one month to 2022, two after it and before the last 24 months, and four in those
+    months = matched.PAPER_MONTHS + 12 + matched.TAIL
+    product = {name: np.zeros((1, months)) for name in _INDEXES}
+    library = {name: values.copy() for name, values in product.items()}
+    for index in (0, matched.PAPER_MONTHS, matched.PAPER_MONTHS + 1, -4, -3, -2, -1):
+        library["pmdi"][0, index] = 0.00505  # over half a hundredth, within the published precision
+    found = matched.by_period(library, product)
+    counts = {
+        period: {name: row["rounded_to_another_hundredth"] for name, row in rows.items()}
+        for period, rows in found.items()
+    }
+    none = {"pdsi": 0, "phdi": 0, "z": 0}
+    assert counts == {
+        "1895-2022": none | {"pmdi": 1},
+        "whole_record": none | {"pmdi": 7},
+        "without_last_24_months": none | {"pmdi": 3},
+    }
+    assert all(row["over_0.0051"] == 0 for rows in found.values() for row in rows.values())
+    assert [rows["pmdi"]["months"] for rows in found.values()] == [months - 36, months, months - 24]
+
+
 def test_one_block_equals_one_call_per_division():
     rng = np.random.default_rng(seed=1644)
     precips = rng.gamma(shape=2.0, scale=1.5, size=(3, 12 * 100 - 1))

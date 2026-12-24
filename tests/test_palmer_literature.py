@@ -578,15 +578,17 @@ def test_h2_cafec_coefficients_follow_from_the_printed_means() -> None:
 def test_k_prime_follows_from_the_printed_means(region: str, python_path: None) -> None:
     """The library's Equation 26, fed Table 2's means and Table 9's D-bar, gives Table 9's K'.
 
-    With every coefficient zero, P-hat is 0 and the departures are P itself: two years at 0.5 and 1.5 of D-bar.
+    With alpha 1, the other coefficients zero and PE at D-bar, P-hat is D-bar. Two years with P at 0.5 and 2.5 times
+    D-bar then depart by -0.5 and 1.5 times D-bar: the mean absolute departure is D-bar, the mean departure half of it.
     """
     means = _region(_rows("table2_long_term_means.csv"), region)
     table9 = _region(_rows("table9_k_factors.csv"), region)
     dbar, printed = _col(table9, "d_bar_in"), _col(table9, "k_prime")
     prepared = palmer._initialize_prepared(
-        np.concatenate([0.5 * dbar, 1.5 * dbar]), np.zeros(24), 10.0, 2000, 2000, 2001
+        np.concatenate([0.5 * dbar, 2.5 * dbar]), np.tile(dbar, 2), 10.0, 2000, 2000, 2001
     )
-    for name in ("alpha", "beta", "gamma", "delta"):
+    prepared.alpha = np.ones((12, 1))
+    for name in ("beta", "gamma", "delta"):
         setattr(prepared, name, np.zeros((12, 1)))
     for name in ("prdat", "spdat", "pldat"):
         setattr(prepared, name, np.zeros((2, 12, 1)))

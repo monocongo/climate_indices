@@ -45,11 +45,30 @@ def test_pins_are_those_of_the_registered_recipe():
 
 
 def test_written_inputs_keep_whole_years_and_every_digit(tmp_path):
-    values = np.linspace(0.1, 3.0, 26).reshape(1, 26) / 3
-    assert variants.write_inputs(tmp_path, precips=values, pet=values / 7, awc=np.array([6.1])) == 24
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "precip_in.txt"), values[0, :24])
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "pet_in.txt"), values[0, :24] / 7)
-    assert float((tmp_path / "awc.txt").read_text()) == 6.1
+    # jk_run_all.m reads one row per division and one column per month
+    precips = np.linspace(0.1, 3.0, 52).reshape(2, 26) / 3
+    pet, awc = precips[::-1] / 7, np.array([6.1, 4.3])
+    assert variants.write_inputs(tmp_path, precips=precips, pet=pet, awc=awc) == 24
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "precip_in.txt", ndmin=2), precips[:, :24])
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "pet_in.txt", ndmin=2), pet[:, :24])
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "awc.txt"), awc)
+
+
+def test_measures_give_the_category_shares_only_when_asked():
+    # -1.996 is in another class than -2.00 until it is rounded; a Z of zero gives a PDSI of zero by the library's rules
+    pdsi, z, reference = (np.zeros((2, 24)) for _ in range(3))
+    pdsi[0, 0], reference[0, 0] = -1.996, -2.0
+    found = variants.measures(pdsi, z, reference, categories=True)
+    one_month_off = pytest.approx(47 / 48, abs=1e-6)
+    assert found["own_recursion"]["same_category"] == {"as_computed": one_month_off, "after_rounding": 1.0}
+    assert found["library_recursion"]["same_category"] == {
+        "as_computed": one_month_off,
+        "after_rounding": one_month_off,
+    }
+    without = variants.measures(pdsi, z, reference, categories=False)
+    assert without == {
+        name: {key: value for key, value in run.items() if key != "same_category"} for name, run in found.items()
+    }
 
 
 @pytest.fixture(scope="module")
