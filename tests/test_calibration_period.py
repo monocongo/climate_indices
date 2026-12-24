@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import warnings
 
 import dask
@@ -456,6 +457,27 @@ class TestReportsTheWindowUsed:
             calibration_year_final=2010,
         )
         assert (result.attrs["calibration_year_initial"], result.attrs["calibration_year_final"]) == (1981, 2010)
+
+    @pytest.mark.parametrize("supplied", [False, True], ids=["fitted", "supplied"])
+    @pytest.mark.parametrize("chunked", [False, True], ids=["eager", "dask"])
+    def test_fit_diagnostics_reports_the_window_used(self, chunked, supplied):
+        # the diagnostics are computed on the window's values even when no parameter is fitted
+        data = _monthly_precip(1990, 31)
+        fitting_params = {"alpha": np.full(12, 2.0), "beta": np.full(12, 30.0), "prob_zero": np.zeros(12)}
+        result = ci.fit_diagnostics(
+            data.chunk() if chunked else data,
+            1,
+            indices.Distribution.gamma,
+            calibration_year_initial=1981,
+            calibration_year_final=2010,
+            fitting_params=fitting_params if supplied else None,
+        )
+        assert int(result["n_valid"][0]) == 31
+        for variable in result.values():
+            attrs = variable.attrs
+            assert (attrs["calibration_year_initial"], attrs["calibration_year_final"]) == (1990, 2020)
+            parameters = json.loads(attrs["climate_indices_provenance"])["parameters"]
+            assert (parameters["calibration_year_initial"], parameters["calibration_year_final"]) == (1990, 2020)
 
     def test_xarray_sample_size_check_reads_the_window_the_fit_uses(self):
         # 1981-2010 selects only 21 of this record's years, but the fit clamps to all 31 and

@@ -3970,6 +3970,16 @@ def fit_diagnostics(
     variable_names = (*parameter_slots, *_FIT_DIAGNOSTICS_FIELDS)
 
     calculation_metadata = {key: value for key, value in provided.items() if key != "fitting_params"}
+    # report the years the diagnostics read, not the ones requested (#1050). That holds for a
+    # complete fitting_params set too: nothing is fitted, but it is scored on the window's values.
+    calculation_metadata["calibration_year_initial"], calculation_metadata["calibration_year_final"] = (
+        _effective_calibration_years(
+            input_da[time_dim],
+            provided["calibration_year_initial"],
+            provided["calibration_year_final"],
+            provided["data_start_year"],
+        )
+    )
     if fitting_params:
         calculation_metadata["fitting_params"] = f"dict(keys={','.join(sorted(fitting_params))})"
     outputs = tuple(
