@@ -18,6 +18,10 @@ This document organization does not change the project's licensing terms.
 The Rust routines include code derived from Cephes, SciPy/xsf, NumPy, and Boost.Math.
 Their terms remain separate from the project's primary license.
 In particular, the Lanczos coefficients retain the Boost Software License 1.0.
+The Thornthwaite and Hargreaves PET functions (`eto_thornthwaite` and `eto_hargreaves`,
+with their helpers in `src/climate_indices/drought/eto.py`) derive from
+[PyETo](https://github.com/woodcrafty/PyETo), which is BSD-3-Clause; the crate's `eto.rs` is a port of them.
+The FAO-56 Penman-Monteith function (`pm_eto`) carries no PyETo credit, and this notice does not cover it.
 The [third-party notices](https://github.com/monocongo/climate_indices/blob/main/THIRD_PARTY_NOTICES.md)
 identify the components and contain their complete license texts and provenance URLs.
 Existing source-file legal notices remain in place.
