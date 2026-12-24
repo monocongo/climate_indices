@@ -1941,6 +1941,9 @@ def test_jonking93_variants_refuse_a_record_that_does_not_support_the_text(
 
 def test_jonking93_variants_print_the_numbers_of_the_report(built: Path) -> None:
     entries = _entries(built)
+    # on NCEI's inputs, by the Section 4 category rule
+    same = [entries[f"jk-{variant}-ncei-same"]["text"] for variant in ("as-published", "all-three")]
+    assert same == ["93.5", "97.4"]
     cells = {
         (variant, recursion): [
             entries[f"jk-{variant}-{recursion}-{name}"]["text"] for name in ("mae", "max-d", "over-5")

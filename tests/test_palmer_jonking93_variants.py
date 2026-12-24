@@ -46,8 +46,10 @@ def test_pins_are_those_of_the_registered_recipe():
 
 def test_written_inputs_keep_whole_years_and_every_digit(tmp_path):
     values = np.linspace(0.1, 3.0, 26).reshape(1, 26) / 3
-    assert variants.write_inputs(tmp_path, precips=values, pet=values, awc=np.array([6.0])) == 24
+    assert variants.write_inputs(tmp_path, precips=values, pet=values / 7, awc=np.array([6.1])) == 24
     np.testing.assert_array_equal(np.loadtxt(tmp_path / "precip_in.txt"), values[0, :24])
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "pet_in.txt"), values[0, :24] / 7)
+    assert float((tmp_path / "awc.txt").read_text()) == 6.1
 
 
 @pytest.fixture(scope="module")

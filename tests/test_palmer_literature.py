@@ -578,24 +578,29 @@ def test_h2_cafec_coefficients_follow_from_the_printed_means() -> None:
 def test_k_prime_follows_from_the_printed_means(region: str, python_path: None) -> None:
     """The library's Equation 26, fed Table 2's means and Table 9's D-bar, gives Table 9's K'.
 
-    One year is enough: with every coefficient zero, P-hat is 0 and that year's P is its mean departure.
+    With every coefficient zero, P-hat is 0 and the departures are P itself: two years at 0.5 and 1.5 of D-bar.
     """
     means = _region(_rows("table2_long_term_means.csv"), region)
     table9 = _region(_rows("table9_k_factors.csv"), region)
     dbar, printed = _col(table9, "d_bar_in"), _col(table9, "k_prime")
-    prepared = palmer._initialize_prepared(dbar, np.zeros(12), 10.0, 2000, 2000, 2000)
+    prepared = palmer._initialize_prepared(
+        np.concatenate([0.5 * dbar, 1.5 * dbar]), np.zeros(24), 10.0, 2000, 2000, 2001
+    )
     for name in ("alpha", "beta", "gamma", "delta"):
         setattr(prepared, name, np.zeros((12, 1)))
     for name in ("prdat", "spdat", "pldat"):
-        setattr(prepared, name, np.zeros((1, 12, 1)))
+        setattr(prepared, name, np.zeros((2, 12, 1)))
     for total, column in (("petsum", "pe"), ("rsum", "r"), ("rosum", "ro"), ("psum", "p"), ("tlsum", "l")):
         setattr(prepared, total, _col(means, f"{column}_in").reshape(12, 1))
     palmer._calc_zindex_factors(prepared)
     library_dbar, k_prime = palmer._calc_k_prime_and_dbar(prepared)
     np.testing.assert_allclose(library_dbar[:, 0], dbar, rtol=1e-12)
     for index, (row, value) in enumerate(zip(means, k_prime[:, 0], strict=True)):
-        excess = _TABLE9_EQ26_EXCEEDS.get((region, index + 1), 0.0)
-        assert abs(value - printed[index]) <= max(_eq26_terms(row, dbar[index])[1], excess + 0.0005), index + 1
+        deviation, bound = abs(value - printed[index]), _eq26_terms(row, dbar[index])[1]
+        if excess := _TABLE9_EQ26_EXCEEDS.get((region, index + 1)):
+            assert bound < deviation == pytest.approx(excess, abs=0.0005), index + 1
+        else:
+            assert deviation <= bound, index + 1
 
 
 @pytest.mark.parametrize("region", ["western_kansas", "central_iowa"])
