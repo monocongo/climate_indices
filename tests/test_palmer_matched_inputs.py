@@ -48,14 +48,16 @@ def test_pe_is_zero_at_or_below_freezing(temperature):
     np.testing.assert_array_equal(pe, 0.0)
 
 
-def test_pe_between_freezing_and_eighty_is_thornthwaite_in_fahrenheit():
-    # July of 1895 at 79.9 F, one division, worked from the formula with scalar arithmetic
+# the day length's arc tangent is positive in winter, and pi is added when it is negative
+@pytest.mark.parametrize(("month", "phi", "pi"), [(1, -0.3865982, 0.0), (7, 0.3916645, 3.141593)])
+def test_pe_between_freezing_and_eighty_is_thornthwaite_in_fahrenheit(month, phi, pi):
+    # 1895 at 79.9 F, one division, worked from the formula with scalar arithmetic
     b, h, tla = 1.6432, 72.7011, -0.6899
-    daylight = math.atan(math.sqrt(1 - (0.3916645 * tla) ** 2) / (0.3916645 * tla)) + 3.141593
+    daylight = math.atan(math.sqrt(1 - (phi * tla) ** 2) / (phi * tla)) + pi
     daylight = (daylight + 0.0157) / 1.57
     expected = math.exp(-3.863233 + b * 1.715598 - b * math.log(h) + b * math.log(79.9 - 32)) * daylight * 31
     pe = matched.potential_evapotranspiration(np.full((1, 12), 79.9), _soil(b, h, tla))
-    assert pe[0, 6] == pytest.approx(expected, rel=1e-12)
+    assert pe[0, month - 1] == pytest.approx(expected, rel=1e-12)
 
 
 def test_pe_from_eighty_up_uses_the_sine_curve_and_not_the_constants():
@@ -286,11 +288,25 @@ def test_records_come_from_a_clean_commit_and_the_named_files(name, request):
     }
 
 
+def test_program_record_names_the_pinned_sources(programs_record):
+    assert programs_record["programs"] == {
+        key: {"path": relative, "sha256": digest} for key, (relative, digest) in programs.PROGRAMS.items()
+    }
+
+
 @pytest.mark.parametrize("index", _INDEXES)
 def test_library_gives_the_product_to_its_two_decimals_from_1895_to_2022(record, index):
     found = record["matched"]["1895-2022"][index]
     assert (found["months"], found["over_0.0051"]) == (528_384, 0)
     assert found["max_abs"] <= 0.0051
+    # values so near a rounding boundary that they round to the next hundredth
+    assert found["rounded_to_another_hundredth"] == {"pdsi": 36, "phdi": 43, "pmdi": 51, "z": 28}[index]
+
+
+def test_a_value_just_past_a_rounding_boundary_counts_as_another_hundredth():
+    published = np.array([[0.12, 0.12, -0.12, 0.12, np.nan]])
+    library = np.array([[0.1249, 0.125002, -0.125002, 0.115, 0.5]])
+    assert matched.rounded_to_another_hundredth(library=library, published=published) == 2
 
 
 def test_every_later_difference_is_in_the_last_24_months(record):

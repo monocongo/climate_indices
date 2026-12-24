@@ -261,6 +261,12 @@ def difference(library: np.ndarray, published: np.ndarray) -> dict[str, float | 
     }
 
 
+def rounded_to_another_hundredth(library: np.ndarray, published: np.ndarray) -> int:
+    """Months more than half a hundredth from a two-decimal value, however little."""
+    gap = np.abs(library - published)
+    return int((gap[np.isfinite(gap)] > 0.005 + 1e-9).sum())  # the allowance is for the binary form of 0.005
+
+
 def same_category(library: np.ndarray, published: np.ndarray) -> dict[str, float]:
     """:func:`study.same_category`, to the six decimals of this record."""
     return {rule: _number(share) for rule, share in study.same_category(library, published).items()}
@@ -278,6 +284,7 @@ def by_period(library: Series, product: Series) -> dict[str, dict[str, Any]]:
         for name in INDEXES:
             a, b = library[name][:, months], product[name][:, months]
             out[period][name] = difference(a, b)
+            out[period][name]["rounded_to_another_hundredth"] = rounded_to_another_hundredth(a, b)
             if name != "z":  # the classes are the index's, not the anomaly's
                 out[period][name]["same_category"] = same_category(a, b)
     return out
