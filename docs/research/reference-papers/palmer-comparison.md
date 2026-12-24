@@ -85,7 +85,7 @@ Median over divisions of the per-division mean absolute difference (MAE), the la
 
 The medians are of per-division MAEs, not the pooled median absolute difference of 0.0127 that `VALIDATION.md` reports for `pdsi()` against nClimDiv. The scPDSI pairs against nClimDiv are characterization only: nClimDiv uses fixed national factors and scPDSI self-calibrates. The PHDI and PMDI rows are in `results/exploratory.json`.
 
-**Follow-up, 2026-12-24 ([#1644](https://github.com/monocongo/climate_indices/issues/1644)): the nClimDiv rows measure the inputs.** The PE that every run here reads comes from NCEI's 1998 heat-index constants, and the record stops in 2022. On NCEI's current inputs `pdsi()` matches the product's PDSI, PHDI, PMDI and Z-Index to two decimals in all 528,384 months of 1895-2022. The constants alone account for 98.8% of the months more than 0.05 away. See [`palmer-matched-inputs.md`](palmer-matched-inputs.md). The table keeps the registered inputs.
+**Follow-up, 2026-12-24 ([#1644](https://github.com/monocongo/climate_indices/issues/1644)): the nClimDiv rows measure the inputs.** The PE that every run here reads comes from NCEI's 1998 heat-index constants, and the record stops in 2022. On NCEI's current inputs `pdsi()` is within 0.0051 of the product's PDSI, PHDI, PMDI and Z-Index in all 528,384 months of 1895-2022. The constants alone account for 98.8% of the months more than 0.05 away. See [`palmer-matched-inputs.md`](palmer-matched-inputs.md). The table keeps the registered inputs.
 
 ### Post hoc: `pdi.f` run one division per process
 

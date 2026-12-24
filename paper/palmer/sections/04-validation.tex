@@ -38,7 +38,7 @@ For central Iowa, 1930 to 1962, the count is \ledger{literature-iowa-months-with
 This is stage-level evidence, not a full-series validation from climate data.
 
 \subsection{The operational nClimDiv product}
-Given the temperature, precipitation, constants and PE formula that NCEI has published, the library matches the PDSI, PHDI, PMDI and Z-Index of the nClimDiv monthly files to their two decimals in each of the \ledger{matched-months} division-months from 1895 to 2022 (Table~\ref{tab:nclimdiv-inputs}).
+Given the temperature, precipitation, constants and PE formula that NCEI has published, the library matches the PDSI, PHDI, PMDI and Z-Index of the nClimDiv monthly files to within rounding in each of the \ledger{matched-months} division-months from 1895 to 2022 (Table~\ref{tab:nclimdiv-inputs}).
 No difference exceeds 0.0051; in \ledger{matched-rounding-pdsi} PDSI months the library's value lies just past a rounding boundary and rounds to the next hundredth.
 The comparison takes NCEI's PE inputs as given, so it tests the water balance, the coefficients and the recursion, but not PE.
 It is post hoc: we knew the outcome from an earlier check.

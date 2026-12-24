@@ -252,8 +252,8 @@ The climate-indices PDSI row reproduces the figures recorded in `VALIDATION.md`
 (median 0.0127, 86.2% within 0.05). NCEI publishes two decimals and the fixture
 inputs are not byte-identical to NCEI's, so the practical floor is near 0.013.
 (Corrected 2026-12-24: this is not a floor. The fixture's PE comes from NCEI's
-1998 constants; on NCEI's current inputs the library matches the
-product to its two decimals. See [the matched-input study](../research/reference-papers/palmer-matched-inputs.md).)
+1998 constants; on NCEI's current inputs the library is within
+0.0051 of the product in every month of 1895-2022. See [the matched-input study](../research/reference-papers/palmer-matched-inputs.md).)
 
 Cumulative fixes to xclim, PDSI against NCEI:
 

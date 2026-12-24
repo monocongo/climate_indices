@@ -15,7 +15,7 @@
 
 **Question.** The registered comparison gives the library inputs that differ from the ones behind nClimDiv: PE from heat-index constants dated 1998, and a record that stops in December 2022. How much of the difference from the product comes from those inputs?
 
-**Answer.** All of it. Given NCEI's inputs, the library gives the product's PDSI, PHDI, PMDI and Z-Index to its two published decimals in all 528,384 division-months of 1895-2022. To November 2026 (544,552 months) 137 PDSI and 3 PHDI months differ, all in the last 24 months of the record, and PMDI and Z differ in none.
+**Answer.** All of it. Given NCEI's inputs, the library gives the product's PDSI, PHDI, PMDI and Z-Index within 0.0051, the rounding of the published values, in all 528,384 division-months of 1895-2022. To November 2026 (544,552 months) 137 PDSI and 3 PHDI months differ, all in the last 24 months of the record, and PMDI and Z differ in none.
 
 **What it is not.** It is not independent validation: the library follows NCEI's public program, and the PE agrees with NCEI's by construction. It tests the water balance, the weighting and the recursion *given NCEI's inputs*.
 
@@ -73,7 +73,7 @@ These values are temporary. With the inputs held fixed, NCEI's later program was
 The published Z-Index has two decimals, so a recursion fed with it cannot match exactly; a month agrees here within 0.025.
 
 - The `pdi.f` recursion on the published Z gives the published PDSI in 99.7% of months, the Wells recursion in 94.6%.
-- Where the two recursions differ on NCEI's inputs (33,635 months), the product is nearer the `pdi.f` recursion in 96.6%, and equals it to two decimals in all.
+- Where the two recursions differ on NCEI's inputs (33,635 months), the product is nearer the `pdi.f` recursion in 96.6%, and is within 0.0051 of it in all.
 - In the 181 months that can tell whether the dry candidate X2 is kept at zero or recomputed when X1 establishes a spell, the product follows zero in 181 and recomputation in 10 (some months satisfy both).
 
 ### 4.4 NCEI's programs

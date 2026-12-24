@@ -11,7 +11,7 @@ the two entry points hold different validation status (see VALIDATION.md's
   qualified independent external-product validation. NCEI publishes two
   decimal places, and the committed PE comes from heat-index constants dated
   1998, which NCEI has since revised. On NCEI's current inputs ``pdsi()``
-  matches the product to two decimals (``palmer-matched-inputs.md``).
+  is within 0.0051 of the product in every month of 1895-2022 (``palmer-matched-inputs.md``).
 - ``scpdsi()`` self-calibrates duration and K-prime factors per division while
   nClimDiv does not, so the same comparison is characterization only --
   expected divergence, not a defect. ``tests/test_scpdsi.py`` checks reference

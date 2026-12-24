@@ -143,8 +143,8 @@ validation comes from the NOAA NCEI nClimDiv comparison in
 through December 2022, median absolute difference 0.0127 with 86.2% of months
 within 0.05. The comparison is qualified because NCEI publishes two decimal
 places and the committed PE comes from the heat-index constants of 1998, which
-NCEI has since revised. On NCEI's current inputs `pdsi()` matches the product to
-its two decimals ([study](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/palmer-matched-inputs.md)).
+NCEI has since revised. On NCEI's current inputs `pdsi()` is within 0.0051 of
+the product in every month of 1895-2022 ([study](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/palmer-matched-inputs.md)).
 
 Stage-level evidence from the literature is in `tests/test_palmer_literature.py`
 (also marked `validation`): it checks the water balance, CAFEC coefficients, K
