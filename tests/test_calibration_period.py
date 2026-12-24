@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import warnings
 
+import dask
 import numpy as np
 import pandas as pd
 import pytest
@@ -13,7 +14,13 @@ import climate_indices as ci
 from climate_indices import compute
 from climate_indices._calibration_period import CalibrationPeriod, CalibrationPeriodError, resolve_calibration_period
 from climate_indices.drought import indices, palmer
-from climate_indices.exceptions import CalibrationPeriodClampedWarning, InvalidArgumentError, ShortCalibrationWarning
+from climate_indices.exceptions import (
+    CalibrationPeriodClampedWarning,
+    InvalidArgumentError,
+    PeriodicityError,
+    ShortCalibrationWarning,
+)
+from climate_indices.xarray_adapter import xarray_adapter
 
 MONTHLY = compute.Periodicity.monthly
 DAILY = compute.Periodicity.daily
@@ -554,3 +561,169 @@ class TestAllMissingInput:
         indices.eddi(partial, 1, 2000, 2000, 2010, MONTHLY)
         with pytest.raises(CalibrationPeriodError):
             indices.eddi(partial, 1, 2000, 2000, 2011, MONTHLY)
+
+
+def _forbid_compute(*_: object, **__: object) -> None:
+    raise AssertionError("the Dask graph was evaluated by the call")
+
+
+def _lazy(data: xr.DataArray) -> xr.DataArray:
+    return data.chunk({dim: -1 if dim == "time" else 1 for dim in data.dims})
+
+
+def _record_grid(end: str, frequency: str, cells: dict[str, int]) -> xr.DataArray:
+    """A record from 2000-01-01 to ``end`` over the given cell dimensions."""
+    time = pd.date_range("2000-01-01", end, freq=frequency)
+    values = np.random.default_rng(0).gamma(2.0, 30.0, size=(time.size, *cells.values()))
+    return xr.DataArray(values, coords={"time": time}, dims=("time", *cells), attrs={"units": "mm"})
+
+
+class TestLazyInputRejectsAtTheCall:
+    """An index that rejects an uncovered window does so at the call on Dask input too (#1969)."""
+
+    INDICES = [ci.eddi, ci.percentage_of_normal]
+    LAYOUTS = [{}, {"x": 2}, {"lat": 2, "lon": 2}]
+
+    @pytest.mark.parametrize("cells", LAYOUTS, ids=["series", "x", "lat-lon"])
+    @pytest.mark.parametrize(
+        ("end", "frequency", "arguments"),
+        [
+            ("2009-12-31", "MS", {"calibration_year_initial": 1990, "calibration_year_final": 2005}),
+            ("2009-12-31", "MS", {"calibration_year_initial": 2002, "calibration_year_final": 2010}),
+            ("2009-12-31", "MS", {"calibration_year_initial": 2005, "calibration_year_final": 2002}),
+            # the kernel numbers the record 1980-1989, so the coordinate's own years do not cover it
+            (
+                "2009-12-31",
+                "MS",
+                {"data_start_year": 1980, "calibration_year_initial": 2002, "calibration_year_final": 2005},
+            ),
+            ("2002-12-31", "D", {"calibration_year_initial": 1999, "calibration_year_final": 2001}),
+            ("2002-12-31", "D", {"calibration_year_initial": 2001, "calibration_year_final": 2003}),
+        ],
+        ids=["before", "past the end", "reversed", "shifted start", "daily before", "daily past the end"],
+    )
+    @pytest.mark.parametrize("index", INDICES)
+    def test_the_error_is_the_eager_one_and_nothing_is_computed(self, index, end, frequency, arguments, cells):
+        data = _record_grid(end, frequency, cells)
+        chunked = _lazy(data)
+        with pytest.raises(CalibrationPeriodError) as eager:
+            index(data, 3, **arguments)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(CalibrationPeriodError) as lazy:
+            index(chunked, 3, **arguments)
+        assert str(lazy.value) == str(eager.value)
+        assert lazy.value.argument_name == eager.value.argument_name
+
+    @pytest.mark.parametrize("index", INDICES)
+    def test_positional_years_are_checked(self, index):
+        data = _lazy(_record_grid("2009-12-31", "MS", {"x": 2}))
+        with pytest.raises(CalibrationPeriodError, match="calibration start year"):
+            index(data, 3, 2000, 1990, 2005)
+
+    def test_the_deprecated_percentage_of_normal_keywords_are_checked(self):
+        data = _lazy(_record_grid("2009-12-31", "MS", {"x": 2}))
+        with pytest.warns(DeprecationWarning), pytest.raises(CalibrationPeriodError, match="calibration start year"):
+            ci.percentage_of_normal(data, 3, calibration_start_year=1990, calibration_end_year=2005)
+
+    @pytest.mark.parametrize(
+        ("end", "frequency", "arguments", "years"),
+        [
+            ("2009-12-31", "MS", {}, (2000, 2009)),
+            ("2009-12-31", "MS", {"calibration_year_initial": 2002, "calibration_year_final": 2005}, (2002, 2005)),
+            # a partial final year counts as a record year. The daily record's 1098 days fill only three
+            # 366-day years, and the calendar conversion pads its two days of 2003 to a fourth.
+            ("2010-01-31", "MS", {"calibration_year_initial": 2000, "calibration_year_final": 2010}, (2000, 2010)),
+            ("2003-01-02", "D", {"calibration_year_initial": 2000, "calibration_year_final": 2003}, (2000, 2003)),
+        ],
+        ids=["inferred", "inside", "partial final year", "daily partial final year"],
+    )
+    @pytest.mark.parametrize("index", INDICES)
+    def test_a_window_the_record_covers_keeps_its_years_and_values(self, index, end, frequency, arguments, years):
+        data = _record_grid(end, frequency, {"lat": 2, "lon": 2})
+        with dask.config.set(scheduler=_forbid_compute):
+            lazy = index(_lazy(data), 3, **arguments)
+        assert lazy.attrs["calibration_year_initial"] == years[0]
+        assert lazy.attrs["calibration_year_final"] == years[1]
+        np.testing.assert_array_equal(lazy.transpose(*data.dims).values, index(data, 3, **arguments).values)
+
+    @pytest.mark.parametrize("index", INDICES)
+    def test_a_grid_without_cells_agrees_with_eager_input(self, index):
+        window = {"calibration_year_initial": 1990, "calibration_year_final": 2005}
+        # the kernel runs once per cell here, so without a cell nothing rejects the window
+        no_cells = _record_grid("2009-12-31", "MS", {"x": 0})
+        for data in (no_cells, _lazy(no_cells)):
+            assert index(data, 3, **window).compute().shape == (120, 0)
+        # a spatial block goes to the kernel whole, even when it is empty
+        empty_block = _record_grid("2009-12-31", "MS", {"lat": 0, "lon": 2})
+        for data in (empty_block, _lazy(empty_block)):
+            with pytest.raises(CalibrationPeriodError, match="calibration start year"):
+                index(data, 3, **window)
+
+    @pytest.mark.parametrize("kernel", [indices.eddi, indices.percentage_of_normal])
+    def test_an_empty_block_has_no_cells_for_a_per_cell_registration(self, kernel):
+        # a bare registration runs the kernel once per cell at any rank, so an empty block never reaches it
+        index = xarray_adapter()(kernel)
+        empty_block = _record_grid("2009-12-31", "MS", {"lat": 0, "lon": 2})
+        for data in (empty_block, _lazy(empty_block)):
+            assert index(data, 3, 2000, 1990, 2005, MONTHLY).compute().shape == (120, 0, 2)
+
+    @pytest.mark.parametrize(
+        ("arguments", "expected"),
+        [
+            ((3, 2000, 1990, 2005, "monthly"), PeriodicityError),
+            ((0, 2000, 1990, 2005, MONTHLY), InvalidArgumentError),
+            ((3, None, 2005, 2002, MONTHLY), CalibrationPeriodError),
+            ((3, None, 2002, 2005, MONTHLY), TypeError),
+        ],
+        ids=["periodicity", "scale before window", "reversed, no start year", "no start year"],
+    )
+    @pytest.mark.parametrize("kernel", [indices.eddi, indices.percentage_of_normal])
+    def test_a_custom_registration_raises_the_eager_error(self, kernel, arguments, expected):
+        # a bare registration declares no validators, so the kernel's own argument checks decide
+        index = xarray_adapter()(kernel)
+        data = _record_grid("2009-12-31", "MS", {"x": 2})
+        chunked = _lazy(data)
+        with pytest.raises(expected) as eager:
+            index(data, *arguments)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(expected) as lazy:
+            index(chunked, *arguments)
+        # raises() accepts a subclass, and two of the expected types derive from a third
+        assert eager.type is lazy.type is expected
+        assert str(lazy.value) == str(eager.value)
+
+    def test_an_empty_series_is_not_a_grid_without_cells(self):
+        # the series is still one call to the kernel, which rejects the reversed window
+        index = xarray_adapter()(indices.eddi)
+        data = _record_grid("2009-12-31", "MS", {}).isel(time=slice(0))
+        for empty in (data, data.chunk()):
+            with pytest.raises(CalibrationPeriodError, match="initial year"):
+                index(empty, 3, 2000, 2005, 2002, MONTHLY)
+
+    def test_a_missing_argument_is_left_to_the_kernel(self):
+        index = xarray_adapter()(indices.eddi)
+        data = _record_grid("2009-12-31", "MS", {"x": 2})
+        lazy = index(_lazy(data), 3)
+        with pytest.raises(TypeError, match="missing"):
+            lazy.compute()
+
+    def test_a_missing_time_dimension_is_left_to_xarray(self):
+        # without inference nothing has checked the dimension; the KeyError of a sizes lookup is not a ValueError
+        index = xarray_adapter(infer_params=False)(indices.eddi)
+        data = xr.DataArray(np.ones(24), dims=("x",)).chunk()
+        with pytest.raises(ValueError) as error:
+            index(data, 3, 2000, 2000, 2001, MONTHLY)
+        # a dimension read as empty would raise this subclass instead
+        assert not isinstance(error.value, CalibrationPeriodError)
+
+    @pytest.mark.filterwarnings("ignore::climate_indices.exceptions.BetaFeatureWarning")
+    @pytest.mark.parametrize("name", ["spi", "spei", "spai"])
+    def test_a_clamping_index_still_reports_the_clamped_years(self, name):
+        data = _lazy(_record_grid("2009-12-31", "MS", {"x": 2}))
+        window = {"calibration_year_initial": 1990, "calibration_year_final": 2005}
+        calls = {
+            "spi": lambda: ci.spi(data, 3, GAMMA, **window),
+            "spei": lambda: ci.spei(data, data / 2, 3, GAMMA, **window),
+            "spai": lambda: ci.spai(data, 3, PEARSON, **window),
+        }
+        with dask.config.set(scheduler=_forbid_compute):
+            result = calls[name]()
+        assert (result.attrs["calibration_year_initial"], result.attrs["calibration_year_final"]) == (2000, 2009)

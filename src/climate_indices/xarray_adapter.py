@@ -1542,6 +1542,12 @@ _KERNEL_REGISTRY_KEYS: dict[Callable[..., Any], str] = {
 }
 
 
+# The kernels that reject a Calibration Period the record does not cover, by function identity.
+# The output labels assume a clamped window, so Dask input to these is checked at the call.
+# The flood indices also reject one, by window rules of their own, and are not checked here.
+_REJECTING_KERNELS: tuple[Callable[..., Any], ...] = (indices.eddi, indices.percentage_of_normal)
+
+
 @dataclass(frozen=True)
 class _AdapterSpec:
     """One ``xarray_adapter`` registration: its declared options bound to the wrapped function."""
@@ -2006,8 +2012,38 @@ def _apply_kernel(
     return _finalize_result(spec=spec, result=result_da, prepared=prepared, valid_kwargs=valid_kwargs)
 
 
+def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> None:
+    """Raise a rejecting kernel's Calibration Period error before its lazy graph is built (#1969).
+
+    The kernel checks its window only when a block runs, so the call would otherwise return output
+    labelled with years that were never used. The check needs the length of the time axis, not a value.
+    """
+    if not any(spec.func is kernel for kernel in _REJECTING_KERNELS):
+        return
+    input_da = prepared.input_da
+    if spec.time_dim not in input_da.dims:
+        return  # apply_ufunc raises for the missing core dimension
+    no_cells = any(size == 0 for dim, size in input_da.sizes.items() if dim != spec.time_dim)
+    if no_cells and not _uses_spatial_kernel(spec=spec, input_da=input_da):
+        return  # the kernel runs once per cell, so without a cell nothing rejects the window
+    parameters = prepared.provenance.parameters or {}
+    names = ("scale", "periodicity", "data_start_year", "calibration_year_initial", "calibration_year_final")
+    if any(name not in parameters for name in names):
+        return  # the kernel reports a missing argument
+    scale, periodicity, data_start_year, initial, final = (parameters[name] for name in names)
+    # the kernel checks these two before its window, and a custom registration may not have
+    indices._validate_periodicity(periodicity)
+    indices._validate_scale(scale, periodicity)
+    plan = prepared.calendar_plan
+    n_steps = plan.all_leap_length if plan is not None else input_da.sizes[spec.time_dim]
+    # like the kernel, count a partial final year as a year of the record
+    n_years = -(-n_steps // periodicity.period_length)
+    resolve_calibration_period(data_start_year, n_years, initial, final, policy="reject")
+
+
 def _run_dask(spec: _AdapterSpec, *, prepared: _PreparedCall) -> xr.DataArray:
     """Dask execution: lazy ``apply_ufunc`` with the same kernel keywords as the in-memory path."""
+    _reject_uncovered_window(spec=spec, prepared=prepared)
     result_da = _apply_kernel(spec=spec, prepared=prepared, valid_kwargs=_kernel_kwargs(prepared), parallel_dask=True)
     # NaN metrics are omitted for Dask: they would trigger a compute
     _log_completion(spec=spec, input_da=prepared.input_da, result_da=result_da, dask_backed=True)
@@ -2249,6 +2285,11 @@ def xarray_adapter(
 
     The public decorator interface and NumPy passthrough behavior are stable
     from 3.1.0 (ADR-0012).
+
+    When the record does not cover the Calibration Period, a Dask-backed call to
+    ``indices.eddi`` or ``indices.percentage_of_normal`` raises ``CalibrationPeriodError``
+    before the graph is built. The lookup is by function identity, so a wrapper around one
+    of them raises it only at compute.
 
     Args:
         calendar: Fixed periodicity, the parameter name holding an inferred/explicit
