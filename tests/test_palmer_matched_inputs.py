@@ -22,7 +22,8 @@ _INDEXES = ("pdsi", "phdi", "pmdi", "z")
 
 def _load(name: str):
     spec = importlib.util.spec_from_file_location(f"palmer_matched_{name}", _STUDY / f"{name}.py")
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -259,6 +260,24 @@ def test_process_comparison_counts_which_run_matches_the_product():
         "one_process_share": 0.0,
         "per_division_share": 1.0,
     }
+
+
+def test_each_program_run_has_its_own_scratch_directory(tmp_path, monkeypatch):
+    used = []
+
+    def document(archive, *, work):
+        assert work.is_dir()
+        used.append(work)
+
+    monkeypatch.setattr(matched, "HERE", tmp_path)
+    monkeypatch.setattr(programs, "programs_document", document)
+    monkeypatch.setattr(matched, "write_record", lambda path, content, *, allow_dirty: content())
+    monkeypatch.setattr(programs.structlog, "configure", lambda **_: None)  # it would leak into other tests
+    (tmp_path / "work").mkdir()
+    for _ in range(2):
+        programs.main(["--inputs", str(tmp_path)])
+    assert used[0] != used[1]
+    assert list((tmp_path / "work").iterdir()) == []
 
 
 # --- the stored records -----------------------------------------------------

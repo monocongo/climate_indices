@@ -13,7 +13,7 @@ No NCEI source, input or output is stored in the repository. ``--inputs`` names 
 
 usage:
     ncei_programs.py --inputs DIR [--results DIR] [--allow-dirty]
-        needs gfortran; builds and runs in work/, and writes RESULTS/ncei-programs.json.
+        needs gfortran; builds and runs in a temporary directory of work/, and writes RESULTS/ncei-programs.json.
 """
 
 from __future__ import annotations
@@ -271,11 +271,11 @@ def programs_document(archive: Path, *, work: Path) -> dict[str, Any]:
             job.result()
     outputs = {name: read_v2(work / "v2/meta" / file, divisions, months) for name, file in V2_FILES.items()}
     cut = {name: read_v2(work / "v2-to-2022/meta" / file, divisions, PAPER_MONTHS) for name, file in V2_FILES.items()}
-    same_order = [
+    same_order = all(
         sorted((work / "v2/meta" / file).read_text().splitlines())
         == sorted((work / "v2-reversed/meta" / file).read_text().splitlines())
         for file in V2_OUTPUTS
-    ]
+    )
     v2_pe = read_v2(work / "v2/meta/pedat.div", divisions, months)
     awc = soils[2024][:, 0] + 1.0
     library = matched.run_library(precips, pet, awc)
@@ -321,7 +321,7 @@ def programs_document(archive: Path, *, work: Path) -> dict[str, Any]:
                 "over_0.0051": int((np.abs(v2_pe - pet) > PUBLISHED).sum()),
                 "max_abs": matched._number(np.abs(v2_pe - pet).max()),
             },
-            "outputs_unchanged_in_reversed_division_order": all(same_order),
+            "outputs_unchanged_in_reversed_division_order": same_order,
             "record_cut_in_2022_then_extended": after_extension(
                 cut=cut, library_cut=library_cut, extended=outputs, limit=0.0101
             ),
@@ -337,11 +337,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--allow-dirty", action="store_true")
     arguments = parser.parse_args(argv)
     structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.WARNING))
-    matched.write_record(
-        arguments.results / RECORD.name,
-        lambda: programs_document(arguments.inputs, work=matched.HERE / "work"),
-        allow_dirty=arguments.allow_dirty,
-    )
+    scratch = matched.HERE / "work"
+    scratch.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=scratch) as work:  # two runs at once must not share files
+        matched.write_record(
+            arguments.results / RECORD.name,
+            lambda: programs_document(arguments.inputs, work=Path(work)),
+            allow_dirty=arguments.allow_dirty,
+        )
 
 
 if __name__ == "__main__":

@@ -39,9 +39,27 @@ def test_loss_edit_floors_the_recorded_loss_and_needs_exactly_one_line():
 
 
 def test_pins_are_those_of_the_registered_recipe():
-    commit, image = variants.pins()
     recorded = json.loads((ROOT / "intercomparison/studies/refimpl-31-palmer/results/inputs.json").read_text())
-    assert (commit, image) == tuple(recorded["runs"]["jonking93"][key] for key in ("upstream_commit", "image"))
+    registered = recorded["runs"]["jonking93"]
+    assert variants.pins() == (registered["upstream_commit"], registered["image"])
+
+
+def test_each_run_has_its_own_scratch_directory(tmp_path, monkeypatch):
+    used = []
+
+    def document(archive, *, work):
+        assert work.is_dir()
+        used.append(work)
+
+    monkeypatch.setattr(variants, "HERE", tmp_path)
+    monkeypatch.setattr(variants, "variants_document", document)
+    monkeypatch.setattr(variants.matched, "write_record", lambda path, content, *, allow_dirty: content())
+    monkeypatch.setattr(variants.structlog, "configure", lambda **_: None)  # it would leak into other tests
+    (tmp_path / "work").mkdir()
+    for _ in range(2):
+        variants.main(["--inputs", str(tmp_path)])
+    assert used[0] != used[1]
+    assert list((tmp_path / "work").iterdir()) == []
 
 
 def test_written_inputs_keep_whole_years_and_every_digit(tmp_path):

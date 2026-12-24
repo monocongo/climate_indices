@@ -18,7 +18,7 @@ upstream recursion and with the library's recursion on the same Z.
 usage:
     variants.py --inputs DIR [--results DIR] [--allow-dirty]
         DIR has NCEI's files, as for matched.py. Needs git, docker and the network for the upstream clone.
-        Writes RESULTS/variants.json.
+        Runs in a temporary directory of work/, and writes RESULTS/variants.json.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess  # nosec B404 # git and docker, with literal arguments and no shell
 import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -181,11 +182,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--allow-dirty", action="store_true")
     arguments = parser.parse_args(argv)
     structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.WARNING))
-    matched.write_record(
-        arguments.results / RECORD.name,
-        lambda: variants_document(arguments.inputs, work=HERE / "work"),
-        allow_dirty=arguments.allow_dirty,
-    )
+    scratch = HERE / "work"
+    scratch.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=scratch) as work:  # two runs at once must not share files
+        matched.write_record(
+            arguments.results / RECORD.name,
+            lambda: variants_document(arguments.inputs, work=Path(work)),
+            allow_dirty=arguments.allow_dirty,
+        )
 
 
 if __name__ == "__main__":
