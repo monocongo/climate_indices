@@ -2157,6 +2157,11 @@ fill a missing month with a constant monthly value before the computation.
 `scpdsi()` has its own rules:
 
 - A month missing in the calibration period raises `ConvergenceError`.
+- A calendar month whose mean absolute moisture departure is about 6 inches (150 mm) or
+  more also raises `ConvergenceError`. K-prime is then zero or negative, which would
+  reverse the sign of the anomalies. Sharp monsoon climates can reach this. Palmer (1965,
+  p. 50) places very humid regions outside the design of the method. Precipitation passed
+  in millimeters instead of inches has the same effect.
 - Any other missing month is NaN in all four outputs. The recursion treats it as
   the end of one record and the start of another, so the next month starts with no
   spell.

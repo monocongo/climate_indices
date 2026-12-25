@@ -115,6 +115,10 @@ names the causes. `pdsi()` does not change.
   with a `ClimateIndicesWarning`, which says what `scpdsi()` used in place of the step that
   the data do not support. One case is a side, wet or dry, with no usable duration factors;
   another is a calibration period too short for the longest of the ten intervals (48 months).
+- A location where K-prime is zero or negative in a calendar month now raises
+  `ConvergenceError`; before, `scpdsi()` returned values whose anomalies had the wrong sign in
+  that month. It needs a mean absolute departure of about 6 inches (150 mm), which sharp
+  monsoon climates can reach.
 - A month missing outside the calibration period is NaN, and the next month starts with no
   spell. Before, the recursion continued across it.
 - The module `climate_indices.drought.self_calibration` and its deprecated alias

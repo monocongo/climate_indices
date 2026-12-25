@@ -989,7 +989,10 @@ _SELFCAL_FAILURES = {
     SelfCalStatus.INVALID_MEANS: (
         "the calibration period has a missing month, or its water balance has a negative or infinite mean"
     ),
-    SelfCalStatus.KPRIME_NONPOSITIVE: "a K-prime factor is not positive",
+    SelfCalStatus.KPRIME_NONPOSITIVE: (
+        "a K-prime factor is not positive, because the moisture departures of a calendar month are too large "
+        "(precipitation and PET must be in inches)"
+    ),
     SelfCalStatus.NO_DEPARTURES: "no calendar month has a moisture departure other than zero",
     SelfCalStatus.TOO_SHORT: "the calibration period has no 12 consecutive months with data",
     SelfCalStatus.NO_DURATION_FACTORS: "neither dry nor wet spells give usable duration factors",
