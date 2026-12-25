@@ -30,11 +30,11 @@ The Rust crate `climate-indices` is not released again.
 - A daily xarray single series in `spi()` and `spei()`, and a daily or hourly one in
   `standardized_index()`, `energy.srepi()`, `energy.srli()` and
   `energy.standardized_demand_index()`, now emits a `ClimateIndicesWarning` if it **has
-  missing values** and its Calibration Period has **no observed February 29**, if it passes
-  the 30-year sample check, because every February 29 value in that fit is interpolated or
-  missing. The check reads the first input only, so not the PET of `spei()`. NumPy arrays, grids and Dask-backed inputs are not
-  checked, nor is a call with a complete `fitting_params` set or a positive
-  `pool_window_days` (#760).
+  missing values**, its Calibration Period has **no observed February 29**, and it passes the
+  30-year sample check, because every February 29 value in that fit is interpolated or
+  missing. The check reads the first input only, so not the PET of `spei()`. NumPy arrays,
+  grids and Dask-backed inputs are not checked, nor is a call with a complete
+  `fitting_params` set or a positive `pool_window_days` (#760).
 - A resumed `kbdi()`, `cffwis()`, FFMC, DMC, DC or `antecedent_precipitation_index()` state
   with a **boolean `trailing_gap_days`** now raises `InvalidArgumentError`. 3.4.0 read it as
   0 or 1 (#1929).
@@ -53,9 +53,9 @@ The Rust crate `climate-indices` is not released again.
   AWC, such as a -9999 missing code, as a 1-inch soil, with no warning. Such a cell of a
   spatial block is now NaN in all four outputs and counted in the `MissingDataWarning`, and a
   single location raises a `ConvergenceError` that names the AWC. A location with no
-  precipitation data is still NaN, with no error or warning about its AWC. A NaN AWC was already
-  missing. The command line and the xarray `pdsi()` change in the same way: they write or
-  return NaN for that cell (#1978).
+  precipitation data is still NaN, with no error or warning about its AWC. A NaN AWC was
+  already missing. The command line and the xarray `pdsi()` change in the same way: they write
+  or return NaN for that cell (#1978).
 - **`percentage_of_normal()`, `flood_index()` and `scpdsi()`** give the values that Python
   integers give when `data_start_year` or the calibration years are in a narrow NumPy integer
   type. 3.4.0 could overflow and calibrate on the wrong rows, with only a NumPy

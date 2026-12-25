@@ -32,8 +32,8 @@ sample check now counts observations in the years the fit actually uses.
 `spi()` and `spei()` on daily data, and `standardized_index()`,
 `energy.srepi()`, `energy.srli()` and `energy.standardized_demand_index()` on
 daily or hourly data, can also warn when the first input has no observed
-February 29 in the Calibration Period. In that case the fit uses interpolated values for
-that day in common years and missing values in leap years.
+February 29 in the Calibration Period. In that case the fit uses interpolated
+values for that day in common years and missing values in leap years.
 
 Pearson Type III, log-logistic and GEV fits now exclude grid cells missing
 throughout the record from the fit failure rate. A cell with observations
