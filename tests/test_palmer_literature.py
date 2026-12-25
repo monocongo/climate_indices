@@ -899,7 +899,9 @@ _ALLEY_X = [-4.75, 0.12, -0.17, 1.28, 0.85, 1.15, -0.11, -0.57, -1.47, 0.02, 1.3
 
 
 def test_pdi_recursion_reproduces_alley_table_2() -> None:
-    """A second author's worked example, with a drought that ends and one attempt that fails: 13 of 13 months.
+    """A second author's worked example, with a drought that ends and one attempt that fails.
+
+    The first printed X sets the state before it, so it is given; the other 12 months test the recursion.
 
     The bound is the rounding of Z/3 summed over the recursion's memory, 0.00167 / 0.103, and of X.
     """

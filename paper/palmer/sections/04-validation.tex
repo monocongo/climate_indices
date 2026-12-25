@@ -38,11 +38,11 @@ For central Iowa, 1930 to 1962, the count is \ledger{literature-iowa-months-with
 This is stage-level evidence, not a full-series validation from climate data.
 
 \subsection{The operational nClimDiv product}
-Given the temperature, precipitation, constants and PE formula that NCEI has published, the library matches the PDSI, PHDI, PMDI and Z-Index of the nClimDiv monthly files to within rounding in each of the \ledger{matched-months} division-months from 1895 to 2022 (Table~\ref{tab:nclimdiv-inputs}).
+Given the temperature and precipitation to \ledger{matched-last-month}, the constants and the PE formula that NCEI has published, the library matches the PDSI, PHDI, PMDI and Z-Index of the nClimDiv monthly files to within rounding in each of the \ledger{matched-months} division-months from 1895 to 2022 (Table~\ref{tab:nclimdiv-inputs}).
 No difference exceeds 0.0051; in \ledger{matched-rounding-pdsi} PDSI months the library's value lies just past a rounding boundary and rounds to the next hundredth.
 The comparison takes NCEI's PE inputs as given, so it tests the water balance, the coefficients and the recursion, but not PE.
 It is post hoc: we knew the outcome from an earlier check.
-Over the whole record, to \ledger{matched-last-month}, the PDSI differs in \ledger{matched-late-pdsi} months and the PHDI in \ledger{matched-late-phdi}, all in the last two years, where the product follows the end-of-record rule of NCEI's programs and not ours (Section~\ref{sec:implementation}).
+Over the whole record the PDSI differs in \ledger{matched-late-pdsi} months and the PHDI in \ledger{matched-late-phdi}, all in the last two years, where the product follows the end-of-record rule of NCEI's programs, not ours (Section~\ref{sec:implementation}).
 NCEI's later program, \texttt{pdi\_v2.f90}, compiled unchanged with control files that we rebuilt, gives the product within 0.01 in all \ledger{matched-record-months} months of each index. NCEI has not said whether it is the operational program.
 
 The inputs of the registered runs were older: the heat-index constants published with \texttt{pdi.f}, dated 1998, and a record that stops in 2022.
@@ -81,7 +81,7 @@ The library computes each division alone and shows no such dependence.
 This follows from the source, because arrays of a main program keep their values; our month counts come from one compiler on one platform.
 In the published build, one process and one process per division give a different Palmer category in \ledger{isolation-class-rerun} PDSI months.
 The operational product does not show this dependence.
-With NCEI's current inputs the two configurations of the published build give different PDSI values in \ledger{matched-isolation-months} months from 1895 to 2022. The product has the per-division value in every one of them and the one-process value in none.
+With NCEI's current inputs the two configurations of the published build give different PDSI values in \ledger{matched-isolation-months} months from 1895 to 2022. The product has the per-division value in all of them and the one-process value in none.
 This post hoc evidence is indirect, because NCEI has not said which program it runs.
 
 The skipped update was documented before this study.
@@ -101,8 +101,8 @@ Against \texttt{JonKing93/pdsi}, the first difference is in the water balance or
 Its PDSI differs beyond tolerance in every division, by up to about \ledger{h2b-pdsi-max-d} (Figure~\ref{fig:max-d}). Hypothesis H2b failed as expected.
 The median division mean absolute difference is \ledger{agree-library-python-pdsi--jonking93-pdsi-mae-short}.
 Three rules of the package account for most of this (post hoc).
-It records a soil-moisture loss that can be negative, forms one ratio of demand to supply per site instead of one per calendar month, and computes the calibration years in a separate water balance.
-With the library's recursion on its Z-Index, flooring the loss alone reduces the largest PDSI difference from \ledger{jk-as-published-library-max-d} to \ledger{jk-loss-floored-library-max-d}, and removing all three rules reduces the median mean absolute difference from \ledger{jk-as-published-library-mae} to \ledger{jk-all-three-library-mae} and the largest to \ledger{jk-all-three-library-max-d}; we did not trace what is left.
+It records a soil-moisture loss that can be negative, forms one ratio of demand to supply per site instead of one per calendar month, and computes the calibration years in a separate water balance and spin-up.
+With the library's recursion on its Z-Index, flooring the loss alone reduces the largest PDSI difference from \ledger{jk-as-published-library-max-d} to \ledger{jk-loss-floored-library-max-d}, and removing all three rules reduces the median mean absolute difference from \ledger{jk-as-published-library-mae} to \ledger{jk-all-three-library-mae} and the largest to \ledger{jk-all-three-library-max-d}; we did not trace the rest.
 On NCEI's inputs its PDSI falls in the product's category in \ledger{jk-as-published-ncei-same}\% of months in the median division, and in \ledger{jk-all-three-ncei-same}\% without the three rules.
 Disagreement does not establish which implementation is correct.
 

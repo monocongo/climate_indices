@@ -25,7 +25,7 @@ Where none is necessary, we label the episode overdetermined.
 With no established spell, \texttt{pdi.f} promotes a candidate at $|X| \ge 1$, the Wells port at $|X| \ge 0.5$ \citep{wells2004}.
 On Table 12 of \citet{palmer1965}, the Wells port misses the printed $X$ in \ledger{literature-wells-months-differing} additional months where the \texttt{pdi.f} port agrees within tolerance.
 Changing only this threshold in the latter reproduces the Wells series within $1\times10^{-9}$ on that input.
-In Palmer's full table for western Kansas, the printed $X$ is nearer the \texttt{pdi.f} port in \ledger{literature-threshold-months-within} of the \ledger{literature-threshold-months} months where the two differ by more than 0.02. The ports differ in more than the threshold, so this does not test it alone.
+Where the two differ by more than 0.02 on Palmer's full tables, the printed $X$ is nearer the \texttt{pdi.f} port in \ledger{literature-threshold-months-within} of \ledger{literature-threshold-months} months for western Kansas and \ledger{literature-iowa-threshold-months-within} of \ledger{literature-iowa-threshold-months} for central Iowa with its misprints corrected. This does not test the threshold alone.
 E alone is the necessary mechanism of \ledger{diverge-class-e-episodes} episodes, which cover \ledger{diverge-class-e-months} of the \ledger{diverge-disagreeing} disagreeing months.
 \item[Abatement offset (A).]
 \texttt{pdi.f} offsets the Z-Index by the printed 0.15, adding it for the effective wetness and subtracting it for the effective dryness, and the Wells recursion by half the fitted slope, 0.1545 at Palmer's factors.
@@ -40,7 +40,7 @@ T alone changes no month; it matters only together with E, in \ledger{diverge-wi
 When $X_1$ establishes a spell, the library's \texttt{pdi.f} port leaves $X_2$ at its initial zero, whereas the Wells port recomputes it.
 The public Fortran skips the assignment (Section~\ref{sec:validation}).
 In a later comparison of Fortran variants, restarting at zero and recomputing differed by more than 0.005 in \ledger{isolation-update-restart-months} PDSI months.
-On NCEI's inputs, \ledger{matched-x2-months} months can tell the two rules apart: nClimDiv agrees with zero in \ledger{matched-x2-zero} of them and with recomputation in \ledger{matched-x2-updated}, which agree with both.
+On NCEI's inputs the rules differ by more than 0.005 in \ledger{matched-x2-months} months: nClimDiv agrees with zero in \ledger{matched-x2-zero} of them and also with recomputation in \ledger{matched-x2-updated}.
 Palmer states no rule for this month, but he treats wet spells ``in the same fashion as dry periods'' \citep[p.~30]{palmer1965}, and his Table 12 recomputes $X_2$ in May 1891, where both rules give zero.
 Both point to recomputation; the library keeps zero, with which \texttt{pdi.f} starts each run and the product agrees.
 \item[Tolerances.]

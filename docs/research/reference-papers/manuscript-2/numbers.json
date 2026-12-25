@@ -2176,6 +2176,24 @@
    "text": "245",
    "value": 245
   },
+  "literature-iowa-threshold-months": {
+   "derived": "H7 establishment threshold | Where the pdi.f and Wells recursions differ by more than 0.02, the printed X is nearer the pdi.f recursion in 56 of 56 western Kansas months, and in 22 of 32 central Iowa months",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "32",
+   "value": 32
+  },
+  "literature-iowa-threshold-months-within": {
+   "derived": "H7 establishment threshold | Where the pdi.f and Wells recursions differ by more than 0.02, the printed X is nearer the pdi.f recursion in 56 of 56 western Kansas months, and in 22 of 32 central Iowa months",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "22",
+   "value": 22
+  },
   "literature-kansas-months": {
    "derived": "H7 full tables, main benchmark | Within 0.02 of the printed X in 789 of 912 western Kansas months",
    "sources": [
@@ -4156,7 +4174,7 @@
    "study": "refimpl-31-palmer"
   },
   "docs/research/reference-papers/palmer-comparison.md": {
-   "sha256": "1eb5990ef2b351a13798a42bcf143b8029caa2205a0009b25557d83c65e4cdc9",
+   "sha256": "3bb6954ef85388ac10f410e5f5a70a78e41b310029dbef73042643b8467f9b87",
    "study": "refimpl-31-palmer"
   },
   "docs/research/reference-papers/palmer-recursion-divergence-results.json": {
@@ -4245,7 +4263,7 @@
    "study": "refimpl-37-gridded-palmer"
   },
   "tests/fixture/palmer_literature/README.md": {
-   "sha256": "796fd777ff1a4a4c819687814dd612eab2e09e4e26bd607d4c1c6ff11d9b2115",
+   "sha256": "86ae273291842d0e9d3934620ef45b381519a726f6e46c085aa5bb361f334710",
    "study": "refimpl-28-literature"
   }
  },

@@ -161,7 +161,7 @@ rounding that the paper itself documents, and one count was mis-stated; the tole
 | H6 X, Wells lineage | Differs from the printed X in 7 further months where pdi.f agrees (1889-02 to 1889-05, 1890-01 to 1890-03). Switching only the establishment threshold in a copy of the pdi.f recursion (mechanism E of #1631) reproduces the Wells series within 1e-9 on this input. |
 | H7 full tables, main benchmark | Within 0.02 of the printed X in 789 of 912 western Kansas months from the d of Table 5. |
 | H7 full tables, secondary | Within 0.02 of the printed X in 235 of 396 central Iowa months from the d of Table 6, and in 245 of 396 with the two misprinted departures corrected. |
-| H7 establishment threshold | Where the pdi.f and Wells recursions differ by more than 0.02, the printed X is nearer the pdi.f recursion in 56 of 56 western Kansas months. |
+| H7 establishment threshold | Where the pdi.f and Wells recursions differ by more than 0.02, the printed X is nearer the pdi.f recursion in 56 of 56 western Kansas months, and in 22 of 32 central Iowa months with the two misprinted departures corrected (9 of 19 as printed). |
 
 **Kansas misses by the categories above.** 15 slips that persist account for 111 of the 123 months.
 The largest are -0.88 (November 1948), +0.40 (August 1952), +0.35 (July 1891) and +0.20 (April 1911);
@@ -191,7 +191,8 @@ is not.
 Added on 2026-12-24 (#1644), after the results above were known: the library's own Equation 26,
 fed Table 2's means and Table 9's D-bar, gives the printed K' in the same 23 of 24 months; Table 2
 satisfies `PR + S' = AWC` exactly and `P = ET + R + RO - L` within its rounding; and the pdi.f
-recursion reproduces Table 2 of Alley (1984), a second author's worked example, in all 13 months.
+recursion reproduces Table 2 of Alley (1984), a second author's worked example: started so that the
+first month has the printed X, it gives the printed X of the other 12.
 
 Seventeen of the 92 coefficient intervals are wider than 0.02 (the test's `informative`
 counter pins the other 75), so H2 does not constrain a last-digit transcription slip in those

@@ -1040,6 +1040,8 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
             "literature-iowa-months": 396,
             "literature-threshold-months-within": 56,
             "literature-threshold-months": 56,
+            "literature-iowa-threshold-months-within": 22,
+            "literature-iowa-threshold-months": 32,
             "literature-wells-months-differing": 7,
             "agree-library-python-pdsi--nclimdiv-pdsi-same-min": 1236 / 1536,
             "matched-last-month": "2026-11",

@@ -28,6 +28,7 @@ def _printed(ledger: Ledger) -> None:
         ),
         ("iowa-months", r"H7 full tables, secondary \| .*?, and in (\d+) of (\d+) with the two misprinted"),
         ("threshold-months", r"H7 establishment threshold \| .*? in (\d+) of (\d+) western Kansas months"),
+        ("iowa-threshold-months", r"H7 establishment threshold \| .*? in (\d+) of (\d+) central Iowa months"),
         ("wells-months-differing", r"H6 X, Wells lineage \| Differs from the printed X in (\d+) further months"),
     ):
         match = re.search(rf"^\| {pattern}", record, re.MULTILINE)
