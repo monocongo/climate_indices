@@ -1088,7 +1088,7 @@ def _ks_sample(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _ks_parameters(parameters: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
-    """The fitted parameters at float64, as every Kolmogorov-Smirnov test of a fit reads them.
+    """The fitted parameters at float64, as the goodness-of-fit check and ``fit_diagnostics`` read them.
 
     Shared like the sample. As in its cast, a longdouble parameter outside the float64 range is unusable, not an
     error of the fit.
