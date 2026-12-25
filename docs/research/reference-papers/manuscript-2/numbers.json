@@ -4194,7 +4194,7 @@
    "study": "palmer-matched-inputs"
   },
   "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json": {
-   "sha256": "b4c945ed8a2ba9e77528e7a0a8ac07a8cbd4aa65ee9720358dead0ae0410bd30",
+   "sha256": "9ed11d607366a04ae1ae8142b67292ded488e0b1f57e12eb437c4eac71e1b9f2",
    "study": "palmer-matched-inputs"
   },
   "intercomparison/studies/refimpl-31-palmer/results/attribution.json": {

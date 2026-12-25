@@ -103,7 +103,7 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 | R33 | REFIMPL-29 (#1631) recursion-divergence results, registered run at `46481c48` | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/palmer-recursion-divergence-results-46481c48.json` | 499e147850432e264819ac73b0749a3a6dd25e24905780d298b102025325ba39 | — |
 | R34 | REFIMPL-29 reduced divergence sequences, registered run | shipped | BSD-3-Clause (project output) | `docs/research/reference-papers/palmer-recursion-divergence-sequences-46481c48.json` | c682cefe030d2ad6aac4433db1d02e8e45cbd28ca2afa4f1b6e3347091bf755b | — |
 | R35 | Library on NCEI's inputs (#1644, post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-matched-inputs/results/matched.json` | baaa5ea431160c45e2516a06d6ac3308ac44074c2888d313b3d28889a61f0d97 | — |
-| R36 | NCEI's two programs on the same inputs (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json` | b4c945ed8a2ba9e77528e7a0a8ac07a8cbd4aa65ee9720358dead0ae0410bd30 | — |
+| R36 | NCEI's two programs on the same inputs (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json` | 9ed11d607366a04ae1ae8142b67292ded488e0b1f57e12eb437c4eac71e1b9f2 | — |
 | R37 | Library with the grid's calibration period on NCEI's inputs (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-matched-inputs/results/calibration.json` | 1d639876d401c3419ede26e8d70641b6a22a5488b7440f2290e563c5c3bb31d6 | — |
 | R38 | `JonKing93/pdsi` without each of three rules (post hoc) | shipped | BSD-3-Clause (project output) | `intercomparison/studies/palmer-jonking93-variants/results/variants.json` | 93a754e79c8200bacebd65dc71514e13bcf2e4ffcf1ad9db6d5bbd87e641315d | — |
 
@@ -242,8 +242,7 @@ uv run python $FIDELITY/isolate.py --work "$WORK" --results "$RUN/fidelity"
 - the environment, dates and commits;
 - the digests of the built executables, and in `fidelity.json` also `double_is_the_refimpl31_executable` and the source digest of the current library;
 - in `inputs.json`, the digests of the 14 `temps.npy` files that were corrected after the registered run ([#1722](https://github.com/monocongo/climate_indices/issues/1722)), and so `manifest_sha256` in `metrics.json`;
-- in `matched.json` on another platform, the `sha256` under `pe`, which can change with the last bits of the math library;
-- in `ncei-programs.json`, 48 added `rounded_to_another_hundredth` counts under `pdi_f`. The committed file is older than that count.
+- in `matched.json` on another platform, the `sha256` under `pe`, which can change with the last bits of the math library.
 
 `isolation.json` keeps its known count of 2,648 against an expected 2,649. If a result differs, stop and find out why.
 
