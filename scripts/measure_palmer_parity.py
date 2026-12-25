@@ -149,8 +149,9 @@ def _toolchain() -> dict[str, Any]:
         if rustc is None:
             return "unavailable"
         try:
-            # The rustc path comes from PATH and all arguments are fixed.
-            completed = subprocess.run([rustc, *args], capture_output=True, text=True, check=True)  # nosec B603
+            # The rustc path comes from PATH and all arguments are fixed. From ROOT, because rustup picks the
+            # toolchain by directory, and rust-toolchain.toml pins the one that built the extension.
+            completed = subprocess.run([rustc, *args], capture_output=True, text=True, check=True, cwd=ROOT)  # nosec B603
             return completed.stdout.strip()
         except (OSError, subprocess.CalledProcessError):
             return "unavailable"

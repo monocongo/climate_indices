@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 from types import ModuleType
 
@@ -111,3 +112,19 @@ def test_measure_records_the_commit_and_the_lock_file(tmp_path: Path, monkeypatc
     assert environment["uv_lock_sha256"] == hashlib.sha256(lock).hexdigest()
     assert len(environment["git_commit"]) == 40
     assert isinstance(environment["git_dirty"], bool)
+
+
+def test_toolchain_is_read_in_the_checkout_that_pins_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """rustup picks the toolchain by directory, and the release command sheet measures from outside the checkout."""
+    directories = []
+
+    def rustc(command: list[str], *, cwd: Path, **_: object) -> subprocess.CompletedProcess[str]:
+        directories.append(cwd)
+        return subprocess.CompletedProcess(command, returncode=0, stdout="rustc 1.99.0")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(measure_palmer_parity.shutil, "which", lambda _: "rustc")
+    monkeypatch.setattr(measure_palmer_parity.subprocess, "run", rustc)
+    assert measure_palmer_parity._toolchain()["rustc"] == "rustc 1.99.0"
+    assert set(directories) == {measure_palmer_parity.ROOT}
+    assert (measure_palmer_parity.ROOT / "rust-toolchain.toml").is_file()
