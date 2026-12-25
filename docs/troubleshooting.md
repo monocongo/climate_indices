@@ -229,7 +229,7 @@ print(f"After slice: {len(da_sliced.time)} time steps")
 
 ```python
 # option 1: resample to regular monthly frequency
-da_regular = da.resample(time="MS").mean()
+da_regular = da.resample(time="MS").mean(skipna=False)
 result = indices.spi(da_regular, scale=6, distribution=indices.Distribution.gamma)
 
 # option 2: provide explicit periodicity (numpy path only)
