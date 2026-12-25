@@ -162,7 +162,8 @@ variable declares a NaN fill value and a valid range of 0 to 2,000 mm. An index 
 clips negative precipitation, such as SPI or SPEI, then changes the code to zero, so
 the missing day counts as a day with no rain in every window that contains it. For SPEI, that day's water balance becomes
 `0 - PET`, a deficit that was never observed. `percentage_of_normal` and PCI do not
-clip, so there the negative number goes into the result.
+clip, so there the negative number goes into the result. A code inside the Calibration
+Period also changes the fit or the normal, and so the results in other years.
 
 Mask values outside the provider's valid range before you call an index:
 
