@@ -3347,7 +3347,8 @@ share a censored share reuse its constants, cubic-bridge coefficients, and brack
 Gamma and Pearson Type III share one goodness-of-fit check, `compute._check_goodness_of_fit`,
 for a single series and for a grid. It reads the CDF and the usability test from the family's
 entry in `_distributions.FAMILIES`, and its sample from the helper that `fit_diagnostics` uses,
-so a warning and `fit_diagnostics` make the same decision.
+so a warning and `fit_diagnostics` make the same decision. They differ only where SciPy fails to
+compute the CDF: the check skips that series without a warning, and `fit_diagnostics` raises.
 
 The check has two steps. First it computes the KS D statistic of every fitted series at once.
 For a single series, `gamma::gamma_ks_statistics` and `pearson::pearson_ks_statistics` batch the
@@ -3359,15 +3360,20 @@ and older extensions use one vectorized call of the family's CDF instead.
 Only a D statistic below the critical value by the full parity envelope
 (`1e-10 * (1 + abs(critical))`, plus dtype epsilon) ends the test of a series there.
 
-Second, every other series, including one whose statistic is NaN, gets the exact KS test on the
-family's CDF. That CDF decides whether the series is a poor fit. It is the Rust one
+Second, every other series, including one whose statistic is NaN, is judged on the family's CDF:
+the values of the vectorized call, or a call for that series where a KS kernel took the first step.
+D is computed again from them. A series whose D is below the critical value by more than dtype epsilon
+still passes without an exact p-value; `scipy.stats.kstest` decides the rest. The CDF is the Rust one
 (`gamma::gamma_probabilities`, `pearson::pearson_cdf_block`) where the NumPy error policy lets the
-extension run, and SciPy's elsewhere. The check scores every sample as float64.
+extension run, and SciPy's elsewhere.
+
+The CDF is always evaluated at float64. The sample keeps its own dtype, which sets the epsilon of both
+steps and is what `kstest` receives, except that masked and `longdouble` samples become float64.
 Python keeps validation, critical values, exact p-values, warnings, and logging.
 
-Where SciPy computes the family's CDF, an error costs only the warning, never the fit. An error of
-the extension propagates and is never retried, and so does a KS kernel's result without one
-statistic per series.
+Where SciPy computes the family's CDF, also because an older extension lacks the kernel, an error costs
+only the warning, never the fit. An error of the extension propagates and is never retried, and so does
+a KS kernel's result without one statistic per series.
 
 ### Parity tolerance
 

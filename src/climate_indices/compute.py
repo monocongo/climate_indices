@@ -1251,8 +1251,9 @@ def _check_goodness_of_fit(
     Check the goodness-of-fit of every fitted series and emit one aggregated warning if any is poor.
 
     The family's table entry supplies the CDF and the usability test, so the warnings and ``fit_diagnostics`` make
-    the same decision. One vectorized pass skips the series whose Kolmogorov-Smirnov D statistic is clearly
-    acceptable, and only the others pay for an exact p-value.
+    the same decision, except where SciPy fails to compute the CDF: the check skips that series, and
+    ``fit_diagnostics`` raises. One vectorized pass skips the series whose Kolmogorov-Smirnov D statistic is clearly
+    acceptable, and only the others go on to the exact test.
 
     Peak memory is a few O(years x time_steps x cells) temporaries, so spatial blocks
     decide the footprint: chunk large grids rather than passing one dense block.
