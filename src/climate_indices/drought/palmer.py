@@ -1261,8 +1261,9 @@ def pdsi(
 
     The PDSI and PHDI of the latest months are provisional: while a spell is
     undecided at the end of the record, they can change when later months are
-    added. In those months they can also differ from NCEI's product, which
-    rewrites some months that are already resolved (ADR-0030).
+    added. NCEI's product also rewrites some months that are already resolved,
+    usually near the end of the record, so its values can differ there
+    (ADR-0030).
 
     Args:
         precips: Time series of monthly precipitation values, in inches, or
