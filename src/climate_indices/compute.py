@@ -1087,6 +1087,16 @@ def _ks_sample(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.sort(np.where(valid, calibration_values, np.inf), axis=0), np.count_nonzero(valid, axis=0)
 
 
+def _ks_parameters(parameters: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """The fitted parameters at float64, as every Kolmogorov-Smirnov test of a fit reads them.
+
+    Shared like the sample. As in its cast, a longdouble parameter outside the float64 range is unusable, not an
+    error of the fit.
+    """
+    with np.errstate(over="ignore", under="ignore"):
+        return {key: parameter.astype(float) for key, parameter in parameters.items()}
+
+
 def _ks_d_statistic(
     sorted_values: np.ndarray,
     cdf_values: np.ndarray,
@@ -1274,9 +1284,7 @@ def _check_goodness_of_fit(
     fitted_cdf = functools.partial(_ks_fitted_cdf, cdf, entry.cdf_kernel)
 
     sorted_values, valid_counts = _ks_sample(calibration_values)
-    # as in the sample's cast: a longdouble parameter outside the float64 range is unusable, not an error of the fit
-    with np.errstate(over="ignore", under="ignore"):
-        parameters = {key: parameter.astype(float) for key, parameter in parameters.items()}
+    parameters = _ks_parameters(parameters)
     testable = usable(parameters) & (valid_counts > 0)
     critical_values = np.zeros(valid_counts.shape)
     for valid_count in np.unique(valid_counts[valid_counts > 0]):
@@ -2710,10 +2718,11 @@ class FittedDistribution:
             raise ValueError(f"Unsupported distribution for diagnostics: {self.distribution}")
         parameters = _broadcast_parameters(calibration_values, self.parameters, full=True)
         shapes = tuple(key for key in entry.keys if key not in entry.masses)
+        tested = _ks_parameters(parameters)
         statistics = _ks_fit_diagnostics(
             calibration_values,
-            usable(parameters),
-            lambda sample, index: cdf(sample, {key: float(parameters[key][index]) for key in shapes}),
+            usable(tested),
+            lambda sample, index: cdf(sample, {key: float(tested[key][index]) for key in shapes}),
         )
         return (*statistics, parameters)
 

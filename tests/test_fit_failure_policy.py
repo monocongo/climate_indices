@@ -469,6 +469,19 @@ def test_a_longdouble_fit_outside_the_float64_range_does_not_stop_in_the_check(s
 
 
 @pytest.mark.skipif(np.finfo(np.longdouble).max == np.finfo(float).max, reason="long double is float64 here")
+def test_a_longdouble_scale_outside_the_float64_range_is_unusable_on_both_surfaces() -> None:
+    """A fit whose values fit in float64 and whose scale does not is judged by neither surface (#1989)."""
+    values = np.repeat(np.array([1.0, 1.7e308]), 30)[:, None].repeat(12, axis=1).astype(np.longdouble)
+    args = (1981, 1981, 2040, compute.Periodicity.monthly)
+    with np.errstate(over="raise", under="raise"):
+        assert not _poor_fit_warnings(compute.gamma_parameters, values)
+        diagnostics = compute.fit_diagnostics(values, compute.Distribution.gamma, *args)
+    # the reported parameter keeps the dtype of the fit
+    assert np.all(diagnostics.parameters["beta"] > np.finfo(float).max)
+    assert np.all(np.isnan(diagnostics.ks_p_value))
+
+
+@pytest.mark.skipif(np.finfo(np.longdouble).max == np.finfo(float).max, reason="long double is float64 here")
 @pytest.mark.parametrize("masked", [False, True])
 def test_a_longdouble_value_outside_the_float64_range_stays_in_the_sample(masked: bool) -> None:
     """The cast to float64 neither drops a value the fit used nor raises under the caller's policy (#1989)."""
