@@ -5483,15 +5483,30 @@ result = spi(da_sorted, scale=6, distribution=Distribution.gamma)
 **Solution:** SPI needs monthly (MS/ME/M) or daily (D) data. Among the standardized indices, only the empirical routes accept hourly (h) data. Resample your data to a supported frequency:
 
 ```python
-# resample weekly to monthly using sum aggregation
-da_monthly = da.resample(time="MS").sum(skipna=False)
+import pandas as pd
+
+# weekly totals to months: spread each week evenly over its seven days, then sum by month
+days = pd.date_range("1981-01-01", "2020-12-31", freq="D")  # the period of your record
+daily = (da / 7).reindex(time=days, method="bfill", tolerance=pd.Timedelta(days=6))
+da_monthly = daily.resample(time="MS").sum(skipna=False)
 result = spi(da_monthly, scale=6, distribution=Distribution.gamma)
 ```
 
-xarray skips NaN by default. Without `skipna=False`, a month with some missing values
-gets a total that is too low, and a month with only missing values gets zero, which
-the index reads as a month with no rain. `skipna=False` does not find rows that are
-absent from the file, so check that the time axis is complete before you resample. See
+Weeks do not divide into months. If you sum the weeks directly, each whole week goes to
+one month, so a month gets four or five weeks, whatever its length. The recipe assumes
+that:
+
+- the values are weekly totals;
+- each date is the last day of its week, at 00:00. If the dates mark the first day, use
+  `method="ffill"`. The wrong method moves the rain by six days without an error.
+
+Rain does not fall evenly within a week, so some error remains, and it is largest at short
+scales. Use daily or monthly source data if you can.
+
+Keep `skipna=False`. A month then becomes NaN if one of its days has no data, because a
+week is NaN, a week is absent from the file, or the record does not cover the whole month.
+By default xarray skips NaN, so such a month gets a total that is too low, or zero, which
+the index reads as a month with no rain. See
 [Finite missing-value codes](docs/data_requirements.md#finite-missing-value-codes).
 :::
 
