@@ -1075,12 +1075,15 @@ def _ks_sample(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         series' sample, and the sample size of each series.
     """
     if np.ma.isMaskedArray(calibration_values):
-        calibration_values = np.ma.filled(calibration_values.astype(float), np.nan)
+        filled_type = np.result_type(calibration_values.dtype, float)
+        calibration_values = np.ma.filled(calibration_values.astype(filled_type), np.nan)
     calibration_values = np.asarray(calibration_values)
-    if calibration_values.dtype == np.longdouble:
-        # SciPy's CDFs and kstest reject a 128-bit sample
-        calibration_values = calibration_values.astype(float)
     valid = ~np.isnan(calibration_values) & (calibration_values != 0)
+    if calibration_values.dtype == np.longdouble:
+        # SciPy's CDFs and kstest reject a 128-bit sample. The cast comes after the selection and reports nothing, so
+        # a value outside the float64 range neither leaves the sample nor stops the fit.
+        with np.errstate(over="ignore", under="ignore"):
+            calibration_values = calibration_values.astype(float)
     return np.sort(np.where(valid, calibration_values, np.inf), axis=0), np.count_nonzero(valid, axis=0)
 
 

@@ -406,6 +406,20 @@ def test_a_longdouble_input_warns_as_float64_does(fit: Callable[..., object], sp
     assert counts == [12 if spatial else 6]
 
 
+@pytest.mark.skipif(np.finfo(np.longdouble).max == np.finfo(float).max, reason="long double is float64 here")
+@pytest.mark.parametrize("masked", [False, True])
+def test_a_longdouble_value_outside_the_float64_range_stays_in_the_sample(masked: bool) -> None:
+    """The cast to float64 neither drops a value the fit used nor raises under the caller's policy (#1989)."""
+    values = np.array([[np.longdouble("1e-4000")], [np.longdouble(1.0)], [np.longdouble("1e4000")]])
+    if masked:
+        values = np.ma.array(values, mask=np.zeros(values.shape, dtype=bool))
+    with np.errstate(all="raise"):
+        sorted_values, counts = compute._ks_sample(values)
+    np.testing.assert_array_equal(counts, [3])
+    np.testing.assert_array_equal(sorted_values, [[0.0], [1.0], [np.inf]])
+    assert sorted_values.dtype == np.float64
+
+
 def test_series_without_a_usable_fit_raise_no_floating_point_warning() -> None:
     """The check evaluates every series at once, and one without a sample or a fit must stay silent (#1989)."""
     values = _half_poor_steps()
