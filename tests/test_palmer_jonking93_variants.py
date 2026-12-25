@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -60,6 +61,35 @@ def test_each_run_has_its_own_scratch_directory(tmp_path, monkeypatch):
         variants.main(["--inputs", str(tmp_path)])
     assert used[0] != used[1]
     assert list((tmp_path / "work").iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("variant", "switches", "source"),
+    [
+        ("as_published", set(), "upstream"),
+        ("loss_floored", set(), "floored"),
+        ("monthly_t", {"JK_MONTHLY_T=1"}, "upstream"),
+        ("one_run", {"JK_ONE_RUN=1"}, "upstream"),
+        ("all_three", {"JK_MONTHLY_T=1", "JK_ONE_RUN=1"}, "floored"),
+    ],
+)
+def test_each_variant_runs_its_source_with_its_switches(variant, switches, source, tmp_path, monkeypatch):
+    def octave(command, **_):
+        flags = list(zip(command, command[1:], strict=False))
+        assert {value for flag, value in flags if flag == "--env"} == switches
+        assert ("--volume", f"{tmp_path / source}:/work/upstream:ro") in flags
+        for name in ("X", "Z"):
+            np.savetxt(tmp_path / f"out-ncei-{variant}" / f"supplied_pe_{name}.txt", np.zeros((2, 3)))
+        return subprocess.CompletedProcess(command, returncode=0)
+
+    monkeypatch.setattr(variants.subprocess, "run", octave)
+    monkeypatch.setattr(variants.os, "getuid", lambda: 1, raising=False)  # absent on Windows
+    monkeypatch.setattr(variants.os, "getgid", lambda: 1, raising=False)
+    pdsi, z = variants.run_octave(tmp_path, inputs="ncei", variant=variant, image="image")
+    assert pdsi.shape == z.shape == (2, 3)
+    # the driver reads the same names
+    driver = (variants.RECIPE / "jk_run_all.m").read_text()
+    assert all(f"getenv('{switch.removesuffix('=1')}')" in driver for switch in switches)
 
 
 def test_written_inputs_keep_whole_years_and_every_digit(tmp_path):

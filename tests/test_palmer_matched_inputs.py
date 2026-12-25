@@ -171,6 +171,12 @@ def test_same_category_counts_a_rounded_value_on_an_edge_as_the_product_does():
     assert summary == {"as_computed": 0.5, "after_rounding": 1.0}
 
 
+def test_same_category_is_the_share_of_the_median_division():
+    product = np.zeros((3, 2))
+    library = np.array([[0.0, 0.0], [0.0, 0.0], [5.0, 5.0]])  # over all months the share is 2/3
+    assert matched.same_category(library, product) == {"as_computed": 1.0, "after_rounding": 1.0}
+
+
 def test_periods_count_only_their_own_months():
     # one month to 2022, two after it and before the last 24 months, and four in those
     months = matched.PAPER_MONTHS + 12 + matched.TAIL
@@ -236,8 +242,9 @@ def test_pdi_f_rows_match_the_columns_that_pdi_f_reads():
     assert programs.fortran_rows(values, divisions=["0101"], missing=-9.99, supplied=False) == [
         " 101 1895" + "".join(f"{v:7.2f}" for v in range(12)) + "\n"
     ]
-    (row,) = programs.fortran_rows(values, divisions=["0101"], missing=-9.99, supplied=True)
-    assert len(row) == 9 + 12 * 20 + 1
+    # the instrumented build reads 12f20.12
+    (row,) = programs.fortran_rows(values + 0.123456789012, divisions=["0101"], missing=-9.99, supplied=True)
+    assert row == " 101 1895" + "".join(f"{v:7d}.123456789012" for v in range(12)) + "\n"
 
 
 def test_period_edit_fails_when_a_statement_is_not_found_once():
@@ -420,6 +427,7 @@ def test_the_calibration_period_alone_gives_the_mean_differences_of_the_grid(cal
 @pytest.mark.validation
 def test_full_comparison_reproduces_the_stored_record(tmp_path, record):
     document = json.loads(json.dumps(matched.study_document(Path(str(_ARCHIVE)), work=tmp_path)))
+    assert document.keys() == record.keys() - {"environment"}
     for key in document.keys() - {"pe"}:  # its digest depends on the math library
         _assert_close(document[key], record[key], key)
 

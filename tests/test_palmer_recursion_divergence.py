@@ -448,7 +448,8 @@ def test_drought_classes_count_the_months_that_leave_and_enter() -> None:
     }
 
 
-def test_h5_attribution_separates_a_carried_gap_from_a_new_one() -> None:
+@pytest.mark.parametrize(("label", "alone", "necessary"), [("E+T", 0, 2), ("E", 2, 2), ("A", 0, 0)])
+def test_h5_attribution_separates_a_carried_gap_from_a_new_one(label: str, alone: int, necessary: int) -> None:
     study = _load_finder().c
     pdi_x3 = np.array([2.0, 2.0, 2.0, 2.0, 2.0, 2.0])
     wells_x3 = np.array([2.0, 2.0, 2.0, 2.4, 2.3, 2.0])
@@ -456,14 +457,14 @@ def test_h5_attribution_separates_a_carried_gap_from_a_new_one() -> None:
         base={"test": np.array([False, False, False, True, True, False])},
         gaps={"test": np.array([0.0, 0.0, 0.0, 0.6, 0.3, 0.0])},
         x3_pairs={"test": (pdi_x3, wells_x3)},
-        episode_labels={"test": [(3, 5, "E+T")]},
+        episode_labels={"test": [(3, 5, label)]},
     )
     assert found == {
         "months": 3,
         "disagreeing": 2,
         "x3_already_differed": 1,  # month 4 follows a gap; month 3 opens one
-        "threshold_alone": 0,
-        "threshold_necessary": 2,
+        "threshold_alone": alone,
+        "threshold_necessary": necessary,
         "over": {"0.25": 2, "0.5": 1},
     }
 
