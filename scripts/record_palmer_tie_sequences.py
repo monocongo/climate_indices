@@ -159,7 +159,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--out", type=contract.path_arg, default=ROOT / "tests/fixture/palmer_ties/pdi_ties.json")
     arguments = parser.parse_args(argv)
     document = json.dumps(record(arguments.pdi_f), indent=1) + "\n"
-    arguments.out.write_text(document)  # NOSONAR (S8707) operator-chosen output through path_arg
+    arguments.out.write_text(document, newline="\n")  # NOSONAR (S8707) operator-chosen output through path_arg
 
 
 if __name__ == "__main__":
