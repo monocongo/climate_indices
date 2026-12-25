@@ -399,9 +399,9 @@ Flags: `invalid_means`, `kprime_undefined`, `kprime_nonpositive`, `no_departures
 
 #### OC-28: rounding
 
-- **Rule:** (a). No rounding in Steps 1–14. The tests at 1.00, −1.00 and for P_e of 0 and 100 use unrounded values with the operators as written (`>=`, `<=`, and the W-versus-Q tests of OC-17). Outputs are unrounded. Tests compare with printed values using a tolerance: 0.03 for Checks 4–6. For Check 8, decisions must match exactly, and the value tolerance should be fixed from the first run.
+- **Rule:** (a). No rounding in Steps 1–14. The tests at 1.00, −1.00 and for P_e of 0 and 100 use unrounded values with the operators as written (`>=`, `<=`, and the W-versus-Q tests of OC-17). Outputs are unrounded. Tests compare with printed values using a tolerance: 0.04 for Checks 4–6. (Decided first as 0.03 and changed by the maintainer: for four months of $z=-4.0$ Palmer prints $-4.53$, and his Eq. 25 gives $-4.5645$ unrounded, a difference of 0.0345 (palmer-1965, p. 27) (palmer-1965, p. 22, Eq. 25).) For Check 8, decisions must match exactly, and the value tolerance should be fixed from the first run.
 - **Basis:** Maintainer judgment. Neither paper prescribes rounding; Palmer's two decimals are how his hand tables were kept (palmer-1965, p. 31, Table 12).
-- **Reason:** Rounding makes results depend on the rounding mode and creates ties at every threshold. Unrounded arithmetic keeps the identity that P_e reaches 100 exactly when U ≥ Z_e. Palmer's printed values already differ from his own equations by up to 0.03.
+- **Reason:** Rounding makes results depend on the rounding mode and creates ties at every threshold. Unrounded arithmetic keeps the identity that P_e reaches 100 exactly when U ≥ Z_e. Palmer's printed values already differ from his own equations by up to 0.035.
 
 #### OC-29: delegated sources
 
@@ -423,7 +423,7 @@ Flags: `invalid_means`, `kprime_undefined`, `kprime_nonpositive`, `no_departures
 
 #### OC-32: figures for Checks 9 and 10
 
-- **Rule:** Split by what each check tests. Check 9 (Step 2): option (a), D̄ = 1.56 for July and 1.34 for May, expecting K′ = 1.20 in both. Check 10 (Step 1): July expects 1.52, the Table 5 footer; May accepts 1.33 or 1.34. Schedule option (c), summing the two columns from a better copy, as a one-time task.
+- **Rule:** Split by what each check tests. Check 9 (Step 2): option (a), D̄ = 1.56 for July and 1.34 for May, expecting K′ = 1.20 in both. Check 10 (Step 1): July expects 1.52, the Table 5 footer; May accepts 1.33 or 1.34. Schedule option (c), summing the two columns from a better copy, as a one-time task. Result: the 71 May entries of Table 5 sum to 47.63 and 47.57, which gives 1.34; the printed total of 46.63 is a misprint, and May expects 1.34. The 71 July entries sum to the printed 54.08 and 54.04, which gives 1.52.
 - **Basis:** Paper: the printed K′ of 1.20 fits 1.56 (palmer-1965, p. 25, Table 9). The western Kansas row sum of D̄K′, 15.41 as read from the scan, needs the July cell 1.87 = 1.56 × 1.20 (1.52 × 1.22 would give 15.39). The final July K of 1.38 follows from 17.67/15.41 × 1.20 (palmer-1965, p. 26, Eq. 27) (palmer-1965, p. 12, Table 3). The 1.52 follows from the Table 5 totals (palmer-1965, p. 16, Table 5). Maintainer judgment: the split.
 - **Reason:** Check 9 can only reproduce the printed K′ from the D̄ Palmer used for it. Check 10 computes D̄ from Table 5's departures, so its reference is that table's footer.
 
