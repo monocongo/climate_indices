@@ -39,7 +39,7 @@ A month agrees when the library is within 0.0051 of the product: half of the las
 | `pdi_v2.f90` | 2024-01-22 | `57c4842b…` | `ncei-pdi-v2` |
 | `pdi.f` | 2013-04-03 | `e0c58ccb…` | `ncei-pdi-f` |
 
-None is stored in the repository. The live nClimDiv files change every month and the directory that listed `pdi_v2.f90` now returns 404, so the scripts take a directory (`--inputs`) and refuse a file with another digest. The files themselves belong in the reproducibility bundle ([#1641](https://github.com/monocongo/climate_indices/issues/1641)).
+None is stored in the repository. The live nClimDiv files change every month and the directory that listed `pdi_v2.f90` now returns 404, so the scripts take a directory (`--inputs`) and refuse a file with another digest. The nClimDiv files are public domain and belong in the reproducibility bundle ([#1641](https://github.com/monocongo/climate_indices/issues/1641)). No licence statement was found for the constants files and the two programs, so the bundle gives their addresses and digests, as the [inventory](reproducibility.md#artifact-inventory) does.
 
 ## 4. Results
 
@@ -66,7 +66,7 @@ PDSI, 1895-2022. Each row adds one change to the row above.
 
 The library and the product differ in 137 PDSI months of 50 divisions (largest 5.36) and 3 PHDI months (largest 0.39). NCEI's program overwrites some resolved months at the end of a record with the discarded value of the established spell; the library does not, by decision ([ADR-0030](../../adr/0030-palmer-end-of-record-flush.md)). The product's PMDI follows the library's rule in every month.
 
-These values are temporary. With the inputs held fixed, NCEI's later program was run on a record cut in December 2022 and on the whole record. On the cut record it differs from the library in 185 PDSI months (49 divisions, up to 3.70) and 20 PHDI months. On the whole record every one of them has the library's value, and none keeps the overwritten one.
+These values are temporary. With the inputs held fixed, NCEI's later program was run on a record cut in December 2022 and on the whole record. On the cut record it differs from the library in 185 PDSI months (49 divisions, up to 3.70) and 20 PHDI months. On the whole record every one of them is within 0.01 of the library's value on the cut record, and none keeps the overwritten one.
 
 ### 4.3 Which rules the product follows
 
@@ -74,7 +74,7 @@ The published Z-Index has two decimals, so a recursion fed with it cannot match 
 
 - The `pdi.f` recursion on the published Z gives the published PDSI in 99.7% of months, the Wells recursion in 94.6%.
 - Where the two recursions differ on NCEI's inputs (33,635 months), the product is nearer the `pdi.f` recursion in 96.6%, and is within 0.0051 of it in all.
-- In the 181 months that can tell whether the dry candidate X2 is kept at zero or recomputed when X1 establishes a spell, the product follows zero in 181 and recomputation in 10 (some months satisfy both).
+- Keeping the dry candidate X2 at zero when X1 establishes a spell, or recomputing it, changes the PDSI by more than 0.005 in 181 months. The product is within 0.0051 of the first in 181 and of the second in 10, so 171 of them separate the two rules.
 
 ### 4.4 NCEI's programs
 
@@ -101,7 +101,7 @@ Three rules of the package differ from the library's. Each variant removes one; 
 | Calibration years taken from one continuous run | 0.074 | 0.048 | 38.3 |
 | All three | 0.030 | 0.000 | 3.7 |
 
-With all three and the library's recursion the typical difference vanishes, but 3,170 months (0.6%) still differ by more than 0.05. Those were not traced. On NCEI's inputs its PDSI falls in the product's category in 93.5% of months in the median division as published and in 97.4% with all three.
+The one-run variant also starts with the soil full, in place of the package's ten-year spin-up on mean climate, so its row does not separate the two. With all three and the library's recursion the typical difference vanishes, but 3,170 months (0.6%) still differ by more than 0.05. Those were not traced. On NCEI's inputs its PDSI falls in the product's category in 93.5% of months in the median division as published and in 97.4% with all three.
 
 ## 5. What this does not show
 
