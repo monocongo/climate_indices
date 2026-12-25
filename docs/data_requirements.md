@@ -133,11 +133,12 @@ rejects unrecognized declarations.
 - Zero precipitation is data, meaning a dry period, not a missing value, and is
   preserved. Zero-inflated series are a distribution-fitting concern, not a
   data-cleaning one.
-- SPI and SPEI clip negative precipitation to zero with a warning; EDDI does
+- SPI, SPEI, SPAI, Palmer, and, by default, `standardized_index()` clip negative
+  precipitation to zero with a warning; EDDI does
   the same for PET. `percentage_of_normal` and PCI use their supplied
   rainfall values unmodified, so fix sign conventions upstream instead of
   relying on a clip.
-  SPI and SPEI also clip a missing value that is still stored as a negative
+  The clip also applies to a missing value that is still stored as a negative
   number: see [Finite missing-value codes](#finite-missing-value-codes).
 - Dask-backed xarray input to the index adapters must keep the full `time`
   dimension in a single chunk; spatial chunks remain free to parallelize.
@@ -157,9 +158,9 @@ rejects unrecognized declarations.
 Some files store a missing day as an ordinary number that is not the declared fill
 value, so it survives decoding. In the preliminary NOAA nClimGrid-Daily file for
 July 2026, five days hold `-999.9921875` mm in 469,758 cells each, while the
-variable declares a NaN fill value and a valid range of 0 to 2,000 mm. SPI and
-SPEI then clip the code to zero, so the missing day counts as a day with no rain
-in every window that contains it. For SPEI, that day's water balance becomes
+variable declares a NaN fill value and a valid range of 0 to 2,000 mm. An index that
+clips negative precipitation, such as SPI or SPEI, then changes the code to zero, so
+the missing day counts as a day with no rain in every window that contains it. For SPEI, that day's water balance becomes
 `0 - PET`, a deficit that was never observed. `percentage_of_normal` and PCI do not
 clip, so there the negative number goes into the result.
 
