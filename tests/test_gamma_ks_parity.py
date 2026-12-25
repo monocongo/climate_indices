@@ -156,6 +156,8 @@ def test_ineligible_inputs_keep_python(monkeypatch, kind):
         alphas, betas = alphas[:, None], betas[:, None]
     monkeypatch.setattr(compute, "_native", backend)
     with np.errstate(all="warn" if kind == "numpy-policy" else "ignore"):
+        # an extension without the kernel has no recorder to read below
+        assert compute._native_gamma_ks_statistics(values, alphas, betas) is None
         _check(values, alphas, betas)
     assert "gamma_ks_statistics" not in recorder.calls
 
