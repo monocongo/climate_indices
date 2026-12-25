@@ -91,7 +91,7 @@ The gridded demonstration ([`gridded-palmer-conus.md`](gridded-palmer-conus.md))
 
 ### 4.6 `JonKing93/pdsi`
 
-Three rules of the package differ from the library's. Each variant removes one; PDSI against the library on the registered inputs:
+Three rules of the package differ from the library's. Each variant removes one, and the one-run variant also the start-up; PDSI against the library on the registered inputs:
 
 | Variant | Own recursion: median MAE | Library recursion: median MAE | Largest difference (library recursion) |
 | --- | --- | --- | --- |
