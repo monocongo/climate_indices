@@ -159,8 +159,9 @@ value, so it survives decoding. In the preliminary NOAA nClimGrid-Daily file for
 July 2026, five days hold `-999.9921875` mm in 469,758 cells each, while the
 variable declares a NaN fill value and a valid range of 0 to 2,000 mm. SPI and
 SPEI then clip the code to zero, so the missing day counts as a day with no rain
-in every window that contains it. `percentage_of_normal` and PCI do not clip, so
-there the negative number goes into the result.
+in every window that contains it. For SPEI, that day's water balance becomes
+`0 - PET`, a deficit that was never observed. `percentage_of_normal` and PCI do not
+clip, so there the negative number goes into the result.
 
 Mask values outside the provider's valid range before you call an index:
 
