@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import cProfile
+import functools
 import hashlib
 import importlib
 import json
@@ -172,6 +173,24 @@ def rss_probe(size: int) -> dict[str, Any]:
     }
 
 
+def nested_native_seconds(run: Callable[[], Any], repeats: int) -> float:
+    """Extension time inside the goodness-of-fit check, from a second run that profiles the check alone.
+
+    The pipeline's own profile cannot separate it: the check and the transform call the same CDF kernels.
+    """
+    profiler = cProfile.Profile()
+    check = functools.partial(profiler.runcall, conftest.compute._check_goodness_of_fit)
+    with patch.object(conftest.compute, "_check_goodness_of_fit", check):
+        for _ in range(repeats):
+            run()
+    # the code of a built-in function is its name
+    return sum(
+        entry.inlinetime
+        for entry in profiler.getstats()
+        if isinstance(entry.code, str) and "climate_indices._native" in entry.code
+    )
+
+
 def profile_pipeline(entry: parity_registry.Entry, repeats: int) -> dict[str, Any]:
     """cProfile with production logging; record the existing native-seam ceiling."""
     run = entry.run(parity_registry.SAMPLES[entry.family])
@@ -182,6 +201,7 @@ def profile_pipeline(entry: parity_registry.Entry, repeats: int) -> dict[str, An
         for _ in range(repeats):
             run()
         profiler.disable()
+        nested_extension = nested_native_seconds(run, repeats)
     stats: Any = pstats.Stats(profiler)  # pstats exposes its precise counters without typed attributes
     rows = [
         {
@@ -196,14 +216,7 @@ def profile_pipeline(entry: parity_registry.Entry, repeats: int) -> dict[str, An
     ]
     extension_seconds = sum(row["self_seconds"] for row in rows if "climate_indices._native" in row["function"])
     ks_seconds = sum(row["cumulative_seconds"] for row in rows if row["function"] == "_ks_d_statistic")
-    gof_seconds = sum(
-        row["cumulative_seconds"]
-        for row in rows
-        if row["function"] in ("_check_goodness_of_fit_gamma", "_check_goodness_of_fit_pearson")
-    )
-    nested_extension = sum(
-        row["self_seconds"] for row in rows if "climate_indices._native.pearson_ks_statistics" in row["function"]
-    )
+    gof_seconds = sum(row["cumulative_seconds"] for row in rows if row["function"] == "_check_goodness_of_fit")
     total = stats.total_tt
     return {
         "name": entry.name,

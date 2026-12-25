@@ -123,6 +123,19 @@ def test_supplemental_spei_pearson_requires_the_ks_seam() -> None:
     assert "pearson_ks_statistics" in harness.SUPPLEMENTAL.kernels
 
 
+@pytest.mark.parametrize(
+    ("name", "nested"),
+    [("spi_gamma", True), ("spi_pearson", True), ("spei_pearson", True), ("percentage_of_normal", False)],
+)
+def test_native_time_inside_the_goodness_of_fit_check_is_counted_for_every_kernel(name: str, nested: bool) -> None:
+    """The bound adds it back once, whichever K-S or CDF kernel the check reached."""
+    conftest.import_native()
+    entries = {**parity_registry.ENTRIES_BY_NAME, harness.SUPPLEMENTAL.name: harness.SUPPLEMENTAL}
+    run = entries[name].run(parity_registry.SAMPLES[entries[name].family])
+    with harness.native_policy():
+        assert (harness.nested_native_seconds(run, 1) > 0.0) is nested
+
+
 @pytest.mark.parametrize("label", ["/tmp/report", "../../escape", "nested/report"])
 def test_report_label_must_be_a_plain_name(monkeypatch: pytest.MonkeyPatch, label: str) -> None:
     monkeypatch.setattr(sys, "argv", ["profile_dispatch_overhead.py", "--sizes", "--rss-size", "0", "--label", label])
