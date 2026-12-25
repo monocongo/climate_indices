@@ -14,7 +14,8 @@ and the [full changelog](https://github.com/monocongo/climate_indices/blob/main/
 capacity (AWC), such as a -9999 missing code, as missing. 3.4.0 computed
 plausible but wrong values for it with no warning. In a grid, the affected
 cells are now NaN and a warning counts them. For a single location, the call
-raises `ConvergenceError`.
+raises `ConvergenceError`. A location with no precipitation data is still NaN,
+with no error or warning about its AWC.
 
 The documentation now says that the PDSI and PHDI of the latest months are
 provisional: they can change when later months are added to the record.
