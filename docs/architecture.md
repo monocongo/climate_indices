@@ -799,7 +799,8 @@ sorted calibration CDFs and the statistics; they share a private sorting and D-s
 Gamma uses `special::igam(alpha, x / beta)`, not `gamma::gamma_cdf`, so negative
 scaled arguments return NaN, as `scipy.special.gammainc` requires.
 Grids, non-ignoring NumPy or SciPy special-function error policies, non-float64 arrays, masks,
-and older extensions use one vectorized call of the family's CDF instead.
+Pearson III values above `1e100` in magnitude, and older extensions use one vectorized call of the
+family's CDF instead.
 Only a D statistic below the critical value by the full parity envelope
 (`1e-10 * (1 + abs(critical))`, plus dtype epsilon) ends the test of a series there.
 
