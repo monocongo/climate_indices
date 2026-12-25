@@ -155,7 +155,7 @@ The plan named `suitability.drought_category` for category changes. It was repla
 
 ## Results
 
-Everything below is for configuration **P** (Palmer's national factors) unless stated. Counts come from `palmer-recursion-divergence-results.json`.
+Everything below is for configuration **P** (Palmer's national factors) unless stated. Counts come from `palmer-recursion-divergence-results-46481c48.json`.
 
 ### Hypotheses
 

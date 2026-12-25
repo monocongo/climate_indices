@@ -129,6 +129,7 @@ The fixtures dataset record holds the trees the Paper B studies read, taken from
 | `palmer_awc.json` | T1 `awc` | I2 |
 | `nclimdiv/` | NCEI Palmer indices, the comparison targets | I20 |
 | `palmer_literature/` | transcribed Palmer (1965) tables for [#1630](https://github.com/monocongo/climate_indices/issues/1630) | I21 |
+| `palmer_ties/` | Z sequences on the branch limits of the recursion, with the values of `pdi.f` | I26 |
 
 Left out of this slice:
 
@@ -145,7 +146,7 @@ Each row names the entry point and links to the study's own reproduction section
 | Palmer (1965) literature check | [#1630](https://github.com/monocongo/climate_indices/issues/1630) | `uv run pytest -m validation tests/test_palmer_literature.py` (without `-m validation` the default `addopts` collects none and pytest exits 5) | [fixture README](../../../tests/fixture/palmer_literature/README.md) | pass or fail |
 | Recursion divergence | [#1631](https://github.com/monocongo/climate_indices/issues/1631) | `uv run python scripts/characterize_palmer_recursion_divergence.py` (it exits 1 because H5 fails, as the study reports), then `uv run python scripts/find_palmer_minimal_sequences.py`. Both write into the checkout. They refuse to run when a recursion module differs from the commit they name (`PINNED_COMMIT`). The registered run is R33 and R34, in a checkout of `9e99e05f` | [Status line](palmer-recursion-divergence.md) | R12, R13; the study reports byte-identical reruns |
 | Pre-registered comparison | [#1633](https://github.com/monocongo/climate_indices/issues/1633) | the "Analysis code" block, then `verdicts.py` and `exploratory.py summary` | [Analysis code](palmer-comparison-prereg.md#analysis-code), [Reproduce](palmer-comparison.md#reproduce) | R1 to R6. The stored `metrics.json.gz` regenerates R4 and R5 without the containers (see [Fresh-machine check](#fresh-machine-check)) |
-| Library on NCEI's inputs | [#1644](https://github.com/monocongo/climate_indices/issues/1644) | `matched.py`, `ncei_programs.py` and `calibration.py` in `intercomparison/studies/palmer-matched-inputs/`, and `variants.py` in `intercomparison/studies/palmer-jonking93-variants/`, each with `--inputs` naming a directory that has I15, I16 and I23 to I25 | [Report](palmer-matched-inputs.md) | R35 to R38 |
+| Library on NCEI's inputs | [#1644](https://github.com/monocongo/climate_indices/issues/1644) | `matched.py`, `ncei_programs.py` and `calibration.py` in `intercomparison/studies/palmer-matched-inputs/`, and `variants.py` in `intercomparison/studies/palmer-jonking93-variants/`, each with `--inputs` naming a directory that has I15, I16 and I23 to I25, and `--results` naming one outside the checkout (the default replaces the stored record) | [Report](palmer-matched-inputs.md) | R35 to R38 |
 | scPDSI rescale passes | [#1635](https://github.com/monocongo/climate_indices/issues/1635) | `uv run python scripts/measure_scpdsi_rescale_passes.py` | [Measurement](scpdsi-decisions.md#measurement) | R14 |
 | Rust and Python parity | [#1636](https://github.com/monocongo/climate_indices/issues/1636) | `uv run python scripts/measure_palmer_parity.py measure --out parity.json` (about 25 seconds), then `compare` | [Status line](palmer-rust-parity.md) | R7 to R11 |
 | Performance | [#1637](https://github.com/monocongo/climate_indices/issues/1637) | the Commands block in the benchmark README | [Palmer family performance](../../../benchmarks/README.md#palmer-family-performance-refimpl-35-1637) | R21 to R23 (hours; the full grid takes about three) |
@@ -223,7 +224,7 @@ bash $RECIPES/palmer-ktripa/run.sh . "$WORK/ktripa"
 .venv/bin/python $STUDY/study.py compare --work "$WORK" --prereg-tag prereg/1633-1
 .venv/bin/python $STUDY/verdicts.py "$WORK/results"
 .venv/bin/python $STUDY/exploratory.py summary "$WORK/results"
-.venv/bin/python $STUDY/exploratory.py pdi-per-process --work "$WORK" "$WORK/results"
+.venv/bin/python $STUDY/exploratory.py pdi-per-process "$WORK/results" --work "$WORK"
 ```
 
 **4. `pdi.f` statement by statement**, on the builds of step 3.
@@ -241,6 +242,7 @@ uv run python $FIDELITY/isolate.py --work "$WORK" --results "$RUN/fidelity"
 - the environment, dates and commits;
 - the digests of the built executables, and in `fidelity.json` also `double_is_the_refimpl31_executable` and the source digest of the current library;
 - in `inputs.json`, the digests of the 14 `temps.npy` files that were corrected after the registered run ([#1722](https://github.com/monocongo/climate_indices/issues/1722)), and so `manifest_sha256` in `metrics.json`;
+- in `matched.json` on another platform, the `sha256` under `pe`, which can change with the last bits of the math library;
 - in `ncei-programs.json`, 48 added `rounded_to_another_hundredth` counts under `pdi_f`. The committed file is older than that count.
 
 `isolation.json` keeps its known count of 2,648 against an expected 2,649. If a result differs, stop and find out why.

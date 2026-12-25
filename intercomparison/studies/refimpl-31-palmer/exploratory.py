@@ -6,7 +6,7 @@ usage:
     exploratory.py summary RESULTS_DIR
         per pair and index: across-division medians and maxima from metrics.json and attribution.json;
         writes RESULTS_DIR/exploratory.json
-    exploratory.py pdi-per-process --work DIR [RESULTS_DIR]
+    exploratory.py pdi-per-process [RESULTS_DIR] --work DIR
         runs the recorded double-precision pdi.f executable once per division, each in a fresh process,
         and compares it with the library's pdsi() and with the registered single-process run;
         stops before running anything unless the inputs, the executable, the soil file and the runs it
