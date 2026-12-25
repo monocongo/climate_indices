@@ -196,8 +196,8 @@ the missing day reports 5 mm:
   general.
 - A complete time axis does not show the problem. Count the valid cells for each
   timestep: a day with none is a missing day.
-- When you sum masked daily values to months, pass `skipna=False`, as in
-  `clean.resample(time="MS").sum(skipna=False)`. By default xarray skips NaN, so the
+- When you sum masked daily values to months, pass `skipna=False`:
+  `.resample(time="MS").sum(skipna=False)`. By default xarray skips NaN, so the
   masked days count as dry days again, and a month with no valid day sums to zero.
 - `pci()` and `pdsi()` do more than return NaN for the windows that contain a masked
   value. `pci()` raises `InvalidArgumentError` for a year with a masked day. `pdsi()`
