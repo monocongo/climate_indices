@@ -1055,7 +1055,9 @@ def _ks_critical_value(sample_size: int) -> float:
     Returns:
         The D statistic above which the fit is considered poor.
     """
-    return float(scipy.stats.kstwo.isf(GOODNESS_OF_FIT_P_VALUE_THRESHOLD, sample_size))
+    # a cached constant, so it must not depend on the caller's policy: SciPy underflows for a long sample
+    with np.errstate(all="ignore"):
+        return float(scipy.stats.kstwo.isf(GOODNESS_OF_FIT_P_VALUE_THRESHOLD, sample_size))
 
 
 def _ks_sample(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -1074,6 +1076,10 @@ def _ks_sample(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """
     if np.ma.isMaskedArray(calibration_values):
         calibration_values = np.ma.filled(calibration_values.astype(float), np.nan)
+    calibration_values = np.asarray(calibration_values)
+    if calibration_values.dtype == np.longdouble:
+        # SciPy's CDFs and kstest reject a 128-bit sample
+        calibration_values = calibration_values.astype(float)
     valid = ~np.isnan(calibration_values) & (calibration_values != 0)
     return np.sort(np.where(valid, calibration_values, np.inf), axis=0), np.count_nonzero(valid, axis=0)
 
@@ -1212,6 +1218,16 @@ def _check_goodness_of_fit(
     if cdf is None or usable is None:
         raise ValueError(f"Unsupported distribution for goodness-of-fit: {distribution}")
 
+    def fitted_cdf(values: np.ndarray, fitted: dict[str, Any]) -> np.ndarray | None:
+        """The CDF at float64 ``values``, or None where SciPy fails: the check only warns, so it never stops a fit."""
+        try:
+            return cdf(values, fitted)
+        except Exception:
+            # where the extension takes these values the error can be its own, which propagates (ADR-0017)
+            if _native_float64(values):
+                raise
+            return None
+
     sorted_values, valid_counts = _ks_sample(calibration_values)
     testable = usable(parameters) & (valid_counts > 0)
     critical_values = np.zeros(valid_counts.shape)
@@ -1226,15 +1242,12 @@ def _check_goodness_of_fit(
         # The caller's scipy.special policy stays in force: in SciPy 1.15 its errstate is process-wide, so using it
         # here could change the policy of a concurrent spatial block.
         with np.errstate(divide="ignore", invalid="ignore"):
-            cdf_values: np.ndarray | float
-            try:
-                cdf_values = cdf(
-                    sorted_values.astype(float),
-                    {key: np.asarray(parameter, dtype=float)[np.newaxis] for key, parameter in parameters.items()},
-                )
-            except Exception:
-                # no statistic is known, so every series goes on to the exact test, which skips the ones that fail
-                cdf_values = np.nan
+            block_cdf = fitted_cdf(
+                sorted_values.astype(float),
+                {key: np.asarray(parameter, dtype=float)[np.newaxis] for key, parameter in parameters.items()},
+            )
+            # without a CDF no statistic is known, so every series goes on to the exact test
+            cdf_values = np.nan if block_cdf is None else block_cdf
             in_sample = (ranks <= valid_counts) & testable
             upper = np.where(in_sample, ranks / valid_counts - cdf_values, -np.inf)
             lower = np.where(in_sample, cdf_values - (ranks - 1) / valid_counts, -np.inf)
@@ -1251,11 +1264,13 @@ def _check_goodness_of_fit(
     poor_fits: list[tuple[int, float]] = []
     for index in zip(*np.nonzero(testable & ~acceptable), strict=True):
         sample = sorted_values[(slice(0, valid_counts[index]), *index)]
+        sample_cdf = fitted_cdf(
+            sample.astype(float), {key: float(parameter[index]) for key, parameter in parameters.items()}
+        )
+        if sample_cdf is None:
+            continue
         try:
-            p_value = _ks_poor_fit_p_value(
-                sorted_values=sample,
-                cdf_values=cdf(sample, {key: float(parameter[index]) for key, parameter in parameters.items()}),
-            )
+            p_value = _ks_poor_fit_p_value(sorted_values=sample, cdf_values=sample_cdf)
         except Exception:
             # ignore fitting errors during goodness-of-fit check
             continue

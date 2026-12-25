@@ -805,11 +805,12 @@ Only a D statistic below the critical value by the full parity envelope
 Second, every other series, including one whose statistic is NaN, gets the exact KS test on the
 family's CDF. That CDF decides whether the series is a poor fit. It is the Rust one
 (`gamma::gamma_probabilities`, `pearson::pearson_cdf_block`) where the NumPy error policy lets the
-extension run, and SciPy's elsewhere, as in `fit_diagnostics`.
+extension run, and SciPy's elsewhere. The check scores every sample as float64.
 Python keeps validation, critical values, exact p-values, warnings, and logging.
 
-An error in the family's CDF costs only the warning, never the fit. An error in a KS kernel, or a
-result without one statistic per series, propagates and is never retried.
+Where SciPy computes the family's CDF, an error costs only the warning, never the fit. An error of
+the extension propagates and is never retried, and so does a KS kernel's result without one
+statistic per series.
 
 ### Parity tolerance
 

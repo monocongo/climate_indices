@@ -3,7 +3,9 @@
 import dataclasses
 import logging
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from types import SimpleNamespace
+from typing import Any
 from unittest import mock
 
 import numpy as np
@@ -264,7 +266,8 @@ def test_masked_values_stay_out_of_the_goodness_of_fit_sample(fit: Callable[...,
         values = np.stack([values, values], axis=-1)
     mask = np.zeros(values.shape, dtype=bool)
     mask[::3] = True
-    values[mask] = 5000.0
+    # smaller than every sample, so a masked value that is not dropped lands inside the sorted sample
+    values[mask] = 0.001
     masked = _poor_fit_warnings(fit, np.ma.array(values, mask=mask))
     assert masked == _poor_fit_warnings(fit, np.where(mask, np.nan, values))
     assert [count for _, count in masked] == [12 if spatial else 6]
@@ -291,6 +294,102 @@ def test_a_cdf_failure_in_the_goodness_of_fit_check_does_not_stop_the_fit(
         entry = dataclasses.replace(_distributions.FAMILIES[distribution], cdf=fail)
         monkeypatch.setitem(_distributions.FAMILIES, distribution, entry)
     np.testing.assert_equal(fit(*args), expected)
+
+
+@pytest.mark.parametrize("fit", [compute.gamma_parameters, compute.pearson_parameters])
+@pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
+def test_a_cdf_failure_on_the_whole_block_leaves_the_exact_tests(
+    monkeypatch: pytest.MonkeyPatch, fit: Callable[..., object], spatial: bool
+) -> None:
+    """Without the first pass every series gets the exact test, so the warning is the same (#1989)."""
+    values = _half_poor_steps()
+    if spatial:
+        values = np.stack([values, values], axis=-1)
+    expected = _poor_fit_warnings(fit, values)
+    assert [count for _, count in expected] == [12 if spatial else 6]
+    for distribution in (compute.Distribution.gamma, compute.Distribution.pearson):
+        entry = _distributions.FAMILIES[distribution]
+
+        def cdf(sample: np.ndarray, parameters: Mapping[str, Any], original: Any = entry.cdf) -> np.ndarray:
+            if sample.ndim > 1:
+                raise ValueError("CDF failure")
+            result: np.ndarray = original(sample, parameters)
+            return result
+
+        monkeypatch.setitem(_distributions.FAMILIES, distribution, dataclasses.replace(entry, cdf=cdf))
+    assert _poor_fit_warnings(fit, values) == expected
+
+
+@pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
+@pytest.mark.parametrize(
+    ("distribution", "parameters", "kernels"),
+    [
+        (compute.Distribution.gamma, {"alpha": 2.0, "beta": 30.0}, ("gamma_ks_statistics", "gamma_probabilities")),
+        (
+            compute.Distribution.pearson,
+            {"loc": 60.0, "scale": 30.0, "skew": 0.0},
+            ("pearson_ks_statistics", "pearson_cdf"),
+        ),
+    ],
+)
+def test_an_error_of_the_native_cdf_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+    distribution: compute.Distribution,
+    parameters: dict[str, float],
+    kernels: tuple[str, str],
+    spatial: bool,
+) -> None:
+    """An extension error is never hidden or retried in Python (ADR-0017), here as in the transforms (#1989)."""
+
+    def fail(*_args: object) -> None:
+        raise RuntimeError("native failure")
+
+    shape = (12, 2) if spatial else (12,)
+    # the K-S kernel reports a poor fit, so a series reaches the exact test and its CDF
+    extension = SimpleNamespace(**{kernels[0]: lambda *_args: np.ones(12), kernels[1]: fail})
+    monkeypatch.setattr(compute, "_native", extension)
+    with conftest.native_errstate(), pytest.raises(RuntimeError, match="native failure"):
+        compute._check_goodness_of_fit(
+            distribution,
+            "Family",
+            np.full((40, *shape), 1000.0),
+            {key: np.full(shape, value) for key, value in parameters.items()},
+            lambda: None if spatial else np.ones(12),
+        )
+
+
+@pytest.mark.parametrize("fit", [compute.gamma_parameters, compute.pearson_parameters])
+def test_a_reporting_numpy_policy_does_not_stop_the_check_of_a_long_series(fit: Callable[..., object]) -> None:
+    """The critical D value of a long sample underflows inside SciPy, which is no error of the caller's data (#1989)."""
+    values = np.random.default_rng(1989).gamma(2.0, 30.0, (800, 12))
+    compute._ks_critical_value.cache_clear()
+    with np.errstate(all="raise"):
+        fit(values, 1001, 1001, 1800, compute.Periodicity.monthly)
+
+
+@pytest.mark.parametrize("fit", [compute.gamma_parameters, compute.pearson_parameters])
+@pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
+def test_a_longdouble_input_warns_as_float64_does(fit: Callable[..., object], spatial: bool) -> None:
+    """SciPy rejects a 128-bit sample, so the check tests it as float64 (#1989)."""
+    values = _half_poor_steps().astype(np.longdouble)
+    if spatial:
+        values = np.stack([values, values], axis=-1)
+    counts = [count for _, count in _poor_fit_warnings(fit, values)]
+    assert counts == [12 if spatial else 6]
+
+
+def test_series_without_a_usable_fit_raise_no_floating_point_warning() -> None:
+    """The check evaluates every series at once, and one without a sample or a fit must stay silent (#1989)."""
+    values = _half_poor_steps()
+    values[:, 0] = np.nan
+    parameters = {"loc": np.full(12, 60.0), "scale": np.full(12, 30.0), "skew": np.zeros(12)}
+    parameters["scale"][1] = 0.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", GoodnessOfFitWarning)
+        warnings.simplefilter("error", RuntimeWarning)
+        compute._check_goodness_of_fit(
+            compute.Distribution.pearson, "Pearson Type III", values, parameters, lambda: None
+        )
 
 
 @pytest.mark.parametrize(

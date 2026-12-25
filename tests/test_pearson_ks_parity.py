@@ -103,13 +103,15 @@ def test_steps_with_unusable_parameters_or_no_valid_values_are_skipped(monkeypat
 
 @pytest.mark.parametrize("policy", ["warn", "raise"])
 def test_special_reporting_policy_keeps_the_warning_decision(monkeypatch, policy):
-    """The K-S kernel declines a reporting ``scipy.special`` policy, and a good fit neither raises nor warns."""
+    """The K-S kernel declines a reporting ``scipy.special`` policy, and the check decides as without one."""
     native = conftest.import_native()
     size = 2000
     values = scipy.stats.norm.ppf((np.arange(size) + 0.5) / size)
     values[[0, -1]] = [-50.0, 50.0]
     l2 = np.sum((2 * np.arange(1, size + 1) - size - 1) * values) / (size * (size - 1))
-    scales = np.array([l2 * np.sqrt(np.pi)])
+    # a good fit whose tails underflow, and a poor one that does not: normal quantiles moved off the location
+    values = np.column_stack([values, scipy.stats.norm.ppf((np.arange(size) + 0.5) / size) + 0.1])
+    scales = np.array([l2 * np.sqrt(np.pi), 1.0])
     outcomes = []
     for backend in (native, None):
         recorder = conftest.NativeRecorder(backend) if backend is not None else None
@@ -120,11 +122,13 @@ def test_special_reporting_policy_keeps_the_warning_decision(monkeypatch, policy
             scipy.special.errstate(underflow=policy),
         ):
             warnings.simplefilter("always")
-            _check(values=values[:, None], locs=np.zeros(1), scales=scales, skews=np.zeros(1))
+            _check(values=values, locs=np.zeros(2), scales=scales, skews=np.zeros(2))
         if recorder is not None:
             assert "pearson_ks_statistics" not in recorder.calls
         outcomes.append([str(item.message) for item in caught if item.category is GoodnessOfFitWarning])
-    assert outcomes == [[], []]
+    assert len(outcomes[0]) == 1
+    assert "for 1 of 2 time steps" in outcomes[0][0]
+    assert outcomes[0] == outcomes[1]
 
 
 def test_near_threshold_keeps_oracle_cdf(monkeypatch):
