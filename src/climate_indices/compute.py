@@ -1111,6 +1111,33 @@ def _ks_d_statistic(
     )
 
 
+def _ks_block_d_statistics(
+    cdf_values: np.ndarray | None, valid_counts: np.ndarray, testable: np.ndarray, years: int
+) -> np.ndarray:
+    """Kolmogorov-Smirnov D statistic of every series of a block at once.
+
+    Args:
+        cdf_values: Fitted CDF at the block's sorted sample, or None where it failed.
+        valid_counts: Sample size of each series.
+        testable: Whether each series has a sample and a usable fit.
+        years: Length of the block's year axis.
+
+    Returns:
+        The D statistic of each series: -inf where it is not testable, NaN where the CDF is unknown.
+    """
+    ranks = np.arange(1, years + 1).reshape((-1,) + (1,) * valid_counts.ndim)
+    fitted = np.nan if cdf_values is None else cdf_values
+    in_sample = (ranks <= valid_counts) & testable
+    with np.errstate(divide="ignore", invalid="ignore"):
+        upper = np.where(in_sample, ranks / valid_counts - fitted, -np.inf)
+        lower = np.where(in_sample, fitted - (ranks - 1) / valid_counts, -np.inf)
+    statistics: np.ndarray = np.maximum(
+        np.max(upper, axis=0, initial=-np.inf),
+        np.max(lower, axis=0, initial=-np.inf),
+    )
+    return statistics
+
+
 def _ks_poor_fit_p_value(
     sorted_values: np.ndarray,
     cdf_values: np.ndarray,
@@ -1250,9 +1277,9 @@ def _check_goodness_of_fit(
         # critical value would be computed twice for one sample size
         critical_values[valid_counts == valid_count] = _ks_critical_value(int(valid_count))
 
+    block_cdf = None
     statistics = native_statistics()
     if statistics is None:
-        ranks = np.arange(1, sorted_values.shape[0] + 1).reshape((-1,) + (1,) * valid_counts.ndim)
         # The caller's scipy.special policy stays in force: in SciPy 1.15 its errstate is process-wide, so using it
         # here could change the policy of a concurrent spatial block.
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -1260,15 +1287,8 @@ def _check_goodness_of_fit(
                 sorted_values.astype(float),
                 {key: np.asarray(parameter, dtype=float)[np.newaxis] for key, parameter in parameters.items()},
             )
-            # without a CDF no statistic is known, so every series goes on to the exact test
-            cdf_values = np.nan if block_cdf is None else block_cdf
-            in_sample = (ranks <= valid_counts) & testable
-            upper = np.where(in_sample, ranks / valid_counts - cdf_values, -np.inf)
-            lower = np.where(in_sample, cdf_values - (ranks - 1) / valid_counts, -np.inf)
-        statistics = np.maximum(
-            np.max(upper, axis=0, initial=-np.inf),
-            np.max(lower, axis=0, initial=-np.inf),
-        )
+        # without a CDF no statistic is known, so every series goes on to the exact test
+        statistics = _ks_block_d_statistics(block_cdf, valid_counts, testable, sorted_values.shape[0])
 
     # The margin covers the parity envelope of the Rust kernels and the rounding of the vectorized CDF. A NaN
     # statistic is not acceptable, so its series goes on to the exact test. The reshape rejects a wrong size.
@@ -1277,9 +1297,13 @@ def _check_goodness_of_fit(
 
     poor_fits: list[tuple[int, float]] = []
     for index in zip(*np.nonzero(testable & ~acceptable), strict=True):
-        sample = sorted_values[(slice(0, valid_counts[index]), *index)]
-        sample_cdf = fitted_cdf(
-            sample.astype(float), {key: float(parameter[index]) for key, parameter in parameters.items()}
+        series = (slice(0, valid_counts[index]), *index)
+        sample = sorted_values[series]
+        # the block pass has the CDF of every series, unless it failed or a Rust K-S kernel replaced the pass
+        sample_cdf = (
+            fitted_cdf(sample.astype(float), {key: float(parameter[index]) for key, parameter in parameters.items()})
+            if block_cdf is None
+            else block_cdf[series]
         )
         if sample_cdf is None:
             continue

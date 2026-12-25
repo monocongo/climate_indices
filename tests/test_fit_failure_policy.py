@@ -327,6 +327,30 @@ def test_a_cdf_failure_on_the_whole_block_leaves_the_exact_tests(
     assert _poor_fit_warnings(fit, values) == expected
 
 
+@pytest.mark.parametrize("fit", [compute.gamma_parameters, compute.pearson_parameters])
+@pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
+def test_a_block_evaluates_its_cdf_once(
+    monkeypatch: pytest.MonkeyPatch, fit: Callable[..., object], spatial: bool
+) -> None:
+    """The exact tests of the poor fits reuse the CDF of the first pass (#1989)."""
+    monkeypatch.setattr(compute, "_native", None)
+    values = _half_poor_steps()
+    if spatial:
+        values = np.stack([values, values], axis=-1)
+    shapes = []
+    for distribution in (compute.Distribution.gamma, compute.Distribution.pearson):
+        entry = _distributions.FAMILIES[distribution]
+
+        def cdf(sample: np.ndarray, parameters: Mapping[str, Any], original: Any = entry.cdf) -> np.ndarray:
+            shapes.append(sample.shape)
+            result: np.ndarray = original(sample, parameters)
+            return result
+
+        monkeypatch.setitem(_distributions.FAMILIES, distribution, dataclasses.replace(entry, cdf=cdf))
+    assert [count for _, count in _poor_fit_warnings(fit, values)] == [12 if spatial else 6]
+    assert shapes == [values.shape]
+
+
 @pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
 @pytest.mark.parametrize(
     ("distribution", "parameters", "kernels"),
