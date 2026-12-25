@@ -196,11 +196,7 @@ def profile_pipeline(entry: parity_registry.Entry, repeats: int) -> dict[str, An
     ]
     extension_seconds = sum(row["self_seconds"] for row in rows if "climate_indices._native" in row["function"])
     ks_seconds = sum(row["cumulative_seconds"] for row in rows if row["function"] == "_ks_d_statistic")
-    gof_seconds = sum(
-        row["cumulative_seconds"]
-        for row in rows
-        if row["function"] in ("_check_goodness_of_fit_gamma", "_check_goodness_of_fit_pearson")
-    )
+    gof_seconds = sum(row["cumulative_seconds"] for row in rows if row["function"] == "_check_goodness_of_fit")
     nested_extension = sum(
         row["self_seconds"] for row in rows if "climate_indices._native.pearson_ks_statistics" in row["function"]
     )

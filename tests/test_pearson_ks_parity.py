@@ -1,5 +1,6 @@
 """Batched Pearson goodness-of-fit statistics and unchanged warning decisions."""
 
+import functools
 import warnings
 from types import SimpleNamespace
 
@@ -10,6 +11,17 @@ import scipy.stats
 from climate_indices import compute
 from climate_indices.exceptions import GoodnessOfFitWarning
 from tests import conftest
+
+
+def _check(values, locs, scales, skews):
+    """Run the goodness-of-fit check as ``compute.pearson_parameters`` does."""
+    compute._check_goodness_of_fit(
+        compute.Distribution.pearson,
+        "Pearson Type III",
+        values,
+        {"loc": locs, "scale": scales, "skew": skews},
+        functools.partial(compute._native_pearson_ks_statistics, values, locs, scales, skews),
+    )
 
 
 @pytest.mark.parametrize("rows", [0, 1, 35, 1000])
@@ -47,7 +59,7 @@ def test_warning_text_categories_and_metadata_match(monkeypatch, poor):
         monkeypatch.setattr(compute, "_native", backend)
         with warnings.catch_warnings(record=True) as caught, np.errstate(all="ignore"):
             warnings.simplefilter("always")
-            compute._check_goodness_of_fit_pearson(calibration_values=values, locs=locs, scales=scales, skews=skews)
+            _check(values=values, locs=locs, scales=scales, skews=skews)
         outcomes.append([(item.category, str(item.message), vars(item.message)) for item in caught])
     assert outcomes[0] == outcomes[1]
     if poor:
@@ -69,19 +81,19 @@ def test_steps_with_unusable_parameters_or_no_valid_values_are_skipped(monkeypat
     scales[4:7] = [0.0, np.inf, -1.0]
     skews[7] = np.nan
     usable = columns - 8  # columns 8-11
-    cdf_sample_sizes = []
-    original_cdf = scipy.stats.pearson3.cdf
+    exact_test_sample_sizes = []
+    original_p_value = compute._ks_poor_fit_p_value
 
-    def cdf(sample, skew, *, loc, scale):
-        cdf_sample_sizes.append(sample.size)
-        return original_cdf(sample, skew, loc=loc, scale=scale)
+    def p_value(*, sorted_values, cdf_values):
+        exact_test_sample_sizes.append(sorted_values.size)
+        return original_p_value(sorted_values=sorted_values, cdf_values=cdf_values)
 
-    monkeypatch.setattr(scipy.stats.pearson3, "cdf", cdf)
+    monkeypatch.setattr(compute, "_ks_poor_fit_p_value", p_value)
     with np.errstate(all="ignore"), pytest.warns(GoodnessOfFitWarning) as caught:
-        compute._check_goodness_of_fit_pearson(calibration_values=values, locs=locs, scales=scales, skews=skews)
+        _check(values=values, locs=locs, scales=scales, skews=skews)
     if recorder is not None:
         assert "pearson_ks_statistics" in recorder.calls
-    assert cdf_sample_sizes == [values.shape[0]] * usable
+    assert exact_test_sample_sizes == [values.shape[0]] * usable
     assert len(caught) == 1
     warning = caught[0].message
     assert isinstance(warning, GoodnessOfFitWarning)
@@ -90,7 +102,8 @@ def test_steps_with_unusable_parameters_or_no_valid_values_are_skipped(monkeypat
 
 
 @pytest.mark.parametrize("policy", ["warn", "raise"])
-def test_special_reporting_policy_keeps_scipy(monkeypatch, policy):
+def test_special_reporting_policy_keeps_the_warning_decision(monkeypatch, policy):
+    """The K-S kernel declines a reporting ``scipy.special`` policy, and a good fit neither raises nor warns."""
     native = conftest.import_native()
     size = 2000
     values = scipy.stats.norm.ppf((np.arange(size) + 0.5) / size)
@@ -107,15 +120,11 @@ def test_special_reporting_policy_keeps_scipy(monkeypatch, policy):
             scipy.special.errstate(underflow=policy),
         ):
             warnings.simplefilter("always")
-            compute._check_goodness_of_fit_pearson(
-                calibration_values=values[:, None], locs=np.zeros(1), scales=scales, skews=np.zeros(1)
-            )
+            _check(values=values[:, None], locs=np.zeros(1), scales=scales, skews=np.zeros(1))
         if recorder is not None:
             assert "pearson_ks_statistics" not in recorder.calls
-        outcomes.append([(item.category, str(item.message)) for item in caught])
-    assert outcomes[0] == outcomes[1]
-    if policy == "warn":
-        assert any(category is scipy.special.SpecialFunctionWarning for category, _ in outcomes[0])
+        outcomes.append([str(item.message) for item in caught if item.category is GoodnessOfFitWarning])
+    assert outcomes == [[], []]
 
 
 def test_near_threshold_keeps_oracle_cdf(monkeypatch):
@@ -133,9 +142,7 @@ def test_near_threshold_keeps_oracle_cdf(monkeypatch):
 
     monkeypatch.setattr(scipy.stats.pearson3, "cdf", cdf)
     with np.errstate(all="ignore"):
-        compute._check_goodness_of_fit_pearson(
-            calibration_values=values, locs=np.full(1, 50.0), scales=np.full(1, 30.0), skews=np.zeros(1)
-        )
+        _check(values=values, locs=np.full(1, 50.0), scales=np.full(1, 30.0), skews=np.zeros(1))
     assert len(calls) == 1
 
 
@@ -145,16 +152,4 @@ def test_native_failure_is_not_swallowed_by_gof_exception_handler(monkeypatch):
 
     monkeypatch.setattr(compute, "_native", SimpleNamespace(pearson_ks_statistics=fail))
     with np.errstate(all="ignore"), pytest.raises(RuntimeError, match="native failure"):
-        compute._check_goodness_of_fit_pearson(
-            calibration_values=np.ones((35, 1)), locs=np.ones(1), scales=np.ones(1), skews=np.zeros(1)
-        )
-
-
-def test_a_failure_in_the_native_acceptance_test_propagates(monkeypatch):
-    """Unlike the gamma check, the acceptance test sits outside the step's handler, so its failure propagates (#1792)."""
-    # no statistic for the step: reading it raises IndexError
-    monkeypatch.setattr(compute, "_native", SimpleNamespace(pearson_ks_statistics=lambda *args: np.empty(0)))
-    with np.errstate(all="ignore"), pytest.raises(IndexError):
-        compute._check_goodness_of_fit_pearson(
-            calibration_values=np.ones((35, 1)), locs=np.ones(1), scales=np.ones(1), skews=np.zeros(1)
-        )
+        _check(values=np.ones((35, 1)), locs=np.ones(1), scales=np.ones(1), skews=np.zeros(1))

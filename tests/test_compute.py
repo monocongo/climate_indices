@@ -1279,7 +1279,7 @@ def test_a_goodness_of_fit_warning_error_does_not_change_the_fitted_distribution
     values = np.arange(1.0, 481.0).reshape(40, 12)
 
     with mock.patch(
-        "climate_indices.compute._check_goodness_of_fit_pearson",
+        "climate_indices.compute._check_goodness_of_fit",
         side_effect=lambda *args, **kwargs: warnings.warn(GoodnessOfFitWarning("poor fit"), stacklevel=2),
     ):
         with warnings.catch_warnings():
@@ -1754,7 +1754,7 @@ def test_fit_diagnostics_propagates_a_goodness_of_fit_warning_error():
     values = np.arange(1.0, 481.0).reshape(40, 12)
 
     with mock.patch(
-        "climate_indices.compute._check_goodness_of_fit_pearson",
+        "climate_indices.compute._check_goodness_of_fit",
         side_effect=lambda *args, **kwargs: warnings.warn(GoodnessOfFitWarning("poor fit"), stacklevel=2),
     ):
         with warnings.catch_warnings():

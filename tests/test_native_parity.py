@@ -323,7 +323,8 @@ def test_masked_gamma_fit_keeps_python_mask_semantics(monkeypatch, precips_mm_mo
         return compute.gamma_parameters(masked, _DATA_START, 1981, 2010, compute.Periodicity.monthly)
 
     rust, python, calls = _rust_and_python(monkeypatch, run)
-    assert not calls
+    # the goodness-of-fit check may score through the CDF kernel
+    assert calls <= {"gamma_probabilities"}
     for actual, expected in zip(rust, python, strict=True):
         np.testing.assert_array_equal(np.ma.getmaskarray(actual), np.ma.getmaskarray(expected))
         _assert_parity(np.ma.filled(actual, np.nan), np.ma.filled(expected, np.nan))
@@ -668,7 +669,8 @@ def test_negative_gamma_calibration_preserves_numpy_invalid_policy(monkeypatch, 
                 compute.gamma_parameters(values, 1895, 1895, 1924, compute.Periodicity.monthly)
         recorded.append([(warning.category, str(warning.message)) for warning in caught])
         if backend is not None:
-            assert not backend.calls
+            # the goodness-of-fit check may score through the CDF kernel
+            assert backend.calls <= {"gamma_probabilities"}
     assert recorded[0] == recorded[1]
     if policy == "warn":
         assert (RuntimeWarning, "invalid value encountered in log") in recorded[0]

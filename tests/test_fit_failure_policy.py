@@ -1,14 +1,18 @@
 """Behavior checks for the shared Pearson fallback and poor-fit reporting policy."""
 
+import dataclasses
 import logging
 import warnings
+from collections.abc import Callable
 from unittest import mock
 
 import numpy as np
 import pytest
+import scipy.stats
 
 from climate_indices import _distributions, compute
 from climate_indices.exceptions import DistributionFittingError, GoodnessOfFitWarning
+from tests import conftest
 
 
 @pytest.mark.parametrize("lost_steps", [0, 6, 7])
@@ -190,9 +194,11 @@ def test_poor_fit_warning_aggregates_scalar_and_spatial_results(
     with warnings.catch_warnings(record=True) as recorded:
         warnings.simplefilter("always", GoodnessOfFitWarning)
         fit(values, 1981, 1981, 2040, compute.Periodicity.monthly)
-    fit_warnings = [record.message for record in recorded if record.category is GoodnessOfFitWarning]
-    assert len(fit_warnings) == 1
-    warning = fit_warnings[0]
+    records = [record for record in recorded if record.category is GoodnessOfFitWarning]
+    assert len(records) == 1
+    # a grid points at the caller's line, as a series does (#1989)
+    assert records[0].filename == __file__
+    warning = records[0].message
     assert isinstance(warning, GoodnessOfFitWarning)
     assert warning.distribution_name == ("gamma" if distribution is compute.Distribution.gamma else "pearson3")
     assert warning.threshold == compute.GOODNESS_OF_FIT_P_VALUE_THRESHOLD
@@ -204,3 +210,117 @@ def test_poor_fit_warning_aggregates_scalar_and_spatial_results(
         assert f", and {warning.poor_fit_count - 5} more" in message
     else:
         assert ", and " not in message
+
+
+def _half_poor_steps() -> np.ndarray:
+    """A 60-year monthly sample whose first six steps are two clusters and whose last six are gamma quantiles."""
+    values = np.empty((60, 12))
+    values[:, :6] = np.repeat([0.1, 100.0], 30)[:, None]
+    values[:, 6:] = scipy.stats.gamma.ppf((np.arange(60) + 0.5) / 60, 2.0, scale=30.0)[:, None]
+    return values
+
+
+def _poor_fit_warnings(fit: Callable[..., object], values: np.ndarray) -> list[tuple[str, int]]:
+    """The message and poor-fit count of every goodness-of-fit warning one fit emits."""
+    with warnings.catch_warnings(record=True) as recorded:
+        warnings.simplefilter("always")
+        fit(values, 1981, 1981, 2040, compute.Periodicity.monthly)
+    return [
+        (str(record.message), record.message.poor_fit_count)
+        for record in recorded
+        if isinstance(record.message, GoodnessOfFitWarning)
+    ]
+
+
+@pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
+@pytest.mark.parametrize("use_native", [False, True], ids=["python", "native"])
+def test_a_gamma_step_with_a_negative_value_is_tested(
+    monkeypatch: pytest.MonkeyPatch, spatial: bool, use_native: bool
+) -> None:
+    """The warning counts the steps that ``fit_diagnostics`` reports as poor, negative values included (#1989)."""
+    monkeypatch.setattr(compute, "_native", conftest.import_native() if use_native else None)
+    values = _half_poor_steps()
+    values[0] = -1.0
+    if spatial:
+        values = np.stack([values, values], axis=-1)
+    with np.errstate(all="ignore"):
+        poor_fits = _poor_fit_warnings(compute.gamma_parameters, values)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            diagnostics = compute.fit_diagnostics(
+                values, compute.Distribution.gamma, 1981, 1981, 2040, compute.Periodicity.monthly
+            )
+    expected = np.count_nonzero(diagnostics.ks_p_value < compute.GOODNESS_OF_FIT_P_VALUE_THRESHOLD)
+    assert expected == (12 if spatial else 6)
+    assert [count for _, count in poor_fits] == [expected]
+
+
+@pytest.mark.parametrize("fit", [compute.gamma_parameters, compute.pearson_parameters])
+@pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
+def test_masked_values_stay_out_of_the_goodness_of_fit_sample(fit: Callable[..., object], spatial: bool) -> None:
+    """A masked input warns as the same data with NaN does (#1989)."""
+    values = _half_poor_steps()
+    if spatial:
+        values = np.stack([values, values], axis=-1)
+    mask = np.zeros(values.shape, dtype=bool)
+    mask[::3] = True
+    values[mask] = 5000.0
+    masked = _poor_fit_warnings(fit, np.ma.array(values, mask=mask))
+    assert masked == _poor_fit_warnings(fit, np.where(mask, np.nan, values))
+    assert [count for _, count in masked] == [12 if spatial else 6]
+
+
+@pytest.mark.parametrize("fit", [compute.gamma_parameters, compute.pearson_parameters])
+@pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
+def test_a_cdf_failure_in_the_goodness_of_fit_check_does_not_stop_the_fit(
+    monkeypatch: pytest.MonkeyPatch, fit: Callable[..., tuple[np.ndarray, ...]], spatial: bool
+) -> None:
+    """The check only warns, so a CDF that raises costs the warning and never the fit (#1989)."""
+    values = _half_poor_steps()
+    if spatial:
+        values = np.stack([values, values], axis=-1)
+    args = (values, 1981, 1981, 2040, compute.Periodicity.monthly)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", GoodnessOfFitWarning)
+        expected = fit(*args)
+
+    def fail(*_args: object) -> None:
+        raise ValueError("CDF failure")
+
+    for distribution in (compute.Distribution.gamma, compute.Distribution.pearson):
+        entry = dataclasses.replace(_distributions.FAMILIES[distribution], cdf=fail)
+        monkeypatch.setitem(_distributions.FAMILIES, distribution, entry)
+    np.testing.assert_equal(fit(*args), expected)
+
+
+@pytest.mark.parametrize(
+    ("fit", "kernel"),
+    [
+        (compute.gamma_parameters, "_native_gamma_ks_statistics"),
+        (compute.pearson_parameters, "_native_pearson_ks_statistics"),
+    ],
+)
+def test_a_malformed_native_statistic_raises(
+    monkeypatch: pytest.MonkeyPatch, fit: Callable[..., object], kernel: str
+) -> None:
+    """A native result without one statistic per step is an extension fault, so neither family hides it (#1989)."""
+    monkeypatch.setattr(compute, kernel, lambda *_args: np.ones(1))
+    with pytest.raises(ValueError, match="reshape"):
+        fit(_half_poor_steps(), 1981, 1981, 2040, compute.Periodicity.monthly)
+
+
+def test_the_goodness_of_fit_check_rejects_a_family_without_a_usability_test() -> None:
+    """A family that the check cannot judge is a programming error, not a fit without a warning (#1989)."""
+    with pytest.raises(ValueError, match="Unsupported distribution for goodness-of-fit"):
+        compute._check_goodness_of_fit(compute.Distribution.beta, "Beta", np.ones((40, 12)), {}, lambda: None)
+
+
+@pytest.mark.parametrize("shape", [(0, 12), (0, 12, 2)], ids=["series", "grid"])
+def test_the_goodness_of_fit_check_accepts_a_record_without_years(shape: tuple[int, ...]) -> None:
+    """There is nothing to test, so nothing is reported and nothing raises (#1989)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        warnings.simplefilter("error", GoodnessOfFitWarning)
+        parameters = compute.pearson_parameters(np.empty(shape), 1981, 1981, 2020, compute.Periodicity.monthly)
+    for parameter in parameters:
+        np.testing.assert_array_equal(parameter, np.zeros(shape[1:]))

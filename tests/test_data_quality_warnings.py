@@ -462,7 +462,9 @@ class TestKolmogorovSmirnovParity:
 
         with warnings.catch_warnings(record=True) as warning_list:
             warnings.simplefilter("always")
-            compute._check_goodness_of_fit_gamma(values, alpha, beta)
+            compute._check_goodness_of_fit(
+                compute.Distribution.gamma, "Gamma", values, {"alpha": alpha, "beta": beta}, lambda: None
+            )
 
         fit_warnings = [w for w in warning_list if issubclass(w.category, GoodnessOfFitWarning)]
         assert len(fit_warnings) == 1

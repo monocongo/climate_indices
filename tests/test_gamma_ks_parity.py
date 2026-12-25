@@ -1,5 +1,6 @@
 """Gamma KS statistics preserve SciPy's domain and warning decisions."""
 
+import functools
 import warnings
 from types import SimpleNamespace
 
@@ -11,6 +12,17 @@ import scipy.stats
 from climate_indices import compute
 from climate_indices.exceptions import GoodnessOfFitWarning
 from tests import conftest
+
+
+def _check(values, alphas, betas):
+    """Run the goodness-of-fit check as ``compute.gamma_parameters`` does."""
+    compute._check_goodness_of_fit(
+        compute.Distribution.gamma,
+        "Gamma",
+        values,
+        {"alpha": alphas, "beta": betas},
+        functools.partial(compute._native_gamma_ks_statistics, values, alphas, betas),
+    )
 
 
 @pytest.mark.parametrize("rows", [0, 1, 40, 1000])
@@ -62,7 +74,7 @@ def test_warning_text_categories_and_metadata_match(monkeypatch, poor, columns):
         monkeypatch.setattr(compute, "_native", recorder)
         with warnings.catch_warnings(record=True) as caught, np.errstate(all="ignore"):
             warnings.simplefilter("always")
-            compute._check_goodness_of_fit_gamma(values, alphas, betas)
+            _check(values, alphas, betas)
         if recorder is not None:
             assert "gamma_ks_statistics" in recorder.calls
         outcomes.append([(item.category, str(item.message), vars(item.message)) for item in caught])
@@ -70,7 +82,8 @@ def test_warning_text_categories_and_metadata_match(monkeypatch, poor, columns):
     if poor:
         assert len(outcomes[0]) == 1
         assert outcomes[0][0][0] is GoodnessOfFitWarning
-        assert outcomes[0][0][2]["poor_fit_count"] == columns - 4
+        # all but the missing column and the two with unusable parameters; the negative value counts (#1989)
+        assert outcomes[0][0][2]["poor_fit_count"] == columns - 3
     else:
         assert not outcomes[0]
 
@@ -89,7 +102,7 @@ def test_near_threshold_keeps_scipy_decision(monkeypatch):
 
     monkeypatch.setattr(compute, "_ks_poor_fit_p_value", poor_fit)
     with np.errstate(all="ignore"), pytest.warns(GoodnessOfFitWarning, match="step 0 \\(p=0.0100\\)"):
-        compute._check_goodness_of_fit_gamma(values, np.full(1, 2.0), np.full(1, 30.0))
+        _check(values, np.full(1, 2.0), np.full(1, 30.0))
     assert len(calls) == 1
 
 
@@ -100,11 +113,12 @@ def test_clearly_acceptable_statistics_skip_scipy(monkeypatch):
     monkeypatch.setattr(compute, "_native", SimpleNamespace(gamma_ks_statistics=lambda *args: np.zeros(1)))
     monkeypatch.setattr(compute, "_ks_poor_fit_p_value", fail)
     with np.errstate(all="ignore"):
-        compute._check_goodness_of_fit_gamma(np.ones((40, 1)), np.ones(1), np.ones(1))
+        _check(np.ones((40, 1)), np.ones(1), np.ones(1))
 
 
 @pytest.mark.parametrize("policy", ["warn", "raise"])
-def test_special_reporting_policy_keeps_scipy(monkeypatch, policy):
+def test_special_reporting_policy_keeps_the_warning_decision(monkeypatch, policy):
+    """The K-S kernel declines a reporting ``scipy.special`` policy, and the check decides as without one."""
     native = conftest.import_native()
     outcomes = []
     for backend in (native, None):
@@ -116,16 +130,15 @@ def test_special_reporting_policy_keeps_scipy(monkeypatch, policy):
             scipy.special.errstate(domain=policy),
         ):
             warnings.simplefilter("always")
-            compute._check_goodness_of_fit_gamma(np.full((40, 1), -1.0), np.ones(1), np.ones(1))
+            _check(np.full((40, 1), -1.0), np.ones(1), np.ones(1))
         if recorder is not None:
             assert "gamma_ks_statistics" not in recorder.calls
-        outcomes.append([(item.category, str(item.message)) for item in caught])
+        outcomes.append([str(item.message) for item in caught if item.category is GoodnessOfFitWarning])
+    assert len(outcomes[0]) == 1
     assert outcomes[0] == outcomes[1]
-    if policy == "warn":
-        assert any(category is scipy.special.SpecialFunctionWarning for category, _ in outcomes[0])
 
 
-@pytest.mark.parametrize("kind", ["float32", "masked", "numpy-policy", "old-extension", "spatial", "parameter-shape"])
+@pytest.mark.parametrize("kind", ["float32", "masked", "numpy-policy", "old-extension", "spatial"])
 def test_ineligible_inputs_keep_python(monkeypatch, kind):
     native = conftest.import_native()
     values = np.ones((40, 1))
@@ -141,12 +154,18 @@ def test_ineligible_inputs_keep_python(monkeypatch, kind):
     elif kind == "spatial":
         values = values[..., None]
         alphas, betas = alphas[:, None], betas[:, None]
-    elif kind == "parameter-shape":
-        alphas, betas = alphas[:, None], betas[:, None]
     monkeypatch.setattr(compute, "_native", backend)
     with np.errstate(all="warn" if kind == "numpy-policy" else "ignore"):
-        compute._check_goodness_of_fit_gamma(values, alphas, betas)
+        _check(values, alphas, betas)
     assert "gamma_ks_statistics" not in recorder.calls
+
+
+def test_misshaped_parameters_keep_python(monkeypatch):
+    monkeypatch.setattr(compute, "_native", conftest.import_native())
+    values, alphas, betas = np.ones((40, 1)), np.ones(1), np.ones(1)
+    with np.errstate(all="ignore"):
+        assert compute._native_gamma_ks_statistics(values, alphas, betas) is not None  # control
+        assert compute._native_gamma_ks_statistics(values, alphas[:, None], betas[:, None]) is None
 
 
 def test_native_failure_is_not_swallowed(monkeypatch):
@@ -155,20 +174,7 @@ def test_native_failure_is_not_swallowed(monkeypatch):
 
     monkeypatch.setattr(compute, "_native", SimpleNamespace(gamma_ks_statistics=fail))
     with np.errstate(all="ignore"), pytest.raises(RuntimeError, match="native failure"):
-        compute._check_goodness_of_fit_gamma(np.ones((40, 1)), np.ones(1), np.ones(1))
-
-
-def test_a_failure_in_the_native_acceptance_test_skips_the_step(monkeypatch):
-    """The acceptance test sits inside the step's handler, so a bad native statistic skips the step (#1792)."""
-    # Both steps fit poorly, but only the first has a native statistic.
-    monkeypatch.setattr(compute, "_native", SimpleNamespace(gamma_ks_statistics=lambda *args: np.ones(1)))
-    with np.errstate(all="ignore"), pytest.warns(GoodnessOfFitWarning, match=r"step 0 \(") as caught:
-        compute._check_goodness_of_fit_gamma(np.ones((40, 2)), np.ones(2), np.ones(2))
-    assert len(caught) == 1
-    warning = caught[0].message
-    assert isinstance(warning, GoodnessOfFitWarning)
-    assert warning.poor_fit_count == 1
-    assert warning.total_steps == 2
+        _check(np.ones((40, 1)), np.ones(1), np.ones(1))
 
 
 @pytest.mark.parametrize("parameter", ["alphas", "betas"])

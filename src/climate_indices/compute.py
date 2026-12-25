@@ -721,7 +721,13 @@ def pearson_parameters(
         )
 
     # check goodness-of-fit and emit warning if poor
-    _check_goodness_of_fit_pearson(calibration_values=calibration_values, locs=locs, scales=scales, skews=skews)
+    _check_goodness_of_fit(
+        Distribution.pearson,
+        "Pearson Type III",
+        calibration_values,
+        {"loc": locs, "scale": scales, "skew": skews},
+        functools.partial(_native_pearson_ks_statistics, calibration_values, locs, scales, skews),
+    )
 
     log.info("distribution_fitting_completed", output_shape=str(probabilities_of_zero.shape))
     return probabilities_of_zero, locs, scales, skews
@@ -1052,6 +1058,26 @@ def _ks_critical_value(sample_size: int) -> float:
     return float(scipy.stats.kstwo.isf(GOODNESS_OF_FIT_P_VALUE_THRESHOLD, sample_size))
 
 
+def _ks_sample(calibration_values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The sample that every Kolmogorov-Smirnov test of a fit reads: the values that are neither missing nor zero.
+
+    Shared by the goodness-of-fit warnings and the fit-diagnostics surface, so both test the same values. A mask is
+    a missing marker, as it is in the fits.
+
+    Args:
+        calibration_values: Calibration data, shaped (years, time_steps) or
+            (years, time_steps, ``*cells``).
+
+    Returns:
+        The values in ascending order along the year axis, with +inf after each
+        series' sample, and the sample size of each series.
+    """
+    if np.ma.isMaskedArray(calibration_values):
+        calibration_values = np.ma.filled(calibration_values.astype(float), np.nan)
+    valid = ~np.isnan(calibration_values) & (calibration_values != 0)
+    return np.sort(np.where(valid, calibration_values, np.inf), axis=0), np.count_nonzero(valid, axis=0)
+
+
 def _ks_d_statistic(
     sorted_values: np.ndarray,
     cdf_values: np.ndarray,
@@ -1155,222 +1181,90 @@ def _warn_poor_fit(
     warnings.warn(warning, stacklevel=4)
 
 
-def _native_statistic_accepts(
-    *,
-    native_statistics: np.ndarray,
-    time_step_index: int,
-    valid_values: np.ndarray,
-) -> bool:
-    """Whether the native D statistic clearly accepts the fit, so SciPy's p-value can be skipped.
-
-    Candidates and near-boundary statistics return False and keep SciPy's exact
-    decision and warning text.
-
-    :param native_statistics: The batched native D statistic per time step
-    :param time_step_index: The time step under test
-    :param valid_values: The time step's sample, after NaNs (and zeros for Pearson) are dropped
-    """
-    # positional on purpose: lru_cache keys a keyword call apart from the positional ones, so the
-    # critical value would be computed twice for one sample size
-    critical = _ks_critical_value(len(valid_values))
-    parity_margin = 1e-10 * (1.0 + abs(critical)) + np.finfo(valid_values.dtype).eps
-    return bool(native_statistics[time_step_index] < critical - parity_margin)
-
-
-def _gamma_step_p_value(
-    *,
+def _check_goodness_of_fit(
+    distribution: Distribution,
+    label: str,
     calibration_values: np.ndarray,
-    alphas: np.ndarray,
-    betas: np.ndarray,
-    time_step_index: int,
-    native_statistics: np.ndarray | None,
-) -> float | None:
-    """The Kolmogorov-Smirnov p-value of one time step's gamma fit when the fit is poor, else None.
-
-    A step with no valid values or unusable parameters is skipped. A failure while
-    testing the step is ignored, as the check never raises on a bad fit; that covers
-    the native acceptance test too, which keeps the exception scope of the loop this
-    was extracted from.
-
-    :param calibration_values: Calibration data with shape (years, time_steps)
-    :param alphas: Shape parameters for gamma distribution
-    :param betas: Scale parameters for gamma distribution
-    :param time_step_index: The time step under test
-    :param native_statistics: The batched native D statistics, or None to use SciPy for every step
-    """
-    time_step_values = calibration_values[:, time_step_index]
-    # remove NaN values for KS test
-    valid_values = time_step_values[~np.isnan(time_step_values)]
-    if len(valid_values) == 0:
-        return None
-
-    alpha = alphas[time_step_index]
-    beta = betas[time_step_index]
-    # skip if parameters are invalid
-    if not (np.isfinite(alpha) and np.isfinite(beta) and alpha > 0 and beta > 0):
-        return None
-
-    # perform Kolmogorov-Smirnov test
-    try:
-        if native_statistics is not None and _native_statistic_accepts(
-            native_statistics=native_statistics, time_step_index=time_step_index, valid_values=valid_values
-        ):
-            return None
-        sorted_values = np.sort(valid_values)
-        # the regularized lower incomplete gamma function is the gamma CDF
-        return _ks_poor_fit_p_value(
-            sorted_values=sorted_values,
-            cdf_values=scipy.special.gammainc(float(alpha), sorted_values.astype(float) / float(beta)),
-        )
-    except Exception:
-        # ignore fitting errors during goodness-of-fit check
-        return None
-
-
-def _check_goodness_of_fit_gamma(
-    calibration_values: np.ndarray,
-    alphas: np.ndarray,
-    betas: np.ndarray,
+    parameters: dict[str, np.ndarray],
+    native_statistics: Callable[[], np.ndarray | None],
 ) -> None:
     """
-    Check goodness-of-fit for gamma distribution and emit aggregated warning if poor.
+    Check the goodness-of-fit of every fitted series and emit one aggregated warning if any is poor.
 
-    Performs Kolmogorov-Smirnov tests for each time step and aggregates
-    poor fits into a single warning to avoid flooding users with warnings.
-    Spatial arrays with shape (years, time_steps, ...) evaluate one vectorized D
-    statistic per time step across every cell, so the check costs no Python call
-    per cell; only cells whose statistic reaches the critical value defer to
-    SciPy for an exact p-value.
-
-    :param calibration_values: Calibration data with shape (years, time_steps) or
-        (years, time_steps, ...) for spatial input
-    :param alphas: Shape parameters for gamma distribution
-    :param betas: Scale parameters for gamma distribution
-    """
-    if not _FIT_WARNINGS_ENABLED.get():
-        return
-    if calibration_values.ndim > 2:
-        _check_goodness_of_fit_gamma_spatial(calibration_values, alphas, betas)
-        return
-
-    native_statistics = _native_gamma_ks_statistics(calibration_values, alphas, betas)
-    time_steps = calibration_values.shape[1]
-    poor_fit_steps = []
-
-    for time_step_index in range(time_steps):
-        p_value = _gamma_step_p_value(
-            calibration_values=calibration_values,
-            alphas=alphas,
-            betas=betas,
-            time_step_index=time_step_index,
-            native_statistics=native_statistics,
-        )
-        if p_value is not None:
-            poor_fit_steps.append((time_step_index, p_value))
-
-    _warn_poor_fit(poor_fit_steps, "Gamma", "gamma", time_steps)
-
-
-def _spatial_poor_fits(
-    sorted_values: np.ndarray,
-    valid_counts: np.ndarray,
-    valid_positions: np.ndarray,
-    cdf_values: np.ndarray,
-    critical_tolerance: float,
-    candidate_cdf: Callable[[np.ndarray, tuple[int, ...]], np.ndarray],
-) -> list[tuple[int, float]]:
-    """Poorly fitting (time step, cell) candidates and their exact p-values.
-
-    The D statistic is a maximum over the ranked sample positions, evaluated for
-    every (time step, cell) at once; positions beyond a cell's valid count and
-    samples whose fitted parameters are invalid fall outside the comparison,
-    matching the per-series check's own guards.
-
-    :param sorted_values: Ascending calibration values, shaped (years, time_steps, ...)
-    :param valid_counts: Per-cell valid sample count, shaped (time_steps, ...)
-    :param valid_positions: Mask of positions inside a cell's valid sample with usable parameters
-    :param cdf_values: Fitted CDF at ``sorted_values``, same shape
-    :param critical_tolerance: Epsilon slack when comparing the D statistic to the critical value
-    :param candidate_cdf: CDF for one candidate's sorted column and candidate index
-    :return: The (time step index, p-value) pairs that fail the goodness-of-fit check
-    """
-    ranks = np.arange(1, sorted_values.shape[0] + 1).reshape((-1,) + (1,) * (sorted_values.ndim - 1))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        upper = np.where(valid_positions, ranks / valid_counts - cdf_values, -np.inf)
-        lower = np.where(valid_positions, cdf_values - (ranks - 1) / valid_counts, -np.inf)
-    d_statistics = np.maximum(np.max(upper, axis=0), np.max(lower, axis=0))
-
-    # critical values depend on the per-cell valid count, so evaluate the cached
-    # exact statistic once per distinct count rather than once per cell
-    critical_values = np.full(valid_counts.shape, np.inf)
-    for valid_count in np.unique(valid_counts):
-        if valid_count > 0:
-            critical_values[valid_counts == valid_count] = _ks_critical_value(int(valid_count))
-
-    candidates = np.nonzero(d_statistics >= critical_values - critical_tolerance)
-    poor_fits: list[tuple[int, float]] = []
-    for candidate in zip(*candidates, strict=True):
-        step_index = int(candidate[0])
-        valid_count = int(valid_counts[candidate])
-        sorted_column = sorted_values[(slice(0, valid_count),) + candidate]
-        try:
-            p_value = _ks_poor_fit_p_value(sorted_column, candidate_cdf(sorted_column, candidate))
-        except Exception:
-            # ignore fitting errors during goodness-of-fit check, as the per-series path does
-            continue
-        if p_value is not None:
-            poor_fits.append((step_index, p_value))
-    return poor_fits
-
-
-def _check_goodness_of_fit_gamma_spatial(
-    calibration_values: np.ndarray,
-    alphas: np.ndarray,
-    betas: np.ndarray,
-) -> None:
-    """
-    Gamma goodness-of-fit check across every cell of a (years, time_steps, ...) array.
-
-    :param calibration_values: Calibration data with shape (years, time_steps, ...)
-    :param alphas: Shape parameters, with shape (time_steps, ...)
-    :param betas: Scale parameters, with shape (time_steps, ...)
+    The family's table entry supplies the CDF and the usability test, so the warnings and ``fit_diagnostics`` make
+    the same decision. One vectorized pass skips the series whose Kolmogorov-Smirnov D statistic is clearly
+    acceptable, and only the others pay for an exact p-value.
 
     Peak memory is a few O(years x time_steps x cells) temporaries, so spatial blocks
     decide the footprint: chunk large grids rather than passing one dense block.
+
+    :param distribution: the fitted distribution family
+    :param label: the family's name in the message, e.g. "Gamma"
+    :param calibration_values: Calibration data with shape (years, time_steps) or
+        (years, time_steps, ``*cells``)
+    :param parameters: the family's fitted parameters, each with shape (time_steps, ``*cells``)
+    :param native_statistics: returns the Rust D statistic of each series, or None where Python computes it
     """
-    num_years = calibration_values.shape[0]
-    time_steps = calibration_values.shape[1]
-    cell_count = int(np.prod(calibration_values.shape[2:], dtype=np.intp))
+    if not _FIT_WARNINGS_ENABLED.get():
+        return
+    entry = _distributions.family(distribution)
+    cdf, usable = entry.cdf, entry.usable
+    if cdf is None or usable is None:
+        raise ValueError(f"Unsupported distribution for goodness-of-fit: {distribution}")
 
-    # NaN values sort last, so each cell's valid sample leads along the year axis
-    sorted_values = np.sort(calibration_values, axis=0)
-    valid_counts = np.count_nonzero(~np.isnan(calibration_values), axis=0)
+    sorted_values, valid_counts = _ks_sample(calibration_values)
+    testable = usable(parameters) & (valid_counts > 0)
+    critical_values = np.zeros(valid_counts.shape)
+    for valid_count in np.unique(valid_counts[valid_counts > 0]):
+        # positional on purpose: lru_cache keys a keyword call apart from the positional ones, so the
+        # critical value would be computed twice for one sample size
+        critical_values[valid_counts == valid_count] = _ks_critical_value(int(valid_count))
 
-    ranks = np.arange(1, num_years + 1).reshape((-1,) + (1,) * (calibration_values.ndim - 1))
-    valid_positions = (ranks <= valid_counts) & np.isfinite(alphas[np.newaxis]) & np.isfinite(betas[np.newaxis])
-    valid_positions &= (alphas[np.newaxis] > 0) & (betas[np.newaxis] > 0)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        # the float64 casts match the per-series check's arithmetic
-        cdf_values = scipy.special.gammainc(
-            alphas[np.newaxis].astype(float),
-            sorted_values.astype(float) / betas[np.newaxis].astype(float),
+    statistics = native_statistics()
+    if statistics is None:
+        ranks = np.arange(1, sorted_values.shape[0] + 1).reshape((-1,) + (1,) * valid_counts.ndim)
+        # The caller's scipy.special policy stays in force: in SciPy 1.15 its errstate is process-wide, so using it
+        # here could change the policy of a concurrent spatial block.
+        with np.errstate(divide="ignore", invalid="ignore"):
+            cdf_values: np.ndarray | float
+            try:
+                cdf_values = cdf(
+                    sorted_values.astype(float),
+                    {key: np.asarray(parameter, dtype=float)[np.newaxis] for key, parameter in parameters.items()},
+                )
+            except Exception:
+                # no statistic is known, so every series goes on to the exact test, which skips the ones that fail
+                cdf_values = np.nan
+            in_sample = (ranks <= valid_counts) & testable
+            upper = np.where(in_sample, ranks / valid_counts - cdf_values, -np.inf)
+            lower = np.where(in_sample, cdf_values - (ranks - 1) / valid_counts, -np.inf)
+        statistics = np.maximum(
+            np.max(upper, axis=0, initial=-np.inf),
+            np.max(lower, axis=0, initial=-np.inf),
         )
-    critical_tolerance = 0.0
-    if np.issubdtype(calibration_values.dtype, np.floating):
-        critical_tolerance = float(np.finfo(calibration_values.dtype).eps)
-    poor_fits = _spatial_poor_fits(
-        sorted_values,
-        valid_counts,
-        valid_positions,
-        cdf_values,
-        critical_tolerance,
-        lambda column, candidate: scipy.special.gammainc(
-            float(alphas[candidate]),
-            column.astype(float) / float(betas[candidate]),
-        ),
-    )
 
-    _warn_poor_fit(poor_fits, "Gamma", "gamma", time_steps * cell_count, spatial=True)
+    # The margin covers the parity envelope of the Rust kernels and the rounding of the vectorized CDF. A NaN
+    # statistic is not acceptable, so its series goes on to the exact test. The reshape rejects a wrong size.
+    margins = 1e-10 * (1.0 + critical_values) + np.finfo(sorted_values.dtype).eps
+    acceptable = statistics.reshape(valid_counts.shape) < critical_values - margins
+
+    poor_fits: list[tuple[int, float]] = []
+    for index in zip(*np.nonzero(testable & ~acceptable), strict=True):
+        sample = sorted_values[(slice(0, valid_counts[index]), *index)]
+        try:
+            p_value = _ks_poor_fit_p_value(
+                sorted_values=sample,
+                cdf_values=cdf(sample, {key: float(parameter[index]) for key, parameter in parameters.items()}),
+            )
+        except Exception:
+            # ignore fitting errors during goodness-of-fit check
+            continue
+        if p_value is not None:
+            poor_fits.append((int(index[0]), p_value))
+
+    _warn_poor_fit(
+        poor_fits, label, entry.log_label or distribution.value, valid_counts.size, spatial=valid_counts.ndim > 1
+    )
 
 
 def _native_gamma_ks_statistics(values: np.ndarray, alphas: np.ndarray, betas: np.ndarray) -> np.ndarray | None:
@@ -1443,163 +1337,6 @@ def _pearson_ks_statistics(values: np.ndarray, locs: np.ndarray, scales: np.ndar
         if sample.size:
             result[column] = _ks_d_statistic(sample, scipy.stats.pearson3.cdf(sample, skew, loc=loc, scale=scale))
     return result
-
-
-def _pearson_step_p_value(
-    *,
-    calibration_values: np.ndarray,
-    locs: np.ndarray,
-    scales: np.ndarray,
-    skews: np.ndarray,
-    time_step_index: int,
-    native_statistics: np.ndarray | None,
-) -> float | None:
-    """The Kolmogorov-Smirnov p-value of one time step's Pearson Type III fit when the fit is poor, else None.
-
-    A step with unusable parameters or no valid values is skipped. Unlike the gamma
-    check, the native acceptance test sits outside the exception handler, so a
-    failure there propagates; only the SciPy test is guarded.
-
-    :param calibration_values: Calibration data with shape (years, time_steps)
-    :param locs: Location parameters for Pearson Type III distribution
-    :param scales: Scale parameters for Pearson Type III distribution
-    :param skews: Skewness parameters for Pearson Type III distribution
-    :param time_step_index: The time step under test
-    :param native_statistics: The batched native D statistics, or None to use SciPy for every step
-    """
-    time_step_values = calibration_values[:, time_step_index]
-    loc = locs[time_step_index]
-    scale = scales[time_step_index]
-    skew = skews[time_step_index]
-
-    # skip if parameters are invalid; a failed fit, marked by all-zero parameters, has scale == 0
-    if not (np.isfinite(loc) and np.isfinite(scale) and np.isfinite(skew) and scale > 0):
-        return None
-
-    # filter out NaN and zero values for non-zero distribution
-    valid_values = time_step_values[~np.isnan(time_step_values) & (time_step_values != 0)]
-    if len(valid_values) == 0:
-        return None
-
-    if native_statistics is not None and _native_statistic_accepts(
-        native_statistics=native_statistics, time_step_index=time_step_index, valid_values=valid_values
-    ):
-        return None
-
-    # perform Kolmogorov-Smirnov test
-    try:
-        sorted_values = np.sort(valid_values)
-        return _ks_poor_fit_p_value(
-            sorted_values=sorted_values,
-            cdf_values=scipy.stats.pearson3.cdf(sorted_values, skew, loc=loc, scale=scale),
-        )
-    except Exception:
-        # ignore fitting errors during goodness-of-fit check
-        return None
-
-
-def _check_goodness_of_fit_pearson(
-    calibration_values: np.ndarray,
-    locs: np.ndarray,
-    scales: np.ndarray,
-    skews: np.ndarray,
-) -> None:
-    """
-    Check goodness-of-fit for Pearson Type III distribution and emit aggregated warning if poor.
-
-    Performs Kolmogorov-Smirnov tests for each time step and aggregates
-    poor fits into a single warning to avoid flooding users with warnings.
-
-    :param calibration_values: Calibration data with shape (years, time_steps),
-        or (years, time_steps, ...) for spatial input
-    :param locs: Location parameters for Pearson Type III distribution
-    :param scales: Scale parameters for Pearson Type III distribution
-    :param skews: Skewness parameters for Pearson Type III distribution
-    """
-    if not _FIT_WARNINGS_ENABLED.get():
-        return
-    if calibration_values.ndim > 2:
-        _check_goodness_of_fit_pearson_spatial(
-            calibration_values=calibration_values, locs=locs, scales=scales, skews=skews
-        )
-        return
-
-    native_statistics = _native_pearson_ks_statistics(calibration_values, locs, scales, skews)
-    time_steps = calibration_values.shape[1]
-    poor_fit_steps = []
-
-    for time_step_index in range(time_steps):
-        p_value = _pearson_step_p_value(
-            calibration_values=calibration_values,
-            locs=locs,
-            scales=scales,
-            skews=skews,
-            time_step_index=time_step_index,
-            native_statistics=native_statistics,
-        )
-        if p_value is not None:
-            poor_fit_steps.append((time_step_index, p_value))
-
-    _warn_poor_fit(poor_fit_steps, "Pearson Type III", "pearson3", time_steps)
-
-
-def _check_goodness_of_fit_pearson_spatial(
-    calibration_values: np.ndarray,
-    locs: np.ndarray,
-    scales: np.ndarray,
-    skews: np.ndarray,
-) -> None:
-    """
-    Pearson Type III goodness-of-fit check across every cell of a (years, time_steps, ...) array.
-
-    The cell-axis counterpart of ``_check_goodness_of_fit_pearson``: one D statistic
-    per (time step, cell) is evaluated with NumPy operations, so the check costs no
-    Python call per cell; only candidates at the critical value defer to SciPy for an
-    exact p-value.
-
-    :param calibration_values: Calibration data with shape (years, time_steps, ...)
-    :param locs: Location parameters, shaped (time_steps, ...)
-    :param scales: Scale parameters, shaped (time_steps, ...)
-    :param skews: Skewness parameters, shaped (time_steps, ...)
-    """
-    num_years = calibration_values.shape[0]
-    time_steps = calibration_values.shape[1]
-    cell_count = int(np.prod(calibration_values.shape[2:], dtype=np.intp))
-
-    # the per-series check drops zero values as well as NaNs before ranking, so both
-    # are replaced with +inf to let each cell's valid sample lead along the year axis
-    valid_mask = ~np.isnan(calibration_values) & (calibration_values != 0)
-    sorted_values = np.sort(np.where(valid_mask, calibration_values, np.inf), axis=0)
-    valid_counts = np.count_nonzero(valid_mask, axis=0)
-
-    # fit failures are marked by all-zero parameters, and the per-series check skips
-    # cells whose parameters are invalid or whose scale is not positive
-    parameters_valid = ~((locs == 0) & (scales == 0) & (skews == 0))
-    parameters_valid &= np.isfinite(locs) & np.isfinite(scales) & np.isfinite(skews) & (scales > 0)
-    parameters_valid &= valid_counts > 0
-
-    ranks = np.arange(1, num_years + 1).reshape((-1,) + (1,) * (calibration_values.ndim - 1))
-    valid_positions = (ranks <= valid_counts) & parameters_valid[np.newaxis]
-    with np.errstate(divide="ignore", invalid="ignore"):
-        cdf_values = scipy.stats.pearson3.cdf(
-            np.asarray(sorted_values, dtype=float),
-            np.asarray(skews, dtype=float)[np.newaxis],
-            loc=np.asarray(locs, dtype=float)[np.newaxis],
-            scale=np.asarray(scales, dtype=float)[np.newaxis],
-        )
-    critical_tolerance = 0.0
-    if np.issubdtype(calibration_values.dtype, np.floating):
-        critical_tolerance = float(np.finfo(calibration_values.dtype).eps)
-    poor_fits = _spatial_poor_fits(
-        sorted_values,
-        valid_counts,
-        valid_positions,
-        cdf_values,
-        critical_tolerance,
-        lambda column, candidate: cdf_values[(slice(0, column.size),) + candidate],
-    )
-
-    _warn_poor_fit(poor_fits, "Pearson Type III", "pearson3", time_steps * cell_count, spatial=True)
 
 
 def _replace_zeros_with_nan(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -1801,7 +1538,13 @@ def gamma_parameters(
     alphas, betas = _distributions.gamma.fit_parameters(calibration_values)
 
     # check goodness-of-fit and emit warning if poor
-    _check_goodness_of_fit_gamma(calibration_values, alphas, betas)
+    _check_goodness_of_fit(
+        Distribution.gamma,
+        "Gamma",
+        calibration_values,
+        {"alpha": alphas, "beta": betas},
+        functools.partial(_native_gamma_ks_statistics, calibration_values, alphas, betas),
+    )
 
     log.info("distribution_fitting_completed", output_shape=str(alphas.shape))
     return alphas, betas
@@ -3244,20 +2987,12 @@ def _ks_fit_diagnostics(
         The D statistic, p-value, and valid sample count, each shaped
         (time_steps,) or (time_steps, ``*cells``).
     """
-    shape = (calibration_values.shape[1], *calibration_values.shape[2:])
-    n_valid = np.zeros(shape, dtype=np.intp)
-    ks_statistic = np.full(shape, np.nan)
-    ks_p_value = np.full(shape, np.nan)
+    sorted_values, n_valid = _ks_sample(calibration_values)
+    ks_statistic = np.full(n_valid.shape, np.nan)
+    ks_p_value = np.full(n_valid.shape, np.nan)
 
-    # a missing or zero calibration value does not enter the fit, and +inf sorts it
-    # past every cell's valid sample along the year axis
-    valid_mask = ~np.isnan(calibration_values) & (calibration_values != 0)
-    sorted_values = np.sort(np.where(valid_mask, calibration_values, np.inf), axis=0)
-    valid_counts = valid_mask.sum(axis=0)
-
-    for index in np.ndindex(shape):
-        count = int(valid_counts[index])
-        n_valid[index] = count
+    for index in np.ndindex(n_valid.shape):
+        count = int(n_valid[index])
         if count == 0 or not parameters_valid[index]:
             continue
         sample = sorted_values[(slice(0, count),) + index]
