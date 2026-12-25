@@ -1,9 +1,9 @@
-% budget: 750
+% budget: 683
 % Sources: docs/research/reference-papers/literature.md (Manuscript 2), docs/research/reference-papers/portfolio.md (working claim).
-% ledger-allow: 1e-9
+% ledger-allow: 1895 2022
 \section{Introduction}\label{sec:introduction}
 The Palmer Drought Severity Index (PDSI) and its relatives remain in operational use in the United States.
-The National Centers for Environmental Information (NCEI) publish the PDSI, the Palmer Hydrological Drought Index (PHDI), the Palmer Modified Drought Index (PMDI) and the Palmer Z-Index for every climate division in the nClimDiv dataset \citep{vose2014}, and the computation traces to Palmer's report \citep{palmer1965}.
+The National Centers for Environmental Information (NCEI) publish, in the nClimDiv dataset \citep{vose2014}, the PDSI, the Palmer Hydrological Drought Index (PHDI), the Palmer Modified Drought Index (PMDI) and the Palmer Z-Index for every contiguous-U.S.\ division, and the computation traces to Palmer's report \citep{palmer1965}.
 The index has known limitations and assumptions \citep{alley1984}, and it is sensitive to its calibration coefficients, including the choice of potential evapotranspiration \citep{karl1986}.
 These studies treat the index as a method. Its operational use also depends on the implementation, which is the subject of this paper.
 
@@ -15,26 +15,22 @@ The open-source \texttt{climate\_indices} library continues in that direction. I
 Here we evaluate that approach, and offer the code, tests, provenance record and results as a contribution to open science and to the community that maintains these indices.
 
 Three kinds of prior work are closely related, but none isolates the effect of implementation.
-\citet{jacobi2013} checked a MATLAB tool against the NCDC Fortran on five climate divisions and named two causes of difference, the evapotranspiration equation and the water-balance denominator, but reported only their combined effect.
+\citet{wells2004} compared how often the NCDC program, a Climate Prediction Center product and their own index reported each category over the \ledger{divisions} contiguous-U.S.\ divisions, and noted differences in evapotranspiration and in $K'$, but did not separate their effects.
+\citet{jacobi2013} checked a MATLAB tool against the NCDC Fortran and named two causes of difference, the evapotranspiration equation and the water-balance denominator, but reported only their combined effect, against published values for five divisions.
 \citet{spade2020} showed one NCEI divisional product departing from its own documented procedure; that is a product measured against its documentation, not one implementation against another.
 \citet{dai2011} and \citet{vanderschrier2013} compare forms of the index or supply datasets, not implementations.
 
 The study has three objectives.
 First, we document the origin of the computation by tracing \ledger{provenance-standard-step-count} steps, those of the standard computation and the spell recursion of the second lineage, to the source statements and to the code that implements them, so that a reader can retrace each step (Section~\ref{sec:algorithm}).
-For the PHDI and PMDI we relied on descriptions and reference code. No paper we consulted gives their complete formulas.
 Second, we measure how closely the standard path agrees with four kinds of reference, each reported under the evidence class that \texttt{VALIDATION.md} in the repository assigns it, with no comparison upgrading another (Section~\ref{sec:validation}).
 Third, we isolate the effect of the recursion conventions by running the two lineages' recursions on the same Z-Index for the \ledger{divisions} divisions of the operational nClimDiv product, and attribute the divergence to code-level mechanisms (Section~\ref{sec:divergence}).
 We then assess whether an open implementation is practical: whether its results are reproducible across backends and platforms, and whether it runs at the scale users need (Sections~\ref{sec:reproducibility} to~\ref{sec:demonstration}).
 
 We found no earlier work that combines a statement-level trace of two lineages with a measured, mechanism-level divergence between them across the divisions of a national product.
-That statement rests on the literature we read. Section~\ref{sec:limitations} lists relevant works that we did not read.
+That statement rests on the literature we read.
 A published trace at equation-and-coefficient resolution that also reports the month share and per-mechanism decomposition of the disagreement on a national product would narrow it.
 
-Three results frame what follows.
-The Z-Index of the library agrees with a double-precision build of NCEI's public Fortran program \texttt{pdi.f} to within about \ledger{h1a-z-max-d-short} in all \ledger{h1a-z-pass} divisions.
-Before the end-of-record changes, the two recursions differed by more than $1\times10^{-9}$ in \ledger{diverge-rate-short}\% of division-months on the same Z-Index with Palmer's duration factors.
-The main difference was the threshold for establishing a spell (Section~\ref{sec:divergence}).
-The public \texttt{pdi.f}, as we built and ran it, also gives a division a result that depends on which division ran before it, a dependence the library does not have (Section~\ref{sec:validation}).
+Given NCEI's inputs, the library matches the operational PDSI, PHDI, PMDI and Z-Index to within rounding in all \ledger{matched-months} division-months from 1895 to 2022 (Section~\ref{sec:validation}).
 
 The scope is the standard family: the PDSI, the PHDI, the PMDI and the Z-Index.
 The computation is described in Section~\ref{sec:algorithm}, its implementation in Python and Rust in Section~\ref{sec:implementation}, and a demonstration on a continental grid in Section~\ref{sec:demonstration}.

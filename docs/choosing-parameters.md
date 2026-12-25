@@ -94,8 +94,9 @@ that must not refit — compute the parameters and pass them as `fitting_params`
 caveat. Two limits apply. A reused gamma fit fixes the continuous part of the
 distribution only; the zero mass is counted from the values each call receives
 unless the saved `fitting_params` also carries `prob_zero` (or the deprecated
-`probabilities_of_zero`), which then sets the mass too (ADR-0015). And per-cell
-parameter arrays align only on the NumPy API or on a whole-grid in-memory call:
+`probabilities_of_zero`), which then sets the mass too and makes the gamma set
+complete (ADR-0015). And per-cell parameter arrays align only on the NumPy API or
+on a whole-grid in-memory call:
 the xarray adapter passes one `fitting_params` value to every Dask block, so a
 Dask run should reuse period-only parameters, or let each block fit.
 

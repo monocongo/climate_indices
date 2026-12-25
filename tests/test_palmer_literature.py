@@ -1,6 +1,6 @@
 """Palmer (1965) printed worked examples against the library, stage by stage (REFIMPL-28, #1630).
 
-The numbers are transcribed from Tables 1, 2, 3, 4, 9 and 12 of Palmer, W. C. (1965),
+The numbers are transcribed from Tables 1-6, 9, 12, 13 and 16 of Palmer, W. C. (1965),
 *Meteorological Drought*, U.S. Weather Bureau Research Paper No. 45, in
 ``tests/fixture/palmer_literature/``. The tolerances, the hypotheses and the printing
 inconsistencies found in the paper are described in that directory's README. They were
@@ -14,7 +14,7 @@ Three kinds of test live here:
 * *Stage tests* feed the printed inputs of one stage to the library function that owns
   that stage and compare with the printed outputs. A bound is the sum of the half-units of
   every rounded printed quantity that enters the result, weighted by its coefficient.
-* A *fixture-integrity* test hashes the six CSVs and compares the digest with
+* A *fixture-integrity* test hashes the ten CSVs and compares the digest with
   ``provenance.json``; it guards the cells that no audit constrains.
 
 Where the library does not reproduce the print, the test pins the measured deviation and
@@ -26,6 +26,7 @@ import hashlib
 import importlib.util
 import json
 import math
+from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
 from pathlib import Path
 from types import ModuleType
@@ -86,11 +87,11 @@ def python_path(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_fixture_checksum_matches_provenance() -> None:
-    """The six CSVs, concatenated in filename-sorted order, are what the provenance records."""
+    """The ten CSVs, concatenated in filename-sorted order, are what the provenance records."""
     digest = hashlib.sha256()
     for path in sorted(FIXTURE.glob("table*.csv")):
         digest.update(path.read_bytes())
-    assert len(list(FIXTURE.glob("table*.csv"))) == 6
+    assert len(list(FIXTURE.glob("table*.csv"))) == 10
     assert digest.hexdigest() == _PROVENANCE["checksum_sha256"]
 
 
@@ -128,6 +129,15 @@ def test_table2_columns_add_to_the_printed_sums(region: str) -> None:
         assert abs(_col(rows, f"{name}_in").sum() - printed) <= HALF_2DP + 1e-9, name
     surface_plus_under = _col(rows, "s_prime_s_in") + _col(rows, "s_prime_u_in")
     np.testing.assert_allclose(surface_plus_under, _col(rows, "s_prime_in"), atol=AUDIT_ATOL)
+
+
+@pytest.mark.parametrize(("region", "awc"), [("western_kansas", 6.0), ("central_iowa", 10.0)])
+def test_table2_means_close_the_water_balance(region: str, awc: float) -> None:
+    """PR + S' = AWC in every month, and P = ET + R + RO - L up to the rounding of the five means."""
+    rows = _region(_rows("table2_long_term_means.csv"), region)
+    np.testing.assert_allclose(_col(rows, "pr_in") + _col(rows, "s_prime_in"), awc, rtol=0, atol=1e-9)
+    supply = _col(rows, "et_in") + _col(rows, "r_in") + _col(rows, "ro_in") - _col(rows, "l_in")
+    np.testing.assert_allclose(supply, _col(rows, "p_in"), rtol=0, atol=5 * HALF_2DP + 1e-9)
 
 
 # The printed row has these two columns transposed; the P-hat, d, z and Z columns are consistent
@@ -193,6 +203,14 @@ _TABLE9_TRANSPOSED = {("western_kansas", 4), ("western_kansas", 5)}
 _TABLE9_EQ26_EXCEEDS = {("central_iowa", 12): 0.0158}
 
 
+def _eq26_terms(means: dict[str, str], dbar: float) -> tuple[float, float]:
+    """Equation 26's demand ratio T from the printed means, and what their rounding allows in K'."""
+    mean = {key: _num(text) for key, text in means.items() if key != "region"}
+    t_ratio = (mean["pe_in"] + mean["r_in"] + mean["ro_in"]) / (mean["p_in"] + mean["l_in"])
+    d_t = (3 * HALF_2DP + t_ratio * 2 * HALF_2DP) / (mean["p_in"] + mean["l_in"])
+    return t_ratio, 1.5 / math.log(10) * (d_t / (t_ratio + 2.8) + HALF_2DP / dbar) + HALF_2DP
+
+
 @pytest.mark.parametrize("region", ["western_kansas", "central_iowa"])
 def test_table9_printed_identities(region: str) -> None:
     """D K', its printed sum, K = 17.67 K' / sum, and Equation 26 for K' from Table 2's means."""
@@ -220,10 +238,7 @@ def test_table9_printed_identities(region: str) -> None:
             )
             assert k_weight == k3[month], (region, month)
         # Equation 26: K' = 1.5 log10[((PE + R + RO) / (P + L) + 2.80) / D] + 0.50
-        mean = {key: _num(text) for key, text in means[month].items() if key not in ("region",)}
-        t_ratio = (mean["pe_in"] + mean["r_in"] + mean["ro_in"]) / (mean["p_in"] + mean["l_in"])
-        d_t = (3 * HALF_2DP + t_ratio * 2 * HALF_2DP) / (mean["p_in"] + mean["l_in"])
-        bound = 1.5 / math.log(10) * (d_t / (t_ratio + 2.8) + HALF_2DP / dbar) + HALF_2DP
+        t_ratio, bound = _eq26_terms(means[month], dbar)
         deviation = abs(1.5 * math.log10((t_ratio + 2.8) / dbar) + 0.5 - k_prime)
         if (region, month) in _TABLE9_EQ26_EXCEEDS:
             assert bound < deviation == pytest.approx(_TABLE9_EQ26_EXCEEDS[(region, month)], abs=0.0005)
@@ -235,8 +250,8 @@ def test_table9_printed_identities(region: str) -> None:
 # Printed inconsistencies in Table 12, each with the arithmetic of its own row or neighbours.
 _TABLE12_INCONSISTENT = {
     (1889, 6): "x1",  # X1(May) 0.95 + dX1 0.25 = 1.20, printed 1.10
-    (1890, 6): "z_over_3",  # Z = -2.92 but Z/3 = -0.94 (Z = -2.82)
-    (1891, 7): "z_over_3",  # Z = 4.22 but Z/3 = 1.74 (Z = 5.22)
+    (1890, 6): "z_over_3",  # Z = -2.92 (Table 5 d x Table 3 K agrees), so Z/3 = -0.97, printed -0.94
+    (1891, 7): "z_over_3",  # Z = 4.22 (Table 5 d x Table 3 K agrees), so Z/3 = 1.41, printed 1.74
 }
 
 
@@ -307,6 +322,96 @@ def test_table12_printing_errors_have_the_documented_size() -> None:
     assert float(z_july["z"]) / 3 - float(z_july["z_over_3"]) == pytest.approx(-0.3333, abs=0.0005)
 
 
+_FULL = {
+    "western_kansas": ("table5_departures_western_kansas.csv", "table13_severity_western_kansas_1887_1962.csv"),
+    "central_iowa": ("table6_departures_central_iowa.csv", "table16_severity_central_iowa_1930_1962.csv"),
+}
+_MONTH_NAMES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def _series(name: str) -> dict[tuple[int, int], Decimal]:
+    """A year-by-month table as {(year, month): printed value}, without its summary rows."""
+    return {
+        (int(row["year"]), month): Decimal(row[column])
+        for row in _rows(name)
+        if row["year"].isdigit()
+        for month, column in enumerate(_MONTH_NAMES, start=1)
+    }
+
+
+def _z_from_departures(region: str) -> dict[tuple[int, int], Decimal]:
+    """Z = d K with Table 3's K, rounded to 0.01 with halves away from zero (README, rule 1)."""
+    weights = [Decimal(row["k_weight"]) for row in _region(_rows("table3_coefficients.csv"), region)]
+    return {
+        (year, month): (d * weights[month - 1]).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        for (year, month), d in _series(_FULL[region][0]).items()
+    }
+
+
+# The cells against the printed summary rows: (month, row) -> what the cells give. Iowa's two cell misprints
+# (November 1931 without a digit, August 1957 with the wrong sign) break the sums of their columns.
+_DEPARTURE_SUMS_BROKEN = {
+    "western_kansas": {(5, "sum_plus"): 47.63, (8, "mean_d"): -0.011, (12, "sum_minus"): 14.23},
+    "central_iowa": {
+        (8, "sum_plus"): 26.46,
+        (8, "sum_minus"): 27.23,
+        (8, "mean_d"): -0.029,
+        (11, "sum_plus"): 13.89,
+        (11, "mean_d"): -0.149,
+        (11, "mean_abs_d"): 1.178,
+    },
+}
+
+
+@pytest.mark.parametrize(("region", "first"), [("western_kansas", 1887), ("central_iowa", 1931)])
+def test_departures_add_to_the_printed_sums_except_in_the_documented_cells(region: str, first: int) -> None:
+    """Tables 5 and 6: positive and negative sums, mean and mean absolute d over the calibration years to 1957."""
+    name = _FULL[region][0]
+    printed = {row["year"]: row for row in _rows(name) if not row["year"].isdigit()}
+    cells = _series(name)
+    broken: dict[tuple[int, str], float] = {}
+    for month, column in enumerate(_MONTH_NAMES, start=1):
+        values = [cells[year, month] for year in range(first, 1958)]
+        plus, minus = sum(v for v in values if v > 0), -sum(v for v in values if v < 0)
+        half = Decimal("0.005")
+        for row, found, tolerance in (
+            ("sum_plus", plus, 0),
+            ("sum_minus", minus, 0),
+            ("mean_d", (plus - minus) / len(values), half),
+            ("mean_abs_d", (plus + minus) / len(values), half),
+        ):
+            if abs(found - Decimal(printed[row][column])) > tolerance:
+                broken[month, row] = round(float(found), 3)
+    assert broken == _DEPARTURE_SUMS_BROKEN[region]
+
+
+def test_corrected_iowa_departures_restore_the_printed_sums() -> None:
+    """November 1931 as 4.85 and August 1957 as +0.39 give back every printed sum of their columns."""
+    name = _FULL["central_iowa"][0]
+    cells = _series(name) | _IOWA_CORRECTED
+    printed = {row["year"]: row for row in _rows(name) if not row["year"].isdigit()}
+    for month, column in ((8, "aug"), (11, "nov")):
+        values = [cells[year, month] for year in range(1931, 1958)]
+        assert sum(v for v in values if v > 0) == Decimal(printed["sum_plus"][column])
+        assert -sum(v for v in values if v < 0) == Decimal(printed["sum_minus"][column])
+
+
+_IOWA_CORRECTED = {(1931, 11): Decimal("4.85"), (1957, 8): Decimal("0.39")}
+
+
+def test_full_tables_agree_with_the_worked_examples_that_overlap_them() -> None:
+    """Table 5's d is Table 4's, Table 13's X is Table 12's, and d K rounds to their printed Z in 75 of 76 months."""
+    departures, severity = (_series(name) for name in _FULL["western_kansas"])
+    z = _z_from_departures("western_kansas")
+    table4 = {_ym(row): row for row in _rows("table4_moisture_departures_western_kansas.csv")}
+    table12 = {_ym(row): row for row in _rows("table12_severity_western_kansas.csv")}
+    assert (len(table4), len(table12)) == (36, 40)
+    assert [tag for tag, row in table4.items() if departures[tag] != Decimal(row["d_in"])] == []
+    assert [tag for tag, row in table12.items() if severity[tag] != Decimal(row["x"])] == []
+    assert [tag for tag, row in table4.items() if z[tag] != Decimal(row["z_big_in"])] == []
+    assert [tag for tag, row in table12.items() if z[tag] != Decimal(row["z"])] == [(1889, 4)]
+
+
 # ---------------------------------------------------------------------------
 # Stage tests
 # ---------------------------------------------------------------------------
@@ -323,10 +428,10 @@ _WATER_BALANCE_COLUMNS = (
 
 # One month of the water balance from the printed start state: months where the library differs
 # from the print by more than one print unit even from the printed state, with the measured
-# deviation. Print rounding of P, PE, Ss and Su explains 1933-08 but not 1934-05 (0.0201 against
-# a print-rounding bound of 0.016) and only just misses 1934-07 (0.0124 against 0.0115); in each,
-# the printed loss is smaller than (PE - P) S'u / AWC with the printed values. Logged in the
-# discrepancy ledger (#1626).
+# deviation. Print rounding of P, PE, Ss and Su fully explains none of them: the printed inputs of
+# 1933-08 allow a loss of 1.1168 to 1.1304 against the printed 1.11, 1934-05 is 0.0201 against a
+# print-rounding bound of 0.016, and 1934-07 is 0.0124 against 0.0115. In each, the printed loss is
+# smaller than (PE - P) S'u / AWC with the printed values. Logged in the discrepancy ledger (#1626).
 _WATER_BALANCE_EXCEEDS = {(1933, 8): 0.012, (1934, 5): 0.0201, (1934, 7): 0.0124}
 
 # A difference in one month's Su moves Su, L and ET by the same amount, so only those columns may
@@ -470,6 +575,37 @@ def test_h2_cafec_coefficients_follow_from_the_printed_means() -> None:
 
 
 @pytest.mark.parametrize("region", ["western_kansas", "central_iowa"])
+def test_k_prime_follows_from_the_printed_means(region: str, python_path: None) -> None:
+    """The library's Equation 26, fed Table 2's means and Table 9's D-bar, gives Table 9's K'.
+
+    With alpha 1, the other coefficients zero and PE at D-bar, P-hat is D-bar. Two years with P at 0.5 and 2.5 times
+    D-bar then depart by -0.5 and 1.5 times D-bar: the mean absolute departure is D-bar, the mean departure half of it.
+    """
+    means = _region(_rows("table2_long_term_means.csv"), region)
+    table9 = _region(_rows("table9_k_factors.csv"), region)
+    dbar, printed = _col(table9, "d_bar_in"), _col(table9, "k_prime")
+    prepared = palmer._initialize_prepared(
+        np.concatenate([0.5 * dbar, 2.5 * dbar]), np.tile(dbar, 2), 10.0, 2000, 2000, 2001
+    )
+    prepared.alpha = np.ones((12, 1))
+    for name in ("beta", "gamma", "delta"):
+        setattr(prepared, name, np.zeros((12, 1)))
+    for name in ("prdat", "spdat", "pldat"):
+        setattr(prepared, name, np.zeros((2, 12, 1)))
+    for total, column in (("petsum", "pe"), ("rsum", "r"), ("rosum", "ro"), ("psum", "p"), ("tlsum", "l")):
+        setattr(prepared, total, _col(means, f"{column}_in").reshape(12, 1))
+    palmer._calc_zindex_factors(prepared)
+    library_dbar, k_prime = palmer._calc_k_prime_and_dbar(prepared)
+    np.testing.assert_allclose(library_dbar[:, 0], dbar, rtol=1e-12)
+    for index, (row, value) in enumerate(zip(means, k_prime[:, 0], strict=True)):
+        deviation, bound = abs(value - printed[index]), _eq26_terms(row, dbar[index])[1]
+        if excess := _TABLE9_EQ26_EXCEEDS.get((region, index + 1)):
+            assert bound < deviation == pytest.approx(excess, abs=0.0005), index + 1
+        else:
+            assert deviation <= bound, index + 1
+
+
+@pytest.mark.parametrize("region", ["western_kansas", "central_iowa"])
 def test_h3_k_factors_normalize_to_table_3(region: str, monkeypatch: pytest.MonkeyPatch, python_path: None) -> None:
     """Given Table 9's printed D-bar and K', the library's K = 17.67 K' / sum(D-bar K') is Table 3's K.
 
@@ -564,8 +700,8 @@ def _months(rows: list[dict[str, str]], mask: np.ndarray) -> list[tuple[int, int
 
 # Months where the library's pdi.f recursion differs from the printed X by more than 0.02, each
 # downstream of one of the three printed inconsistencies: June 1889 X1 (carried into X3 until the
-# spell ends in August), June 1890 Z (the extra 0.033 in Z/3 decays by 0.897 a month) and July 1891 Z
-# (Z/3 prints 1.74, i.e. Z = 5.22, not 4.22).
+# spell ends in August), June 1890 Z/3 (the slip of 0.033 decays by 0.897 a month) and July 1891 Z/3
+# (1.74 printed for 4.22 / 3 = 1.41). Z is right in both months; the printed recursion used the slipped Z/3.
 _H5_EXCEEDS = [(1889, 6), (1889, 7), (1890, 6), (1890, 7), (1890, 8), (1890, 9), (1890, 10), (1891, 7)]
 
 
@@ -577,9 +713,10 @@ def test_h5_pdi_recursion_reproduces_table_12_where_the_paper_is_consistent() ->
 
 
 def test_h5_the_eight_months_follow_from_the_three_printed_inconsistencies() -> None:
-    """Counterfactual: repair the three cells from the print's own arithmetic and every month matches.
+    """Counterfactual: allow for the three slips with the print's own arithmetic and every month matches.
 
-    June 1890 and July 1891 take Z = 3 x the printed Z/3 (the value the printed recursion consumed).
+    The slips of June 1890 and July 1891 are in Z/3, not in Z. The printed recursion used the slipped
+    Z/3, so those months take Z = 3 x the printed Z/3 here to follow it.
     June 1889 X1 is 0.95 + 0.25 = 1.20, which the library gives (1.208); its printed 1.10 carried
     into X3 for June and July, whose printed-recursion values are 1.20 and 1.196.
     """
@@ -597,13 +734,26 @@ def test_h5_the_eight_months_follow_from_the_three_printed_inconsistencies() -> 
     assert _months(rows, deviation > X_ATOL) == []
 
 
+@lru_cache(maxsize=1)
+def _characterization() -> ModuleType:
+    """The script of the recursion comparison: it traces the pdi.f recursion and edits copies of it."""
+    spec = importlib.util.spec_from_file_location(
+        "characterize_palmer_recursion_divergence", ROOT / "scripts" / "characterize_palmer_recursion_divergence.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    return script
+
+
 def test_h6_wells_recursion_differs_from_table_12_by_the_establishment_threshold() -> None:
     """Wells et al. establish a spell at |X| >= 0.5; Palmer's printed example, like pdi.f, uses 1.
 
     Fed the same Z, the Wells recursion differs from the printed X in 7 months where the pdi.f
     recursion agrees with it. Switching only the establishment threshold (mechanism E of
     docs/research/reference-papers/palmer-recursion-divergence.md, #1631) in a copy of the pdi.f
-    recursion reproduces the Wells series exactly, so the divergence is that one rule.
+    recursion reproduces the Wells series within 1e-9, so the divergence is that one rule.
     """
     rows = _rows("table12_severity_western_kansas.csv")
     z = _table12_z_series()
@@ -619,13 +769,7 @@ def test_h6_wells_recursion_differs_from_table_12_by_the_establishment_threshold
         (1890, 3),
     ]
 
-    spec = importlib.util.spec_from_file_location(
-        "characterize_palmer_recursion_divergence", ROOT / "scripts" / "characterize_palmer_recursion_divergence.py"
-    )
-    assert spec is not None
-    assert spec.loader is not None
-    script: ModuleType = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(script)
+    script = _characterization()
     try:
         variant: Any = script.build_pdi_variant(("E",))
     except RuntimeError as error:  # the variant edits the library source text by design
@@ -637,4 +781,131 @@ def test_h6_wells_recursion_differs_from_table_12_by_the_establishment_threshold
     harmonized = variant.calculate(
         z.reshape(4, 12, 1), variant.PdiDurationFactors(factors.wetm, factors.wetb, factors.drym, factors.dryb)
     ).pdsi.reshape(-1)[3:43]
-    np.testing.assert_allclose(harmonized, _wells_x(z), atol=1e-9)
+    np.testing.assert_allclose(harmonized, _wells_x(z), rtol=0, atol=1e-9)
+
+
+def _full_series(
+    region: str, corrected: dict[tuple[int, int], Decimal] | None = None
+) -> tuple[list[tuple[int, int]], np.ndarray, np.ndarray]:
+    """The months, the Z of rule 1 and the printed X of one region's full tables."""
+    weights = [Decimal(row["k_weight"]) for row in _region(_rows("table3_coefficients.csv"), region)]
+    z = _z_from_departures(region)
+    for (year, month), d in (corrected or {}).items():
+        z[year, month] = (d * weights[month - 1]).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    x = _series(_FULL[region][1])
+    assert list(z) == list(x)
+    return list(z), np.array([float(value) for value in z.values()]), np.array([float(x[tag]) for tag in z])
+
+
+def _trace(z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """PDSI of the pdi.f recursion, and X1, X2, X3 and Pe of every month."""
+    factors = DurationFactors.from_defaults()
+    pdi_factors = PdiDurationFactors.from_fitted(factors.wetm, factors.wetb, factors.drym, factors.dryb)
+    result, rows = _characterization().trace_pdi(z, pdi_factors)
+    x = np.asarray(result.pdsi).reshape(-1)
+    assert np.isfinite(x).all()
+    return x, np.array([row["post"] for row in rows])
+
+
+# Rule 2's count, the same count for the Wells recursion, and where the two recursions differ by more
+# than 0.02: how many months, and in how many of them the printed X is nearer the pdi.f recursion.
+@pytest.mark.parametrize(
+    ("region", "corrected", "counts"),
+    [
+        ("western_kansas", None, (912, 789, 735, 56, 56)),
+        ("central_iowa", None, (396, 235, 233, 19, 9)),
+        ("central_iowa", _IOWA_CORRECTED, (396, 245, 230, 32, 22)),
+    ],
+    ids=["kansas", "iowa-as-printed", "iowa-corrected"],
+)
+def test_h7_recursions_on_the_full_tables(
+    region: str, corrected: dict[tuple[int, int], Decimal] | None, counts: tuple[int, ...]
+) -> None:
+    """Tables 5 and 6 through the recursion against Tables 13 and 16, by the rules in the README."""
+    _, z, printed = _full_series(region, corrected)
+    pdi, _ = _trace(z)
+    wells = np.asarray(_palmer_wells.calculate(z, factors=DurationFactors.from_defaults()).pdsi)
+    differ = np.abs(pdi - wells) > X_ATOL
+    nearer_pdi = np.abs(pdi - printed) < np.abs(wells - printed)
+    found = (
+        printed.size,
+        int((np.abs(pdi - printed) <= X_ATOL).sum()),
+        int((np.abs(wells - printed) <= X_ATOL).sum()),
+        int(differ.sum()),
+        int((differ & nearer_pdi).sum()),
+    )
+    assert found == counts
+
+
+# Months in which Palmer's worksheet steps away from its own recurrence and then carries the step on.
+_KANSAS_SLIPS = [
+    (1889, 6),
+    (1890, 6),
+    (1891, 7),
+    (1893, 11),
+    (1895, 2),
+    (1899, 7),
+    (1904, 1),
+    (1911, 4),
+    (1912, 1),
+    (1913, 8),
+    (1928, 12),
+    (1930, 6),
+    (1942, 1),
+    (1948, 11),
+    (1952, 8),
+]
+_KANSAS_SIGN = [(1887, 4)]
+# Palmer kept X3 in the first four and X1 in the last three, where his written rule takes the other candidate.
+_KANSAS_SELECTION = {
+    (1910, 2): 2,
+    (1911, 10): 2,
+    (1911, 11): 2,
+    (1914, 12): 2,
+    (1932, 2): 0,
+    (1932, 3): 0,
+    (1932, 4): 0,
+}
+_KANSAS_END = [(1962, 10), (1962, 11), (1962, 12)]
+_KANSAS_UNEXPLAINED = [(1909, 10)]  # 0.33 printed for 0.07; November follows from 0.07
+
+
+def test_h7_kansas_misses_by_category() -> None:
+    """With the 15 slips carried forward as Palmer did, 12 months of 912 are left, each in its category."""
+    tags, z, printed = _full_series("western_kansas")
+    x, candidates = _trace(z)
+    for tag in _KANSAS_SLIPS:
+        month = tags.index(tag)
+        assert abs(x[month] - printed[month]) > X_ATOL, tag  # a slip is not already the effect of an earlier one
+        z[month] += 3 * (printed[month] - x[month])
+        x, candidates = _trace(z)
+        assert abs(x[month + 1] - printed[month + 1]) <= X_ATOL, tag  # the next month continues from the print
+    left = {tag: i for i, tag in enumerate(tags) if abs(x[i] - printed[i]) > X_ATOL}
+    assert sorted(left) == sorted([*_KANSAS_SIGN, *_KANSAS_SELECTION, *_KANSAS_END, *_KANSAS_UNEXPLAINED])
+    for tag in _KANSAS_SIGN:
+        assert abs(printed[left[tag]] + x[left[tag]]) <= X_ATOL, tag
+    for tag, candidate in _KANSAS_SELECTION.items():
+        assert abs(candidates[left[tag], candidate] - printed[left[tag]]) <= X_ATOL, tag
+    undecided = (candidates[:, 3] > 0) & (candidates[:, 3] < 100)
+    last_decided = int(np.flatnonzero(~undecided)[-1])
+    for tag in _KANSAS_END:
+        assert left[tag] > last_decided, tag
+
+
+# Alley, W. M. (1984), J. Climate Appl. Meteor., 23, 1100-1109, Table 2: Washington, DC, December 1931 to
+# December 1932. The month before is set so that December's X3 is the printed -4.75.
+_ALLEY_Z = [-2.75, 0.36, -0.51, 3.83, -0.89, 1.15, -0.34, -1.41, -2.89, 0.05, 4.12, 4.08, 1.88]
+_ALLEY_X = [-4.75, 0.12, -0.17, 1.28, 0.85, 1.15, -0.11, -0.57, -1.47, 0.02, 1.39, 2.61, 2.97]
+
+
+def test_pdi_recursion_reproduces_alley_table_2() -> None:
+    """A second author's worked example, with a drought that ends and one attempt that fails.
+
+    The first printed X sets the state before it, so it is given; the other 12 months test the recursion.
+
+    The bound is the rounding of Z/3 summed over the recursion's memory, 0.00167 / 0.103, and of X.
+    """
+    before = 3 * (_ALLEY_X[0] - _ALLEY_Z[0] / 3) / 0.897
+    z = np.zeros(48)
+    z[2 : 3 + len(_ALLEY_Z)] = [before, *_ALLEY_Z]
+    np.testing.assert_allclose(_pdi_x(z)[: len(_ALLEY_X)], _ALLEY_X, rtol=0, atol=HALF_2DP / 3 / 0.103 + HALF_2DP)

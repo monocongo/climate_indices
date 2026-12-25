@@ -1,10 +1,10 @@
-"""Fail when manuscript text quotes a number the numbers ledger does not hold (REFIMPL-40, issue 1642).
+"""Fail when manuscript text types a number instead of citing the numbers ledger (REFIMPL-40, issue 1642).
 
     uv run python intercomparison/figures/check_numbers.py draft.tex [--ledger numbers.json]
 
 A number in a ``.tex`` file passes when it is written as ``\\ledger{key}`` with a key the ledger
-holds, when it equals a value the ledger prints, or when the file lists it on a
-``% ledger-allow:`` line (years, registered thresholds, counts of figures). Comments, citations,
+holds, or when the file lists it on a ``% ledger-allow:`` line (years, registered thresholds,
+counts of figures). Typing the digits of a ledger value does not pass. Comments, citations,
 cross-references, labels, file inputs, package and environment names are not scanned, and
 ``\\input`` and ``\\include`` are not followed. Pass each hand-written ``.tex`` file containing
 prose. Use ``make.py --check`` for generated tables and ``numbers.tex``, not this prose checker.
@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import Any
 
 LEDGER = Path(__file__).resolve().parents[2] / "docs/research/reference-papers/manuscript-2/numbers.json"
-# LaTeX scientific notation, as _pipeline.sig writes it, becomes one token (4.22e-12), so the
-# exponent of a ledger value does not make its digits a known number. The mantissa starts a word,
+# LaTeX scientific notation, as _pipeline.sig writes it, becomes one token (4.22e-12), so it is
+# one number to allow and not three. The mantissa starts a word,
 # so a run of digits is scanned once and $x_1\times10^{3}$ still shows its 10 and 3. An explicit
 # plus in the exponent is dropped, as sig writes none.
 SCIENTIFIC = re.compile(r"\b(\d+(?:\.\d+)?)\s*\\times\s*10\^\{\+?(-?\d+)\}")
@@ -84,8 +84,7 @@ def _uncomment(match: re.Match[str]) -> str:
 
 
 def problems(text: str, entries: dict[str, Any]) -> list[str]:
-    """One message per unknown ledger key or unlisted number in ``text``."""
-    printed = {number for entry in entries.values() for number in _numbers(_tokens(entry["text"]))}
+    """One message per unknown ledger key or typed number in ``text``."""
     lines = text.splitlines()
     allowed = {number for line in lines if (match := ALLOW.match(line)) for number in match.group(1).split()}
     text = "\n".join(COMMENT.sub(_uncomment, line) for line in lines)
@@ -104,9 +103,9 @@ def problems(text: str, entries: dict[str, Any]) -> list[str]:
     prose = SKIPPED.sub(_mask, KEYED.sub(_mask, text))
     for lineno, line in enumerate(prose.splitlines(), 1):
         found += [
-            (lineno, f"{number} is not in the ledger")
+            (lineno, f"{number} is typed, not a ledger key")
             for number in _numbers(_tokens(line))
-            if number not in printed and number not in allowed
+            if number not in allowed
         ]
     return [f"line {line}: {message}" for line, message in sorted(found, key=lambda item: item[0])]
 

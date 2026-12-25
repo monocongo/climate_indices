@@ -1,8 +1,9 @@
 """pdsi() must never turn a missing or uncomputable month into a number (#1710)."""
 
+import functools
 import warnings
-from collections.abc import Iterator
-from typing import Literal
+from collections.abc import Callable, Iterator
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -186,6 +187,72 @@ def test_partial_final_calibration_year_is_named_as_the_reason(series: _Series) 
         palmer.pdsi(precips[:235], pet[:235], _AWC, *_YEARS)
 
 
+@pytest.mark.parametrize(
+    "awc",
+    [
+        # the mask hides a plausible AWC, so only reading the mask can catch it
+        np.ma.array([[_AWC, 4.0]], mask=[[False, True]]),
+        np.array([[_AWC, -9999.0]]),
+    ],
+    ids=["masked", "negative"],
+)
+def test_block_leaves_a_cell_without_an_awc_missing(series: _Series, awc: np.ndarray) -> None:
+    precips, pet = series
+    block = np.stack([precips, precips], axis=1)[:, None, :]
+    pet_block = np.stack([pet, pet], axis=1)[:, None, :]
+
+    with pytest.warns(MissingDataWarning, match=r"1 cell\(s\) cannot be calibrated.*; 0 cell") as caught:
+        result = palmer.pdsi(block, pet_block, awc, *_YEARS, spatial_time_major=True)[:4]
+
+    assert len(caught) == 1
+    clean = palmer.pdsi(precips, pet, _AWC, *_YEARS)[:4]
+    for values, expected in zip(result, clean, strict=True):
+        np.testing.assert_array_equal(values[:, 0, 0], expected)
+        assert np.isnan(values[:, 0, 1]).all()
+
+
+_MISSING_AWCS = pytest.mark.parametrize(
+    "awc", [np.ma.masked, -9999.0, -0.1, np.nan], ids=["masked", "negative", "just below zero", "nan"]
+)
+
+
+@_MISSING_AWCS
+@pytest.mark.parametrize("index", [palmer.pdsi, palmer.scpdsi])
+def test_missing_awc_raises_for_a_single_series(series: _Series, index: Callable[..., Any], awc: float) -> None:
+    precips, pet = series
+
+    with pytest.raises(ConvergenceError, match="AWC is missing"):
+        index(precips, pet, awc, *_YEARS)
+
+
+@pytest.mark.parametrize("index", [palmer.pdsi, palmer.scpdsi])
+def test_missing_awc_does_not_hide_an_invalid_calibration_period(series: _Series, index: Callable[..., Any]) -> None:
+    """The CLI skips a location on ConvergenceError, so a bad argument must win."""
+    with pytest.raises(ValueError, match="calibration"):
+        index(*series, -9999.0, 1981, 1970, 2000)
+
+
+@_MISSING_AWCS
+@pytest.mark.parametrize("index", [palmer.pdsi, palmer.scpdsi])
+def test_missing_awc_does_not_raise_without_precipitation(
+    series: _Series, index: Callable[..., Any], awc: float
+) -> None:
+    result = index(np.full(_N_MONTHS, np.nan), series[1], awc, *_YEARS)
+
+    for values in result[:4]:
+        assert np.isnan(values).all()
+    assert result[4] is None
+
+
+@pytest.mark.parametrize("index", [palmer.pdsi, palmer.scpdsi])
+def test_awc_below_the_surface_layer_capacity_acts_as_one_inch(series: _Series, index: Callable[..., Any]) -> None:
+    one_inch = index(*series, 1.0, *_YEARS)[:4]
+    for awc in (0.0, 0.5):
+        for values, expected in zip(index(*series, awc, *_YEARS)[:4], one_inch, strict=True):
+            assert np.isfinite(expected).all()
+            np.testing.assert_array_equal(values, expected)
+
+
 def _monthly(values: np.ndarray, *dims: str) -> xr.DataArray:
     coords = {"time": pd.date_range("1981-01-01", periods=values.shape[0], freq="MS")}
     return xr.DataArray(values, coords=coords, dims=("time", *dims), attrs={"units": "inches"})
@@ -212,6 +279,66 @@ def test_xarray_cell_dimension_only_on_pet_isolates_uncomputable_cells(series: _
     values = result["pdsi"].transpose("time", "station").values
     np.testing.assert_array_equal(values[:, 0], palmer.pdsi(precips, pet, _AWC, *_YEARS)[0])
     assert np.isnan(values[:, 1]).all()
+
+
+@pytest.mark.parametrize(
+    "awc",
+    [
+        xr.DataArray([[_AWC, _AWC], [-9999.0, _AWC]], dims=("lat", "lon")),
+        np.ma.array([[_AWC, _AWC], [4.0, _AWC]], mask=[[False, False], [True, False]]),
+    ],
+    ids=["negative", "masked"],
+)
+def test_xarray_grid_leaves_a_cell_without_an_awc_missing(series: _Series, awc: xr.DataArray | np.ndarray) -> None:
+    precips, pet = (_monthly(np.tile(values[:, None, None], (1, 2, 2)), "lat", "lon") for values in series)
+
+    with pytest.warns(MissingDataWarning):
+        result = climate_indices.pdsi(precips, pet, awc, calibration_year_initial=1981, calibration_year_final=2000)
+
+    clean = palmer.pdsi(*series, _AWC, *_YEARS)[:4]
+    for name, expected in zip(("pdsi", "phdi", "pmdi", "z_index"), clean, strict=True):
+        assert np.isfinite(expected).all()
+        values = result[name].transpose("time", "lat", "lon").values
+        assert np.isnan(values[:, 1, 0]).all()
+        for lat, lon in ((0, 0), (0, 1), (1, 1)):
+            np.testing.assert_array_equal(values[:, lat, lon], expected)
+
+
+def test_xarray_station_with_a_negative_awc_is_missing(series: _Series) -> None:
+    """Each station reaches pdsi() as a one-cell block, which must not raise like a single series."""
+    precips, pet = (_monthly(np.stack([values, values], axis=1), "station") for values in series)
+    awc = xr.DataArray([_AWC, -9999.0], dims="station")
+
+    with pytest.warns(MissingDataWarning):
+        result = climate_indices.pdsi(precips, pet, awc, calibration_year_initial=1981, calibration_year_final=2000)
+
+    values = result["pdsi"].transpose("time", "station").values
+    assert np.isfinite(values[:, 0]).all()
+    np.testing.assert_array_equal(values[:, 0], palmer.pdsi(*series, _AWC, *_YEARS)[0])
+    assert np.isnan(values[:, 1]).all()
+
+
+@pytest.mark.parametrize("chunked", [False, True], ids=["eager", "dask"])
+@pytest.mark.parametrize("awc", [np.ma.masked, np.ma.array(_AWC, mask=True)], ids=["constant", "0-d"])
+def test_xarray_stations_with_one_masked_awc_are_missing(
+    series: _Series, awc: np.ma.MaskedArray, chunked: bool
+) -> None:
+    """The per-station path runs through np.vectorize, which reads the value under a scalar's mask."""
+    precips, pet = (_monthly(np.stack([values, values], axis=1), "station") for values in series)
+    if chunked:
+        precips, pet = (values.chunk({"time": -1, "station": 1}) for values in (precips, pet))
+
+    calculate: Callable[[], xr.Dataset] = functools.partial(
+        climate_indices.pdsi, precips, pet, awc, calibration_year_initial=1981, calibration_year_final=2000
+    )
+    if chunked:
+        calculate = calculate().compute  # the Dask graph warns when it is computed, not when it is built
+
+    with pytest.warns(MissingDataWarning):
+        result = calculate()
+
+    for name in ("pdsi", "phdi", "pmdi", "z_index"):
+        assert np.isnan(result[name].values).all()
 
 
 def test_xarray_record_without_a_complete_year_names_the_incomplete_year(series: _Series) -> None:

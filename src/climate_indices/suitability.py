@@ -38,7 +38,12 @@ import scipy.stats
 import xarray as xr
 
 from climate_indices import __version__, _distributions, compute, provenance, utils
-from climate_indices._calibration_period import MIN_CALIBRATION_YEARS, CalibrationPeriod, resolve_calibration_period
+from climate_indices._calibration_period import (
+    MIN_CALIBRATION_YEARS,
+    CalibrationPeriod,
+    python_year,
+    resolve_calibration_period,
+)
 from climate_indices.compound import compound_events
 from climate_indices.compound._events import _validated_runs
 from climate_indices.compound._harmonize import Cadence
@@ -2414,6 +2419,7 @@ def _pit_numpy(
     if values.ndim > 2:
         compute.prepare_input_shape(values, spatial_time_major)
     years = values.shape[0] if folded else -(-values.shape[0] // steps)
+    first = python_year(first)
     period = _pit_calibration_period(scale, periodicity, first, first + years - 1, calibration_years)
     _warn_overlapping_windows(scale, periodicity, stacklevel=4)
 

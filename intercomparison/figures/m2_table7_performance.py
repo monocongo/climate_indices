@@ -1,4 +1,4 @@
-"""Manuscript 2, Table 7: how fast the library's ``pdsi()`` is, and against what (REFIMPL-35).
+"""Manuscript 2, performance table: how fast the library's ``pdsi()`` is, and against what (REFIMPL-35).
 
 Three blocks of rows, never combined into one multiple: vectorization (a per-cell loop against the Spatial
 Block, per backend), the compiled kernel (Python against Rust, per workload and mode) and the other

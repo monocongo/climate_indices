@@ -4,6 +4,8 @@
 **Pinned version:** `46481c48c79e878eb50ce3398ba062fd3a1ff38c` (`origin/main`, 2026-11-18).
 **Status:** complete. Everything down to "Deviations" was committed before any analysis; the deviations were committed before the runs they affect, except D3 and D4, which record post-run corrections found in review; "Results" was written afterwards. Reproduce with `uv run python scripts/characterize_palmer_recursion_divergence.py` (about 10 minutes) and `uv run python scripts/find_palmer_minimal_sequences.py` (about 4 minutes); the committed JSON files are their outputs. Re-running both scripts reproduced the committed files byte for byte.
 
+**Two records.** The sections down to "Limitations" describe the registered run at the pinned version, whose records are kept as `palmer-recursion-divergence-results-46481c48.json` and `palmer-recursion-divergence-sequences-46481c48.json`. The files without a commit in their names hold the [rerun of 2026-12-24](#rerun-on-the-current-code-2026-12-24) (deviation D5). Manuscript 2 quotes the rerun.
+
 ## Question
 
 Given an identical Z-Index series and identical duration factors, exactly when and why do `climate_indices.drought._palmer_pdi.calculate` and `climate_indices.drought._palmer_wells.calculate` produce different PDSI values, and which behavior does Palmer (1965) support?
@@ -141,13 +143,19 @@ A later review found another aggregation error: H3 used the larger per-variant t
 
 The H5 implementation checks only the previous three months. It does not require the measured month to retain the same spell or exceed |X3| = 1.5. The lookback test and its 0.5% threshold remain unchanged. The results now describe agreement after three established months, rather than agreement inside an established spell. The test cannot establish whether disagreement occurs away from spell boundaries. The original pre-registration above remains unchanged for the process record.
 
+### D5. Rerun on the current code, with a post hoc block (2026-12-24)
+
+[#1665](https://github.com/monocongo/climate_indices/issues/1665) removed mechanism F from the library, and `_advance_month` gained an argument, so the scripts stopped on current code. The rerun moves the pin to `273c71120452025ac0f57eda579a513ab1efdbf0`, passes that argument through the two trace wrappers, and drops F from the mechanisms, because no source text is left to harmonize. `variant_masks` now runs the 344 divisions in one call instead of one call each; on 39 divisions and all seven variants the two gave the same bits. The hypotheses, thresholds, class definitions and sequence search are unchanged.
+
+The results also gain a `post_hoc` block, written after H1 to H5 were known: the months that leave or enter each drought class, and a split of the months in which H5 fails. It changes no verdict.
+
 ### Other change before the first commit
 
 The plan named `suitability.drought_category` for category changes. It was replaced by the Palmer table above because that function classifies SPI/SPEI.
 
 ## Results
 
-Everything below is for configuration **P** (Palmer's national factors) unless stated. Counts come from `palmer-recursion-divergence-results.json`.
+Everything below is for configuration **P** (Palmer's national factors) unless stated. Counts come from `palmer-recursion-divergence-results-46481c48.json`.
 
 ### Hypotheses
 
@@ -202,7 +210,7 @@ Palmer's Table 11 (p. 34) prints the class boundaries with gaps (for example "-.
 
 ### The end-of-record flush (class F)
 
-> **Update, 2026-11-22.** [#1665](https://github.com/monocongo/climate_indices/issues/1665) (ADR-0030) fixed this defect: `_finish_up` now flushes only the `k8` months still pending, which matches the Wells output on the `F` test sequence only; this study did not read Wells. The paragraph below, the class tables, and the pinned results describe the library at the pinned commit and are kept as the record. After the fix the `F` sequence no longer diverges, `E+F` classifies as `E`, and the `E+T+C` sequence loses the five months (15-19) its stale flush had rewritten. `scripts/characterize_palmer_recursion_divergence.py` no longer carries mechanism `F`, and a rerun is refused by its pin check.
+> **Update, 2026-11-22.** [#1665](https://github.com/monocongo/climate_indices/issues/1665) (ADR-0030) fixed this defect: `_finish_up` now flushes only the `k8` months still pending, which matches the Wells output on the `F` test sequence only; this study did not read Wells. The paragraph below, the class tables, and the pinned results describe the library at the pinned commit and are kept as the record. After the fix the `F` sequence no longer diverges, `E+F` classifies as `E`, and the `E+T+C` sequence loses the five months (15-19) its stale flush had rewritten. `scripts/characterize_palmer_recursion_divergence.py` no longer carries mechanism `F`. Its pin moved on 2026-12-24, and the [rerun](#rerun-on-the-current-code-2026-12-24) is on the code after the fix.
 
 Class F covers 38 episodes alone, plus 9 more combined with E or A (47 in all): on these the `pdi.f` port overwrites months that backtracking had already resolved. `_finish_up` iterates over `k8max`, which `_statement_220` overwrites with the current `k8` whenever a deferral starts, so it holds the most recent deferral run's length rather than the longest run in the record. At the end of the record the current window `k8` has usually closed, so the loop rewrites slots that belong to an earlier, already-resolved window with their tentative values. In the pinned `C` sequence the run reached 8 deferred months but the final `k8max` is 1, so the flush processes one slot. The 48 episodes that remain when only F is left unharmonized all start between months 1515 and 1535 of the 1,536-month record (the last 21 months); that start-month range was observed during the run and is not in the results JSON. Whether the Fortran does the same is not known, and whether it affects the nClimDiv comparison was not tested. This is logged in the ledger as a possible defect for the maintainer to decide; this study changes nothing.
 
@@ -220,14 +228,41 @@ Reported by headline only. With each division's fitted factors the recursions di
 
 Figure 1 is rendered as manuscript 2 Figure 4 by `uv run python intercomparison/figures/make.py` (`intercomparison/figures/m2_fig4_divergence_rate.py`). Figure 2 is not rendered: no committed store holds its series, and figure scripts never recompute an index. It waits for [#1949](https://github.com/monocongo/climate_indices/issues/1949), which stores them.
 
-1. **Disagreement rate by division.** One value per division, `per_division_rate_P` in the results file (range 0.5% to 16%). Ranked horizontal bars with the median (6.1%) marked and the lowest and highest divisions labelled; a choropleth over nClimDiv boundaries would need a geometry source that is not in the repository. The rendered figure has no class colouring, because the results file does not store each division's dominant class.
+1. **Disagreement rate by division.** One value per division, `per_division_rate_P` in the results file (range 0.5% to 16%). Ranked horizontal bars with the median (6.0% in the rerun) marked and the lowest and highest divisions labelled; a choropleth over nClimDiv boundaries would need a geometry source that is not in the repository. The rendered figure has no class colouring, because the results file does not store each division's dominant class.
 2. **Annotated example series.** Division 0101, months 288 to 309 (1919-01 to 1920-10): Z-Index as bars, `pdi.f` and Wells PDSI as two lines, the establishment month (`x3 = 0.704` in the Wells port, below `pdi.f`'s threshold of 1) marked with the label E, and the later month where the two series rejoin marked. Source values are reproducible from the fixture with the commands above.
+
+## Rerun on the current code, 2026-12-24
+
+Same fixture, configuration, hypotheses and thresholds, on the code after #1665 (D5). No verdict changes.
+
+| Quantity | Registered run, `46481c48` | Rerun, `273c7112` |
+| --- | ---: | ---: |
+| Disagreeing months (H1) | 33,373 (6.316%) | 33,213 (6.286%) |
+| Largest \|difference\|, division 0501, October 1915 (H1) | 8.135 | 8.135 |
+| Episodes; residual (H2) | 3,832; 0 | 3,789; 0 |
+| Months removed by the floating-point variants (H3) | 0 | 0 |
+| `pdi.f` closer to nClimDiv (H4) | 87.6% | 88.1% (29,250 of 33,213, no ties) |
+| Disagreeing after three established months (H5, **fail**) | 9,990 of 248,033 (4.03%) | 9,942 of 248,033 (4.01%) |
+| Months in another Palmer class | 10,010 (30.0%) | 9,860 (29.7%) |
+| Class E: episodes; months | 3,415; 30,212 | 3,420; 30,287 |
+| Class E+C: episodes; months | 40; 350 | 39; 338 |
+| Classes with F: episodes; months | 47; 223 | none |
+| Lowest and highest division rate | 0.52% (3207), 16.0% (3906) | 0.52% (3207), 15.6% (0101) |
+| Median division rate | 6.1% | 6.0% |
+
+Classes A, C, E+T, E+A, E+A+C, A+C, E+T+A and E+T+C keep their episodes and months. The whole change follows from the end-of-record rule: harmonizing F alone in the registered run already left 33,213 months. The [cross-implementation study](palmer-comparison.md) counts the same 33,213 from its own arrays.
+
+**Size of the disagreements (post hoc).** 7,048 months (1.3% of all) differ by more than 0.5, and 1,006 (0.19%) by more than 1. Of the 100,342 months with a PDSI of −2 or less under the `pdi.f` rules, 619 leave that class under the Wells rules and one enters it. For −3 or less the counts are 46,076, 239 and one; for −4 or less, 17,892, 67 and none.
+
+**Termination (post hoc).** Changing T alone changes no month. T is necessary only together with E, in 90 episodes (E+T, E+T+A and E+T+C).
+
+**Why H5 fails (post hoc).** In 9,610 of the 9,942 months (96.7%) the two X3 values already differed in the month before. Inside an established spell such a gap shrinks only by the factor 0.897 a month, so three months do not remove it. 9,082 months (91.3%) lie in episodes where the establishment threshold alone is necessary, and 9,537 (95.9%) in episodes where it is necessary with or without another rule. The gaps are mostly small: 738 of the 248,033 months (0.30%) differ by more than 0.25, and 367 (0.15%) by more than 0.5. H5 stays failed. Its premise, that the two recursions agree a few months after a spell is established, was wrong.
 
 ## Limitations
 
 - Wells et al. (2004), `pdi.f` and Wells C++ sources were not consulted during this study; row E cites Wells et al. (2004, p. 2337), checked later against the publisher PDF (`wells-2004` in `sources/sources.yaml`).
 - Palmer page references come from OCR of a scan, except for the establishment condition on printed page 32, which was checked visually.
-- Configuration F not attributed. H5's failure not attributed.
+- Configuration F not attributed. H5's failure was attributed only after the fact, in the rerun.
 - One fixture (344 divisions, 1895 to 2022) and one parameter set for the hypotheses.
 - The harmonizing edits are string replacements on a copy of `_palmer_pdi.py`; `build_pdi_variant` fails loudly if the source changes, but a refactor would need the replacements updated.
 

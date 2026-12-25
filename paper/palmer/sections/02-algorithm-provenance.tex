@@ -1,6 +1,6 @@
-% budget: 1100
+% budget: 1052
 % Sources: docs/algorithm_refs/palmer-provenance.md, docs/research/reference-papers/pdi-f-fidelity.md (section 3), docs/research/reference-papers/palmer-comparators.md.
-% ledger-allow: 1 2 3 0.897 0.103 1.5 2.80 0.50 17.67 2.691 -2.691 1.50 0.15 100 1.00 -1.00 0.5 1.0 2017 2023 1765
+% ledger-allow: 0 10 1 2 3 0.897 0.103 1.5 2.80 0.50 17.67 2.691 -2.691 1.50 0.15 100 1.00 -1.00 0.5 1.0 2017 2023 1765
 \section{Algorithm and provenance}\label{sec:algorithm}
 
 \subsection{The computation, step by step}
@@ -61,14 +61,16 @@ When $X_3=0$ it takes the candidate of larger magnitude, with ties going to $X_1
 Otherwise it takes $X_3$ unless $0<P_e<100$.
 In that interval it takes $(1-P_e/100)\,X_3 + (P_e/100)\,X_j$, with $X_j$ the candidate of the opposite sign.
 The PHDI takes $X_3$ when nonzero and the PDSI otherwise.
-These selection rules come from the reference code. No paper we consulted gives a complete formula for the PHDI or the PMDI.
-\citet{karl1986} describes the PHDI, and NCEI attributes the PMDI to \citet{heddinghaus1991}, which we have not read.
+\citet[p.~33]{palmer1965} and \citet[p.~1104]{alley1984} describe the backtracking, and \citet{karl1986} describes the PHDI.
+\citet[p.~243]{heddinghaus1991}, to whom NCEI attributes the PMDI, describe its probability weighting in words, for an operational weekly index.
+\citet{alley1984} reports, as operational practice for the PDSI, the choice of the larger candidate when $X_3=0$.
+The remaining details, among them the PHDI formula and the PMDI's rule for ties, are taken from the reference code.
 
 \subsection{Two recursion lineages}
 The library implements two published establishment thresholds.
 The public \texttt{pdi.f} uses a magnitude of 1.00, as in \citet{palmer1965} and \citet{alley1984}.
 \citet{wells2004} specify $\pm0.5$.
-Four further differences lie in the implementation, beyond the published thresholds.
+Further differences lie in the implementation, beyond the published thresholds.
 The library's Wells port tests the end probability without the separate near-normal test.
 It offsets the Z-Index by half the fitted slope rather than the printed 0.15.
 It recomputes the dry candidate in the month a wet spell becomes established, where \texttt{pdi.f} skips that update.
@@ -84,17 +86,16 @@ The repository records each disposition.
 
 The provenance of the code is as follows.
 The standard path follows the NCEI \texttt{pdi.f} lineage.
-It was ported in 2017 from code obtained from NCEI or drought.gov, including a translation of \texttt{pdinew.f}, and re-added in 2023 as a translation of NCEI's \texttt{pdi.f}; the exact file version is not confirmed.
+It was ported in 2017 \citep{adams2018} from code obtained from NCEI or drought.gov, including a translation of \texttt{pdinew.f}, and re-added in 2023 as a translation of NCEI's \texttt{pdi.f}; the exact file version is not confirmed.
 The self-calibrating path follows the recursion of \citet{wells2004}.
 It was written with reference to the source of \texttt{Sibada/scPDSI} (GPL-3), a port of the authors' C++, and is not a clean-room implementation.
 The primary licence of \texttt{climate\_indices} is BSD-3-Clause.
 Its Rust routines include third-party code, some under the Boost Software License 1.0, so the distribution metadata reads \texttt{BSD-3-Clause AND BSL-1.0}.
 The licence terms for the self-calibrating path remain undetermined.
-Issue 1765 of the repository tracks a clean-room rewrite, and Section~\ref{sec:limitations} gives the status of the path.
+Issue 1765 of the repository tracks a planned clean-room rewrite, and Section~\ref{sec:limitations} gives the status of the path.
 
 The extent of such a trace depends on the material that is public.
 NCEI releases \texttt{pdi.f} ``as is'', and we found no licence statement for the file. The accompanying drought.gov page (\url{https://www.drought.gov/data-maps-tools/drought-indices-fortran-spi-pdsi}) explains that the code ``is not an exact copy of what is run on NCEI's internal servers''.
 Other implementations were less accessible.
 We did not obtain the MATLAB tool of \citet{jacobi2013}. One public Perl package did not run as published. The original C++ of \citet{wells2004} carries no licence statement that we found.
-The PDSI derived from gridMET \citep{abatzoglou2013}, which Climate Engine \citep{huntington2017} displays, is documented as using a modified version of the Palmer formula (\url{https://www.drought.gov/data-maps-tools/us-gridded-palmer-drought-severity-index-pdsi-gridmet}). A brief search found no public source code for it, and we did not compare its values.
 These gaps limit what an outside reader can verify. They are not evidence of error in any of these products.

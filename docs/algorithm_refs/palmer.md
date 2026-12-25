@@ -88,6 +88,10 @@ fill a missing month with a constant monthly value before the computation.
   `ConvergenceError`; in a spatial block that cell is NaN. An entirely missing
   precipitation series is the exception: `pdsi()` returns all-NaN outputs and
   `None` parameters without raising.
+- A location whose AWC is missing (masked, NaN, or negative, such as a -9999
+  missing code) cannot be calibrated either, and the outcome is the same. That
+  includes `scpdsi()`, which takes a single series only. An AWC from 0 to 1 inch
+  is valid and acts as 1 inch, the capacity of the surface layer.
 - A calibration period that ends in a partial final year cannot be calibrated.
   The xarray entry point therefore infers a final calibration year whose December
   is in the record. A record that contains no complete calendar year has no such
@@ -138,8 +142,9 @@ validation comes from the NOAA NCEI nClimDiv comparison in
 `tests/test_nclimdiv_reference.py`: all 344 climate divisions, January 1895
 through December 2022, median absolute difference 0.0127 with 86.2% of months
 within 0.05. The comparison is qualified because NCEI publishes two decimal
-places and the committed precipitation/PET inputs are not byte-identical to
-NCEI's operational inputs, which sets a practical floor near 0.013.
+places and the committed PE comes from the heat-index constants of 1998, which
+NCEI has since revised. On NCEI's current inputs `pdsi()` is within 0.0051 of
+the product in every month of 1895-2022 ([study](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/palmer-matched-inputs.md)).
 
 Stage-level evidence from the literature is in `tests/test_palmer_literature.py`
 (also marked `validation`): it checks the water balance, CAFEC coefficients, K

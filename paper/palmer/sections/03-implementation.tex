@@ -1,6 +1,6 @@
-% budget: 650
+% budget: 695
 % Sources: docs/architecture.md (optional Rust backend), docs/adr/0030-palmer-end-of-record-flush.md.
-% ledger-allow: 1 1e-10 0030
+% ledger-allow: 1 1e-10 0.01 0030 2022 2026
 \section{Implementation}\label{sec:implementation}
 
 \subsection{Python reference path and vectorized block path}
@@ -17,10 +17,13 @@ Each month, masks select one branch of the state machine per active cell, withou
 
 Three decisions, recorded in ADR-0030 in the repository, set the library apart from \texttt{pdi.f} or restore agreement with it.
 At the end of a record \texttt{pdi.f} flushes the months still undecided.
-A stale high-water mark makes it rewrite months that a closed spell had already resolved, and it gives every flushed month the PMDI of the final month.
+A stale high-water mark makes it rewrite months that a closed spell had already resolved, and, for a record that ends in December, it gives every flushed month the PMDI of the final month.
 The library flushes only the months still pending and gives each its own PMDI; these two are deliberate departures.
 The third decision is a correction toward \texttt{pdi.f}: the recursion stops at the last real month of a record that ends before December, as \texttt{pdi.f} does, and the padding of the final calendar year never enters it.
-Without the first two, appending data to a record could change months that a spell had resolved long before.
+Without the first, appending data to a record could change months that a spell had resolved long before.
+NCEI's later program, \texttt{pdi\_v2.f90}, corrects the second behaviour but keeps the first, and the operational product agrees with it on both.
+In the release of December 2026, \ledger{matched-late-pdsi} of \ledger{matched-record-months} PDSI months differ from ours, all in the last two years.
+When we cut a record in December 2022 and then extended it, all \ledger{matched-extension-pdsi} PDSI months in which that program had differed from the library returned to the library's value within 0.01.
 Section~\ref{sec:validation} measures the months they change.
 
 \subsection{Rust kernels}
@@ -31,7 +34,7 @@ A second crate contains the bindings and no algorithm.
 
 A single module imports the extension conditionally.
 Without the extension, every computation runs in Python. Both backends share the public API and numerical contract.
-A shared gate admits only plain, aligned double-precision data, and the module that owns the computation adds its own rule: a scalar AWC goes to Rust only when it is a Python \texttt{int} or \texttt{float} or a NumPy \texttt{float64}.
+A shared gate admits only plain, aligned double-precision data, and only when NumPy's floating-point error policy is set to \texttt{ignore}. Under NumPy's default policy, every call stays in Python.
 Input that the kernels do not accept keeps the Python path, which computes it or raises its own error.
 A runtime error in the extension propagates and is never retried silently in Python.
 

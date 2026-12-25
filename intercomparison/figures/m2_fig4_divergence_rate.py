@@ -5,12 +5,14 @@ divisions, the share of its months in which ``pdi.f`` and the Wells recursion, r
 Palmer's national duration factors, differ by more than 1e-9. The bars are ranked, with the median marked
 and the lowest and highest divisions labelled. The store does not hold each division's dominant class, so the
 bars carry no class colouring. The ledger also takes the other values the text will quote from the same
-store: the headline, the observed value of each hypothesis, the episodes, the category changes, and the
-months and episodes in each class.
+store: the headline and where its largest difference is, the observed value of each hypothesis, the episodes,
+the category changes, the months and episodes in each class, and the post hoc block (deviation D5): the
+months that leave a drought class, and where the failed hypothesis H5 comes from.
 """
 
 from __future__ import annotations
 
+import calendar
 import re
 import statistics
 from pathlib import Path
@@ -41,6 +43,9 @@ OBSERVED = {  # the observed values of each hypothesis: name in the store, ledge
     "H4": (("pdi_closer_share", "pdi-closer-share", "percent"), ("ties", "ties", "count")),
     "H5": (("disagreeing", "disagreeing", "count"), ("n", "n", "count"), ("rate", "rate", "percent3")),
 }
+DROUGHT_CLASSES = ("-2", "-3", "-4")
+H5_CAUSES = {"x3_already_differed": "carried", "threshold_alone": "threshold-alone"}  # name in the store, ledger key
+H5_SIZES = {"0.25": "over-quarter", "0.5": "over-half"}
 TEXT = {
     "count": lambda x: count(x),
     "percent": lambda x: pct(x),
@@ -60,6 +65,25 @@ def _get(node: Any, *path: str) -> Any:
     for part in path:
         node = node.get(part) if isinstance(node, dict) else None
     return node
+
+
+def _check_post_hoc(stored: Any, h5: dict[str, Any]) -> None:
+    """The post hoc block: whole, and on the same months as hypothesis H5."""
+    drought, found = (_get(stored, "post_hoc", part) for part in ("drought_classes", "h5"))
+    _require(
+        isinstance(drought, dict)
+        and list(drought) == list(DROUGHT_CLASSES)
+        and all(type(_get(row, name)) is int for row in drought.values() for name in ("months", "leave", "enter"))
+        and all(0 <= row["leave"] <= row["months"] for row in drought.values()),
+        "post_hoc.drought_classes must count the months in, leaving and entering -2, -3 and -4",
+    )
+    _require(
+        isinstance(found, dict)
+        and (found.get("months"), found.get("disagreeing")) == (h5["n"], h5["disagreeing"])
+        and all(type(found.get(name)) is int and found[name] <= h5["disagreeing"] for name in H5_CAUSES)
+        and list(_get(found, "over") or ()) == list(H5_SIZES),
+        "post_hoc.h5 must split the months of H5",
+    )
 
 
 def _check(stored: Any) -> dict[str, float]:
@@ -122,6 +146,28 @@ def _check(stored: Any) -> dict[str, float]:
         and abs(h1["max_abs_diff"] - stored["headline"]["P"]["max_abs_diff"]) < 1e-6,
         "category_changes, H5 and H1 do not follow from the headline counts",
     )
+    # The text gives the division and month of the largest disagreement as an effect of the abatement offset, class A.
+    size, division, year, month = (
+        _get(stored, "largest_by_label", "A", name) for name in ("abs_diff", "division", "year", "month")
+    )
+    _require(
+        is_number(size) and abs(size - stored["headline"]["P"]["max_abs_diff"]) < 1e-6,
+        "the largest disagreement is not in class A",
+    )
+    _require(
+        isinstance(division, str)
+        and re.fullmatch(r"\d{4}", division) is not None
+        and type(year) is int
+        and type(month) is int
+        and 1 <= month <= 12,
+        "largest_by_label.A must hold a division, a year and a month",
+    )
+    over = [_get(stored, "headline", "P", "disagree_counts", key) for key in ("1e-09", "0.01", "0.5", "1.0")]
+    _require(
+        all(type(n) is int for n in over) and over == sorted(over, reverse=True),
+        "the counts over 0.01, 0.5 and 1.0 must be whole numbers that do not grow with the limit",
+    )
+    _check_post_hoc(stored, h5)
     commit = _get(stored, "pinned_commit")
     _require(isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit) is not None, "no pinned commit")
     return rates
@@ -129,6 +175,33 @@ def _check(stored: Any) -> dict[str, float]:
 
 def _label(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def _record_post_hoc(ledger: Ledger, stored: dict[str, Any]) -> None:
+    """The size of the disagreements, the drought classes they change, and the split of the months behind H5."""
+
+    def share(key: str, part: int, whole: int, how: str) -> None:
+        ledger.derive(f"diverge-{key}", part / whole, pct(part / whole), [RESULTS29], how)
+
+    counts, months = stored["headline"]["P"]["disagree_counts"], stored["headline"]["P"]["months"]
+    for name, key in (("0.5", "over-half"), ("1.0", "over-one")):
+        metric = f"headline.P.disagree_counts.{name}"
+        ledger.add(f"diverge-{key}", counts[name], count(counts[name]), RESULTS29, metric)
+        share(f"{key}-share", counts[name], months, f"{metric} over headline.P.months")
+    for name, row in stored["post_hoc"]["drought_classes"].items():
+        for part in ("months", "leave", "enter"):
+            metric = f"post_hoc.drought_classes.{name}.{part}"
+            ledger.add(f"diverge-drought{name}-{part}", row[part], count(row[part]), RESULTS29, metric)
+    found = stored["post_hoc"]["h5"]
+    for name, key in H5_CAUSES.items():
+        share(f"h5-{key}-share", found[name], found["disagreeing"], f"post_hoc.h5.{name} over disagreeing")
+    for name, key in H5_SIZES.items():
+        share(f"h5-{key}-share", found["over"][name], found["months"], f"post_hoc.h5.over.{name} over months")
+    # T is necessary only together with other mechanisms, so its episodes are a sum over the labels that hold it
+    labels = [label for label in stored["attribution"]["episodes_by_label"] if "T" in label.split("+")]
+    total = sum(stored["attribution"]["episodes_by_label"][label] for label in labels)
+    how = f"sum of attribution.episodes_by_label over {', '.join(labels)}"
+    ledger.derive("diverge-with-t-episodes", total, count(total), [RESULTS29], how)
 
 
 def _record(ledger: Ledger, stored: dict[str, Any], rates: dict[str, float]) -> tuple[str, str, str, str, str]:
@@ -145,6 +218,15 @@ def _record(ledger: Ledger, stored: dict[str, Any], rates: dict[str, float]) -> 
     add("disagreeing", count(headline["disagree_counts"]["1e-09"]), "headline.P.disagree_counts.1e-09")
     add("rate", sig(100 * headline["disagree_rate"], 4), "headline.P.disagree_rate")
     add("max-abs-diff", sig(headline["max_abs_diff"], 4), "headline.P.max_abs_diff")
+    peak = stored["largest_by_label"]["A"]
+    add("max-abs-diff-division", peak["division"], "largest_by_label.A.division")
+    ledger.derive(
+        "diverge-max-abs-diff-month",
+        f"{peak['year']}-{peak['month']:02d}",
+        f"{calendar.month_name[peak['month']]} {peak['year']}",
+        [RESULTS29],
+        "largest_by_label.A.year and month",
+    )
     for hid, fields in OBSERVED.items():
         result, h = stored["hypotheses"][hid], hid.lower()
         add(f"{h}-passed", "pass" if result["pass"] else "fail", f"hypotheses.{hid}.pass")
@@ -157,10 +239,14 @@ def _record(ledger: Ledger, stored: dict[str, Any], rates: dict[str, float]) -> 
         pct(stored["category_changes"]["share_of_disagreeing_months"]),
         "category_changes.share_of_disagreeing_months",
     )
+    of_all = stored["category_changes"]["months"] / headline["months"]
+    how = "category_changes.months over headline.P.months"
+    ledger.derive("diverge-category-share-of-all", of_all, pct(of_all), [RESULTS29], how)
     for name in sorted(stored["attribution"]["episodes_by_label"]):
         for unit in ("episodes", "months"):
             value = stored["attribution"][f"{unit}_by_label"][name]
             add(f"class-{_label(name)}-{unit}", count(value), f"attribution.{unit}_by_label.{name}")
+    _record_post_hoc(ledger, stored)
     lowest, highest = min(rates, key=lambda d: (rates[d], d)), max(rates, key=lambda d: (rates[d], d))
     texts = [
         add("rate-min", pct(rates[lowest]), f"per_division_rate_P.{lowest}"),

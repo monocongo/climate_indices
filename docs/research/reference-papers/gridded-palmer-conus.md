@@ -14,7 +14,7 @@ The sections under [Pre-registration](#pre-registration) are as tagged. [Amendme
 
 - [`gridded-scpdsi-prototype.md`](gridded-scpdsi-prototype.md) ran `scpdsi()` on this grid, period, PET and AWC at library `c2cb3862`: 27 cells failed. Its outputs were not compared with any product.
 - [`palmer-rust-parity.md`](palmer-rust-parity.md): the Python and Rust paths were byte-identical on the 344 divisions on macOS arm64.
-- `tests/test_nclimdiv_reference.py`: on NCEI's own divisional inputs (calibration 1931 to 1990), the median absolute PDSI difference from nClimDiv is 0.0127 for `pdsi()` and 0.4731 for `scpdsi()`.
+- `tests/test_nclimdiv_reference.py`: on divisional inputs with PE from NCEI's 1998 constants (calibration 1931 to 1990), the median absolute PDSI difference from nClimDiv is 0.0127 for `pdsi()` and 0.4731 for `scpdsi()`.
 
 ### Fixed choices
 
@@ -301,6 +301,10 @@ Distributions across the 344 divisions:
 | `scpdsi()` Z-Index | 0.919 | 0.961 | 0.977 | 0.986 | 0.993 |
 
 The two series differ in soil constants, Calibration Period, start of record (1981 against 1895), climate inputs, and order of operations (cells computed, then averaged). This study does not separate those causes; REFIMPL-32 ([#1634](https://github.com/monocongo/climate_indices/issues/1634)) is to vary the Calibration Period, the soil constant and the start of record one at a time. The differences are entries G37-DIV (`pdsi()`) and G37-SC (`scpdsi()`) of the [discrepancy ledger](discrepancy-ledger.md).
+
+**Clarification, 2026-12-24.** The PET formulation differs too, so "as nClimDiv uses" under [Fixed choices](#fixed-choices) holds for the method's name only. NCEI's public `pdi.f` (lines 294-315) reads its heat-index constants from a file and uses a separate sine form at or above 80 °F. The library's `eto_thornthwaite` takes the heat index from the mean monthly temperatures of the record it is given and has no separate hot form. The day-length terms also differ. This study did not compare the two PETs or the two sets of climate inputs.
+
+**Follow-up, 2026-12-24: the calibration period (post hoc).** On NCEI's divisional inputs, changing only the calibration period to 1981-2024 gives the mean difference of the grid in each division (r = 0.996, slope 1.00; the median absolute mean difference is 0.48 for the grid and 0.04 after subtracting this effect). The median of the median absolute differences is 0.37 from calibration alone, against 0.55 for the grid, so the other factors remain unseparated. See [section 4.5 of the matched-input report](palmer-matched-inputs.md#45-the-calibration-period-alone).
 
 ### Exploratory: the largest divisional differences
 

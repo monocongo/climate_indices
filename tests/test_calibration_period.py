@@ -775,3 +775,74 @@ class TestLazyInputRejectsAtTheCall:
         with dask.config.set(scheduler=_forbid_compute):
             result = calls[name]()
         assert (result.attrs["calibration_year_initial"], result.attrs["calibration_year_final"]) == (2000, 2009)
+
+
+class TestNarrowIntegerYears:
+    """Years in a narrow NumPy integer type give the result that Python integers give.
+
+    A row index in the caller's type overflows once it is multiplied by the months or days
+    in a year, and then selects the wrong calibration rows.
+    """
+
+    @pytest.mark.parametrize("policy", ["clamp", "reject"])
+    @pytest.mark.parametrize(
+        ("width", "years"),
+        [
+            pytest.param(np.int16, (1895, 126, 1991, 2020), id="int16"),
+            pytest.param(np.int8, (100, 31, 100, 127), id="int8-record-ends-past-the-type"),
+            pytest.param(np.uint8, (1, 300, 1, 40), id="uint8-record-longer-than-the-type"),
+        ],
+    )
+    def test_the_period_holds_python_integers(self, width, years, policy):
+        start, n_years, initial, final = years
+        period = resolve_calibration_period(width(start), n_years, width(initial), width(final), policy=policy)
+        assert period == resolve_calibration_period(start, n_years, initial, final, policy=policy)
+        assert {type(period.start_year), type(period.end_year), type(period.start_index)} == {int}
+
+    def test_an_uncovered_window_is_clamped_or_rejected(self):
+        """The record's last year, 130, does not fit the caller's type."""
+        years = (np.int8(100), 31, np.int8(90), np.int8(120))
+        period = resolve_calibration_period(*years, policy="clamp")
+        assert (period.start_year, period.end_year, period.start_index) == (100, 130, 0)
+        with pytest.raises(
+            CalibrationPeriodError, match=r"calibration start year \(90\) is before data start year \(100\)"
+        ):
+            resolve_calibration_period(*years, policy="reject")
+
+    @pytest.mark.parametrize(
+        ("width", "periodicity", "n_years", "years"),
+        [
+            pytest.param(np.int16, DAILY, 126, (1895, 1991, 2020), id="daily-int16"),
+            pytest.param(np.int8, MONTHLY, 31, (1, 1, 31), id="monthly-int8"),
+        ],
+    )
+    def test_percentage_of_normal_averages_the_same_rows(self, width, periodicity, n_years, years):
+        values = np.random.default_rng(0).gamma(2.0, 30.0, size=n_years * periodicity.period_length)
+        narrow = indices.percentage_of_normal(values, 1, *(width(year) for year in years), periodicity)
+        np.testing.assert_array_equal(narrow, indices.percentage_of_normal(values, 1, *years, periodicity))
+
+    def test_percentage_of_normal_averages_the_same_rows_for_zero_dimensional_years(self):
+        years = (1895, 1991, 2020)
+        values = np.random.default_rng(0).gamma(2.0, 30.0, size=126 * DAILY.period_length)
+        # the form that a scalar NetCDF variable's ``.values`` has
+        narrow = indices.percentage_of_normal(values, 1, *(np.array(year, dtype=np.int16) for year in years), DAILY)
+        np.testing.assert_array_equal(narrow, indices.percentage_of_normal(values, 1, *years, DAILY))
+
+    def test_scpdsi_calibrates_on_the_same_rows(self):
+        precips, pet = _record(31) / 25.4, _record(31, seed=1) / 25.4
+        narrow = palmer.scpdsi(precips, pet, 5.0, *(np.int8(year) for year in (1, 1, 31)))
+        plain = palmer.scpdsi(precips, pet, 5.0, 1, 1, 31)
+        np.testing.assert_equal(narrow, plain)
+
+    def test_xarray_labels_a_record_longer_than_the_type(self):
+        time = pd.date_range("1800-01-01", periods=200 * 12, freq="MS")
+        precips = xr.DataArray(_record(200), coords={"time": time}, dims="time", attrs={"units": "mm"})
+        result = ci.spi(
+            precips,
+            1,
+            indices.Distribution.gamma,
+            data_start_year=np.int8(1),
+            calibration_year_initial=1,
+            calibration_year_final=100,
+        )
+        assert (result.attrs["calibration_year_initial"], result.attrs["calibration_year_final"]) == (1, 100)

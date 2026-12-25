@@ -80,6 +80,13 @@ def test_a_section_over_budget_and_budgets_over_the_limit_are_reported(tmp_path:
     assert problems == ["a.tex: 3 words, budget 2", "b.tex: no '% budget: N' line", "budgets total 2, limit 1"]
 
 
+def test_the_budget_sum_leaves_out_the_availability_statement(tmp_path: Path) -> None:
+    (tmp_path / "a.tex").write_text("% budget: 10\nText.\n", encoding="utf-8")
+    (tmp_path / "availability.tex").write_text("% budget: 5\nText.\n", encoding="utf-8")
+    assert wordcount.report(tmp_path, limit=10)[1] == []
+    assert wordcount.report(tmp_path, limit=9)[1] == ["budgets total 10, limit 9"]
+
+
 def test_a_directory_with_no_budgeted_sections_is_a_failure(tmp_path: Path) -> None:
     assert wordcount.report(tmp_path) == ([], [f"no sections with a '% budget: N' line in {tmp_path}"])
 
@@ -93,8 +100,8 @@ def test_the_manuscript_is_within_its_budgets() -> None:
     rows, problems = wordcount.report()
     assert problems == []
     assert len(rows) == 13
-    # README.md: "The budgets sum to 7,345 words".
-    assert sum(budget for _, _, budget in rows) == 7345
+    # README.md: "The budgets sum to 7,325 words"; the availability statement is outside the limit.
+    assert sum(budget for name, _, budget in rows if name != "availability.tex") == 7325
 
 
 def test_committed_manuscript_passes_word_count_gates() -> None:
@@ -257,7 +264,9 @@ def test_formatted_prose_section_is_not_empty(draft: Path, body: str) -> None:
 
 
 def test_a_percent_sign_typed_as_text_is_not_a_comment(draft: Path) -> None:
-    kept = r"See \url{https://example.org/a%20b}, \href{https://example.org/c%20d}{here} and \verb|%| now."
+    kept = (
+        r"See \url{https://example.org/a%20b}, \href{https://example.org/c%20d}{here} and \verb|%| in 97\% of months."
+    )
     (draft / "sections/10-summary.tex").write_text(
         f"% budget: 250\n{kept} % private note\nMore\\\\% private note\ninter% note\ncomparison\n"
     )
@@ -274,9 +283,11 @@ def test_a_commented_out_section_is_a_missing_section(draft: Path) -> None:
 
 def test_the_staged_files_are_searched_before_the_shell_tex_path(draft: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: dict[str, str] = {}
+    compiled: list[str] = []
 
-    def run(command: list[str], **kwargs: object) -> None:
-        seen.update(kwargs.get("env") or {})
+    def run(command: list[str], *, cwd: Path, env: dict[str, str], **_: object) -> None:
+        seen.update(env)
+        compiled.append((cwd / "main.tex").read_text(encoding="utf-8"))
         raise SystemExit("stop at the first TeX pass")
 
     for name in ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS"):
@@ -288,6 +299,10 @@ def test_the_staged_files_are_searched_before_the_shell_tex_path(draft: Path, mo
         submission.build(draft)
     assert [seen.get(name) for name in ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS")] == [".:/elsewhere:"] * 3
     assert not {"TEXINPUTS_pdflatex", "BSTINPUTS.bibtex"} & seen.keys()
+    # "." is the staged folder: TeX reads the file that goes into the archive, not the draft.
+    assert len(compiled) == 1
+    assert r"\input{10-summary}" in compiled[0]
+    assert r"\input{sections/" not in compiled[0]
 
 
 def test_a_manuscript_without_an_abstract_is_refused(draft: Path) -> None:
@@ -307,7 +322,7 @@ def test_unfinished_referenced_table_blocks_submission(draft: Path) -> None:
 def test_submission_is_flat_and_has_no_fallback(draft: Path) -> None:
     dest = draft / "build"
     submission.stage(draft, dest)
-    assert len(list(dest.glob("*.pdf"))) == len(list(dest.glob("table*.tex"))) == 7
+    assert (len(list(dest.glob("*.pdf"))), len(list(dest.glob("table*.tex")))) == (7, 8)
     assert (dest / "references.bib").is_file()
     for path in dest.glob("*.tex"):
         text = path.read_text()
@@ -317,15 +332,16 @@ def test_submission_is_flat_and_has_no_fallback(draft: Path) -> None:
 
 def test_displays_are_cited_in_order_and_numbers_checked() -> None:
     text = "\n".join(path.read_text() for path in sorted(PAPER.glob("sections/*.tex")))
-    for kind in ("tab", "fig"):
+    for kind, count in (("tab", 8), ("fig", 7)):
         labels = re.findall(r"\\label\{(" + kind + r":[^}]+)\}", text)
-        assert len(labels) == 7
+        assert len(labels) == count
         assert labels == list(dict.fromkeys(re.findall(r"\\ref\{(" + kind + r":[^}]+)\}", text)))
     checker = _load(ROOT / "intercomparison/figures/check_numbers.py")
     entries = json.loads(checker.LEDGER.read_text())["entries"]
     assert not checker.problems(text, entries)
     assert (
-        "23789 is not in the ledger" in checker.problems(text.replace(r"\ledger{machine-total}", "23789"), entries)[0]
+        "23789 is typed, not a ledger key"
+        in checker.problems(text.replace(r"\ledger{machine-total}", "23789"), entries)[0]
     )
 
 

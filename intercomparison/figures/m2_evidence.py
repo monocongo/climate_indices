@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from _pipeline import DIR37, MANIFEST37, NCLIMDIV, ROOT, STUDY37, Ledger, rel, sig
+from _pipeline import DIR37, MANIFEST37, ROOT, STUDY37, Ledger, rel, sig
 
 FIDELITY = ROOT / "intercomparison/studies/refimpl-46-pdi-fidelity/results"
 COMPARISON = DIR37 / "gridded-palmer-conus-compare.json"
@@ -22,6 +22,13 @@ def _printed(ledger: Ledger) -> None:
         ),
         ("coefficient-cases", r"H2 coefficients \| (\d+) of (\d+) testable"),
         ("x-months", r"H5 X, pdi\.f lineage \| Within 0\.02 of the printed X in (\d+) of (\d+) months"),
+        (
+            "kansas-months",
+            r"H7 full tables, main benchmark \| Within 0\.02 of the printed X in (\d+) of (\d+) western Kansas months",
+        ),
+        ("iowa-months", r"H7 full tables, secondary \| .*?, and in (\d+) of (\d+) with the two misprinted"),
+        ("threshold-months", r"H7 establishment threshold \| .*? in (\d+) of (\d+) western Kansas months"),
+        ("iowa-threshold-months", r"H7 establishment threshold \| .*? in (\d+) of (\d+) central Iowa months"),
         ("wells-months-differing", r"H6 X, Wells lineage \| Differs from the printed X in (\d+) further months"),
     ):
         match = re.search(rf"^\| {pattern}", record, re.MULTILINE)
@@ -29,14 +36,6 @@ def _printed(ledger: Ledger) -> None:
             raise SystemExit(f"missing worked example result: {key}")
         for suffix, value in zip(("-within", "") if match.lastindex == 2 else ("",), match.groups(), strict=True):
             ledger.derive(f"literature-{key}{suffix}", int(value), value, [path], match[0].removeprefix("| "))
-
-    path = NCLIMDIV / "provenance.json"
-    notes = ledger.json(path, "nclimdiv")["notes"]
-    measured = re.search(r"Measured once.*?median of ([\d.]+), with ([\d.]+)% of months within 0\.05\.", notes)
-    if not measured:
-        raise SystemExit("missing measured nClimDiv agreement in provenance notes")
-    for key, value in zip(("pooled-median", "within-share"), measured.groups(), strict=True):
-        ledger.derive(f"nclimdiv-{key}", float(value), value, [path], "Measured once in notes, " + key)
 
     path = ROOT / "docs/algorithm_refs/palmer-provenance.md"
     rows = re.findall(r"^\| (\d+) \|", ledger.text(path, "refimpl-26-provenance"), re.MULTILINE)

@@ -20,7 +20,7 @@ VERIFIER = RESEARCH / "verify_references.py"
 # removing its verification record too, and updating this tripwire.
 EXPECTED_KEYS = frozenset(
     {
-        "abatzoglou2013",
+        "adams2018",
         "allen2025",
         "alley1984",
         "begueria2014",
@@ -33,7 +33,6 @@ EXPECTED_KEYS = frozenset(
         "heddinghaus1991",
         "hobbins2016",
         "hoffmann2020",
-        "huntington2017",
         "jacobi2013",
         "karl1986",
         "laimighofer2022",

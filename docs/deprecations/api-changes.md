@@ -587,8 +587,11 @@ raises `CalibrationPeriodError` from every index. So does
 does not cover: one that starts before the data, ends after the last year the
 data reaches, or starts after the data. `CalibrationPeriodError` is both an
 `InvalidArgumentError` and a `ValueError`, so a handler for either still catches
-it. Before, a reversed window gave all-NaN from the fitted indices (or, when it
-ended before the record, a fit on some other rows of it), and
+it. One case differs: for a reversed window on a 1-D in-memory `DataArray`
+containing NaNs (for `spei`, NaNs in the precipitation), `spi`, `spei` and
+`standardized_index` raise `InsufficientDataError`, which is neither. Before, a
+reversed window gave all-NaN from the fitted indices (or, when it ended before
+the record, a fit on some other rows of it), and
 `percentage_of_normal` gave all-NaN for a reversed window or one that starts
 after the record, or averaged only the years that exist for one that ends past
 the data. Its window is now measured in years rather than 12 steps per year, so

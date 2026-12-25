@@ -102,6 +102,8 @@ division-months.
 
 ### Summary
 
+The last two rows were read on 2026-12-23, after the survey.
+
 | Implementation | Source and pin | Licence | Runtime | Runs on divisions? | Lineage (from source) | Proposal |
 | --- | --- | --- | --- | --- | --- | --- |
 | NCEI public `pdi.f` | `pdi.f` 2013-04-03, sha256 `e0c58ccb...`; `soilcnst.asc` 1998-01-12, sha256 `40fc3a55...` | None stated; US Government work, "as is" | Fortran 77; gfortran 16.2 `-std=legacy` | Yes, 344 divisions, 1 s | NCEI, by construction | Include as a check on the library's port; same lineage, not independent |
@@ -113,6 +115,8 @@ division-months.
 | `dficklin/CAGEO-paper` (Ficklin et al.) | `76680f874d7e27e3b866ba46fea0c5587dca9b2c` | None stated (all rights reserved) | MATLAB, `.fig` launcher | Not run | Not determined | Exclude: holds only the amended files, not the Jacobi core |
 | Jacobi et al. (2013) tool | Wiley supporting information of doi:10.1002/wrcr.20342; a 2015 news item says to email the author | Unknown | MATLAB | Not obtained | Undetermined (abstract suggests NCEI-like; source not read) | Open: needs the author or the Wiley file |
 | Wells, Goddard, Hayes C++ (original) | `src/scpdsi.cpp` v2.0, 5,179 lines, and the manual, from `greenleaf.unl.edu/downloads/scPDSI.zip`; no NDMC download page found | None stated in the zip or the manual | C++ | Obtained outside the repository and read only; not run in this survey | NCEI: its header says it derives from NCDC `pdi.f` and `palmcode.f` (`docs/algorithm_refs/palmer-provenance.md`) | Not independent of the scPDSI oracle: the fixtures come from `Sibada/scPDSI`, a port of this code |
+| `abatz/WATERBALANCE`, `PDSI/` | `4d920f15837eef01fa0cbff2f2999157cff70065`, 2021-03-08 | None stated | MATLAB | Not run: needs a function, `gettingout`, that is not in the repository | Undetermined: Palmer 1965 constants with X1/X2/X3 and no backtracking; the end-probability function was not available to read | Exclude: cannot be run from the repository alone |
+| `carbonplan/cmip6-downscaling`, `cmip6_downscaling/disagg/terraclimate.py` | `ff336c24d77983c3b6e027b6a255fd0c3a4d4262` | MIT | Python | Not run | This library: it calls `climate_indices.palmer.pdsi` | Exclude: not independent |
 
 Product-only items (`gridMET` pentad PDSI, WestWide Drought Tracker scPDSI, CRU scPDSI, Dai
 PDSI) are external products, not runnable implementations; they are not assessed further
@@ -132,7 +136,8 @@ NCEI publishes the Fortran program with a drought.gov page
 version approved for public release" and is furnished "as is". Files:
 `https://www1.ncdc.noaa.gov/pub/data/nidis/software/ncei/palmer/{pdi.f,soilcnst.asc,spi.f}`.
 This contradicts H4. The `www.ncei.noaa.gov/pub/data/cirs/software/palmer/pdi_v2.f90` URL that a
-web search returned gave 404 and was not used.
+web search returned gave 404 and was not used. On 2026-12-24 a web archive copy of that file was
+run on NCEI's current inputs ([`palmer-matched-inputs.md`](palmer-matched-inputs.md)).
 
 Recipe: `containers/palmer-ncei-pdi/run.sh`, then
 `containers/palmer-ncei-pdi/smoke_compare.py <repo> <work-dir>/run` for the table below. The

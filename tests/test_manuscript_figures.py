@@ -201,6 +201,13 @@ def test_ledger_max_d_agrees_with_the_per_division_metrics(built: Path) -> None:
         assert entries[f"agree-{pipeline.slug(pair)}-pdsi-max-d"]["value"] == largest[pair]
 
 
+def test_table4_says_category_and_not_the_registered_same_class_criterion(built: Path) -> None:
+    """Table 2 uses "same class" for the registered d <= 1e-6 criterion, so Table 4 says "category"."""
+    table = (built / "tables" / "table4-agreement.tex").read_text(encoding="utf-8")
+    assert r"\shortstack[r]{Category\\change (\%)} & \shortstack[r]{Same category,\\nClimDiv (\%)}" in table
+    assert "class" not in table.lower()
+
+
 def test_the_manuscript_pairs_are_the_standard_family() -> None:
     assert pipeline.PAIRS_M2 == STANDARD_PAIRS
 
@@ -360,9 +367,14 @@ def _store(name: str) -> Any:
 
 def _pointed_at(entry: dict[str, Any]) -> Any:
     """The source value a ledger entry's dotted ``metric`` names, or the length of a container."""
-    node = _store(entry["source"])
-    for part in entry["metric"].split("."):
-        node = node[int(part)] if isinstance(node, list) else node[part]
+    node, parts = _store(entry["source"]), entry["metric"].split(".")
+    while parts:
+        if isinstance(node, list):
+            node, parts = node[int(parts[0])], parts[1:]
+            continue
+        # a name can hold a dot itself, such as the limit "0.5"
+        size = next(n for n in range(1, len(parts) + 1) if ".".join(parts[:n]) in node)
+        node, parts = node[".".join(parts[:size])], parts[size:]
     return len(node) if isinstance(node, (dict, list)) else node
 
 
@@ -561,7 +573,10 @@ LEDGER = {
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        (r"The rate is \ledger{h3-share-percent}\% (6.286\%) over 11,667 months~\citep{palmer1965}.", []),
+        (r"The rate is \ledger{h3-share-percent}\% over \ledger{months} months~\citep{palmer1965}.", []),
+        # a typed number fails even when the ledger prints the same digits
+        (r"The rate is 6.286\%.", ["line 1: 6.286 is typed, not a ledger key"]),
+        ("% ledger-allow: 6.286\nThe rate is 6.286\\%.", []),
         (r"Section~\ref{sec:2} and Fig.~\ref{fig:3}, H1a, H2b and rung P0.", []),
         ("% ledger-allow: 1931 1990\nCalibration Period 1931--1990.", []),
         ("A comment % with 42 in it", []),
@@ -572,35 +587,44 @@ LEDGER = {
         (r"\pending {months}", [r"line 1: ledger key 'months' exists: write \ledger{months}"]),
         (r"\pending{later}", []),
         ("% \\pending{months}", []),
-        ("\\ledger% wrapped\n {nope} and 42", ["line 1: unknown ledger key 'nope'", "line 2: 42 is not in the ledger"]),
+        (
+            "\\ledger% wrapped\n {nope} and 42",
+            ["line 1: unknown ledger key 'nope'", "line 2: 42 is typed, not a ledger key"],
+        ),
         ("\\ledger\n{months} and \\ref {fig:42}, \\citep[see]\n{year:1985}", []),
-        (r"6.286\% \\% 42 and \ledger{nope}", []),
-        (r"6.286\% and 42", ["line 1: 42 is not in the ledger"]),
-        ("ok\nthe largest difference is 3.87", ["line 2: 3.87 is not in the ledger"]),
-        (r"$4.22\times10^{-12}$ here, $4.2\times10^{-12}$ there", ["line 1: 4.2e-12 is not in the ledger"]),
-        ("12 months", ["line 1: 12 is not in the ledger"]),
-        ("11,676 months", ["line 1: 11,676 is not in the ledger"]),
-        (r"differences reach $\approx3.87$", ["line 1: 3.87 is not in the ledger"]),
-        ("the 2.5th percentile, p < .05", ["line 1: 2.5 is not in the ledger", "line 1: .05 is not in the ledger"]),
-        ("$-6.286$ and -6.286", ["line 1: -6.286 is not in the ledger"] * 2),
-        ("$-$6.286, \\textminus 6.286, \u22126.286", ["line 1: -6.286 is not in the ledger"] * 3),
-        (r"$- 6.286$, $-\,6.286$", ["line 1: -6.286 is not in the ledger"] * 2),
+        (r"\ledger{months}\% \\% 42 and \ledger{nope}", []),
+        (r"\ledger{months}\% and 42", ["line 1: 42 is typed, not a ledger key"]),
+        ("ok\nthe largest difference is 3.87", ["line 2: 3.87 is typed, not a ledger key"]),
+        (
+            "% ledger-allow: 4.22e-12\n$4.22\\times10^{-12}$ and $4.2\\times10^{-12}$",
+            ["line 2: 4.2e-12 is typed, not a ledger key"],
+        ),
+        ("12 months", ["line 1: 12 is typed, not a ledger key"]),
+        ("11,676 months", ["line 1: 11,676 is typed, not a ledger key"]),
+        (r"differences reach $\approx3.87$", ["line 1: 3.87 is typed, not a ledger key"]),
+        (
+            "the 2.5th percentile, p < .05",
+            ["line 1: 2.5 is typed, not a ledger key", "line 1: .05 is typed, not a ledger key"],
+        ),
+        ("$-6.286$ and -6.286", ["line 1: -6.286 is typed, not a ledger key"] * 2),
+        ("$-$6.286, \\textminus 6.286, \u22126.286", ["line 1: -6.286 is typed, not a ledger key"] * 3),
+        (r"$- 6.286$, $-\,6.286$", ["line 1: -6.286 is typed, not a ledger key"] * 2),
         (
             r"6.286e+3, 6.286E3, \num{1e+7}",
-            [f"line 1: {number} is not in the ledger" for number in ("6.286e+3", "6.286E3", "1e+7")],
+            [f"line 1: {number} is typed, not a ledger key" for number in ("6.286e+3", "6.286E3", "1e+7")],
         ),
-        (r"$x\, - 6.286$, $x~-~6.286$", []),
+        ("% ledger-allow: 6.286\n$x\\, - 6.286$, $x~-~6.286$", []),
         ("% ledger-allow: 1931 1990\n1931 - 1990", []),
-        (r"\hyperref[tab:2]{a gap of 3.87}", ["line 1: 3.87 is not in the ledger"]),
-        (r"$x_1\times10^{3}$", ["line 1: 10 is not in the ledger", "line 1: 3 is not in the ledger"]),
-        (r"$\le1\times10^{-6}$", ["line 1: 1e-6 is not in the ledger"]),
-        ("% ledger-allow: 10 3\n$6.286\\times10^{+3}$", ["line 2: 6.286e3 is not in the ledger"]),
+        (r"\hyperref[tab:2]{a gap of 3.87}", ["line 1: 3.87 is typed, not a ledger key"]),
+        (r"$x_1\times10^{3}$", ["line 1: 10 is typed, not a ledger key", "line 1: 3 is typed, not a ledger key"]),
+        (r"$\le1\times10^{-6}$", ["line 1: 1e-6 is typed, not a ledger key"]),
+        ("% ledger-allow: 10 3\n$6.286\\times10^{+3}$", ["line 2: 6.286e3 is typed, not a ledger key"]),
         # two backslashes are a row break, so the word after them is no command; a third starts one
         (r"\\pending{months}", []),
         (r"\\\pending{months}", [r"line 1: ledger key 'months' exists: write \ledger{months}"]),
         (r"\\ledger{nope}", []),
         (r"\\\ledger{nope}", ["line 1: unknown ledger key 'nope'"]),
-        (r"\\ref{999}", ["line 1: 999 is not in the ledger"]),
+        (r"\\ref{999}", ["line 1: 999 is typed, not a ledger key"]),
         (r"\\\ref{999}", []),
     ],
 )
@@ -874,9 +898,22 @@ def _perf_row(doc: dict[str, Any], **match: Any) -> dict[str, Any]:
 
 
 def _expected_divergence() -> dict[str, Any]:
-    rates = _store(DIVERGENCE)["per_division_rate_P"]
+    stored = _store(DIVERGENCE)
+    rates = stored["per_division_rate_P"]
     ranked = sorted(rates, key=lambda division: (rates[division], division))
+    peak = max(stored["largest_by_label"].values(), key=lambda record: record["abs_diff"])
+    sizes, h5 = stored["headline"]["P"]["disagree_counts"], stored["post_hoc"]["h5"]
+    episodes = stored["attribution"]["episodes_by_label"]
     return {
+        "diverge-over-half-share": sizes["0.5"] / 528384,
+        "diverge-over-one-share": sizes["1.0"] / 528384,
+        "diverge-h5-carried-share": h5["x3_already_differed"] / 9942,
+        "diverge-h5-threshold-alone-share": h5["threshold_alone"] / 9942,
+        "diverge-h5-over-quarter-share": h5["over"]["0.25"] / 248033,
+        "diverge-h5-over-half-share": h5["over"]["0.5"] / 248033,
+        "diverge-with-t-episodes": episodes["E+T"] + episodes["E+T+A"] + episodes["E+T+C"],
+        "diverge-max-abs-diff-month": f"{peak['year']}-{peak['month']:02d}",
+        "diverge-category-share-of-all": stored["category_changes"]["months"] / stored["headline"]["P"]["months"],
         "diverge-rate-median": float(np.median(list(rates.values()))),
         "diverge-rate-min-division": ranked[0],
         "diverge-rate-max-division": ranked[-1],
@@ -997,9 +1034,18 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
             "literature-coefficient-cases": 92,
             "literature-x-months-within": 32,
             "literature-x-months": 40,
+            "literature-kansas-months-within": 789,
+            "literature-kansas-months": 912,
+            "literature-iowa-months-within": 245,
+            "literature-iowa-months": 396,
+            "literature-threshold-months-within": 56,
+            "literature-threshold-months": 56,
+            "literature-iowa-threshold-months-within": 22,
+            "literature-iowa-threshold-months": 32,
             "literature-wells-months-differing": 7,
-            "nclimdiv-pooled-median": 0.0127,
-            "nclimdiv-within-share": 86.2,
+            "agree-library-python-pdsi--nclimdiv-pdsi-same-min": 1236 / 1536,
+            "matched-last-month": "2026-11",
+            "matched-constants-share": 1 - 904 / 72674,
             "provenance-standard-step-count": 23,
             "fidelity-stage-max-diff": max(stages[name]["max_abs"] for name in through_z),
             "fidelity-before-flush-max-diff": max(fidelity["by_revision"][i]["R0"]["max_abs"] for i in indices),
@@ -1022,10 +1068,12 @@ def test_prose_render_refuses_missing_or_duplicate_keys(tmp_path: Path) -> None:
         module.render(tmp_path, ledger)
     for key in (*module.PLACES, *module.SHARES, *module.SCIENTIFIC):
         ledger.entries[key] = {"value": 1.0, "text": "1.0"}
-    key = next(iter(module.PLACES))
-    ledger.entries[f"{key}-short"] = {"value": 1.0, "text": "1.0"}
-    with pytest.raises(SystemExit, match="duplicate ledger key"):
-        module.render(tmp_path, ledger)
+    for group in (module.PLACES, module.SHARES, module.SCIENTIFIC):
+        short = f"{next(iter(group))}-short"
+        ledger.entries[short] = {"value": 1.0, "text": "1.0"}
+        with pytest.raises(SystemExit, match="duplicate ledger key"):
+            module.render(tmp_path, ledger)
+        del ledger.entries[short]
 
 
 def test_prose_entries_round_the_stored_values(built: Path) -> None:
@@ -1054,22 +1102,28 @@ def test_new_outputs_print_the_numbers_of_the_source_documents(built: Path) -> N
     """The values palmer-recursion-divergence.md and benchmarks/README.md quote, as the ledger prints them."""
     entries = _entries(built)
     text = {key: entry["text"] for key, entry in entries.items()}
-    assert [text[f"diverge-rate-{k}"] for k in ("min", "median", "max")] == ["0.52", "6.1", "16.0"]
-    assert [text[f"diverge-rate-{k}-division"] for k in ("min", "max")] == ["3207", "3906"]
-    assert (text["diverge-disagreeing"], text["diverge-months"], text["diverge-rate"]) == ("33,373", "528,384", "6.316")
+    assert [text[f"diverge-rate-{k}"] for k in ("min", "median", "max")] == ["0.52", "6.0", "15.6"]
+    assert [text[f"diverge-rate-{k}-division"] for k in ("min", "max")] == ["3207", "0101"]
+    assert (text["diverge-category-share"], text["diverge-category-share-of-all"]) == ("29.7", "1.9")
+    assert (text["diverge-disagreeing"], text["diverge-months"], text["diverge-rate"]) == ("33,213", "528,384", "6.286")
+    assert [text[f"diverge-max-abs-diff-{k}"] for k in ("division", "month")] == ["0501", "October 1915"]
     assert (text["diverge-max-abs-diff"], text["diverge-episodes"], text["diverge-h5-passed"]) == (
         "8.135",
-        "3,832",
+        "3,789",
         "fail",
     )
-    assert (text["diverge-class-e-episodes"], text["diverge-class-e-months"]) == ("3,415", "30,212")
+    assert (text["diverge-class-e-episodes"], text["diverge-class-e-months"]) == ("3,420", "30,287")
+    assert [text[f"diverge-{k}-share"] for k in ("over-half", "over-one")] == ["1.3", "0.19"]
+    assert [text[f"diverge-drought-2-{k}"] for k in ("months", "leave", "enter")] == ["100,342", "619", "1"]
+    assert [text[f"diverge-h5-{k}-share"] for k in ("carried", "threshold-alone")] == ["96.7", "91.3"]
+    assert text["diverge-with-t-episodes"] == "90"
     assert text["perf-pdi-f"] == "1.45"
     assert text["perf-divisions-loop-compiled"] == "932"
     assert (text["perf-super-cores"], text["perf-repetitions"], text["perf-memory-gib"]) == ("4", "5", "32")
     assert entries["diverge-rate-median"]["derived"]
     assert entries["perf-pdi-f"]["metric"].endswith("summary.median_s")
     studies = json.loads((built / "numbers.json").read_text(encoding="utf-8"))["studies"]
-    assert studies[pipeline.STUDY29]["pinned_commit"] == "46481c48c79e878eb50ce3398ba062fd3a1ff38c"
+    assert studies[pipeline.STUDY29]["pinned_commit"] == "273c71120452025ac0f57eda579a513ab1efdbf0"
     assert studies[pipeline.STUDY35]["revision"].startswith("379c6962")
 
 
@@ -1184,7 +1238,7 @@ def test_fig4_ranks_the_344_rates_and_labels_the_extremes(tmp_path: Path, monkey
     ax = _drawn(module="m2_fig4_divergence_rate", tmp_path=tmp_path, monkeypatch=monkeypatch).axes[0]
     rates = _store(DIVERGENCE)["per_division_rate_P"]
     np.testing.assert_allclose([patch.get_width() for patch in ax.patches], 100 * np.array(sorted(rates.values())))
-    assert [text.get_text() for text in ax.texts] == ["median 6.1%", "3207: 0.52%", "3906: 16.0%"]
+    assert [text.get_text() for text in ax.texts] == ["median 6.0%", "3207: 0.52%", "0101: 15.6%"]
     assert ax.lines[0].get_xdata()[0] == pytest.approx(100 * np.median(list(rates.values())))
 
 
@@ -1272,10 +1326,10 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         (lambda doc: doc["per_division_rate_P"].update({"0101": True}), "per_division_rate_P must hold 344"),
         (lambda doc: doc["per_division_rate_P"].update({"0101": 1.5}), "per_division_rate_P must hold 344"),
         (lambda doc: doc["per_division_rate_P"].update({"0101": 0.17}), "do not add up to the headline"),
-        (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"1e-09": 33374}), "do not add up to the headline"),
+        (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"1e-09": 33214}), "do not add up to the headline"),
         (lambda doc: doc["headline"]["P"].update({"months": 528385}), "headline.P must count"),
-        (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"1e-09": 33373.0}), "headline.P must count"),
-        (lambda doc: doc["attribution"]["episodes_by_label"].update({"E": 3416}), "episodes and months by class"),
+        (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"1e-09": 33213.0}), "headline.P must count"),
+        (lambda doc: doc["attribution"]["episodes_by_label"].update({"E": 3421}), "episodes and months by class"),
         (lambda doc: doc["attribution"]["months_by_label"].pop("E"), "episodes and months by class"),
         (lambda doc: doc["category_changes"].update({"months": 1.5}), "category_changes must hold"),
         (lambda doc: doc["hypotheses"].pop("H3"), "hypotheses must hold H1 to H5"),
@@ -1291,6 +1345,13 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         (lambda doc: doc["hypotheses"]["H5"].update({"rate": 0.5}), "do not follow from the headline counts"),
         (lambda doc: doc["hypotheses"]["H1"].update({"rate": 0.5}), "do not follow from the headline counts"),
         (lambda doc: doc["hypotheses"]["H1"].update({"max_abs_diff": 9.0}), "do not follow from the headline counts"),
+        (lambda doc: doc["largest_by_label"]["A"].update({"abs_diff": 8.0}), "largest disagreement is not in class A"),
+        (lambda doc: doc["largest_by_label"].pop("A"), "largest disagreement is not in class A"),
+        (lambda doc: doc["largest_by_label"]["A"].pop("division"), "must hold a division, a year and a month"),
+        (lambda doc: doc["largest_by_label"]["A"].update({"month": 0}), "must hold a division, a year and a month"),
+        (lambda doc: doc["headline"]["P"]["disagree_counts"].update({"0.5": 900}), "do not grow with the limit"),
+        (lambda doc: doc["post_hoc"]["drought_classes"].pop("-3"), "post_hoc.drought_classes must count"),
+        (lambda doc: doc["post_hoc"]["h5"].update({"disagreeing": 1}), "post_hoc.h5 must split"),
     ],
     ids=[
         "division-missing",
@@ -1313,6 +1374,13 @@ def _fig4_refuses(damage: Callable[[Any], None], match: str, tmp_path: Path) -> 
         "h5-rate-off",
         "h1-rate-off",
         "h1-max-off",
+        "peak-in-another-class",
+        "no-class-a-peak",
+        "peak-without-division",
+        "peak-month-zero",
+        "sizes-not-ordered",
+        "no-drought-class",
+        "h5-split-off",
     ],
 )
 def test_fig4_refuses_a_malformed_store(damage: Callable[[Any], None], match: str, tmp_path: Path) -> None:
@@ -1796,14 +1864,175 @@ def test_worked_example_results_come_from_the_outcome_table(tmp_path: Path, monk
     assert ledger.entries["literature-x-months-within"]["value"] == 32
 
 
-def test_nclimdiv_notes_must_state_the_quoted_threshold(tmp_path: Path) -> None:
-    module = importlib.import_module("m2_evidence")
+MATCHED = "intercomparison/studies/palmer-matched-inputs/results/matched.json"
+PROGRAMS = "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json"
+
+
+def _spoil(store: Any, path: tuple[str, ...], value: Any) -> None:
+    for key in path[:-1]:
+        store = store[key]
+    store[path[-1]] = value
+
+
+@pytest.mark.parametrize(
+    ("name", "path", "value", "match"),
+    [
+        (MATCHED, ("matched", "1895-2022", "phdi", "months"), 528_383, "does not cover every"),
+        (MATCHED, ("matched", "whole_record", "z", "months"), 544_551, "does not cover every"),
+        (MATCHED, ("matched", "1895-2022", "pmdi", "over_0.0051"), 1, "no longer matches nClimDiv"),
+        (MATCHED, ("matched", "without_last_24_months", "z", "over_0.0051"), 1, "last 24 months"),
+        (MATCHED, ("matched", "whole_record", "pmdi", "over_0.0051"), 1, "PMDI or Z-Index"),
+        (MATCHED, ("matched", "whole_record", "z", "over_0.0051"), 1, "PMDI or Z-Index"),
+        (MATCHED, ("attribution", "paper", "max_abs"), 7.0, "registered comparison"),
+        (MATCHED, ("attribution", "constants_and_revisions_to_2024", "over_0.05"), 1, "December 2024"),
+        (MATCHED, ("environment", "git_dirty"), True, "uncommitted"),
+        (PROGRAMS, ("pdi_v2", "against_product_over_0.01", "z", "over"), 1, "pdi_v2.f90 no longer gives"),
+        (PROGRAMS, ("pdi_v2", "against_product_over_0.01"), {}, "pdi_v2.f90 does not cover every index"),
+        (
+            PROGRAMS,
+            ("pdi_v2", "against_product_over_0.01", "z", "months"),
+            544_551,
+            "pdi_v2.f90 does not cover every index",
+        ),
+        (PROGRAMS, ("inputs", "tmpcdv", "sha256"), "0" * 64, "other inputs"),
+    ],
+)
+def test_matched_inputs_refuses_a_record_that_does_not_support_the_text(
+    name: str, path: tuple[str, ...], value: Any, match: str, tmp_path: Path
+) -> None:
+    """The paper says "every division and month", so a record with one exception must stop the build."""
     ledger = pipeline.Ledger()
-    record = ledger.json(module.NCLIMDIV / "provenance.json", "nclimdiv")
-    assert "within 0.05." in record["notes"]
-    record["notes"] = record["notes"].replace("within 0.05.", "within 0.055.")
-    with pytest.raises(SystemExit, match="measured nClimDiv agreement"):
+    _spoil(store=ledger.json(pipeline.ROOT / name, pipeline.STUDY_MATCHED), path=path, value=value)
+    module = importlib.import_module("m2_matched_inputs")
+    with pytest.raises(SystemExit, match=match):
         module.render(tmp_path, ledger)
+
+
+def test_matched_inputs_print_the_numbers_of_the_report(built: Path) -> None:
+    text = {key: entry["text"] for key, entry in _entries(built).items() if key.startswith(("matched-", "nclimdiv-"))}
+    assert (text["nclimdiv-pooled-median"], text["nclimdiv-within-share"]) == ("0.0127", "86.2")
+    assert (text["matched-months"], text["matched-record-months"], text["matched-last-month"]) == (
+        "528,384",
+        "544,552",
+        "November 2026",
+    )
+    assert [text[f"matched-late-{k}"] for k in ("pdsi", "phdi", "pdsi-divisions", "pdsi-max")] == [
+        "137",
+        "3",
+        "50",
+        "5.4",
+    ]
+    assert [text[f"matched-constants-{k}"] for k in ("over", "share")] == ["904", "98.8"]
+    assert [text[f"matched-z-{k}-share"] for k in ("pdi", "wells")] == ["99.7", "94.6"]
+    assert [text[f"matched-x2-{k}"] for k in ("months", "zero", "updated")] == ["181", "181", "10"]
+    assert text["matched-pdi-nearer-share"] == "96.6"
+    assert [text[f"matched-isolation-{k}"] for k in ("months", "per-division", "one-process")] == [
+        "10,488",
+        "100.0",
+        "0",
+    ]
+
+
+JONKING93 = "intercomparison/studies/palmer-jonking93-variants/results/variants.json"
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "match"),
+    [
+        (("registered_inputs", "as_published", "own_recursion", "max_abs"), 7.0, "not the registered run"),
+        (("registered_inputs", "all_three", "library_recursion", "divisions_over_5"), 1, "account for"),
+        (("environment", "git_dirty"), True, "uncommitted"),
+    ],
+)
+def test_jonking93_variants_refuse_a_record_that_does_not_support_the_text(
+    path: tuple[str, ...], value: Any, match: str, tmp_path: Path
+) -> None:
+    ledger = pipeline.Ledger()
+    _spoil(store=ledger.json(pipeline.ROOT / JONKING93, pipeline.STUDY_JONKING93), path=path, value=value)
+    module = importlib.import_module("m2_jonking93")
+    with pytest.raises(SystemExit, match=match):
+        module.render(tmp_path, ledger)
+
+
+def test_jonking93_variants_print_the_numbers_of_the_report(built: Path) -> None:
+    entries = _entries(built)
+    # on NCEI's inputs, by the Section 4 category rule
+    same = [entries[f"jk-{variant}-ncei-same"]["text"] for variant in ("as-published", "all-three")]
+    assert same == ["93.5", "97.4"]
+    cells = {
+        (variant, recursion): [
+            entries[f"jk-{variant}-{recursion}-{name}"]["text"] for name in ("mae", "max-d", "over-5")
+        ]
+        for variant in ("as-published", "loss-floored", "monthly-t", "one-run", "all-three")
+        for recursion in ("own", "library")
+    }
+    assert cells["as-published", "own"] == ["0.083", "38.3", "33"]
+    assert cells["loss-floored", "own"][0] == "0.055"
+    assert [cells[v, "library"] for v in ("as-published", "loss-floored", "monthly-t", "one-run", "all-three")] == [
+        ["0.055", "38.3", "33"],
+        ["0.025", "8.2", "21"],
+        ["0.037", "38.1", "27"],
+        ["0.048", "38.3", "27"],
+        ["0.000", "3.7", "0"],
+    ]
+
+
+def test_calibration_and_category_shares_print_the_numbers_of_the_reports(built: Path) -> None:
+    text = {key: entry["text"] for key, entry in _entries(built).items()}
+    assert [text[f"calibration-only-{key}"] for key in ("r", "slope", "grid-mean", "left", "median-abs")] == [
+        "0.996",
+        "1.00",
+        "0.48",
+        "0.04",
+        "0.4",
+    ]
+    assert [text[f"perproc-pdsi-{run}-same"] for run in ("registered", "per-process")] == ["96.7", "97.1"]
+    assert text["agree-library-python-pdsi--nclimdiv-pdsi-same-min"] == "80.5"
+    assert [text[f"matched-extension-{index}"] for index in ("pdsi", "phdi")] == ["185", "20"]
+    assert text["matched-rounding-pdsi"] == "36"
+
+
+CALIBRATION = "intercomparison/studies/palmer-matched-inputs/results/calibration.json"
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "match"),
+    [
+        (("mean_difference_against_grid", "pearson_r"), 0.9, "no longer gives"),
+        (("mean_difference_against_grid", "slope_of_grid_on_calibration"), 0.9, "no longer gives"),
+        (("inputs", "tmpcdv", "sha256"), "0" * 64, "other inputs"),
+    ],
+)
+def test_calibration_refuses_a_record_that_does_not_support_the_text(
+    path: tuple[str, ...], value: Any, match: str, tmp_path: Path
+) -> None:
+    ledger = pipeline.Ledger()
+    _spoil(store=ledger.json(pipeline.ROOT / CALIBRATION, pipeline.STUDY_MATCHED), path=path, value=value)
+    module = importlib.import_module("m2_matched_inputs")
+    with pytest.raises(SystemExit, match=match):
+        module.render(tmp_path, ledger)
+
+
+def test_nclimdiv_inputs_table_starts_from_the_registered_inputs_and_ends_at_the_published_precision(
+    built: Path,
+) -> None:
+    lines = (built / "tables" / "table-nclimdiv-inputs.tex").read_text(encoding="utf-8").splitlines()
+    rows = [
+        [cell.strip() for cell in line.removesuffix(r" \\").split(" & ")] for line in lines if line.count(" & ") == 4
+    ]
+    assert [row[1:] for row in rows[1:6]] == [
+        ["72,674", "3,536", "7.63", "0.033"],
+        ["904", "524", "6.02", "0.0030"],
+        ["606", "509", "6.02", "0.0026"],
+        ["8", "8", "4.04", "0.0025"],
+        ["0", "0", "0.00500", "0.0025"],
+    ]
+    assert [row[:3] for row in rows[-4:]] == [
+        ["PDSI", "137", "128"],
+        ["PHDI", "3", "0"],
+        ["PMDI", "0", "0"],
+        ["Z-Index", "0", "0"],
+    ]
 
 
 def test_missing_prose_source_is_fatal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

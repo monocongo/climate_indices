@@ -67,7 +67,9 @@ of indices, or of a product against its own documentation. Six kinds of prior wo
 | Stagge et al. (2015), *Int. J. Climatol.* | Candidate distributions for SPI and SPEI | 0.5° gridded Watch Forcing Dataset over Europe; abstract read | The two-parameter gamma is recommended for SPI across all accumulation periods and regions within Europe, and the generalized extreme value distribution for SPEI. The Weibull serves the short-accumulation group (1-2 months) only | A distribution study, contested by a published comment and response; the Weibull result covers short accumulations, not all of them |
 | Pieper et al. (2020), *HESS* | A universal SPI candidate distribution for observations and simulations | Not read | Not stated here; the title only | A distribution study, not a package comparison |
 
-The Palmer literature adds no implementation comparison beyond Jacobi et al. (2013). Dai (2011) and van der
+In the Palmer literature read, two papers compare implementations. Wells et al. (2004, pp. 2347-2348) compared
+the NCDC program, the CPC product and the scPDSI by category frequency over the same 344 divisions, without
+separating the causes, and Jacobi et al. (2013) compared a MATLAB tool with the NCDC Fortran. Dai (2011) and van der
 Schrier et al. (2013) compare index *forms* and produce datasets; Karl (1986) and Alley (1984) analyse the index's
 sensitivity and assumptions; Ficklin et al. (2015) substitutes one PET method inside one tool.
 
@@ -141,22 +143,26 @@ metadata was verified and the content was not opened, so no content claim is mad
 - **Karl (1986).** The sensitivity of the PDSI and the Z-Index to the calibration coefficients, including
   potential evapotranspiration. Not read here; opened for `palmer-provenance.md`. It is the source for the
   PET-choice question in manuscript 2.
-- **Heddinghaus and Sabol (1991).** The review that the PHDI and PMDI definitions trace to. Not read; the paper
-  itself was not opened by REFIMPL-26 either. A conference preprint with no DOI and no publisher record; the
-  citation is verified against two independent citing works. Still unread at REFIMPL-48 (2026-12-19), so
-  whether it describes the `pdi.f` carry-over below is not known.
+- **Heddinghaus and Sabol (1991).** The review that NCEI cites for the PMDI. Read in full on 2026-12-23 for #1644,
+  from NCEI's copy (`heddinghaus-sabol-1991` in `sources/sources.yaml`). Page 243 gives the PMDI weighting in
+  words, for an operational weekly index: "the sum of the wet and dry terms after they have been weighted by
+  their probabilities". It gives no rule for X3 = 0 and no tie rule, and the paper does not mention the PHDI. It
+  describes neither the skipped X2 update nor the `pdi.f` carry-over below. A conference preprint with no DOI and
+  no publisher record; the citation is verified against two independent citing works.
 - **Wells et al. (2004).** The scPDSI definition. The original review did not retry the failed download
   (HTTP 403). `docs/algorithm_refs/palmer-provenance.md` records that REFIMPL-26 read a local copy.
   On 2026-12-19, REFIMPL-48 read a local copy in full for one question.
   The paper gives X1, X2 and X3 in summary and says that
   how backtracking works is outside its scope (p. 2337). It describes neither the update of X2 in the month
   a spell is established nor a value carried from one location to the next, and it names no fault in the
-  NCDC program.
+  NCDC program. Page 2348 says the CPC product uses a different method for the potential evapotranspiration and
+  for K', the two differences that manuscript 2 cites.
 - **Jacobi et al. (2013).** The MATLAB tool, checked against the NCDC Fortran. The closest precedent for
   manuscript 2. Read from a local copy; it names two causes but reports only their combined effect. Re-read
   in full for REFIMPL-48 (2026-12-19; the supporting information was not read): the two causes are the PE
   equation and the water-balance denominator, and neither is the X2 update or a value carried between
-  divisions.
+  divisions. An initial version of the tool "was able to replicate the example table (Table 12)" of Palmer
+  (p. 6087); the paper gives no numbers for that check.
 - **Ficklin et al. (2015).** The Penman-Monteith PET method inside a Palmer tool. Not read. A precedent for the
   PET axis of manuscript 2, not for its provenance axis.
 - **Rhee and Carbone (2007).** Weekly monitoring methods of the Palmer index. Not read. The precedent the
@@ -165,8 +171,11 @@ metadata was verified and the content was not opened, so no content claim is mad
   analysis, not of implementations.
 - **van der Schrier et al. (2013).** The scPDSI-based global dataset. Read by the maintainer (stated 2026-12-23). A product, and the example of a
   well-documented scPDSI product this library does not reproduce.
-- **Vose et al. (2014).** nClimDiv: the dataset behind the 344-division PDSI and SPI references. Not read. It is
-  the source for the input side of every nClimDiv comparison.
+- **Vose et al. (2014).** nClimDiv: the dataset behind the 344-division PDSI and SPI references. Read in full on
+  2026-12-23 for #1644, from NCEI's copy (`vose-2014` in `sources/sources.yaml`). It supports the dataset, its
+  monthly temperature and precipitation from 1895 and its 344 divisions. On the indices it says only that
+  "drought indices are also available" (p. 1232) and names none of them. It is the source for the input side of
+  every nClimDiv comparison.
 - **Spade et al. (2020).** The NCEI divisional SPI critique, misattributed in this repository (see the
   corrections table). Full text not read: the comparison and the calibration-window result (a sliding 1895-2019
   period in place of the cited 1931-90) rest on its Crossref abstract, and `tests/fixture/ncei_spi/provenance.json`
@@ -222,13 +231,14 @@ identical in `cszang/pdsi` at `ce69034a`). So the skipped X2 update in the NCDC 
 manuscript 2 must credit it. What REFIMPL-48 adds is narrower: in the public `pdi.f`, run on many divisions in
 one process, the element that the skipped update leaves unassigned holds the value the previous division
 left, which changes 11,491 PDSI months on the 344 divisions (`pdi-f-fidelity.md` section 4.4). That
-carry-over is not described in the sources read: Wells et al. (2004), Jacobi et al. (2013), and the two
-parts of the Wells C++ named above. Heddinghaus and Sabol (1991) was not read, so the carry-over is not
-called new.
+carry-over is not described in the sources read: Wells et al. (2004), Jacobi et al. (2013), Heddinghaus and
+Sabol (1991, read on 2026-12-23), and the two parts of the Wells C++ named above. That is a statement about
+these sources only, so the carry-over is not called new.
 
 **Claim.** The planned paper differs in three ways. First, it traces the 26 steps of two established Palmer
-lineages to the source statements and to the code lines, as a table a reader can re-walk; two of the steps, PHDI
-and PMDI, rest on secondary descriptions because no source gives their formula, and the table says so.
+lineages to the source statements and to the code lines, as a table a reader can re-walk. For the PHDI, no
+source read gives a formula. For the PMDI, the primary source gives the weighting in words, and the rules for
+X3 = 0 and for ties come from the reference code. The table says so for both.
 Second, it quantifies the divergence between the `pdi.f` and Wells recursions on the operational 344-division
 product, with six code-level causes and the share of disagreeing months each explains. Third, it reports the
 Rust kernels' parity and performance as part of the same provenance record. No prior work found here combines a
@@ -257,7 +267,9 @@ A paper that states only those adds nothing.
 
 ## Not verified, and for the maintainer
 
-- **Publisher-blocked full texts.** Wiley returned 403 for Wells et al. (2004) in an earlier ticket. The AMS articles were not opened. Bibliographic fields are verified; content
+- **Publisher-blocked full texts.** Wiley returned 403 for Wells et al. (2004) in an earlier ticket. The AMS papers were not opened for this
+  review, except Vose et al. (2014) and Heddinghaus and Sabol (1991), read on 2026-12-23 from NCEI's copies, and
+  Wells et al. (2004), read for REFIMPL-48 from a local copy. Bibliographic fields are verified; content
   claims for the unopened works are carried from `research-notes.md` and are marked as carried.
 - **Pagination absent from the record.** Carbone et al. (2018) has no page range in Crossref or OpenAlex.
 - **Second-hand content.** The annotations for Guttman (1999), McKee et al. (1993) and Beguería et al. (2014)

@@ -25,8 +25,9 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 ROOT = Path(__file__).resolve().parents[2]
+STUDIES = ROOT / "intercomparison/studies"
 STUDY31 = "refimpl-31-palmer"
-RESULTS31 = ROOT / "intercomparison/studies" / STUDY31 / "results"
+RESULTS31 = STUDIES / STUDY31 / "results"
 PREREG31 = ROOT / "docs/research/reference-papers/palmer-comparison-prereg.md"
 REPORT31 = ROOT / "docs/research/reference-papers/palmer-comparison.md"
 STUDY29 = "refimpl-29-divergence"
@@ -56,6 +57,10 @@ DIVISIONS37 = DIR37 / "gridded-palmer-conus-divisions.json"
 PARITY37 = DIR37 / "gridded-palmer-conus-parity.json"
 MAPS37 = DIR37 / "gridded-palmer-conus-maps.npz"
 NCLIMDIV = ROOT / "tests/fixture/nclimdiv"
+STUDY_MATCHED = "palmer-matched-inputs"
+RESULTS_MATCHED = STUDIES / STUDY_MATCHED / "results"
+STUDY_JONKING93 = "palmer-jonking93-variants"
+RESULTS_JONKING93 = STUDIES / STUDY_JONKING93 / "results"
 NCLIMDIV_START_YEAR = 1895  # the fixtures run from January 1895
 MAP_LATITUDE = 38.0  # near the middle of CONUS; the map's x axis is scaled by its cosine
 

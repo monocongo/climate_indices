@@ -19,7 +19,10 @@ benchmarks/results/palmer_performance_*.json text eol=lf
 docs/research/reference-papers/palmer-comparison*.md text eol=lf
 docs/algorithm_refs/palmer-provenance.md text eol=lf
 intercomparison/studies/refimpl-46-pdi-fidelity/results/*.json text eol=lf
+intercomparison/studies/palmer-matched-inputs/results/*.json text eol=lf
+intercomparison/studies/palmer-jonking93-variants/results/*.json text eol=lf
 tests/fixture/nclimdiv/provenance.json text eol=lf
+tests/fixture/palmer_ties/pdi_ties.json text eol=lf
 tests/fixture/palmer_literature/README.md text eol=lf
 docs/research/reference-papers/manuscript-2/** text eol=lf
 docs/research/reference-papers/manuscript-2/**/*.pdf binary
@@ -36,3 +39,11 @@ notebooks/fixtures/energy_era5_1991_2020.nc -filter -diff -merge -text
 tests/fixture/nclimgrid_awc/polaris_awc_1000mm.nc -filter -diff -merge -text
 # As an LFS object this one was archived as a 130-byte pointer in place of the data (#1804).
 example_data/example_nclimgrid_lowres.nc -filter -diff -merge -text
+
+# Generated study records: a re-run rewrites them whole, so GitHub collapses them in a diff (REFIMPL-42).
+intercomparison/studies/refimpl-31-palmer/results/attribution.json linguist-generated
+intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json linguist-generated
+intercomparison/studies/refimpl-31-palmer/results/inputs.json linguist-generated
+intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json linguist-generated
+docs/research/reference-papers/gridded-palmer-conus-divisions.json linguist-generated
+docs/research/reference-papers/palmer-recursion-divergence-*.json linguist-generated

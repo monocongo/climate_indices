@@ -641,6 +641,51 @@ def test_palmers_writes_all_five_outputs_matching_in_process_computation(
     }
 
 
+def test_palmers_leaves_a_grid_cell_with_an_undeclared_awc_fill_value_missing(
+    tmp_path, precips_mm_monthly, pet_thornthwaite_mm, palmer_awcs
+):
+    """An AWC file whose -9999 is not declared as ``_FillValue`` reaches the kernel as a number."""
+    precips = precips_mm_monthly.reshape(-1) / 25.4
+    pet = pet_thornthwaite_mm.reshape(-1) / 25.4
+    awc = palmer_awcs[_DIVISION]
+    precip_path = tmp_path / "precip.nc"
+    pet_path = tmp_path / "pet.nc"
+    awc_path = tmp_path / "awc.nc"
+    _write_grid(precip_path, np.tile(precips, (2, 2, 1)), units="inches")
+    _write_grid(pet_path, np.tile(pet, (2, 2, 1)), var_name="pet", units="inches")
+    xr.Dataset(
+        {"awc": (("lat", "lon"), [[awc, -9999.0], [awc, awc]], {"units": "inches"})},
+        coords={"lat": _LATITUDES, "lon": _LONGITUDES},
+    ).to_netcdf(awc_path, encoding={"awc": {"_FillValue": None}})
+
+    main(
+        [
+            *_common_arguments("palmers", precip_path, tmp_path / "palmers"),
+            "--netcdf_pet",
+            str(pet_path),
+            "--var_name_pet",
+            "pet",
+            "--netcdf_awc",
+            str(awc_path),
+            "--var_name_awc",
+            "awc",
+        ]
+    )
+
+    years = (_DATA_START_YEAR, _CALIBRATION_START_YEAR, _CALIBRATION_END_YEAR)
+    for variable_name, expected in [
+        ("pdsi", palmer.pdsi(precips, pet, awc, *years)[0]),
+        ("scpdsi", palmer.scpdsi(precips, pet, awc, *years)[0]),
+    ]:
+        with xr.open_dataset(tmp_path / f"palmers_{variable_name}.nc") as dataset:
+            written = dataset[variable_name].transpose("lat", "lon", "time").values
+        # only the months the record has not reached yet
+        np.testing.assert_array_equal(np.isnan(expected), np.isnan(precips))
+        assert np.isnan(written[0, 1]).all()
+        for lat, lon in ((0, 0), (1, 0), (1, 1)):
+            np.testing.assert_allclose(written[lat, lon], expected, equal_nan=True)
+
+
 def test_palmers_rejects_an_awc_variable_with_unsupported_units(
     tmp_path, precips_mm_monthly, pet_thornthwaite_mm, palmer_awcs
 ):

@@ -1,4 +1,4 @@
-% budget: 350
+% budget: 282
 % Sources: docs/research/reference-papers/palmer-rust-parity.md (Sentence for the manuscript).
 \section{Reproducibility across backends and platforms}\label{sec:reproducibility}
 % ledger-allow: 64
@@ -13,7 +13,8 @@ All fitted parameters agreed exactly. Signs and the positions of missing and inf
 Only Linux x86-64 showed a nonzero within-target difference, at most about \ledger{parity-linux-x86-64-max-abs-short} in absolute value and \ledger{parity-linux-x86-64-max-rel-short} in relative value.
 Thus either backend met the numerical contract for these inputs. Both implement the same specification, so this check provides no independent test of the science.
 
-We also hashed the double-precision bytes of each output and compared the hashes with those of the same backend on macOS arm64.
+We had also expected each backend to be bit-identical across platforms.
+Hashes of the double-precision bytes of each output, compared with those of the same backend on macOS arm64, refuted this.
 One changed month suffices to change the digest of a whole series.
 For example, on Linux x86-64 the Rust path differed in \ledger{parity-linux-x86-64-rust-outputs} of \ledger{parity-outputs} outputs across \ledger{parity-linux-x86-64-rust-divisions}, and Python in \ledger{parity-linux-x86-64-python-outputs} outputs.
 Even where the two paths agreed exactly within a target, the output could differ from the reference on another target.
