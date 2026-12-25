@@ -27,11 +27,12 @@ The Rust crate `climate-indices` is not released again.
   only, so such a call on a single series with missing values can now raise
   `InsufficientDataError`. `spi()`, `spei()` and `standardized_index()` already checked
   positional years (#1933).
-- In `spi()`, `spei()` and `standardized_index()`, a daily or hourly xarray single series
-  that **has missing values** and whose Calibration Period has **no observed February 29**
-  now emits a `ClimateIndicesWarning`, if it passes the 30-year sample check, because every
-  February 29 value in that fit is interpolated or missing. The check reads the first input
-  only, so not the PET of `spei()`. NumPy arrays, grids and Dask-backed inputs are not
+- A daily xarray single series in `spi()` and `spei()`, and a daily or hourly one in
+  `standardized_index()`, `energy.srepi()`, `energy.srli()` and
+  `energy.standardized_demand_index()`, now emits a `ClimateIndicesWarning` if it **has
+  missing values** and its Calibration Period has **no observed February 29**, if it passes
+  the 30-year sample check, because every February 29 value in that fit is interpolated or
+  missing. The check reads the first input only, so not the PET of `spei()`. NumPy arrays, grids and Dask-backed inputs are not
   checked, nor is a call with a complete `fitting_params` set or a positive
   `pool_window_days` (#760).
 - A resumed `kbdi()`, `cffwis()`, FFMC, DMC, DC or `antecedent_precipitation_index()` state

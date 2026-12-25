@@ -28,9 +28,10 @@ the same result as Python integers. In 3.4.0 they could overflow, so
 
 For a single in-memory xarray series with missing values, the 30-year
 sample check now counts observations in the years the fit actually uses.
-When fitting daily or hourly data, `spi()`, `spei()` and `standardized_index()`
-can also warn when the first input has no observed February 29 in the
-Calibration Period. In that case the fit uses interpolated values for
+`spi()` and `spei()` on daily data, and `standardized_index()`,
+`energy.srepi()`, `energy.srli()` and `energy.standardized_demand_index()` on
+daily or hourly data, can also warn when the first input has no observed
+February 29 in the Calibration Period. In that case the fit uses interpolated values for
 that day in common years and missing values in leap years.
 
 Pearson Type III, log-logistic and GEV fits now exclude grid cells missing
