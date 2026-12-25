@@ -21,6 +21,7 @@ Two tiers of tests:
     - CHANGELOG.md has no [Unreleased] block
     - CHANGELOG.md top entry matches pyproject.toml version
     - CITATION.cff version matches pyproject.toml version
+    - CITATION.cff date-released matches a dated CHANGELOG.md entry
     - Installed package version matches pyproject.toml
 """
 
@@ -38,6 +39,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
 import textwrap
 import tomllib
 from datetime import date
@@ -1482,7 +1484,7 @@ def test_every_git_lfs_tracked_file_is_stored_as_an_lfs_pointer() -> None:
         for path, attribute, value in zip(attributes[0::3], attributes[1::3], attributes[2::3], strict=False)
         if attribute == b"filter" and value == b"lfs"
     ]
-    assert tracked_as_lfs, "no tracked file is marked filter=lfs, so the check below proves nothing"
+    # none is today; test_lfs_integrity_checks_the_staged_snapshot proves the check on files that are
     invalid_pointers = [
         path
         for path in tracked_as_lfs
@@ -2423,6 +2425,72 @@ def test_citation_version_matches_pyproject_version() -> None:
         f"CITATION.cff version [{citation_version}] does not match pyproject.toml "
         f"version [{pyproject_version}] — update the citation metadata with the release"
     )
+
+
+@pytest.mark.release
+def test_citation_date_matches_the_dated_changelog_entry() -> None:
+    """Once the top CHANGELOG.md entry has a date, CITATION.cff must release on that day (#1968)."""
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    entry = re.search(r"^## \[\d+\.\d+\.\d+\](.*)$", changelog, re.MULTILINE)
+    assert entry is not None, "No versioned release block (## [X.Y.Z]) found in CHANGELOG.md"
+    # match, not fullmatch: trailing text after the date must not turn the comparison off
+    dated = re.match(r" - (\d{4}-\d{2}-\d{2})", entry.group(1))
+    if dated:
+        citation = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
+        assert str(citation.get("date-released")) == dated.group(1), (
+            f"CITATION.cff date-released [{citation.get('date-released')}] does not match the CHANGELOG.md "
+            f"release date [{dated.group(1)}] — update both with the release"
+        )
+
+
+@pytest.mark.parametrize(
+    ("heading_suffix", "date_released", "accepted"),
+    [
+        (" - unreleased", None, True),
+        (" - 2026-10-10", '"2026-10-10"', True),
+        (" - 2026-10-10", '"2026-10-09"', False),
+        (" - 2026-10-10", None, False),
+        (" - 2026-10-10 ", '"2026-10-09"', False),
+    ],
+)
+def test_citation_date_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, heading_suffix: str, date_released: str | None, accepted: bool
+) -> None:
+    """A dated changelog entry requires the same day in CITATION.cff; an unreleased one requires none."""
+    (tmp_path / "CHANGELOG.md").write_text(f"## [3.0.0]{heading_suffix}\n", encoding="utf-8")
+    line = f"date-released: {date_released}\n" if date_released else ""
+    (tmp_path / "CITATION.cff").write_text(f"version: 3.0.0\n{line}", encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    if accepted:
+        test_citation_date_matches_the_dated_changelog_entry()
+    else:
+        with pytest.raises(AssertionError, match="date-released"):
+            test_citation_date_matches_the_dated_changelog_entry()
+
+
+def test_source_archives_leave_out_the_manuscript_and_hold_real_example_data() -> None:
+    """Zenodo keeps GitHub's source archive for good, and v3.4.0's held a Git LFS pointer as example data (#1804).
+
+    Reads the archive of the committed HEAD, without the LFS filter, which GitHub does not run either.
+    """
+    no_lfs = ["-c", "filter.lfs.smudge=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false"]
+    command = ["git", *no_lfs, "archive", "--format=tar", "HEAD"]
+    names, pointers, example = [], [], b""
+    with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE) as git:
+        with tarfile.open(fileobj=git.stdout, mode="r|") as archive:
+            for member in archive:
+                names.append(member.name)
+                if not member.isfile():
+                    continue
+                data = archive.extractfile(member).read()
+                if data.startswith(b"version https://git-lfs.github.com/spec/v1\n"):
+                    pointers.append(member.name)
+                if member.name == "example_data/example_nclimgrid_lowres.nc":
+                    example = data
+    assert git.returncode == 0
+    assert not [name for name in names if name.split("/")[0] == "paper" or name == "tests/test_paper_palmer.py"]
+    assert not pointers, f"archived as Git LFS pointers in place of data: {pointers}"
+    assert hashlib.sha256(example).hexdigest() == "f581dec87ad26ebbec8268ead2d47a4a9c42d9ee894d885b73bd01aba09ad320"
 
 
 def test_citation_matches_cff_schema() -> None:

@@ -5,6 +5,121 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.1] - 2026-12-26
+
+A patch release. Its main purpose is a Zenodo archive with a DOI, which 3.4.0 did not get.
+Index values change in two cases only, where 3.4.0 computed wrong numbers: the Palmer
+indices with a masked or negative available water capacity, and calibration years in a
+narrow NumPy integer type; see *Numerical changes*. Some calls that computed now raise an
+error, and some that raised now compute; see *Changed* and *Fixed*.
+The Rust crate `climate-indices` is not released again.
+
+### Changed
+
+- For an xarray single series whose **`data_start_year` differs from the first year of its
+  time coordinate**, the 30-year sample check now reads the rows that the fit calibrates on.
+  It read the rows that the coordinate's years select. A call that computed in 3.4.0 raises
+  `InsufficientDataError` if the fitted rows hold fewer than 30 years of data, also when
+  `fitting_params` supplies the whole fit, and a call that raised computes if only the
+  coordinate's rows fell short (#1933).
+- A **function that you decorate with `xarray_adapter`** now gets the 30-year sample check
+  on calibration years passed by position or left at their defaults. 3.4.0 checked keywords
+  only, so such a call on a single series with missing values can now raise
+  `InsufficientDataError`. `spi()`, `spei()` and `standardized_index()` already checked
+  positional years (#1933).
+- A daily xarray single series in `spi()` and `spei()`, and a daily or hourly one in
+  `standardized_index()`, `energy.srepi()`, `energy.srli()` and
+  `energy.standardized_demand_index()`, now emits a `ClimateIndicesWarning` if it **has
+  missing values**, its Calibration Period has **no observed February 29**, and it passes the
+  30-year sample check, because every February 29 value in that fit is interpolated or
+  missing. The check reads the first input only, so not the PET of `spei()`. NumPy arrays,
+  grids and Dask-backed inputs are not checked, nor is a call with a complete
+  `fitting_params` set or a positive `pool_window_days` (#760).
+- A resumed `kbdi()`, `cffwis()`, FFMC, DMC, DC or `antecedent_precipitation_index()` state
+  with a **boolean `trailing_gap_days`** now raises `InvalidArgumentError`. 3.4.0 read it as
+  0 or 1 (#1929).
+- **`ffmc()` and `cffwis()` with empty time input** now reject a negative scalar
+  precipitation with `InvalidArgumentError`. 3.4.0 returned empty output (#1929).
+- The documentation says that the **PDSI and PHDI of the latest months are provisional**, and
+  corrects the stated limit on agreement with NOAA NCEI's nClimDiv product. On NCEI's current
+  inputs, `pdsi()` is within 0.0051 of the product for PDSI, PHDI, PMDI and the Z-Index in
+  every division-month of 1895 to 2022. The earlier figure of 0.013 came from older potential
+  evapotranspiration constants (#1985).
+
+### Fixed
+
+- **`pdsi()` and `scpdsi()`** treat a masked or negative available water capacity (AWC) as
+  missing. 3.4.0 ignored the mask and computed on the hidden value, and it computed a negative
+  AWC, such as a -9999 missing code, as a 1-inch soil, with no warning. Such a cell of a
+  spatial block is now NaN in all four outputs and counted in the `MissingDataWarning`, and a
+  single location raises a `ConvergenceError` that names the AWC. A location with no
+  precipitation data is still NaN, with no error or warning about its AWC. A NaN AWC was
+  already missing. The command line and the xarray `pdsi()` change in the same way: they write
+  or return NaN for that cell (#1978).
+- **`percentage_of_normal()`, `flood_index()` and `scpdsi()`** give the values that Python
+  integers give when `data_start_year` or the calibration years are in a narrow NumPy integer
+  type. 3.4.0 could overflow and calibrate on the wrong rows, with only a NumPy
+  `RuntimeWarning`: for example `np.int16` years on daily data from 1895 with a 1991-2020
+  Calibration Period. `scpdsi()` was affected for 8-bit types only (#1979).
+- **`suitability.pit_uniformity()`** with a `data_start_year` in an 8-bit NumPy integer type
+  tests the requested years. If the record ended past the range of the type, 3.4.0 could test
+  the whole record or reject a valid call (#1979).
+- **`spi()`, `spei()`, `standardized_index()`, `eddi()` and `percentage_of_normal()`** on
+  xarray input accept a `data_start_year` in an 8-bit NumPy integer type, such as
+  `np.int8(1)`. 3.4.0 raised `OverflowError` (#1977).
+- **`edi()`** accepts years in a narrow NumPy integer type that 3.4.0 rejected with an error,
+  for example `np.int8` years 100-127 on a record that ends in year 130 (#1979).
+- The Pearson Type III, log-logistic and GEV fits no longer count a **grid cell that is
+  missing from the whole record** as a failed fit, so a masked grid no longer logs a false
+  high-failure-rate warning (#1928).
+- **`kbdi()`, `cffwis()` and the FFMC, DMC and DC functions** accept a grid with an empty
+  spatial axis, which raised an error before, and treat a narrow NumPy integer `spin_up`,
+  such as `np.int8(30)`, as the equal `int`. 3.4.0 could raise an error when the record
+  length did not fit the narrow type, or return an array of the wrong length for a
+  `spin_up` longer than the record (#1929).
+- **`kbdi()`** returning a lazy result from Dask-backed weather rejects a zero, negative
+  or infinite in-memory `mean_annual_precipitation` array at the call. 3.4.0 failed only at
+  compute (#1929).
+- **`kbdi()`, `cffwis()` and `antecedent_precipitation_index()`** accept Dask-backed input
+  with a zero-length time axis, which raised `ZeroDivisionError`. `cffwis()` still raises an
+  error there if it reads latitude from a coordinate that spans several chunks (#1929).
+- **`eddi()` and `percentage_of_normal()`** on Dask-backed input raise `CalibrationPeriodError` at the call for a
+  Calibration Period that the record does not cover, as they do on eager input. 3.4.0 returned an array labelled with
+  years that were never used, and raised only at compute (#1969).
+- **`fit_diagnostics()`** on xarray input labels its variables, and their provenance record, with the calibration years
+  it read. When the record did not cover the requested Calibration Period, 3.4.0 kept the requested years. The
+  diagnostics themselves are unchanged (#1969).
+- **`CITATION.cff`** carries the author's ORCID iD. The placeholder in 3.4.0 made Zenodo
+  reject that release (#1804).
+- **`THIRD_PARTY_NOTICES.md`** and the crate `LICENSE` in the repository carry the PyETo
+  notice for the Thornthwaite and Hargreaves code (#1938).
+- `example_data/example_nclimgrid_lowres.nc` is stored as the data file, not as a Git LFS
+  pointer, so source archives contain it (#1804).
+
+### Numerical changes
+
+Two corrections change values that 3.4.0 computed:
+
+- **Masked or negative AWC in `pdsi()` and `scpdsi()`:** the affected cell or location had
+  numbers and is now missing. In climate division 0101, those numbers differed from the
+  results for a 6-inch AWC by up to 6.47 in `pdsi()` and 6.32 in `scpdsi()` (#1978).
+- **Calibration years in a narrow NumPy integer type** that overflowed in
+  `percentage_of_normal()`, `flood_index()`, `scpdsi()` and `suitability.pit_uniformity()`. On
+  a synthetic daily record from 1895 with `np.int16` years and a 1991-2020 Calibration Period,
+  percentage of normal, as a ratio, moved by up to 1.84 and the flood index by up to 1.38.
+  Years as Python integers, `np.int32` or `np.int64` give unchanged values (#1979).
+
+No other source change alters a value that both 3.4.0 and 3.4.1 compute. The comparison that
+checks this ran in pure Python only: on 15 climate divisions and on synthetic monthly, daily
+and fire-weather input, 737 output arrays (1.2 million values) from SPI, SPEI, percentage of
+normal, the Palmer indices, KBDI, CFFWIS and the Antecedent Precipitation Index are
+byte-identical. The Rust backend was not compared; its sources changed in a licence comment
+only.
+
+Some inputs raised an error in 3.4.0 and now compute. A narrow integer `spin_up` gives the
+values that the equal `int` gives, and empty input gives an empty result (#1929). A series
+whose fitted rows hold 30 years of data gives the index fitted to those rows (#1933).
+
 ## [3.4.0] - 2026-12-14
 
 See the [release notes](docs/release-notes-3.4.0.md) and
