@@ -132,7 +132,7 @@ At the pinned commit its establishment, quiet-spell and abatement rules are the 
 
 ## Reproduce
 
-The registered run is made at the registered revision. `exploratory.py` and the committed `results/inputs.json` that it checks against were added after it, so the post hoc analyses are run from a later revision. `work/` is gitignored and so survives the switch.
+The registered run is made at the registered revision. `exploratory.py` was added after it, so the post hoc analyses are run from a later revision. `work/` is gitignored and so survives the switch.
 
 ```bash
 git switch --detach 4d266838
@@ -149,7 +149,7 @@ git switch -
 .venv/bin/python $STUDY/exploratory.py pdi-per-process --work $WORK
 ```
 
-Since that revision, `study.py` and `_provenance.py` have changed how they invoke git and look up the pre-registration tag. `study.py` now also writes manifest paths with forward slashes on Windows to match the registered manifest. `verdicts.py` and `exploratory.py` read the stored `results/` and do not call that lookup. `pdi-per-process` stops before it runs anything unless the fixture checksums, the recorded executable, the soil file and the three runs it reads match the committed `results/inputs.json`, so a `$WORK` that was rebuilt with a different library or fixtures is refused. The check skips the `temps.npy` files: only the as-published `pdi.f` reads them, the supplied-PE runs read `pet.npy` and `precips.npy`, and 14 of them changed with the T1 1.0.1 sign fix after the registered run ([Amendment 9](palmer-comparison-prereg.md#amendments)).
+Since that revision, `study.py` and `_provenance.py` have changed how they invoke git and look up the pre-registration tag. `study.py` now also writes manifest paths with forward slashes on Windows to match the registered manifest. `verdicts.py` and `exploratory.py` read the stored `results/` and do not call that lookup. `pdi-per-process` stops before it runs anything unless the fixture checksums, the recorded executable, the soil file and the three runs it reads match `$WORK/results/inputs.json`, which `study.py compare` wrote ([Amendment 10](palmer-comparison-prereg.md#amendments)). A pass shows that `$WORK` and the fixtures are still those of the run that was compared. It does not show that this is the registered run: a `$WORK` that was rebuilt with a different library passes against its own manifest. To check that, compare the file with the committed `results/inputs.json`. The check skips the `temps.npy` files: only the as-published `pdi.f` reads them, the supplied-PE runs read `pet.npy` and `precips.npy`, and 14 of them changed with the T1 1.0.1 sign fix after the registered run ([Amendment 9](palmer-comparison-prereg.md#amendments)).
 
 The stored files are in [`intercomparison/studies/refimpl-31-palmer/results/`](https://github.com/monocongo/climate_indices/tree/main/intercomparison/studies/refimpl-31-palmer/results): `inputs.json` (checksums, provenance), `attribution.json`, `verdicts.json`, `exploratory.json`, `exploratory-pdi-per-process.json`, and `metrics.json.gz` (3.4 MB; the uncompressed file has SHA-256 `c6bcc95cb39be1b262628698b08501656fca2dcafc0acfbebcd100193be50b57`). `verdicts.py` reads the gzipped file directly.
 
