@@ -484,11 +484,11 @@ result = spi(da_sorted, scale=6, distribution=Distribution.gamma)
 ### 3. Unsupported frequency
 
 :::{warning}
-**Error:** `CoordinateValidationError: Unsupported frequency 'W' - only 'MS'/'ME'/'M' (monthly) and 'D' (daily) supported`
+**Error:** `CoordinateValidationError: Unsupported frequency 'W' - only 'MS'/'ME'/'M' (monthly), 'D' (daily), and 'h' (hourly) supported`
 
 **Cause:** Your data has weekly, quarterly, or annual frequency.
 
-**Solution:** The library only supports monthly (MS/ME/M) and daily (D) data. Resample your data to a supported frequency:
+**Solution:** The library supports monthly (MS/ME/M) and daily (D) data, and hourly (h) data for the empirical standardized indices only. Resample your data to a supported frequency:
 
 ```python
 # resample weekly to monthly using sum aggregation
