@@ -70,6 +70,6 @@ def render(out: Path, ledger: Ledger) -> None:
             orientation="horizontal",
             shrink=0.6,
             aspect=40,
-            label="Median absolute PDSI difference, grid minus nClimDiv",
+            label="Median absolute PDSI difference",
         )
         save(fig, out, "figure-conus-division-difference.pdf")

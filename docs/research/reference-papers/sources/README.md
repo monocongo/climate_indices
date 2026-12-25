@@ -85,6 +85,8 @@ provenance row 22 and D2; record the page in its notes file."
 | `ncei-spi-f` | code | located | no |
 | `ncei-soilcnst-asc` | data | located | no |
 | `ncei-soilconstdiv-2024` | data | opened | no |
+| `ncei-pdi-v2` | code | opened | no |
+| `ncei-nclimdiv-20261207` | data | opened | no |
 | `wells-cpp-original` | code | opened | no |
 | `cran-scpdsi-0.1.3` | code | located | no |
 | `spade-2020` | paper | located | no |

@@ -38,7 +38,7 @@ The criterion is the one in the [pre-registration](palmer-comparison-prereg.md#h
 
 **H3.** The two recursions disagree by more than 1e-9 on 33,213 of 528,384 months, 6.286%, against the registered 6.316% (REFIMPL-29, 33,373 months). The difference is 0.030 percentage points and the registered allowance is 0.05. The largest difference is 8.1351 against 8.135 (allowance 0.001). The allowance was written for the 177 months the flush fix changed; this study does not attribute the 160 fewer months. REFIMPL-29's six mechanisms are not re-measured.
 
-**Follow-up, 2026-12-24: attributed.** The paragraph above is the study's text and is kept as written. REFIMPL-29's stored results already answer it: with only its end-of-record flush rule (mechanism F) harmonized, 33,213 disagreeing months remain of 33,373, which is this study's count (`attribution.remaining_disagreeing_months["only F"]` in [`palmer-recursion-divergence-results.json`](palmer-recursion-divergence-results.json)). So the flush changes alone account for the 160 fewer months. The two counts match; the months themselves were not compared.
+**Follow-up, 2026-12-24: attributed.** The paragraph above is the study's text and is kept as written. REFIMPL-29's stored results already answer it: with only its end-of-record flush rule (mechanism F) harmonized, 33,213 disagreeing months remain of 33,373, which is this study's count (`attribution.remaining_disagreeing_months["only F"]` in [`palmer-recursion-divergence-results-46481c48.json`](palmer-recursion-divergence-results-46481c48.json)). So the flush changes alone account for the 160 fewer months. The two counts match; the months themselves were not compared.
 
 **H2a, by division.** PDSI is numerically identical in 34 divisions, below reporting precision in 1, category-preserving in 15, and category-changing in 294. PHDI: 39, 1, 29, 275. PMDI: 3, 0, 9, 332.
 
@@ -85,6 +85,8 @@ Median over divisions of the per-division mean absolute difference (MAE), the la
 
 The medians are of per-division MAEs, not the pooled median absolute difference of 0.0127 that `VALIDATION.md` reports for `pdsi()` against nClimDiv. The scPDSI pairs against nClimDiv are characterization only: nClimDiv uses fixed national factors and scPDSI self-calibrates. The PHDI and PMDI rows are in `results/exploratory.json`.
 
+**Follow-up, 2026-12-24 ([#1644](https://github.com/monocongo/climate_indices/issues/1644)): the nClimDiv rows measure the inputs.** The PE that every run here reads comes from NCEI's 1998 heat-index constants, and the record stops in 2022. On NCEI's current inputs `pdsi()` is within 0.0051 of the product's PDSI, PHDI, PMDI and Z-Index in all 528,384 months of 1895-2022. The constants alone account for 98.8% of the months more than 0.05 away. See [`palmer-matched-inputs.md`](palmer-matched-inputs.md). The table keeps the registered inputs.
+
 ### Post hoc: `pdi.f` run one division per process
 
 **Why.** H2a failed in 310 divisions. The registered explanation is ADR-0030's end-of-record flush, which the public `pdi.f` runs on the last deferral run of a record. That run is usually near the end, but ADR-0030 (Consequences) says it can lie two or more years before it, so distance from the end does not by itself exclude the flush. Of the 11,667 PDSI months that differ by more than 1e-6, only 271 are in the last 24 months, and in the median division the first differing month is 1,230 months before the end of the record. The differences are 1,198 episodes (median 6 months). The one-process-per-division rerun below was made to separate the two readings. Where the library and `pdi.f` disagree, the library is within 0.05 of nClimDiv in 87.5% of the months and `pdi.f` in 30.5%.
@@ -113,6 +115,8 @@ In the registered single-process runs the single-precision build (`pdi_f-supplie
 
 All 344 divisions differ from the library at the water balance or the coefficients, and so in K and Z. The pre-registered candidate causes, the ten-year spin-up and the scalar T per site, are not separated here; the study has no run that removes one of them.
 
+**Follow-up, 2026-12-24 ([#1644](https://github.com/monocongo/climate_indices/issues/1644)): separated.** The paragraph above is the study's text and is kept as written. Variants of the same Octave run remove three rules one at a time: the loss from the under layer without a floor at zero, one ratio of demand to supply per site, and the calibration years in a separate water balance. With the library's recursion on its Z, flooring the loss takes the largest PDSI difference from 38.3 to 8.2, and removing all three takes the median division MAE from 0.055 to 0.000 and the largest difference to 3.7. The variant for the calibration years also removes the ten-year spin-up, so the two are not separated from each other. The spin-up was a registered candidate; the floor was not. See [section 4.6 of the matched-input report](palmer-matched-inputs.md#46-jonking93pdsi) and ledger entry P31-J. The registered H2b verdict is unchanged.
+
 ### `scpdsi-tools` is not Wells-like
 
 At the pinned commit its establishment, quiet-spell and abatement rules are the `pdi.f`-side ones, so under the survey rubric it is neither Wells-like nor NCEI-like (corrected in [`palmer-comparators.md`](palmer-comparators.md)). This is why no same-lineage hypothesis uses it. K' and Z agree with the library to 9e-15, so the 0.29 median MAE of the final index starts at the duration factors and cannot be split further here.
@@ -128,7 +132,7 @@ At the pinned commit its establishment, quiet-spell and abatement rules are the 
 
 ## Reproduce
 
-The registered run is made at the registered revision. `exploratory.py` and the committed `results/inputs.json` that it checks against were added after it, so the post hoc analyses are run from a later revision. `work/` is gitignored and so survives the switch.
+The registered run is made at the registered revision. `exploratory.py` was added after it, so the post hoc analyses are run from a later revision. `work/` is gitignored and so survives the switch.
 
 ```bash
 git switch --detach 4d266838
@@ -145,7 +149,7 @@ git switch -
 .venv/bin/python $STUDY/exploratory.py pdi-per-process --work $WORK
 ```
 
-Since that revision, `study.py` and `_provenance.py` have changed how they invoke git and look up the pre-registration tag. `study.py` now also writes manifest paths with forward slashes on Windows to match the registered manifest. `verdicts.py` and `exploratory.py` read the stored `results/` and do not call that lookup. `pdi-per-process` stops before it runs anything unless the fixture checksums, the recorded executable, the soil file and the three runs it reads match the committed `results/inputs.json`, so a `$WORK` that was rebuilt with a different library or fixtures is refused. The check skips the `temps.npy` files: only the as-published `pdi.f` reads them, the supplied-PE runs read `pet.npy` and `precips.npy`, and 14 of them changed with the T1 1.0.1 sign fix after the registered run ([Amendment 9](palmer-comparison-prereg.md#amendments)).
+Since that revision, `study.py` and `_provenance.py` have changed how they invoke git and look up the pre-registration tag. `study.py` now also writes manifest paths with forward slashes on Windows to match the registered manifest. `verdicts.py` and `exploratory.py` read the stored `results/` and do not call that lookup. `pdi-per-process` stops before it runs anything unless the fixture checksums, the recorded executable, the soil file and the three runs it reads match `$WORK/results/inputs.json`, which `study.py compare` wrote ([Amendment 10](palmer-comparison-prereg.md#amendments)). A pass shows that `$WORK` and the fixtures are still those of the run that was compared. It does not show that this is the registered run: a `$WORK` that was rebuilt with a different library passes against its own manifest. To check that, compare the file with the committed `results/inputs.json`. The check skips the `temps.npy` files: only the as-published `pdi.f` reads them, the supplied-PE runs read `pet.npy` and `precips.npy`, and 14 of them changed with the T1 1.0.1 sign fix after the registered run ([Amendment 9](palmer-comparison-prereg.md#amendments)).
 
 The stored files are in [`intercomparison/studies/refimpl-31-palmer/results/`](https://github.com/monocongo/climate_indices/tree/main/intercomparison/studies/refimpl-31-palmer/results): `inputs.json` (checksums, provenance), `attribution.json`, `verdicts.json`, `exploratory.json`, `exploratory-pdi-per-process.json`, and `metrics.json.gz` (3.4 MB; the uncompressed file has SHA-256 `c6bcc95cb39be1b262628698b08501656fca2dcafc0acfbebcd100193be50b57`). `verdicts.py` reads the gzipped file directly.
 

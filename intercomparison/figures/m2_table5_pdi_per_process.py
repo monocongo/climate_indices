@@ -10,9 +10,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from _pipeline import RESULTS31, STAGE_LABELS, STUDY31, Ledger, count, sig, write_table
+from _pipeline import RESULTS31, STAGE_LABELS, STUDY31, Ledger, count, pct, sig, write_table
 
 INDICES = ("pdsi", "phdi", "pmdi")
+CATEGORY = "same_category_as_nclimdiv_in_the_median_division"
 RUNS = (("registered", "registered_single_process_vs_library"), ("per-process", "one_process_per_division_vs_library"))
 
 
@@ -36,6 +37,10 @@ def render(out: Path, ledger: Ledger) -> None:
             ]
             last = values["months_in_last_24"]
             in_last = ledger.add(f"{key}-last-24", last, count(last), source, f"{metric}.months_in_last_24")
+        shares = f"{index}.{CATEGORY}"
+        for key, name in (("registered", "registered_single_process"), ("per-process", "one_process_per_division")):
+            same = stored[index][CATEGORY][name]["as_computed"]  # the rule of Table 4
+            ledger.add(f"perproc-{index}-{key}-same", same, pct(same), source, f"{shares}.{name}.as_computed")
         cells.append(in_last)  # shown for the per-process run only; the registered count is in the ledger
         body.append(cells)
     head = [

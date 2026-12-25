@@ -1,0 +1,452 @@
+"""Tests for the matched-input Palmer study: PE rule, reader, and the claims of the stored records.
+
+The full comparison needs NCEI's files, which the repository does not hold. It runs when
+``CLIMATE_INDICES_NCEI_ARCHIVE`` names the directory that has them.
+"""
+
+import importlib.util
+import json
+import math
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+_ROOT = Path(__file__).resolve().parents[1]
+_STUDY = _ROOT / "intercomparison/studies/palmer-matched-inputs"
+_ARCHIVE = os.environ.get("CLIMATE_INDICES_NCEI_ARCHIVE")
+_INDEXES = ("pdsi", "phdi", "pmdi", "z")
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(f"palmer_matched_{name}", _STUDY / f"{name}.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+matched = _load("matched")
+sys.modules["matched"] = matched
+programs = _load("ncei_programs")
+calibration = _load("calibration")
+
+
+def _soil(b: float = 1.6432, h: float = 72.7011, tla: float = -0.6899) -> np.ndarray:
+    return np.array([[5.0, b, h, tla]])
+
+
+# --- potential evapotranspiration -------------------------------------------
+
+
+@pytest.mark.parametrize("temperature", [-10.0, 31.9, 32.0])
+def test_pe_is_zero_at_or_below_freezing(temperature):
+    pe = matched.potential_evapotranspiration(np.full((1, 12), temperature), _soil())
+    np.testing.assert_array_equal(pe, 0.0)
+
+
+# the day length's arc tangent is positive in winter, and pi is added when it is negative
+@pytest.mark.parametrize(("month", "phi", "pi"), [(1, -0.3865982, 0.0), (7, 0.3916645, 3.141593)])
+def test_pe_between_freezing_and_eighty_is_thornthwaite_in_fahrenheit(month, phi, pi):
+    # 1895 at 79.9 F, one division, worked from the formula with scalar arithmetic
+    b, h, tla = 1.6432, 72.7011, -0.6899
+    daylight = math.atan(math.sqrt(1 - (phi * tla) ** 2) / (phi * tla)) + pi
+    daylight = (daylight + 0.0157) / 1.57
+    expected = math.exp(-3.863233 + b * 1.715598 - b * math.log(h) + b * math.log(79.9 - 32)) * daylight * 31
+    pe = matched.potential_evapotranspiration(np.full((1, 12), 79.9), _soil(b, h, tla))
+    assert pe[0, month - 1] == pytest.approx(expected, rel=1e-12)
+
+
+def test_pe_from_eighty_up_uses_the_sine_curve_and_not_the_constants():
+    temperatures = np.full((1, 12), 80.0)
+    pe = matched.potential_evapotranspiration(temperatures, _soil())
+    np.testing.assert_array_equal(pe, matched.potential_evapotranspiration(temperatures, _soil(b=9.9, h=1.0)))
+    dum = 0.3916645 * -0.6899
+    daylight = (math.atan(math.sqrt(1 - dum * dum) / dum) + 3.141593 + 0.0157) / 1.57
+    assert pe[0, 6] == pytest.approx((math.sin(80 / 57.3 - 0.166) - 0.76) * daylight * 31, rel=1e-12)
+
+
+def test_pe_february_follows_the_gregorian_calendar_unless_told_otherwise():
+    temperatures = np.full((1, 12 * 106), 60.0)  # 1895 to 2000
+    february = matched.potential_evapotranspiration(temperatures, _soil()).reshape(-1, 12)[:, 1]
+    julian = matched.potential_evapotranspiration(temperatures, _soil(), julian_1900=True).reshape(-1, 12)[:, 1]
+    days = {1895: 28, 1896: 29, 1900: 28, 1904: 29, 2000: 29}
+    ratio = {year: february[year - 1895] / february[0] * 28 for year in days}
+    assert ratio == pytest.approx(days)
+    assert julian[5] / february[5] == pytest.approx(29 / 28)
+    np.testing.assert_array_equal(np.delete(julian, 5), np.delete(february, 5))
+
+
+def test_pe_keeps_missing_temperatures_missing():
+    temperatures = np.full((1, 12), 60.0)
+    temperatures[0, 11] = np.nan
+    pe = matched.potential_evapotranspiration(temperatures, _soil())
+    assert np.isnan(pe[0, 11])
+    assert np.isfinite(pe[0, :11]).all()
+
+
+# --- the reader -------------------------------------------------------------
+
+
+def _nclimdiv(path: Path, rows: dict[tuple[str, int], list[float]], element: str = "01") -> Path:
+    lines = [f"{d}{element}{year}" + "".join(f"{v:7.2f}" for v in values) + "   " for (d, year), values in rows.items()]
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def test_reader_returns_the_requested_divisions_in_order_and_trims_the_missing_end(tmp_path):
+    rows = {
+        (d, y): [float(d) / 100 + y - 1895 + m / 100 for m in range(12)]
+        for d in ("0101", "0102", "5001")
+        for y in (1895, 1896)
+    }
+    for d in ("0101", "0102"):
+        rows[d, 1896][11] = -9.99
+    path = _nclimdiv(tmp_path / "pcpndv", rows)
+    values = matched.read_nclimdiv(path, element="01", missing=-9.99, divisions=["0102", "0101"])
+    assert values.shape == (2, 23)
+    assert values[0, 0] == pytest.approx(1.02)
+    assert values[1, 13] == pytest.approx(2.02)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda rows: rows.pop(("0101", 1896)), "do not run from 1895"),
+        (lambda rows: rows["0101", 1896].__setitem__(3, -9.99), "missing before the end"),
+        (lambda rows: rows["0101", 1897].__setitem__(11, -9.99), "end in different months"),
+    ],
+)
+def test_reader_refuses_a_record_with_a_gap(tmp_path, change, message):
+    rows = {(d, y): [1.0] * 12 for d in ("0101", "0102") for y in (1895, 1896, 1897)}
+    change(rows)
+    path = _nclimdiv(tmp_path / "pcpndv", rows)
+    with pytest.raises(SystemExit, match=message):
+        matched.read_nclimdiv(path, element="01", missing=-9.99, divisions=["0101", "0102"])
+
+
+def test_reader_refuses_another_element(tmp_path):
+    path = _nclimdiv(tmp_path / "pcpndv", {("0101", 1895): [1.0] * 12}, element="02")
+    with pytest.raises(SystemExit, match="element 02, expected 01"):
+        matched.read_nclimdiv(path, element="01", missing=-9.99, divisions=["0101"])
+
+
+def test_archive_check_names_the_file_that_differs(tmp_path):
+    with pytest.raises(SystemExit, match="is absent"):
+        matched.check_archive(tmp_path)
+    for relative, _ in matched.INPUTS.values():
+        (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / relative).write_text("not the file\n")
+    with pytest.raises(SystemExit, match="SHA-256"):
+        matched.check_archive(tmp_path)
+
+
+def test_soil_reader_takes_the_division_rows_and_skips_the_other_series(tmp_path):
+    path = tmp_path / "soil"
+    path.write_text("101 0  6.0000  1.4278 58.7591  -.7819     \n  101  5.0000  1.7600 79.0000  -.6899     \n")
+    np.testing.assert_allclose(matched.read_soil(path, divisions=["0101"], skip=1), [[5.0, 1.76, 79.0, -0.6899]])
+    with pytest.raises(SystemExit, match="9999"):
+        matched.read_soil(path, divisions=["9999"], skip=1)
+
+
+# --- measures ---------------------------------------------------------------
+
+
+def test_difference_counts_use_the_stated_limits():
+    published = np.array([[0.0, 1.0, 2.0, 3.0, np.nan]])
+    library = published + np.array([[0.005, 0.0052, 0.06, -1.5, 0.0]])
+    summary = matched.difference(library, published)
+    assert summary["months"] == 4
+    assert (summary["over_0.0051"], summary["over_0.05"], summary["over_1"]) == (3, 2, 1)
+    assert summary["max_abs"] == pytest.approx(1.5)
+
+
+def test_a_gap_of_exactly_the_limit_is_not_over_it() -> None:
+    """The published pdi.f run and nClimDiv both have two decimals, and 1.05 - 1.00 is above 0.05 in binary."""
+    published = np.array([[1.05, 0.05, 2.10, 1.06, 2.11]])
+    reference = np.array([[1.00, 0.00, 1.10, 1.00, 1.10]])
+    assert (np.abs(published - reference)[0, [0, 2]] > [0.05, 1]).tolist() == [True, False]
+    summary = matched.difference(published, reference)
+    assert (summary["over_0.05"], summary["over_1"]) == (3, 1)
+
+
+def test_same_category_counts_a_rounded_value_on_an_edge_as_the_product_does():
+    # -1.996 rounds to -2.00: another class for the unrounded value, the same one after rounding
+    summary = matched.same_category(np.array([[-1.996, 0.2]]), np.array([[-2.0, 0.2]]))
+    assert summary == {"as_computed": 0.5, "after_rounding": 1.0}
+
+
+def test_same_category_is_the_share_of_the_median_division():
+    product = np.zeros((3, 2))
+    library = np.array([[0.0, 0.0], [0.0, 0.0], [5.0, 5.0]])  # over all months the share is 2/3
+    assert matched.same_category(library, product) == {"as_computed": 1.0, "after_rounding": 1.0}
+
+
+def test_periods_count_only_their_own_months():
+    # one month to 2022, two after it and before the last 24 months, and four in those
+    months = matched.PAPER_MONTHS + 12 + matched.TAIL
+    product = {name: np.zeros((1, months)) for name in _INDEXES}
+    library = {name: values.copy() for name, values in product.items()}
+    for index in (0, matched.PAPER_MONTHS, matched.PAPER_MONTHS + 1, -4, -3, -2, -1):
+        library["pmdi"][0, index] = 0.00505  # over half a hundredth, within the published precision
+    found = matched.by_period(library, product)
+    counts = {
+        period: {name: row["rounded_to_another_hundredth"] for name, row in rows.items()}
+        for period, rows in found.items()
+    }
+    none = {"pdsi": 0, "phdi": 0, "z": 0}
+    assert counts == {
+        "1895-2022": none | {"pmdi": 1},
+        "whole_record": none | {"pmdi": 7},
+        "without_last_24_months": none | {"pmdi": 3},
+    }
+    assert all(row["over_0.0051"] == 0 for rows in found.values() for row in rows.values())
+    assert [rows["pmdi"]["months"] for rows in found.values()] == [months - 36, months, months - 24]
+
+
+def test_one_block_equals_one_call_per_division():
+    rng = np.random.default_rng(seed=1644)
+    precips = rng.gamma(shape=2.0, scale=1.5, size=(3, 12 * 100 - 1))
+    pet = np.tile(np.array([0.1, 0.3, 1.0, 2.2, 3.9, 5.5, 6.4, 5.7, 3.8, 1.9, 0.7, 0.2]), 100)[:-1] * np.ones((3, 1))
+    awc = np.array([5.0, 6.0, 9.0])
+    block = matched.run_library(precips, pet, awc)
+    for row in range(3):
+        single = matched.run_library(precips[row : row + 1], pet[row : row + 1], awc[row : row + 1])
+        for name in _INDEXES:
+            np.testing.assert_array_equal(block[name][row], single[name][0])
+
+
+# --- NCEI's programs --------------------------------------------------------
+
+
+def test_control_files_name_the_period_and_every_output_the_program_reads_back():
+    files = programs.control_files(last_year=2026, last_month=11)
+    assert files["meta/control.status"] == "2026 11\n"
+    parameters = files["input/pdinew.parameter"].splitlines()
+    assert parameters[:7] == ["1931", "1990", "1895", "1895", "2026", "-99.99", "10"]
+    assert parameters[7:] == ["1"] * 23
+    names = files["meta/pdinew.outputfiles"].splitlines()
+    assert len(names) == 24
+    assert {name[:12] for name in names} == {"../metadata/"}  # the program skips twelve columns
+    assert {"pdsi.index.div", "phdi.index.div", "pmdi.index.div", "z.index.div"} <= {name[12:] for name in names}
+
+
+def test_element_rows_match_the_columns_that_pdi_v2_reads():
+    values = np.arange(24, dtype=float).reshape(1, 24) - 1
+    values[0, 23] = np.nan
+    first, last = programs.element_rows(values, divisions=["4110"], element=1, missing=-9.99).splitlines()
+    assert first[:7] == "TX04110"  # what the program greps for: state letters, i3.3 state, i2.2 division
+    assert (first[7:9], first[9:13], len(first)) == ("01", "1895", 13 + 13 * 7)
+    assert float(first[13:20]) == -1.0
+    assert first[17] == "."  # the program tells two decimals from one by this column
+    assert float(last[13 + 11 * 7 : 13 + 12 * 7]) == -9.99
+
+
+def test_pdi_f_rows_match_the_columns_that_pdi_f_reads():
+    values = np.arange(12, dtype=float).reshape(1, 12)
+    assert programs.fortran_rows(values, divisions=["0101"], missing=-9.99, supplied=False) == [
+        " 101 1895" + "".join(f"{v:7.2f}" for v in range(12)) + "\n"
+    ]
+    # the instrumented build reads 12f20.12
+    (row,) = programs.fortran_rows(values + 0.123456789012, divisions=["0101"], missing=-9.99, supplied=True)
+    assert row == " 101 1895" + "".join(f"{v:7d}.123456789012" for v in range(12)) + "\n"
+
+
+def test_period_edit_fails_when_a_statement_is_not_found_once():
+    source = "nendyr=2000, nendmo= 9, iouteyr=2000)"
+    assert programs.set_period(source, last_year=2026, last_month=11) == "nendyr=2026, nendmo=11, iouteyr=2026)"
+    with pytest.raises(SystemExit, match="matches 0 times"):
+        programs.set_period("nendyr=2000,", last_year=2026, last_month=11)
+
+
+def test_process_comparison_counts_which_run_matches_the_product():
+    product = np.array([[1.0, 2.0, 3.0]])
+    found = programs.compare_processes(
+        one_process=np.array([[1.0, 2.5, 3.0]]), per_division=np.array([[1.0, 2.0, 3.0]]), product=product
+    )
+    assert found == {
+        "months": 1,
+        "max_abs": 0.5,
+        "one_process_matches": 0,
+        "per_division_matches": 1,
+        "one_process_share": 0.0,
+        "per_division_share": 1.0,
+    }
+
+
+def test_each_program_run_has_its_own_scratch_directory(tmp_path, monkeypatch):
+    used = []
+
+    def document(archive, *, work):
+        assert work.is_dir()
+        used.append(work)
+
+    monkeypatch.setattr(matched, "HERE", tmp_path)
+    monkeypatch.setattr(programs, "programs_document", document)
+    monkeypatch.setattr(matched, "write_record", lambda path, content, *, allow_dirty: content())
+    monkeypatch.setattr(programs.structlog, "configure", lambda **_: None)  # it would leak into other tests
+    (tmp_path / "work").mkdir()
+    for _ in range(2):
+        programs.main(["--inputs", str(tmp_path)])
+    assert used[0] != used[1]
+    assert list((tmp_path / "work").iterdir()) == []
+
+
+# --- the stored records -----------------------------------------------------
+
+
+def test_extension_counts_what_the_longer_record_confirms():
+    library = {name: np.zeros((2, 4)) for name in ("pdsi", "phdi")}
+    cut = {"pdsi": np.array([[0, 0, 2.0, -1.0], [0, 0, 0, 3.0]]), "phdi": np.zeros((2, 4))}
+    # the added months settle the first difference as the library had it, keep the second, and move the third
+    extended = {"pdsi": np.array([[0, 0, 0.0, -1.0, 9], [0, 0, 0, 1.0, 9]]), "phdi": np.zeros((2, 5))}
+    found = programs.after_extension(cut=cut, library_cut=library, extended=extended, limit=0.0101)
+    assert found["pdsi"] == {"months": 3, "divisions": 2, "max_abs": 3.0, "returned_to_the_library": 1, "kept": 1}
+    assert found["phdi"]["months"] == 0
+
+
+def test_calibration_comparison_gives_the_line_and_what_calibration_leaves():
+    change = np.array([-2.0, -1.0, 0.0, 1.0])
+    assert calibration.against_grid(change, 0.5 * change + 0.25) == {
+        "pearson_r": 1.0,
+        "slope_of_grid_on_calibration": 0.5,
+        "intercept": 0.25,
+        "median_abs_grid": 0.5,  # of 0.75, 0.25, 0.25 and 0.75
+        "median_abs_calibration": 1.0,
+        "median_abs_grid_minus_calibration": 0.5,  # of 1.25, 0.75, 0.25 and 0.25
+    }
+
+
+@pytest.fixture(scope="module")
+def record() -> dict:
+    return json.loads(matched.RECORD.read_text())
+
+
+@pytest.fixture(scope="module")
+def programs_record() -> dict:
+    return json.loads(programs.RECORD.read_text())
+
+
+@pytest.fixture(scope="module")
+def calibration_record() -> dict:
+    return json.loads(calibration.RECORD.read_text())
+
+
+@pytest.mark.parametrize("name", ["record", "programs_record", "calibration_record"])
+def test_records_come_from_a_clean_commit_and_the_named_files(name, request):
+    stored = request.getfixturevalue(name)
+    assert stored["environment"]["git_dirty"] is False
+    assert stored["inputs"] == {
+        key: {"path": relative, "sha256": digest} for key, (relative, digest) in matched.INPUTS.items()
+    }
+
+
+def test_program_record_names_the_pinned_sources(programs_record):
+    assert programs_record["programs"] == {
+        key: {"path": relative, "sha256": digest} for key, (relative, digest) in programs.PROGRAMS.items()
+    }
+
+
+@pytest.mark.parametrize("index", _INDEXES)
+def test_library_gives_the_product_to_its_two_decimals_from_1895_to_2022(record, index):
+    found = record["matched"]["1895-2022"][index]
+    assert (found["months"], found["over_0.0051"]) == (528_384, 0)
+    assert found["max_abs"] <= 0.0051
+    # values so near a rounding boundary that they round to the next hundredth
+    assert found["rounded_to_another_hundredth"] == {"pdsi": 36, "phdi": 43, "pmdi": 51, "z": 28}[index]
+
+
+def test_a_value_just_past_a_rounding_boundary_counts_as_another_hundredth():
+    published = np.array([[0.12, 0.12, -0.12, 0.12, np.nan]])
+    library = np.array([[0.1249, 0.125002, -0.125002, 0.115, 0.5]])
+    assert matched.rounded_to_another_hundredth(library=library, published=published) == 2
+
+
+def test_every_later_difference_is_in_the_last_24_months(record):
+    over = record["over_published_precision"]
+    assert {name: over[name]["months"] for name in _INDEXES} == {"pdsi": 137, "phdi": 3, "pmdi": 0, "z": 0}
+    assert all(row["in_last_24_months"] == row["months"] for row in over.values())
+    assert all(row["over_0.0051"] == 0 for row in record["matched"]["without_last_24_months"].values())
+
+
+def test_attribution_starts_from_the_comparison_that_the_paper_registered(record):
+    first = record["attribution"]["paper"]
+    assert (round(first["median_abs"], 4), round(100 * first["within_0.05"], 1)) == (0.0127, 86.2)
+    over = {name: row["over_0.05"] for name, row in record["attribution"].items()}
+    assert (over["paper"], over["constants"], over["constants_revisions_and_length"]) == (72_674, 904, 0)
+
+
+def test_published_z_and_x2_records_support_the_statements_about_the_recursions(record):
+    rules = record["published_z"]
+    assert round(100 * rules["pdi"]["all_months"]["share"], 1) == 99.7
+    assert round(100 * rules["wells"]["all_months"]["share"], 1) == 94.6
+    assert record["x2_at_establishment"] == {"months": 181, "zero_matches": 181, "updated_matches": 10}
+    assert round(100 * record["nearer_recursion"]["pdi_nearer_share"], 1) == 96.6
+
+
+def test_the_pet_fixture_comes_from_the_1998_constants(record):
+    """tests/fixture/palmer/provenance.json states the origin; two float-32 constants explain the last digits."""
+    assert record["files_against_fixtures"]["pet_max_abs_from_1998_constants"] < 2e-5
+
+
+def test_later_ncei_program_reproduces_the_product_and_the_library_up_to_the_record_end(programs_record):
+    v2 = programs_record["pdi_v2"]
+    assert {name: row["over"] for name, row in v2["against_product_over_0.01"].items()} == dict.fromkeys(_INDEXES, 0)
+    assert {name: row["over"] for name, row in v2["against_library_over_0.01"].items()} == {
+        "pdsi": 137,
+        "phdi": 3,
+        "pmdi": 0,
+        "z": 0,
+    }
+    assert v2["pe_against_ours"]["over_0.0051"] == 0
+    assert v2["outputs_unchanged_in_reversed_division_order"] is True
+
+
+def test_an_extended_record_gives_the_library_value_in_every_month_that_ncei_overwrites(programs_record):
+    found = programs_record["pdi_v2"]["record_cut_in_2022_then_extended"]
+    for index, months in (("pdsi", 185), ("phdi", 20)):
+        assert found[index]["months"] == found[index]["returned_to_the_library"] == months
+        assert found[index]["kept"] == 0
+
+
+def test_product_has_the_value_of_one_process_per_division(programs_record):
+    found = programs_record["pdi_f"]["published"]["pdsi_1895-2022_where_the_processes_differ"]
+    assert (found["months"], found["per_division_matches"], found["one_process_matches"]) == (10_488, 10_488, 0)
+
+
+def test_the_calibration_period_alone_gives_the_mean_differences_of_the_grid(calibration_record):
+    grid = calibration_record["grid"]
+    assert grid["sha256"] == matched.contract.sha256_file(_ROOT / grid["path"])
+    assert calibration_record["calibration_years"] == [1981, 2024]
+    assert calibration_record["max_abs_with_the_product_calibration"] <= matched.PUBLISHED
+    against = calibration_record["mean_difference_against_grid"]
+    assert against["pearson_r"] > 0.99
+    assert against["slope_of_grid_on_calibration"] == pytest.approx(1.0, abs=0.02)
+    assert against["median_abs_grid_minus_calibration"] < 0.1 * against["median_abs_grid"] + 0.005
+    # the largest differences are in the northern Plains: South Dakota, North Dakota, Nebraska and Minnesota
+    states = {division[:2] for rows in calibration_record["largest_mean_differences"].values() for division, _ in rows}
+    assert states == {"39", "32", "25", "21"}
+
+
+@pytest.mark.skipif(_ARCHIVE is None, reason="CLIMATE_INDICES_NCEI_ARCHIVE is not set")
+@pytest.mark.validation
+def test_full_comparison_reproduces_the_stored_record(tmp_path, record):
+    document = json.loads(json.dumps(matched.study_document(Path(str(_ARCHIVE)), work=tmp_path)))
+    assert document.keys() == record.keys() - {"environment"}
+    for key in document.keys() - {"pe"}:  # its digest depends on the math library
+        _assert_close(document[key], record[key], key)
+
+
+def _assert_close(actual, expected, path):
+    if isinstance(expected, dict):
+        assert actual.keys() == expected.keys(), path
+        for key in expected:
+            _assert_close(actual[key], expected[key], f"{path}/{key}")
+    elif isinstance(expected, float):
+        assert actual == pytest.approx(expected, abs=2e-6), path  # values are stored to six decimals
+    else:
+        assert actual == expected, path

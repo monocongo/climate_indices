@@ -149,8 +149,8 @@ def test_octave_timing_script_times_every_call_of_the_committed_driver(bench):
 
     script = bench.jonking_timing_script(driver)
 
-    # once in the one-division warm-up and once in the timed loop
-    assert script.count("tw = tic; s = soilMoisture(") == 6
+    # once in the one-division warm-up and once in the timed loop; one of the four calls is in the JK_ONE_RUN branch
+    assert script.count("tw = tic; s = soilMoisture(") == 8
     assert script.count("tr = tic; [x, xm] = zPDSI(") == 2
     assert script.count("for k = 1:1\n") == 1
     assert script.index("t_load = tic;") < script.index("Pin  = load(") < script.index("load_s = toc(t_load);")

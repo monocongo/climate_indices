@@ -3,7 +3,7 @@
 REFIMPL-35 ([#1637](https://github.com/monocongo/climate_indices/issues/1637)). Measurements, method and
 limits are in `benchmarks/README.md`, "Palmer family performance". Raw samples are in
 the three `benchmarks/results/palmer_performance_*.json` files listed there; every value comes from those files
-(`uv run benchmarks/palmer_performance.py report <files>`). Rendered for manuscript 2 as Table 7 and Figure 5 by
+(`uv run benchmarks/palmer_performance.py report <files>`). Rendered for manuscript 2 as a table and a figure by
 `uv run python intercomparison/figures/make.py`, within the scope below.
 
 ## Manuscript 2 scope

@@ -1,0 +1,321 @@
+{
+  "environment": {
+    "git_commit": "fcaeede448d39551de97ab194ad21d00bbb832fe",
+    "git_dirty": false,
+    "numpy": "2.4.6",
+    "pandas": "3.1.2",
+    "platform": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+    "python": "3.14.7",
+    "scipy": "1.17.1",
+    "uv_lock_sha256": "25f069df8d05094c9d6ef839f4d896cd8b677623272be7bb8aa0dbff0fef727f"
+  },
+  "inputs": {
+    "pcpndv": {
+      "path": "dl-nclimdiv-current-20261207/pcpndv",
+      "sha256": "f8fb6e1026d12b9c7f0cf58f29adeb16107322f665b7b204fe2d039448a4f70b"
+    },
+    "pdsidv": {
+      "path": "dl-nclimdiv-current-20261207/pdsidv",
+      "sha256": "231af2020a242f503b49459016d6e6300ba4cb35e69b827931bdc4751d4a8519"
+    },
+    "phdidv": {
+      "path": "dl-nclimdiv-current-20261207/phdidv",
+      "sha256": "ebbb07f06c1a0cab28c2abd724ec3da3e5243a293a2c26690f220ae9448d4a8b"
+    },
+    "pmdidv": {
+      "path": "dl-nclimdiv-current-20261207/pmdidv",
+      "sha256": "873dbac93b077ec1c842821cfa2ac50877be1b4adc6313b8cc66a5d5ac5b5d54"
+    },
+    "soil_1998": {
+      "path": "dl-pdif/soilcnst.asc",
+      "sha256": "40fc3a55a0c91aa1f83ce753b45950b2dbebad7c2fb7d23c9e829416cae588c2"
+    },
+    "soil_2024": {
+      "path": "dl-v2data/soilconstdiv.",
+      "sha256": "3dfbb2759d6b7181bc395e475f481c96a4d6172d3bb4261c64c4183ea6a1190d"
+    },
+    "tmpcdv": {
+      "path": "dl-nclimdiv-current-20261207/tmpcdv",
+      "sha256": "75957044bd7676bdb647159952e2d632b00a6548b069fa72eb64784cdedebf11"
+    },
+    "zndxdv": {
+      "path": "dl-nclimdiv-current-20261207/zndxdv",
+      "sha256": "ad26da96451a563c5a6239d18a3b0f0685be65f8972d4c3978be86fa1333142a"
+    }
+  },
+  "ncei_inputs": {
+    "all_three": {
+      "library_recursion": {
+        "divisions_over_5": 2,
+        "max_abs": 5.57404,
+        "median_abs": 0.002792,
+        "median_division_mae": 0.002548,
+        "months": 528384,
+        "over_0.0051": 60817,
+        "over_0.05": 3269,
+        "over_1": 266,
+        "same_category": {
+          "after_rounding": 1.0,
+          "as_computed": 0.994141
+        }
+      },
+      "own_recursion": {
+        "divisions_over_5": 2,
+        "max_abs": 5.62,
+        "median_abs": 0.002919,
+        "median_division_mae": 0.031885,
+        "months": 528384,
+        "over_0.0051": 81368,
+        "over_0.05": 23596,
+        "over_1": 3727,
+        "same_category": {
+          "after_rounding": 0.978516,
+          "as_computed": 0.973958
+        }
+      }
+    },
+    "as_published": {
+      "library_recursion": {
+        "divisions_over_5": 34,
+        "max_abs": 42.13846,
+        "median_abs": 0.024862,
+        "median_division_mae": 0.05686,
+        "months": 528384,
+        "over_0.0051": 450463,
+        "over_0.05": 143727,
+        "over_1": 5279,
+        "same_category": {
+          "after_rounding": 0.948893,
+          "as_computed": 0.952148
+        }
+      },
+      "own_recursion": {
+        "divisions_over_5": 35,
+        "max_abs": 42.13846,
+        "median_abs": 0.027403,
+        "median_division_mae": 0.082128,
+        "months": 528384,
+        "over_0.0051": 457852,
+        "over_0.05": 161189,
+        "over_1": 8636,
+        "same_category": {
+          "after_rounding": 0.932292,
+          "as_computed": 0.934896
+        }
+      }
+    },
+    "loss_floored": {
+      "library_recursion": {
+        "divisions_over_5": 23,
+        "max_abs": 8.361368,
+        "median_abs": 0.011964,
+        "median_division_mae": 0.027271,
+        "months": 528384,
+        "over_0.0051": 380110,
+        "over_0.05": 80676,
+        "over_1": 3172,
+        "same_category": {
+          "after_rounding": 0.976562,
+          "as_computed": 0.976562
+        }
+      },
+      "own_recursion": {
+        "divisions_over_5": 24,
+        "max_abs": 8.361368,
+        "median_abs": 0.013374,
+        "median_division_mae": 0.056635,
+        "months": 528384,
+        "over_0.0051": 391396,
+        "over_0.05": 99396,
+        "over_1": 6548,
+        "same_category": {
+          "after_rounding": 0.956055,
+          "as_computed": 0.95638
+        }
+      }
+    },
+    "monthly_t": {
+      "library_recursion": {
+        "divisions_over_5": 28,
+        "max_abs": 41.839796,
+        "median_abs": 0.014474,
+        "median_division_mae": 0.036008,
+        "months": 528384,
+        "over_0.0051": 391682,
+        "over_0.05": 76321,
+        "over_1": 4070,
+        "same_category": {
+          "after_rounding": 0.966797,
+          "as_computed": 0.970052
+        }
+      },
+      "own_recursion": {
+        "divisions_over_5": 28,
+        "max_abs": 41.839796,
+        "median_abs": 0.016119,
+        "median_division_mae": 0.065504,
+        "months": 528384,
+        "over_0.0051": 401969,
+        "over_0.05": 94841,
+        "over_1": 7481,
+        "same_category": {
+          "after_rounding": 0.94694,
+          "as_computed": 0.949219
+        }
+      }
+    },
+    "one_run": {
+      "library_recursion": {
+        "divisions_over_5": 28,
+        "max_abs": 42.109253,
+        "median_abs": 0.022677,
+        "median_division_mae": 0.047319,
+        "months": 528384,
+        "over_0.0051": 441823,
+        "over_0.05": 125081,
+        "over_1": 4057,
+        "same_category": {
+          "after_rounding": 0.957031,
+          "as_computed": 0.960286
+        }
+      },
+      "own_recursion": {
+        "divisions_over_5": 28,
+        "max_abs": 42.109253,
+        "median_abs": 0.024925,
+        "median_division_mae": 0.07479,
+        "months": 528384,
+        "over_0.0051": 450180,
+        "over_0.05": 142888,
+        "over_1": 7411,
+        "same_category": {
+          "after_rounding": 0.939453,
+          "as_computed": 0.941406
+        }
+      }
+    }
+  },
+  "ncei_inputs_months": 1572,
+  "registered_inputs": {
+    "all_three": {
+      "library_recursion": {
+        "divisions_over_5": 0,
+        "max_abs": 3.711844,
+        "median_abs": 0.0,
+        "median_division_mae": 2e-06,
+        "months": 528384,
+        "over_0.0051": 52973,
+        "over_0.05": 3170,
+        "over_1": 200
+      },
+      "own_recursion": {
+        "divisions_over_5": 0,
+        "max_abs": 3.759688,
+        "median_abs": 0.0,
+        "median_division_mae": 0.029626,
+        "months": 528384,
+        "over_0.0051": 73708,
+        "over_0.05": 23530,
+        "over_1": 3662
+      }
+    },
+    "as_published": {
+      "library_recursion": {
+        "divisions_over_5": 33,
+        "max_abs": 38.338894,
+        "median_abs": 0.02439,
+        "median_division_mae": 0.05486,
+        "months": 528384,
+        "over_0.0051": 444915,
+        "over_0.05": 141394,
+        "over_1": 5122
+      },
+      "own_recursion": {
+        "divisions_over_5": 33,
+        "max_abs": 38.338894,
+        "median_abs": 0.026916,
+        "median_division_mae": 0.083045,
+        "months": 528384,
+        "over_0.0051": 453044,
+        "over_0.05": 158963,
+        "over_1": 8481
+      }
+    },
+    "loss_floored": {
+      "library_recursion": {
+        "divisions_over_5": 21,
+        "max_abs": 8.164887,
+        "median_abs": 0.011057,
+        "median_division_mae": 0.024967,
+        "months": 528384,
+        "over_0.0051": 361928,
+        "over_0.05": 76723,
+        "over_1": 3012
+      },
+      "own_recursion": {
+        "divisions_over_5": 21,
+        "max_abs": 8.164887,
+        "median_abs": 0.01245,
+        "median_division_mae": 0.055047,
+        "months": 528384,
+        "over_0.0051": 374631,
+        "over_0.05": 95575,
+        "over_1": 6416
+      }
+    },
+    "monthly_t": {
+      "library_recursion": {
+        "divisions_over_5": 27,
+        "max_abs": 38.13512,
+        "median_abs": 0.014509,
+        "median_division_mae": 0.036629,
+        "months": 528384,
+        "over_0.0051": 386511,
+        "over_0.05": 77403,
+        "over_1": 4056
+      },
+      "own_recursion": {
+        "divisions_over_5": 27,
+        "max_abs": 38.13512,
+        "median_abs": 0.016238,
+        "median_division_mae": 0.065479,
+        "months": 528384,
+        "over_0.0051": 397153,
+        "over_0.05": 95937,
+        "over_1": 7469
+      }
+    },
+    "one_run": {
+      "library_recursion": {
+        "divisions_over_5": 27,
+        "max_abs": 38.313484,
+        "median_abs": 0.022367,
+        "median_division_mae": 0.048235,
+        "months": 528384,
+        "over_0.0051": 434813,
+        "over_0.05": 123694,
+        "over_1": 3967
+      },
+      "own_recursion": {
+        "divisions_over_5": 27,
+        "max_abs": 38.313484,
+        "median_abs": 0.0246,
+        "median_division_mae": 0.073658,
+        "months": 528384,
+        "over_0.0051": 444014,
+        "over_0.05": 141561,
+        "over_1": 7340
+      }
+    }
+  },
+  "schema_version": 1,
+  "upstream": {
+    "commit": "9a636117577f476a93f206897fb91dc94d4eddc2",
+    "edit": [
+      "losses(m,:) = es + eu;",
+      "losses(m,:) = es + max(eu, 0);"
+    ],
+    "image": "gnuoctave/octave@sha256:100d394c57b86469748d26ddafcf73a1074338a66dabcababe2e4e05146772b9",
+    "repository": "https://github.com/JonKing93/pdsi.git"
+  }
+}

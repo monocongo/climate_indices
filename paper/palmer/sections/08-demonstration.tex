@@ -1,4 +1,4 @@
-% budget: 415
+% budget: 396
 % Sources: docs/research/reference-papers/gridded-palmer-conus.md. The second-machine rerun is #1639.
 \section{Demonstration at CONUS scale}\label{sec:demonstration}
 % ledger-allow: 1 1981 2024 2022 2012 6 64
@@ -15,7 +15,10 @@ For each division we computed the median absolute difference from nClimDiv over 
 Across \ledger{conus-divisions} divisions the medians ranged from \ledger{conus-pdsi-mad-min-short} to \ledger{conus-pdsi-mad-max-short} PDSI units, with a median of \ledger{conus-pdsi-mad-median-short}.
 The median Pearson correlation was \ledger{conus-pdsi-r-median-short}.
 Close tracking in time can thus coexist with substantial differences in severity.
-Computing an index before spatial averaging changes the order of nonlinear operations, and the two products also differ in PE formulation, soil constants, start date, calibration period and perhaps climate data. We did not separate these effects.
+Computing an index before spatial averaging changes the order of nonlinear operations, and the two products also differ in PE formulation, soil constants, start date, calibration period and perhaps climate data. 
+The calibration period accounts for most of the mean difference.
+When we ran the library on NCEI's divisional inputs and changed only the calibration years to those of the grid, the mean difference of each division followed that of the grid ($r=\ledger{calibration-only-r}$, slope \ledger{calibration-only-slope}), and the median absolute mean difference that remained was \ledger{calibration-only-left}, against \ledger{calibration-only-grid-mean} for the grid.
+We did not separate the other effects.
 
 We repeated the calculation on Linux x86-64 using the same frozen source files as on macOS arm64; each machine prepared its own inputs from them.
 The two study revisions and their environments are recorded in the run manifests.

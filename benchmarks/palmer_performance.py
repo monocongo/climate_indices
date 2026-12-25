@@ -996,8 +996,8 @@ def jonking_timing_script(driver: str) -> str:
     head = head.replace(load_start, f"t_load = tic;\n{load_start}", 1)
     head = head.replace(load_end, f"load_s = toc(t_load);\n{load_end}", 1)
     found = [loop.count(text) for text in ("for k = 1:nDiv", "s = soilMoisture(", "[x, xm] = zPDSI(")]
-    if found != [1, 3, 1]:
-        raise SystemExit(f"jk_run_all.m changed: expected 1 loop, 3 soilMoisture and 1 zPDSI calls, found {found}")
+    if found != [1, 4, 1]:  # three soilMoisture calls run; the fourth is the JK_ONE_RUN branch
+        raise SystemExit(f"jk_run_all.m changed: expected 1 loop, 4 soilMoisture and 1 zPDSI calls, found {found}")
     body = []
     for line in loop.splitlines():
         stripped = line.strip()

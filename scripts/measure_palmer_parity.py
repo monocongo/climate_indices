@@ -4,7 +4,8 @@ REFIMPL-34 (#1636). Each division runs twice per index, once with the Rust exten
 once with ``palmer._native`` set to None (the pure-Python reference). Per output the
 script records the largest absolute and relative difference, the months whose sign
 differs, the NaN-position mismatches, and a SHA-256 of each path's float64 bytes, so
-a later ``compare`` run can test bit-for-bit equality across platforms.
+a later ``compare`` run can test bit-for-bit equality across platforms. It also records
+the commit, whether the tree was modified, and the digest of ``uv.lock``.
 
     uv run python scripts/measure_palmer_parity.py measure --out parity-<platform>.json
     uv run python scripts/measure_palmer_parity.py compare parity-a.json parity-b.json ...
@@ -31,6 +32,9 @@ from typing import Any
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "docs/research/reference-papers/containers"))
+import _provenance  # noqa: E402
+
 FIXTURE = ROOT / "tests" / "fixture" / "palmer"
 START, CALIBRATION = 1895, (1931, 1990)
 OUTPUTS = ("pdsi", "phdi", "pmdi", "zindex")
@@ -145,8 +149,9 @@ def _toolchain() -> dict[str, Any]:
         if rustc is None:
             return "unavailable"
         try:
-            # The rustc path comes from PATH and all arguments are fixed.
-            completed = subprocess.run([rustc, *args], capture_output=True, text=True, check=True)  # nosec B603
+            # The rustc path comes from PATH and all arguments are fixed. From ROOT, because rustup picks the
+            # toolchain by directory, and rust-toolchain.toml pins the one that built the extension.
+            completed = subprocess.run([rustc, *args], capture_output=True, text=True, check=True, cwd=ROOT)  # nosec B603
             return completed.stdout.strip()
         except (OSError, subprocess.CalledProcessError):
             return "unavailable"
@@ -177,6 +182,7 @@ def measure(out: Path, workers: int) -> int:
     if _native_backend.EXTENSION is None:
         print("the Rust extension is not built; run `uv run maturin develop --release`", file=sys.stderr)
         return 2
+    environment = _provenance.environment(ROOT)  # before the report below can make the tree look modified
     names = sorted(path.name for path in FIXTURE.iterdir() if path.is_dir())
     with ProcessPoolExecutor(workers) as pool:
         divisions = dict(pool.map(_division, names))
@@ -198,7 +204,13 @@ def measure(out: Path, workers: int) -> int:
                 ),
                 "python_rust_identical_divisions": sum(row["rust_sha256"] == row["python_sha256"] for row in rows),
             }
-    report = {"toolchain": _toolchain(), "divisions_count": len(names), "summary": summary, "divisions": divisions}
+    report = {
+        "environment": environment,
+        "toolchain": _toolchain(),
+        "divisions_count": len(names),
+        "summary": summary,
+        "divisions": divisions,
+    }
     out.write_text(json.dumps(report, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=1, sort_keys=True))
     return 0
