@@ -194,6 +194,9 @@ the missing day reports 5 mm:
   general.
 - A complete time axis does not show the problem. Count the values you masked for
   each timestep: a day with no valid cell is a missing day.
+- When you sum masked daily values to months, pass `skipna=False`, as in
+  `clean.resample(time="MS").sum(skipna=False)`. By default xarray skips NaN, so the
+  masked days count as dry days again, and a month with no valid day sums to zero.
 
 ## Masked grids
 
