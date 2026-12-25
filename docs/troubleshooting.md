@@ -252,7 +252,7 @@ result_np = indices.spi(
 :::{warning}
 **Error:** `CoordinateValidationError: Unsupported frequency 'W' - only 'MS'/'ME'/'M' (monthly), 'D' (daily), and 'h' (hourly) supported`
 
-**Cause:** Your data has weekly (`W`), twelve-hourly (`12h`), quarterly (`Q`), or annual (`A`) frequency. An hourly cadence is supported for the empirical standardized energy indices; every other frequency must be resampled first.
+**Cause:** Your data has weekly (`W`), twelve-hourly (`12h`), quarterly (`Q`), or annual (`A`) frequency. Among the standardized indices, only the empirical routes, such as `standardized_index()` and the energy indices, accept an hourly cadence; every other frequency must be resampled first.
 
 **Solution:** Resample to a supported frequency:
 
