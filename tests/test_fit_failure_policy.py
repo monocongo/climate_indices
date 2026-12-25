@@ -379,14 +379,11 @@ def test_an_error_of_the_native_cdf_propagates(
     # the K-S kernel reports a poor fit, so a series reaches the exact test and its CDF
     extension = SimpleNamespace(**{kernels[0]: lambda *_args: np.ones(12), kernels[1]: fail})
     monkeypatch.setattr(compute, "_native", extension)
+    values = np.full((40, *shape), 1000.0)
+    fitted = {key: np.full(shape, value) for key, value in parameters.items()}
+    statistics = None if spatial else np.ones(12)
     with conftest.native_errstate(), pytest.raises(RuntimeError, match="native failure"):
-        compute._check_goodness_of_fit(
-            distribution,
-            "Family",
-            np.full((40, *shape), 1000.0),
-            {key: np.full(shape, value) for key, value in parameters.items()},
-            lambda: None if spatial else np.ones(12),
-        )
+        compute._check_goodness_of_fit(distribution, "Family", values, fitted, lambda: statistics)
 
 
 @pytest.mark.parametrize("fit", [compute.gamma_parameters, compute.pearson_parameters])
@@ -435,8 +432,9 @@ def test_a_malformed_native_statistic_raises(
 ) -> None:
     """A native result without one statistic per step is an extension fault, so neither family hides it (#1989)."""
     monkeypatch.setattr(compute, kernel, lambda *_args: np.ones(1))
+    values = _half_poor_steps()
     with pytest.raises(ValueError, match="reshape"):
-        fit(_half_poor_steps(), 1981, 1981, 2040, compute.Periodicity.monthly)
+        fit(values, 1981, 1981, 2040, compute.Periodicity.monthly)
 
 
 def test_the_goodness_of_fit_check_rejects_a_family_without_a_usability_test() -> None:
