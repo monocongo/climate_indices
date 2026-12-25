@@ -2,6 +2,7 @@
 
 import dataclasses
 import logging
+import re
 import warnings
 from collections.abc import Callable, Mapping
 from types import SimpleNamespace
@@ -207,7 +208,9 @@ def test_poor_fit_warning_aggregates_scalar_and_spatial_results(
     assert warning.poor_fit_count == steps * (2 if spatial else 1)
     assert warning.total_steps == 12 * (2 if spatial else 1)
     message = str(warning)
-    assert message.count(" (p=") == min(warning.poor_fit_count, 5)
+    named_steps = [str(step) for step in range(steps) for _ in range(2 if spatial else 1)]
+    assert re.findall(r"step (\d+) \(p=", message) == named_steps[:5]
+    assert ("time step/cell combinations" in message) is spatial
     if warning.poor_fit_count > 5:
         assert f", and {warning.poor_fit_count - 5} more" in message
     else:
@@ -327,28 +330,74 @@ def test_a_cdf_failure_on_the_whole_block_leaves_the_exact_tests(
     assert _poor_fit_warnings(fit, values) == expected
 
 
+@pytest.mark.parametrize("distribution", [compute.Distribution.gamma, compute.Distribution.pearson])
+@pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
+def test_series_with_different_sample_sizes_are_judged_as_fit_diagnostics_judges_them(
+    distribution: compute.Distribution, spatial: bool
+) -> None:
+    """Each series of a block has the critical D value of its own sample size (#1989)."""
+    rng = np.random.default_rng(1989)
+    shape = (60, 12, 20) if spatial else (60, 12)
+    clusters = np.where(rng.random(shape) < 0.5, 1.0, 1000.0)
+    # the later a step, the larger its share of a second cluster and the smaller its sample
+    steps = np.arange(12).reshape((-1,) + (1,) * (len(shape) - 2))
+    values = np.where(rng.random(shape) < steps / 24, clusters, rng.gamma(2.0, 30.0, shape))
+    values[rng.random(shape) < steps / 16] = np.nan
+    args = (1981, 1981, 2040, compute.Periodicity.monthly)
+    fit = compute.gamma_parameters if distribution is compute.Distribution.gamma else compute.pearson_parameters
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        diagnostics = compute.fit_diagnostics(values, distribution, *args)
+    expected = np.count_nonzero(diagnostics.ks_p_value < compute.GOODNESS_OF_FIT_P_VALUE_THRESHOLD)
+    assert 0 < expected < diagnostics.n_valid.size
+    assert [count for _, count in _poor_fit_warnings(fit, values)] == [expected]
+
+
+@pytest.mark.parametrize("fit", [compute.gamma_parameters, compute.pearson_parameters])
+@pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
+def test_a_failed_exact_test_does_not_stop_the_fit(
+    monkeypatch: pytest.MonkeyPatch, fit: Callable[..., object], spatial: bool
+) -> None:
+    """An exact p-value that SciPy cannot compute costs the warning, as a CDF does (#1989)."""
+    values = _half_poor_steps()
+    if spatial:
+        values = np.stack([values, values], axis=-1)
+    exact_p_value = mock.Mock(side_effect=ValueError("p-value failure"))
+    monkeypatch.setattr(compute, "_ks_exact_p_value", exact_p_value)
+    assert not _poor_fit_warnings(fit, values)
+    assert exact_p_value.call_count == (12 if spatial else 6)
+
+
+@pytest.mark.parametrize(("masked", "expected"), [(False, np.float32), (True, np.float64)], ids=["plain", "masked"])
+def test_only_a_masked_float32_sample_is_tested_at_float64(masked: bool, expected: type[np.floating]) -> None:
+    """The sample's dtype sets the epsilon of both steps, and a mask fills at float64 as in ``fit_diagnostics``."""
+    values = np.ones((3, 1), dtype=np.float32)
+    sorted_values, _ = compute._ks_sample(np.ma.array(values, mask=False) if masked else values)
+    assert sorted_values.dtype == expected
+
+
 @pytest.mark.parametrize("fit", [compute.gamma_parameters, compute.pearson_parameters])
 @pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
 def test_a_block_evaluates_its_cdf_once(
     monkeypatch: pytest.MonkeyPatch, fit: Callable[..., object], spatial: bool
 ) -> None:
-    """The exact tests of the poor fits reuse the CDF of the first pass (#1989)."""
+    """The exact tests of the poor fits reuse the CDF of the first pass, which is evaluated at float64 (#1989)."""
     monkeypatch.setattr(compute, "_native", None)
-    values = _half_poor_steps()
+    values = _half_poor_steps().astype(np.float32)
     if spatial:
         values = np.stack([values, values], axis=-1)
-    shapes = []
+    samples = []
     for distribution in (compute.Distribution.gamma, compute.Distribution.pearson):
         entry = _distributions.FAMILIES[distribution]
 
         def cdf(sample: np.ndarray, parameters: Mapping[str, Any], original: Any = entry.cdf) -> np.ndarray:
-            shapes.append(sample.shape)
+            samples.append((sample.shape, sample.dtype))
             result: np.ndarray = original(sample, parameters)
             return result
 
         monkeypatch.setitem(_distributions.FAMILIES, distribution, dataclasses.replace(entry, cdf=cdf))
     assert [count for _, count in _poor_fit_warnings(fit, values)] == [12 if spatial else 6]
-    assert shapes == [values.shape]
+    assert samples == [(values.shape, np.float64)]
 
 
 @pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
