@@ -153,6 +153,15 @@ should read `attrs.get("units")` instead. Unit conversion is out of scope.
 
 ## Upgrade considerations for 3.4.1
 
+If your available water capacity (AWC) data has masked cells or a negative
+missing code such as -9999, recompute the `pdsi()` and `scpdsi()` output that
+you saved from an earlier version. Those cells held numbers and are now NaN.
+For a single location, catch `ConvergenceError`.
+
+If you passed calibration years in a narrow NumPy integer type and saw
+`RuntimeWarning: overflow encountered in scalar multiply`, recompute the
+`percentage_of_normal()`, `flood_index()` or `scpdsi()` output.
+
 If your code handles errors from Dask's `compute()`, include the index call
 in the same `try` block. On Dask input, `eddi()` and `percentage_of_normal()`
 now raise `CalibrationPeriodError` at the call when the record does not cover

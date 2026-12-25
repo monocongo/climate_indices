@@ -8,8 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [3.4.1] - 2026-12-26
 
 A patch release. Its main purpose is a Zenodo archive with a DOI, which 3.4.0 did not get.
-Every index value that both 3.4.0 and 3.4.1 compute is unchanged, but some calls that
-computed now raise an error, and some that raised now compute; see *Changed* and *Fixed*.
+Index values change in two cases only, where 3.4.0 computed wrong numbers: the Palmer
+indices with a masked or negative available water capacity, and calibration years in a
+narrow NumPy integer type; see *Numerical changes*. Some calls that computed now raise an
+error, and some that raised now compute; see *Changed* and *Fixed*.
 The Rust crate `climate-indices` is not released again.
 
 ### Changed
@@ -37,9 +39,34 @@ The Rust crate `climate-indices` is not released again.
   0 or 1 (#1929).
 - **`ffmc()` and `cffwis()` with empty time input** now reject a negative scalar
   precipitation with `InvalidArgumentError`. 3.4.0 returned empty output (#1929).
+- The documentation says that the **PDSI and PHDI of the latest months are provisional**, and
+  corrects the stated limit on agreement with NOAA NCEI's nClimDiv product. On NCEI's current
+  inputs, `pdsi()` is within 0.0051 of the product for PDSI, PHDI, PMDI and the Z-Index in
+  every division-month of 1895 to 2022. The earlier figure of 0.013 came from older potential
+  evapotranspiration constants (#1985).
 
 ### Fixed
 
+- **`pdsi()` and `scpdsi()`** treat a masked or negative available water capacity (AWC) as
+  missing. 3.4.0 ignored the mask and computed on the hidden value, and it computed a negative
+  AWC, such as a -9999 missing code, as a 1-inch soil, with no warning. Such a cell of a
+  spatial block is now NaN in all four outputs and counted in the `MissingDataWarning`, and a
+  single location raises a `ConvergenceError` that names the AWC. A NaN AWC was already
+  missing. The command line and the xarray `pdsi()` change in the same way: they write or
+  return NaN for that cell (#1978).
+- **`percentage_of_normal()`, `flood_index()` and `scpdsi()`** give the values that Python
+  integers give when `data_start_year` or the calibration years are in a narrow NumPy integer
+  type. 3.4.0 could overflow and calibrate on the wrong rows, with only a NumPy
+  `RuntimeWarning`: for example `np.int16` years on daily data from 1895 with a 1991-2020
+  Calibration Period. `scpdsi()` was affected for 8-bit types only (#1979).
+- **`suitability.pit_uniformity()`** with a `data_start_year` in an 8-bit NumPy integer type
+  tests the requested years. If the record ended past the range of the type, 3.4.0 could test
+  the whole record or reject a valid call (#1979).
+- **`spi()`, `spei()`, `standardized_index()`, `eddi()` and `percentage_of_normal()`** on
+  xarray input accept a `data_start_year` in an 8-bit NumPy integer type, such as
+  `np.int8(1)`. 3.4.0 raised `OverflowError` (#1977).
+- **`edi()`** accepts years in a narrow NumPy integer type that 3.4.0 rejected with an error,
+  for example `np.int8` years 100-127 on a record that ends in year 130 (#1979).
 - The Pearson Type III, log-logistic and GEV fits no longer count a **grid cell that is
   missing from the whole record** as a failed fit, so a masked grid no longer logs a false
   high-failure-rate warning (#1928).
@@ -69,11 +96,22 @@ The Rust crate `climate-indices` is not released again.
 
 ### Numerical changes
 
-None: every value that both 3.4.0 and 3.4.1 compute is unchanged. On 15 climate divisions
+Two corrections change values that 3.4.0 computed:
+
+- **Masked or negative AWC in `pdsi()` and `scpdsi()`:** the affected cell or location had
+  numbers and is now missing. In climate division 0101, those numbers differed from the
+  results for a 6-inch AWC by up to 6.47 in `pdsi()` and 6.32 in `scpdsi()` (#1978).
+- **Calibration years in a narrow NumPy integer type** that overflowed in
+  `percentage_of_normal()`, `flood_index()`, `scpdsi()` and `suitability.pit_uniformity()`. On
+  a synthetic daily record from 1895 with `np.int16` years and a 1991-2020 Calibration Period,
+  percentage of normal, as a ratio, moved by up to 1.84 and the flood index by up to 1.38.
+  Years as Python integers, `np.int32` or `np.int64` give unchanged values (#1979).
+
+Every other value that both 3.4.0 and 3.4.1 compute is unchanged. On 15 climate divisions
 and on synthetic monthly, daily and fire-weather input, 737 output arrays (1.2 million
 values) from SPI, SPEI, percentage of normal, the Palmer indices, KBDI, CFFWIS and the
-Antecedent Precipitation Index are byte-identical in pure Python. The Rust sources did not
-change.
+Antecedent Precipitation Index are byte-identical in pure Python. The Rust sources
+changed in a licence comment only.
 
 Some inputs raised an error in 3.4.0 and now compute. A narrow integer `spin_up` gives the
 values that the equal `int` gives, and empty input gives an empty result (#1929). A series

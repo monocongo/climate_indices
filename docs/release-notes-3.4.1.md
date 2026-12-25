@@ -1,12 +1,30 @@
 # climate_indices 3.4.1 release notes
 
 The release date is 2026-12-26. This patch fixes input checks, fitting warnings
-and citation metadata. Index values stay the same wherever both 3.4.0 and
-3.4.1 compute them. Some calls now raise an error or succeed for the first
-time. See the [upgrade guidance](deprecations/api-changes.md#upgrade-considerations-for-341)
+and citation metadata. Index values change in two cases only, where 3.4.0
+computed wrong numbers: a masked or negative available water capacity in the
+Palmer indices, and calibration years in a narrow NumPy integer type that
+overflowed. Some calls now raise an error or succeed for the first time. See the
+[upgrade guidance](deprecations/api-changes.md#upgrade-considerations-for-341)
 and the [full changelog](https://github.com/monocongo/climate_indices/blob/main/CHANGELOG.md).
 
+## Palmer indices
+
+`pdsi()` and `scpdsi()` now treat a masked or negative available water
+capacity (AWC), such as a -9999 missing code, as missing. 3.4.0 computed
+plausible but wrong values for it with no warning. In a grid, the affected
+cells are now NaN and a warning counts them. For a single location, the call
+raises `ConvergenceError`.
+
+The documentation now says that the PDSI and PHDI of the latest months are
+provisional: they can change when later months are added to the record.
+
 ## Calibration and fitting
+
+Calibration years in a narrow NumPy integer type, such as `np.int16`, now give
+the same result as Python integers. In 3.4.0 they could overflow, so
+`percentage_of_normal()`, `flood_index()`, `scpdsi()` and
+`suitability.pit_uniformity()` could use the wrong years.
 
 For a single in-memory xarray series with missing values, the 30-year
 sample check now counts observations in the years the fit actually uses.
