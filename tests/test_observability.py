@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+import subprocess
+import sys
 import warnings
 from collections.abc import Iterator
 from datetime import datetime, timedelta
@@ -135,10 +137,50 @@ class TestLogLevelResolution:
         assert "info event" in stream.getvalue()
 
     def test_second_configure_call_is_noop(self) -> None:
-        """The first configuration wins; later calls do not change the level."""
+        """The first explicit configuration wins; later calls do not change the level."""
         configure_logging(log_level="INFO")
         configure_logging(log_level="DEBUG")
         assert logging.getLogger().level == logging.INFO
+
+    def test_explicit_call_replaces_the_automatic_configuration(self) -> None:
+        """configure_logging() takes effect after a logger triggered the defaults."""
+        get_logger("test.module")
+        assert logging.getLogger().level == logging.INFO
+        configure_logging(log_level="DEBUG")
+        assert logging.getLogger().level == logging.DEBUG
+
+    def test_get_logger_keeps_an_explicit_configuration(self) -> None:
+        """A logger created after configure_logging() does not restore the defaults."""
+        configure_logging(log_level="ERROR")
+        get_logger("test.module")
+        assert logging.getLogger().level == logging.ERROR
+
+    def test_explicit_call_takes_effect_after_import(self) -> None:
+        """In a new process, configure_logging() works after the package is imported.
+
+        This runs without _reset_logging_for_testing(), which a user never calls. It
+        also logs from a library logger first used before the call.
+        """
+        script = """
+import logging
+import climate_indices
+import structlog
+from climate_indices.compute import _logger
+
+_logger.warning("before")
+climate_indices.configure_logging(log_format="json", log_level="DEBUG")
+_logger.debug("library")
+structlog.get_logger("x").warning("hello")
+print(logging.getLevelName(logging.getLogger().level))
+"""
+        env = {name: value for name, value in os.environ.items() if name != ENV_LOG_LEVEL}
+        result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env, check=True)
+
+        assert result.stdout.strip() == "DEBUG"
+        before, *after = result.stderr.strip().splitlines()
+        assert "before" in before
+        events = [json.loads(line) for line in after]
+        assert [(event["event"], event["level"]) for event in events] == [("library", "debug"), ("hello", "warning")]
 
     def test_default_configuration_uses_a_single_stream_handler(self) -> None:
         """Default setup installs one StreamHandler and no FileHandler."""

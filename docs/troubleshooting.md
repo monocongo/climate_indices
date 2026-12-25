@@ -1303,15 +1303,26 @@ ______________________________________________________________________
 
 Enable detailed logging to diagnose issues:
 
-```python
-from climate_indices.logging_config import configure_logging
+```{testsetup} debug-logging
+import numpy as np
+import pandas as pd
+import xarray as xr
+
+time = pd.date_range("1981-01-01", "2020-12-01", freq="MS")
+precip_da = xr.DataArray(
+    np.random.default_rng(0).gamma(2, 40, time.size), coords={"time": time}, dims="time", attrs={"units": "mm"}
+)
+```
+
+```{testcode} debug-logging
+import climate_indices
+from climate_indices.drought import indices
 
 # enable DEBUG level (default is INFO)
-configure_logging(log_level="DEBUG")
+climate_indices.configure_logging(log_level="DEBUG")
 
 # now all operations will log detailed information
-from climate_indices.drought import indices
-result = indices.spi(precip_da, scale=6, distribution=indices.Distribution.gamma)
+result = climate_indices.spi(precip_da, scale=6, distribution=indices.Distribution.gamma)
 ```
 
 **Using environment variable:**
@@ -1328,8 +1339,8 @@ python my_script.py
 
 For production environments or log aggregation (e.g., Elasticsearch, Splunk), use JSON format:
 
-```python
-from climate_indices.logging_config import configure_logging
+```{testcode} json-logging
+from climate_indices import configure_logging
 
 # emit structured JSON logs
 configure_logging(log_format="json", log_level="INFO")

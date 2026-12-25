@@ -274,16 +274,13 @@ dev = [
 ## Monitoring and Observability
 
 ### Structured Logging
-```python
+```{testcode} structured-logging
 from climate_indices import configure_logging
-import logging
 
-configure_logging(
-    log_level=logging.INFO,
-    log_file="production.log",
-    json_logs=True  # For log aggregators
-)
+configure_logging(log_format="json", log_level="INFO")  # JSON for log aggregators
 ```
+
+Logs go to standard error; redirect it to write them to a file.
 
 ### Performance Metrics
 - Memory usage monitoring via `check_large_array_memory()`
