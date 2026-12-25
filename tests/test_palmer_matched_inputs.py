@@ -165,6 +165,15 @@ def test_difference_counts_use_the_stated_limits():
     assert summary["max_abs"] == pytest.approx(1.5)
 
 
+def test_a_gap_of_exactly_the_limit_is_not_over_it() -> None:
+    """The published pdi.f run and nClimDiv both have two decimals, and 1.05 - 1.00 is above 0.05 in binary."""
+    published = np.array([[1.05, 0.05, 2.10, 1.06, 2.11]])
+    reference = np.array([[1.00, 0.00, 1.10, 1.00, 1.10]])
+    assert (np.abs(published - reference)[0, [0, 2]] > [0.05, 1]).tolist() == [True, False]
+    summary = matched.difference(published, reference)
+    assert (summary["over_0.05"], summary["over_1"]) == (3, 1)
+
+
 def test_same_category_counts_a_rounded_value_on_an_edge_as_the_product_does():
     # -1.996 rounds to -2.00: another class for the unrounded value, the same one after rounding
     summary = matched.same_category(np.array([[-1.996, 0.2]]), np.array([[-2.0, 0.2]]))

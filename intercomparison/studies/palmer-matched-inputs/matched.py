@@ -255,8 +255,9 @@ def difference(library: np.ndarray, published: np.ndarray) -> dict[str, float | 
     return {
         "months": int(known.size),
         "over_0.0051": int((known > PUBLISHED).sum()),
-        "over_0.05": int((known > 0.05).sum()),
-        "over_1": int((known > 1).sum()),
+        # the allowance is for two-decimal series, whose gap of exactly 0.05 or 1 can be just above it in binary
+        "over_0.05": int((known > 0.05 + 1e-9).sum()),
+        "over_1": int((known > 1 + 1e-9).sum()),
         "max_abs": _number(known.max()),
         "median_abs": _number(np.median(known)),
         "median_division_mae": _number(np.median(np.nanmean(gap, axis=1))),
