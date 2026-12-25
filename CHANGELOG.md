@@ -107,11 +107,12 @@ Two corrections change values that 3.4.0 computed:
   percentage of normal, as a ratio, moved by up to 1.84 and the flood index by up to 1.38.
   Years as Python integers, `np.int32` or `np.int64` give unchanged values (#1979).
 
-Every other value that both 3.4.0 and 3.4.1 compute is unchanged. On 15 climate divisions
-and on synthetic monthly, daily and fire-weather input, 737 output arrays (1.2 million
-values) from SPI, SPEI, percentage of normal, the Palmer indices, KBDI, CFFWIS and the
-Antecedent Precipitation Index are byte-identical in pure Python. The Rust sources
-changed in a licence comment only.
+No other source change alters a value that both 3.4.0 and 3.4.1 compute. The comparison that
+checks this ran in pure Python only: on 15 climate divisions and on synthetic monthly, daily
+and fire-weather input, 737 output arrays (1.2 million values) from SPI, SPEI, percentage of
+normal, the Palmer indices, KBDI, CFFWIS and the Antecedent Precipitation Index are
+byte-identical. The Rust backend was not compared; its sources changed in a licence comment
+only.
 
 Some inputs raised an error in 3.4.0 and now compute. A narrow integer `spin_up` gives the
 values that the equal `int` gives, and empty input gives an empty result (#1929). A series
