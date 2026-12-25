@@ -134,10 +134,9 @@ rejects unrecognized declarations.
   preserved. Zero-inflated series are a distribution-fitting concern, not a
   data-cleaning one.
 - SPI, SPEI, SPAI, Palmer, and, by default, `standardized_index()` clip negative
-  precipitation to zero with a warning; EDDI does
-  the same for PET. `percentage_of_normal` and PCI use their supplied
-  rainfall values unmodified, so fix sign conventions upstream instead of
-  relying on a clip.
+  precipitation to zero with a warning; EDDI does the same for PET.
+  `percentage_of_normal` and PCI use their supplied rainfall values unmodified,
+  so fix sign conventions upstream instead of relying on a clip.
   The clip also applies to a missing value that is still stored as a negative
   number: see [Finite missing-value codes](#finite-missing-value-codes).
 - Dask-backed xarray input to the index adapters must keep the full `time`
@@ -160,10 +159,11 @@ value, so it survives decoding. In the preliminary NOAA nClimGrid-Daily file for
 July 2026, five days hold `-999.9921875` mm in 469,758 cells each, while the
 variable declares a NaN fill value and a valid range of 0 to 2,000 mm. An index that
 clips negative precipitation, such as SPI or SPEI, then changes the code to zero, so
-the missing day counts as a day with no rain in every window that contains it. For SPEI, that day's water balance becomes
-`0 - PET`, a deficit that was never observed. `percentage_of_normal` and PCI do not
-clip, so there the negative number goes into the result. A code inside the Calibration
-Period also changes the fit or the normal, and so the results in other years.
+the missing day counts as a day with no rain in every window that contains it. For
+SPEI, that day's water balance becomes `0 - PET`, a deficit that was never observed.
+`percentage_of_normal` and PCI do not clip, so there the negative number goes into
+the result. A code inside the Calibration Period also changes the fit or the normal,
+and so the results in other years.
 
 Mask values outside the provider's valid range before you call an index:
 
@@ -194,8 +194,8 @@ the missing day reports 5 mm:
   `valid_min` and `valid_max`, and convert them to the units of the decoded data
   first. The 2,000 mm limit above belongs to this product, not to precipitation in
   general.
-- A complete time axis does not show the problem. Count the valid cells for
-  each timestep: a day with none is a missing day.
+- A complete time axis does not show the problem. Count the valid cells for each
+  timestep: a day with none is a missing day.
 - When you sum masked daily values to months, pass `skipna=False`, as in
   `clean.resample(time="MS").sum(skipna=False)`. By default xarray skips NaN, so the
   masked days count as dry days again, and a month with no valid day sums to zero.
