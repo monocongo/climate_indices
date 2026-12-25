@@ -29,6 +29,8 @@ usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
+import io
 import json
 import logging
 import sys
@@ -428,7 +430,8 @@ def study_document(archive: Path, *, work: Path) -> dict[str, Any]:
 
     pet = potential_evapotranspiration(temperature, soils[2024])
     work.mkdir(parents=True, exist_ok=True)
-    np.save(work / "pe.npy", pet)
+    np.save(stored_pet := io.BytesIO(), pet)
+    (work / "pe.npy").write_bytes(stored_pet.getvalue())
 
     library = run_library(precips, pet, awc)
     if not np.array_equal(_pdi_rules(library["z"]), library["pdsi"]):
@@ -457,7 +460,7 @@ def study_document(archive: Path, *, work: Path) -> dict[str, Any]:
         },
         "backend": "python",
         "pe": {
-            "sha256": contract.sha256_file(work / "pe.npy"),
+            "sha256": hashlib.sha256(stored_pet.getvalue()).hexdigest(),  # of this run, if another one shares work/
             "note": "last-bit differences between math libraries can change this digest on another platform",
         },
         "matched": by_period(library, product),
