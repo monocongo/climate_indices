@@ -867,6 +867,22 @@ def test_final_pass_reuses_the_duration_factors(location):
         np.testing.assert_array_equal(getattr(result, name), getattr(final, name))
 
 
+def test_recursion_runs_both_passes(location):
+    """Steps 10 and 13: a supplied ``recursion`` is called once in each pass, and the result is the default one."""
+    d, result = location
+    calls = 0
+
+    def counted(anomalies, *, duration_factors):
+        nonlocal calls
+        calls += 1
+        return selfcal.index_from_anomalies(anomalies=anomalies, duration_factors=duration_factors)
+
+    supplied = _run(d, recursion=counted)
+    assert calls == 2
+    for name, value in vars(result).items():
+        np.testing.assert_array_equal(getattr(supplied, name), value)
+
+
 def test_classification():
     """Step 14, OC-26: contiguous classes on the unrounded value, each closed at the limit nearer zero."""
     wet = {9.0: 10, 4.0: 10, 3.995: 9, 3.0: 9, 2.0: 8, 1.0: 7, 0.996: 6, 0.5: 6, 0.495: 5, 0.0: 5}

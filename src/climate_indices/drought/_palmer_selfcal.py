@@ -8,6 +8,7 @@ A comment that names a step or an ``OC-`` id refers to Section 4 or Section 5 of
 
 import enum
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -283,6 +284,7 @@ def self_calibrated_palmer(
     mean_loss: npt.NDArray[np.float64],
     calibration: tuple[int, int] | None = None,
     duration_factors: DurationFactors | None = None,
+    recursion: Callable[..., IndexSeries] | None = None,
 ) -> SelfCalibratedPalmer:
     """Compute the self-calibrating Palmer Drought Severity Index for one location (Steps 1 to 14).
 
@@ -301,6 +303,7 @@ def self_calibrated_palmer(
             the whole record (OC-02).
         duration_factors: Duration factors to use in both passes. When given, none are calculated (Steps 4 to 9).
             The minimum record still applies: a location without it fails with ``TOO_SHORT`` (OC-38).
+        recursion: What runs Step 10 in both passes, called as ``index_from_anomalies``. ``None`` is that function.
 
     Returns:
         The index, its intermediate series, the final anomaly, the classes and the calibration results.
@@ -400,7 +403,8 @@ def self_calibrated_palmer(
                 wet = dry
             factors = DurationFactors(p_dry=dry[0], q_dry=dry[1], p_wet=wet[0], q_wet=wet[1])
 
-        first_pass = index_from_anomalies(anomalies=z_first, duration_factors=factors)  # Step 10
+        recurse = index_from_anomalies if recursion is None else recursion
+        first_pass = recurse(anomalies=z_first, duration_factors=factors)  # Step 10
         ordered = np.sort(first_pass.x[span][~missing[span]])  # Step 11, OC-24
         low = _percentile(ordered=ordered, fraction=0.02)
         high = _percentile(ordered=ordered, fraction=0.98)
@@ -414,7 +418,7 @@ def self_calibrated_palmer(
         else:
             status |= SelfCalStatus.NO_RECALIBRATION_WET
         z = z_first * np.where(d < 0.0, ratio_dry, ratio_wet)  # Step 12
-        final = index_from_anomalies(anomalies=z, duration_factors=factors)  # Step 13, OC-10
+        final = recurse(anomalies=z, duration_factors=factors)  # Step 13, OC-10
 
     return SelfCalibratedPalmer(
         x=final.x,
