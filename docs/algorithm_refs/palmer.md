@@ -12,10 +12,10 @@ precipitation, PET, and available water capacity:
 - Self-calibrated Palmer Drought Severity Index (scPDSI)
 
 :::{warning}
-scPDSI is **experimental**. The self-calibrating path (`scpdsi()`, its
-calibration, and their Rust ports) was written with reference to GPL-3 source,
-its licence terms are undetermined, and a later release may rewrite it and
-change its results. See [Licensing](../licensing.md#palmer-provenance).
+scPDSI is **experimental**: a later release may change its results. The papers
+leave some steps open, and the [specification](https://github.com/monocongo/climate_indices/blob/main/docs/design/scpdsi-clean-room-spec.md)
+records how the project decided them. Results differ from those of v3.4.1 and
+earlier ([measured differences](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/scpdsi-cleanroom-differences.md)).
 PDSI, PHDI, PMDI, and the Z-Index from `pdsi()` are not affected.
 :::
 
@@ -38,10 +38,11 @@ The implementation follows the water-balance structure described by Palmer
 5. Calculate the Z-Index moisture anomaly.
 6. Finish the recursive Palmer index calculations for PDSI, PHDI, and PMDI.
 
-`scpdsi()` shares the water-balance and CAFEC stages, then computes
-self-calibrating K-prime factors, fits location-specific duration factors,
-uses the Wells recursion, and performs three cumulative Z-index rescaling
-passes over the requested calibration period.
+`scpdsi()` shares the water-balance and CAFEC stages. It then follows Wells et
+al. (2004): it computes K-prime, fits separate wet and dry duration factors for
+the location, computes the index, rescales K once from the 2nd and 98th
+percentiles of that index in the calibration period, and computes the index
+again. The recursion is Palmer's, with the fitted factors.
 
 ### The calibration period and later data
 
@@ -60,8 +61,8 @@ retroactively.
   (ADR-0030, #1666). The flush only writes months still pending when the record
   ends (ADR-0030, #1665). In contrast, NCEI's `pdi.f` can overwrite resolved months
   and gives flushed months the final month's PMDI.
-- `scpdsi()`: the fitted parameters are likewise unaffected. Its three rescaling
-  passes take percentiles of the calibration-window PDSI, which includes that open
+- `scpdsi()`: the fitted parameters are likewise unaffected. Its rescaling
+  takes percentiles of the calibration-window PDSI, which includes that open
   spell, so later data can in rare cases move the rescaling anchors and with them
   the Z-Index and the PDSI, PHDI, and PMDI of earlier months, not only the open
   spell.
@@ -101,11 +102,22 @@ fill a missing month with a constant monthly value before the computation.
   cells cut short after the calibration period. A single series cut short does not
   warn.
 
-`scpdsi()` is not covered by the end-of-record rule.
+`scpdsi()` has its own rules:
+
+- A month missing in the calibration period raises `ConvergenceError`.
+- Any other missing month is NaN in all four outputs. The recursion treats it as
+  the end of one record and the start of another, so the next month starts with no
+  spell.
+- When the data do not support one of the steps, `scpdsi()` uses the substitute that
+  the specification gives and issues a `ClimateIndicesWarning` that names it. An
+  example is a side, wet or dry, with no usable duration factors: it uses those of
+  the other side.
+- A calibration period shorter than 25 years does not warn. Wells et al. (2004) used
+  stations with at least 25 complete years.
 
 ### Exact-zero comparisons
 
-Both recursions branch on exact comparisons against zero, and every float
+The recursions branch on exact comparisons against zero. Every float
 equality comparison site in `src/climate_indices/drought/palmer.py` and the pdi.f
 recursion in `src/climate_indices/drought/_palmer_pdi.py` carries a rationale comment
 plus a `# NOSONAR` marker. Those zeros are state sentinels, not
@@ -124,10 +136,8 @@ comparisons.
 | `k8` | no months are pending a spell flush (integer counter, not a float) | the recursion's own counter |
 
 Exact-zero tests outside these sentinels are guards on a computed divisor, not
-sentinels, and raise rather than dividing: `DurationFactors.from_fitted`'s
-cross-denominator check and `_palmer_wells._abatement_transition`'s `q` guard
-(both `ConvergenceError`), and `_palmer_pdi._weighting_fraction`'s divisor
-check (`ValueError`).
+sentinels: `_palmer_pdi._weighting_fraction`'s divisor check raises
+`ValueError` rather than dividing.
 
 ## Validation
 
@@ -148,27 +158,23 @@ the product in every month of 1895-2022 ([study](https://github.com/monocongo/cl
 
 Stage-level evidence from the literature is in `tests/test_palmer_literature.py`
 (also marked `validation`): it checks the water balance, CAFEC coefficients, K
-normalization, P-hat, d, Z and both X recursions against the worked examples
+normalization, P-hat, d, Z and the X recursions against the worked examples
 printed in Palmer (1965). `VALIDATION.md` states its tolerances and its measured
 gaps.
 
-`tests/test_scpdsi.py` compares the four self-calibrating index outputs and
-fitted duration factors against committed Wells-lineage reference fixtures for
-344 climate divisions at the same tolerance. That comparison is reference
-reproduction, not independent implementation cross-validation: the fixtures were
-produced by `Sibada/scPDSI`, and the self-calibrating path was written with
-reference to that source ({doc}`palmer-provenance`). The nClimDiv comparison for `scpdsi()` in
-`tests/test_nclimdiv_reference.py` is characterization only, because nClimDiv
-applies standard Palmer's fixed national calibration; the NCEI Fortran and
-Wells C++ recursion lineages disagree on roughly 6.3% of months by up to 8
-PDSI units (see `tests/fixture/palmer/provenance.json`).
+`tests/test_palmer_selfcal.py` checks the self-calibrating core against the numbers
+that Palmer (1965) and Wells et al. (2004) print. `tests/test_scpdsi.py` compares
+`scpdsi()` on 344 climate divisions with the Wells-lineage arrays that the path used
+up to v3.4.1 reproduced, and holds the differences at their recorded size; those
+arrays are a baseline, not an oracle ({doc}`palmer-provenance`). The nClimDiv
+comparison for `scpdsi()` in `tests/test_nclimdiv_reference.py` is characterization
+only, because nClimDiv applies standard Palmer's fixed national calibration.
 
 ## Release Decision
 
 Independent external-product validation for the standard Palmer family is
-satisfied by the nClimDiv comparison above. scPDSI is reference-reproduced
-against the Wells oracle, which is not independent of the source the path was
-written from, and has no qualified external-product reference. DRI/WRCC scPDSI was assessed and not adopted, and a
+satisfied by the nClimDiv comparison above. scPDSI is checked against printed
+tables and has no qualified external-product reference. DRI/WRCC scPDSI was assessed and not adopted, and a
 global-dataset comparison, characterization only, is planned (issue #1740).
 
 ## References

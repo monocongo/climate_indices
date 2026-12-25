@@ -5,6 +5,10 @@ or reference-code statement the implementation follows, and to the Python and
 Rust functions that realize it. It does not change or re-validate the algorithm;
 the validation status is in {doc}`palmer` and `VALIDATION.md`.
 
+[#1765](https://github.com/monocongo/climate_indices/issues/1765) replaced the
+self-calibrating path. Rows 23-26 describe the new one. The rows for the earlier
+one, used up to v3.4.1, are in [this page at that tag](https://github.com/monocongo/climate_indices/blob/v3.4.1/docs/algorithm_refs/palmer-provenance.md).
+
 Line numbers are at commit `46481c48`; function names are the stable handle.
 Source ids, URLs and the SHA-256 digests of local copies (`pdi.f` among them) are
 in the manifest `docs/research/reference-papers/sources/sources.yaml`.
@@ -22,6 +26,9 @@ their terms, is in [Provenance and licence statement](#provenance-and-licence-st
 - **R**: taken from reference code that was opened; no primary text for this step was located.
 - **V+R**: both.
 - **S**: described only in a secondary source or an official description, not a primary paper.
+- **M**: decided by the maintainer in the
+  [specification](https://github.com/monocongo/climate_indices/blob/main/docs/design/scpdsi-clean-room-spec.md) (an `OC-` number), because the papers
+  do not settle it.
 - **U**: no opened source supports the step. Every U row is listed under
   [Unresolved rows](#unresolved-rows).
 
@@ -36,7 +43,7 @@ their terms, is in [Provenance and licence statement](#provenance-and-licence-st
 | Jacobi 2013 | Jacobi, J., Perrone, D., Duncan, L. L., and Hornberger, G. (2013), A tool for calculating the Palmer drought indices, *Water Resour. Res.* 49, 6086-6089; read in full on 2026-12-19, without its supporting information. Used for D1 only. | local copy |
 | Wells 2004 | Wells, N., Goddard, S., and Hayes, M. J. (2004), A self-calibrating Palmer Drought Severity Index, *J. Climate* 17, 2335-2351; text and page images. | local copy |
 | Heim 2002 | Heim, R. R., Jr. (2002), A review of twentieth-century drought indices used in the United States, *Bull. Amer. Meteor. Soc.* 83, 1149-1165. A secondary source, used for the PMDI description only. | local copy |
-| Wells C++ (Sibada port) | `src/pdsi.cpp`, `src/pdsi_ext.cpp`, `src/pdsi.h` and `R/scpdsi.R` of `Sibada/scPDSI` 0.1.3 (GPL-3), commit `10f8c3b`. Read for this record; no source file is vendored. It is a port of the Wells, Goddard and Hayes C++, not the original. The self-calibrating path was written with reference to it (see the [statement](#provenance-and-licence-statement)). | `github.com/Sibada/scPDSI` |
+| Wells C++ (Sibada port) | `src/pdsi.cpp`, `src/pdsi_ext.cpp`, `src/pdsi.h` and `R/scpdsi.R` of `Sibada/scPDSI` 0.1.3 (GPL-3), commit `10f8c3b`. Read for this record; no source file is vendored. It is a port of the Wells, Goddard and Hayes C++, not the original. The self-calibrating path up to v3.4.1 was written with reference to it (see the [statement](#provenance-and-licence-statement)). | `github.com/Sibada/scPDSI` |
 | NCEI readme | `divisional-readme.txt` of the nClimDiv monthly files: the PDSI, PHDI, PMDI definitions and the 1931-1990 calibration statement. | `ncei.noaa.gov/monitoring-content/data/us/climdiv/monthly/current/divisional-readme.txt` |
 | `pdi.f` | NCEI's public Fortran (2013-04-03, 899 lines), read in full and compiled outside the repository for the comparison in D9. drought.gov: "not an exact copy of what is run on NCEI's internal servers, but represents general use version approved for public release", furnished "as is"; no licence is stated. Not vendored. | `ncei.noaa.gov/pub/data/nidis/software/ncei/palmer/pdi.f` |
 | Wells C++ (original) | `src/scpdsi.cpp` (v2.0, 5,179 lines) and the manual, from the authors' distribution. Read only. No licence is stated in the zip or the manual. Its header says it derives from NCDC `pdsi.f` and `palmcode.f`. | `greenleaf.unl.edu/downloads/scPDSI.zip` |
@@ -71,30 +78,33 @@ their terms, is in [Provenance and licence statement](#provenance-and-licence-st
 
 | # | Step | Source | Python | Rust | Deviation or note | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| 13 | Standard duration factors p = 0.897, q = 1/3 | Palmer 1965 p. 21 Eq. (20) `X = Σz/(0.309t + 2.691)`; p. 22 Eq. (24) `ΔX = z/3 - 0.103·X(i-1)`, Eq. (25) `X = X(i-1) + z/3 - 0.103·X(i-1)`. Wells 2004 p. 2337, Eq. (4): `Xi = 0.897·X(i-1) + (1/3)·Zi`; p. 2342 Eqs. (18)-(20) generalize it | `_palmer_duration.py`: `_PALMER_P = 0.897`, `_PALMER_Q = 1/3` (29-30); `from_defaults` (48) gives m = (1-p)/q, b = p/q | `palmer_pdi.rs:carry` (48) | Palmer's page prints 0.103, 0.309, 2.691 and 1/3; Wells 2004 prints 0.897. Wells Eq. (19) gives `p = 1 - m/(m+b)` and Eq. (20) `q = C/(m+b)`, with `m = -1.236`, `b = -10.764`, `C = -4` for Palmer's values (p. 2342). The Sibada R wrapper sets `PDSI.p = 0.897`, `PDSI.q = 1/3` (`R/scpdsi.R:13-14`). `pdi.f` writes the literals `.897` and `/3.` (650, 658, 673, 729); the code's `b/(m+b)` differs from them only in the last bits (D9). | V+R |
-| 14 | X1 (wet candidate), X2 (dry candidate), X3 (established spell) | Palmer 1965 p. 32: X3 is "reserved for... any wet spell or any drought which has become definitely established; i.e., X1 >= 1.00 or X2 <= -1.00". Alley 1984 p. 1103 gives the same ±1.00. **Wells 2004 p. 2337: "A spell becomes established when it reaches the threshold of ±0.5"**, because values between -0.5 and 0.5 are "normal". Wells C++ `ChooseX` (`pdsi.cpp:3581-3649`) and `CalcOneX` (`pdsi.cpp:2400`). `pdi.f` 658-705: `PX1 >= 1.` or `PX2 <= -1.` with `PX3 = 0` | pdi lineage: `_statement_200` (`_palmer_pdi.py:360`, promotes at ±1). Wells lineage: `_candidate_values` (`_palmer_wells.py:74`), `_establish_spell` (212, threshold `_SPELL_THRESHOLD = 0.5`) | pdi: `statement_200` (`palmer_pdi.rs:229`). Wells: `candidate_values` (`palmer_wells.rs:89`), `establish_spell` (253) | **The two lineages use different establishment thresholds, and each matches a published source**: ±1.0 in Palmer and Alley, ±0.5 in Wells. See D3. In the month X1 establishes a spell, `pdi.f` leaves `PX2` unassigned (658-670) and the code reproduces it; see D9. | V+R |
+| 13 | Standard duration factors p = 0.897, q = 1/3 | Palmer 1965 p. 21 Eq. (20) `X = Σz/(0.309t + 2.691)`; p. 22 Eq. (24) `ΔX = z/3 - 0.103·X(i-1)`, Eq. (25) `X = X(i-1) + z/3 - 0.103·X(i-1)`. Wells 2004 p. 2337, Eq. (4): `Xi = 0.897·X(i-1) + (1/3)·Zi`; p. 2342 Eqs. (18)-(20) generalize it | `_palmer_pdi.py`: `_PALMER_P = 0.897`, `_PALMER_Q = 1/3`; `PdiDurationFactors.from_defaults` gives m = (1-p)/q, b = p/q | `palmer_pdi.rs:carry` (48) | Palmer's page prints 0.103, 0.309, 2.691 and 1/3; Wells 2004 prints 0.897. Wells Eq. (19) gives `p = 1 - m/(m+b)` and Eq. (20) `q = C/(m+b)`, with `m = -1.236`, `b = -10.764`, `C = -4` for Palmer's values (p. 2342). The Sibada R wrapper sets `PDSI.p = 0.897`, `PDSI.q = 1/3` (`R/scpdsi.R:13-14`). `pdi.f` writes the literals `.897` and `/3.` (650, 658, 673, 729); the code's `b/(m+b)` differs from them only in the last bits (D9). | V+R |
+| 14 | X1 (wet candidate), X2 (dry candidate), X3 (established spell) | Palmer 1965 p. 32: X3 is "reserved for... any wet spell or any drought which has become definitely established; i.e., X1 >= 1.00 or X2 <= -1.00". Alley 1984 p. 1103 gives the same ±1.00. **Wells 2004 p. 2337: "A spell becomes established when it reaches the threshold of ±0.5"**, because values between -0.5 and 0.5 are "normal". Wells C++ `ChooseX` (`pdsi.cpp:3581-3649`) and `CalcOneX` (`pdsi.cpp:2400`). `pdi.f` 658-705: `PX1 >= 1.` or `PX2 <= -1.` with `PX3 = 0` | `_statement_200` (`_palmer_pdi.py:360`, promotes at ±1) | `statement_200` (`palmer_pdi.rs:229`) | **The papers give two establishment thresholds**: ±1.0 in Palmer and Alley, ±0.5 in Wells. See D3. In the month X1 establishes a spell, `pdi.f` leaves `PX2` unassigned (658-670) and the code reproduces it; see D9. | V+R |
 | 15 | Wet/dry duration factors | Wells 2004 p. 2342: "two sets of duration factors, one each for dry periods and wet periods, are required for each location"; Eqs. (18)-(20). Wells C++ `CalcOneX` (`pdsi.cpp:2416-2424`): `X3 >= 0` uses the wet factors | `_select_duration_factors` (`_palmer_pdi.py:191`); x3 == 0 uses the wet factors (`_palmer_pdi.py:194-196`) | `palmer_pdi.rs:select` (35) | Palmer 1965 has one pair of factors, and standard PDSI here uses one pair. The `X3 >= 0` tie-break is in the C++ only; Wells 2004 does not state it. | V+R |
 
 ### 4. Spell ending, backtracking, selection
 
 | # | Step | Source | Python | Rust | Deviation or note | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| 16 | Z needed to end a spell, Ze | Palmer 1965 p. 29 Eq. (28) `Ze = -2.691·X(i-1) - 1.50` (drought); p. 30 Eq. (31) `Z = -2.691·X(i-1) + 1.50` (wet). Alley 1984 p. 1103, Eqs. (12) and (13). Wells C++ `CalcOneX` (`pdsi.cpp:2441`): `ZE = (m+b)(wd·0.5 - c·X3)`, which equals `0.5·wd·(m+b) - b·X3`. `pdi.f` 620 (wet) and 630 (drought) | pdi: `_statement_180` (`_palmer_pdi.py:442`; Ze at 458) and `_statement_170` (463; Ze at 479). Wells: `_abatement_transition` (`_palmer_wells.py:118`; Ze at 148) | pdi: `statement_180` (`palmer_pdi.rs:309`), `statement_170` (323). Wells: `abatement_transition` (`palmer_wells.rs:141`) | With p = 0.897 and q = 1/3 the pdi form reproduces ±1.50. The statement numbers 170-220 are `pdi.f`'s own labels (170 at 615, 180 at 625, 190 at 638, 200 at 658, 210 at 725, 220 at 745), each verified against the code's function of that name. Wells 2004 says how backtracking works is "beyond the scope of this study" (p. 2337) and gives no Ze equation. | V+R |
-| 17 | Effective wetness/dryness U | Palmer 1965 p. 29 Eq. (29) `Uw = Z + 0.15` (ending a drought); p. 30 Eq. (32) `Ud = Z - 0.15` (ending a wet spell). Alley 1984 p. 1103, Eq. (15) and the unnumbered wet-spell form. Wells C++ `CalcOneX` (`pdsi.cpp:2443`): `newV = Z - wd·(m·0.5) + ...`. `pdi.f` 615, 625 | pdi: `Uw = z + 0.15` (`_palmer_pdi.py:447`), `Ud = z - 0.15` (468). Wells: slope × 0.5 (`_palmer_wells.py:185-187`) | pdi: `statement_180`/`170`. Wells: `palmer_wells.rs:235` | The pdi lineage uses the published 0.15; the Wells lineage uses `0.5·m` exactly (0.1545 for the standard m). Wells 2004 does not describe this change. See D5. | V (pdi) + R (Wells) |
-| 18 | Probability a spell has ended, Pe | Palmer 1965 p. 29 Eq. (30): `Pe = ΣU / (Ze + ΣU - U) × 100 = 100V/Q`, with `ΣU = 0` if negative; footnote 7. Alley 1984 p. 1103, Eq. (14); Karl 1986 pp. 81-83 describes Pe. Wells C++ `CalcOneX` (`pdsi.cpp:2442-2462`); `Prob >= 100 - tolerance` ends the spell. `pdi.f` 638-651, with exact `PRO.EQ.100.` and `PPR.GE.100.` | pdi: `_statement_190` (`_palmer_pdi.py:420`; Q 427, Pe 429). Wells: `_abatement_transition` (`_palmer_wells.py:149-157`) | pdi: `statement_190` (`palmer_pdi.rs:287`). Wells: `abatement_transition` (`palmer_wells.rs:141`) | Wells tolerance `_TOLERANCE = 1e-5` (`_palmer_wells.py:16`), as the C++ `tolerance`. | V+R |
-| 19 | Backtracking, assignment of X | Palmer 1965 p. 33: while X3 is 0, X takes X1 or X2 according to which reached zero first, applied back through the period. Alley 1984 p. 1104: "(i) assign X = X1 until X1 = 0; (ii) then assign X = X2 until X2 = 0; (iii) repeat steps (i) and (ii) until a month was reached which already had an X value assigned". Wells C++ `Backtrack` (`pdsi.cpp:3562-3578`) and `ChooseX` (3626-3640). `pdi.f` ASSIGN (792-855) and label 240 (754-766) | pdi: `_backtrack_assigned_values` (`_palmer_pdi.py:245`), `_flush_spells` (270), `_assign` (299), `_finish_up` (540). Wells: `_backtrack` (`_palmer_wells.py:80`), `_assign_period` (258) | pdi: `backtrack` (`palmer_pdi.rs:156`), `flush` (178), `assign` (192), `finish_up` (380). Wells: `backtrack` (`palmer_wells.rs:96`), `assign_period` (304) | The end-of-record flush rewrites only the months still pending. `pdi.f` never resets the main program's `k8max` (ASSIGN's `k8max = k8` at 851 sets a local), so it re-flushes months a closed spell had resolved; the code stopped reproducing that in #1665 (ADR-0030) and `pdi.f` still does; see D9. Code uses exact-zero comparisons where the C++ uses `tolerance` in `Backtrack` (`pdsi.cpp:3575`); see {doc}`palmer` "Exact-zero comparisons". | V+R |
+| 16 | Z needed to end a spell, Ze | Palmer 1965 p. 29 Eq. (28) `Ze = -2.691·X(i-1) - 1.50` (drought); p. 30 Eq. (31) `Z = -2.691·X(i-1) + 1.50` (wet). Alley 1984 p. 1103, Eqs. (12) and (13). Wells C++ `CalcOneX` (`pdsi.cpp:2441`): `ZE = (m+b)(wd·0.5 - c·X3)`, which equals `0.5·wd·(m+b) - b·X3`. `pdi.f` 620 (wet) and 630 (drought) | `_statement_180` (`_palmer_pdi.py:442`; Ze at 458) and `_statement_170` (463; Ze at 479) | `statement_180` (`palmer_pdi.rs:309`), `statement_170` (323) | With p = 0.897 and q = 1/3 the pdi form reproduces ±1.50. The statement numbers 170-220 are `pdi.f`'s own labels (170 at 615, 180 at 625, 190 at 638, 200 at 658, 210 at 725, 220 at 745), each verified against the code's function of that name. Wells 2004 says how backtracking works is "beyond the scope of this study" (p. 2337) and gives no Ze equation. | V+R |
+| 17 | Effective wetness/dryness U | Palmer 1965 p. 29 Eq. (29) `Uw = Z + 0.15` (ending a drought); p. 30 Eq. (32) `Ud = Z - 0.15` (ending a wet spell). Alley 1984 p. 1103, Eq. (15) and the unnumbered wet-spell form. Wells C++ `CalcOneX` (`pdsi.cpp:2443`): `newV = Z - wd·(m·0.5) + ...`. `pdi.f` 615, 625 | `Uw = z + 0.15` (`_palmer_pdi.py:447`), `Ud = z - 0.15` (468) | `statement_180`/`170` | The published 0.15. The Wells C++ uses `0.5·m` (0.1545 for the standard m), which Wells 2004 does not describe. See D5. | V |
+| 18 | Probability a spell has ended, Pe | Palmer 1965 p. 29 Eq. (30): `Pe = ΣU / (Ze + ΣU - U) × 100 = 100V/Q`, with `ΣU = 0` if negative; footnote 7. Alley 1984 p. 1103, Eq. (14); Karl 1986 pp. 81-83 describes Pe. Wells C++ `CalcOneX` (`pdsi.cpp:2442-2462`); `Prob >= 100 - tolerance` ends the spell. `pdi.f` 638-651, with exact `PRO.EQ.100.` and `PPR.GE.100.` | `_statement_190` (`_palmer_pdi.py:420`; Q 427, Pe 429) | `statement_190` (`palmer_pdi.rs:287`) | The library applies no tolerance. | V+R |
+| 19 | Backtracking, assignment of X | Palmer 1965 p. 33: while X3 is 0, X takes X1 or X2 according to which reached zero first, applied back through the period. Alley 1984 p. 1104: "(i) assign X = X1 until X1 = 0; (ii) then assign X = X2 until X2 = 0; (iii) repeat steps (i) and (ii) until a month was reached which already had an X value assigned". Wells C++ `Backtrack` (`pdsi.cpp:3562-3578`) and `ChooseX` (3626-3640). `pdi.f` ASSIGN (792-855) and label 240 (754-766) | `_backtrack_assigned_values` (`_palmer_pdi.py:245`), `_flush_spells` (270), `_assign` (299), `_finish_up` (540) | `backtrack` (`palmer_pdi.rs:156`), `flush` (178), `assign` (192), `finish_up` (380) | The end-of-record flush rewrites only the months still pending. `pdi.f` never resets the main program's `k8max` (ASSIGN's `k8max = k8` at 851 sets a local), so it re-flushes months a closed spell had resolved; the code stopped reproducing that in #1665 (ADR-0030) and `pdi.f` still does; see D9. Code uses exact-zero comparisons where the C++ uses `tolerance` in `Backtrack` (`pdsi.cpp:3575`); see {doc}`palmer` "Exact-zero comparisons". | V+R |
 | 20 | PDSI selection | Palmer 1965 p. 33 (rule above). Alley 1984 p. 1104 and Wells 2004 p. 2337: with no established spell, the PDSI is X1 or X2, "whichever has the largest absolute value"; with an established spell it is X3. NCEI readme: "Only one value is selected as the PDSI drought index for the month." `pdi.f` CASE (875-880) | `_record_index_values` (`_palmer_pdi.py:222`) | `palmer_pdi.rs:record` (147) | None of the opened papers says which of X1 and X2 wins a tie in absolute value; `pdi.f` CASE gives X1 (879). See D2. `_record_index_values` only stores what backtracking assigned (row 19); the largest-\|X\| comparison is in `_case` (`_palmer_pdi.py:211`) and supplies the near-real-time PMDI. | V |
-| 21 | PHDI | Karl 1986 p. 83: the PHDI "does not change sign until Pe equals 100%, and it only differs from the actual value of the PDSI when a series of months are encountered when 0 < Pe < 100%". Heim 2002 p. 1156: the X3 term "has come to be known as the Palmer Hydrological Drought Index". NCEI readme item 2. Wells C++ `getPHDI` (`pdsi.cpp:3982-3993`): PHDI = X3 when X3 is nonzero, else X. `pdi.f` 733-734, 761-763, 810-811, 843-845: the same rule | `_record_index_values` (`_palmer_pdi.py:236`); Wells lineage `_palmer_wells.py:348` | `palmer_pdi.rs:record`; `palmer_wells.rs` (403-423) | No source gives an equation labelled PHDI; the rule is `pdi.f`'s and the C++'s, consistent with Karl's and Heim's descriptions. Karl and Knight (1985), the cited PHDI atlas, was not opened. | V+R |
-| 22 | PMDI | Heddinghaus and Sabol 1991 p. 243, in words, for an operational weekly index: the modification "takes the sum of the wet and dry terms after they have been weighted by their probabilities", and equals the PDSI when the probability is 0% or 100%. Heim 2002 p. 1156: the NWS modification "allows computation of the PDSI operationally by taking the sum of the wet and dry terms after they have been weighted by their probabilities (P and 100% - P, where P = the probability that the spell is over)", citing Heddinghaus and Sabol (1991). NCEI readme item 4: "a weighted average of the wet and dry index terms, using the probability as the weighting factor". Wells C++ `getWPLM` (`pdsi.cpp:3945-3980`). `pdi.f` CASE (861-899) | `_case` (`_palmer_pdi.py:203`); `_pmdi` (`_palmer_wells.py:104`) | `palmer_pdi.rs:case` (64); `palmer_wells.rs:pmdi` (123) | **Tie behaviour matches `pdi.f` and `getWPLM`; tolerance behaviour differs from `getWPLM` only**; see D2. `pdi.f` gives every month flushed at the end of the record the final month's PMDI; the library gives each month its own ([#1666](https://github.com/monocongo/climate_indices/issues/1666), ADR-0030); see D9. Alley 1984 p. 1104 describes an earlier operational rule, from a 1983 personal communication with Heddinghaus: X3 when 0 < Pe <= 50, else the X1 or X2 of opposite sign to X3; that rule is not the weighted average and is not implemented. Heddinghaus and Sabol 1991 p. 243 describe the same rule for a drought, as the "previous system" at the Climate Analysis Center: X3 up to 50%, X1 above it. Their paper gives no rule for X3 = 0 and no tie rule; those are `pdi.f`'s. Neither function cites it. | V+R |
+| 21 | PHDI | Karl 1986 p. 83: the PHDI "does not change sign until Pe equals 100%, and it only differs from the actual value of the PDSI when a series of months are encountered when 0 < Pe < 100%". Heim 2002 p. 1156: the X3 term "has come to be known as the Palmer Hydrological Drought Index". NCEI readme item 2. Wells C++ `getPHDI` (`pdsi.cpp:3982-3993`): PHDI = X3 when X3 is nonzero, else X. `pdi.f` 733-734, 761-763, 810-811, 843-845: the same rule | `_record_index_values` (`_palmer_pdi.py:236`); for `scpdsi()`, `_calculate_scpdsi_prepared` | `palmer_pdi.rs:record` | No source gives an equation labelled PHDI; the rule is `pdi.f`'s and the C++'s, consistent with Karl's and Heim's descriptions. Karl and Knight (1985), the cited PHDI atlas, was not opened. | V+R |
+| 22 | PMDI | Heddinghaus and Sabol 1991 p. 243, in words, for an operational weekly index: the modification "takes the sum of the wet and dry terms after they have been weighted by their probabilities", and equals the PDSI when the probability is 0% or 100%. Heim 2002 p. 1156: the NWS modification "allows computation of the PDSI operationally by taking the sum of the wet and dry terms after they have been weighted by their probabilities (P and 100% - P, where P = the probability that the spell is over)", citing Heddinghaus and Sabol (1991). NCEI readme item 4: "a weighted average of the wet and dry index terms, using the probability as the weighting factor". Wells C++ `getWPLM` (`pdsi.cpp:3945-3980`). `pdi.f` CASE (861-899) | `_case` (`_palmer_pdi.py:203`), also for `scpdsi()` | `palmer_pdi.rs:case` (64) | **Tie behaviour matches `pdi.f` and `getWPLM`; tolerance behaviour differs from `getWPLM` only**; see D2. `pdi.f` gives every month flushed at the end of the record the final month's PMDI; the library gives each month its own ([#1666](https://github.com/monocongo/climate_indices/issues/1666), ADR-0030); see D9. Alley 1984 p. 1104 describes an earlier operational rule, from a 1983 personal communication with Heddinghaus: X3 when 0 < Pe <= 50, else the X1 or X2 of opposite sign to X3; that rule is not the weighted average and is not implemented. Heddinghaus and Sabol 1991 p. 243 describe the same rule for a drought, as the "previous system" at the Climate Analysis Center: X3 up to 50%, X1 above it. Their paper gives no rule for X3 = 0 and no tie rule; those are `pdi.f`'s. Neither function cites it. | V+R |
 
-### 5. Self-calibrating replacements (Wells lineage)
+### 5. Self-calibrating replacements (Wells et al. 2004)
+
+The code is `drought/_palmer_selfcal.py`, written from Wells 2004, Palmer 1965 and the
+[specification](https://github.com/monocongo/climate_indices/blob/main/docs/design/scpdsi-clean-room-spec.md), whose step numbers its comments give.
 
 | # | Step | Source | Python | Rust | Deviation or note | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| 23 | K replacement: K′ from the local climate, then Z rescaled toward targets of -4 and +4 at the 2nd and 98th percentiles of the calibration-period PDSI | Wells 2004 p. 2339, Eqs. (8) and (9): `K = K′(-4.00 / 2nd percentile)` if d < 0, `K = K′(4.00 / 98th percentile)` if d >= 0; "the PDSI must first be calculated using Z = dK′"; f_e = 2%. Wells C++ `Calibrate` (`pdsi.cpp:2242-2322`) | `_calc_scpdsi_k_factors` (`palmer.py:477`), `_calculate_scpdsi_prepared` (percentile anchors, three passes), `_rescale_scpdsi_zindex` (538; ratios at 551-552), `self_calibration.nan_safe_percentile` (108) | `self_calibration.rs:nan_safe_percentile` (79); not used for rescaling | The percentiles are taken of the calibration-period PDSI, not of Z. The code rescales Z by -4/dry and 4/wet, then reruns the recursion, for a fixed three passes; it does not guarantee final percentiles of exactly -4 and +4. The percentile definition (a truncated order statistic) is the C++ `safe_percentile`; Wells 2004 does not specify one. | V+R |
-| 24 | Self-calibrating duration factors | Wells 2004 pp. 2342-2345: separate wet and dry fits by least squares on the accumulated Z over several lengths, Eq. (21) `ΣZ = mt + b`; the dry line is shifted by changing only the y intercept (p. 2343); points are dropped from the long end until the correlation magnitude is at least 0.85, with at least four points (pp. 2344-2345); Eqs. (19)-(20) convert m and b to p and q. Wells C++ `CalcDurFact` (`pdsi.cpp:3650-3757`), `get_Z_sum` (3759-3857), `LeastSquares` (3859): windows 3, 6, 9, 12, 18, 24, 30, 36, 42, 48 months; divided by ±4 | `self_calibration.duration_factors` (404), `extreme_z_sum` (187), `_highest_reasonable` (142), `least_squares_fit` (289); `palmer.py:_scpdsi_duration_factors` (933) | `self_calibration.rs`: `duration_factors` (267), `extreme_z_sum` (116), `highest_reasonable` (88), `least_squares_fit` (162) | The 0.85 threshold and four-point minimum are in the paper. The 1.25 "reasonable" filter on the wet side and the list of monthly window lengths (3 to 48 months) are in the C++ only; the paper's example uses ten points (p. 2345) but its text does not list the lengths or the filter. Weekly window sets are not ported. | V+R |
-| 25 | The Wells spell recursion | Wells 2004 p. 2342, Eqs. (18)-(20): `Xt = (1 - m/(m+b))·X(t-1) + C·Zt/(m+b)`, using the m and b of the spell being tracked. Wells C++ `CalcOneX`, `ChooseX`, `Backtrack` (rows 14-19) | `_palmer_wells.py:calculate` (286) | `palmer_wells.rs:calculate` (363) | `dryc = 1 - drym/(drym + wetb)` in the C++ (`pdsi.cpp:3596`; the original has it too, `scpdsi.cpp:3913`) pairs the dry slope with the **wet** intercept, which is not what Eq. (19) gives for the dry spell. The Python reproduces the C++ on purpose (the `DurationFactors.from_fitted` comment at `_palmer_duration.py:102-105`). See D6. | V+R |
-| 26 | Rescaling passes | Wells 2004 p. 2339: "the 2d and 98th percentile of PDSI values are used to compute K with (9), and then the PDSI is recomputed"; the step list on p. 2345 has the percentile step (5-6) once. Sibada's Rcpp entry point `Rext_PDSI_mon` calls `Calibrate()` three times (`pdsi_ext.cpp:268-269`); the commented-out `SCMonthlyPDSI` in `pdsi.cpp` (1292-1433) calls it once (1407), as does the original `SCMonthlyPDSI` (`scpdsi.cpp:1825`) | `_calculate_scpdsi_prepared` (`rescale_passes = 3`) | none (loop is Python) | **The paper and the original C++ apply one rescale; the Sibada port applies three.** The repository follows the port, matching its oracle at `atol = 5e-5`. See D7. | V+R |
+| 23 | K replacement: K′ from the local climate, then K rescaled so that the 2nd and 98th percentiles of the calibration-period PDSI move to -4 and +4 | Wells 2004 p. 2337, Eq. (1), and p. 2339, Eqs. (8) and (9): `K = K′(-4.00 / 2nd percentile)` if d < 0, `K = K′(4.00 / 98th percentile)` if d >= 0; "the PDSI must first be calculated using Z = dK′"; f_e = 2% | `self_calibrated_palmer` (steps 1-3, 11 and 12), `_percentile` | none (Python on both backends) | The percentiles are taken of the calibration-period PDSI, not of Z. The paper names no percentile method; the code interpolates (OC-23). The index is computed again after the rescaling, so its percentiles are near -4 and +4, not exactly on them. | V+M |
+| 24 | Self-calibrating duration factors | Wells 2004 pp. 2342-2345: separate wet and dry fits by least squares on the accumulated Z over several lengths, Eq. (21) `ΣZ = mt + b`; the line is shifted by changing only the y intercept (p. 2343); points are dropped from the long end until the correlation magnitude is at least 0.85, with at least four points (pp. 2344-2345); Eqs. (19)-(20) convert m and b to p and q | `self_calibrated_palmer` (steps 4 and 5), `_side_factors` (steps 6 to 9) | none (Python on both backends) | The paper gives neither the interval lengths (OC-05) nor the rule for the most extreme wet sum (OC-06). The code takes the largest wet sum, as it takes the smallest dry sum, and discards none. | V+M |
+| 25 | The spell recursion with those factors | Wells 2004 p. 2342, Eqs. (18)-(20): `Xt = p·X(t-1) + q·Zt`, with the p and q of the kind of spell. The mechanics (X1, X2, X3, the end of a spell, backtracking) are Palmer 1965 pp. 28-33, because Wells 2004 leaves them out (p. 2337) | `index_from_anomalies` (step 10) | `palmer_selfcal.rs:index_from_anomalies` | A spell is established at ±1.0, as in Palmer (OC-13; see D3). X1 uses the wet pair, X2 the dry pair, and X3 the pair of its own sign (OC-14; see D6). The effective-moisture offset is Palmer's derivation with the fitted factors, `0.5·(1 - p)/q` (OC-15; see D5). With p = 0.897 and q = 1/3 the recursion equals the `pdi.f` recursion on Palmer's Table 12 (`tests/test_palmer_literature.py`). | V+M |
+| 26 | Rescaling passes | Wells 2004 p. 2339: "the 2d and 98th percentile of PDSI values are used to compute K with (9), and then the PDSI is recomputed"; the step list on p. 2345 has the percentile step (5-6) once | `self_calibrated_palmer` (step 13); `scpdsi()` returns `rescale_passes = 1` | none (Python on both backends) | One pass, as in the paper, with the duration factors of the first calculation (OC-10). See D7. | V |
 
 ## Differences found while tracing
 
@@ -134,8 +144,9 @@ established case; the library does not apply that tolerance.
 
 **D3. Spell-establishment threshold.** Palmer 1965 (p. 32) and Alley 1984
 (p. 1103) establish a spell at X1 >= 1.00 or X2 <= -1.00, which the pdi lineage
-follows. Wells 2004 (p. 2337) states ±0.5 as the threshold for the SC-PDSI,
-which the Wells lineage follows. Both are published; this is a method choice.
+follows. Wells 2004 (p. 2337) states ±0.5 as the threshold for the SC-PDSI. Both
+are published; this is a method choice. `scpdsi()` used ±0.5 up to v3.4.1 and uses
+Palmer's ±1.0 since #1765 (OC-13).
 
 **D4. Citation error.** `self_calibration.py:3` named the third author of Wells
 et al. (2004) "Wilhite"; every other mention says Hayes. Fixed in this PR.
@@ -145,20 +156,23 @@ effective-moisture definitions. The Wells C++ uses `0.5·m`, which is 0.1545 for
 the standard m. Wells 2004 does not describe the change, so it rests on the
 reference code alone. The original C++ has the same `0.5·m` (`scpdsi.cpp:2819`),
 so it is not an artefact of the port.
+`scpdsi()` keeps half the fitted slope since #1765, for another reason: Palmer's own
+derivation of 0.15 (p. 29) gives it when the fitted factors replace his (OC-15).
 
 **D6. Wet intercept in the dry coefficient.** The Wells C++ computes the dry
 carry coefficient with `wetb`, where Wells 2004 Eq. (19) would use the dry
 intercept. The original C++ has it too (`scpdsi.cpp:3913`), so it is not an
-artefact of the port. The repository keeps it deliberately to match the oracle. It
-is a candidate defect in the comparator lineage, for REFIMPL-06.
+artefact of the port. It is a candidate defect in the comparator lineage, for
+REFIMPL-06. `scpdsi()` kept it up to v3.4.1 to match the oracle. Since #1765 the dry
+coefficient uses the dry intercept, as Eq. (19) does.
 
 **D7. Number of rescaling passes.** Wells 2004 describes one percentile rescale
 (pp. 2339, 2345), and the original C++ `SCMonthlyPDSI` calls `Calibrate()` once
 (`scpdsi.cpp:1825`). The three passes are the Sibada port's own
-(`pdsi_ext.cpp:268-269`), so `rescale_passes = 3` in
-`climate_indices.drought.palmer._calculate_scpdsi_prepared()` follows the port.
-REFIMPL-33 kept three passes
+(`pdsi_ext.cpp:268-269`). `scpdsi()` followed the port up to v3.4.1, and REFIMPL-33
+kept three passes for that code
 ([decision and measurement](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/scpdsi-decisions.md)).
+Since #1765 it makes one, as the paper does.
 
 **D8. Karl 1986 prints K′ differently.** Karl 1986 p. 78, Eq. (13), shows
 `K′ = 1.5·log10[(PE+R+RO)/(P+L)] + 2.8·D̄⁻¹ + 0.5`, with the 2.8 outside the
@@ -220,6 +234,11 @@ REFIMPL-46 ([#1661](https://github.com/monocongo/climate_indices/issues/1661)); 
   ([#1663](https://github.com/monocongo/climate_indices/issues/1663)). The X2 behaviour stays:
   nClimDiv agrees with it better than with updating X2.
 
+**D10. The new self-calibrating path against the earlier one.** The
+[measured differences](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/scpdsi-cleanroom-differences.md)
+on the 344 climate divisions attribute them to the rules above. The largest cause is a
+filter on the wet sums that the C++ has and neither paper describes.
+
 ## History
 
 From `git log --follow` on the Palmer module and its successors.
@@ -240,6 +259,8 @@ From `git log --follow` on the Palmer module and its successors.
 | 2026-10-08 | `fc27e35e`, `257e2ea5`, `140558f4` | Rust ports of the water balance, then the Z-Index, pdi, Wells and self-calibration kernels; Python dispatch and PyO3 bindings (RUST-008). |
 | 2026-10-19 | `87be2477` | Crate renamed from `climate-core` to `climate-indices`. |
 | 2026-11-03 | `a525f367` | Moved into the `drought` package. |
+| 2026-12-07 | `96bdfd2f` | [Specification](https://github.com/monocongo/climate_indices/blob/main/docs/design/scpdsi-clean-room-spec.md) of the self-calibrating index written from the two papers only (#1765). |
+| 2026-12-25 | `09d0159a` | `_palmer_selfcal.py` written from the specification and the papers. The earlier modules (`self_calibration.py`, `_palmer_wells.py`, `_palmer_duration.py`) and their Rust ports are removed after it. |
 
 ## Provenance and licence statement
 
@@ -254,18 +275,31 @@ It gives no legal opinion and changes no licence.
 | Path | Evidence in the repository | Maintainer's account |
 | --- | --- | --- |
 | Standard (`pdsi()`: `drought/_palmer_pdi.py`, `drought/palmer.py`) | `cccf6ff9` carries the NOAA public-domain notice and commented MATLAB-syntax lines that load `NCDC_soilcnst.txt`. `0b15ec8c` is a "new translation of pdinew.f". `749ddf09` has docstrings "Translated from statement ... in NCEI's pdi.f". | The 2017 code was ported from code obtained from NCEI or drought.gov. The 2023 re-addition was translated from NCEI's `pdi.f`; the exact file version is not confirmed. |
-| Self-calibrating (`drought/self_calibration.py`, `drought/_palmer_wells.py`, `drought/_palmer_duration.py`, the scPDSI functions of `drought/palmer.py`) | `d0a3a401` says it was "Traced directly from the Wells, Goddard &amp; Hayes reference C++ implementation (`Sibada/scPDSI` on GitHub, GPLv3 — used here for algorithm reference only...)". The plan for `self_calibration.py` (`d61d4e5a`, also removed in `2ee0f18b`) says "Every function is a faithful port of the reference C++ (`Sibada/scPDSI`, GPLv3, algorithm reference only...)". `self_calibration.py` calls itself "a faithful port of the reference implementation" and names its C++ functions. D6, D7 and parts of row 24 are behaviour that the paper does not give. | Written by reading the `Sibada/scPDSI` source. |
-| Rust kernels | `257e2ea5`: "line-by-line ports of the Python reference". | The ports share the source history of their respective Python paths. |
+| Self-calibrating, up to v3.4.1 (`drought/self_calibration.py`, `drought/_palmer_wells.py`, `drought/_palmer_duration.py`, the scPDSI functions of `drought/palmer.py`) | `d0a3a401` says it was "Traced directly from the Wells, Goddard &amp; Hayes reference C++ implementation (`Sibada/scPDSI` on GitHub, GPLv3 — used here for algorithm reference only...)". The plan for `self_calibration.py` (`d61d4e5a`, also removed in `2ee0f18b`) says "Every function is a faithful port of the reference C++ (`Sibada/scPDSI`, GPLv3, algorithm reference only...)". `self_calibration.py` calls itself "a faithful port of the reference implementation" and names its C++ functions. D6, D7 and parts of row 24 are behaviour that the paper does not give. | Written by reading the `Sibada/scPDSI` source. |
+| Self-calibrating, since #1765 (`drought/_palmer_selfcal.py`) | The [specification](https://github.com/monocongo/climate_indices/blob/main/docs/design/scpdsi-clean-room-spec.md) names its two sources and records each decision that the papers leave open. The module and its tests were committed (`09d0159a`) before the first comparison with the earlier path. | Written from Wells et al. (2004), Palmer (1965) and the specification, without consulting other implementations of the index. |
+| Rust kernels | `257e2ea5`: "line-by-line ports of the Python reference". `palmer_selfcal.rs` is a port of `_palmer_selfcal.py`. | The ports share the source history of their respective Python paths. |
 | scPDSI oracle arrays | `tests/fixture/palmer/provenance.json`: produced by running the `Sibada/scPDSI` C++ outside the repository; only numeric arrays are committed. So the oracle comparison is not independent of the source the path was written from. | n/a |
 
 Where the design commit, `provenance.json` or the docstrings say "reference C++",
 the code meant is the Sibada port. It is not the authors' original C++, which the
 repository first records as read for this record (REFIMPL-26), after the
 self-calibrating path was written.
-`_palmer_wells.py` cites Wells et al. (2004) for the method; the paper was not the
+`_palmer_wells.py` cited Wells et al. (2004) for the method; the paper was not the
 only input.
 
+### Statement since #1765
+
+Status: **proposed**. It needs the maintainer's approval.
+
+> The self-calibrating path of `climate_indices` was written from Wells et al. (2004),
+> Palmer (1965) and a specification derived from those two papers, without consulting
+> other implementations of the index. Releases up to v3.4.1 contain an earlier path
+> that was written with reference to the source of `Sibada/scPDSI` (GPL-3); its licence
+> terms remain undetermined.
+
 ### Statement for the paper
+
+This statement covers the releases up to v3.4.1, which the paper describes.
 
 > The standard Palmer path of `climate_indices` follows the NCEI `pdi.f` lineage.
 > It was ported in 2017 from code obtained from NCEI or drought.gov (including a
@@ -285,9 +319,8 @@ only input.
 - The redistribution terms of NCEI's Fortran and the exact version followed
   (REFIMPL-06, [#1608](https://github.com/monocongo/climate_indices/issues/1608)).
 - The licence of the authors' original C++ (#1608).
-- The licence terms for the self-calibrating path given its use of `Sibada/scPDSI` as a source reference.
-  Issue [#1765](https://github.com/monocongo/climate_indices/issues/1765) tracks a clean-room rewrite.
-  Update this statement after the rewrite merges.
+- The licence terms for the self-calibrating path of the releases up to v3.4.1, given its use of
+  `Sibada/scPDSI` as a source reference. Later versions do not contain that path (#1765).
 
 ## Unresolved rows
 

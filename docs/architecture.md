@@ -93,11 +93,12 @@ The lazy `__getattr__` avoids initialization cycles with the adapters.
 Generic `standardized_index` and `fit_diagnostics` functions and shared PET implementations remain here for now.
 KBDI stays in `fire`; EDI stays in `flood`.
 
-The five old public module paths are warning-emitting `sys.modules` identity aliases until removal in 4.0.0.
+Four of the five old public module paths are warning-emitting `sys.modules` identity aliases until removal in 4.0.0.
 They preserve monkeypatch behavior and old public-module pickle lookups during the deprecation period.
+The fifth, `self_calibration`, was removed with the module it named (#1765).
 The four old private `_palmer_*` paths have no aliases.
 See [ADR-0027](adr/0027-drought-namespace-and-module-migration.md) for the complete module table.
-Unless stated otherwise, the short module names `indices`, `palmer`, `eto`, `pm_eto`, and `self_calibration` below refer to `drought` modules.
+Unless stated otherwise, the short module names `indices`, `palmer`, `eto`, and `pm_eto` below refer to `drought` modules.
 
 ### Shared domain vocabulary
 
@@ -542,34 +543,31 @@ planned and can reopen if a Rust user needs them.
 
 The Palmer family ports its loops and state machines. Dispatch for every stage
 lives in `palmer.py`, which owns `pdsi()` and `scpdsi()`; the private
-`_palmer_pdi`, `_palmer_wells`, and `self_calibration` functions stay pure
+`_palmer_pdi` and `_palmer_selfcal` functions stay pure
 Python and remain the oracle when called directly:
 
 | Python seam | Rust kernel (`climate-indices`) |
 |---|---|
 | `palmer._calc_water_balances` (with `_calc_potential_loss`, `_calc_recharge`) | `palmer::water_balance` |
-| `palmer._calc_k_prime_and_dbar` (PDSI K factors and scPDSI K-prime) | `palmer_zindex::k_prime_and_dbar` |
+| `palmer._calc_k_prime_and_dbar` (PDSI K factors) | `palmer_zindex::k_prime_and_dbar` |
 | `palmer._calc_raw_zindex` (with `_calc_cafec_zindex`) | `palmer_zindex::raw_zindex` |
 | `_palmer_pdi.calculate`, from `_calculate_pdsi_prepared` | `palmer_pdi::calculate` |
-| `self_calibration.duration_factors`, from `_calculate_scpdsi_prepared` | `self_calibration::duration_factors` |
-| `_palmer_wells.calculate`, from `_calculate_scpdsi_prepared` | `palmer_wells::calculate` |
+| `_palmer_selfcal.index_from_anomalies`, from `_calculate_scpdsi_prepared` | `palmer_selfcal::index_from_anomalies` |
 
 The CAFEC ratios (`_calc_cafec_coefficients`), the T ratio
-(`_calc_zindex_factors`), the K-factor normalization in `_calc_kfactors`, and the
-scPDSI percentile rescaling (`nan_safe_percentile`, `_rescale_scpdsi_zindex`) stay
+(`_calc_zindex_factors`) and the K-factor normalization in `_calc_kfactors` stay
 in Python for the fire indices' reason: each is one NumPy expression. So do the
-`DurationFactors`/`PdiDurationFactors` validation, the scPDSI K-prime finiteness
-check, masks, fully-missing-cell NaNs, and logging; the Wells kernel takes the
-recurrence coefficients Python derived. The PDI state machine Python vectorizes
+`PdiDurationFactors` validation, masks, fully-missing-cell NaNs, and logging. For
+scPDSI only the recursion is ported, because its two runs take about 70% of the time
+of the self-calibrating core; the rest of the core (K-prime, the duration factors and
+the percentiles) stays in Python on both backends. The PDI state machine Python vectorizes
 across cells partitions every cell into exactly one branch each month, so the
 kernel runs it one cell at a time with the same branch order and exact-zero
 comparisons. A scalar AWC goes to Rust only when it is a Python `int`/`float` or
 an `np.float64` (other scalars keep their NumPy type promotion in Python), and an
 array AWC only when it is one plain float64 value per cell. An infinite Z value
-and a calibration Z series too short for the longest rolling window keep the
-Python path, which raises its own error; the kernels' abatement and least-squares
-failures raise `_native.NoConvergenceError`, which `_native_backend` re-raises as
-the `ConvergenceError` the Python path raises. The native water balance releases its
+keeps the `pdi.f` recursion in Python, which raises its own error; the
+self-calibrating recursion treats it as a missing month on both paths. The native water balance releases its
 unused Python output placeholders before allocating Rust outputs; its inputs are
 still copied before releasing the GIL. The K-prime and raw Z-index stages borrow
 the CAFEC arrays with the GIL held, avoiding five full-record copies per stage.
@@ -964,15 +962,12 @@ climate_indices/
 │   │   ├── indices.py            # Direct NumPy API
 │   │   ├── palmer.py             # Palmer drought indices
 │   │   ├── _palmer_common.py     # Shared private Palmer helpers
-│   │   ├── _palmer_duration.py   # Private duration-factor helpers
 │   │   ├── _palmer_pdi.py        # Private PDSI recursion
-│   │   ├── _palmer_wells.py      # Private Wells recursion
-│   │   ├── self_calibration.py   # scPDSI duration-factor fitting
+│   │   ├── _palmer_selfcal.py    # Private self-calibrating core
 │   │   ├── eto.py               # Thornthwaite and Hargreaves PET
 │   │   └── pm_eto.py            # Penman-Monteith PET and input types
 │   ├── indices.py                # Deprecated identity alias
 │   ├── palmer.py                 # Deprecated identity alias
-│   ├── self_calibration.py       # Deprecated identity alias
 │   ├── eto.py                    # Deprecated identity alias
 │   ├── pm_eto.py                 # Deprecated identity alias
 │   ├── compute.py                # Shared computation algorithms

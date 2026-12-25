@@ -28,9 +28,11 @@ replacement; `spi()` writes it on its `DataArray` output.
 **What a user sees:** the drought implementation modules now live under
 `climate_indices.drought`.
 Starting in 3.3.0, imports from `climate_indices.indices`, `climate_indices.palmer`,
-`climate_indices.self_calibration`, `climate_indices.eto`, and
-`climate_indices.pm_eto` emit `ClimateIndicesDeprecationWarning`.
-These five paths remain identity aliases until their removal in 4.0.0.
+`climate_indices.eto`, and `climate_indices.pm_eto` emit
+`ClimateIndicesDeprecationWarning`.
+These four paths remain identity aliases until their removal in 4.0.0.
+A fifth, `climate_indices.self_calibration`, was removed with its module; see
+[Rewritten self-calibrating Palmer index](#rewritten-self-calibrating-palmer-index-after-341).
 
 Old and new imports resolve to the same module, so monkeypatches affect both paths.
 Old pickle records that name these public paths can still resolve during this period.
@@ -94,6 +96,36 @@ keeps `--calibration_start_year`/`--calibration_end_year` and adds
 outputs retain the existing `calibration_start_year`/`calibration_end_year`
 attributes alongside the canonical names; their history entry still records the
 timescale, not calibration years. No numerical behavior changes.
+
+## Rewritten self-calibrating Palmer index (after 3.4.1)
+
+**What a user sees:** `climate_indices.drought.palmer.scpdsi()` gives different values.
+Its self-calibrating part was written again from Wells et al. (2004) and Palmer (1965)
+([#1765](https://github.com/monocongo/climate_indices/issues/1765)). On the 344 U.S.
+climate divisions the scPDSI differs from that of v3.4.1 by 0.10 in the median month and
+by 1.38 at the 95th percentile, and 23% of the months change class. The
+[record of the differences](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/scpdsi-cleanroom-differences.md)
+names the causes. `pdsi()` does not change.
+
+- `rescale_passes` in the returned parameters is 1; it was 3.
+- `scpdsi()` still raises `ConvergenceError` for a location that it cannot calibrate. That
+  includes a calibration period without 12 consecutive months of data, which raised
+  `InsufficientDataError` before.
+- Some locations that raised `ConvergenceError` or `InsufficientDataError` now give values
+  with a `ClimateIndicesWarning`, which says what `scpdsi()` used in place of the step that
+  the data do not support. One case is a side, wet or dry, with no usable duration factors;
+  another is a calibration period too short for the longest of the ten intervals (48 months).
+- A month missing outside the calibration period is NaN, and the next month starts with no
+  spell. Before, the recursion continued across it.
+- The module `climate_indices.drought.self_calibration` and its deprecated alias
+  `climate_indices.self_calibration` are removed.
+
+**How to detect it:** search your code for `scpdsi(` and for `self_calibration`.
+
+**What to change:** compute stored scPDSI series again, and do not join values from the two
+implementations in one series. For the duration factors of a location, use the parameters
+that `scpdsi()` returns (`wetm`, `wetb`, `drym`, `dryb`). The removed module has no other
+public replacement. To reproduce earlier values, use `climate_indices` 3.4.1.
 
 ## Pearson zero-mass correction in 3.3.0
 
