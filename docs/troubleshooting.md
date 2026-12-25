@@ -258,14 +258,21 @@ result_np = indices.spi(
 
 ```python
 # resample weekly to monthly using sum aggregation (for precipitation)
-da_monthly = da.resample(time="MS").sum()
+da_monthly = da.resample(time="MS").sum(skipna=False)
 result = indices.spi(da_monthly, scale=6, distribution=indices.Distribution.gamma)
 
 # for twelve-hourly to daily (e.g., temperature, use mean)
-da_daily = da.resample(time="D").mean()
+da_daily = da.resample(time="D").mean(skipna=False)
 ```
 
-**Note:** Choose aggregation method based on variable type:
+xarray skips NaN by default. Without `skipna=False`, a month with some missing values
+gets a total that is too low, and a month with only missing values gets zero, which
+the index reads as a month with no rain. A daily mean covers only part of the day.
+`skipna=False` does not find rows that are absent from the file, so check that the
+time axis is complete before you resample. See
+[Finite missing-value codes](data_requirements.md#finite-missing-value-codes).
+
+**Note:** Choose aggregation method based on variable type, and pass `skipna=False` to each:
 
 - Precipitation: `sum()`
 - Temperature: `mean()`

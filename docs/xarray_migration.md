@@ -492,9 +492,15 @@ result = spi(da_sorted, scale=6, distribution=Distribution.gamma)
 
 ```python
 # resample weekly to monthly using sum aggregation
-da_monthly = da.resample(time="MS").sum()
+da_monthly = da.resample(time="MS").sum(skipna=False)
 result = spi(da_monthly, scale=6, distribution=Distribution.gamma)
 ```
+
+xarray skips NaN by default. Without `skipna=False`, a month with some missing values
+gets a total that is too low, and a month with only missing values gets zero, which
+the index reads as a month with no rain. `skipna=False` does not find rows that are
+absent from the file, so check that the time axis is complete before you resample. See
+[Finite missing-value codes](data_requirements.md#finite-missing-value-codes).
 :::
 
 ### 4. Unsupported calendar or calendar origin
