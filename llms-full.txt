@@ -3409,7 +3409,7 @@ are measured on macOS arm64
 | `gamma_ks_statistics` | `gamma_ks_statistics` | 0.000e+00 | 0.000e+00 |
 | `hargreaves` | `hargreaves` | 4.441e-16 | 1.975e-16 |
 | `palmer_pdsi` | `palmer_k_prime`, `palmer_pdi`, `palmer_raw_zindex`, `palmer_water_balance` | 0.000e+00 | 0.000e+00 |
-| `palmer_scpdsi` | `palmer_k_prime`, `palmer_raw_zindex`, `palmer_water_balance`, `palmer_wells`, `scpdsi_duration_factors` | 0.000e+00 | 0.000e+00 |
+| `palmer_scpdsi` | `palmer_raw_zindex`, `palmer_selfcal`, `palmer_water_balance` | 0.000e+00 | 0.000e+00 |
 | `lmoments_censored` | `samlmu_censored` | 0.000e+00 | 0.000e+00 |
 | `pci` | `pci` | 0.000e+00 | 0.000e+00 |
 | `pearson_ks_statistics` | `pearson_ks_statistics` | 3.331e-16 | 1.830e-15 |

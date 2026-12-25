@@ -12,7 +12,6 @@ import os
 import platform
 import subprocess  # nosec B404 # runs only git, with literal arguments and no shell
 import sys
-from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import patch
 
@@ -23,10 +22,8 @@ DESTINATION = ROOT / "crates/climate-indices/tests/fixtures/palmer_reference.txt
 SOURCES = (
     "drought/palmer.py",
     "drought/_palmer_common.py",
-    "drought/_palmer_duration.py",
     "drought/_palmer_pdi.py",
-    "drought/_palmer_wells.py",
-    "drought/self_calibration.py",
+    "drought/_palmer_selfcal.py",
     "_calibration_period.py",
     "utils.py",
     "compute.py",
@@ -34,7 +31,7 @@ SOURCES = (
 
 # The Python revision the checked-in values were generated from. A change to any
 # listed source file is a regeneration decision: review it, then update this.
-SOURCE_REVISION = "159d3bc5"
+SOURCE_REVISION = "7822082c"
 
 
 # Block extension imports before importing any climate_indices module.
@@ -57,9 +54,9 @@ def generate() -> None:
         )
 
     from climate_indices import compute
-    from climate_indices.drought import palmer, self_calibration
-    from climate_indices.drought._palmer_duration import DurationFactors
+    from climate_indices.drought import palmer
     from climate_indices.drought._palmer_pdi import PdiDurationFactors
+    from climate_indices.drought._palmer_selfcal import DurationFactors
 
     assert palmer._native is None and compute._native is None
     expected = ROOT / "src/climate_indices/drought/palmer.py"
@@ -119,49 +116,26 @@ def generate() -> None:
     z[[0, 35, 72, 118], 1] = np.nan
     save("recursion.z", z, "dimensionless Palmer Z-Index; axes=(month, cell)")
     for label, factors in (
-        ("default", DurationFactors.from_defaults()),
-        ("asymmetric", DurationFactors.from_fitted(0.3, 2.6, 0.4, 2.5)),
+        ("default", PdiDurationFactors.from_defaults()),
+        ("asymmetric", PdiDurationFactors.from_fitted(0.3, 2.6, 0.4, 2.5)),
     ):
-        for name, value in asdict(factors).items():
-            unit = "dimensionless (one-month recurrence)"
-            save(f"factors.{label}.{name}", np.array([value]), unit)
-        pdi = palmer._pdi_recursion(
-            z.reshape(10, 12, 3), PdiDurationFactors.from_fitted(factors.wetm, factors.wetb, factors.drym, factors.dryb)
-        )
-        wells = [palmer._wells_recursion(z[:, i], factors) for i in range(3)]
-        for index, name in enumerate(("pdsi", "phdi", "pmdi")):
+        m_and_b = np.array([factors.wetm, factors.wetb, factors.drym, factors.dryb])
+        save(f"factors.{label}.pdi", m_and_b, "wetm, wetb, drym, dryb")
+        dry, wet = factors.drym + factors.dryb, factors.wetm + factors.wetb
+        p_and_q = DurationFactors(p_dry=factors.dryb / dry, q_dry=1.0 / dry, p_wet=factors.wetb / wet, q_wet=1.0 / wet)
+        save(f"factors.{label}.selfcal", np.array(p_and_q), "p_dry, q_dry, p_wet, q_wet")
+        pdi = palmer._pdi_recursion(z.reshape(10, 12, 3), factors)
+        for name in ("pdsi", "phdi", "pmdi"):
             save(f"pdi.{label}.{name}", getattr(pdi, name).reshape(120, 3), "dimensionless; axes=(month, cell)")
+        with np.errstate(all="ignore"):
+            selfcal = [palmer._selfcal_recursion(z[:, i], p_and_q) for i in range(3)]
+        for name in selfcal[0]._fields:
+            unit = "percent" if name == "probability" else "dimensionless"
             save(
-                f"wells.{label}.{name}",
-                np.column_stack([result[index] for result in wells]),
-                "dimensionless; axes=(month, cell)",
+                f"selfcal.{label}.{name}",
+                np.column_stack([getattr(series, name) for series in selfcal]),
+                f"{unit}; axes=(month, cell)",
             )
-
-    for i in range(2):
-        for label, sign in (("wet", self_calibration.WET_SIGN), ("dry", self_calibration.DRY_SIGN)):
-            save(
-                f"duration.{i}.{label}",
-                np.array(self_calibration.duration_factors(z[:, i], sign)),
-                "m: Z-Index / (severity * month); b: Z-Index / severity",
-            )
-
-    samples = np.array(
-        [
-            [5.0, np.nan, 1.0, 3.0, 2.0, 4.0, -2.0, 0.0, 5.0],
-            [np.nan] * 9,
-            [7.0] + [np.nan] * 8,
-        ]
-    )
-    fractions = np.array([0.0, 0.02, 0.1, 0.5, 0.98, 1.0])
-    save("percentile.samples", samples, "dimensionless synthetic values; axes=(case, sample)")
-    save("percentile.fractions", fractions, "dimensionless fraction, not percent")
-    save(
-        "percentile.expected",
-        np.array(
-            [[self_calibration.nan_safe_percentile(sample, fraction) for fraction in fractions] for sample in samples]
-        ),
-        "dimensionless order statistic; axes=(case, fraction)",
-    )
 
     header = f"""# Palmer standalone Rust regression fixtures.
 # Classification: Python regression, NOT external or independent scientific validation.
@@ -198,13 +172,9 @@ def generate() -> None:
 # and consecutive gaps, and a fully missing cell. Both recursions use the same Z.
 # Cell 0 alternates rapidly; cell 1 has 24-month wet/dry regimes with rational noise.
 # pdi.*: climate_indices.drought._palmer_pdi.calculate through _pdi_recursion, flattened from (10, 12, 3).
-# wells.*: climate_indices.drought._palmer_wells.calculate through _wells_recursion, once per cell.
-# factors.*: climate_indices.drought._palmer_duration.DurationFactors default and asymmetric coefficients.
-# PDI uses b/(m+b); Wells uses the stored Python-derived complement coefficients.
-# duration.*: climate_indices.drought.self_calibration.duration_factors on each finite recursion.z cell,
-# using all 120 periods, omitting NaN periods. Each pair is (m, b), wet and dry.
-# percentile.*: climate_indices.drought.self_calibration.nan_safe_percentile, truncated ranks, not interpolated.
-# Padded NaN samples also represent all-missing and one-value cases.
+# selfcal.*: climate_indices.drought._palmer_selfcal.index_from_anomalies through _selfcal_recursion, once per cell.
+# factors.*: default and asymmetric duration factors, as (m, b) for the pdi.f recursion and as
+# p = b/(m+b), q = 1/(m+b) for the self-calibrating one.
 """
     DESTINATION.parent.mkdir(parents=True, exist_ok=True)
     DESTINATION.write_text(header + "\n" + "\n".join(sections), encoding="utf-8")

@@ -292,15 +292,4 @@ INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
-
-========================================================================================================================
-Provenance notice for the self-calibrating Palmer kernels
-
-The self-calibrating Palmer path (scPDSI), including its Rust ports in
-crates/climate-indices/src/palmer_wells.rs and
-crates/climate-indices/src/self_calibration.rs, was written with reference to the
-source of Sibada/scPDSI (GPL-3), a port of the Wells, Goddard and Hayes C++. It is not
-a clean-room implementation. The project does not vendor the upstream Sibada/scPDSI
-source files. The licence terms for this implementation remain undetermined.
-See https://github.com/monocongo/climate_indices/blob/main/docs/licensing.md#palmer-provenance
 ```
