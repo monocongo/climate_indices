@@ -660,7 +660,11 @@ def test_negative_gamma_calibration_preserves_numpy_invalid_policy(monkeypatch, 
     recorded = []
     for backend in (_Recorder(native), None):
         monkeypatch.setattr(compute, "_native", backend)
-        with warnings.catch_warnings(record=True) as caught, np.errstate(all="ignore", invalid=policy):
+        with (
+            conftest.native_errstate(),
+            warnings.catch_warnings(record=True) as caught,
+            np.errstate(all="ignore", invalid=policy),
+        ):
             warnings.simplefilter("always")
             if policy == "raise":
                 with pytest.raises(FloatingPointError, match="invalid value encountered in log"):

@@ -981,7 +981,7 @@ def test_unbounded_calibration_values_keep_the_python_fit(monkeypatch, precips_m
     for fit in (compute.pearson_parameters, compute.loglogistic_parameters):
         recorder = _Recorder(native)
         monkeypatch.setattr(compute, "_native", recorder)
-        with np.errstate(all="ignore"):
+        with conftest.native_errstate():
             fit(values, _DATA_START, 1981, 2010, _MONTHLY)
         # Pearson's goodness-of-fit check scores through the CDF kernel
         expected = {"pearson_cdf"} if fit is compute.pearson_parameters else set()
@@ -991,7 +991,7 @@ def test_unbounded_calibration_values_keep_the_python_fit(monkeypatch, precips_m
 def test_float32_and_masked_blocks_keep_the_python_fit(monkeypatch, precips_mm_monthly):
     recorder = _Recorder(native)
     monkeypatch.setattr(compute, "_native", recorder)
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate():
         compute.pearson_parameters(precips_mm_monthly.astype(np.float32), _DATA_START, 1981, 2010, _MONTHLY)
         compute.loglogistic_parameters(np.ma.masked_less(precips_mm_monthly, 1.0), _DATA_START, 1981, 2010, _MONTHLY)
     # Pearson's goodness-of-fit check scores through the CDF kernel
