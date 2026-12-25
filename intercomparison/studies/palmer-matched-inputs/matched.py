@@ -21,6 +21,8 @@ construction, so this tests the water balance, the weighting and the recursion *
 
 NCEI's files are not in the repository: ``INPUTS`` holds their digests. ``--inputs`` names a directory that has them.
 
+The record needs the recursion that ``scpdsi()`` used before #1765, so reproduce it at the ``v3.4.1`` tag.
+
 usage:
     matched.py --inputs DIR [--results DIR] [--allow-dirty]
         writes RESULTS/matched.json, and the evapotranspiration to work/pe.npy.
@@ -44,7 +46,7 @@ import structlog
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path[:0] = [str(HERE.parent / "refimpl-31-palmer"), str(ROOT / "scripts")]
-import characterize_palmer_recursion_divergence as divergence  # noqa: E402
+import palmer_pdi_tools  # noqa: E402
 import study  # noqa: E402
 from study import _provenance, contract  # noqa: E402
 
@@ -223,9 +225,9 @@ def run_library(
     return {name: np.asarray(values)[:, :, 0].T for name, values in zip(INDEXES, results[:4], strict=True)}
 
 
-def _pdi_rules(z: np.ndarray, module: Any = divergence._palmer_pdi) -> np.ndarray:
+def _pdi_rules(z: np.ndarray, module: Any = palmer_pdi_tools._palmer_pdi) -> np.ndarray:
     """PDSI from a Z series by the ``pdi.f`` recursion (or an edited copy of its module)."""
-    pdi, _ = divergence.default_factors()
+    pdi = palmer_pdi_tools.PdiDurationFactors.from_defaults()
     factors = module.PdiDurationFactors(pdi.wetm, pdi.wetb, pdi.drym, pdi.dryb)
     n_divisions, n_months = z.shape
     padded = np.full((n_divisions, -(-n_months // 12) * 12), np.nan)
@@ -237,8 +239,7 @@ def _pdi_rules(z: np.ndarray, module: Any = divergence._palmer_pdi) -> np.ndarra
 
 
 def _wells_rules(z: np.ndarray) -> np.ndarray:
-    _, factors = divergence.default_factors()
-    return np.stack([divergence._palmer_wells.calculate(row, factors=factors).pdsi for row in z])
+    raise SystemExit("this study needs the scPDSI recursion that #1765 removed: run it at the v3.4.1 tag")
 
 
 # --- measures ---------------------------------------------------------------
@@ -333,7 +334,7 @@ def published_z(z: np.ndarray, pdsi: np.ndarray) -> dict[str, Any]:
 
 def x2_at_establishment(z: np.ndarray, pdsi: np.ndarray, published: np.ndarray) -> dict[str, int]:
     """In the month X1 establishes a wet spell, X2 is set to zero (the library) or updated as in any other month."""
-    updated = _pdi_rules(z, divergence.build_pdi_variant(("C",)))[:, :PAPER_MONTHS]
+    updated = _pdi_rules(z, palmer_pdi_tools.build_pdi_variant(("C",)))[:, :PAPER_MONTHS]
     apart = np.abs(updated - pdsi) > 0.005
     return {
         "months": int(apart.sum()),
@@ -345,7 +346,7 @@ def x2_at_establishment(z: np.ndarray, pdsi: np.ndarray, published: np.ndarray) 
 def nearer_recursion(z: np.ndarray, pdsi: np.ndarray, published: np.ndarray) -> dict[str, float | int]:
     """Which recursion is nearer the product, in the months where the two disagree on one Z series."""
     wells = _wells_rules(z)[:, :PAPER_MONTHS]
-    apart = np.abs(pdsi - wells) > divergence.DISAGREE
+    apart = np.abs(pdsi - wells) > palmer_pdi_tools.DISAGREE
     error_pdi, error_wells = np.abs(pdsi - published)[apart], np.abs(wells - published)[apart]
     return {
         "months": int(apart.sum()),

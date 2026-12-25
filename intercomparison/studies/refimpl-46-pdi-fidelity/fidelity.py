@@ -224,8 +224,7 @@ def recursion_on_own_z(stages: study.Stages) -> dict[str, Any]:
     from climate_indices.drought import palmer
 
     palmer._native = None
-    factors = palmer.DurationFactors.from_defaults()
-    national = palmer.PdiDurationFactors.from_fitted(factors.wetm, factors.wetb, factors.drym, factors.dryb)
+    national = palmer.PdiDurationFactors.from_defaults()
     with np.errstate(all="ignore"):
         ours = np.stack(
             [
@@ -280,8 +279,7 @@ def first_spell_state_difference(series: dict[str, np.ndarray]) -> dict[str, Any
     from climate_indices.drought import _palmer_pdi, palmer
 
     palmer._native = None
-    factors = palmer.DurationFactors.from_defaults()
-    national = palmer.PdiDurationFactors.from_fitted(factors.wetm, factors.wetb, factors.drym, factors.dryb)
+    national = palmer.PdiDurationFactors.from_defaults()
 
     def trace(z: np.ndarray) -> list[dict[str, Any]]:
         state = _palmer_pdi._initialize_state(z.reshape(-1, 12, 1))

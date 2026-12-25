@@ -65,8 +65,11 @@ def test_stage_chain_is_the_one_behind_the_public_functions(stages_0101) -> None
         np.testing.assert_allclose(
             stages["z"], np.tile(stages["k"], 128) * stages["d"], rtol=0, atol=1e-10, err_msg=index
         )
-    scz = np.load(PALMER_FIXTURES / "0101" / "sczindex.npy")
-    np.testing.assert_allclose(stages_0101["scpdsi"]["z_final"], scz, rtol=0, atol=5e-5)
+    # the public Z is this chain's Z times one ratio for the wet months and one for the dry months
+    scpdsi = stages_0101["scpdsi"]
+    ratio = scpdsi["z_final"] / scpdsi["z"]
+    for months in (scpdsi["z"] > 0.0, scpdsi["z"] < 0.0):
+        np.testing.assert_allclose(ratio[months], np.median(ratio[months]), rtol=1e-9)
     np.testing.assert_array_equal(stages_0101["scpdsi"]["k"], stages_0101["scpdsi"]["kprime"])
     assert {"xrec_pdi", "xrec_wells"} <= stages_0101["pdsi"].keys()
 

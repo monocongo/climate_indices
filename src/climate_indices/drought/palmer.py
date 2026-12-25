@@ -12,11 +12,11 @@ from structlog.stdlib import BoundLogger
 
 from climate_indices import _native_backend, compute, utils
 from climate_indices._calibration_period import resolve_calibration_period
-from climate_indices.drought import _palmer_pdi, _palmer_wells, self_calibration
+from climate_indices.drought import _palmer_pdi, _palmer_selfcal
 from climate_indices.drought._palmer_common import _py_max, _py_min
-from climate_indices.drought._palmer_duration import DurationFactors
 from climate_indices.drought._palmer_pdi import PdiDurationFactors
-from climate_indices.exceptions import ConvergenceError, MissingDataWarning
+from climate_indices.drought._palmer_selfcal import SelfCalStatus
+from climate_indices.exceptions import ClimateIndicesWarning, ConvergenceError, MissingDataWarning
 from climate_indices.logging_config import get_logger
 
 _logger = get_logger(__name__)
@@ -35,9 +35,7 @@ class _PalmerResult(NamedTuple):
     """Output of a prepared Palmer calculation: the four indices and their parameters.
 
     ``pdsi`` is the index the calculation produced: PDSI for :func:`pdsi`,
-    scPDSI for :func:`scpdsi`. The standard path derives the PMDI through the
-    statement recursion (``wplm``); scPDSI takes it from the Wells recursion
-    (``pmdi``).
+    scPDSI for :func:`scpdsi`.
     """
 
     pdsi: np.ndarray
@@ -475,26 +473,13 @@ def _calc_kfactors(prepared: _PalmerPrepared) -> None:
     prepared.ak = 17.67 * akhat / swtd
 
 
-def _calc_scpdsi_k_factors(prepared: _PalmerPrepared) -> None:
-    """Calculate the unnormalized monthly K-prime factors for scPDSI."""
-    with np.errstate(divide="ignore", invalid="ignore"):
-        _, k_prime = _calc_k_prime_and_dbar(prepared)
-    if not np.all(np.isfinite(k_prime)):
-        raise ConvergenceError(
-            "scPDSI K-prime calibration produced non-finite values",
-            algorithm="scPDSI K-prime calibration",
-        )
-    prepared.ak = k_prime
-
-
 def _calc_cafec_zindex(prepared: _PalmerPrepared, z: np.ndarray, year: int, month: int) -> float:
     """
     Calculate one month's CAFEC (climatically appropriate for existing
     conditions) precipitation and raw Z-index, writing the Z-index into the
     precomputed series.
 
-    The standard PDSI recursion and the scPDSI recursion consume the same Z
-    series; only the recurrences downstream of it differ.
+    scPDSI calls this with every K factor equal to 1, which gives the moisture departure.
 
     :param prepared: the prepared Palmer inputs
     :param z: the Z-index series to write into, shape (n_years, 12, n_cells)
@@ -527,36 +512,6 @@ def _calc_raw_zindex(prepared: _PalmerPrepared) -> np.ndarray:
         for month in range(12):
             _calc_cafec_zindex(prepared, z, year, month)
     return z
-
-
-def _calibration_values(prepared: _PalmerPrepared, values: np.ndarray) -> np.ndarray:
-    """Return the flattened inclusive calibration-period portion of an array."""
-    first = prepared.calibration_year_initial_idx * 12
-    final = (prepared.calibration_year_final_idx + 1) * 12
-    return np.asarray(values).reshape(-1)[first:final]
-
-
-def _rescale_scpdsi_zindex(z_values: np.ndarray, dry_percentile: float, wet_percentile: float) -> np.ndarray:
-    """Apply one sign-specific, cumulative scPDSI Z-index rescaling pass."""
-    if (
-        not np.isfinite(dry_percentile)
-        or dry_percentile >= 0.0
-        or not np.isfinite(wet_percentile)
-        or wet_percentile <= 0.0
-    ):
-        raise ConvergenceError(
-            "scPDSI calibration produced invalid dry/wet percentile anchors",
-            algorithm="scPDSI percentile calibration",
-        )
-
-    dry_ratio = -4.0 / dry_percentile
-    wet_ratio = 4.0 / wet_percentile
-    if not np.isfinite(dry_ratio) or not np.isfinite(wet_ratio):
-        raise ConvergenceError(
-            "scPDSI percentile rescaling produced non-finite ratios",
-            algorithm="scPDSI percentile calibration",
-        )
-    return np.where(z_values < 0.0, z_values * dry_ratio, z_values * wet_ratio)
 
 
 def _reshape_palmer_input(values: np.ndarray, spatial_time_major: bool) -> tuple[np.ndarray, tuple[int, ...]]:
@@ -690,12 +645,11 @@ def _initialize_prepared(
     )
 
     # duration factors default to Palmer's fixed national values; the standard PDSI
-    # recursion reads them through _palmer_pdi.calculate. scPDSI does not override
-    # these fields: it passes its per-location fitted factors straight to
-    # _palmer_wells.calculate. ``calibrate`` is settled by _validate_fitting_params,
+    # recursion reads them through _palmer_pdi.calculate. scPDSI does not read these
+    # fields: _palmer_selfcal fits its own. ``calibrate`` is settled by _validate_fitting_params,
     # and the CAFEC coefficients, moisture-demand ratio, and Z-index factors are
     # filled by the stage that owns them before anything reads them.
-    duration_factors = DurationFactors.from_defaults()
+    duration_factors = PdiDurationFactors.from_defaults()
     prepared = _PalmerPrepared(
         precips=precips,
         pet=pet,
@@ -852,8 +806,8 @@ def _prepare_palmer_data(
         spatial_time_major=spatial_time_major,
     )
     # _initialize_prepared can only set Palmer's fixed defaults, and scPDSI
-    # bypasses these fields entirely (it passes its fitted factors straight to
-    # _palmer_wells.calculate), so a pdsi()-only override is applied by
+    # bypasses these fields entirely (_palmer_selfcal fits its own factors),
+    # so a pdsi()-only override is applied by
     # _palmer_calculation once this stage has finished validating its inputs.
     _calc_water_balances(prepared)
     if prepared.calibrate:
@@ -917,53 +871,6 @@ def _pdi_recursion(z: np.ndarray, factors: PdiDurationFactors, n_months: int | N
             outputs[i] = full
     pdsi, phdi, pmdi = (values.reshape(z.shape) for values in outputs)
     return _palmer_pdi.PdiResult(pdsi=pdsi, phdi=phdi, pmdi=pmdi)
-
-
-def _wells_recursion(z_values: np.ndarray, factors: DurationFactors) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """The Wells recursion's (PDSI, PHDI, PMDI), on the Rust kernel when it can take the Z series.
-
-    An infinite Z value keeps the Python path, which raises its ConvergenceError; the
-    kernel's own abatement failure raises the same error the Python path raises.
-    """
-    native = _palmer_native("palmer_wells", z_values)
-    if native is None or z_values.ndim != 1 or np.any(np.isinf(z_values)):
-        result = _palmer_wells.calculate(z_values, factors=factors)
-        return result.pdsi, result.phdi, result.pmdi
-    with _native_backend.converging(native, "scPDSI Wells recursion"):
-        pdsi, phdi, pmdi = native.palmer_wells(
-            z_values,
-            factors.wetm,
-            factors.wetb,
-            factors.drym,
-            factors.dryb,
-            factors.wet_denominator,
-            factors.dry_denominator,
-            factors.wetc,
-            factors.dryc,
-            factors.dry_spell_c,
-        )
-    return pdsi, phdi, pmdi
-
-
-def _scpdsi_duration_factors(calibration_z: np.ndarray, sign: int) -> tuple[float, float]:
-    """One spell side's scPDSI duration factors, on the Rust kernel when it can take them.
-
-    An invalid sign and a record too short to fill the longest rolling window keep
-    the Python path, which raises its InvalidArgumentError or InsufficientDataError;
-    the kernel's regression failures raise the ConvergenceError the Python path raises.
-    """
-    native = _palmer_native("scpdsi_duration_factors", calibration_z)
-    longest = max(self_calibration.DURATION_FACTOR_WINDOW_LENGTHS)
-    if (
-        native is None
-        or sign not in (self_calibration.WET_SIGN, self_calibration.DRY_SIGN)
-        or calibration_z.ndim != 1
-        or np.count_nonzero(~np.isnan(calibration_z)) < longest
-    ):
-        return self_calibration.duration_factors(calibration_z, sign)
-    with _native_backend.converging(native, "scPDSI duration-factor least squares"):
-        m, b = native.scpdsi_duration_factors(calibration_z, sign)
-    return cast("tuple[float, float]", (m, b))
 
 
 def _record_ends(prepared: _PalmerPrepared, z: np.ndarray, original_length: int) -> np.ndarray:
@@ -1067,35 +974,87 @@ def _calculate_pdsi_prepared(prepared: _PalmerPrepared, original_length: int) ->
     return _PalmerResult(pdsi_result, phdi, wplm, z, params)
 
 
+def _selfcal_recursion(
+    anomalies: np.ndarray, duration_factors: _palmer_selfcal.DurationFactors
+) -> _palmer_selfcal.IndexSeries:
+    """The recursion of the self-calibrating index, on the Rust kernel when it can take the series."""
+    native = _palmer_native("palmer_selfcal", anomalies)
+    if native is None:
+        return _palmer_selfcal.index_from_anomalies(anomalies, duration_factors=duration_factors)
+    return _palmer_selfcal.IndexSeries(*native.palmer_selfcal(anomalies, *duration_factors))
+
+
+# Why a location cannot be calibrated. The core reports it as a flag; scpdsi() raises.
+_SELFCAL_FAILURES = {
+    SelfCalStatus.INVALID_MEANS: (
+        "the calibration period has a missing month, or its water balance has a negative or infinite mean"
+    ),
+    SelfCalStatus.KPRIME_NONPOSITIVE: "a K-prime factor is not positive",
+    SelfCalStatus.NO_DEPARTURES: "no calendar month has a moisture departure other than zero",
+    SelfCalStatus.TOO_SHORT: "the calibration period has no 12 consecutive months with data",
+    SelfCalStatus.NO_DURATION_FACTORS: "neither dry nor wet spells give usable duration factors",
+}
+# What the core did in place of a step that the data do not support.
+_SELFCAL_SUBSTITUTIONS = {
+    SelfCalStatus.KPRIME_UNDEFINED: "a calendar month has no departure other than zero, so its K-prime is undefined",
+    SelfCalStatus.FEWER_LENGTHS: (
+        "the calibration period is too short for the longest duration-factor intervals, which were left out"
+    ),
+    SelfCalStatus.FACTORS_BORROWED_DRY: "dry spells give no usable duration factors, so those of wet spells were used",
+    SelfCalStatus.FACTORS_BORROWED_WET: "wet spells give no usable duration factors, so those of dry spells were used",
+    SelfCalStatus.NO_RECALIBRATION_DRY: "the 2nd percentile is not below normal, so dry values were not rescaled",
+    SelfCalStatus.NO_RECALIBRATION_WET: "the 98th percentile is not above normal, so wet values were not rescaled",
+}
+
+
+def _report_selfcal_status(status: SelfCalStatus) -> None:
+    """Raise when the location could not be calibrated; warn when a step was replaced."""
+    for flag, reason in _SELFCAL_FAILURES.items():
+        if status & flag:
+            raise ConvergenceError(f"scPDSI calibration failed: {reason}", algorithm="scPDSI calibration")
+    substitutions = [text for flag, text in _SELFCAL_SUBSTITUTIONS.items() if status & flag]
+    if substitutions:
+        # the caller of scpdsi()
+        warnings.warn(f"scpdsi: {'; '.join(substitutions)}", ClimateIndicesWarning, stacklevel=5)
+
+
 def _calculate_scpdsi_prepared(prepared: _PalmerPrepared, original_length: int) -> _PalmerResult:
     """Complete self-calibrating PDSI after shared Palmer preparation."""
-    _calc_zindex_factors(prepared)
-    _calc_scpdsi_k_factors(prepared)
-    z = _calc_raw_zindex(prepared)
-    z_values = z.reshape(-1)
-    calibration_z = _calibration_values(prepared, z_values)
-    wetm, wetb = _scpdsi_duration_factors(calibration_z, self_calibration.WET_SIGN)
-    drym, dryb = _scpdsi_duration_factors(calibration_z, self_calibration.DRY_SIGN)
-    factors = DurationFactors.from_fitted(wetm, wetb, drym, dryb)
+    # with every K factor 1, the Z-index is the moisture departure
+    prepared.ak = np.ones((12, prepared.n_cells))
+    departures = _calc_raw_zindex(prepared).reshape(-1)
+    first = prepared.calibration_year_initial_idx * 12
+    years = prepared.n_calb_years
+    result = _palmer_selfcal.self_calibrated_palmer(
+        departures,
+        start_month=1,
+        mean_pet=prepared.petsum[:, 0] / years,
+        mean_recharge=prepared.rsum[:, 0] / years,
+        mean_runoff=prepared.rosum[:, 0] / years,
+        mean_precip=prepared.psum[:, 0] / years,
+        mean_loss=prepared.tlsum[:, 0] / years,
+        calibration=(first, first + years * 12 - 1),
+        recursion=_selfcal_recursion,
+    )
+    _report_selfcal_status(result.status)
 
-    pdsi, phdi, pmdi = _wells_recursion(z_values, factors)
-    # a fixed three rescaling passes, not an iteration to a fixed point; reported
-    # in the result parameters so callers and tests can pin the count
-    rescale_passes = 3
-    for _ in range(rescale_passes):
-        calibration_pdsi = _calibration_values(prepared, pdsi)
-        dry_percentile = self_calibration.nan_safe_percentile(calibration_pdsi, 0.02)
-        wet_percentile = self_calibration.nan_safe_percentile(calibration_pdsi, 0.98)
-        z_values = _rescale_scpdsi_zindex(z_values, dry_percentile, wet_percentile)
-        pdsi, phdi, pmdi = _wells_recursion(z_values, factors)
-
+    # PHDI and PMDI by the same rules as the standard index (_palmer_pdi._record_index_values)
+    phdi = np.where(result.x3 == 0.0, result.x, result.x3)  # NOSONAR
+    pmdi = _palmer_pdi._case(result.probability, result.x1, result.x2, result.x3)
+    p_dry, q_dry, p_wet, q_wet = result.duration_factors
     params: dict[str, Any] = _palmer_cafec_params(prepared)
-    params.update(wetm=wetm, wetb=wetb, drym=drym, dryb=dryb, rescale_passes=rescale_passes)
+    params.update(
+        wetm=(1.0 - p_wet) / q_wet,
+        wetb=p_wet / q_wet,
+        drym=(1.0 - p_dry) / q_dry,
+        dryb=p_dry / q_dry,
+        rescale_passes=1,
+    )
     return _PalmerResult(
-        pdsi[:original_length],
+        result.x[:original_length],
         phdi[:original_length],
         pmdi[:original_length],
-        z_values[:original_length],
+        result.z[:original_length],
         params,
     )
 
@@ -1287,8 +1246,7 @@ def pdsi(
             block, each coefficient is still (12,), shared across every cell.
             Supplying all four of ``wetm``, ``wetb``, ``drym``, and ``dryb``
             overrides Palmer's fixed national duration factors with those
-            scalars (validated against the ``pdi.f`` recurrence terms, narrower
-            than scPDSI's factor validation); supplying
+            scalars (validated against the ``pdi.f`` recurrence terms); supplying
             only some of the four raises :class:`ValueError`. An override
             produces PDSI with caller-supplied duration factors, not Palmer's
             (1965) standard index and not scPDSI: the CAFEC
@@ -1379,10 +1337,12 @@ def scpdsi(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, dict[str, Any] | None]:
     """Compute self-calibrating Palmer drought indices.
 
-    **Experimental.** The self-calibrating path was written with reference to
-    GPL-3 source, its licence terms are undetermined, and a later release may
-    rewrite it and change its results. See
-    https://github.com/monocongo/climate_indices/blob/main/docs/licensing.md#palmer-provenance
+    **Experimental.** A later release may change its results. The
+    self-calibration was written from Wells et al. (2004) and Palmer (1965);
+    where the papers leave a choice open,
+    https://github.com/monocongo/climate_indices/blob/main/docs/design/scpdsi-clean-room-spec.md
+    records the decision. Results differ from those of releases up to 3.4,
+    which used another implementation.
 
     The water balance and CAFEC coefficients are shared with :func:`pdsi`.
     Duration factors, K-prime factors, and percentile scaling are calibrated
@@ -1398,7 +1358,8 @@ def scpdsi(
         data_start_year: First calendar year represented by the inputs, which
             are assumed to begin in January.
         calibration_year_initial: First year of the inclusive calibration
-            period.
+            period. Wells et al. (2004) used stations with at least 25
+            complete years.
         calibration_year_final: Final year of the inclusive calibration period.
         fitting_params: Optional CAFEC coefficients to reuse. Valid ``alpha``,
             ``beta``, ``gamma``, and ``delta`` arrays follow :func:`pdsi`'s
@@ -1407,12 +1368,12 @@ def scpdsi(
             accepts are ignored here.
 
     Returns:
-        A tuple containing scPDSI, scPHDI, scPMDI, the cumulatively calibrated
-        Z-index, and fitted parameters. The parameter dictionary contains
-        ``alpha``, ``beta``, ``gamma``, ``delta``, ``wetm``, ``wetb``,
-        ``drym``, ``dryb``, and ``rescale_passes`` (the fixed count of Z-index
-        rescaling passes). All-missing input returns four same-length
-        missing arrays and ``None``.
+        A tuple containing scPDSI, scPHDI, scPMDI, the calibrated Z-index, and
+        fitted parameters. The parameter dictionary contains ``alpha``,
+        ``beta``, ``gamma``, ``delta``, ``wetm``, ``wetb``, ``drym``, ``dryb``,
+        and ``rescale_passes`` (always 1: Wells et al. (2004) rescale the
+        Z-index once). All-missing input returns four same-length missing
+        arrays and ``None``.
 
     Raises:
         ValueError: If precipitation and PET have different numbers of
@@ -1420,19 +1381,20 @@ def scpdsi(
             contains infinite values, if the calibration period is not an
             inclusive interval within the input data years, or if precips/pet
             is a spatial block (three or more dimensions).
-            scPDSI runs the Wells backtracking recursion once per cell plus
-            per-location duration-factor fits, so it stays on the
-            per-location path -- see ADR-0011 -- while :func:`pdsi` vectorizes
-            across a block's cells.
-        InsufficientDataError: If the calibration period cannot supply a
-            complete duration-factor fitting window.
-        ConvergenceError: If the AWC is missing, or if a numerical calibration
-            stage produces unusable factors, percentile anchors, or recurrence
-            denominators. The duration-factor fit must yield contracting
-            recurrence coefficients; a short or climatologically skewed
-            calibration period can pull a fitted slope non-positive and trigger
-            this (see
-            :func:`climate_indices.drought.self_calibration.duration_factors`).
+            scPDSI runs its recursion and duration-factor fits once per cell,
+            so it stays on the per-location path -- see ADR-0011 -- while
+            :func:`pdsi` vectorizes across a block's cells.
+        ConvergenceError: If the AWC is missing, or if the location cannot be
+            calibrated: a month of the calibration period is missing, a K-prime
+            factor is not positive, every departure is zero, or neither dry nor
+            wet spells give usable duration factors.
+
+    Warns:
+        ClimateIndicesWarning: If the data do not support one calibration step
+            and a substitute was used: a calendar month without departures, a
+            calibration period too short for the longest duration-factor
+            intervals, duration factors borrowed from the other kind of spell, or a dry or
+            wet side that was not rescaled.
     """
     if np.ndim(precips) > 2 or np.ndim(pet) > 2:
         raise ValueError(

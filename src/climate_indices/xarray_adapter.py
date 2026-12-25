@@ -3460,7 +3460,7 @@ def palmer_pdsi(
           chunk (the recursion spans the whole record); see
           :doc:`xarray_migration`.
         - ``palmer.scpdsi()`` deliberately has no xarray entry point: its
-          per-location duration-factor fit and Wells recursion are not a bulk
+          per-location duration-factor fit and recursion are not a bulk
           array operation (see ADR-0011). Compute it from NumPy values and rewrap
           the outputs when an xarray result is needed.
         - The Z-Index variable is named ``z_index``, matching the CF registry entry;
