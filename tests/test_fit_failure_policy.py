@@ -439,12 +439,13 @@ def test_series_without_a_usable_fit_raise_no_floating_point_warning() -> None:
     values[:, 0] = np.nan
     parameters = {"loc": np.full(12, 60.0), "scale": np.full(12, 30.0), "skew": np.zeros(12)}
     parameters["scale"][1] = 0.0
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", GoodnessOfFitWarning)
-        warnings.simplefilter("error", RuntimeWarning)
+    # recorded, not raised: the check would swallow an error that the CDF raises
+    with warnings.catch_warnings(record=True) as recorded:
+        warnings.simplefilter("always")
         compute._check_goodness_of_fit(
             compute.Distribution.pearson, "Pearson Type III", values, parameters, lambda: None
         )
+    assert [record.category for record in recorded] == [GoodnessOfFitWarning]
 
 
 @pytest.mark.parametrize(
