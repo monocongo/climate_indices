@@ -1291,7 +1291,7 @@ def _check_goodness_of_fit(
         # here could change the policy of a concurrent spatial block.
         with np.errstate(divide="ignore", invalid="ignore"):
             block_cdf = fitted_cdf(
-                sorted_values.astype(float),
+                sorted_values.astype(float, copy=False),
                 {key: np.asarray(parameter)[np.newaxis] for key, parameter in parameters.items()},
             )
         # without a CDF no statistic is known, so every series goes on to the exact test
