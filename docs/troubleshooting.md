@@ -265,11 +265,12 @@ result = indices.spi(da_monthly, scale=6, distribution=indices.Distribution.gamm
 da_daily = da.resample(time="D").mean(skipna=False)
 ```
 
-xarray skips NaN by default. Without `skipna=False`, a month with some missing values
-gets a total that is too low, and a month with only missing values gets zero, which
-the index reads as a month with no rain. A daily mean covers only part of the day.
-`skipna=False` does not find rows that are absent from the file, so check that the
-time axis is complete before you resample. See
+xarray skips NaN by default. Without `skipna=False`, `sum()` gives a month with some
+missing values a total that is too low, and a month with only missing values zero,
+which SPI reads as a month with no rain. `mean()` gives a day with one missing value
+the other value alone, which can be too high or too low. `skipna=False` does not find
+rows that are absent from the file, so check that the time axis is complete before you
+resample. See
 [Finite missing-value codes](data_requirements.md#finite-missing-value-codes).
 
 **Note:** Choose aggregation method based on variable type, and pass `skipna=False` to each:
