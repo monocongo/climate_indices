@@ -791,35 +791,62 @@ def test_windows_input_paths_match_the_registered_manifest(monkeypatch: pytest.M
     assert "tests/fixture/palmer/0101/pet.npy" in paths
 
 
-def test_the_input_check_ignores_temps_npy_but_not_the_other_inputs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_input_check_ignores_temps_npy_but_not_the_other_inputs(tmp_path: Path) -> None:
     recorded = json.loads(exploratory.RECORDED.read_text())
     temps = next(path for path in recorded["inputs"] if path.endswith("/temps.npy"))
     other = next(path for path in recorded["inputs"] if path.endswith("/pet.npy"))
     for path in (temps, other):
         recorded["inputs"][path] = "0" * 64
-    manifest = tmp_path / "inputs.json"
-    manifest.write_text(json.dumps(recorded))
-    monkeypatch.setattr(exploratory, "RECORDED", manifest)
-    problems = exploratory.registered_problems(tmp_path / "work", {}, recorded["divisions"])
+    problems = exploratory.registered_problems(tmp_path / "work", {}, recorded["divisions"], recorded)
     assert not any(temps in problem for problem in problems)  # the supplied-PE pdi.f never reads temps.npy
     assert any(other in problem for problem in problems)
 
 
-def test_the_per_process_rerun_refuses_a_work_directory_that_is_not_the_registered_run(
+def test_the_per_process_rerun_refuses_a_work_directory_that_is_not_the_run_under_analysis(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     recorded = json.loads(exploratory.RECORDED.read_text())
     changed_input = next(iter(recorded["inputs"]))
     recorded["inputs"][changed_input] = "0" * 64
-    manifest = tmp_path / "inputs.json"
-    manifest.write_text(json.dumps(recorded))
-    monkeypatch.setattr(exploratory, "RECORDED", manifest)
+    results = tmp_path / "results"
+    results.mkdir()
+    (results / study.INPUT_MANIFEST).write_text(json.dumps(recorded))  # the committed manifest is not read
     monkeypatch.setattr(exploratory, "_one_process", lambda *_: pytest.fail("a process ran before the checks"))
     with pytest.raises(SystemExit) as refused:
-        exploratory.pdi_per_process(tmp_path / "work", tmp_path / "results")
+        exploratory.pdi_per_process(tmp_path / "work", results)
     message = str(refused.value)
-    assert f"input differs from the registered run: {changed_input}" in message
+    assert f"input differs from the run under analysis: {changed_input}" in message
     assert "run absent: pdi_f-supplied-dp" in message
-    assert not (tmp_path / "results").exists()  # nothing was written either
+    assert [path.name for path in results.iterdir()] == [study.INPUT_MANIFEST]  # nothing was written either
+
+
+def test_the_run_check_reports_a_manifest_without_the_double_precision_run(tmp_path: Path) -> None:
+    """``study.py compare`` leaves an absent run out of the manifest, unless it was given the registered tag."""
+    manifest = {**study.input_manifest(["0101"]), "runs": {}}
+    problems = exploratory.registered_problems(tmp_path, {"pdi_f-supplied-dp": None}, ["0101"], manifest)
+    assert problems == ["run absent: pdi_f-supplied-dp", "run not in the manifest: pdi_f-supplied-dp"]
+
+
+def test_the_per_process_rerun_needs_the_manifest_of_its_own_results(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="run `study.py compare` first"):
+        exploratory.pdi_per_process(tmp_path / "work", tmp_path / "results")
+
+
+def test_the_run_check_reads_the_manifest_it_is_given(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A rebuilt executable and a new commit pass when the run's own manifest records them."""
+    run = tmp_path / "pdi_f-supplied-dp" / "run"
+    run.mkdir(parents=True)
+    (run / "pdi").write_bytes(b"a rebuilt executable")
+    provenance = {
+        "git_commit": "f" * 40,
+        "pdi_executable_sha256": study.contract.sha256_file(run / "pdi"),
+        "soilcnst_sha256": "0" * 64,
+    }
+    (run / study._provenance.FILENAME).write_text(json.dumps(provenance))
+    monkeypatch.setattr(exploratory, "soil_problems", lambda *_: [])
+    manifest = {**study.input_manifest(["0101"]), "runs": {"pdi_f-supplied-dp": provenance}}
+    runs: dict[str, dict[str, np.ndarray] | None] = {"pdi_f-supplied-dp": {}}
+    assert exploratory.registered_problems(tmp_path, runs, ["0101"], manifest) == []
+    (run / "pdi").write_bytes(b"another executable")
+    (problem,) = exploratory.registered_problems(tmp_path, runs, ["0101"], manifest)
+    assert "is not the file the run under analysis recorded" in problem

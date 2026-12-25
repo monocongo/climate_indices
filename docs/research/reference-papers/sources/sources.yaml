@@ -327,6 +327,45 @@ sources:
   tickets:
   - REFIMPL-42
   notes: Last-Modified 2024-01-22; the url is a web archive copy, because the NCEI URL gives 404 (2026-12-24).
+- id: ncei-pdi-v2
+  kind: code
+  family: palmer
+  citation: NCEI, pdi_v2.f90, a later version of the Palmer program, listed in pub/data/cirs/software/palmer with date 2024-01-22.
+  doi: null
+  url: http://web.archive.org/web/20250218053536/https://www.ncei.noaa.gov/pub/data/cirs/software/palmer/pdi_v2.f90
+  status: opened
+  opened_in: docs/research/reference-papers/palmer-matched-inputs.md
+  license_class: unknown
+  license_evidence: https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf
+    (states NCEI data are public domain in the US; applicability to this software file is not confirmed)
+  committable: 'no'
+  local_path: external/ncei-pdi-v2/pdi_v2.f90
+  sha256: 57c4842bd2255b0ef23bdba6c5257b306d8fb536de57388516e4576654c2bef2
+  supports: []
+  tickets:
+  - REFIMPL-42
+  notes: The url is a web archive copy, because the NCEI URL gives 404 (2026-12-24). NCEI has not said that it is the
+    operational program.
+- id: ncei-nclimdiv-20261207
+  kind: data
+  family: palmer
+  citation: NCEI, nClimDiv monthly divisional files v1.0.0, stamped 2026-12-07 (temperature, precipitation, PDSI, PHDI,
+    PMDI and Z-Index).
+  doi: 10.7289/V5M32STR
+  url: https://www.ncei.noaa.gov/monitoring-content/data/us/climdiv/monthly/current/
+  status: opened
+  opened_in: docs/research/reference-papers/palmer-matched-inputs.md
+  license_class: us-gov-public-domain
+  license_evidence: https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf
+  committable: 'no'
+  local_path: external/ncei-nclimdiv-20261207/
+  sha256: 907283514dfb8c23a634ca16477533229da2294d2e6c4279e9006f712e540abe
+  supports: []
+  tickets:
+  - REFIMPL-42
+  notes: The sha256 is of pcpndv, pdsidv, phdidv, pmdidv, tmpcdv and zndxdv concatenated in that order (27,044,472 bytes);
+    INPUTS in intercomparison/studies/palmer-matched-inputs/matched.py has one per file. NCEI replaces the files
+    every month. Not committed by decision, 2026-12-24; they go in the reproducibility bundle (#1641).
 - id: wells-cpp-original
   kind: code
   family: palmer

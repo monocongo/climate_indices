@@ -148,7 +148,7 @@ class TestProvenanceChecksum:
     def test_palmer_literature_checksum_matches(self) -> None:
         """Verify the Palmer (1965) table transcription matches provenance.json.
 
-        The six CSVs hold printed values rather than arrays, so they are hashed directly in
+        The ten CSVs hold printed values rather than arrays, so they are hashed directly in
         filename-sorted order. This runs unmarked so the transcription is guarded by the core
         suite as well as by the validation run.
         """

@@ -1,4 +1,4 @@
-"""Manuscript 2, Table 6: the Rust and Python ``pdsi()`` paths on the five release targets (REFIMPL-34).
+"""Manuscript 2, platform table: the Rust and Python ``pdsi()`` paths on the five release targets (REFIMPL-34).
 
 One row per target, with macOS arm64 as the reference: the largest Rust-Python difference over the four
 index arrays (the largest relative difference in brackets), the fitted parameters' largest difference,

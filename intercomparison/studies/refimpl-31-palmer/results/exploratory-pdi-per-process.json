@@ -1,6 +1,6 @@
 {
   "harness": {
-    "git_commit": "c76634800c1109bf277af97f507a7a890587e7c6",
+    "git_commit": "5599ccacc412b7d0c2989fa16c583a038e4fc78b",
     "git_dirty": false
   },
   "pdi_executable_sha256": "ea7e69587f1671bc5f64f2e96553e51db97a8ef7b12b03a5ef8348d95fd74b47",
@@ -6197,6 +6197,20 @@
         0
       ],
       "months_in_last_24": 95
+    },
+    "same_category_as_nclimdiv_in_the_median_division": {
+      "library": {
+        "after_rounding": 0.9720052083333334,
+        "as_computed": 0.9720052083333334
+      },
+      "one_process_per_division": {
+        "after_rounding": 0.9720052083333334,
+        "as_computed": 0.9713541666666666
+      },
+      "registered_single_process": {
+        "after_rounding": 0.966796875,
+        "as_computed": 0.966796875
+      }
     }
   },
   "phdi": {
@@ -12392,6 +12406,20 @@
         0
       ],
       "months_in_last_24": 94
+    },
+    "same_category_as_nclimdiv_in_the_median_division": {
+      "library": {
+        "after_rounding": 0.9713541666666666,
+        "as_computed": 0.9716796875
+      },
+      "one_process_per_division": {
+        "after_rounding": 0.9713541666666666,
+        "as_computed": 0.9716796875
+      },
+      "registered_single_process": {
+        "after_rounding": 0.9674479166666666,
+        "as_computed": 0.9677734375
+      }
     }
   },
   "pmdi": {
@@ -18587,6 +18615,20 @@
         0
       ],
       "months_in_last_24": 125
+    },
+    "same_category_as_nclimdiv_in_the_median_division": {
+      "library": {
+        "after_rounding": 0.966796875,
+        "as_computed": 0.9664713541666667
+      },
+      "one_process_per_division": {
+        "after_rounding": 0.9651692708333333,
+        "as_computed": 0.96484375
+      },
+      "registered_single_process": {
+        "after_rounding": 0.9609375,
+        "as_computed": 0.9609375
+      }
     }
   },
   "tolerance": 1e-06,
