@@ -5480,7 +5480,7 @@ result = spi(da_sorted, scale=6, distribution=Distribution.gamma)
 
 **Cause:** Your data has weekly, quarterly, or annual frequency.
 
-**Solution:** The library supports monthly (MS/ME/M) and daily (D) data, and hourly (h) data for the empirical standardized indices only. Resample your data to a supported frequency:
+**Solution:** SPI needs monthly (MS/ME/M) or daily (D) data. Among the standardized indices, only the empirical routes accept hourly (h) data. Resample your data to a supported frequency:
 
 ```python
 # resample weekly to monthly using sum aggregation
