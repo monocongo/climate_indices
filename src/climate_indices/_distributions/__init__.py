@@ -84,6 +84,9 @@ class Family:
     ppf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
     logpdf: Callable[[np.ndarray, Mapping[str, Any]], np.ndarray] | None = None
     usable: Callable[[Mapping[str, np.ndarray]], np.ndarray] | None = None
+    #: The Rust kernel ``cdf`` dispatches to. An installed extension can predate it, and SciPy computes the CDF then.
+    #: Only the families of ``compute._check_goodness_of_fit``, which must tell the two apart, set it.
+    cdf_kernel: str | None = None
     #: Extra per-sample usability predicate applied to parametric-bootstrap refits (e.g. Thom's fit).
     refit_usable: Callable[[np.ndarray, Mapping[str, np.ndarray]], np.ndarray] | None = None
     #: Fitted mixed-CDF mass of a zero accumulation for ``FitDiagnostics.zero_mass``.
@@ -161,6 +164,7 @@ FAMILIES: dict[Distribution, Family] = {
         resolve=gamma.resolve,
         transform=gamma.transform,
         cdf=gamma.cdf,
+        cdf_kernel="gamma_probabilities",
         ppf=gamma.ppf,
         logpdf=gamma.logpdf,
         usable=gamma.usable,
@@ -180,6 +184,7 @@ FAMILIES: dict[Distribution, Family] = {
         resolve=pearson.resolve,
         transform=pearson.transform,
         cdf=pearson.cdf,
+        cdf_kernel="pearson_cdf",
         ppf=pearson.ppf,
         logpdf=pearson.logpdf,
         usable=pearson.usable,

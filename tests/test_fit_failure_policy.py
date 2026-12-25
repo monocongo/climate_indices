@@ -275,10 +275,15 @@ def test_masked_values_stay_out_of_the_goodness_of_fit_sample(fit: Callable[...,
 
 @pytest.mark.parametrize("fit", [compute.gamma_parameters, compute.pearson_parameters])
 @pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
+@pytest.mark.parametrize("old_extension", [False, True], ids=["no-extension", "old-extension"])
 def test_a_cdf_failure_in_the_goodness_of_fit_check_does_not_stop_the_fit(
-    monkeypatch: pytest.MonkeyPatch, fit: Callable[..., tuple[np.ndarray, ...]], spatial: bool
+    monkeypatch: pytest.MonkeyPatch, fit: Callable[..., tuple[np.ndarray, ...]], spatial: bool, old_extension: bool
 ) -> None:
-    """The check only warns, so a CDF that raises costs the warning and never the fit (#1989)."""
+    """The check only warns, so a SciPy CDF that raises costs the warning and never the fit (#1989).
+
+    An extension that predates the family's CDF kernel leaves the CDF to SciPy too.
+    """
+    monkeypatch.setattr(compute, "_native", SimpleNamespace() if old_extension else None)
     values = _half_poor_steps()
     if spatial:
         values = np.stack([values, values], axis=-1)
@@ -293,7 +298,9 @@ def test_a_cdf_failure_in_the_goodness_of_fit_check_does_not_stop_the_fit(
     for distribution in (compute.Distribution.gamma, compute.Distribution.pearson):
         entry = dataclasses.replace(_distributions.FAMILIES[distribution], cdf=fail)
         monkeypatch.setitem(_distributions.FAMILIES, distribution, entry)
-    np.testing.assert_equal(fit(*args), expected)
+    # the policy under which the extension takes a call
+    with conftest.native_errstate():
+        np.testing.assert_equal(fit(*args), expected)
 
 
 @pytest.mark.parametrize("fit", [compute.gamma_parameters, compute.pearson_parameters])

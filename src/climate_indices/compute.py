@@ -1187,6 +1187,29 @@ def _warn_poor_fit(
     warnings.warn(warning, stacklevel=4)
 
 
+def _ks_fitted_cdf(
+    cdf: Callable[[np.ndarray, dict[str, Any]], np.ndarray],
+    kernel: str | None,
+    values: np.ndarray,
+    parameters: dict[str, Any],
+) -> np.ndarray | None:
+    """The CDF at float64 ``values``, or None where SciPy fails: the check only warns, so it never stops a fit.
+
+    :param cdf: the family's CDF
+    :param kernel: the Rust kernel that ``cdf`` dispatches to, or None if it has none
+    :param values: float64 sample values
+    :param parameters: the family's fitted parameters
+    """
+    try:
+        return cdf(values, parameters)
+    except Exception:
+        # where the extension takes these values the error can be its own, which propagates (ADR-0017)
+        has_kernel = kernel is not None and _native_backend.kernels(_native, kernel) is not None
+        if has_kernel and _native_float64(values):
+            raise
+        return None
+
+
 def _check_goodness_of_fit(
     distribution: Distribution,
     label: str,
@@ -1217,16 +1240,7 @@ def _check_goodness_of_fit(
     cdf, usable = entry.cdf, entry.usable
     if cdf is None or usable is None:
         raise ValueError(f"Unsupported distribution for goodness-of-fit: {distribution}")
-
-    def fitted_cdf(values: np.ndarray, fitted: dict[str, Any]) -> np.ndarray | None:
-        """The CDF at float64 ``values``, or None where SciPy fails: the check only warns, so it never stops a fit."""
-        try:
-            return cdf(values, fitted)
-        except Exception:
-            # where the extension takes these values the error can be its own, which propagates (ADR-0017)
-            if _native_float64(values):
-                raise
-            return None
+    fitted_cdf = functools.partial(_ks_fitted_cdf, cdf, entry.cdf_kernel)
 
     sorted_values, valid_counts = _ks_sample(calibration_values)
     testable = usable(parameters) & (valid_counts > 0)
