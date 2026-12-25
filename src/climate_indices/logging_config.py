@@ -15,6 +15,9 @@ ENV_LOG_LEVEL = "CLIMATE_INDICES_LOG_LEVEL"
 # valid log level names
 VALID_LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
 
+# valid integer log levels matching VALID_LOG_LEVELS
+_VALID_INT_LOG_LEVELS = frozenset(logging.getLevelNamesMapping()[name] for name in VALID_LOG_LEVELS)
+
 # default log level when not specified
 DEFAULT_LOG_LEVEL = "INFO"
 
@@ -26,41 +29,29 @@ _UNSET = object()
 
 # guard against double-configuration
 _LOGGING_CONFIGURED = False
+_LOGGING_EXPLICITLY_CONFIGURED = False
 
 
-def configure_logging(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
-    """
-    Configure structlog to emit either console-friendly or JSON logs.
+def _resolve_log_level(log_level: object) -> int:
+    """Resolve a log level argument or environment variable to a stdlib level integer."""
+    level_value = os.environ.get(ENV_LOG_LEVEL, DEFAULT_LOG_LEVEL) if log_level is _UNSET else log_level
 
-    This function sets up structlog with a processor chain that bridges to stdlib logging,
-    allowing both structlog and stdlib loggers to work together seamlessly. The log level
-    can be set via parameter, environment variable, or defaults to INFO.
+    if isinstance(level_value, int) and not isinstance(level_value, bool):
+        if level_value in _VALID_INT_LOG_LEVELS:
+            return level_value
+        return logging.getLevelNamesMapping()[DEFAULT_LOG_LEVEL]
 
-    Args:
-        log_format: "console" for human-readable logs or "json" for structured output.
-        log_level: Log level as string (e.g., "INFO", "DEBUG"). If not provided, uses
-            CLIMATE_INDICES_LOG_LEVEL environment variable, falling back to INFO.
-            Invalid values fall back to INFO.
-
-    Returns:
-        None
-    """
-    global _LOGGING_CONFIGURED
-    if _LOGGING_CONFIGURED:
-        return
-
-    # resolve log level from parameter, env var, or default
-    if log_level is _UNSET:
-        level_str = os.environ.get(ENV_LOG_LEVEL, DEFAULT_LOG_LEVEL)
-    else:
-        level_str = str(log_level)
-
-    # normalize and validate
-    level_str_upper = level_str.upper()
+    level_str_upper = str(level_value).upper()
     if level_str_upper not in VALID_LOG_LEVELS:
         level_str_upper = DEFAULT_LOG_LEVEL
 
-    resolved_level = logging.getLevelNamesMapping()[level_str_upper]
+    return logging.getLevelNamesMapping()[level_str_upper]
+
+
+def _apply_logging_configuration(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
+    """Configure structlog and stdlib root logging handlers."""
+    global _LOGGING_CONFIGURED
+    resolved_level = _resolve_log_level(log_level)
 
     # build processor chain for structlog
     timestamper = structlog.processors.TimeStamper(fmt="iso", utc=True)
@@ -110,6 +101,35 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     _LOGGING_CONFIGURED = True
 
 
+def configure_logging(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
+    """
+    Configure structlog to emit either console-friendly or JSON logs.
+
+    This function sets up structlog with a processor chain that bridges to stdlib logging,
+    allowing both structlog and stdlib loggers to work together seamlessly. The log level
+    can be set via parameter, environment variable, or defaults to INFO.
+
+    An explicit call replaces automatic import-time configuration; subsequent explicit
+    calls are ignored so the first explicit configuration wins.
+
+    Args:
+        log_format: "console" for human-readable logs or "json" for structured output.
+        log_level: Log level as a string name (e.g., "INFO", "DEBUG") or standard logging
+            integer level (e.g., ``logging.DEBUG``). If not provided, uses the
+            CLIMATE_INDICES_LOG_LEVEL environment variable, falling back to INFO.
+            Invalid values fall back to INFO.
+
+    Returns:
+        None
+    """
+    global _LOGGING_EXPLICITLY_CONFIGURED
+    if _LOGGING_EXPLICITLY_CONFIGURED:
+        return
+
+    _apply_logging_configuration(log_format=log_format, log_level=log_level)
+    _LOGGING_EXPLICITLY_CONFIGURED = True
+
+
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     """
     Return a structlog logger bound to the provided name.
@@ -127,7 +147,7 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     """
     # auto-configure logging on first use
     if not _LOGGING_CONFIGURED:
-        configure_logging()
+        _apply_logging_configuration()
 
     return cast(structlog.stdlib.BoundLogger, structlog.get_logger(name))
 
@@ -165,6 +185,7 @@ def _reset_logging_for_testing() -> None:
     Returns:
         None
     """
-    global _LOGGING_CONFIGURED
+    global _LOGGING_CONFIGURED, _LOGGING_EXPLICITLY_CONFIGURED
     _LOGGING_CONFIGURED = False
+    _LOGGING_EXPLICITLY_CONFIGURED = False
     structlog.reset_defaults()
