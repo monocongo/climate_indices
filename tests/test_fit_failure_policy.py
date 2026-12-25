@@ -407,6 +407,19 @@ def test_a_longdouble_input_warns_as_float64_does(fit: Callable[..., object], sp
 
 
 @pytest.mark.skipif(np.finfo(np.longdouble).max == np.finfo(float).max, reason="long double is float64 here")
+@pytest.mark.parametrize("spatial", [False, True], ids=["series", "grid"])
+def test_a_longdouble_fit_outside_the_float64_range_does_not_stop_in_the_check(spatial: bool) -> None:
+    """The check casts the sample and the fitted parameters, and neither cast stops the fit (#1989)."""
+    values = _half_poor_steps().astype(np.longdouble)
+    values[0, 0] = np.longdouble("1e4000")
+    if spatial:
+        values = np.stack([values, values], axis=-1)
+    with np.errstate(over="raise", under="raise"):
+        _, betas = compute.gamma_parameters(values, 1981, 1981, 2040, compute.Periodicity.monthly)
+    assert np.all(betas[0] > np.finfo(float).max)
+
+
+@pytest.mark.skipif(np.finfo(np.longdouble).max == np.finfo(float).max, reason="long double is float64 here")
 @pytest.mark.parametrize("masked", [False, True])
 def test_a_longdouble_value_outside_the_float64_range_stays_in_the_sample(masked: bool) -> None:
     """The cast to float64 neither drops a value the fit used nor raises under the caller's policy (#1989)."""

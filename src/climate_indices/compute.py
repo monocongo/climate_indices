@@ -1274,6 +1274,9 @@ def _check_goodness_of_fit(
     fitted_cdf = functools.partial(_ks_fitted_cdf, cdf, entry.cdf_kernel)
 
     sorted_values, valid_counts = _ks_sample(calibration_values)
+    # as in the sample's cast: a longdouble parameter outside the float64 range is unusable, not an error of the fit
+    with np.errstate(over="ignore", under="ignore"):
+        parameters = {key: parameter.astype(float) for key, parameter in parameters.items()}
     testable = usable(parameters) & (valid_counts > 0)
     critical_values = np.zeros(valid_counts.shape)
     for valid_count in np.unique(valid_counts[valid_counts > 0]):
@@ -1289,7 +1292,7 @@ def _check_goodness_of_fit(
         with np.errstate(divide="ignore", invalid="ignore"):
             block_cdf = fitted_cdf(
                 sorted_values.astype(float),
-                {key: np.asarray(parameter, dtype=float)[np.newaxis] for key, parameter in parameters.items()},
+                {key: np.asarray(parameter)[np.newaxis] for key, parameter in parameters.items()},
             )
         # without a CDF no statistic is known, so every series goes on to the exact test
         statistics = _ks_block_d_statistics(block_cdf, valid_counts, testable, sorted_values.shape[0])
