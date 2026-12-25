@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+import subprocess
+import sys
 import warnings
 from collections.abc import Iterator
 from datetime import datetime, timedelta
@@ -106,11 +108,16 @@ class TestLogLevelResolution:
             (None, "", logging.INFO),
             (None, "NOT_A_LEVEL", logging.INFO),
             ("INFO", "ERROR", logging.INFO),
+            (logging.DEBUG, None, logging.DEBUG),
+            (logging.WARNING, None, logging.WARNING),
+            (logging.CRITICAL, None, logging.CRITICAL),
+            (999, None, logging.INFO),
+            (True, None, logging.INFO),
         ],
     )
     def test_level_resolution(
         self,
-        explicit: str | None,
+        explicit: object | None,
         env_value: str | None,
         expected: int,
         monkeypatch: pytest.MonkeyPatch,
@@ -139,6 +146,44 @@ class TestLogLevelResolution:
         configure_logging(log_level="INFO")
         configure_logging(log_level="DEBUG")
         assert logging.getLogger().level == logging.INFO
+
+    def test_explicit_configure_overrides_auto_configure(self) -> None:
+        """An explicit configure_logging() call replaces automatic setup, then locks."""
+        get_logger("test.auto")
+        assert logging.getLogger().level == logging.INFO
+        configure_logging(log_format="json", log_level="DEBUG")
+        assert logging.getLogger().level == logging.DEBUG
+        configure_logging(log_format="console", log_level="ERROR")
+        assert logging.getLogger().level == logging.DEBUG
+
+    def test_configure_logging_after_import_in_fresh_interpreter(self) -> None:
+        """configure_logging() takes effect after importing climate_indices without resetting."""
+        env = os.environ.copy()
+        env.pop(ENV_LOG_LEVEL, None)
+        script = "\n".join(
+            [
+                "import logging",
+                "import climate_indices",
+                "import structlog",
+                "climate_indices.configure_logging(log_format='json', log_level='DEBUG')",
+                "assert logging.getLogger().level == logging.DEBUG",
+                "structlog.get_logger('x').warning('hello')",
+                "climate_indices.configure_logging(log_format='console', log_level='ERROR')",
+                "assert logging.getLogger().level == logging.DEBUG",
+            ]
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=True,
+        )
+        events = [json.loads(line) for line in completed.stderr.splitlines() if line.strip()]
+        assert len(events) == 1
+        assert events[0]["event"] == "hello"
+        assert events[0]["level"] == "warning"
+        assert events[0]["logger"] == "x"
 
     def test_default_configuration_uses_a_single_stream_handler(self) -> None:
         """Default setup installs one StreamHandler and no FileHandler."""

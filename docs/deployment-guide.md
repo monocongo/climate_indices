@@ -274,15 +274,19 @@ dev = [
 ## Monitoring and Observability
 
 ### Structured Logging
-```python
+```{testcode} deployment-logging
 from climate_indices import configure_logging
 import logging
 
 configure_logging(
+    log_format="json",  # For log aggregators
     log_level=logging.INFO,
-    log_file="production.log",
-    json_logs=True  # For log aggregators
 )
+```
+
+```{testcleanup} deployment-logging
+from climate_indices.logging_config import _reset_logging_for_testing
+_reset_logging_for_testing()
 ```
 
 ### Performance Metrics

@@ -1303,15 +1303,35 @@ ______________________________________________________________________
 
 Enable detailed logging to diagnose issues:
 
-```python
-from climate_indices.logging_config import configure_logging
+```{testsetup} troubleshooting-logging
+import numpy as np
+import pandas as pd
+import xarray as xr
+
+rng = np.random.default_rng(42)
+time = pd.date_range("1990-01-01", periods=360, freq="MS")
+precip_da = xr.DataArray(
+    rng.gamma(2.0, 30.0, size=time.size),
+    coords={"time": time},
+    dims=("time",),
+    attrs={"units": "mm/month"},
+)
+```
+
+```{testcode} troubleshooting-logging
+from climate_indices import configure_logging, spi
+from climate_indices.drought.indices import Distribution
 
 # enable DEBUG level (default is INFO)
 configure_logging(log_level="DEBUG")
 
 # now all operations will log detailed information
-from climate_indices.drought import indices
-result = indices.spi(precip_da, scale=6, distribution=indices.Distribution.gamma)
+result = spi(precip_da, scale=6, distribution=Distribution.gamma)
+```
+
+```{testcleanup} troubleshooting-logging
+from climate_indices.logging_config import _reset_logging_for_testing
+_reset_logging_for_testing()
 ```
 
 **Using environment variable:**
@@ -1328,14 +1348,19 @@ python my_script.py
 
 For production environments or log aggregation (e.g., Elasticsearch, Splunk), use JSON format:
 
-```python
-from climate_indices.logging_config import configure_logging
+```{testcode} troubleshooting-logging-json
+from climate_indices import configure_logging
 
 # emit structured JSON logs
 configure_logging(log_format="json", log_level="INFO")
 
 # logs are now JSON-formatted, e.g.:
 # {"event": "xarray_adapter_completed", "function_name": "spi", "input_shape": [480], ...}
+```
+
+```{testcleanup} troubleshooting-logging-json
+from climate_indices.logging_config import _reset_logging_for_testing
+_reset_logging_for_testing()
 ```
 
 ### Key logging events
