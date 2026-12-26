@@ -78,13 +78,20 @@ fn settle(month: usize, x1s: &[f64], x2s: &[f64], xs: &mut [f64], waiting: &mut 
 /// X3 in a wet spell (OC-11, OC-14). All values are IEEE 754 doubles and nothing is rounded
 /// (OC-28). Every expression keeps the operation order of the Python reference and uses no
 /// fused multiply-add, so that the results equal the reference bit for bit, the sign of zero
-/// included. X1 is its recursion when that is above zero and positive zero otherwise; X2 is
-/// its recursion when that is below zero and positive zero otherwise, as Python's
-/// `max(0.0, a)` and `min(0.0, a)` give. A spell is established at `X1 >= 1` or `X2 <= -1`,
-/// the wet spell first (OC-41). The offset `0.5 * (1 - p) / q` of the effective wetness and
-/// dryness is not rounded (OC-31). P_e is 0 when no spell was established at the end of the
-/// previous month (OC-43), 100 in the month in which a spell ends, and between the two in an
-/// undecided month. X1, X2, X3 and P_e are the values computed in each month; only X is
+/// included. The recursion of X1 gives its value when that is above zero and positive zero
+/// otherwise; the recursion of X2 gives its value when that is below zero and positive zero
+/// otherwise, as Python's `max(0.0, a)` and `min(0.0, a)` give. In a month in which an
+/// established spell continues (10.5, 10.7(i)), both are set to positive zero after the
+/// recursion, and that zero is returned. A spell is established at `X1 >= 1` or `X2 <= -1`,
+/// the wet spell first (OC-41), only in a month before which no spell was established
+/// (10.3) or in which the established spell ends (10.7(iii)); X1 and X2 of that month are
+/// returned as computed, and zero is carried to the next month (OC-21 case 4). In an
+/// undecided month (10.7(ii)) no spell is established, even with a candidate at or beyond
+/// its threshold: X1 and X2 are returned as computed and carried on. The offset
+/// `0.5 * (1 - p) / q` of the effective wetness and dryness is not rounded (OC-31). P_e is 0
+/// when no spell was established at the end of the previous month (OC-43) and when the
+/// established spell continues, 100 in the month in which a spell ends, and between the two
+/// in an undecided month. X1, X2, X3 and P_e are the values computed in each month; only X is
 /// revised by later months. Work is one pass over the months, and after the five output
 /// arrays the only allocation is growth of the list of waiting months.
 ///
@@ -117,7 +124,8 @@ fn settle(month: usize, x1s: &[f64], x2s: &[f64], xs: &mut [f64], waiting: &mut 
 /// };
 /// let z = array![1.0, 2.0, 1.0];
 /// let series = index_from_anomalies(z.view(), &factors);
-/// // The second month establishes a wet spell, which continues in X3.
+/// // The second month establishes a wet spell, which continues in X3. In the third month
+/// // the recursion of X1 gives 0.5, and the continuing spell sets X1 to zero.
 /// assert_eq!(series.x1, array![0.5, 1.25, 0.0]);
 /// assert_eq!(series.x, array![0.5, 1.25, 1.125]);
 /// ```
@@ -284,8 +292,10 @@ mod tests {
     ];
 
     /// Rows of Table 12, counted from April 1888 as 0, whose printed X cannot be met within
-    /// 0.04, each with the X that the printed Z and the other columns of the row give in
-    /// Palmer's two decimals.
+    /// 0.04, each with the X that Palmer's arithmetic in two decimals gives from the printed
+    /// Z once the error named at the entry is corrected. The error is in the row itself in
+    /// June 1889 and in July 1891. The columns of July 1889 agree with its printed X: its
+    /// error is the X of June, from which the row starts.
     #[rustfmt::skip]
     static TABLE_12_EXCEPTIONS: [(usize, f64); 3] = [
         // June 1889: the row prints X1 = 1.10 for the X1 of May, 0.95, plus its change, 0.25.
@@ -298,22 +308,49 @@ mod tests {
         (39, 3.88),
     ];
 
-    /// `reference.txt`, case `asymmetric`: Z of months 0 to 23.
+    /// `reference.txt`, case `asymmetric`: Z of months 0 to 51. The wet spell of months 2 to
+    /// 23 ends in month 29, where a drought begins that ends in month 51.
     #[rustfmt::skip]
-    const ASYMMETRIC_Z: [f64; 24] = [
+    const ASYMMETRIC_Z: [f64; 52] = [
         0.5, 2.25, 0.75, 2.5, 1.0, 2.75, 1.25, 3.0, 1.5, 3.25, 1.75, 3.5,
         2.0, 0.5, 2.25, 0.75, 2.5, 1.0, 2.75, 1.25, 3.0, 1.5, 3.25, 1.75,
+        -0.5, -2.0, -3.5, -1.75, -3.25, -1.5, -3.0, -1.25, -2.75, -1.0, -2.5, -0.75,
+        -2.25, -0.5, -2.0, -3.5, -1.75, -3.25, -1.5, -3.0, -1.25, -2.75, -1.0, -2.5,
+        3.25, 1.75, 3.5, 2.0,
     ];
 
-    /// `reference.txt`, case `asymmetric`: X of months 0 to 23.
+    /// `reference.txt`, case `asymmetric`: X of months 0 to 51.
     #[rustfmt::skip]
-    const ASYMMETRIC_X: [f64; 24] = [
+    const ASYMMETRIC_X: [f64; 52] = [
         0.17999999999999999, 0.9738, 1.156158, 1.9521037800000001,
         2.1364144398000002, 2.9341371402180005, 3.1200647975983804, 3.9192589658145263,
         4.1065256588912185, 4.9069383495910088, 5.0953138981278183, 5.8967356472963148,
         6.0860294390396463, 5.7182867895260783, 6.0136409784687306, 5.7424132904065459,
         6.125596094269957, 5.934292445785661, 6.3902061256649523, 6.2650875743551069,
         6.7812296926631479, 6.7109190203234652, 7.2769363084943537, 7.2520120407298618,
+        -0.14499999999999999, -0.70760000000000001, -1.6376879999999998, -1.9486654399999996,
+        -2.6573255871999999, -2.7734465167360001, -3.3106329347276802, -3.2758569825603585,
+        -3.6802541446531154, -3.5286236472947414, -3.8301888096193726, -3.5880661524650477,
+        -3.8099982141692417, -3.4977984284689327, -3.6580626170526611, -4.2340951030063421,
+        -4.2335036906455814, -4.6679832477681114, -4.5428252580359381, -4.8676862270716255,
+        -4.6460638798230303, -4.8860362142442666, -4.5897118685349545, -4.7639464443107595,
+        1.1699999999999999, 1.6947000000000001, 2.8021770000000004, 3.26998107,
+    ];
+
+    /// `reference.txt`, case `asymmetric`: month, X3 and P_e of the undecided months among
+    /// months 0 to 51. In months 24 to 28 the wet spell is ending and X2 runs with the dry
+    /// pair (OC-11). In months 48 to 50 the drought is ending: its X3, its offset and its
+    /// Z_e have the dry pair (OC-14).
+    #[rustfmt::skip]
+    const ASYMMETRIC_UNDECIDED: [(usize, f64, f64); 8] = [
+        (24, 6.419330957064175, 3.6889291888548463),
+        (25, 5.1215911709283999, 17.784672335383437),
+        (26, 3.4006479655448443, 44.557500635888076),
+        (27, 2.4645896486458083, 60.741293511666228),
+        (28, 1.0727765802676856, 88.801154239361196),
+        (48, -3.2497728709934686, 27.151297724381362),
+        (49, -2.3523001264742525, 46.69422540950621),
+        (50, -1.0550241112973422, 84.2350219695346),
     ];
 
     /// `reference.txt`, case `palmer`: Z of months 0 to 14. The wet spell of months 2 to 4
@@ -373,7 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn first_24_months_of_the_asymmetric_reference_match_bit_for_bit() {
+    fn first_52_months_of_the_asymmetric_reference_match_bit_for_bit() {
         let factors = DurationFactors {
             p_dry: 0.88,
             q_dry: 0.29,
@@ -381,17 +418,58 @@ mod tests {
             q_wet: 0.36,
         };
         let series = index_from_anomalies(aview1(&ASYMMETRIC_Z), &factors);
-        // In the reference, X1 is X in months 0 to 2 and 0 after them, X3 is 0 in months 0
-        // and 1 and X after them, and X2 and P_e are 0 in all 24 months.
-        let mut x1 = [0.0; 24];
+        // In the reference, X1 is X in months 0 to 2 and 48 to 51, and X2 is X in months 24
+        // to 29; both are 0 in their other months. Outside the undecided months, X3 is 0 in
+        // months 0 and 1 and X after them, and P_e is 100 in months 29 and 51, where a spell
+        // ends, and 0 in the others.
+        let mut x1 = [0.0; 52];
         x1[..3].copy_from_slice(&ASYMMETRIC_X[..3]);
+        x1[48..].copy_from_slice(&ASYMMETRIC_X[48..]);
+        let mut x2 = [0.0; 52];
+        x2[24..30].copy_from_slice(&ASYMMETRIC_X[24..30]);
         let mut x3 = ASYMMETRIC_X;
         x3[..2].fill(0.0);
+        let mut probability = [0.0; 52];
+        probability[29] = 100.0;
+        probability[51] = 100.0;
+        for (month, own_x3, percent) in ASYMMETRIC_UNDECIDED {
+            x3[month] = own_x3;
+            probability[month] = percent;
+        }
         assert_same(&series.x, &ASYMMETRIC_X);
         assert_same(&series.x1, &x1);
-        assert_same(&series.x2, &[0.0; 24]);
+        assert_same(&series.x2, &x2);
         assert_same(&series.x3, &x3);
-        assert_same(&series.probability, &[0.0; 24]);
+        assert_same(&series.probability, &probability);
+    }
+
+    #[test]
+    fn the_wet_spell_is_established_when_both_candidates_are_beyond_their_thresholds() {
+        // In exact arithmetic, with each p between 0 and 1 and each q positive, no month
+        // has `X1 >= 1` and `X2 <= -1` at the test of OC-41. With no spell before the month,
+        // both candidates start inside their thresholds, and one anomaly cannot take X1 up
+        // to 1 and X2 down to -1. While a wet spell stands, X1 is at most X3, and the spell
+        // ends only when the recursion of X3 gives at most 1 - p / 2; a drought is the
+        // mirror image. So this input is derived from the rounding of the two sums with V:
+        // p and q are 0.5, the offset is 0.5, and V is so large that a sum with it loses 3.
+        let big = (1_u64 << 55) as f64; // 2^55: doubles are 8 apart above it and 4 below it
+        // Month 0, Z = 2^56 + 16: X1 = 2^55 + 8 establishes a wet spell.
+        // Month 1, Z = -2^55: W = U_d = -2^55 - 0.5 rounds to -2^55. Q = Z_e is
+        // (0.5 - (2^54 + 4)) / 0.5, which rounds to -(2^55 + 8) and is below W, so the month
+        // is undecided: V = W, P_e = 100 W / Q, X2 = -2^54 and X3 = (2^54 + 4) - 2^54 = 4.
+        // Month 2, Z = 2: X1 = 1 and X2 = -2^53 + 1. W = V + 1.5 and Q = -3 + V both round
+        // to -2^55, so `W <= Q`: the wet spell ends at 100 percent, month 1 takes its X2 by
+        // 10.8, and both candidates are beyond their thresholds. The wet spell is
+        // established (OC-41). With the drought tested first, X and X3 would be -2^53 + 1.
+        let z = [2.0 * big + 16.0, -big, 2.0];
+        let series = index_from_anomalies(aview1(&z), &HALVES);
+        assert_same(&series.x, &[big + 8.0, -big / 2.0, 1.0]);
+        assert_same(&series.x1, &[big + 8.0, 0.0, 1.0]);
+        assert_same(&series.x2, &[0.0, -big / 2.0, 1.0 - big / 4.0]);
+        assert_same(&series.x3, &[big + 8.0, 4.0, 1.0]);
+        let undecided = 100.0 * -big / -(big + 8.0);
+        assert!(undecided < 100.0);
+        assert_same(&series.probability, &[0.0, undecided, 100.0]);
     }
 
     #[test]
