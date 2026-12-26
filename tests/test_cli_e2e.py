@@ -1185,6 +1185,24 @@ def test_monthly_input_on_a_360_day_calendar_is_computed(tmp_path):
         np.testing.assert_allclose(dataset["pet_thornthwaite"].values[0], expected)
 
 
+def test_monthly_input_with_iso_date_strings_is_computed_and_checked(tmp_path):
+    """Dates stored as strings compute from January and are rejected from any other month."""
+    time = np.array([f"{year}-{month:02d}-01" for year in (1981, 1982) for month in range(1, 13)])
+    input_path = tmp_path / "input_strings.nc"
+    _write_monthly_input(input_path, time, "pet")
+    main(_monthly_index_arguments("pet", input_path, tmp_path / "pet_strings"))
+
+    expected = indices.pet(np.full(time.size, 12.0), _LATITUDES[0], 1981)
+    with xr.open_dataset(tmp_path / "pet_strings_pet_thornthwaite.nc") as dataset:
+        np.testing.assert_allclose(dataset["pet_thornthwaite"].values[0], expected)
+
+    late_path = tmp_path / "input_strings_late.nc"
+    _write_monthly_input(late_path, time[5:], "pet")
+    arguments = _monthly_index_arguments("pet", late_path, tmp_path / "pet_late")
+    with pytest.raises(ValueError, match=r"begin in January .*\(first time value: 1981-06-01"):
+        main(arguments)
+
+
 def test_monthly_input_starting_on_a_360_day_february_30_is_rejected(tmp_path):
     """The start error names a first date that datetime64 cannot hold."""
     time = xr.date_range("1981-02-30", periods=23, freq="ME", calendar="360_day", use_cftime=True)

@@ -863,6 +863,9 @@ def _validate_monthly_start(dataset: xr.Dataset) -> None:
     :raise ValueError: if the time values are not dates, the first is not in January, or a month is missing
     """
     time = dataset["time"]
+    if isinstance(time.values[0], str):
+        # ISO date strings carry a month to check, although xarray leaves them undecoded
+        time = time.astype("datetime64[s]")
     # count months from the calendar's own fields: datetime64 cannot hold every
     # cftime date, such as February 30 of a 360_day calendar
     try:
