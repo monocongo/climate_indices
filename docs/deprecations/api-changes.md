@@ -177,6 +177,10 @@ Calibration Period contains 30 years of observations. This check also
 applies when a custom `xarray_adapter` function takes its calibration years
 by position or uses default years.
 
+If your code reads the calibration-year attributes of xarray `fit_diagnostics()`
+output, expect the years that the diagnostics read. When the record does not
+cover the requested Calibration Period, they differ from the requested years.
+
 When resuming a fire-weather or Antecedent Precipitation Index calculation,
 pass the saved `trailing_gap_days` count as an integer. A boolean now raises
 `InvalidArgumentError`. Also check scalar weather inputs before calling

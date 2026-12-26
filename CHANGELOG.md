@@ -102,6 +102,9 @@ The Rust crate `climate-indices` is not released again.
 - **`fit_diagnostics()`** on xarray input labels its variables, and their provenance record, with the calibration years
   it read. When the record did not cover the requested Calibration Period, 3.4.0 kept the requested years. The
   labels change, not the diagnostics (#1969).
+- A function that you decorate with `xarray_adapter` can take a **`distribution` that is not a
+  `Distribution` member**, such as a string, together with `fitting_params`. 3.4.0 raised
+  `AttributeError` if the output metadata records the calibration years (#1933).
 - **`CITATION.cff`** carries the author's ORCID iD. The placeholder in 3.4.0 made Zenodo
   reject that release (#1804).
 - **`THIRD_PARTY_NOTICES.md`** and the crate `LICENSE` in the repository carry the PyETo
