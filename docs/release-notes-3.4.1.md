@@ -52,5 +52,5 @@ the latitude coordinate in a single chunk when using an empty time axis.
 ## Citation and source archives
 
 The citation metadata corrects the author's ORCID iD. The GitHub source
-archive includes the NetCDF data for `example_data/example_nclimgrid_lowres.nc`
-so the example works without a separate Git LFS download.
+archive includes the NetCDF data for `example_data/example_nclimgrid_lowres.nc`,
+so the file opens without a separate Git LFS download.

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.4.1] - 2026-12-26
 
+See the [release notes](docs/release-notes-3.4.1.md) and
+[migration guidance](docs/deprecations/api-changes.md#upgrade-considerations-for-341).
+
 A patch release. Its main purpose is a Zenodo archive with a DOI, which 3.4.0 did not get.
 Index values change in two cases only, where 3.4.0 computed wrong numbers: the Palmer
 indices with a masked or negative available water capacity, and a `data_start_year` or
