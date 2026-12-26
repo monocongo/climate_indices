@@ -31,7 +31,7 @@ SOURCES = (
 
 # The Python revision the checked-in values were generated from. A change to any
 # listed source file is a regeneration decision: review it, then update this.
-SOURCE_REVISION = "40ebd70a"
+SOURCE_REVISION = "9be3402a"
 
 
 # Block extension imports before importing any climate_indices module.
