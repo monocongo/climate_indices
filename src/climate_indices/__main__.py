@@ -1904,6 +1904,14 @@ class _PalmersAdapter(_SharedArrayAdapter):
     output_keys = tuple(key for key, _var_name, _cf_key, _index_name in outputs)
 
     @staticmethod
+    def validate_arguments(args: argparse.Namespace) -> None:
+        # checked before any index of an --index all run writes its output
+        if args.periodicity is not compute.Periodicity.monthly:
+            msg = "Invalid periodicity argument for Palmer: " + f"'{args.periodicity}' -- only 'monthly' is supported"
+            _logger.error(msg)
+            raise ValueError(msg)
+
+    @staticmethod
     def input_array_keys(request: _IndexRequest) -> tuple[str, ...]:
         if request.var_name_precip is None:
             raise ValueError(_UNVALIDATED_PRECIP)

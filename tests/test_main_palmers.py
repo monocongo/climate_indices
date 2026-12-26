@@ -87,6 +87,7 @@ class TestAWCDimensions:
         monkeypatch.setattr(cli_main.xr, "open_dataset", datasets.__getitem__)
         arguments = argparse.Namespace(
             index=index,
+            periodicity=compute.Periodicity.monthly,
             netcdf_precip="precip.nc",
             var_name_precip="precip",
             netcdf_temp=None,
@@ -114,6 +115,7 @@ class TestAWCDimensions:
         monkeypatch.setattr(cli_main.xr, "open_dataset", datasets.__getitem__)
         arguments = argparse.Namespace(
             index="palmers",
+            periodicity=compute.Periodicity.monthly,
             netcdf_precip="precip.nc",
             var_name_precip="precip",
             netcdf_temp=None,
@@ -147,6 +149,7 @@ class TestScalesRequirement:
         monkeypatch.setattr(cli_main.xr, "open_dataset", datasets.__getitem__)
         arguments = argparse.Namespace(
             index="all",
+            periodicity=compute.Periodicity.monthly,
             scales=None,
             netcdf_precip="precip.nc",
             var_name_precip="precip",
@@ -182,6 +185,7 @@ class TestScalesRequirement:
         monkeypatch.setattr(cli_main.xr, "open_dataset", datasets.__getitem__)
         arguments = argparse.Namespace(
             index="all",
+            periodicity=compute.Periodicity.monthly,
             scales=[],
             netcdf_precip="precip.nc",
             var_name_precip="precip",

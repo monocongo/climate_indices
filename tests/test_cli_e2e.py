@@ -1143,6 +1143,32 @@ def test_monthly_input_with_a_gap_is_rejected(tmp_path, index):
     assert not list(tmp_path.glob(f"{output_base.name}*"))
 
 
+@pytest.mark.parametrize("index", ["palmers", "all"])
+def test_palmers_rejects_a_daily_periodicity(tmp_path, index):
+    """Palmer takes monthly depths, so a daily run stops before any index of the run writes a file."""
+    time = xr.date_range("1981-01-01", "2010-12-31", freq="D")
+    values = np.ones((1, time.size))
+    input_path = tmp_path / "input_daily.nc"
+    xr.Dataset(
+        {
+            "precip": (("division", "time"), values, {"units": "mm"}),
+            "pet": (("division", "time"), values, {"units": "mm"}),
+            "awc": (("division",), [5.0], {"units": "inches"}),
+            "lat": (("division",), [_LATITUDES[0]]),
+        },
+        coords={"division": [_DIVISION], "time": time},
+    ).to_netcdf(input_path)
+    arguments = _common_arguments(index, input_path, tmp_path / "daily_run")
+    arguments += ["--netcdf_pet", str(input_path), "--var_name_pet", "pet"]
+    arguments += ["--netcdf_awc", str(input_path), "--var_name_awc", "awc", "--periodicity", "daily"]
+    if index == "all":
+        arguments += ["--scales", "1"]
+
+    with pytest.raises(ValueError, match="Invalid periodicity argument for Palmer: 'daily'"):
+        main(arguments)
+    assert not list(tmp_path.glob("daily_run*"))
+
+
 def test_monthly_input_on_a_360_day_calendar_is_computed(tmp_path):
     """A January start on a cftime calendar computes, including the February 30 datetime64 cannot hold."""
     time = xr.date_range("1981-01-30", periods=24, freq="ME", calendar="360_day", use_cftime=True)
