@@ -109,14 +109,14 @@ def _settle(*, month: int, x1s: list[float], x2s: list[float], xs: list[float], 
     """Sub-step 10.8 for one month that is in no established spell, with the earlier months that still wait."""
     wet = x1s[month]
     dry = x2s[month]
-    if wet != 0.0 and dry != 0.0:
+    if wet != 0.0 and dry != 0.0:  # NOSONAR (S1244) 10.2 holds a candidate at exactly 0.0 (OC-12)
         waiting.append(month)  # waits for a month in which one candidate returns to zero
         return
     xs[month] = wet + dry  # the candidate that is not zero; 0 when both are (OC-21 case 1)
     for earlier in waiting:
-        if wet != 0.0:
+        if wet != 0.0:  # NOSONAR (S1244) exactly 0.0, as above
             xs[earlier] = x1s[earlier]
-        elif dry != 0.0:
+        elif dry != 0.0:  # NOSONAR (S1244) exactly 0.0, as above
             xs[earlier] = x2s[earlier]
         else:  # OC-21 case 2: own candidate of larger absolute value, X2 on a tie
             xs[earlier] = x1s[earlier] if x1s[earlier] > -x2s[earlier] else x2s[earlier]
@@ -152,7 +152,7 @@ def index_from_anomalies(anomalies: npt.NDArray[np.float64], *, duration_factors
         if not math.isfinite(z):  # OC-27 rule 3
             for earlier in waiting:  # 10.9, OC-20 (a), OC-37
                 # OC-42: a month of an ending period that closed at 100 percent has X3 = 0; the candidates decide
-                if x3 != 0.0:  # an ending period is open
+                if x3 != 0.0:  # NOSONAR (S1244) an ending period is open; without a spell X3 is assigned 0.0
                     xs[earlier] = x3s[earlier]
                 else:
                     xs[earlier] = x1s[earlier] if x1s[earlier] > -x2s[earlier] else x2s[earlier]
@@ -163,7 +163,7 @@ def index_from_anomalies(anomalies: npt.NDArray[np.float64], *, duration_factors
         x2 = min(0.0, p_dry * x2 + q_dry * z)
         # OC-43: P_e is 0 when no spell was established at the end of the previous month
         probability = 0.0
-        if x3 != 0.0:  # a spell was established at the end of the previous month
+        if x3 != 0.0:  # NOSONAR (S1244) a spell was established at the end of the previous month, else assigned 0.0
             if x3 < 0.0:  # OC-14: the pair of the kind of spell
                 p, q, offset, sign = p_dry, q_dry, offset_dry, -1.0
             else:
@@ -191,7 +191,7 @@ def index_from_anomalies(anomalies: npt.NDArray[np.float64], *, duration_factors
                 waiting.append(month)
         x1s[month] = x1
         x2s[month] = x2
-        if x3 == 0.0:  # no spell before this month (10.3), or the spell ended in it (10.7(iii))
+        if x3 == 0.0:  # NOSONAR (S1244) no spell before this month (10.3), or the spell ended in it (10.7(iii))
             # OC-41: at 10.7(iii) both candidates can be beyond their thresholds; the wet spell is tested first
             if x1 >= 1.0 or x2 <= -1.0:  # 10.3 (a) and (b), OC-13, OC-18
                 own = x1s if x1 >= 1.0 else x2s
@@ -352,7 +352,7 @@ def self_calibrated_palmer(
         total = np.bincount(month[span][known], weights=np.abs(d[span][known]), minlength=12)
         d_bar = total / np.maximum(count, 1)  # Step 1, OC-01
         supply = precip + loss
-        defined = (count > 0) & (d_bar != 0.0) & (supply != 0.0)  # OC-04 test 2
+        defined = (count > 0) & (d_bar != 0.0) & (supply != 0.0)  # NOSONAR (S1244) OC-04 test 2: exact comparisons
         k_prime = np.full(12, np.nan)
         demand = (pet + recharge + runoff)[defined]
         k_prime[defined] = 1.5 * np.log10((demand / supply[defined] + 2.8) / d_bar[defined]) + 0.5  # Step 2
@@ -363,7 +363,7 @@ def self_calibrated_palmer(
 
         k_month = k_prime[month]
         undefined = np.isnan(k_month)
-        missing = ~np.isfinite(d) | (undefined & (d != 0.0))  # OC-27; OC-04 test 2 for d != 0
+        missing = ~np.isfinite(d) | (undefined & (d != 0.0))  # NOSONAR (S1244) OC-27; OC-04 test 2 for d != 0, exact
         z_first = np.where(missing, np.nan, d) * np.where(undefined, 0.0, k_month)  # Step 3; OC-04 test 2 for d == 0
         status = SelfCalStatus(0)
         if not defined.all():
