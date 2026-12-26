@@ -292,6 +292,11 @@ only input.
 Status: **approved**. The maintainer approved the wording on 2026-12-26
 ([#1998](https://github.com/monocongo/climate_indices/pull/1998)).
 
+This statement covers the self-calibrating core: `drought/_palmer_selfcal.py` and its Rust port,
+`palmer_selfcal.rs`. The other stages of `scpdsi()` belong to the standard path and share its
+history: the water balance, the CAFEC coefficients and the moisture departures (rows 2-9), and the
+PHDI and PMDI rules (rows 21 and 22).
+
 > The self-calibrating path of `climate_indices` was written from Wells et al. (2004),
 > Palmer (1965) and a specification derived from those two papers, without consulting
 > other implementations of the index. Releases up to v3.4.1 contain an earlier path
