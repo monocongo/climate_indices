@@ -6,14 +6,14 @@
 
 ## Identifiers
 
-| Identifier | State on 2026-12-10 | Owner |
+| Identifier | State on 2026-12-26 | Owner |
 | --- | --- | --- |
-| Software concept DOI (Zenodo, `climate_indices`) | not minted | [#1804](https://github.com/monocongo/climate_indices/issues/1804), after the next release |
-| Software version DOI (the release tag the bundle is cut from) | not minted | #1804 |
+| Software concept DOI (Zenodo, `climate_indices`) | [10.5281/zenodo.25668963](https://doi.org/10.5281/zenodo.25668963), minted 2026-12-26 | [#1804](https://github.com/monocongo/climate_indices/issues/1804) |
+| Software version DOI (the release tag the bundle is cut from) | [10.5281/zenodo.25668964](https://doi.org/10.5281/zenodo.25668964) for `v3.4.1`, minted 2026-12-26 | #1804 |
 | Bundle DOI (the research layer: recipes, records, stored results; references the software version DOI) | not deposited | maintainer |
 | Fixtures dataset DOI (own versioned record, referenced by the bundle) | not deposited | maintainer |
 
-The maintainer decided on 2026-12-10 that the fixtures get their own versioned dataset record. `CITATION.cff` carries no DOI yet: its header says one "will be registered and added here when available". The last release is `v3.3.0` (2026-11-25). The pre-registration tags are `prereg/1633-1` (on `7d09408abcdddbeb4ee7d423979d3ddaa3bf7a6d`) and `prereg/1639-1` (at `d38ba070`).
+The maintainer decided on 2026-12-10 that the fixtures get their own versioned dataset record. `CITATION.cff` carries the software concept DOI. The last release is `v3.4.1` (2026-12-26). The pre-registration tags are `prereg/1633-1` (on `7d09408abcdddbeb4ee7d423979d3ddaa3bf7a6d`) and `prereg/1639-1` (at `d38ba070`).
 
 Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VHZ](https://doi.org/10.7289/V5D21VHZ), CHIRPS3 [doi:10.15780/G2JQ0P](https://doi.org/10.15780/G2JQ0P), gridMET [doi:10.1002/joc.3413](https://doi.org/10.1002/joc.3413), CRU TS [doi:10.1038/s41597-020-0453-3](https://doi.org/10.1038/s41597-020-0453-3), nClimGrid [doi:10.7289/V5SX6B56](https://doi.org/10.7289/V5SX6B56), USGS gNATSGO soil properties [doi:10.5066/P9TI3IS8](https://doi.org/10.5066/P9TI3IS8). No provenance record holds a DOI for nClimDiv; [doi:10.7289/V5M32STR](https://doi.org/10.7289/V5M32STR) was checked at doi.org on 2026-12-23.
 
@@ -288,7 +288,7 @@ Deposit the tarball and `SHA256SUMS`, list the software version DOI and the fixt
 
 ## Draft Availability Statement for manuscript 2
 
-The venue is open ([#1812](https://github.com/monocongo/climate_indices/issues/1812)). The [portfolio](portfolio.md) records the AMS rule, from a search summary that it has not confirmed against the AMS page: archive data and software in FAIR-aligned repositories and cite them with persistent identifiers in an Availability Statement after the Acknowledgments. A GMD submission would call it "Code and data availability" and ask for the same content. Angle brackets are values that do not exist yet.
+The venue is open ([#1812](https://github.com/monocongo/climate_indices/issues/1812)). The [portfolio](portfolio.md) records the AMS rule, from a search summary that it has not confirmed against the AMS page: archive data and software in FAIR-aligned repositories and cite them with persistent identifiers in an Availability Statement after the Acknowledgments. A GMD submission would call it "Code and data availability" and ask for the same content. Angle brackets are values still to be filled in; the software DOIs are under [Identifiers](#identifiers).
 
 > **Availability Statement.** The software is `climate_indices` version `<version>`, archived at `<software version DOI>` (all versions: `<software concept DOI>`) under the BSD-3-Clause licence, with the Boost.Math-derived coefficients under BSL-1.0; the self-calibrating implementation's terms remain undetermined (#1765). The recipes, pre-registrations, tier records, stored results and per-study reproduction commands for this study are archived at `<bundle DOI>`, which references that software version. The fixtures that the studies read, namely 344 climate-division series, the NCEI nClimDiv Palmer indices and the transcribed tables of Palmer (1965), are archived as version `<fixtures version>` at `<fixtures dataset DOI>` under `<licence(s), pending the decisions on I2 and the palmer/ oracle arrays>`. The input data are public: NOAA nClimGrid-Monthly (Vose et al., 2014, doi:10.7289/V5SX6B56) and NCEI nClimDiv. The terms of the USGS soil properties dataset (doi:10.5066/P9TI3IS8) and of the NCEI climate-division polygons are not yet confirmed (I13, I14). NOAA replaces the nClimGrid files in place. The pinned retrievals can no longer be downloaded, and the gridded study ran on the 2026-11 retrieval; the archive holds the digests of both and the content digest of the 1981 to 2024 window, and `<state which copies are deposited>`. Comparator programs (NCEI `pdi.f`, JonKing93/pdsi, ktripa/scpdsi-tools, Sibada/scPDSI) are not redistributed; the bundle gives the pinned commits and, for the downloaded sources, the checksums that the recipes verify. The tables and figures are regenerated by `uv run python intercomparison/figures/make.py`.
 
@@ -296,7 +296,6 @@ The venue is open ([#1812](https://github.com/monocongo/climate_indices/issues/1
 
 | Piece | Why | Owner |
 | --- | --- | --- |
-| Software concept and version DOIs, and writing them into `CITATION.cff` and the README | waits for the next release | #1804 |
 | Deposit of the bundle and of the fixtures dataset | only the maintainer deposits | maintainer |
 | Paper A rows and its availability statement | Paper A is a separate slice | [#1808](https://github.com/monocongo/climate_indices/issues/1808), [#1643](https://github.com/monocongo/climate_indices/issues/1643) |
 | Archive of the pinned nClimGrid bytes, and the T2 files | decisions in "Before depositing" | maintainer |

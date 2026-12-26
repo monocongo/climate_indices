@@ -5,6 +5,8 @@ message: >-
 type: software
 title: climate_indices
 version: 3.4.1
+# The concept DOI: it covers all versions, so it does not change at a release.
+doi: 10.5281/zenodo.25668963
 date-released: "2026-12-26"
 abstract: >-
   climate_indices is an open-source Python library that implements published
