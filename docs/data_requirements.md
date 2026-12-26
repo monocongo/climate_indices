@@ -29,8 +29,11 @@ rejects unrecognized declarations.
 ## Time axis
 
 - Monthly series must contain complete, chronological months and begin in
-  January. The xarray API rejects skipped months, duplicate timestamps, and
-  unsupported frequencies; the NumPy API assumes this layout positionally.
+  January. The xarray API and the command line reject a start in another month,
+  skipped months, and duplicate timestamps; the xarray API also rejects
+  unsupported frequencies. The NumPy API assumes this layout positionally. If a
+  record starts later in the year or skips months, add the absent months as
+  missing values.
 - Daily series must begin on January 1 and step one calendar day at a time.
   The NumPy API expects the internal 366-day layout; `utils.transform_to_366day`
   converts Gregorian daily arrays to that layout, requiring every year but the
