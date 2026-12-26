@@ -274,16 +274,42 @@ dev = [
 ## Monitoring and Observability
 
 ### Structured Logging
-```python
+```{testsetup} structured-logging
+from climate_indices.logging_config import _reset_logging_for_testing
+
+_reset_logging_for_testing()
+```
+
+```{testcode} structured-logging
 from climate_indices import configure_logging
+
+configure_logging(log_format="json", log_level="INFO")  # JSON for log aggregators
+```
+
+```{testcode} structured-logging
+:hide:
+
 import logging
 
-configure_logging(
-    log_level=logging.INFO,
-    log_file="production.log",
-    json_logs=True  # For log aggregators
-)
+root = logging.getLogger()
+print(logging.getLevelName(root.level), type(root.handlers[0].formatter.processors[-1]).__name__)
 ```
+
+```{testoutput} structured-logging
+:hide:
+
+INFO JSONRenderer
+```
+
+```{testcleanup} structured-logging
+from climate_indices.logging_config import _reset_logging_for_testing, get_logger
+
+# put the import-time defaults back for the other examples
+_reset_logging_for_testing()
+get_logger("docs")
+```
+
+Logs go to standard error; redirect it to write them to a file.
 
 ### Performance Metrics
 - Memory usage monitoring via `check_large_array_memory()`

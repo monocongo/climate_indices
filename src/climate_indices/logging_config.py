@@ -24,8 +24,14 @@ LogFormat = Literal["console", "json"]
 # sentinel for distinguishing "no value provided" from "value provided"
 _UNSET = object()
 
-# guard against double-configuration
+# set once logging is configured, by get_logger() or by configure_logging()
 _LOGGING_CONFIGURED = False
+
+# set once a caller has configured logging; importing the library does not set it
+_EXPLICITLY_CONFIGURED = False
+
+# the root handler that this module installed last
+_installed_handler: logging.Handler | None = None
 
 
 def configure_logging(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
@@ -36,6 +42,10 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     allowing both structlog and stdlib loggers to work together seamlessly. The log level
     can be set via parameter, environment variable, or defaults to INFO.
 
+    The first call replaces the defaults that importing ``climate_indices`` applies.
+    Later calls have no effect. Root handlers that the application added after the
+    import are kept.
+
     Args:
         log_format: "console" for human-readable logs or "json" for structured output.
         log_level: Log level as string (e.g., "INFO", "DEBUG"). If not provided, uses
@@ -45,9 +55,27 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     Returns:
         None
     """
-    global _LOGGING_CONFIGURED
-    if _LOGGING_CONFIGURED:
+    global _EXPLICITLY_CONFIGURED
+    if _EXPLICITLY_CONFIGURED:
         return
+
+    # when the defaults are in place, replace only the handler that they installed
+    kept_handlers = [h for h in logging.getLogger().handlers if h is not _installed_handler]
+    if not _LOGGING_CONFIGURED:
+        kept_handlers = []
+    _apply_logging_configuration(log_format, log_level)
+    logging.getLogger().handlers += kept_handlers
+    _EXPLICITLY_CONFIGURED = True
+
+
+def _apply_logging_configuration(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
+    """Configure structlog and the root logger, replacing any earlier configuration.
+
+    Args:
+        log_format: See ``configure_logging``.
+        log_level: See ``configure_logging``.
+    """
+    global _LOGGING_CONFIGURED, _installed_handler
 
     # resolve log level from parameter, env var, or default
     if log_level is _UNSET:
@@ -88,6 +116,7 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
 
     root_logger = logging.getLogger()
     root_logger.handlers = [handler]
+    _installed_handler = handler
     root_logger.setLevel(resolved_level)
 
     # configure structlog
@@ -117,7 +146,8 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     This is a convenience wrapper for internal library use. Library consumers should
     use configure_logging() to set up logging, then use structlog.get_logger() directly.
 
-    Automatically configures logging on first use if not already configured.
+    Automatically applies the default configuration on first use if logging is not
+    already configured. A later configure_logging() call replaces those defaults.
 
     Args:
         name: Logger name, typically __name__ of the calling module.
@@ -127,7 +157,7 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     """
     # auto-configure logging on first use
     if not _LOGGING_CONFIGURED:
-        configure_logging()
+        _apply_logging_configuration()
 
     return cast(structlog.stdlib.BoundLogger, structlog.get_logger(name))
 
@@ -159,12 +189,13 @@ def _reset_logging_for_testing() -> None:
     Reset logging configuration state for testing purposes.
 
     This function is intended for use in test fixtures only. It resets the
-    configuration guard flag and structlog's internal state, allowing tests
+    configuration guard flags and structlog's internal state, allowing tests
     to verify configuration behavior in isolation.
 
     Returns:
         None
     """
-    global _LOGGING_CONFIGURED
+    global _LOGGING_CONFIGURED, _EXPLICITLY_CONFIGURED
     _LOGGING_CONFIGURED = False
+    _EXPLICITLY_CONFIGURED = False
     structlog.reset_defaults()
