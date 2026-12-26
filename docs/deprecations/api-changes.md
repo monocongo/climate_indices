@@ -167,7 +167,7 @@ If your code handles errors from Dask's `compute()`, include the index call
 in the same `try` block. On Dask input, `eddi()` and `percentage_of_normal()`
 now raise `CalibrationPeriodError` at the call when the record does not cover
 the requested years. With Dask weather inputs, `kbdi()` also checks an
-in-memory `mean_annual_precipitation` array at the call.
+in-memory `mean_annual_precipitation`, scalar or array, at the call.
 
 If a single xarray series now raises `InsufficientDataError`, check that
 `data_start_year` identifies the first year of your data and that the
@@ -177,9 +177,10 @@ by position or uses default years.
 
 When resuming a fire-weather or Antecedent Precipitation Index calculation,
 pass the saved `trailing_gap_days` count as an integer. A boolean now raises
-`InvalidArgumentError`. Also check scalar precipitation before calling
-`ffmc()` or `cffwis()` with an empty time axis. Negative values now raise
-`InvalidArgumentError` even when there are no days to process.
+`InvalidArgumentError`. Also check scalar weather inputs before calling
+`kbdi()`, `cffwis()` or an FFMC, DMC or DC function with an empty time axis.
+Negative precipitation and infinite values now raise `InvalidArgumentError`
+even when there are no days to process.
 
 ## Upgrade considerations for 3.4.0
 

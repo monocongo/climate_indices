@@ -38,8 +38,10 @@ The Rust crate `climate-indices` is not released again.
 - A resumed `kbdi()`, `cffwis()`, FFMC, DMC, DC or `antecedent_precipitation_index()` state
   with a **boolean `trailing_gap_days`** now raises `InvalidArgumentError`. 3.4.0 read it as
   0 or 1 (#1929).
-- **`ffmc()` and `cffwis()` with empty time input** now reject a negative scalar
-  precipitation with `InvalidArgumentError`. 3.4.0 returned empty output (#1929).
+- **`kbdi()`, `cffwis()` and the FFMC, DMC and DC functions with an empty time axis** now
+  raise `InvalidArgumentError` for a bad value that is broadcast to that axis, such as a
+  negative scalar precipitation, an infinite weather value or a wind speed too large to
+  convert to km/h. 3.4.0 returned empty output (#1929).
 - The documentation says that the **PDSI and PHDI of the latest months are provisional**, and
   corrects the stated limit on agreement with NOAA NCEI's nClimDiv product. On NCEI's current
   inputs, `pdsi()` is within 0.0051 of the product for PDSI, PHDI, PMDI and the Z-Index in
@@ -82,8 +84,8 @@ The Rust crate `climate-indices` is not released again.
   length did not fit the narrow type, or return an array of the wrong length for a
   `spin_up` longer than the record (#1929).
 - **`kbdi()`** returning a lazy result from Dask-backed weather rejects a zero, negative
-  or infinite in-memory `mean_annual_precipitation` array at the call. 3.4.0 failed only at
-  compute (#1929).
+  or infinite in-memory `mean_annual_precipitation`, scalar or array, at the call. 3.4.0
+  failed only at compute (#1929).
 - **`kbdi()`, `cffwis()` and `antecedent_precipitation_index()`** accept Dask-backed input
   with a zero-length time axis, which raised `ZeroDivisionError`. `cffwis()` still raises an
   error there if it reads latitude from a coordinate that spans several chunks (#1929).
