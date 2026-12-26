@@ -150,7 +150,7 @@ Supports Python **3.11–3.15**.
 <details>
 <summary>Installation details: Rust wheels, source builds, extras, and version history</summary>
 
-**Version history.** 3.0.0 added the `fire`, `flood`, and `runs` modules and the optional Rust backend. 3.1.0 added the `compound` module and the `energy` family, promoted the DataArray index APIs to Stable, and added optional Icechunk I/O. 3.1.1 added Output Provenance and requires Python 3.11 or later. 3.2.0 added the `reliability` module, SPAI, and its pooled-anomaly fit. 3.3.0 added the `drought` and `suitability` namespaces, GEV for SPEI, and Icechunk 2 support. 3.4.0 adds censored and zero-inflated L-moment fits and more Rust kernels, and marks `scpdsi()` experimental. See the [CHANGELOG](CHANGELOG.md).
+**Version history.** 3.0.0 added the `fire`, `flood`, and `runs` modules and the optional Rust backend. 3.1.0 added the `compound` module and the `energy` family, promoted the DataArray index APIs to Stable, and added optional Icechunk I/O. 3.1.1 added Output Provenance and requires Python 3.11 or later. 3.2.0 added the `reliability` module, SPAI, and its pooled-anomaly fit. 3.3.0 added the `drought` and `suitability` namespaces, GEV for SPEI, and Icechunk 2 support. 3.4.0 added censored and zero-inflated L-moment fits and more Rust kernels, and marked `scpdsi()` experimental. 3.4.1 fixes input checks, a false fitting warning, and the citation metadata. Index values change only for a masked or negative available water capacity in the Palmer indices and for years in a narrow NumPy integer type that overflowed, and some calls now raise an error. See the [CHANGELOG](CHANGELOG.md).
 
 **Rust wheels.** Wheels for Linux (x86-64 and aarch64, manylinux_2_28, so glibc 2.28 or newer), macOS (Apple silicon and Intel), and Windows (x86-64) include the Rust backend. Every other platform, including a Linux system with older glibc, installs the pure-Python wheel. Both carry the same version and the same public API. Results agree within the [cross-backend parity tolerance](docs/architecture.md#parity-tolerance), not necessarily bit for bit.
 
@@ -5494,17 +5494,40 @@ result = spi(da_sorted, scale=6, distribution=Distribution.gamma)
 ### 3. Unsupported frequency
 
 :::{warning}
-**Error:** `CoordinateValidationError: Unsupported frequency 'W' - only 'MS'/'ME'/'M' (monthly) and 'D' (daily) supported`
+**Error:** `CoordinateValidationError: Unsupported frequency 'W' - only 'MS'/'ME'/'M' (monthly), 'D' (daily), and 'h' (hourly) supported`
 
 **Cause:** Your data has weekly, quarterly, or annual frequency.
 
-**Solution:** The library only supports monthly (MS/ME/M) and daily (D) data. Resample your data to a supported frequency:
+**Solution:** SPI needs monthly (MS/ME/M) or daily (D) data. Among the standardized indices, only the empirical routes accept hourly (h) data. Resample your data to a supported frequency:
 
 ```python
-# resample weekly to monthly using sum aggregation
-da_monthly = da.resample(time="MS").sum()
+import pandas as pd
+
+# weekly totals to months: spread each week evenly over its seven days, then sum by month
+months = da.indexes["time"].to_period("M")
+january = f"{months[0].year}-01-01"  # spi() needs monthly data that starts in January
+days = pd.date_range(january, months[-1].end_time, freq="D")  # to the end of the last month
+daily = (da / 7).reindex(time=days, method="bfill", tolerance=pd.Timedelta(days=6))
+da_monthly = daily.resample(time="MS").sum(skipna=False)
 result = spi(da_monthly, scale=6, distribution=Distribution.gamma)
 ```
+
+Weeks do not divide into months. If you sum the weeks directly, each whole week goes to
+one month, so a month gets four or five weeks, whatever its length. The recipe assumes
+that:
+
+- the values are weekly totals;
+- each date is the last day of its week, at 00:00. If the dates mark the first day, use
+  `method="ffill"`. The wrong method moves the rain by six days without an error.
+
+Rain does not fall evenly within a week, so some error remains, and it is largest at short
+scales. Use daily or monthly source data if you can.
+
+Keep `skipna=False`. A month then becomes NaN if one of its days has no data, because a
+week is NaN, a week is absent from the file, or the record does not cover the whole month.
+By default xarray skips NaN, so such a month gets a total that is too low, or zero, which
+the index reads as a month with no rain. See
+[Finite missing-value codes](docs/data_requirements.md#finite-missing-value-codes).
 :::
 
 ### 4. Unsupported calendar or calendar origin
