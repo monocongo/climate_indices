@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 A patch release. Its main purpose is a Zenodo archive with a DOI, which 3.4.0 did not get.
 Index values change in two cases only, where 3.4.0 computed wrong numbers: the Palmer
-indices with a masked or negative available water capacity, and calibration years in a
-narrow NumPy integer type; see *Numerical changes*. Some calls that computed now raise an
-error, and some that raised now compute; see *Changed* and *Fixed*.
+indices with a masked or negative available water capacity, and a `data_start_year` or
+calibration years in a narrow NumPy integer type; see *Numerical changes*. Some calls that
+computed now raise an error, and some that raised now compute; see *Changed* and *Fixed*.
 The Rust crate `climate-indices` is not released again.
 
 ### Changed
@@ -61,14 +61,18 @@ The Rust crate `climate-indices` is not released again.
   type. 3.4.0 could overflow and calibrate on the wrong rows, with only a NumPy
   `RuntimeWarning`: for example `np.int16` years on daily data from 1895 with a 1991-2020
   Calibration Period. `scpdsi()` was affected for 8-bit types only (#1979).
-- **`suitability.pit_uniformity()`** with a `data_start_year` in an 8-bit NumPy integer type
-  tests the requested years. If the record ended past the range of the type, 3.4.0 could test
-  the whole record or reject a valid call (#1979).
-- **`spi()`, `spei()`, `standardized_index()`, `eddi()` and `percentage_of_normal()`** on
-  xarray input accept a `data_start_year` in an 8-bit NumPy integer type, such as
-  `np.int8(1)`. 3.4.0 raised `OverflowError` (#1977).
-- **`edi()`** accepts years in a narrow NumPy integer type that 3.4.0 rejected with an error,
-  for example `np.int8` years 100-127 on a record that ends in year 130 (#1979).
+- **`fit_diagnostics()` and `suitability.pit_uniformity()`**, and on NumPy input **`spi()`,
+  `spei()`, `spai()`, `standardized_index()`, `energy.srepi()`, `energy.srli()` and
+  `energy.standardized_demand_index()`**, read the requested years when `data_start_year` is
+  in an 8-bit NumPy integer type. If the record ended past the range of the type, 3.4.0 could
+  calibrate on the whole record or reject a valid call (#1979).
+- **`spi()`, `spei()`, `spai()`, `standardized_index()`, `eddi()`, `percentage_of_normal()`,
+  `energy.srepi()`, `energy.srli()` and `energy.standardized_demand_index()`** on xarray input
+  accept a `data_start_year` in an 8-bit NumPy integer type, such as `np.int8(1)`. 3.4.0
+  raised `OverflowError` (#1977).
+- **`edi()`, `eddi()` and `pdsi()`** accept years in a narrow NumPy integer type that 3.4.0
+  rejected with an error, for example `np.int8` years 100-127 on a record that ends in year
+  130 (#1979).
 - The Pearson Type III, log-logistic and GEV fits no longer count a **grid cell that is
   missing from the whole record** as a failed fit, so a masked grid no longer logs a false
   high-failure-rate warning (#1928).
@@ -103,11 +107,12 @@ Two corrections change values that 3.4.0 computed:
 - **Masked or negative AWC in `pdsi()` and `scpdsi()`:** the affected cell or location had
   numbers and is now missing. In climate division 0101, those numbers differed from the
   results for a 6-inch AWC by up to 6.47 in `pdsi()` and 6.32 in `scpdsi()` (#1978).
-- **Calibration years in a narrow NumPy integer type** that overflowed in
-  `percentage_of_normal()`, `flood_index()`, `scpdsi()` and `suitability.pit_uniformity()`. On
-  a synthetic daily record from 1895 with `np.int16` years and a 1991-2020 Calibration Period,
-  percentage of normal, as a ratio, moved by up to 1.84 and the flood index by up to 1.38.
-  Years as Python integers, `np.int32` or `np.int64` give unchanged values (#1979).
+- **Years in a narrow NumPy integer type** that overflowed in `percentage_of_normal()`,
+  `flood_index()` and `scpdsi()`. On a synthetic daily record from 1895 with `np.int16` years
+  and a 1991-2020 Calibration Period, percentage of normal, as a ratio, moved by up to 1.84
+  and the flood index by up to 1.38. A `data_start_year` in an 8-bit type also changed the
+  other functions that *Fixed* lists for #1979, if the record ended past the range of the
+  type. Years as Python integers, `np.int32` or `np.int64` give unchanged values (#1979).
 
 No other source change alters a value that both 3.4.0 and 3.4.1 compute. The comparison that
 checks this ran in pure Python only: on 15 climate divisions and on synthetic monthly, daily
@@ -116,9 +121,10 @@ normal, the Palmer indices, KBDI, CFFWIS and the Antecedent Precipitation Index 
 byte-identical. The Rust backend was not compared; its sources changed in a licence comment
 only.
 
-Some inputs raised an error in 3.4.0 and now compute. A narrow integer `spin_up` gives the
-values that the equal `int` gives, and empty input gives an empty result (#1929). A series
-whose fitted rows hold 30 years of data gives the index fitted to those rows (#1933).
+Some inputs raised an error in 3.4.0 and now compute. A narrow integer `spin_up` or year gives
+the values that the equal `int` gives (#1929, #1977, #1979), and empty input gives an empty
+result (#1929). A series whose fitted rows hold 30 years of data gives the index fitted to
+those rows (#1933).
 
 ## [3.4.0] - 2026-12-14
 

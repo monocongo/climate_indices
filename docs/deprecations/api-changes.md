@@ -160,8 +160,8 @@ For a single location, catch `ConvergenceError`.
 
 If you passed calibration years or a `data_start_year` in a narrow NumPy
 integer type and saw a `RuntimeWarning` that starts with
-`overflow encountered in scalar`, recompute the `percentage_of_normal()`,
-`flood_index()`, `scpdsi()` or `suitability.pit_uniformity()` output.
+`overflow encountered in scalar`, recompute the output of every call that gave
+the warning.
 
 If your code handles errors from Dask's `compute()`, include the index call
 in the same `try` block. On Dask input, `eddi()` and `percentage_of_normal()`

@@ -3,8 +3,8 @@
 The release date is 2026-12-26. This patch fixes input checks, fitting warnings
 and citation metadata. Index values change in two cases only, where 3.4.0
 computed wrong numbers: a masked or negative available water capacity in the
-Palmer indices, and calibration years in a narrow NumPy integer type that
-overflowed. Some calls now raise an error or succeed for the first time. See the
+Palmer indices, and years in a narrow NumPy integer type that overflowed. Some
+calls now raise an error or succeed for the first time. See the
 [upgrade guidance](deprecations/api-changes.md#upgrade-considerations-for-341)
 and the [full changelog](https://github.com/monocongo/climate_indices/blob/main/CHANGELOG.md).
 
@@ -22,10 +22,12 @@ provisional: they can change when later months are added to the record.
 
 ## Calibration and fitting
 
-Calibration years in a narrow NumPy integer type, such as `np.int16`, now give
-the same result as Python integers. In 3.4.0 they could overflow, so
-`percentage_of_normal()`, `flood_index()`, `scpdsi()` and
-`suitability.pit_uniformity()` could use the wrong years.
+Calibration years and a `data_start_year` in a narrow NumPy integer type, such
+as `np.int16`, now give the same result as Python integers. In 3.4.0 they could
+overflow, so `percentage_of_normal()`, `flood_index()` and `scpdsi()` could use
+the wrong years. An 8-bit `data_start_year` could also affect SPI, SPEI, SPAI,
+the other standardized indices, `fit_diagnostics()` and
+`suitability.pit_uniformity()`.
 
 For a single in-memory xarray series with missing values, the 30-year
 sample check now counts observations in the years the fit actually uses.
