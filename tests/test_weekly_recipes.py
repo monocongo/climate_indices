@@ -27,10 +27,10 @@ _IMPORTED_EARLIER: dict[str, dict[str, Any]] = {
 def _weekly_record() -> xr.DataArray:
     """Steady rain in weeks that end on Sunday, with one NaN week and one absent week.
 
-    The record starts and ends in the middle of a month.
+    The record starts and ends in the middle of a month, and does not start in January.
     Both weeks without data cross the end of a month, so a wrong fill method moves the gap.
     """
-    time = pd.date_range("1979-01-14", "2021-12-12", freq="W-SUN")
+    time = pd.date_range("1979-02-11", "2021-12-12", freq="W-SUN")
     weekly = xr.DataArray(np.full(time.size, _WEEKLY_TOTAL), dims="time", coords={"time": time}, attrs={"units": "mm"})
     weekly = weekly.where(weekly.time != np.datetime64("2012-07-01"))
     return weekly.sel(time=weekly.time != np.datetime64("2015-03-01"))
@@ -57,7 +57,7 @@ def test_weekly_recipe_gives_calendar_month_totals(page: str) -> None:
 
     monthly = recipe["da_monthly"]
     expected = monthly.time.dt.days_in_month.astype(float)
-    incomplete = ["1979-01", "2012-06", "2012-07", "2015-02", "2015-03", "2021-12"]
+    incomplete = ["1979-01", "1979-02", "2012-06", "2012-07", "2015-02", "2015-03", "2021-12"]
     expected = expected.where(~monthly.time.dt.strftime("%Y-%m").isin(incomplete))
     assert monthly.sizes["time"] == 516
     np.testing.assert_allclose(monthly.values, expected.values, rtol=1e-12)
