@@ -14,7 +14,7 @@ import pytest
 
 from climate_indices.drought import _palmer_selfcal, palmer
 from climate_indices.drought._palmer_selfcal import SelfCalStatus
-from climate_indices.exceptions import ClimateIndicesWarning, ConvergenceError
+from climate_indices.exceptions import ClimateIndicesWarning, ConvergenceError, ShortCalibrationWarning
 
 _FIXTURE_ROOT = Path(__file__).parent / "fixture"
 _PALMER_ROOT = _FIXTURE_ROOT / "palmer"
@@ -279,19 +279,18 @@ def test_index_is_the_core_applied_to_the_moisture_departures(palmer_division_in
 
 
 def test_every_status_flag_raises_warns_or_is_documented():
-    silent = SelfCalStatus.HAS_GAPS | SelfCalStatus.SHORT_CALIBRATION
     for flag in SelfCalStatus:
         if flag in palmer._SELFCAL_FAILURES:
             with pytest.raises(ConvergenceError, match="scPDSI calibration failed"):
-                palmer._report_selfcal_status(flag)
-        elif flag in palmer._SELFCAL_SUBSTITUTIONS:
+                palmer._report_selfcal_status(flag, calibration_years=24)
+        elif flag in palmer._SELFCAL_SUBSTITUTIONS or flag is SelfCalStatus.SHORT_CALIBRATION:
             with pytest.warns(ClimateIndicesWarning, match="scpdsi: "):
-                palmer._report_selfcal_status(flag)
+                palmer._report_selfcal_status(flag, calibration_years=24)
         else:
-            assert flag in silent
+            assert flag is SelfCalStatus.HAS_GAPS
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
-                palmer._report_selfcal_status(flag)
+                palmer._report_selfcal_status(flag, calibration_years=60)
 
 
 @pytest.mark.parametrize(
@@ -331,7 +330,23 @@ def test_short_calibration_period_warns_at_the_caller(palmer_division_inputs):
     with pytest.warns(ClimateIndicesWarning, match="too short for the longest") as caught:
         scpdsi = palmer.scpdsi(precips, pet, awc, 1895, 1931, 1933)[0]
     assert np.isfinite(scpdsi).all()
-    assert [Path(warning.filename) for warning in caught] == [Path(__file__)]
+    assert [warning.category for warning in caught] == [ClimateIndicesWarning, ShortCalibrationWarning]
+    assert {Path(warning.filename) for warning in caught} == {Path(__file__)}
+
+
+def test_calibration_period_under_25_years_warns(palmer_division_inputs):
+    """Wells et al. (2004) used stations with at least 25 complete years: 24 years warn and 25 do not."""
+    precips, pet, awc = palmer_division_inputs["0101"]
+    with pytest.warns(ClimateIndicesWarning) as caught:
+        palmer.scpdsi(precips, pet, awc, 1895, 1931, 1954)
+    (warning,) = caught
+    assert isinstance(warning.message, ShortCalibrationWarning)
+    assert warning.message.actual_years == 24
+    assert warning.message.required_years == 25
+    assert Path(warning.filename) == Path(__file__)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        palmer.scpdsi(precips, pet, awc, 1895, 1931, 1955)
 
 
 @pytest.mark.validation

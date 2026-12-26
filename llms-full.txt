@@ -2173,10 +2173,10 @@ fill a missing month with a constant monthly value before the computation.
   the specification gives and issues a `ClimateIndicesWarning` that names it. An
   example is a side, wet or dry, with no usable duration factors: it uses those of
   the other side.
-- A calibration period shorter than 48 months warns if the location can be calibrated,
-  because the duration-factor intervals longer than the period are left out. From 4 years
-  up, the length alone gives no warning, although Wells et al. (2004) used stations with
-  at least 25 complete years.
+- A calibration period shorter than 25 years issues a `ShortCalibrationWarning` if the
+  location can be calibrated: Wells et al. (2004) used stations with at least 25 complete
+  years. Below 48 months a second warning says that the duration-factor intervals longer
+  than the period are left out.
 
 ### Exact-zero comparisons
 

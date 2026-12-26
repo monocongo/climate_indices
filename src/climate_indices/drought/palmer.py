@@ -16,7 +16,12 @@ from climate_indices.drought import _palmer_pdi, _palmer_selfcal
 from climate_indices.drought._palmer_common import _py_max, _py_min
 from climate_indices.drought._palmer_pdi import PdiDurationFactors
 from climate_indices.drought._palmer_selfcal import SelfCalStatus
-from climate_indices.exceptions import ClimateIndicesWarning, ConvergenceError, MissingDataWarning
+from climate_indices.exceptions import (
+    ClimateIndicesWarning,
+    ConvergenceError,
+    MissingDataWarning,
+    ShortCalibrationWarning,
+)
 from climate_indices.logging_config import get_logger
 
 _logger = get_logger(__name__)
@@ -1010,8 +1015,8 @@ _SELFCAL_SUBSTITUTIONS = {
 }
 
 
-def _report_selfcal_status(status: SelfCalStatus) -> None:
-    """Raise when the location could not be calibrated; warn when a step was replaced."""
+def _report_selfcal_status(status: SelfCalStatus, *, calibration_years: int) -> None:
+    """Raise when the location could not be calibrated; warn when a step was replaced or the period is short."""
     for flag, reason in _SELFCAL_FAILURES.items():
         if status & flag:
             raise ConvergenceError(f"scPDSI calibration failed: {reason}", algorithm="scPDSI calibration")
@@ -1019,6 +1024,12 @@ def _report_selfcal_status(status: SelfCalStatus) -> None:
     if substitutions:
         # the caller of scpdsi()
         warnings.warn(f"scpdsi: {'; '.join(substitutions)}", ClimateIndicesWarning, stacklevel=5)
+    if status & SelfCalStatus.SHORT_CALIBRATION:
+        message = (
+            f"scpdsi: the calibration period ({calibration_years} years) has fewer than 300 months with data; "
+            "Wells et al. (2004) used stations with at least 25 complete years"
+        )
+        warnings.warn(ShortCalibrationWarning(message, actual_years=calibration_years, required_years=25), stacklevel=5)
 
 
 def _calculate_scpdsi_prepared(prepared: _PalmerPrepared, original_length: int) -> _PalmerResult:
@@ -1039,7 +1050,7 @@ def _calculate_scpdsi_prepared(prepared: _PalmerPrepared, original_length: int) 
         calibration=(first, first + years * 12 - 1),
         recursion=_selfcal_recursion,
     )
-    _report_selfcal_status(result.status)
+    _report_selfcal_status(result.status, calibration_years=years)
 
     # PHDI and PMDI by the same rules as the standard index (_palmer_pdi._record_index_values)
     phdi = np.where(result.x3 == 0.0, result.x, result.x3)  # NOSONAR
@@ -1398,6 +1409,7 @@ def scpdsi(
             calibration period too short for the longest duration-factor
             intervals, duration factors borrowed from the other kind of spell, or a dry or
             wet side that was not rescaled.
+        ShortCalibrationWarning: If the calibration period is shorter than 25 years.
     """
     if np.ndim(precips) > 2 or np.ndim(pet) > 2:
         raise ValueError(

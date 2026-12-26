@@ -117,6 +117,8 @@ the Rust extension.
   with a `ClimateIndicesWarning`, which says what `scpdsi()` used in place of the step that
   the data do not support. One case is a side, wet or dry, with no usable duration factors;
   another is a calibration period too short for the longest of the ten intervals (48 months).
+- A calibration period shorter than 25 years gives a `ShortCalibrationWarning`. Wells et al.
+  (2004) used stations with at least 25 complete years.
 - A location where K-prime is zero or negative in a calendar month now raises
   `ConvergenceError`; before, `scpdsi()` returned values whose anomalies had the wrong sign in
   that month. It needs a mean absolute departure of at least 8.2 inches (208 mm), which
