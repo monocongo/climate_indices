@@ -265,7 +265,7 @@ def test_duration_factor_override_matches(monkeypatch, palmer_division_inputs) -
 def test_awc_edge_cases_match(monkeypatch, palmer_division_inputs, awc: Any, index) -> None:
     precips, pet, _ = palmer_division_inputs["3301"]
     rust, python, calls = _rust_and_python(monkeypatch, index(precips, pet, awc))
-    assert "palmer_water_balance" in calls
+    assert calls == (_PDSI_KERNELS if index is _pdsi else _SCPDSI_KERNELS)
     _assert_parity(rust, python)
 
 
@@ -293,6 +293,8 @@ def test_missing_months_match(monkeypatch, palmer_division_inputs, index, missin
     # Calibration gaps defeat both calibrations; later gaps still produce indices.
     error = ConvergenceError if missing_in_calibration else None
     _assert_parity(rust, python, error=error)
+    if index is _scpdsi and not missing_in_calibration:
+        assert "palmer_selfcal" in calls
     if index is _pdsi and not missing_in_calibration:
         assert "palmer_pdi" in calls
         first_gap = int(np.isnan(precips).argmax())

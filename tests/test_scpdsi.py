@@ -294,6 +294,20 @@ def test_every_status_flag_raises_warns_or_is_documented():
                 palmer._report_selfcal_status(flag)
 
 
+@pytest.mark.parametrize(
+    ("depth", "reason"),
+    [
+        (lambda values: values * 25.4, "K-prime factor is not positive"),  # millimeters taken for inches
+        (np.zeros_like, "no calendar month has a moisture departure"),
+    ],
+    ids=["departures-too-large", "no-departures"],
+)
+def test_location_that_cannot_be_calibrated_raises(palmer_division_inputs, depth, reason):
+    precips, pet, awc = palmer_division_inputs["0101"]
+    with pytest.raises(ConvergenceError, match=reason):
+        palmer.scpdsi(depth(precips), depth(pet), awc, 1895, 1931, 1990)
+
+
 def test_missing_month_in_the_calibration_period_raises(palmer_division_inputs):
     precips, pet, awc = palmer_division_inputs["0101"]
     precips = precips.copy()
