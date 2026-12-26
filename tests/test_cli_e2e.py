@@ -1123,8 +1123,9 @@ def test_monthly_input_starting_mid_year_is_rejected(tmp_path, index):
     _write_monthly_input(input_path, time, index)
     output_base = tmp_path / f"{index}_mid_year"
 
+    arguments = _monthly_index_arguments(index, input_path, output_base)
     with pytest.raises(ValueError, match=r"begin in January .*\(first time value: 1981-06-01"):
-        main(_monthly_index_arguments(index, input_path, output_base))
+        main(arguments)
     assert not list(tmp_path.glob(f"{output_base.name}*"))
 
 
@@ -1136,10 +1137,11 @@ def test_monthly_input_with_a_gap_is_rejected(tmp_path, index):
     _write_monthly_input(input_path, time, index)
     output_base = tmp_path / f"{index}_gap"
 
+    arguments = _monthly_index_arguments(index, input_path, output_base)
     with pytest.raises(
         ValueError, match="contiguous monthly steps .*after 1989-04-01.*, found 1989-06-01.* instead of 1989-05"
     ):
-        main(_monthly_index_arguments(index, input_path, output_base))
+        main(arguments)
     assert not list(tmp_path.glob(f"{output_base.name}*"))
 
 
@@ -1189,8 +1191,9 @@ def test_monthly_input_starting_on_a_360_day_february_30_is_rejected(tmp_path):
     input_path = tmp_path / "input_february_30.nc"
     _write_monthly_input(input_path, time, "pet")
 
+    arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_february_30")
     with pytest.raises(ValueError, match=r"begin in January .*\(first time value: 1981-02-30"):
-        main(_monthly_index_arguments("pet", input_path, tmp_path / "pet_february_30"))
+        main(arguments)
 
 
 def test_monthly_input_without_dates_is_rejected(tmp_path):
@@ -1199,8 +1202,9 @@ def test_monthly_input_without_dates_is_rejected(tmp_path):
     input_path = tmp_path / "input_integer_time.nc"
     _write_monthly_input(input_path, time, "pet")
 
+    arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_integer_time")
     with pytest.raises(ValueError, match="must hold dates, not int64 values"):
-        main(_monthly_index_arguments("pet", input_path, tmp_path / "pet_integer_time"))
+        main(arguments)
 
 
 @pytest.mark.parametrize(
@@ -1213,8 +1217,9 @@ def test_monthly_input_with_a_missing_time_value_is_rejected(tmp_path, position,
     input_path = tmp_path / "input_nat.nc"
     _write_monthly_input(input_path, time, "pet")
 
+    arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_nat")
     with pytest.raises(ValueError, match=message):
-        main(_monthly_index_arguments("pet", input_path, tmp_path / "pet_nat"))
+        main(arguments)
 
 
 def test_monthly_run_on_daily_input_names_the_daily_step(tmp_path):
@@ -1222,5 +1227,6 @@ def test_monthly_run_on_daily_input_names_the_daily_step(tmp_path):
     input_path = tmp_path / "input_daily.nc"
     _write_monthly_input(input_path, time, "pet")
 
+    arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_daily")
     with pytest.raises(ValueError, match="after 1981-01-01.*, found 1981-01-02.* instead of 1981-02"):
-        main(_monthly_index_arguments("pet", input_path, tmp_path / "pet_daily"))
+        main(arguments)
