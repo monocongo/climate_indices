@@ -250,7 +250,9 @@ pub fn index_from_anomalies(
     }
 }
 
-// The reference values keep the 17 significant digits that `reference.txt` prints.
+// The reference values are outputs of `index_from_anomalies` in the Python module
+// `_palmer_selfcal` for the Z and the factors shown, with 17 significant digits. The case
+// `palmer` has the factors `PALMER`, and the case `asymmetric` has those in its test.
 #[cfg(test)]
 #[allow(clippy::excessive_precision)]
 mod tests {
@@ -308,7 +310,7 @@ mod tests {
         (39, 3.88),
     ];
 
-    /// `reference.txt`, case `asymmetric`: Z of months 0 to 51. The wet spell of months 2 to
+    /// Python reference, case `asymmetric`: Z of months 0 to 51. The wet spell of months 2 to
     /// 23 ends in month 29, where a drought begins that ends in month 51.
     #[rustfmt::skip]
     const ASYMMETRIC_Z: [f64; 52] = [
@@ -319,7 +321,7 @@ mod tests {
         3.25, 1.75, 3.5, 2.0,
     ];
 
-    /// `reference.txt`, case `asymmetric`: X of months 0 to 51.
+    /// Python reference, case `asymmetric`: X of months 0 to 51.
     #[rustfmt::skip]
     const ASYMMETRIC_X: [f64; 52] = [
         0.17999999999999999, 0.9738, 1.156158, 1.9521037800000001,
@@ -337,7 +339,7 @@ mod tests {
         1.1699999999999999, 1.6947000000000001, 2.8021770000000004, 3.26998107,
     ];
 
-    /// `reference.txt`, case `asymmetric`: month, X3 and P_e of the undecided months among
+    /// Python reference, case `asymmetric`: month, X3 and P_e of the undecided months among
     /// months 0 to 51. In months 24 to 28 the wet spell is ending and X2 runs with the dry
     /// pair (OC-11). In months 48 to 50 the drought is ending: its X3, its offset and its
     /// Z_e have the dry pair (OC-14).
@@ -353,14 +355,14 @@ mod tests {
         (50, -1.0550241112973422, 84.2350219695346),
     ];
 
-    /// `reference.txt`, case `palmer`: Z of months 0 to 14. The wet spell of months 2 to 4
+    /// Python reference, case `palmer`: Z of months 0 to 14. The wet spell of months 2 to 4
     /// ends in month 7, where a drought begins that ends in month 14.
     #[rustfmt::skip]
     const PALMER_Z: [f64; 15] = [
         0.0, 0.0, 4.0, 3.0, 2.0, -0.2, -1.0, -4.0, -3.0, -2.0, 0.2, 1.0, 0.0, 0.0, 4.0,
     ];
 
-    /// `reference.txt`, case `palmer`: X of months 0 to 14.
+    /// Python reference, case `palmer`: X of months 0 to 14.
     #[rustfmt::skip]
     const PALMER_X: [f64; 15] = [
         0.0, 0.0, 1.3333333333333333, 2.1959999999999997, 2.6364786666666666,
@@ -370,7 +372,7 @@ mod tests {
         1.6170711338587334,
     ];
 
-    /// `reference.txt`, case `palmer`: X3 of months 0 to 14.
+    /// Python reference, case `palmer`: X3 of months 0 to 14.
     #[rustfmt::skip]
     const PALMER_X3: [f64; 15] = [
         0.0, 0.0, 1.3333333333333333, 2.1959999999999997, 2.6364786666666666,
