@@ -229,7 +229,7 @@ print(f"After slice: {len(da_sliced.time)} time steps")
 
 ```python
 # option 1: resample to regular monthly frequency
-da_regular = da.resample(time="MS").mean()
+da_regular = da.resample(time="MS").mean(skipna=False)
 result = indices.spi(da_regular, scale=6, distribution=indices.Distribution.gamma)
 
 # option 2: provide explicit periodicity (numpy path only)
@@ -252,20 +252,28 @@ result_np = indices.spi(
 :::{warning}
 **Error:** `CoordinateValidationError: Unsupported frequency 'W' - only 'MS'/'ME'/'M' (monthly), 'D' (daily), and 'h' (hourly) supported`
 
-**Cause:** Your data has weekly (`W`), twelve-hourly (`12h`), quarterly (`Q`), or annual (`A`) frequency. An hourly cadence is supported for the empirical standardized energy indices; every other frequency must be resampled first.
+**Cause:** Your data has weekly (`W`), twelve-hourly (`12h`), quarterly (`Q`), or annual (`A`) frequency. Among the standardized indices, only the empirical routes, such as `standardized_index()` and the energy indices, accept an hourly cadence; every other frequency must be resampled first.
 
 **Solution:** Resample to a supported frequency:
 
 ```python
 # resample weekly to monthly using sum aggregation (for precipitation)
-da_monthly = da.resample(time="MS").sum()
+da_monthly = da.resample(time="MS").sum(skipna=False)
 result = indices.spi(da_monthly, scale=6, distribution=indices.Distribution.gamma)
 
 # for twelve-hourly to daily (e.g., temperature, use mean)
-da_daily = da.resample(time="D").mean()
+da_daily = da.resample(time="D").mean(skipna=False)
 ```
 
-**Note:** Choose aggregation method based on variable type:
+xarray skips NaN by default. Without `skipna=False`, `sum()` gives a month with some
+missing values a total that is too low, and a month with only missing values zero,
+which SPI reads as a month with no rain. `mean()` gives a day with one missing value
+the other value alone, which can be too high or too low. `skipna=False` does not find
+rows that are absent from the file, so check that the time axis is complete before you
+resample. See
+[Finite missing-value codes](data_requirements.md#finite-missing-value-codes).
+
+**Note:** Choose aggregation method based on variable type, and pass `skipna=False` to each:
 
 - Precipitation: `sum()`
 - Temperature: `mean()`
