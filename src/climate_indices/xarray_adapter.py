@@ -1541,9 +1541,9 @@ _KERNEL_REGISTRY_KEYS: dict[Callable[..., Any], str] = {
 }
 
 
-# The kernels that reject a Calibration Period the record does not cover, by function identity.
-# The output labels assume a clamped window, so Dask input to these is checked at the call.
-# The flood indices also reject one, by window rules of their own, and are not checked here.
+# The drought kernels that reject a Calibration Period the record does not cover, by function identity.
+# The output labels assume a clamped window, so Dask input to these (and to the flood kernels
+# checked in _reject_uncovered_window) is validated at the call.
 _REJECTING_KERNELS: tuple[Callable[..., Any], ...] = (indices.eddi, indices.percentage_of_normal)
 
 
@@ -2012,12 +2012,19 @@ def _apply_kernel(
 
 
 def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> None:
-    """Raise a rejecting kernel's Calibration Period error before its lazy graph is built (#1969).
+    """Raise a rejecting kernel's Calibration Period error before its lazy graph is built (#1969, #1976).
 
     The kernel checks its window only when a block runs, so the call would otherwise return output
     labelled with years that were never used. The check needs the length of the time axis, not a value.
     """
-    if not any(spec.func is kernel for kernel in _REJECTING_KERNELS):
+    # deferred import to avoid circular dependency (flood._xarray imports this module)
+    from climate_indices.flood import _edi as flood_edi
+    from climate_indices.flood import _if as flood_if
+
+    is_drought = any(spec.func is kernel for kernel in _REJECTING_KERNELS)
+    is_edi = spec.func is flood_edi.edi
+    is_flood_index = spec.func is flood_if.flood_index
+    if not (is_drought or is_edi or is_flood_index):
         return
     input_da = prepared.input_da
     if spec.time_dim not in input_da.dims:
@@ -2026,6 +2033,24 @@ def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> 
     if no_cells and not _uses_spatial_kernel(spec=spec, input_da=input_da):
         return  # the kernel runs once per cell, so without a cell nothing rejects the window
     parameters = prepared.provenance.parameters or {}
+    plan = prepared.calendar_plan
+    n_steps = plan.all_leap_length if plan is not None else input_da.sizes[spec.time_dim]
+    if is_edi:
+        names = ("data_start_year", "calibration_year_initial", "calibration_year_final", "duration")
+        if any(name not in parameters for name in names):
+            return  # the kernel reports a missing argument
+        data_start_year, initial, final, duration = (parameters[name] for name in names)
+        flood_edi._validate_duration(duration)
+        flood_edi._validate_calibration_period(n_steps, data_start_year, initial, final)
+        return
+    if is_flood_index:
+        names = ("data_start_year", "calibration_year_initial", "calibration_year_final", "year_start_month")
+        if any(name not in parameters for name in names):
+            return  # the kernel reports a missing argument
+        data_start_year, initial, final, year_start_month = (parameters[name] for name in names)
+        month = flood_if._validate_year_start_month(year_start_month)
+        flood_if._validate_calibration_period(n_steps, data_start_year, initial, final, month)
+        return
     names = ("scale", "periodicity", "data_start_year", "calibration_year_initial", "calibration_year_final")
     if any(name not in parameters for name in names):
         return  # the kernel reports a missing argument
@@ -2033,8 +2058,6 @@ def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> 
     # the kernel checks these two before its window, and a custom registration may not have
     indices._validate_periodicity(periodicity)
     indices._validate_scale(scale, periodicity)
-    plan = prepared.calendar_plan
-    n_steps = plan.all_leap_length if plan is not None else input_da.sizes[spec.time_dim]
     # like the kernel, count a partial final year as a year of the record
     n_years = -(-n_steps // periodicity.period_length)
     resolve_calibration_period(data_start_year, n_years, initial, final, policy="reject")
@@ -2287,8 +2310,10 @@ def xarray_adapter(
 
     When the record does not cover the Calibration Period, a Dask-backed call to
     ``indices.eddi`` or ``indices.percentage_of_normal`` raises ``CalibrationPeriodError``
-    before the graph is built. The lookup is by function identity, so a wrapper around one
-    of them raises it only at compute.
+    before the graph is built, and a Dask-backed call to ``flood._edi.edi`` or
+    ``flood._if.flood_index`` raises ``InvalidArgumentError`` before the graph is built.
+    The lookup is by function identity, so a wrapper around one of them raises it only at
+    compute.
 
     Args:
         calendar: Fixed periodicity, the parameter name holding an inferred/explicit

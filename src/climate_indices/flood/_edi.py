@@ -10,6 +10,37 @@ from climate_indices.flood import _native as flood_native
 from climate_indices.flood._common import _DAYS_PER_YEAR, _validated_pe
 
 
+def _validate_duration(duration: object) -> None:
+    if isinstance(duration, (bool, np.bool_)) or not isinstance(duration, (int, np.integer)) or duration < 1:
+        raise InvalidArgumentError(
+            "duration must be a positive integer.", argument_name="duration", argument_value=str(duration)
+        )
+
+
+def _validate_calibration_period(
+    n_steps: int,
+    data_start_year: object,
+    calibration_year_initial: object,
+    calibration_year_final: object,
+) -> None:
+    complete_years = n_steps // _DAYS_PER_YEAR
+    if (
+        isinstance(data_start_year, (bool, np.bool_))
+        or not isinstance(data_start_year, (int, np.integer))
+        or isinstance(calibration_year_initial, (bool, np.bool_))
+        or not isinstance(calibration_year_initial, (int, np.integer))
+        or isinstance(calibration_year_final, (bool, np.bool_))
+        or not isinstance(calibration_year_final, (int, np.integer))
+        or calibration_year_initial < data_start_year
+        or calibration_year_final <= calibration_year_initial
+        or calibration_year_final >= int(data_start_year) + complete_years
+    ):
+        raise InvalidArgumentError(
+            "Calibration Period must span at least two complete input years.",
+            argument_name="calibration_year_initial/calibration_year_final",
+        )
+
+
 def edi(
     pe: npt.ArrayLike,
     data_start_year: int,
@@ -63,29 +94,11 @@ def edi(
         DataShapeError: If the input has no time axis or an invalid year layout.
         ValueError: If a Spatial Block has an undeclared ambiguous shape.
     """
-    if isinstance(duration, (bool, np.bool_)) or not isinstance(duration, (int, np.integer)) or duration < 1:
-        raise InvalidArgumentError(
-            "duration must be a positive integer.", argument_name="duration", argument_value=str(duration)
-        )
+    _validate_duration(duration)
     values = _validated_pe(pe, spatial_time_major)
 
     series = values.reshape(-1) if values.ndim == 2 else values
-    complete_years = series.shape[0] // _DAYS_PER_YEAR
-    if (
-        isinstance(data_start_year, (bool, np.bool_))
-        or not isinstance(data_start_year, (int, np.integer))
-        or any(
-            isinstance(y, (bool, np.bool_)) or not isinstance(y, (int, np.integer))
-            for y in (calibration_year_initial, calibration_year_final)
-        )
-        or calibration_year_initial < data_start_year
-        or calibration_year_final <= calibration_year_initial
-        or calibration_year_final >= int(data_start_year) + complete_years
-    ):
-        raise InvalidArgumentError(
-            "Calibration Period must span at least two complete input years.",
-            argument_name="calibration_year_initial/calibration_year_final",
-        )
+    _validate_calibration_period(series.shape[0], data_start_year, calibration_year_initial, calibration_year_final)
     padded = series
     if series.shape[0] % _DAYS_PER_YEAR:
         padded = np.full(
