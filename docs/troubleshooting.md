@@ -257,26 +257,49 @@ result_np = indices.spi(
 **Solution:** Resample to a supported frequency:
 
 ```python
-# resample weekly to monthly using sum aggregation (for precipitation)
-da_monthly = da.resample(time="MS").sum(skipna=False)
-result = indices.spi(da_monthly, scale=6, distribution=indices.Distribution.gamma)
+import pandas as pd
+from climate_indices import spi
+from climate_indices.drought.indices import Distribution
 
-# for twelve-hourly to daily (e.g., temperature, use mean)
+# weekly totals to months: spread each week evenly over its seven days, then sum by month
+months = da.indexes["time"].to_period("M")
+january = f"{months[0].year}-01-01"  # spi() needs monthly data that starts in January
+days = pd.date_range(january, months[-1].end_time, freq="D")  # to the end of the last month
+daily = (da / 7).reindex(time=days, method="bfill", tolerance=pd.Timedelta(days=6))
+da_monthly = daily.resample(time="MS").sum(skipna=False)
+result = spi(da_monthly, scale=6, distribution=Distribution.gamma)
+```
+
+Weeks do not divide into months. If you sum the weeks directly, each whole week goes to
+one month, so a month gets four or five weeks, whatever its length. The recipe assumes
+that:
+
+- the values are weekly totals;
+- each date is the last day of its week, at 00:00. If the dates mark the first day, use
+  `method="ffill"`. The wrong method moves the rain by six days without an error.
+
+Rain does not fall evenly within a week, so some error remains, and it is largest at short
+scales. Use daily or monthly source data if you can.
+
+```python
+# twelve-hourly to daily (e.g., for temperature, use mean)
 da_daily = da.resample(time="D").mean(skipna=False)
 ```
 
 xarray skips NaN by default. Without `skipna=False`, `sum()` gives a month with some
 missing values a total that is too low, and a month with only missing values zero,
 which SPI reads as a month with no rain. `mean()` gives a day with one missing value
-the other value alone, which can be too high or too low. `skipna=False` does not find
-rows that are absent from the file, so check that the time axis is complete before you
-resample. See
+the other value alone, which can be too high or too low. In the weekly recipe, a month
+also becomes NaN if a week is absent from the file or the record does not cover the whole
+month. In the twelve-hourly recipe, nothing shows that one of the two rows of a day is
+absent, so check that the time axis is complete before you resample. See
 [Finite missing-value codes](data_requirements.md#finite-missing-value-codes).
 
 **Note:** Choose aggregation method based on variable type, and pass `skipna=False` to each:
 
 - Precipitation: `sum()`
-- Temperature: `mean()`
+- Temperature: `mean()`. For weekly means, stop the weekly recipe at `da_monthly`. Use `da` in
+  place of `da / 7`, and `mean(skipna=False)` in place of `sum(skipna=False)`.
 - PET: `sum()` (for monthly) or `mean()` (for daily)
 :::
 
