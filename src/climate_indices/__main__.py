@@ -860,20 +860,27 @@ def _validate_monthly_start(dataset: xr.Dataset) -> None:
     here rather than miscomputing.
 
     :param dataset: the input dataset whose time coordinate defines the start month
-    :raise ValueError: if the first time value is not in January, or a month is missing
+    :raise ValueError: if the time values are not dates, the first is not in January, or a month is missing
     """
-    time_values = np.asarray(dataset["time"].values, dtype="datetime64[M]")
-    if int(time_values[0].astype(int)) % 12 != 0:
+    time = dataset["time"]
+    # count months from the calendar's own fields: datetime64 cannot hold every
+    # cftime date, such as February 30 of a 360_day calendar
+    try:
+        months = time.dt.year.values * 12 + time.dt.month.values - 1
+    except (AttributeError, TypeError) as error:
+        raise ValueError(f"Monthly input time coordinate must hold dates, not {time.dtype} values") from error
+    if months[0] % 12 != 0:
         raise ValueError(
             "Monthly input must begin in January to preserve calendar-month semantics "
-            f"(first time value: {np.datetime64(dataset['time'].values[0])})"
+            f"(first time value: {time.values[0]})"
         )
-    expected = time_values[0] + np.arange(time_values.size, dtype="timedelta64[M]")
-    if not np.all(time_values == expected):
-        gap = int(np.argmax(time_values != expected))
+    expected = months[0] + np.arange(months.size)
+    if not np.all(months == expected):
+        gap = int(np.argmax(months != expected))
+        year, month = divmod(int(expected[gap]), 12)
         raise ValueError(
             "Monthly input time coordinate must contain contiguous monthly steps "
-            f"(after {expected[gap - 1]}, found {time_values[gap]} instead of {expected[gap]})"
+            f"(after {time.values[gap - 1]}, found {time.values[gap]} instead of {year:04d}-{month + 1:02d})"
         )
 
 
@@ -1135,6 +1142,12 @@ def _compute_write_index(request: _IndexRequest, transport: Transport) -> tuple[
     # before unit normalization replaces the inputs' own units
     input_records = _snapshot_inputs(request, dataset, files[0])
 
+    # Palmer takes monthly depths regardless of the declared periodicity, so it is
+    # checked, and a per-day rate is rejected for it, on the same path as a monthly index
+    monthly_inputs = request.periodicity == compute.Periodicity.monthly or request.index == "palmers"
+    if monthly_inputs:
+        _validate_monthly_start(dataset)
+
     # get the initial year of the data
     request.data_start_year = int(str(dataset["time"].values[0])[0:4])
 
@@ -1147,11 +1160,6 @@ def _compute_write_index(request: _IndexRequest, transport: Transport) -> tuple[
 
     # convert data into the appropriate units, if necessary
     # precipitation and PET should be in millimeters, temperature in Celsius
-    # Palmer takes monthly depths regardless of the declared periodicity, so a
-    # per-day rate is rejected for it on the same path as a monthly index
-    monthly_inputs = request.periodicity == compute.Periodicity.monthly or request.index == "palmers"
-    if monthly_inputs:
-        _validate_monthly_start(dataset)
     _normalize_precipitation_units(dataset, request.var_name_precip, monthly=monthly_inputs)
     _normalize_temperature_units(dataset, request.var_name_temp)
     _normalize_pet_units(dataset, request.var_name_pet, monthly=monthly_inputs)

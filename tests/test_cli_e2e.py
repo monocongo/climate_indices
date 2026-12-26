@@ -1123,7 +1123,7 @@ def test_monthly_input_starting_mid_year_is_rejected(tmp_path, index):
     _write_monthly_input(input_path, time, index)
     output_base = tmp_path / f"{index}_mid_year"
 
-    with pytest.raises(ValueError, match="begin in January"):
+    with pytest.raises(ValueError, match=r"begin in January .*\(first time value: 1981-06-01"):
         main(_monthly_index_arguments(index, input_path, output_base))
     assert not list(tmp_path.glob(f"{output_base.name}*"))
 
@@ -1136,6 +1136,65 @@ def test_monthly_input_with_a_gap_is_rejected(tmp_path, index):
     _write_monthly_input(input_path, time, index)
     output_base = tmp_path / f"{index}_gap"
 
-    with pytest.raises(ValueError, match="contiguous monthly steps"):
+    with pytest.raises(
+        ValueError, match="contiguous monthly steps .*after 1989-04-01.*, found 1989-06-01.* instead of 1989-05"
+    ):
         main(_monthly_index_arguments(index, input_path, output_base))
     assert not list(tmp_path.glob(f"{output_base.name}*"))
+
+
+def test_monthly_input_on_a_360_day_calendar_is_computed(tmp_path):
+    """A January start on a cftime calendar computes, including the February 30 datetime64 cannot hold."""
+    time = xr.date_range("1981-01-30", periods=24, freq="ME", calendar="360_day", use_cftime=True)
+    assert (time[1].month, time[1].day) == (2, 30)
+    input_path = tmp_path / "input_360_day.nc"
+    _write_monthly_input(input_path, time, "pet")
+
+    main(_monthly_index_arguments("pet", input_path, tmp_path / "pet_360_day"))
+
+    expected = indices.pet(np.full(time.size, 12.0), _LATITUDES[0], 1981)
+    with xr.open_dataset(tmp_path / "pet_360_day_pet_thornthwaite.nc") as dataset:
+        np.testing.assert_allclose(dataset["pet_thornthwaite"].values[0], expected)
+
+
+def test_monthly_input_starting_on_a_360_day_february_30_is_rejected(tmp_path):
+    """The start error names a first date that datetime64 cannot hold."""
+    time = xr.date_range("1981-02-30", periods=23, freq="ME", calendar="360_day", use_cftime=True)
+    input_path = tmp_path / "input_february_30.nc"
+    _write_monthly_input(input_path, time, "pet")
+
+    with pytest.raises(ValueError, match=r"begin in January .*\(first time value: 1981-02-30"):
+        main(_monthly_index_arguments("pet", input_path, tmp_path / "pet_february_30"))
+
+
+def test_monthly_input_without_dates_is_rejected(tmp_path):
+    """An integer time axis such as YYYYMM has no calendar to validate, so the error says so."""
+    time = np.array([year * 100 + month for year in (1981, 1982) for month in range(1, 13)])
+    input_path = tmp_path / "input_integer_time.nc"
+    _write_monthly_input(input_path, time, "pet")
+
+    with pytest.raises(ValueError, match="must hold dates, not int64 values"):
+        main(_monthly_index_arguments("pet", input_path, tmp_path / "pet_integer_time"))
+
+
+@pytest.mark.parametrize(
+    ("position", "message"),
+    [(0, r"begin in January .*\(first time value: NaT"), (100, "found NaT instead of 1989-05")],
+)
+def test_monthly_input_with_a_missing_time_value_is_rejected(tmp_path, position, message):
+    time = xr.date_range("1981-01-01", "2010-12-01", freq="MS").to_numpy().copy()
+    time[position] = np.datetime64("NaT")
+    input_path = tmp_path / "input_nat.nc"
+    _write_monthly_input(input_path, time, "pet")
+
+    with pytest.raises(ValueError, match=message):
+        main(_monthly_index_arguments("pet", input_path, tmp_path / "pet_nat"))
+
+
+def test_monthly_run_on_daily_input_names_the_daily_step(tmp_path):
+    time = xr.date_range("1981-01-01", "1983-12-31", freq="D")
+    input_path = tmp_path / "input_daily.nc"
+    _write_monthly_input(input_path, time, "pet")
+
+    with pytest.raises(ValueError, match="after 1981-01-01.*, found 1981-01-02.* instead of 1981-02"):
+        main(_monthly_index_arguments("pet", input_path, tmp_path / "pet_daily"))
