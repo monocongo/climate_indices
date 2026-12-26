@@ -74,12 +74,12 @@ The Rust crate `climate-indices` is not released again.
   in an 8-bit NumPy integer type. If the record ended past the range of the type, 3.4.0 could
   calibrate on the whole record or reject a valid call (#1979).
 - **`spi()`, `spei()`, `spai()`, `standardized_index()`, `eddi()`, `percentage_of_normal()`,
-  `energy.srepi()`, `energy.srli()` and `energy.standardized_demand_index()`** on xarray input
-  accept a `data_start_year` in an 8-bit NumPy integer type, such as `np.int8(1)`. With
-  NumPy 2, 3.4.0 raised `OverflowError` (#1977).
-- **`edi()`, `eddi()` and `pdsi()`** accept years in a narrow NumPy integer type that 3.4.0
-  rejected with an error, for example `np.int8` years 100-127 on a record that ends in year
-  130 (#1979).
+  `energy.srepi()`, `energy.srli()`, `energy.standardized_demand_index()`, `edi()` and
+  `flood_index()`** on xarray input accept a `data_start_year` in an 8-bit NumPy integer type,
+  such as `np.int8(1)`. With NumPy 2, 3.4.0 raised `OverflowError` (#1977, #1979).
+- **`percentage_of_normal()`, `eddi()`, `pdsi()`, `scpdsi()`, `edi()` and `flood_index()`**
+  accept years in a narrow NumPy integer type that 3.4.0 rejected with an error, for example
+  `np.int8` years 100-127 on a record that ends in year 130 (#1979).
 - The Pearson Type III, log-logistic and GEV fits no longer count a **grid cell that is
   missing from the whole record** as a failed fit, so a masked grid no longer logs a false
   high-failure-rate warning (#1928).
@@ -120,9 +120,10 @@ Two corrections change values that 3.4.0 computed:
 - **Years in a narrow NumPy integer type** that overflowed in `percentage_of_normal()`,
   `flood_index()` and `scpdsi()`. On a synthetic daily record from 1895 with `np.int16` years
   and a 1991-2020 Calibration Period, percentage of normal, as a ratio, moved by up to 1.84
-  and the flood index by up to 1.38. A `data_start_year` in an 8-bit type also changed the
-  other functions that *Fixed* lists for #1979, if the record ended past the range of the
-  type. Years as Python integers, `np.int32` or `np.int64` give unchanged values (#1979).
+  and the flood index by up to 1.38. A `data_start_year` in an 8-bit type also changed
+  `fit_diagnostics()`, `suitability.pit_uniformity()` and the standardized indices on NumPy
+  input that *Fixed* lists with them, if the record ended past the range of the type. Years as
+  Python integers, `np.int32` or `np.int64` give unchanged values (#1979).
 
 No other source change alters a value that both 3.4.0 and 3.4.1 compute. The comparison that
 checks this ran in pure Python only: on 15 climate divisions and on synthetic monthly, daily
