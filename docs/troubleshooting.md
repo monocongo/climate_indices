@@ -297,7 +297,8 @@ axis is complete before you resample. See
 **Note:** Choose aggregation method based on variable type, and pass `skipna=False` to each:
 
 - Precipitation: `sum()`
-- Temperature: `mean()`. For weekly means, use `da` in place of `da / 7` in the weekly recipe.
+- Temperature: `mean()`. For weekly means, use `da` in place of `da / 7` in the weekly recipe,
+  and `mean(skipna=False)` in place of `sum(skipna=False)`.
 - PET: `sum()` (for monthly) or `mean()` (for daily)
 :::
 
