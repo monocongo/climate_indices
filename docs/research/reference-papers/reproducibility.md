@@ -9,11 +9,11 @@
 | Identifier | State on 2026-12-26 | Owner |
 | --- | --- | --- |
 | Software concept DOI (Zenodo, `climate_indices`) | [10.5281/zenodo.25668963](https://doi.org/10.5281/zenodo.25668963), minted 2026-12-26 | [#1804](https://github.com/monocongo/climate_indices/issues/1804) |
-| Software version DOI (the release tag the bundle is cut from) | [10.5281/zenodo.25668964](https://doi.org/10.5281/zenodo.25668964) for `v3.4.1`, minted 2026-12-26 | #1804 |
+| Software version DOI | [10.5281/zenodo.25668964](https://doi.org/10.5281/zenodo.25668964) for `v3.4.1`, minted 2026-12-26 | #1804 |
 | Bundle DOI (the research layer: recipes, records, stored results; references the software version DOI) | not deposited | maintainer |
 | Fixtures dataset DOI (own versioned record, referenced by the bundle) | not deposited | maintainer |
 
-The maintainer decided on 2026-12-10 that the fixtures get their own versioned dataset record. `CITATION.cff` carries the software concept DOI. The last release is `v3.4.1` (2026-12-26). The pre-registration tags are `prereg/1633-1` (on `7d09408abcdddbeb4ee7d423979d3ddaa3bf7a6d`) and `prereg/1639-1` (at `d38ba070`).
+The maintainer decided on 2026-12-10 that the fixtures get their own versioned dataset record. `CITATION.cff` carries the software concept DOI on `main`; the copy in the `v3.4.1` tag, and so in its Zenodo archive, has no DOI. The last release is `v3.4.1` (2026-12-26). The pre-registration tags are `prereg/1633-1` (on `7d09408abcdddbeb4ee7d423979d3ddaa3bf7a6d`) and `prereg/1639-1` (at `d38ba070`).
 
 Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VHZ](https://doi.org/10.7289/V5D21VHZ), CHIRPS3 [doi:10.15780/G2JQ0P](https://doi.org/10.15780/G2JQ0P), gridMET [doi:10.1002/joc.3413](https://doi.org/10.1002/joc.3413), CRU TS [doi:10.1038/s41597-020-0453-3](https://doi.org/10.1038/s41597-020-0453-3), nClimGrid [doi:10.7289/V5SX6B56](https://doi.org/10.7289/V5SX6B56), USGS gNATSGO soil properties [doi:10.5066/P9TI3IS8](https://doi.org/10.5066/P9TI3IS8). No provenance record holds a DOI for nClimDiv; [doi:10.7289/V5M32STR](https://doi.org/10.7289/V5M32STR) was checked at doi.org on 2026-12-23.
 
@@ -116,6 +116,7 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 - **I11 to I12b.** The pinned bytes (I11, I12) cannot be downloaded again. The gridded study ran on the 2026-11 copies (I11b, I12b). NOAA replaced both live objects on 2026-12-12, so those copies exist only on the maintainer's machine (the second-machine rerun uploads them). The tier content digest matched both earlier pairs, so a download is accepted when `intercomparison/t4_nclimgrid.py prepare` (the `verify` and `prepare` commands, with `--prcp` and `--tavg`, are in [the T4 section](inputs.md#t4-nclimgrid-conus)) reports that digest. Which copies to deposit, about 3.3 GB each pair, is the maintainer's decision.
 - **I13.** Read the ScienceBase item page before any deposit.
 - **I15 to I19.** I15 and I16 are downloaded and checked by digest; I17 to I19 are cloned at the pinned commit. None is redistributed, and their licences stay as recorded.
+- **Bundle tag.** A bundle cut from `v3.4.1` leaves out two things that are newer than the tag: the DOI in `CITATION.cff`, and the records of the studies repeated on that release, which [step 5 of the sheet](#all-palmer-studies-at-one-release-tag) stores on a later branch. Whether to cut it from a later tag is the maintainer's decision.
 - **Tag archive (E1).** The tag also carries `tests/fixture/`, and some trees there are under other terms: `nclimgrid_awc/` is CC BY-NC 4.0, `speibase/` is unresolved between ODbL 1.0 and CC BY 4.0, and the `sc*` oracle arrays derive from GPL-3 code. One licence field for the tag would misrepresent them; describe the mixed terms, or leave those trees out of the deposit.
 - **R-rows.** Results are the project's own output. The gridded manifests hold digests and counts, not nClimGrid values. The maintainer chose to [archive the recipe and checksums](gridded-palmer-conus.md#archiving-and-redistribution) for R24. R28 to R32 document the [second-machine reproduction](gridded-palmer-conus.md#second-machine-results). The gridded figures no longer need R24: they are drawn from the extract R27 and the divisional record R19.
 
