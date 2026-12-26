@@ -149,6 +149,18 @@ class TestLogLevelResolution:
         configure_logging(log_level="DEBUG")
         assert logging.getLogger().level == logging.DEBUG
 
+    def test_explicit_call_keeps_handlers_added_after_import(self) -> None:
+        """Only the automatic handler is replaced, not one the application added."""
+        get_logger("test.module")
+        (automatic,) = logging.getLogger().handlers
+        added = logging.NullHandler()
+        logging.getLogger().addHandler(added)
+        configure_logging(log_format="json")
+        handlers = logging.getLogger().handlers
+        assert added in handlers
+        assert automatic not in handlers
+        assert len(handlers) == 2
+
     def test_get_logger_keeps_an_explicit_configuration(self) -> None:
         """A logger created after configure_logging() does not restore the defaults."""
         configure_logging(log_level="ERROR")

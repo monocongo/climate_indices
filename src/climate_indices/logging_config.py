@@ -30,6 +30,9 @@ _LOGGING_CONFIGURED = False
 # set once a caller has configured logging; importing the library does not set it
 _EXPLICITLY_CONFIGURED = False
 
+# the root handler that this module installed last
+_installed_handler: logging.Handler | None = None
+
 
 def configure_logging(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
     """
@@ -40,7 +43,8 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     can be set via parameter, environment variable, or defaults to INFO.
 
     The first call replaces the defaults that importing ``climate_indices`` applies.
-    Later calls have no effect.
+    Later calls have no effect. Root handlers that the application added after the
+    import are kept.
 
     Args:
         log_format: "console" for human-readable logs or "json" for structured output.
@@ -55,7 +59,12 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     if _EXPLICITLY_CONFIGURED:
         return
 
+    # when the defaults are in place, replace only the handler that they installed
+    kept_handlers = [h for h in logging.getLogger().handlers if h is not _installed_handler]
+    if not _LOGGING_CONFIGURED:
+        kept_handlers = []
     _apply_logging_configuration(log_format, log_level)
+    logging.getLogger().handlers += kept_handlers
     _EXPLICITLY_CONFIGURED = True
 
 
@@ -66,7 +75,7 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
         log_format: See ``configure_logging``.
         log_level: See ``configure_logging``.
     """
-    global _LOGGING_CONFIGURED
+    global _LOGGING_CONFIGURED, _installed_handler
 
     # resolve log level from parameter, env var, or default
     if log_level is _UNSET:
@@ -107,6 +116,7 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
 
     root_logger = logging.getLogger()
     root_logger.handlers = [handler]
+    _installed_handler = handler
     root_logger.setLevel(resolved_level)
 
     # configure structlog
