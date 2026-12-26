@@ -262,7 +262,8 @@ from climate_indices import spi
 from climate_indices.drought.indices import Distribution
 
 # weekly totals to months: spread each week evenly over its seven days, then sum by month
-days = pd.date_range("1981-01-01", "2020-12-31", freq="D")  # the period of your record
+months = da.indexes["time"].to_period("M")
+days = pd.date_range(months[0].start_time, months[-1].end_time, freq="D")  # whole months
 daily = (da / 7).reindex(time=days, method="bfill", tolerance=pd.Timedelta(days=6))
 da_monthly = daily.resample(time="MS").sum(skipna=False)
 result = spi(da_monthly, scale=6, distribution=Distribution.gamma)
