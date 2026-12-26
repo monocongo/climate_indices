@@ -304,8 +304,9 @@ def test_every_status_flag_raises_warns_or_is_documented():
 )
 def test_location_that_cannot_be_calibrated_raises(palmer_division_inputs, depth, reason):
     precips, pet, awc = palmer_division_inputs["0101"]
+    precips, pet = depth(precips), depth(pet)
     with pytest.raises(ConvergenceError, match=reason):
-        palmer.scpdsi(depth(precips), depth(pet), awc, 1895, 1931, 1990)
+        palmer.scpdsi(precips, pet, awc, 1895, 1931, 1990)
 
 
 def test_missing_month_in_the_calibration_period_raises(palmer_division_inputs):

@@ -348,7 +348,8 @@ def test_check_4_three_dry_months_of_1947():
     np.testing.assert_allclose(series.x, [-0.81, -1.78, -2.65], rtol=0, atol=0.03)
     np.testing.assert_allclose(series.x2[:2], [-0.81, -1.78], rtol=0, atol=0.03)
     assert series.x3[0] == 0.0  # -0.81 is not yet a drought: 10.3 (c), OC-13
-    assert series.x3[1] == series.x2[1] and series.x[2] == series.x3[2]  # established in August: 10.3 (b), 10.4
+    assert series.x3[1] == series.x2[1]  # established in August: 10.3 (b)
+    assert series.x[2] == series.x3[2]  # 10.4
 
 
 def test_check_5_dry_sequences_of_figure_2():
@@ -535,7 +536,8 @@ def test_wet_spell_ending_period_closes_when_the_sum_changes_sign():
     assert 0.0 < series.probability[1] < 100.0
     assert series.x2[1] == pytest.approx(-1 / 3)
     assert series.probability[2] == 0.0
-    assert series.x1[2] == 0.0 and series.x2[2] == 0.0
+    assert series.x1[2] == 0.0
+    assert series.x2[2] == 0.0
     np.testing.assert_array_equal(series.x, series.x3)
 
 
@@ -563,7 +565,8 @@ def test_months_undecided_at_the_end_of_the_record():
     assert series.x1[1] > -series.x2[1] > 0.0
     assert series.x[1] == series.x1[1]
     tie = _index([-0.8, 0.2], HALVING)
-    assert tie.x1[1] == 0.2 and tie.x2[1] == -0.2
+    assert tie.x1[1] == 0.2
+    assert tie.x2[1] == -0.2
     assert tie.x[1] == -0.2
 
 
@@ -586,7 +589,9 @@ def test_cases_the_selection_rule_does_not_cover():
     """OC-21: cases 1, 3 and 4."""
     np.testing.assert_array_equal(_index([0.0, 0.0]).x, [0.0, 0.0])  # case 1
     series = _index([-5.0, 1.0, 1.2, -0.5], UNEQUAL)
-    assert series.x1[1] == pytest.approx(0.5) and series.x2[1] == pytest.approx(-0.35)  # month 1 waits
+    # month 1 waits
+    assert series.x1[1] == pytest.approx(0.5)
+    assert series.x2[1] == pytest.approx(-0.35)
     assert series.x3[2] == series.x1[2] == pytest.approx(1.05)  # the wet spell is established in month 2
     assert series.x2[2] == pytest.approx(-0.195)  # while the other candidate is not zero
     np.testing.assert_allclose(series.x[:3], [-0.5, 0.5, 1.05], rtol=0, atol=1e-12)  # case 3: its own X1
@@ -617,11 +622,15 @@ def test_properties_of_the_three_indices(random_index):
     in_spell = np.concatenate(([False], series.x3[:-1] != 0.0))  # a spell was established before the month
     quiet = in_spell & (series.probability == 0.0)
     begins = _established(series.x3, series.probability)
-    assert quiet.sum() > 100 and begins.sum() > 20
+    assert quiet.sum() > 100
+    assert begins.sum() > 20
     assert ((series.probability >= 0.0) & (series.probability <= 100.0)).all()
     assert (series.probability[~in_spell] == 0.0).all()
-    assert (series.x1 >= 0.0).all() and (series.x2 <= 0.0).all()  # OC-12
-    assert (series.x1[quiet] == 0.0).all() and (series.x2[quiet] == 0.0).all()  # when P_e = 0 in a spell
+    assert (series.x1 >= 0.0).all()  # OC-12
+    assert (series.x2 <= 0.0).all()  # OC-12
+    # when P_e = 0 in a spell
+    assert (series.x1[quiet] == 0.0).all()
+    assert (series.x2[quiet] == 0.0).all()
     assert (series.x[quiet] == series.x3[quiet]).all()
     assert (series.x[begins] == series.x3[begins]).all()  # X = X3 from the month of establishment
     assert ((series.x == series.x1) | (series.x == series.x2) | (series.x == series.x3)).all()
@@ -733,7 +742,8 @@ def test_checks_1_and_2_palmer_line_gives_palmer_factors():
     assert factors.q_wet == pytest.approx(1 / 3, abs=1e-9)
     slope = (1.0 - factors.p_dry) * -4.0 / factors.q_dry  # Eqs. 19-20 solved for m and b
     intercept = factors.p_dry * -4.0 / factors.q_dry
-    assert slope == pytest.approx(-1.236, abs=1e-6) and intercept == pytest.approx(-10.764, abs=1e-6)
+    assert slope == pytest.approx(-1.236, abs=1e-6)
+    assert intercept == pytest.approx(-10.764, abs=1e-6)
     assert slope + intercept == pytest.approx(-12.0, abs=1e-6)  # t = 1
     assert 48 * slope + intercept == pytest.approx(-70.1, abs=0.05)  # t = 48
     assert 12 * slope + intercept == pytest.approx(-25.60, abs=0.005)  # t = 12 at X = -4.0 (p. 23)
@@ -746,7 +756,8 @@ def test_lower_intercept_gives_larger_p_and_smaller_q():
     lowered = selfcal.self_calibrated_palmer(**_location(_block(-14.0, -1.236, 48) + wet)).duration_factors
     assert lowered.p_dry == pytest.approx(1.0 - 1.236 / 14.0, abs=1e-9)
     assert lowered.q_dry == pytest.approx(4.0 / 14.0, abs=1e-9)
-    assert lowered.p_dry > original.p_dry and lowered.q_dry < original.q_dry
+    assert lowered.p_dry > original.p_dry
+    assert lowered.q_dry < original.q_dry
 
 
 def test_correlation_screen_discards_the_longest_intervals():
@@ -766,8 +777,10 @@ def test_duration_factors_against_a_reference(location):
     factors = result.duration_factors
     np.testing.assert_allclose(factors[:2], _reference_factors(z_first, -1.0), rtol=1e-8)
     np.testing.assert_allclose(factors[2:], _reference_factors(z_first, 1.0), rtol=1e-8)
-    assert 0.0 < factors.p_dry < 1.0 and 0.0 < factors.p_wet < 1.0  # OC-09 test 5
-    assert factors.q_dry > 0.0 and factors.q_wet > 0.0
+    assert 0.0 < factors.p_dry < 1.0  # OC-09 test 5
+    assert 0.0 < factors.p_wet < 1.0  # OC-09 test 5
+    assert factors.q_dry > 0.0
+    assert factors.q_wet > 0.0
 
 
 def test_fewer_lengths():
@@ -788,7 +801,8 @@ def test_too_short():
     d = _departures(3, years=1)
     for failed in (_run(d[:11]), _run(d[:11], duration_factors=PALMER)):
         assert failed.status == FLAG.TOO_SHORT
-        assert np.isnan(failed.x).all() and np.isnan(failed.k_prime).all()
+        assert np.isnan(failed.x).all()
+        assert np.isnan(failed.k_prime).all()
         assert np.isnan(failed.duration_factors).all()
     supplied = _run(d, duration_factors=PALMER)  # twelve months supply four lengths
     assert FLAG.TOO_SHORT not in supplied.status
@@ -809,9 +823,11 @@ def test_no_duration_factors():
     z_first = [-0.1] * 48 + [10.0] + [-0.1] * 48 + [0.1] * 48 + [-10.0] + [0.1] * 58
     result = selfcal.self_calibrated_palmer(**_location(z_first, kappa=0.01))
     assert result.status == FLAG.NO_DURATION_FACTORS
-    assert np.isnan(result.x).all() and np.isnan(result.z).all()
+    assert np.isnan(result.x).all()
+    assert np.isnan(result.z).all()
     assert (result.severity_class == -1).all()
-    assert np.isnan(result.duration_factors).all() and math.isnan(result.percentile_low)
+    assert np.isnan(result.duration_factors).all()
+    assert math.isnan(result.percentile_low)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -855,7 +871,8 @@ def test_recalibrated_anomaly(location):
     d, result = location
     k = result.k_prime[np.arange(d.size) % 12]
     ratio = np.where(d < 0.0, -4.0 / result.percentile_low, 4.0 / result.percentile_high)
-    assert result.percentile_low <= -0.5 and result.percentile_high >= 0.5
+    assert result.percentile_low <= -0.5
+    assert result.percentile_high >= 0.5
     np.testing.assert_allclose(result.z, d * k * ratio, rtol=1e-12)
 
 
@@ -922,7 +939,9 @@ def test_calibration_interval(location):
     alone = _run(d[:360])
     np.testing.assert_allclose(part.k_prime, alone.k_prime, rtol=1e-12)
     np.testing.assert_allclose(part.duration_factors, alone.duration_factors, rtol=1e-12)
-    assert np.isfinite(part.x).all() and (part.severity_class >= 0).all()  # months outside are returned
+    # months outside are returned
+    assert np.isfinite(part.x).all()
+    assert (part.severity_class >= 0).all()
     assert not np.allclose(part.x, whole.x)  # changing the calibration period changes the index (wells-2004, p. 2340)
     assert not np.allclose(part.k_prime, whole.k_prime)
 
@@ -946,9 +965,12 @@ def test_invalid_means(location, value):
     result = _run(location[0], mean_loss=loss)
     assert result.status == FLAG.INVALID_MEANS
     assert all(np.isnan(getattr(result, name)).all() for name in ("x", "x1", "x2", "x3", "probability", "z"))
-    assert (result.severity_class == -1).all() and result.severity_class.dtype == np.int8
-    assert np.isnan(result.k_prime).all() and np.isnan(result.duration_factors).all()
-    assert math.isnan(result.percentile_low) and math.isnan(result.percentile_high)
+    assert (result.severity_class == -1).all()
+    assert result.severity_class.dtype == np.int8
+    assert np.isnan(result.k_prime).all()
+    assert np.isnan(result.duration_factors).all()
+    assert math.isnan(result.percentile_low)
+    assert math.isnan(result.percentile_high)
 
 
 def test_kprime_undefined():
@@ -958,11 +980,15 @@ def test_kprime_undefined():
     d[july] = 0.0
     d[july[28]] = 0.7  # outside the calibration interval, and not zero: a missing month
     result = _run(d, calibration=(0, 299), duration_factors=PALMER)
-    assert FLAG.KPRIME_UNDEFINED in result.status and FLAG.HAS_GAPS in result.status
-    assert np.isnan(result.k_prime[6]) and np.isfinite(np.delete(result.k_prime, 6)).all()
+    assert FLAG.KPRIME_UNDEFINED in result.status
+    assert FLAG.HAS_GAPS in result.status
+    assert np.isnan(result.k_prime[6])
+    assert np.isfinite(np.delete(result.k_prime, 6)).all()
     quiet = np.delete(july, 28)
-    assert (result.z[quiet] == 0.0).all() and np.isfinite(result.x[quiet]).all()
-    assert np.isnan(result.x[july[28]]) and np.isnan(result.z[july[28]])
+    assert (result.z[quiet] == 0.0).all()
+    assert np.isfinite(result.x[quiet]).all()
+    assert np.isnan(result.x[july[28]])
+    assert np.isnan(result.z[july[28]])
     assert result.severity_class[july[28]] == -1
     assert np.isfinite(np.delete(result.x, july[28])).all()
 
@@ -974,9 +1000,12 @@ def test_kprime_undefined_without_supply():
     d = _departures(6, years=30)
     d[:120:12] = 0.0  # ten Januaries with d = 0 are not missing, so the record has a run of 12 months (OC-09 test 2)
     result = _run(d, duration_factors=PALMER, **means)
-    assert FLAG.KPRIME_UNDEFINED in result.status and FLAG.HAS_GAPS in result.status
-    assert np.isnan(result.k_prime[0]) and np.isnan(result.x[120::12]).all()
-    assert (result.z[:120:12] == 0.0).all() and np.isfinite(result.x[:120]).all()
+    assert FLAG.KPRIME_UNDEFINED in result.status
+    assert FLAG.HAS_GAPS in result.status
+    assert np.isnan(result.k_prime[0])
+    assert np.isnan(result.x[120::12]).all()
+    assert (result.z[:120:12] == 0.0).all()
+    assert np.isfinite(result.x[:120]).all()
     assert np.isfinite(result.x.reshape(-1, 12)[:, 1:]).all()
 
 
@@ -986,7 +1015,8 @@ def test_kprime_nonpositive():
     d[::12] = 60.0 * np.sign(d[::12])
     result = _run(d)
     assert result.status == FLAG.KPRIME_NONPOSITIVE
-    assert np.isnan(result.x).all() and np.isnan(result.k_prime).all()
+    assert np.isnan(result.x).all()
+    assert np.isnan(result.k_prime).all()
 
 
 @pytest.mark.parametrize("value", [math.nan, 0.0])
@@ -994,7 +1024,8 @@ def test_no_departures(value):
     """OC-04 test 4: no calendar month has a K'."""
     result = _run(np.full(48, value))
     assert result.status == FLAG.NO_DEPARTURES
-    assert np.isnan(result.x).all() and (result.severity_class == -1).all()
+    assert np.isnan(result.x).all()
+    assert (result.severity_class == -1).all()
 
 
 @pytest.mark.parametrize(
@@ -1009,7 +1040,8 @@ def test_no_recalibration(sign, flag, other):
     d = sign * np.abs(_departures(8, years=30))
     d[5] = -0.01 * sign
     result = _run(d, duration_factors=PALMER)
-    assert flag in result.status and other not in result.status
+    assert flag in result.status
+    assert other not in result.status
     limit = result.percentile_low if sign > 0 else result.percentile_high
     assert sign * limit > -0.5
     assert result.z[5] == pytest.approx(d[5] * result.k_prime[5], rel=1e-12)
@@ -1032,7 +1064,8 @@ def test_no_recalibration_inside_the_floor(sign, flag, other):
     # therefore its own anomaly: 0.3 on the side of ``sign`` and 1.5 on the other.
     arguments = _location(-sign * np.tile([1.5, -0.3], 60), kappa=0.01)
     result = selfcal.self_calibrated_palmer(**arguments, duration_factors=HALVING)
-    assert flag in result.status and other not in result.status
+    assert flag in result.status
+    assert other not in result.status
     inside, beyond = sorted((result.percentile_low, result.percentile_high), key=abs)
     assert sign * inside == pytest.approx(0.3, rel=1e-9)  # the right sign, and smaller than 0.50
     assert sign * beyond == pytest.approx(-1.5, rel=1e-9)
@@ -1049,7 +1082,8 @@ def test_has_gaps():
     d[[100, 301]] = [math.nan, math.inf]
     result = _run(d)
     assert FLAG.HAS_GAPS in result.status
-    assert np.isnan(result.x[[100, 301]]).all() and np.isnan(result.z[[100, 301]]).all()
+    assert np.isnan(result.x[[100, 301]]).all()
+    assert np.isnan(result.z[[100, 301]]).all()
     assert (result.severity_class[[100, 301]] == -1).all()
     assert np.isfinite(np.delete(result.x, [100, 301])).all()
     np.testing.assert_array_equal(result.x[302:], _index(result.z[302:], result.duration_factors).x)

@@ -813,7 +813,8 @@ def test_h7_recursion_on_the_full_tables(
     """Tables 5 and 6 through the recursion against Tables 13 and 16, by the rules in the README."""
     _, z, printed = _full_series(region, corrected)
     pdi, _ = _trace(z)
-    assert (printed.size, int((np.abs(pdi - printed) <= X_ATOL).sum())) == counts
+    measured = (printed.size, int((np.abs(pdi - printed) <= X_ATOL).sum()))
+    assert measured == counts
 
 
 # Months in which Palmer's worksheet steps away from its own recurrence and then carries the step on.
