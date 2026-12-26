@@ -291,8 +291,8 @@ missing values a total that is too low, and a month with only missing values zer
 which SPI reads as a month with no rain. `mean()` gives a day with one missing value
 the other value alone, which can be too high or too low. In the weekly recipe, a month
 also becomes NaN if a week is absent from the file or the record does not cover the whole
-month. In the twelve-hourly recipe, nothing shows an absent row, so check that the time
-axis is complete before you resample. See
+month. In the twelve-hourly recipe, nothing shows that one of the two rows of a day is
+absent, so check that the time axis is complete before you resample. See
 [Finite missing-value codes](data_requirements.md#finite-missing-value-codes).
 
 **Note:** Choose aggregation method based on variable type, and pass `skipna=False` to each:
