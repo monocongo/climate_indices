@@ -286,7 +286,7 @@ declares any other unit is rejected.
 :::
 
 :::{note}
-Self-calibrated PDSI (scPDSI) is [experimental](licensing.md#palmer-provenance).
+Self-calibrated PDSI (scPDSI) is [experimental](algorithm_refs/palmer.md).
 It is available through the NumPy API as
 {func}`climate_indices.drought.palmer.scpdsi` and through
 `process_climate_indices --index palmers`, which writes it as

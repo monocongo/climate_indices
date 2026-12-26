@@ -91,9 +91,9 @@ namespace and never publishes to PyPI.
    ```
 
 8. Check licence and lineage for everything new since that tag. No new code may derive
-   from GPL or AGPL source; `docs/licensing.md` records the one existing exception, the
-   self-calibrating Palmer path, whose terms stay undetermined until
-   [#1765](https://github.com/monocongo/climate_indices/issues/1765). New third-party
+   from GPL or AGPL source; `docs/licensing.md` records the one exception, the
+   self-calibrating Palmer path of releases up to v3.4.1, which
+   [#1765](https://github.com/monocongo/climate_indices/issues/1765) replaced. New third-party
    code is listed in `THIRD_PARTY_NOTICES.md`, in `docs/licensing.md`, and for the crate
    in `crates/climate-indices/LICENSE`. Read every merged pull request and issue
    labelled `licence`. No gate applies that label, so also read every merged pull

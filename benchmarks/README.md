@@ -632,13 +632,10 @@ over years and months (`palmer.py:231`, `palmer.py:323`, `palmer.py:365`,
 kernel in #937 and the adapter-layer entry point in #1016, and
 `_apply_along_axis_palmers` (`__main__.py:1165`) is converted for grid input.
 The remaining per-cell Palmer index path is `scpdsi` (the CLI's divisions input
-stays per-location by design). `scpdsi` additionally runs
-`_palmer_wells.calculate` per location (`palmer.py:1035`, `palmer.py:1047`), a
-per-month backtracking state machine, and duration-factor fits
-(`self_calibration.py:342`, `self_calibration.py:394`, `self_calibration.py:449`)
-inside the same per-location call; the CLI never invokes `scpdsi`, so those fits
-are only reachable through the per-series API, and standard `pdsi` does not
-self-calibrate. #899
+stays per-location by design). `scpdsi` additionally runs the self-calibration in
+`_palmer_selfcal.py` inside the same per-location call: the duration-factor fits
+and two runs of the month-by-month recursion. The CLI calls it once per location
+(`_palmers_scpdsi` in `__main__.py`), and standard `pdsi` does not self-calibrate. #899
 refactors these internals with unchanged output, not into an n-D kernel. The #923
 tasks name SPI, SPEI, and PET (its acceptance criteria name SPI), so Palmer was a
 follow-up rather than part of that conversion.
@@ -649,7 +646,7 @@ CAFEC stages above are now shared elementwise arithmetic over a cell axis (the
 `_PalmerPrepared`/`_PalmerRecursion` dataclasses this paragraph's line references
 predate), and the spell recursion is a masked n-D kernel -- see
 `### Conversion status (#937)` above and ADR-0011 for the design and why `scpdsi`
-stays blocked here: its four Wells recursions and per-location duration-factor fits
+stays blocked here: its two recursion runs and per-location duration-factor fits
 per cell, plus a `ConvergenceError` path a blocked kernel has nowhere to put, make
 it a second version of this same effort rather than an extension of it.
 

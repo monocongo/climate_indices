@@ -55,7 +55,7 @@ differ from the baseline by more than 0.5 when the new core takes every other ru
 | --- | --- | --- | --- | --- |
 | Wet sums of 1.25 times their 98th percentile or more are discarded | OC-06, row 24 | 1.56 | 15.4% | 15.7% |
 | Three rescaling passes, not one | D7 | 0.18 | 1.7% | 1.5% |
-| A spell is established at 0.5, not 1.0 | OC-13, D3 | 0.14 | 1.5% | 1.8% |
+| A spell is established at 0.5, not 1.0 | OC-13, D3 | 0.14 | 1.5% | 1.7% |
 | Percentiles are a truncated order statistic, not interpolated | OC-23, row 24 | 0.15 | 1.5% | 2.0% |
 | X2 is carried with the wet intercept | D6 | 0.11 | 1.0% | 0.8% |
 | A spell continues when its ending probability is negative | OC-17 | 0.00 | 0.0% | 0.2% |

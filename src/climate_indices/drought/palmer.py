@@ -1344,7 +1344,7 @@ def scpdsi(
     self-calibration was written from Wells et al. (2004) and Palmer (1965);
     where the papers leave a choice open,
     https://github.com/monocongo/climate_indices/blob/main/docs/design/scpdsi-clean-room-spec.md
-    records the decision. Results differ from those of releases up to 3.4,
+    records the decision. Results differ from those of releases up to 3.4.1,
     which used another implementation.
 
     The water balance and CAFEC coefficients are shared with :func:`pdsi`.
