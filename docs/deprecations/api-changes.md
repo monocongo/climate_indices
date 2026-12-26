@@ -162,7 +162,8 @@ except on Dask input, where `compute()` does.
 If you passed calibration years or a `data_start_year` in a narrow NumPy
 integer type and saw a `RuntimeWarning` that starts with
 `overflow encountered in scalar`, recompute the output of every call that gave
-the warning.
+the warning. If you hide warnings, recompute the output of every call with such
+years.
 
 If your code handles errors from Dask's `compute()`, include the index call
 in the same `try` block. On Dask input, `eddi()` and `percentage_of_normal()`

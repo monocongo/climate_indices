@@ -66,9 +66,10 @@ The Rust crate `climate-indices` is not released again.
   or return NaN for that cell (#1978).
 - **`percentage_of_normal()`, `flood_index()` and `scpdsi()`** give the values that Python
   integers give when `data_start_year` or the calibration years are in a narrow NumPy integer
-  type. 3.4.0 could overflow and calibrate on the wrong rows, with only a NumPy
+  type. With NumPy 2, 3.4.0 could overflow and calibrate on the wrong rows, with only a NumPy
   `RuntimeWarning`: for example `np.int16` years on daily data from 1895 with a 1991-2020
-  Calibration Period. `scpdsi()` was affected for 8-bit types only (#1979).
+  Calibration Period. `scpdsi()` was affected for 8-bit types, and for
+  `np.int16` on a record of more than 2,730 years (#1979).
 - **`fit_diagnostics()` and `suitability.pit_uniformity()`**, and on NumPy input **`spi()`,
   `spei()`, `spai()`, `standardized_index()`, `energy.srepi()`, `energy.srli()` and
   `energy.standardized_demand_index()`**, read the requested years when `data_start_year` is
@@ -76,8 +77,8 @@ The Rust crate `climate-indices` is not released again.
   calibrate on the whole record or reject a valid call (#1979).
 - **`spi()`, `spei()`, `spai()`, `standardized_index()`, `eddi()`, `percentage_of_normal()`,
   `energy.srepi()`, `energy.srli()` and `energy.standardized_demand_index()`** on xarray input
-  accept a `data_start_year` in an 8-bit NumPy integer type, such as `np.int8(1)`. 3.4.0
-  raised `OverflowError` (#1977).
+  accept a `data_start_year` in an 8-bit NumPy integer type, such as `np.int8(1)`. With
+  NumPy 2, 3.4.0 raised `OverflowError` (#1977).
 - **`edi()`, `eddi()` and `pdsi()`** accept years in a narrow NumPy integer type that 3.4.0
   rejected with an error, for example `np.int8` years 100-127 on a record that ends in year
   130 (#1979).
@@ -100,7 +101,7 @@ The Rust crate `climate-indices` is not released again.
   years that were never used, and raised only at compute (#1969).
 - **`fit_diagnostics()`** on xarray input labels its variables, and their provenance record, with the calibration years
   it read. When the record did not cover the requested Calibration Period, 3.4.0 kept the requested years. The
-  diagnostics themselves are unchanged (#1969).
+  labels change, not the diagnostics (#1969).
 - **`CITATION.cff`** carries the author's ORCID iD. The placeholder in 3.4.0 made Zenodo
   reject that release (#1804).
 - **`THIRD_PARTY_NOTICES.md`** and the crate `LICENSE` in the repository carry the PyETo
