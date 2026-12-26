@@ -57,7 +57,8 @@ The Rust crate `climate-indices` is not released again.
   missing. 3.4.0 ignored the mask and computed on the hidden value, and it computed a negative
   AWC, such as a -9999 missing code, as a 1-inch soil, with no warning. Such a cell of a
   spatial block is now NaN in all four outputs and counted in the `MissingDataWarning`, and a
-  single location raises a `ConvergenceError` that names the AWC. A location with no
+  single location raises a `ConvergenceError` that names the AWC, at compute if the input is
+  Dask-backed. A location with no
   precipitation data is still NaN, with no error or warning about its AWC. A NaN AWC was
   already missing. The command line and the xarray `pdsi()` change in the same way: they write
   or return NaN for that cell (#1978).

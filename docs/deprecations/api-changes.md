@@ -153,10 +153,11 @@ should read `attrs.get("units")` instead. Unit conversion is out of scope.
 
 ## Upgrade considerations for 3.4.1
 
-If your available water capacity (AWC) data has masked cells or a negative
-missing code such as -9999, recompute the `pdsi()` and `scpdsi()` output that
-you saved from an earlier version. Those cells held numbers and are now NaN.
-For a single location, catch `ConvergenceError`.
+If your available water capacity (AWC) data has masked cells or negative
+values, such as a -9999 missing code, recompute the `pdsi()` and `scpdsi()`
+output that you saved from an earlier version. Those cells held numbers and are
+now NaN. For a single location, catch `ConvergenceError`. The call raises it,
+except on Dask input, where `compute()` does.
 
 If you passed calibration years or a `data_start_year` in a narrow NumPy
 integer type and saw a `RuntimeWarning` that starts with
