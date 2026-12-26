@@ -105,7 +105,9 @@ Its self-calibrating part was written again from Wells et al. (2004) and Palmer 
 climate divisions the scPDSI differs from that of v3.4.1 by 0.10 in the median month and
 by 1.38 at the 95th percentile, and 23% of the months change class. The
 [record of the differences](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/scpdsi-cleanroom-differences.md)
-names the causes. `pdsi()` does not change.
+names the causes. `pdsi()` does not change: on the same divisions, with calibration
+1931-1990, its outputs and parameters are bit-identical before and after, with NumPy and with
+the Rust extension.
 
 - `rescale_passes` in the returned parameters is 1; it was 3.
 - `scpdsi()` still raises `ConvergenceError` for a location that it cannot calibrate. That
