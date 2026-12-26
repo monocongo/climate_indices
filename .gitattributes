@@ -27,7 +27,9 @@ tests/fixture/palmer_literature/README.md text eol=lf
 docs/research/reference-papers/manuscript-2/** text eol=lf
 docs/research/reference-papers/manuscript-2/**/*.pdf binary
 
-# `git archive`, which GitHub and so Zenodo use, leaves out the unpublished manuscript and its test.
+# `git archive`, which GitHub and so Zenodo use, leaves out the unpublished manuscript's text and its test.
+# The tables, figures and numbers generated for it stay: the study records in docs/ link to them
+# in docs/research/reference-papers/manuscript-2.
 /paper export-ignore
 /tests/test_paper_palmer.py export-ignore
 
