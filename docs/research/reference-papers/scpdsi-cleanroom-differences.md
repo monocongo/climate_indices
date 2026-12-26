@@ -72,10 +72,12 @@ those of the specification.
   core would move by more than 0.5.
 - **Window lengths (row 24) cause no difference.** Both paths use the same ten lengths, from 3 to 48 months; otherwise
   the dry factors would differ.
-- **What remains.** With all eight rules taken, the median difference is 2e-8, and 0.015% of the months differ by more
-  than 0.5, in 15 divisions. When both recursions run on the baseline's own Z, 14 runs of months still
-  differ, and each has a month with a negative ending probability in the 24 months before it. That last step was not
-  traced further.
+- **What remains is not explained.** With all eight rules taken, the median difference is 2e-8. A difference above 1e-6
+  remains in 4,627 months (0.88%) of 15 divisions: 0202, 0302, 0702, 0901, 1401, 1404, 2001, 2402, 2907, 3204, 3506,
+  4001, 4105, 4110 and 4302. It is above 0.5 in 79 of these months (0.015% of all), in 13 divisions: all but 0901 and
+  1404. When both recursions run on the baseline's own Z, 14 runs of months still differ, and each has a month with a
+  negative ending probability in the 24 months before it. The cause was not traced further, so no rule in the table
+  accounts for these months.
 
 ## Behaviour that differs without showing here
 
