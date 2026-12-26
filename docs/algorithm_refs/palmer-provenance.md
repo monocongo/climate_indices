@@ -289,7 +289,8 @@ only input.
 
 ### Statement since #1765
 
-Status: **proposed**. It needs the maintainer's approval.
+Status: **approved**. The maintainer approved the wording on 2026-12-26
+([#1998](https://github.com/monocongo/climate_indices/pull/1998)).
 
 > The self-calibrating path of `climate_indices` was written from Wells et al. (2004),
 > Palmer (1965) and a specification derived from those two papers, without consulting
