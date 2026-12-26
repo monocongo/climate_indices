@@ -21,11 +21,10 @@ The Rust crate `climate-indices` is not released again.
 
 - For an in-memory xarray single series that has missing values and whose **`data_start_year`
   differs from the first year of its time coordinate**, the 30-year sample check now reads the
-  rows that the fit calibrates on.
-  It read the rows that the coordinate's years select. A call that computed in 3.4.0 raises
-  `InsufficientDataError` if the fitted rows hold fewer than 30 years of data, also when
-  `fitting_params` supplies the whole fit, and a call that raised computes if only the
-  coordinate's rows fell short (#1933).
+  rows that the fit calibrates on. It read the rows that the coordinate's years select. A call
+  that computed in 3.4.0 raises `InsufficientDataError` if the fitted rows hold fewer than 30
+  years of data, also when `fitting_params` supplies the whole fit, and a call that raised
+  computes if only the coordinate's rows fell short (#1933).
 - A **function that you decorate with `xarray_adapter`** now gets the 30-year sample check
   on calibration years passed by position or left at their defaults. 3.4.0 checked keywords
   only, so such a call on a single series with missing values can now raise
@@ -60,16 +59,15 @@ The Rust crate `climate-indices` is not released again.
   AWC, such as a -9999 missing code, as a 1-inch soil, with no warning. Such a cell of a
   spatial block is now NaN in all four outputs and counted in the `MissingDataWarning`, and a
   single location raises a `ConvergenceError` that names the AWC, at compute if the input is
-  Dask-backed. A location with no
-  precipitation data is still NaN, with no error or warning about its AWC. A NaN AWC was
-  already missing. The command line and the xarray `pdsi()` change in the same way: they write
-  or return NaN for that cell (#1978).
+  Dask-backed. A location with no precipitation data is still NaN, with no error or warning
+  about its AWC. A NaN AWC was already missing. The command line and the xarray `pdsi()` change
+  in the same way: they write or return NaN for that cell (#1978).
 - **`percentage_of_normal()`, `flood_index()` and `scpdsi()`** give the values that Python
   integers give when `data_start_year` or the calibration years are in a narrow NumPy integer
   type. With NumPy 2, 3.4.0 could overflow and calibrate on the wrong rows, with only a NumPy
   `RuntimeWarning`: for example `np.int16` years on daily data from 1895 with a 1991-2020
-  Calibration Period. `scpdsi()` was affected for 8-bit types, and for
-  `np.int16` on a record of more than 2,730 years (#1979).
+  Calibration Period. `scpdsi()` was affected for 8-bit types, and for `np.int16` on a record
+  of more than 2,730 years (#1979).
 - **`fit_diagnostics()` and `suitability.pit_uniformity()`**, and on NumPy input **`spi()`,
   `spei()`, `spai()`, `standardized_index()`, `energy.srepi()`, `energy.srli()` and
   `energy.standardized_demand_index()`**, read the requested years when `data_start_year` is
