@@ -158,7 +158,7 @@ vocabulary at `src/climate_indices/CONTEXT.md`):
   `docs/xarray_migration.md`, `docs/performance.md`,
   `docs/development-guide.md`, `docs/contribution-guide.md`,
   `docs/deployment-guide.md`, `docs/release-process.md`
-- Reference: `docs/reference.md`, `docs/algorithm-reference.md`,
+- Reference: `docs/reference.md`, `docs/release-notes-*.md`, `docs/algorithm-reference.md`,
   `docs/rust-numerical-contract.md`, `docs/data_requirements.md`, `docs/error-reference.md`, `docs/deprecations/`,
   `docs/xarray_compatibility.md`,
   `docs/research/nclimgrid-acquisition-and-redistribution.md` (the
