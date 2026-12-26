@@ -851,19 +851,30 @@ def _daily_calendar_plan(dataset: xr.Dataset) -> utils.CalendarPlan:
 
 def _validate_monthly_start(dataset: xr.Dataset) -> None:
     """
-    Validate that a monthly input series begins in January.
+    Validate that a monthly input series begins in January and has consecutive months.
 
     The monthly kernels assign each value to the calendar month at its position
-    from January of the start year, so a series that begins in another month
-    would be computed as if it began in January. The xarray API rejects the
-    same input, so the command line rejects it here rather than miscomputing.
+    from January of the start year, so a series that begins in another month or
+    skips a month would be computed as if its positions were consecutive calendar
+    months. The xarray API rejects the same input, so the command line rejects it
+    here rather than miscomputing.
 
     :param dataset: the input dataset whose time coordinate defines the start month
-    :raise ValueError: if the first time value is not in January
+    :raise ValueError: if the first time value is not in January, or a month is missing
     """
-    first_month = np.datetime64(dataset["time"].values[0], "M")
-    if int(first_month.astype(int)) % 12 != 0:
-        raise ValueError("Monthly input must begin in January to preserve calendar-month semantics")
+    time_values = np.asarray(dataset["time"].values, dtype="datetime64[M]")
+    if int(time_values[0].astype(int)) % 12 != 0:
+        raise ValueError(
+            "Monthly input must begin in January to preserve calendar-month semantics "
+            f"(first time value: {np.datetime64(dataset['time'].values[0])})"
+        )
+    expected = time_values[0] + np.arange(time_values.size, dtype="timedelta64[M]")
+    if not np.all(time_values == expected):
+        gap = int(np.argmax(time_values != expected))
+        raise ValueError(
+            "Monthly input time coordinate must contain contiguous monthly steps "
+            f"(after {expected[gap - 1]}, found {time_values[gap]} instead of {expected[gap]})"
+        )
 
 
 # the chunking xr.open_mfdataset() uses per input type, collapsing the whole

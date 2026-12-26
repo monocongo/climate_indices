@@ -1081,14 +1081,61 @@ def test_daily_input_with_a_gap_is_rejected(tmp_path):
         _run_daily_spi(precip_path, tmp_path / "spi_gap")
 
 
-def test_monthly_input_starting_mid_year_is_rejected(tmp_path):
-    """A monthly series that does not begin in January is rejected, not computed as if it did."""
-    time = xr.date_range("1981-06-01", "2010-12-01", freq="MS")
-    precip_path = tmp_path / "precip_mid_year.nc"
+def _monthly_index_arguments(index, input_path, output_base) -> list[str]:
+    if index == "pet":
+        return [
+            "--index",
+            "pet",
+            "--periodicity",
+            "monthly",
+            "--netcdf_temp",
+            str(input_path),
+            "--var_name_temp",
+            "temp",
+            "--output_file_base",
+            str(output_base),
+        ]
+    return _spi_arguments(input_path, output_base)
+
+
+def _write_monthly_input(path, time, index) -> None:
+    if index == "pet":
+        # PET reads a per-division latitude variable from divisions input
+        xr.Dataset(
+            {
+                "temp": (("division", "time"), np.full((1, time.size), 12.0), {"units": "degrees_celsius"}),
+                "lat": (("division",), [_LATITUDES[0]]),
+            },
+            coords={"division": [_DIVISION], "time": time},
+        ).to_netcdf(path)
+        return
     xr.Dataset(
         {"precip": (("time",), np.ones(time.size), {"units": "mm"})},
         coords={"time": time},
-    ).to_netcdf(precip_path)
+    ).to_netcdf(path)
+
+
+@pytest.mark.parametrize("index", ["spi", "pet"])
+def test_monthly_input_starting_mid_year_is_rejected(tmp_path, index):
+    """A monthly series that does not begin in January is rejected, not computed as if it did."""
+    time = xr.date_range("1981-06-01", "2010-12-01", freq="MS")
+    input_path = tmp_path / "input_mid_year.nc"
+    _write_monthly_input(input_path, time, index)
+    output_base = tmp_path / f"{index}_mid_year"
 
     with pytest.raises(ValueError, match="begin in January"):
-        main(_spi_arguments(precip_path, tmp_path / "spi_mid_year"))
+        main(_monthly_index_arguments(index, input_path, output_base))
+    assert not list(tmp_path.glob(f"{output_base.name}*"))
+
+
+@pytest.mark.parametrize("index", ["spi", "pet"])
+def test_monthly_input_with_a_gap_is_rejected(tmp_path, index):
+    """A monthly series with a missing month is rejected, not positionally shifted."""
+    time = xr.date_range("1981-01-01", "2010-12-01", freq="MS").delete(100)
+    input_path = tmp_path / "input_gap.nc"
+    _write_monthly_input(input_path, time, index)
+    output_base = tmp_path / f"{index}_gap"
+
+    with pytest.raises(ValueError, match="contiguous monthly steps"):
+        main(_monthly_index_arguments(index, input_path, output_base))
+    assert not list(tmp_path.glob(f"{output_base.name}*"))

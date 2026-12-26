@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The command line rejects a monthly input record that does not begin in January
+  or skips a month, naming the first timestamp or the gap, before writing any
+  output (#1999). Such a record used to be computed as if its values were
+  consecutive calendar months from January; start the record in January and
+  leave the absent months as missing values instead.
+
 ## [3.4.0] - 2026-12-14
 
 See the [release notes](docs/release-notes-3.4.0.md) and
