@@ -849,6 +849,23 @@ def _daily_calendar_plan(dataset: xr.Dataset) -> utils.CalendarPlan:
     return utils.CalendarPlan.from_year_span(year_start, final_year - year_start + 1, len(time_values))
 
 
+def _validate_monthly_start(dataset: xr.Dataset) -> None:
+    """
+    Validate that a monthly input series begins in January.
+
+    The monthly kernels assign each value to the calendar month at its position
+    from January of the start year, so a series that begins in another month
+    would be computed as if it began in January. The xarray API rejects the
+    same input, so the command line rejects it here rather than miscomputing.
+
+    :param dataset: the input dataset whose time coordinate defines the start month
+    :raise ValueError: if the first time value is not in January
+    """
+    first_month = np.datetime64(dataset["time"].values[0], "M")
+    if int(first_month.astype(int)) % 12 != 0:
+        raise ValueError("Monthly input must begin in January to preserve calendar-month semantics")
+
+
 # the chunking xr.open_mfdataset() uses per input type, collapsing the whole
 # dimension so index kernels always see complete series/grids/divisions
 _CHUNKS_BY_INPUT_TYPE: dict[DatasetLayout, dict[str, int]] = {
@@ -1122,6 +1139,8 @@ def _compute_write_index(request: _IndexRequest, transport: Transport) -> tuple[
     # Palmer takes monthly depths regardless of the declared periodicity, so a
     # per-day rate is rejected for it on the same path as a monthly index
     monthly_inputs = request.periodicity == compute.Periodicity.monthly or request.index == "palmers"
+    if monthly_inputs:
+        _validate_monthly_start(dataset)
     _normalize_precipitation_units(dataset, request.var_name_precip, monthly=monthly_inputs)
     _normalize_temperature_units(dataset, request.var_name_temp)
     _normalize_pet_units(dataset, request.var_name_pet, monthly=monthly_inputs)

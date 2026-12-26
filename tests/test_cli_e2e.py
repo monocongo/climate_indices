@@ -1079,3 +1079,16 @@ def test_daily_input_with_a_gap_is_rejected(tmp_path):
 
     with pytest.raises(ValueError, match="contiguous daily steps"):
         _run_daily_spi(precip_path, tmp_path / "spi_gap")
+
+
+def test_monthly_input_starting_mid_year_is_rejected(tmp_path):
+    """A monthly series that does not begin in January is rejected, not computed as if it did."""
+    time = xr.date_range("1981-06-01", "2010-12-01", freq="MS")
+    precip_path = tmp_path / "precip_mid_year.nc"
+    xr.Dataset(
+        {"precip": (("time",), np.ones(time.size), {"units": "mm"})},
+        coords={"time": time},
+    ).to_netcdf(precip_path)
+
+    with pytest.raises(ValueError, match="begin in January"):
+        main(_spi_arguments(precip_path, tmp_path / "spi_mid_year"))
