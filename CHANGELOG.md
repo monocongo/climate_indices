@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or skips a month, naming the first timestamp or the gap, before writing any
   output (#1999). Such a record used to be computed as if its values were
   consecutive calendar months from January; start the record in January and
-  leave the absent months as missing values instead.
+  leave the absent months as missing values instead. A monthly time coordinate
+  that does not hold dates, such as integer `YYYYMM` values, is rejected too,
+  because its months cannot be checked; convert it to dates first.
 
 ## [3.4.1] - 2026-12-26
 
