@@ -520,8 +520,8 @@ After the workflow completes:
    before the next release.
 8. Open a follow-up PR for any next-cycle changelog preparation if needed.
 9. Confirm Zenodo made a record for `vX.Y.Z` and that the concept DOI in
-   `CITATION.cff` and `README.md` resolves to it. If those files carry no DOI yet,
-   add it in a follow-up PR.
+   `CITATION.cff` and `README.md` resolves to it. That DOI covers every archived
+   release, so the files that cite it need no edit.
 10. The maintainer closes the release's milestone once its open issues have moved.
     GitHub reads the number in this path, and a title such as `3.4.0` closes a
     different milestone, so list them and require `open=0` first:
