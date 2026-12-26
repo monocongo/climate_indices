@@ -232,7 +232,10 @@ def _side_factors(
     intercept = float(shifted.min() if sign < 0.0 else shifted.max())  # Step 8, OC-08
     if not (sign * slope > 0.0 and sign * intercept > 0.0):  # OC-09 tests 3 and 4
         return None
-    return 1.0 - slope / (slope + intercept), 4.0 * sign / (slope + intercept)  # Step 9, C = 4 * sign
+    p, q = 1.0 - slope / (slope + intercept), 4.0 * sign / (slope + intercept)  # Step 9, C = 4 * sign
+    if not (0.0 < p < 1.0 and 0.0 < q < math.inf):  # OC-09 test 5: the computed values, no tolerance
+        return None
+    return p, q
 
 
 def _percentile(*, ordered: npt.NDArray[np.float64], fraction: float) -> float:

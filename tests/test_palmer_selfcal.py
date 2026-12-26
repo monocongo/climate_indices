@@ -830,6 +830,53 @@ def test_no_duration_factors():
     assert math.isnan(result.percentile_low)
 
 
+def test_no_duration_factors_when_the_computed_p_is_one():
+    """OC-09 tests 5 and 6: a wet p that is computed as exactly 1.0 is degenerate, and the dry slope is positive.
+
+    K' is 1.37 in January (D-bar = 1) and 27.1 in December (D-bar = 2**-57). The months between have no K' and
+    a Z' of zero. Z'(December) is 0.85 of a unit in the last place of Z'(January), so the wettest sums are
+    Z'(January) for 3, 6 and 9 months and one such unit more for 12. Then m is a tenth of the unit, b' is
+    Z'(January), and 1 - m / (m + b') is 1.0 in double precision. The driest sums are 0, 0, 0 and the year's sum.
+    """
+    result = _run(np.array([1.0] + [0.0] * 10 + [2.0**-57]), **UNIT_MEANS)
+    assert result.status == FLAG.NO_DURATION_FACTORS
+    assert np.isnan(result.x).all()
+    assert np.isnan(result.z).all()
+    assert (result.severity_class == -1).all()
+    assert np.isnan(result.duration_factors).all()
+
+
+def test_factors_borrowed_when_the_computed_p_is_one():
+    """OC-09 tests 5 and 6: the wet side of the test above, beside a dry side that is usable.
+
+    K' is k = 1.37 from January to May (D-bar = 1) and 27.1 in June (D-bar = 2**-57). Z' is -2k in four months,
+    then -k, then 0.85 of a unit in the last place of k, then ten zeros, then k. The wettest sums are k, k, k and
+    k plus one such unit, so the wet p is 1.0 as above. The driest sums are -6k, -9k, -9k and -9k, which give
+    m = -13.5k / 45 = -0.3k, b' = -9k - 6m = -7.2k, p = 1 - 0.3 / 7.5 = 0.96 and q = 4 / 7.5k = 8 / 15k.
+    """
+    result = _run(np.array([-2.0] * 4 + [-1.0, 2.0**-57] + [0.0] * 10 + [1.0]), **UNIT_MEANS)
+    k = 1.5 * math.log10(3.8) + 0.5
+    q = 8 / (15 * k)
+    np.testing.assert_allclose(result.k_prime[:5], k, rtol=1e-12)
+    assert 0.5 < result.k_prime[5] * 2.0**-57 / math.ulp(k) < 1.5  # Z' of June adds one unit to k, not 0 or 2
+    assert result.status & (FLAG.FACTORS_BORROWED_DRY | FLAG.FACTORS_BORROWED_WET) == FLAG.FACTORS_BORROWED_WET
+    np.testing.assert_allclose(result.duration_factors, [0.96, q, 0.96, q], rtol=0, atol=1e-9)
+    assert np.isfinite(result.x).all()
+
+
+def test_factors_borrowed_when_the_computed_q_is_infinite():
+    """OC-09 tests 5 and 6: a wet q that overflows is degenerate, and the wet side takes the pair of the dry side.
+
+    The wet sums are (11 + t) u with u = 2**-1040, a line of m = u and b' = 11u. Then p = 11/12, and q = 4 / 12u
+    is 2**1040 / 3, beyond the largest double. The dry sums are on Palmer's line, as in checks 1 and 2.
+    """
+    u = 2.0**-1040
+    result = selfcal.self_calibrated_palmer(**_location(_block(-12.0, -1.236, 48) + _block(12.0 * u, u, 48)))
+    assert result.status & (FLAG.FACTORS_BORROWED_DRY | FLAG.FACTORS_BORROWED_WET) == FLAG.FACTORS_BORROWED_WET
+    np.testing.assert_allclose(result.duration_factors, [0.897, 1 / 3, 0.897, 1 / 3], rtol=0, atol=1e-9)
+    assert np.isfinite(result.x).all()
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # Steps 11 to 14 and the rules of Section 5.1 for the whole calculation
 # ---------------------------------------------------------------------------------------------------------------
