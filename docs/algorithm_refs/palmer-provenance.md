@@ -236,8 +236,10 @@ REFIMPL-46 ([#1661](https://github.com/monocongo/climate_indices/issues/1661)); 
 
 **D10. The new self-calibrating path against the earlier one.** The
 [measured differences](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/scpdsi-cleanroom-differences.md)
-on the 344 climate divisions attribute them to the rules above. The largest cause is a
-filter on the wet sums that the C++ has and neither paper describes.
+on the 344 climate divisions come mostly from eight rules of the earlier path. The largest
+cause is a filter on the wet sums that the C++ has and neither paper describes. A small part
+is not explained: with all eight rules applied, 4,627 months (0.88%) in 15 divisions still
+differ by more than 1e-6.
 
 ## History
 
