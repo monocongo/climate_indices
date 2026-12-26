@@ -33,8 +33,8 @@ outside what is listed.
   how many series change under a one-ulp move keeps the check from passing vacuously.
   Deliberately flipping a `pv` sign test in the Rust `pdi.f` kernel makes these tests fail.
   The self-calibrating recursion uses only `+`, `-`, `*`, `/` and comparisons, so the
-  `test_selfcal_recursion_*` tests require identical bits on every platform. They also cover
-  a restart after a gap and series of zero and one month.
+  `test_selfcal_recursion_*` tests require equal values and signs, and NaN in the same months,
+  on every platform. They also cover a restart after a gap and series of zero and one month.
 - **No fused multiply-add.** The Palmer kernels use no `mul_add`, the release profile
   keeps IEEE semantics, and the build sets no `target-cpu`. FMA appears in the crate only
   in `special::mul_add` on aarch64 (`crates/climate-indices/src/special/mod.rs`).

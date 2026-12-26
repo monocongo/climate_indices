@@ -1384,8 +1384,8 @@ def scpdsi(
             contains infinite values, if the calibration period is not an
             inclusive interval within the input data years, or if precips/pet
             is a spatial block (three or more dimensions).
-            scPDSI runs its recursion and duration-factor fits once per cell,
-            so it stays on the per-location path -- see ADR-0011 -- while
+            scPDSI fits its duration factors and runs its recursion for each
+            cell, so it stays on the per-location path -- see ADR-0011 -- while
             :func:`pdsi` vectorizes across a block's cells.
         ConvergenceError: If the AWC is missing, or if the location cannot be
             calibrated: a month of the calibration period is missing, a K-prime

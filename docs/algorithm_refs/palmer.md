@@ -104,10 +104,14 @@ fill a missing month with a constant monthly value before the computation.
 
 `scpdsi()` has its own rules:
 
-- A month missing in the calibration period raises `ConvergenceError`.
-- A calendar month whose mean absolute moisture departure is about 6 inches (150 mm) or
-  more also raises `ConvergenceError`. K-prime is then zero or negative, which would
-  reverse the sign of the anomalies. Sharp monsoon climates can reach this. Palmer (1965,
+- A month missing in the calibration period raises `ConvergenceError`. An entirely
+  missing precipitation series is the exception: `scpdsi()` returns all-NaN outputs and
+  `None` parameters, as `pdsi()` does.
+- A calendar month whose mean absolute moisture departure is too large also raises
+  `ConvergenceError`. K-prime is then zero or negative, which would reverse the sign of
+  the anomalies. The limit is 2.15 (r + 2.8) inches, where r is the ratio of moisture
+  demand to supply in that month. The water balance keeps r at 1 or more, so the limit is
+  never below 8.2 inches (208 mm). Sharp monsoon climates can reach this. Palmer (1965,
   p. 50) places very humid regions outside the design of the method. Precipitation passed
   in millimeters instead of inches has the same effect.
 - Any other missing month is NaN in all four outputs. The recursion treats it as
@@ -117,10 +121,10 @@ fill a missing month with a constant monthly value before the computation.
   the specification gives and issues a `ClimateIndicesWarning` that names it. An
   example is a side, wet or dry, with no usable duration factors: it uses those of
   the other side.
-- A calibration period shorter than 48 months warns, because the duration-factor
-  intervals longer than the period are left out. From 4 years up,
-  the length alone gives no warning, although Wells et al. (2004) used stations with at
-  least 25 complete years.
+- A calibration period shorter than 48 months warns if the location can be calibrated,
+  because the duration-factor intervals longer than the period are left out. From 4 years
+  up, the length alone gives no warning, although Wells et al. (2004) used stations with
+  at least 25 complete years.
 
 ### Exact-zero comparisons
 

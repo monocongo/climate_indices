@@ -131,6 +131,7 @@ Call `drought.spi()`, `drought.spei()`, or another entry below.
 For direct NumPy implementations, use `climate_indices.drought.indices` or `climate_indices.drought.palmer`.
 
 The old public module paths are deprecated in 3.x and removed in 4.0.0.
+`climate_indices.self_calibration` is the exception: it is already removed.
 See {doc}`deprecations/api-changes`.
 KBDI stays in `fire`, and EDI stays in `flood`.
 

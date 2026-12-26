@@ -634,7 +634,7 @@ kernel in #937 and the adapter-layer entry point in #1016, and
 The remaining per-cell Palmer index path is `scpdsi` (the CLI's divisions input
 stays per-location by design). `scpdsi` additionally runs the self-calibration in
 `_palmer_selfcal.py` inside the same per-location call: the duration-factor fits
-and two runs of the month-by-month recursion. The CLI calls it once per location
+and two runs of the month-by-month recursion. The CLI also calls it per location
 (`_palmers_scpdsi` in `__main__.py`), and standard `pdsi` does not self-calibrate. #899
 refactors these internals with unchanged output, not into an n-D kernel. The #923
 tasks name SPI, SPEI, and PET (its acceptance criteria name SPI), so Palmer was a
