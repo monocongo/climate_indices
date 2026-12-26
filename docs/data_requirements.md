@@ -266,7 +266,7 @@ warnings.filterwarnings("ignore", message="Mean of empty slice", category=Runtim
 
 | Check | NumPy / typed API | xarray API | CLI |
 |---|---|---|---|
-| Time coordinate completeness, periodicity, and start month | Caller | Enforced | Caller |
+| Time coordinate completeness, periodicity, and start month | Caller | Enforced | Enforced for monthly and daily input |
 | Timesteps at least `scale` | Not enforced | Enforced | Not enforced |
 | Calibration length and missing-data warnings | Warned | Warned | Warned |
 | Calibration non-NaN sample size | Caller | Index-specific for in-memory 1-D input with NaNs (see [Calibration period](#calibration-period)) | Caller |

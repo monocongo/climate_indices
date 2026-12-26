@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leave the absent months as missing values instead. A monthly time coordinate
   that does not hold dates, such as integer `YYYYMM` values, is rejected too,
   because its months cannot be checked; convert it to dates first.
+- `--index palmers` and `--index all` reject a `--periodicity` other than `monthly` before
+  any output is written (#1999). Palmer takes monthly input only, so such a run already
+  failed, but `--index all` first wrote the SPI, SPEI and percentage of normal files.
 
 ## [3.4.1] - 2026-12-26
 
