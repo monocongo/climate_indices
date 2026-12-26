@@ -19,8 +19,9 @@ The Rust crate `climate-indices` is not released again.
 
 ### Changed
 
-- For an xarray single series whose **`data_start_year` differs from the first year of its
-  time coordinate**, the 30-year sample check now reads the rows that the fit calibrates on.
+- For an in-memory xarray single series that has missing values and whose **`data_start_year`
+  differs from the first year of its time coordinate**, the 30-year sample check now reads the
+  rows that the fit calibrates on.
   It read the rows that the coordinate's years select. A call that computed in 3.4.0 raises
   `InsufficientDataError` if the fitted rows hold fewer than 30 years of data, also when
   `fitting_params` supplies the whole fit, and a call that raised computes if only the
@@ -28,8 +29,9 @@ The Rust crate `climate-indices` is not released again.
 - A **function that you decorate with `xarray_adapter`** now gets the 30-year sample check
   on calibration years passed by position or left at their defaults. 3.4.0 checked keywords
   only, so such a call on a single series with missing values can now raise
-  `InsufficientDataError`. `spi()`, `spei()` and `standardized_index()` already checked
-  positional years (#1933).
+  `InsufficientDataError`. A registration with `infer_params=False` or
+  `validate_calibration_sample=False` still skips the check. `spi()`, `spei()` and
+  `standardized_index()` already checked positional years (#1933).
 - A daily xarray single series in `spi()` and `spei()`, and a daily or hourly one in
   `standardized_index()`, `energy.srepi()`, `energy.srli()` and
   `energy.standardized_demand_index()`, now emits a `ClimateIndicesWarning` if it **has
