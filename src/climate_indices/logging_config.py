@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from typing import Literal, cast
 
 import structlog
@@ -30,6 +31,7 @@ _UNSET = object()
 # guard against double-configuration
 _LOGGING_CONFIGURED = False
 _LOGGING_EXPLICITLY_CONFIGURED = False
+_LOGGING_LOCK = threading.Lock()
 
 
 def _resolve_log_level(log_level: object) -> int:
@@ -123,11 +125,12 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
         None
     """
     global _LOGGING_EXPLICITLY_CONFIGURED
-    if _LOGGING_EXPLICITLY_CONFIGURED:
-        return
+    with _LOGGING_LOCK:
+        if _LOGGING_EXPLICITLY_CONFIGURED:
+            return
 
-    _apply_logging_configuration(log_format=log_format, log_level=log_level)
-    _LOGGING_EXPLICITLY_CONFIGURED = True
+        _apply_logging_configuration(log_format=log_format, log_level=log_level)
+        _LOGGING_EXPLICITLY_CONFIGURED = True
 
 
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
@@ -147,7 +150,9 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     """
     # auto-configure logging on first use
     if not _LOGGING_CONFIGURED:
-        _apply_logging_configuration()
+        with _LOGGING_LOCK:
+            if not _LOGGING_CONFIGURED:
+                _apply_logging_configuration()
 
     return cast(structlog.stdlib.BoundLogger, structlog.get_logger(name))
 
@@ -186,6 +191,7 @@ def _reset_logging_for_testing() -> None:
         None
     """
     global _LOGGING_CONFIGURED, _LOGGING_EXPLICITLY_CONFIGURED
-    _LOGGING_CONFIGURED = False
-    _LOGGING_EXPLICITLY_CONFIGURED = False
-    structlog.reset_defaults()
+    with _LOGGING_LOCK:
+        _LOGGING_CONFIGURED = False
+        _LOGGING_EXPLICITLY_CONFIGURED = False
+        structlog.reset_defaults()

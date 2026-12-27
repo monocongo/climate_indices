@@ -164,12 +164,15 @@ class TestLogLevelResolution:
             [
                 "import logging",
                 "import climate_indices",
+                "from climate_indices import logging_config",
                 "import structlog",
+                "assert logging_config._LOGGING_CONFIGURED is True",
                 "climate_indices.configure_logging(log_format='json', log_level='DEBUG')",
                 "assert logging.getLogger().level == logging.DEBUG",
                 "structlog.get_logger('x').warning('hello')",
                 "climate_indices.configure_logging(log_format='console', log_level='ERROR')",
                 "assert logging.getLogger().level == logging.DEBUG",
+                "structlog.get_logger('x').info('still json')",
             ]
         )
         completed = subprocess.run(
@@ -180,10 +183,13 @@ class TestLogLevelResolution:
             check=True,
         )
         events = [json.loads(line) for line in completed.stderr.splitlines() if line.strip()]
-        assert len(events) == 1
+        assert len(events) == 2
         assert events[0]["event"] == "hello"
         assert events[0]["level"] == "warning"
         assert events[0]["logger"] == "x"
+        assert events[1]["event"] == "still json"
+        assert events[1]["level"] == "info"
+        assert events[1]["logger"] == "x"
 
     def test_default_configuration_uses_a_single_stream_handler(self) -> None:
         """Default setup installs one StreamHandler and no FileHandler."""
