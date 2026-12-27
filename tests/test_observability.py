@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from io import StringIO
 from unittest import mock
@@ -190,9 +190,8 @@ class TestLogLevelResolution:
 
         errors: list[BaseException] = []
 
-        def run(fn: object) -> None:
+        def run(fn: Callable[[], object]) -> None:
             try:
-                assert callable(fn)
                 fn()
             except BaseException as exc:  # pragma: no cover - surfaced below
                 errors.append(exc)
