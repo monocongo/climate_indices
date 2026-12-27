@@ -2016,6 +2016,8 @@ def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> 
 
     The kernel checks its window only when a block runs, so the call would otherwise return output
     labelled with years that were never used. The check needs the length of the time axis, not a value.
+    The flood kernels check their input before the window. That check reads values, so it stays at compute,
+    and a Dask call with both faults raises the window error first.
     """
     # deferred import to avoid circular dependency (flood._xarray imports this module)
     from climate_indices.flood import _edi as flood_edi
