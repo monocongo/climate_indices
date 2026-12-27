@@ -16,8 +16,10 @@ ENV_LOG_LEVEL = "CLIMATE_INDICES_LOG_LEVEL"
 # valid log level names
 VALID_LOG_LEVELS = frozenset({"NOTSET", "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
 
-# valid integer log levels matching VALID_LOG_LEVELS
-_VALID_INT_LOG_LEVELS = frozenset(logging.getLevelNamesMapping()[name] for name in VALID_LOG_LEVELS)
+# valid integer log levels matching VALID_LOG_LEVELS; constants, because addLevelName() can remap a name
+_VALID_INT_LOG_LEVELS = frozenset(
+    {logging.NOTSET, logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR, logging.CRITICAL}
+)
 
 # default log level when not specified
 DEFAULT_LOG_LEVEL = "INFO"
