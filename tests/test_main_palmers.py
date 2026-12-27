@@ -481,3 +481,22 @@ class TestPalmersWorker:
         monkeypatch.setattr(palmer, "scpdsi", lambda *args: (np.zeros_like(args[0]),))
         outputs = cli_main._palmers(gappy_precips, pet, awc, parameters)
         assert all(np.isnan(output).all() for output in outputs)
+
+
+def test_grid_cell_without_pdsi_has_no_scpdsi(monkeypatch):
+    """A grid cell whose standard PDSI fails is missing in every output, as for divisions."""
+    rng = np.random.default_rng(0)
+    precips = np.repeat(rng.gamma(2.0, 1.2, (1536, 1, 1)), 2, axis=2)
+    precips[0, 0, 0] = np.nan  # the first month of one cell is missing
+    precips[1:12, 0, 0] = 20.0
+    pet = np.full(precips.shape, 2.5)
+    parameters = {
+        "data_start_year": 1895,
+        "calibration_start_year": 1931,
+        "calibration_end_year": 1990,
+        "spatial_time_major": True,
+    }
+    monkeypatch.setattr(palmer, "scpdsi", lambda *args: (np.zeros_like(args[0]),))
+    outputs = cli_main._palmers(precips, pet, 7.0, parameters)
+    assert all(np.isnan(output[:, 0, 0]).all() for output in outputs)
+    assert np.isfinite(outputs[-1][:, 0, 1]).all()

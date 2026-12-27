@@ -1248,6 +1248,9 @@ def _palmers(
         computed_scpdsi = np.full(np.shape(precips), np.nan)
         return computed_pdsi, computed_phdi, computed_pmdi, computed_zindex, computed_scpdsi
     computed_scpdsi = _palmers_scpdsi(precips, pet, awc, parameters, spatial_time_major)
+    if spatial_time_major:
+        # same contract for a grid: pdsi() leaves a cell it could not calibrate all missing
+        computed_scpdsi[:, np.isnan(computed_pdsi).all(axis=0)] = np.nan
     return computed_pdsi, computed_phdi, computed_pmdi, computed_zindex, computed_scpdsi
 
 
