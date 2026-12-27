@@ -521,7 +521,13 @@ After the workflow completes:
 8. Open a follow-up PR for any next-cycle changelog preparation if needed.
 9. Confirm Zenodo made a record for `vX.Y.Z` and that the concept DOI in
    `CITATION.cff` and `README.md` resolves to it. That DOI covers every archived
-   release, so the files that cite it need no edit.
+   release, so the files that cite it need no edit. Zenodo reads one licence from
+   `CITATION.cff`, so add the others and the description text to the new record by
+   hand, from
+   [Licences of the software record](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/reproducibility.md#licences-of-the-software-record).
+   First check that list against the third-party files that the release adds or
+   removes. Do not list several licences in `CITATION.cff`: Zenodo's importer takes
+   a single value, and the Citation File Format reads a list as a choice between them.
 10. The maintainer closes the release's milestone once its open issues have moved.
     GitHub reads the number in this path, and a title such as `3.4.0` closes a
     different milestone, so list them and require `open=0` first:
