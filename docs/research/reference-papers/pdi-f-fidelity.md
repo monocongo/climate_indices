@@ -284,7 +284,7 @@ It writes `results/isolation.json` and prints how many of the expected values re
 
 Both scripts were run again at the release tag `v3.4.1` (`e27bcd9a876d152bc6275bd92c6f976d0b40edc4`), with a clean tree, on macOS 27.3.1 arm64 with GNU Fortran 16.2.0. No count, difference or attribution changed.
 
-- `fidelity.json`: six of 3,677 values differ. They are the commit (twice), the source digest of the current library, the digests of the two executables, and `double_is_the_refimpl31_executable`, which is now false because the double-precision executable has a new digest.
+- `fidelity.json`: six of 3,677 values differ. They are the commit (twice), the source digest of the current library, the digests of the two executables, and `double_is_the_refimpl31_executable`, which is now false because it compares the double-precision executable with the one in the original `inputs.json` of REFIMPL-31. The executable is the one in the rerun's `inputs-v3.4.1.json`.
 - `isolation.json`: 12 of 506 values differ. They are the commit, the platform and the digests of ten executables. Again 65 of the 66 expected values reproduce, and the exception is the same 2,648 against 2,649.
 
 The executables have new digests although the compiler version is the same. The reason was not traced. The new records are `fidelity-v3.4.1.json` and `isolation-v3.4.1.json`, beside the originals. The commands are in the [command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag).
