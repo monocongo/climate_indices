@@ -1,11 +1,11 @@
 cff-version: 1.2.0
 message: >-
   If you use this software in your research, please cite it using
-  the metadata in this file. A Zenodo DOI will be registered and
-  added here when available — check the repository for the current
-  persistent identifier.
+  the metadata in this file.
+type: software
 title: climate_indices
-version: 3.4.0
+version: 3.4.1
+date-released: "2026-12-26"
 abstract: >-
   climate_indices is an open-source Python library that implements published
   methods for drought, fire weather, flood potential, and energy. It also
@@ -22,6 +22,10 @@ abstract: >-
   distribution also includes third-party code, some under the Boost Software
   License 1.0, so the Python distribution metadata reads BSD-3-Clause AND
   BSL-1.0. See THIRD_PARTY_NOTICES.md and docs/licensing.md for the full terms.
+  Some test fixtures come from other sources and have other license terms, and
+  some have no recorded terms.
+  docs/research/reference-papers/reproducibility.md and the provenance.json files
+  under tests/fixture record what is known about them.
 authors:
   - family-names: Adams
     given-names: James
@@ -58,7 +62,7 @@ references:
       - family-names: Palmer
         given-names: Wayne C.
     journal: "U.S. Weather Bureau Research Paper"
-    volume: 45
+    volume: "45"
     year: 1965
     notes: "Defines the Palmer Drought Severity Index (PDSI) and Z-Index"
   - type: conference-paper
@@ -96,7 +100,7 @@ references:
       - family-names: Hain
         given-names: Christopher
     journal: "Journal of Hydrometeorology"
-    volume: 17
+    volume: "17"
     year: 2016
     doi: 10.1175/JHM-D-15-0121.1
     notes: "Defines the Evaporative Demand Drought Index (EDDI)"
@@ -111,7 +115,7 @@ references:
       - family-names: Hayes
         given-names: Michael J.
     journal: "Journal of Climate"
-    volume: 17
+    volume: "17"
     year: 2004
     url: "https://doi.org/10.1175/1520-0442(2004)017%3C2335:ASPDSI%3E2.0.CO;2"
     notes: "Defines the self-calibrating Palmer Drought Severity Index (scPDSI)"

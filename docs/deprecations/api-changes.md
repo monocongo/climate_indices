@@ -191,6 +191,43 @@ time-integrated window total. Only metadata changes; fitted
 values are identical. Code that assumed `units == "1"` on `beta`, `loc`, or `scale`
 should read `attrs.get("units")` instead. Unit conversion is out of scope.
 
+## Upgrade considerations for 3.4.1
+
+If your available water capacity (AWC) data has masked cells or negative
+values, such as a -9999 missing code, recompute the `pdsi()` and `scpdsi()`
+output that you saved from an earlier version. Those cells held numbers and are
+now NaN. For a single location, catch `ConvergenceError`. The call raises it,
+except on Dask input, where `compute()` does.
+
+If you passed calibration years or a `data_start_year` in a narrow NumPy
+integer type and saw a `RuntimeWarning` that starts with
+`overflow encountered in scalar`, recompute the output of every call that gave
+the warning. If you hide warnings, recompute the output of every call with such
+years.
+
+If your code handles errors from Dask's `compute()`, include the index call
+in the same `try` block. On Dask input, `eddi()` and `percentage_of_normal()`
+now raise `CalibrationPeriodError` at the call when the record does not cover
+the requested years. With Dask weather inputs, `kbdi()` also checks an
+in-memory `mean_annual_precipitation`, scalar or array, at the call.
+
+If a single xarray series now raises `InsufficientDataError`, check that
+`data_start_year` identifies the first year of your data and that the
+Calibration Period contains 30 years of observations. This check also
+applies when a custom `xarray_adapter` function takes its calibration years
+by position or uses default years.
+
+If your code reads the calibration-year attributes of xarray `fit_diagnostics()`
+output, expect the years that the diagnostics read. When the record does not
+cover the requested Calibration Period, they differ from the requested years.
+
+When resuming a fire-weather or Antecedent Precipitation Index calculation,
+pass the saved `trailing_gap_days` count as an integer. A boolean now raises
+`InvalidArgumentError`. Also check scalar weather inputs before calling
+`kbdi()`, `cffwis()` or an FFMC, DMC or DC function with an empty time axis.
+Negative precipitation and infinite values now raise `InvalidArgumentError`
+even when there are no days to process.
+
 ## Upgrade considerations for 3.4.0
 
 Version 3.4.0 deprecates two undocumented names (see
