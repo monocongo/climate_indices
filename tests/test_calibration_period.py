@@ -390,6 +390,13 @@ class TestReportsTheWindowUsed:
         assert f"{window[0]}-{window[1]}" in str(warning)
         assert f"{used[0]}-{used[1]}" in str(warning)
 
+    def test_a_direct_gamma_fit_warns_at_the_callers_line(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            compute.gamma_parameters(_record(31), 1990, 1981, 2010, MONTHLY)
+        (warning,) = [w for w in caught if issubclass(w.category, CalibrationPeriodClampedWarning)]
+        assert warning.filename == __file__
+
     def test_spei_warns_when_the_window_is_clamped(self):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -880,6 +887,12 @@ class TestCountsTheMassOverClampedYears:
                 "the missing boundary masses were counted over",
                 id="beta-prob-zero",
             ),
+            pytest.param(
+                indices.Distribution.beta,
+                ("prob_one",),
+                "the missing boundary masses were counted over",
+                id="beta-prob-one",
+            ),
         ],
     )
     def test_warns_once_that_the_mass_used_other_years(self, distribution, masses, counted, kind):
@@ -901,8 +914,22 @@ class TestCountsTheMassOverClampedYears:
         assert self._library_warnings(distribution, fitting_params, kind=kind) == []
 
     @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.beta])
-    def test_is_silent_when_the_record_covers_the_window(self, distribution):
-        assert self._library_warnings(distribution, self.SHAPES, window=(1990, 2009)) == []
+    @pytest.mark.parametrize(
+        ("window", "used"),
+        [
+            ((1981, 2009), (1990, 2009)),  # only the start is not covered
+            ((1995, 2010), (1995, 2009)),  # ends one year past the record, keeps its start
+            ((1995, 2015), (1990, 2009)),  # ends further past it, so the whole record is used
+        ],
+    )
+    def test_names_the_years_the_mass_was_counted_over(self, distribution, window, used):
+        (warning,) = self._library_warnings(distribution, self.SHAPES, window=window)
+        assert (warning.requested_years, warning.effective_years) == (window, used)
+
+    @pytest.mark.parametrize("window", [(1990, 2009), (1995, 2005)])
+    @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.beta])
+    def test_is_silent_when_the_record_covers_the_window(self, distribution, window):
+        assert self._library_warnings(distribution, self.SHAPES, window=window) == []
 
     @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.beta])
     def test_is_silent_when_fit_warnings_are_suppressed(self, distribution):
