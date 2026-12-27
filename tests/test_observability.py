@@ -145,7 +145,7 @@ class TestLogLevelResolution:
         assert "info event" in stream.getvalue()
 
     def test_second_configure_call_is_noop(self) -> None:
-        """The first configuration wins; later calls do not change the level."""
+        """The first explicit configuration wins; later explicit calls do not change the level."""
         configure_logging(log_level="INFO")
         configure_logging(log_level="DEBUG")
         assert logging.getLogger().level == logging.INFO

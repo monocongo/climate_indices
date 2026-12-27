@@ -148,7 +148,8 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     This is a convenience wrapper for internal library use. Library consumers should
     use configure_logging() to set up logging, then use structlog.get_logger() directly.
 
-    Automatically configures logging on first use if not already configured.
+    Automatically configures logging with the defaults on first use if not already
+    configured. The first explicit configure_logging() call replaces those defaults.
 
     Args:
         name: Logger name, typically __name__ of the calling module.
