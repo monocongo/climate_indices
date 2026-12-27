@@ -12,7 +12,8 @@ A water balance feeds a set of calibrated coefficients, and a recursion then det
 The published descriptions leave some of these decisions open. The available programs resolve them differently, yield different values and seldom document the choice.
 NCEI's publication of its Fortran program, \texttt{pdi.f}, made this study possible.
 The open-source \texttt{climate\_indices} library continues in that direction. It was developed to bring software engineering practice, open code and automated tests to indices that public agencies rely on.
-Here we evaluate that approach, and offer the code, tests, provenance record and results as a contribution to open science and to the community that maintains these indices.
+This paper presents the resulting implementation of the standard Palmer indices and evaluates it.
+We offer the code, tests, provenance record and results as a contribution to open science, for the community that uses and maintains these indices to check, correct and extend.
 
 Three kinds of prior work are closely related, but none isolates the effect of implementation.
 \citet{wells2004} compared how often the NCDC program, a Climate Prediction Center product and their own index reported each category over the \ledger{divisions} contiguous-U.S.\ divisions, and noted differences in evapotranspiration and in $K'$, but did not separate their effects.
