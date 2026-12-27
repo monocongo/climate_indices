@@ -1246,7 +1246,8 @@ def test_monthly_input_with_an_empty_time_axis_is_rejected(tmp_path):
     """An empty time coordinate is a ValueError naming the problem, not a raw IndexError."""
     time = xr.date_range("1981-01-01", periods=0, freq="MS")
     input_path = tmp_path / "input_empty_time.nc"
-    _write_monthly_input(input_path, time, "pet")
+    # SciPy cannot read back a NetCDF3 file whose zero-length time is not the first dimension
+    _write_monthly_input(input_path, time, "pet", engine="h5netcdf")
 
     arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_empty_time")
     with pytest.raises(ValueError, match="must contain at least one time value"):
