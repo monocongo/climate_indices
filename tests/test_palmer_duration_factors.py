@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 
 from climate_indices.drought import _palmer_pdi, palmer
-from climate_indices.drought._palmer_duration import DurationFactors
 from climate_indices.exceptions import ConvergenceError
 
 
@@ -61,21 +60,13 @@ def test_weighting_fraction_keeps_the_division_form() -> None:
     assert _palmer_pdi._weighting_fraction(m, b) != 1.0 - m / (m + b)
 
 
-def test_pdi_validation_accepts_factors_the_wells_cross_coefficient_would_reject() -> None:
-    """The pdi.f recurrence never forms the Wells cross coefficient.
-
-    ``c = b / (m + b)`` is -0.667 (wet) and 0.769 (dry), both contractions, so the
-    pdi.f recursion can use these factors.  The Wells lineage additionally derives
-    ``dryc = 1 - drym / (drym + wetb) = 4.0`` and rejects the same set.
-    """
+def test_pdi_validation_accepts_a_negative_intercept_that_contracts() -> None:
+    """``c = b / (m + b)`` is -0.667 (wet) and 0.769 (dry), both contractions, so pdi.f can use these factors."""
     factors = _palmer_pdi.PdiDurationFactors.from_fitted(1.0, -0.4, 0.3, 1.0)
 
     assert factors.wetm == 1.0
-    with pytest.raises(ConvergenceError):
-        DurationFactors.from_fitted(1.0, -0.4, 0.3, 1.0)
 
-    # the same factors the Wells lineage rejects must drive the public pdsi()
-    # override end to end, not just pass validation
+    # the factors must drive the public pdsi() override end to end, not just pass validation
     rng = np.random.default_rng(42)
     precips = rng.uniform(0.0, 6.0, size=12 * 4)
     pet = rng.uniform(0.0, 4.0, size=12 * 4)
@@ -345,7 +336,7 @@ def test_palmer_default_factors_as_override_reproduce_the_default_run() -> None:
     rng = np.random.default_rng(42)
     precips = rng.uniform(0.0, 6.0, size=12 * 4)
     pet = rng.uniform(0.0, 4.0, size=12 * 4)
-    defaults = DurationFactors.from_defaults()
+    defaults = _palmer_pdi.PdiDurationFactors.from_defaults()
     as_override = {
         "wetm": defaults.wetm,
         "wetb": defaults.wetb,

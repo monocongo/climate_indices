@@ -455,14 +455,13 @@ def test_degree_days_are_labelled_celsius_day(index_name: str) -> None:
     assert "°C day" in CF_METADATA[index_name].get("description", "")
 
 
-def test_scpdsi_description_discloses_experimental_licence_status() -> None:
+def test_scpdsi_description_discloses_experimental_status() -> None:
     """The description is the only disclosure that travels with an scPDSI file; the other Palmer entries have none."""
     description = CF_METADATA["scpdsi"]["description"]
     for phrase in (
         "Experimental",
-        "licence terms are undetermined",
         "a later release may change its results",
-        "https://github.com/monocongo/climate_indices/blob/main/docs/licensing.md#palmer-provenance",
+        "https://github.com/monocongo/climate_indices/blob/main/docs/design/scpdsi-clean-room-spec.md",
     ):
         assert phrase in description
     for index_name in ("pdsi", "phdi", "pmdi", "z_index"):

@@ -23,10 +23,10 @@ from typing import Any
 import numpy as np
 import pytest
 
-from climate_indices.drought import _palmer_pdi, palmer, self_calibration
-from climate_indices.drought._palmer_duration import DurationFactors
+from climate_indices.drought import _palmer_pdi, palmer
 from climate_indices.drought._palmer_pdi import PdiDurationFactors
-from climate_indices.exceptions import ConvergenceError, InsufficientDataError, InvalidArgumentError
+from climate_indices.drought._palmer_selfcal import DurationFactors, IndexSeries
+from climate_indices.exceptions import ConvergenceError
 from tests import conftest
 
 native = conftest.import_native()
@@ -45,7 +45,8 @@ _START = 1895
 _CALIBRATION = (1931, 1990)
 _SHARED = {"palmer_water_balance", "palmer_k_prime", "palmer_raw_zindex"}
 _PDSI_KERNELS = _SHARED | {"palmer_pdi"}
-_SCPDSI_KERNELS = _SHARED | {"scpdsi_duration_factors", "palmer_wells"}
+# scpdsi() computes its own K-prime, in Python
+_SCPDSI_KERNELS = {"palmer_water_balance", "palmer_raw_zindex", "palmer_selfcal"}
 
 
 class _Recorder:
@@ -244,9 +245,9 @@ def test_supplied_fitting_params_match(monkeypatch, palmer_division_inputs) -> N
     precips, pet, awc = palmer_division_inputs["2101"]
     with np.errstate(all="ignore"):
         fitted = palmer.pdsi(precips, pet, awc, _START, *_CALIBRATION)[4]
-    for run in (_pdsi(precips, pet, awc, fitting_params=fitted), _scpdsi(precips, pet, awc, fitting_params=fitted)):
-        rust, python, calls = _rust_and_python(monkeypatch, run)
-        assert _SHARED <= calls
+    for index, kernels in ((_pdsi, _PDSI_KERNELS), (_scpdsi, _SCPDSI_KERNELS)):
+        rust, python, calls = _rust_and_python(monkeypatch, index(precips, pet, awc, fitting_params=fitted))
+        assert calls == kernels
         _assert_parity(rust, python)
 
 
@@ -264,7 +265,7 @@ def test_duration_factor_override_matches(monkeypatch, palmer_division_inputs) -
 def test_awc_edge_cases_match(monkeypatch, palmer_division_inputs, awc: Any, index) -> None:
     precips, pet, _ = palmer_division_inputs["3301"]
     rust, python, calls = _rust_and_python(monkeypatch, index(precips, pet, awc))
-    assert "palmer_water_balance" in calls
+    assert calls == (_PDSI_KERNELS if index is _pdsi else _SCPDSI_KERNELS)
     _assert_parity(rust, python)
 
 
@@ -292,6 +293,8 @@ def test_missing_months_match(monkeypatch, palmer_division_inputs, index, missin
     # Calibration gaps defeat both calibrations; later gaps still produce indices.
     error = ConvergenceError if missing_in_calibration else None
     _assert_parity(rust, python, error=error)
+    if index is _scpdsi and not missing_in_calibration:
+        assert "palmer_selfcal" in calls
     if index is _pdsi and not missing_in_calibration:
         assert "palmer_pdi" in calls
         first_gap = int(np.isnan(precips).argmax())
@@ -299,37 +302,30 @@ def test_missing_months_match(monkeypatch, palmer_division_inputs, index, missin
         assert np.isnan(rust[0][first_gap:]).all()
 
 
-def test_short_calibration_raises_like_python(monkeypatch, palmer_division_inputs) -> None:
+@pytest.mark.filterwarnings("ignore:scpdsi. the calibration period:climate_indices.exceptions.ClimateIndicesWarning")
+def test_short_calibration_matches(monkeypatch, palmer_division_inputs) -> None:
     precips, pet, awc = palmer_division_inputs["4406"]
     run = lambda: palmer.scpdsi(precips, pet, awc, _START, 1931, 1933)  # noqa: E731
     rust, python, calls = _rust_and_python(monkeypatch, run)
-    assert python[0] is InsufficientDataError
-    assert "scpdsi_duration_factors" not in calls
-    _assert_parity(rust, python, error=InsufficientDataError)
-
-
-@pytest.mark.parametrize("sign", [self_calibration.WET_SIGN, self_calibration.DRY_SIGN])
-def test_degenerate_duration_factor_fit_raises_like_python(monkeypatch, sign: int) -> None:
-    # every wet window sums to zero, so the ten regression ordinates are identical
-    calibration_z = np.zeros(60)
-    rust, python, calls = _rust_and_python(monkeypatch, lambda: palmer._scpdsi_duration_factors(calibration_z, sign))
-    assert python[0] is ConvergenceError
-    assert calls == {"scpdsi_duration_factors"}
-    _assert_parity(rust, python, error=ConvergenceError)
-
-
-def test_wells_abatement_failure_raises_like_python(monkeypatch) -> None:
-    # an established wet spell at x3 = 1 makes the abatement denominator exactly zero
-    factors = DurationFactors.from_fitted(1.0, 1.0, 1.0, 1.0)
-    z = np.array([2.0, 0.0])
-    rust, python, calls = _rust_and_python(monkeypatch, lambda: palmer._wells_recursion(z, factors))
-    assert python[0] is ConvergenceError
-    assert calls == {"palmer_wells"}
-    _assert_parity(rust, python, error=ConvergenceError)
+    assert calls == _SCPDSI_KERNELS
+    _assert_parity(rust, python)
 
 
 _INFINITE_Z = np.where(np.arange(12) == 5, np.inf, 0.0)
 _PDI_FACTORS = PdiDurationFactors.from_fitted(0.3, 2.7, 0.3, 2.7)
+# with q = 1 a corpus value of 1 establishes a spell in its first month; p = 0.897 and q = 1/3 are Palmer's
+_SELFCAL_FACTORS = DurationFactors(p_dry=0.5, q_dry=1.0, p_wet=0.75, q_wet=1.0)
+_SELFCAL_NATIONAL = DurationFactors(p_dry=0.897, q_dry=1.0 / 3.0, p_wet=0.897, q_wet=1.0 / 3.0)
+
+
+def _selfcal_matches(monkeypatch: pytest.MonkeyPatch, z: np.ndarray, factors: DurationFactors) -> IndexSeries:
+    """The self-calibrating recursion uses only + - * / and comparisons, so the kernel must equal it bit for bit."""
+    rust, python, calls = _rust_and_python(monkeypatch, lambda: palmer._selfcal_recursion(z, factors))
+    assert calls == {"palmer_selfcal"}
+    for rust_values, python_values in zip(rust, python, strict=True):
+        np.testing.assert_array_equal(rust_values, python_values)
+        np.testing.assert_array_equal(np.signbit(rust_values), np.signbit(python_values))
+    return python
 
 
 @pytest.mark.parametrize("shape", [(0, 12, 0), (0, 12, 3), (2, 12, 0)])
@@ -351,10 +347,8 @@ def test_pdi_recursion_preserves_empty_shapes(monkeypatch, shape: tuple[int, int
     [
         (lambda: palmer._pdi_recursion(_INFINITE_Z.reshape(1, 12, 1), _PDI_FACTORS), ConvergenceError),
         (lambda: palmer._pdi_recursion(np.zeros((2, 3)), _PDI_FACTORS), ValueError),
-        (lambda: palmer._wells_recursion(_INFINITE_Z, DurationFactors.from_defaults()), ConvergenceError),
-        (lambda: palmer._scpdsi_duration_factors(np.ones(60), 5), InvalidArgumentError),
     ],
-    ids=["pdi-infinite-z", "pdi-shape", "wells-infinite-z", "duration-factor-sign"],
+    ids=["pdi-infinite-z", "pdi-shape"],
 )
 def test_inputs_python_rejects_keep_the_python_error(monkeypatch, run, error) -> None:
     rust, python, calls = _rust_and_python(monkeypatch, run)
@@ -422,20 +416,11 @@ def _straddling_corpus(series: int) -> np.ndarray:
     return corpus
 
 
-def _live_triples(result: np.ndarray, completed: np.ndarray | None = None) -> int:
+def _live_triples(result: np.ndarray) -> int:
     """Count complete (below, on, above) triples with a change above the liveness floor."""
     triples = result.reshape(result.shape[0], -1, 3)
-    if completed is not None:
-        triples = triples[:, completed.reshape(-1, 3).all(axis=1), :]
     spread = np.abs(triples[:, :, [0, 2]] - triples[:, :, [1]]).max(axis=(0, 2))
     return int(np.count_nonzero(spread > _LIVE_DIFFERENCE))
-
-
-def test_live_triples_excludes_failed_runs() -> None:
-    # two months and three triples, so a transposed grouping of `completed` gives a different count
-    results = np.array([[0.0] * 9, [1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 2.0, 1.0]])
-    completed = np.array([True, False, False, True, True, True, True, True, True])
-    assert _live_triples(results, completed) == 1
 
 
 def _same_outcome(rust: Any, python: Any) -> None:
@@ -520,39 +505,42 @@ def test_pdi_recursion_ignores_the_tail_beyond_n_months(monkeypatch: pytest.Monk
         assert np.isnan(flat[18:]).all()
 
 
-def _wells_corpus_outcomes(monkeypatch, corpus: np.ndarray, factors: DurationFactors) -> tuple[np.ndarray, np.ndarray]:
-    """Run each corpus column through both paths; return the Python PDSI and the completed columns."""
+def _selfcal_corpus_index(monkeypatch, corpus: np.ndarray, factors: DurationFactors) -> np.ndarray:
+    """Run each corpus column through both paths, which must agree bit for bit; return the Python index."""
     results = np.zeros(corpus.shape)
-    completed = np.zeros(corpus.shape[1], dtype=bool)
     for column in range(corpus.shape[1]):
         z = np.ascontiguousarray(corpus[:, column])
-        rust, python, calls = _rust_and_python(monkeypatch, lambda z=z: palmer._wells_recursion(z, factors))
-        assert calls == {"palmer_wells"} or isinstance(python[0], type)
-        _same_outcome(rust, python)
-        if not isinstance(python[0], type):
-            results[:, column] = python[0]
-            completed[column] = True
-    errors = completed.size - np.count_nonzero(completed)
-    assert errors < corpus.shape[1] // 10, "the corpus must mostly complete, or it tests only the error path"
-    return results, completed
+        results[:, column] = _selfcal_matches(monkeypatch, z, factors).x
+    return results
 
 
-def test_wells_recursion_takes_the_same_branches_on_boundary_series(monkeypatch) -> None:
-    results, completed = _wells_corpus_outcomes(
-        monkeypatch, _straddling_corpus(series=600), DurationFactors.from_defaults()
-    )
-    assert _live_triples(results, completed) >= 4  # measured 4, record's H3 table
+def test_selfcal_recursion_takes_the_same_branches_on_boundary_series(monkeypatch) -> None:
+    results = _selfcal_corpus_index(monkeypatch, _straddling_corpus(series=600), _SELFCAL_FACTORS)
+    assert _live_triples(results) >= 19  # measured 19
 
 
-def _spell_threshold_corpus(factors: DurationFactors) -> np.ndarray:
+@pytest.mark.parametrize("missing", [np.nan, np.inf, -np.inf])
+def test_selfcal_recursion_restarts_after_a_gap_on_both_paths(monkeypatch, missing: float) -> None:
+    z = _straddling_corpus(series=1)[:, 1].copy()
+    z[[0, 17, 30, 31, 32, 59]] = missing
+    index = _selfcal_matches(monkeypatch, z, _SELFCAL_FACTORS)
+    assert np.flatnonzero(np.isnan(index.x)).tolist() == [0, 17, 30, 31, 32, 59]
+
+
+@pytest.mark.parametrize("months", [0, 1])
+def test_selfcal_recursion_matches_on_the_shortest_series(monkeypatch, months: int) -> None:
+    assert _selfcal_matches(monkeypatch, np.full(months, 2.0), _SELFCAL_FACTORS).x.shape == (months,)
+
+
+def _spell_threshold_corpus(factors: PdiDurationFactors) -> np.ndarray:
     """``(24, 3 * n)`` series: an established spell, then a threshold value and one ulp either side.
 
-    The Wells continuation test ``direction * z >= 0.5 * slope`` and the ``pv`` sign tests
-    of the ``pdi.f`` abatement statements only run once a spell is established, which random
-    draws rarely reach with the entry exactly on the boundary.
+    The ``pv`` sign tests of the ``pdi.f`` abatement statements, and the ending of a spell in the
+    self-calibrating recursion, only run once a spell is established, which random draws rarely
+    reach with the entry exactly on the boundary.
     """
     wet, dry = 0.5 * (factors.wetm + factors.wetb), 0.5 * (factors.drym + factors.dryb)
-    # abatement_z = slope * 0.5 in _continue_spell; the establishment test is x1 = z / (m + b) >= 0.5
+    # x1 = z / (m + b) in the first month, and a spell is established at 0.5 or at 1
     thresholds = {0.15, 0.5, 1.0, wet, dry, 0.5 * factors.wetm, 0.5 * factors.drym}
     thresholds |= {2 * wet, 2 * dry, factors.wetm + factors.wetb, factors.drym + factors.dryb}
     thresholds |= {-value for value in thresholds}
@@ -572,7 +560,7 @@ def _spell_threshold_corpus(factors: DurationFactors) -> np.ndarray:
 
 
 def test_pdi_recursion_takes_the_same_branches_at_spell_thresholds(monkeypatch) -> None:
-    corpus = _spell_threshold_corpus(DurationFactors.from_defaults())
+    corpus = _spell_threshold_corpus(PdiDurationFactors.from_defaults())
     z = corpus.reshape(2, 12, corpus.shape[1])
     rust, python, calls = _rust_and_python(monkeypatch, lambda: _pdi_run(z))
     assert calls == {"palmer_pdi"}
@@ -582,33 +570,10 @@ def test_pdi_recursion_takes_the_same_branches_at_spell_thresholds(monkeypatch) 
     assert _live_triples(python[2].reshape(24, -1)) >= 14
 
 
-def test_wells_recursion_takes_the_same_branches_at_spell_thresholds(monkeypatch) -> None:
-    factors = DurationFactors.from_defaults()
-    results, completed = _wells_corpus_outcomes(monkeypatch, _spell_threshold_corpus(factors), factors)
-    assert _live_triples(results, completed) >= 30  # measured 30, record's H3 table
-
-
-@pytest.mark.parametrize("direction", [1.0, -1.0], ids=["wet", "dry"])
-def test_wells_continuation_threshold_right_after_a_spell_ends(monkeypatch, direction: float) -> None:
-    """``direction * z >= 0.5 * slope`` is not redundant while a terminated spell's carry is open.
-
-    After a spell terminates and a new one is established in the same month, the state has
-    ``probability == 100`` and a nonzero ``v``. A ``z`` exactly on the threshold then restarts
-    the spell (``v = 0``), while one ulp below it continues the abatement (REFIMPL-34 review).
-    """
-    factors = DurationFactors.from_fitted(0.897, 0.333, 0.897, 0.333)
-    # the two directions are exact negatives of each other while wetm == drym
-    threshold = 0.5 * (factors.wetm if direction > 0 else factors.drym)
-    outputs = []
-    for value in (np.nextafter(threshold, 0.0), threshold, np.nextafter(threshold, 1.0)):
-        z = direction * np.array([-1.0, 3.0, 0.0, value, value, value])
-        rust, python, calls = _rust_and_python(monkeypatch, lambda z=z: palmer._wells_recursion(z, factors))
-        assert calls == {"palmer_wells"}
-        _same_outcome(rust, python)
-        outputs.append(python[0])
-    below, on, above = outputs
-    assert abs(below[4] - on[4]) > 0.1  # one ulp changes the answer, so agreement is not vacuous
-    np.testing.assert_allclose(on, above, atol=1e-12)  # same branch, a smooth ulp-level response
+def test_selfcal_recursion_takes_the_same_branches_at_spell_thresholds(monkeypatch) -> None:
+    corpus = _spell_threshold_corpus(PdiDurationFactors.from_defaults())
+    results = _selfcal_corpus_index(monkeypatch, corpus, _SELFCAL_NATIONAL)
+    assert _live_triples(results) >= 10  # measured 10
 
 
 _SEQUENCES = Path(__file__).parents[1] / "docs/research/reference-papers/palmer-recursion-divergence-sequences.json"
@@ -617,22 +582,14 @@ _SEQUENCES = Path(__file__).parents[1] / "docs/research/reference-papers/palmer-
 @pytest.mark.skipif(not _SEQUENCES.exists(), reason="the research record is not part of an installed copy")
 @pytest.mark.parametrize("label", sorted(json.loads(_SEQUENCES.read_text())) if _SEQUENCES.exists() else [])
 def test_divergence_sequences_match_between_paths(monkeypatch, label: str) -> None:
-    """The minimal sequences on which pdi.f and Wells disagree, run on Rust and Python alike."""
+    """The minimal sequences on which pdi.f and the earlier scPDSI recursion disagreed (#1631), on both paths."""
     record = json.loads(_SEQUENCES.read_text())[label]
     z = np.asarray(record["z"], dtype=float)
     z = np.concatenate([np.zeros(-len(z) % 12), z])
-    wells = DurationFactors.from_defaults()
-    pdi = PdiDurationFactors.from_fitted(wells.wetm, wells.wetb, wells.drym, wells.dryb)
+    _selfcal_matches(monkeypatch, z, _SELFCAL_NATIONAL)
 
-    rust, python, calls = _rust_and_python(monkeypatch, lambda: palmer._wells_recursion(z, wells))
-    assert calls == {"palmer_wells"}
-    _same_outcome(rust, python)
-
-    def run() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        result = palmer._pdi_recursion(z.reshape(-1, 12, 1), pdi)
-        return result.pdsi, result.phdi, result.pmdi
-
-    rust, python, calls = _rust_and_python(monkeypatch, run)
+    pdi = PdiDurationFactors.from_defaults()
+    rust, python, calls = _rust_and_python(monkeypatch, lambda: _pdi_run(z.reshape(-1, 12, 1), pdi))
     assert calls == {"palmer_pdi"}
     _same_outcome(rust, python)
 
@@ -645,14 +602,14 @@ def test_zero_precipitation_months_match(monkeypatch, palmer_division_inputs, in
     precips[np.random.default_rng(1636).random(precips.shape) < 0.08] = 0.0
     precips[600:612] = 0.0
     rust, python, calls = _rust_and_python(monkeypatch, index(precips, pet, awc))
-    assert {"palmer_water_balance", "palmer_pdi" if index is _pdsi else "palmer_wells"} <= calls
+    assert {"palmer_water_balance", "palmer_pdi" if index is _pdsi else "palmer_selfcal"} <= calls
     _assert_parity(rust, python)
 
 
 def test_pmdi_exact_tie_goes_to_x1_on_both_backends(monkeypatch) -> None:
     """#1662: with Z = (0.5, -0.125) and unit factors, every month after the first has |X1| == |X2|.
 
-    pdi.f CASE and the Wells getWPLM give the tie to X1, so the PMDI stays positive. The dyadic
+    pdi.f CASE gives the tie to X1, so the PMDI stays positive. The dyadic
     values keep each tie exact in floating point, so a one-sided revert of the comparison flips
     the PMDI sign here. (The PDI lineage's tied values are the end-of-record flush of #1665.)
     """
@@ -664,11 +621,3 @@ def test_pmdi_exact_tie_goes_to_x1_on_both_backends(monkeypatch) -> None:
     assert calls == {"palmer_pdi"}
     _same_outcome(rust, python)
     assert np.all(python[2].reshape(24)[1:] > 0.0)
-
-    wells_factors = DurationFactors.from_fitted(1.0, 1.0, 1.0, 1.0)
-    rust, python, calls = _rust_and_python(monkeypatch, lambda: palmer._wells_recursion(z, wells_factors))
-    assert calls == {"palmer_wells"}
-    _same_outcome(rust, python)
-    pmdi = np.asarray(python[2])
-    assert pmdi[1] == 0.0625
-    assert np.all(pmdi[1:] > 0.0)

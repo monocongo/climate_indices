@@ -14,6 +14,8 @@ from types import ModuleType
 import numpy as np
 import pytest
 
+from climate_indices.drought._palmer_selfcal import DurationFactors, index_from_anomalies
+
 ROOT = Path(__file__).parent.parent
 PALMER_FIXTURES = ROOT / "tests/fixture/palmer"
 
@@ -65,8 +67,17 @@ def test_stage_chain_is_the_one_behind_the_public_functions(stages_0101) -> None
         np.testing.assert_allclose(
             stages["z"], np.tile(stages["k"], 128) * stages["d"], rtol=0, atol=1e-10, err_msg=index
         )
-    scz = np.load(PALMER_FIXTURES / "0101" / "sczindex.npy")
-    np.testing.assert_allclose(stages_0101["scpdsi"]["z_final"], scz, rtol=0, atol=5e-5)
+    # the public Z is this chain's Z, rescaled so that the 2nd and 98th percentiles of the first-pass index are -4 and 4
+    scpdsi = stages_0101["scpdsi"]
+    wetm, wetb, drym, dryb = scpdsi["dur"]
+    factors = DurationFactors(
+        p_dry=dryb / (drym + dryb), q_dry=1 / (drym + dryb), p_wet=wetb / (wetm + wetb), q_wet=1 / (wetm + wetb)
+    )
+    first_pass = index_from_anomalies(anomalies=scpdsi["z"], duration_factors=factors).x
+    calibration = slice((study.CAL_FIRST - study.START_YEAR) * 12, (study.CAL_LAST - study.START_YEAR + 1) * 12)
+    dry, wet = np.percentile(first_pass[calibration], [2, 98], method="hazen")
+    rescaled = scpdsi["z"] * np.where(scpdsi["z"] < 0.0, -4.0 / dry, 4.0 / wet)
+    np.testing.assert_allclose(scpdsi["z_final"], rescaled, rtol=1e-9, atol=0)
     np.testing.assert_array_equal(stages_0101["scpdsi"]["k"], stages_0101["scpdsi"]["kprime"])
     assert {"xrec_pdi", "xrec_wells"} <= stages_0101["pdsi"].keys()
 

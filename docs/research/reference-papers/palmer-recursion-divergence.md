@@ -6,6 +6,10 @@
 
 **Two records.** The sections down to "Limitations" describe the registered run at the pinned version, whose records are kept as `palmer-recursion-divergence-results-46481c48.json` and `palmer-recursion-divergence-sequences-46481c48.json`. The files without a commit in their names hold the [rerun of 2026-12-24](#rerun-on-the-current-code-2026-12-24) (deviation D5). Manuscript 2 quotes the rerun.
 
+**The earlier scPDSI recursion.** `_palmer_wells.py` and the two scripts were removed after v3.4.1, when
+[#1765](https://github.com/monocongo/climate_indices/issues/1765) replaced the self-calibrating path. Run them at the
+`v3.4.1` tag. The tools for the `pdi.f` side are in `scripts/palmer_pdi_tools.py`.
+
 ## Question
 
 Given an identical Z-Index series and identical duration factors, exactly when and why do `climate_indices.drought._palmer_pdi.calculate` and `climate_indices.drought._palmer_wells.calculate` produce different PDSI values, and which behavior does Palmer (1965) support?

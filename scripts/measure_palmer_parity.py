@@ -41,7 +41,7 @@ OUTPUTS = ("pdsi", "phdi", "pmdi", "zindex")
 _SHARED_KERNELS = {"palmer_water_balance", "palmer_k_prime", "palmer_raw_zindex"}
 _KERNELS = {
     "pdsi": _SHARED_KERNELS | {"palmer_pdi"},
-    "scpdsi": _SHARED_KERNELS | {"scpdsi_duration_factors", "palmer_wells"},
+    "scpdsi": {"palmer_water_balance", "palmer_raw_zindex", "palmer_selfcal"},
 }
 
 

@@ -1,7 +1,7 @@
 """Tests for the matched-input Palmer study: PE rule, reader, and the claims of the stored records.
 
-The full comparison needs NCEI's files, which the repository does not hold. It runs when
-``CLIMATE_INDICES_NCEI_ARCHIVE`` names the directory that has them.
+The full comparison needs the scPDSI recursion that #1765 removed, and NCEI's files, which the repository does
+not hold. It runs only at the v3.4.1 tag, when ``CLIMATE_INDICES_NCEI_ARCHIVE`` names the directory that has them.
 """
 
 import importlib.util
@@ -432,7 +432,7 @@ def test_the_calibration_period_alone_gives_the_mean_differences_of_the_grid(cal
     assert states == {"39", "32", "25", "21"}
 
 
-@pytest.mark.skipif(_ARCHIVE is None, reason="CLIMATE_INDICES_NCEI_ARCHIVE is not set")
+@pytest.mark.skip(reason="needs the scPDSI recursion that #1765 removed: run it at the v3.4.1 tag")
 @pytest.mark.validation
 def test_full_comparison_reproduces_the_stored_record(tmp_path, record):
     document = json.loads(json.dumps(matched.study_document(Path(str(_ARCHIVE)), work=tmp_path)))

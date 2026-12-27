@@ -382,16 +382,6 @@ def palmer_raw_zindex(
     ak: _F64,
 ) -> _F64: ...
 def palmer_pdi(z: _F64, wetm: float, wetb: float, drym: float, dryb: float) -> tuple[_F64, _F64, _F64]: ...
-def palmer_wells(
-    z: _F64,
-    wetm: float,
-    wetb: float,
-    drym: float,
-    dryb: float,
-    wet_denominator: float,
-    dry_denominator: float,
-    wetc: float,
-    dryc: float,
-    dry_spell_c: float,
-) -> tuple[_F64, _F64, _F64]: ...
-def scpdsi_duration_factors(z: _F64, sign: int) -> tuple[float, float]: ...
+def palmer_selfcal(
+    z: _F64, p_dry: float, q_dry: float, p_wet: float, q_wet: float
+) -> tuple[_F64, _F64, _F64, _F64, _F64]: ...

@@ -4,6 +4,11 @@ Decided by the maintainer on 2026-12-03 for
 [#1635](https://github.com/monocongo/climate_indices/issues/1635).
 No library behaviour changes, so no ADR is needed.
 
+**Superseded for question 2.** [#1765](https://github.com/monocongo/climate_indices/issues/1765)
+replaced the self-calibrating path after v3.4.1, and `scpdsi()` now makes one pass, as Wells et al.
+(2004) describe. The text and the measurement below are about the earlier code. Its script is in the
+repository at the `v3.4.1` tag.
+
 ## Decisions
 
 | Question | Decision |

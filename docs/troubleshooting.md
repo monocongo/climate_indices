@@ -984,7 +984,7 @@ Warnings indicate potential data quality issues but do not prevent computation. 
 
 **Warning:** `ShortCalibrationWarning: Calibration period is 25 years, shorter than the recommended minimum of 30 years. Distribution parameters may be less stable.`
 
-**Cause:** Your calibration period is shorter than 30 years, which may not capture the full range of climate variability.
+**Cause:** Your calibration period is shorter than 30 years, which may not capture the full range of climate variability. `scpdsi()` issues this warning below 25 years instead: Wells et al. (2004) used stations with at least 25 complete years.
 
 **Impact:** Distribution parameters may be less stable, affecting the reliability of standardized indices.
 
