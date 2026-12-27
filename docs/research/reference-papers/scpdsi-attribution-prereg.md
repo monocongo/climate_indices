@@ -129,7 +129,7 @@ No outcome changes the core. A change needs the specification or a page of a pap
 | Outcome | What the documents then say |
 | --- | --- |
 | H6 passes | `wells-original` agrees with the port's wet duration factors across all 344 divisions. On its own that establishes factor agreement only; stating that the authors' program applies the port's undocumented filter requires confirming the filter in the original source (if confirmed, the documents state that the new core follows the paper and departs from the program; otherwise they report wet-factor agreement only) |
-| H6 fails, and the dry factors agree | The authors' program fits the wet side in another way than the port. Whether the filter is what differs is then read from the source |
+| H6 fails, and the dry factors agree | `wells-original` disagrees with the port's wet duration factors while matching its dry factors. On its own that reports a wet-factor mismatch without attributing it to the wet fitting procedure, because dry-factor agreement does not establish that the unscaled Z series entering the fit agree; attributing the mismatch to the fit or to the filter requires establishing matching unscaled Z inputs or confirming the difference in the original source |
 | H6 not decided or not run | The origin of the filter stays open |
 
 A reply from the authors' group on whether the filter was intended is reported beside the result. It does not replace H6.
