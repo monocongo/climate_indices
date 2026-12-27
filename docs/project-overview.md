@@ -10,7 +10,7 @@ The project began as a fork of drought-monitoring code developed by NIDIS and NO
 
 ### Project status
 
-- **Maturity**: the PyPI classifier is "Development Status :: 5 - Production/Stable". The API stability tiers (Stable and Beta) are listed in the repository `README.md` and in the [compatibility matrix](xarray_compatibility.md); the self-calibrating Palmer path also carries an experimental label for its results and licence status ([Licensing](licensing.md#palmer-provenance)).
+- **Maturity**: the PyPI classifier is "Development Status :: 5 - Production/Stable". The API stability tiers (Stable and Beta) are listed in the repository `README.md` and in the [compatibility matrix](xarray_compatibility.md); the self-calibrating Palmer path also carries an experimental label for its results ([Palmer Drought Indices](algorithm_refs/palmer.md)).
 - **Releases**: see [PyPI](https://pypi.org/project/climate-indices/) for published Python releases and the repository `CHANGELOG.md` for what each one changed.
 - **Python support**: `requires-python = ">=3.11,<3.16"` on `main`. The classifiers on a published release show the versions it supports.
 - **License**: BSD-3-Clause for the project. The Rust routines include code derived from other projects, including code under the Boost Software License 1.0, so the distribution metadata reads `BSD-3-Clause AND BSL-1.0`. See [Licensing](licensing.md).
@@ -85,7 +85,7 @@ Operational decisions need more than an index value. Check the evidence in `VALI
 
 ### Package layout
 
-- `climate_indices.drought` holds the NumPy implementations (`drought.indices`, `drought.palmer`, `drought.eto`, `drought.pm_eto`, `drought.self_calibration`) and re-exports the typed drought functions that are also available at the package root. Shared `compute`, `vocabulary`, and `lmoments` modules stay at the root. See [ADR-0027](adr/0027-drought-namespace-and-module-migration.md) for the module moves and the temporary public-module aliases.
+- `climate_indices.drought` holds the NumPy implementations (`drought.indices`, `drought.palmer`, `drought.eto`, `drought.pm_eto`) and re-exports the typed drought functions that are also available at the package root. Shared `compute`, `vocabulary`, and `lmoments` modules stay at the root. See [ADR-0027](adr/0027-drought-namespace-and-module-migration.md) for the module moves and the temporary public-module aliases.
 - `climate_indices.fire`, `.flood`, `.energy`, `.reliability`, and `.compound` are namespaced subpackages. Fire-weather indices are exposed only under `climate_indices.fire` ([ADR-0005](adr/0005-fire-module-api.md)), and flood-potential indices only under `climate_indices.flood` ([ADR-0013](adr/0013-flood-module-api-and-naming.md)).
 - `crates/climate-py` holds the PyO3 bindings that build the `climate_indices._native` extension. `crates/climate-indices` is the standalone pure-Rust crate of numerical kernels.
 
@@ -103,11 +103,11 @@ The library is layered:
 │                                     │     flood/, energy/, reliability/, compound/
 ├─────────────────────────────────────┤
 │   Computation Layer                 │  ← drought/indices.py, compute.py, drought/palmer.py,
-│                                     │     drought/self_calibration.py, drought/eto.py,
-│                                     │     drought/pm_eto.py, runs.py, validation.py
+│                                     │     drought/eto.py, drought/pm_eto.py, runs.py,
+│                                     │     validation.py
 ├─────────────────────────────────────┤
-│   Math/Statistics Layer             │  ← lmoments.py, drought/_palmer_duration.py,
-│                                     │     drought/_palmer_pdi.py, drought/_palmer_wells.py,
+│   Math/Statistics Layer             │  ← lmoments.py, drought/_palmer_pdi.py,
+│                                     │     drought/_palmer_selfcal.py,
 │                                     │     optional Rust kernels via _native_backend.py
 ├─────────────────────────────────────┤
 │   Infrastructure Layer              │  ← utils.py, logging_config.py,
@@ -252,7 +252,7 @@ We welcome comparisons with other implementations. To help others reproduce a re
 1. **Computation**: start with `docs/architecture.md`, then `src/climate_indices/compute.py` and `src/climate_indices/drought/indices.py`.
 2. **Public API**: read `src/climate_indices/typed_public_api.py` (strict typing) and `src/climate_indices/xarray_adapter.py`.
 3. **CLI**: read `src/climate_indices/__main__.py` (the index pipeline registry and `--index` handling) and `src/climate_indices/_cli.py` (shared argument registration).
-4. **Palmer calculations**: read `src/climate_indices/drought/palmer.py`, `drought/_palmer_pdi.py`, `drought/_palmer_wells.py`, `drought/_palmer_duration.py`, and `drought/self_calibration.py`.
+4. **Palmer calculations**: read `src/climate_indices/drought/palmer.py`, `drought/_palmer_pdi.py`, and `drought/_palmer_selfcal.py`.
 5. **Fire-weather indices**: read `src/climate_indices/fire/__init__.py` and the subsystem design in `docs/design/fire-subsystem.md`.
 6. **Flood-potential indices**: read `src/climate_indices/flood/__init__.py` (public dispatch) and the kernels in `flood/_pe.py`, `flood/_edi.py`, `flood/_if.py`, and `flood/_antecedent.py`.
 7. **Run theory**: read `src/climate_indices/runs.py`.
@@ -298,7 +298,7 @@ We welcome comparisons with other implementations. To help others reproduce a re
 |------|--------------|------------|
 | Add new index | `compute.py`, `drought/indices.py`, `typed_public_api.py`, `xarray_adapter.py` | `test_compute.py`, `test_indices.py`, `test_typed_public_api.py`, `test_xarray_adapter.py` |
 | Add new distribution | `compute.py`, `drought/indices.py`, `lmoments.py` | `test_compute.py`, `test_property_based.py` |
-| Modify Palmer indices | `drought/palmer.py`, `drought/_palmer_pdi.py`, `drought/_palmer_wells.py`, `drought/_palmer_duration.py`, `drought/self_calibration.py` | `test_palmer.py`, `test_scpdsi.py`, `test_self_calibration.py` |
+| Modify Palmer indices | `drought/palmer.py`, `drought/_palmer_pdi.py`, `drought/_palmer_selfcal.py` | `test_palmer.py`, `test_scpdsi.py`, `test_palmer_selfcal.py` |
 | Add a fire-weather index | `fire/` subpackage | `test_fire*.py`, reference tests |
 | Add a flood-potential index | `flood/` subpackage, `typed_public_api.py` | `test_flood*.py`, `test_main_flood.py` |
 | Modify run extraction | `runs.py` | `test_runs.py` |

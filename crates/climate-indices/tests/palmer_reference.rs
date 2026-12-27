@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use climate_indices::{palmer, palmer_pdi, palmer_wells, palmer_zindex, self_calibration};
+use climate_indices::{palmer, palmer_pdi, palmer_selfcal, palmer_zindex};
 use ndarray::{Array1, Array2, Array3};
 
 const ATOL: f64 = 1e-10;
@@ -53,24 +53,8 @@ impl Fixture {
         Array2::from_shape_vec((120, 3), self.values(name).to_vec()).unwrap()
     }
 
-    fn factors(&self, label: &str) -> palmer_wells::WellsFactors {
-        let value = |name| {
-            let key = format!("factors.{label}.{name}");
-            let values = self.values(&key);
-            assert_eq!(values.len(), 1, "{key}: expected one value");
-            values[0]
-        };
-        palmer_wells::WellsFactors {
-            wetm: value("wetm"),
-            wetb: value("wetb"),
-            drym: value("drym"),
-            dryb: value("dryb"),
-            wet_denominator: value("wet_denominator"),
-            dry_denominator: value("dry_denominator"),
-            wetc: value("wetc"),
-            dryc: value("dryc"),
-            dry_spell_c: value("dry_spell_c"),
-        }
+    fn factors(&self, name: &str) -> [f64; 4] {
+        self.values(name).try_into().expect("four factors")
     }
 }
 
@@ -205,14 +189,14 @@ fn pdi_recursion_matches_python_for_default_and_asymmetric_factors() {
     let fixture = Fixture::load();
     let z = fixture.recursion("recursion.z");
     for label in ["default", "asymmetric"] {
-        let f = fixture.factors(label);
+        let [wetm, wetb, drym, dryb] = fixture.factors(&format!("factors.{label}.pdi"));
         let result = palmer_pdi::calculate(
             z.view(),
             palmer_pdi::PdiDurationFactors {
-                wetm: f.wetm,
-                wetb: f.wetb,
-                drym: f.drym,
-                dryb: f.dryb,
+                wetm,
+                wetb,
+                drym,
+                dryb,
             },
         );
         for (name, values) in [
@@ -228,107 +212,30 @@ fn pdi_recursion_matches_python_for_default_and_asymmetric_factors() {
 }
 
 #[test]
-fn wells_recursion_matches_python_for_default_and_asymmetric_factors() {
+fn self_calibrating_recursion_matches_python_for_default_and_asymmetric_factors() {
     let fixture = Fixture::load();
     let z = fixture.recursion("recursion.z");
     for label in ["default", "asymmetric"] {
-        let factors = fixture.factors(label);
+        let [p_dry, q_dry, p_wet, q_wet] = fixture.factors(&format!("factors.{label}.selfcal"));
+        let factors = palmer_selfcal::DurationFactors {
+            p_dry,
+            q_dry,
+            p_wet,
+            q_wet,
+        };
         for cell in 0..z.ncols() {
-            let result = palmer_wells::calculate(z.column(cell), &factors).unwrap();
+            let series = palmer_selfcal::index_from_anomalies(z.column(cell), &factors);
             for (name, values) in [
-                ("pdsi", result.pdsi),
-                ("phdi", result.phdi),
-                ("pmdi", result.pmdi),
+                ("x", series.x),
+                ("x1", series.x1),
+                ("x2", series.x2),
+                ("x3", series.x3),
+                ("probability", series.probability),
             ] {
-                let key = format!("wells.{label}.{name}");
+                let key = format!("selfcal.{label}.{name}");
                 let expected = fixture.recursion(&key).column(cell).to_vec();
                 assert_recursion(&key, values.as_slice().unwrap(), &expected);
             }
-        }
-    }
-}
-
-#[test]
-fn fitted_wet_and_dry_duration_factors_match_python() {
-    let fixture = Fixture::load();
-    let z = fixture.recursion("recursion.z");
-    for cell in 0..2 {
-        let series = z.column(cell).to_vec();
-        for (label, spell) in [
-            ("wet", self_calibration::Spell::Wet),
-            ("dry", self_calibration::Spell::Dry),
-        ] {
-            let (m, b) = self_calibration::duration_factors(&series, spell).unwrap();
-            let key = format!("duration.{cell}.{label}");
-            assert_close(&key, &[m, b], fixture.values(&key));
-        }
-    }
-}
-
-#[test]
-fn truncated_rank_percentiles_match_python_with_missing_values() {
-    let fixture = Fixture::load();
-    let samples =
-        Array2::from_shape_vec((3, 9), fixture.values("percentile.samples").to_vec()).unwrap();
-    let fractions = fixture.values("percentile.fractions");
-    let actual: Vec<f64> = samples
-        .rows()
-        .into_iter()
-        .flat_map(|row| {
-            fractions.iter().map(move |&fraction| {
-                self_calibration::nan_safe_percentile(row.as_slice().unwrap(), fraction)
-            })
-        })
-        .collect();
-    assert_close(
-        "percentiles",
-        &actual,
-        fixture.values("percentile.expected"),
-    );
-    // An empty slice has the same missing result as the all-NaN Python case.
-    assert_close(
-        "empty percentile",
-        &[self_calibration::nan_safe_percentile(&[], 0.5)],
-        &[f64::NAN],
-    );
-}
-
-#[test]
-fn wells_and_duration_fits_ignore_gaps_without_advancing_the_state() {
-    let fixture = Fixture::load();
-    let z = fixture.recursion("recursion.z");
-    let factors = fixture.factors("asymmetric");
-    for cell in 0..2 {
-        let series = z.column(cell).to_vec();
-        let present: Vec<f64> = series.iter().copied().filter(|v| !v.is_nan()).collect();
-        let with_gaps = palmer_wells::calculate(z.column(cell), &factors).unwrap();
-        let compressed =
-            palmer_wells::calculate(ndarray::ArrayView1::from(&present), &factors).unwrap();
-        for (gapped, compact) in [
-            (with_gaps.pdsi, compressed.pdsi),
-            (with_gaps.phdi, compressed.phdi),
-            (with_gaps.pmdi, compressed.pmdi),
-        ] {
-            let retained: Vec<f64> = gapped
-                .iter()
-                .zip(&series)
-                .filter_map(
-                    |(&value, input)| {
-                        if input.is_nan() { None } else { Some(value) }
-                    },
-                )
-                .collect();
-            assert_recursion(
-                "Wells compressed gaps",
-                &retained,
-                compact.as_slice().unwrap(),
-            );
-        }
-        for spell in [self_calibration::Spell::Wet, self_calibration::Spell::Dry] {
-            assert_eq!(
-                self_calibration::duration_factors(&series, spell).unwrap(),
-                self_calibration::duration_factors(&present, spell).unwrap()
-            );
         }
     }
 }

@@ -528,8 +528,9 @@ def _pdsi(values: np.ndarray) -> Callable[[], Any]:
 
 def _scpdsi(values: np.ndarray) -> Callable[[], Any]:
     start, calibration_start, calibration_end = _monthly_window(values)
-    precipitation = _palmer_precipitation(values)
-    return lambda: palmer.scpdsi(precipitation, _palmer_pet(values), 4.0, start, calibration_start, calibration_end)
+    # in inches: with these values read as inches, the departures are so large that K-prime is not positive
+    precipitation, pet = _palmer_precipitation(values) / 25.4, _palmer_pet(values) / 25.4
+    return lambda: palmer.scpdsi(precipitation, pet, 4.0, start, calibration_start, calibration_end)
 
 
 def _compound_bootstrap(values: np.ndarray) -> Callable[[], Any]:
@@ -696,7 +697,8 @@ ENTRIES: tuple[Entry, ...] = (
         MONTHLY,
         palmer,
         _scpdsi,
-        _PALMER_WATER_BALANCE | {"scpdsi_duration_factors", "palmer_wells"},
+        # scpdsi() computes its own K-prime, in Python
+        frozenset({"palmer_water_balance", "palmer_raw_zindex", "palmer_selfcal"}),
     ),
 )
 

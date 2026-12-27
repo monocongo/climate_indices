@@ -161,6 +161,8 @@ Left out of this slice:
 
 ## One command per study
 
+The scripts for the recursion divergence and the scPDSI rescale passes, and the recursion that `matched.py` needs, were removed after v3.4.1 (#1765). Run those three at the `v3.4.1` tag.
+
 Each row names the entry point and links to the study's own reproduction section. That section's setup and revision take precedence over the common steps here: a checkout of the software version, `uv sync --locked`, `uv run maturin develop --release`, and the fixtures dataset unpacked into `tests/fixture/` when the checkout lacks it.
 
 | Study | Ticket | Command | Where the rest is | Compare with |

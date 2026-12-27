@@ -1,21 +1,26 @@
-"""Public-contract and oracle validation tests for :func:`palmer.scpdsi`."""
+"""Public-contract and regression tests for :func:`palmer.scpdsi`.
+
+``tests/test_palmer_selfcal.py`` checks the core against the papers. These tests check what ``scpdsi()``
+adds: the water balance in front of it, PHDI and PMDI, the parameters, errors and warnings.
+"""
 
 import inspect
-import os
+import json
+import warnings
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from climate_indices.drought import palmer
-from climate_indices.drought._palmer_duration import DurationFactors
-from climate_indices.exceptions import ConvergenceError
+from climate_indices.drought import _palmer_selfcal, palmer
+from climate_indices.drought._palmer_selfcal import SelfCalStatus
+from climate_indices.exceptions import ClimateIndicesWarning, ConvergenceError, ShortCalibrationWarning
 
-ATOL = 5e-5
-RTOL = 0
 _FIXTURE_ROOT = Path(__file__).parent / "fixture"
 _PALMER_ROOT = _FIXTURE_ROOT / "palmer"
+_SNAPSHOT = _FIXTURE_ROOT / "palmer_selfcal" / "scpdsi_snapshot.npz"
+_DIFFERENCES = Path(__file__).parents[1] / "docs/research/reference-papers/scpdsi-cleanroom-differences.json"
+_OUTPUTS = ("scpdsi", "scphdi", "scpmdi", "sczindex")
 
 
 def _call(inputs: dict[str, tuple[np.ndarray, np.ndarray, float]], division: str = "0101", fitting_params=None):
@@ -26,8 +31,7 @@ def _call(inputs: dict[str, tuple[np.ndarray, np.ndarray, float]], division: str
 def test_public_signature_matches_pdsi_and_is_exported():
     """scpdsi() intentionally omits pdsi()'s spatial_time_major.
 
-    scpdsi() runs the Wells backtracking recursion and per-location
-    duration-factor fits per cell, so it stays on the per-location path
+    scpdsi() runs its recursion and its duration-factor fits per cell, so it stays on the per-location path
     (ADR-0011) while pdsi() vectorizes across a spatial block's cells --
     including AWC, which pdsi() accepts as a scalar or a per-cell array and
     scpdsi() keeps scalar-only. Every parameter name, position, and default
@@ -206,165 +210,158 @@ def test_supplied_cafec_coefficients_are_reused_but_duration_factors_are_recalib
     assert params is not None
     for name in ("alpha", "beta", "gamma", "delta"):
         np.testing.assert_array_equal(params[name], standard_params[name])
-    expected = np.load(_PALMER_ROOT / "0101" / "scdurfact.npy")
-    np.testing.assert_allclose(
-        [params["wetm"], params["wetb"], params["drym"], params["dryb"]],
-        expected,
-        atol=ATOL,
-        rtol=RTOL,
-    )
+    for name in ("wetm", "wetb", "drym", "dryb"):
+        assert params[name] == standard_params[name] > 0.0
 
 
-def test_scpdsi_reports_its_fixed_three_rescaling_passes(palmer_division_inputs):
-    """The Z-index rescaling loop count is part of the returned diagnostics.
+def test_snapshot_of_the_public_outputs(palmer_division_inputs):
+    """The outputs of three divisions, as this implementation first gave them: a regression check, not a validation."""
+    with np.load(_SNAPSHOT) as snapshot:
+        divisions = sorted({key.split(".")[0] for key in snapshot.files})
+        assert len(divisions) == 3
+        for division in divisions:
+            *outputs, params = _call(palmer_division_inputs, division)
+            for name, actual in zip(_OUTPUTS, outputs, strict=True):
+                expected = snapshot[f"{division}.{name}"]
+                np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-8, err_msg=f"{division} {name}")
+            assert params is not None
+            factors = [params[name] for name in ("wetm", "wetb", "drym", "dryb")]
+            np.testing.assert_allclose(factors, snapshot[f"{division}.scdurfact"], rtol=1e-10)
 
-    The loop is a fixed three passes rather than an iteration to a fixed point
-    (see ``test_scpdsi_rescales_zindex_cumulatively`` for the cumulative
-    behavior those passes produce), so the count is reported instead of being
-    pinned by monkeypatching the recursion.
-    """
-    *_, params = _call(palmer_division_inputs)
 
+def test_index_is_the_core_applied_to_the_moisture_departures(palmer_division_inputs):
+    """scpdsi() hands the core d = P - P-hat and the five means, and reports one rescaling pass."""
+    precips, pet, awc = palmer_division_inputs["0405"]
+    scpdsi, scphdi, scpmdi, sczindex, params = _call(palmer_division_inputs, "0405")
     assert params is not None
-    assert params["rescale_passes"] == 3
+    assert params["rescale_passes"] == 1
+
+    prepared, _ = palmer._prepare_palmer_data(precips, pet, awc, 1895, 1931, 1990, None, palmer._logger)
+    cafec = (
+        prepared.alpha * prepared.pet
+        + prepared.beta * prepared.prdat
+        + prepared.gamma * prepared.spdat
+        - prepared.delta * prepared.pldat
+    )
+    window = slice(36, 96)
+    core = _palmer_selfcal.self_calibrated_palmer(
+        (prepared.precips - cafec).reshape(-1),
+        start_month=1,
+        calibration=(432, 1151),
+        mean_pet=prepared.pet[window].mean(axis=0)[:, 0],
+        mean_recharge=prepared.rdat[window].mean(axis=0)[:, 0],
+        mean_runoff=prepared.rodat[window].mean(axis=0)[:, 0],
+        mean_precip=prepared.precips[window].mean(axis=0)[:, 0],
+        mean_loss=prepared.tldat[window].mean(axis=0)[:, 0],
+    )
+    np.testing.assert_allclose(sczindex, core.z, rtol=0, atol=1e-9)
+    np.testing.assert_allclose(scpdsi, core.x, rtol=0, atol=1e-9)
+
+    # PHDI is the established spell, or the PDSI when there is none
+    established = core.x3 != 0.0
+    assert 0 < established.sum() < established.size
+    np.testing.assert_allclose(scphdi[established], core.x3[established], rtol=0, atol=1e-9)
+    np.testing.assert_array_equal(scphdi[~established], scpdsi[~established])
+    # PMDI is the spell itself when it is certain, and lies between it and the opposite candidate when it is not
+    certain = established & np.isin(core.probability, (0.0, 100.0))
+    np.testing.assert_allclose(scpmdi[certain], core.x3[certain], rtol=0, atol=1e-9)
+    open_drought = (core.x3 < 0.0) & (core.probability > 0.0) & (core.probability < 100.0)
+    assert open_drought.any()
+    weight = core.probability[open_drought] / 100.0
+    expected = (1.0 - weight) * core.x3[open_drought] + weight * core.x1[open_drought]
+    np.testing.assert_allclose(scpmdi[open_drought], expected, rtol=0, atol=1e-9)
+
+    # m and b of the parameters are the core's p and q: p = b / (m + b), q = 1 / (m + b)
+    for kind in ("wet", "dry"):
+        m, b = params[f"{kind}m"], params[f"{kind}b"]
+        assert b / (m + b) == pytest.approx(getattr(core.duration_factors, f"p_{kind}"), rel=1e-9)
+        assert 1.0 / (m + b) == pytest.approx(getattr(core.duration_factors, f"q_{kind}"), rel=1e-9)
 
 
-def test_scpdsi_rescales_zindex_cumulatively(monkeypatch, palmer_division_inputs):
-    """Each of the three rescaling passes multiplies the working Z, not the raw Z.
+def test_every_status_flag_raises_warns_or_is_documented():
+    for flag in SelfCalStatus:
+        if flag in palmer._SELFCAL_FAILURES:
+            with pytest.raises(ConvergenceError, match="scPDSI calibration failed"):
+                palmer._report_selfcal_status(flag, calibration_years=24)
+        elif flag in palmer._SELFCAL_SUBSTITUTIONS or flag is SelfCalStatus.SHORT_CALIBRATION:
+            with pytest.warns(ClimateIndicesWarning, match="scpdsi: "):
+                palmer._report_selfcal_status(flag, calibration_years=24)
+        else:
+            assert flag is SelfCalStatus.HAS_GAPS
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                palmer._report_selfcal_status(flag, calibration_years=60)
 
-    Percentiles are pinned to constant anchors so each pass applies a known
-    ratio: a no-op anchor pair returns the raw Z, and the 2.0-ratio pair must
-    return raw * 2**3. A single pass, a shorter loop, or rescaling from the raw
-    Z every pass fails the exact equality here.
-    """
+
+@pytest.mark.parametrize(
+    ("depth", "reason"),
+    [
+        (lambda values: values * 25.4, "K-prime factor is not positive"),  # millimeters taken for inches
+        (np.zeros_like, "no calendar month has a moisture departure"),
+    ],
+    ids=["departures-too-large", "no-departures"],
+)
+def test_location_that_cannot_be_calibrated_raises(palmer_division_inputs, depth, reason):
     precips, pet, awc = palmer_division_inputs["0101"]
-    # duration factors must be pinned too: the real fit itself calls
-    # nan_safe_percentile, so patching percentiles alone leaves an
-    # inconsistent calibration (and can trip ConvergenceError)
-    monkeypatch.setattr(palmer.self_calibration, "duration_factors", lambda _z, _sign: (1.0, 1.0))
-
-    def sczindex(dry: float, wet: float) -> np.ndarray:
-        monkeypatch.setattr(
-            palmer.self_calibration,
-            "nan_safe_percentile",
-            lambda _values, fraction: dry if fraction == 0.02 else wet,
-        )
-        return palmer.scpdsi(precips, pet, awc, 1895, 1931, 1990)[3]
-
-    raw_z = sczindex(-4.0, 4.0)  # ratio 1.0: three no-op passes
-    rescaled = sczindex(-2.0, 2.0)  # ratio 2.0 per pass
-
-    assert np.isfinite(raw_z).any()
-    np.testing.assert_allclose(rescaled, raw_z * 8.0, rtol=0, atol=0, equal_nan=True)
+    precips, pet = depth(precips), depth(pet)
+    with pytest.raises(ConvergenceError, match=reason):
+        palmer.scpdsi(precips, pet, awc, 1895, 1931, 1990)
 
 
-def test_sczindex_matches_the_committed_0101_oracle(palmer_division_inputs):
-    """The rescaling passes' real-data result is pinned outside the validation marker.
+def test_missing_month_in_the_calibration_period_raises(palmer_division_inputs):
+    precips, pet, awc = palmer_division_inputs["0101"]
+    precips = precips.copy()
+    precips[600] = np.nan
+    with pytest.raises(ConvergenceError, match="missing month"):
+        palmer.scpdsi(precips, pet, awc, 1895, 1931, 1990)
 
-    The cumulative test above pins the pass arithmetic against monkeypatched
-    percentiles; this one pins the committed 0101 Z-index the same way the
-    ``validation``-marked oracle does, so a rescaling change fails plain
-    ``uv run pytest`` as well.
+
+def test_months_after_a_later_gap_are_computed(palmer_division_inputs):
+    precips, pet, awc = palmer_division_inputs["0101"]
+    precips = precips.copy()
+    precips[1300:1303] = np.nan
+    for values in palmer.scpdsi(precips, pet, awc, 1895, 1931, 1990)[:4]:
+        assert np.flatnonzero(np.isnan(values)).tolist() == [1300, 1301, 1302]
+
+
+def test_short_calibration_period_warns_at_the_caller(palmer_division_inputs):
+    """Three years cannot hold the longest intervals of the duration-factor fit; before #1765 this raised."""
+    precips, pet, awc = palmer_division_inputs["4406"]
+    with pytest.warns(ClimateIndicesWarning, match="too short for the longest") as caught:
+        scpdsi = palmer.scpdsi(precips, pet, awc, 1895, 1931, 1933)[0]
+    assert np.isfinite(scpdsi).all()
+    assert [warning.category for warning in caught] == [ClimateIndicesWarning, ShortCalibrationWarning]
+    assert {Path(warning.filename) for warning in caught} == {Path(__file__)}
+
+
+def test_calibration_period_under_25_years_warns(palmer_division_inputs):
+    """Wells et al. (2004) used stations with at least 25 complete years: 24 years warn and 25 do not."""
+    precips, pet, awc = palmer_division_inputs["0101"]
+    with pytest.warns(ClimateIndicesWarning) as caught:
+        palmer.scpdsi(precips, pet, awc, 1895, 1931, 1954)
+    (warning,) = caught
+    assert isinstance(warning.message, ShortCalibrationWarning)
+    assert warning.message.actual_years == 24
+    assert warning.message.required_years == 25
+    assert Path(warning.filename) == Path(__file__)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        palmer.scpdsi(precips, pet, awc, 1895, 1931, 1955)
+
+
+@pytest.mark.validation
+def test_differences_from_the_previous_arrays_are_the_recorded_ones(palmer_division_dirs, palmer_scpdsi_results):
+    """All 344 divisions against ``tests/fixture/palmer/*/sc*.npy``, by the record of #1765.
+
+    Those arrays come from a build of the reference C++ and are a baseline, not the truth. The record says how far
+    and why this implementation differs from them; this test keeps the shipped function equal to the measured one.
     """
-    _, _, _, sczindex, _ = _call(palmer_division_inputs)
-
-    np.testing.assert_allclose(
-        sczindex,
-        np.load(_PALMER_ROOT / "0101" / "sczindex.npy"),
-        atol=ATOL,
-        rtol=RTOL,
-        equal_nan=True,
-    )
-
-
-def test_invalid_fitted_duration_factors_raise_convergence_error(monkeypatch, palmer_division_inputs):
-    monkeypatch.setattr(palmer.self_calibration, "duration_factors", lambda _z, _sign: (-1.0, 1.0))
-
-    with pytest.raises(ConvergenceError, match="duration factors"):
-        _call(palmer_division_inputs)
-
-
-@pytest.mark.parametrize(("dry", "wet"), [(0.0, 2.0), (-2.0, 0.0), (1.0, 2.0), (-2.0, -1.0)])
-def test_invalid_calibration_percentiles_raise_convergence_error(monkeypatch, dry, wet, palmer_division_inputs):
-    def fake_calculate(z, **_kwargs):
-        values = np.where(np.isnan(z), np.nan, 1.0)
-        return SimpleNamespace(pdsi=values, phdi=values, pmdi=values)
-
-    monkeypatch.setattr(palmer.self_calibration, "duration_factors", lambda _z, _sign: (1.0, 1.0))
-    monkeypatch.setattr(
-        palmer.self_calibration,
-        "nan_safe_percentile",
-        lambda _values, fraction: dry if fraction == 0.02 else wet,
-    )
-    monkeypatch.setattr(palmer._palmer_wells, "calculate", fake_calculate)
-
-    with pytest.raises(ConvergenceError, match="percentile anchors"):
-        _call(palmer_division_inputs)
-
-
-def test_scpdsi_oracle_contains_all_climate_divisions(palmer_division_dirs):
     assert len(palmer_division_dirs) == 344
-
-
-@pytest.mark.validation
-def test_climate_division_matches_scpdsi_oracle(palmer_division_dir, palmer_division_inputs, request):
-    division = palmer_division_dir.name
-    if os.environ.get("PYTEST_XDIST_WORKER"):
-        scpdsi, scphdi, scpmdi, sczindex, params = _call(palmer_division_inputs, division)
-    else:
-        # Direct fixture injection reruns the 344-division sweep in every xdist worker.
-        scpdsi, scphdi, scpmdi, sczindex, params = request.getfixturevalue("palmer_scpdsi_results")[division]  # NOSONAR
-    assert params is not None
-
-    for name, actual in (
-        ("scpdsi", scpdsi),
-        ("scphdi", scphdi),
-        ("scpmdi", scpmdi),
-        ("sczindex", sczindex),
-    ):
-        np.testing.assert_allclose(
-            actual,
-            np.load(palmer_division_dir / f"{name}.npy"),
-            atol=ATOL,
-            rtol=RTOL,
-            equal_nan=True,
-            err_msg=f"{division}: {name} mismatch",
-        )
-
-    np.testing.assert_allclose(
-        [params["wetm"], params["wetb"], params["drym"], params["dryb"]],
-        np.load(palmer_division_dir / "scdurfact.npy"),
-        atol=ATOL,
-        rtol=RTOL,
-        err_msg=f"{division}: duration factors mismatch",
-    )
-
-
-@pytest.mark.validation
-def test_fitted_duration_factor_coefficients_stay_contractions(palmer_division_dirs):
-    """Real-data duration factors must keep the Wells coefficients contracting.
-
-    ``DurationFactors.from_fitted`` rejects any coefficient with magnitude
-    >= 1. Across these 344 divisions the coefficients peak at ~0.983, i.e. only
-    ~1.7% of margin. A magnitude from 0.99 to below 1 fails the margin assertion,
-    which names the worst division. A non-finite coefficient or a magnitude of
-    at least 1 fails earlier with ``ConvergenceError``. To see ``division_dir``
-    in that traceback, rerun pytest with ``-m validation -l``.
-    ``test_climate_division_matches_scpdsi_oracle`` ties the library's fitted
-    factors to the same ``scdurfact.npy`` values read here.
-    """
-    worst = {"wetc": (0.0, ""), "dryc": (0.0, ""), "dry_spell_c": (0.0, "")}
-    for division_dir in palmer_division_dirs:
-        wetm, wetb, drym, dryb = (float(value) for value in np.load(division_dir / "scdurfact.npy"))
-        factors = DurationFactors.from_fitted(wetm, wetb, drym, dryb)
-        coefficients = {
-            "wetc": factors.wetc,
-            "dryc": factors.dryc,
-            "dry_spell_c": factors.dry_spell_c,
-        }
-        for name, value in coefficients.items():
-            if abs(value) > worst[name][0]:
-                worst[name] = (abs(value), division_dir.name)
-
-    for name, (magnitude, division) in worst.items():
-        assert magnitude < 0.99, f"{name} margin eroded to {magnitude:.5f} at division {division}"
+    record = json.loads(_DIFFERENCES.read_text())["new_against_baseline"]
+    for position, name in enumerate(_OUTPUTS):
+        baseline = np.stack([np.load(directory / f"{name}.npy") for directory in palmer_division_dirs])
+        actual = np.stack([palmer_scpdsi_results[directory.name][position] for directory in palmer_division_dirs])
+        size = np.abs(actual - baseline)
+        found = {"median": np.median(size), "p95": np.percentile(size, 95), "max": size.max()}
+        for statistic, value in found.items():
+            assert value == pytest.approx(record[name][statistic], abs=1e-6), f"{name} {statistic}"

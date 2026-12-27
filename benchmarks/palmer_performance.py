@@ -285,7 +285,7 @@ def _timed_palmer(
     """Warm up, then time ``calls`` of ``run`` through one backend; wall and stage seconds are per call."""
     from climate_indices.drought import palmer
 
-    stages = {"water_balance_s": ("_calc_water_balances",), "recursion_s": ("_pdi_recursion", "_wells_recursion")}
+    stages = {"water_balance_s": ("_calc_water_balances",), "recursion_s": ("_pdi_recursion", "_selfcal_recursion")}
     with _backend(backend):
         if backend == "rust":
             _require_kernels(warm, f"palmer_{index}", block)

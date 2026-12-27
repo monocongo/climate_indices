@@ -38,14 +38,18 @@ This keeps the crate's legal documents complete without requiring the repository
 The standard Palmer path was ported in 2017 from code obtained from NCEI or
 drought.gov and re-added in 2023 as a translation of NCEI's `pdi.f`; the exact
 file version is not confirmed.
-The self-calibrating path (`scpdsi()`, its calibration, and their Rust ports) was
-written with reference to the source of `Sibada/scPDSI` (GPL-3), a port of the
-Wells, Goddard and Hayes C++. It is not a clean-room implementation.
+The self-calibrating core of `scpdsi()` (`drought/_palmer_selfcal.py` and its Rust port,
+`palmer_selfcal.rs`) was written from Wells et al. (2004), Palmer (1965) and a
+[specification](https://github.com/monocongo/climate_indices/blob/main/docs/design/scpdsi-clean-room-spec.md)
+derived from those two papers, without consulting other implementations of the index
+([#1765](https://github.com/monocongo/climate_indices/issues/1765)).
+The other stages of `scpdsi()` belong to the standard path and share its history: the water
+balance, the CAFEC coefficients and the moisture departures before the core, and the PHDI
+and PMDI rules after it.
+The core replaced an earlier one, which releases up to v3.4.1 contain. That one was written
+with reference to the source of `Sibada/scPDSI` (GPL-3), a port of the Wells, Goddard and
+Hayes C++. It is not a clean-room implementation, and its licence terms remain undetermined.
 The project does not vendor the upstream `Sibada/scPDSI` source files.
-The licence terms for this project's self-calibrating implementation remain undetermined.
-The [third-party notices](https://github.com/monocongo/climate_indices/blob/main/THIRD_PARTY_NOTICES.md) and the crate's
-[combined LICENSE](https://github.com/monocongo/climate_indices/blob/main/crates/climate-indices/LICENSE) repeat this statement.
-Issue [#1765](https://github.com/monocongo/climate_indices/issues/1765) tracks a clean-room rewrite.
 The [Palmer provenance record](https://github.com/monocongo/climate_indices/blob/main/docs/algorithm_refs/palmer-provenance.md#provenance-and-licence-statement)
 gives the history and the evidence.
 

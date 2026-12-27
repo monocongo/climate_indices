@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from climate_indices.drought import eto, indices, palmer, pm_eto, self_calibration
+from climate_indices.drought import eto, indices, palmer, pm_eto
 from climate_indices.drought.pm_eto import HumidityInputs, RadiationInputs
 
 if TYPE_CHECKING:
@@ -73,7 +73,6 @@ __all__ = [
     "pet_penman_monteith",
     "pet_thornthwaite",
     "pm_eto",
-    "self_calibration",
     "spai",
     "spei",
     "spi",

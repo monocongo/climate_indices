@@ -48,7 +48,7 @@ Their scope limits are in the sections below.
 | Fosberg FFWI (`fire.fosberg_ffwi`) | Comparison against a transcribed GEMPAK routine that shares its coefficients; specification-level | `rtol=1e-3` against the transcription; hand-evaluated Simard (1968) regressions at `rel=1e-12` (`rel=1e-9` just above the 10% and 50% breakpoints); pinned values at `rel=1e-7` | `tests/test_fire.py::test_matches_ncep_gempak` compares an uncapped grid of temperature, humidity and wind with a float32 transcription of NCEP GEMPAK's `pd_fosb`; other tests freeze the branch breakpoints, the damping polynomial and the 100 cap. | The transcription shares the implementation's coefficients, so it cannot catch a coefficient mistranscribed in both. No captured GEMPAK output or other external FFWI data is compared. |
 | Haines Index (`fire.haines_index`, `fire.haines_index_from_profile`) | Specification-level against the published Haines (1988) tables | Exact integer classes | `tests/test_fire_haines.py::test_haines_index_matches_published_cut_points` restates the tables and checks each cut point of both terms for the low, mid and high variants; other tests cover profile interpolation and masking. | No external Haines Index output is compared. |
 | PDSI, PHDI, PMDI, Z-Index (standard Palmer) | Qualified independent external-product validation | nClimDiv comparison ceilings in `tests/fixture/nclimdiv/provenance.json`; library fixtures `atol=5e-5`, `rtol=0` | `tests/test_nclimdiv_reference.py::test_pdsi_vs_noaa_nclimdiv_qualified_external_validation` compares `pdsi()` against the operational NOAA NCEI nClimDiv arrays for all 344 climate divisions, January 1895 through December 2022 (measured median absolute difference 0.0127; the test asserts PDSI ceilings of 0.03 median, 0.1 mean, 0.15 at the 90th percentile and 12.0 maximum). `tests/test_palmer.py` retains the library-generated standard-Palmer fixtures as regression coverage. Both are marked `validation`. `tests/test_palmer_literature.py` adds stage-by-stage checks against the worked examples printed in Palmer (1965), Tables 1, 2-3, 4, 9 and 12 (`tests/fixture/palmer_literature/`): the water balance, CAFEC coefficients, K normalization, P-hat/d/Z and the X recursion are reproduced within the stated tolerances (0.01 in for the water balance, 0.02 for X, otherwise propagated print rounding) except in the months and cells itemized in that directory's README. On the full records of Tables 5, 6, 13 and 16, the recursion gives the printed X within 0.02 in 789 of 912 western Kansas months and 245 of 396 central Iowa months (two misprints corrected). | Qualified rather than absolute: NCEI publishes two decimal places, and the PE in the committed `pet.npy` comes from NCEI's 1998 heat-index constants, which NCEI has since revised. That input, not the method, sets the 0.0127: on NCEI's current inputs `pdsi()` is within 0.0051 of the product in every month of 1895-2022 (post hoc, [`palmer-matched-inputs.md`](docs/research/reference-papers/palmer-matched-inputs.md)). See "Palmer Validation Classification" below. |
-| scPDSI | Reference-reproduced against `Sibada/scPDSI`, the source the path was written with reference to, so not an independent implementation; nClimDiv comparison is characterization only | Wells-lineage oracle fixtures `atol=5e-5`, `rtol=0` in `tests/test_scpdsi.py`; nClimDiv characterization ceilings in `tests/test_nclimdiv_reference.py` | `tests/test_scpdsi.py` compares the four self-calibrating outputs and fitted duration factors against Wells-lineage reference fixtures for all 344 climate divisions. `tests/test_nclimdiv_reference.py::test_scpdsi_vs_noaa_nclimdiv_characterization` characterizes aggregate agreement against nClimDiv, which applies standard Palmer's fixed national calibration rather than per-division self-calibration. Both are marked `validation`. | No independent implementation serves as an scPDSI oracle. The Palmer comparator study evaluated [`ktripa/scpdsi-tools`](docs/research/reference-papers/palmer-comparators.md) but did not use it as an oracle. There is no qualified external-product reference: DRI/WRCC scPDSI was assessed and not adopted, and a global-dataset characterization is planned (issue #1740). The NCEI Fortran and Wells C++ recursion lineages disagree on roughly 6.3% of months by up to 8 PDSI units, and on those months the NCEI-lineage values sit closer to NOAA operational data 88% of the time (`tests/fixture/palmer/provenance.json`). |
+| scPDSI | Checked against the printed tables of its two source papers; no independent implementation or external product agrees with it to a tolerance. The nClimDiv comparison is characterization only | Rounding of the printed tables in `tests/test_palmer_selfcal.py`; recorded differences from the earlier path within 1e-6 in `tests/test_scpdsi.py`; nClimDiv characterization ceilings in `tests/test_nclimdiv_reference.py` | `tests/test_palmer_selfcal.py` checks the core against the numbers in Palmer (1965) and Wells et al. (2004), among them Palmer's 40-month worked example (Table 12) and his long series for western Kansas and central Iowa. `tests/test_scpdsi.py` holds the 344-division differences from the path used up to v3.4.1 at [their recorded size](docs/research/reference-papers/scpdsi-cleanroom-differences.md). `tests/test_nclimdiv_reference.py::test_scpdsi_vs_noaa_nclimdiv_characterization` characterizes aggregate agreement against nClimDiv, which applies standard Palmer's fixed national calibration rather than per-division self-calibration. | The papers leave steps open, and the maintainer decided them in the [specification](docs/design/scpdsi-clean-room-spec.md). The printed tables test the recursion and K′, not a whole self-calibrated series: Wells et al. print none. The Wells-lineage arrays (`tests/fixture/palmer/`) come from the source that the earlier path was written with reference to; they are a baseline, not an oracle. DRI/WRCC scPDSI was assessed and not adopted, and a global-dataset characterization is planned (issue #1740). |
 | PE (effective precipitation) | Exercised as the EDI input in the Byun & Wilhite (1999) Table 5 characterization (Hickman, Nebraska); no PE quantity is compared with a published value; otherwise regression / specification-level | Eq. (2) identity `atol=0`; endpoint weights at `pytest.approx` defaults; naive double-sum equivalence `rtol=1e-14`, `atol=1e-13` | `tests/test_flood_reference.py` (marked `validation`) checks the Byun & Wilhite (1999) Eq. (2) two-day identity and the harmonic endpoint weights `w₁ = H_D`, `w_D = 1 / D`, and freezes the public signature; `tests/test_flood_pe.py` checks the harmonic double sum against an independent naive sum, full-window NaN behavior, missing-day recovery, and Spatial Block layouts; `tests/test_flood_hickman_reference.py` exercises PE through EDI on the Hickman record. | No exact-reference oracle is committed. The tabulated Byun & Wilhite (1999) Table 5 follows the paper's variable summation duration, not the fixed 365-day contract of ADR-0014, and the identity of the processed Hickman input record remains unconfirmed (issue #1135), and the committed Hickman series is a single-station reconstruction; see "Flood Evidence Classification" and `tests/fixture/flood/README.md`. |
 | EDI | Characterization against Byun & Wilhite (1999) Table 5 (Hickman, Nebraska); otherwise regression / specification-level | Fixed-window algebra checked against closed-form expectations at NumPy defaults; contract tolerances in `tests/test_flood_edi.py`; the Table 5 comparison is two predeclared criteria with no numeric tolerance | `tests/test_flood_edi.py` checks Eq. (9)'s fixed-window algebra (the harmonic factor cancels, leaving `DEP / SD(PE)` per calendar day), calibration-period validation, per-calendar-day baselines, and missing-data behavior; `tests/test_flood_reference.py` freezes the public signature. `tests/test_flood_hickman_reference.py` (marked `validation`) runs `flood.edi()` on `tests/fixture/flood_hickman/` and checks that the 1995–1996 EDI is at or below −1 on Table 5's Eq. (2) minimum-EDI day (469) and that its minimum falls inside Table 5's Eq. (2) drought duration (days 259–493). | Characterization only: the library's 1995–1996 minimum is −2.10 on day 438 against the paper's −2.5 on day 469, and no tolerance on those values is claimed. The library omits the variable-duration extension and five-day smoothing, uses one candidate station with calendar-day-mean fill only, and a 1961–1990 baseline. No other numeric oracle was located (`docs/research/flood-oracle-survey.md`). |
 | I_F (Flood Index) | Regression only; specification-level (no external oracle adopted) | Declared normalization and year boundaries checked against closed-form expectations in `tests/test_flood_index.py` | `tests/test_flood_properties.py` (synthetic, unmarked) checks that calibration annual maxima have mean 0 and SD 1 (`atol=1e-12`), that a post-calibration precipitation step raises I_F from that day on and not before, and that output is finite after spin-up and NaN, never infinite, for constant input. `tests/test_flood_index.py` checks `I_F = (PE − mean(PE_max)) / SD(PE_max)` against complete annual maxima, `year_start_month` boundaries, partial-period exclusion, and missing maxima; `tests/test_flood_reference.py` freezes the public signature. | The Deo et al. (2015) full text confirms the harmonic double-sum kernel (its "exponentially decaying" wording is descriptive; Eq. 1) and the annual-maximum standardization, but its Brisbane values need adjusted BoM 40094 rainfall for 1915–2012 that is not published, and the paper's 365-day calendar differs from the library's. No reproducible I_F values are available (`docs/research/deo-2015-flood-index-notes.md`). |
@@ -95,7 +95,7 @@ people, institutions, or code beyond the named sources is unknown.
 | CFFWIS | The published Canadian Forestry Service sample supplies noon weather and starting codes, via `cffdrs_py`. | The NRCan-lineage `cffdrs_py` generates the components, and the stated formula gives DSR. These share the Canadian FWI method and inputs. The xclim check also belongs to that method lineage. |
 | HDW | The test extracts NCEP CFSR profiles at the same site and period as the paper; processing differs. | Srock et al. supply the significant fire-behavior date and reference figure. The authors used a different HDW formulation. The figure is not an exact magnitude target. |
 | Standard Palmer, nClimDiv | The test uses committed precipitation, PET, and AWC; its precipitation and PET are not byte-identical to the operational inputs. | NOAA NCEI supplies operational indices. The library uses a port of NCEI-lineage `pdi.f`; the exact operational build and processing are unknown. Library-generated fixtures are regression only. |
-| scPDSI, Wells and nClimDiv | Wells C++ and this library use the same committed precipitation, PET, AWC, and Calibration Period. The nClimDiv operational inputs are not an exact match. | Wells, Goddard & Hayes lineage C++ generates the scPDSI oracle outside the package. The Python path deliberately follows the Wells recursion, so it is not independent in algorithm. The fixture builder corrects one Z-Index alignment error. NOAA's standard Palmer product is a different calibration method and serves only as characterization. |
+| scPDSI, Wells and nClimDiv | The Wells-lineage arrays and this library use the same committed precipitation, PET, AWC, and Calibration Period. The nClimDiv operational inputs are not an exact match. | This library's path is written from Wells et al. (2004) and Palmer (1965). The arrays come from `Sibada/scPDSI`, a port of the authors' C++, run outside the package; the fixture builder corrects one Z-Index alignment error. The two differ, and the [record](docs/research/reference-papers/scpdsi-cleanroom-differences.md) names the rules that cause it. NOAA's standard Palmer product is a different calibration method and serves only as characterization. |
 | Palmer (1965) stage examples | The publication supplies rounded weather, state, or intermediate values by stage. | Research Paper No. 45 supplies the printed numbers and arithmetic. It predates the software lineages. The standard and Wells recursions differ at spell establishment. |
 | Flood API | Bartram's R example supplies synthetic rain; GHCN-Daily is not used as an API reference. | R `ahrapi` generates the comparison values, using the same published recurrence. The other flood indices have no adopted numerical reference. |
 | Compound joint statistics | Vieira Passos's Figshare v2 indices and the study's preprocessing supply the declared hazards. | An adaptation of the same authors' notebook gives the expected counts and LMF. It is independent of package execution but not of the study's input or method lineage. |
@@ -1062,24 +1062,28 @@ remain in the suite as regression coverage only -- their provenance identifies
 the source as "climate_indices library reference output" -- and they are no
 longer the family's only evidence.
 
-**scPDSI (`scpdsi()`)** is reference-reproduced, not independently validated and
-not externally validated: `tests/test_scpdsi.py` compares the four
-self-calibrating outputs and fitted duration factors against the Wells-lineage
-C++ oracle fixtures at `atol=5e-5`, `rtol=0`. The oracle arrays were produced by
-`Sibada/scPDSI`, a port of the authors' C++, and the self-calibrating path was
-written with reference to that source (see
-[`docs/algorithm_refs/palmer-provenance.md`](docs/algorithm_refs/palmer-provenance.md)).
-The path is experimental, and its
-[licence terms are undetermined](docs/licensing.md#palmer-provenance).
-Agreement therefore shows that the path reproduces the code it was written from,
-not that two independent implementations agree. The nClimDiv comparison in
-`tests/test_nclimdiv_reference.py::test_scpdsi_vs_noaa_nclimdiv_characterization`
-stays explicitly classified as characterization, because nClimDiv uses standard
-Palmer's fixed national K-factors while `scpdsi()` self-calibrates per division.
-The two recursion lineages disagree on roughly 6.3% of months by up to 8 PDSI
-units (the NCEI-lineage values are closer to NOAA operational data on 88% of
-those months; see `tests/fixture/palmer/provenance.json`), so neither series can
-serve as the other's tolerance oracle.
+**scPDSI (`scpdsi()`)** is checked against printed tables, not independently validated and
+not externally validated. #1765 replaced the path used up to v3.4.1 with one written from
+Wells et al. (2004) and Palmer (1965) through a
+[specification](docs/design/scpdsi-clean-room-spec.md). Its evidence has three parts:
+
+- `tests/test_palmer_selfcal.py` checks the core against the numbers that the two papers print. With
+  Palmer's duration factors the recursion also equals the `pdi.f` recursion within 1e-12 on his
+  Table 12 (`tests/test_palmer_literature.py`), although the two were written separately.
+- `tests/test_scpdsi.py` compares all 344 divisions with the Wells-lineage arrays in
+  `tests/fixture/palmer/`, which the earlier path reproduced within 5e-5. The new path does not
+  reproduce them. The PDSI differs by 0.10 in the median month, by 1.38 at the 95th percentile and
+  by up to 8.10, and 23.1% of the months change class. The
+  [record of the differences](docs/research/reference-papers/scpdsi-cleanroom-differences.md) names their
+  causes. The arrays are a baseline, not the truth, so the test holds the differences at their recorded
+  size and does not ask for agreement.
+- The nClimDiv comparison in
+  `tests/test_nclimdiv_reference.py::test_scpdsi_vs_noaa_nclimdiv_characterization` stays
+  characterization, because nClimDiv uses standard Palmer's fixed national K-factors while `scpdsi()`
+  self-calibrates per division. The median PDSI difference is 0.56; it was 0.47 with the earlier path.
+
+The path is experimental. Its history is in
+[`docs/algorithm_refs/palmer-provenance.md`](docs/algorithm_refs/palmer-provenance.md).
 
 **Cross-implementation comparison (REFIMPL-31).** `docs/research/reference-papers/palmer-comparison.md`
 reports a pre-registered, stage-by-stage comparison on the 344 divisions (tag `prereg/1633-1`; see [pre-registered studies](docs/pre-registration.md)). It leaves
@@ -1097,7 +1101,7 @@ PDSI count equals the number of months the end-of-record changes of ADR-0030 mad
 the candidate explanation; the stored results keep counts and the number at each month from the end, not the divisions of the months, and do not confirm it. In the
 months where the registered run and the library differ, a post hoc count finds the library within 0.05 of
 nClimDiv in 87.5% of them and `pdi.f` in 30.5%.
-For `scpdsi()`, all four outputs and the duration factors match the
+For `scpdsi()` as it was up to v3.4.1, all four outputs and the duration factors match the
 Wells-lineage oracle within 9e-7 in every division, and the Rust and Python paths are identical on
 macOS arm64. The comparison adds no external-product reference for scPDSI.
 
@@ -1112,9 +1116,9 @@ propagated print rounding. Equation 26 for K' is the exception: central Iowa Dec
 are itemized in `tests/fixture/palmer_literature/README.md`. The pdi.f-lineage recursion used by
 `pdsi()` reproduces Table 12's printed X within 0.02 in 32 of 40 months. The other eight follow
 from three arithmetic inconsistencies in the print, and repairing them from the print's own
-arithmetic brings every month within 0.02. The Wells recursion
-used by `scpdsi()` differs from the printed X in 7 further months where `pdi.f` agrees, all from
-its 0.5 establishment threshold where Palmer's example and `pdi.f` use 1. This is stage-level evidence on printed
+arithmetic brings every month within 0.02. The recursion of `scpdsi()`, with Palmer's
+duration factors, gives the same series. (Up to v3.4.1 it differed from the printed X in 7 further
+months, because it established a spell at 0.5 where Palmer's example and `pdi.f` use 1.) This is stage-level evidence on printed
 tables, not a full-series validation, and it does not change the classification above.
 
 No further standard-Palmer external reference is required for this validation
@@ -1137,23 +1141,18 @@ uses different (fixed, national) K-factors.
 
 | Percentile anchor | Median | Mean | Median deviation | Max deviation | Within +/-0.05 | Within +/-0.25 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2nd (target -4.0000) | -4.0000 | -4.0142 | 0.0102 | 0.9730 | 74% | 93% |
-| 98th (target +4.0000) | +4.0000 | +3.9829 | 0.0130 | 1.5421 | 70% | 91% |
+| 2nd (target -4.0000) | -3.9754 | -3.9516 | 0.0480 | 0.7669 | 52% | 92% |
+| 98th (target +4.0000) | +4.0318 | +4.0671 | 0.0916 | 1.6783 | 33% | 81% |
 
-At three passes, the median percentiles round to their targets at four decimal
-places, but individual percentiles can differ by the amounts shown above.
-The Sibada port uses three passes and generated the oracle fixtures. Wells et al. (2004) describes one
-pass, and the original C++ applies one. Within 100 passes, 86 of 344 divisions
-never reached the criterion of both percentiles within `1e-4` of their targets.
-The largest deviations at 100 passes also exceeded those at three passes.
-The library retains three passes to preserve agreement with the oracle
+Wells et al. (2004) describe one rescaling pass, and `scpdsi()` makes one. The index is then
+computed again, and the backtracking can place a different index in some months, so the
+percentiles of the result are near the targets and not exactly on them. Up to v3.4.1 the library
+made three passes, as `Sibada/scPDSI` does, and the median deviations were 0.0102 and 0.0130
 ([REFIMPL-33 decision](docs/research/reference-papers/scpdsi-decisions.md)).
-The measurement was descriptive and not pre-registered. It did not test damped
-iteration or investigate the cause of divergence.
 `test_scpdsi_calibration_anchor_lands_on_target` in `tests/test_nclimdiv_reference.py`
-asserts looser bounds than the table records: median deviation below 0.03 for both
-anchors, maximum below 2.0 (2nd) and 2.5 (98th), more than 60% and 55% of
-divisions within 0.05, and more than 85% and 80% within 0.25.
+asserts looser bounds than the table records: median deviation below 0.1 (2nd) and 0.2 (98th),
+maximum below 1.5 and 2.7, more than 40% and 25% of divisions within 0.05, and more than 85%
+and 70% within 0.25.
 
 This is regression coverage over the committed fixture set, not independent
 scientific validation: it confirms the self-calibration percentile-scaling

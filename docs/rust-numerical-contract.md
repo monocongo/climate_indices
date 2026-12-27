@@ -22,14 +22,19 @@ outside what is listed.
   344 climate divisions with and without the Rust extension. On macOS arm64 every output
   (PDSI, PHDI, PMDI, Z-Index, fitted parameters) is byte-identical on both paths: maximum
   absolute difference 0.0, no month with a differing sign, no NaN-position mismatch.
+  The current scPDSI path ([#1765](https://github.com/monocongo/climate_indices/issues/1765))
+  was measured again with this result.
   `tests/test_native_parity_palmer.py` pins that maximum for that platform and keeps the
   `1e-10` contract elsewhere.
 - **Engineered boundaries.** The same test module runs series that carry 0, -0.0, +-0.15,
   +-0.5, +-1, thresholds computed from the default duration factors and one ulp either side, through the `pdi.f`
-  and Wells recursions on both paths, each series repeated with one boundary entry moved
-  one ulp down and up. Both paths agree on every series, and a floor on how many series
-  change under a one-ulp move keeps the check from passing vacuously. Deliberately
-  flipping a `pv` sign test in the Rust source makes these tests fail.
+  recursion and the self-calibrating recursion on both paths, each series repeated with one
+  boundary entry moved one ulp down and up. Both paths agree on every series, and a floor on
+  how many series change under a one-ulp move keeps the check from passing vacuously.
+  Deliberately flipping a `pv` sign test in the Rust `pdi.f` kernel makes these tests fail.
+  The self-calibrating recursion uses only `+`, `-`, `*`, `/` and comparisons, so the
+  `test_selfcal_recursion_*` tests require equal values and signs, and NaN in the same months,
+  on every platform. They also cover a restart after a gap and series of zero and one month.
 - **No fused multiply-add.** The Palmer kernels use no `mul_add`, the release profile
   keeps IEEE semantics, and the build sets no `target-cpu`. FMA appears in the crate only
   in `special::mul_add` on aarch64 (`crates/climate-indices/src/special/mod.rs`).
@@ -39,15 +44,14 @@ that the abatement statement applies next: statement 170 clamps the spell carry 
 `min(v, 0)`, so with a negative carry at exactly `z == 0.15` it continues the abatement where
 the entry test would reset prob(end) to 0. The study record therefore claims no equivalence
 for the two `pdi.f` threshold mutants, and its corpora did not catch them (see "Which
-boundaries are live"). The Wells continuation test `direction * z >= 0.5 * slope` is not
-redundant either: right after a spell ends, with `probability == 100`, a `z` exactly on the
-threshold restarts the spell and one ulp below continues the abatement, and a test pins
-that case.
+boundaries are live"). That record also measures the scPDSI recursion of releases up to
+v3.4.1, which #1765 replaced; those parts do not describe the current code.
 
 The [five-platform run](https://github.com/monocongo/climate_indices/actions/runs/46069019548)
-measured the 344-division fixture at `b3854aaf` on 2026-11-27. On the same platform,
-Rust and Python outputs were byte-identical on four targets and within 7.4e-14 (absolute)
-on Linux x86-64. No index month differed in sign or NaN position. In contrast, the
+measured the 344-division fixture at `b3854aaf` on 2026-11-27. Its `scpdsi()` results come
+from the earlier scPDSI recursion; the current one has this measurement on macOS arm64 only.
+On the same platform, Rust and Python outputs were byte-identical on four targets and
+within 7.4e-14 (absolute) on Linux x86-64. No index month differed in sign or NaN position. In contrast, the
 cross-platform Rust digest comparison failed because the bytes differed between targets.
 This contract does not require bit-for-bit agreement across platforms.
 

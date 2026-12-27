@@ -19,9 +19,8 @@
 //!   plotting positions and the Hastings inverse normal.
 //! - [`aggregation`] provides trailing Timescale sums and means.
 //! - [`eto`] and [`pm_eto`] provide PET; [`pnp`] and [`pci`] provide precipitation indices.
-//! - [`palmer`], [`palmer_zindex`], [`palmer_pdi`], [`palmer_wells`], and
-//!   [`self_calibration`] provide the Palmer and scPDSI kernels (scPDSI is
-//!   experimental).
+//! - [`palmer`], [`palmer_zindex`], [`palmer_pdi`], and [`palmer_selfcal`] provide the
+//!   Palmer kernels and the recursion of the self-calibrating index (scPDSI is experimental).
 //! - [`fire`] provides KBDI, CFFWIS moisture codes, ISI, BUI, FWI, DSR,
 //!   and overwinter Drought Code, but not Fosberg FFWI, HDW, or Haines.
 //! - [`flood`] provides effective precipitation, EDI, Flood Index, and API kernels.
@@ -136,7 +135,7 @@ pub mod lmoments;
 pub mod loglogistic;
 pub mod palmer;
 pub mod palmer_pdi;
-pub mod palmer_wells;
+pub mod palmer_selfcal;
 pub mod palmer_zindex;
 pub mod pci;
 pub mod pearson;
@@ -145,7 +144,6 @@ pub mod pnp;
 pub mod recurrence;
 mod reduction;
 pub mod runs;
-pub mod self_calibration;
 pub mod special;
 pub mod zero_inflated;
 
