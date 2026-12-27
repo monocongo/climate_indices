@@ -274,14 +274,6 @@ dev = [
 ## Monitoring and Observability
 
 ### Structured Logging
-```{testsetup} deployment-logging
-import logging as _logging
-
-_root_logger = _logging.getLogger()
-_saved_handlers = _root_logger.handlers[:]
-_saved_level = _root_logger.level
-```
-
 ```{testcode} deployment-logging
 from climate_indices import configure_logging
 import logging
@@ -292,12 +284,22 @@ configure_logging(
 )
 ```
 
-```{testcleanup} deployment-logging
-from climate_indices.logging_config import _reset_logging_for_testing
+```{testcode} deployment-logging
+:hide:
 
+import logging
+
+_root_logger = logging.getLogger()
+assert _root_logger.level == logging.INFO
+assert type(_root_logger.handlers[0].formatter.processors[-1]).__name__ == "JSONRenderer"
+```
+
+```{testcleanup} deployment-logging
+from climate_indices.logging_config import _reset_logging_for_testing, get_logger
+
+# put the import-time configuration back, so that later examples do not log to stdout
 _reset_logging_for_testing()
-_root_logger.handlers = _saved_handlers
-_root_logger.setLevel(_saved_level)
+get_logger("docs")
 ```
 
 ### Performance Metrics

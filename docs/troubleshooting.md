@@ -1304,14 +1304,9 @@ ______________________________________________________________________
 Enable detailed logging to diagnose issues:
 
 ```{testsetup} troubleshooting-logging
-import logging as _logging
 import numpy as np
 import pandas as pd
 import xarray as xr
-
-_root_logger = _logging.getLogger()
-_saved_handlers = _root_logger.handlers[:]
-_saved_level = _root_logger.level
 
 rng = np.random.default_rng(42)
 time = pd.date_range("1990-01-01", periods=360, freq="MS")
@@ -1334,12 +1329,22 @@ configure_logging(log_level="DEBUG")
 result = spi(precip_da, scale=6, distribution=Distribution.gamma)
 ```
 
-```{testcleanup} troubleshooting-logging
-from climate_indices.logging_config import _reset_logging_for_testing
+```{testcode} troubleshooting-logging
+:hide:
 
+import logging
+
+_root_logger = logging.getLogger()
+assert _root_logger.level == logging.DEBUG
+assert type(_root_logger.handlers[0].formatter.processors[-1]).__name__ == "ConsoleRenderer"
+```
+
+```{testcleanup} troubleshooting-logging
+from climate_indices.logging_config import _reset_logging_for_testing, get_logger
+
+# put the import-time configuration back, so that later examples do not log to stdout
 _reset_logging_for_testing()
-_root_logger.handlers = _saved_handlers
-_root_logger.setLevel(_saved_level)
+get_logger("docs")
 ```
 
 **Using environment variable:**
@@ -1356,14 +1361,6 @@ python my_script.py
 
 For production environments or log aggregation (e.g., Elasticsearch, Splunk), use JSON format:
 
-```{testsetup} troubleshooting-logging-json
-import logging as _logging
-
-_root_logger = _logging.getLogger()
-_saved_handlers = _root_logger.handlers[:]
-_saved_level = _root_logger.level
-```
-
 ```{testcode} troubleshooting-logging-json
 from climate_indices import configure_logging
 
@@ -1374,12 +1371,22 @@ configure_logging(log_format="json", log_level="INFO")
 # {"event": "xarray_adapter_completed", "function_name": "spi", "input_shape": [480], ...}
 ```
 
-```{testcleanup} troubleshooting-logging-json
-from climate_indices.logging_config import _reset_logging_for_testing
+```{testcode} troubleshooting-logging-json
+:hide:
 
+import logging
+
+_root_logger = logging.getLogger()
+assert _root_logger.level == logging.INFO
+assert type(_root_logger.handlers[0].formatter.processors[-1]).__name__ == "JSONRenderer"
+```
+
+```{testcleanup} troubleshooting-logging-json
+from climate_indices.logging_config import _reset_logging_for_testing, get_logger
+
+# put the import-time configuration back, so that later examples do not log to stdout
 _reset_logging_for_testing()
-_root_logger.handlers = _saved_handlers
-_root_logger.setLevel(_saved_level)
+get_logger("docs")
 ```
 
 ### Key logging events
