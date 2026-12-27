@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import numpy.typing as npt
 
 from climate_indices.exceptions import DataShapeError, InputTypeError, InvalidArgumentError
 
 _DAYS_PER_YEAR = 366
+
+
+def _validate_daily_dtype(dtype: np.dtype[Any], name: str) -> None:
+    """Reject a non-numeric daily input dtype without reading values."""
+    if dtype.kind not in "biuf":
+        raise InputTypeError(f"{name} must be numeric.", expected_type=float, actual_type=dtype.type)
 
 
 def _validated_daily(
@@ -17,8 +25,7 @@ def _validated_daily(
 
     ``days_per_year`` is the required length of a 2-D ``(years, days)`` array's day axis; ``None`` accepts any length.
     """
-    if np.asarray(values).dtype.kind not in "biuf":
-        raise InputTypeError(f"{name} must be numeric.", expected_type=float, actual_type=np.asarray(values).dtype.type)
+    _validate_daily_dtype(np.asarray(values).dtype, name)
     array = np.asarray(np.ma.asarray(values, dtype=np.float64).filled(np.nan), dtype=np.float64)
     if array.ndim == 0:
         raise DataShapeError(f"{name} must have a time axis.", expected_shape="(time, ...)", actual_shape=array.shape)

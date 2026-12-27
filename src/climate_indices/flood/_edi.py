@@ -10,10 +10,24 @@ from climate_indices.flood import _native as flood_native
 from climate_indices.flood._common import _DAYS_PER_YEAR, _validated_pe
 
 
+def _format_invalid_duration(duration: object) -> str:
+    if type(duration) in (bool, int, float, complex) or (
+        isinstance(duration, (np.bool_, np.integer, np.floating, np.complexfloating))
+        and type(duration).__module__ == "numpy"
+    ):
+        try:
+            return str(duration)
+        except Exception:
+            return type(duration).__name__
+    return type(duration).__name__
+
+
 def _validate_duration(duration: object) -> None:
     if isinstance(duration, (bool, np.bool_)) or not isinstance(duration, (int, np.integer)) or duration < 1:
         raise InvalidArgumentError(
-            "duration must be a positive integer.", argument_name="duration", argument_value=str(duration)
+            "duration must be a positive integer.",
+            argument_name="duration",
+            argument_value=_format_invalid_duration(duration),
         )
 
 

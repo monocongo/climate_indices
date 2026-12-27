@@ -17,6 +17,7 @@ from climate_indices._calibration_period import CalibrationPeriod, CalibrationPe
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import (
     CalibrationPeriodClampedWarning,
+    InputTypeError,
     InvalidArgumentError,
     PeriodicityError,
     ShortCalibrationWarning,
@@ -920,6 +921,115 @@ class TestLazyFloodInputRejectsAtTheCall:
         lazy = index(_lazy(data), 2000)
         with pytest.raises(TypeError, match="missing"):
             lazy.compute()
+
+    @pytest.mark.parametrize(
+        ("index", "extra"),
+        [
+            pytest.param(flood.edi, {}, id="edi"),
+            pytest.param(flood.flood_index, {"year_start_month": 7}, id="flood_index-jul"),
+        ],
+    )
+    def test_spatial_first_dask_layout_rejects_at_the_call(self, index, extra):
+        data = _record_grid("2009-12-31", "D", {"lat": 2, "lon": 2}).transpose("lat", "lon", "time")
+        chunked = _lazy(data)
+        window = {"calibration_year_initial": 1990, "calibration_year_final": 2008}
+        with pytest.raises(InvalidArgumentError) as eager:
+            index(data, **extra, **window)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(InvalidArgumentError) as lazy:
+            index(chunked, **extra, **window)
+        assert str(lazy.value) == str(eager.value)
+        assert lazy.value.argument_name == eager.value.argument_name
+
+    @pytest.mark.parametrize(
+        ("index", "extra"),
+        [
+            pytest.param(flood.edi, {}, id="edi"),
+            pytest.param(flood.flood_index, {"year_start_month": 1}, id="flood_index"),
+        ],
+    )
+    def test_invalid_pe_values_and_invalid_window_raises_window_error_on_dask(self, index, extra):
+        data = _record_grid("2009-12-31", "D", {"x": 2}) * -1.0
+        chunked = _lazy(data)
+        window = {"calibration_year_initial": 1990, "calibration_year_final": 2005}
+        with pytest.raises(InvalidArgumentError, match="non-negative"):
+            index(data, **extra, **window)
+        with (
+            dask.config.set(scheduler=_forbid_compute),
+            pytest.raises(InvalidArgumentError, match="Calibration Period"),
+        ):
+            index(chunked, **extra, **window)
+
+    @pytest.mark.parametrize(
+        ("kernel", "args", "kwargs"),
+        [
+            pytest.param(_numpy_edi, (2000, 1990, 2005), {}, id="edi"),
+            pytest.param(_numpy_flood_index, (2000, 1990, 2005), {"year_start_month": 1}, id="flood_index"),
+        ],
+    )
+    def test_an_empty_block_has_no_cells_for_a_per_cell_registration(self, kernel, args, kwargs):
+        index = xarray_adapter()(kernel)
+        empty_block = _record_grid("2009-12-31", "D", {"lat": 0, "lon": 2})
+        for data in (empty_block, _lazy(empty_block)):
+            assert index(data, *args, **kwargs).compute().shape == (empty_block.sizes["time"], 0, 2)
+
+    def test_additional_input_name_does_not_skip_lazy_validation(self):
+        index = xarray_adapter(additional_input_names=["duration"])(_numpy_edi)
+        data = _record_grid("2009-12-31", "D", {"x": 2})
+        chunked = _lazy(data)
+        with pytest.raises(InvalidArgumentError) as eager:
+            index(data, 2000, 1999, 2001, duration=365)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(InvalidArgumentError) as lazy:
+            index(chunked, 2000, 1999, 2001, duration=365)
+        assert str(lazy.value) == str(eager.value)
+        assert lazy.value.argument_name == eager.value.argument_name
+
+    @pytest.mark.parametrize(
+        ("kernel", "kwargs"),
+        [
+            pytest.param(_numpy_edi, {}, id="edi"),
+            pytest.param(_numpy_flood_index, {"year_start_month": 1}, id="flood_index"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "values",
+        [
+            pytest.param(pd.date_range("2000-01-01", "2009-12-31", freq="D").values, id="datetime64"),
+            pytest.param(np.full(3653, "wet"), id="string"),
+        ],
+    )
+    def test_bare_registration_checks_non_numeric_dtype_before_window_on_dask(self, kernel, kwargs, values):
+        index = xarray_adapter()(kernel)
+        times = pd.date_range("2000-01-01", "2009-12-31", freq="D")
+        data = xr.DataArray(values, dims=("time",), coords={"time": times})
+        chunked = _lazy(data)
+        with pytest.raises(InputTypeError) as eager:
+            index(data, 2000, 1990, 2005, **kwargs)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(InputTypeError) as lazy:
+            index(chunked, 2000, 1990, 2005, **kwargs)
+        assert str(lazy.value) == str(eager.value)
+
+    def test_invalid_duration_object_or_oversized_int_raises_invalid_argument_error(self):
+        class _BrokenStr:
+            def __str__(self) -> str:
+                raise RuntimeError("boom")
+
+        class _BrokenInt(int):
+            def __str__(self) -> str:
+                raise RuntimeError("boom")
+
+        data = _record_grid("2009-12-31", "D", {"x": 2})
+        chunked = _lazy(data)
+        for bad_duration in (-(10**5000), _BrokenStr(), _BrokenInt(0)):
+            with pytest.raises(InvalidArgumentError, match="duration must be a positive integer"):
+                flood.edi(data, duration=bad_duration)  # type: ignore[arg-type]
+            with (
+                dask.config.set(scheduler=_forbid_compute),
+                pytest.raises(InvalidArgumentError, match="duration must be a positive integer"),
+            ):
+                flood.edi(chunked, duration=bad_duration)  # type: ignore[arg-type]
+        with pytest.raises(InvalidArgumentError) as complex_err:
+            flood.edi(chunked, duration=1 + 2j)  # type: ignore[arg-type]
+        assert complex_err.value.argument_value == "(1+2j)"
 
 
 class TestNarrowIntegerYears:

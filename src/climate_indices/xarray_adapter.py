@@ -686,9 +686,17 @@ def _assess_nan_density(data: xr.DataArray) -> dict[str, Any]:
             - nan_positions: Boolean numpy array mask (True where NaN, False otherwise)
     """
     values = data.values
+    total_values = int(values.size)
+    if values.dtype.kind not in "biufcmM":
+        return {
+            "total_values": total_values,
+            "nan_count": 0,
+            "nan_ratio": 0.0,
+            "has_nan": False,
+            "nan_positions": np.zeros(values.shape, dtype=bool),
+        }
     nan_mask = np.isnan(values)
     nan_count = int(np.sum(nan_mask))
-    total_values = int(values.size)
 
     return {
         "total_values": total_values,
@@ -2016,16 +2024,22 @@ def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> 
 
     The kernel checks its window only when a block runs, so the call would otherwise return output
     labelled with years that were never used. The check needs the length of the time axis, not a value.
-    The flood kernels check their input before the window. That check reads values, so it stays at compute,
-    and a Dask call with both faults raises the window error first.
+    The flood kernels check their input before the window. The value check reads data, so it stays at compute,
+    and a Dask call with both faults raises the window error first; without calendar conversion, the dtype
+    check needs no compute and still runs before the window check.
     """
-    # deferred import to avoid circular dependency (flood._xarray imports this module)
-    from climate_indices.flood import _edi as flood_edi
-    from climate_indices.flood import _if as flood_if
-
     is_drought = any(spec.func is kernel for kernel in _REJECTING_KERNELS)
-    is_edi = spec.func is flood_edi.edi
-    is_flood_index = spec.func is flood_if.flood_index
+    is_edi = False
+    is_flood_index = False
+    flood_edi: Any = None
+    flood_if: Any = None
+    if not is_drought:
+        # deferred import to avoid circular dependency (flood._xarray imports this module)
+        from climate_indices.flood import _edi as flood_edi
+        from climate_indices.flood import _if as flood_if
+
+        is_edi = spec.func is flood_edi.edi
+        is_flood_index = spec.func is flood_if.flood_index
     if not (is_drought or is_edi or is_flood_index):
         return
     input_da = prepared.input_da
@@ -2034,7 +2048,9 @@ def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> 
     no_cells = any(size == 0 for dim, size in input_da.sizes.items() if dim != spec.time_dim)
     if no_cells and not _uses_spatial_kernel(spec=spec, input_da=input_da):
         return  # the kernel runs once per cell, so without a cell nothing rejects the window
-    parameters = prepared.provenance.parameters or {}
+    bound = spec.signature.bind_partial(*prepared.args, **prepared.call_kwargs)
+    bound.apply_defaults()
+    parameters = bound.arguments
     plan = prepared.calendar_plan
     n_steps = plan.all_leap_length if plan is not None else input_da.sizes[spec.time_dim]
     if is_edi:
@@ -2043,6 +2059,10 @@ def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> 
             return  # the kernel reports a missing argument
         data_start_year, initial, final, duration = (parameters[name] for name in names)
         flood_edi._validate_duration(duration)
+        if plan is None:
+            from climate_indices.flood import _common as flood_common
+
+            flood_common._validate_daily_dtype(input_da.dtype, "pe")
         flood_edi._validate_calibration_period(n_steps, data_start_year, initial, final)
         return
     if is_flood_index:
@@ -2051,6 +2071,10 @@ def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> 
             return  # the kernel reports a missing argument
         data_start_year, initial, final, year_start_month = (parameters[name] for name in names)
         month = flood_if._validate_year_start_month(year_start_month)
+        if plan is None:
+            from climate_indices.flood import _common as flood_common
+
+            flood_common._validate_daily_dtype(input_da.dtype, "pe")
         flood_if._validate_calibration_period(n_steps, data_start_year, initial, final, month)
         return
     names = ("scale", "periodicity", "data_start_year", "calibration_year_initial", "calibration_year_final")
@@ -2312,10 +2336,14 @@ def xarray_adapter(
 
     When the record does not cover the Calibration Period, a Dask-backed call to
     ``indices.eddi`` or ``indices.percentage_of_normal`` raises ``CalibrationPeriodError``
-    before the graph is built, and a Dask-backed call to ``flood._edi.edi`` or
-    ``flood._if.flood_index`` raises ``InvalidArgumentError`` before the graph is built.
-    The lookup is by function identity, so a wrapper around one of them raises it only at
-    compute.
+    before the graph is built (unless a per-cell grid has no cells to run on). For
+    ``flood._edi.edi`` and ``flood._if.flood_index`` (backing ``flood.edi`` and
+    ``flood.flood_index``), a Dask-backed call likewise validates ``duration`` or
+    ``year_start_month`` and the Calibration Period (integer type, span, and coverage of
+    the padded all-leap or raw time length) before the graph is built, raising
+    ``InvalidArgumentError``; value-level PE checks stay at compute, so a Dask call with
+    both faults raises the parameter or window error at the call. The lookup is by function
+    identity, so a wrapper around one of them raises it only at compute.
 
     Args:
         calendar: Fixed periodicity, the parameter name holding an inferred/explicit
