@@ -108,11 +108,14 @@ class TestLogLevelResolution:
             (None, "", logging.INFO),
             (None, "NOT_A_LEVEL", logging.INFO),
             ("INFO", "ERROR", logging.INFO),
+            (logging.NOTSET, None, logging.NOTSET),
+            ("NOTSET", None, logging.NOTSET),
             (logging.DEBUG, None, logging.DEBUG),
             (logging.WARNING, None, logging.WARNING),
             (logging.CRITICAL, None, logging.CRITICAL),
             (999, None, logging.INFO),
             (True, None, logging.INFO),
+            (False, None, logging.INFO),
         ],
     )
     def test_level_resolution(
