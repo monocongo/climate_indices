@@ -72,7 +72,13 @@ entry below.
      author = "James Adams",
      title  = "climate_indices",
      url    = "https://github.com/monocongo/climate_indices",
+     doi    = "10.5281/zenodo.25668963",
      month  = "may",
      year   = "2017--"
 }
 ```
+
+This DOI covers all versions and resolves to the latest one. To cite the exact version you
+used, take its DOI from the version list on the [Zenodo page](https://doi.org/10.5281/zenodo.25668963);
+version 3.4.1 is [10.5281/zenodo.25668964](https://doi.org/10.5281/zenodo.25668964).
+Versions before 3.4.1 have no Zenodo record.
