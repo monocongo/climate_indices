@@ -236,7 +236,8 @@ def resolve(
     # a missing shape parameter needs the fit, which reports both masses as well, so one
     # fit fills every parameter the caller left out. A missing mass alone is counted
     # directly: a fit for the shapes the caller already supplied would be discarded, and
-    # it would emit calibration-quality warnings for a fit nobody asked for.
+    # it would emit calibration-quality warnings for a fit nobody asked for. The count
+    # warns only when the record does not cover the requested period.
     if parameters["alpha"] is None or parameters["beta"] is None:
         fitted = compute.beta_parameters(
             values, data_start_year, calibration_start_year, calibration_end_year, periodicity
