@@ -272,7 +272,7 @@ Then, on a branch, store every new record beside the original, with the tag in i
 
 Remove the second checkout with `git worktree remove "$RUN/section5"` once its two files are copied; git asks for `--force` because they are uncommitted.
 
-**Run on `v3.4.1`.** The sheet was run on 2026-12-26 at `e27bcd9a876d152bc6275bd92c6f976d0b40edc4`, on macOS 27.3.1 arm64 with Python 3.14.7, NumPy 2.4.6 and GNU Fortran 16.2.0, and the five-platform parity run is [52014959789](https://github.com/monocongo/climate_indices/actions/runs/52014959789). Every difference from the original records is one that step 5 allows, so no result changed. The records are R39 to R57. The literature and tie tests passed. Each study's report has a dated amendment. The gridded, performance and scPDSI studies were not part of this run.
+**Run on `v3.4.1`.** The sheet was run on 2026-12-26 at `e27bcd9a876d152bc6275bd92c6f976d0b40edc4`, on macOS 27.3.1 arm64 with Python 3.14.7, NumPy 2.4.6 and GNU Fortran 16.2.0, and the five-platform parity run is [52014959789](https://github.com/monocongo/climate_indices/actions/runs/52014959789). Every difference from the original records is one that step 5 allows, so no result changed. The records are R39 to R57. The literature and tie tests passed. Each study's report has a dated amendment. The gridded studies, the performance timings and the scPDSI rescale-pass study (R14) were not part of this run; the parity reports do include `scpdsi()`.
 
 ## Figures and tables
 
