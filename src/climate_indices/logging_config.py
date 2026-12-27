@@ -47,6 +47,10 @@ def _renew_lock_after_fork() -> None:
 if hasattr(os, "register_at_fork"):  # not on Windows
     os.register_at_fork(after_in_child=_renew_lock_after_fork)
 
+# built once, because LoggerFactory() also replaces logging's logger class, which would undo
+# an application's own logging.setLoggerClass()
+_LOGGER_FACTORY = structlog.stdlib.LoggerFactory()
+
 
 def _resolve_log_level(log_level: object) -> int:
     """Resolve a log level argument or environment variable to a stdlib level integer."""
@@ -112,7 +116,7 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
             structlog.processors.UnicodeDecoder(),
             structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
         ],
-        logger_factory=structlog.stdlib.LoggerFactory(),
+        logger_factory=_LOGGER_FACTORY,
         wrapper_class=structlog.stdlib.BoundLogger,
         cache_logger_on_first_use=True,
     )

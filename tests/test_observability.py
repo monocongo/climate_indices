@@ -173,6 +173,21 @@ class TestLogLevelResolution:
         assert application_handler in root.handlers
         assert automatic_handler not in root.handlers
 
+    def test_explicit_configure_keeps_application_logger_class(self) -> None:
+        """An explicit call does not undo a logging.setLoggerClass() made since the automatic setup."""
+
+        class ApplicationLogger(logging.Logger):
+            pass
+
+        get_logger("test.auto")
+        previous_class = logging.getLoggerClass()
+        logging.setLoggerClass(ApplicationLogger)
+        try:
+            configure_logging()
+            assert logging.getLoggerClass() is ApplicationLogger
+        finally:
+            logging.setLoggerClass(previous_class)
+
     @pytest.mark.skipif(not hasattr(os, "fork"), reason="needs os.fork")
     def test_forked_child_can_configure_while_parent_thread_holds_the_lock(self) -> None:
         """A child forked while another thread configures logging does not inherit a held lock."""
