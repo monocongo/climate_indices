@@ -28,6 +28,9 @@ LogFormat = Literal["console", "json"]
 # sentinel for distinguishing "no value provided" from "value provided"
 _UNSET = object()
 
+# name of the root handler this module installs, so that a later call can find and replace it
+_HANDLER_NAME = __name__
+
 # guard against double-configuration
 _LOGGING_CONFIGURED = False
 _LOGGING_EXPLICITLY_CONFIGURED = False
@@ -77,10 +80,13 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
         foreign_pre_chain=pre_chain,
     )
     handler = logging.StreamHandler()
+    handler.name = _HANDLER_NAME
     handler.setFormatter(formatter)
 
     root_logger = logging.getLogger()
-    root_logger.handlers = [handler]
+    # once the automatic configuration is in place, keep the handlers the application added to it
+    application_handlers = [h for h in root_logger.handlers if h.name != _HANDLER_NAME] if _LOGGING_CONFIGURED else []
+    root_logger.handlers = [handler, *application_handlers]
     root_logger.setLevel(resolved_level)
 
     # configure structlog
@@ -112,7 +118,9 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     can be set via parameter, environment variable, or defaults to INFO.
 
     An explicit call replaces automatic import-time configuration; subsequent explicit
-    calls are ignored so the first explicit configuration wins.
+    calls are ignored so the first explicit configuration wins. Handlers that the
+    application added to the root logger after the import are kept, so an application
+    with its own console handler sees each event twice.
 
     Args:
         log_format: "console" for human-readable logs or "json" for structured output.

@@ -159,6 +159,20 @@ class TestLogLevelResolution:
         configure_logging(log_format="console", log_level="ERROR")
         assert logging.getLogger().level == logging.DEBUG
 
+    def test_explicit_configure_keeps_application_handlers(self) -> None:
+        """An explicit call replaces the automatic handler, not one the application added since."""
+        get_logger("test.auto")
+        root = logging.getLogger()
+        automatic_handler = root.handlers[0]
+        application_handler = logging.NullHandler()
+        root.addHandler(application_handler)
+
+        configure_logging(log_format="json")
+
+        assert len(root.handlers) == 2
+        assert application_handler in root.handlers
+        assert automatic_handler not in root.handlers
+
     def test_configure_logging_after_import_in_fresh_interpreter(self) -> None:
         """configure_logging() takes effect after importing climate_indices without resetting."""
         env = os.environ.copy()
