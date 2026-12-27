@@ -112,7 +112,7 @@ The stage functions of both programs are called unmodified. When C is the new co
 | H3 | The programs agree before calibration | `library-python/scpdsi` against `ktripa`, K' and unscaled Z: same class | pass |
 | H4 | The new core is closer to `scpdsi-tools` than the earlier path was | per division, the share of months in another class for the new core against `ktripa`, minus that share for `wells-oracle` against `ktripa`: the 95% bootstrap interval of the median is below 0 | pass; both programs keep the largest wet sum and establish a spell at 1.0 |
 | H5 | Exchanging the duration factors has the largest single-stage effect on the new core in E1 | E1: the median effect of F is larger than that of C and that of R, and the 95% bootstrap intervals of the two paired differences are above 0 | pass; the fits differ in lengths, trimming and line shift |
-| H6 | The filter on the wet sums is in the authors' program | `wells-original` against `wells-oracle`, the wet duration factors: within the printed precision in all 344 divisions | none stated |
+| H6 | The authors' program produces the same wet duration factors as the port | `wells-original` against `wells-oracle`, the wet duration factors: within the printed precision in all 344 divisions | none stated |
 | H7 | The number of passes is all that separates the original from the port | `wells-original` against E2 with every stage from the earlier path and one pass, scPDSI: within the printed precision in all 344 divisions | none stated |
 
 - H4 is about shared readings of the papers. A pass is weak support, because the two rules named in it were read from source beforehand. `scpdsi-tools` has one author and, at the pin, only a synthetic self-check.
@@ -127,7 +127,7 @@ No outcome changes the core. A change needs the specification or a page of a pap
 
 | Outcome | What the documents then say |
 | --- | --- |
-| H6 passes | The authors' program applies a filter that their paper does not describe. The new core follows the paper and departs from the program |
+| H6 passes | `wells-original` agrees with the port's wet duration factors across all 344 divisions. On its own that establishes factor agreement only; stating that the authors' program applies the port's undocumented filter requires confirming the filter in the original source (if confirmed, the documents state that the new core follows the paper and departs from the program; otherwise they report wet-factor agreement only) |
 | H6 fails, and the dry factors agree | The authors' program fits the wet side in another way than the port. Whether the filter is what differs is then read from the source |
 | H6 not decided or not run | The origin of the filter stays open |
 
