@@ -113,6 +113,15 @@ def test_main_tex_inputs_every_section() -> None:
     assert inputs == {path.stem for path in (PAPER / "sections").glob("*.tex")}
 
 
+def test_the_cover_sheet_has_the_title_of_the_paper() -> None:
+    titles = [
+        re.findall(r"^\\title\{(.+)\}$", (PAPER / name).read_text(encoding="utf-8"), re.MULTILINE)
+        for name in ("main.tex", "cover.tex")
+    ]
+    assert len(titles[0]) == 1
+    assert titles[0] == titles[1]
+
+
 def test_the_build_script_runs_the_three_checks() -> None:
     build = (PAPER / "build.sh").read_text(encoding="utf-8")
     for check in ("figures/make.py --check", "figures/check_numbers.py main.tex sections/*.tex", "wordcount.py"):

@@ -1,0 +1,23 @@
+% Cover sheet for the EarthArXiv preprint. README.md ("Preprint cover sheet") has the commands.
+% main.tex, build.sh and submission.py do not use it: the AMS submission has no cover sheet.
+% It names no journal. Name the Journal of Hydrometeorology only after the submission there.
+\documentclass[12pt]{article}
+\usepackage[papersize={566.64bp,756bp},margin=1in]{geometry} % the page size of ametsocV6.2.cls
+\usepackage{url}
+\pagestyle{empty}
+% The same title as main.tex: tests/test_paper_palmer.py compares them.
+\title{An open and traceable implementation of the Palmer drought indices}
+\begin{document}
+\begin{center}
+\vspace*{1.5in}
+\makeatletter{\LARGE\bfseries\@title\par}\makeatother
+\vspace{0.6in}
+{\large James Adams\par}
+\vspace{0.1in}
+Independent researcher\par
+monocongo@gmail.com\par
+\url{https://orcid.org/0000-0002-4859-4720}\par
+\vspace{0.8in}
+This manuscript is a non-peer-reviewed preprint submitted to EarthArXiv.\par
+\end{center}
+\end{document}

@@ -30,11 +30,23 @@ For submission, install pdfLaTeX and BibTeX with the AMS template dependencies. 
 
 The submission build checks the original ZIP member hashes, selects the official class, flattens paths into a clean temporary directory and compiles there. A final pass settles line-number references. A failure removes any previous submission outputs. Successful runs produce `build/submission.pdf` and `build/submission.zip` containing matching flat sources. Upload the PDF initially and keep the ZIP for revision. Confirm the title, inspect continuous line numbering, equations, captions, colour accessibility and table widths, then compare the Editorial Manager proof with the reviewed PDF.
 
+## Preprint cover sheet
+
+EarthArXiv takes one PDF, with a cover sheet that states the preprint's status. `build.sh` does not build it. After `sh paper/palmer/build.sh`, run:
+
+```bash
+tectonic -X compile paper/palmer/cover.tex --outdir paper/palmer/build
+pdfunite paper/palmer/build/cover.pdf paper/palmer/build/main.pdf paper/palmer/build/preprint.pdf
+```
+
+`pdfunite` is part of Poppler. Name the journal on the cover sheet only after the paper is submitted there.
+
 ## Layout
 
 | Path | What |
 | --- | --- |
 | `main.tex` | Preamble, title, abstract, and the order of the sections |
+| `cover.tex` | Cover sheet of the EarthArXiv preprint, compiled on its own |
 | `format.tex` | Selects the AMS class when both files are present, otherwise the stand-in |
 | `fallback.tex` | Stand-in for the AMS class (see above) |
 | `sections/*.tex` | One file per section. Its first line is `% budget: N`, in words |
