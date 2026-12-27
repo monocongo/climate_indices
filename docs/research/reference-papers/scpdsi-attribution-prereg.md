@@ -83,14 +83,14 @@ From the same unscaled Z, each program has three stages:
 - **R:** the spell recursion.
 
 Each stage is taken from one of two programs, which gives eight combinations per pair of programs.
-The functions of both programs are called unmodified. `self_calibrated_palmer` already accepts duration factors and a recursion from outside. The rescaling loop of `scpdsi-tools` is not a separate function, so the study script restates it.
+The stage functions of both programs are called unmodified. When C is the new core, `self_calibrated_palmer` runs its own rescaling loop with `duration_factors` and `recursion` supplied from outside (added in `dde6000c`). Neither `scpdsi-tools` nor the earlier path (`_calculate_scpdsi_prepared` in `palmer.py`) exposes its rescaling loop as a separate function accepting external stages, so when C is one of those programs the study script restates the loop around the unmodified stage functions.
 
 | Exchange | Programs | Commit |
 | --- | --- | --- |
 | E1 | the new core and `scpdsi-tools` | the tagged commit |
-| E2 | the new core and the earlier path | `824f5bde`, which is on `main` and holds both |
+| E2 | the new core and the earlier path | `dde6000c`, which is on `main` and holds both |
 
-**Checks that stop the study.** With all three stages from one program, the chain must reproduce that program's own scPDSI within 1e-6 in all 344 divisions; for the earlier path, `wells-oracle` within 5e-5. The new core at `824f5bde` must equal the public `scpdsi()` of the tagged commit exactly on this sample, because one test of the fitted factors was added in between.
+**Checks that stop the study.** With all three stages from one program, the chain must reproduce that program's own scPDSI within 1e-6 in all 344 divisions; for the earlier path, `wells-oracle` within 5e-5. The new core at `dde6000c` must equal the public `scpdsi()` of the tagged commit exactly on this sample, because one test of the fitted factors was added in between.
 
 **Effect of a stage.** For one division, the share of months in another class when only that stage is exchanged, against the new core with nothing exchanged.
 
@@ -163,7 +163,7 @@ Everything outside the hypotheses table, including:
 
 1. This file, the recipe and the analysis code are merged.
 2. The maintainer approves an annotated tag `prereg/2018-1`, with the date in its message, on that commit of `main`, and its push.
-3. The study runs from that commit or a descendant. E2 runs from a checkout of `824f5bde` with the study script of the tagged commit. The results cite the tag and both commits.
+3. The study runs from that commit or a descendant. E2 runs from a checkout of `dde6000c` with the study script of the tagged commit. The results cite the tag and both commits.
 4. Failed hypotheses and surviving disagreements go to the [#1626](https://github.com/monocongo/climate_indices/issues/1626) ledger as `P49-...`.
 5. Anything changed after the tag is an amendment: dated, listed with its reason, and marked *post hoc* wherever it affects a number.
 
