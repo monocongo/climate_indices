@@ -179,7 +179,7 @@ products:
     decision: include
     fixture: tests/fixture/speibase/provenance.json
     built_with: SPEI 1.8.1, CRU TS 4.09   # per spei.csic.es
-    license: "unresolved: ODbL 1.0 (spei.csic.es, share-alike) and CC-BY 4.0 (Earth Engine catalog); see comparators.md"
+    license: "ODbL 1.0 (database, share-alike) and DbCL 1.0 (contents), per spei.csic.es; see comparators.md"
   - name: SPEI Global Drought Monitor
     decision: exclude
     reason: JavaScript map viewer; no download or API documentation located; Thornthwaite PET. Shared SPEI code with SPEIbase is an inference, not stated by the site.

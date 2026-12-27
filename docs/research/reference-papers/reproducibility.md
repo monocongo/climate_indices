@@ -130,7 +130,7 @@ Zenodo takes one licence for the software record, BSD-3-Clause, from `CITATION.c
 | CC BY 4.0 | the input data in `tests/fixture/compound/`, the University of Reading series in `tests/fixture/energy_sei/`, `tests/fixture/hdw_srock_cedar/reference_daily.csv`, `tests/fixture/cff-1.2.0/schema.json` and `notebooks/fixtures/energy_era5_1991_2020.nc` | the `provenance.json` or `NOTICE` of each, and `notebooks/fixtures/energy_era5_README.md` |
 | CC BY-NC 4.0 | `tests/fixture/nclimgrid_awc/` | its `provenance.json` |
 | OGL v3.0 | `tests/fixture/speibase_cru_ts/`, and the cells chosen from CRU TS in `intercomparison/inputs/t3/` | the `provenance.json` of each |
-| ODbL 1.0 (not confirmed) | `tests/fixture/speibase/`. The files came from spei.csic.es, which states ODbL 1.0; the Earth Engine catalogue entry states CC BY 4.0. Which terms govern is not settled | its `provenance.json` |
+| ODbL 1.0 | `tests/fixture/speibase/`. The files came from the publisher, CSIC, which states ODbL 1.0 for the database and DbCL 1.0 for its contents. The Earth Engine catalogue entry states CC BY 4.0; the maintainer chose the publisher's terms on 2026-12-27 | its `provenance.json` |
 
 Not listed, and disclosed in the description instead:
 
@@ -139,7 +139,7 @@ Not listed, and disclosed in the description instead:
 
 Zenodo fills the description from the abstract in `CITATION.cff`, which names BSL-1.0, says that some fixtures have other terms or none recorded, and points to this file. It does not name the licences. Append this text to the description on Zenodo by hand:
 
-> The library is BSD-3-Clause AND BSL-1.0. The other licences cover only these files: MIT, `scripts/prepare_compound_reference_fixture.py` and `tests/fixture/flood`; CC BY 4.0, the input data in `tests/fixture/compound`, the University of Reading series in `tests/fixture/energy_sei`, `tests/fixture/hdw_srock_cedar/reference_daily.csv`, `tests/fixture/cff-1.2.0/schema.json` and `notebooks/fixtures/energy_era5_1991_2020.nc`; CC BY-NC 4.0, `tests/fixture/nclimgrid_awc`; OGL v3.0, `tests/fixture/speibase_cru_ts` and `intercomparison/inputs/t3`; ODbL 1.0, `tests/fixture/speibase`, as stated by its source, spei.csic.es (the Earth Engine catalogue states CC BY 4.0, and which terms govern is not settled). The archive also holds numerical outputs of programs under GPL-2.0, GPL (>= 2) and GPL-3, and none of their source: the `sc*` arrays in `tests/fixture/palmer`, files in `tests/fixture/cffwis_vwp1985`, `tests/fixture/energy_sei`, `tests/fixture/spei_loglogistic` and `tests/fixture/zero_handling`, and the `expected` files in `intercomparison/adapters/r_spei/fixtures`. The self-calibrating Palmer code (`scpdsi`) in releases up to v3.4.1 was written with reference to GPL-3 source, and its licence terms are undetermined; see `docs/licensing.md`. Some fixtures and input series have no recorded terms; see their `provenance.json` files.
+> The library is BSD-3-Clause AND BSL-1.0. The other licences cover only these files: MIT, `scripts/prepare_compound_reference_fixture.py` and `tests/fixture/flood`; CC BY 4.0, the input data in `tests/fixture/compound`, the University of Reading series in `tests/fixture/energy_sei`, `tests/fixture/hdw_srock_cedar/reference_daily.csv`, `tests/fixture/cff-1.2.0/schema.json` and `notebooks/fixtures/energy_era5_1991_2020.nc`; CC BY-NC 4.0, `tests/fixture/nclimgrid_awc`; OGL v3.0, `tests/fixture/speibase_cru_ts` and `intercomparison/inputs/t3`; ODbL 1.0, `tests/fixture/speibase` (with DbCL 1.0 for its contents). The archive also holds numerical outputs of programs under GPL-2.0, GPL (>= 2) and GPL-3, and none of their source: the `sc*` arrays in `tests/fixture/palmer`, files in `tests/fixture/cffwis_vwp1985`, `tests/fixture/energy_sei`, `tests/fixture/spei_loglogistic` and `tests/fixture/zero_handling`, and the `expected` files in `intercomparison/adapters/r_spei/fixtures`. The self-calibrating Palmer code (`scpdsi`) in releases up to v3.4.1 was written with reference to GPL-3 source, and its licence terms are undetermined; see `docs/licensing.md`. Some fixtures and input series have no recorded terms; see their `provenance.json` files.
 
 ## Fixtures dataset
 
@@ -157,7 +157,7 @@ Left out of this slice:
 
 - `nclimgrid_awc/`: POLARIS v1.0 is CC BY-NC 4.0, and the gridded study used the USGS gNATSGO file (I13) instead.
 - `speibase_cru_ts/` (I6): no study named in this document reads it, so it stays with the software archive.
-- `speibase/` (listed as [ODbL 1.0, not confirmed](#licences-of-the-software-record)), `ncei_spi/`, the EDDI trees and the rest: they belong to other studies. The golden SPI and SPEI fixtures and their DOI are [#1817](https://github.com/monocongo/climate_indices/issues/1817) (conditional).
+- `speibase/` (listed as [ODbL 1.0](#licences-of-the-software-record)), `ncei_spi/`, the EDDI trees and the rest: they belong to other studies. The golden SPI and SPEI fixtures and their DOI are [#1817](https://github.com/monocongo/climate_indices/issues/1817) (conditional).
 
 ## One command per study
 
