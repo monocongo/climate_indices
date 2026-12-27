@@ -14,6 +14,8 @@ import logging
 import os
 import subprocess
 import sys
+import threading
+import time
 import warnings
 from collections.abc import Iterator
 from datetime import datetime, timedelta
@@ -23,7 +25,7 @@ from unittest import mock
 import numpy as np
 import pytest
 
-from climate_indices import _recurrence, compute, fire
+from climate_indices import _recurrence, compute, fire, logging_config
 from climate_indices.drought import indices, palmer
 from climate_indices.drought.eto import eto_hargreaves
 from climate_indices.exceptions import DataShapeError, InvalidArgumentError
@@ -166,6 +168,108 @@ class TestLogLevelResolution:
         configure_logging(log_level="ERROR")
         get_logger("test.module")
         assert logging.getLogger().level == logging.ERROR
+
+    def test_concurrent_configure_logging_applies_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Concurrent explicit calls serialize so the first caller wins."""
+        real_apply = logging_config._apply_logging_configuration
+        entered = threading.Event()
+        second_ready = threading.Event()
+        calls: list[tuple[str, object]] = []
+
+        def slow_apply(
+            log_format: logging_config.LogFormat = "console",
+            log_level: object = logging_config._UNSET,
+        ) -> None:
+            calls.append((log_format, log_level))
+            entered.set()
+            second_ready.wait(timeout=2.0)
+            time.sleep(0.02)
+            real_apply(log_format, log_level)
+
+        monkeypatch.setattr(logging_config, "_apply_logging_configuration", slow_apply)
+
+        errors: list[BaseException] = []
+
+        def run(fn: object) -> None:
+            try:
+                assert callable(fn)
+                fn()
+            except BaseException as exc:  # pragma: no cover - surfaced below
+                errors.append(exc)
+
+        first = threading.Thread(target=run, args=(lambda: configure_logging(log_level="DEBUG"),))
+        second = threading.Thread(
+            target=run,
+            args=(
+                lambda: (
+                    entered.wait(timeout=2.0),
+                    second_ready.set(),
+                    configure_logging(log_level="ERROR"),
+                ),
+            ),
+        )
+        first.start()
+        second.start()
+        first.join(timeout=5.0)
+        second.join(timeout=5.0)
+
+        assert not errors
+        assert not first.is_alive()
+        assert not second.is_alive()
+        assert calls == [("console", "DEBUG")]
+        assert logging.getLogger().level == logging.DEBUG
+        assert len(logging.getLogger().handlers) == 1
+
+    def test_concurrent_get_logger_does_not_overwrite_explicit_configuration(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A racing get_logger() call waits for configure_logging() instead of applying defaults."""
+        real_apply = logging_config._apply_logging_configuration
+        entered = threading.Event()
+        reader_ready = threading.Event()
+        calls: list[tuple[str, object]] = []
+
+        def slow_apply(
+            log_format: logging_config.LogFormat = "console",
+            log_level: object = logging_config._UNSET,
+        ) -> None:
+            calls.append((log_format, log_level))
+            entered.set()
+            reader_ready.wait(timeout=2.0)
+            time.sleep(0.02)
+            real_apply(log_format, log_level)
+
+        monkeypatch.setattr(logging_config, "_apply_logging_configuration", slow_apply)
+
+        errors: list[BaseException] = []
+
+        def run_configure() -> None:
+            try:
+                configure_logging(log_format="json", log_level="DEBUG")
+            except BaseException as exc:  # pragma: no cover - surfaced below
+                errors.append(exc)
+
+        def run_get_logger() -> None:
+            try:
+                entered.wait(timeout=2.0)
+                reader_ready.set()
+                get_logger("test.concurrent")
+            except BaseException as exc:  # pragma: no cover - surfaced below
+                errors.append(exc)
+
+        first = threading.Thread(target=run_configure)
+        second = threading.Thread(target=run_get_logger)
+        first.start()
+        second.start()
+        first.join(timeout=5.0)
+        second.join(timeout=5.0)
+
+        assert not errors
+        assert not first.is_alive()
+        assert not second.is_alive()
+        assert calls == [("json", "DEBUG")]
+        assert logging.getLogger().level == logging.DEBUG
+        assert len(logging.getLogger().handlers) == 1
 
     def test_explicit_call_takes_effect_after_import(self) -> None:
         """In a new process, configure_logging() works after the package is imported.

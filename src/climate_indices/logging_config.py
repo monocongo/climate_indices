@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from typing import Literal, cast
 
 import structlog
@@ -33,6 +34,9 @@ _EXPLICITLY_CONFIGURED = False
 # the root handler that this module installed last
 _installed_handler: logging.Handler | None = None
 
+# serializes default and explicit configuration so concurrent callers cannot interleave
+_CONFIG_LOCK = threading.Lock()
+
 
 def configure_logging(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
     """
@@ -56,16 +60,17 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
         None
     """
     global _EXPLICITLY_CONFIGURED
-    if _EXPLICITLY_CONFIGURED:
-        return
+    with _CONFIG_LOCK:
+        if _EXPLICITLY_CONFIGURED:
+            return
 
-    # when the defaults are in place, replace only the handler that they installed
-    kept_handlers = [h for h in logging.getLogger().handlers if h is not _installed_handler]
-    if not _LOGGING_CONFIGURED:
-        kept_handlers = []
-    _apply_logging_configuration(log_format, log_level)
-    logging.getLogger().handlers += kept_handlers
-    _EXPLICITLY_CONFIGURED = True
+        # when the defaults are in place, replace only the handler that they installed
+        kept_handlers = [h for h in logging.getLogger().handlers if h is not _installed_handler]
+        if not _LOGGING_CONFIGURED:
+            kept_handlers = []
+        _apply_logging_configuration(log_format, log_level)
+        logging.getLogger().handlers += kept_handlers
+        _EXPLICITLY_CONFIGURED = True
 
 
 def _apply_logging_configuration(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
@@ -157,7 +162,9 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     """
     # auto-configure logging on first use
     if not _LOGGING_CONFIGURED:
-        _apply_logging_configuration()
+        with _CONFIG_LOCK:
+            if not _LOGGING_CONFIGURED:
+                _apply_logging_configuration()
 
     return cast(structlog.stdlib.BoundLogger, structlog.get_logger(name))
 
@@ -195,7 +202,9 @@ def _reset_logging_for_testing() -> None:
     Returns:
         None
     """
-    global _LOGGING_CONFIGURED, _EXPLICITLY_CONFIGURED
-    _LOGGING_CONFIGURED = False
-    _EXPLICITLY_CONFIGURED = False
-    structlog.reset_defaults()
+    global _LOGGING_CONFIGURED, _EXPLICITLY_CONFIGURED, _installed_handler
+    with _CONFIG_LOCK:
+        _LOGGING_CONFIGURED = False
+        _EXPLICITLY_CONFIGURED = False
+        _installed_handler = None
+        structlog.reset_defaults()
