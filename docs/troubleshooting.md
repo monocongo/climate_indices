@@ -1023,7 +1023,7 @@ result = indices.spi(
 
 **Warning:** `CalibrationPeriodClampedWarning: Calibration period 1981-2010 is not covered by the record, so the fit used 1990-2020 instead.`
 
-When only a boundary mass was counted, the message ends `so the zero mass was counted over 1990-2020 instead.` for gamma, and `so the missing boundary masses were counted over 1990-2020 instead.` for beta.
+When only a boundary mass was counted, the message ends `so the zero mass was counted over 1990-2020 instead.` for gamma, and `so each missing boundary mass was counted over 1990-2020 instead.` for beta.
 
 **Cause:** The requested calibration years are not all inside the input's years. The gamma, Pearson Type III, log-logistic, GEV and beta fits, the empirical ranking and SPAI clamp such a window: a window that starts inside the record and ends one year past it keeps its start and is cut at the last year, and any other window the record does not cover is replaced by the whole record. The same clamping applies when `fitting_params` supplies the gamma or beta `alpha` and `beta` but not `prob_zero`, or for beta not `prob_one`. Nothing is fitted then, but each missing mass is counted over the clamped years.
 

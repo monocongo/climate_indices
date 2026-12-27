@@ -252,7 +252,7 @@ def resolve(
         compute._warn_if_calibration_clamped(
             (period.start_year, period.end_year),
             (calibration_start_year, calibration_end_year),
-            usage="the missing boundary masses were counted over",
+            usage="each missing boundary mass was counted over",
         )
         calibration_values = values[period.rows, ...]
         if parameters["prob_zero"] is None:

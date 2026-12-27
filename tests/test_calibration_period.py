@@ -880,17 +880,17 @@ class TestCountsTheMassOverClampedYears:
         ("distribution", "masses", "counted"),
         [
             pytest.param(indices.Distribution.gamma, (), "the zero mass was counted over", id="gamma"),
-            pytest.param(indices.Distribution.beta, (), "the missing boundary masses were counted over", id="beta"),
+            pytest.param(indices.Distribution.beta, (), "each missing boundary mass was counted over", id="beta"),
             pytest.param(
                 indices.Distribution.beta,
                 ("prob_zero",),
-                "the missing boundary masses were counted over",
+                "each missing boundary mass was counted over",
                 id="beta-prob-zero",
             ),
             pytest.param(
                 indices.Distribution.beta,
                 ("prob_one",),
-                "the missing boundary masses were counted over",
+                "each missing boundary mass was counted over",
                 id="beta-prob-one",
             ),
         ],
