@@ -173,6 +173,36 @@ class TestLogLevelResolution:
         assert application_handler in root.handlers
         assert automatic_handler not in root.handlers
 
+    @pytest.mark.skipif(not hasattr(os, "fork"), reason="needs os.fork")
+    def test_forked_child_can_configure_while_parent_thread_holds_the_lock(self) -> None:
+        """A child forked while another thread configures logging does not inherit a held lock."""
+        script = "\n".join(
+            [
+                "import os, signal, threading, warnings",
+                "from climate_indices import configure_logging, logging_config",
+                "warnings.simplefilter('ignore')",
+                "held, release = threading.Event(), threading.Event()",
+                "def hold():",
+                "    with logging_config._LOGGING_LOCK:",
+                "        held.set()",
+                "        release.wait()",
+                "thread = threading.Thread(target=hold)",
+                "thread.start()",
+                "held.wait()",
+                "pid = os.fork()",
+                "if pid == 0:",
+                "    signal.alarm(5)",
+                "    configure_logging(log_level='DEBUG')",
+                "    os._exit(0)",
+                "_, status = os.waitpid(pid, 0)",
+                "release.set()",
+                "thread.join()",
+                "assert status == 0, 'the child did not finish'",
+            ]
+        )
+        completed = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+        assert completed.returncode == 0, completed.stderr
+
     def test_configure_logging_after_import_in_fresh_interpreter(self) -> None:
         """configure_logging() takes effect after importing climate_indices without resetting."""
         env = os.environ.copy()

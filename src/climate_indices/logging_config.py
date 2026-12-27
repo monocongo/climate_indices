@@ -34,7 +34,18 @@ _HANDLER_NAME = __name__
 # guard against double-configuration
 _LOGGING_CONFIGURED = False
 _LOGGING_EXPLICITLY_CONFIGURED = False
-_LOGGING_LOCK = threading.Lock()
+# reentrant, so that a signal handler that interrupts the configuration cannot deadlock on it
+_LOGGING_LOCK = threading.RLock()
+
+
+def _renew_lock_after_fork() -> None:
+    """Give a forked child its own lock, because the thread that held the parent's lock is gone."""
+    global _LOGGING_LOCK
+    _LOGGING_LOCK = threading.RLock()
+
+
+if hasattr(os, "register_at_fork"):  # not on Windows
+    os.register_at_fork(after_in_child=_renew_lock_after_fork)
 
 
 def _resolve_log_level(log_level: object) -> int:
