@@ -1,4 +1,4 @@
-% budget: 380
+% budget: 390
 % Sources: #1644 outline; VALIDATION.md for every evidence class. scPDSI: no validation claim (#1765, #1740). No sensitivity study (#1634).
 \section{Limitations}\label{sec:limitations}
 Agreement has a different meaning in each experiment.
@@ -12,8 +12,9 @@ Library-generated fixtures provide regression coverage only.
 The tests of establishment and abatement concern a specific set of inputs and duration factors. They cannot determine the most useful threshold for a water-management decision, or establish the source of every disagreement after several months of a spell.
 
 % ledger-allow: 3.4 1765
-Experimental since release 3.4, the library's self-calibrating PDSI (scPDSI) follows the Wells lineage through the Sibada port; its provenance and redistribution questions remain separate from this evaluation.
-A clean-room rewrite is planned (issue 1765 of the repository), we have adopted no external product to validate it, the three-pass rescaling policy stands, and the global characterization is deferred.
+In release 3.4.1 the library's self-calibrating PDSI (scPDSI), experimental since release 3.4, follows the Wells lineage through the Sibada port; its provenance and redistribution questions remain separate from this evaluation.
+After that release a clean-room rewrite replaced its core (issue 1765 of the repository) and reduced three rescaling passes to one.
+We have adopted no external product to validate either version, and the global characterization is deferred.
 The accompanying comparison report retains the registered self-calibrating hypotheses. We draw no validation conclusion for scPDSI here.
 
 The public Fortran source also uses a Julian leap rule and has synchronization and missing-temperature checks that appear defective on inspection. We did not exercise those checks.

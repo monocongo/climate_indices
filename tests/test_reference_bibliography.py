@@ -21,6 +21,7 @@ VERIFIER = RESEARCH / "verify_references.py"
 EXPECTED_KEYS = frozenset(
     {
         "adams2018",
+        "adams2026",
         "allen2025",
         "alley1984",
         "begueria2014",

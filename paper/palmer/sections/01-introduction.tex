@@ -1,6 +1,6 @@
-% budget: 683
+% budget: 740
 % Sources: docs/research/reference-papers/literature.md (Manuscript 2), docs/research/reference-papers/portfolio.md (working claim).
-% ledger-allow: 1895 2022
+% ledger-allow: 1895 2022 3.4
 \section{Introduction}\label{sec:introduction}
 The Palmer Drought Severity Index (PDSI) and its relatives remain in operational use in the United States.
 The National Centers for Environmental Information (NCEI) publish, in the nClimDiv dataset \citep{vose2014}, the PDSI, the Palmer Hydrological Drought Index (PHDI), the Palmer Modified Drought Index (PMDI) and the Palmer Z-Index for every contiguous-U.S.\ division, and the computation traces to Palmer's report \citep{palmer1965}.
@@ -36,3 +36,8 @@ The scope is the standard family: the PDSI, the PHDI, the PMDI and the Z-Index.
 The computation is described in Section~\ref{sec:algorithm}, its implementation in Python and Rust in Section~\ref{sec:implementation}, and a demonstration on a continental grid in Section~\ref{sec:demonstration}.
 The self-calibrating index of the same library is outside every claim made here; Section~\ref{sec:limitations} gives its status.
 For the divisional comparison the calibration period is \ledger{calibration-start}--\ledger{calibration-end}, the period that NCEI documents for its divisional product.
+
+Statements about the library refer to release 3.4.1 \citep{adams2026}.
+The studies on the climate divisions first ran on earlier revisions.
+We repeated them on that release, and no result changed.
+The timings (Section~\ref{sec:performance}) and the gridded calculation (Section~\ref{sec:demonstration}) were not repeated.

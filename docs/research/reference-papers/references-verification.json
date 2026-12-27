@@ -9,6 +9,13 @@
       "year": "2018",
       "checked": "2026-12-24"
     },
+    "adams2026": {
+      "check": "record",
+      "record_url": "https://doi.org/10.5281/zenodo.25668964",
+      "record_states": "Zenodo record 25668964, read through the Zenodo API: 'climate_indices v3.4.1', resource type software, publication date 2026-12-26, creator James Adams, licence BSD-3-Clause, version DOI 10.5281/zenodo.25668964, concept DOI 10.5281/zenodo.25668963. The entry has no doi field because that field is checked against Crossref, and this DOI is not a Crossref record.",
+      "year": "2026",
+      "checked": "2026-12-27"
+    },
     "allen2025": {
       "check": "crossref",
       "doi": "10.32614/rj-2024-038",

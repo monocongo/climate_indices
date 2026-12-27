@@ -1,13 +1,13 @@
 % budget: 888
 % Sources: docs/research/reference-papers/palmer-recursion-divergence.md, pdi-f-fidelity.md (section 4.4), tests/test_palmer_literature.py.
-% ledger-allow: 1e-9 1e-5 1 -2 2 3 0.897 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 0.02 0.025 1891 12 100
+% ledger-allow: 3.4 1e-9 1e-5 1 -2 2 3 0.897 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 0.02 0.025 1891 12 100
 \section{The recursion divergence}\label{sec:divergence}
 The comparisons above vary many details at once. This controlled experiment varies only the recursion; the Wells rules with Palmer's factors are not the published self-calibrating index.
 We compared the library's \texttt{pdi.f} and Wells ports.
 Both used the library's Z-Index for each of the \ledger{divisions} divisions and Palmer's national duration factors.
 We committed the hypotheses and thresholds before the analysis.
 Recorded deviations added two mechanisms after a first run left some episodes unexplained, and redefined two of the statistics; no threshold changed.
-One of the two, an end-of-record rule, has since been removed from the library (Section~\ref{sec:implementation}). We report a rerun on the current code, which changes no verdict.
+One of the two, an end-of-record rule, has since been removed from the library (Section~\ref{sec:implementation}). We report a rerun, identical on release 3.4.1, which changes no verdict.
 A month disagrees when the two PDSI values differ by more than $1\times10^{-9}$.
 
 The recursions disagree in \ledger{diverge-disagreeing} of \ledger{diverge-months} division-months, \ledger{diverge-rate-short}\%, by up to about \ledger{diverge-max-abs-diff-short} PDSI units.
