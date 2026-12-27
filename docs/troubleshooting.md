@@ -19,6 +19,15 @@ The `climate_indices` library includes comprehensive validation and error handli
 
 This guide organizes errors by category (input types, coordinates, distribution fitting, etc.) and provides working code examples for each resolution.
 
+The shorter examples leave out these imports, and use names such as `precip_da` for your own data:
+
+```python
+import climate_indices
+import xarray as xr
+from climate_indices import compute
+from climate_indices.drought import indices
+```
+
 **Related Documentation:**
 
 - {doc}`xarray_migration` — Migration guide with additional xarray-specific pitfalls
@@ -716,9 +725,9 @@ spi_3 = climate_indices.spi(precip_da, scale=3, ...)   # 3-month (seasonal)
 spi_6 = climate_indices.spi(precip_da, scale=6, ...)   # 6-month
 spi_12 = climate_indices.spi(precip_da, scale=12, ...) # 12-month (annual)
 
-# daily scales are counted in days (1-2196)
+# daily scales are counted in days (1-2196) and need daily data
 spi_90 = climate_indices.spi(
-    precip_da, scale=90, distribution=indices.Distribution.gamma, periodicity=compute.Periodicity.daily
+    daily_precip_da, scale=90, distribution=indices.Distribution.gamma, periodicity=compute.Periodicity.daily
 )  # 90-day
 ```
 :::

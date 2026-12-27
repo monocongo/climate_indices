@@ -17,6 +17,8 @@ from climate_indices.drought import indices
 
 _DOCS = Path(__file__).resolve().parents[1] / "docs"
 _MODULES = {"climate_indices": climate_indices, "indices": indices}
+# stands for the arguments that an example leaves out with ``...``
+_OMITTED = "__omitted__"
 
 
 def _documented_calls(page: str) -> list[tuple[int, ast.Call]]:
@@ -25,8 +27,8 @@ def _documented_calls(page: str) -> list[tuple[int, ast.Call]]:
     calls = []
     for block in re.finditer(r"```python\n(.*?)\n```", text, re.DOTALL):
         first_line = text.count("\n", 0, block.start(1))
-        # ``f(x, scale=1, ...)`` is not valid Python, so write the omitted arguments as ``**omitted``
-        code = block.group(1).replace(", ...)", ", **omitted)")
+        # ``f(x, scale=1, ...)`` is not valid Python, so write the omitted arguments as ``**__omitted__``
+        code = block.group(1).replace(", ...)", f", **{_OMITTED})")
         for node in ast.walk(ast.parse(code)):
             if (
                 isinstance(node, ast.Call)
@@ -39,9 +41,16 @@ def _documented_calls(page: str) -> list[tuple[int, ast.Call]]:
 
 
 def _accepts(function: Callable[..., Any], call: ast.Call) -> bool:
-    """Tell if one of the function's signatures takes the call's arguments."""
-    keywords = {keyword.arg: None for keyword in call.keywords if keyword.arg is not None}
-    shortened = len(keywords) < len(call.keywords)
+    """Tell if one of the function's signatures takes the call's arguments.
+
+    Only the ``...`` of an example may stand for missing arguments. Any other unpacking hides the arguments from this
+    check, and a repeated keyword is a SyntaxError that ``ast.parse`` lets through, so neither is accepted.
+    """
+    written = [keyword for keyword in call.keywords if ast.unparse(keyword) != f"**{_OMITTED}"]
+    shortened = len(written) < len(call.keywords)
+    keywords = {keyword.arg: None for keyword in written if keyword.arg is not None}
+    if len(keywords) < len(written) or any(isinstance(arg, ast.Starred) for arg in call.args):
+        return False
     # the xarray signature, with fewer required arguments, is an overload
     for candidate in typing.get_overloads(inspect.unwrap(function)) or [function]:
         signature = inspect.signature(candidate)
@@ -66,4 +75,25 @@ def test_documented_calls_match_the_signature(page: str) -> None:
         if not _accepts(getattr(_MODULES[call.func.value.id], call.func.attr), call)
     ]
 
-    assert not rejected, "calls that raise TypeError:\n" + "\n".join(rejected)
+    assert not rejected, "calls that do not match the signature:\n" + "\n".join(rejected)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "accepted"),
+    [
+        ("x, scale=6, distribution=d", True),
+        (f"x, scale=6, **{_OMITTED}", True),
+        ("x, scale=6", False),
+        ("x, scale=6, distribution=d, typo=1", False),
+        (f"x, typo=1, **{_OMITTED}", False),
+        ("x, scale=6, scale=12, distribution=d", False),
+        ("x, scale=6, **{}", False),
+        ("x, scale=6, distribution=d, **options", False),
+        ("*arguments, scale=6, distribution=d", False),
+    ],
+)
+def test_check_rejects_calls_that_fail(arguments: str, accepted: bool) -> None:
+    """A repeated, unknown or missing argument is rejected, and so is one hidden by unpacking."""
+    call = ast.parse(f"climate_indices.spi({arguments})", mode="eval").body
+    assert isinstance(call, ast.Call)
+    assert _accepts(climate_indices.spi, call) is accepted
