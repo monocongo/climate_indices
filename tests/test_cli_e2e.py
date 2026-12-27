@@ -1098,7 +1098,7 @@ def _monthly_index_arguments(index, input_path, output_base) -> list[str]:
     return _spi_arguments(input_path, output_base)
 
 
-def _write_monthly_input(path, time, index) -> None:
+def _write_monthly_input(path, time, index, engine=None) -> None:
     if index == "pet":
         # PET reads a per-division latitude variable from divisions input
         xr.Dataset(
@@ -1107,12 +1107,12 @@ def _write_monthly_input(path, time, index) -> None:
                 "lat": (("division",), [_LATITUDES[0]]),
             },
             coords={"division": [_DIVISION], "time": time},
-        ).to_netcdf(path)
+        ).to_netcdf(path, engine=engine)
         return
     xr.Dataset(
         {"precip": (("time",), np.ones(time.size), {"units": "mm"})},
         coords={"time": time},
-    ).to_netcdf(path)
+    ).to_netcdf(path, engine=engine)
 
 
 @pytest.mark.parametrize("index", ["spi", "pet"])
@@ -1221,7 +1221,35 @@ def test_monthly_input_without_dates_is_rejected(tmp_path):
     _write_monthly_input(input_path, time, "pet")
 
     arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_integer_time")
-    with pytest.raises(ValueError, match="must hold dates, not int64 values"):
+    # the scipy/NetCDF3 fallback stores the same coordinate as int32
+    with pytest.raises(ValueError, match=r"must hold dates, not int(32|64) values"):
+        main(arguments)
+
+
+@pytest.mark.parametrize("engine", [None, "scipy"])
+def test_monthly_input_without_dates_is_rejected_at_either_stored_width(tmp_path, engine):
+    """The error names the stored integer width, int32 on the scipy/NetCDF3 fallback and int64 otherwise."""
+    if engine == "scipy" and "scipy" not in xr.backends.list_engines():
+        pytest.skip("scipy netCDF engine is not installed")
+    time = np.array([year * 100 + month for year in (1981, 1982) for month in range(1, 13)])
+    input_path = tmp_path / "input_integer_time.nc"
+    _write_monthly_input(input_path, time, "pet", engine=engine)
+    with xr.open_dataset(input_path) as dataset:
+        stored = dataset["time"].dtype
+
+    arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_integer_time")
+    with pytest.raises(ValueError, match=rf"must hold dates, not {stored} values"):
+        main(arguments)
+
+
+def test_monthly_input_with_an_empty_time_axis_is_rejected(tmp_path):
+    """An empty time coordinate is a ValueError naming the problem, not a raw IndexError."""
+    time = xr.date_range("1981-01-01", periods=0, freq="MS")
+    input_path = tmp_path / "input_empty_time.nc"
+    _write_monthly_input(input_path, time, "pet")
+
+    arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_empty_time")
+    with pytest.raises(ValueError, match="must contain at least one time value"):
         main(arguments)
 
 

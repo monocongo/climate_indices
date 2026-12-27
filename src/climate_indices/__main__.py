@@ -860,9 +860,11 @@ def _validate_monthly_start(dataset: xr.Dataset) -> None:
     here rather than miscomputing.
 
     :param dataset: the input dataset whose time coordinate defines the start month
-    :raise ValueError: if the time values are not dates, the first is not in January, or a month is missing
+    :raise ValueError: if there are no time values, the values are not dates, the first is not in January, or a month is missing
     """
     time = dataset["time"]
+    if time.size == 0:
+        raise ValueError("Monthly input time coordinate must contain at least one time value")
     if isinstance(time.values[0], str):
         # ISO date strings carry a month to check, although xarray leaves them undecoded
         time = time.astype("datetime64[s]")
