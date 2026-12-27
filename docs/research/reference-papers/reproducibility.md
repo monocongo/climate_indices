@@ -27,7 +27,7 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 
 `Form` is one of:
 
-- **shipped:** committed, so it travels with the software archive and the bundle.
+- **shipped:** committed, so it travels with the software archive, the bundle or both.
 - **derived records only:** the records and digests are committed; the data are not.
 - **retrieval + digest:** not committed; a script or link fetches it from the provider, and a recorded digest checks it.
 - **retrieval + commit pin:** not committed; a clone at a pinned commit fetches it, and no content digest checks it.
@@ -116,7 +116,6 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 - **I11 to I12b.** The pinned bytes (I11, I12) cannot be downloaded again. The gridded study ran on the 2026-11 copies (I11b, I12b). NOAA replaced both live objects on 2026-12-12, so those copies exist only on the maintainer's machine (the second-machine rerun uploads them). The tier content digest matched both earlier pairs, so a download is accepted when `intercomparison/t4_nclimgrid.py prepare` (the `verify` and `prepare` commands, with `--prcp` and `--tavg`, are in [the T4 section](inputs.md#t4-nclimgrid-conus)) reports that digest. Which copies to deposit, about 3.3 GB each pair, is the maintainer's decision.
 - **I13.** Read the ScienceBase item page before any deposit.
 - **I15 to I19.** I15 and I16 are downloaded and checked by digest; I17 to I19 are cloned at the pinned commit. None is redistributed, and their licences stay as recorded.
-- **Bundle tag.** A bundle cut from `v3.4.1` leaves out two things that are newer than the tag: the DOI in `CITATION.cff`, and the records of the studies repeated on that release, which [step 5 of the sheet](#all-palmer-studies-at-one-release-tag) stores on a later branch. Whether to cut it from a later tag is the maintainer's decision.
 - **Tag archive (E1).** The Zenodo archive of `v3.4.1` carries `tests/fixture/`, and some trees there are under other terms: `nclimgrid_awc/` is CC BY-NC 4.0, `speibase/` is unresolved between ODbL 1.0 and CC BY 4.0, and the `sc*` oracle arrays derive from GPL-3 code. The record's licence field says BSD-3-Clause only. Its description, which Zenodo took from `CITATION.cff`, says that some fixtures have other terms or none recorded, and points to this file. Whether to add the other licences to the record is the maintainer's decision.
 - **R-rows.** Results are the project's own output. The gridded manifests hold digests and counts, not nClimGrid values. The maintainer chose to [archive the recipe and checksums](gridded-palmer-conus.md#archiving-and-redistribution) for R24. R28 to R32 document the [second-machine reproduction](gridded-palmer-conus.md#second-machine-results). The gridded figures no longer need R24: they are drawn from the extract R27 and the divisional record R19.
 
@@ -265,16 +264,23 @@ The figure and table pipeline is REFIMPL-40, #1642. The digests are of the files
 
 ## Bundle recipe
 
-The bundle is the research layer: recipes, tier records, studies, stored results and the environment files. It leaves out everything else that the software version archives (`src/`, `crates/`, `tests/`, `hatch_build.py`, `README.md` and the rest of `docs/`), and the fixtures dataset holds the Paper B trees of `tests/fixture/`. A reader unpacks the bundle at the root of a checkout of the software version with `tar -xzf <bundle>.tar.gz --strip-components=1`, and the fixtures dataset into `tests/fixture/`.
+The bundle is the research layer: recipes, tier records, studies, stored results and the inventory's test. It leaves out everything else that the software version archives (`src/`, `crates/`, the rest of `tests/`, the environment files, `hatch_build.py`, `README.md` and the rest of `docs/`), and the fixtures dataset holds the Paper B trees of `tests/fixture/`. A reader unpacks the bundle at the root of a checkout of the software version with `tar -xzf <bundle>.tar.gz --strip-components=1`, and the fixtures dataset into `tests/fixture/`.
 
-Cut it from the release tag, on a clean clone. Depositing it is a maintainer step. The parentheses make a subshell that stops at the first failure, including one inside the checksum pipeline, so a missing `TAG` cannot leave a partial `SHA256SUMS`, and a rerun starts clean:
+Cut it from a research tag on `main`, not from the release tag (maintainer decision, 2026-12-26). The `v3.4.1` tag is older than the DOI in `CITATION.cff` and than the records of the studies repeated on that release, which [step 5 of the sheet](#all-palmer-studies-at-one-release-tag) stores later. The bundle still cites the version DOI of `v3.4.1`, the code that the studies ran on.
+
+- **When:** once `main` has every Paper B record, the repeated gridded run included, and before a release-prep commit changes the version in `CITATION.cff`.
+- **Name:** `paper-b/1`, like the pre-registration tags. It starts neither release workflow.
+- **No GitHub release:** push the tag only. Zenodo would archive a GitHub release as a new version of the software.
+- **Environment files:** `pyproject.toml`, `uv.lock`, `Cargo.toml`, `Cargo.lock` and `rust-toolchain.toml` come with the checkout of the software version, so a later lock file cannot replace the one that the studies used.
+
+Run this on a clean clone. Tagging and depositing are maintainer steps. The parentheses make a subshell that stops at the first failure, including one inside the checksum pipeline, so a missing `TAG` cannot leave a partial `SHA256SUMS`, and a rerun starts clean:
 
 ```bash
 (
   set -euo pipefail
-  TAG="${TAG:?set TAG to the release tag}"
-  BUNDLE="climate_indices-reproducibility-$TAG"
-  PATHS=(docs/research/reference-papers intercomparison scripts benchmarks LICENSE CITATION.cff pyproject.toml uv.lock Cargo.toml Cargo.lock rust-toolchain.toml)
+  TAG="${TAG:?set TAG to the research tag}"
+  BUNDLE="climate_indices-reproducibility-${TAG//\//-}"
+  PATHS=(docs/research/reference-papers intercomparison scripts benchmarks tests/test_reproducibility_inventory.py LICENSE CITATION.cff)
   git archive --format=tar.gz --prefix="$BUNDLE/" --output="$BUNDLE.tar.gz" "$TAG" -- "${PATHS[@]}"
   rm -rf "$BUNDLE.d"
   mkdir "$BUNDLE.d"
@@ -283,7 +289,7 @@ Cut it from the release tag, on a clean clone. Depositing it is a maintainer ste
 )
 ```
 
-To verify a deposit, put the tarball and `SHA256SUMS` in one directory, extract the tarball, and run `(cd climate_indices-reproducibility-<tag> && shasum -a 256 -c ../SHA256SUMS)`.
+To verify a deposit, put the tarball and `SHA256SUMS` in one directory, extract the tarball, and run `(cd climate_indices-reproducibility-<tag> && shasum -a 256 -c ../SHA256SUMS)`, with `-` for the `/` in the tag.
 
 Deposit the tarball and `SHA256SUMS`, list the software version DOI and the fixtures dataset DOI as related identifiers, and then write the bundle DOI into the Availability Statement. I4, I5, I11, I11b, I12 and I12b are not in the repository, so `PATHS` cannot carry them; whether the maintainer adds those files is the decision under "Before depositing".
 
