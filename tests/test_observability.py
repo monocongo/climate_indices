@@ -271,6 +271,65 @@ class TestLogLevelResolution:
         assert logging.getLogger().level == logging.DEBUG
         assert len(logging.getLogger().handlers) == 1
 
+    def test_reinit_config_lock_after_fork_replaces_held_lock(self) -> None:
+        """After a fork, the child gets a fresh lock instead of inheriting a held one."""
+        original_lock = logging_config._CONFIG_LOCK
+        with original_lock:
+            logging_config._reinit_config_lock_after_fork()
+            assert logging_config._CONFIG_LOCK is not original_lock
+            assert not logging_config._CONFIG_LOCK.locked()
+            configure_logging(log_level="DEBUG")
+        assert logging.getLogger().level == logging.DEBUG
+
+    def test_configure_logging_fast_path_skips_lock_when_already_configured(self) -> None:
+        """Repeated configure_logging() calls return without acquiring _CONFIG_LOCK."""
+        configure_logging(log_level="INFO")
+        with logging_config._CONFIG_LOCK:
+            configure_logging(log_level="DEBUG")
+        assert logging.getLogger().level == logging.INFO
+
+    @pytest.mark.skipif(
+        not (hasattr(os, "fork") and hasattr(os, "register_at_fork")),
+        reason="requires POSIX fork",
+    )
+    def test_configure_logging_does_not_deadlock_after_fork_with_held_lock(self) -> None:
+        """A forked child can configure logging even if the parent held _CONFIG_LOCK."""
+        script = """
+import logging
+import os
+import climate_indices
+from climate_indices import logging_config
+
+logging_config._CONFIG_LOCK.acquire()
+try:
+    pid = os.fork()
+except BaseException:
+    logging_config._CONFIG_LOCK.release()
+    raise
+
+if pid == 0:
+    try:
+        climate_indices.configure_logging(log_level="DEBUG")
+        code = 0 if logging.getLogger().level == logging.DEBUG else 1
+    except Exception:
+        code = 2
+    os._exit(code)
+
+logging_config._CONFIG_LOCK.release()
+_, status = os.waitpid(pid, 0)
+if os.waitstatus_to_exitcode(status) != 0:
+    raise SystemExit(1)
+"""
+        env = {name: value for name, value in os.environ.items() if name != ENV_LOG_LEVEL}
+        subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=10.0,
+            check=True,
+        )
+
     def test_explicit_call_takes_effect_after_import(self) -> None:
         """In a new process, configure_logging() works after the package is imported.
 

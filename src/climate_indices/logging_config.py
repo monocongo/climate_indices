@@ -38,6 +38,16 @@ _installed_handler: logging.Handler | None = None
 _CONFIG_LOCK = threading.Lock()
 
 
+def _reinit_config_lock_after_fork() -> None:
+    """Replace ``_CONFIG_LOCK`` in forked children so an inherited held lock cannot deadlock."""
+    global _CONFIG_LOCK
+    _CONFIG_LOCK = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reinit_config_lock_after_fork)
+
+
 def configure_logging(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
     """
     Configure structlog to emit either console-friendly or JSON logs.
@@ -60,6 +70,9 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
         None
     """
     global _EXPLICITLY_CONFIGURED
+    if _EXPLICITLY_CONFIGURED:
+        return
+
     with _CONFIG_LOCK:
         if _EXPLICITLY_CONFIGURED:
             return
