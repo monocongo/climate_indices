@@ -88,15 +88,17 @@ independently held-out data.
 
 To standardize new data against a fit computed once — a projection run, or a rerun
 that must not refit — compute the parameters and pass them as `fitting_params`
-(gamma: `alpha` and `beta`; Pearson: `prob_zero`, `loc`, `scale`, `skew`; beta:
-`alpha`, `beta`, `prob_zero`, `prob_one`).
+(gamma: `alpha`, `beta`, `prob_zero`; Pearson: `prob_zero`, `loc`, `scale`, `skew`;
+beta: `alpha`, `beta`, `prob_zero`, `prob_one`).
 {doc}`workflow-examples` has the fit-and-reuse example and the scale-matching
-caveat. Two limits apply. A reused gamma fit fixes the continuous part of the
+caveat. Two limits apply. Gamma `alpha` and `beta` fix the continuous part of the
 distribution only; the zero mass is counted from the values each call receives
 unless the saved `fitting_params` also carries `prob_zero` (or the deprecated
 `probabilities_of_zero`), which then sets the mass too and makes the gamma set
-complete (ADR-0015). And per-cell parameter arrays align only on the NumPy API or
-on a whole-grid in-memory call:
+complete (ADR-0015). Without it, a call whose record does not cover the
+calibration period, as in most projection runs, counts the mass over other years
+and emits `CalibrationPeriodClampedWarning`. And per-cell parameter arrays align
+only on the NumPy API or on a whole-grid in-memory call:
 the xarray adapter passes one `fitting_params` value to every Dask block, so a
 Dask run should reuse period-only parameters, or let each block fit.
 

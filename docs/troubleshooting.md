@@ -1023,9 +1023,11 @@ result = indices.spi(
 
 **Warning:** `CalibrationPeriodClampedWarning: Calibration period 1981-2010 is not covered by the record, so the fit used 1990-2020 instead.`
 
-**Cause:** The requested calibration years are not all inside the input's years. The gamma, Pearson Type III, log-logistic, GEV and beta fits, the empirical ranking and SPAI clamp such a window: a window that starts inside the record and ends one year past it keeps its start and is cut at the last year, and any other window the record does not cover is replaced by the whole record.
+When only a boundary mass was counted, the message ends `so the zero mass was counted over 1990-2020 instead.` for gamma, and `so the missing boundary masses were counted over 1990-2020 instead.` for beta.
 
-**Impact:** The result is valid, but it was calibrated on the years the warning names, not the years you asked for. The xarray result's `calibration_year_initial` and `calibration_year_final` attributes hold the years the fit used, and the warning's `requested_years` and `effective_years` attributes hold both windows.
+**Cause:** The requested calibration years are not all inside the input's years. The gamma, Pearson Type III, log-logistic, GEV and beta fits, the empirical ranking and SPAI clamp such a window: a window that starts inside the record and ends one year past it keeps its start and is cut at the last year, and any other window the record does not cover is replaced by the whole record. The same clamping applies when `fitting_params` supplies the gamma or beta `alpha` and `beta` but not `prob_zero`, or for beta not `prob_one`. Nothing is fitted then, but each missing mass is counted over the clamped years.
+
+**Impact:** The result is valid, but the fit, or each missing boundary mass, comes from the years the warning names, not the years you asked for. Supplied `alpha` and `beta` are used unchanged. The xarray result's `calibration_year_initial` and `calibration_year_final` attributes hold the years used, and the warning's `requested_years` and `effective_years` attributes hold both windows.
 
 **Solution:** Request a window inside the record, or accept the years the warning names:
 
@@ -1038,6 +1040,8 @@ result = indices.spi(
     calibration_year_final=2020,  # the record's last year
 )
 ```
+
+If you supply `alpha` and `beta`, add the masses that belong to them to `fitting_params`: `prob_zero` for gamma, and `prob_zero` and `prob_one` for beta. A complete set counts nothing from the record, so it emits no warning.
 
 ### MissingDataWarning
 

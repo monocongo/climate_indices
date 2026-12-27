@@ -56,10 +56,11 @@ rejects unrecognized declarations.
 - The calibration period is the baseline the index is fitted or ranked
   against, and it must fall inside the input's year coverage. A window the
   record does not cover is clamped by the gamma, Pearson Type III, log-logistic,
-  GEV and beta fits, the empirical ranking and SPAI, which emit
-  `CalibrationPeriodClampedWarning`, and the xarray result's
+  GEV and beta fits, the empirical ranking and SPAI, and by the count of a
+  boundary mass that supplied gamma or beta `alpha` and `beta` leave out. Each
+  emits `CalibrationPeriodClampedWarning`, and the xarray result's
   `calibration_year_initial` and `calibration_year_final` attributes name the
-  years the fit used.
+  years used.
 - Distribution fitting can emit `ShortCalibrationWarning` for periods shorter
   than 30 years. It can also warn about fitting reliability when more than 20%
   of the calibration values are missing.
