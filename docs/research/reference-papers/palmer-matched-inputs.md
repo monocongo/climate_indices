@@ -114,6 +114,6 @@ The one-run variant also starts with the soil full, in place of the package's te
 
 Amendment of 2026-12-26. The four studies were run again at the release tag `v3.4.1` (`e27bcd9a876d152bc6275bd92c6f976d0b40edc4`), with a clean tree, on the platform and compiler named at the top. Each record differs from the one above in two fields, the commit and the digest of `uv.lock`, so every number in this report stands. For 1895-2022 no month of the four indices differs from the product by more than 0.0051. To November 2026, 137 PDSI and 3 PHDI months differ.
 
-The inputs are the same archived files, stamped 2026-12-07. NCEI's `procdate.txt` still gave that date on the day of the rerun. NCEI replaces these files every month, and this study stays on this release.
+The inputs are the same archived files, with the digests of section 3: the nClimDiv files stamped 2026-12-07, and the constants files and programs. NCEI's `procdate.txt` still gave that date on the day of the rerun. NCEI replaces the nClimDiv files every month, and this study stays on this release.
 
 The rerun shows that a released version gives the recorded numbers. It adds no evidence about the agreement itself. The new records are beside the originals, with `-v3.4.1` in their names; the paper reads the originals. The commands are in the [command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag).
