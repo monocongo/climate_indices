@@ -977,6 +977,26 @@ def transform_fitted_pearson(
     )
 
 
+def _warn_if_calibration_clamped(
+    used_years: tuple[int, int], requested_years: tuple[int, int], usage: str = "the fit used"
+) -> None:
+    """Warn when the record did not cover the requested period, so other years were used (#1050).
+
+    ``usage`` says what the years were used for; it is followed by the years in the message.
+    """
+    if not _FIT_WARNINGS_ENABLED.get() or requested_years == used_years:
+        return
+    warnings.warn(
+        CalibrationPeriodClampedWarning(
+            f"Calibration period {requested_years[0]}-{requested_years[1]} is not covered by "
+            f"the record, so {usage} {used_years[0]}-{used_years[1]} instead.",
+            requested_years=requested_years,
+            effective_years=used_years,
+        ),
+        stacklevel=4,
+    )
+
+
 def _check_calibration_data_quality(
     calibration_values: np.ndarray,
     calibration_start_year: int,
@@ -998,18 +1018,7 @@ def _check_calibration_data_quality(
     """
     if not _FIT_WARNINGS_ENABLED.get():
         return
-    # a window the record did not cover is fitted as other years than the ones requested
-    if requested_years != (calibration_start_year, calibration_end_year):
-        used = (calibration_start_year, calibration_end_year)
-        warnings.warn(
-            CalibrationPeriodClampedWarning(
-                f"Calibration period {requested_years[0]}-{requested_years[1]} is not covered by "
-                f"the record, so the fit used {used[0]}-{used[1]} instead.",
-                requested_years=requested_years,
-                effective_years=used,
-            ),
-            stacklevel=3,
-        )
+    _warn_if_calibration_clamped((calibration_start_year, calibration_end_year), requested_years)
 
     # check calibration period length
     actual_years = (calibration_end_year - calibration_start_year) + 1

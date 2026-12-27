@@ -187,7 +187,8 @@ def resolve(
         values = np.ma.filled(values.astype(float), np.nan)
     alphas = params.get("alpha")
     betas = params.get("beta")
-    if alphas is None or betas is None:
+    fitted = alphas is None or betas is None
+    if fitted:
         alphas, betas = compute.gamma_parameters(
             values, data_start_year, calibration_start_year, calibration_end_year, periodicity
         )
@@ -197,6 +198,13 @@ def resolve(
         period = resolve_calibration_period(
             data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
         )
+        # a fit has already warned about a clamped period
+        if not fitted:
+            compute._warn_if_calibration_clamped(
+                (period.start_year, period.end_year),
+                (calibration_start_year, calibration_end_year),
+                usage="the zero mass was counted over",
+            )
         probabilities_of_zero = compute._calibration_probabilities_of_zero(values[period.rows, ...])
 
     return {"alpha": alphas, "beta": betas, "prob_zero": probabilities_of_zero}, None
