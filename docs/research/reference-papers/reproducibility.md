@@ -126,7 +126,7 @@ Zenodo takes one licence for the software record, BSD-3-Clause, from `CITATION.c
 | --- | --- | --- |
 | BSD-3-Clause | the library, with the code from Cephes, SciPy, NumPy and PyETo | `LICENSE`, `THIRD_PARTY_NOTICES.md` |
 | BSL-1.0 | the Boost.Math Lanczos coefficients in `crates/climate-indices/src/special/mod.rs` | `THIRD_PARTY_NOTICES.md` |
-| MIT | adapted code in `scripts/prepare_compound_reference_fixture.py` | `tests/fixture/compound/NOTICE` |
+| MIT | adapted code in `scripts/prepare_compound_reference_fixture.py`, and the values in `tests/fixture/flood/` | `tests/fixture/compound/NOTICE`, `tests/fixture/flood/provenance.json` |
 | CC BY 4.0 | the input data in `tests/fixture/compound/`, the University of Reading series in `tests/fixture/energy_sei/`, `tests/fixture/hdw_srock_cedar/reference_daily.csv`, `tests/fixture/cff-1.2.0/schema.json` and `notebooks/fixtures/energy_era5_1991_2020.nc` | the `provenance.json` or `NOTICE` of each, and `notebooks/fixtures/energy_era5_README.md` |
 | CC BY-NC 4.0 | `tests/fixture/nclimgrid_awc/` | its `provenance.json` |
 | OGL v3.0 | `tests/fixture/speibase_cru_ts/`, and the cells chosen from CRU TS in `intercomparison/inputs/t3/` | the `provenance.json` of each |
@@ -134,12 +134,12 @@ Zenodo takes one licence for the software record, BSD-3-Clause, from `CITATION.c
 
 Not listed, and disclosed in the description instead:
 
-- **GPL-3.** The archive holds outputs of GPL programs, among them the `sc*` arrays in `tests/fixture/palmer/`, and none of their source. The project's own `scpdsi()` was written with reference to GPL-3 source, and its licence terms are undetermined (`docs/licensing.md`, #1765).
+- **GPL.** The archive holds numerical outputs of programs under GPL-2.0, GPL (>= 2) and GPL-3, and none of their source. The outputs are the `sc*` arrays in `tests/fixture/palmer/`, and files in `cffwis_vwp1985/`, `energy_sei/`, `spei_loglogistic/` and `zero_handling/`. The project's own `scpdsi()` was written with reference to GPL-3 source, and its licence terms are undetermined (`docs/licensing.md`, #1765).
 - **No recorded terms.** Some fixtures and input series have none, for example the `temp` series of I2.
 
-Zenodo fills the description from the abstract in `CITATION.cff`, which names BSL-1.0 and says that some fixtures have other terms, but not which. Append this text to the description on Zenodo by hand:
+Zenodo fills the description from the abstract in `CITATION.cff`, which names BSL-1.0, says that some fixtures have other terms or none recorded, and points to this file. It does not name the licences. Append this text to the description on Zenodo by hand:
 
-> The library is BSD-3-Clause AND BSL-1.0. The other licences cover only these files: MIT, `scripts/prepare_compound_reference_fixture.py`; CC BY 4.0, the input data in `tests/fixture/compound`, the University of Reading series in `tests/fixture/energy_sei`, `tests/fixture/hdw_srock_cedar/reference_daily.csv`, `tests/fixture/cff-1.2.0/schema.json` and `notebooks/fixtures/energy_era5_1991_2020.nc`; CC BY-NC 4.0, `tests/fixture/nclimgrid_awc`; OGL v3.0, `tests/fixture/speibase_cru_ts` and `intercomparison/inputs/t3`; ODbL 1.0, `tests/fixture/speibase`. The self-calibrating Palmer code (`scpdsi`) was written with reference to GPL-3 source, and its licence terms are undetermined; see `docs/licensing.md`. Some fixtures and input series have no recorded terms; see their `provenance.json` files.
+> The library is BSD-3-Clause AND BSL-1.0. The other licences cover only these files: MIT, `scripts/prepare_compound_reference_fixture.py` and `tests/fixture/flood`; CC BY 4.0, the input data in `tests/fixture/compound`, the University of Reading series in `tests/fixture/energy_sei`, `tests/fixture/hdw_srock_cedar/reference_daily.csv`, `tests/fixture/cff-1.2.0/schema.json` and `notebooks/fixtures/energy_era5_1991_2020.nc`; CC BY-NC 4.0, `tests/fixture/nclimgrid_awc`; OGL v3.0, `tests/fixture/speibase_cru_ts` and `intercomparison/inputs/t3`; ODbL 1.0, `tests/fixture/speibase`. The self-calibrating Palmer code (`scpdsi`) was written with reference to GPL-3 source, and its licence terms are undetermined; see `docs/licensing.md`. Some fixtures and input series have no recorded terms; see their `provenance.json` files.
 
 ## Fixtures dataset
 
