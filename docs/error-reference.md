@@ -107,6 +107,8 @@ ClimateIndicesWarning (base warning)
 `CalibrationPeriodError` has no public import path. Catch it as
 `InvalidArgumentError` or `ValueError`.
 
+In the examples below, `precip_da` stands for your own `xarray.DataArray`.
+
 ### Catching all library errors
 
 ```python
@@ -140,11 +142,11 @@ except DistributionFittingError as e:
     # retry with different distribution
     result = climate_indices.spi(precip_da, scale=6, distribution=indices.Distribution.pearson)
 except CoordinateValidationError as e:
-    # fix coordinate issues
+    # e.g., sort an unsorted time coordinate
     precip_fixed = precip_da.sortby("time")
     result = climate_indices.spi(precip_fixed, scale=6, distribution=indices.Distribution.gamma)
 except InputTypeError as e:
-    # convert input type
+    # e.g., convert a known array-like input to NumPy
     precip_array = precip_da.values
     result = indices.spi(
         precip_array,

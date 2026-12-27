@@ -48,13 +48,14 @@ ______________________________________________________________________
 **Solution:** Convert pandas objects to NumPy arrays using `.to_numpy()`:
 
 ```python
+import numpy as np
 import pandas as pd
-import climate_indices
 from climate_indices import compute
 from climate_indices.drought import indices
 
 # WRONG: passing pandas Series
-precip_series = pd.Series([20, 30, 15, ...])
+# import climate_indices
+precip_series = pd.Series(np.random.default_rng(0).gamma(2.0, 25.0, size=372))
 # result = climate_indices.spi(precip_series, ...)  # raises InputTypeError
 
 # CORRECT: convert to numpy
@@ -74,7 +75,9 @@ Alternatively, convert pandas data to xarray for automatic parameter inference:
 
 ```python
 import climate_indices
+import pandas as pd
 import xarray as xr
+from climate_indices.drought import indices
 
 # convert pandas Series to xarray DataArray
 precip_da = xr.DataArray(
@@ -244,7 +247,7 @@ print(f"After slice: {len(da_sliced.time)} time steps")
 da_regular = da.resample(time="MS").mean(skipna=False)
 result = climate_indices.spi(da_regular, scale=6, distribution=indices.Distribution.gamma)
 
-# option 2: provide explicit periodicity (numpy path only)
+# option 2: use the NumPy path with explicit periodicity (xarray requires regular spacing)
 result_np = indices.spi(
     values_array,
     scale=6,
@@ -328,6 +331,7 @@ absent, so check that the time axis is complete before you resample. See
 
 ```python
 import numpy as np
+from climate_indices.xarray_adapter import pet_thornthwaite
 
 # if latitude is in radians
 lat_radians = 0.698  # example
@@ -356,6 +360,8 @@ if da.lat.max() > 90:
 **Solution:** Provide valid latitude values:
 
 ```python
+from climate_indices.xarray_adapter import pet_thornthwaite
+
 # fill missing latitude with interpolation or drop
 lat_filled = da.lat.interpolate_na(dim="lat")
 result = pet_thornthwaite(temp_da, latitude=lat_filled)
@@ -587,9 +593,9 @@ print(f"Min: {precip_da.min().values}, Max: {precip_da.max().values}")
 print(f"NaN count: {precip_da.isnull().sum().values}")
 print(f"Zero count: {(precip_da == 0).sum().values}")
 
-# remove outliers using quantile clipping
+# remove outliers using quantile clipping (clip preserves NaN values)
 q99 = precip_da.quantile(0.99)
-precip_clipped = precip_da.where(precip_da <= q99, q99)
+precip_clipped = precip_da.clip(max=q99)
 result = climate_indices.spi(precip_clipped, scale=6, distribution=indices.Distribution.gamma)
 ```
 :::
@@ -618,14 +624,17 @@ result = climate_indices.spi(
 )
 ```
 
-The library automatically includes a suggestion in the exception:
+`climate_indices.spi()` refits the entire series with Gamma and logs a `distribution_fallback` warning if Pearson fitting raises `DistributionFittingError` or the transform loses more than 50% of valid values (a single failed calendar period alone does not trigger fallback). `climate_indices.spei()` disables automatic fallback, and CDF failures raise `DistributionFittingError` with a suggestion:
 
 ```python
+from climate_indices.exceptions import DistributionFittingError
+
 try:
-    result = climate_indices.spi(precip_da, scale=6, distribution=indices.Distribution.pearson)
-except PearsonFittingError as e:
-    print(f"Suggestion: {e.suggestion}")
-    # prints: "Try Distribution.gamma or check for data quality issues"
+    result = climate_indices.spei(precip_da, pet_da, scale=6, distribution=indices.Distribution.pearson)
+except DistributionFittingError as e:
+    if e.suggestion:
+        print(f"Suggestion: {e.suggestion}")
+        # e.g., "Try using gamma distribution instead"
 ```
 :::
 
@@ -658,39 +667,37 @@ result = climate_indices.spi(precip_filtered, scale=6, distribution=indices.Dist
 
 ### Programmatic error inspection
 
-All distribution fitting exceptions include structured metadata for programmatic handling:
+`DistributionFittingError` instances raised during CDF or inverse-normal transforms include structured metadata for programmatic handling (`PearsonFittingError` subclasses `DistributionFittingError` and records `underlying_error`; `climate_indices.spi()` falls back to Gamma when a Pearson fit raises or loses more than 50% of valid values, whereas `climate_indices.spei()` disables fallback):
 
 ```python
 import climate_indices
 from climate_indices.drought import indices
-from climate_indices.exceptions import DistributionFittingError, PearsonFittingError
+from climate_indices.exceptions import DistributionFittingError
 
 try:
-    result = climate_indices.spi(
+    result = climate_indices.spei(
         precip_da,
+        pet_da,
         scale=6,
         distribution=indices.Distribution.pearson,
         calibration_year_initial=1980,
         calibration_year_final=2010,
     )
-except PearsonFittingError as e:
-    print(f"Distribution: {e.distribution_name}")  # "pearson3"
-    print(f"Input shape: {e.input_shape}")         # (480,)
-    print(f"Suggestion: {e.suggestion}")           # "Try Distribution.gamma..."
+except DistributionFittingError as e:
+    print(f"Distribution: {e.distribution_name}")  # e.g., "pearson3" on CDF failure
+    print(f"Input shape: {e.input_shape}")         # e.g., (480,)
+    print(f"Suggestion: {e.suggestion}")           # e.g., "Try using gamma distribution instead"
     print(f"Underlying: {e.underlying_error}")     # original exception
 
-    # retry with suggested distribution
-    result = climate_indices.spi(
+    # retry with Gamma distribution
+    result = climate_indices.spei(
         precip_da,
+        pet_da,
         scale=6,
         distribution=indices.Distribution.gamma,
         calibration_year_initial=1980,
         calibration_year_final=2010,
     )
-except DistributionFittingError as e:
-    # catch all distribution errors
-    print(f"Failed with {e.distribution_name}")
-    raise
 ```
 
 **Cross-reference:** See {doc}`algorithms` for detailed distribution fitting guidance.
@@ -720,10 +727,10 @@ ______________________________________________________________________
 result = climate_indices.spi(precip_da, scale=12, distribution=indices.Distribution.gamma)
 
 # common monthly scales
-spi_1 = climate_indices.spi(precip_da, scale=1, ...)   # 1-month
-spi_3 = climate_indices.spi(precip_da, scale=3, ...)   # 3-month (seasonal)
-spi_6 = climate_indices.spi(precip_da, scale=6, ...)   # 6-month
-spi_12 = climate_indices.spi(precip_da, scale=12, ...) # 12-month (annual)
+spi_1 = climate_indices.spi(precip_da, scale=1, distribution=indices.Distribution.gamma)    # 1-month
+spi_3 = climate_indices.spi(precip_da, scale=3, distribution=indices.Distribution.gamma)    # 3-month (seasonal)
+spi_6 = climate_indices.spi(precip_da, scale=6, distribution=indices.Distribution.gamma)    # 6-month
+spi_12 = climate_indices.spi(precip_da, scale=12, distribution=indices.Distribution.gamma)  # 12-month (annual)
 
 # daily scales are counted in days (1-2196) and need daily data
 spi_90 = climate_indices.spi(
@@ -779,7 +786,7 @@ from climate_indices.drought import indices
 # WRONG: using string
 # result = indices.spi(values, scale=6, periodicity="monthly", ...)  # raises PeriodicityError
 
-# CORRECT: use enum (numpy path only; xarray infers automatically)
+# CORRECT: use enum (required on the NumPy path; xarray infers it automatically)
 result = indices.spi(
     values_array,
     scale=6,
@@ -1023,6 +1030,7 @@ result = climate_indices.spi(
 ```python
 import warnings
 import climate_indices
+from climate_indices.drought import indices
 from climate_indices.exceptions import ShortCalibrationWarning
 
 # suppress specific warning
@@ -1147,8 +1155,13 @@ warnings.filterwarnings("ignore", category=GoodnessOfFitWarning)
 **Solution 1:** Ensure inputs have identical time coordinates before calling the function:
 
 ```python
-# align inputs explicitly first
-precip_aligned, pet_aligned = xr.align(precip_da, pet_da, join="inner")
+# align time coordinates explicitly without silently dropping spatial grid cells
+precip_aligned, pet_aligned = xr.align(
+    precip_da,
+    pet_da,
+    join="inner",
+    exclude=[d for d in precip_da.dims if d != "time"],
+)
 
 print(f"Precip: {len(precip_aligned.time)} time steps")
 print(f"PET: {len(pet_aligned.time)} time steps")
@@ -1172,6 +1185,7 @@ To suppress all `climate_indices` warnings at once, filter by the base warning c
 ```python
 import warnings
 import climate_indices
+from climate_indices.drought import indices
 from climate_indices.exceptions import ClimateIndicesWarning
 
 # suppress all library warnings
@@ -1202,12 +1216,12 @@ import xarray as xr
 import climate_indices
 from climate_indices.drought import indices
 
-# load large dataset with Dask chunking
+# load large dataset with Dask chunking, then consolidate time across files into one chunk
 da = xr.open_mfdataset(
     "precip_*.nc",
-    chunks={"time": -1, "lat": 50, "lon": 50},  # time in single chunk, spatial chunked
+    chunks={"lat": 50, "lon": 50},
     parallel=True,
-)["precipitation"]
+)["precipitation"].chunk({"time": -1})
 
 # compute SPI in parallel across spatial chunks
 result = climate_indices.spi(da, scale=6, distribution=indices.Distribution.gamma)
@@ -1261,10 +1275,12 @@ For large datasets, manage memory carefully to avoid crashes:
 **Strategy 1:** Write results to disk incrementally:
 
 ```python
+import climate_indices
 import xarray as xr
+from climate_indices.drought import indices
 
-# process each variable separately
-ds = xr.open_mfdataset("data_*.nc", chunks={"time": -1, "lat": 50, "lon": 50})
+# process each variable separately; consolidate time across files into one chunk
+ds = xr.open_mfdataset("data_*.nc", chunks={"lat": 50, "lon": 50}).chunk({"time": -1})
 
 spi_3 = climate_indices.spi(ds["precipitation"], scale=3, distribution=indices.Distribution.gamma)
 spi_3.to_netcdf("output/spi_3.nc")  # write and free memory
@@ -1278,7 +1294,9 @@ del spi_6
 **Strategy 2:** Monitor memory usage:
 
 ```python
+import climate_indices
 import psutil
+from climate_indices.drought import indices
 
 def check_memory():
     mem = psutil.virtual_memory()
