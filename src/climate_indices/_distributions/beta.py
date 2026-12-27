@@ -248,6 +248,9 @@ def resolve(
         period = resolve_calibration_period(
             data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
         )
+        compute._warn_if_calibration_clamped(
+            (period.start_year, period.end_year), (calibration_start_year, calibration_end_year)
+        )
         calibration_values = values[period.rows, ...]
         if parameters["prob_zero"] is None:
             parameters["prob_zero"] = compute._calibration_probability_of(calibration_values, 0.0)

@@ -846,3 +846,21 @@ class TestNarrowIntegerYears:
             calibration_year_final=100,
         )
         assert (result.attrs["calibration_year_initial"], result.attrs["calibration_year_final"]) == (1, 100)
+
+
+@pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.beta])
+def test_clamped_period_warns_when_only_the_shapes_are_supplied(distribution):
+    values = np.random.default_rng(0).uniform(0.1, 0.9, 31 * 12)
+    shapes = {"alpha": np.full(12, 2.0), "beta": np.full(12, 3.0)}
+
+    with pytest.warns(CalibrationPeriodClampedWarning):
+        indices.standardized_index(
+            values,
+            scale=1,
+            distribution=distribution,
+            data_start_year=1990,
+            calibration_year_initial=1981,
+            calibration_year_final=2010,
+            periodicity=compute.Periodicity.monthly,
+            fitting_params=shapes,
+        )
