@@ -4,6 +4,7 @@
 [![CI](https://github.com/monocongo/climate_indices/actions/workflows/unit-tests-workflow.yml/badge.svg)](https://github.com/monocongo/climate_indices/actions/workflows/unit-tests-workflow.yml)
 [![Docs](https://readthedocs.org/projects/climate-indices/badge/?version=latest)](https://climate-indices.readthedocs.io/en/latest/)
 [![License](https://img.shields.io/pypi/l/climate-indices)](LICENSE)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25668963.svg)](https://doi.org/10.5281/zenodo.25668963)
 [![Python | 3.11-3.15](https://img.shields.io/badge/Python-3.11--3.15-blue?logo=python)](#supported-python-versions)
 
 **Open-source Python implementations of published climate indices for NumPy arrays and Dask-backed xarray grids.**
@@ -193,10 +194,13 @@ entry below.
     author = "James Adams",
     title  = "climate_indices",
     url    = "https://github.com/monocongo/climate_indices",
+    doi    = "10.5281/zenodo.25668963",
     month  = "may",
     year   = "2017--"
 }
 ```
+
+This DOI covers all versions and resolves to the latest one. To cite the exact version you used, take its DOI from the version list on the [Zenodo page](https://doi.org/10.5281/zenodo.25668963); version 3.4.1 is [10.5281/zenodo.25668964](https://doi.org/10.5281/zenodo.25668964). Versions before 3.4.1 have no Zenodo record.
 
 ## License and disclaimer
 
