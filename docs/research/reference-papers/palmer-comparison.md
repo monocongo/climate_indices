@@ -130,6 +130,17 @@ At the pinned commit its establishment, quiet-spell and abatement rules are the 
 - The `jonking93` recipe printed `error: ignoring const execution_exception& while preparing to exit` after its own checks (528,384 of 528,384 months finite). It wrote all outputs and its provenance. This is console output and is not stored.
 - In the registered configuration (344 divisions in one process) the output of `pdi.f` for a division differs from its output in a one-division process (11,491 PDSI months). This study inferred that the earlier divisions in the process are the source and did not measure it; REFIMPL-48 measured it on 2026-12-19 ([follow-up](#post-hoc-pdif-run-one-division-per-process)): the source is the `PX2` element the previous division left. The registered H2a verdict stands; the post hoc rerun shows where the months are.
 
+## Rerun on v3.4.1, 2026-12-26
+
+The seven runs, the comparison and the post hoc analyses were repeated at the release tag `v3.4.1` (`e27bcd9a876d152bc6275bd92c6f976d0b40edc4`), a descendant of the pre-registration tag, with a clean tree, on macOS 27.3.1 arm64, Python 3.14.7, NumPy 2.4.6, SciPy 1.17.1, pandas 3.1.2 and GNU Fortran 16.2.0 ([Amendment 11](palmer-comparison-prereg.md#amendments)). No result changed, and every hypothesis keeps its verdict: H2a and H2b still fail.
+
+- `metrics.json`: three of 2,931,601 values differ, namely the date, the commit and the digest of `inputs.json`.
+- `attribution.json` and `exploratory.json` are byte-identical. `verdicts.json` differs in the commit.
+- `exploratory-pdi-per-process.json` differs in the commit and the digest of the `pdi.f` executable.
+- `inputs.json` differs in the commits, the pandas and macOS versions, the digest of `uv.lock`, the digests of the three `pdi.f` executables, and those of the 14 `temps.npy` files that were corrected after the registered run ([#1722](https://github.com/monocongo/climate_indices/issues/1722)).
+
+The executables have new digests although the compiler version is the same. The reason was not traced. The new files are beside the originals, with `-v3.4.1` in their names. This report and the paper keep reading the originals. The commands are in the [command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag).
+
 ## Reproduce
 
 The registered run is made at the registered revision. `exploratory.py` was added after it, so the post hoc analyses are run from a later revision. `work/` is gitignored and so survives the switch.
