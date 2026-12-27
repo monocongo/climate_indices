@@ -114,7 +114,12 @@ rejects unrecognized declarations.
   compute. Supplied fitting parameters do not bypass the
   reversed-window check. The flood-family EDI and Flood Index instead raise
   `InvalidArgumentError` for reversed or uncovered windows and require at least
-  two complete calibration years. See the [migration guide](deprecations/api-changes.md)
+  two complete calibration years (`flood.edi()` pads a partial final year to
+  366 days on xarray input, so that padded year counts). On Dask-backed input,
+  `flood.edi()` and `flood.flood_index()` raise that `InvalidArgumentError` at
+  the call whenever the grid has cells the kernel would run on (and before
+  value-level PE checks when both faults are present). See the
+  [migration guide](deprecations/api-changes.md)
   for changes from 2.4.0.
 
 ## Missing values and zeros
