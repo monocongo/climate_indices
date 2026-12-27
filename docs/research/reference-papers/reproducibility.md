@@ -19,7 +19,7 @@ Source identifiers, from the provenance records: GHCN-Daily [doi:10.7289/V5D21VH
 
 ## Frozen environment
 
-- Python: `uv sync --locked` from `uv.lock`; `requires-python` is `>=3.11,<3.16`. The studies ran on Python 3.14.7 or 3.14.10 and NumPy 2.4.6.
+- Python: `uv sync --locked` from `uv.lock`; `requires-python` is `>=3.11,<3.16`. The studies ran on Python 3.14.7, 3.14.10 or 3.14.11 (the parity reports at `v3.4.1`) and NumPy 2.4.6.
 - Rust: `rust-toolchain.toml` pins `1.99.0`, and `Cargo.lock` pins the crates. `uv run maturin develop --release` builds the extension that the Palmer studies need.
 - Comparators: the Palmer comparators are not in [`comparators.lock.yaml`](comparators.lock.yaml), which covers the SPI, SPEI and PET packages of Paper A. Their pins are in [the pre-registration](palmer-comparison-prereg.md#implementations-and-configurations) (for I15 to I18) and in each `containers/palmer-*/run.sh` (rows I15 to I19 below). I19 is not in the pre-registration; its pin is in `palmer-sibada/run.sh` and `palmer-comparators.md`. Of the Palmer recipes, only the Octave image is pinned by digest. The gfortran version of the `pdi.f` recipe is the host's, recorded and not pinned.
 
