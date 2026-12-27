@@ -486,17 +486,19 @@ class TestPalmersWorker:
 def test_grid_cell_without_pdsi_has_no_scpdsi(monkeypatch):
     """A grid cell whose standard PDSI fails is missing in every output, as for divisions."""
     rng = np.random.default_rng(0)
-    precips = np.repeat(rng.gamma(2.0, 1.2, (1536, 1, 1)), 2, axis=2)
-    precips[0, 0, 0] = np.nan  # the first month of one cell is missing
+    precips = np.repeat(rng.gamma(2.0, 1.2, (1536, 1, 1)), 3, axis=2)
+    precips[0, 0, 0] = np.nan  # fails: the first month is missing
     precips[1:12, 0, 0] = 20.0
+    precips[1500, 0, 2] = np.nan  # succeeds up to a late gap
     pet = np.full(precips.shape, 2.5)
-    parameters = {
-        "data_start_year": 1895,
-        "calibration_start_year": 1931,
-        "calibration_end_year": 1990,
-        "spatial_time_major": True,
-    }
+    parameters = {"data_start_year": 1895, "calibration_start_year": 1931, "calibration_end_year": 1990}
     monkeypatch.setattr(palmer, "scpdsi", lambda *args: (np.zeros_like(args[0]),))
-    outputs = cli_main._palmers(precips, pet, 7.0, parameters)
-    assert all(np.isnan(output[:, 0, 0]).all() for output in outputs)
-    assert np.isfinite(outputs[-1][:, 0, 1]).all()
+
+    grid = cli_main._palmers(precips, pet, 7.0, {**parameters, "spatial_time_major": True})
+
+    assert all(np.isnan(output[:, 0, 0]).all() for output in grid)
+    assert np.isfinite(grid[-1][:, 0, 1:]).all()
+    for cell in range(2):  # same missing months as the divisions layout
+        division = cli_main._palmers(precips[:, 0, cell], pet[:, 0, cell], 7.0, parameters)
+        for grid_output, division_output in zip(grid, division, strict=True):
+            np.testing.assert_array_equal(np.isnan(grid_output[:, 0, cell]), np.isnan(division_output))

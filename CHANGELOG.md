@@ -5,13 +5,6 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Fixed
-
-- `--index palmers` on grid input leaves scPDSI missing for a cell whose standard PDSI
-  could not be calibrated, as it already did for divisions input (#2000).
-
 ## [3.4.1] - 2026-12-26
 
 See the [release notes](docs/release-notes-3.4.1.md) and
