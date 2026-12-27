@@ -24,19 +24,29 @@ _NUMPY_ARG_NAMES = re.compile(r"^(?:values|.*_array|.*_values)$")
 _XARRAY_IN_INDICES_CALL = re.compile(r"\bindices\.\w+\(\s*(?:ds\[[^\]]*\]|ds|da|da_\w+|\w+_da|\w+_series)\s*(?=[,)])")
 
 
-def _resolve_imported_callable(module_name: str, attr_name: str) -> Callable[..., Any] | None:
-    """Resolve an imported ``climate_indices`` symbol, returning ``None`` if it is missing or not callable."""
+def _resolve_module(module_name: str) -> Any | None:
+    """Import a ``climate_indices`` module by dotted name, returning ``None`` if it cannot be imported."""
     try:
-        module = importlib.import_module(module_name)
+        return importlib.import_module(module_name)
     except ImportError:
         return None
+
+
+def _resolve_imported_symbol(module_name: str, attr_name: str) -> Any:
+    """Resolve an imported ``climate_indices`` symbol or submodule, returning ``None`` if missing."""
+    module = _resolve_module(module_name)
+    if module is None:
+        return None
     target = getattr(module, attr_name, None)
-    return target if callable(target) else None
+    if target is not None:
+        return target
+    return _resolve_module(f"{module_name}.{attr_name}")
 
 
 def _documented_calls_from_text(text: str) -> list[tuple[int, ast.Call, Callable[..., Any] | None]]:
     """Return each ``climate_indices`` call in Python fences with its 1-based line number and target callable."""
     blocks: list[tuple[int, ast.Module]] = []
+    modules: dict[str, Any | None] = dict(_MODULES)
     imported: dict[str, Callable[..., Any] | None] = {}
 
     for block in re.finditer(r"```python\n(.*?)\n```", text, re.DOTALL):
@@ -44,7 +54,14 @@ def _documented_calls_from_text(text: str) -> list[tuple[int, ast.Call, Callable
         tree = ast.parse(block.group(1))
         blocks.append((first_line, tree))
         for node in ast.walk(tree):
-            if (
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "climate_indices" or alias.name.startswith("climate_indices."):
+                        if alias.asname:
+                            modules[alias.asname] = _resolve_module(alias.name)
+                        elif "." not in alias.name:
+                            modules[alias.name] = _resolve_module(alias.name)
+            elif (
                 isinstance(node, ast.ImportFrom)
                 and node.module is not None
                 and (node.module == "climate_indices" or node.module.startswith("climate_indices."))
@@ -53,9 +70,13 @@ def _documented_calls_from_text(text: str) -> list[tuple[int, ast.Call, Callable
                     if alias.name == "*":
                         continue
                     local_name = alias.asname or alias.name
-                    if local_name in _MODULES:
+                    if local_name in _MODULES and alias.asname is None:
                         continue
-                    imported[local_name] = _resolve_imported_callable(node.module, alias.name)
+                    target = _resolve_imported_symbol(node.module, alias.name)
+                    if inspect.ismodule(target):
+                        modules[local_name] = target
+                    else:
+                        imported[local_name] = target if callable(target) else None
 
     calls: list[tuple[int, ast.Call, Callable[..., Any] | None]] = []
     for first_line, tree in blocks:
@@ -65,9 +86,10 @@ def _documented_calls_from_text(text: str) -> list[tuple[int, ast.Call, Callable
             if (
                 isinstance(node.func, ast.Attribute)
                 and isinstance(node.func.value, ast.Name)
-                and node.func.value.id in _MODULES
+                and node.func.value.id in modules
             ):
-                target = getattr(_MODULES[node.func.value.id], node.func.attr, None)
+                module = modules[node.func.value.id]
+                target = getattr(module, node.func.attr, None) if module is not None else None
                 calls.append((first_line + node.lineno, node, target if callable(target) else None))
             elif isinstance(node.func, ast.Name) and node.func.id in imported:
                 calls.append((first_line + node.lineno, node, imported[node.func.id]))
@@ -191,14 +213,22 @@ def test_check_rejects_calls_that_fail(target: Callable[..., Any], expression: s
 
 
 def test_documented_calls_extracts_line_numbers_direct_imports_and_missing_attrs() -> None:
-    """Extraction reports exact 1-based line numbers, direct imports, and missing attributes or imports."""
+    """Extraction reports exact 1-based line numbers, direct imports, aliased modules, and missing attributes."""
     markdown = (
         "# Example\n"
         "\n"
         "```python\n"
+        "import climate_indices as ci\n"
+        "import climate_indices.drought.indices as idx\n"
+        "import climate_indices.nonexistent as bad_mod\n"
         "from climate_indices import spi, nonexistent_import\n"
+        "from climate_indices.drought import indices as idx_from\n"
         "from climate_indices.xarray_adapter import pet_thornthwaite\n"
         "spi(precip_da, scale=6, distribution=d)\n"
+        "ci.spi(precip_da, scale=6)\n"
+        "idx.spi(precip_array, scale=6)\n"
+        "idx_from.spi(precip_array, scale=6)\n"
+        "bad_mod.spi(precip_da, scale=6)\n"
         "nonexistent_import(precip_da, scale=6)\n"
         "indices.nonexistent_fn(x)\n"
         "```\n"
@@ -209,11 +239,18 @@ def test_documented_calls_extracts_line_numbers_direct_imports_and_missing_attrs
     )
     calls = _documented_calls_from_text(markdown)
     assert [(line, ast.unparse(call), target is not None) for line, call, target in calls] == [
-        (6, "spi(precip_da, scale=6, distribution=d)", True),
-        (7, "nonexistent_import(precip_da, scale=6)", False),
-        (8, "indices.nonexistent_fn(x)", False),
-        (12, "pet_thornthwaite(temp_da, latitude=40.0)", True),
+        (10, "spi(precip_da, scale=6, distribution=d)", True),
+        (11, "ci.spi(precip_da, scale=6)", True),
+        (12, "idx.spi(precip_array, scale=6)", True),
+        (13, "idx_from.spi(precip_array, scale=6)", True),
+        (14, "bad_mod.spi(precip_da, scale=6)", False),
+        (15, "nonexistent_import(precip_da, scale=6)", False),
+        (16, "indices.nonexistent_fn(x)", False),
+        (20, "pet_thornthwaite(temp_da, latitude=40.0)", True),
     ]
+    _, missing_dist_call, ci_spi = calls[1]
+    assert ci_spi is climate_indices.spi
+    assert not _accepts(ci_spi, missing_dist_call)
 
 
 @pytest.mark.parametrize(
