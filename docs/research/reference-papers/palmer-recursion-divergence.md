@@ -4,7 +4,7 @@
 **Pinned version:** `46481c48c79e878eb50ce3398ba062fd3a1ff38c` (`origin/main`, 2026-11-18).
 **Status:** complete. Everything down to "Deviations" was committed before any analysis; the deviations were committed before the runs they affect, except D3 and D4, which record post-run corrections found in review; "Results" was written afterwards. Reproduce with `uv run python scripts/characterize_palmer_recursion_divergence.py` (about 10 minutes) and `uv run python scripts/find_palmer_minimal_sequences.py` (about 4 minutes); the committed JSON files are their outputs. Re-running both scripts reproduced the committed files byte for byte.
 
-**Two records.** The sections down to "Limitations" describe the registered run at the pinned version, whose records are kept as `palmer-recursion-divergence-results-46481c48.json` and `palmer-recursion-divergence-sequences-46481c48.json`. The files without a commit in their names hold the [rerun of 2026-12-24](#rerun-on-the-current-code-2026-12-24) (deviation D5). Manuscript 2 quotes the rerun.
+**Three pairs of records.** The sections down to "Limitations" describe the registered run at the pinned version, whose records are kept as `palmer-recursion-divergence-results-46481c48.json` and `palmer-recursion-divergence-sequences-46481c48.json`. `palmer-recursion-divergence-results.json` and `palmer-recursion-divergence-sequences.json` hold the [rerun of 2026-12-24](#rerun-on-the-current-code-2026-12-24) (deviation D5), which manuscript 2 quotes. The pair with `-v3.4.1` in its names holds the [run at the release tag](#the-same-scripts-on-v341-2026-12-26) and is byte-identical to that rerun.
 
 ## Question
 
