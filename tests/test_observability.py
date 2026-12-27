@@ -14,6 +14,8 @@ import logging
 import os
 import subprocess
 import sys
+import threading
+import time
 import warnings
 from collections.abc import Iterator
 from datetime import datetime, timedelta
@@ -23,7 +25,7 @@ from unittest import mock
 import numpy as np
 import pytest
 
-from climate_indices import _recurrence, compute, fire
+from climate_indices import _recurrence, compute, fire, logging_config
 from climate_indices.drought import indices, palmer
 from climate_indices.drought.eto import eto_hargreaves
 from climate_indices.exceptions import DataShapeError, InvalidArgumentError
@@ -188,6 +190,23 @@ class TestLogLevelResolution:
         finally:
             logging.setLoggerClass(previous_class)
 
+    def test_concurrent_explicit_calls_configure_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A second thread waits for the first explicit call and is then ignored."""
+        applied: list[object] = []
+
+        def slow_apply(**kwargs: object) -> None:
+            applied.append(kwargs)
+            time.sleep(0.1)
+
+        monkeypatch.setattr(logging_config, "_apply_logging_configuration", slow_apply)
+        threads = [threading.Thread(target=configure_logging) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert len(applied) == 1
+
     @pytest.mark.skipif(not hasattr(os, "fork"), reason="needs os.fork")
     def test_forked_child_can_configure_while_parent_thread_holds_the_lock(self) -> None:
         """A child forked while another thread configures logging does not inherit a held lock."""
@@ -244,7 +263,8 @@ class TestLogLevelResolution:
             env=env,
             check=True,
         )
-        events = [json.loads(line) for line in completed.stderr.splitlines() if line.strip()]
+        # a dependency may print a warning on stderr during the import
+        events = [json.loads(line) for line in completed.stderr.splitlines() if line.startswith("{")]
         assert len(events) == 2
         assert events[0]["event"] == "hello"
         assert events[0]["level"] == "warning"

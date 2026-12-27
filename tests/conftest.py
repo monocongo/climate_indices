@@ -51,7 +51,7 @@ def import_native() -> ModuleType:
 
 @contextmanager
 def preserved_logging_state() -> Iterator[None]:
-    """Restore structlog's configuration and the root logger after a test reconfigures them.
+    """Restore structlog, the root logger and logging_config's flags after a test reconfigures them.
 
     A fixture that resets logging (``_reset_logging_for_testing``) leaves structlog on
     its defaults, which print instead of reaching stdlib logging. A module-level
