@@ -286,7 +286,7 @@ The figure and table pipeline is REFIMPL-40, #1642. The digests are of the files
 
 ## Bundle recipe
 
-The bundle is the research layer: recipes, tier records, studies, stored results and the inventory's test. It leaves out everything else that the software version archives (`src/`, `crates/`, the rest of `tests/`, the environment files, `hatch_build.py`, `README.md` and the rest of `docs/`), and the fixtures dataset holds the Paper B trees of `tests/fixture/`. A reader unpacks the bundle at the root of a checkout of the software version with `tar -xzf <bundle>.tar.gz --strip-components=1`, and the fixtures dataset into `tests/fixture/`.
+The bundle is the research layer: recipes, tier records, studies, stored results and the inventory's test. It leaves out everything else that the software version archives (`src/`, `crates/`, the rest of `tests/`, the environment files, `hatch_build.py`, `README.md` and the rest of `docs/`), and the fixtures dataset holds the Paper B trees of `tests/fixture/`. A reader unpacks the bundle at the root of a checkout of the software version with `tar -xzf <bundle>.tar.gz --strip-components=1`, and the fixtures dataset into `tests/fixture/`. That checkout serves the figures, the tables and the stored records. To repeat a study, use a second checkout without the bundle, because the study scripts refuse uncommitted files.
 
 Cut it from a research tag on `main`, not from the release tag (maintainer decision, 2026-12-26). The `v3.4.1` tag is older than the DOI in `CITATION.cff` and than the records of the studies repeated on that release, which [step 5 of the sheet](#all-palmer-studies-at-one-release-tag) stores later. The bundle still cites the version DOI of `v3.4.1`, the code that the studies ran on.
 
@@ -295,15 +295,15 @@ Cut it from a research tag on `main`, not from the release tag (maintainer decis
 - **No GitHub release:** push the tag only. Zenodo would archive a GitHub release as a new version of the software.
 - **Environment files:** `pyproject.toml`, `uv.lock`, `Cargo.toml`, `Cargo.lock` and `rust-toolchain.toml` come with the checkout of the software version, so a later lock file cannot replace the one that the studies used.
 
-Run this on a clean clone. Tagging and depositing are maintainer steps. The parentheses make a subshell that stops at the first failure, including one inside the checksum pipeline, so a missing `TAG` cannot leave a partial `SHA256SUMS`, and a rerun starts clean:
+Run this on a clean clone. Tagging and depositing are maintainer steps. The variable is `RESEARCH_TAG` because the sheet above sets `TAG` to the release tag. The parentheses make a subshell that stops at the first failure, including one inside the checksum pipeline, so a missing `RESEARCH_TAG` cannot leave a partial `SHA256SUMS`, and a rerun starts clean:
 
 ```bash
 (
   set -euo pipefail
-  TAG="${TAG:?set TAG to the research tag}"
-  BUNDLE="climate_indices-reproducibility-${TAG//\//-}"
+  RESEARCH_TAG="${RESEARCH_TAG:?set RESEARCH_TAG to the research tag, such as paper-b/1}"
+  BUNDLE="climate_indices-reproducibility-${RESEARCH_TAG//\//-}"
   PATHS=(docs/research/reference-papers intercomparison scripts benchmarks tests/test_reproducibility_inventory.py LICENSE CITATION.cff)
-  git archive --format=tar.gz --prefix="$BUNDLE/" --output="$BUNDLE.tar.gz" "$TAG" -- "${PATHS[@]}"
+  git archive --format=tar.gz --prefix="$BUNDLE/" --output="$BUNDLE.tar.gz" "refs/tags/$RESEARCH_TAG" -- "${PATHS[@]}"
   rm -rf "$BUNDLE.d"
   mkdir "$BUNDLE.d"
   tar -xzf "$BUNDLE.tar.gz" -C "$BUNDLE.d"
