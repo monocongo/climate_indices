@@ -1247,6 +1247,7 @@ def test_monthly_input_with_an_empty_time_axis_is_rejected(tmp_path):
     time = xr.date_range("1981-01-01", periods=0, freq="MS")
     input_path = tmp_path / "input_empty_time.nc"
     # SciPy cannot read back a NetCDF3 file whose zero-length time is not the first dimension
+    pytest.importorskip("h5py")
     _write_monthly_input(input_path, time, "pet", engine="h5netcdf")
 
     arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_empty_time")
