@@ -390,7 +390,7 @@ class TestReportsTheWindowUsed:
         assert f"{window[0]}-{window[1]}" in str(warning)
         assert f"{used[0]}-{used[1]}" in str(warning)
 
-    def test_a_direct_gamma_fit_warns_at_the_callers_line(self):
+    def test_a_direct_gamma_fit_warns_in_the_callers_file(self):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             compute.gamma_parameters(_record(31), 1990, 1981, 2010, MONTHLY)
