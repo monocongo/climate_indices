@@ -870,7 +870,8 @@ class TestLazyFloodInputRejectsAtTheCall:
         data = _record_grid("2009-12-31", "D", {"lat": 2, "lon": 2})
         with dask.config.set(scheduler=_forbid_compute):
             lazy = index(_lazy(data), **extra, **arguments)
-        assert (lazy.attrs["calibration_year_initial"], lazy.attrs["calibration_year_final"]) == years
+        assert lazy.attrs["calibration_year_initial"] == years[0]
+        assert lazy.attrs["calibration_year_final"] == years[1]
         np.testing.assert_allclose(
             lazy.transpose(*data.dims).values, index(data, **extra, **arguments).values, equal_nan=True
         )
