@@ -158,7 +158,7 @@ Everything outside the hypotheses table, including:
 2. **Tolerance of H6 and H7.** "Printed precision" becomes a number once the recipe states the decimals: half a unit of the last one.
 3. **Analysis code.** `intercomparison/studies/refimpl-49-scpdsi-attribution/study.py`: the E1 and E2 chains and the verdicts. The runs and the pair metrics come from the REFIMPL-31 script and `intercomparison/metrics.py`.
 4. **What the recipe author learns.** Writing the recipe means reading the original C++. If that shows whether the filter is there, it moves to [What was already known](#what-was-already-known), and H6 becomes a check of a reading.
-5. **Pilot.** Division 0101 only, to test the code. Its cross-program metrics are not opened.
+5. **Pilot.** Division 0101 only (`PALMER_DIVISIONS=0101`), to test the code. Because `containers/palmer-ktripa/run_all.py` prints comparison metrics against `wells-oracle` to stdout even for a single division, invoke `containers/palmer-ktripa/run.sh` with stdout redirected to `/dev/null` (leaving stderr visible for failures), and do not open any cross-program metric or output file written by the pilot before the tag.
 6. **Approval** by the maintainer.
 
 ## Procedure
