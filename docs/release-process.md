@@ -525,8 +525,9 @@ After the workflow completes:
    `CITATION.cff`, so add the others and the description text to the new record by
    hand, from
    [Licences of the software record](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/reproducibility.md#licences-of-the-software-record).
-   First check that list and the description text against the third-party files in
-   the release, and correct both where they differ. Do not list several licences in
+   That list and its description text are for v3.4.1. First check both against the
+   third-party files in the release. Where they differ, write new ones for the
+   release, and keep those for v3.4.1 as they are. Do not list several licences in
    `CITATION.cff`: Zenodo's importer takes a single value, and the Citation File
    Format reads a list as a choice between them.
 10. The maintainer closes the release's milestone once its open issues have moved.
