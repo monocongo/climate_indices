@@ -107,8 +107,9 @@ rejects unrecognized declarations.
   `percentage_of_normal()` reject a reversed Calibration Period with
   `CalibrationPeriodError`, except in
   [one xarray case](troubleshooting.md#calibration-period-reversed-or-outside-the-record)
-  that raises `InsufficientDataError`. Distribution fits and the empirical
-  ranking clamp a non-reversed window the record does not cover; EDDI, Palmer,
+  that raises `InsufficientDataError`. Distribution fits, the empirical
+  ranking and the count of a missing gamma or beta boundary mass clamp a
+  non-reversed window the record does not cover; EDDI, Palmer,
   and `percentage_of_normal()` reject uncovered windows with
   `CalibrationPeriodError`. On Dask-backed input EDDI and
   `percentage_of_normal()` raise it at the call, and Palmer raises it at
@@ -275,8 +276,9 @@ warnings.filterwarnings("ignore", message="Mean of empty slice", category=Runtim
 | Dask `time` chunk | Not applicable | Enforced, except the PET adapters and `pci` | Not applicable |
 
 The coverage checks are index-specific: EDDI, Palmer, and percentage of normal
-reject uncovered windows. Distribution fits and the empirical ranking clamp them
-and emit `CalibrationPeriodClampedWarning`. Indices that accept a Calibration
+reject uncovered windows. Distribution fits, the empirical ranking and the count
+of a missing gamma or beta boundary mass clamp them and emit
+`CalibrationPeriodClampedWarning`. Indices that accept a Calibration
 Period reject reversed windows; exception classes differ as described above.
 
 ## See also
