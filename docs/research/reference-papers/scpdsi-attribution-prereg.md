@@ -113,11 +113,12 @@ The stage functions of both programs are called unmodified. When C is the new co
 | H4 | The new core is closer to `scpdsi-tools` than the earlier path was | per division, the share of months in another class for the new core against `ktripa`, minus that share for `wells-oracle` against `ktripa`: the 95% bootstrap interval of the median is below 0 | pass; both programs keep the largest wet sum and establish a spell at 1.0 |
 | H5 | Exchanging the duration factors has the largest single-stage effect on the new core in E1 | E1: the median effect of F is larger than that of C and that of R, and the 95% bootstrap intervals of the two paired differences are above 0 | pass; the fits differ in lengths, trimming and line shift |
 | H6 | The authors' program produces the same wet duration factors as the port | `wells-original` against `wells-oracle`, the wet duration factors: within the printed precision in all 344 divisions | none stated |
-| H7 | The number of passes is all that separates the original from the port | `wells-original` against E2 with every stage from the earlier path and one pass, scPDSI: within the printed precision in all 344 divisions | none stated |
+| H7 | The original agrees with the one-pass earlier path on scPDSI across the 344 divisions | `wells-original` against E2 with every stage from the earlier path and one pass, scPDSI: within the printed precision in all 344 divisions | none stated |
 
 - H4 is about shared readings of the papers. A pass is weak support, because the two rules named in it were read from source beforehand. `scpdsi-tools` has one author and, at the pin, only a synthetic self-check.
 - H5 ranks single-stage moves away from the unchanged new core; it does not measure how much of the full gap to `ktripa` each stage closes (single- and two-stage effects are reported under [Measures reported](#measures-reported)).
 - H6 can fail for a reason other than the filter. The dry factors are reported beside the wet ones: a dry mismatch means that the inputs or the fit differ, and H6 is then *not decided*.
+- H7 tests output agreement within the printed precision across these 344 divisions; it does not establish that pass count is the only implementation difference between the original and the port without separate source evidence.
 - If the recipe cannot supply the fixture PET to the original C++, H6 and H7 are *not run*, and the report says so.
 - Neighbouring divisions are correlated, so the bootstrap intervals understate uncertainty. Each report of one says so in the same sentence.
 
