@@ -977,14 +977,19 @@ def transform_fitted_pearson(
     )
 
 
-def _warn_if_calibration_clamped(used_years: tuple[int, int], requested_years: tuple[int, int]) -> None:
-    """Warn when the record did not cover the requested period, so other years were used (#1050)."""
+def _warn_if_calibration_clamped(
+    used_years: tuple[int, int], requested_years: tuple[int, int], usage: str = "the fit used"
+) -> None:
+    """Warn when the record did not cover the requested period, so other years were used (#1050).
+
+    ``usage`` says what the years were used for; it is followed by the years in the message.
+    """
     if not _FIT_WARNINGS_ENABLED.get() or requested_years == used_years:
         return
     warnings.warn(
         CalibrationPeriodClampedWarning(
             f"Calibration period {requested_years[0]}-{requested_years[1]} is not covered by "
-            f"the record, so the fit used {used_years[0]}-{used_years[1]} instead.",
+            f"the record, so {usage} {used_years[0]}-{used_years[1]} instead.",
             requested_years=requested_years,
             effective_years=used_years,
         ),

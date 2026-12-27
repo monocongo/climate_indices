@@ -201,7 +201,9 @@ def resolve(
         # a fit has already warned about a clamped period
         if not fitted:
             compute._warn_if_calibration_clamped(
-                (period.start_year, period.end_year), (calibration_start_year, calibration_end_year)
+                (period.start_year, period.end_year),
+                (calibration_start_year, calibration_end_year),
+                usage="the zero mass was counted over",
             )
         probabilities_of_zero = compute._calibration_probabilities_of_zero(values[period.rows, ...])
 
