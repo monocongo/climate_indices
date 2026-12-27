@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import importlib
 import inspect
 import re
 import typing
@@ -17,46 +18,110 @@ from climate_indices.drought import indices
 
 _DOCS = Path(__file__).resolve().parents[1] / "docs"
 _MODULES = {"climate_indices": climate_indices, "indices": indices}
-# stands for the arguments that an example leaves out with ``...``
-_OMITTED = "__omitted__"
+# Match NumPy-named first arguments so overloaded climate_indices.* calls cannot pass via the xarray overload.
+_NUMPY_ARG_NAMES = re.compile(r"^(?:values|.*_array|.*_values)$")
+# Match xarray/pandas variable names passed directly to NumPy-only indices.* calls (including multiline and commented examples).
+_XARRAY_IN_INDICES_CALL = re.compile(r"\bindices\.\w+\(\s*(?:ds\[[^\]]*\]|ds|da|da_\w+|\w+_da|\w+_series)\s*(?=[,)])")
 
 
-def _documented_calls(page: str) -> list[tuple[int, ast.Call]]:
-    """Return each ``climate_indices.<name>()`` and ``indices.<name>()`` call on the page with its line number."""
-    text = (_DOCS / page).read_text(encoding="utf-8")
-    calls = []
+def _resolve_imported_callable(module_name: str, attr_name: str) -> Callable[..., Any] | None:
+    """Resolve an imported ``climate_indices`` symbol, returning ``None`` if it is missing or not callable."""
+    try:
+        module = importlib.import_module(module_name)
+    except ImportError:
+        return None
+    target = getattr(module, attr_name, None)
+    return target if callable(target) else None
+
+
+def _documented_calls_from_text(text: str) -> list[tuple[int, ast.Call, Callable[..., Any] | None]]:
+    """Return each ``climate_indices`` call in Python fences with its 1-based line number and target callable."""
+    blocks: list[tuple[int, ast.Module]] = []
+    imported: dict[str, Callable[..., Any] | None] = {}
+
     for block in re.finditer(r"```python\n(.*?)\n```", text, re.DOTALL):
         first_line = text.count("\n", 0, block.start(1))
-        # ``f(x, scale=1, ...)`` is not valid Python, so write the omitted arguments as ``**__omitted__``
-        code = block.group(1).replace(", ...)", f", **{_OMITTED})")
-        for node in ast.walk(ast.parse(code)):
+        tree = ast.parse(block.group(1))
+        blocks.append((first_line, tree))
+        for node in ast.walk(tree):
             if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
+                isinstance(node, ast.ImportFrom)
+                and node.module is not None
+                and (node.module == "climate_indices" or node.module.startswith("climate_indices."))
+            ):
+                for alias in node.names:
+                    if alias.name == "*":
+                        continue
+                    local_name = alias.asname or alias.name
+                    if local_name in _MODULES:
+                        continue
+                    imported[local_name] = _resolve_imported_callable(node.module, alias.name)
+
+    calls: list[tuple[int, ast.Call, Callable[..., Any] | None]] = []
+    for first_line, tree in blocks:
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            if (
+                isinstance(node.func, ast.Attribute)
                 and isinstance(node.func.value, ast.Name)
                 and node.func.value.id in _MODULES
             ):
-                calls.append((first_line + node.lineno, node))
+                target = getattr(_MODULES[node.func.value.id], node.func.attr, None)
+                calls.append((first_line + node.lineno, node, target if callable(target) else None))
+            elif isinstance(node.func, ast.Name) and node.func.id in imported:
+                calls.append((first_line + node.lineno, node, imported[node.func.id]))
     return calls
+
+
+def _documented_calls(page: str) -> list[tuple[int, ast.Call, Callable[..., Any] | None]]:
+    """Return each ``climate_indices`` call on ``page`` with its line number and resolved callable."""
+    return _documented_calls_from_text((_DOCS / page).read_text(encoding="utf-8"))
+
+
+def _looks_like_numpy_first_arg(call: ast.Call) -> bool:
+    """Return True when the first positional argument clearly names a NumPy array rather than a DataArray."""
+    if not call.args:
+        return False
+    first = call.args[0]
+    if isinstance(first, ast.Name):
+        return bool(_NUMPY_ARG_NAMES.match(first.id))
+    if isinstance(first, ast.Attribute) and first.attr == "values":
+        return True
+    if isinstance(first, ast.Call) and isinstance(first.func, ast.Attribute) and first.func.attr == "to_numpy":
+        return True
+    return False
+
+
+def _is_xarray_overload(candidate: Callable[..., Any]) -> bool:
+    """Return True when an overload's first parameter annotation targets ``DataArray``."""
+    params = list(inspect.signature(candidate).parameters.values())
+    if not params:
+        return False
+    return "DataArray" in str(params[0].annotation)
 
 
 def _accepts(function: Callable[..., Any], call: ast.Call) -> bool:
     """Tell if one of the function's signatures takes the call's arguments.
 
-    Only the ``...`` of an example may stand for missing arguments. Any other unpacking hides the arguments from this
-    check, and a repeated keyword is a SyntaxError that ``ast.parse`` lets through, so neither is accepted.
+    Argument unpacking hides arguments from this check, and a repeated keyword is a SyntaxError that ``ast.parse``
+    lets through, so neither is accepted.
     """
-    written = [keyword for keyword in call.keywords if ast.unparse(keyword) != f"**{_OMITTED}"]
-    shortened = len(written) < len(call.keywords)
-    keywords = {keyword.arg: None for keyword in written if keyword.arg is not None}
-    if len(keywords) < len(written) or any(isinstance(arg, ast.Starred) for arg in call.args):
+    keywords = {keyword.arg: None for keyword in call.keywords if keyword.arg is not None}
+    if len(keywords) < len(call.keywords) or any(isinstance(arg, ast.Starred) for arg in call.args):
         return False
-    # the xarray signature, with fewer required arguments, is an overload
-    for candidate in typing.get_overloads(inspect.unwrap(function)) or [function]:
+
+    overloads = typing.get_overloads(inspect.unwrap(function))
+    candidates: list[Callable[..., Any]] = list(overloads) if overloads else [function]
+    if overloads and _looks_like_numpy_first_arg(call):
+        numpy_candidates = [c for c in overloads if not _is_xarray_overload(c)]
+        if numpy_candidates:
+            candidates = numpy_candidates
+
+    for candidate in candidates:
         signature = inspect.signature(candidate)
-        bind = signature.bind_partial if shortened else signature.bind
         try:
-            bind(*call.args, **keywords)
+            signature.bind(*call.args, **keywords)
         except TypeError:
             continue
         return True
@@ -65,35 +130,103 @@ def _accepts(function: Callable[..., Any], call: ast.Call) -> bool:
 
 @pytest.mark.parametrize("page", ["error-reference.md", "troubleshooting.md"])
 def test_documented_calls_match_the_signature(page: str) -> None:
-    """No example leaves out a required argument or passes an unknown one."""
+    """No example leaves out a required argument, passes an unknown one, or names a missing function."""
     calls = _documented_calls(page)
     assert calls, f"found no calls in {page}"
 
-    rejected = [
-        f"{page}:{line}: {ast.unparse(call)}"
-        for line, call in calls
-        if not _accepts(getattr(_MODULES[call.func.value.id], call.func.attr), call)
-    ]
+    rejected = []
+    for line, call, target in calls:
+        if target is None:
+            rejected.append(f"{page}:{line}: unknown callable in {ast.unparse(call)}")
+        elif not _accepts(target, call):
+            rejected.append(f"{page}:{line}: {ast.unparse(call)}")
 
     assert not rejected, "calls that do not match the signature:\n" + "\n".join(rejected)
 
 
+@pytest.mark.parametrize("page", ["error-reference.md", "troubleshooting.md"])
+def test_no_xarray_or_pandas_passed_to_numpy_indices(page: str) -> None:
+    """No example (including multiline or commented WRONG snippets) passes xarray/pandas variables to ``indices.*``."""
+    text = (_DOCS / page).read_text(encoding="utf-8")
+    offenders = [
+        f"{page}:{text.count(chr(10), 0, match.start()) + 1}: {match.group()}"
+        for match in _XARRAY_IN_INDICES_CALL.finditer(text)
+    ]
+    assert not offenders, "xarray/pandas inputs passed to indices.*:\n" + "\n".join(offenders)
+
+
 @pytest.mark.parametrize(
-    ("arguments", "accepted"),
+    ("target", "expression", "accepted"),
     [
-        ("x, scale=6, distribution=d", True),
-        (f"x, scale=6, **{_OMITTED}", True),
-        ("x, scale=6", False),
-        ("x, scale=6, distribution=d, typo=1", False),
-        (f"x, typo=1, **{_OMITTED}", False),
-        ("x, scale=6, scale=12, distribution=d", False),
-        ("x, scale=6, **{}", False),
-        ("x, scale=6, distribution=d, **options", False),
-        ("*arguments, scale=6, distribution=d", False),
+        (climate_indices.spi, "climate_indices.spi(precip_da, scale=6, distribution=d)", True),
+        (climate_indices.spi, "climate_indices.spi(precip_da, scale=6)", False),
+        (climate_indices.spi, "climate_indices.spi(precip_da, scale=6, distribution=d, typo=1)", False),
+        (climate_indices.spi, "climate_indices.spi(precip_da, scale=6, scale=12, distribution=d)", False),
+        (climate_indices.spi, "climate_indices.spi(precip_da, scale=6, **{})", False),
+        (climate_indices.spi, "climate_indices.spi(precip_da, scale=6, distribution=d, **options)", False),
+        (climate_indices.spi, "climate_indices.spi(*arguments, scale=6, distribution=d)", False),
+        (climate_indices.spi, "climate_indices.spi(precip_array, scale=6, distribution=d)", False),
+        (climate_indices.spi, "climate_indices.spi(precip_da.values, scale=6, distribution=d)", False),
+        (climate_indices.spi, "climate_indices.spi(precip_series.to_numpy(), scale=6, distribution=d)", False),
+        (
+            climate_indices.spi,
+            "climate_indices.spi(precip_array, scale=6, distribution=d, data_start_year=1980, "
+            "calibration_year_initial=1980, calibration_year_final=2010, periodicity=p)",
+            True,
+        ),
+        (indices.spi, "indices.spi(precip_da, scale=6, distribution=d)", False),
+        (
+            indices.spi,
+            "indices.spi(precip_array, scale=6, distribution=d, data_start_year=1980, "
+            "calibration_year_initial=1980, calibration_year_final=2010, periodicity=p)",
+            True,
+        ),
     ],
 )
-def test_check_rejects_calls_that_fail(arguments: str, accepted: bool) -> None:
-    """A repeated, unknown or missing argument is rejected, and so is one hidden by unpacking."""
-    call = ast.parse(f"climate_indices.spi({arguments})", mode="eval").body
+def test_check_rejects_calls_that_fail(target: Callable[..., Any], expression: str, accepted: bool) -> None:
+    """Missing, repeated, unknown, unpacked, and NumPy-missing-required calls are rejected."""
+    call = ast.parse(expression, mode="eval").body
     assert isinstance(call, ast.Call)
-    assert _accepts(climate_indices.spi, call) is accepted
+    assert _accepts(target, call) is accepted
+
+
+def test_documented_calls_extracts_line_numbers_direct_imports_and_missing_attrs() -> None:
+    """Extraction reports exact 1-based line numbers, direct imports, and missing attributes or imports."""
+    markdown = (
+        "# Example\n"
+        "\n"
+        "```python\n"
+        "from climate_indices import spi, nonexistent_import\n"
+        "from climate_indices.xarray_adapter import pet_thornthwaite\n"
+        "spi(precip_da, scale=6, distribution=d)\n"
+        "nonexistent_import(precip_da, scale=6)\n"
+        "indices.nonexistent_fn(x)\n"
+        "```\n"
+        "\n"
+        "```python\n"
+        "pet_thornthwaite(temp_da, latitude=40.0)\n"
+        "```\n"
+    )
+    calls = _documented_calls_from_text(markdown)
+    assert [(line, ast.unparse(call), target is not None) for line, call, target in calls] == [
+        (6, "spi(precip_da, scale=6, distribution=d)", True),
+        (7, "nonexistent_import(precip_da, scale=6)", False),
+        (8, "indices.nonexistent_fn(x)", False),
+        (12, "pet_thornthwaite(temp_da, latitude=40.0)", True),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("snippet", "matched"),
+    [
+        ("indices.spi(precip_da, scale=6)", True),
+        ("indices.spi(\n    precip_da,\n    scale=6,\n)", True),
+        ("indices.spi(ds['precipitation'], scale=6)", True),
+        ("# result = indices.spi(precip_series, ...)", True),
+        ("indices.spi(precip_da.values, scale=6)", False),
+        ("indices.spi(precip_series.to_numpy(), scale=6)", False),
+    ],
+)
+def test_xarray_in_indices_guard_handles_multiline_and_numpy_conversions(snippet: str, matched: bool) -> None:
+    """The indices.* guard catches multiline/indexed xarray inputs while allowing .values/.to_numpy()."""
+    assert bool(_XARRAY_IN_INDICES_CALL.search(snippet)) is matched
