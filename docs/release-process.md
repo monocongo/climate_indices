@@ -525,8 +525,9 @@ After the workflow completes:
    `CITATION.cff`, so add the others and the description text to the new record by
    hand, from
    [Licences of the software record](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/reproducibility.md#licences-of-the-software-record).
-   First check that list against the third-party files in the release. Do not list several licences in `CITATION.cff`: Zenodo's importer takes
-   a single value, and the Citation File Format reads a list as a choice between them.
+   First check that list against the third-party files in the release. Do not list
+   several licences in `CITATION.cff`: Zenodo's importer takes a single value, and
+   the Citation File Format reads a list as a choice between them.
 10. The maintainer closes the release's milestone once its open issues have moved.
     GitHub reads the number in this path, and a title such as `3.4.0` closes a
     different milestone, so list them and require `open=0` first:

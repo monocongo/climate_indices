@@ -137,7 +137,7 @@ Not listed, and disclosed in the description instead:
 - **GPL-3.** The archive holds outputs of GPL programs, among them the `sc*` arrays in `tests/fixture/palmer/`, and none of their source. The project's own `scpdsi()` was written with reference to GPL-3 source, and its licence terms are undetermined (`docs/licensing.md`, #1765).
 - **No recorded terms.** Some fixtures and input series have none, for example the `temp` series of I2.
 
-Zenodo fills the description from the abstract in `CITATION.cff`, which says only that some fixtures have other terms. Append this text to the description on Zenodo by hand:
+Zenodo fills the description from the abstract in `CITATION.cff`, which names BSL-1.0 and says that some fixtures have other terms, but not which. Append this text to the description on Zenodo by hand:
 
 > The library is BSD-3-Clause AND BSL-1.0. The other licences cover only these files: MIT, `scripts/prepare_compound_reference_fixture.py`; CC BY 4.0, the input data in `tests/fixture/compound`, the University of Reading series in `tests/fixture/energy_sei`, `tests/fixture/hdw_srock_cedar/reference_daily.csv`, `tests/fixture/cff-1.2.0/schema.json` and `notebooks/fixtures/energy_era5_1991_2020.nc`; CC BY-NC 4.0, `tests/fixture/nclimgrid_awc`; OGL v3.0, `tests/fixture/speibase_cru_ts` and `intercomparison/inputs/t3`; ODbL 1.0, `tests/fixture/speibase`. The self-calibrating Palmer code (`scpdsi`) was written with reference to GPL-3 source, and its licence terms are undetermined; see `docs/licensing.md`. Some fixtures and input series have no recorded terms; see their `provenance.json` files.
 
