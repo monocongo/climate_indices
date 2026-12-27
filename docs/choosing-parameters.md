@@ -164,9 +164,10 @@ aggregation, so reuse the same one when passing the parameters back.
   caller's responsibility for SPI and SPEI: a request outside the record is
   clamped as described above, with a warning and not an error, and the result
   metadata records the years the fit used rather than the years you asked for.
-  Gamma or beta `alpha` and `beta` supplied without every boundary mass are not
-  refitted, but each missing mass is counted over the clamped years, with the
-  same warning, and the metadata records those years.
+  Gamma `alpha` and `beta` supplied without `prob_zero` are not refitted, but the
+  zero mass is counted over the clamped years, with the same warning, and the
+  metadata records those years. `standardized_index()` does the same for a beta
+  `prob_zero` or `prob_one` that is left out.
   With a complete `fitting_params` set nothing is fitted, and the metadata keeps
   your request. `fit_diagnostics()` differs: it scores the supplied parameters on
   the record's values, so its metadata still holds the years it read, and no
