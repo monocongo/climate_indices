@@ -288,7 +288,7 @@ The figure and table pipeline is REFIMPL-40, #1642. The digests are of the files
 
 ## Bundle recipe
 
-The bundle is the research layer: recipes, tier records, studies, stored results and the inventory's test. It leaves out everything else that the software version archives (`src/`, `crates/`, the rest of `tests/`, the environment files, `hatch_build.py`, `README.md` and the rest of `docs/`), and the fixtures dataset holds the Paper B trees of `tests/fixture/`. A reader unpacks the bundle at the root of a checkout of the software version with `tar -xzf <bundle>.tar.gz --strip-components=1`, and the fixtures dataset into `tests/fixture/`. That checkout serves the figures, the tables and the stored records. To repeat a study, use a second checkout without the bundle, because the study scripts refuse uncommitted files.
+The bundle is the research layer: recipes, tier records, studies, stored results, the inventory's test and `docs/algorithm_refs/palmer-provenance.md`, whose digest is in the numbers ledger. It leaves out everything else that the software version archives (`src/`, `crates/`, the rest of `tests/`, the environment files, `hatch_build.py`, `README.md` and the rest of `docs/`), and the fixtures dataset holds the Paper B trees of `tests/fixture/`. A reader unpacks the bundle at the root of a checkout of the software version with `tar -xzf <bundle>.tar.gz --strip-components=1`, and the fixtures dataset into `tests/fixture/`. That checkout serves the figures, the tables and the stored records. To repeat a study, use a second checkout without the bundle, because the study scripts refuse uncommitted files.
 
 Cut it from a research tag on `main`, not from the release tag (maintainer decision, 2026-12-26). The `v3.4.1` tag is older than the DOI in `CITATION.cff` and than the records of the studies repeated on that release, which [step 5 of the sheet](#all-palmer-studies-at-one-release-tag) stores later. The bundle still cites the version DOI of `v3.4.1`, the code that the studies ran on.
 
@@ -304,7 +304,7 @@ Run this on a clean clone. Tagging and depositing are maintainer steps. The vari
   set -euo pipefail
   RESEARCH_TAG="${RESEARCH_TAG:?set RESEARCH_TAG to the research tag, such as paper-b/1}"
   BUNDLE="climate_indices-reproducibility-${RESEARCH_TAG//\//-}"
-  PATHS=(docs/research/reference-papers intercomparison scripts benchmarks tests/test_reproducibility_inventory.py LICENSE CITATION.cff)
+  PATHS=(docs/research/reference-papers docs/algorithm_refs/palmer-provenance.md intercomparison scripts benchmarks tests/test_reproducibility_inventory.py LICENSE CITATION.cff)
   git archive --format=tar.gz --prefix="$BUNDLE/" --output="$BUNDLE.tar.gz" "refs/tags/$RESEARCH_TAG" -- "${PATHS[@]}"
   rm -rf "$BUNDLE.d"
   mkdir "$BUNDLE.d"
