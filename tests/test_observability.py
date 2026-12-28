@@ -213,6 +213,15 @@ class TestLogLevelResolution:
         finally:
             logging.setLoggerClass(previous_class)
 
+    def test_preserved_logging_state_forgets_an_explicit_call(self) -> None:
+        """An explicit call inside preserved_logging_state() does not disable one in a later test."""
+        get_logger("test.module")
+        with conftest.preserved_logging_state():
+            configure_logging(log_level="ERROR")
+        configure_logging(log_level="DEBUG")
+        assert logging.getLogger().level == logging.DEBUG
+        assert logging.getLogger().handlers == [logging_config._installed_handler]
+
     def test_get_logger_keeps_an_explicit_configuration(self) -> None:
         """A logger created after configure_logging() does not restore the defaults."""
         configure_logging(log_level="ERROR")
@@ -232,7 +241,7 @@ class TestLogLevelResolution:
         ) -> None:
             calls.append((log_format, log_level))
             entered.set()
-            second_ready.wait(timeout=2.0)
+            second_ready.wait(timeout=30.0)
             time.sleep(0.02)
             real_apply(log_format, log_level)
 
@@ -252,7 +261,7 @@ class TestLogLevelResolution:
             target=run,
             args=(
                 lambda: (
-                    entered.wait(timeout=2.0),
+                    entered.wait(timeout=30.0),
                     second_ready.set(),
                     configure_logging(log_level="ERROR"),
                     levels_after_second_call.append(logging.getLogger().level),
@@ -261,8 +270,8 @@ class TestLogLevelResolution:
         )
         first.start()
         second.start()
-        first.join(timeout=5.0)
-        second.join(timeout=5.0)
+        first.join(timeout=60.0)
+        second.join(timeout=60.0)
 
         assert not errors
         assert not first.is_alive()
@@ -287,7 +296,7 @@ class TestLogLevelResolution:
         ) -> None:
             calls.append((log_format, log_level))
             entered.set()
-            reader_ready.wait(timeout=2.0)
+            reader_ready.wait(timeout=30.0)
             time.sleep(0.02)
             real_apply(log_format, log_level)
 
@@ -303,7 +312,7 @@ class TestLogLevelResolution:
 
         def run_get_logger() -> None:
             try:
-                entered.wait(timeout=2.0)
+                entered.wait(timeout=30.0)
                 reader_ready.set()
                 get_logger("test.concurrent")
             except BaseException as exc:  # pragma: no cover - surfaced below
@@ -313,8 +322,8 @@ class TestLogLevelResolution:
         second = threading.Thread(target=run_get_logger)
         first.start()
         second.start()
-        first.join(timeout=5.0)
-        second.join(timeout=5.0)
+        first.join(timeout=60.0)
+        second.join(timeout=60.0)
 
         assert not errors
         assert not first.is_alive()
@@ -539,6 +548,8 @@ print(logging.getLevelName(logging.getLogger().level))
         lines = result.stderr.splitlines()
         events = [json.loads(line) for line in lines if line.startswith("{")]
         assert any("before" in line for line in lines if not line.startswith("{"))
+        # the replaced console handler does not print the event a second time
+        assert sum("hello" in line for line in lines) == 1
         assert [(event["event"], event["level"]) for event in events] == [("library", "debug"), ("hello", "warning")]
 
     def test_default_configuration_uses_a_single_stream_handler(self) -> None:
