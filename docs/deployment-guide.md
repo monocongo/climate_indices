@@ -274,15 +274,32 @@ dev = [
 ## Monitoring and Observability
 
 ### Structured Logging
-```python
+```{testcode} deployment-logging
 from climate_indices import configure_logging
 import logging
 
 configure_logging(
+    log_format="json",  # For log aggregators
     log_level=logging.INFO,
-    log_file="production.log",
-    json_logs=True  # For log aggregators
 )
+```
+
+```{testcode} deployment-logging
+:hide:
+
+import logging
+
+_root_logger = logging.getLogger()
+assert _root_logger.level == logging.INFO
+assert type(_root_logger.handlers[0].formatter.processors[-1]).__name__ == "JSONRenderer"
+```
+
+```{testcleanup} deployment-logging
+from climate_indices.logging_config import _reset_logging_for_testing, get_logger
+
+# put the import-time configuration back, so that later examples do not log to stdout
+_reset_logging_for_testing()
+get_logger("docs")
 ```
 
 ### Performance Metrics
