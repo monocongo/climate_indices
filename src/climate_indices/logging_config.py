@@ -31,6 +31,10 @@ _LOGGING_CONFIGURED = False
 # set once a caller has configured logging; importing the library does not set it
 _EXPLICITLY_CONFIGURED = False
 
+# set while an explicit call applies its settings; the lock is reentrant, so without this
+# flag a signal handler that interrupts the call could replace them
+_explicit_call_running = False
+
 # the root handler that this module installed last
 _installed_handler: logging.Handler | None = None
 
@@ -80,19 +84,20 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     Returns:
         None
     """
-    global _EXPLICITLY_CONFIGURED
+    global _EXPLICITLY_CONFIGURED, _explicit_call_running
+    if _EXPLICITLY_CONFIGURED:
+        return
+
     with _CONFIG_LOCK:
-        if _EXPLICITLY_CONFIGURED:
+        if _EXPLICITLY_CONFIGURED or _explicit_call_running:
             return
 
-        # set first, so that a signal handler that interrupts this call cannot replace its
-        # settings; another thread waits for the lock, so it never sees a half-applied one
-        _EXPLICITLY_CONFIGURED = True
+        _explicit_call_running = True
         try:
             _apply_logging_configuration(log_format=log_format, log_level=log_level)
-        except BaseException:
-            _EXPLICITLY_CONFIGURED = False
-            raise
+            _EXPLICITLY_CONFIGURED = True
+        finally:
+            _explicit_call_running = False
 
 
 def _apply_logging_configuration(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:

@@ -332,6 +332,16 @@ class TestLogLevelResolution:
             configure_logging(log_level="DEBUG")
         assert logging.getLogger().level == logging.DEBUG
 
+    def test_configure_logging_fast_path_skips_lock_when_already_configured(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Repeated configure_logging() calls return without acquiring _CONFIG_LOCK."""
+        configure_logging(log_level="INFO")
+        # entering None raises at once, where a held lock would hang the test
+        monkeypatch.setattr(logging_config, "_CONFIG_LOCK", None)
+        configure_logging(log_level="DEBUG")
+        assert logging.getLogger().level == logging.INFO
+
     def test_reentrant_explicit_call_is_ignored(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A signal handler that interrupts the first explicit call cannot replace its settings."""
         real_apply = logging_config._apply_logging_configuration
@@ -352,10 +362,10 @@ class TestLogLevelResolution:
         assert logging.getLogger().level == logging.DEBUG
 
     def test_failed_explicit_call_can_be_retried(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """An explicit call that raises does not count as the first explicit configuration."""
+        """An explicit call that is interrupted does not count as the first explicit configuration."""
         with monkeypatch.context() as patch:
-            patch.setattr(logging_config, "_apply_logging_configuration", mock.Mock(side_effect=RuntimeError("failed")))
-            with pytest.raises(RuntimeError, match="failed"):
+            patch.setattr(logging_config, "_apply_logging_configuration", mock.Mock(side_effect=KeyboardInterrupt))
+            with pytest.raises(KeyboardInterrupt):
                 configure_logging(log_level="ERROR")
         configure_logging(log_level="DEBUG")
         assert logging.getLogger().level == logging.DEBUG
@@ -405,13 +415,11 @@ logging_config._CONFIG_LOCK = SignallingLock()
 # pause configuration halfway, until the fork waits for the lock
 real_configure = structlog.configure
 paused = threading.Event()
-completed = threading.Event()
 
 def paused_configure(**kwargs):
     paused.set()
     fork_waiting.wait(timeout=5.0)
     real_configure(**kwargs)
-    completed.set()
 
 structlog.configure = paused_configure
 
@@ -435,7 +443,9 @@ if pid == 0:
     # a deadlocked child kills itself, so it cannot outlive the test
     signal.alarm(10)
     root = logging.getLogger()
-    inherited = completed.is_set() and app_handler in root.handlers and root.level == logging.DEBUG
+    inherited = (
+        logging_config._EXPLICITLY_CONFIGURED and app_handler in root.handlers and root.level == logging.DEBUG
+    )
     os._exit(0 if inherited and lock_is_free() else 1)
 
 _, status = os.waitpid(pid, 0)
