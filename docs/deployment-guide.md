@@ -274,12 +274,6 @@ dev = [
 ## Monitoring and Observability
 
 ### Structured Logging
-```{testsetup} structured-logging
-from climate_indices.logging_config import _reset_logging_for_testing
-
-_reset_logging_for_testing()
-```
-
 ```{testcode} structured-logging
 from climate_indices import configure_logging
 

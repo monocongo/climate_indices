@@ -1304,10 +1304,6 @@ ______________________________________________________________________
 Enable detailed logging to diagnose issues:
 
 ```{testsetup} debug-logging
-from climate_indices.logging_config import _reset_logging_for_testing
-
-_reset_logging_for_testing()
-
 time = pd.date_range("1981-01-01", "2020-12-01", freq="MS")
 precip_da = xr.DataArray(
     np.random.default_rng(0).gamma(2, 40, time.size), coords={"time": time}, dims="time", attrs={"units": "mm"}
@@ -1365,12 +1361,6 @@ python my_script.py
 ### JSON log format
 
 For production environments or log aggregation (e.g., Elasticsearch, Splunk), use JSON format:
-
-```{testsetup} json-logging
-from climate_indices.logging_config import _reset_logging_for_testing
-
-_reset_logging_for_testing()
-```
 
 ```{testcode} json-logging
 from climate_indices import configure_logging
