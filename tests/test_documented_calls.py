@@ -18,8 +18,9 @@ from climate_indices.drought import indices
 
 _DOCS = Path(__file__).resolve().parents[1] / "docs"
 _MODULES = {"climate_indices": climate_indices, "indices": indices}
+_NUMPY_MODULES = frozenset({"np", "numpy"})
 # Match NumPy-named first arguments so overloaded climate_indices.* calls cannot pass via the xarray overload.
-_NUMPY_ARG_NAMES = re.compile(r"^(?:values|.*_array|.*_values)$")
+_NUMPY_ARG_NAMES = re.compile(r"^(?:values|arr|array|.*_array|.*_arr|.*_values|.*_np)$")
 # Match xarray/pandas variable names passed directly to NumPy-only indices.* calls (including multiline and commented examples).
 _XARRAY_IN_INDICES_CALL = re.compile(r"\bindices\.\w+\(\s*(?:ds\[[^\]]*\]|ds|da|da_\w+|\w+_da|\w+_series)\s*(?=[,)])")
 
@@ -43,8 +44,107 @@ def _resolve_imported_symbol(module_name: str, attr_name: str) -> Any:
     return _resolve_module(f"{module_name}.{attr_name}")
 
 
-def _documented_calls_from_text(text: str) -> list[tuple[int, ast.Call, Callable[..., Any] | None]]:
-    """Return each ``climate_indices`` call in Python fences with its 1-based line number and target callable."""
+def _root_name(expr: ast.expr) -> str | None:
+    """Return the leftmost identifier of a dotted/called expression, or ``None``."""
+    current = expr
+    while True:
+        if isinstance(current, ast.Name):
+            return current.id
+        if isinstance(current, ast.Attribute):
+            current = current.value
+        elif isinstance(current, ast.Call):
+            current = current.func
+        else:
+            return None
+
+
+def _looks_like_numpy_expr(expr: ast.expr, numpy_vars: frozenset[str] = frozenset()) -> bool:
+    """Return True when ``expr`` names or constructs a NumPy array rather than an xarray ``DataArray``."""
+    if isinstance(expr, ast.Name):
+        return expr.id in numpy_vars or bool(_NUMPY_ARG_NAMES.match(expr.id))
+    if isinstance(expr, ast.Attribute) and expr.attr == "values":
+        return True
+    if isinstance(expr, ast.Call):
+        if isinstance(expr.func, ast.Attribute) and expr.func.attr == "to_numpy":
+            return True
+        if _root_name(expr.func) in _NUMPY_MODULES:
+            return True
+    return False
+
+
+def _collect_calls_in_expr(
+    node: ast.AST,
+    first_line: int,
+    modules: dict[str, Any | None],
+    imported: dict[str, Callable[..., Any] | None],
+    numpy_vars: frozenset[str],
+    out: list[tuple[int, ast.Call, Callable[..., Any] | None, frozenset[str]]],
+) -> None:
+    """Append ``climate_indices`` calls found inside an expression tree."""
+    for child in ast.walk(node):
+        if not isinstance(child, ast.Call):
+            continue
+        if (
+            isinstance(child.func, ast.Attribute)
+            and isinstance(child.func.value, ast.Name)
+            and child.func.value.id in modules
+        ):
+            module = modules[child.func.value.id]
+            target = getattr(module, child.func.attr, None) if module is not None else None
+            out.append((first_line + child.lineno, child, target if callable(target) else None, numpy_vars))
+        elif isinstance(child.func, ast.Name) and child.func.id in imported:
+            out.append((first_line + child.lineno, child, imported[child.func.id], numpy_vars))
+
+
+def _collect_calls_in_stmts(
+    stmts: list[ast.stmt],
+    first_line: int,
+    modules: dict[str, Any | None],
+    imported: dict[str, Callable[..., Any] | None],
+    numpy_vars: set[str],
+    out: list[tuple[int, ast.Call, Callable[..., Any] | None, frozenset[str]]],
+) -> None:
+    """Walk statements in order, tracking NumPy-assigned variable names within the fence."""
+    for stmt in stmts:
+        snapshot = frozenset(numpy_vars)
+        if isinstance(stmt, ast.Assign):
+            _collect_calls_in_expr(stmt.value, first_line, modules, imported, snapshot, out)
+            is_np = _looks_like_numpy_expr(stmt.value, snapshot)
+            for target in stmt.targets:
+                if isinstance(target, ast.Name):
+                    if is_np:
+                        numpy_vars.add(target.id)
+                    else:
+                        numpy_vars.discard(target.id)
+        elif isinstance(stmt, ast.AnnAssign):
+            if stmt.value is not None:
+                _collect_calls_in_expr(stmt.value, first_line, modules, imported, snapshot, out)
+                is_np = _looks_like_numpy_expr(stmt.value, snapshot)
+                if isinstance(stmt.target, ast.Name):
+                    if is_np:
+                        numpy_vars.add(stmt.target.id)
+                    else:
+                        numpy_vars.discard(stmt.target.id)
+        else:
+            for field_name, field_value in ast.iter_fields(stmt):
+                if field_name in {"body", "orelse", "finalbody"} and isinstance(field_value, list):
+                    _collect_calls_in_stmts(field_value, first_line, modules, imported, numpy_vars, out)
+                elif field_name == "handlers" and isinstance(field_value, list):
+                    for handler in field_value:
+                        if isinstance(handler, ast.ExceptHandler):
+                            _collect_calls_in_stmts(handler.body, first_line, modules, imported, numpy_vars, out)
+                elif isinstance(field_value, ast.AST):
+                    _collect_calls_in_expr(field_value, first_line, modules, imported, snapshot, out)
+                elif isinstance(field_value, list):
+                    for item in field_value:
+                        if isinstance(item, ast.AST):
+                            _collect_calls_in_expr(item, first_line, modules, imported, snapshot, out)
+
+
+def _documented_calls_from_text(
+    text: str,
+) -> list[tuple[int, ast.Call, Callable[..., Any] | None, frozenset[str]]]:
+    """Return each ``climate_indices`` call in Python fences with its line number, callable, and NumPy variable names."""
     blocks: list[tuple[int, ast.Module]] = []
     modules: dict[str, Any | None] = dict(_MODULES)
     imported: dict[str, Callable[..., Any] | None] = {}
@@ -78,41 +178,27 @@ def _documented_calls_from_text(text: str) -> list[tuple[int, ast.Call, Callable
                     else:
                         imported[local_name] = target if callable(target) else None
 
-    calls: list[tuple[int, ast.Call, Callable[..., Any] | None]] = []
+    calls: list[tuple[int, ast.Call, Callable[..., Any] | None, frozenset[str]]] = []
     for first_line, tree in blocks:
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            if (
-                isinstance(node.func, ast.Attribute)
-                and isinstance(node.func.value, ast.Name)
-                and node.func.value.id in modules
-            ):
-                module = modules[node.func.value.id]
-                target = getattr(module, node.func.attr, None) if module is not None else None
-                calls.append((first_line + node.lineno, node, target if callable(target) else None))
-            elif isinstance(node.func, ast.Name) and node.func.id in imported:
-                calls.append((first_line + node.lineno, node, imported[node.func.id]))
+        _collect_calls_in_stmts(tree.body, first_line, modules, imported, set(), calls)
     return calls
 
 
-def _documented_calls(page: str) -> list[tuple[int, ast.Call, Callable[..., Any] | None]]:
-    """Return each ``climate_indices`` call on ``page`` with its line number and resolved callable."""
+def _documented_calls(page: str) -> list[tuple[int, ast.Call, Callable[..., Any] | None, frozenset[str]]]:
+    """Return each ``climate_indices`` call on ``page`` with its line number, callable, and NumPy variable names."""
     return _documented_calls_from_text((_DOCS / page).read_text(encoding="utf-8"))
 
 
-def _looks_like_numpy_first_arg(call: ast.Call) -> bool:
-    """Return True when the first positional argument clearly names a NumPy array rather than a DataArray."""
-    if not call.args:
-        return False
-    first = call.args[0]
-    if isinstance(first, ast.Name):
-        return bool(_NUMPY_ARG_NAMES.match(first.id))
-    if isinstance(first, ast.Attribute) and first.attr == "values":
-        return True
-    if isinstance(first, ast.Call) and isinstance(first.func, ast.Attribute) and first.func.attr == "to_numpy":
-        return True
-    return False
+def _first_arg_expr(call: ast.Call, first_param_name: str | None) -> ast.expr | None:
+    """Return the first positional argument, or the matching keyword argument when passed by name."""
+    if call.args:
+        return call.args[0]
+    if first_param_name is None:
+        return None
+    for keyword in call.keywords:
+        if keyword.arg == first_param_name:
+            return keyword.value
+    return None
 
 
 def _is_xarray_overload(candidate: Callable[..., Any]) -> bool:
@@ -123,7 +209,11 @@ def _is_xarray_overload(candidate: Callable[..., Any]) -> bool:
     return "DataArray" in str(params[0].annotation)
 
 
-def _accepts(function: Callable[..., Any], call: ast.Call) -> bool:
+def _accepts(
+    function: Callable[..., Any],
+    call: ast.Call,
+    numpy_vars: frozenset[str] = frozenset(),
+) -> bool:
     """Tell if one of the function's signatures takes the call's arguments.
 
     Argument unpacking hides arguments from this check, and a repeated keyword is a SyntaxError that ``ast.parse``
@@ -135,10 +225,13 @@ def _accepts(function: Callable[..., Any], call: ast.Call) -> bool:
 
     overloads = typing.get_overloads(inspect.unwrap(function))
     candidates: list[Callable[..., Any]] = list(overloads) if overloads else [function]
-    if overloads and _looks_like_numpy_first_arg(call):
-        numpy_candidates = [c for c in overloads if not _is_xarray_overload(c)]
-        if numpy_candidates:
-            candidates = numpy_candidates
+    if overloads:
+        first_params = list(inspect.signature(overloads[0]).parameters)
+        first_arg = _first_arg_expr(call, first_params[0] if first_params else None)
+        if first_arg is not None and _looks_like_numpy_expr(first_arg, numpy_vars):
+            numpy_candidates = [c for c in overloads if not _is_xarray_overload(c)]
+            if numpy_candidates:
+                candidates = numpy_candidates
 
     for candidate in candidates:
         signature = inspect.signature(candidate)
@@ -157,10 +250,10 @@ def test_documented_calls_match_the_signature(page: str) -> None:
     assert calls, f"found no calls in {page}"
 
     rejected = []
-    for line, call, target in calls:
+    for line, call, target, numpy_vars in calls:
         if target is None:
             rejected.append(f"{page}:{line}: unknown callable in {ast.unparse(call)}")
-        elif not _accepts(target, call):
+        elif not _accepts(target, call, numpy_vars):
             rejected.append(f"{page}:{line}: {ast.unparse(call)}")
 
     assert not rejected, "calls that do not match the signature:\n" + "\n".join(rejected)
@@ -188,6 +281,10 @@ def test_no_xarray_or_pandas_passed_to_numpy_indices(page: str) -> None:
         (climate_indices.spi, "climate_indices.spi(precip_da, scale=6, distribution=d, **options)", False),
         (climate_indices.spi, "climate_indices.spi(*arguments, scale=6, distribution=d)", False),
         (climate_indices.spi, "climate_indices.spi(precip_array, scale=6, distribution=d)", False),
+        (climate_indices.spi, "climate_indices.spi(precip_arr, scale=6, distribution=d)", False),
+        (climate_indices.spi, "climate_indices.spi(precip_np, scale=6, distribution=d)", False),
+        (climate_indices.spi, "climate_indices.spi(np.array([1.0, 2.0]), scale=6, distribution=d)", False),
+        (climate_indices.spi, "climate_indices.spi(values=precip_array, scale=6, distribution=d)", False),
         (climate_indices.spi, "climate_indices.spi(precip_da.values, scale=6, distribution=d)", False),
         (climate_indices.spi, "climate_indices.spi(precip_series.to_numpy(), scale=6, distribution=d)", False),
         (
@@ -238,7 +335,7 @@ def test_documented_calls_extracts_line_numbers_direct_imports_and_missing_attrs
         "```\n"
     )
     calls = _documented_calls_from_text(markdown)
-    assert [(line, ast.unparse(call), target is not None) for line, call, target in calls] == [
+    assert [(line, ast.unparse(call), target is not None) for line, call, target, _ in calls] == [
         (10, "spi(precip_da, scale=6, distribution=d)", True),
         (11, "ci.spi(precip_da, scale=6)", True),
         (12, "idx.spi(precip_array, scale=6)", True),
@@ -248,9 +345,34 @@ def test_documented_calls_extracts_line_numbers_direct_imports_and_missing_attrs
         (16, "indices.nonexistent_fn(x)", False),
         (20, "pet_thornthwaite(temp_da, latitude=40.0)", True),
     ]
-    _, missing_dist_call, ci_spi = calls[1]
+    _, missing_dist_call, ci_spi, numpy_vars = calls[1]
     assert ci_spi is climate_indices.spi
-    assert not _accepts(ci_spi, missing_dist_call)
+    assert not _accepts(ci_spi, missing_dist_call, numpy_vars)
+
+
+def test_documented_calls_tracks_block_numpy_assignments_for_unmatched_names() -> None:
+    """A NumPy-assigned variable with an arbitrary name is restricted to NumPy overloads until reassigned."""
+    markdown = (
+        "```python\n"
+        "import numpy as np\n"
+        "import xarray as xr\n"
+        "import climate_indices\n"
+        "precip = np.load('monthly_precip.npy')\n"
+        "climate_indices.spi(precip, scale=6, distribution=d)\n"
+        "precip = xr.DataArray(precip, dims=['time'])\n"
+        "climate_indices.spi(precip, scale=6, distribution=d)\n"
+        "```\n"
+    )
+    calls = _documented_calls_from_text(markdown)
+    assert len(calls) == 2
+    _, numpy_call, numpy_target, numpy_vars = calls[0]
+    _, xarray_call, xarray_target, xarray_vars = calls[1]
+    assert numpy_target is climate_indices.spi
+    assert xarray_target is climate_indices.spi
+    assert "precip" in numpy_vars
+    assert "precip" not in xarray_vars
+    assert not _accepts(numpy_target, numpy_call, numpy_vars)
+    assert _accepts(xarray_target, xarray_call, xarray_vars)
 
 
 @pytest.mark.parametrize(
