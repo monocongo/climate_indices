@@ -291,45 +291,64 @@ def _collect_calls_in_stmts(
                     _discard_target_names(target, numpy_vars)
 
 
-def _documented_calls_from_text(
-    text: str,
-) -> list[tuple[int, ast.Call, Callable[..., Any] | None, frozenset[str]]]:
-    """Return each ``climate_indices`` call in Python fences with its line number, callable, and NumPy variable names."""
-    blocks: list[tuple[int, ast.Module]] = []
-    modules: dict[str, Any | None] = dict(_MODULES)
-    imported: dict[str, Callable[..., Any] | None] = {}
-
-    for block in re.finditer(r"```python\n(.*?)\n```", text, re.DOTALL):
-        first_line = text.count("\n", 0, block.start(1))
-        tree = ast.parse(block.group(1))
-        blocks.append((first_line, tree))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name == "climate_indices" or alias.name.startswith("climate_indices."):
-                        if alias.asname:
-                            modules[alias.asname] = _resolve_module(alias.name)
-                        elif "." not in alias.name:
-                            modules[alias.name] = _resolve_module(alias.name)
-            elif (
-                isinstance(node, ast.ImportFrom)
-                and node.module is not None
-                and (node.module == "climate_indices" or node.module.startswith("climate_indices."))
-            ):
+def _update_imports_from_tree(
+    tree: ast.Module,
+    modules: dict[str, Any | None],
+    imported: dict[str, Callable[..., Any] | None],
+) -> None:
+    """Update ``climate_indices`` module and symbol bindings from imports in ``tree``."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "climate_indices" or alias.name.startswith("climate_indices."):
+                    if alias.asname:
+                        modules[alias.asname] = _resolve_module(alias.name)
+                        imported.pop(alias.asname, None)
+                    elif "." not in alias.name:
+                        modules[alias.name] = _resolve_module(alias.name)
+                        imported.pop(alias.name, None)
+                else:
+                    local_name = alias.asname or alias.name.split(".", 1)[0]
+                    modules.pop(local_name, None)
+                    imported.pop(local_name, None)
+        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+            if node.module == "climate_indices" or node.module.startswith("climate_indices."):
                 for alias in node.names:
                     if alias.name == "*":
                         continue
                     local_name = alias.asname or alias.name
                     if local_name in _MODULES and alias.asname is None:
+                        modules[local_name] = _MODULES[local_name]
+                        imported.pop(local_name, None)
                         continue
                     target = _resolve_imported_symbol(node.module, alias.name)
                     if inspect.ismodule(target):
                         modules[local_name] = target
+                        imported.pop(local_name, None)
                     else:
                         imported[local_name] = target if callable(target) else None
+                        modules.pop(local_name, None)
+            else:
+                for alias in node.names:
+                    if alias.name == "*":
+                        continue
+                    local_name = alias.asname or alias.name
+                    modules.pop(local_name, None)
+                    imported.pop(local_name, None)
 
+
+def _documented_calls_from_text(
+    text: str,
+) -> list[tuple[int, ast.Call, Callable[..., Any] | None, frozenset[str]]]:
+    """Return each ``climate_indices`` call in Python fences with its line number, callable, and NumPy variable names."""
+    modules: dict[str, Any | None] = dict(_MODULES)
+    imported: dict[str, Callable[..., Any] | None] = {}
     calls: list[tuple[int, ast.Call, Callable[..., Any] | None, frozenset[str]]] = []
-    for first_line, tree in blocks:
+
+    for block in re.finditer(r"```python\n(.*?)\n```", text, re.DOTALL):
+        first_line = text.count("\n", 0, block.start(1))
+        tree = ast.parse(block.group(1))
+        _update_imports_from_tree(tree, modules, imported)
         _collect_calls_in_stmts(tree.body, first_line, modules, imported, set(), calls)
     return calls
 
@@ -640,6 +659,38 @@ def test_documented_calls_isolates_alternative_branches_and_nested_scopes() -> N
     assert not _accepts(helper_target, helper_call, helper_vars)
     assert "precip" not in outer_vars
     assert _accepts(outer_target, outer_call, outer_vars)
+
+
+def test_documented_calls_resolves_each_fence_before_later_alias_rebinding() -> None:
+    """Later fences rebinding module or function aliases do not overwrite earlier fences' resolved calls."""
+    markdown = (
+        "```python\n"
+        "import climate_indices as ci\n"
+        "from climate_indices import spi\n"
+        "ci.spi(precip_da, scale=6, distribution=d)\n"
+        "spi(precip_da, scale=6, distribution=d)\n"
+        "```\n"
+        "\n"
+        "```python\n"
+        "import climate_indices.drought.indices as ci\n"
+        "from climate_indices.drought.indices import spi\n"
+        "ci.spi(precip_array, scale=6, distribution=d, data_start_year=1980, "
+        "calibration_year_initial=1980, calibration_year_final=2010, periodicity=p)\n"
+        "spi(precip_array, scale=6, distribution=d, data_start_year=1980, "
+        "calibration_year_initial=1980, calibration_year_final=2010, periodicity=p)\n"
+        "```\n"
+    )
+    calls = _documented_calls_from_text(markdown)
+    assert len(calls) == 4
+    assert [target for _, _, target, _ in calls] == [
+        climate_indices.spi,
+        climate_indices.spi,
+        indices.spi,
+        indices.spi,
+    ]
+    for _, call, target, numpy_vars in calls:
+        assert target is not None
+        assert _accepts(target, call, numpy_vars)
 
 
 @pytest.mark.parametrize(
