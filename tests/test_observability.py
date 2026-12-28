@@ -295,7 +295,7 @@ class TestLogLevelResolution:
         reason="requires POSIX fork",
     )
     def test_fork_during_configure_logging_gives_child_complete_configuration(self) -> None:
-        """A fork while another thread configures logging keeps the application's handlers.
+        """A fork waits for a running configuration, so the child inherits all of it.
 
         The configuration lock must also be free afterward in both processes.
         """
@@ -304,7 +304,6 @@ import logging
 import os
 import signal
 import threading
-import time
 import climate_indices
 import structlog
 from climate_indices import logging_config
@@ -312,31 +311,65 @@ from climate_indices import logging_config
 app_handler = logging.NullHandler()
 logging.getLogger().addHandler(app_handler)
 
-# pause configuration after it replaced the root handlers, before it restores app_handler
+fork_waiting = threading.Event()
+
+class SignallingLock:
+    # only the fork hook calls acquire(); configure_logging() uses the lock in a with statement
+    real_lock = logging_config._CONFIG_LOCK
+
+    def acquire(self):
+        fork_waiting.set()
+        self.real_lock.acquire()
+
+    def release(self):
+        self.real_lock.release()
+
+    def __enter__(self):
+        self.real_lock.acquire()
+
+    def __exit__(self, *exc_info):
+        self.real_lock.release()
+
+logging_config._CONFIG_LOCK = SignallingLock()
+
+# pause configuration halfway, until the fork waits for the lock
 real_configure = structlog.configure
 paused = threading.Event()
 
-def slow_configure(**kwargs):
+def paused_configure(**kwargs):
     paused.set()
-    time.sleep(0.5)
+    fork_waiting.wait(timeout=5.0)
     real_configure(**kwargs)
 
-structlog.configure = slow_configure
-threading.Thread(target=climate_indices.configure_logging, kwargs={"log_level": "DEBUG"}).start()
+structlog.configure = paused_configure
+
+def lock_is_free():
+    # another thread must be able to take it, whichever thread holds it now
+    def take_lock():
+        with logging_config._CONFIG_LOCK:
+            pass
+
+    thread = threading.Thread(target=take_lock, daemon=True)
+    thread.start()
+    thread.join(timeout=5.0)
+    return not thread.is_alive()
+
+threading.Thread(target=climate_indices.configure_logging, kwargs={"log_level": "DEBUG"}, daemon=True).start()
 if not paused.wait(timeout=5.0):
     raise SystemExit("configure_logging() did not reach structlog.configure()")
 
 pid = os.fork()
 if pid == 0:
     # a deadlocked child kills itself, so it cannot outlive the test
-    signal.alarm(5)
-    climate_indices.configure_logging(log_level="DEBUG")
+    signal.alarm(10)
     root = logging.getLogger()
-    configured = app_handler in root.handlers and root.level == logging.DEBUG
-    os._exit(0 if configured and not logging_config._CONFIG_LOCK.locked() else 1)
+    inherited = (
+        logging_config._EXPLICITLY_CONFIGURED and app_handler in root.handlers and root.level == logging.DEBUG
+    )
+    os._exit(0 if inherited and lock_is_free() else 1)
 
 _, status = os.waitpid(pid, 0)
-if os.waitstatus_to_exitcode(status) != 0 or logging_config._CONFIG_LOCK.locked():
+if os.waitstatus_to_exitcode(status) != 0 or not lock_is_free():
     raise SystemExit(1)
 """
         env = {name: value for name, value in os.environ.items() if name != ENV_LOG_LEVEL}
