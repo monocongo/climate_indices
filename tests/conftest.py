@@ -62,6 +62,7 @@ def preserved_logging_state() -> Iterator[None]:
     config = structlog.get_config()
     configured = logging_config._LOGGING_CONFIGURED
     explicitly_configured = logging_config._LOGGING_EXPLICITLY_CONFIGURED
+    explicit_config_owner = logging_config._EXPLICIT_CONFIG_OWNER
     handlers = root.handlers[:]
     level = root.level
     try:
@@ -70,6 +71,7 @@ def preserved_logging_state() -> Iterator[None]:
         structlog.configure(**config)
         logging_config._LOGGING_CONFIGURED = configured
         logging_config._LOGGING_EXPLICITLY_CONFIGURED = explicitly_configured
+        logging_config._EXPLICIT_CONFIG_OWNER = explicit_config_owner
         root.handlers = handlers
         root.setLevel(level)
 

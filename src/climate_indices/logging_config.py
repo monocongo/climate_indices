@@ -36,14 +36,17 @@ _HANDLER_NAME = __name__
 # guard against double-configuration
 _LOGGING_CONFIGURED = False
 _LOGGING_EXPLICITLY_CONFIGURED = False
+_EXPLICIT_CONFIG_OWNER: int | None = None
 # reentrant, so that a signal handler that interrupts the configuration cannot deadlock on it
 _LOGGING_LOCK = threading.RLock()
 
 
 def _renew_lock_after_fork() -> None:
-    """Give a forked child its own lock, because the thread that held the parent's lock is gone."""
-    global _LOGGING_LOCK
+    """Give a forked child its own lock and drop any unfinished claim from a vanished thread."""
+    global _LOGGING_LOCK, _EXPLICIT_CONFIG_OWNER
     _LOGGING_LOCK = threading.RLock()
+    if _EXPLICIT_CONFIG_OWNER is not None and _EXPLICIT_CONFIG_OWNER != threading.get_ident():
+        _EXPLICIT_CONFIG_OWNER = None
 
 
 if hasattr(os, "register_at_fork"):  # not on Windows
@@ -159,18 +162,18 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     Returns:
         None
     """
-    global _LOGGING_EXPLICITLY_CONFIGURED
+    global _LOGGING_EXPLICITLY_CONFIGURED, _EXPLICIT_CONFIG_OWNER
     with _LOGGING_LOCK:
-        if _LOGGING_EXPLICITLY_CONFIGURED:
+        if _LOGGING_EXPLICITLY_CONFIGURED or _EXPLICIT_CONFIG_OWNER is not None:
             return
 
         # claimed first, so that a signal handler that interrupts this call cannot replace its settings
-        _LOGGING_EXPLICITLY_CONFIGURED = True
+        _EXPLICIT_CONFIG_OWNER = threading.get_ident()
         try:
             _apply_logging_configuration(log_format=log_format, log_level=log_level)
-        except BaseException:
-            _LOGGING_EXPLICITLY_CONFIGURED = False
-            raise
+            _LOGGING_EXPLICITLY_CONFIGURED = True
+        finally:
+            _EXPLICIT_CONFIG_OWNER = None
 
 
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
@@ -231,8 +234,9 @@ def _reset_logging_for_testing() -> None:
     Returns:
         None
     """
-    global _LOGGING_CONFIGURED, _LOGGING_EXPLICITLY_CONFIGURED
+    global _LOGGING_CONFIGURED, _LOGGING_EXPLICITLY_CONFIGURED, _EXPLICIT_CONFIG_OWNER
     with _LOGGING_LOCK:
         _LOGGING_CONFIGURED = False
         _LOGGING_EXPLICITLY_CONFIGURED = False
+        _EXPLICIT_CONFIG_OWNER = None
         structlog.reset_defaults()

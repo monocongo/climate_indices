@@ -353,6 +353,58 @@ class TestLogLevelResolution:
         completed = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60)
         assert completed.returncode == 0, completed.stderr
 
+    @pytest.mark.skipif(not hasattr(os, "fork"), reason="needs os.fork")
+    def test_forked_child_discards_unfinished_explicit_claim_and_keeps_completed_config(self) -> None:
+        """A forked child drops an unfinished parent claim from another thread, but keeps completed config."""
+        script = "\n".join(
+            [
+                "import logging, os, signal, threading, warnings",
+                "import structlog",
+                "from climate_indices import configure_logging, logging_config",
+                "warnings.simplefilter('ignore')",
+                "in_apply, release = threading.Event(), threading.Event()",
+                "real_apply = logging_config._apply_logging_configuration",
+                "def pausing_apply(**kwargs):",
+                "    in_apply.set()",
+                "    release.wait()",
+                "    real_apply(**kwargs)",
+                "logging_config._apply_logging_configuration = pausing_apply",
+                "def configure_parent():",
+                "    configure_logging(log_format='console', log_level='WARNING')",
+                "thread = threading.Thread(target=configure_parent)",
+                "thread.start()",
+                "in_apply.wait()",
+                "pid = os.fork()",
+                "if pid == 0:",
+                "    signal.alarm(5)",
+                "    logging_config._apply_logging_configuration = real_apply",
+                "    configure_logging(log_format='json', log_level='DEBUG')",
+                "    formatter = logging.getLogger().handlers[0].formatter",
+                "    is_json = (",
+                "        isinstance(formatter, structlog.stdlib.ProcessorFormatter)",
+                "        and isinstance(formatter.processors[-1], structlog.processors.JSONRenderer)",
+                "    )",
+                "    configure_logging(log_format='console', log_level='ERROR')",
+                "    ok = logging.getLogger().level == logging.DEBUG and is_json",
+                "    os._exit(int(not ok))",
+                "_, status = os.waitpid(pid, 0)",
+                "release.set()",
+                "thread.join()",
+                "logging_config._apply_logging_configuration = real_apply",
+                "assert status == 0, 'the child did not apply settings after an unfinished parent claim'",
+                "assert logging.getLogger().level == logging.WARNING",
+                "pid2 = os.fork()",
+                "if pid2 == 0:",
+                "    signal.alarm(5)",
+                "    configure_logging(log_format='json', log_level='DEBUG')",
+                "    os._exit(int(logging.getLogger().level != logging.WARNING))",
+                "_, status2 = os.waitpid(pid2, 0)",
+                "assert status2 == 0, 'the child overwrote a completed parent configuration'",
+            ]
+        )
+        completed = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60)
+        assert completed.returncode == 0, completed.stderr
+
     def test_integer_level_is_accepted_when_its_name_was_remapped(self) -> None:
         """logging.DEBUG keeps its meaning when the application gave the name DEBUG another value."""
         script = "\n".join(
