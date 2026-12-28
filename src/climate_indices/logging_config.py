@@ -34,14 +34,16 @@ _EXPLICITLY_CONFIGURED = False
 # the root handler that this module installed last
 _installed_handler: logging.Handler | None = None
 
-# serializes default and explicit configuration so concurrent callers cannot interleave
-_CONFIG_LOCK = threading.Lock()
+# serializes default and explicit configuration so concurrent callers cannot interleave;
+# reentrant, because an application's fork callback may configure logging while the
+# forking thread already holds the lock
+_CONFIG_LOCK = threading.RLock()
 
 
 def _reinit_config_lock_after_fork() -> None:
     """Replace ``_CONFIG_LOCK`` in forked children so an inherited held lock cannot deadlock."""
     global _CONFIG_LOCK
-    _CONFIG_LOCK = threading.Lock()
+    _CONFIG_LOCK = threading.RLock()
 
 
 if hasattr(os, "register_at_fork"):

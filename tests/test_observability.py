@@ -276,7 +276,6 @@ class TestLogLevelResolution:
         with original_lock:
             logging_config._reinit_config_lock_after_fork()
             assert logging_config._CONFIG_LOCK is not original_lock
-            assert not logging_config._CONFIG_LOCK.locked()
             configure_logging(log_level="DEBUG")
         assert logging.getLogger().level == logging.DEBUG
 
@@ -381,6 +380,50 @@ if os.waitstatus_to_exitcode(status) != 0 or not lock_is_free():
             timeout=30.0,
             check=True,
         )
+
+    @pytest.mark.skipif(
+        not (hasattr(os, "fork") and hasattr(os, "register_at_fork")),
+        reason="requires POSIX fork",
+    )
+    @pytest.mark.parametrize(
+        ("phase", "expected"),
+        [("before", "True 1"), ("after_in_parent", "True 0"), ("after_in_child", "False 1")],
+    )
+    def test_configure_logging_works_in_an_earlier_fork_callback(self, phase: str, expected: str) -> None:
+        """A fork callback registered before the import runs while the library's hooks hold the lock.
+
+        ``expected`` is whether the callback configured the parent, then the child.
+        """
+        script = """
+import logging
+import os
+import signal
+import sys
+
+def configure():
+    # a deadlocked process kills itself, so it cannot outlive the test
+    signal.alarm(5)
+    climate_indices.configure_logging(log_level="DEBUG")
+    signal.alarm(0)
+
+os.register_at_fork(**{sys.argv[1]: configure})
+import climate_indices
+
+pid = os.fork()
+configured = logging.getLogger().level == logging.DEBUG
+if pid == 0:
+    os._exit(int(configured))
+_, status = os.waitpid(pid, 0)
+print(configured, os.waitstatus_to_exitcode(status))
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", script, phase],
+            capture_output=True,
+            text=True,
+            timeout=30.0,
+            check=True,
+        )
+        assert result.stdout.strip() == expected
 
     def test_explicit_call_takes_effect_after_import(self) -> None:
         """In a new process, configure_logging() works after the package is imported.
