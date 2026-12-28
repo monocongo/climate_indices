@@ -14,10 +14,10 @@ import logging
 import os
 import subprocess
 import sys
-import threading
 import time
 import warnings
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from io import StringIO
 from unittest import mock
@@ -217,17 +217,43 @@ class TestLogLevelResolution:
         applied: list[object] = []
 
         def slow_apply(**kwargs: object) -> None:
-            applied.append(kwargs)
             time.sleep(0.1)
+            applied.append(kwargs)
+
+        def configure_and_count(_: int) -> int:
+            configure_logging()
+            return len(applied)
 
         monkeypatch.setattr(logging_config, "_apply_logging_configuration", slow_apply)
-        threads = [threading.Thread(target=configure_logging) for _ in range(2)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            counts = list(pool.map(configure_and_count, range(2)))  # raises a worker's exception
 
-        assert len(applied) == 1
+        # 0 is a call that did not wait, 2 is a call that was not ignored
+        assert counts == [1, 1]
+
+    def test_reentrant_explicit_call_is_ignored(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A signal handler that interrupts the first explicit call cannot replace its settings."""
+        apply = logging_config._apply_logging_configuration
+
+        def interrupted_apply(**kwargs: object) -> None:
+            apply(**kwargs)
+            if kwargs["log_level"] == "DEBUG":
+                configure_logging(log_level="ERROR")
+
+        monkeypatch.setattr(logging_config, "_apply_logging_configuration", interrupted_apply)
+        configure_logging(log_level="DEBUG")
+
+        assert logging.getLogger().level == logging.DEBUG
+
+    def test_failed_explicit_call_can_be_retried(self) -> None:
+        """An explicit call that raises does not count as the first explicit configuration."""
+        with mock.patch.object(logging_config, "_apply_logging_configuration", side_effect=RuntimeError("failed")):
+            with pytest.raises(RuntimeError, match="failed"):
+                configure_logging(log_level="ERROR")
+
+        configure_logging(log_level="DEBUG")
+
+        assert logging.getLogger().level == logging.DEBUG
 
     @pytest.mark.skipif(not hasattr(os, "fork"), reason="needs os.fork")
     def test_forked_child_can_configure_while_parent_thread_holds_the_lock(self) -> None:

@@ -160,8 +160,13 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
         if _LOGGING_EXPLICITLY_CONFIGURED:
             return
 
-        _apply_logging_configuration(log_format=log_format, log_level=log_level)
+        # claimed first, so that a signal handler that interrupts this call cannot replace its settings
         _LOGGING_EXPLICITLY_CONFIGURED = True
+        try:
+            _apply_logging_configuration(log_format=log_format, log_level=log_level)
+        except BaseException:
+            _LOGGING_EXPLICITLY_CONFIGURED = False
+            raise
 
 
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
