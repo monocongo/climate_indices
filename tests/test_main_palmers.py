@@ -483,22 +483,34 @@ class TestPalmersWorker:
         assert all(np.isnan(output).all() for output in outputs)
 
 
-def test_grid_cell_without_pdsi_has_no_scpdsi(monkeypatch):
+def test_grid_cell_without_pdsi_has_no_scpdsi(
+    division_precip_pet,
+    data_year_start_monthly,
+    calibration_year_start_palmer,
+    calibration_year_end_palmer,
+    palmer_awcs,
+):
     """A grid cell whose standard PDSI fails is missing in every output, as for divisions."""
-    rng = np.random.default_rng(0)
-    precips = np.repeat(rng.gamma(2.0, 1.2, (1536, 1, 1)), 3, axis=2)
-    precips[0, 0, 0] = np.nan  # fails: the first month is missing
-    precips[1:12, 0, 0] = 20.0
-    precips[1500, 0, 2] = np.nan  # succeeds up to a late gap
-    pet = np.full(precips.shape, 2.5)
-    parameters = {"data_start_year": 1895, "calibration_start_year": 1931, "calibration_end_year": 1990}
-    monkeypatch.setattr(palmer, "scpdsi", lambda *args: (np.zeros_like(args[0]),))
+    precips, pet = division_precip_pet
+    awc = palmer_awcs[_DIVISION_ID]
+    years = (data_year_start_monthly, calibration_year_start_palmer, calibration_year_end_palmer)
+    parameters = dict(zip(("data_start_year", "calibration_start_year", "calibration_end_year"), years, strict=True))
+    late_gap = 12 * (calibration_year_end_palmer + 5 - data_year_start_monthly)
+    block = np.repeat(precips[:, None, None], 3, axis=2)
+    block[0, 0, 0] = np.nan  # fails: the first month is missing
+    block[1:12, 0, 0] = 20.0
+    block[late_gap, 0, 2] = np.nan  # succeeds up to a late gap
+    pet_block = pet[:, None, None] * np.array([1.0, 0.9, 1.1])
+    # scpdsi() accepts the record that pdsi() rejects, so only the CLI can leave it missing
+    assert np.isfinite(palmer.scpdsi(block[:, 0, 0], pet_block[:, 0, 0], awc, *years)[0]).any()
 
-    grid = cli_main._palmers(precips, pet, 7.0, {**parameters, "spatial_time_major": True})
+    grid = cli_main._palmers(block, pet_block, awc, {**parameters, "spatial_time_major": True})
 
+    for cell in range(3):  # same values and missing months as the divisions layout
+        division = cli_main._palmers(block[:, 0, cell], pet_block[:, 0, cell], awc, parameters)
+        for key, grid_output, output in zip(_cli_transport.PALMER_RESULT_KEYS, grid, division, strict=True):
+            np.testing.assert_array_equal(grid_output[:, 0, cell], output, err_msg=f"{key}, cell {cell}")
     assert all(np.isnan(output[:, 0, 0]).all() for output in grid)
-    assert np.isfinite(grid[-1][:, 0, 1:]).all()
-    for cell in range(2):  # same missing months as the divisions layout
-        division = cli_main._palmers(precips[:, 0, cell], pet[:, 0, cell], 7.0, parameters)
-        for grid_output, division_output in zip(grid, division, strict=True):
-            np.testing.assert_array_equal(np.isnan(grid_output[:, 0, cell]), np.isnan(division_output))
+    assert np.isfinite(grid[-1][:, 0, 1]).all()
+    assert np.isnan(grid[0][late_gap:, 0, 2]).all()
+    assert np.isfinite(grid[-1][late_gap + 1 :, 0, 2]).any()
