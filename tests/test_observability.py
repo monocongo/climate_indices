@@ -323,6 +323,9 @@ class TestLogLevelResolution:
             calls.append(log_level)
             real_apply(log_format, log_level)
             if len(calls) == 1:
+                # with a lock that is not reentrant, the call below would hang the test
+                assert logging_config._CONFIG_LOCK.acquire(timeout=1.0)
+                logging_config._CONFIG_LOCK.release()
                 configure_logging(log_level="ERROR")
 
         monkeypatch.setattr(logging_config, "_apply_logging_configuration", interrupted_apply)
@@ -384,11 +387,13 @@ logging_config._CONFIG_LOCK = SignallingLock()
 # pause configuration halfway, until the fork waits for the lock
 real_configure = structlog.configure
 paused = threading.Event()
+completed = threading.Event()
 
 def paused_configure(**kwargs):
     paused.set()
     fork_waiting.wait(timeout=5.0)
     real_configure(**kwargs)
+    completed.set()
 
 structlog.configure = paused_configure
 
@@ -412,9 +417,7 @@ if pid == 0:
     # a deadlocked child kills itself, so it cannot outlive the test
     signal.alarm(10)
     root = logging.getLogger()
-    inherited = (
-        logging_config._EXPLICITLY_CONFIGURED and app_handler in root.handlers and root.level == logging.DEBUG
-    )
+    inherited = completed.is_set() and app_handler in root.handlers and root.level == logging.DEBUG
     os._exit(0 if inherited and lock_is_free() else 1)
 
 _, status = os.waitpid(pid, 0)
