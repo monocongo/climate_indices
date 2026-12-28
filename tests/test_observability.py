@@ -220,6 +220,7 @@ class TestLogLevelResolution:
 
         monkeypatch.setattr(logging_config, "_apply_logging_configuration", slow_apply)
 
+        levels_after_second_call: list[int] = []
         errors: list[BaseException] = []
 
         def run(fn: Callable[[], object]) -> None:
@@ -236,6 +237,7 @@ class TestLogLevelResolution:
                     entered.wait(timeout=2.0),
                     second_ready.set(),
                     configure_logging(log_level="ERROR"),
+                    levels_after_second_call.append(logging.getLogger().level),
                 ),
             ),
         )
@@ -248,7 +250,8 @@ class TestLogLevelResolution:
         assert not first.is_alive()
         assert not second.is_alive()
         assert calls == [("console", "DEBUG")]
-        assert logging.getLogger().level == logging.DEBUG
+        # the ignored call waited, so its caller never runs on a half-applied configuration
+        assert levels_after_second_call == [logging.DEBUG]
         assert len(logging.getLogger().handlers) == 1
 
     def test_concurrent_get_logger_does_not_overwrite_explicit_configuration(
@@ -311,15 +314,30 @@ class TestLogLevelResolution:
             configure_logging(log_level="DEBUG")
         assert logging.getLogger().level == logging.DEBUG
 
-    def test_configure_logging_fast_path_skips_lock_when_already_configured(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Repeated configure_logging() calls return without acquiring _CONFIG_LOCK."""
-        configure_logging(log_level="INFO")
-        # entering None raises at once, where a held lock would hang the test
-        monkeypatch.setattr(logging_config, "_CONFIG_LOCK", None)
+    def test_reentrant_explicit_call_is_ignored(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A signal handler that interrupts the first explicit call cannot replace its settings."""
+        real_apply = logging_config._apply_logging_configuration
+        calls: list[object] = []
+
+        def interrupted_apply(log_format: logging_config.LogFormat, log_level: object) -> None:
+            calls.append(log_level)
+            real_apply(log_format, log_level)
+            if len(calls) == 1:
+                configure_logging(log_level="ERROR")
+
+        monkeypatch.setattr(logging_config, "_apply_logging_configuration", interrupted_apply)
         configure_logging(log_level="DEBUG")
-        assert logging.getLogger().level == logging.INFO
+        assert calls == ["DEBUG"]
+        assert logging.getLogger().level == logging.DEBUG
+
+    def test_failed_explicit_call_can_be_retried(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An explicit call that raises does not count as the first explicit configuration."""
+        with monkeypatch.context() as patch:
+            patch.setattr(logging_config, "_apply_logging_configuration", mock.Mock(side_effect=RuntimeError("failed")))
+            with pytest.raises(RuntimeError, match="failed"):
+                configure_logging(log_level="ERROR")
+        configure_logging(log_level="DEBUG")
+        assert logging.getLogger().level == logging.DEBUG
 
     @pytest.mark.skipif(
         not (hasattr(os, "fork") and hasattr(os, "register_at_fork")),

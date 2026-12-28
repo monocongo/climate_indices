@@ -81,15 +81,18 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
         None
     """
     global _EXPLICITLY_CONFIGURED
-    if _EXPLICITLY_CONFIGURED:
-        return
-
     with _CONFIG_LOCK:
         if _EXPLICITLY_CONFIGURED:
             return
 
-        _apply_logging_configuration(log_format, log_level)
+        # set first, so that a signal handler that interrupts this call cannot replace its
+        # settings; another thread waits for the lock, so it never sees a half-applied one
         _EXPLICITLY_CONFIGURED = True
+        try:
+            _apply_logging_configuration(log_format=log_format, log_level=log_level)
+        except BaseException:
+            _EXPLICITLY_CONFIGURED = False
+            raise
 
 
 def _apply_logging_configuration(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
