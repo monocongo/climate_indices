@@ -163,6 +163,23 @@ class TestLogLevelResolution:
         assert automatic not in handlers
         assert len(handlers) == 2
 
+    def test_explicit_call_keeps_handler_changes_made_during_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A handler added or removed while configure_logging() runs stays added or removed."""
+        get_logger("test.module")
+        root = logging.getLogger()
+        added, removed = logging.NullHandler(), logging.NullHandler()
+        root.addHandler(removed)
+        real_apply = logging_config._apply_logging_configuration
+
+        def change_handlers_then_apply(log_format: logging_config.LogFormat, log_level: object) -> None:
+            root.addHandler(added)
+            root.removeHandler(removed)
+            real_apply(log_format, log_level)
+
+        monkeypatch.setattr(logging_config, "_apply_logging_configuration", change_handlers_then_apply)
+        configure_logging(log_level="DEBUG")
+        assert set(root.handlers) == {added, logging_config._installed_handler}
+
     def test_get_logger_keeps_an_explicit_configuration(self) -> None:
         """A logger created after configure_logging() does not restore the defaults."""
         configure_logging(log_level="ERROR")

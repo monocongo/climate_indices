@@ -84,17 +84,15 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
         if _EXPLICITLY_CONFIGURED:
             return
 
-        # when the defaults are in place, replace only the handler that they installed
-        kept_handlers = [h for h in logging.getLogger().handlers if h is not _installed_handler]
-        if not _LOGGING_CONFIGURED:
-            kept_handlers = []
         _apply_logging_configuration(log_format, log_level)
-        logging.getLogger().handlers += kept_handlers
         _EXPLICITLY_CONFIGURED = True
 
 
 def _apply_logging_configuration(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
     """Configure structlog and the root logger, replacing any earlier configuration.
+
+    The first configuration replaces every root handler. A later one replaces only the
+    handler that this module installed, and keeps the application's handlers.
 
     Args:
         log_format: See ``configure_logging``.
@@ -140,7 +138,13 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
     handler.setFormatter(formatter)
 
     root_logger = logging.getLogger()
-    root_logger.handlers = [handler]
+    if _installed_handler is None:
+        root_logger.handlers = [handler]
+    else:
+        # logging locks each call, so concurrent handler changes by the application are kept;
+        # adding first means that no record finds the root logger without a handler
+        root_logger.addHandler(handler)
+        root_logger.removeHandler(_installed_handler)
     _installed_handler = handler
     root_logger.setLevel(resolved_level)
 
