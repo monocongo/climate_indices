@@ -185,7 +185,8 @@ class TestLogLevelResolution:
         previous_class = logging.getLoggerClass()
         logging.setLoggerClass(ApplicationLogger)
         try:
-            configure_logging()
+            configure_logging(log_level="DEBUG")
+            assert logging.getLogger().level == logging.DEBUG
             assert logging.getLoggerClass() is ApplicationLogger
         finally:
             logging.setLoggerClass(previous_class)
@@ -212,7 +213,7 @@ class TestLogLevelResolution:
         """A child forked while another thread configures logging does not inherit a held lock."""
         script = "\n".join(
             [
-                "import os, signal, threading, warnings",
+                "import logging, os, signal, threading, warnings",
                 "from climate_indices import configure_logging, logging_config",
                 "warnings.simplefilter('ignore')",
                 "held, release = threading.Event(), threading.Event()",
@@ -227,14 +228,28 @@ class TestLogLevelResolution:
                 "if pid == 0:",
                 "    signal.alarm(5)",
                 "    configure_logging(log_level='DEBUG')",
-                "    os._exit(0)",
+                "    os._exit(int(logging.getLogger().level != logging.DEBUG))",
                 "_, status = os.waitpid(pid, 0)",
                 "release.set()",
                 "thread.join()",
-                "assert status == 0, 'the child did not finish'",
+                "assert status == 0, 'the child did not configure logging'",
             ]
         )
-        completed = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+        completed = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60)
+        assert completed.returncode == 0, completed.stderr
+
+    def test_integer_level_is_accepted_when_its_name_was_remapped(self) -> None:
+        """logging.DEBUG keeps its meaning when the application gave the name DEBUG another value."""
+        script = "\n".join(
+            [
+                "import logging",
+                "logging.addLevelName(15, 'DEBUG')",
+                "import climate_indices",
+                "climate_indices.configure_logging(log_level=logging.DEBUG)",
+                "assert logging.getLogger().level == logging.DEBUG, logging.getLogger().level",
+            ]
+        )
+        completed = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60)
         assert completed.returncode == 0, completed.stderr
 
     def test_configure_logging_after_import_in_fresh_interpreter(self) -> None:
