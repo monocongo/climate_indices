@@ -41,6 +41,7 @@ _NUMPY_OUTPUT_FUNCS = frozenset(
 # Match NumPy-named first arguments so overloaded climate_indices.* calls cannot pass via the xarray overload.
 _NUMPY_ARG_NAMES = re.compile(r"^(?:values|arr|array|.*_array|.*_arr|.*_values|.*_np)$")
 # Match xarray/pandas variable names passed directly to NumPy-only indices.* calls (including multiline and commented examples).
+_XARRAY_ARG_NAMES = re.compile(r"^(?:ds|da|da_\w+|\w+_da|\w+_series)$")
 _XARRAY_IN_INDICES_CALL = re.compile(r"\bindices\.\w+\(\s*(?:ds\[[^\]]*\]|ds|da|da_\w+|\w+_da|\w+_series)\s*(?=[,)])")
 
 
@@ -428,14 +429,44 @@ def test_documented_calls_match_the_signature(page: str) -> None:
     assert not rejected, "calls that do not match the signature:\n" + "\n".join(rejected)
 
 
+def _is_numpy_only_indices_target(target: Callable[..., Any]) -> bool:
+    """Return True when ``target`` is a NumPy-only function from ``climate_indices.drought.indices``."""
+    return getattr(inspect.unwrap(target), "__module__", None) == indices.__name__
+
+
+def _looks_like_xarray_expr(expr: ast.expr, numpy_vars: frozenset[str] = frozenset()) -> bool:
+    """Return True when ``expr`` names or indexes an xarray/pandas object rather than a NumPy conversion."""
+    if isinstance(expr, ast.Name):
+        return expr.id not in numpy_vars and bool(_XARRAY_ARG_NAMES.match(expr.id))
+    if isinstance(expr, ast.Subscript):
+        return _looks_like_xarray_expr(expr.value, numpy_vars)
+    return False
+
+
+def _xarray_in_numpy_indices_offenders(text: str, page: str = "<text>") -> list[str]:
+    """Find xarray/pandas inputs passed to NumPy-only ``indices`` functions, including aliases and comments."""
+    offenders: list[str] = []
+    flagged_lines: set[int] = set()
+    for line, call, target, numpy_vars in _documented_calls_from_text(text):
+        if target is None or not _is_numpy_only_indices_target(target):
+            continue
+        arg_exprs = [arg.value if isinstance(arg, ast.Starred) else arg for arg in call.args]
+        arg_exprs.extend(keyword.value for keyword in call.keywords)
+        if any(_looks_like_xarray_expr(arg, numpy_vars) for arg in arg_exprs):
+            offenders.append(f"{page}:{line}: {ast.unparse(call)}")
+            flagged_lines.add(line)
+    for match in _XARRAY_IN_INDICES_CALL.finditer(text):
+        line = text.count("\n", 0, match.start()) + 1
+        if line not in flagged_lines:
+            offenders.append(f"{page}:{line}: {match.group()}")
+    return offenders
+
+
 @pytest.mark.parametrize("page", ["error-reference.md", "troubleshooting.md"])
 def test_no_xarray_or_pandas_passed_to_numpy_indices(page: str) -> None:
-    """No example (including multiline or commented WRONG snippets) passes xarray/pandas variables to ``indices.*``."""
+    """No example (including aliases, direct imports, or commented WRONG snippets) passes xarray/pandas to ``indices``."""
     text = (_DOCS / page).read_text(encoding="utf-8")
-    offenders = [
-        f"{page}:{text.count(chr(10), 0, match.start()) + 1}: {match.group()}"
-        for match in _XARRAY_IN_INDICES_CALL.finditer(text)
-    ]
+    offenders = _xarray_in_numpy_indices_offenders(text, page)
     assert not offenders, "xarray/pandas inputs passed to indices.*:\n" + "\n".join(offenders)
 
 
@@ -707,3 +738,33 @@ def test_documented_calls_resolves_each_fence_before_later_alias_rebinding() -> 
 def test_xarray_in_indices_guard_handles_multiline_and_numpy_conversions(snippet: str, matched: bool) -> None:
     """The indices.* guard catches multiline/indexed xarray inputs while allowing .values/.to_numpy()."""
     assert bool(_XARRAY_IN_INDICES_CALL.search(snippet)) is matched
+
+
+def test_xarray_in_indices_guard_catches_aliased_and_direct_numpy_imports() -> None:
+    """The input guard flags xarray/pandas inputs passed via aliased modules or direct imports of NumPy-only targets."""
+    markdown = (
+        "```python\n"
+        "import climate_indices as ci\n"
+        "from climate_indices.drought import indices as idx\n"
+        "from climate_indices.drought.indices import spi\n"
+        "ci.spi(precip_da, scale=6, distribution=d)\n"
+        "idx.spi(precip_da, scale=6, distribution=d, data_start_year=1980, "
+        "calibration_year_initial=1980, calibration_year_final=2010, periodicity=p)\n"
+        "idx.spi(values=precip_da, scale=6, distribution=d, data_start_year=1980, "
+        "calibration_year_initial=1980, calibration_year_final=2010, periodicity=p)\n"
+        "spi(ds['precipitation'], scale=6, distribution=d, data_start_year=1980, "
+        "calibration_year_initial=1980, calibration_year_final=2010, periodicity=p)\n"
+        "idx.spi(precip_da.values, scale=6, distribution=d, data_start_year=1980, "
+        "calibration_year_initial=1980, calibration_year_final=2010, periodicity=p)\n"
+        "spi(precip_series.to_numpy(), scale=6, distribution=d, data_start_year=1980, "
+        "calibration_year_initial=1980, calibration_year_final=2010, periodicity=p)\n"
+        "# result = indices.spi(precip_series, scale=6)\n"
+        "```\n"
+    )
+    offenders = _xarray_in_numpy_indices_offenders(markdown, "example.md")
+    assert [entry.split(":", 2)[:2] for entry in offenders] == [
+        ["example.md", "6"],
+        ["example.md", "7"],
+        ["example.md", "8"],
+        ["example.md", "11"],
+    ]
