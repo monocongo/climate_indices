@@ -54,6 +54,10 @@ if hasattr(os, "register_at_fork"):
         after_in_child=_reinit_config_lock_after_fork,
     )
 
+# built once, because LoggerFactory() also replaces logging's logger class, which would undo
+# an application's own logging.setLoggerClass()
+_LOGGER_FACTORY = structlog.stdlib.LoggerFactory()
+
 
 def configure_logging(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
     """
@@ -160,7 +164,7 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
             structlog.processors.UnicodeDecoder(),
             structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
         ],
-        logger_factory=structlog.stdlib.LoggerFactory(),
+        logger_factory=_LOGGER_FACTORY,
         wrapper_class=structlog.stdlib.BoundLogger,
         cache_logger_on_first_use=True,
     )

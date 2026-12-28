@@ -180,6 +180,21 @@ class TestLogLevelResolution:
         configure_logging(log_level="DEBUG")
         assert set(root.handlers) == {added, logging_config._installed_handler}
 
+    def test_explicit_call_keeps_the_application_logger_class(self) -> None:
+        """An explicit call does not undo a logging.setLoggerClass() made after the import."""
+
+        class ApplicationLogger(logging.Logger):
+            pass
+
+        get_logger("test.module")
+        previous_class = logging.getLoggerClass()
+        logging.setLoggerClass(ApplicationLogger)
+        try:
+            configure_logging()
+            assert logging.getLoggerClass() is ApplicationLogger
+        finally:
+            logging.setLoggerClass(previous_class)
+
     def test_get_logger_keeps_an_explicit_configuration(self) -> None:
         """A logger created after configure_logging() does not restore the defaults."""
         configure_logging(log_level="ERROR")
