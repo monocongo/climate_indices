@@ -280,11 +280,14 @@ class TestLogLevelResolution:
             configure_logging(log_level="DEBUG")
         assert logging.getLogger().level == logging.DEBUG
 
-    def test_configure_logging_fast_path_skips_lock_when_already_configured(self) -> None:
+    def test_configure_logging_fast_path_skips_lock_when_already_configured(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Repeated configure_logging() calls return without acquiring _CONFIG_LOCK."""
         configure_logging(log_level="INFO")
-        with logging_config._CONFIG_LOCK:
-            configure_logging(log_level="DEBUG")
+        # entering None raises at once, where a held lock would hang the test
+        monkeypatch.setattr(logging_config, "_CONFIG_LOCK", None)
+        configure_logging(log_level="DEBUG")
         assert logging.getLogger().level == logging.INFO
 
     @pytest.mark.skipif(
