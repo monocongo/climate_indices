@@ -2,6 +2,11 @@
 
 ## Status
 
+Amended by [#1765](https://github.com/monocongo/climate_indices/issues/1765): the modules
+`_palmer_wells` and `self_calibration` are replaced by `_palmer_selfcal`, which runs the
+recursion twice per location, not four times. The decision, scPDSI per location, does not
+change.
+
 Amended by {doc}`0027-drought-namespace-and-module-migration` (#1555):
 Palmer implementations now live under `climate_indices.drought`.
 Current references to `palmer`, `_palmer_wells`, and `self_calibration` below name modules in that package.

@@ -93,11 +93,12 @@ The lazy `__getattr__` avoids initialization cycles with the adapters.
 Generic `standardized_index` and `fit_diagnostics` functions and shared PET implementations remain here for now.
 KBDI stays in `fire`; EDI stays in `flood`.
 
-The five old public module paths are warning-emitting `sys.modules` identity aliases until removal in 4.0.0.
+Four of the five old public module paths are warning-emitting `sys.modules` identity aliases until removal in 4.0.0.
 They preserve monkeypatch behavior and old public-module pickle lookups during the deprecation period.
+The fifth, `self_calibration`, was removed with the module it named (#1765).
 The four old private `_palmer_*` paths have no aliases.
 See [ADR-0027](adr/0027-drought-namespace-and-module-migration.md) for the complete module table.
-Unless stated otherwise, the short module names `indices`, `palmer`, `eto`, `pm_eto`, and `self_calibration` below refer to `drought` modules.
+Unless stated otherwise, the short module names `indices`, `palmer`, `eto`, and `pm_eto` below refer to `drought` modules.
 
 ### Shared domain vocabulary
 
@@ -185,7 +186,7 @@ process_climate_indices = "climate_indices.__main__:main"
   - PHDI (Palmer Hydrological Drought Index)
   - PMDI (Palmer Modified Drought Index)
   - ZINDEX (Palmer Z-Index)
-  - scPDSI (Self-calibrated Palmer Drought Severity Index), available through the NumPy `palmer.scpdsi()` API. It is [experimental](licensing.md#palmer-provenance).
+  - scPDSI (Self-calibrated Palmer Drought Severity Index), available through the NumPy `palmer.scpdsi()` API. It is [experimental](algorithm_refs/palmer.md).
 
 **Key Algorithms**:
 1. **SPI/SPEI Computation**:
@@ -331,7 +332,7 @@ xarray adapter) uses them:
 | eligible trailing-window sums in `compute.sum_to_scale` | `aggregation::trailing_sum` (`trailing_mean` is also public Rust) |
 | Thom closed-form block of `compute.gamma_parameters` | `gamma::gamma_parameters` |
 | `scipy.stats.gamma.cdf` and zero-mass mixing in `compute.transform_fitted_gamma` | `gamma::gamma_probabilities` |
-| sorted CDFs and KS D statistics in the single-series `compute._check_goodness_of_fit_gamma` | `gamma::gamma_ks_statistics` |
+| sorted CDFs and KS D statistics in `compute._check_goodness_of_fit` for a single gamma series | `gamma::gamma_ks_statistics` |
 | `scipy.stats.norm.ppf` in `_distributions._scale.to_output_scale` (gamma, beta, Pearson III, log-logistic, GEV) | `special::norm_ppf` |
 | the year loop of `eto.eto_thornthwaite` | `eto::thornthwaite` |
 | the day loop of `eto.eto_hargreaves` | `eto::hargreaves` |
@@ -339,7 +340,7 @@ xarray adapter) uses them:
 | the intermediate chain of `pm_eto.penman_monteith_eto` | `pm_eto::penman_monteith_eto` |
 | sample L-moments and the Pearson Type III fit of `compute.pearson_parameters` (`lmoments.fit`, `fit_spatial`) | `lmoments::sample_lmoments`, `pearson::pearson_parameters` |
 | `scipy.stats.pearson3.cdf` in `_distributions/pearson.py` (`transform`, and `cdf`, which SPAI's Pearson Type III also scores through) | `pearson::pearson_cdf_block` |
-| sorted CDFs and KS D statistics in the single-series `compute._check_goodness_of_fit_pearson` | `pearson::pearson_ks_statistics` |
+| sorted CDFs and KS D statistics in `compute._check_goodness_of_fit` for a single Pearson III series | `pearson::pearson_ks_statistics` |
 | GLO fit of `compute.loglogistic_parameters` (`lmoments.fit_glo`, `fit_glo_spatial`) | `loglogistic::loglogistic_parameters` |
 | GLO probability step of `_distributions/loglogistic.py` (`transform`, `cdf`) | `loglogistic::loglogistic_cdf_block` |
 | method-of-moments fit of `_distributions/beta.py` (`fit_parameters`, which `compute.beta_parameters` delegates to) | `beta::beta_parameters` |
@@ -542,34 +543,31 @@ planned and can reopen if a Rust user needs them.
 
 The Palmer family ports its loops and state machines. Dispatch for every stage
 lives in `palmer.py`, which owns `pdsi()` and `scpdsi()`; the private
-`_palmer_pdi`, `_palmer_wells`, and `self_calibration` functions stay pure
+`_palmer_pdi` and `_palmer_selfcal` functions stay pure
 Python and remain the oracle when called directly:
 
 | Python seam | Rust kernel (`climate-indices`) |
 |---|---|
 | `palmer._calc_water_balances` (with `_calc_potential_loss`, `_calc_recharge`) | `palmer::water_balance` |
-| `palmer._calc_k_prime_and_dbar` (PDSI K factors and scPDSI K-prime) | `palmer_zindex::k_prime_and_dbar` |
+| `palmer._calc_k_prime_and_dbar` (PDSI K factors) | `palmer_zindex::k_prime_and_dbar` |
 | `palmer._calc_raw_zindex` (with `_calc_cafec_zindex`) | `palmer_zindex::raw_zindex` |
 | `_palmer_pdi.calculate`, from `_calculate_pdsi_prepared` | `palmer_pdi::calculate` |
-| `self_calibration.duration_factors`, from `_calculate_scpdsi_prepared` | `self_calibration::duration_factors` |
-| `_palmer_wells.calculate`, from `_calculate_scpdsi_prepared` | `palmer_wells::calculate` |
+| `_palmer_selfcal.index_from_anomalies`, from `_calculate_scpdsi_prepared` | `palmer_selfcal::index_from_anomalies` |
 
 The CAFEC ratios (`_calc_cafec_coefficients`), the T ratio
-(`_calc_zindex_factors`), the K-factor normalization in `_calc_kfactors`, and the
-scPDSI percentile rescaling (`nan_safe_percentile`, `_rescale_scpdsi_zindex`) stay
+(`_calc_zindex_factors`) and the K-factor normalization in `_calc_kfactors` stay
 in Python for the fire indices' reason: each is one NumPy expression. So do the
-`DurationFactors`/`PdiDurationFactors` validation, the scPDSI K-prime finiteness
-check, masks, fully-missing-cell NaNs, and logging; the Wells kernel takes the
-recurrence coefficients Python derived. The PDI state machine Python vectorizes
+`PdiDurationFactors` validation, masks, fully-missing-cell NaNs, and logging. For
+scPDSI only the recursion is ported, because its two runs take about 70% of the time
+of the self-calibrating core; the rest of the core (K-prime, the duration factors and
+the percentiles) stays in Python on both backends. The PDI state machine Python vectorizes
 across cells partitions every cell into exactly one branch each month, so the
 kernel runs it one cell at a time with the same branch order and exact-zero
 comparisons. A scalar AWC goes to Rust only when it is a Python `int`/`float` or
 an `np.float64` (other scalars keep their NumPy type promotion in Python), and an
 array AWC only when it is one plain float64 value per cell. An infinite Z value
-and a calibration Z series too short for the longest rolling window keep the
-Python path, which raises its own error; the kernels' abatement and least-squares
-failures raise `_native.NoConvergenceError`, which `_native_backend` re-raises as
-the `ConvergenceError` the Python path raises. The native water balance releases its
+keeps the `pdi.f` recursion in Python, which raises its own error; the
+self-calibrating recursion treats it as a missing month on both paths. The native water balance releases its
 unused Python output placeholders before allocating Rust outputs; its inputs are
 still copied before releasing the GIL. The K-prime and raw Z-index stages borrow
 the CAFEC arrays with the GIL held, avoiding five full-record copies per stage.
@@ -787,19 +785,37 @@ nothing censored, but at parity (1.0 times) with 14% or 50% of the values censor
 root solve spends its time in an incomplete gamma that a rough check found no faster than SciPy's. Columns that
 share a censored share reuse its constants, cubic-bridge coefficients, and bracket-endpoint values.
 
-The single-series gamma and Pearson goodness-of-fit checks batch sorted calibration
-CDFs and KS D statistics in `gamma::gamma_ks_statistics` and
-`pearson::pearson_ks_statistics`. They share a private sorting and D-statistic helper.
+Gamma and Pearson Type III share one goodness-of-fit check, `compute._check_goodness_of_fit`,
+for a single series and for a grid. It reads the CDF and the usability test from the family's
+entry in `_distributions.FAMILIES`, and its sample from the helper that `fit_diagnostics` uses,
+so a warning and `fit_diagnostics` make the same decision. They differ only where SciPy fails to
+compute the CDF: the check skips that series without a warning, and `fit_diagnostics` raises.
+
+The check has two steps. First it computes the KS D statistic of every fitted series at once.
+For a single series, `gamma::gamma_ks_statistics` and `pearson::pearson_ks_statistics` batch the
+sorted calibration CDFs and the statistics; they share a private sorting and D-statistic helper.
 Gamma uses `special::igam(alpha, x / beta)`, not `gamma::gamma_cdf`, so negative
 scaled arguments return NaN, as `scipy.special.gammainc` requires.
-Python keeps validation, critical values, candidate exact p-values, warnings, and logging.
+Grids, non-ignoring NumPy or SciPy special-function error policies, non-float64 arrays, masks,
+Pearson III values above `1e100` in magnitude, and older extensions use one vectorized call of the
+family's CDF instead.
 Only a D statistic below the critical value by the full parity envelope
-(`1e-10 * (1 + abs(critical))`, plus dtype epsilon) skips the SciPy check;
-candidates and near-boundary statistics use the original oracle decision.
-Spatial goodness-of-fit remains Python. Non-ignoring NumPy or SciPy special-function
-error policies, non-float64 arrays, masks, and older extensions retain the Python check.
-Extension errors propagate before the
-reference check's exception handler and are never retried.
+(`1e-10 * (1 + abs(critical))`, plus dtype epsilon) ends the test of a series there.
+
+Second, every other series, including one whose statistic is NaN, is judged on the family's CDF:
+the values of the vectorized call, or a call for that series where a KS kernel took the first step.
+D is computed again from them. A series whose D is below the critical value by more than dtype epsilon
+still passes without an exact p-value; `scipy.stats.kstest` decides the rest. The CDF is the Rust one
+(`gamma::gamma_probabilities`, `pearson::pearson_cdf_block`) where the NumPy error policy lets the
+extension run, and SciPy's elsewhere.
+
+The CDF is always evaluated at float64. The sample keeps its own dtype, which sets the epsilon of both
+steps and is what `kstest` receives, except that masked and `longdouble` samples become float64.
+Python keeps validation, critical values, exact p-values, warnings, and logging.
+
+Where SciPy computes the family's CDF, also because an older extension lacks the kernel, an error costs
+only the warning, never the fit. An error of the extension propagates and is never retried, and so does
+a KS kernel's result without one statistic per series.
 
 ### Parity tolerance
 
@@ -844,7 +860,7 @@ are measured on macOS arm64
 | `gamma_ks_statistics` | `gamma_ks_statistics` | 0.000e+00 | 0.000e+00 |
 | `hargreaves` | `hargreaves` | 4.441e-16 | 1.975e-16 |
 | `palmer_pdsi` | `palmer_k_prime`, `palmer_pdi`, `palmer_raw_zindex`, `palmer_water_balance` | 0.000e+00 | 0.000e+00 |
-| `palmer_scpdsi` | `palmer_k_prime`, `palmer_raw_zindex`, `palmer_water_balance`, `palmer_wells`, `scpdsi_duration_factors` | 0.000e+00 | 0.000e+00 |
+| `palmer_scpdsi` | `palmer_raw_zindex`, `palmer_selfcal`, `palmer_water_balance` | 0.000e+00 | 0.000e+00 |
 | `lmoments_censored` | `samlmu_censored` | 0.000e+00 | 0.000e+00 |
 | `pci` | `pci` | 0.000e+00 | 0.000e+00 |
 | `pearson_ks_statistics` | `pearson_ks_statistics` | 3.331e-16 | 1.830e-15 |
@@ -964,15 +980,12 @@ climate_indices/
 │   │   ├── indices.py            # Direct NumPy API
 │   │   ├── palmer.py             # Palmer drought indices
 │   │   ├── _palmer_common.py     # Shared private Palmer helpers
-│   │   ├── _palmer_duration.py   # Private duration-factor helpers
 │   │   ├── _palmer_pdi.py        # Private PDSI recursion
-│   │   ├── _palmer_wells.py      # Private Wells recursion
-│   │   ├── self_calibration.py   # scPDSI duration-factor fitting
+│   │   ├── _palmer_selfcal.py    # Private self-calibrating core
 │   │   ├── eto.py               # Thornthwaite and Hargreaves PET
 │   │   └── pm_eto.py            # Penman-Monteith PET and input types
 │   ├── indices.py                # Deprecated identity alias
 │   ├── palmer.py                 # Deprecated identity alias
-│   ├── self_calibration.py       # Deprecated identity alias
 │   ├── eto.py                    # Deprecated identity alias
 │   ├── pm_eto.py                 # Deprecated identity alias
 │   ├── compute.py                # Shared computation algorithms

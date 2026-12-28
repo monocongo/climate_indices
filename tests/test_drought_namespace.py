@@ -21,14 +21,12 @@ _DEPRECATED_MODULES = {
     "climate_indices.palmer": "climate_indices.drought.palmer",
     "climate_indices.eto": "climate_indices.drought.eto",
     "climate_indices.pm_eto": "climate_indices.drought.pm_eto",
-    "climate_indices.self_calibration": "climate_indices.drought.self_calibration",
 }
 
 _PRIVATE_MODULES = (
     "climate_indices._palmer_common",
-    "climate_indices._palmer_duration",
     "climate_indices._palmer_pdi",
-    "climate_indices._palmer_wells",
+    "climate_indices._palmer_selfcal",
 )
 
 # old public module path -> (a public symbol, canonical module path) for the
@@ -38,7 +36,6 @@ _PATCH_TARGETS = {
     "climate_indices.palmer": ("pdsi", "climate_indices.drought.palmer"),
     "climate_indices.eto": ("eto_hargreaves", "climate_indices.drought.eto"),
     "climate_indices.pm_eto": ("penman_monteith_eto", "climate_indices.drought.pm_eto"),
-    "climate_indices.self_calibration": ("duration_factors", "climate_indices.drought.self_calibration"),
 }
 _PATCH_TARGET_CASES = [(old, symbol, canonical) for old, (symbol, canonical) in sorted(_PATCH_TARGETS.items())]
 
@@ -146,6 +143,13 @@ def test_drought_package_imports_without_a_cycle() -> None:
     )
 
 
+@pytest.mark.parametrize("name", ["climate_indices.self_calibration", "climate_indices.drought.self_calibration"])
+def test_the_previous_self_calibration_module_is_gone(name: str) -> None:
+    """#1765 replaced it with a private core and removed both paths."""
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module(name)
+
+
 def test_root_import_does_not_reach_the_deprecated_paths() -> None:
     """Importing the library root emits no migration warning for its own imports."""
     subprocess.run(
@@ -153,7 +157,7 @@ def test_root_import_does_not_reach_the_deprecated_paths() -> None:
             sys.executable,
             "-c",
             "import sys, climate_indices; "
-            "old = [name for name in ('indices', 'palmer', 'eto', 'pm_eto', 'self_calibration') "
+            "old = [name for name in ('indices', 'palmer', 'eto', 'pm_eto') "
             "if f'climate_indices.{name}' in sys.modules]; "
             "assert not old, old",
         ],

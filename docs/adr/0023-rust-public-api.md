@@ -97,8 +97,9 @@ The approved choice accepts that compatibility cost and preserves the existing k
    A future diagnostic change must separately preserve the Python contract at that boundary.
 
 5. **Make every public enum non-exhaustive.**
-   Besides `ClimateError`, this covers `recurrence::MissingDayPolicy`,
-   `self_calibration::Spell`, and `pm_eto::{Operand, HumidityPathway, RadiationPathway}`.
+   Besides `ClimateError`, this covers `recurrence::MissingDayPolicy` and
+   `pm_eto::{Operand, HumidityPathway, RadiationPathway}`.
+   (`self_calibration::Spell` was removed with its module in #1765.)
    Downstream matches need a wildcard arm, while callers can construct the existing variants.
    Rust callers can build `RecurrenceInputs` with a typed `MissingDayPolicy` directly.
    The string-based `recurrence_inputs` helper remains available for bindings.

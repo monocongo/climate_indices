@@ -4,7 +4,11 @@
 **Pinned version:** `46481c48c79e878eb50ce3398ba062fd3a1ff38c` (`origin/main`, 2026-11-18).
 **Status:** complete. Everything down to "Deviations" was committed before any analysis; the deviations were committed before the runs they affect, except D3 and D4, which record post-run corrections found in review; "Results" was written afterwards. Reproduce with `uv run python scripts/characterize_palmer_recursion_divergence.py` (about 10 minutes) and `uv run python scripts/find_palmer_minimal_sequences.py` (about 4 minutes); the committed JSON files are their outputs. Re-running both scripts reproduced the committed files byte for byte.
 
-**Two records.** The sections down to "Limitations" describe the registered run at the pinned version, whose records are kept as `palmer-recursion-divergence-results-46481c48.json` and `palmer-recursion-divergence-sequences-46481c48.json`. The files without a commit in their names hold the [rerun of 2026-12-24](#rerun-on-the-current-code-2026-12-24) (deviation D5). Manuscript 2 quotes the rerun.
+**Three pairs of records.** The sections down to "Limitations" describe the registered run at the pinned version, whose records are kept as `palmer-recursion-divergence-results-46481c48.json` and `palmer-recursion-divergence-sequences-46481c48.json`. `palmer-recursion-divergence-results.json` and `palmer-recursion-divergence-sequences.json` hold the [rerun of 2026-12-24](#rerun-on-the-current-code-2026-12-24) (deviation D5), which manuscript 2 quotes. The pair with `-v3.4.1` in its names holds the [run at the release tag](#the-same-scripts-on-v341-2026-12-26) and is byte-identical to that rerun.
+
+**The earlier scPDSI recursion.** `_palmer_wells.py` and the two scripts were removed after v3.4.1, when
+[#1765](https://github.com/monocongo/climate_indices/issues/1765) replaced the self-calibrating path. Run them at the
+`v3.4.1` tag. The tools for the `pdi.f` side are in `scripts/palmer_pdi_tools.py`.
 
 ## Question
 
@@ -257,6 +261,10 @@ Classes A, C, E+T, E+A, E+A+C, A+C, E+T+A and E+T+C keep their episodes and mont
 **Termination (post hoc).** Changing T alone changes no month. T is necessary only together with E, in 90 episodes (E+T, E+T+A and E+T+C).
 
 **Why H5 fails (post hoc).** In 9,610 of the 9,942 months (96.7%) the two X3 values already differed in the month before. Inside an established spell such a gap shrinks only by the factor 0.897 a month, so three months do not remove it. 9,082 months (91.3%) lie in episodes where the establishment threshold alone is necessary, and 9,537 (95.9%) in episodes where it is necessary with or without another rule. The gaps are mostly small: 738 of the 248,033 months (0.30%) differ by more than 0.25, and 367 (0.15%) by more than 0.5. H5 stays failed. Its premise, that the two recursions agree a few months after a spell is established, was wrong.
+
+### The same scripts on v3.4.1, 2026-12-26
+
+Both scripts were run again at the release tag `v3.4.1` (`e27bcd9a876d152bc6275bd92c6f976d0b40edc4`), in a checkout of their own. They first check that the recursion modules are those of `273c7112`. Both output files are byte-identical to those of the rerun above, so its table and post hoc figures stand, and H5 still fails. The files are stored as `palmer-recursion-divergence-results-v3.4.1.json` and `palmer-recursion-divergence-sequences-v3.4.1.json`.
 
 ## Limitations
 

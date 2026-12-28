@@ -88,15 +88,17 @@ independently held-out data.
 
 To standardize new data against a fit computed once — a projection run, or a rerun
 that must not refit — compute the parameters and pass them as `fitting_params`
-(gamma: `alpha` and `beta`; Pearson: `prob_zero`, `loc`, `scale`, `skew`; beta:
-`alpha`, `beta`, `prob_zero`, `prob_one`).
+(gamma: `alpha`, `beta`, `prob_zero`; Pearson: `prob_zero`, `loc`, `scale`, `skew`;
+beta: `alpha`, `beta`, `prob_zero`, `prob_one`).
 {doc}`workflow-examples` has the fit-and-reuse example and the scale-matching
-caveat. Two limits apply. A reused gamma fit fixes the continuous part of the
+caveat. Two limits apply. Gamma `alpha` and `beta` fix the continuous part of the
 distribution only; the zero mass is counted from the values each call receives
 unless the saved `fitting_params` also carries `prob_zero` (or the deprecated
 `probabilities_of_zero`), which then sets the mass too and makes the gamma set
-complete (ADR-0015). And per-cell parameter arrays align only on the NumPy API or
-on a whole-grid in-memory call:
+complete (ADR-0015). Without it, a call whose record does not cover the
+calibration period, as in most projection runs, counts the mass over other years
+and emits `CalibrationPeriodClampedWarning`. And per-cell parameter arrays align
+only on the NumPy API or on a whole-grid in-memory call:
 the xarray adapter passes one `fitting_params` value to every Dask block, so a
 Dask run should reuse period-only parameters, or let each block fit.
 
@@ -162,6 +164,10 @@ aggregation, so reuse the same one when passing the parameters back.
   caller's responsibility for SPI and SPEI: a request outside the record is
   clamped as described above, with a warning and not an error, and the result
   metadata records the years the fit used rather than the years you asked for.
+  Gamma `alpha` and `beta` supplied without `prob_zero` are not refitted, but the
+  zero mass is counted over the clamped years, with the same warning, and the
+  metadata records those years. `standardized_index()` does the same for a beta
+  `prob_zero` or `prob_one` that is left out.
   With a complete `fitting_params` set nothing is fitted, and the metadata keeps
   your request. `fit_diagnostics()` differs: it scores the supplied parameters on
   the record's values, so its metadata still holds the years it read, and no

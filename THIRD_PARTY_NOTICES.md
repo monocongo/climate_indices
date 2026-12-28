@@ -4,8 +4,9 @@ The project's primary license is in [LICENSE](LICENSE).
 The components below retain their own copyright notices and license terms.
 The [licensing history](https://github.com/monocongo/climate_indices/blob/main/docs/licensing.md)
 contains the original NOAA public-domain notice.
-It also records that the self-calibrating Palmer path (`scPDSI`) was written
-with reference to GPL-3 source and that its licence terms are undetermined.
+It also records that the self-calibrating Palmer path (`scPDSI`) of releases up to
+v3.4.1 was written with reference to GPL-3 source, and that the licence terms of that
+earlier path are undetermined.
 
 The following components have third-party license terms:
 
@@ -17,7 +18,7 @@ The following components have third-party license terms:
 | NumPy pairwise summation | `crates/climate-indices/src/reduction.rs` | BSD-3-Clause |
 | PyETo Thornthwaite and Hargreaves PET | `src/climate_indices/drought/eto.py`, `crates/climate-indices/src/eto.rs` | BSD-3-Clause |
 
-The following block preserves the original third-party notices and complete license texts, and a provenance notice for the self-calibrating Palmer kernels.
+The following block preserves the original third-party notices and complete license texts.
 
 ```text
 Third-party notices for crates/climate-indices/src/special/
@@ -292,15 +293,4 @@ INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
-
-========================================================================================================================
-Provenance notice for the self-calibrating Palmer kernels
-
-The self-calibrating Palmer path (scPDSI), including its Rust ports in
-crates/climate-indices/src/palmer_wells.rs and
-crates/climate-indices/src/self_calibration.rs, was written with reference to the
-source of Sibada/scPDSI (GPL-3), a port of the Wells, Goddard and Hayes C++. It is not
-a clean-room implementation. The project does not vendor the upstream Sibada/scPDSI
-source files. The licence terms for this implementation remain undetermined.
-See https://github.com/monocongo/climate_indices/blob/main/docs/licensing.md#palmer-provenance
 ```

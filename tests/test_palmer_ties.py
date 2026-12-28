@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 
 from climate_indices.drought import palmer
-from climate_indices.drought._palmer_duration import DurationFactors
 from climate_indices.drought._palmer_pdi import PdiDurationFactors
 from tests import conftest
 
@@ -22,13 +21,9 @@ _MONTHS = 72  # the record of the pdi.f runs: Z is 0 after a sequence
 
 
 def _indices(z: list[float] | np.ndarray) -> dict[str, np.ndarray]:
-    factors = DurationFactors.from_defaults()
     padded = np.zeros(_MONTHS)
     padded[: len(z)] = z
-    result = palmer._pdi_recursion(
-        padded.reshape(-1, 12, 1),
-        PdiDurationFactors.from_fitted(factors.wetm, factors.wetb, factors.drym, factors.dryb),
-    )
+    result = palmer._pdi_recursion(padded.reshape(-1, 12, 1), PdiDurationFactors.from_defaults())
     return {name: getattr(result, name).reshape(-1)[: len(z)] for name in ("pdsi", "phdi", "pmdi")}
 
 

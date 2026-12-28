@@ -17,6 +17,7 @@ from climate_indices._calibration_period import CalibrationPeriod, CalibrationPe
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import (
     CalibrationPeriodClampedWarning,
+    ClimateIndicesWarning,
     InputTypeError,
     InvalidArgumentError,
     PeriodicityError,
@@ -391,6 +392,13 @@ class TestReportsTheWindowUsed:
         assert (warning.requested_years, warning.effective_years) == (window, used)
         assert f"{window[0]}-{window[1]}" in str(warning)
         assert f"{used[0]}-{used[1]}" in str(warning)
+
+    def test_a_direct_gamma_fit_warns_in_the_callers_file(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            compute.gamma_parameters(_record(31), 1990, 1981, 2010, MONTHLY)
+        (warning,) = [w for w in caught if issubclass(w.category, CalibrationPeriodClampedWarning)]
+        assert warning.filename == __file__
 
     def test_spei_warns_when_the_window_is_clamped(self):
         with warnings.catch_warnings(record=True) as caught:
@@ -1101,3 +1109,90 @@ class TestNarrowIntegerYears:
             calibration_year_final=100,
         )
         assert (result.attrs["calibration_year_initial"], result.attrs["calibration_year_final"]) == (1, 100)
+
+
+class TestCountsTheMassOverClampedYears:
+    """Supplied shapes without a boundary mass warn that the mass, not a fit, used other years (#1980)."""
+
+    SHAPES = {"alpha": np.full(12, 2.0), "beta": np.full(12, 3.0)}
+    MASSES = {"prob_zero": np.zeros(12), "prob_one": np.zeros(12)}
+
+    def _library_warnings(self, distribution, fitting_params, window=(1981, 2010), kind="numpy"):
+        # 1990-2009 is shorter than the recommended 30 years, so a fit would add a ShortCalibrationWarning
+        values = np.random.default_rng(0).uniform(0.1, 0.9, 20 * 12)
+        if kind != "numpy":
+            time = pd.date_range("1990-01-01", periods=values.size, freq="MS")
+            values = xr.DataArray(values, coords={"time": time}, dims=("time",), attrs={"units": "1"})
+        if kind == "dask":
+            values = values.chunk()
+        with warnings.catch_warnings(record=True) as caught, dask.config.set(scheduler="synchronous"):
+            warnings.simplefilter("always")
+            np.asarray(ci.standardized_index(values, 1, distribution, 1990, *window, MONTHLY, fitting_params))
+        return [w.message for w in caught if issubclass(w.category, ClimateIndicesWarning)]
+
+    @pytest.mark.parametrize("kind", ["numpy", "eager", "dask"])
+    @pytest.mark.parametrize(
+        ("distribution", "masses", "counted"),
+        [
+            pytest.param(indices.Distribution.gamma, (), "the zero mass was counted over", id="gamma"),
+            pytest.param(indices.Distribution.beta, (), "each missing boundary mass was counted over", id="beta"),
+            pytest.param(
+                indices.Distribution.beta,
+                ("prob_zero",),
+                "each missing boundary mass was counted over",
+                id="beta-prob-zero",
+            ),
+            pytest.param(
+                indices.Distribution.beta,
+                ("prob_one",),
+                "each missing boundary mass was counted over",
+                id="beta-prob-one",
+            ),
+        ],
+    )
+    def test_warns_once_that_the_mass_used_other_years(self, distribution, masses, counted, kind):
+        fitting_params = self.SHAPES | {name: self.MASSES[name] for name in masses}
+        (warning,) = self._library_warnings(distribution, fitting_params, kind=kind)
+        assert isinstance(warning, CalibrationPeriodClampedWarning)
+        assert (warning.requested_years, warning.effective_years) == ((1981, 2010), (1990, 2009))
+        assert str(warning) == (
+            f"Calibration period 1981-2010 is not covered by the record, so {counted} 1990-2009 instead."
+        )
+
+    @pytest.mark.parametrize("kind", ["numpy", "eager", "dask"])
+    @pytest.mark.parametrize(
+        ("distribution", "masses"),
+        [(indices.Distribution.gamma, ("prob_zero",)), (indices.Distribution.beta, ("prob_zero", "prob_one"))],
+    )
+    def test_is_silent_for_a_complete_set(self, distribution, masses, kind):
+        fitting_params = self.SHAPES | {name: self.MASSES[name] for name in masses}
+        assert self._library_warnings(distribution, fitting_params, kind=kind) == []
+
+    @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.beta])
+    @pytest.mark.parametrize(
+        ("window", "used"),
+        [
+            ((1981, 2009), (1990, 2009)),  # only the start is not covered
+            ((1995, 2010), (1995, 2009)),  # ends one year past the record, keeps its start
+            ((1995, 2015), (1990, 2009)),  # ends further past it, so the whole record is used
+        ],
+    )
+    def test_names_the_years_the_mass_was_counted_over(self, distribution, window, used):
+        (warning,) = self._library_warnings(distribution, self.SHAPES, window=window)
+        assert (warning.requested_years, warning.effective_years) == (window, used)
+
+    @pytest.mark.parametrize("window", [(1990, 2009), (1995, 2005)])
+    @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.beta])
+    def test_is_silent_when_the_record_covers_the_window(self, distribution, window):
+        assert self._library_warnings(distribution, self.SHAPES, window=window) == []
+
+    @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.beta])
+    def test_is_silent_when_fit_warnings_are_suppressed(self, distribution):
+        with compute._fit_warnings_suppressed():
+            assert self._library_warnings(distribution, self.SHAPES) == []
+
+    @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.beta])
+    def test_a_fit_still_warns_once_and_says_so(self, distribution):
+        caught = self._library_warnings(distribution, None)
+        (warning,) = [w for w in caught if isinstance(w, CalibrationPeriodClampedWarning)]
+        assert "so the fit used 1990-2009 instead." in str(warning)

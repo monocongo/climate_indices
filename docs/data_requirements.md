@@ -29,8 +29,11 @@ rejects unrecognized declarations.
 ## Time axis
 
 - Monthly series must contain complete, chronological months and begin in
-  January. The xarray API rejects skipped months, duplicate timestamps, and
-  unsupported frequencies; the NumPy API assumes this layout positionally.
+  January. The xarray API and the command line reject a start in another month,
+  skipped months, and duplicate timestamps; the xarray API also rejects
+  unsupported frequencies. The NumPy API assumes this layout positionally. If a
+  record starts later in the year or skips months, add the absent months as
+  missing values.
 - Daily series must begin on January 1 and step one calendar day at a time.
   The NumPy API expects the internal 366-day layout; `utils.transform_to_366day`
   converts Gregorian daily arrays to that layout, requiring every year but the
@@ -56,10 +59,11 @@ rejects unrecognized declarations.
 - The calibration period is the baseline the index is fitted or ranked
   against, and it must fall inside the input's year coverage. A window the
   record does not cover is clamped by the gamma, Pearson Type III, log-logistic,
-  GEV and beta fits, the empirical ranking and SPAI, which emit
-  `CalibrationPeriodClampedWarning`, and the xarray result's
+  GEV and beta fits, the empirical ranking and SPAI, and by the count of a
+  boundary mass that supplied gamma or beta `alpha` and `beta` leave out. Each
+  emits `CalibrationPeriodClampedWarning`, and the xarray result's
   `calibration_year_initial` and `calibration_year_final` attributes name the
-  years the fit used.
+  years used.
 - Distribution fitting can emit `ShortCalibrationWarning` for periods shorter
   than 30 years. It can also warn about fitting reliability when more than 20%
   of the calibration values are missing.
@@ -106,8 +110,9 @@ rejects unrecognized declarations.
   `percentage_of_normal()` reject a reversed Calibration Period with
   `CalibrationPeriodError`, except in
   [one xarray case](troubleshooting.md#calibration-period-reversed-or-outside-the-record)
-  that raises `InsufficientDataError`. Distribution fits and the empirical
-  ranking clamp a non-reversed window the record does not cover; EDDI, Palmer,
+  that raises `InsufficientDataError`. Distribution fits, the empirical
+  ranking and the count of a missing gamma or beta boundary mass clamp a
+  non-reversed window the record does not cover; EDDI, Palmer,
   and `percentage_of_normal()` reject uncovered windows with
   `CalibrationPeriodError`. On Dask-backed input EDDI and
   `percentage_of_normal()` raise it at the call, and Palmer raises it at
@@ -268,7 +273,7 @@ warnings.filterwarnings("ignore", message="Mean of empty slice", category=Runtim
 
 | Check | NumPy / typed API | xarray API | CLI |
 |---|---|---|---|
-| Time coordinate completeness, periodicity, and start month | Caller | Enforced | Caller |
+| Time coordinate completeness, periodicity, and start month | Caller | Enforced | Enforced for monthly and daily input |
 | Timesteps at least `scale` | Not enforced | Enforced | Not enforced |
 | Calibration length and missing-data warnings | Warned | Warned | Warned |
 | Calibration non-NaN sample size | Caller | Index-specific for in-memory 1-D input with NaNs (see [Calibration period](#calibration-period)) | Caller |
@@ -279,8 +284,9 @@ warnings.filterwarnings("ignore", message="Mean of empty slice", category=Runtim
 | Dask `time` chunk | Not applicable | Enforced, except the PET adapters and `pci` | Not applicable |
 
 The coverage checks are index-specific: EDDI, Palmer, and percentage of normal
-reject uncovered windows. Distribution fits and the empirical ranking clamp them
-and emit `CalibrationPeriodClampedWarning`. Indices that accept a Calibration
+reject uncovered windows. Distribution fits, the empirical ranking and the count
+of a missing gamma or beta boundary mass clamp them and emit
+`CalibrationPeriodClampedWarning`. Indices that accept a Calibration
 Period reject reversed windows; exception classes differ as described above.
 
 ## See also

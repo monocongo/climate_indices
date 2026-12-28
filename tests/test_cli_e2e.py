@@ -1079,3 +1079,202 @@ def test_daily_input_with_a_gap_is_rejected(tmp_path):
 
     with pytest.raises(ValueError, match="contiguous daily steps"):
         _run_daily_spi(precip_path, tmp_path / "spi_gap")
+
+
+def _monthly_index_arguments(index, input_path, output_base) -> list[str]:
+    if index == "pet":
+        return [
+            "--index",
+            "pet",
+            "--periodicity",
+            "monthly",
+            "--netcdf_temp",
+            str(input_path),
+            "--var_name_temp",
+            "temp",
+            "--output_file_base",
+            str(output_base),
+        ]
+    return _spi_arguments(input_path, output_base)
+
+
+def _write_monthly_input(path, time, index, engine=None) -> None:
+    if index == "pet":
+        # PET reads a per-division latitude variable from divisions input
+        xr.Dataset(
+            {
+                "temp": (("division", "time"), np.full((1, time.size), 12.0), {"units": "degrees_celsius"}),
+                "lat": (("division",), [_LATITUDES[0]]),
+            },
+            coords={"division": [_DIVISION], "time": time},
+        ).to_netcdf(path, engine=engine)
+        return
+    xr.Dataset(
+        {"precip": (("time",), np.ones(time.size), {"units": "mm"})},
+        coords={"time": time},
+    ).to_netcdf(path, engine=engine)
+
+
+@pytest.mark.parametrize("index", ["spi", "pet"])
+def test_monthly_input_starting_mid_year_is_rejected(tmp_path, index):
+    """A monthly series that does not begin in January is rejected, not computed as if it did."""
+    time = xr.date_range("1981-06-01", "2010-12-01", freq="MS")
+    input_path = tmp_path / "input_mid_year.nc"
+    _write_monthly_input(input_path, time, index)
+    output_base = tmp_path / f"{index}_mid_year"
+
+    arguments = _monthly_index_arguments(index, input_path, output_base)
+    with pytest.raises(ValueError, match=r"begin in January .*\(first time value: 1981-06-01"):
+        main(arguments)
+    assert not list(tmp_path.glob(f"{output_base.name}*"))
+
+
+@pytest.mark.parametrize("index", ["spi", "pet"])
+def test_monthly_input_with_a_gap_is_rejected(tmp_path, index):
+    """A monthly series with a missing month is rejected, not positionally shifted."""
+    time = xr.date_range("1981-01-01", "2010-12-01", freq="MS").delete(100)
+    input_path = tmp_path / "input_gap.nc"
+    _write_monthly_input(input_path, time, index)
+    output_base = tmp_path / f"{index}_gap"
+
+    arguments = _monthly_index_arguments(index, input_path, output_base)
+    with pytest.raises(
+        ValueError, match="contiguous monthly steps .*after 1989-04-01.*, found 1989-06-01.* instead of 1989-05"
+    ):
+        main(arguments)
+    assert not list(tmp_path.glob(f"{output_base.name}*"))
+
+
+@pytest.mark.parametrize("index", ["palmers", "all"])
+def test_palmers_rejects_a_daily_periodicity(tmp_path, index):
+    """Palmer takes monthly depths, so a daily run stops before any index of the run writes a file."""
+    time = xr.date_range("1981-01-01", "2010-12-31", freq="D")
+    values = np.ones((1, time.size))
+    input_path = tmp_path / "input_daily.nc"
+    xr.Dataset(
+        {
+            "precip": (("division", "time"), values, {"units": "mm"}),
+            "pet": (("division", "time"), values, {"units": "mm"}),
+            "awc": (("division",), [5.0], {"units": "inches"}),
+            "lat": (("division",), [_LATITUDES[0]]),
+        },
+        coords={"division": [_DIVISION], "time": time},
+    ).to_netcdf(input_path)
+    arguments = _common_arguments(index, input_path, tmp_path / "daily_run")
+    arguments += ["--netcdf_pet", str(input_path), "--var_name_pet", "pet"]
+    arguments += ["--netcdf_awc", str(input_path), "--var_name_awc", "awc", "--periodicity", "daily"]
+    if index == "all":
+        arguments += ["--scales", "1"]
+
+    with pytest.raises(ValueError, match="Invalid periodicity argument for Palmer: 'daily'"):
+        main(arguments)
+    assert not list(tmp_path.glob("daily_run*"))
+
+
+def test_monthly_input_on_a_360_day_calendar_is_computed(tmp_path):
+    """A January start on a cftime calendar computes, including the February 30 datetime64 cannot hold."""
+    time = xr.date_range("1981-01-30", periods=24, freq="ME", calendar="360_day", use_cftime=True)
+    assert (time[1].month, time[1].day) == (2, 30)
+    input_path = tmp_path / "input_360_day.nc"
+    _write_monthly_input(input_path, time, "pet")
+
+    main(_monthly_index_arguments("pet", input_path, tmp_path / "pet_360_day"))
+
+    expected = indices.pet(np.full(time.size, 12.0), _LATITUDES[0], 1981)
+    with xr.open_dataset(tmp_path / "pet_360_day_pet_thornthwaite.nc") as dataset:
+        np.testing.assert_allclose(dataset["pet_thornthwaite"].values[0], expected)
+
+
+def test_monthly_input_with_iso_date_strings_is_computed_and_checked(tmp_path):
+    """Dates stored as strings compute from January and are rejected from any other month."""
+    time = np.array([f"{year}-{month:02d}-01" for year in (1981, 1982) for month in range(1, 13)])
+    input_path = tmp_path / "input_strings.nc"
+    _write_monthly_input(input_path, time, "pet")
+    main(_monthly_index_arguments("pet", input_path, tmp_path / "pet_strings"))
+
+    expected = indices.pet(np.full(time.size, 12.0), _LATITUDES[0], 1981)
+    with xr.open_dataset(tmp_path / "pet_strings_pet_thornthwaite.nc") as dataset:
+        np.testing.assert_allclose(dataset["pet_thornthwaite"].values[0], expected)
+
+    late_path = tmp_path / "input_strings_late.nc"
+    _write_monthly_input(late_path, time[5:], "pet")
+    arguments = _monthly_index_arguments("pet", late_path, tmp_path / "pet_late")
+    with pytest.raises(ValueError, match=r"begin in January .*\(first time value: 1981-06-01"):
+        main(arguments)
+
+
+def test_monthly_input_starting_on_a_360_day_february_30_is_rejected(tmp_path):
+    """The start error names a first date that datetime64 cannot hold."""
+    time = xr.date_range("1981-02-30", periods=23, freq="ME", calendar="360_day", use_cftime=True)
+    input_path = tmp_path / "input_february_30.nc"
+    _write_monthly_input(input_path, time, "pet")
+
+    arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_february_30")
+    with pytest.raises(ValueError, match=r"begin in January .*\(first time value: 1981-02-30"):
+        main(arguments)
+
+
+def test_monthly_input_without_dates_is_rejected(tmp_path):
+    """An integer time axis such as YYYYMM has no calendar to validate, so the error says so."""
+    time = np.array([year * 100 + month for year in (1981, 1982) for month in range(1, 13)])
+    input_path = tmp_path / "input_integer_time.nc"
+    _write_monthly_input(input_path, time, "pet")
+
+    arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_integer_time")
+    # the scipy/NetCDF3 fallback stores the same coordinate as int32
+    with pytest.raises(ValueError, match=r"must hold dates, not int(32|64) values"):
+        main(arguments)
+
+
+@pytest.mark.parametrize("engine", [None, "scipy"])
+def test_monthly_input_without_dates_is_rejected_at_either_stored_width(tmp_path, engine):
+    """The error names the stored integer width, int32 on the scipy/NetCDF3 fallback and int64 otherwise."""
+    if engine == "scipy" and "scipy" not in xr.backends.list_engines():
+        pytest.skip("scipy netCDF engine is not installed")
+    time = np.array([year * 100 + month for year in (1981, 1982) for month in range(1, 13)])
+    input_path = tmp_path / "input_integer_time.nc"
+    _write_monthly_input(input_path, time, "pet", engine=engine)
+    with xr.open_dataset(input_path) as dataset:
+        stored = dataset["time"].dtype
+
+    arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_integer_time")
+    with pytest.raises(ValueError, match=rf"must hold dates, not {stored} values"):
+        main(arguments)
+
+
+def test_monthly_input_with_an_empty_time_axis_is_rejected(tmp_path):
+    """An empty time coordinate is a ValueError naming the problem, not a raw IndexError."""
+    time = xr.date_range("1981-01-01", periods=0, freq="MS")
+    input_path = tmp_path / "input_empty_time.nc"
+    # SciPy cannot read back a NetCDF3 file whose zero-length time is not the first dimension
+    pytest.importorskip("h5py")
+    _write_monthly_input(input_path, time, "pet", engine="h5netcdf")
+
+    arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_empty_time")
+    with pytest.raises(ValueError, match="must contain at least one time value"):
+        main(arguments)
+
+
+@pytest.mark.parametrize(
+    ("position", "message"),
+    [(0, r"begin in January .*\(first time value: NaT"), (100, "found NaT instead of 1989-05")],
+)
+def test_monthly_input_with_a_missing_time_value_is_rejected(tmp_path, position, message):
+    time = xr.date_range("1981-01-01", "2010-12-01", freq="MS").to_numpy().copy()
+    time[position] = np.datetime64("NaT")
+    input_path = tmp_path / "input_nat.nc"
+    _write_monthly_input(input_path, time, "pet")
+
+    arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_nat")
+    with pytest.raises(ValueError, match=message):
+        main(arguments)
+
+
+def test_monthly_run_on_daily_input_names_the_daily_step(tmp_path):
+    time = xr.date_range("1981-01-01", "1983-12-31", freq="D")
+    input_path = tmp_path / "input_daily.nc"
+    _write_monthly_input(input_path, time, "pet")
+
+    arguments = _monthly_index_arguments("pet", input_path, tmp_path / "pet_daily")
+    with pytest.raises(ValueError, match="after 1981-01-01.*, found 1981-01-02.* instead of 1981-02"):
+        main(arguments)

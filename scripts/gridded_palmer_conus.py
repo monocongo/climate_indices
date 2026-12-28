@@ -58,8 +58,7 @@ PALMER_KERNELS = (
     "palmer_k_prime",
     "palmer_raw_zindex",
     "palmer_pdi",
-    "palmer_wells",
-    "scpdsi_duration_factors",
+    "palmer_selfcal",
 )
 # nClimDiv fixtures start in January 1895 and end in December 2022
 NCLIMDIV = ROOT / "tests" / "fixture" / "nclimdiv"
