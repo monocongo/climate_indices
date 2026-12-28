@@ -36,10 +36,10 @@ The filter is documented from the port only (`pdsi.cpp`, provenance row 24 at `v
 | --- | --- | --- |
 | F: window lengths | ten, from 3 to 48 months | every length from 1 to 48 months |
 | F: extreme wet sum | the largest | the largest |
-| F: points dropped until the correlation reaches 0.85 | yes | no |
+| F: points dropped until the correlation reaches 0.85 | yes (signed ±0.85, stopping at four points even if unmet) | no |
 | F: line shifted to the most extreme point | yes | no, the least-squares intercept is used |
 | C: rescaling | one pass, full ratio | up to 8, square root of the ratio held between 0.5 and 2, the best-scoring series kept |
-| C: percentile | interpolated at rank `0.02 n + 0.5` | interpolated by `numpy.nanpercentile` |
+| C: percentile | linearly interpolated at ranks `0.02 n + 0.5` and `0.98 n + 0.5`, clamped to `[1, n]` | interpolated by `numpy.nanpercentile` |
 | R: a spell is established at | 1.0 | 1.0 |
 | R: effective-moisture offset | half the fitted slope | 0.15 |
 | R: an established spell within 0.5 of zero | no separate rule | ends when no ending period is open |
@@ -62,17 +62,18 @@ The table is a reading aid and not a complete list. The attribution below exchan
 | `library-native/scpdsi` | the same commit, Rust extension built with `maturin develop --release` | `... --backend native` |
 | `wells-oracle` | the committed `sc*.npy` and `scdurfact.npy` (`Sibada/scPDSI`, three passes) | stored output only |
 | `ktripa` | `ktripa/scpdsi-tools` `c73b22c89218236e766fbf2895f2a16ebd8f366e` | `containers/palmer-ktripa/run.sh` |
-| `wells-original` | `src/scpdsi.cpp` in `scPDSI.zip`, SHA-256 `52ceeb4287396e969556548bd8c2c12baa95bf14f80a92e366f6aeaef24e30ba` | recipe to be written |
+| `wells-original` | `src/scpdsi.cpp` from `scPDSI.zip` (`https://greenleaf.unl.edu/downloads/scPDSI.zip`, archive SHA-256 `52ceeb4287396e969556548bd8c2c12baa95bf14f80a92e366f6aeaef24e30ba`) | recipe to be written |
 
 - The earlier library path is not run again. It matched `wells-oracle` within 9e-7 in every division (REFIMPL-31), so `wells-oracle` serves as the port baseline in whole-program comparisons; values within 9e-7 can still sit on opposite sides of a class edge (in REFIMPL-31's stored row 6 metrics against `ktripa`, `wells-oracle` differs from the earlier path by one month in seven of the 344 divisions), so H4 compares directly against `wells-oracle` rather than claiming exact class-share identity with the earlier path.
-- The original C++ states no licence. The recipe fetches it at run time, and it is run privately. The repository gets measurements only: no source, patch or output series.
-- Whoever opens the original C++ or the port for this study does not write or change the `scpdsi()` core or its specification.
+- The original C++ states no licence. The recipe fetches it at run time, builds and runs it privately in an isolated disposable directory outside the checkout ([`sources/README.md`](sources/README.md)), and leaves the repository with measurements and provenance only: no source, source fragment, diff, patch file or output series.
+- The recipe author who opens the original C++ or the port for this study is separate from the isolated author of the `scpdsi()` core and its specification, and does not write or change either; the recipe records this separation and notes that [`palmer-provenance.md`](../../algorithm_refs/palmer-provenance.md) already records earlier read-only access to the original C++ for REFIMPL-26.
+- [`comparators.lock.yaml`](comparators.lock.yaml) does not cover the Palmer comparators, so pins are listed in the table above and each adapter configuration is the recipe or script at the tagged commit. Each run and the comparison record the C6 provenance fields of [`protocol.md`](protocol.md#c6-reproducibility-and-provenance) as in REFIMPL-31: protocol version, pre-registration tag and commit, adapter configuration commit and tag, package version or commit, `uv.lock` checksum, configuration arguments, input checksums, platform, NumPy version, seed `2018`, `calibration_years` (`1931`–`1990`), `period_label` (`calendar month`), `output_bound` (`None`), and C4 zero-handling (`not applicable`), plus the `scPDSI.zip` archive and extracted `src/scpdsi.cpp` SHA-256 digests for `wells-original` (without committing source or series).
 - No maintainer of a comparator has reviewed these configurations ([#1608](https://github.com/monocongo/climate_indices/issues/1608)).
 
 ## Rungs
 
 P1 of the [Palmer ladder](protocol.md#palmer-ladder): the same precipitation, PET, available water capacity and Calibration Period.
-The K form, the recursion rules and the number of passes cannot be aligned by options. The stage exchange below measures the last two instead.
+Soil-moisture spin-up and initial state, the K form, duration-factor fitting, the recursion rules and the number of rescaling passes cannot be aligned by options; the stage exchange below measures duration factors, rescaling and recursion (F, C and R) instead.
 
 ## Stage exchange
 
@@ -83,23 +84,23 @@ From the same unscaled Z, each program has three stages:
 - **R:** the spell recursion.
 
 Each stage is taken from one of two programs, which gives eight combinations per pair of programs.
-The stage functions of both programs are called unmodified. When C is the new core, `self_calibrated_palmer` runs its own rescaling loop with `duration_factors` and `recursion` supplied from outside (added in `dde6000c`). Neither `scpdsi-tools` nor the earlier path (`_calculate_scpdsi_prepared` in `palmer.py` at `dde6000c`) exposes its rescaling loop as a separate function accepting external stages, so when C is one of those programs the study script restates the loop around the unmodified stage functions.
+The stage functions of both programs are called unmodified. When C is the new core, `self_calibrated_palmer` runs its own rescaling loop with `duration_factors` and `recursion` supplied from outside (`duration_factors` from `09d0159a`, `recursion` added in `dde6000c`). Neither `scpdsi-tools` nor the earlier path (`_calculate_scpdsi_prepared` in `palmer.py` at `dde6000c`) exposes its rescaling loop as a separate function accepting external stages, so when C is one of those programs the study script restates the loop around the unmodified stage functions.
 
 | Exchange | Programs | Commit |
 | --- | --- | --- |
 | E1 | the new core and `scpdsi-tools` | the tagged commit |
 | E2 | the new core and the earlier path | `dde6000c`, which is on `main` and holds both |
 
-**Checks that stop the study.** With all three stages from one program, the chain must reproduce that program's own scPDSI within 1e-6 in all 344 divisions; for the earlier path, `wells-oracle` within 5e-5. The new core at `dde6000c` must equal the public `scpdsi()` of the tagged commit exactly on this sample, because one test of the fitted factors was added in between.
+**Checks that stop the study.** With all three stages from one program, the chain must reproduce that program's own scPDSI within 1e-6 in all 344 divisions; for the earlier path, `wells-oracle` within 5e-5. The new core at `dde6000c` must equal the tagged commit's `library-python/scpdsi` exactly on this sample (a runtime guard checking `0 < p < 1` and `0 < q < inf` on fitted factors was added in `9be3402a` in between, so this check confirms it changes no division).
 
 **Effect of a stage.** For one division, the share of months in another class when only that stage is exchanged, against the new core with nothing exchanged.
 
-**Departure from the safeguards.** The protocol allows no private argument and no path that a user cannot reach. The stage exchange calls private functions of the library and of `scpdsi-tools`, and H3 reads K' and unscaled Z from `_palmer_selfcal.self_calibrated_palmer` (steps 1–3) because `scpdsi()` does not expose them and REFIMPL-31's `study.py` reads those two stages from the standard Palmer helpers instead of the clean-room core. Stage-exchange results are labelled as attribution and are never reported as output of either program. Every whole-program comparison uses the public functions.
+**Departure from the safeguards.** The protocol allows no private argument and no path that a user cannot reach. The stage exchange calls private functions of the library and of `scpdsi-tools`, H3 reads K' and unscaled Z from `_palmer_selfcal.self_calibrated_palmer` (steps 1–3) because `scpdsi()` does not expose them and REFIMPL-31's `study.py` reads those two stages from the standard Palmer helpers instead of the clean-room core, and H1 replicates its earlier figure with `_palmer_selfcal._classify` (or its equivalent symmetric boundary rule). Stage-exchange results are labelled as attribution and are never reported as output of either program. Every whole-program comparison uses the public functions.
 
 ## Class edges
 
 - Palmer's boundaries as in [REFIMPL-31](palmer-comparison-prereg.md#class-edges-and-stages): -4, -3, -2, -1, -0.5, 0.5, 1, 2, 3, 4, upper edge inclusive.
-- H1 uses the class rule of the record that it repeats (`_classify` of the core).
+- H1 uses the class rule of the record that it repeats (`_classify` of the core), which is symmetric (closed at the limit nearer zero: upper-inclusive on negative edges, lower-inclusive on positive edges) and therefore falls outside `protocol.md`'s and `intercomparison/metrics.py`'s `upper_inclusive`/`lower_inclusive` rule parameter.
 
 ## Hypotheses
 
@@ -148,26 +149,26 @@ No division is excluded. If a run fails for a division, the study stops, and exc
 
 Everything outside the hypotheses table, including:
 
-- **the 0.88%:** E2 shows which stage holds the 4,627 months. The first month of each run of differing months is then traced in both recursions. The lead is the record's note that each run in the baseline's own Z follows a month with a negative ending probability;
+- **the 0.88%:** E2 exchanges unmodified whole stages (mixing the eight known rules with the 4,627-month remainder), so isolating which stage holds the 4,627 months requires comparing the eight-rule variant against the earlier path by stage, or tracing the differing runs directly in both recursions on the baseline's own Z. The lead is the record's note that 14 runs of months still differ on the baseline's own Z, each with a month of negative ending probability in the preceding 24 months;
 - the size of each rule inside a stage;
 - PHDI and PMDI, the extreme classes, and any regional pattern;
 - every pair not named in a hypothesis.
 
 ## Open before the tag
 
-1. **Recipe for `wells-original`.** Not written. It must state how the program receives PET, how many decimals it prints, and whether it prints the duration factors. If it needs a patched scratch copy, the recipe says what the patch changes.
+1. **Recipe for `wells-original`.** Not written. It must verify the `scPDSI.zip` archive SHA-256 before extraction, record the extracted `src/scpdsi.cpp` SHA-256, build and run in an isolated disposable directory outside the checkout ([`sources/README.md`](sources/README.md)), state how the program receives PET, how many decimals it prints, and whether it prints the duration factors, and record the recipe author's separation from the isolated author of the `scpdsi()` core and specification. If it needs a patched scratch copy, that copy stays in the disposable directory outside the checkout and is deleted after the run, and the recipe describes the behavioural change in prose only without committing upstream source fragments, diffs or patch files.
 2. **Tolerance of H6 and H7.** Once the recipe states the number of printed decimals `k`, each tolerance is fixed as `max(0.5 * 10^-k, 1e-6)` (compared with `error <= tolerance * (1 + 1e-9)`). The `1e-6` floor stays above the known floating-point differences between the earlier path and `wells-oracle` (`4.7e-7` on scPDSI, `2.7e-7` on duration factors in REFIMPL-31) if the program prints seven or more decimals.
 3. **Analysis code.** `intercomparison/studies/refimpl-49-scpdsi-attribution/study.py`: the E1 and E2 chains, the H3 clean-room K' and unscaled Z extraction, and the verdicts. Pair metrics and bootstrap intervals call `intercomparison/metrics.py` directly with `seed=2018` rather than REFIMPL-31's hardcoded `SEED = 1633` in `compare_pair`. For E2, the script runs against the `dde6000c` checkout using only APIs present at `dde6000c` — calling `_palmer_selfcal.self_calibrated_palmer` directly for the new-core stages and `dde6000c`'s earlier-path helpers (`_scpdsi_duration_factors`, `_rescale_scpdsi_zindex`, `_wells_recursion`, `self_calibration.nan_safe_percentile`) for the earlier-path stages, without invoking REFIMPL-31's `study.py` or `palmer.scpdsi()` (which still runs the earlier path at `dde6000c` and lacks `_selfcal_recursion`).
 4. **What the recipe author learns.** Writing the recipe means reading the original C++. If that shows whether the filter is there, it moves to [What was already known](#what-was-already-known), and H6 becomes a check of a reading.
-5. **Pilot.** Division 0101 only (`PALMER_DIVISIONS=0101`), to test the code. Because `containers/palmer-ktripa/run_all.py` prints comparison metrics against `wells-oracle` to stdout even for a single division, invoke `containers/palmer-ktripa/run.sh` with stdout redirected to `/dev/null` (leaving stderr visible for failures), and do not open any cross-program metric or output file written by the pilot before the tag.
+5. **Pilot.** Division 0101 only (`PALMER_DIVISIONS=0101`), to test the code. Redirect stdout to `/dev/null` (leaving stderr visible for failures) on every pilot command that can print cross-program metrics, duration factors or verdicts — including `containers/palmer-ktripa/run.sh` (whose `run_all.py` prints comparison metrics against `wells-oracle` even for one division), the `wells-original` recipe, and the REFIMPL-49 `study.py` — and do not open any cross-program metric, factor or output file written by the pilot before the tag.
 6. **Approval** by the maintainer.
 
 ## Procedure
 
 1. This file, the recipe and the analysis code are merged.
 2. The maintainer approves an annotated tag `prereg/2018-1`, with the date in its message, on that commit of `main`, and its push.
-3. The study runs from that commit or a descendant. E2 runs from a checkout of `dde6000c` with the study script of the tagged commit. The results cite the tag and both commits.
-4. Failed hypotheses and surviving disagreements go to the [#1626](https://github.com/monocongo/climate_indices/issues/1626) ledger as `P49-...`.
+3. The study runs from that commit or a descendant. E2 runs from a checkout of `dde6000c` with the study script of the tagged commit. The results cite the tag and both commits, and qualify under [`protocol.md`](protocol.md#pre-registration) only when `git rev-parse 'refs/tags/prereg/2018-1^{commit}'` equals the cited commit, `git merge-base --is-ancestor <cited commit> <commit that adds the results>` passes, and any adapter tags match the commits named here.
+4. Failed hypotheses and surviving disagreements go to the [#1626](https://github.com/monocongo/climate_indices/issues/1626) ledger as `P49-...`, each with a cause class and an owner.
 5. Anything changed after the tag is an amendment: dated, listed with its reason, and marked *post hoc* wherever it affects a number.
 
 ## Amendments
