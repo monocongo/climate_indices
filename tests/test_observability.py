@@ -180,6 +180,24 @@ class TestLogLevelResolution:
         configure_logging(log_level="DEBUG")
         assert set(root.handlers) == {added, logging_config._installed_handler}
 
+    def test_explicit_call_adds_its_handler_before_it_removes_the_old_one(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """No record can find the root logger without a library handler during the swap."""
+        get_logger("test.module")
+        root = logging.getLogger()
+        real_remove = root.removeHandler
+        handlers_at_removal: list[list[logging.Handler]] = []
+
+        def recording_remove(handler: logging.Handler) -> None:
+            handlers_at_removal.append(root.handlers[:])
+            real_remove(handler)
+
+        monkeypatch.setattr(root, "removeHandler", recording_remove)
+        configure_logging(log_level="DEBUG")
+        assert len(handlers_at_removal) == 1
+        assert logging_config._installed_handler in handlers_at_removal[0]
+
     def test_explicit_call_keeps_the_application_logger_class(self) -> None:
         """An explicit call does not undo a logging.setLoggerClass() made after the import."""
 
