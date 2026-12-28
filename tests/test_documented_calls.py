@@ -135,6 +135,17 @@ def _collect_calls_in_expr(
             out.append((first_line + child.lineno, child, imported[child.func.id], numpy_vars))
 
 
+def _discard_target_names(target: ast.AST, numpy_vars: set[str]) -> None:
+    """Remove any variable names bound by an assignment, loop, or ``with`` target."""
+    if isinstance(target, ast.Name):
+        numpy_vars.discard(target.id)
+    elif isinstance(target, (ast.Tuple, ast.List)):
+        for element in target.elts:
+            _discard_target_names(element, numpy_vars)
+    elif isinstance(target, ast.Starred):
+        _discard_target_names(target.value, numpy_vars)
+
+
 def _collect_calls_in_stmts(
     stmts: list[ast.stmt],
     first_line: int,
@@ -148,6 +159,8 @@ def _collect_calls_in_stmts(
         snapshot = frozenset(numpy_vars)
         if isinstance(stmt, ast.Assign):
             _collect_calls_in_expr(stmt.value, first_line, modules, imported, snapshot, out)
+            for target in stmt.targets:
+                _collect_calls_in_expr(target, first_line, modules, imported, snapshot, out)
             is_np = _looks_like_numpy_expr(stmt.value, snapshot)
             for target in stmt.targets:
                 if isinstance(target, ast.Name):
@@ -155,7 +168,11 @@ def _collect_calls_in_stmts(
                         numpy_vars.add(target.id)
                     else:
                         numpy_vars.discard(target.id)
+                else:
+                    _discard_target_names(target, numpy_vars)
         elif isinstance(stmt, ast.AnnAssign):
+            _collect_calls_in_expr(stmt.target, first_line, modules, imported, snapshot, out)
+            _collect_calls_in_expr(stmt.annotation, first_line, modules, imported, snapshot, out)
             if stmt.value is not None:
                 _collect_calls_in_expr(stmt.value, first_line, modules, imported, snapshot, out)
                 is_np = _looks_like_numpy_expr(stmt.value, snapshot)
@@ -164,20 +181,114 @@ def _collect_calls_in_stmts(
                         numpy_vars.add(stmt.target.id)
                     else:
                         numpy_vars.discard(stmt.target.id)
+        elif isinstance(stmt, ast.If):
+            _collect_calls_in_expr(stmt.test, first_line, modules, imported, snapshot, out)
+            body_vars = set(numpy_vars)
+            _collect_calls_in_stmts(stmt.body, first_line, modules, imported, body_vars, out)
+            orelse_vars = set(numpy_vars)
+            _collect_calls_in_stmts(stmt.orelse, first_line, modules, imported, orelse_vars, out)
+            numpy_vars.clear()
+            numpy_vars.update(body_vars | orelse_vars)
+        elif isinstance(stmt, (ast.Try, ast.TryStar)):
+            incoming = set(numpy_vars)
+            try_vars = set(incoming)
+            _collect_calls_in_stmts(stmt.body, first_line, modules, imported, try_vars, out)
+            branch_states: list[set[str]] = []
+            for handler in stmt.handlers:
+                if handler.type is not None:
+                    _collect_calls_in_expr(handler.type, first_line, modules, imported, snapshot, out)
+                handler_vars = set(incoming)
+                if handler.name is not None:
+                    handler_vars.discard(handler.name)
+                _collect_calls_in_stmts(handler.body, first_line, modules, imported, handler_vars, out)
+                branch_states.append(handler_vars)
+            else_vars = set(try_vars)
+            if stmt.orelse:
+                _collect_calls_in_stmts(stmt.orelse, first_line, modules, imported, else_vars, out)
+            branch_states.append(else_vars)
+            merged = set().union(*branch_states)
+            if stmt.finalbody:
+                _collect_calls_in_stmts(stmt.finalbody, first_line, modules, imported, merged, out)
+            numpy_vars.clear()
+            numpy_vars.update(merged)
+        elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for decorator in stmt.decorator_list:
+                _collect_calls_in_expr(decorator, first_line, modules, imported, snapshot, out)
+            _collect_calls_in_expr(stmt.args, first_line, modules, imported, snapshot, out)
+            if stmt.returns is not None:
+                _collect_calls_in_expr(stmt.returns, first_line, modules, imported, snapshot, out)
+            param_names = {
+                arg.arg
+                for arg in (
+                    *stmt.args.posonlyargs,
+                    *stmt.args.args,
+                    *stmt.args.kwonlyargs,
+                    *(arg for arg in (stmt.args.vararg, stmt.args.kwarg) if arg is not None),
+                )
+            }
+            local_vars = set(numpy_vars) - param_names
+            _collect_calls_in_stmts(stmt.body, first_line, modules, imported, local_vars, out)
+            numpy_vars.discard(stmt.name)
+        elif isinstance(stmt, ast.ClassDef):
+            for decorator in stmt.decorator_list:
+                _collect_calls_in_expr(decorator, first_line, modules, imported, snapshot, out)
+            for base in stmt.bases:
+                _collect_calls_in_expr(base, first_line, modules, imported, snapshot, out)
+            for keyword in stmt.keywords:
+                _collect_calls_in_expr(keyword, first_line, modules, imported, snapshot, out)
+            class_vars = set(numpy_vars)
+            _collect_calls_in_stmts(stmt.body, first_line, modules, imported, class_vars, out)
+            numpy_vars.discard(stmt.name)
+        elif isinstance(stmt, (ast.For, ast.AsyncFor)):
+            _collect_calls_in_expr(stmt.iter, first_line, modules, imported, snapshot, out)
+            _collect_calls_in_expr(stmt.target, first_line, modules, imported, snapshot, out)
+            incoming = set(numpy_vars)
+            body_vars = set(incoming)
+            _discard_target_names(stmt.target, body_vars)
+            _collect_calls_in_stmts(stmt.body, first_line, modules, imported, body_vars, out)
+            orelse_vars = incoming | body_vars
+            _collect_calls_in_stmts(stmt.orelse, first_line, modules, imported, orelse_vars, out)
+            numpy_vars.clear()
+            numpy_vars.update(incoming | body_vars | orelse_vars)
+        elif isinstance(stmt, ast.While):
+            _collect_calls_in_expr(stmt.test, first_line, modules, imported, snapshot, out)
+            incoming = set(numpy_vars)
+            body_vars = set(incoming)
+            _collect_calls_in_stmts(stmt.body, first_line, modules, imported, body_vars, out)
+            orelse_vars = incoming | body_vars
+            _collect_calls_in_stmts(stmt.orelse, first_line, modules, imported, orelse_vars, out)
+            numpy_vars.clear()
+            numpy_vars.update(incoming | body_vars | orelse_vars)
+        elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+            for item in stmt.items:
+                item_snapshot = frozenset(numpy_vars)
+                _collect_calls_in_expr(item.context_expr, first_line, modules, imported, item_snapshot, out)
+                if item.optional_vars is not None:
+                    _collect_calls_in_expr(item.optional_vars, first_line, modules, imported, item_snapshot, out)
+                    _discard_target_names(item.optional_vars, numpy_vars)
+            _collect_calls_in_stmts(stmt.body, first_line, modules, imported, numpy_vars, out)
+        elif isinstance(stmt, ast.Match):
+            _collect_calls_in_expr(stmt.subject, first_line, modules, imported, snapshot, out)
+            incoming = set(numpy_vars)
+            branch_states = []
+            has_wildcard = False
+            for case in stmt.cases:
+                if case.guard is not None:
+                    _collect_calls_in_expr(case.guard, first_line, modules, imported, snapshot, out)
+                if case.guard is None and isinstance(case.pattern, ast.MatchAs) and case.pattern.pattern is None:
+                    has_wildcard = True
+                case_vars = set(incoming)
+                _collect_calls_in_stmts(case.body, first_line, modules, imported, case_vars, out)
+                branch_states.append(case_vars)
+            if not has_wildcard:
+                branch_states.append(incoming)
+            numpy_vars.clear()
+            numpy_vars.update(set().union(*branch_states))
         else:
-            for field_name, field_value in ast.iter_fields(stmt):
-                if field_name in {"body", "orelse", "finalbody"} and isinstance(field_value, list):
-                    _collect_calls_in_stmts(field_value, first_line, modules, imported, numpy_vars, out)
-                elif field_name == "handlers" and isinstance(field_value, list):
-                    for handler in field_value:
-                        if isinstance(handler, ast.ExceptHandler):
-                            _collect_calls_in_stmts(handler.body, first_line, modules, imported, numpy_vars, out)
-                elif isinstance(field_value, ast.AST):
-                    _collect_calls_in_expr(field_value, first_line, modules, imported, snapshot, out)
-                elif isinstance(field_value, list):
-                    for item in field_value:
-                        if isinstance(item, ast.AST):
-                            _collect_calls_in_expr(item, first_line, modules, imported, snapshot, out)
+            _collect_calls_in_expr(stmt, first_line, modules, imported, snapshot, out)
+            if isinstance(stmt, ast.Delete):
+                for target in stmt.targets:
+                    _discard_target_names(target, numpy_vars)
 
 
 def _documented_calls_from_text(
@@ -449,6 +560,86 @@ def test_documented_calls_preserves_numpy_provenance_through_array_operations() 
     assert not _accepts(scaled_target, scaled_call, scaled_vars)
     assert not _accepts(sliced_target, sliced_call, sliced_vars)
     assert _accepts(mixed_target, mixed_call, mixed_vars)
+
+
+def test_documented_calls_collects_calls_in_assignment_targets_and_annotations() -> None:
+    """Calls nested in assignment targets and annotated assignment annotations are collected."""
+    markdown = (
+        "```python\n"
+        "import climate_indices\n"
+        "climate_indices.spi(precip_da, scale=6)[:] = 0\n"
+        "result: climate_indices.spi(precip_da, scale=6) = 0\n"
+        "```\n"
+    )
+    calls = _documented_calls_from_text(markdown)
+    assert [(line, ast.unparse(call)) for line, call, _, _ in calls] == [
+        (3, "climate_indices.spi(precip_da, scale=6)"),
+        (4, "climate_indices.spi(precip_da, scale=6)"),
+    ]
+    for _, call, target, numpy_vars in calls:
+        assert target is climate_indices.spi
+        assert not _accepts(target, call, numpy_vars)
+
+
+def test_documented_calls_isolates_alternative_branches_and_nested_scopes() -> None:
+    """Alternative branches, exception handlers, and function/class bodies do not pollute sibling or outer state."""
+    markdown = (
+        "```python\n"
+        "import numpy as np\n"
+        "import climate_indices\n"
+        "precip = precip_da\n"
+        "if use_numpy:\n"
+        "    precip = np.load('monthly.npy')\n"
+        "else:\n"
+        "    result = climate_indices.spi(precip, scale=6, distribution=d)\n"
+        "```\n"
+        "\n"
+        "```python\n"
+        "import numpy as np\n"
+        "import climate_indices\n"
+        "precip = precip_da\n"
+        "try:\n"
+        "    precip = np.load('monthly.npy')\n"
+        "except FileNotFoundError:\n"
+        "    precip = np.zeros(120)\n"
+        "except ValueError:\n"
+        "    result = climate_indices.spi(precip, scale=6, distribution=d)\n"
+        "```\n"
+        "\n"
+        "```python\n"
+        "import numpy as np\n"
+        "import climate_indices\n"
+        "precip = precip_da\n"
+        "def helper():\n"
+        "    precip = np.load('monthly.npy')\n"
+        "    climate_indices.spi(precip, scale=6, distribution=d)\n"
+        "async def async_helper():\n"
+        "    precip = np.zeros(120)\n"
+        "class Box:\n"
+        "    precip = np.ones(120)\n"
+        "climate_indices.spi(precip, scale=6, distribution=d)\n"
+        "```\n"
+    )
+    calls = _documented_calls_from_text(markdown)
+    assert len(calls) == 4
+    (_, else_call, else_target, else_vars) = calls[0]
+    (_, except_call, except_target, except_vars) = calls[1]
+    (_, helper_call, helper_target, helper_vars) = calls[2]
+    (_, outer_call, outer_target, outer_vars) = calls[3]
+
+    assert else_target is climate_indices.spi
+    assert except_target is climate_indices.spi
+    assert helper_target is climate_indices.spi
+    assert outer_target is climate_indices.spi
+
+    assert "precip" not in else_vars
+    assert _accepts(else_target, else_call, else_vars)
+    assert "precip" not in except_vars
+    assert _accepts(except_target, except_call, except_vars)
+    assert "precip" in helper_vars
+    assert not _accepts(helper_target, helper_call, helper_vars)
+    assert "precip" not in outer_vars
+    assert _accepts(outer_target, outer_call, outer_vars)
 
 
 @pytest.mark.parametrize(
