@@ -19,6 +19,25 @@ from climate_indices.drought import indices
 _DOCS = Path(__file__).resolve().parents[1] / "docs"
 _MODULES = {"climate_indices": climate_indices, "indices": indices}
 _NUMPY_MODULES = frozenset({"np", "numpy"})
+# NumPy calls that construct a plain ndarray even when given DataArray arguments (unlike ufuncs such as np.log).
+_NUMPY_OUTPUT_FUNCS = frozenset(
+    {
+        "arange",
+        "array",
+        "asanyarray",
+        "asarray",
+        "empty",
+        "fromfile",
+        "full",
+        "genfromtxt",
+        "linspace",
+        "load",
+        "loadtxt",
+        "ones",
+        "where",
+        "zeros",
+    }
+)
 # Match NumPy-named first arguments so overloaded climate_indices.* calls cannot pass via the xarray overload.
 _NUMPY_ARG_NAMES = re.compile(r"^(?:values|arr|array|.*_array|.*_arr|.*_values|.*_np)$")
 # Match xarray/pandas variable names passed directly to NumPy-only indices.* calls (including multiline and commented examples).
@@ -44,18 +63,15 @@ def _resolve_imported_symbol(module_name: str, attr_name: str) -> Any:
     return _resolve_module(f"{module_name}.{attr_name}")
 
 
-def _root_name(expr: ast.expr) -> str | None:
-    """Return the leftmost identifier of a dotted/called expression, or ``None``."""
-    current = expr
-    while True:
-        if isinstance(current, ast.Name):
-            return current.id
-        if isinstance(current, ast.Attribute):
-            current = current.value
-        elif isinstance(current, ast.Call):
-            current = current.func
-        else:
-            return None
+def _is_numeric_constant(expr: ast.expr) -> bool:
+    """Return True when ``expr`` is a numeric literal (optionally signed)."""
+    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub)):
+        return _is_numeric_constant(expr.operand)
+    return (
+        isinstance(expr, ast.Constant)
+        and isinstance(expr.value, (int, float, complex))
+        and not isinstance(expr.value, bool)
+    )
 
 
 def _looks_like_numpy_expr(expr: ast.expr, numpy_vars: frozenset[str] = frozenset()) -> bool:
@@ -64,10 +80,33 @@ def _looks_like_numpy_expr(expr: ast.expr, numpy_vars: frozenset[str] = frozense
         return expr.id in numpy_vars or bool(_NUMPY_ARG_NAMES.match(expr.id))
     if isinstance(expr, ast.Attribute) and expr.attr == "values":
         return True
-    if isinstance(expr, ast.Call):
-        if isinstance(expr.func, ast.Attribute) and expr.func.attr == "to_numpy":
+    if isinstance(expr, ast.Subscript):
+        return _looks_like_numpy_expr(expr.value, numpy_vars)
+    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub)):
+        return _looks_like_numpy_expr(expr.operand, numpy_vars)
+    if isinstance(expr, ast.BinOp) and isinstance(
+        expr.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow)
+    ):
+        left_np = _looks_like_numpy_expr(expr.left, numpy_vars)
+        right_np = _looks_like_numpy_expr(expr.right, numpy_vars)
+        return (left_np and (right_np or _is_numeric_constant(expr.right))) or (
+            right_np and _is_numeric_constant(expr.left)
+        )
+    if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Attribute):
+        if expr.func.attr == "to_numpy":
             return True
-        if _root_name(expr.func) in _NUMPY_MODULES:
+        if (
+            isinstance(expr.func.value, ast.Name)
+            and expr.func.value.id in _NUMPY_MODULES
+            and expr.func.attr in _NUMPY_OUTPUT_FUNCS
+        ):
+            return True
+        if (
+            isinstance(expr.func.value, ast.Attribute)
+            and isinstance(expr.func.value.value, ast.Name)
+            and expr.func.value.value.id in _NUMPY_MODULES
+            and expr.func.value.attr == "random"
+        ):
             return True
     return False
 
@@ -284,6 +323,12 @@ def test_no_xarray_or_pandas_passed_to_numpy_indices(page: str) -> None:
         (climate_indices.spi, "climate_indices.spi(precip_arr, scale=6, distribution=d)", False),
         (climate_indices.spi, "climate_indices.spi(precip_np, scale=6, distribution=d)", False),
         (climate_indices.spi, "climate_indices.spi(np.array([1.0, 2.0]), scale=6, distribution=d)", False),
+        (climate_indices.spi, "climate_indices.spi(np.where(mask_da, 1.0, 0.0), scale=6, distribution=d)", False),
+        (climate_indices.spi, "climate_indices.spi(np.log(precip_da), scale=6, distribution=d)", True),
+        (climate_indices.spi, "climate_indices.spi(np.add(precip_array, precip_da), scale=6, distribution=d)", True),
+        (climate_indices.spi, "climate_indices.spi(precip_array * 2, scale=6, distribution=d)", False),
+        (climate_indices.spi, "climate_indices.spi(precip_array[:120], scale=6, distribution=d)", False),
+        (climate_indices.spi, "climate_indices.spi(precip_array + precip_da, scale=6, distribution=d)", True),
         (climate_indices.spi, "climate_indices.spi(values=precip_array, scale=6, distribution=d)", False),
         (climate_indices.spi, "climate_indices.spi(precip_da.values, scale=6, distribution=d)", False),
         (climate_indices.spi, "climate_indices.spi(precip_series.to_numpy(), scale=6, distribution=d)", False),
@@ -373,6 +418,37 @@ def test_documented_calls_tracks_block_numpy_assignments_for_unmatched_names() -
     assert "precip" not in xarray_vars
     assert not _accepts(numpy_target, numpy_call, numpy_vars)
     assert _accepts(xarray_target, xarray_call, xarray_vars)
+
+
+def test_documented_calls_preserves_numpy_provenance_through_array_operations() -> None:
+    """Arithmetic and indexing preserve NumPy provenance while mixed NumPy/DataArray arithmetic yields a DataArray."""
+    markdown = (
+        "```python\n"
+        "import numpy as np\n"
+        "import climate_indices\n"
+        "precip = np.load('monthly_precip.npy')\n"
+        "precip = precip * 2\n"
+        "climate_indices.spi(precip, scale=6, distribution=d)\n"
+        "precip = precip[:120]\n"
+        "climate_indices.spi(precip, scale=6, distribution=d)\n"
+        "precip = precip + precip_da\n"
+        "climate_indices.spi(precip, scale=6, distribution=d)\n"
+        "```\n"
+    )
+    calls = _documented_calls_from_text(markdown)
+    assert len(calls) == 3
+    (_, scaled_call, scaled_target, scaled_vars) = calls[0]
+    (_, sliced_call, sliced_target, sliced_vars) = calls[1]
+    (_, mixed_call, mixed_target, mixed_vars) = calls[2]
+    assert scaled_target is climate_indices.spi
+    assert sliced_target is climate_indices.spi
+    assert mixed_target is climate_indices.spi
+    assert "precip" in scaled_vars
+    assert "precip" in sliced_vars
+    assert "precip" not in mixed_vars
+    assert not _accepts(scaled_target, scaled_call, scaled_vars)
+    assert not _accepts(sliced_target, sliced_call, sliced_vars)
+    assert _accepts(mixed_target, mixed_call, mixed_vars)
 
 
 @pytest.mark.parametrize(
