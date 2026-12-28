@@ -40,8 +40,7 @@ _NUMPY_OUTPUT_FUNCS = frozenset(
 )
 # Match NumPy-named first arguments so overloaded climate_indices.* calls cannot pass via the xarray overload.
 _NUMPY_ARG_NAMES = re.compile(r"^(?:values|arr|array|.*_array|.*_arr|.*_values|.*_np)$")
-# Match xarray/pandas variable names passed directly to NumPy-only indices.* calls (including multiline and commented examples).
-_XARRAY_ARG_NAMES = re.compile(r"^(?:ds|da|da_\w+|\w+_da|\w+_series)$")
+# Match xarray/pandas names passed first to indices.* where the AST does not see the call, such as in a comment.
 _XARRAY_IN_INDICES_CALL = re.compile(r"\bindices\.\w+\(\s*(?:ds\[[^\]]*\]|ds|da|da_\w+|\w+_da|\w+_series)\s*(?=[,)])")
 
 
@@ -454,40 +453,38 @@ def _is_numpy_only_indices_target(target: Callable[..., Any]) -> bool:
     return getattr(inspect.unwrap(target), "__module__", None) == indices.__name__
 
 
-def _looks_like_xarray_expr(expr: ast.expr, numpy_vars: frozenset[str] = frozenset()) -> bool:
-    """Return True when ``expr`` names or indexes an xarray/pandas object rather than a NumPy conversion."""
-    if isinstance(expr, ast.Name):
-        return expr.id not in numpy_vars and bool(_XARRAY_ARG_NAMES.match(expr.id))
-    if isinstance(expr, ast.Subscript):
-        return _looks_like_xarray_expr(expr.value, numpy_vars)
-    return False
+def _array_arg_exprs(target: Callable[..., Any], call: ast.Call) -> list[ast.expr]:
+    """Return the expressions ``call`` passes to the parameters of ``target`` annotated ``np.ndarray``."""
+    params = inspect.signature(target).parameters
+    exprs = dict(zip(params, call.args, strict=False)) | {k.arg: k.value for k in call.keywords if k.arg is not None}
+    return [expr for name, expr in exprs.items() if name in params and params[name].annotation == "np.ndarray"]
 
 
 def _xarray_in_numpy_indices_offenders(text: str, page: str = "<text>") -> list[str]:
-    """Find xarray/pandas inputs passed to NumPy-only ``indices`` functions, including aliases and comments."""
+    """Find ``indices`` calls with an array input not recognised as NumPy, and xarray/pandas names in commented calls."""
     offenders: list[str] = []
-    flagged_lines: set[int] = set()
+    checked: set[tuple[int, int]] = set()
     for line, call, target, numpy_vars in _documented_calls_from_text(text):
         if target is None or not _is_numpy_only_indices_target(target):
             continue
-        arg_exprs = [arg.value if isinstance(arg, ast.Starred) else arg for arg in call.args]
-        arg_exprs.extend(keyword.value for keyword in call.keywords)
-        if any(_looks_like_xarray_expr(arg, numpy_vars) for arg in arg_exprs):
+        checked.add((line, call.col_offset))
+        if not all(_looks_like_numpy_expr(arg, numpy_vars) for arg in _array_arg_exprs(target, call)):
             offenders.append(f"{page}:{line}: {ast.unparse(call)}")
-            flagged_lines.add(line)
     for match in _XARRAY_IN_INDICES_CALL.finditer(text):
         line = text.count("\n", 0, match.start()) + 1
-        if line not in flagged_lines:
+        line_start = text.rfind("\n", 0, match.start()) + 1
+        column = len(text[line_start : match.start()].encode())  # ast counts columns in UTF-8 bytes
+        if (line, column) not in checked:
             offenders.append(f"{page}:{line}: {match.group()}")
     return offenders
 
 
 @pytest.mark.parametrize("page", ["error-reference.md", "troubleshooting.md"])
 def test_no_xarray_or_pandas_passed_to_numpy_indices(page: str) -> None:
-    """No example (including aliases, direct imports, or commented WRONG snippets) passes xarray/pandas to ``indices``."""
+    """Each array input to ``indices`` is recognised as NumPy, and no commented call names an xarray/pandas object."""
     text = (_DOCS / page).read_text(encoding="utf-8")
     offenders = _xarray_in_numpy_indices_offenders(text, page)
-    assert not offenders, "xarray/pandas inputs passed to indices.*:\n" + "\n".join(offenders)
+    assert not offenders, "inputs to indices.* not recognised as NumPy:\n" + "\n".join(offenders)
 
 
 @pytest.mark.parametrize(
@@ -841,3 +838,31 @@ def test_xarray_in_indices_guard_catches_aliased_and_direct_numpy_imports() -> N
         ["example.md", "8"],
         ["example.md", "11"],
     ]
+
+
+@pytest.mark.parametrize(
+    ("code", "offending_lines"),
+    [
+        pytest.param(
+            "precip_xr = xr.open_dataset('precip.nc')['prcp']\nindices.spi(precip_xr, scale=6)\n",
+            ["3"],
+            id="xarray-under-an-unlisted-name",
+        ),
+        pytest.param("indices.spei(precip_array, pet_xr, scale=6)\n", ["2"], id="xarray-in-the-second-array-argument"),
+        pytest.param("indices.spei(precip_array, pet_mm=pet_array, scale=6)\n", [], id="numpy-in-both-array-arguments"),
+        pytest.param(
+            "da = np.asarray(precip_da)\nindices.spi(da, scale=6)  # not indices.spi(precip_da, scale=6)\n",
+            ["3"],
+            id="converted-name-passes-but-the-comment-does-not",
+        ),
+        pytest.param(
+            "da = np.asarray(precip_da)\nunit = 'µm'; indices.spi(da, scale=6)\n",
+            [],
+            id="converted-name-after-a-non-ascii-character",
+        ),
+    ],
+)
+def test_indices_guard_accepts_only_recognised_numpy_inputs(code: str, offending_lines: list[str]) -> None:
+    """Array arguments need a NumPy origin whatever their name, and the regex leaves calls checked by the AST alone."""
+    offenders = _xarray_in_numpy_indices_offenders(f"```python\n{code}```\n", "example.md")
+    assert [entry.split(":", 2)[1] for entry in offenders] == offending_lines
