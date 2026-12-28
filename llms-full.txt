@@ -2821,9 +2821,9 @@ process_climate_indices = "climate_indices.__main__:main"
   - All exceptions carry context attributes (e.g., `distribution_name`, `input_shape`, `parameters`)
 
 - **`logging_config.py`**: Structured logging configuration
-  - `configure_logging()`: Sets up structlog with JSON serialization
-  - Console: Human-readable colored output
-  - File: JSON-formatted for log aggregators
+  - `configure_logging()`: Sets up structlog on the root logger, writing to standard error
+  - `log_format="console"` (default): Human-readable colored output
+  - `log_format="json"`: One JSON object per line for log aggregators
   - Context binding for tracing
 
 - **`utils.py`**: Utility functions

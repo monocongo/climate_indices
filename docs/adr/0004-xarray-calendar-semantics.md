@@ -2,7 +2,8 @@
 
 ## Status
 
-Amended: issue #758 replaced operation-specific ratio budgets with one absolute fixed-cost budget.
+Amended: issue #758 replaced operation-specific ratio budgets with one absolute fixed-cost budget;
+issue #1999 added the command line's check of monthly input.
 
 The NumPy index implementations group monthly values into 12 positional slots per year and daily
 values into 366, treating every year as a leap year and every series as beginning in January.
@@ -55,7 +56,9 @@ The policy lives in one place — `utils.DailyCalendarPlan.from_year_span()` own
 distribution, and `_build_calendar_plan()` owns the xarray coordinate validation —
 and is applied by the `@xarray_adapter` decorator (SPI, SPEI, EDDI, PNP), by the
 hand-written `pet_thornthwaite` and `pet_hargreaves` paths, and by the CLI through
-`__main__._daily_calendar_plan()`.
+`__main__._daily_calendar_plan()` for daily input. For monthly input the CLI checks the January start
+and the consecutive months in `__main__._validate_monthly_start()` (#1999). That function does not
+check the calendar, so unlike the xarray API it does not reject a `cftime` coordinate.
 
 Two paths remain uncovered, deliberately. `@xarray_adapter(infer_params=False)` disables coordinate
 inference entirely, and with it the calendar contract, so a function decorated that way and given an

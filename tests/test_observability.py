@@ -12,16 +12,22 @@ from __future__ import annotations
 import json
 import logging
 import os
+import subprocess
+import sys
+import threading
+import time
 import warnings
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from io import StringIO
 from unittest import mock
 
 import numpy as np
 import pytest
+import structlog
 
-from climate_indices import _recurrence, compute, fire
+from climate_indices import _recurrence, compute, fire, logging_config
 from climate_indices.drought import indices, palmer
 from climate_indices.drought.eto import eto_hargreaves
 from climate_indices.exceptions import DataShapeError, InvalidArgumentError
@@ -106,11 +112,19 @@ class TestLogLevelResolution:
             (None, "", logging.INFO),
             (None, "NOT_A_LEVEL", logging.INFO),
             ("INFO", "ERROR", logging.INFO),
+            (logging.NOTSET, None, logging.NOTSET),
+            ("NOTSET", None, logging.NOTSET),
+            (logging.DEBUG, None, logging.DEBUG),
+            (logging.WARNING, None, logging.WARNING),
+            (logging.CRITICAL, None, logging.CRITICAL),
+            (999, None, logging.INFO),
+            (True, None, logging.INFO),
+            (False, None, logging.INFO),
         ],
     )
     def test_level_resolution(
         self,
-        explicit: str | None,
+        explicit: object | None,
         env_value: str | None,
         expected: int,
         monkeypatch: pytest.MonkeyPatch,
@@ -135,10 +149,311 @@ class TestLogLevelResolution:
         assert "info event" in stream.getvalue()
 
     def test_second_configure_call_is_noop(self) -> None:
-        """The first configuration wins; later calls do not change the level."""
+        """The first explicit configuration wins; later explicit calls do not change the level."""
         configure_logging(log_level="INFO")
         configure_logging(log_level="DEBUG")
         assert logging.getLogger().level == logging.INFO
+
+    def test_explicit_configure_overrides_auto_configure(self) -> None:
+        """An explicit configure_logging() call replaces automatic setup, then locks."""
+        get_logger("test.auto")
+        assert logging.getLogger().level == logging.INFO
+        configure_logging(log_format="json", log_level="DEBUG")
+        assert logging.getLogger().level == logging.DEBUG
+        configure_logging(log_format="console", log_level="ERROR")
+        assert logging.getLogger().level == logging.DEBUG
+
+    def test_explicit_configure_keeps_application_handlers(self) -> None:
+        """An explicit call updates the automatic handler in place and keeps application handlers."""
+        get_logger("test.auto")
+        root = logging.getLogger()
+        automatic_handler = root.handlers[0]
+        initial_formatter = automatic_handler.formatter
+        application_handler = logging.NullHandler()
+        root.addHandler(application_handler)
+
+        configure_logging(log_format="json")
+
+        assert len(root.handlers) == 2
+        assert application_handler in root.handlers
+        assert automatic_handler in root.handlers
+        assert automatic_handler.formatter is not initial_formatter
+        assert isinstance(automatic_handler.formatter, structlog.stdlib.ProcessorFormatter)
+        assert isinstance(automatic_handler.formatter.processors[-1], structlog.processors.JSONRenderer)
+
+    def test_explicit_configure_does_not_skip_handler_during_emission(self) -> None:
+        """Updating the automatic handler during an active emission does not skip a sibling handler."""
+        in_emit = threading.Event()
+        resume_emit = threading.Event()
+
+        class PausingStream(StringIO):
+            def __init__(self) -> None:
+                super().__init__()
+                self._paused = False
+
+            def write(self, s: str) -> int:
+                if not self._paused:
+                    self._paused = True
+                    in_emit.set()
+                    assert resume_emit.wait(timeout=5)
+                return super().write(s)
+
+        seen_by_app: list[str] = []
+
+        class RecordingHandler(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                seen_by_app.append(record.getMessage())
+
+        get_logger("test.auto")
+        root = logging.getLogger()
+        automatic_handler = root.handlers[0]
+        assert isinstance(automatic_handler, logging.StreamHandler)
+        stream = PausingStream()
+        automatic_handler.setStream(stream)
+        root.addHandler(RecordingHandler())
+
+        worker_errors: list[BaseException] = []
+
+        def emit_first_warning() -> None:
+            try:
+                get_logger("test.active").warning("first warning")
+            except BaseException as exc:
+                worker_errors.append(exc)
+
+        worker = threading.Thread(target=emit_first_warning)
+        worker.start()
+        try:
+            assert in_emit.wait(timeout=5)
+            configure_logging(log_format="json", log_level="DEBUG")
+        finally:
+            resume_emit.set()
+            worker.join(timeout=5)
+
+        assert not worker.is_alive()
+        assert not worker_errors
+
+        get_logger("test.active").warning("second warning")
+
+        assert len(seen_by_app) == 2
+        assert "first warning" in seen_by_app[0]
+        assert "second warning" in seen_by_app[1]
+
+        emitted_lines = [line for line in stream.getvalue().splitlines() if line.strip()]
+        assert len(emitted_lines) == 2
+        assert "first warning" in emitted_lines[0]
+        assert json.loads(emitted_lines[1])["event"] == "second warning"
+
+    def test_explicit_configure_keeps_a_handler_added_meanwhile(self) -> None:
+        """An explicit call does not lose a handler that another thread adds while it runs."""
+        late_handler = logging.NullHandler()
+
+        class HandlersWithLateAddition(list[logging.Handler]):
+            """Gains a handler as soon as the configuration has read the list."""
+
+            def __iter__(self) -> Iterator[logging.Handler]:
+                yield from super().__iter__()
+                if late_handler not in self:
+                    self.append(late_handler)
+
+        get_logger("test.auto")
+        root = logging.getLogger()
+        root.handlers = HandlersWithLateAddition(root.handlers)
+
+        configure_logging(log_format="json")
+
+        assert late_handler in root.handlers
+        assert len(root.handlers) == 2
+
+    def test_explicit_configure_keeps_application_logger_class(self) -> None:
+        """An explicit call does not undo a logging.setLoggerClass() made since the automatic setup."""
+
+        class ApplicationLogger(logging.Logger):
+            pass
+
+        get_logger("test.auto")
+        previous_class = logging.getLoggerClass()
+        logging.setLoggerClass(ApplicationLogger)
+        try:
+            configure_logging(log_level="DEBUG")
+            assert logging.getLogger().level == logging.DEBUG
+            assert logging.getLoggerClass() is ApplicationLogger
+        finally:
+            logging.setLoggerClass(previous_class)
+
+    def test_concurrent_explicit_calls_configure_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A second thread waits for the first explicit call and is then ignored."""
+        applied: list[object] = []
+
+        def slow_apply(**kwargs: object) -> None:
+            time.sleep(0.1)
+            applied.append(kwargs)
+
+        def configure_and_count(_: int) -> int:
+            configure_logging()
+            return len(applied)
+
+        monkeypatch.setattr(logging_config, "_apply_logging_configuration", slow_apply)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            counts = list(pool.map(configure_and_count, range(2)))  # raises a worker's exception
+
+        # 0 is a call that did not wait, 2 is a call that was not ignored
+        assert counts == [1, 1]
+
+    def test_reentrant_explicit_call_is_ignored(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A signal handler that interrupts the first explicit call cannot replace its settings."""
+        apply = logging_config._apply_logging_configuration
+
+        def interrupted_apply(**kwargs: object) -> None:
+            apply(**kwargs)
+            if kwargs["log_level"] == "DEBUG":
+                configure_logging(log_level="ERROR")
+
+        monkeypatch.setattr(logging_config, "_apply_logging_configuration", interrupted_apply)
+        configure_logging(log_level="DEBUG")
+
+        assert logging.getLogger().level == logging.DEBUG
+
+    def test_failed_explicit_call_can_be_retried(self) -> None:
+        """An explicit call that raises does not count as the first explicit configuration."""
+        with mock.patch.object(logging_config, "_apply_logging_configuration", side_effect=RuntimeError("failed")):
+            with pytest.raises(RuntimeError, match="failed"):
+                configure_logging(log_level="ERROR")
+
+        configure_logging(log_level="DEBUG")
+
+        assert logging.getLogger().level == logging.DEBUG
+
+    @pytest.mark.skipif(not hasattr(os, "fork"), reason="needs os.fork")
+    def test_forked_child_can_configure_while_parent_thread_holds_the_lock(self) -> None:
+        """A child forked while another thread configures logging does not inherit a held lock."""
+        script = "\n".join(
+            [
+                "import logging, os, signal, threading, warnings",
+                "from climate_indices import configure_logging, logging_config",
+                "warnings.simplefilter('ignore')",
+                "held, release = threading.Event(), threading.Event()",
+                "def hold():",
+                "    with logging_config._LOGGING_LOCK:",
+                "        held.set()",
+                "        release.wait()",
+                "thread = threading.Thread(target=hold)",
+                "thread.start()",
+                "held.wait()",
+                "pid = os.fork()",
+                "if pid == 0:",
+                "    signal.alarm(5)",
+                "    configure_logging(log_level='DEBUG')",
+                "    os._exit(int(logging.getLogger().level != logging.DEBUG))",
+                "_, status = os.waitpid(pid, 0)",
+                "release.set()",
+                "thread.join()",
+                "assert status == 0, 'the child did not configure logging'",
+            ]
+        )
+        completed = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60)
+        assert completed.returncode == 0, completed.stderr
+
+    @pytest.mark.skipif(not hasattr(os, "fork"), reason="needs os.fork")
+    def test_forked_child_discards_unfinished_explicit_claim_and_keeps_completed_config(self) -> None:
+        """A forked child drops an unfinished parent claim from another thread, but keeps completed config."""
+        script = "\n".join(
+            [
+                "import logging, os, signal, threading, warnings",
+                "import structlog",
+                "from climate_indices import configure_logging, logging_config",
+                "warnings.simplefilter('ignore')",
+                "in_apply, release = threading.Event(), threading.Event()",
+                "real_apply = logging_config._apply_logging_configuration",
+                "def pausing_apply(**kwargs):",
+                "    in_apply.set()",
+                "    release.wait()",
+                "    real_apply(**kwargs)",
+                "logging_config._apply_logging_configuration = pausing_apply",
+                "def configure_parent():",
+                "    configure_logging(log_format='console', log_level='WARNING')",
+                "thread = threading.Thread(target=configure_parent)",
+                "thread.start()",
+                "in_apply.wait()",
+                "pid = os.fork()",
+                "if pid == 0:",
+                "    signal.alarm(5)",
+                "    logging_config._apply_logging_configuration = real_apply",
+                "    configure_logging(log_format='json', log_level='DEBUG')",
+                "    formatter = logging.getLogger().handlers[0].formatter",
+                "    is_json = (",
+                "        isinstance(formatter, structlog.stdlib.ProcessorFormatter)",
+                "        and isinstance(formatter.processors[-1], structlog.processors.JSONRenderer)",
+                "    )",
+                "    configure_logging(log_format='console', log_level='ERROR')",
+                "    ok = logging.getLogger().level == logging.DEBUG and is_json",
+                "    os._exit(int(not ok))",
+                "_, status = os.waitpid(pid, 0)",
+                "release.set()",
+                "thread.join()",
+                "logging_config._apply_logging_configuration = real_apply",
+                "assert status == 0, 'the child did not apply settings after an unfinished parent claim'",
+                "assert logging.getLogger().level == logging.WARNING",
+                "pid2 = os.fork()",
+                "if pid2 == 0:",
+                "    signal.alarm(5)",
+                "    configure_logging(log_format='json', log_level='DEBUG')",
+                "    os._exit(int(logging.getLogger().level != logging.WARNING))",
+                "_, status2 = os.waitpid(pid2, 0)",
+                "assert status2 == 0, 'the child overwrote a completed parent configuration'",
+            ]
+        )
+        completed = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60)
+        assert completed.returncode == 0, completed.stderr
+
+    def test_integer_level_is_accepted_when_its_name_was_remapped(self) -> None:
+        """logging.DEBUG keeps its meaning when the application gave the name DEBUG another value."""
+        script = "\n".join(
+            [
+                "import logging",
+                "logging.addLevelName(15, 'DEBUG')",
+                "import climate_indices",
+                "climate_indices.configure_logging(log_level=logging.DEBUG)",
+                "assert logging.getLogger().level == logging.DEBUG, logging.getLogger().level",
+            ]
+        )
+        completed = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60)
+        assert completed.returncode == 0, completed.stderr
+
+    def test_configure_logging_after_import_in_fresh_interpreter(self) -> None:
+        """configure_logging() takes effect after importing climate_indices without resetting."""
+        env = os.environ.copy()
+        env.pop(ENV_LOG_LEVEL, None)
+        script = "\n".join(
+            [
+                "import logging",
+                "import climate_indices",
+                "from climate_indices import logging_config",
+                "import structlog",
+                "assert logging_config._LOGGING_CONFIGURED is True",
+                "climate_indices.configure_logging(log_format='json', log_level='DEBUG')",
+                "assert logging.getLogger().level == logging.DEBUG",
+                "structlog.get_logger('x').warning('hello')",
+                "climate_indices.configure_logging(log_format='console', log_level='ERROR')",
+                "assert logging.getLogger().level == logging.DEBUG",
+                "structlog.get_logger('x').info('still json')",
+            ]
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=True,
+        )
+        # a dependency may print a warning on stderr during the import
+        events = [json.loads(line) for line in completed.stderr.splitlines() if line.startswith("{")]
+        assert len(events) == 2
+        assert events[0]["event"] == "hello"
+        assert events[0]["level"] == "warning"
+        assert events[0]["logger"] == "x"
+        assert events[1]["event"] == "still json"
+        assert events[1]["level"] == "info"
+        assert events[1]["logger"] == "x"
 
     def test_default_configuration_uses_a_single_stream_handler(self) -> None:
         """Default setup installs one StreamHandler and no FileHandler."""

@@ -29,8 +29,11 @@ rejects unrecognized declarations.
 ## Time axis
 
 - Monthly series must contain complete, chronological months and begin in
-  January. The xarray API rejects skipped months, duplicate timestamps, and
-  unsupported frequencies; the NumPy API assumes this layout positionally.
+  January. The xarray API and the command line reject a start in another month,
+  skipped months, and duplicate timestamps; the xarray API also rejects
+  unsupported frequencies. The NumPy API assumes this layout positionally. If a
+  record starts later in the year or skips months, add the absent months as
+  missing values.
 - Daily series must begin on January 1 and step one calendar day at a time.
   The NumPy API expects the internal 366-day layout; `utils.transform_to_366day`
   converts Gregorian daily arrays to that layout, requiring every year but the
@@ -116,7 +119,12 @@ rejects unrecognized declarations.
   compute. Supplied fitting parameters do not bypass the
   reversed-window check. The flood-family EDI and Flood Index instead raise
   `InvalidArgumentError` for reversed or uncovered windows and require at least
-  two complete calibration years. See the [migration guide](deprecations/api-changes.md)
+  two complete calibration years (`flood.edi()` pads a partial final year to
+  366 days on xarray input, so that padded year counts). On Dask-backed input,
+  `flood.edi()` and `flood.flood_index()` raise that `InvalidArgumentError` at
+  the call whenever the grid has cells the kernel would run on (and before
+  value-level PE checks when both faults are present). See the
+  [migration guide](deprecations/api-changes.md)
   for changes from 2.4.0.
 
 ## Missing values and zeros
@@ -265,7 +273,7 @@ warnings.filterwarnings("ignore", message="Mean of empty slice", category=Runtim
 
 | Check | NumPy / typed API | xarray API | CLI |
 |---|---|---|---|
-| Time coordinate completeness, periodicity, and start month | Caller | Enforced | Caller |
+| Time coordinate completeness, periodicity, and start month | Caller | Enforced | Enforced for monthly and daily input |
 | Timesteps at least `scale` | Not enforced | Enforced | Not enforced |
 | Calibration length and missing-data warnings | Warned | Warned | Warned |
 | Calibration non-NaN sample size | Caller | Index-specific for in-memory 1-D input with NaNs (see [Calibration period](#calibration-period)) | Caller |
