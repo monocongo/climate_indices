@@ -1290,7 +1290,9 @@ def _palmers(
         # independently: a location that cannot calibrate is left fully missing
         computed_scpdsi = np.full(np.shape(precips), np.nan)
         return computed_pdsi, computed_phdi, computed_pmdi, computed_zindex, computed_scpdsi
-    computed_scpdsi = _palmers_scpdsi(precips, pet, awc, parameters, spatial_time_major)
+    # same contract for a grid: pdsi() leaves a cell it could not calibrate all missing
+    calibrated_cells = np.flatnonzero(~np.isnan(computed_pdsi).all(axis=0))
+    computed_scpdsi = _palmers_scpdsi(precips, pet, awc, parameters, spatial_time_major, calibrated_cells)
     return computed_pdsi, computed_phdi, computed_pmdi, computed_zindex, computed_scpdsi
 
 
@@ -1300,6 +1302,7 @@ def _palmers_scpdsi(
     awc: float | np.ndarray,
     parameters: dict[str, Any],
     spatial_time_major: bool,
+    calibrated_cells: np.ndarray,
 ) -> np.ndarray:
     """
     Compute the self-calibrating PDSI for every location in a Palmer block.
@@ -1310,13 +1313,15 @@ def _palmers_scpdsi(
     directly. A location without an AWC, or whose calibration cannot fit usable
     duration factors (``ConvergenceError``/``InsufficientDataError``), is left
     missing instead of aborting the run, matching the all-missing shortcut in
-    ``palmer.pdsi()``.
+    ``palmer.pdsi()``. A grid cell whose standard PDSI did not calibrate is left
+    missing without being computed.
 
     :param precips: precipitation block, time-major when spatial_time_major
     :param pet: PET block matching precips
     :param awc: available water capacity, scalar or per-cell
     :param parameters: the Palmer arguments built by the registration
     :param spatial_time_major: whether a 3+-D block is read as (time, *cells)
+    :param calibrated_cells: flat indices of the cells whose standard PDSI calibrated (grid only)
     :return: the scPDSI series, shaped like the input block
     """
     calibration_years = (
@@ -1335,7 +1340,7 @@ def _palmers_scpdsi(
     # ADR-0009 lets a block call broadcast a scalar AWC across its cells
     awc_values = np.broadcast_to(np.ravel(np.asarray(awc)), (cell_series.shape[1],))
     computed_scpdsi = np.full(cell_series.shape, np.nan, dtype=float)
-    for cell in range(cell_series.shape[1]):
+    for cell in calibrated_cells:
         try:
             computed_scpdsi[:, cell] = palmer.scpdsi(
                 cell_series[:, cell],
