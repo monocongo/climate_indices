@@ -147,6 +147,24 @@ def _discard_target_names(target: ast.AST, numpy_vars: set[str]) -> None:
         _discard_target_names(target.value, numpy_vars)
 
 
+def _loop_entry_vars(
+    loop: ast.For | ast.AsyncFor | ast.While,
+    modules: dict[str, Any | None],
+    imported: dict[str, Callable[..., Any] | None],
+    incoming: set[str],
+) -> set[str]:
+    """Return the names that can hold a NumPy array when an iteration of ``loop`` starts, not only the first one."""
+    entry = set(incoming)
+    while True:
+        after = set(entry)
+        if not isinstance(loop, ast.While):
+            _discard_target_names(loop.target, after)
+        _collect_calls_in_stmts(loop.body, 0, dict(modules), dict(imported), after, [])
+        if after <= entry:
+            return entry
+        entry |= after
+
+
 def _collect_calls_in_stmts(
     stmts: list[ast.stmt],
     first_line: int,
@@ -193,14 +211,16 @@ def _collect_calls_in_stmts(
             numpy_vars.clear()
             numpy_vars.update(body_vars | orelse_vars)
         elif isinstance(stmt, (ast.Try, ast.TryStar)):
-            incoming = set(numpy_vars)
-            try_vars = set(incoming)
-            _collect_calls_in_stmts(stmt.body, first_line, modules, imported, try_vars, out)
+            try_vars = set(numpy_vars)
+            handler_entry: set[str] = set()
+            for body_stmt in stmt.body:
+                handler_entry |= try_vars  # the names a handler sees if body_stmt raises
+                _collect_calls_in_stmts([body_stmt], first_line, modules, imported, try_vars, out)
             branch_states: list[set[str]] = []
             for handler in stmt.handlers:
                 if handler.type is not None:
                     _collect_calls_in_expr(handler.type, first_line, modules, imported, snapshot, out)
-                handler_vars = set(incoming)
+                handler_vars = set(handler_entry)
                 if handler.name is not None:
                     handler_vars.discard(handler.name)
                 _collect_calls_in_stmts(handler.body, first_line, modules, imported, handler_vars, out)
@@ -246,7 +266,7 @@ def _collect_calls_in_stmts(
             _collect_calls_in_expr(stmt.iter, first_line, modules, imported, snapshot, out)
             _collect_calls_in_expr(stmt.target, first_line, modules, imported, snapshot, out)
             incoming = set(numpy_vars)
-            body_vars = set(incoming)
+            body_vars = _loop_entry_vars(stmt, modules, imported, incoming)
             _discard_target_names(stmt.target, body_vars)
             _collect_calls_in_stmts(stmt.body, first_line, modules, imported, body_vars, out)
             orelse_vars = incoming | body_vars
@@ -254,9 +274,9 @@ def _collect_calls_in_stmts(
             numpy_vars.clear()
             numpy_vars.update(incoming | body_vars | orelse_vars)
         elif isinstance(stmt, ast.While):
-            _collect_calls_in_expr(stmt.test, first_line, modules, imported, snapshot, out)
             incoming = set(numpy_vars)
-            body_vars = set(incoming)
+            body_vars = _loop_entry_vars(stmt, modules, imported, incoming)
+            _collect_calls_in_expr(stmt.test, first_line, modules, imported, frozenset(body_vars), out)
             _collect_calls_in_stmts(stmt.body, first_line, modules, imported, body_vars, out)
             orelse_vars = incoming | body_vars
             _collect_calls_in_stmts(stmt.orelse, first_line, modules, imported, orelse_vars, out)
@@ -731,6 +751,41 @@ def test_documented_calls_resolves_each_fence_before_later_alias_rebinding() -> 
             "import climate_indices as ci\nci.spi(precip_da, scale=6)\nimport numpy as ci\nci.spi(x)\n",
             [False],
             id="alias-rebound-later-in-the-fence",
+        ),
+        pytest.param(
+            "precip = precip_da\n"
+            "try:\n"
+            "    precip = np.zeros(120)\n"
+            "    raise ValueError('later failure')\n"
+            "except ValueError:\n"
+            "    climate_indices.spi(precip, scale=6, distribution=d)\n",
+            [False],
+            id="handler-sees-assignment-completed-before-the-exception",
+        ),
+        pytest.param(
+            "precip = precip_da\n"
+            "for path in paths:\n"
+            "    climate_indices.spi(precip, scale=6, distribution=d)\n"
+            "    precip = np.load(path)\n",
+            [False],
+            id="for-body-reassigned-for-the-next-iteration",
+        ),
+        pytest.param(
+            "precip = precip_da\n"
+            "for path in paths:\n"
+            "    climate_indices.spi(precip, scale=6, distribution=d)\n"
+            "precip = np.load('monthly.npy')\n",
+            [True],
+            id="reassigned-only-after-the-loop",
+        ),
+        pytest.param(
+            "while climate_indices.spi(precip, scale=6, distribution=d):\n"
+            "    climate_indices.spi(precip, scale=6, distribution=d)\n"
+            "    precip = later\n"
+            "    later = latest\n"
+            "    latest = np.zeros(120)\n",
+            [False, False],
+            id="while-condition-and-body-after-chained-reassignment",
         ),
     ],
 )
