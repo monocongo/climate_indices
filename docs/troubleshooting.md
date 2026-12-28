@@ -1347,6 +1347,9 @@ _reset_logging_for_testing()
 get_logger("docs")
 ```
 
+Only the first `configure_logging()` call in a process has an effect. To change both settings,
+pass them together: `configure_logging(log_format="json", log_level="DEBUG")`.
+
 **Using environment variable:**
 
 ```bash
