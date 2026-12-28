@@ -21,6 +21,7 @@ from climate_indices import __main__ as cli_main
 from climate_indices import _cli_transport, compute
 from climate_indices.__main__ import DatasetLayout
 from climate_indices.drought import palmer
+from climate_indices.exceptions import ConvergenceError
 
 _DIVISION_ID = "0101"
 _FIXTURE_DIR = os.path.join(os.path.dirname(__file__), "fixture", "palmer", _DIVISION_ID)
@@ -514,3 +515,39 @@ def test_grid_cell_without_pdsi_has_no_scpdsi(
     assert np.isfinite(grid[-1][:, 0, 1]).all()
     assert np.isnan(grid[0][late_gap:, 0, 2]).all()
     assert np.isfinite(grid[-1][late_gap + 1 :, 0, 2]).any()
+
+
+def test_grid_computes_scpdsi_only_where_pdsi_calibrated(
+    division_precip_pet,
+    data_year_start_monthly,
+    calibration_year_start_palmer,
+    calibration_year_end_palmer,
+    palmer_awcs,
+    monkeypatch,
+):
+    """A cell without PDSI never reaches scpdsi(); one that scpdsi() rejects loses its scPDSI alone."""
+    precips, pet = division_precip_pet
+    block = np.repeat(precips[:, None, None], 2, axis=2)
+    block[0, 0, 0] = np.nan
+    calls = []
+
+    def reject(precips, *args):
+        calls.append(precips)
+        raise ConvergenceError("no usable duration factors", algorithm="scPDSI calibration")
+
+    monkeypatch.setattr(palmer, "scpdsi", reject)
+    parameters = {
+        "data_start_year": data_year_start_monthly,
+        "calibration_start_year": calibration_year_start_palmer,
+        "calibration_end_year": calibration_year_end_palmer,
+        "spatial_time_major": True,
+    }
+
+    *standard, scpdsi = cli_main._palmers(
+        block, np.broadcast_to(pet[:, None, None], block.shape), palmer_awcs[_DIVISION_ID], parameters
+    )
+
+    assert len(calls) == 1
+    np.testing.assert_array_equal(calls[0], block[:, 0, 1])
+    assert all(np.isfinite(output[:, 0, 1]).all() for output in standard)
+    assert np.isnan(scpdsi).all()
