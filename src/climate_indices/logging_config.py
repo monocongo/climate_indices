@@ -96,19 +96,23 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
         processor=renderer,
         foreign_pre_chain=pre_chain,
     )
-    handler = logging.StreamHandler()
-    handler.name = _HANDLER_NAME
-    handler.setFormatter(formatter)
-
     root_logger = logging.getLogger()
     if _LOGGING_CONFIGURED:
-        # keep the handlers the application added since the automatic configuration; replace only this
-        # module's own, because assigning a new list would lose one that another thread adds meanwhile
-        replaced_handlers = [h for h in root_logger.handlers if h.name == _HANDLER_NAME]
-        root_logger.addHandler(handler)
-        for replaced_handler in replaced_handlers:
-            root_logger.removeHandler(replaced_handler)
+        # keep the handlers the application added since the automatic configuration; update this
+        # module's own handler in place so an active Logger.callHandlers() loop cannot skip one
+        existing_handlers = [h for h in root_logger.handlers if h.name == _HANDLER_NAME]
+        if existing_handlers:
+            for existing_handler in existing_handlers:
+                existing_handler.setFormatter(formatter)
+        else:
+            handler = logging.StreamHandler()
+            handler.name = _HANDLER_NAME
+            handler.setFormatter(formatter)
+            root_logger.addHandler(handler)
     else:
+        handler = logging.StreamHandler()
+        handler.name = _HANDLER_NAME
+        handler.setFormatter(formatter)
         root_logger.handlers = [handler]
     root_logger.setLevel(resolved_level)
 

@@ -14,6 +14,7 @@ import logging
 import os
 import subprocess
 import sys
+import threading
 import time
 import warnings
 from collections.abc import Iterator
@@ -24,6 +25,7 @@ from unittest import mock
 
 import numpy as np
 import pytest
+import structlog
 
 from climate_indices import _recurrence, compute, fire, logging_config
 from climate_indices.drought import indices, palmer
@@ -162,10 +164,11 @@ class TestLogLevelResolution:
         assert logging.getLogger().level == logging.DEBUG
 
     def test_explicit_configure_keeps_application_handlers(self) -> None:
-        """An explicit call replaces the automatic handler, not one the application added since."""
+        """An explicit call updates the automatic handler in place and keeps application handlers."""
         get_logger("test.auto")
         root = logging.getLogger()
         automatic_handler = root.handlers[0]
+        initial_formatter = automatic_handler.formatter
         application_handler = logging.NullHandler()
         root.addHandler(application_handler)
 
@@ -173,7 +176,72 @@ class TestLogLevelResolution:
 
         assert len(root.handlers) == 2
         assert application_handler in root.handlers
-        assert automatic_handler not in root.handlers
+        assert automatic_handler in root.handlers
+        assert automatic_handler.formatter is not initial_formatter
+        assert isinstance(automatic_handler.formatter, structlog.stdlib.ProcessorFormatter)
+        assert isinstance(automatic_handler.formatter.processors[-1], structlog.processors.JSONRenderer)
+
+    def test_explicit_configure_does_not_skip_handler_during_emission(self) -> None:
+        """Updating the automatic handler during an active emission does not skip a sibling handler."""
+        in_emit = threading.Event()
+        resume_emit = threading.Event()
+
+        class PausingStream(StringIO):
+            def __init__(self) -> None:
+                super().__init__()
+                self._paused = False
+
+            def write(self, s: str) -> int:
+                if not self._paused:
+                    self._paused = True
+                    in_emit.set()
+                    assert resume_emit.wait(timeout=5)
+                return super().write(s)
+
+        seen_by_app: list[str] = []
+
+        class RecordingHandler(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                seen_by_app.append(record.getMessage())
+
+        get_logger("test.auto")
+        root = logging.getLogger()
+        automatic_handler = root.handlers[0]
+        assert isinstance(automatic_handler, logging.StreamHandler)
+        stream = PausingStream()
+        automatic_handler.setStream(stream)
+        root.addHandler(RecordingHandler())
+
+        worker_errors: list[BaseException] = []
+
+        def emit_first_warning() -> None:
+            try:
+                get_logger("test.active").warning("first warning")
+            except BaseException as exc:
+                worker_errors.append(exc)
+
+        worker = threading.Thread(target=emit_first_warning)
+        worker.start()
+        try:
+            assert in_emit.wait(timeout=5)
+            configure_logging(log_format="json", log_level="DEBUG")
+        finally:
+            resume_emit.set()
+            worker.join(timeout=5)
+
+        assert not worker.is_alive()
+        assert not worker_errors
+
+        get_logger("test.active").warning("second warning")
+
+        assert len(seen_by_app) == 2
+        assert "first warning" in seen_by_app[0]
+        assert "second warning" in seen_by_app[1]
+
+        emitted_lines = [line for line in stream.getvalue().splitlines() if line.strip()]
+        assert len(emitted_lines) == 2
+        assert "first warning" in emitted_lines[0]
+        assert json.loads(emitted_lines[1])["event"] == "second warning"
 
     def test_explicit_configure_keeps_a_handler_added_meanwhile(self) -> None:
         """An explicit call does not lose a handler that another thread adds while it runs."""
