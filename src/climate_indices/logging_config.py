@@ -101,9 +101,15 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
     handler.setFormatter(formatter)
 
     root_logger = logging.getLogger()
-    # once the automatic configuration is in place, keep the handlers the application added to it
-    application_handlers = [h for h in root_logger.handlers if h.name != _HANDLER_NAME] if _LOGGING_CONFIGURED else []
-    root_logger.handlers = [handler, *application_handlers]
+    if _LOGGING_CONFIGURED:
+        # keep the handlers the application added since the automatic configuration; replace only this
+        # module's own, because assigning a new list would lose one that another thread adds meanwhile
+        replaced_handlers = [h for h in root_logger.handlers if h.name == _HANDLER_NAME]
+        root_logger.addHandler(handler)
+        for replaced_handler in replaced_handlers:
+            root_logger.removeHandler(replaced_handler)
+    else:
+        root_logger.handlers = [handler]
     root_logger.setLevel(resolved_level)
 
     # configure structlog

@@ -175,6 +175,27 @@ class TestLogLevelResolution:
         assert application_handler in root.handlers
         assert automatic_handler not in root.handlers
 
+    def test_explicit_configure_keeps_a_handler_added_meanwhile(self) -> None:
+        """An explicit call does not lose a handler that another thread adds while it runs."""
+        late_handler = logging.NullHandler()
+
+        class HandlersWithLateAddition(list[logging.Handler]):
+            """Gains a handler as soon as the configuration has read the list."""
+
+            def __iter__(self) -> Iterator[logging.Handler]:
+                yield from super().__iter__()
+                if late_handler not in self:
+                    self.append(late_handler)
+
+        get_logger("test.auto")
+        root = logging.getLogger()
+        root.handlers = HandlersWithLateAddition(root.handlers)
+
+        configure_logging(log_format="json")
+
+        assert late_handler in root.handlers
+        assert len(root.handlers) == 2
+
     def test_explicit_configure_keeps_application_logger_class(self) -> None:
         """An explicit call does not undo a logging.setLoggerClass() made since the automatic setup."""
 
