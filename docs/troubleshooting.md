@@ -465,7 +465,7 @@ da_extended = xr.open_dataarray("extended_data.nc")
 :::{warning}
 **Error:** `CalibrationPeriodError: Invalid calibration period: calibration start year (1950) is before data start year (1990)`
 
-**Cause:** EDDI, Palmer and `percentage_of_normal()` reject a calibration period that the record does not cover. SPI, SPEI and `standardized_index()` do not raise: they use years that the record has, and emit [CalibrationPeriodClampedWarning](#calibrationperiodclampedwarning). With a complete `fitting_params` set they fit nothing and emit no such warning, and the xarray result's metadata keeps the years you asked for, which need not be the years the parameters came from. The exception is a complete Pearson Type III set that is unusable for most values: SPI and `standardized_index()` fall back to a gamma fit, which does warn. A gamma set is complete only with `prob_zero`, and a beta set only with `prob_zero` and `prob_one`. If `alpha` and `beta` are supplied without them, those probabilities are counted over the clamped years and no warning is emitted.
+**Cause:** EDDI, Palmer and `percentage_of_normal()` reject a calibration period that the record does not cover. SPI, SPEI and `standardized_index()` do not raise: they use years that the record has, and emit [CalibrationPeriodClampedWarning](#calibrationperiodclampedwarning). With a complete `fitting_params` set they fit nothing and emit no such warning, and the xarray result's metadata keeps the years you asked for, which need not be the years the parameters came from. The exception is a complete Pearson Type III set that is unusable for most values: SPI and `standardized_index()` fall back to a gamma fit, which does warn. A gamma set is complete only with `prob_zero`, and a beta set only with `prob_zero` and `prob_one`. If `alpha` and `beta` are supplied without them, those probabilities are counted over the clamped years, and the gamma and beta paths emit the warning.
 
 All of them raise `CalibrationPeriodError` for a reversed period, whose initial year is after its final year. The one exception is a single-series (1-D) in-memory `xarray.DataArray` containing NaNs (for SPEI, NaNs in the precipitation), for which SPI, SPEI and `standardized_index()` report it as `InsufficientDataError: Calibration period (2010-1995) contains no data points`. The standardized energy indices, `energy.srepi()`, `energy.srli()` and `energy.standardized_demand_index()`, treat both cases as `standardized_index()` does.
 
@@ -1049,9 +1049,11 @@ result = climate_indices.spi(
 
 **Warning:** `CalibrationPeriodClampedWarning: Calibration period 1981-2010 is not covered by the record, so the fit used 1990-2020 instead.`
 
-**Cause:** The requested calibration years are not all inside the input's years. The gamma, Pearson Type III, log-logistic, GEV and beta fits, the empirical ranking and SPAI clamp such a window: a window that starts inside the record and ends one year past it keeps its start and is cut at the last year, and any other window the record does not cover is replaced by the whole record.
+When only a boundary mass was counted, the message ends `so the zero mass was counted over 1990-2020 instead.` for gamma, and `so each missing boundary mass was counted over 1990-2020 instead.` for beta.
 
-**Impact:** The result is valid, but it was calibrated on the years the warning names, not the years you asked for. The xarray result's `calibration_year_initial` and `calibration_year_final` attributes hold the years the fit used, and the warning's `requested_years` and `effective_years` attributes hold both windows.
+**Cause:** The requested calibration years are not all inside the input's years. The gamma, Pearson Type III, log-logistic, GEV and beta fits, the empirical ranking and SPAI clamp such a window: a window that starts inside the record and ends one year past it keeps its start and is cut at the last year, and any other window the record does not cover is replaced by the whole record. The same clamping applies when `fitting_params` supplies the gamma or beta `alpha` and `beta` but not `prob_zero`, or for beta not `prob_one`. Nothing is fitted then, but each missing mass is counted over the clamped years.
+
+**Impact:** The result is valid, but the fit, or each missing boundary mass, comes from the years the warning names, not the years you asked for. Supplied `alpha` and `beta` are used unchanged. The xarray result's `calibration_year_initial` and `calibration_year_final` attributes hold the years used, and the warning's `requested_years` and `effective_years` attributes hold both windows.
 
 **Solution:** Request a window inside the record, or accept the years the warning names:
 
@@ -1064,6 +1066,8 @@ result = climate_indices.spi(
     calibration_year_final=2020,  # the record's last year
 )
 ```
+
+If you supply `alpha` and `beta`, add the masses that belong to them to `fitting_params`: `prob_zero` for gamma, and `prob_zero` and `prob_one` for beta. A complete set counts nothing from the record, so it emits no warning.
 
 ### MissingDataWarning
 
