@@ -155,10 +155,12 @@ def _collect_calls_in_stmts(
     numpy_vars: set[str],
     out: list[tuple[int, ast.Call, Callable[..., Any] | None, frozenset[str]]],
 ) -> None:
-    """Walk statements in order, tracking NumPy-assigned variable names within the fence."""
+    """Walk statements in order, tracking imports and NumPy-assigned variable names within the fence."""
     for stmt in stmts:
         snapshot = frozenset(numpy_vars)
-        if isinstance(stmt, ast.Assign):
+        if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            _update_imports(stmt, modules, imported)
+        elif isinstance(stmt, ast.Assign):
             _collect_calls_in_expr(stmt.value, first_line, modules, imported, snapshot, out)
             for target in stmt.targets:
                 _collect_calls_in_expr(target, first_line, modules, imported, snapshot, out)
@@ -292,50 +294,49 @@ def _collect_calls_in_stmts(
                     _discard_target_names(target, numpy_vars)
 
 
-def _update_imports_from_tree(
-    tree: ast.Module,
+def _update_imports(
+    node: ast.Import | ast.ImportFrom,
     modules: dict[str, Any | None],
     imported: dict[str, Callable[..., Any] | None],
 ) -> None:
-    """Update ``climate_indices`` module and symbol bindings from imports in ``tree``."""
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name == "climate_indices" or alias.name.startswith("climate_indices."):
-                    if alias.asname:
-                        modules[alias.asname] = _resolve_module(alias.name)
-                        imported.pop(alias.asname, None)
-                    elif "." not in alias.name:
-                        modules[alias.name] = _resolve_module(alias.name)
-                        imported.pop(alias.name, None)
-                else:
-                    local_name = alias.asname or alias.name.split(".", 1)[0]
-                    modules.pop(local_name, None)
-                    imported.pop(local_name, None)
-        elif isinstance(node, ast.ImportFrom) and node.module is not None:
-            if node.module == "climate_indices" or node.module.startswith("climate_indices."):
-                for alias in node.names:
-                    if alias.name == "*":
-                        continue
-                    local_name = alias.asname or alias.name
-                    if local_name in _MODULES and alias.asname is None:
-                        modules[local_name] = _MODULES[local_name]
-                        imported.pop(local_name, None)
-                        continue
-                    target = _resolve_imported_symbol(node.module, alias.name)
-                    if inspect.ismodule(target):
-                        modules[local_name] = target
-                        imported.pop(local_name, None)
-                    else:
-                        imported[local_name] = target if callable(target) else None
-                        modules.pop(local_name, None)
+    """Update ``climate_indices`` module and symbol bindings from one import statement."""
+    if isinstance(node, ast.Import):
+        for alias in node.names:
+            if alias.name == "climate_indices" or alias.name.startswith("climate_indices."):
+                if alias.asname:
+                    modules[alias.asname] = _resolve_module(alias.name)
+                    imported.pop(alias.asname, None)
+                elif "." not in alias.name:
+                    modules[alias.name] = _resolve_module(alias.name)
+                    imported.pop(alias.name, None)
             else:
-                for alias in node.names:
-                    if alias.name == "*":
-                        continue
-                    local_name = alias.asname or alias.name
-                    modules.pop(local_name, None)
+                local_name = alias.asname or alias.name.split(".", 1)[0]
+                modules.pop(local_name, None)
+                imported.pop(local_name, None)
+    elif node.module is not None:
+        if node.module == "climate_indices" or node.module.startswith("climate_indices."):
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                local_name = alias.asname or alias.name
+                if local_name in _MODULES and alias.asname is None:
+                    modules[local_name] = _MODULES[local_name]
                     imported.pop(local_name, None)
+                    continue
+                target = _resolve_imported_symbol(node.module, alias.name)
+                if inspect.ismodule(target):
+                    modules[local_name] = target
+                    imported.pop(local_name, None)
+                else:
+                    imported[local_name] = target if callable(target) else None
+                    modules.pop(local_name, None)
+        else:
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                local_name = alias.asname or alias.name
+                modules.pop(local_name, None)
+                imported.pop(local_name, None)
 
 
 def _documented_calls_from_text(
@@ -349,7 +350,6 @@ def _documented_calls_from_text(
     for block in re.finditer(r"```python\n(.*?)\n```", text, re.DOTALL):
         first_line = text.count("\n", 0, block.start(1))
         tree = ast.parse(block.group(1))
-        _update_imports_from_tree(tree, modules, imported)
         _collect_calls_in_stmts(tree.body, first_line, modules, imported, set(), calls)
     return calls
 
@@ -722,6 +722,24 @@ def test_documented_calls_resolves_each_fence_before_later_alias_rebinding() -> 
     for _, call, target, numpy_vars in calls:
         assert target is not None
         assert _accepts(target, call, numpy_vars)
+
+
+@pytest.mark.parametrize(
+    ("code", "accepted"),
+    [
+        pytest.param(
+            "import climate_indices as ci\nci.spi(precip_da, scale=6)\nimport numpy as ci\nci.spi(x)\n",
+            [False],
+            id="alias-rebound-later-in-the-fence",
+        ),
+    ],
+)
+def test_documented_calls_follow_statement_order(code: str, accepted: list[bool]) -> None:
+    """Each call is checked with the imports and NumPy names that can be in force when it runs."""
+    calls = _documented_calls_from_text(f"```python\n{code}```\n")
+    assert [
+        target is not None and _accepts(target, call, numpy_vars) for _, call, target, numpy_vars in calls
+    ] == accepted
 
 
 @pytest.mark.parametrize(
