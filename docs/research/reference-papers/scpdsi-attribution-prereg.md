@@ -58,13 +58,13 @@ The table is a reading aid and not a complete list. The attribution below exchan
 
 | Run | Implementation and pin | Configuration |
 | --- | --- | --- |
-| `library-python/scpdsi` | `climate_indices` at the tagged commit | `study.py library --backend python` of REFIMPL-31 |
+| `library-python/scpdsi` | `climate_indices` at the tagged commit | `study.py library --backend python` of REFIMPL-31 for the public outputs; for H3, K' and unscaled Z read directly from `_palmer_selfcal.self_calibrated_palmer` (steps 1–3) |
 | `library-native/scpdsi` | the same commit, Rust extension built with `maturin develop --release` | `... --backend native` |
 | `wells-oracle` | the committed `sc*.npy` and `scdurfact.npy` (`Sibada/scPDSI`, three passes) | stored output only |
 | `ktripa` | `ktripa/scpdsi-tools` `c73b22c89218236e766fbf2895f2a16ebd8f366e` | `containers/palmer-ktripa/run.sh` |
 | `wells-original` | `src/scpdsi.cpp` in `scPDSI.zip`, SHA-256 `52ceeb4287396e969556548bd8c2c12baa95bf14f80a92e366f6aeaef24e30ba` | recipe to be written |
 
-- The earlier library path is not run again. It matched `wells-oracle` within 9e-7 in every division (REFIMPL-31), so the stored arrays stand for it.
+- The earlier library path is not run again. It matched `wells-oracle` within 9e-7 in every division (REFIMPL-31), so `wells-oracle` serves as the port baseline in whole-program comparisons; values within 9e-7 can still sit on opposite sides of a class edge (in REFIMPL-31's stored row 6 metrics against `ktripa`, `wells-oracle` differs from the earlier path by one month in seven of the 344 divisions), so H4 compares directly against `wells-oracle` rather than claiming exact class-share identity with the earlier path.
 - The original C++ states no licence. The recipe fetches it at run time, and it is run privately. The repository gets measurements only: no source, patch or output series.
 - Whoever opens the original C++ or the port for this study does not write or change the `scpdsi()` core or its specification.
 - No maintainer of a comparator has reviewed these configurations ([#1608](https://github.com/monocongo/climate_indices/issues/1608)).
@@ -83,7 +83,7 @@ From the same unscaled Z, each program has three stages:
 - **R:** the spell recursion.
 
 Each stage is taken from one of two programs, which gives eight combinations per pair of programs.
-The stage functions of both programs are called unmodified. When C is the new core, `self_calibrated_palmer` runs its own rescaling loop with `duration_factors` and `recursion` supplied from outside (added in `dde6000c`). Neither `scpdsi-tools` nor the earlier path (`_calculate_scpdsi_prepared` in `palmer.py`) exposes its rescaling loop as a separate function accepting external stages, so when C is one of those programs the study script restates the loop around the unmodified stage functions.
+The stage functions of both programs are called unmodified. When C is the new core, `self_calibrated_palmer` runs its own rescaling loop with `duration_factors` and `recursion` supplied from outside (added in `dde6000c`). Neither `scpdsi-tools` nor the earlier path (`_calculate_scpdsi_prepared` in `palmer.py` at `dde6000c`) exposes its rescaling loop as a separate function accepting external stages, so when C is one of those programs the study script restates the loop around the unmodified stage functions.
 
 | Exchange | Programs | Commit |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ The stage functions of both programs are called unmodified. When C is the new co
 
 **Effect of a stage.** For one division, the share of months in another class when only that stage is exchanged, against the new core with nothing exchanged.
 
-**Departure from the safeguards.** The protocol allows no private argument and no path that a user cannot reach. The stage exchange calls private functions of the library and of `scpdsi-tools`. Its results are labelled as attribution and are never reported as output of either program. Every whole-program comparison uses the public functions.
+**Departure from the safeguards.** The protocol allows no private argument and no path that a user cannot reach. The stage exchange calls private functions of the library and of `scpdsi-tools`, and H3 reads K' and unscaled Z from `_palmer_selfcal.self_calibrated_palmer` (steps 1–3) because `scpdsi()` does not expose them and REFIMPL-31's `study.py` reads those two stages from the standard Palmer helpers instead of the clean-room core. Stage-exchange results are labelled as attribution and are never reported as output of either program. Every whole-program comparison uses the public functions.
 
 ## Class edges
 
@@ -109,17 +109,18 @@ The stage functions of both programs are called unmodified. When C is the new co
 | --- | --- | --- | --- |
 | H1 | The recorded change is reproduced | `library-python/scpdsi` against `wells-oracle`: the pooled share of months in another class is within 0.05 percentage points of 23.08% | pass, a replication |
 | H2 | The backends agree | `library-native` against `library-python`, scPDSI, PHDI, PMDI and final Z: same class | pass, a replication on macOS arm64 |
-| H3 | The programs agree before calibration | `library-python/scpdsi` against `ktripa`, K' and unscaled Z: same class | pass |
-| H4 | The new core is closer to `scpdsi-tools` than the earlier path was | per division, the share of months in another class for the new core against `ktripa`, minus that share for `wells-oracle` against `ktripa`: the 95% bootstrap interval of the median is below 0 | pass; both programs keep the largest wet sum and establish a spell at 1.0 |
-| H5 | Exchanging the duration factors has the largest single-stage effect on the new core in E1 | E1: the median effect of F is larger than that of C and that of R, and the 95% bootstrap intervals of the two paired differences are above 0 | pass; the fits differ in lengths, trimming and line shift |
-| H6 | The authors' program produces the same wet duration factors as the port | `wells-original` against `wells-oracle`, the wet duration factors: within the printed precision in all 344 divisions | none stated |
-| H7 | The original agrees with the one-pass earlier path on scPDSI across the 344 divisions | `wells-original` against E2 with every stage from the earlier path and one pass, scPDSI: within the printed precision in all 344 divisions | none stated |
+| H3 | The programs agree before calibration | `library-python/scpdsi` (clean-room core K' and unscaled Z) against `ktripa`, K' and unscaled Z: same class | pass |
+| H4 | The new core is closer to `scpdsi-tools` than `wells-oracle` is | per division, the share of months in another class for the new core against `ktripa`, minus that share for `wells-oracle` against `ktripa`: the 95% bootstrap interval of the median (seed 2018, stream 2, row key 6) is below 0 | pass; both programs keep the largest wet sum and establish a spell at 1.0 |
+| H5 | Exchanging the duration factors has the largest single-stage effect on the new core in E1 | E1: the median effect of F is larger than that of C and that of R, and the 95% bootstrap intervals of the two paired differences (`effect(F) - effect(C)` and `effect(F) - effect(R)`, seed 2018, stream 2, row key 6) are above 0 | pass; the fits differ in lengths, trimming and line shift |
+| H6 | The authors' program produces the same wet duration factors as the port | `wells-original` against `wells-oracle`, the wet duration factors: within `max(half a unit of the last printed decimal, 1e-6)` in all 344 divisions | none stated |
+| H7 | The original agrees with the one-pass earlier path on scPDSI across the 344 divisions | `wells-original` against E2 with every stage from the earlier path and one pass, scPDSI: within `max(half a unit of the last printed decimal, 1e-6)` in all 344 divisions | none stated |
 
+- Tolerance comparisons for H6, H7 and the *same class* threshold use the protocol's `error <= tolerance * (1 + 1e-9)` rule ([Conventions](protocol.md#conventions)). H4 and H5 compute row-17 bootstrap intervals with `intercomparison/metrics.py`'s `median_interval(..., seed=2018, row=6)` (so H5's two paired differences share stream-2 key 6 and reuse the same index draws, as `protocol.md` specifies for statistics of the same row and sample size).
 - H4 is about shared readings of the papers. A pass is weak support, because the two rules named in it were read from source beforehand. `scpdsi-tools` has one author and, at the pin, only a synthetic self-check.
 - H5 ranks single-stage moves away from the unchanged new core; it does not measure how much of the full gap to `ktripa` each stage closes (single- and two-stage effects are reported under [Measures reported](#measures-reported)).
-- H6 can fail for a reason other than the filter. The dry factors are reported beside the wet ones: a dry mismatch means that the inputs or the fit differ, and H6 is then *not decided*.
-- H7 tests output agreement within the printed precision across these 344 divisions; it does not establish that pass count is the only implementation difference between the original and the port without separate source evidence.
-- If the recipe cannot supply the fixture PET to the original C++, H6 and H7 are *not run*, and the report says so.
+- H6 can fail for a reason other than the filter. The dry factors are reported beside the wet ones using the same tolerance as the wet factors (`max(half a unit of the last printed decimal, 1e-6)`): a dry mismatch in any division means that the inputs or the fit differ, and H6 is then *not decided*.
+- H7 tests output agreement within its tolerance across these 344 divisions; it does not establish that pass count is the only implementation difference between the original and the port without separate source evidence.
+- If the recipe cannot supply the fixture PET to the original C++, H6 and H7 are *not run*, and the report says so. If the recipe supplies PET and runs the original C++ but cannot obtain its duration factors, H6 is *not run* while H7 still runs.
 - Neighbouring divisions are correlated, so the bootstrap intervals understate uncertainty. Each report of one says so in the same sentence.
 
 ## Reading the results
@@ -136,7 +137,7 @@ A reply from the authors' group on whether the filter was intended is reported b
 
 ## Measures reported
 
-- For every whole-program pair, per division: rows 4, 5, 6 and 9 of the [measure reference](protocol.md#measure-reference). Across divisions: rows 16 and 17.
+- For every whole-program pair, per division: rows 4, 5, 6 and 9 of the [measure reference](protocol.md#measure-reference), with row 6 computed on Palmer's edges and `drought_codes=5` (the five classes up to `-0.5`). Across divisions: rows 16 and 17 (with seed 2018, keyed by the summarized row) for the numeric scalars of rows 4, 6 and 9 (and `d` from row 5), and counts and shares per difference class over the 344 divisions for row 5 (never summarized as a numeric average).
 - For E1 and E2: the effect of each stage alone, and of each pair of stages.
 
 ## Exclusions
@@ -155,8 +156,8 @@ Everything outside the hypotheses table, including:
 ## Open before the tag
 
 1. **Recipe for `wells-original`.** Not written. It must state how the program receives PET, how many decimals it prints, and whether it prints the duration factors. If it needs a patched scratch copy, the recipe says what the patch changes.
-2. **Tolerance of H6 and H7.** "Printed precision" becomes a number once the recipe states the decimals: half a unit of the last one.
-3. **Analysis code.** `intercomparison/studies/refimpl-49-scpdsi-attribution/study.py`: the E1 and E2 chains and the verdicts. The runs and the pair metrics come from the REFIMPL-31 script and `intercomparison/metrics.py`.
+2. **Tolerance of H6 and H7.** Once the recipe states the number of printed decimals `k`, each tolerance is fixed as `max(0.5 * 10^-k, 1e-6)` (compared with `error <= tolerance * (1 + 1e-9)`). The `1e-6` floor stays above the known floating-point differences between the earlier path and `wells-oracle` (`4.7e-7` on scPDSI, `2.7e-7` on duration factors in REFIMPL-31) if the program prints seven or more decimals.
+3. **Analysis code.** `intercomparison/studies/refimpl-49-scpdsi-attribution/study.py`: the E1 and E2 chains, the H3 clean-room K' and unscaled Z extraction, and the verdicts. Pair metrics and bootstrap intervals call `intercomparison/metrics.py` directly with `seed=2018` rather than REFIMPL-31's hardcoded `SEED = 1633` in `compare_pair`. For E2, the script runs against the `dde6000c` checkout using only APIs present at `dde6000c` — calling `_palmer_selfcal.self_calibrated_palmer` directly for the new-core stages and `dde6000c`'s earlier-path helpers (`_scpdsi_duration_factors`, `_rescale_scpdsi_zindex`, `_wells_recursion`, `self_calibration.nan_safe_percentile`) for the earlier-path stages, without invoking REFIMPL-31's `study.py` or `palmer.scpdsi()` (which still runs the earlier path at `dde6000c` and lacks `_selfcal_recursion`).
 4. **What the recipe author learns.** Writing the recipe means reading the original C++. If that shows whether the filter is there, it moves to [What was already known](#what-was-already-known), and H6 becomes a check of a reading.
 5. **Pilot.** Division 0101 only (`PALMER_DIVISIONS=0101`), to test the code. Because `containers/palmer-ktripa/run_all.py` prints comparison metrics against `wells-oracle` to stdout even for a single division, invoke `containers/palmer-ktripa/run.sh` with stdout redirected to `/dev/null` (leaving stderr visible for failures), and do not open any cross-program metric or output file written by the pilot before the tag.
 6. **Approval** by the maintainer.
