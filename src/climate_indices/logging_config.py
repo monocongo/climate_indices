@@ -45,7 +45,12 @@ def _reinit_config_lock_after_fork() -> None:
 
 
 if hasattr(os, "register_at_fork"):
-    os.register_at_fork(after_in_child=_reinit_config_lock_after_fork)
+    # a fork waits for a running configuration, so a child never inherits a half-applied one
+    os.register_at_fork(
+        before=lambda: _CONFIG_LOCK.acquire(),
+        after_in_parent=lambda: _CONFIG_LOCK.release(),
+        after_in_child=_reinit_config_lock_after_fork,
+    )
 
 
 def configure_logging(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:

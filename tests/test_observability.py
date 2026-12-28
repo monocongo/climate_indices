@@ -291,32 +291,49 @@ class TestLogLevelResolution:
         not (hasattr(os, "fork") and hasattr(os, "register_at_fork")),
         reason="requires POSIX fork",
     )
-    def test_configure_logging_does_not_deadlock_after_fork_with_held_lock(self) -> None:
-        """A forked child can configure logging even if the parent held _CONFIG_LOCK."""
+    def test_fork_during_configure_logging_gives_child_complete_configuration(self) -> None:
+        """A fork while another thread configures logging keeps the application's handlers.
+
+        The configuration lock must also be free afterward in both processes.
+        """
         script = """
 import logging
 import os
+import signal
+import threading
+import time
 import climate_indices
+import structlog
 from climate_indices import logging_config
 
-logging_config._CONFIG_LOCK.acquire()
-try:
-    pid = os.fork()
-except BaseException:
-    logging_config._CONFIG_LOCK.release()
-    raise
+app_handler = logging.NullHandler()
+logging.getLogger().addHandler(app_handler)
 
+# pause configuration after it replaced the root handlers, before it restores app_handler
+real_configure = structlog.configure
+paused = threading.Event()
+
+def slow_configure(**kwargs):
+    paused.set()
+    time.sleep(0.5)
+    real_configure(**kwargs)
+
+structlog.configure = slow_configure
+threading.Thread(target=climate_indices.configure_logging, kwargs={"log_level": "DEBUG"}).start()
+if not paused.wait(timeout=5.0):
+    raise SystemExit("configure_logging() did not reach structlog.configure()")
+
+pid = os.fork()
 if pid == 0:
-    try:
-        climate_indices.configure_logging(log_level="DEBUG")
-        code = 0 if logging.getLogger().level == logging.DEBUG else 1
-    except Exception:
-        code = 2
-    os._exit(code)
+    # a deadlocked child kills itself, so it cannot outlive the test
+    signal.alarm(5)
+    climate_indices.configure_logging(log_level="DEBUG")
+    root = logging.getLogger()
+    configured = app_handler in root.handlers and root.level == logging.DEBUG
+    os._exit(0 if configured and not logging_config._CONFIG_LOCK.locked() else 1)
 
-logging_config._CONFIG_LOCK.release()
 _, status = os.waitpid(pid, 0)
-if os.waitstatus_to_exitcode(status) != 0:
+if os.waitstatus_to_exitcode(status) != 0 or logging_config._CONFIG_LOCK.locked():
     raise SystemExit(1)
 """
         env = {name: value for name, value in os.environ.items() if name != ENV_LOG_LEVEL}
@@ -325,7 +342,7 @@ if os.waitstatus_to_exitcode(status) != 0:
             capture_output=True,
             text=True,
             env=env,
-            timeout=10.0,
+            timeout=30.0,
             check=True,
         )
 
