@@ -497,12 +497,20 @@ structlog.get_logger("x").warning("hello")
 print(logging.getLevelName(logging.getLogger().level))
 """
         env = {name: value for name, value in os.environ.items() if name != ENV_LOG_LEVEL}
-        result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env, check=True)
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=30.0,
+            check=True,
+        )
 
         assert result.stdout.strip() == "DEBUG"
-        before, *after = result.stderr.strip().splitlines()
-        assert "before" in before
-        events = [json.loads(line) for line in after]
+        # a dependency may print a warning on stderr during the import, so read only the JSON lines
+        lines = result.stderr.splitlines()
+        events = [json.loads(line) for line in lines if line.startswith("{")]
+        assert any("before" in line for line in lines if not line.startswith("{"))
         assert [(event["event"], event["level"]) for event in events] == [("library", "debug"), ("hello", "warning")]
 
     def test_default_configuration_uses_a_single_stream_handler(self) -> None:
