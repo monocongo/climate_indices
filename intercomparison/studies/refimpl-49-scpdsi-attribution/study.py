@@ -6,7 +6,10 @@ The design, the hypotheses and the criteria are in
 usage:
     study.py exchange --work DIR --exchange {E1,E2} [--divisions 0101,...]
     study.py compare --work DIR --divisions 0101                 the pilot
-    study.py compare --work DIR --prereg-tag prereg/2018-1       the study, on every division
+    study.py compare --work DIR --prereg-tag prereg/2018-1       H1 to H5, on every division
+
+H6 and H7 wait for a second registration, ``prereg/2018-2``. Until ``PRINTED_DECIMALS`` fixes their tolerances they are
+*not run*, and ``compare`` refuses a work directory that holds ``wells-original``.
 
 ``--work`` holds one directory per run:
 
@@ -75,8 +78,9 @@ EQUIVALENT = 1e-6  # the protocol's "equivalent"
 STORED = 5e-5  # the tolerance of the stored arrays of the earlier path
 RECORDED_SHARE, SHARE_TOLERANCE = 23.08, 0.05  # H1, in percent and percentage points
 # Decimals that the original C++ prints, by stage ("pdsi", "dur"). They fix the tolerances of H6 and H7, so they are
-# set here before the tag and are not read from the run. Empty until the recipe states them.
+# set here before the tag and are not read from the run. Empty until the second registration, which adds H6 and H7.
 PRINTED_DECIMALS: dict[str, int] = {}
+FIRST_TAG = "prereg/2018-1"  # registers H1 to H5 only
 
 LIBRARY, NATIVE, ORACLE, KTRIPA, ORIGINAL = (
     refimpl31.LIBRARY_SCPDSI, "library-native/scpdsi", "wells-oracle", "ktripa", "wells-original",
@@ -435,12 +439,12 @@ def _h5(e1: Stages) -> dict[str, Any]:
 
 
 def _h6(original: Stages | None, oracle: Stages) -> dict[str, Any]:
+    if "dur" not in PRINTED_DECIMALS:
+        return _not_run("no tolerance is registered: PRINTED_DECIMALS has no 'dur'")
     if original is None:
         return _not_run("wells-original is absent")
     if "dur" not in original:
         return _not_run("wells-original has no duration factors")
-    if "dur" not in PRINTED_DECIMALS:
-        return _not_run("no tolerance is fixed: PRINTED_DECIMALS has no 'dur'")
     wet, dry = (
         agreement(original["dur"][:, side], oracle["dur"][:, side], printed_tolerance("dur"))
         for side in (slice(0, 2), slice(2, 4))
@@ -452,10 +456,10 @@ def _h6(original: Stages | None, oracle: Stages) -> dict[str, Any]:
 
 
 def _h7(original: Stages | None, e2: Stages) -> dict[str, Any]:
+    if "pdsi" not in PRINTED_DECIMALS:
+        return _not_run("no tolerance is registered: PRINTED_DECIMALS has no 'pdsi'")
     if original is None:
         return _not_run("wells-original is absent")
-    if "pdsi" not in PRINTED_DECIMALS:
-        return _not_run("no tolerance is fixed: PRINTED_DECIMALS has no 'pdsi'")
     result = agreement(original["pdsi"], e2["chain_one_pass"], printed_tolerance("pdsi"))
     return _verdict(result["divisions_over"] == 0, **result)
 
@@ -498,7 +502,7 @@ def stopping_problems(runs: Runs) -> list[str]:
     return problems
 
 
-def original_problems(stages: Stages, record: dict[str, Any], *, registered: bool) -> list[str]:
+def original_problems(stages: Stages, record: dict[str, Any]) -> list[str]:
     """Why the run of the original C++ is not the one whose tolerances this script fixes."""
     problems = []
     if record.get("archive_sha256") != ARCHIVE_SHA256:
@@ -509,7 +513,7 @@ def original_problems(stages: Stages, record: dict[str, Any], *, registered: boo
         fixed, printed = PRINTED_DECIMALS.get(stage), record.get(f"decimals_{stage}")
         if fixed is not None and str(printed) != str(fixed):
             problems.append(f"{ORIGINAL}: records {printed} decimals of {stage}, but PRINTED_DECIMALS fixes {fixed}")
-        elif fixed is None and registered and stage in stages:
+        elif fixed is None and stage in stages:
             problems.append(f"{ORIGINAL}: PRINTED_DECIMALS fixes no tolerance for {stage}")
     return problems
 
@@ -600,10 +604,12 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
     registration = _provenance.preregistration(repo=ROOT, tag=prereg_tag)
     problems = identity_problems(provenance)
     if runs[ORIGINAL] is not None:
-        record = provenance[ORIGINAL]
-        problems += original_problems(runs[ORIGINAL], record, registered=registration is not None)
+        problems += original_problems(runs[ORIGINAL], provenance[ORIGINAL])
     if registration is not None:
-        problems += refimpl31.registration_problems(runs, provenance, str(environment["git_commit"]), divisions)
+        required = {name: stages for name, stages in runs.items() if name != ORIGINAL or PRINTED_DECIMALS}
+        problems += refimpl31.registration_problems(required, provenance, str(environment["git_commit"]), divisions)
+        if PRINTED_DECIMALS and prereg_tag == FIRST_TAG:
+            problems.append(f"{FIRST_TAG} does not register H6 and H7, but PRINTED_DECIMALS is set")
         if environment["git_dirty"]:
             problems.append("comparing from a modified working tree")
     if problems:

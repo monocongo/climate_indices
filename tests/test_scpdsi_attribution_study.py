@@ -364,14 +364,13 @@ def test_decimals_that_differ_from_the_registered_ones_are_refused(runs: Runs, m
         "decimals_pdsi": "4", "decimals_dur": "4", "archive_sha256": study.ARCHIVE_SHA256, "source_sha256": "a" * 64,
     }  # fmt: skip
     problems = partial(study.original_problems, stages)
-    assert problems(record, registered=True) == []
-    assert "3 decimals of pdsi" in problems({**record, "decimals_pdsi": "3"}, registered=False)[0]
-    assert "archive" in problems({**record, "archive_sha256": "0" * 64}, registered=False)[0]
+    assert problems(record) == []
+    assert "3 decimals of pdsi" in problems({**record, "decimals_pdsi": "3"})[0]
+    assert "archive" in problems({**record, "archive_sha256": "0" * 64})[0]
     for source in (None, "", "a" * 63):
-        assert "source_sha256" in problems({**record, "source_sha256": source}, registered=False)[0]
+        assert "source_sha256" in problems({**record, "source_sha256": source})[0]
     monkeypatch.setattr(study, "PRINTED_DECIMALS", {})
-    assert problems(record, registered=False) == []  # H6 and H7 are then not run
-    assert len(problems(record, registered=True)) == 2
+    assert len(problems(record)) == 2  # no output of the original is compared before its tolerances are fixed
 
 
 def test_only_the_pilot_division_is_compared_without_a_tag(tmp_path: Path) -> None:
@@ -488,30 +487,59 @@ def test_a_stopped_or_unidentified_comparison_writes_nothing(tmp_path: Path, one
     assert list(tmp_path.iterdir()) == []
 
 
-def test_a_tagged_comparison_needs_the_original_program(
+def _tagged(monkeypatch: pytest.MonkeyPatch, tag: str) -> dict[str, str]:
+    """Neither the state of this checkout nor the number of divisions is under test."""
+    registration = {"tag": tag, "commit": "b" * 40}
+    environment = study._provenance.environment
+    monkeypatch.setattr(study._provenance, "preregistration", lambda repo, tag: registration)
+    monkeypatch.setattr(study._provenance, "environment", lambda repo: {**environment(repo), "git_dirty": False})
+    monkeypatch.setattr(study.refimpl31, "all_divisions", lambda: ["0101"])
+    return registration
+
+
+def _without_the_original(one_division: Runs) -> None:
+    for runs in one_division.values():
+        runs.pop("wells-original")
+
+
+def test_the_second_registration_needs_the_original_program(
     tmp_path: Path, one_division: Runs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(
-        study._provenance, "preregistration", lambda repo, tag: {"tag": "prereg/2018-1", "commit": "b" * 40}
-    )
-    one_division["runs"].pop("wells-original")
-    one_division["provenance"].pop("wells-original")
+    _tagged(monkeypatch, "prereg/2018-2")
+    _without_the_original(one_division)
     with pytest.raises(SystemExit, match="run absent: wells-original"):
+        study.compare(tmp_path, ["0101"], "prereg/2018-2")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_first_registration_refuses_the_original_program(
+    tmp_path: Path, one_division: Runs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tagged(monkeypatch, "prereg/2018-1")
+    with pytest.raises(SystemExit, match="does not register H6 and H7"):
+        study.compare(tmp_path, ["0101"], "prereg/2018-1")
+    monkeypatch.setattr(study, "PRINTED_DECIMALS", {})
+    with pytest.raises(SystemExit, match="PRINTED_DECIMALS fixes no tolerance for pdsi"):
         study.compare(tmp_path, ["0101"], "prereg/2018-1")
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize("tag", ["prereg/2018-1", "prereg/2018-2"])
 def test_a_tagged_comparison_records_the_registration(
-    tmp_path: Path, one_division: Runs, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, one_division: Runs, monkeypatch: pytest.MonkeyPatch, tag: str
 ) -> None:
     pytest.importorskip("jsonschema")
-    registration = {"tag": "prereg/2018-1", "commit": "b" * 40}
-    environment = study._provenance.environment
-    monkeypatch.setattr(study._provenance, "preregistration", lambda repo, tag: registration)
-    # neither the state of this checkout nor the number of divisions is under test
-    monkeypatch.setattr(study._provenance, "environment", lambda repo: {**environment(repo), "git_dirty": False})
-    monkeypatch.setattr(study.refimpl31, "all_divisions", lambda: ["0101"])
-    study.compare(tmp_path, ["0101"], "prereg/2018-1")
+    registration = _tagged(monkeypatch, tag)
+    first = tag == "prereg/2018-1"
+    if first:
+        monkeypatch.setattr(study, "PRINTED_DECIMALS", {})
+        _without_the_original(one_division)
+    study.compare(tmp_path, ["0101"], tag)
     results = tmp_path / study.RESULTS
     assert study.metrics.read_metrics(results / "metrics.json")["preregistration"] == registration
-    assert json.loads((results / "verdicts.json").read_text())["preregistration"] == registration
+    written = json.loads((results / "verdicts.json").read_text())
+    assert written["preregistration"] == registration
+    not_run = {name for name, result in written["hypotheses"].items() if result["verdict"] == "not run"}
+    assert not_run == ({"H6", "H7"} if first else set())
+    if first:
+        assert "no tolerance is registered" in written["hypotheses"]["H7"]["reason"]

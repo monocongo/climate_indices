@@ -34,6 +34,10 @@ A short written assessment can help establish which scientific claims the drough
 
 **Research software or numerical provenance · 30–45 minutes.** The lineage map is merged and the method matrix is under review. Choose one pair of implementations, check the cited sources for shared code or declared compatibility, and propose an evidence label or a way to resolve an unknown. [Lineage issue #1606](https://github.com/monocongo/climate_indices/issues/1606) · [Merged lineage map](https://github.com/monocongo/climate_indices/blob/380aa01f/docs/research/reference-papers/lineage.md) · [Method matrix issue #1611](https://github.com/monocongo/climate_indices/issues/1611) · [Method matrix review](https://github.com/monocongo/climate_indices/pull/1671)
 
+## 8. When do two self-calibrated Palmer programs give the same result?
+
+**Drought climatology or numerical methods.** A study compares the programs that calculate the self-calibrating PDSI, and part of it waits for this answer. The original Wells, Goddard and Hayes program prints a limited number of decimals. Say how large a difference between its printed values and another program's can be before the two disagree, for the monthly index and for the fitted duration factors. The current proposal is half a unit of the last printed decimal plus 1e-6. You can also comment on the rest of the design, which no scientific adviser has reviewed. [Issue #2018](https://github.com/monocongo/climate_indices/issues/2018) · [Pre-registration, H6 and H7](scpdsi-attribution-prereg.md#second-registration-h6-and-h7)
+
 ## How to participate
 
 Send the issue number, the question you want to review, and your preferred level of involvement. The maintainer can prepare the case and discuss credit before work begins. [Email the maintainer](mailto:hello@earthflux.org) · [GitHub Discussions](https://github.com/monocongo/climate_indices/discussions)
