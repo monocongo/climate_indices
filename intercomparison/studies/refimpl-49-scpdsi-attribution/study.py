@@ -632,12 +632,12 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
     if prereg_tag is None and list(divisions) != PILOT:
         raise SystemExit("without --prereg-tag, only division 0101 is compared (the pilot): pass --divisions 0101")
     started_at = _provenance.snapshot(ROOT)
-    require_library(None)  # H1 uses its class rule
     registration = _provenance.preregistration(repo=ROOT, tag=prereg_tag)
     results = work / RESULTS
     # metrics.json marks a complete set, so nothing of an earlier comparison may survive one that fails
     for name in ("metrics.json", "verdicts.json", "attribution.json", refimpl31.INPUT_MANIFEST):
         (results / name).unlink(missing_ok=True)
+    require_library(None)  # H1 uses its class rule
     runs: Runs = {name: refimpl31.load_run(name, work, divisions) for name in (*PROGRAMS, *EXCHANGES.values())}
     if absent := [name for name, stages in runs.items() if stages is None and name != ORIGINAL]:
         raise SystemExit(f"run absent: {', '.join(absent)}")

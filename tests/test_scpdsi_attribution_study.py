@@ -513,6 +513,17 @@ def test_a_failed_comparison_leaves_no_earlier_result(tmp_path: Path, one_divisi
     assert list(results.iterdir()) == []
 
 
+def test_a_library_of_another_checkout_leaves_no_earlier_result(
+    tmp_path: Path, one_division: Runs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("jsonschema")
+    study.compare(tmp_path, ["0101"], None)
+    monkeypatch.setattr("climate_indices.__file__", str(tmp_path / "other/src/climate_indices/__init__.py"))
+    with pytest.raises(SystemExit, match="not from this checkout"):
+        study.compare(tmp_path, ["0101"], None)
+    assert list((tmp_path / study.RESULTS).iterdir()) == []
+
+
 def _tagged(monkeypatch: pytest.MonkeyPatch, tag: str) -> dict[str, str]:
     """Neither the state of this checkout nor the number of divisions is under test."""
     registration = {"tag": tag, "commit": "b" * 40}
