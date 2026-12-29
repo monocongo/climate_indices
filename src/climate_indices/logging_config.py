@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import threading
 from typing import Literal, cast
 
@@ -103,10 +104,15 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
     if _LOGGING_CONFIGURED:
         # keep the handlers the application added since the automatic configuration; update this
         # module's own handler in place so an active Logger.callHandlers() loop cannot skip one
-        existing_handlers = [h for h in root_logger.handlers if h.name == _HANDLER_NAME]
+        existing_handlers = [
+            h for h in root_logger.handlers if h.name == _HANDLER_NAME and isinstance(h, logging.StreamHandler)
+        ]
         if existing_handlers:
             for existing_handler in existing_handlers:
                 existing_handler.setFormatter(formatter)
+                # not setStream(): it flushes the old stream, which raises if the application closed
+                # that stream, and it waits for a thread that is writing to it
+                existing_handler.stream = sys.stderr
         else:
             handler = logging.StreamHandler()
             handler.name = _HANDLER_NAME
@@ -147,10 +153,11 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     allowing both structlog and stdlib loggers to work together seamlessly. The log level
     can be set via parameter, environment variable, or defaults to INFO.
 
-    An explicit call replaces automatic import-time configuration; subsequent explicit
-    calls are ignored so the first explicit configuration wins. Handlers that the
-    application added to the root logger after the import are kept, so an application
-    with its own console handler sees each event twice.
+    An explicit call replaces automatic import-time configuration and writes to the
+    ``sys.stderr`` that is current at the call; subsequent explicit calls are ignored so
+    the first explicit configuration wins. Handlers that the application added to the root
+    logger after the import are kept, so an application with its own console handler sees
+    each event twice.
 
     Args:
         log_format: "console" for human-readable logs or "json" for structured output.

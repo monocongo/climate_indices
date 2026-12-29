@@ -21,6 +21,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from io import StringIO
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
@@ -181,7 +182,30 @@ class TestLogLevelResolution:
         assert isinstance(automatic_handler.formatter, structlog.stdlib.ProcessorFormatter)
         assert isinstance(automatic_handler.formatter.processors[-1], structlog.processors.JSONRenderer)
 
-    def test_explicit_configure_does_not_skip_handler_during_emission(self) -> None:
+    @pytest.mark.parametrize("old_stderr_is_closed", [False, True])
+    def test_explicit_configure_writes_to_the_current_stderr(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, old_stderr_is_closed: bool
+    ) -> None:
+        """An explicit call follows a sys.stderr replaced since the import, even if the old one is closed."""
+        old_path = tmp_path / "old_stderr.log"
+        new_stderr = StringIO()
+        # a real file, because flushing a closed StringIO does not raise
+        with old_path.open(mode="w") as old_stderr:
+            monkeypatch.setattr(sys, "stderr", old_stderr)
+            get_logger("test.auto")
+            automatic_handler = logging.getLogger().handlers[0]
+            monkeypatch.setattr(sys, "stderr", new_stderr)
+            if old_stderr_is_closed:
+                old_stderr.close()
+
+            configure_logging(log_format="json")
+            get_logger("test.explicit").warning("after the call")
+
+        assert logging.getLogger().handlers == [automatic_handler]
+        assert [event["event"] for event in _parse_events(new_stderr)] == ["after the call"]
+        assert old_path.read_text() == ""
+
+    def test_explicit_configure_does_not_skip_handler_during_emission(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Updating the automatic handler during an active emission does not skip a sibling handler."""
         in_emit = threading.Event()
         resume_emit = threading.Event()
@@ -204,12 +228,11 @@ class TestLogLevelResolution:
             def emit(self, record: logging.LogRecord) -> None:
                 seen_by_app.append(record.getMessage())
 
+        old_stderr = PausingStream()
+        new_stderr = StringIO()
+        monkeypatch.setattr(sys, "stderr", old_stderr)
         get_logger("test.auto")
         root = logging.getLogger()
-        automatic_handler = root.handlers[0]
-        assert isinstance(automatic_handler, logging.StreamHandler)
-        stream = PausingStream()
-        automatic_handler.setStream(stream)
         root.addHandler(RecordingHandler())
 
         worker_errors: list[BaseException] = []
@@ -224,6 +247,7 @@ class TestLogLevelResolution:
         worker.start()
         try:
             assert in_emit.wait(timeout=5)
+            monkeypatch.setattr(sys, "stderr", new_stderr)
             configure_logging(log_format="json", log_level="DEBUG")
         finally:
             resume_emit.set()
@@ -238,10 +262,10 @@ class TestLogLevelResolution:
         assert "first warning" in seen_by_app[0]
         assert "second warning" in seen_by_app[1]
 
-        emitted_lines = [line for line in stream.getvalue().splitlines() if line.strip()]
-        assert len(emitted_lines) == 2
-        assert "first warning" in emitted_lines[0]
-        assert json.loads(emitted_lines[1])["event"] == "second warning"
+        old_lines = old_stderr.getvalue().splitlines()
+        assert len(old_lines) == 1
+        assert "first warning" in old_lines[0]
+        assert [event["event"] for event in _parse_events(new_stderr)] == ["second warning"]
 
     def test_explicit_configure_keeps_a_handler_added_meanwhile(self) -> None:
         """An explicit call does not lose a handler that another thread adds while it runs."""
