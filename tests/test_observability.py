@@ -484,6 +484,22 @@ class TestLogLevelResolution:
         assert events[1]["level"] == "info"
         assert events[1]["logger"] == "x"
 
+    def test_host_formatter_gets_readable_message_and_call_site(self) -> None:
+        """Package events remain readable and identify the application caller."""
+        stream = StringIO()
+        handler = logging.StreamHandler(stream)
+        handler.setFormatter(logging.Formatter("%(funcName)s %(message)s"))
+        root = logging.getLogger()
+        root.addHandler(handler)
+        root.setLevel(logging.INFO)
+
+        def application_call() -> None:
+            get_logger("test.host").info("host event", count=2)
+
+        application_call()
+
+        assert stream.getvalue().startswith("application_call host event count=2")
+
     def test_import_does_not_modify_host_root_logging(self) -> None:
         """Importing the package preserves handlers and level configured by the host."""
         script = "\n".join(

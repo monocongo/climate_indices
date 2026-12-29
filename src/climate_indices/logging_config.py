@@ -5,10 +5,10 @@ from __future__ import annotations
 import logging
 import os
 import threading
-from typing import Literal
+from typing import Any, Literal
 
 import structlog
-from structlog.typing import Processor
+from structlog.typing import EventDict, Processor, WrappedLogger
 
 # environment variable for log level configuration
 ENV_LOG_LEVEL = "CLIMATE_INDICES_LOG_LEVEL"
@@ -30,7 +30,7 @@ LogFormat = Literal["console", "json"]
 # sentinel for distinguishing "no value provided" from "value provided"
 _UNSET = object()
 
-_LOGGING_EXPLICITLY_CONFIGURED = False
+_EXPLICIT_CONFIG: tuple[LogFormat, int] | None = None
 _EXPLICIT_CONFIG_OWNER: int | None = None
 # reentrant, so that a signal handler that interrupts the configuration cannot deadlock on it
 _LOGGING_LOCK = threading.RLock()
@@ -47,6 +47,26 @@ def _renew_lock_after_fork() -> None:
 if hasattr(os, "register_at_fork"):  # not on Windows
     os.register_at_fork(after_in_child=_renew_lock_after_fork)
 
+
+class _LogMessage(dict[str, Any]):
+    """Keep fields for ProcessorFormatter and provide text for stdlib getMessage()."""
+
+    def __str__(self) -> str:
+        fields = self.copy()
+        event = str(fields.pop("event", ""))
+        exception = fields.pop("exception", None)
+        context = " ".join(f"{k}={v!r}" for k, v in fields.items() if k not in {"level", "logger", "timestamp"})
+        message = f"{event} {context}" if context else event
+        return f"{message}\n{exception}" if exception else message
+
+
+def _wrap_event(logger: WrappedLogger, name: str, event: EventDict) -> tuple[tuple[EventDict], dict[str, Any]]:
+    """Keep the application call site without installing a global logger class."""
+    args, kwargs = structlog.stdlib.ProcessorFormatter.wrap_for_formatter(logger, name, _LogMessage(event))
+    # Skip BoundLoggerBase._proxy_to_logger, BoundLogger._proxy_to_logger and the level method.
+    return args, {**kwargs, "stacklevel": 4}
+
+
 # Use a private processor chain for package events. LoggerFactory() changes
 # logging's global logger class, even when the application already chose one.
 _TIMESTAMP = structlog.processors.TimeStamper(fmt="iso", utc=True)
@@ -58,7 +78,7 @@ _PROCESSORS: list[Processor] = [
     structlog.processors.StackInfoRenderer(),
     structlog.processors.format_exc_info,
     structlog.processors.UnicodeDecoder(),
-    structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
+    _wrap_event,
 ]
 
 
@@ -138,16 +158,16 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     Returns:
         None
     """
-    global _LOGGING_EXPLICITLY_CONFIGURED, _EXPLICIT_CONFIG_OWNER
+    global _EXPLICIT_CONFIG, _EXPLICIT_CONFIG_OWNER
     with _LOGGING_LOCK:
-        if _LOGGING_EXPLICITLY_CONFIGURED or _EXPLICIT_CONFIG_OWNER is not None:
+        if _EXPLICIT_CONFIG is not None or _EXPLICIT_CONFIG_OWNER is not None:
             return
 
         # claimed first, so that a signal handler that interrupts this call cannot replace its settings
         _EXPLICIT_CONFIG_OWNER = threading.get_ident()
         try:
             _apply_logging_configuration(log_format=log_format, log_level=log_level)
-            _LOGGING_EXPLICITLY_CONFIGURED = True
+            _EXPLICIT_CONFIG = (log_format, logging.getLogger().level)
         finally:
             _EXPLICIT_CONFIG_OWNER = None
 
@@ -206,8 +226,8 @@ def _reset_logging_for_testing() -> None:
     Returns:
         None
     """
-    global _LOGGING_EXPLICITLY_CONFIGURED, _EXPLICIT_CONFIG_OWNER
+    global _EXPLICIT_CONFIG, _EXPLICIT_CONFIG_OWNER
     with _LOGGING_LOCK:
-        _LOGGING_EXPLICITLY_CONFIGURED = False
+        _EXPLICIT_CONFIG = None
         _EXPLICIT_CONFIG_OWNER = None
         structlog.reset_defaults()
