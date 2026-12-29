@@ -1,7 +1,7 @@
 # AI use, authorship and competing interests for the reference papers (REFIMPL-07)
 
 Issue: [REFIMPL-07](https://github.com/monocongo/climate_indices/issues/1609), part of the [reference-implementation map](https://github.com/monocongo/climate_indices/issues/1602).
-Status: **proposed**. The maintainer made the decisions below on 2026-12-04; each statement takes effect when the maintainer approves its text in writing.
+Status: **proposed**. The maintainer made the decisions below on 2026-12-04; each statement takes effect when the maintainer approves its text in writing. **Paper B's statements were approved on 2026-12-29** for the EarthArXiv preprint, as they stand at commit `9ee3e5aa`. Paper A's are still proposed.
 Date: 2026-12-04.
 
 This document holds the statements that the manuscripts will use (#1643, #1644, #1645).
@@ -53,7 +53,7 @@ No AMS requirement for an author contribution section was retrieved.
 
 The [working text](https://github.com/monocongo/climate_indices/blob/main/paper/palmer/sections/03b-ai-tools.tex) fills the December 20 template on #1609 and corrects it where it does not match the records below. Both AI transcription passes, literature work, analysis scripts, plotting, code review and drafting belong in the account. Model names and versions come from session logs and pull-request review notes since 2026-11-01. A log shows that a model ran in this repository, not that it touched the manuscript, so the text says where the list comes from. The logs show that DeepSeek V4.1 Flash also edited files, so it is not listed as a review model. Example tool names on #1609 are insufficient evidence of use.
 
-The study records span multiple revisions. Do not attribute all results to one release. Sentences marked **[Author review required]** are attestations the author has not yet made; they stay marked, and block the submission build, until a signed record supports them. On 2026-12-29 the author confirmed three: that software work followed specifications and tests, that the author reviewed the algorithms, tolerances and benchmarks, and that the author revised the text drafted by AI tools. The author did not claim to have verified every citation, equation and number, so that sentence is gone. The earlier wording "executed, and verified by the author on independent hardware" was cut to what the records show: the author ran the gridded calculation and its Rust and Python parity sample on an AWS EC2 instance on 2026-12-20 ([record](gridded-palmer-conus.md#second-machine-run)). No record shows the divisional validation studies on a second machine of the author. The table check of the same day is recorded in the [fixture README](../../../tests/fixture/palmer_literature/README.md#verification-result). The author confirmed the contact details and lack of affiliation. Written approval of the title, authorship, roles, funding, interests, acknowledgments and final disclosure remains outstanding.
+The study records span multiple revisions. Do not attribute all results to one release. Sentences marked **[Author review required]** are attestations the author has not yet made; they stay marked, and block the submission build, until a signed record supports them. On 2026-12-29 the author confirmed three: that software work followed specifications and tests, that the author reviewed the algorithms, tolerances and benchmarks, and that the author revised the text drafted by AI tools. The author did not claim to have verified every citation, equation and number, so that sentence is gone. The earlier wording "executed, and verified by the author on independent hardware" was cut to what the records show: the author ran the gridded calculation and its Rust and Python parity sample on an AWS EC2 instance on 2026-12-20 ([record](gridded-palmer-conus.md#second-machine-run)). No record shows the divisional validation studies on a second machine of the author. The table check of the same day is recorded in the [fixture README](../../../tests/fixture/palmer_literature/README.md#verification-result). The author confirmed the contact details and lack of affiliation. On 2026-12-29 the author approved the title, text and declarations of the preprint in writing. A later change to a statement needs a new approval.
 
 **AI use** (data and methods section):
 
@@ -169,7 +169,7 @@ The two do not conflict, and `AGENTS.md` now says so in one sentence.
 
 | Item | Owner |
 | --- | --- |
-| Approve each statement | Maintainer, #1609 |
+| Approve Paper A's statements, and Paper B's again if they change before the journal submission | Maintainer, #1609 |
 | Quote the AMS competing-interest and funding wording | #1609 |
 | Record the source of the T1 temperature subset | #1643, #1644 |
 | Record that both Palmer transcription passes were AI work, and how the second pass was kept from the first | Maintainer, #1609 |
