@@ -343,7 +343,7 @@ Deposit the tarball and `SHA256SUMS`, list the software version DOI and the fixt
 
 ## Draft Availability Statement for manuscript 2
 
-The preprint has its own statement, approved on 2026-12-29: [`availability.tex`](https://github.com/monocongo/climate_indices/blob/main/paper/palmer/sections/availability.tex). It names release 3.4.1 and the commit with the records, and says that the bundle and fixtures DOIs come later. The draft below is for the journal version.
+The preprint has its own statement, approved on 2026-12-29: [`availability.tex`](https://github.com/monocongo/climate_indices/blob/main/paper/palmer/sections/availability.tex). It names release 3.4.1 and the commit with the records, and says that the records and fixtures will be deposited with a DOI before the journal submission. The draft below is for the journal version.
 
 The venue is open ([#1812](https://github.com/monocongo/climate_indices/issues/1812)). The [portfolio](portfolio.md) records the AMS rule, from a search summary that it has not confirmed against the AMS page: archive data and software in FAIR-aligned repositories and cite them with persistent identifiers in an Availability Statement after the Acknowledgments. A GMD submission would call it "Code and data availability" and ask for the same content. Angle brackets are values still to be filled in; the software DOIs are under [Identifiers](#identifiers).
 
