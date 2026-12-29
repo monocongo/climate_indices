@@ -179,6 +179,16 @@ def test_a_failing_division_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
     assert caught.value.__notes__ == ["division 0101"]
 
 
+def test_a_division_that_cannot_be_calibrated_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    def without_passes(*arguments: object, **options: object) -> SimpleNamespace:
+        return SimpleNamespace(status="no fit")
+
+    monkeypatch.setattr("climate_indices.drought._palmer_selfcal.self_calibrated_palmer", without_passes)
+    with pytest.raises(ValueError, match="cannot calibrate this division: 'no fit'") as caught:
+        study.division_stages("E2", "0101", 6.0, None)
+    assert caught.value.__notes__ == ["division 0101"]
+
+
 # --- the hypotheses, on made-up arrays ------------------------------------------------------------
 
 

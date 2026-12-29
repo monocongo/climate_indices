@@ -188,7 +188,7 @@ def new_core(precips: np.ndarray, pet: np.ndarray, awc: float) -> tuple[Program,
 
     result = calibrate(recursion=record)
     if not passes:
-        raise SystemExit(f"the new core cannot calibrate this division: {result.status!r}")
+        raise ValueError(f"the new core cannot calibrate this division: {result.status!r}")
 
     def rescale(factors: Factors, recurse: Recurse) -> np.ndarray:
         def recursion(anomalies: np.ndarray, duration_factors: Any) -> Any:
