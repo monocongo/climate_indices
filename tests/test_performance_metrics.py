@@ -40,7 +40,7 @@ def log_capture():
 
         # copy formatter from the configured handler
         if root.handlers:
-            original_handler = root.handlers[0]
+            original_handler = root.handlers[-1]
             handler.setFormatter(original_handler.formatter)
             root.handlers = [handler]
 

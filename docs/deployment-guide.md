@@ -274,6 +274,19 @@ dev = [
 ## Monitoring and Observability
 
 ### Structured Logging
+
+Importing `climate_indices` leaves the application's logging settings intact.
+Call `configure_logging()` to add a standard error handler and set the root
+level. Existing console handlers can produce duplicate output.
+
+```{testsetup} deployment-logging
+import logging
+
+_root = logging.getLogger()
+_previous_level = _root.level
+_previous_handlers = _root.handlers[:]
+```
+
 ```{testcode} deployment-logging
 from climate_indices import configure_logging
 import logging
@@ -291,15 +304,15 @@ import logging
 
 _root_logger = logging.getLogger()
 assert _root_logger.level == logging.INFO
-assert type(_root_logger.handlers[0].formatter.processors[-1]).__name__ == "JSONRenderer"
+assert type(_root_logger.handlers[-1].formatter.processors[-1]).__name__ == "JSONRenderer"
 ```
 
 ```{testcleanup} deployment-logging
-from climate_indices.logging_config import _reset_logging_for_testing, get_logger
+from climate_indices.logging_config import _reset_logging_for_testing
 
-# put the import-time configuration back, so that later examples do not log to stdout
+_root.handlers = _previous_handlers
+_root.setLevel(_previous_level)
 _reset_logging_for_testing()
-get_logger("docs")
 ```
 
 Logs go to standard error; redirect it to write them to a file.

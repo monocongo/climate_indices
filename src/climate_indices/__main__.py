@@ -35,11 +35,11 @@ from climate_indices._units import _convert_precipitation_units, _convert_temper
 from climate_indices.cf_metadata_registry import _spi_zero_handling_attributes, output_scale_key
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import ConvergenceError, InsufficientDataError
+from climate_indices.logging_config import configure_logging
 from climate_indices.validation import DatasetLayout, detect_dataset_layout, expected_dimensions
 from climate_indices.xarray_adapter import _report_effective_calibration_years
 
-# Retrieve logger and set desired logging level
-_logger = utils.get_logger(__name__, logging.INFO)
+_logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -2876,6 +2876,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     --var_name_precip prcp
     --output_file_base ~/data/test/spi/nclimgrid_lowres
     """
+    if argv is None:
+        configure_logging()
     try:
         # log some timing info, used later for elapsed time
         start_datetime = datetime.now()
