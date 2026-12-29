@@ -4,8 +4,8 @@ The numbers are transcribed from Tables 1-6, 9, 12, 13 and 16 of Palmer, W. C. (
 *Meteorological Drought*, U.S. Weather Bureau Research Paper No. 45, in
 ``tests/fixture/palmer_literature/``. The tolerances, the hypotheses and the printing
 inconsistencies found in the paper are described in that directory's README. They were
-committed before any library comparison was run; the README records the two corrections made
-after the first run, and the 0.01 and 0.02 tolerances did not change.
+committed before any library comparison was run; the README records the corrections made after
+the first run and the inconsistencies found later. The 0.01 and 0.02 tolerances did not change.
 
 Three kinds of test live here:
 

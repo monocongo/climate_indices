@@ -219,7 +219,8 @@ The largest are -0.88 (November 1948), +0.40 (August 1952), +0.35 (July 1891) an
 the other eleven are at most 0.10. With each carried forward, 12 months are left: one sign misprint (April 1887, -0.84 for
 +0.84), seven selections (February 1910, October and November 1911 and December 1914, where Palmer
 keeps X3, and February to April 1932, where he keeps X1), three at the end of the record (October to
-December 1962) and one unexplained cell (October 1909, 0.33 for 0.07).
+December 1962) and one unexplained cell (October 1909, 0.33 for 0.07). It fits none of these categories; the
+month-to-month check shows that the next month does not use the printed 0.33.
 
 **The establishment threshold.** On the same Z the Wells recursion is within 0.02 in 735 Kansas
 months. For Iowa the printed X is nearer the pdi.f recursion in 9 of the 19 months where the two
