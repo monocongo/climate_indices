@@ -1,11 +1,10 @@
-% budget: 1785
+% budget: 1890
 % Sources: tests/fixture/palmer_literature/README.md, VALIDATION.md, docs/research/reference-papers/pdi-f-fidelity.md, docs/research/reference-papers/palmer-comparison.md.
 % Figure 2 (#1895) and Table 5 use the stored post hoc pdi.f per-process results.
 % #1942 is the later build that isolates the pdi.f carry-over. The comparison on NCEI's inputs and the variants of JonKing93/pdsi are in palmer-matched-inputs.md.
-% ledger-allow: 1 2 3 12 1889 1887 1890 1891 1895 1930 1933 1934 1962 1998 2022 0.005 0.0051 0.05 0.01 0.02 0.5 28 1900 1633
+% ledger-allow: 1 2 3 12 100 1889 1887 1890 1891 1895 1930 1933 1934 1962 1998 2022 0.005 0.0051 0.05 0.01 0.02 0.5 28 1900 1633
 \section{Validation}\label{sec:validation}
 We compare the standard path against four kinds of reference.
-Each is reported under the evidence class that \texttt{VALIDATION.md} gives it, and no comparison below changes a class.
 Printed worked examples give stage-level evidence.
 On the registered inputs, the operational nClimDiv product gives qualified independent external-product validation.
 The public \texttt{pdi.f} and one further implementation give a cross-implementation comparison, pre-registered under the tag \texttt{prereg/1633-1} before the runs.
@@ -15,12 +14,11 @@ For the ``same class'' criterion, the maximum absolute difference must not excee
 \subsection{Printed worked examples}
 \citet{palmer1965} prints worked examples with their intermediate columns.
 We transcribed ten tables twice from the scan, the second pass blind.
-Before comparing results we checked column sums, identities such as $d = P - \hat P$, and recurrences.
-The print contains arithmetic inconsistencies.
-We left them uncorrected in the transcription and handled each in the tests.
-The tolerances were fixed from the print precision before the library was run: 0.01~in for the water balance and 0.02 for $X$; the bounds for the other stages propagate the rounding of the printed inputs, and one of them was corrected once after the first run for a rounding that the print documents.
+Arithmetic checks before the comparison found inconsistencies in the print; we left them uncorrected and handled each in the tests.
+The tolerances were fixed from the print precision before the library was run: 0.01~in for the water balance and 0.02 for $X$; the bounds for the other stages propagate the rounding of the printed inputs, and two of them were widened after the first run for roundings that the print documents.
 
-Starting each month from the printed state, the water balance agrees within 0.01~in.\ for \ledger{literature-water-balance-months-within} of \ledger{literature-water-balance-months} months.
+The committed test ran the water balance through all \ledger{literature-water-balance-months} months. It fails: the run drifts from the print by up to \ledger{literature-water-balance-drift}~in.
+Restarted each month from the printed state, the water balance agrees within 0.01~in.\ for \ledger{literature-water-balance-months-within} of \ledger{literature-water-balance-months} months.
 Print rounding fully explains none of the other three: in each, Palmer prints a smaller loss than his printed inputs imply.
 Allowing also for the four-place rounding of each printed coefficient, the CAFEC coefficients lie inside the interval that the rounding of the printed means implies in \ledger{literature-coefficient-cases-within} of \ledger{literature-coefficient-cases} testable cases.
 The normalization of $K$, and $\hat P$, $d$ and $Z$, agree within propagated print rounding.
@@ -34,7 +32,7 @@ Palmer also prints $d$ and $X$ for whole records.
 From his $d$ and $K$ for western Kansas, 1887 to 1962, the recursion reproduces $X$ within 0.02 in \ledger{literature-kansas-months-within} of \ledger{literature-kansas-months} months; a draft count was known when the rules of this test were fixed.
 Most of the others follow slips in the print that persist until the spell ends.
 With these allowed for, Palmer's table keeps the established index in four months, and the wet candidate in three, where his written rule assigns the other candidate; \texttt{pdi.f} and the library follow the written rule.
-For central Iowa, 1930 to 1962, the count is \ledger{literature-iowa-months-within} of \ledger{literature-iowa-months} with two misprinted departures corrected, and we did not trace the rest.
+For central Iowa, 1930 to 1962, the count is \ledger{literature-iowa-months-within} of \ledger{literature-iowa-months} with two misprinted departures corrected (\ledger{literature-iowa-printed-months-within} as printed), and we did not trace the rest.
 This is stage-level evidence, not a full-series validation from climate data.
 
 \subsection{The operational nClimDiv product}
@@ -58,13 +56,14 @@ Despite the name, library and product probably share a lineage, because the stan
 
 \subsection{The public NCEI program, statement by statement}
 The public NCEI program is the reference code of the lineage that the standard path follows, so we compared the two statement by statement and month by month.
-We checked the public file \url{https://www.ncei.noaa.gov/pub/data/nidis/software/ncei/palmer/pdi.f} against the full digest in the build script (abbreviated in Table~\ref{tab:implementations}).
-We gave both the same precipitation and PE, with PE equal to that of \texttt{pdi.f} from its 1998 constants, and compiled the program in double precision with gfortran.
+We checked the public file \url{https://www.ncei.noaa.gov/pub/data/nidis/software/ncei/palmer/pdi.f} against the full digest in the build script.
+We gave both the same precipitation and PE, with PE equal to that of \texttt{pdi.f} from its 1998 constants, and compiled the program in double precision with gfortran. The builds change its date limits and, to supply PE and write every digit, its input and output, but no other arithmetic.
 A static map assigns every statement block of the file, from the water balance to the final assignment, to the code that does the same arithmetic, and marks each exception as a recorded divergence.
 
 The Z-Index agrees with this build in every division (Figure~\ref{fig:stage-chain}), to about \ledger{h1a-z-max-d-short} (Table~\ref{tab:hypotheses}).
 In a separate comparison across library revisions we ran one division per process.
 The water balance, coefficients, $K$ and departure agree to about \ledger{fidelity-stage-max-diff-short}.
+In the single precision that the file declares, one division departs from this build by up to \ledger{fidelity-single-max} PDSI units over \ledger{fidelity-single-months} months, because the probability that a drought has ended falls on either side of 100\%; no other division differs by more than 0.005.
 Before the end-of-record changes of Section~\ref{sec:implementation}, the largest difference over PDSI, PHDI and PMDI was \ledger{fidelity-before-flush-max-diff-short}.
 Afterwards, \ledger{perproc-pdsi-per-process-months} PDSI, \ledger{perproc-phdi-per-process-months} PHDI and \ledger{perproc-pmdi-per-process-months} PMDI months differ by more than \ledger{perproc-tolerance}.
 All lie in the last two years of the record, and each is attributed, by library revision, to one of the two decisions that depart from the file.
@@ -79,22 +78,23 @@ Clearing the $X_2$ array before each division makes the one-process and per-divi
 Without that reset, PDSI differs by more than \ledger{perproc-tolerance} in \ledger{isolation-one-process-pdsi-months} months of \ledger{isolation-one-process-pdsi-divisions} divisions, with identical Z-Index.
 The library computes each division alone and shows no such dependence.
 This follows from the source, because arrays of a main program keep their values; our month counts come from one compiler on one platform.
+Reversing the order of the divisions changed \ledger{isolation-reversed-pdsi-months} PDSI months.
 In the published build, one process and one process per division give a different Palmer category in \ledger{isolation-class-rerun} PDSI months.
-The operational product does not show this dependence.
+The operational product does not show this dependence, and NCEI's later program clears the arrays for each division.
 With NCEI's current inputs the two configurations of the published build give different PDSI values in \ledger{matched-isolation-months} months from 1895 to 2022. The product has the per-division value in all of them and the one-process value in none.
 This post hoc evidence is indirect, because NCEI has not said which program it runs.
 
 The skipped update was documented before this study.
-The Wells C++ provides a flag that, according to its help text, reproduces ``the bug found in the FORTRAN program'': X2 keeps the previous month's value in that month, where the default recomputes it.
+The Wells C++ provides a flag that, according to its help text, reproduces ``the bug found in the FORTRAN program'': X2 keeps the previous month's value in that month, where the default recomputes it \citep[see also][]{wells2003}.
 We did not find the carry-over between divisions described in \citet{wells2004}, \citet{jacobi2013}, \citet{heddinghaus1991} or the Wells C++, and we make no claim of novelty.
 
 \subsection{Other implementations, stage by stage}
 We ran the water-balance and recursion functions of the MATLAB tool \texttt{JonKing93/pdsi} (Table~\ref{tab:implementations}; \url{https://github.com/JonKing93/pdsi/tree/9a636117577f476a93f206897fb91dc94d4eddc2}) unmodified under GNU Octave on the same inputs.
 Its main function computes its own PE, so a driver of ours repeats its coefficient, $K$ and $Z$ steps with the supplied PE.
-Its constants and spell logic read like the NCEI lineage.
+Its constants are those of the NCEI program, but its recursion differs: with no established spell it takes the larger candidate, and it has no near-normal ending.
 Its documentation credits a script by Dave Meko but does not say what that script was based on, so its independence from \texttt{pdi.f} is not established.
 Table~\ref{tab:first-stage} reports exploratory attribution to the first compared stage outside the equivalence tolerance.
-No difference above reporting precision remained unattributed.
+Every difference above reporting precision has a first differing stage, which locates it but does not explain it.
 
 Against double-precision \texttt{pdi.f} with supplied PE, all stages through the Z-Index agree within tolerance. The first difference is in the recursion: the PDSI in \ledger{attr-library-python-pdsi--pdi-f-supplied-dp-pdsi} divisions and the PMDI in \ledger{attr-library-python-pdsi--pdi-f-supplied-dp-pmdi}.
 Against \texttt{JonKing93/pdsi}, the first difference is in the water balance or the coefficients in all \ledger{attr-library-python-pdsi--jonking93-divisions} divisions, most often at the potential recharge or the potential loss, so $K$ and $Z$ differ as well.
@@ -104,10 +104,9 @@ Three rules of the package account for most of this (post hoc).
 It records a soil-moisture loss that can be negative, forms one ratio of demand to supply per site instead of one per calendar month, and computes the calibration years in a separate water balance and spin-up.
 With the library's recursion on its Z-Index, flooring the loss alone reduces the largest PDSI difference from \ledger{jk-as-published-library-max-d} to \ledger{jk-loss-floored-library-max-d}, and removing all three rules reduces the median mean absolute difference from \ledger{jk-as-published-library-mae} to \ledger{jk-all-three-library-mae} and the largest to \ledger{jk-all-three-library-max-d}; we did not trace the rest.
 On NCEI's inputs its PDSI falls in the product's category in \ledger{jk-as-published-ncei-same}\% of months in the median division, and in \ledger{jk-all-three-ncei-same}\% without the three rules.
-Disagreement does not establish which implementation is correct.
 
 \begin{table}[htbp]
-\caption{Implementations and configurations. P0 uses native inputs and P1 uses supplied PE.}\label{tab:implementations}
+\caption{Implementations and configurations. P0 uses native inputs and P1 uses supplied PE. Only the published \texttt{pdi.f} was run on its own PE, a reduction of the registered scope.}\label{tab:implementations}
 \footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table1-implementations.tex}
 \end{table}

@@ -49,6 +49,7 @@ EXPECTED_KEYS = frozenset(
         "vonk2025",
         "vose2014",
         "vremec2024",
+        "wells2003",
         "wells2004",
         "wmo1090",
     }

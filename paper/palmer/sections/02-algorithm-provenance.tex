@@ -4,7 +4,7 @@
 \section{Algorithm and provenance}\label{sec:algorithm}
 
 \subsection{The computation, step by step}
-The standard path takes monthly precipitation $P$, potential evapotranspiration (PE) and the soil's available water capacity (AWC), and follows \citet{palmer1965} in five stages.
+The standard path takes monthly precipitation $P$, PE and the soil's available water capacity (AWC), and follows \citet{palmer1965} in five stages.
 The provenance record links each step to the library code, the corresponding \texttt{pdi.f} statements and the published equations where available.
 
 \emph{Water balance.}
@@ -62,7 +62,7 @@ Otherwise it takes $X_3$ unless $0<P_e<100$.
 In that interval it takes $(1-P_e/100)\,X_3 + (P_e/100)\,X_j$, with $X_j$ the candidate of the opposite sign.
 The PHDI takes $X_3$ when nonzero and the PDSI otherwise.
 \citet[p.~33]{palmer1965} and \citet[p.~1104]{alley1984} describe the backtracking, and \citet{karl1986} describes the PHDI.
-\citet[p.~243]{heddinghaus1991}, to whom NCEI attributes the PMDI, describe its probability weighting in words, for an operational weekly index.
+\citet[p.~243]{heddinghaus1991}, to whom NCEI's \texttt{divisional-readme.txt} attributes the PMDI, describe its probability weighting in words, for an operational weekly index.
 \citet{alley1984} reports, as operational practice for the PDSI, the choice of the larger candidate when $X_3=0$.
 The remaining details, among them the PHDI formula and the PMDI's rule for ties, are taken from the reference code.
 
@@ -75,18 +75,16 @@ The library's Wells port tests the end probability without the separate near-nor
 It offsets the Z-Index by half the fitted slope rather than the printed 0.15.
 It recomputes the dry candidate in the month a wet spell becomes established, where \texttt{pdi.f} skips that update.
 It uses a tolerance for the abatement sum and end probability but tests candidates for zero exactly.
-The two give different indices from the same Z-Index.
 The published thresholds represent different methods, and this comparison does not establish either as correct.
 The standard path, \texttt{pdsi()}, follows the NCEI convention.
 The recursion of \citet{wells2004} appears here only as the second lineage against which Section~\ref{sec:divergence} measures the first.
 
 \subsection{Provenance, licence and public code}
 The trace also records where the code follows \texttt{pdi.f} against a published form, for example the denominator of the potential loss when the capacity is below the surface layer, and where it follows Palmer against a secondary source.
-The repository records each disposition.
+The repository records a disposition for each, some still proposed.
 
-The provenance of the code is as follows.
 The standard path follows the NCEI \texttt{pdi.f} lineage.
-It was ported in 2017 \citep{adams2018} from code obtained from NCEI or drought.gov, including a translation of \texttt{pdinew.f}, and re-added in 2023 as a translation of NCEI's \texttt{pdi.f}; the exact file version is not confirmed.
+The library was presented by \citet{adams2018}. According to its Git history, this path was ported in 2017 from code obtained from NCEI or drought.gov, including a translation of \texttt{pdinew.f}, and re-added in 2023 as a translation of NCEI's \texttt{pdi.f}; the exact file version is not confirmed.
 In release 3.4.1 the self-calibrating path follows the recursion of \citet{wells2004}.
 It was written with reference to the source of \texttt{Sibada/scPDSI} (GPL-3), a port of the authors' C++, and is not a clean-room implementation.
 The primary licence of \texttt{climate\_indices} is BSD-3-Clause.
@@ -97,5 +95,5 @@ A clean-room rewrite of its core has since replaced it in the repository (issue 
 The extent of such a trace depends on the material that is public.
 NCEI releases \texttt{pdi.f} ``as is'', and we found no licence statement for the file. The accompanying drought.gov page (\url{https://www.drought.gov/data-maps-tools/drought-indices-fortran-spi-pdsi}) explains that the code ``is not an exact copy of what is run on NCEI's internal servers''.
 Other implementations were less accessible.
-We did not obtain the MATLAB tool of \citet{jacobi2013}. One public Perl package did not run as published. The original C++ of \citet{wells2004} carries no licence statement that we found.
+We did not obtain the MATLAB tool of \citet{jacobi2013}. One public Perl package, \texttt{libperl-cpc-palmer}, did not run as published. The original C++ of \citet{wells2004} (\url{https://greenleaf.unl.edu/downloads/scPDSI.zip}) carries no licence statement that we found.
 These gaps limit what an outside reader can verify. They are not evidence of error in any of these products.

@@ -1,6 +1,6 @@
-% budget: 695
+% budget: 710
 % Sources: docs/architecture.md (optional Rust backend), docs/adr/0030-palmer-end-of-record-flush.md.
-% ledger-allow: 1 1e-10 0.01 0030 2022 2026
+% ledger-allow: 1 3.3 1e-10 0.01 0030 2022 2026
 \section{Implementation}\label{sec:implementation}
 
 \subsection{Python reference path and vectorized block path}
@@ -19,6 +19,7 @@ Three decisions, recorded in ADR-0030 in the repository, set the library apart f
 At the end of a record \texttt{pdi.f} flushes the months still undecided.
 A stale high-water mark makes it rewrite months that a closed spell had already resolved, and, for a record that ends in December, it gives every flushed month the PMDI of the final month.
 The library flushes only the months still pending and gives each its own PMDI; these two are deliberate departures.
+Earlier releases of the library shared both behaviours, which we recorded as defects and corrected in release 3.3.0.
 The third decision is a correction toward \texttt{pdi.f}: the recursion stops at the last real month of a record that ends before December, as \texttt{pdi.f} does, and the padding of the final calendar year never enters it.
 Without the first, appending data to a record could change months that a spell had resolved long before.
 NCEI's later program, \texttt{pdi\_v2.f90}, corrects the second behaviour but keeps the first, and the operational product agrees with it on both.
@@ -29,8 +30,7 @@ Section~\ref{sec:validation} measures the months they change.
 \subsection{Rust kernels}
 An optional compiled backend ports the loops and state machines of the Palmer family: the water balance, $K'$ and $\bar D$, the raw Z-Index and the spell recursion.
 Python uses NumPy for the CAFEC ratios, the ratio inside $K'$ and the normalization of $K$.
-The kernels form a pure-Rust crate that has no Python dependency.
-A second crate contains the bindings and no algorithm.
+The kernels form a pure-Rust crate; a second crate holds the Python bindings.
 
 A single module imports the extension conditionally.
 Without the extension, every computation runs in Python. Both backends share the public API and numerical contract.
@@ -43,7 +43,7 @@ The Rust kernel runs the same state machine one cell at a time, with the same br
 The Python functions remain directly testable and serve as the oracle for the kernels until a separate decision retires them.
 
 \subsection{Numerical contract}
-The registry sets both relative and absolute tolerances to $1\times10^{-10}$.
+The library's kernel registry sets both relative and absolute tolerances to $1\times10^{-10}$.
 The parity tests also require matching signs, zeros and NaN positions.
 The recursion branches on exact comparisons with zero and on fixed thresholds.
 A difference of one unit in the last place upstream of such a comparison could therefore change the branch taken and move an index by much more than the tolerance, and agreement on one set of inputs does not exclude that on another.

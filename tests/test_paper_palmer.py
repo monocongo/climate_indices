@@ -100,8 +100,8 @@ def test_the_manuscript_is_within_its_budgets() -> None:
     rows, problems = wordcount.report()
     assert problems == []
     assert len(rows) == 13
-    # README.md: "The budgets sum to 7,402 words"; the availability statement is outside the limit.
-    assert sum(budget for name, _, budget in rows if name != "availability.tex") == 7402
+    # README.md: "The budgets sum to 7,500 words"; the availability statement is outside the limit.
+    assert sum(budget for name, _, budget in rows if name != "availability.tex") == 7500
 
 
 def test_committed_manuscript_passes_word_count_gates() -> None:

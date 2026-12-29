@@ -346,6 +346,13 @@
       "pages": "7083-7103",
       "checked": "2026-11-22"
     },
+    "wells2003": {
+      "check": "record",
+      "record_url": "https://greenleaf.unl.edu/downloads/scPDSI_Manual.pdf",
+      "record_states": "Title page: 'PDSI Users Manual, Version 2.0, Nathan Wells, National Agricultural Decision Support System, University of Nebraska-Lincoln, July 15, 2003'. 17 pages, SHA-256 2da8b858163d205d8d54c4ef5e30807cfad73477c9db3b7d400f5df38a8662c9. The section 'Bugs' (p. 17) gives the 0.011 tolerance and the causes of the remaining differences. No DOI.",
+      "year": "2003",
+      "checked": "2026-12-29"
+    },
     "wells2004": {
       "check": "crossref",
       "doi": "10.1175/1520-0442(2004)017<2335:aspdsi>2.0.co;2",

@@ -168,7 +168,8 @@ def _field_problem(key: str, label: str, value: str, recorded: object) -> str | 
         if value:
             return f"{key}: {label} {value!r} is not in the record"
         return None
-    if value.replace("--", "-") == str(recorded).replace("--", "-"):
+    # ametsocV6.bst puts a thin space into a run of five digits, so an article number holds an empty group: D12{}115.
+    if value.replace("--", "-").replace("{}", "") == str(recorded).replace("--", "-"):
         return None
     return f"{key}: {label} {value!r} != record {recorded!r}"
 

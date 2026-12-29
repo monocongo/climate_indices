@@ -1,10 +1,10 @@
-% budget: 396
+% budget: 410
 % Sources: docs/research/reference-papers/gridded-palmer-conus.md. The second-machine rerun is #1639.
 \section{Demonstration at CONUS scale}\label{sec:demonstration}
 % ledger-allow: 1 1981 2024 2022 2012 6 64
 The same open implementation also supports applications that need finer spatial detail than the climate divisions provide.
 We computed the standard indices at \ledger{conus-land-cells} land cells across the contiguous United States (CONUS).
-We used monthly nClimGrid precipitation and temperature (\url{https://doi.org/10.7289/V5SX6B56}), Thornthwaite potential evapotranspiration and available water capacity from the upper metre of the gridded National Soil Survey Geographic Database (\url{https://doi.org/10.5066/P9TI3IS8}), with a floor of 1~in.
+We used monthly nClimGrid precipitation and temperature (\url{https://doi.org/10.7289/V5SX6B56}), Thornthwaite potential evapotranspiration and available water capacity of the upper metre from the U.S. Geological Survey soil-properties dataset, which derives from gridded national soil surveys (\url{https://doi.org/10.5066/P9TI3IS8}), with a floor of 1~in.
 The whole analysis window, January 1981 through December 2024, served as the calibration period.
 The standard calculation completed at every land cell.
 
@@ -18,10 +18,10 @@ Close tracking in time can thus coexist with substantial differences in severity
 Computing an index before spatial averaging changes the order of nonlinear operations, and the two products also differ in PE formulation, soil constants, start date, calibration period and perhaps climate data. 
 The calibration period accounts for most of the mean difference.
 When we ran the library on NCEI's divisional inputs and changed only the calibration years to those of the grid, the mean difference of each division followed that of the grid ($r=\ledger{calibration-only-r}$, slope \ledger{calibration-only-slope}), and the median absolute mean difference that remained was \ledger{calibration-only-left}, against \ledger{calibration-only-grid-mean} for the grid.
+For the median absolute difference that Fig.~\ref{fig:divisions} maps, calibration alone gives a median of \ledger{calibration-only-median-abs}, against \ledger{conus-pdsi-mad-median-short}.
 We did not separate the other effects.
 
 We repeated the calculation on Linux x86-64 using the same frozen source files as on macOS arm64; each machine prepared its own inputs from them.
-The two study revisions and their environments are recorded in the run manifests.
 At the compared land cells, \ledger{machine-total} stored single-precision values differed across the four series, comprising \ledger{machine-pdsi} PDSI, \ledger{machine-phdi} PHDI, \ledger{machine-pmdi} PMDI and \ledger{machine-zindex} Z-Index values.
 The maximum absolute difference was \ledger{machine-max-short}. This is numerical agreement at storage precision, with no claim of bitwise identity or comparison outside the land mask.
 

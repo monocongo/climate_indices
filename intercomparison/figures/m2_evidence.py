@@ -20,6 +20,7 @@ def _printed(ledger: Ledger) -> None:
             r"H1 water balance \| One month from the printed start state: reproduced within 0\.01 in in "
             r"(\d+) of (\d+) months",
         ),
+        ("water-balance-drift", r"H1 water balance \| .*? drifts from the print by up to (\d+\.\d+)"),
         ("coefficient-cases", r"H2 coefficients \| (\d+) of (\d+) testable"),
         ("x-months", r"H5 X, pdi\.f lineage \| Within 0\.02 of the printed X in (\d+) of (\d+) months"),
         (
@@ -27,15 +28,21 @@ def _printed(ledger: Ledger) -> None:
             r"H7 full tables, main benchmark \| Within 0\.02 of the printed X in (\d+) of (\d+) western Kansas months",
         ),
         ("iowa-months", r"H7 full tables, secondary \| .*?, and in (\d+) of (\d+) with the two misprinted"),
+        (
+            "iowa-printed-months",
+            r"H7 full tables, secondary \| Within 0\.02 of the printed X in (\d+) of (\d+) central",
+        ),
         ("threshold-months", r"H7 establishment threshold \| .*? in (\d+) of (\d+) western Kansas months"),
         ("iowa-threshold-months", r"H7 establishment threshold \| .*? in (\d+) of (\d+) central Iowa months"),
+        ("iowa-printed-threshold-months", r"H7 establishment threshold \| .*?\((\d+) of (\d+) as printed\)"),
         ("wells-months-differing", r"H6 X, Wells lineage \| Differs from the printed X in (\d+) further months"),
     ):
         match = re.search(rf"^\| {pattern}", record, re.MULTILINE)
         if not match:
             raise SystemExit(f"missing worked example result: {key}")
         for suffix, value in zip(("-within", "") if match.lastindex == 2 else ("",), match.groups(), strict=True):
-            ledger.derive(f"literature-{key}{suffix}", int(value), value, [path], match[0].removeprefix("| "))
+            number = float(value) if "." in value else int(value)
+            ledger.derive(f"literature-{key}{suffix}", number, value, [path], match[0].removeprefix("| "))
 
     path = ROOT / "docs/algorithm_refs/palmer-provenance.md"
     rows = re.findall(r"^\| (\d+) \|", ledger.text(path, "refimpl-26-provenance"), re.MULTILINE)
@@ -57,11 +64,18 @@ def _fortran(ledger: Ledger) -> None:
         "fidelity-before-flush-max-diff", before, sig(before, 3), [path], "Max R0 max_abs of PDSI, PHDI, PMDI"
     )
 
+    metric = "pdi_f_builds.single_vs_double_per_process.pdsi"
+    single = results["pdi_f_builds"]["single_vs_double_per_process"]["pdsi"]
+    ledger.add("fidelity-single-max", single["max_abs"], f"{single['max_abs']:.1f}", path, f"{metric}.max_abs")
+    months = single["months_over_reporting_precision"]
+    ledger.add("fidelity-single-months", months, str(months), path, f"{metric}.months_over_reporting_precision")
+
     path = FIDELITY / "isolation.json"
     data = ledger.json(path, "refimpl-48-isolation")
     for key, metric in (
         ("one-process-pdsi-months", "one_process_vs_per_division.pdsi.months_over_tolerance"),
         ("one-process-pdsi-divisions", "one_process_vs_per_division.pdsi.divisions_over_tolerance"),
+        ("reversed-pdsi-months", "forward_vs_reversed_division_order.pdsi.months_over_tolerance"),
         ("update-restart-months", "x2_rule_in_the_establishing_month.zero_vs_updated.months"),
         ("class-original", "expectations.as_published/pdsi_class_changes/upper_inclusive.expected"),
         ("class-rerun", "expectations.as_published/pdsi_class_changes/upper_inclusive.observed"),

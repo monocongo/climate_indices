@@ -1,9 +1,8 @@
-% budget: 375
+% budget: 360
 % The grid timing settings are from benchmarks/README.md.
 % ledger-allow: 1991 2020
 % Sources: docs/research/reference-papers/palmer-performance.md.
 \section{Performance}\label{sec:performance}
-An open implementation is of practical use only if it is fast enough for routine work.
 For a user with many series, run time depends on how the series are grouped as well as on the backend.
 Table~\ref{tab:performance} separates the cost of calling the library once per series from that of processing a spatial block in a single call.
 The Rust times require NumPy's floating-point error policy to be \texttt{ignore}; under NumPy's default, \texttt{pdsi()} runs in Python.
