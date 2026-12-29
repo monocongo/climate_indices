@@ -78,7 +78,10 @@ All were re-read at 600 dpi (`pdftoppm -r 600`): the CSV matches the page.
 | Table 12, June 1890, Z/3 | -0.94 | -2.92 / 3 = -0.97. Z itself is right: Table 5 d x Table 3 K = -2.28 x 1.28 = -2.92 | The printed dX2 (-0.84) uses -0.94, so the slip carries into X2 and then X3. |
 | Table 12, July 1891, Z/3 | 1.74 | 4.22 / 3 = 1.41. Z itself is right: Table 5 d x Table 3 K = 3.06 x 1.38 = 4.22 | The printed dX3 (1.46) and X3 (4.21) use 1.74, so the slip carries into X3. |
 
-An earlier version of this list named Z as the wrong value in those two rows.
+An earlier version of this list named Z as the wrong value in those two rows. The signed list
+[`author-check/tables-1-2-3-4-9-12.md`](author-check/tables-1-2-3-4-9-12.md), kept unchanged, repeats that
+error in its note above Table 12 (Z of -2.82 and 5.22) and in its `†` marks on the two Z cells. Z is right
+there; Z/3 is the misprint.
 
 ## Hypotheses and tolerances (committed before any library comparison was run)
 
@@ -182,7 +185,7 @@ and the d of its month: `0.897 X(i-1) + Z/3` if the spell goes on, or `Z/3` if X
 | Table 5 for 1958-1962 and Table 6 for 1930 and 1958-1962 (132 cells) | yes | yes | none | yes |
 | Tables 13 and 16 (1,308 cells) | yes | yes | 40 months, against Table 12 | yes, except the first month of each |
 
-**Corrections to the pre-registered bounds, made after the first run.** One bound omitted a
+**Corrections to the pre-registered bounds, made after the first run.** Two bounds omitted a
 rounding that the paper itself documents, and one count was mis-stated; the tolerances (0.01,
 0.02) are unchanged.
 
@@ -190,6 +193,10 @@ rounding that the paper itself documents, and one count was mis-stated; the tole
   P-hat is the sum of four products each rounded to 0.01. The first-run bound left those four
   roundings out, so June 1933 measured 0.0142 against 0.0066 and missed by 0.0076; the committed
   bound adds `4 x 0.005`. The audit already confirms the footnote holds.
+* H2: the rule above takes only the rounding of the means. The test, committed with the first results,
+  also allows for the four-place rounding of the printed coefficient (0.00005). Without it 90 of the 92
+  values lie inside, not 91: western Kansas September beta, printed 0.0009, falls below 0.000908. This
+  item was missing here until 2026-12-29.
 * H2: the number of coefficient-months whose interval is defined is 92 (not the 93 first
   written down).
 
