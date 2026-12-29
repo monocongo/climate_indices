@@ -195,6 +195,95 @@ class TestLogLevelResolution:
         assert isinstance(automatic_handler.formatter, structlog.stdlib.ProcessorFormatter)
         assert isinstance(automatic_handler.formatter.processors[-1], structlog.processors.JSONRenderer)
 
+    @pytest.mark.parametrize("old_stream_closed", [False, True])
+    def test_explicit_configure_writes_to_the_current_stderr(
+        self, monkeypatch: pytest.MonkeyPatch, old_stream_closed: bool
+    ) -> None:
+        """The first explicit call follows a sys.stderr replaced since automatic configuration."""
+        old_stream, new_stream, later_stream = StringIO(), StringIO(), StringIO()
+        monkeypatch.setattr(sys, "stderr", old_stream)
+        get_logger("test.auto").warning("before")
+        automatic_handler = logging.getLogger().handlers[0]
+        written_before = old_stream.getvalue()
+        assert "before" in written_before
+        if old_stream_closed:
+            old_stream.close()
+
+        monkeypatch.setattr(sys, "stderr", new_stream)
+        configure_logging(log_format="json")
+        get_logger("test.module").warning("after")
+
+        # A later call is ignored, so it does not move the stream either.
+        monkeypatch.setattr(sys, "stderr", later_stream)
+        configure_logging(log_format="json")
+        get_logger("test.module").warning("still there")
+
+        assert logging.getLogger().handlers == [automatic_handler]
+        assert [event["event"] for event in _parse_events(new_stream)] == ["after", "still there"]
+        assert later_stream.getvalue() == ""
+        if not old_stream_closed:
+            assert old_stream.getvalue() == written_before
+
+    def test_explicit_configure_keeps_an_explicit_selection_of_the_original_stderr(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An application-selected original stderr is not mistaken for the untouched default."""
+        old_stream, new_stream = StringIO(), StringIO()
+        monkeypatch.setattr(sys, "stderr", old_stream)
+        get_logger("test.auto")
+        handler = logging.getLogger().handlers[0]
+        handler.setStream(old_stream)
+
+        monkeypatch.setattr(sys, "stderr", new_stream)
+        configure_logging(log_format="json")
+
+        assert handler.stream is old_stream
+
+    def test_explicit_configure_does_not_overwrite_a_concurrent_stream_choice(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A stream selected while configuration runs wins over the stderr update."""
+        old_stream, new_stream, application_stream = StringIO(), StringIO(), StringIO()
+        monkeypatch.setattr(sys, "stderr", old_stream)
+        get_logger("test.auto")
+        handler = logging.getLogger().handlers[0]
+
+        original_set_stream = logging.StreamHandler.setStream
+        first_call_entered = threading.Event()
+        release_first_call = threading.Event()
+        application_call_entered = threading.Event()
+        call_count = 0
+
+        def pausing_set_stream(stream_handler: logging.StreamHandler, stream: StringIO) -> object:
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                first_call_entered.set()
+                assert release_first_call.wait(timeout=5)
+            else:
+                application_call_entered.set()
+            return original_set_stream(stream_handler, stream)
+
+        monkeypatch.setattr(logging.StreamHandler, "setStream", pausing_set_stream)
+        monkeypatch.setattr(sys, "stderr", new_stream)
+
+        configure_thread = threading.Thread(target=configure_logging, kwargs={"log_format": "json"})
+        configure_thread.start()
+        assert first_call_entered.wait(timeout=5)
+
+        application_stream_thread = threading.Thread(target=handler.setStream, args=(application_stream,))
+        application_stream_thread.start()
+        assert application_call_entered.wait(timeout=5)
+        assert application_stream_thread.is_alive()
+
+        release_first_call.set()
+        configure_thread.join(timeout=5)
+        application_stream_thread.join(timeout=5)
+
+        assert not configure_thread.is_alive()
+        assert not application_stream_thread.is_alive()
+        assert handler.stream is application_stream
+
     def test_explicit_configure_does_not_skip_handler_during_emission(self) -> None:
         """Updating the automatic handler during an active emission does not skip a sibling handler."""
         in_emit = threading.Event()

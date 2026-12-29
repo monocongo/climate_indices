@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import threading
-from typing import Literal, cast
+from typing import Literal, TextIO, cast
 
 import structlog
 from structlog.typing import Processor
@@ -30,7 +31,7 @@ LogFormat = Literal["console", "json"]
 # sentinel for distinguishing "no value provided" from "value provided"
 _UNSET = object()
 
-# name of the root handler this module installs, so that a later call can find and replace it
+# name of the root handler this module installs
 _HANDLER_NAME = __name__
 
 # guard against double-configuration
@@ -73,6 +74,41 @@ def _resolve_log_level(log_level: object) -> int:
     return logging.getLevelNamesMapping()[level_str_upper]
 
 
+class _StderrHandler(logging.StreamHandler[TextIO]):
+    """The root handler this module installs, writing to the ``sys.stderr`` of its creation."""
+
+    def __init__(self, formatter: logging.Formatter) -> None:
+        self._application_stream_selected = False
+        super().__init__()
+        self.name = _HANDLER_NAME
+        self.setFormatter(formatter)
+        self._initial_stream = self.stream
+
+    def setStream(self, stream: TextIO) -> TextIO | None:
+        """Select a stream and remember that the application made the selection."""
+        self._application_stream_selected = True
+        return super().setStream(stream)
+
+    def follow_stderr(self) -> None:
+        """Move to the current ``sys.stderr``, unless the application chose a stream itself."""
+        if self._application_stream_selected or self.stream is not self._initial_stream:
+            return
+        # Keep the stream check and update atomic with respect to StreamHandler.setStream().
+        # This preserves an application-selected stream if it races the first explicit setup.
+        self.acquire()
+        try:
+            if self._application_stream_selected or self.stream is not self._initial_stream:
+                return
+            try:
+                # Call the base implementation so this module's own move is not recorded as
+                # an application stream selection.
+                super().setStream(sys.stderr)
+            except ValueError:  # setStream() flushes the old stream, which fails if it was closed
+                self.stream = sys.stderr
+        finally:
+            self.release()
+
+
 def _apply_logging_configuration(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
     """Configure structlog and stdlib root logging handlers."""
     global _LOGGING_CONFIGURED
@@ -103,20 +139,16 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
     if _LOGGING_CONFIGURED:
         # keep the handlers the application added since the automatic configuration; update this
         # module's own handler in place so an active Logger.callHandlers() loop cannot skip one
-        existing_handlers = [h for h in root_logger.handlers if h.name == _HANDLER_NAME]
+        existing_handlers = [h for h in root_logger.handlers if isinstance(h, _StderrHandler)]
         if existing_handlers:
             for existing_handler in existing_handlers:
                 existing_handler.setFormatter(formatter)
+                # the application may have replaced sys.stderr since the automatic configuration
+                existing_handler.follow_stderr()
         else:
-            handler = logging.StreamHandler()
-            handler.name = _HANDLER_NAME
-            handler.setFormatter(formatter)
-            root_logger.addHandler(handler)
+            root_logger.addHandler(_StderrHandler(formatter))
     else:
-        handler = logging.StreamHandler()
-        handler.name = _HANDLER_NAME
-        handler.setFormatter(formatter)
-        root_logger.handlers = [handler]
+        root_logger.handlers = [_StderrHandler(formatter)]
     root_logger.setLevel(resolved_level)
 
     # configure structlog
@@ -148,7 +180,8 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     can be set via parameter, environment variable, or defaults to INFO.
 
     An explicit call replaces automatic import-time configuration; subsequent explicit
-    calls are ignored so the first explicit configuration wins. Handlers that the
+    calls are ignored so the first explicit configuration wins. Logs go to the
+    ``sys.stderr`` that is current at that first explicit call. Handlers that the
     application added to the root logger after the import are kept, so an application
     with its own console handler sees each event twice.
 

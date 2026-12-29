@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The first explicit `configure_logging()` call now writes module-owned root logs to the
+  `sys.stderr` current at that time, while preserving application-selected streams and
+  keeping later explicit calls ignored (#2024).
+
 ## [3.4.1] - 2026-12-26
 
 See the [release notes](docs/release-notes-3.4.1.md) and
