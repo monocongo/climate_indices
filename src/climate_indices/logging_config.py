@@ -85,12 +85,21 @@ class _StderrHandler(logging.StreamHandler[TextIO]):
 
     def follow_stderr(self) -> None:
         """Move to the current ``sys.stderr``, unless the application chose a stream itself."""
-        if self.stream is not self._initial_stream:
+        # nothing to move, so leave the lock alone: a record may be being written
+        if sys.stderr is None or sys.stderr is self.stream or self.stream is not self._initial_stream:
             return
+        # checked again under the (reentrant) lock, so that an application's own setStream()
+        # cannot land between the check and the change and then be overwritten
+        self.acquire()
         try:
-            self.setStream(sys.stderr)
-        except ValueError:  # setStream() flushes the old stream first, which fails if it was closed
-            self.stream = sys.stderr
+            if self.stream is not self._initial_stream:
+                return
+            try:
+                self.setStream(sys.stderr)
+            except (ValueError, OSError):  # setStream() flushes the old stream first: closed or broken pipe
+                self.stream = sys.stderr
+        finally:
+            self.release()
 
 
 def _apply_logging_configuration(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
@@ -123,12 +132,14 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
     if _LOGGING_CONFIGURED:
         # keep the handlers the application added since the automatic configuration; update this
         # module's own handler in place so an active Logger.callHandlers() loop cannot skip one
-        existing_handlers = [h for h in root_logger.handlers if isinstance(h, _StderrHandler)]
+        # matched by name, so that a handler from before a reload of this module is found too
+        existing_handlers = [h for h in root_logger.handlers if h.name == _HANDLER_NAME]
         if existing_handlers:
             for existing_handler in existing_handlers:
                 existing_handler.setFormatter(formatter)
                 # the application may have replaced sys.stderr since the automatic configuration
-                existing_handler.follow_stderr()
+                if isinstance(existing_handler, _StderrHandler):
+                    existing_handler.follow_stderr()
         else:
             root_logger.addHandler(_StderrHandler(formatter))
     else:
@@ -165,7 +176,8 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
 
     An explicit call replaces automatic import-time configuration; subsequent explicit
     calls are ignored so the first explicit configuration wins. Logs go to the
-    ``sys.stderr`` that is current at that first explicit call. Handlers that the
+    ``sys.stderr`` that is current at that first explicit call, unless the application
+    gave this module's handler a stream of its own with ``setStream()``. Handlers that the
     application added to the root logger after the import are kept, so an application
     with its own console handler sees each event twice.
 

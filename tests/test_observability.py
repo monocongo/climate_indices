@@ -224,6 +224,51 @@ class TestLogLevelResolution:
         if not old_stream_closed:
             assert old_stream.getvalue() == written_before
 
+    def test_explicit_configure_keeps_a_stream_set_while_it_moves(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A setStream() from another thread during the move is not overwritten by it."""
+        chosen_stream = StringIO()
+        monkeypatch.setattr(sys, "stderr", StringIO())
+        get_logger("test.auto").warning("before")
+        automatic_handler = logging.getLogger().handlers[0]
+        assert isinstance(automatic_handler, logging.StreamHandler)
+        set_stream = automatic_handler.setStream
+        application = threading.Thread(target=set_stream, args=(chosen_stream,))
+
+        def set_stream_while_application_does(stream: StringIO) -> object:
+            application.start()
+            application.join(timeout=0.2)  # blocks on the handler lock when the move holds it
+            return set_stream(stream)
+
+        monkeypatch.setattr(automatic_handler, "setStream", set_stream_while_application_does)
+        monkeypatch.setattr(sys, "stderr", StringIO())
+        configure_logging(log_format="json")
+        application.join(timeout=5)
+
+        assert automatic_handler.stream is chosen_stream
+
+    def test_explicit_configure_leaves_a_broken_stderr(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A broken pipe while flushing the old stream does not stop the move."""
+
+        class BrokenStream(StringIO):
+            broken = False
+
+            def flush(self) -> None:
+                if self.broken:
+                    raise BrokenPipeError
+                super().flush()
+
+        old_stream, new_stream = BrokenStream(), StringIO()
+        monkeypatch.setattr(sys, "stderr", old_stream)
+        get_logger("test.auto").warning("before")
+        old_stream.broken = True
+
+        monkeypatch.setattr(sys, "stderr", new_stream)
+        configure_logging(log_format="json")
+        get_logger("test.module").warning("after")
+        old_stream.broken = False
+
+        assert [event["event"] for event in _parse_events(new_stream)] == ["after"]
+
     def test_explicit_configure_does_not_skip_handler_during_emission(self) -> None:
         """Updating the automatic handler during an active emission does not skip a sibling handler."""
         in_emit = threading.Event()
