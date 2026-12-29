@@ -4,6 +4,13 @@
 %% The AMS class and bibliography style when both are here, a stand-in otherwise (README.md, "AMS template").
 \input{format}
 \usepackage{booktabs}
+%% A long URL may break anywhere, so that its line is not stretched, but breaks first at a slash, colon or full stop.
+\usepackage{xurl}
+\makeatletter
+\g@addto@macro\UrlBigBreaks{\do\/\do\.}
+\mathchardef\UrlBreakPenalty=\@m
+\mathchardef\UrlBigBreakPenalty=\@ne
+\makeatother
 
 \input{../../docs/research/reference-papers/manuscript-2/numbers.tex}
 % ledger-allow: 1965 1895 2022

@@ -3,7 +3,7 @@
 Ticket: REFIMPL-42, [#1644](https://github.com/monocongo/climate_indices/issues/1644). Venue: *Journal of Hydrometeorology*, Article.
 Scope and order: [`portfolio.md`](../../docs/research/reference-papers/portfolio.md#amendment-of-2026-12-18-paper-b-first-narrowed).
 
-All 13 sections and the abstract have draft text. The working title, disclosures, availability statement and final scientific claims await author review. The archive and independent reviews are open.
+All 13 sections and the abstract have draft text. The first version goes to EarthArXiv as a preprint. The title, disclosures and final PDF await the author's approval, and the independent check (#1647) is open. The preprint has no DOIs for the research bundle and the fixtures; a later version adds them, before the journal submission.
 
 ## Build
 
