@@ -533,7 +533,58 @@ def identity_problems(provenance: dict[str, Any]) -> list[str]:
     return problems
 
 
+def run_problems(
+    runs: Runs, provenance: dict[str, Any], environment: dict[str, Any], divisions: Sequence[str], tag: str | None
+) -> list[str]:
+    """Why these runs cannot be compared, or not under this tag."""
+    commit = str(environment["git_commit"])
+    problems = identity_problems(provenance)
+    if runs[ORIGINAL] is not None:
+        problems += original_problems(runs[ORIGINAL], provenance[ORIGINAL])
+    if tag is None:
+        made_at = {directory: record["git_commit"] for directory, record in provenance.items()}
+        return problems + [
+            f"{run}: made at {made}, compared at {commit}" for run, made in made_at.items() if made != commit
+        ]
+    required = {name: stages for name, stages in runs.items() if name != ORIGINAL or PRINTED_DECIMALS}
+    problems += refimpl31.registration_problems(required, provenance, commit, divisions)  # checks the commits too
+    if PRINTED_DECIMALS and tag == FIRST_TAG:
+        problems.append(f"{FIRST_TAG} does not register H6 and H7, but PRINTED_DECIMALS is set")
+    if environment["git_dirty"]:
+        problems.append("comparing from a modified working tree")
+    return problems
+
+
 # --- compare ------------------------------------------------------------------------------------
+
+
+def unit_measures(x: np.ndarray, y: np.ndarray, edges: Sequence[float] | None) -> dict[int, dict[str, Any]]:
+    """Rows 4, 5 and 9 of one division, and row 6 for a stage that has class edges."""
+    measured: dict[int, dict[str, Any]] = {
+        4: metrics.pair_agreement(x, y),
+        5: metrics.difference_class(x, y, edges=edges),
+        9: {"value": metrics.mask_mismatch(x, y)},
+    }
+    if edges is not None:
+        measured[6] = metrics.class_change_share(x, y, scale=edges, drought_codes=metrics.DROUGHT_CODES)
+    return measured
+
+
+def summary_records(
+    record: Callable[..., dict[str, Any]], units: Sequence[dict[int, dict[str, Any]]], options: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """The counts of row 5, and rows 16 and 17 of every other scalar, across divisions."""
+    classes = collections.Counter(measured[5]["class"] for measured in units)
+    shares = {name: count / len(units) for name, count in classes.items()}
+    records = [record(5, {"counts": dict(classes), "shares": shares}, unit=None, options=options)]
+    scalars = [(row, key) for row, values in units[0].items() for key in values if key not in ("n", "class")]
+    for row, key in scalars:
+        values = [measured[row][key] for measured in units]
+        of = {**options, "scalar": key, "of_row": row}
+        interval = metrics.median_interval(values, seed=SEED, row=row)  # keyed on the summarized row
+        records.append(record(16, metrics.across_unit_summary(values), unit=None, options=of))
+        records.append(record(17, interval, unit=None, options={**of, "seed": SEED}))
+    return records
 
 
 def pair_records(pair: tuple[str, str], a: Stages, b: Stages, divisions: Sequence[str]) -> list[dict[str, Any]]:
@@ -549,32 +600,14 @@ def pair_records(pair: tuple[str, str], a: Stages, b: Stages, divisions: Sequenc
         if stage in ("kprime", "z"):
             options["source"] = EXCHANGES["E1"]  # the core's own, which scpdsi() does not return
         edges = refimpl31.PDSI_EDGES if stage in refimpl31.INDEXES else None
-        on_edges = {**options, "edges": list(refimpl31.PDSI_EDGES)}
-        scalars: dict[tuple[int, str], list[float]] = {}
-        classes: collections.Counter[str] = collections.Counter()
-        for division, x, y in zip(divisions, a[stage], b[stage], strict=True):
-            difference = metrics.difference_class(x, y, edges=edges)
-            classes[difference["class"]] += 1
-            measured: list[tuple[int, dict[str, Any]]] = [
-                (4, metrics.pair_agreement(x, y)),
-                (5, difference),
-                (9, {"value": metrics.mask_mismatch(x, y)}),
-            ]
-            if edges is not None:
-                shares = metrics.class_change_share(x, y, scale=edges, drought_codes=metrics.DROUGHT_CODES)
-                measured.append((6, shares))
-            for row, values in measured:
-                records.append(record(row, values, unit=division, options=on_edges if row == 6 else options))
-                for key, value in values.items():
-                    if key not in ("n", "class"):
-                        scalars.setdefault((row, key), []).append(value)
-        shares_of = {name: count / len(divisions) for name, count in classes.items()}
-        records.append(record(5, {"counts": dict(classes), "shares": shares_of}, unit=None, options=options))
-        for (row, key), values in scalars.items():
-            of = {**options, "scalar": key, "of_row": row}
-            interval = metrics.median_interval(values, seed=SEED, row=row)  # keyed on the summarized row
-            records.append(record(16, metrics.across_unit_summary(values), unit=None, options=of))
-            records.append(record(17, interval, unit=None, options={**of, "seed": SEED}))
+        options_of = {6: {**options, "edges": list(refimpl31.PDSI_EDGES)}}
+        units = [unit_measures(x, y, edges) for x, y in zip(a[stage], b[stage], strict=True)]
+        records += [
+            record(row, values, unit=division, options=options_of.get(row, options))
+            for division, measured in zip(divisions, units, strict=True)
+            for row, values in measured.items()
+        ]
+        records += summary_records(record, units, options)
     return records
 
 
@@ -596,23 +629,17 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
         raise SystemExit("without --prereg-tag, only division 0101 is compared (the pilot): pass --divisions 0101")
     started_at = _provenance.snapshot(ROOT)
     require_library(None)  # H1 uses its class rule
+    registration = _provenance.preregistration(repo=ROOT, tag=prereg_tag)
+    results = work / RESULTS
+    # metrics.json marks a complete set, so nothing of an earlier comparison may survive one that fails
+    for name in ("metrics.json", "verdicts.json", "attribution.json", refimpl31.INPUT_MANIFEST):
+        (results / name).unlink(missing_ok=True)
     runs: Runs = {name: refimpl31.load_run(name, work, divisions) for name in (*PROGRAMS, *EXCHANGES.values())}
     if absent := [name for name, stages in runs.items() if stages is None and name != ORIGINAL]:
         raise SystemExit(f"run absent: {', '.join(absent)}")
     provenance = refimpl31.run_provenance(work, runs)
     environment = _provenance.environment(ROOT)
-    registration = _provenance.preregistration(repo=ROOT, tag=prereg_tag)
-    problems = identity_problems(provenance)
-    if runs[ORIGINAL] is not None:
-        problems += original_problems(runs[ORIGINAL], provenance[ORIGINAL])
-    if registration is not None:
-        required = {name: stages for name, stages in runs.items() if name != ORIGINAL or PRINTED_DECIMALS}
-        problems += refimpl31.registration_problems(required, provenance, str(environment["git_commit"]), divisions)
-        if PRINTED_DECIMALS and prereg_tag == FIRST_TAG:
-            problems.append(f"{FIRST_TAG} does not register H6 and H7, but PRINTED_DECIMALS is set")
-        if environment["git_dirty"]:
-            problems.append("comparing from a modified working tree")
-    if problems:
+    if problems := run_problems(runs, provenance, environment, divisions, prereg_tag):
         raise SystemExit("these runs cannot be compared:\n  " + "\n  ".join(problems))
     if problems := stopping_problems(runs):
         raise SystemExit("the study stops:\n  " + "\n  ".join(problems))
@@ -648,11 +675,7 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
     }
     refimpl31._require_unchanged(started_at)  # every input has been read and hashed by now
 
-    results = work / RESULTS
     results.mkdir(parents=True, exist_ok=True)
-    # metrics.json is written last and marks a complete set, so no file of an earlier comparison may survive
-    for name in ("metrics.json", "verdicts.json", "attribution.json", refimpl31.INPUT_MANIFEST):
-        (results / name).unlink(missing_ok=True)
     contract.write_json(results / refimpl31.INPUT_MANIFEST, manifest)
     contract.write_json(results / "attribution.json", metrics.jsonable(attribution))
     contract.write_json(
@@ -666,7 +689,7 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
             }
         ),
     )
-    metrics.write_metrics(
+    metrics.write_metrics(  # last: marks a complete set
         results / "metrics.json",
         {
             "schema_version": metrics.SCHEMA_VERSION,

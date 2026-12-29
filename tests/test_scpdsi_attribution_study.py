@@ -487,6 +487,28 @@ def test_a_stopped_or_unidentified_comparison_writes_nothing(tmp_path: Path, one
     assert list(tmp_path.iterdir()) == []
 
 
+def test_the_pilot_refuses_a_run_of_another_commit(tmp_path: Path, one_division: Runs) -> None:
+    one_division["provenance"]["ktripa"]["git_commit"] = "0" * 40
+    with pytest.raises(SystemExit, match=f"ktripa: made at {'0' * 40}"):
+        study.compare(tmp_path, ["0101"], None)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_failed_comparison_leaves_no_earlier_result(tmp_path: Path, one_division: Runs) -> None:
+    pytest.importorskip("jsonschema")
+    study.compare(tmp_path, ["0101"], None)
+    results = tmp_path / study.RESULTS
+    for divisions, tag in ((["0102"], None), (["0101"], "prereg/2018-99")):  # a mistyped command deletes nothing
+        with pytest.raises(SystemExit):
+            study.compare(tmp_path, divisions, tag)
+        assert len(list(results.iterdir())) == 4
+    stages = one_division["runs"]["exchange-E1"]
+    stages["chain_FCR"] = stages["chain_FCR"] + 1.0
+    with pytest.raises(SystemExit, match="the study stops"):
+        study.compare(tmp_path, ["0101"], None)
+    assert list(results.iterdir()) == []
+
+
 def _tagged(monkeypatch: pytest.MonkeyPatch, tag: str) -> dict[str, str]:
     """Neither the state of this checkout nor the number of divisions is under test."""
     registration = {"tag": tag, "commit": "b" * 40}
