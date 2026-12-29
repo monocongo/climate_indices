@@ -12,15 +12,19 @@ import pytest
 import xarray as xr
 
 import climate_indices as ci
-from climate_indices import compute
+from climate_indices import compute, flood
 from climate_indices._calibration_period import CalibrationPeriod, CalibrationPeriodError, resolve_calibration_period
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import (
     CalibrationPeriodClampedWarning,
+    ClimateIndicesWarning,
+    InputTypeError,
     InvalidArgumentError,
     PeriodicityError,
     ShortCalibrationWarning,
 )
+from climate_indices.flood._edi import edi as _numpy_edi
+from climate_indices.flood._if import flood_index as _numpy_flood_index
 from climate_indices.xarray_adapter import xarray_adapter
 
 MONTHLY = compute.Periodicity.monthly
@@ -388,6 +392,13 @@ class TestReportsTheWindowUsed:
         assert (warning.requested_years, warning.effective_years) == (window, used)
         assert f"{window[0]}-{window[1]}" in str(warning)
         assert f"{used[0]}-{used[1]}" in str(warning)
+
+    def test_a_direct_gamma_fit_warns_in_the_callers_file(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            compute.gamma_parameters(_record(31), 1990, 1981, 2010, MONTHLY)
+        (warning,) = [w for w in caught if issubclass(w.category, CalibrationPeriodClampedWarning)]
+        assert warning.filename == __file__
 
     def test_spei_warns_when_the_window_is_clamped(self):
         with warnings.catch_warnings(record=True) as caught:
@@ -777,6 +788,258 @@ class TestLazyInputRejectsAtTheCall:
         assert (result.attrs["calibration_year_initial"], result.attrs["calibration_year_final"]) == (2000, 2009)
 
 
+class TestLazyFloodInputRejectsAtTheCall:
+    """Flood indices reject an invalid Calibration Period at the call on Dask input too (#1976)."""
+
+    LAYOUTS = [{}, {"x": 2}, {"lat": 2, "lon": 2}]
+
+    @pytest.mark.parametrize("cells", LAYOUTS, ids=["series", "x", "lat-lon"])
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            {"calibration_year_initial": 1990, "calibration_year_final": 2008},
+            {"calibration_year_initial": 2005, "calibration_year_final": 2015},
+            {"calibration_year_initial": 2008, "calibration_year_final": 2002},
+            {"calibration_year_initial": 2005, "calibration_year_final": 2005},
+            {"data_start_year": 1980, "calibration_year_initial": 2002, "calibration_year_final": 2005},
+        ],
+        ids=["before", "past the end", "reversed", "one year", "shifted start"],
+    )
+    @pytest.mark.parametrize(
+        ("index", "extra"),
+        [
+            pytest.param(flood.edi, {}, id="edi"),
+            pytest.param(flood.flood_index, {"year_start_month": 1}, id="flood_index-jan"),
+            pytest.param(flood.flood_index, {"year_start_month": 7}, id="flood_index-jul"),
+        ],
+    )
+    def test_the_error_is_the_eager_one_and_nothing_is_computed(self, index, extra, arguments, cells):
+        data = _record_grid("2009-12-31", "D", cells)
+        chunked = _lazy(data)
+        with pytest.raises(InvalidArgumentError) as eager:
+            index(data, **extra, **arguments)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(InvalidArgumentError) as lazy:
+            index(chunked, **extra, **arguments)
+        assert str(lazy.value) == str(eager.value)
+        assert lazy.value.argument_name == eager.value.argument_name
+
+    def test_june_30_record_with_year_start_month_7(self):
+        data = _record_grid("2009-06-30", "D", {"x": 2})
+        chunked = _lazy(data)
+
+        # flood_index(year_start_month=7) rejects 2002-2009 because the 2009 period is incomplete
+        with pytest.raises(InvalidArgumentError) as eager:
+            flood.flood_index(data, year_start_month=7, calibration_year_initial=2002, calibration_year_final=2009)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(InvalidArgumentError) as lazy:
+            flood.flood_index(chunked, year_start_month=7, calibration_year_initial=2002, calibration_year_final=2009)
+        assert str(lazy.value) == str(eager.value)
+        assert lazy.value.argument_name == eager.value.argument_name
+
+        # 2002-2008 is complete for year_start_month=7 and still computes
+        with dask.config.set(scheduler=_forbid_compute):
+            lazy_if = flood.flood_index(
+                chunked, year_start_month=7, calibration_year_initial=2002, calibration_year_final=2008
+            )
+        assert (lazy_if.attrs["calibration_year_initial"], lazy_if.attrs["calibration_year_final"]) == (2002, 2008)
+        eager_if = flood.flood_index(
+            data, year_start_month=7, calibration_year_initial=2002, calibration_year_final=2008
+        )
+        np.testing.assert_allclose(lazy_if.values, eager_if.values, equal_nan=True)
+
+        # edi() pads the partial final year to 366 days, so 2002-2009 is accepted and still computes
+        with dask.config.set(scheduler=_forbid_compute):
+            lazy_edi = flood.edi(chunked, calibration_year_initial=2002, calibration_year_final=2009)
+        assert (lazy_edi.attrs["calibration_year_initial"], lazy_edi.attrs["calibration_year_final"]) == (2002, 2009)
+        eager_edi = flood.edi(data, calibration_year_initial=2002, calibration_year_final=2009)
+        np.testing.assert_allclose(lazy_edi.values, eager_edi.values, equal_nan=True)
+
+    @pytest.mark.parametrize(
+        ("index", "extra", "arguments", "years"),
+        [
+            pytest.param(flood.edi, {}, {}, (2000, 2009), id="edi-inferred"),
+            pytest.param(
+                flood.edi,
+                {},
+                {"calibration_year_initial": 2002, "calibration_year_final": 2005},
+                (2002, 2005),
+                id="edi-inside",
+            ),
+            pytest.param(flood.flood_index, {"year_start_month": 1}, {}, (2001, 2009), id="flood_index-jan-inferred"),
+            pytest.param(flood.flood_index, {"year_start_month": 7}, {}, (2001, 2008), id="flood_index-jul-inferred"),
+            pytest.param(
+                flood.flood_index,
+                {"year_start_month": 7},
+                {"calibration_year_initial": 2002, "calibration_year_final": 2005},
+                (2002, 2005),
+                id="flood_index-jul-inside",
+            ),
+        ],
+    )
+    def test_a_window_the_record_covers_keeps_its_years_and_values(self, index, extra, arguments, years):
+        data = _record_grid("2009-12-31", "D", {"lat": 2, "lon": 2})
+        with dask.config.set(scheduler=_forbid_compute):
+            lazy = index(_lazy(data), **extra, **arguments)
+        assert lazy.attrs["calibration_year_initial"] == years[0]
+        assert lazy.attrs["calibration_year_final"] == years[1]
+        np.testing.assert_allclose(
+            lazy.transpose(*data.dims).values, index(data, **extra, **arguments).values, equal_nan=True
+        )
+
+    @pytest.mark.parametrize(
+        ("index", "extra"),
+        [
+            pytest.param(flood.edi, {}, id="edi"),
+            pytest.param(flood.flood_index, {"year_start_month": 1}, id="flood_index"),
+        ],
+    )
+    def test_a_grid_without_cells_agrees_with_eager_input(self, index, extra):
+        window = {"calibration_year_initial": 1990, "calibration_year_final": 2005}
+        no_cells = _record_grid("2009-12-31", "D", {"x": 0})
+        for data in (no_cells, _lazy(no_cells)):
+            assert index(data, **extra, **window).compute().shape == (no_cells.sizes["time"], 0)
+        empty_block = _record_grid("2009-12-31", "D", {"lat": 0, "lon": 2})
+        for data in (empty_block, _lazy(empty_block)):
+            with pytest.raises(InvalidArgumentError, match="Calibration Period"):
+                index(data, **extra, **window)
+
+    @pytest.mark.parametrize(
+        ("kernel", "args", "kwargs"),
+        [
+            pytest.param(_numpy_edi, (2000, 1990, 2005), {"duration": 0}, id="edi-duration-before-window"),
+            pytest.param(_numpy_edi, (2000, 2000.5, 2005), {}, id="edi-non-integer-year"),
+            pytest.param(_numpy_flood_index, (2000, 1990, 2005), {"year_start_month": 0}, id="if-month-before-window"),
+            pytest.param(_numpy_flood_index, (2000, 2000.5, 2005), {"year_start_month": 1}, id="if-non-integer-year"),
+        ],
+    )
+    def test_a_custom_registration_raises_the_eager_error(self, kernel, args, kwargs):
+        index = xarray_adapter()(kernel)
+        data = _record_grid("2009-12-31", "D", {"x": 2})
+        chunked = _lazy(data)
+        with pytest.raises(InvalidArgumentError) as eager:
+            index(data, *args, **kwargs)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(InvalidArgumentError) as lazy:
+            index(chunked, *args, **kwargs)
+        assert str(lazy.value) == str(eager.value)
+        assert lazy.value.argument_name == eager.value.argument_name
+
+    @pytest.mark.parametrize("kernel", [_numpy_edi, _numpy_flood_index], ids=["edi", "flood_index"])
+    def test_a_missing_argument_is_left_to_the_kernel(self, kernel):
+        index = xarray_adapter()(kernel)
+        data = _record_grid("2009-12-31", "D", {"x": 2})
+        lazy = index(_lazy(data), 2000)
+        with pytest.raises(TypeError, match="missing"):
+            lazy.compute()
+
+    @pytest.mark.parametrize(
+        ("index", "extra"),
+        [
+            pytest.param(flood.edi, {}, id="edi"),
+            pytest.param(flood.flood_index, {"year_start_month": 7}, id="flood_index-jul"),
+        ],
+    )
+    def test_spatial_first_dask_layout_rejects_at_the_call(self, index, extra):
+        data = _record_grid("2009-12-31", "D", {"lat": 2, "lon": 2}).transpose("lat", "lon", "time")
+        chunked = _lazy(data)
+        window = {"calibration_year_initial": 1990, "calibration_year_final": 2008}
+        with pytest.raises(InvalidArgumentError) as eager:
+            index(data, **extra, **window)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(InvalidArgumentError) as lazy:
+            index(chunked, **extra, **window)
+        assert str(lazy.value) == str(eager.value)
+        assert lazy.value.argument_name == eager.value.argument_name
+
+    @pytest.mark.parametrize(
+        ("index", "extra"),
+        [
+            pytest.param(flood.edi, {}, id="edi"),
+            pytest.param(flood.flood_index, {"year_start_month": 1}, id="flood_index"),
+        ],
+    )
+    def test_invalid_pe_values_and_invalid_window_raises_window_error_on_dask(self, index, extra):
+        data = _record_grid("2009-12-31", "D", {"x": 2}) * -1.0
+        chunked = _lazy(data)
+        window = {"calibration_year_initial": 1990, "calibration_year_final": 2005}
+        with pytest.raises(InvalidArgumentError, match="non-negative"):
+            index(data, **extra, **window)
+        with (
+            dask.config.set(scheduler=_forbid_compute),
+            pytest.raises(InvalidArgumentError, match="Calibration Period"),
+        ):
+            index(chunked, **extra, **window)
+
+    @pytest.mark.parametrize(
+        ("kernel", "args", "kwargs"),
+        [
+            pytest.param(_numpy_edi, (2000, 1990, 2005), {}, id="edi"),
+            pytest.param(_numpy_flood_index, (2000, 1990, 2005), {"year_start_month": 1}, id="flood_index"),
+        ],
+    )
+    def test_an_empty_block_has_no_cells_for_a_per_cell_registration(self, kernel, args, kwargs):
+        index = xarray_adapter()(kernel)
+        empty_block = _record_grid("2009-12-31", "D", {"lat": 0, "lon": 2})
+        for data in (empty_block, _lazy(empty_block)):
+            assert index(data, *args, **kwargs).compute().shape == (empty_block.sizes["time"], 0, 2)
+
+    def test_additional_input_name_does_not_skip_lazy_validation(self):
+        index = xarray_adapter(additional_input_names=["duration"])(_numpy_edi)
+        data = _record_grid("2009-12-31", "D", {"x": 2})
+        chunked = _lazy(data)
+        with pytest.raises(InvalidArgumentError) as eager:
+            index(data, 2000, 1999, 2001, duration=365)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(InvalidArgumentError) as lazy:
+            index(chunked, 2000, 1999, 2001, duration=365)
+        assert str(lazy.value) == str(eager.value)
+        assert lazy.value.argument_name == eager.value.argument_name
+
+    @pytest.mark.parametrize(
+        ("kernel", "kwargs"),
+        [
+            pytest.param(_numpy_edi, {}, id="edi"),
+            pytest.param(_numpy_flood_index, {"year_start_month": 1}, id="flood_index"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "values",
+        [
+            pytest.param(pd.date_range("2000-01-01", "2009-12-31", freq="D").values, id="datetime64"),
+            pytest.param(np.full(3653, "wet"), id="string"),
+        ],
+    )
+    def test_bare_registration_checks_non_numeric_dtype_before_window_on_dask(self, kernel, kwargs, values):
+        index = xarray_adapter()(kernel)
+        times = pd.date_range("2000-01-01", "2009-12-31", freq="D")
+        data = xr.DataArray(values, dims=("time",), coords={"time": times})
+        chunked = _lazy(data)
+        with pytest.raises(InputTypeError) as eager:
+            index(data, 2000, 1990, 2005, **kwargs)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(InputTypeError) as lazy:
+            index(chunked, 2000, 1990, 2005, **kwargs)
+        assert str(lazy.value) == str(eager.value)
+
+    def test_invalid_duration_object_or_oversized_int_raises_invalid_argument_error(self):
+        class _BrokenStr:
+            def __str__(self) -> str:
+                raise RuntimeError("boom")
+
+        class _BrokenInt(int):
+            def __str__(self) -> str:
+                raise RuntimeError("boom")
+
+        data = _record_grid("2009-12-31", "D", {"x": 2})
+        chunked = _lazy(data)
+        for bad_duration in (-(10**5000), _BrokenStr(), _BrokenInt(0)):
+            with pytest.raises(InvalidArgumentError, match="duration must be a positive integer"):
+                flood.edi(data, duration=bad_duration)  # type: ignore[arg-type]
+            with (
+                dask.config.set(scheduler=_forbid_compute),
+                pytest.raises(InvalidArgumentError, match="duration must be a positive integer"),
+            ):
+                flood.edi(chunked, duration=bad_duration)  # type: ignore[arg-type]
+        with pytest.raises(InvalidArgumentError) as complex_err:
+            flood.edi(chunked, duration=1 + 2j)  # type: ignore[arg-type]
+        assert complex_err.value.argument_value == "(1+2j)"
+
+
 class TestNarrowIntegerYears:
     """Years in a narrow NumPy integer type give the result that Python integers give.
 
@@ -846,3 +1109,90 @@ class TestNarrowIntegerYears:
             calibration_year_final=100,
         )
         assert (result.attrs["calibration_year_initial"], result.attrs["calibration_year_final"]) == (1, 100)
+
+
+class TestCountsTheMassOverClampedYears:
+    """Supplied shapes without a boundary mass warn that the mass, not a fit, used other years (#1980)."""
+
+    SHAPES = {"alpha": np.full(12, 2.0), "beta": np.full(12, 3.0)}
+    MASSES = {"prob_zero": np.zeros(12), "prob_one": np.zeros(12)}
+
+    def _library_warnings(self, distribution, fitting_params, window=(1981, 2010), kind="numpy"):
+        # 1990-2009 is shorter than the recommended 30 years, so a fit would add a ShortCalibrationWarning
+        values = np.random.default_rng(0).uniform(0.1, 0.9, 20 * 12)
+        if kind != "numpy":
+            time = pd.date_range("1990-01-01", periods=values.size, freq="MS")
+            values = xr.DataArray(values, coords={"time": time}, dims=("time",), attrs={"units": "1"})
+        if kind == "dask":
+            values = values.chunk()
+        with warnings.catch_warnings(record=True) as caught, dask.config.set(scheduler="synchronous"):
+            warnings.simplefilter("always")
+            np.asarray(ci.standardized_index(values, 1, distribution, 1990, *window, MONTHLY, fitting_params))
+        return [w.message for w in caught if issubclass(w.category, ClimateIndicesWarning)]
+
+    @pytest.mark.parametrize("kind", ["numpy", "eager", "dask"])
+    @pytest.mark.parametrize(
+        ("distribution", "masses", "counted"),
+        [
+            pytest.param(indices.Distribution.gamma, (), "the zero mass was counted over", id="gamma"),
+            pytest.param(indices.Distribution.beta, (), "each missing boundary mass was counted over", id="beta"),
+            pytest.param(
+                indices.Distribution.beta,
+                ("prob_zero",),
+                "each missing boundary mass was counted over",
+                id="beta-prob-zero",
+            ),
+            pytest.param(
+                indices.Distribution.beta,
+                ("prob_one",),
+                "each missing boundary mass was counted over",
+                id="beta-prob-one",
+            ),
+        ],
+    )
+    def test_warns_once_that_the_mass_used_other_years(self, distribution, masses, counted, kind):
+        fitting_params = self.SHAPES | {name: self.MASSES[name] for name in masses}
+        (warning,) = self._library_warnings(distribution, fitting_params, kind=kind)
+        assert isinstance(warning, CalibrationPeriodClampedWarning)
+        assert (warning.requested_years, warning.effective_years) == ((1981, 2010), (1990, 2009))
+        assert str(warning) == (
+            f"Calibration period 1981-2010 is not covered by the record, so {counted} 1990-2009 instead."
+        )
+
+    @pytest.mark.parametrize("kind", ["numpy", "eager", "dask"])
+    @pytest.mark.parametrize(
+        ("distribution", "masses"),
+        [(indices.Distribution.gamma, ("prob_zero",)), (indices.Distribution.beta, ("prob_zero", "prob_one"))],
+    )
+    def test_is_silent_for_a_complete_set(self, distribution, masses, kind):
+        fitting_params = self.SHAPES | {name: self.MASSES[name] for name in masses}
+        assert self._library_warnings(distribution, fitting_params, kind=kind) == []
+
+    @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.beta])
+    @pytest.mark.parametrize(
+        ("window", "used"),
+        [
+            ((1981, 2009), (1990, 2009)),  # only the start is not covered
+            ((1995, 2010), (1995, 2009)),  # ends one year past the record, keeps its start
+            ((1995, 2015), (1990, 2009)),  # ends further past it, so the whole record is used
+        ],
+    )
+    def test_names_the_years_the_mass_was_counted_over(self, distribution, window, used):
+        (warning,) = self._library_warnings(distribution, self.SHAPES, window=window)
+        assert (warning.requested_years, warning.effective_years) == (window, used)
+
+    @pytest.mark.parametrize("window", [(1990, 2009), (1995, 2005)])
+    @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.beta])
+    def test_is_silent_when_the_record_covers_the_window(self, distribution, window):
+        assert self._library_warnings(distribution, self.SHAPES, window=window) == []
+
+    @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.beta])
+    def test_is_silent_when_fit_warnings_are_suppressed(self, distribution):
+        with compute._fit_warnings_suppressed():
+            assert self._library_warnings(distribution, self.SHAPES) == []
+
+    @pytest.mark.parametrize("distribution", [indices.Distribution.gamma, indices.Distribution.beta])
+    def test_a_fit_still_warns_once_and_says_so(self, distribution):
+        caught = self._library_warnings(distribution, None)
+        (warning,) = [w for w in caught if isinstance(w, CalibrationPeriodClampedWarning)]
+        assert "so the fit used 1990-2009 instead." in str(warning)
