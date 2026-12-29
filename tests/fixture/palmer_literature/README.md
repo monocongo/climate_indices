@@ -137,8 +137,8 @@ Kansas, 236 of 396 for Iowa), and those counts were known when the rules were wr
 
 ## Verification result
 
-**Transcription.** Pass 1 and the blind pass 2 agree on all 2,600 cells (six files, no
-disagreement), and both found the same printing oddities independently.
+**Transcription.** Pass 1 and the blind pass 2 agree on all 2,600 cells (six files, with
+the identifier columns and the blanks; no disagreement), and both found the same printing oddities independently.
 
 Tables 5, 6, 13 and 16 were read the same way on 2026-12-24 by two passes, the second by a reader
 that saw only the page images. They agree in all 2,616 monthly cells. Table 5's departures equal
@@ -170,7 +170,7 @@ and the d of its month: `0.897 X(i-1) + Z/3` if the spell goes on, or `Z/3` if X
 | Kansas, June 1889, June 1890, July 1891 | The slips of Table 12 listed above |
 | Kansas, October and November 1909 | October prints 0.33 where 0.07 fits the months on both sides |
 | Kansas, the other 9 | Slips of 0.03 to 0.58, all but one carried forward; see the categories below |
-| Iowa, November 1931, August 1957 | The two misprinted departures listed above |
+| Iowa, November 1931, August 1957 | The two misprinted departures listed above. With 4.85, November 1931 is still 0.09 above the calculation, like the ten months before it |
 | Iowa, September 1930, August 1958, December 1960 | The printed d does not give the printed X; see the list above |
 | Iowa, April 1935 | No slip: a dry candidate that began in March gives -0.629 for the printed -0.63 |
 | Iowa, January to October 1931 | Ten months in a row, 0.07 to 0.24 above the calculation; cause not established |
