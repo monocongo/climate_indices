@@ -172,7 +172,6 @@ The two do not conflict, and `AGENTS.md` now says so in one sentence.
 | Approve Paper A's statements, and Paper B's again if they change before the journal submission | Maintainer, #1609 |
 | Quote the AMS competing-interest and funding wording | #1609 |
 | Record the source of the T1 temperature subset | #1643, #1644 |
-| Record that both Palmer transcription passes were AI work, and how the second pass was kept from the first | Maintainer, #1609 |
 | Name every AI review service that commented on the pull requests, not CodeRabbit alone | #1609 |
 | Record the T2 (CHIRPS, gridMET) terms and the Wells and `pdi.f` licence status for the data availability statement | #1643, #1644 |
 | Upstream acknowledgments and any co-authors | [#1608](https://github.com/monocongo/climate_indices/issues/1608) |
