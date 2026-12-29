@@ -13,8 +13,8 @@ usage:
 * ``library-python`` and ``library-native``, from ``study.py library`` of REFIMPL-31 (``../refimpl-31-palmer``);
 * ``ktripa``, from the recipe ``docs/research/reference-papers/containers/palmer-ktripa``;
 * ``wells-original``, from the recipe of the original C++: ``stages.npz`` with ``pdsi`` (division, month) and
-  ``dur`` (division; wetm, wetb, drym, dryb), ``divisions.json``, and ``provenance.json`` with ``archive_sha256``,
-  ``decimals_pdsi`` and ``decimals_dur``;
+  ``dur`` (division; wetm, wetb, drym, dryb), ``divisions.json``, and the ``provenance.json`` of
+  ``containers/_provenance.py`` with ``archive_sha256``, ``source_sha256``, ``decimals_pdsi`` and ``decimals_dur``;
 * ``exchange-E1`` and ``exchange-E2``, from ``exchange``.
 
 ``exchange`` writes arrays and compares nothing. E1 runs on this checkout and calls ``scpdsi-tools`` in
@@ -98,6 +98,9 @@ PAIRS: dict[tuple[str, str], dict[str, str]] = {
     (ORIGINAL, ORACLE): {"dur": "H6"},
     (LIBRARY, ORIGINAL): {},
     (ORIGINAL, KTRIPA): {},
+    (NATIVE, ORACLE): {},
+    (NATIVE, KTRIPA): {},
+    (NATIVE, ORIGINAL): {},
 }
 CHAINS = ("none", "F", "C", "R", "FC", "FR", "CR", "FCR")
 
@@ -302,6 +305,14 @@ def load_tools(work: Path) -> ModuleType:
 
 
 def division_stages(exchange: str, division: str, awc: float, tools: ModuleType | None) -> Stages:
+    try:
+        return _division_stages(exchange, division, awc, tools)
+    except Exception as error:
+        error.add_note(f"division {division}")
+        raise
+
+
+def _division_stages(exchange: str, division: str, awc: float, tools: ModuleType | None) -> Stages:
     directory = ROOT / "tests/fixture/palmer" / division
     precips, pet = (np.load(directory / f"{name}.npy").astype(np.float64) for name in ("precips", "pet"))
     with np.errstate(all="ignore"):
@@ -492,6 +503,8 @@ def original_problems(stages: Stages, record: dict[str, Any], *, registered: boo
     problems = []
     if record.get("archive_sha256") != ARCHIVE_SHA256:
         problems.append(f"{ORIGINAL}: made from another archive than the registered one")
+    if not re.fullmatch(r"[0-9a-f]{64}", str(record.get("source_sha256")), flags=re.ASCII):
+        problems.append(f"{ORIGINAL}: records no source_sha256, the digest of src/scpdsi.cpp")
     for stage in ("pdsi", "dur"):
         fixed, printed = PRINTED_DECIMALS.get(stage), record.get(f"decimals_{stage}")
         if fixed is not None and str(printed) != str(fixed):
@@ -529,6 +542,8 @@ def pair_records(pair: tuple[str, str], a: Stages, b: Stages, divisions: Sequenc
         options: dict[str, Any] = {
             "pair": " vs ".join(pair), "stage": stage, "hypothesis": PAIRS[pair].get(stage, "exploratory"),
         }  # fmt: skip
+        if stage in ("kprime", "z"):
+            options["source"] = EXCHANGES["E1"]  # the core's own, which scpdsi() does not return
         edges = refimpl31.PDSI_EDGES if stage in refimpl31.INDEXES else None
         on_edges = {**options, "edges": list(refimpl31.PDSI_EDGES)}
         scalars: dict[tuple[int, str], list[float]] = {}
@@ -619,6 +634,7 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
             **dict.fromkeys(provenance, PROTOCOL_FIELDS["configured_calibration_years"]),
             **unverified,
         },
+        "arguments": {"command": "compare", "divisions": list(divisions), "prereg_tag": prereg_tag},
         "preregistration": registration,
         "compare": environment,
         "runs": provenance,

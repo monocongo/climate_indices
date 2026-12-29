@@ -131,12 +131,52 @@ def test_scpdsi_tools_falls_back_to_the_national_factors() -> None:
         return None if sign > 0 else (0.2, 3.0)
 
     def recursion(z: np.ndarray, wet: tuple[float, float], dry: tuple[float, float]) -> tuple[np.ndarray, None, None]:
-        return z * wet[1] * dry[1], None, None
+        return z * (wet[1] - dry[1]), None, None
 
     tools = SimpleNamespace(PALMER_P=0.9, PALMER_Q=0.5, _duration_factors=fit, _recursion=recursion)
     program = study.tools_program(tools, np.ones(1536))
     assert program.factors.mb == pytest.approx((0.2, 1.8, 0.2, 3.0))
-    assert program.recurse(program.factors, np.ones(3)) == pytest.approx([5.4] * 3)
+    assert program.recurse(program.factors, np.ones(3)) == pytest.approx([-1.2] * 3)
+
+
+def test_the_earlier_path_makes_three_passes_and_one_for_h7(
+    palmer_division_inputs: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The helpers exist at dde6000c only. These stand-ins are linear, and each pass doubles the series."""
+    shares: list[float] = []
+    helpers = SimpleNamespace(
+        WET_SIGN=1, DRY_SIGN=-1, nan_safe_percentile=lambda x, share: shares.append(share) or (share, x.size)
+    )
+
+    def double(z: np.ndarray, dry: tuple[float, int], wet: tuple[float, int]) -> np.ndarray:
+        assert (dry, wet) == ((0.02, 720), (0.98, 720))
+        return 2.0 * z
+
+    monkeypatch.setattr("climate_indices.drought.self_calibration", helpers, raising=False)
+    stand_ins = {
+        "_scpdsi_duration_factors": lambda z, sign: (0.1, 2.0) if sign > 0 else (0.2, 3.0),
+        "_rescale_scpdsi_zindex": double,
+        "_wells_recursion": lambda z, factors: (z, None, None),
+        "DurationFactors": SimpleNamespace(from_fitted=lambda *mb: mb),
+    }
+    for name, value in stand_ins.items():
+        monkeypatch.setattr(palmer, name, value, raising=False)
+    monkeypatch.setattr(study, "earlier_z", lambda prepared: np.zeros(1536))
+    awc = palmer_division_inputs["0101"][2]
+    stages = study.division_stages("E2", "0101", awc, None)
+    assert stages["dur_other"].tolist() == [0.1, 2.0, 0.2, 3.0]
+    np.testing.assert_array_equal(stages["chain_one_pass"], 2.0 * stages["z"])
+    np.testing.assert_array_equal(stages["chain_FCR"], 8.0 * stages["z"])
+
+
+def test_a_failing_division_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*arguments: object) -> None:
+        raise ValueError("no fit")
+
+    monkeypatch.setattr(study, "new_core", fail)
+    with pytest.raises(ValueError, match="no fit") as caught:
+        study.division_stages("E2", "0101", 6.0, None)
+    assert caught.value.__notes__ == ["division 0101"]
 
 
 # --- the hypotheses, on made-up arrays ------------------------------------------------------------
@@ -165,6 +205,7 @@ def runs(monkeypatch: pytest.MonkeyPatch) -> Runs:
     z = np.tile(np.linspace(-3.0, 3.0, STEPS), (UNITS, 1))
     kprime = np.ones((UNITS, 12))
     share = {"F": 300, "C": 100, "R": 50}
+    one_pass = _changed([200] * UNITS)
     singles = {f"chain_{stage}": _changed([count] * UNITS) for stage, count in share.items()}
     pairs = {f"chain_{pair}": quiet for pair in ("FC", "FR", "CR")}
     shared = {"z": z, "kprime": kprime, "chain_none": quiet, **singles, **pairs}
@@ -174,8 +215,8 @@ def runs(monkeypatch: pytest.MonkeyPatch) -> Runs:
         "wells-oracle": _final(oracle),
         "ktripa": {**_final(quiet), "z": z, "kprime": kprime},
         "exchange-E1": {**shared, "chain_FCR": quiet},
-        "exchange-E2": {**shared, "chain_FCR": oracle, "chain_one_pass": oracle, "z_earlier": z},
-        "wells-original": {"pdsi": oracle, "dur": _final(quiet)["dur"]},
+        "exchange-E2": {**shared, "chain_FCR": oracle, "chain_one_pass": one_pass, "z_earlier": z},
+        "wells-original": {"pdsi": one_pass, "dur": _final(quiet)["dur"]},
     }
     # each run gets its own arrays, so a test can change one of them
     return {name: {stage: values.copy() for stage, values in stages.items()} for name, stages in made_up.items()}
@@ -208,6 +249,8 @@ def _add(run: str, stage: str, amount: float, column: int = 0) -> Callable[[Runs
     [
         ("H1", _replace("wells-oracle", "pdsi", _changed([231] * 9 + [234])), "pass"),  # 23.13%, the limit
         ("H1", _replace("wells-oracle", "pdsi", _changed([231] * 9 + [235])), "fail"),  # 23.14%
+        # 0.5 is wet by the symmetric rule of the record, and near normal by the rule of every other measure
+        ("H1", _replace("wells-oracle", "pdsi", _changed([231] * 8 + [230] * 2) / 1.5), "pass"),
         ("H2", _add("library-native/scpdsi", "pmdi", 1e-6), "pass"),
         ("H2", _add("library-native/scpdsi", "pmdi", 1.1e-6), "fail"),
         ("H2", _add("library-native/scpdsi", "phdi", 1.1e-6), "fail"),
@@ -217,8 +260,10 @@ def _add(run: str, stage: str, amount: float, column: int = 0) -> Callable[[Runs
         ("H3", _add("ktripa", "z", 1.1e-6), "fail"),
         ("H4", _replace("ktripa", "pdsi", _changed([231] * 8 + [230] * 2)), "fail"),
         ("H4", _replace("ktripa", "pdsi", _changed([231] * 5 + [0] * 5)), "fail"),  # the interval holds 0
+        ("H4", _replace("ktripa", "pdsi", np.full((UNITS, STEPS), 3.5)), "fail"),  # exactly as far from both
         ("H5", _replace("exchange-E1", "chain_C", _changed([300] * UNITS)), "fail"),  # a tie is not larger
         ("H5", _replace("exchange-E1", "chain_R", _changed([400] * UNITS)), "fail"),
+        ("H5", _replace("exchange-E1", "chain_F", _changed([100] * 4 + [200] * 6)), "fail"),  # the interval starts at 0
         ("H5", _replace("exchange-E1", "chain_C", _changed([400] * 5 + [100] * 5)), "fail"),  # the interval holds 0
         ("H6", _add("wells-original", "dur", HALF_UNIT * (1 - 1e-6), column=1), "pass"),
         ("H6", _add("wells-original", "dur", 1.1 * HALF_UNIT, column=1), "fail"),
@@ -265,11 +310,29 @@ def test_the_tolerance_has_a_floor(monkeypatch: pytest.MonkeyPatch) -> None:
     assert study.printed_tolerance("dur") == 1e-6
 
 
-def test_h5_is_the_registered_bootstrap(runs: Runs) -> None:
-    effects = np.arange(1, UNITS + 1) * 20
-    runs["exchange-E1"]["chain_F"] = _changed([100 + int(e) for e in effects])
-    interval = study.metrics.median_interval(effects / STEPS, seed=2018, row=6)
-    np.testing.assert_allclose(study.verdicts(runs)["H5"]["interval_F_minus_C"], interval, rtol=1e-9)
+def test_h5_needs_the_larger_median_and_the_interval(runs: Runs) -> None:
+    fitted = [10 * i for i in range(1, UNITS + 1)]
+    # F is larger than C in nine divisions of ten, but the tenth moves the median of C above that of F
+    runs["exchange-E1"]["chain_F"] = _changed(fitted)
+    runs["exchange-E1"]["chain_C"] = _changed([200, *(count - 5 for count in fitted[1:])])
+    runs["exchange-E1"]["chain_R"] = _changed([0] * UNITS)
+    result = study.verdicts(runs)["H5"]
+    assert result["interval_F_minus_C"][0] > 0
+    assert result["medians"]["F"] < result["medians"]["C"]
+    assert result["verdict"] == "fail"
+
+
+def test_h4_and_h5_use_the_registered_bootstrap(runs: Runs, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[dict[str, int]] = []
+
+    def interval(values: np.ndarray, **options: int) -> tuple[float, float]:
+        calls.append(options)
+        return 0.0, 0.0
+
+    # the options are checked, not the interval: on few units another seed or key gives the same one
+    monkeypatch.setattr(study.metrics, "median_interval", interval)
+    study.verdicts(runs)
+    assert calls == [{"seed": 2018, "row": 6}] * 3
 
 
 # --- what stops the study ---------------------------------------------------------------------------
@@ -297,11 +360,15 @@ def test_a_chain_that_does_not_reproduce_its_program_stops_the_study(
 
 def test_decimals_that_differ_from_the_registered_ones_are_refused(runs: Runs, monkeypatch: pytest.MonkeyPatch) -> None:
     stages = runs["wells-original"]
-    record = {"decimals_pdsi": "4", "decimals_dur": "4", "archive_sha256": study.ARCHIVE_SHA256}
+    record = {
+        "decimals_pdsi": "4", "decimals_dur": "4", "archive_sha256": study.ARCHIVE_SHA256, "source_sha256": "a" * 64,
+    }  # fmt: skip
     problems = partial(study.original_problems, stages)
     assert problems(record, registered=True) == []
     assert "3 decimals of pdsi" in problems({**record, "decimals_pdsi": "3"}, registered=False)[0]
     assert "archive" in problems({**record, "archive_sha256": "0" * 64}, registered=False)[0]
+    for source in (None, "", "a" * 63):
+        assert "source_sha256" in problems({**record, "source_sha256": source}, registered=False)[0]
     monkeypatch.setattr(study, "PRINTED_DECIMALS", {})
     assert problems(record, registered=False) == []  # H6 and H7 are then not run
     assert len(problems(record, registered=True)) == 2
@@ -358,7 +425,13 @@ def one_division(runs: Runs, monkeypatch: pytest.MonkeyPatch) -> Runs:
         "ktripa": {**record, "upstream_commit": study.KTRIPA_COMMIT},
         "exchange-E1": {**record, "exchange": "E1", "library_commit": head, "upstream_commit": study.KTRIPA_COMMIT},
         "exchange-E2": {**record, "exchange": "E2", "library_commit": study.EARLIER_COMMIT},
-        "wells-original": {**record, "decimals_pdsi": "4", "decimals_dur": "4", "archive_sha256": study.ARCHIVE_SHA256},
+        "wells-original": {
+            **record,
+            "decimals_pdsi": "4",
+            "decimals_dur": "4",
+            "archive_sha256": study.ARCHIVE_SHA256,
+            "source_sha256": "a" * 64,
+        },
     }
     first = {name: {stage: values[:1] for stage, values in stages.items()} for name, stages in runs.items()}
     monkeypatch.setattr(study.refimpl31, "load_run", lambda name, work, divisions: first.get(name))
@@ -380,14 +453,23 @@ def test_a_comparison_writes_its_four_files_and_prints_only_where(
     assert list(documents["verdicts"]["hypotheses"]) == ["H1", "H2", "H3", "H4", "H5", "H6", "H7"]
     assert documents["verdicts"]["preregistration"] is None
     assert set(documents["attribution"]["effects"]) == {"E1", "E2"}
-    assert set(documents["attribution"]["effects"]["E1"]) == set(study.CHAINS) - {"none"}
+    effects = documents["attribution"]["effects"]["E1"]
+    assert {name: effect["median"] for name, effect in effects.items()} == {
+        "F": 0.3, "C": 0.1, "R": 0.05, "FC": 0.0, "FR": 0.0, "CR": 0.0, "FCR": 0.0,
+    }  # fmt: skip
+    earlier = documents["attribution"]["effects"]["E2"]
+    assert (earlier["F"]["median"], earlier["FCR"]["median"]) == (0.3, 0.231)
     assert "chain" not in (results / "metrics.json").read_text()  # never reported as output of a program
     assert documents["inputs"]["seed"] == 2018
+    assert documents["inputs"]["arguments"] == {"command": "compare", "divisions": ["0101"], "prereg_tag": None}
     records = study.metrics.read_metrics(results / "metrics.json")["records"]
     assert {record["row"] for record in records} == {4, 5, 6, 9, 16, 17}
     assert {record["options"]["seed"] for record in records if record["row"] == 17} == {2018}
     labels = {record["options"]["hypothesis"] for record in records}
     assert labels == {"H1", "H2", "H3", "H4", "H6", "exploratory"}
+    assert len({record["options"]["pair"] for record in records}) == 10  # every pair of the five whole-program runs
+    captured = {record["options"]["stage"] for record in records if record["options"].get("source") == "exchange-E1"}
+    assert captured == {"kprime", "z"}
 
 
 def test_a_stopped_or_unidentified_comparison_writes_nothing(tmp_path: Path, one_division: Runs) -> None:
