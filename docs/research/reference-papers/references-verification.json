@@ -349,7 +349,7 @@
     "wells2003": {
       "check": "record",
       "record_url": "https://greenleaf.unl.edu/downloads/scPDSI_Manual.pdf",
-      "record_states": "Title page: 'PDSI Users Manual, Version 2.0, Nathan Wells, National Agricultural Decision Support System, University of Nebraska-Lincoln, July 15, 2003'. 17 pages, SHA-256 2da8b858163d205d8d54c4ef5e30807cfad73477c9db3b7d400f5df38a8662c9. The section 'Bugs' (p. 17) gives the 0.011 tolerance and the causes of the remaining differences. No DOI.",
+      "record_states": "Title page: 'PDSI Users Manual, Version 2.0, Nathan Wells, National Agricultural Decision Support System, University of Nebraska-Lincoln, July 15, 2003'. 17 pages, SHA-256 2da8b858163d205d8d54c4ef5e30807cfad73477c9db3b7d400f5df38a8662c9. The section 'Bugs' (p. 17) gives the 0.011 tolerance, reached with the flag '-b' that replicates the bugs of the FORTRAN program, and the causes of 'a few' remaining discrepancies, without a count. No DOI.",
       "year": "2003",
       "checked": "2026-12-29"
     },
