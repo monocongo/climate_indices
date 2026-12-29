@@ -1,4 +1,4 @@
-% budget: 1060
+% budget: 1063
 % Sources: docs/algorithm_refs/palmer-provenance.md, docs/research/reference-papers/pdi-f-fidelity.md (section 3), docs/research/reference-papers/palmer-comparators.md.
 % ledger-allow: 0 10 1 2 3 0.897 0.103 1.5 2.80 0.50 17.67 2.691 -2.691 1.50 0.15 100 1.00 -1.00 0.5 1.0 2017 2023 1765 3.4
 \section{Algorithm and provenance}\label{sec:algorithm}
@@ -84,7 +84,7 @@ The trace also records where the code follows \texttt{pdi.f} against a published
 The repository records a disposition for each, some still proposed.
 
 The standard path follows the NCEI \texttt{pdi.f} lineage.
-The library was presented by \citet{adams2018}. According to its Git history, this path was ported in 2017 from code obtained from NCEI or drought.gov, including a translation of \texttt{pdinew.f}, and re-added in 2023 as a translation of NCEI's \texttt{pdi.f}; the exact file version is not confirmed.
+The library was presented by \citet{adams2018}. According to the author and its Git history, this path was ported in 2017 from code obtained from NCEI or drought.gov, including a translation of \texttt{pdinew.f}, and re-added in 2023 as a translation of NCEI's \texttt{pdi.f}; the exact file version is not confirmed.
 In release 3.4.1 the self-calibrating path follows the recursion of \citet{wells2004}.
 It was written with reference to the source of \texttt{Sibada/scPDSI} (GPL-3), a port of the authors' C++, and is not a clean-room implementation.
 The primary licence of \texttt{climate\_indices} is BSD-3-Clause.

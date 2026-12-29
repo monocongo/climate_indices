@@ -1,4 +1,4 @@
-% budget: 757
+% budget: 761
 % Sources: docs/research/reference-papers/literature.md (Manuscript 2), docs/research/reference-papers/portfolio.md (working claim).
 % ledger-allow: 1895 2022 3.4 0.011
 \section{Introduction}\label{sec:introduction}
@@ -18,7 +18,7 @@ We offer the code, tests, provenance record and results as a contribution to ope
 Three kinds of prior work are closely related, but none isolates the effect of implementation.
 \citet{wells2004} compared how often the NCDC program, a Climate Prediction Center product and their own index reported each category over the \ledger{divisions} contiguous-U.S.\ divisions, and noted differences in evapotranspiration and in $K'$, but did not separate their effects.
 \citet{jacobi2013} checked a MATLAB tool against the NCDC Fortran and named two causes of difference, the evapotranspiration equation and the water-balance denominator, but reported only their combined effect, against published values for five divisions.
-The manual of the Wells program \citep{wells2003} reports agreement with the NCDC Fortran within 0.011 and names causes of the remaining differences, but does not count them.
+The manual of the Wells program \citep{wells2003} reports agreement with the NCDC Fortran within 0.011 when that program's bugs are replicated, and names causes of the remaining differences without counting them.
 \citet{spade2020} showed one NCEI divisional product departing from its own documented procedure; that is a product measured against its documentation, not one implementation against another.
 \citet{dai2011} and \citet{vanderschrier2013} compare forms of the index or supply datasets, not implementations.
 
