@@ -79,7 +79,7 @@ Clearing the $X_2$ array before each division makes the one-process and per-divi
 Without that reset, PDSI differs by more than \ledger{perproc-tolerance} in \ledger{isolation-one-process-pdsi-months} months of \ledger{isolation-one-process-pdsi-divisions} divisions, with identical Z-Index.
 The library computes each division alone and shows no such dependence.
 This follows from the source, because arrays of a main program keep their values; our month counts come from one compiler on one platform.
-Reversing the order of the divisions changed \ledger{isolation-reversed-pdsi-months} PDSI months.
+At that tolerance, reversing division order changed \ledger{isolation-reversed-pdsi-months} PDSI months.
 In the published build, one process and one process per division give a different Palmer category in \ledger{isolation-class-rerun} PDSI months.
 The operational product does not show this dependence, and NCEI's later program clears the arrays for each division.
 With NCEI's current inputs the two configurations of the published build give different PDSI values in \ledger{matched-isolation-months} months from 1895 to 2022. The product has the per-division value in all of them and the one-process value in none.
