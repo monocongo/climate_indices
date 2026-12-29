@@ -1,6 +1,6 @@
 % budget: 920
 % Sources: docs/research/reference-papers/palmer-recursion-divergence.md, pdi-f-fidelity.md (section 4.4), tests/test_palmer_literature.py.
-% ledger-allow: 3.4 1e-9 1e-5 0 1 -2 2 3 0.897 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 0.02 0.025 1891 12 100
+% ledger-allow: 3.4 2022 1e-9 1e-5 0 1 -2 2 3 0.897 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 0.02 0.025 1891 12 100
 \section{The recursion divergence}\label{sec:divergence}
 The comparisons above vary many details at once. This controlled experiment varies only the recursion; the Wells rules with Palmer's factors are not the published self-calibrating index.
 We compared the library's \texttt{pdi.f} and Wells ports.
@@ -40,7 +40,7 @@ T alone changes no month; it matters only together with E, in \ledger{diverge-wi
 When $X_1$ establishes a spell, the library's \texttt{pdi.f} port leaves $X_2$ at its initial zero, whereas the Wells port recomputes it.
 The public Fortran skips the assignment (Section~\ref{sec:validation}).
 In a later comparison of Fortran variants, restarting at zero and recomputing differed by more than 0.005 in \ledger{isolation-update-restart-months} PDSI months.
-On NCEI's inputs the rules differ by more than 0.005 in \ledger{matched-x2-months} months: nClimDiv agrees with zero in \ledger{matched-x2-zero} of them and also with recomputation in \ledger{matched-x2-updated}.
+On NCEI's inputs to 2022 the rules differ by more than 0.005 in \ledger{matched-x2-months} months: nClimDiv agrees with zero in \ledger{matched-x2-zero} of them and also with recomputation in \ledger{matched-x2-updated}.
 Palmer states no rule for this month. He writes of $X_1$ and $X_2$ that ``both must be computed at every opportunity'', but also that both equal zero when $P_e=0$ \citep[p.~32]{palmer1965}. His Table 12 recomputes $X_2$ in May 1891, where both rules give zero.
 The text does not settle the choice; the library keeps zero, with which \texttt{pdi.f} starts each run and the product agrees.
 \item[Tolerances.]

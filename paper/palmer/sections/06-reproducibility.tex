@@ -1,4 +1,4 @@
-% budget: 270
+% budget: 258
 % Sources: docs/research/reference-papers/palmer-rust-parity.md (Sentence for the manuscript).
 \section{Reproducibility across backends and platforms}\label{sec:reproducibility}
 % ledger-allow: 64
@@ -14,7 +14,6 @@ Thus either backend met the numerical contract for these inputs. Both implement 
 
 We had also expected each backend to be bit-identical across platforms.
 Hashes of the double-precision bytes of each output, compared with those of the same backend on macOS arm64, refuted this.
-One changed month suffices to change the digest of a whole series.
 For example, on Linux x86-64 the Rust path differed in \ledger{parity-linux-x86-64-rust-outputs} of \ledger{parity-outputs} outputs across \ledger{parity-linux-x86-64-rust-divisions}, and Python in \ledger{parity-linux-x86-64-python-outputs} outputs.
 The stored hashes establish which outputs changed, not by how much. In local reproductions, whose arrays are not stored, the changes between macOS and Linux were at rounding level and, where tested, came from the logarithm in $K'$.
 For exact replication we therefore record the target and backend with the software revision. A comparison on another platform also needs a numerical tolerance and access to the values.
