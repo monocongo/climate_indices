@@ -195,6 +195,35 @@ class TestLogLevelResolution:
         assert isinstance(automatic_handler.formatter, structlog.stdlib.ProcessorFormatter)
         assert isinstance(automatic_handler.formatter.processors[-1], structlog.processors.JSONRenderer)
 
+    @pytest.mark.parametrize("old_stream_closed", [False, True])
+    def test_explicit_configure_writes_to_the_current_stderr(
+        self, monkeypatch: pytest.MonkeyPatch, old_stream_closed: bool
+    ) -> None:
+        """The first explicit call follows a sys.stderr replaced since the automatic configuration."""
+        old_stream, new_stream, later_stream = StringIO(), StringIO(), StringIO()
+        monkeypatch.setattr(sys, "stderr", old_stream)
+        get_logger("test.auto").warning("before")
+        automatic_handler = logging.getLogger().handlers[0]
+        written_before = old_stream.getvalue()
+        assert "before" in written_before
+        if old_stream_closed:
+            old_stream.close()
+
+        monkeypatch.setattr(sys, "stderr", new_stream)
+        configure_logging(log_format="json")
+        get_logger("test.module").warning("after")
+
+        # a later call is ignored, so it does not move the stream either
+        monkeypatch.setattr(sys, "stderr", later_stream)
+        configure_logging(log_format="json")
+        get_logger("test.module").warning("still there")
+
+        assert logging.getLogger().handlers == [automatic_handler]
+        assert [event["event"] for event in _parse_events(new_stream)] == ["after", "still there"]
+        assert later_stream.getvalue() == ""
+        if not old_stream_closed:
+            assert old_stream.getvalue() == written_before
+
     def test_explicit_configure_does_not_skip_handler_during_emission(self) -> None:
         """Updating the automatic handler during an active emission does not skip a sibling handler."""
         in_emit = threading.Event()
