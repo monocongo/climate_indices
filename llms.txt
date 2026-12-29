@@ -1331,7 +1331,9 @@ coefficients follow from Table 2's rounded means in 91 of 92 testable cases (wes
 beta is 0.0007 outside the rounding interval); and K normalization, P-hat, d and Z agree within
 propagated print rounding. Equation 26 for K' is the exception: central Iowa December measures
 0.0158 against a bound of 0.0131, and its cause is not established. The paper's printing errors
-are itemized in `tests/fixture/palmer_literature/README.md`. The pdi.f-lineage recursion used by
+are itemized in `tests/fixture/palmer_literature/README.md`, which also records how the transcription
+was checked: two AI passes, the printed sums, the author's comparison of all ten tables with the scan,
+and a month-to-month check of the full X tables. The pdi.f-lineage recursion used by
 `pdsi()` reproduces Table 12's printed X within 0.02 in 32 of 40 months. The other eight follow
 from three arithmetic inconsistencies in the print, and repairing them from the print's own
 arithmetic brings every month within 0.02. The recursion of `scpdsi()`, with Palmer's

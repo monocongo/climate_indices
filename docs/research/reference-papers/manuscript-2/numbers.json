@@ -4329,7 +4329,7 @@
    "study": "refimpl-37-gridded-palmer"
   },
   "tests/fixture/palmer_literature/README.md": {
-   "sha256": "da6f3d8124018fc0b0a9dbce1e864f2a46d1667aa643316ad959f413b1fa1d22",
+   "sha256": "f4b103f84a542a0611a84547c8b526869a447ab2cf70cb86a0d2a4dabc4704c4",
    "study": "refimpl-28-literature"
   }
  },
