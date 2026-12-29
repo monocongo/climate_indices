@@ -229,7 +229,7 @@ print(f"After slice: {len(da_sliced.time)} time steps")
 
 ```python
 # option 1: resample to regular monthly frequency
-da_regular = da.resample(time="MS").mean()
+da_regular = da.resample(time="MS").mean(skipna=False)
 result = indices.spi(da_regular, scale=6, distribution=indices.Distribution.gamma)
 
 # option 2: provide explicit periodicity (numpy path only)
@@ -252,23 +252,54 @@ result_np = indices.spi(
 :::{warning}
 **Error:** `CoordinateValidationError: Unsupported frequency 'W' - only 'MS'/'ME'/'M' (monthly), 'D' (daily), and 'h' (hourly) supported`
 
-**Cause:** Your data has weekly (`W`), twelve-hourly (`12h`), quarterly (`Q`), or annual (`A`) frequency. An hourly cadence is supported for the empirical standardized energy indices; every other frequency must be resampled first.
+**Cause:** Your data has weekly (`W`), twelve-hourly (`12h`), quarterly (`Q`), or annual (`A`) frequency. Among the standardized indices, only the empirical routes, such as `standardized_index()` and the energy indices, accept an hourly cadence; every other frequency must be resampled first.
 
 **Solution:** Resample to a supported frequency:
 
 ```python
-# resample weekly to monthly using sum aggregation (for precipitation)
-da_monthly = da.resample(time="MS").sum()
-result = indices.spi(da_monthly, scale=6, distribution=indices.Distribution.gamma)
+import pandas as pd
+from climate_indices import spi
+from climate_indices.drought.indices import Distribution
 
-# for twelve-hourly to daily (e.g., temperature, use mean)
-da_daily = da.resample(time="D").mean()
+# weekly totals to months: spread each week evenly over its seven days, then sum by month
+months = da.indexes["time"].to_period("M")
+january = f"{months[0].year}-01-01"  # spi() needs monthly data that starts in January
+days = pd.date_range(january, months[-1].end_time, freq="D")  # to the end of the last month
+daily = (da / 7).reindex(time=days, method="bfill", tolerance=pd.Timedelta(days=6))
+da_monthly = daily.resample(time="MS").sum(skipna=False)
+result = spi(da_monthly, scale=6, distribution=Distribution.gamma)
 ```
 
-**Note:** Choose aggregation method based on variable type:
+Weeks do not divide into months. If you sum the weeks directly, each whole week goes to
+one month, so a month gets four or five weeks, whatever its length. The recipe assumes
+that:
+
+- the values are weekly totals;
+- each date is the last day of its week, at 00:00. If the dates mark the first day, use
+  `method="ffill"`. The wrong method moves the rain by six days without an error.
+
+Rain does not fall evenly within a week, so some error remains, and it is largest at short
+scales. Use daily or monthly source data if you can.
+
+```python
+# twelve-hourly to daily (e.g., for temperature, use mean)
+da_daily = da.resample(time="D").mean(skipna=False)
+```
+
+xarray skips NaN by default. Without `skipna=False`, `sum()` gives a month with some
+missing values a total that is too low, and a month with only missing values zero,
+which SPI reads as a month with no rain. `mean()` gives a day with one missing value
+the other value alone, which can be too high or too low. In the weekly recipe, a month
+also becomes NaN if a week is absent from the file or the record does not cover the whole
+month. In the twelve-hourly recipe, nothing shows that one of the two rows of a day is
+absent, so check that the time axis is complete before you resample. See
+[Finite missing-value codes](data_requirements.md#finite-missing-value-codes).
+
+**Note:** Choose aggregation method based on variable type, and pass `skipna=False` to each:
 
 - Precipitation: `sum()`
-- Temperature: `mean()`
+- Temperature: `mean()`. For weekly means, stop the weekly recipe at `da_monthly`. Use `da` in
+  place of `da / 7`, and `mean(skipna=False)` in place of `sum(skipna=False)`.
 - PET: `sum()` (for monthly) or `mean()` (for daily)
 :::
 
@@ -416,7 +447,7 @@ da_extended = xr.open_dataarray("extended_data.nc")
 :::{warning}
 **Error:** `CalibrationPeriodError: Invalid calibration period: calibration start year (1950) is before data start year (1990)`
 
-**Cause:** EDDI, Palmer and `percentage_of_normal()` reject a calibration period that the record does not cover. SPI, SPEI and `standardized_index()` do not raise: they use years that the record has, and emit [CalibrationPeriodClampedWarning](#calibrationperiodclampedwarning). With a complete `fitting_params` set they fit nothing and emit no such warning, and the xarray result's metadata keeps the years you asked for, which need not be the years the parameters came from. The exception is a complete Pearson Type III set that is unusable for most values: SPI and `standardized_index()` fall back to a gamma fit, which does warn. A gamma set is complete only with `prob_zero`, and a beta set only with `prob_zero` and `prob_one`. If `alpha` and `beta` are supplied without them, those probabilities are counted over the clamped years and no warning is emitted.
+**Cause:** EDDI, Palmer and `percentage_of_normal()` reject a calibration period that the record does not cover. SPI, SPEI and `standardized_index()` do not raise: they use years that the record has, and emit [CalibrationPeriodClampedWarning](#calibrationperiodclampedwarning). With a complete `fitting_params` set they fit nothing and emit no such warning, and the xarray result's metadata keeps the years you asked for, which need not be the years the parameters came from. The exception is a complete Pearson Type III set that is unusable for most values: SPI and `standardized_index()` fall back to a gamma fit, which does warn. A gamma set is complete only with `prob_zero`, and a beta set only with `prob_zero` and `prob_one`. If `alpha` and `beta` are supplied without them, those probabilities are counted over the clamped years, and the gamma and beta paths emit the warning.
 
 All of them raise `CalibrationPeriodError` for a reversed period, whose initial year is after its final year. The one exception is a single-series (1-D) in-memory `xarray.DataArray` containing NaNs (for SPEI, NaNs in the precipitation), for which SPI, SPEI and `standardized_index()` report it as `InsufficientDataError: Calibration period (2010-1995) contains no data points`. The standardized energy indices, `energy.srepi()`, `energy.srli()` and `energy.standardized_demand_index()`, treat both cases as `standardized_index()` does.
 
@@ -953,7 +984,7 @@ Warnings indicate potential data quality issues but do not prevent computation. 
 
 **Warning:** `ShortCalibrationWarning: Calibration period is 25 years, shorter than the recommended minimum of 30 years. Distribution parameters may be less stable.`
 
-**Cause:** Your calibration period is shorter than 30 years, which may not capture the full range of climate variability.
+**Cause:** Your calibration period is shorter than 30 years, which may not capture the full range of climate variability. `scpdsi()` issues this warning below 25 years instead: Wells et al. (2004) used stations with at least 25 complete years.
 
 **Impact:** Distribution parameters may be less stable, affecting the reliability of standardized indices.
 
@@ -992,9 +1023,11 @@ result = indices.spi(
 
 **Warning:** `CalibrationPeriodClampedWarning: Calibration period 1981-2010 is not covered by the record, so the fit used 1990-2020 instead.`
 
-**Cause:** The requested calibration years are not all inside the input's years. The gamma, Pearson Type III, log-logistic, GEV and beta fits, the empirical ranking and SPAI clamp such a window: a window that starts inside the record and ends one year past it keeps its start and is cut at the last year, and any other window the record does not cover is replaced by the whole record.
+When only a boundary mass was counted, the message ends `so the zero mass was counted over 1990-2020 instead.` for gamma, and `so each missing boundary mass was counted over 1990-2020 instead.` for beta.
 
-**Impact:** The result is valid, but it was calibrated on the years the warning names, not the years you asked for. The xarray result's `calibration_year_initial` and `calibration_year_final` attributes hold the years the fit used, and the warning's `requested_years` and `effective_years` attributes hold both windows.
+**Cause:** The requested calibration years are not all inside the input's years. The gamma, Pearson Type III, log-logistic, GEV and beta fits, the empirical ranking and SPAI clamp such a window: a window that starts inside the record and ends one year past it keeps its start and is cut at the last year, and any other window the record does not cover is replaced by the whole record. The same clamping applies when `fitting_params` supplies the gamma or beta `alpha` and `beta` but not `prob_zero`, or for beta not `prob_one`. Nothing is fitted then, but each missing mass is counted over the clamped years.
+
+**Impact:** The result is valid, but the fit, or each missing boundary mass, comes from the years the warning names, not the years you asked for. Supplied `alpha` and `beta` are used unchanged. The xarray result's `calibration_year_initial` and `calibration_year_final` attributes hold the years used, and the warning's `requested_years` and `effective_years` attributes hold both windows.
 
 **Solution:** Request a window inside the record, or accept the years the warning names:
 
@@ -1007,6 +1040,8 @@ result = indices.spi(
     calibration_year_final=2020,  # the record's last year
 )
 ```
+
+If you supply `alpha` and `beta`, add the masses that belong to them to `fitting_params`: `prob_zero` for gamma, and `prob_zero` and `prob_one` for beta. A complete set counts nothing from the record, so it emits no warning.
 
 ### MissingDataWarning
 
@@ -1303,50 +1338,52 @@ ______________________________________________________________________
 
 Enable detailed logging to diagnose issues:
 
-```{testsetup} debug-logging
-time = pd.date_range("1981-01-01", "2020-12-01", freq="MS")
+```{testsetup} troubleshooting-logging
+import numpy as np
+import pandas as pd
+import xarray as xr
+
+rng = np.random.default_rng(42)
+time = pd.date_range("1990-01-01", periods=360, freq="MS")
 precip_da = xr.DataArray(
-    np.random.default_rng(0).gamma(2, 40, time.size), coords={"time": time}, dims="time", attrs={"units": "mm"}
+    rng.gamma(2.0, 30.0, size=time.size),
+    coords={"time": time},
+    dims=("time",),
+    attrs={"units": "mm/month"},
 )
 ```
 
-```{testcode} debug-logging
-import climate_indices
-from climate_indices.drought import indices
+```{testcode} troubleshooting-logging
+from climate_indices import configure_logging, spi
+from climate_indices.drought.indices import Distribution
 
 # enable DEBUG level (default is INFO)
-climate_indices.configure_logging(log_level="DEBUG")
+configure_logging(log_level="DEBUG")
 
 # now all operations will log detailed information
-result = climate_indices.spi(precip_da, scale=6, distribution=indices.Distribution.gamma)
+result = spi(precip_da, scale=6, distribution=Distribution.gamma)
 ```
 
-```{testcode} debug-logging
+```{testcode} troubleshooting-logging
 :hide:
 
 import logging
 
-root = logging.getLogger()
-print(logging.getLevelName(root.level), type(root.handlers[0].formatter.processors[-1]).__name__)
+_root_logger = logging.getLogger()
+assert _root_logger.level == logging.DEBUG
+assert type(_root_logger.handlers[0].formatter.processors[-1]).__name__ == "ConsoleRenderer"
 ```
 
-```{testoutput} debug-logging
-:hide:
-
-DEBUG ConsoleRenderer
-```
-
-```{testcleanup} debug-logging
+```{testcleanup} troubleshooting-logging
 from climate_indices.logging_config import _reset_logging_for_testing, get_logger
 
-# put the import-time defaults back for the other examples
+# put the import-time configuration back, so that later examples do not log to stdout
 _reset_logging_for_testing()
 get_logger("docs")
 ```
 
-Only the first `configure_logging()` call in a process has an effect. To change both the
-level and the format, pass them together:
-`configure_logging(log_format="json", log_level="DEBUG")`.
+Only the first `configure_logging()` call in a process has an effect. To change both settings,
+pass them together: `configure_logging(log_format="json", log_level="DEBUG")`.
 
 **Using environment variable:**
 
@@ -1362,7 +1399,7 @@ python my_script.py
 
 For production environments or log aggregation (e.g., Elasticsearch, Splunk), use JSON format:
 
-```{testcode} json-logging
+```{testcode} troubleshooting-logging-json
 from climate_indices import configure_logging
 
 # emit structured JSON logs
@@ -1372,25 +1409,20 @@ configure_logging(log_format="json", log_level="INFO")
 # {"event": "xarray_adapter_completed", "function_name": "spi", "input_shape": [480], ...}
 ```
 
-```{testcode} json-logging
+```{testcode} troubleshooting-logging-json
 :hide:
 
 import logging
 
-root = logging.getLogger()
-print(logging.getLevelName(root.level), type(root.handlers[0].formatter.processors[-1]).__name__)
+_root_logger = logging.getLogger()
+assert _root_logger.level == logging.INFO
+assert type(_root_logger.handlers[0].formatter.processors[-1]).__name__ == "JSONRenderer"
 ```
 
-```{testoutput} json-logging
-:hide:
-
-INFO JSONRenderer
-```
-
-```{testcleanup} json-logging
+```{testcleanup} troubleshooting-logging-json
 from climate_indices.logging_config import _reset_logging_for_testing, get_logger
 
-# put the import-time defaults back for the other examples
+# put the import-time configuration back, so that later examples do not log to stdout
 _reset_logging_for_testing()
 get_logger("docs")
 ```

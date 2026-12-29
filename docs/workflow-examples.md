@@ -286,7 +286,7 @@ declares any other unit is rejected.
 :::
 
 :::{note}
-Self-calibrated PDSI (scPDSI) is [experimental](licensing.md#palmer-provenance).
+Self-calibrated PDSI (scPDSI) is [experimental](algorithm_refs/palmer.md).
 It is available through the NumPy API as
 {func}`climate_indices.drought.palmer.scpdsi` and through
 `process_climate_indices --index palmers`, which writes it as
@@ -371,8 +371,10 @@ later runs. The parameters are then used exactly as supplied: the calibration ye
 still passed to `indices.spi()` no longer take part in the `alpha` and `beta` fit,
 but without a supplied `prob_zero` they still choose the window the gamma zero
 fraction is counted over, so they have to match the period the parameters were
-fitted over. Save that zero fraction as `prob_zero` alongside `alpha` and `beta`
-to fix the zero mass as well.
+fitted over. New data that does not cover that period has its zero fraction counted
+over other years, with a `CalibrationPeriodClampedWarning`. Save the zero fraction
+of the original fit, which `indices.fit_diagnostics()` returns as `prob_zero`,
+alongside `alpha` and `beta` to fix the zero mass as well.
 
 They also have to come from the same fitting scale and the same series the
 consuming call standardizes. The parameter arrays record neither, and

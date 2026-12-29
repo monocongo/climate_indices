@@ -88,7 +88,7 @@ A search summary of the [2027 AMS Annual Meeting dates](https://annual.ametsoc.o
 
 ## Open risks for the maintainer
 
-- **B must fit a JHM *Article*.** Its planned scope was wide and the limit is 7,500 words (search summary). The [amendment of 2026-12-18](#amendment-of-2026-12-18-paper-b-first-narrowed) cut the scope, and [`paper/palmer/`](../../../paper/palmer/README.md) holds a word budget for each section. Check the limit on the AMS page; if the draft still runs over, cut, split, or submit over length with a justification and a request for Chief Editor approval (search summary, 2026-12-04) (#1644).
+- **B must fit a JHM *Article*.** Its planned scope was wide and the limit is 7,500 words (search summary). The [amendment of 2026-12-18](#amendment-of-2026-12-18-paper-b-first-narrowed) cut the scope, and [`paper/palmer/`](https://github.com/monocongo/climate_indices/blob/main/paper/palmer/README.md) holds a word budget for each section. Check the limit on the AMS page; if the draft still runs over, cut, split, or submit over length with a justification and a request for Chief Editor approval (search summary, 2026-12-04) (#1644).
 - **AMS expects archived data and software with persistent identifiers** (search summary). Prepare the archive before submission (#1641).
 - If #1633 does not support the working claim, revise the claim for B. The maintainer's choice to submit B first still applies.
 
@@ -112,7 +112,7 @@ Maintainer decisions of 2026-12-18. Driving every ticket to a pull request befor
 3. **A is parked** until B is submitted. The go/no-go memo ([#1809](https://github.com/monocongo/climate_indices/issues/1809)) moves with it, and the day-90 review ([#1813](https://github.com/monocongo/climate_indices/issues/1813)) runs on B's evidence.
 4. **Drafting starts now**, in JHM *Article* format (7,500 words, still to be confirmed on the AMS page), in parallel with the remaining tickets. AI tools draft and the maintainer revises, as [disclosures.md](disclosures.md#decisions) records. GMD stays possible only if its AI policy changes.
 
-The manuscript source is [`paper/palmer/`](../../../paper/palmer/README.md). By the same decision scPDSI is out of B's tables and figures: they carry the standard-family pairs only, and the gridded demonstration has no scPDSI panel. The scPDSI hypotheses registered for REFIMPL-31 stay in the record: [`palmer-comparison.md`](palmer-comparison.md#registered-results) reports them, and B says so in one sentence.
+The manuscript source is [`paper/palmer/`](https://github.com/monocongo/climate_indices/blob/main/paper/palmer/README.md). By the same decision scPDSI is out of B's tables and figures: they carry the standard-family pairs only, and the gridded demonstration has no scPDSI panel. The scPDSI hypotheses registered for REFIMPL-31 stay in the record: [`palmer-comparison.md`](palmer-comparison.md#registered-results) reports them, and B says so in one sentence.
 
 ## Status
 

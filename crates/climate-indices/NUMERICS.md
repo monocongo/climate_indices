@@ -52,7 +52,7 @@ They compare a three-step and a twelve-step Spatial Block window without changin
 | `hargreaves` | `hargreaves` | 4.440892e-16 | 1.974933e-16 |
 | `lmoments_censored` | `samlmu_censored` | 0.000000e+00 | 0.000000e+00 |
 | `palmer_pdsi` | `palmer_k_prime`, `palmer_pdi`, `palmer_raw_zindex`, `palmer_water_balance` | 0.000000e+00 | 0.000000e+00 |
-| `palmer_scpdsi` | `palmer_k_prime`, `palmer_raw_zindex`, `palmer_water_balance`, `palmer_wells`, `scpdsi_duration_factors` | 0.000000e+00 | 0.000000e+00 |
+| `palmer_scpdsi` | `palmer_raw_zindex`, `palmer_selfcal`, `palmer_water_balance` | 0.000000e+00 | 0.000000e+00 |
 | `pci` | `pci` | 0.000000e+00 | 0.000000e+00 |
 | `pearson_ks_statistics` | `pearson_ks_statistics` | 3.330669e-16 | 1.829831e-15 |
 | `penman_monteith` | `fao56_eto` | 8.881784e-16 | 4.336616e-16 |

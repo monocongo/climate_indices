@@ -19,6 +19,7 @@ error-reference
 xarray_compatibility
 research/nclimgrid-acquisition-and-redistribution
 deprecations/index
+release-notes-3.4.1
 release-notes-3.4.0
 release-notes-3.3.0
 release-notes-3.2.0
@@ -60,7 +61,7 @@ The options are described below:
 * - Option
   - Description
 * - index
-  - Which of the climate indices to compute (required). Valid values are 'spi', 'spei', 'pnp', 'scaled', 'pet', 'palmers', 'kbdi', 'pe', 'edi', 'flood_index', 'api', 'srepi', 'demand_index', 'srli', and 'all'. 'scaled' indicates all three scaled indices (SPI, SPEI, and PNP) and 'palmers' indicates all Palmer indices (PDSI, PHDI, PMDI, Z-Index, scPDSI). scPDSI is [experimental](licensing.md#palmer-provenance). KBDI and the flood indices (effective precipitation 'pe', the Effective Drought Index 'edi', the Flood Index 'flood_index', and the Antecedent Precipitation Index 'api') are only available via their own values, not 'all'. The flood indices show flood potential, not flooding.
+  - Which of the climate indices to compute (required). Valid values are 'spi', 'spei', 'pnp', 'scaled', 'pet', 'palmers', 'kbdi', 'pe', 'edi', 'flood_index', 'api', 'srepi', 'demand_index', 'srli', and 'all'. 'scaled' indicates all three scaled indices (SPI, SPEI, and PNP) and 'palmers' indicates all Palmer indices (PDSI, PHDI, PMDI, Z-Index, scPDSI). scPDSI is [experimental](algorithm_refs/palmer.md). KBDI and the flood indices (effective precipitation 'pe', the Effective Drought Index 'edi', the Flood Index 'flood_index', and the Antecedent Precipitation Index 'api') are only available via their own values, not 'all'. The flood indices show flood potential, not flooding.
 * - periodicity
   - The periodicity of the input dataset files (required). Valid values are 'monthly', 'daily', and 'hourly'. Only 'srepi', 'demand_index', and 'srli' accept 'hourly'; they also accept 'monthly' and 'daily'. These three indices require their own **index** selection; 'all' excludes them.
 
@@ -131,6 +132,7 @@ Call `drought.spi()`, `drought.spei()`, or another entry below.
 For direct NumPy implementations, use `climate_indices.drought.indices` or `climate_indices.drought.palmer`.
 
 The old public module paths are deprecated in 3.x and removed in 4.0.0.
+`climate_indices.self_calibration` is the exception: it is already removed.
 See {doc}`deprecations/api-changes`.
 KBDI stays in `fire`, and EDI stays in `flood`.
 

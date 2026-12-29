@@ -30,9 +30,9 @@ when to apply them and retain all calendar responsibilities.
 - `eddi` provides Tukey plotting positions and the Hastings inverse normal.
 - `eto` and `pm_eto` provide Thornthwaite, Hargreaves, and Penman-Monteith PET.
 - `pnp` and `pci` provide precipitation ratios and concentration indices.
-- `palmer`, `palmer_zindex`, `palmer_pdi`, `palmer_wells`, and `self_calibration`
-  provide water balance, Z-Index, PDSI, and scPDSI kernels. The scPDSI kernels
-  are experimental; see [Palmer provenance](https://github.com/monocongo/climate_indices/blob/main/docs/licensing.md#palmer-provenance).
+- `palmer`, `palmer_zindex`, and `palmer_pdi` provide water balance, Z-Index, and PDSI
+  kernels. `palmer_selfcal` provides the recursion of the self-calibrating index (scPDSI)
+  for supplied duration factors; it is experimental. See [Palmer provenance](https://github.com/monocongo/climate_indices/blob/main/docs/licensing.md#palmer-provenance).
 - `fire` provides KBDI, CFFWIS moisture codes, ISI, BUI, FWI, DSR, and overwinter Drought Code.
 - `flood` provides effective precipitation, EDI, the Flood Index, and the Antecedent Precipitation Index.
 - `runs` provides threshold-run identification and per-run metrics.

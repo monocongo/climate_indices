@@ -849,6 +849,46 @@ def _daily_calendar_plan(dataset: xr.Dataset) -> utils.CalendarPlan:
     return utils.CalendarPlan.from_year_span(year_start, final_year - year_start + 1, len(time_values))
 
 
+def _validate_monthly_start(dataset: xr.Dataset) -> None:
+    """
+    Validate that a monthly input series begins in January and has consecutive months.
+
+    The monthly kernels assign each value to the calendar month at its position
+    from January of the start year, so a series that begins in another month or
+    skips a month would be computed as if its positions were consecutive calendar
+    months. The xarray API rejects the same input, so the command line rejects it
+    here rather than miscomputing.
+
+    :param dataset: the input dataset whose time coordinate defines the start month
+    :raise ValueError: if there are no time values, the values are not dates, the first is not in January, or a month is missing
+    """
+    time = dataset["time"]
+    if time.size == 0:
+        raise ValueError("Monthly input time coordinate must contain at least one time value")
+    if isinstance(time.values[0], str):
+        # ISO date strings carry a month to check, although xarray leaves them undecoded
+        time = time.astype("datetime64[s]")
+    # count months from the calendar's own fields: datetime64 cannot hold every
+    # cftime date, such as February 30 of a 360_day calendar
+    try:
+        months = time.dt.year.values * 12 + time.dt.month.values - 1
+    except (AttributeError, TypeError) as error:
+        raise ValueError(f"Monthly input time coordinate must hold dates, not {time.dtype} values") from error
+    if months[0] % 12 != 0:
+        raise ValueError(
+            "Monthly input must begin in January to preserve calendar-month semantics "
+            f"(first time value: {time.values[0]})"
+        )
+    expected = months[0] + np.arange(months.size)
+    if not np.all(months == expected):
+        gap = int(np.argmax(months != expected))
+        year, month = divmod(int(expected[gap]), 12)
+        raise ValueError(
+            "Monthly input time coordinate must contain contiguous monthly steps "
+            f"(after {time.values[gap - 1]}, found {time.values[gap]} instead of {year:04d}-{month + 1:02d})"
+        )
+
+
 # the chunking xr.open_mfdataset() uses per input type, collapsing the whole
 # dimension so index kernels always see complete series/grids/divisions
 _CHUNKS_BY_INPUT_TYPE: dict[DatasetLayout, dict[str, int]] = {
@@ -1107,6 +1147,12 @@ def _compute_write_index(request: _IndexRequest, transport: Transport) -> tuple[
     # before unit normalization replaces the inputs' own units
     input_records = _snapshot_inputs(request, dataset, files[0])
 
+    # Palmer takes monthly depths regardless of the declared periodicity, so it is
+    # checked, and a per-day rate is rejected for it, on the same path as a monthly index
+    monthly_inputs = request.periodicity == compute.Periodicity.monthly or request.index == "palmers"
+    if monthly_inputs:
+        _validate_monthly_start(dataset)
+
     # get the initial year of the data
     request.data_start_year = int(str(dataset["time"].values[0])[0:4])
 
@@ -1119,9 +1165,6 @@ def _compute_write_index(request: _IndexRequest, transport: Transport) -> tuple[
 
     # convert data into the appropriate units, if necessary
     # precipitation and PET should be in millimeters, temperature in Celsius
-    # Palmer takes monthly depths regardless of the declared periodicity, so a
-    # per-day rate is rejected for it on the same path as a monthly index
-    monthly_inputs = request.periodicity == compute.Periodicity.monthly or request.index == "palmers"
     _normalize_precipitation_units(dataset, request.var_name_precip, monthly=monthly_inputs)
     _normalize_temperature_units(dataset, request.var_name_temp)
     _normalize_pet_units(dataset, request.var_name_pet, monthly=monthly_inputs)
@@ -1247,7 +1290,9 @@ def _palmers(
         # independently: a location that cannot calibrate is left fully missing
         computed_scpdsi = np.full(np.shape(precips), np.nan)
         return computed_pdsi, computed_phdi, computed_pmdi, computed_zindex, computed_scpdsi
-    computed_scpdsi = _palmers_scpdsi(precips, pet, awc, parameters, spatial_time_major)
+    # same contract for a grid: pdsi() leaves a cell it could not calibrate all missing
+    calibrated_cells = np.flatnonzero(~np.isnan(computed_pdsi).all(axis=0))
+    computed_scpdsi = _palmers_scpdsi(precips, pet, awc, parameters, spatial_time_major, calibrated_cells)
     return computed_pdsi, computed_phdi, computed_pmdi, computed_zindex, computed_scpdsi
 
 
@@ -1257,6 +1302,7 @@ def _palmers_scpdsi(
     awc: float | np.ndarray,
     parameters: dict[str, Any],
     spatial_time_major: bool,
+    calibrated_cells: np.ndarray,
 ) -> np.ndarray:
     """
     Compute the self-calibrating PDSI for every location in a Palmer block.
@@ -1267,13 +1313,15 @@ def _palmers_scpdsi(
     directly. A location without an AWC, or whose calibration cannot fit usable
     duration factors (``ConvergenceError``/``InsufficientDataError``), is left
     missing instead of aborting the run, matching the all-missing shortcut in
-    ``palmer.pdsi()``.
+    ``palmer.pdsi()``. A grid cell whose standard PDSI did not calibrate is left
+    missing without being computed.
 
     :param precips: precipitation block, time-major when spatial_time_major
     :param pet: PET block matching precips
     :param awc: available water capacity, scalar or per-cell
     :param parameters: the Palmer arguments built by the registration
     :param spatial_time_major: whether a 3+-D block is read as (time, *cells)
+    :param calibrated_cells: flat indices of the cells whose standard PDSI calibrated (grid only)
     :return: the scPDSI series, shaped like the input block
     """
     calibration_years = (
@@ -1292,7 +1340,7 @@ def _palmers_scpdsi(
     # ADR-0009 lets a block call broadcast a scalar AWC across its cells
     awc_values = np.broadcast_to(np.ravel(np.asarray(awc)), (cell_series.shape[1],))
     computed_scpdsi = np.full(cell_series.shape, np.nan, dtype=float)
-    for cell in range(cell_series.shape[1]):
+    for cell in calibrated_cells:
         try:
             computed_scpdsi[:, cell] = palmer.scpdsi(
                 cell_series[:, cell],
@@ -1864,6 +1912,14 @@ class _PalmersAdapter(_SharedArrayAdapter):
         (PALMER_RESULT_KEYS[4], "scpdsi", "scpdsi", "scPDSI"),
     )
     output_keys = tuple(key for key, _var_name, _cf_key, _index_name in outputs)
+
+    @staticmethod
+    def validate_arguments(args: argparse.Namespace) -> None:
+        # checked before any index of an --index all run writes its output
+        if args.periodicity is not compute.Periodicity.monthly:
+            msg = "Invalid periodicity argument for Palmer: " + f"'{args.periodicity}' -- only 'monthly' is supported"
+            _logger.error(msg)
+            raise ValueError(msg)
 
     @staticmethod
     def input_array_keys(request: _IndexRequest) -> tuple[str, ...]:

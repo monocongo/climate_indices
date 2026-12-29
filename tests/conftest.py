@@ -51,7 +51,7 @@ def import_native() -> ModuleType:
 
 @contextmanager
 def preserved_logging_state() -> Iterator[None]:
-    """Restore structlog, the root logger and logging_config's state after a test reconfigures them.
+    """Restore structlog, the root logger and logging_config's flags after a test reconfigures them.
 
     A fixture that resets logging (``_reset_logging_for_testing``) leaves structlog on
     its defaults, which print instead of reaching stdlib logging. A module-level
@@ -61,8 +61,8 @@ def preserved_logging_state() -> Iterator[None]:
     root = logging.getLogger()
     config = structlog.get_config()
     configured = logging_config._LOGGING_CONFIGURED
-    explicitly_configured = logging_config._EXPLICITLY_CONFIGURED
-    installed_handler = logging_config._installed_handler
+    explicitly_configured = logging_config._LOGGING_EXPLICITLY_CONFIGURED
+    explicit_config_owner = logging_config._EXPLICIT_CONFIG_OWNER
     handlers = root.handlers[:]
     level = root.level
     try:
@@ -70,8 +70,8 @@ def preserved_logging_state() -> Iterator[None]:
     finally:
         structlog.configure(**config)
         logging_config._LOGGING_CONFIGURED = configured
-        logging_config._EXPLICITLY_CONFIGURED = explicitly_configured
-        logging_config._installed_handler = installed_handler
+        logging_config._LOGGING_EXPLICITLY_CONFIGURED = explicitly_configured
+        logging_config._EXPLICIT_CONFIG_OWNER = explicit_config_owner
         root.handlers = handlers
         root.setLevel(level)
 

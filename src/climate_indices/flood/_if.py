@@ -12,6 +12,49 @@ from climate_indices.flood import _native as flood_native
 from climate_indices.flood._common import _DAYS_PER_YEAR, _validated_pe
 
 
+def _validate_year_start_month(year_start_month: object) -> int:
+    if (
+        isinstance(year_start_month, (bool, np.bool_))
+        or not isinstance(year_start_month, (int, np.integer))
+        or not 1 <= year_start_month <= 12
+    ):
+        raise InvalidArgumentError(
+            "year_start_month must be an integer from 1 to 12.", argument_name="year_start_month"
+        )
+    return int(year_start_month)
+
+
+def _validate_calibration_period(
+    n_steps: int,
+    data_start_year: object,
+    calibration_year_initial: object,
+    calibration_year_final: object,
+    year_start_month: int,
+) -> tuple[int, int, int, int]:
+    if (
+        isinstance(data_start_year, (bool, np.bool_))
+        or not isinstance(data_start_year, (int, np.integer))
+        or isinstance(calibration_year_initial, (bool, np.bool_))
+        or not isinstance(calibration_year_initial, (int, np.integer))
+        or isinstance(calibration_year_final, (bool, np.bool_))
+        or not isinstance(calibration_year_final, (int, np.integer))
+    ):
+        raise InvalidArgumentError(
+            "Calibration years must be integers.",
+            argument_name="data_start_year/calibration_year_initial/calibration_year_final",
+        )
+    # a row index in a caller's narrow NumPy type overflows once multiplied by the year length
+    start, initial, final = int(data_start_year), int(calibration_year_initial), int(calibration_year_final)
+    offset = date(2000, year_start_month, 1).timetuple().tm_yday - 1
+    last_year = start + (n_steps - offset) // _DAYS_PER_YEAR - 1
+    if initial < start or final > last_year or final <= initial:
+        raise InvalidArgumentError(
+            "Calibration Period must span at least two complete annual periods.",
+            argument_name="calibration_year_initial/calibration_year_final",
+        )
+    return start, initial, final, offset
+
+
 def flood_index(
     pe: npt.ArrayLike,
     data_start_year: int,
@@ -57,46 +100,13 @@ def flood_index(
         DataShapeError: If the input has no time axis or an invalid year layout.
         ValueError: If a Spatial Block has an undeclared ambiguous shape.
     """
-    if (
-        isinstance(year_start_month, (bool, np.bool_))
-        or not isinstance(year_start_month, (int, np.integer))
-        or not 1 <= year_start_month <= 12
-    ):
-        raise InvalidArgumentError(
-            "year_start_month must be an integer from 1 to 12.", argument_name="year_start_month"
-        )
+    month = _validate_year_start_month(year_start_month)
     values = _validated_pe(pe, spatial_time_major)
 
-    if (
-        isinstance(data_start_year, (bool, np.bool_))
-        or not isinstance(data_start_year, (int, np.integer))
-        or any(
-            isinstance(y, (bool, np.bool_)) or not isinstance(y, (int, np.integer))
-            for y in (calibration_year_initial, calibration_year_final)
-        )
-    ):
-        raise InvalidArgumentError(
-            "Calibration years must be integers.",
-            argument_name="data_start_year/calibration_year_initial/calibration_year_final",
-        )
-    # a row index in a caller's narrow NumPy type overflows once multiplied by the year length
-    data_start_year, calibration_year_initial, calibration_year_final = (
-        int(data_start_year),
-        int(calibration_year_initial),
-        int(calibration_year_final),
-    )
     series = values.reshape(-1) if values.ndim == 2 else values
-    offset = date(2000, int(year_start_month), 1).timetuple().tm_yday - 1
-    last_year = data_start_year + (series.shape[0] - offset) // _DAYS_PER_YEAR - 1
-    if (
-        calibration_year_initial < data_start_year
-        or calibration_year_final > last_year
-        or calibration_year_final <= calibration_year_initial
-    ):
-        raise InvalidArgumentError(
-            "Calibration Period must span at least two complete annual periods.",
-            argument_name="calibration_year_initial/calibration_year_final",
-        )
+    data_start_year, calibration_year_initial, calibration_year_final, offset = _validate_calibration_period(
+        series.shape[0], data_start_year, calibration_year_initial, calibration_year_final, month
+    )
     native_result = flood_native.flood_index(
         series,
         (calibration_year_initial - data_start_year) * _DAYS_PER_YEAR + offset,

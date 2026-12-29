@@ -1,0 +1,14 @@
+{
+  "source": "climate_indices library output (scPDSI, issue #1765)",
+  "url": "https://github.com/monocongo/climate_indices",
+  "download_date": "2026-12-25",
+  "subset_description": "Outputs of climate_indices.drought.palmer.scpdsi() for climate divisions 0101, 0405 and 3001, monthly, January 1895 through December 2022, calibration 1931-1990. Keys are <division>.<output>: scpdsi, scphdi, scpmdi, sczindex (1536 values each) and scdurfact (wetm, wetb, drym, dryb). Inputs are precips.npy and pet.npy of tests/fixture/palmer/<division> and palmer_awc.json. 0405 has the largest single difference from the previous implementation and 3001 the largest median difference.",
+  "checksum_sha256": "8795a61a5fe7cf03ec9401e0d9a877087b1d1d7d233e5ce09336e0c5dc74c63c",
+  "fixture_version": "1.0.0",
+  "validation_tolerance": {
+    "atol": 1e-08,
+    "rtol": 0
+  },
+  "citation": "Wells, N., Goddard, S., and Hayes, M. J., 2004: A Self-Calibrating Palmer Drought Severity Index. Journal of Climate, 17(12), 2335-2351.",
+  "notes": "A regression snapshot of the library's own output. It is not a validation of the index: tests/test_palmer_selfcal.py checks the implementation against the published tables."
+}

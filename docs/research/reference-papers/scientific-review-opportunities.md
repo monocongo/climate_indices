@@ -14,6 +14,8 @@ A short written assessment can help establish which scientific claims the drough
 
 ## 3. Which calibration rule should self-calibrating Palmer Drought Severity Index (PDSI) use?
 
+**Settled; no review needed.** [Issue #1765](https://github.com/monocongo/climate_indices/issues/1765) replaced the self-calibration, which now rescales once, as the Wells paper describes. The text below describes releases up to v3.4.1.
+
 **Drought climatology or statistical hydrology · 45–60 minutes.** The library follows a three-pass rule from the Sibada R port. The Wells paper and original C++ program describe or apply one rescaling pass. The convergence policy and a proposed external-product comparison remain open. Review the conventions and advise which comparison would justify retaining three passes, offering another mode, or narrowing the claim. [Issue #1635](https://github.com/monocongo/climate_indices/issues/1635) · [Provenance, finding D7](https://github.com/monocongo/climate_indices/blob/380aa01f/docs/algorithm_refs/palmer-provenance.md#differences-found-while-tracing) · [Wells et al.](https://journals.ametsoc.org/view/journals/clim/17/12/1520-0442_2004_017_2335_aspdsi_2.0.co_2.xml)
 
 ## 4. How should we compare SPI in a dry precipitation record?

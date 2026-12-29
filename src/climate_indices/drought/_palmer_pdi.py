@@ -2,14 +2,8 @@
 
 :mod:`climate_indices.drought.palmer` prepares the water balance, CAFEC coefficients, and
 the K-factor-weighted Z-index series; this module owns the spell recursion those
-feed.  It is the sibling of :mod:`climate_indices.drought._palmer_wells`: both take a
-precomputed Z-index series and a validated :class:`PdiDurationFactors`/
-:class:`~climate_indices.drought._palmer_duration.DurationFactors`, and differ only in the
-spell-selection rules and in how each lineage expresses its duration-factor
-weighting fraction.  The ``pdi.f`` lineage divides (``c = b / (m + b)``); the
-Wells lineage subtracts the complement.  The forms agree in exact arithmetic but
-may differ bitwise, and the recursions branch on exact comparisons, so each
-module keeps its own expression and its own validation rather than sharing one.
+feed.  Self-calibrating PDSI has its own recursion, written from the papers, in
+:mod:`climate_indices.drought._palmer_selfcal`.
 """
 
 import operator
@@ -19,6 +13,10 @@ import numpy as np
 
 from climate_indices.drought._palmer_common import _py_max, _py_min
 from climate_indices.exceptions import ConvergenceError
+
+# Palmer's (1965) fixed national duration-factor constants, published as p and q.
+_PALMER_P = 0.897
+_PALMER_Q = 1.0 / 3.0
 
 
 @dataclass(frozen=True)
@@ -35,11 +33,8 @@ class PdiDurationFactors:
     """Validated duration factors for the ``pdi.f``-lineage spell recursion.
 
     The ``pdi.f`` recurrence forms only the two weighting fractions
-    ``c = b / (m + b)`` (one per spell sign) and the two denominators ``m + b``;
-    it never builds the cross coefficient the Wells lineage needs.  Validation
-    therefore covers exactly those terms, so a factor set the ``pdi.f`` recursion
-    can use is accepted even when the Wells coefficients derived from it would
-    not be contractions.
+    ``c = b / (m + b)`` (one per spell sign) and the two denominators ``m + b``.
+    Validation covers exactly those terms.
     """
 
     wetm: float
@@ -48,15 +43,19 @@ class PdiDurationFactors:
     dryb: float
 
     @classmethod
+    def from_defaults(cls) -> "PdiDurationFactors":
+        """Palmer's (1965) fixed national duration factors, derived from p and q."""
+        m = (1.0 - _PALMER_P) / _PALMER_Q
+        b = _PALMER_P / _PALMER_Q
+        return cls.from_fitted(m, b, m, b)
+
+    @classmethod
     def from_fitted(cls, wetm: float, wetb: float, drym: float, dryb: float) -> "PdiDurationFactors":
         """Validate fitted duration factors against the terms the ``pdi.f`` recursion uses.
 
         Both denominators must be finite and strictly positive, and both weighting
         fractions ``c = b / (m + b)`` must be contractions (``|c| < 1``) so the
-        unclamped ``px3`` recurrence cannot diverge.  This is deliberately narrower
-        than :meth:`climate_indices.drought._palmer_duration.DurationFactors.from_fitted`,
-        which also rejects a non-contracting Wells cross coefficient that this
-        lineage never computes.
+        unclamped ``px3`` recurrence cannot diverge.
 
         :param wetm: wet duration-factor slope
         :param wetb: wet duration-factor intercept
@@ -96,7 +95,7 @@ def _weighting_fraction(m: float | np.ndarray, b: float | np.ndarray) -> float |
 
     ``m``/``b`` are scalars for a single location and length-``n_cells`` arrays for
     a vectorized block; the zero check covers every element.  The division form is
-    load-bearing: it is not bitwise equal to the Wells complement form, and the
+    load-bearing: it is not bitwise equal to ``1 - m / (m + b)``, and the
     recursion branches on exact comparisons.
 
     :raises ValueError: if the duration factors sum to zero for any element
@@ -593,7 +592,7 @@ def calculate(
 
     The Z series is the K-factor-weighted departure computed by
     :mod:`climate_indices.drought.palmer`; this function owns only the spell recursion
-    downstream of it, matching :func:`climate_indices.drought._palmer_wells.calculate`.
+    downstream of it.
 
     Args:
         z_values: K-factor-weighted Z-index values, shaped ``(years, 12, n_cells)``

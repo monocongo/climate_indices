@@ -274,31 +274,30 @@ dev = [
 ## Monitoring and Observability
 
 ### Structured Logging
-```{testcode} structured-logging
+```{testcode} deployment-logging
 from climate_indices import configure_logging
+import logging
 
-configure_logging(log_format="json", log_level="INFO")  # JSON for log aggregators
+configure_logging(
+    log_format="json",  # For log aggregators
+    log_level=logging.INFO,
+)
 ```
 
-```{testcode} structured-logging
+```{testcode} deployment-logging
 :hide:
 
 import logging
 
-root = logging.getLogger()
-print(logging.getLevelName(root.level), type(root.handlers[0].formatter.processors[-1]).__name__)
+_root_logger = logging.getLogger()
+assert _root_logger.level == logging.INFO
+assert type(_root_logger.handlers[0].formatter.processors[-1]).__name__ == "JSONRenderer"
 ```
 
-```{testoutput} structured-logging
-:hide:
-
-INFO JSONRenderer
-```
-
-```{testcleanup} structured-logging
+```{testcleanup} deployment-logging
 from climate_indices.logging_config import _reset_logging_for_testing, get_logger
 
-# put the import-time defaults back for the other examples
+# put the import-time configuration back, so that later examples do not log to stdout
 _reset_logging_for_testing()
 get_logger("docs")
 ```

@@ -28,9 +28,11 @@ replacement; `spi()` writes it on its `DataArray` output.
 **What a user sees:** the drought implementation modules now live under
 `climate_indices.drought`.
 Starting in 3.3.0, imports from `climate_indices.indices`, `climate_indices.palmer`,
-`climate_indices.self_calibration`, `climate_indices.eto`, and
-`climate_indices.pm_eto` emit `ClimateIndicesDeprecationWarning`.
-These five paths remain identity aliases until their removal in 4.0.0.
+`climate_indices.eto`, and `climate_indices.pm_eto` emit
+`ClimateIndicesDeprecationWarning`.
+These four paths remain identity aliases until their removal in 4.0.0.
+A fifth, `climate_indices.self_calibration`, was removed with its module; see
+[Rewritten self-calibrating Palmer index](#rewritten-self-calibrating-palmer-index-after-341).
 
 Old and new imports resolve to the same module, so monkeypatches affect both paths.
 Old pickle records that name these public paths can still resolve during this period.
@@ -95,6 +97,44 @@ outputs retain the existing `calibration_start_year`/`calibration_end_year`
 attributes alongside the canonical names; their history entry still records the
 timescale, not calibration years. No numerical behavior changes.
 
+## Rewritten self-calibrating Palmer index (after 3.4.1)
+
+**What a user sees:** `climate_indices.drought.palmer.scpdsi()` gives different values.
+Its self-calibrating part was written again from Wells et al. (2004) and Palmer (1965)
+([#1765](https://github.com/monocongo/climate_indices/issues/1765)). On the 344 U.S.
+climate divisions the scPDSI differs from that of v3.4.1 by 0.10 in the median month and
+by 1.38 at the 95th percentile, and 23% of the months change class. The
+[record of the differences](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/scpdsi-cleanroom-differences.md)
+names the causes. `pdsi()` does not change: on the same divisions, with calibration
+1931-1990, its outputs and parameters are bit-identical before and after, with NumPy and with
+the Rust extension.
+
+- `rescale_passes` in the returned parameters is 1; it was 3.
+- `scpdsi()` still raises `ConvergenceError` for a location that it cannot calibrate. That
+  includes a calibration period without 12 consecutive months of data, which raised
+  `InsufficientDataError` before.
+- Some locations that raised `ConvergenceError` or `InsufficientDataError` now give values
+  with a `ClimateIndicesWarning`, which says what `scpdsi()` used in place of the step that
+  the data do not support. One case is a side, wet or dry, with no usable duration factors;
+  another is a calibration period too short for the longest of the ten intervals (48 months).
+- A calibration period shorter than 25 years gives a `ShortCalibrationWarning`. Wells et al.
+  (2004) used stations with at least 25 complete years.
+- A location where K-prime is zero or negative in a calendar month now raises
+  `ConvergenceError`; before, `scpdsi()` returned values whose anomalies had the wrong sign in
+  that month. It needs a mean absolute departure of at least 8.2 inches (208 mm), which
+  sharp monsoon climates can reach.
+- A month missing outside the calibration period is NaN, and the next month starts with no
+  spell. Before, the recursion continued across it.
+- The module `climate_indices.drought.self_calibration` and its deprecated alias
+  `climate_indices.self_calibration` are removed.
+
+**How to detect it:** search your code for `scpdsi(` and for `self_calibration`.
+
+**What to change:** compute stored scPDSI series again, and do not join values from the two
+implementations in one series. For the duration factors of a location, use the parameters
+that `scpdsi()` returns (`wetm`, `wetb`, `drym`, `dryb`). The removed module has no other
+public replacement. To reproduce earlier values, use `climate_indices` 3.4.1.
+
 ## Pearson zero-mass correction in 3.3.0
 
 The correction applies to the Python library and to `pearson::pearson_parameters`
@@ -150,6 +190,43 @@ rate input (`"mm/day"`) a `sum` fit is an unweighted sum of the rate samples, no
 time-integrated window total. Only metadata changes; fitted
 values are identical. Code that assumed `units == "1"` on `beta`, `loc`, or `scale`
 should read `attrs.get("units")` instead. Unit conversion is out of scope.
+
+## Upgrade considerations for 3.4.1
+
+If your available water capacity (AWC) data has masked cells or negative
+values, such as a -9999 missing code, recompute the `pdsi()` and `scpdsi()`
+output that you saved from an earlier version. Those cells held numbers and are
+now NaN. For a single location, catch `ConvergenceError`. The call raises it,
+except on Dask input, where `compute()` does.
+
+If you passed calibration years or a `data_start_year` in a narrow NumPy
+integer type and saw a `RuntimeWarning` that starts with
+`overflow encountered in scalar`, recompute the output of every call that gave
+the warning. If you hide warnings, recompute the output of every call with such
+years.
+
+If your code handles errors from Dask's `compute()`, include the index call
+in the same `try` block. On Dask input, `eddi()` and `percentage_of_normal()`
+now raise `CalibrationPeriodError` at the call when the record does not cover
+the requested years. With Dask weather inputs, `kbdi()` also checks an
+in-memory `mean_annual_precipitation`, scalar or array, at the call.
+
+If a single xarray series now raises `InsufficientDataError`, check that
+`data_start_year` identifies the first year of your data and that the
+Calibration Period contains 30 years of observations. This check also
+applies when a custom `xarray_adapter` function takes its calibration years
+by position or uses default years.
+
+If your code reads the calibration-year attributes of xarray `fit_diagnostics()`
+output, expect the years that the diagnostics read. When the record does not
+cover the requested Calibration Period, they differ from the requested years.
+
+When resuming a fire-weather or Antecedent Precipitation Index calculation,
+pass the saved `trailing_gap_days` count as an integer. A boolean now raises
+`InvalidArgumentError`. Also check scalar weather inputs before calling
+`kbdi()`, `cffwis()` or an FFMC, DMC or DC function with an empty time axis.
+Negative precipitation and infinite values now raise `InvalidArgumentError`
+even when there are no days to process.
 
 ## Upgrade considerations for 3.4.0
 

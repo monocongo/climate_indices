@@ -373,16 +373,19 @@ class ShortCalibrationWarning(ClimateIndicesWarning):
 
 
 class CalibrationPeriodClampedWarning(ClimateIndicesWarning):
-    """Warning issued when a fit uses a different calibration period than requested.
+    """Warning issued when a different calibration period is used than requested.
 
     A distribution fit clamps a requested window the record does not cover: it fits
     the whole record, or, for a window ending one year past the record, cuts the
     window at the record's last year. The result is valid, but its parameters come
     from the years named in ``effective_years``, not the ones asked for.
 
+    Supplied gamma or beta shapes without their boundary masses are not refitted:
+    only the missing masses are counted over ``effective_years``.
+
     Attributes:
         requested_years: The requested window as an inclusive ``(start, end)`` year pair
-        effective_years: The inclusive ``(start, end)`` year pair the fit used
+        effective_years: The inclusive ``(start, end)`` year pair used instead
     """
 
     def __init__(

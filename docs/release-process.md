@@ -54,10 +54,11 @@ namespace and never publishes to PyPI.
    went stale at 3.1.0 through the 3.1.1 and 3.2.0 releases.
 5. Keep the versioned `CHANGELOG.md` entry marked `unreleased` while the date is
    undecided; replace it with `## [X.Y.Z] - YYYY-MM-DD` before freezing the
-   candidate. On a tag build `tests/test_release_integrity.py` requires that day to
-   be the annotated tag's own tagger date, and any versioned release-notes document
-   present to repeat it in its opening paragraph; if the tag slips past the recorded
-   day, re-date the record, freeze the candidate again, and rehearse it.
+   candidate, and set `date-released` in `CITATION.cff` to the same day;
+   `tests/test_release_integrity.py` compares the two. On a tag build it also requires
+   that day to be the annotated tag's own tagger date, and any versioned release-notes
+   document present to repeat it in its opening paragraph; if the tag slips past the
+   recorded day, re-date all of them, freeze the candidate again, and rehearse it.
 6. Reconcile the changelog, curated release notes, and migration guide with all
    changes selected for this release. Remove pre-publication draft notices from the
    release notes before freezing; refresh story-note metrics only against a named SHA.
@@ -91,9 +92,9 @@ namespace and never publishes to PyPI.
    ```
 
 8. Check licence and lineage for everything new since that tag. No new code may derive
-   from GPL or AGPL source; `docs/licensing.md` records the one existing exception, the
-   self-calibrating Palmer path, whose terms stay undetermined until
-   [#1765](https://github.com/monocongo/climate_indices/issues/1765). New third-party
+   from GPL or AGPL source; `docs/licensing.md` records the one exception, the
+   self-calibrating Palmer path of releases up to v3.4.1, which
+   [#1765](https://github.com/monocongo/climate_indices/issues/1765) replaced. New third-party
    code is listed in `THIRD_PARTY_NOTICES.md`, in `docs/licensing.md`, and for the crate
    in `crates/climate-indices/LICENSE`. Read every merged pull request and issue
    labelled `licence`. No gate applies that label, so also read every merged pull
@@ -519,8 +520,16 @@ After the workflow completes:
    before the next release.
 8. Open a follow-up PR for any next-cycle changelog preparation if needed.
 9. Confirm Zenodo made a record for `vX.Y.Z` and that the concept DOI in
-   `CITATION.cff` and `README.md` resolves to it. If those files carry no DOI yet,
-   add it in a follow-up PR.
+   `CITATION.cff` and `README.md` resolves to it. That DOI covers every archived
+   release, so the files that cite it need no edit. Zenodo reads one licence from
+   `CITATION.cff`, so add the others and the description text to the new record by
+   hand, from
+   [Licences of the software record](https://github.com/monocongo/climate_indices/blob/main/docs/research/reference-papers/reproducibility.md#licences-of-the-software-record).
+   That list and its description text are for v3.4.1. First check both against the
+   third-party files in the release. Where they differ, write new ones for the
+   release, and keep those for v3.4.1 as they are. Do not list several licences in
+   `CITATION.cff`: Zenodo's importer takes a single value, and the Citation File
+   Format reads a list as a choice between them.
 10. The maintainer closes the release's milestone once its open issues have moved.
     GitHub reads the number in this path, and a title such as `3.4.0` closes a
     different milestone, so list them and require `open=0` first:

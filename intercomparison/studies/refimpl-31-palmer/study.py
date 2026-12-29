@@ -58,7 +58,7 @@ CLOSE = ("numerically identical", "equivalent")
 # every kernel the two public functions and the stage chain dispatch to
 NATIVE_KERNELS = (
     "palmer_water_balance", "palmer_k_prime", "palmer_raw_zindex",
-    "palmer_pdi", "palmer_wells", "scpdsi_duration_factors",
+    "palmer_pdi", "palmer_selfcal",
 )  # fmt: skip
 
 Stages = dict[str, np.ndarray]  # stage name -> array whose first axis is the division
@@ -116,8 +116,12 @@ def library_stages(precips: np.ndarray, pet: np.ndarray, awc: float, index: str)
 
     The indices come from the public function. The earlier stages are read from the private
     functions it calls, in its order; the tests check that this chain reproduces the public Z.
+
+    #1765 replaced ``scpdsi()``. The registered results come from the implementation before it, so
+    reproduce them at the ``v3.4.1`` tag: here ``z_final``, the self-calibrated indices and ``xrec_wells``
+    (the recursion of Wells et al. 2004) come from the new one.
     """
-    from climate_indices.drought import palmer
+    from climate_indices.drought import _palmer_selfcal, palmer
 
     prepared = palmer._initialize_prepared(precips, pet, awc, START_YEAR, CAL_FIRST, CAL_LAST)
     with np.errstate(all="ignore"):
@@ -128,7 +132,7 @@ def library_stages(precips: np.ndarray, pet: np.ndarray, awc: float, index: str)
         if index == "pdsi":
             palmer._calc_kfactors(prepared)
         else:
-            palmer._calc_scpdsi_k_factors(prepared)
+            prepared.ak = k_prime
         raw_z = palmer._calc_raw_zindex(prepared)
         departure = np.array(
             [
@@ -166,16 +170,19 @@ def library_stages(precips: np.ndarray, pet: np.ndarray, awc: float, index: str)
     stages.update(pdsi=pdsi, phdi=phdi, pmdi=pmdi)
     stages["dur"] = np.array([params[key] for key in ("wetm", "wetb", "drym", "dryb")], dtype=np.float64)
     if index == "scpdsi":
-        stages["z_final"] = z_public  # after the percentile rescaling passes
+        stages["z_final"] = z_public  # after the percentile rescaling
     else:
         np.testing.assert_array_equal(z_public, stages["z"])
         # H3: both recursions on this Z with Palmer's national factors (REFIMPL-29)
-        factors = palmer.DurationFactors.from_defaults()
         z = stages["z"]
-        national = palmer.PdiDurationFactors.from_fitted(factors.wetm, factors.wetb, factors.drym, factors.dryb)
+        national = palmer.PdiDurationFactors.from_defaults()
+        dry, wet = national.drym + national.dryb, national.wetm + national.wetb
+        factors = _palmer_selfcal.DurationFactors(
+            p_dry=national.dryb / dry, q_dry=1.0 / dry, p_wet=national.wetb / wet, q_wet=1.0 / wet
+        )
         with np.errstate(all="ignore"):
             pdi = palmer._pdi_recursion(z.reshape(-1, 12, 1), national)
-            stages["xrec_wells"] = palmer._wells_recursion(z, factors)[0]
+            stages["xrec_wells"] = palmer._selfcal_recursion(anomalies=z, duration_factors=factors).x
         stages["xrec_pdi"] = pdi.pdsi.reshape(-1)[:MONTHS]
     return stages
 

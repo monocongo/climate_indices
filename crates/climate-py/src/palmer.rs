@@ -8,18 +8,24 @@ use numpy::ndarray::{CowArray, Ix2, Ix3};
 use numpy::{
     IntoPyArray, PyArray1, PyArray2, PyArray3, PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3,
 };
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 use climate_indices::palmer_pdi::PdiDurationFactors;
-use climate_indices::palmer_wells::WellsFactors;
+use climate_indices::palmer_selfcal::DurationFactors;
 use climate_indices::palmer_zindex::CafecInputs;
-use climate_indices::self_calibration::Spell;
 
 use crate::{checked_copy, checked_view, climate_error};
 
 type Monthly<'py> = Bound<'py, PyArray3<f64>>;
 type Sums<'py> = Bound<'py, PyArray2<f64>>;
+type Series<'py> = Bound<'py, PyArray1<f64>>;
+type SelfcalArrays<'py> = (
+    Series<'py>,
+    Series<'py>,
+    Series<'py>,
+    Series<'py>,
+    Series<'py>,
+);
 type WaterBalanceArrays<'py> = (
     (
         Monthly<'py>,
@@ -230,61 +236,32 @@ fn palmer_pdi<'py>(
     ))
 }
 
-/// The Wells recursion over a Z-index series, with Python-derived coefficients.
+/// The self-calibrating recursion over one moisture anomaly series: `(x, x1, x2, x3, probability)`.
 #[pyfunction]
-#[allow(clippy::too_many_arguments)]
-fn palmer_wells<'py>(
+fn palmer_selfcal<'py>(
     py: Python<'py>,
     z: PyReadonlyArray1<'py, f64>,
-    wetm: f64,
-    wetb: f64,
-    drym: f64,
-    dryb: f64,
-    wet_denominator: f64,
-    dry_denominator: f64,
-    wetc: f64,
-    dryc: f64,
-    dry_spell_c: f64,
-) -> PyResult<IndexArrays<'py, Bound<'py, PyArray1<f64>>>> {
+    p_dry: f64,
+    q_dry: f64,
+    p_wet: f64,
+    q_wet: f64,
+) -> PyResult<SelfcalArrays<'py>> {
     let z = checked_copy(&z)?;
-    let factors = WellsFactors {
-        wetm,
-        wetb,
-        drym,
-        dryb,
-        wet_denominator,
-        dry_denominator,
-        wetc,
-        dryc,
-        dry_spell_c,
+    let factors = DurationFactors {
+        p_dry,
+        q_dry,
+        p_wet,
+        q_wet,
     };
-    let result = py
-        .detach(|| climate_indices::palmer_wells::calculate(z.view(), &factors))
-        .map_err(climate_error)?;
+    let series =
+        py.detach(|| climate_indices::palmer_selfcal::index_from_anomalies(z.view(), &factors));
     Ok((
-        result.pdsi.into_pyarray(py),
-        result.phdi.into_pyarray(py),
-        result.pmdi.into_pyarray(py),
+        series.x.into_pyarray(py),
+        series.x1.into_pyarray(py),
+        series.x2.into_pyarray(py),
+        series.x3.into_pyarray(py),
+        series.probability.into_pyarray(py),
     ))
-}
-
-/// scPDSI duration factors `(m, b)` for a calibration Z series; `sign` is
-/// `climate_indices.drought.self_calibration.WET_SIGN` (1) or `DRY_SIGN` (-1).
-#[pyfunction]
-fn scpdsi_duration_factors(
-    py: Python<'_>,
-    z: PyReadonlyArray1<'_, f64>,
-    sign: i64,
-) -> PyResult<(f64, f64)> {
-    let spell = match sign {
-        1 => Spell::Wet,
-        -1 => Spell::Dry,
-        _ => return Err(PyValueError::new_err(format!("invalid spell sign: {sign}"))),
-    };
-    let z = checked_copy(&z)?;
-    let z = z.to_vec();
-    py.detach(|| climate_indices::self_calibration::duration_factors(&z, spell))
-        .map_err(climate_error)
 }
 
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -292,7 +269,6 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(palmer_k_prime, m)?)?;
     m.add_function(wrap_pyfunction!(palmer_raw_zindex, m)?)?;
     m.add_function(wrap_pyfunction!(palmer_pdi, m)?)?;
-    m.add_function(wrap_pyfunction!(palmer_wells, m)?)?;
-    m.add_function(wrap_pyfunction!(scpdsi_duration_factors, m)?)?;
+    m.add_function(wrap_pyfunction!(palmer_selfcal, m)?)?;
     Ok(())
 }

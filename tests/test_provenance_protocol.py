@@ -117,6 +117,12 @@ class TestProvenanceSchema:
 class TestProvenanceChecksum:
     """Validate that checksums match actual data files."""
 
+    def test_palmer_selfcal_checksum_matches(self) -> None:
+        """The snapshot of scpdsi() is one file, so its checksum is that of the file."""
+        directory = FIXTURE_DIR / "palmer_selfcal"
+        expected = json.loads((directory / "provenance.json").read_text())["checksum_sha256"]
+        assert hashlib.sha256((directory / "scpdsi_snapshot.npz").read_bytes()).hexdigest() == expected
+
     def test_palmer_checksum_matches(self) -> None:
         """Verify Palmer fixture checksum matches provenance.json.
 

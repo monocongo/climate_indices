@@ -42,7 +42,7 @@ The script will:
        generations in place
 
 Source:
-    https://spei.csic.es/spei_database_2_11/ (CC-BY 4.0, Beguería et al. 2024)
+    https://spei.csic.es/spei_database_2_11/ (ODbL 1.0, Beguería et al. 2024)
 
 This fixture is deliberately NOT an external numerical-validation oracle.
 SPEIbase v2.11 uses FAO-56 Penman-Monteith PET (CRU TS 4.09) while
@@ -510,10 +510,11 @@ def _write_provenance(directory: Path, checksum: str, measured: dict[str, dict[i
         ),
         "doi": "10.20350/digitalCSIC/16497",
         "license": (
-            "CC-BY 4.0 per the Google Earth Engine catalog entry; the spei.csic.es download "
-            "site states the Open Database License (ODbL 1.0), which adds a share-alike "
-            "condition. Attribution required either way; confirm the governing terms when "
-            "refreshing."
+            "Open Database License (ODbL) 1.0 for the database and Database Contents License "
+            "(DbCL) 1.0 for its contents, as the publisher, CSIC, states at "
+            "https://spei.csic.es/database.html (read 2026-12-27). Attribution and share-alike "
+            "apply. The Google Earth Engine catalog entry states CC-BY 4.0, but these files came "
+            "from CSIC; the maintainer chose the publisher's terms on 2026-12-27."
         ),
         "notes": (
             "PLAUSIBILITY CHECK ONLY, NOT EXTERNAL NUMERICAL VALIDATION. Three known confounds "

@@ -280,6 +280,15 @@ uv run python intercomparison/studies/refimpl-46-pdi-fidelity/isolate.py --work 
 
 It writes `results/isolation.json` and prints how many of the expected values reproduced. Each variant is the run's own `pdi_patched.f` with statements inserted after a numbered line of the fetched `pdi.f`; the line's text is read from the fetched file at run time, so no line of `pdi.f` is in the repository, and the variant sources and executables stay in `work/isolation/`. `isolation.json` records the harness commit and cleanliness, the platform, the digests of `pdi.f`, the soil file and every executable, the compiler and its flags, the statements each variant adds, and every number that 4.4 quotes from this run except those of the published-precision check in the 0.05 paragraph.
 
+### Rerun on v3.4.1, 2026-12-26
+
+Both scripts were run again at the release tag `v3.4.1` (`e27bcd9a876d152bc6275bd92c6f976d0b40edc4`), with a clean tree, on macOS 27.3.1 arm64 with GNU Fortran 16.2.0. No count, difference or attribution changed.
+
+- `fidelity.json`: six of 3,677 values differ. They are the commit (twice), the source digest of the current library, the digests of the two executables, and `double_is_the_refimpl31_executable`, which is now false because it compares the double-precision executable with the one in the original `inputs.json` of REFIMPL-31. The executable is the one in the rerun's `inputs-v3.4.1.json`.
+- `isolation.json`: 12 of 506 values differ. They are the commit, the platform and the digests of ten executables. Again 65 of the 66 expected values reproduce, and the exception is the same 2,648 against 2,649.
+
+The executables have new digests although the compiler version is the same. The reason was not traced. The new records are `fidelity-v3.4.1.json` and `isolation-v3.4.1.json`, beside the originals. The commands are in the [command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag).
+
 ## 7. What this does not show
 
 - **One compiler and one platform for the month-by-month comparison.** GNU Fortran 16.2.0 at `-O0` on macOS arm64. REFIMPL-31 saw `-O2` change the PDSI output of the many-division process in a scratch build (ledger P31-S). REFIMPL-48 built the same source with `-O2` in place of `-O0`: no month differs from the `-O0` output by more than 1e-6, and the largest difference is 1.0e-12, the last printed decimal, in Z as in the indices. The same holds for the build that clears `PX2`, so the optimization level changes the last printed decimal and not the carry-over. The scratch build was not stored, so how large the change seen then was is not known. The carry-over counts of 4.4 were also reported from GNU Fortran 13.3.0 on Linux (issue [#1942](https://github.com/monocongo/climate_indices/issues/1942)); that run's script and outputs are not in the repository.

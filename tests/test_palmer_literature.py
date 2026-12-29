@@ -35,9 +35,9 @@ from typing import Any
 import numpy as np
 import pytest
 
-from climate_indices.drought import _palmer_pdi, _palmer_wells, palmer
-from climate_indices.drought._palmer_duration import DurationFactors
+from climate_indices.drought import _palmer_pdi, palmer
 from climate_indices.drought._palmer_pdi import PdiDurationFactors
+from climate_indices.drought._palmer_selfcal import DurationFactors, index_from_anomalies
 
 pytestmark = pytest.mark.validation
 
@@ -677,15 +677,7 @@ def _table12_z_series() -> np.ndarray:
 
 
 def _pdi_x(z: np.ndarray) -> np.ndarray:
-    factors = DurationFactors.from_defaults()
-    pdi_factors = PdiDurationFactors.from_fitted(factors.wetm, factors.wetb, factors.drym, factors.dryb)
-    x = _palmer_pdi.calculate(z.reshape(4, 12, 1), pdi_factors).pdsi.reshape(-1)[3:43]
-    assert np.isfinite(x).all()  # NaN would pass every ``deviation > tol`` test
-    return x
-
-
-def _wells_x(z: np.ndarray) -> np.ndarray:
-    x = np.asarray(_palmer_wells.calculate(z, factors=DurationFactors.from_defaults()).pdsi)[3:43]
+    x = _palmer_pdi.calculate(z.reshape(4, 12, 1), PdiDurationFactors.from_defaults()).pdsi.reshape(-1)[3:43]
     assert np.isfinite(x).all()  # NaN would pass every ``deviation > tol`` test
     return x
 
@@ -735,11 +727,9 @@ def test_h5_the_eight_months_follow_from_the_three_printed_inconsistencies() -> 
 
 
 @lru_cache(maxsize=1)
-def _characterization() -> ModuleType:
-    """The script of the recursion comparison: it traces the pdi.f recursion and edits copies of it."""
-    spec = importlib.util.spec_from_file_location(
-        "characterize_palmer_recursion_divergence", ROOT / "scripts" / "characterize_palmer_recursion_divergence.py"
-    )
+def _pdi_tools() -> ModuleType:
+    """The script that traces the pdi.f recursion and edits copies of it."""
+    spec = importlib.util.spec_from_file_location("palmer_pdi_tools", ROOT / "scripts" / "palmer_pdi_tools.py")
     assert spec is not None
     assert spec.loader is not None
     script = importlib.util.module_from_spec(spec)
@@ -747,19 +737,35 @@ def _characterization() -> ModuleType:
     return script
 
 
-def test_h6_wells_recursion_differs_from_table_12_by_the_establishment_threshold() -> None:
-    """Wells et al. establish a spell at |X| >= 0.5; Palmer's printed example, like pdi.f, uses 1.
+def test_scpdsi_recursion_with_palmers_factors_is_the_pdi_recursion_on_table_12() -> None:
+    """The two recursions were written separately: one from pdi.f, one from the papers (#1765)."""
+    z = _table12_z_series()
+    national = DurationFactors(p_dry=0.897, q_dry=1.0 / 3.0, p_wet=0.897, q_wet=1.0 / 3.0)
+    x = index_from_anomalies(z, duration_factors=national).x[3:43]
+    np.testing.assert_allclose(x, _pdi_x(z), rtol=0, atol=1e-12)
 
-    Fed the same Z, the Wells recursion differs from the printed X in 7 months where the pdi.f
-    recursion agrees with it. Switching only the establishment threshold (mechanism E of
-    docs/research/reference-papers/palmer-recursion-divergence.md, #1631) in a copy of the pdi.f
-    recursion reproduces the Wells series within 1e-9, so the divergence is that one rule.
+
+def test_h6_threshold_of_wells_et_al_differs_from_table_12() -> None:
+    """Wells et al. (2004, p. 2337) establish a spell at |X| >= 0.5; Palmer's printed example, like pdi.f, uses 1.
+
+    Switching only that threshold in a copy of the pdi.f recursion moves it away from the printed X
+    in 7 months where the unchanged recursion agrees with it. Up to v3.4.1 this test also showed that
+    the recursion scpdsi() used then equals that copy (mechanism E of
+    docs/research/reference-papers/palmer-recursion-divergence.md, #1631).
     """
     rows = _rows("table12_severity_western_kansas.csv")
     z = _table12_z_series()
-    wells_gap = np.abs(_wells_x(z) - _printed_x()) > X_ATOL
+    try:
+        variant: Any = _pdi_tools().build_pdi_variant(("E",))
+    except RuntimeError as error:  # the variant edits the library source text by design
+        raise AssertionError(
+            f"scripts/palmer_pdi_tools.py no longer matches the library source, so update its edits: {error}"
+        ) from error
+    x = variant.calculate(z.reshape(4, 12, 1), variant.PdiDurationFactors.from_defaults()).pdsi.reshape(-1)[3:43]
+    assert np.isfinite(x).all()
+    variant_gap = np.abs(x - _printed_x()) > X_ATOL
     pdi_gap = np.abs(_pdi_x(z) - _printed_x()) > X_ATOL
-    assert _months(rows, wells_gap & ~pdi_gap) == [
+    assert _months(rows, variant_gap & ~pdi_gap) == [
         (1889, 2),
         (1889, 3),
         (1889, 4),
@@ -768,20 +774,6 @@ def test_h6_wells_recursion_differs_from_table_12_by_the_establishment_threshold
         (1890, 2),
         (1890, 3),
     ]
-
-    script = _characterization()
-    try:
-        variant: Any = script.build_pdi_variant(("E",))
-    except RuntimeError as error:  # the variant edits the library source text by design
-        raise AssertionError(
-            "scripts/characterize_palmer_recursion_divergence.py no longer matches the library "
-            f"source, so update its mechanism-E edits: {error}"
-        ) from error
-    factors = DurationFactors.from_defaults()
-    harmonized = variant.calculate(
-        z.reshape(4, 12, 1), variant.PdiDurationFactors(factors.wetm, factors.wetb, factors.drym, factors.dryb)
-    ).pdsi.reshape(-1)[3:43]
-    np.testing.assert_allclose(harmonized, _wells_x(z), rtol=0, atol=1e-9)
 
 
 def _full_series(
@@ -799,42 +791,30 @@ def _full_series(
 
 def _trace(z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """PDSI of the pdi.f recursion, and X1, X2, X3 and Pe of every month."""
-    factors = DurationFactors.from_defaults()
-    pdi_factors = PdiDurationFactors.from_fitted(factors.wetm, factors.wetb, factors.drym, factors.dryb)
-    result, rows = _characterization().trace_pdi(z, pdi_factors)
+    result, rows = _pdi_tools().trace_pdi(z, PdiDurationFactors.from_defaults())
     x = np.asarray(result.pdsi).reshape(-1)
     assert np.isfinite(x).all()
     return x, np.array([row["post"] for row in rows])
 
 
-# Rule 2's count, the same count for the Wells recursion, and where the two recursions differ by more
-# than 0.02: how many months, and in how many of them the printed X is nearer the pdi.f recursion.
+# Rule 2's count. The counts for the recursion scpdsi() used before #1765 are in the README and at the v3.4.1 tag.
 @pytest.mark.parametrize(
     ("region", "corrected", "counts"),
     [
-        ("western_kansas", None, (912, 789, 735, 56, 56)),
-        ("central_iowa", None, (396, 235, 233, 19, 9)),
-        ("central_iowa", _IOWA_CORRECTED, (396, 245, 230, 32, 22)),
+        ("western_kansas", None, (912, 789)),
+        ("central_iowa", None, (396, 235)),
+        ("central_iowa", _IOWA_CORRECTED, (396, 245)),
     ],
     ids=["kansas", "iowa-as-printed", "iowa-corrected"],
 )
-def test_h7_recursions_on_the_full_tables(
+def test_h7_recursion_on_the_full_tables(
     region: str, corrected: dict[tuple[int, int], Decimal] | None, counts: tuple[int, ...]
 ) -> None:
     """Tables 5 and 6 through the recursion against Tables 13 and 16, by the rules in the README."""
     _, z, printed = _full_series(region, corrected)
     pdi, _ = _trace(z)
-    wells = np.asarray(_palmer_wells.calculate(z, factors=DurationFactors.from_defaults()).pdsi)
-    differ = np.abs(pdi - wells) > X_ATOL
-    nearer_pdi = np.abs(pdi - printed) < np.abs(wells - printed)
-    found = (
-        printed.size,
-        int((np.abs(pdi - printed) <= X_ATOL).sum()),
-        int((np.abs(wells - printed) <= X_ATOL).sum()),
-        int(differ.sum()),
-        int((differ & nearer_pdi).sum()),
-    )
-    assert found == counts
+    measured = (printed.size, int((np.abs(pdi - printed) <= X_ATOL).sum()))
+    assert measured == counts
 
 
 # Months in which Palmer's worksheet steps away from its own recurrence and then carries the step on.

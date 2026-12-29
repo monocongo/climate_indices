@@ -14,18 +14,15 @@ the two entry points hold different validation status (see VALIDATION.md's
   is within 0.0051 of the product in every month of 1895-2022 (``palmer-matched-inputs.md``).
 - ``scpdsi()`` self-calibrates duration and K-prime factors per division while
   nClimDiv does not, so the same comparison is characterization only --
-  expected divergence, not a defect. ``tests/test_scpdsi.py`` checks reference
-  reproduction against ``Sibada/scPDSI``, the source that informed this implementation.
+  expected divergence, not a defect.
 
-Unlike ``test_scpdsi.py::test_climate_division_matches_scpdsi_oracle``, these
-tests deliberately do not compare per-division, per-month values: NOAA's
+These tests deliberately do not compare per-division, per-month values: NOAA's
 national fixed K-factors and ``scpdsi()``'s per-division self-calibration are
 expected to diverge in the details even when both are implemented correctly,
 so only aggregate statistics across all 344 divisions are asserted. If
 ``pdsi()``/``scpdsi()`` unexpectedly raises for any division,
-the test fails loudly (no broad except/continue) -- the 344-division oracle
-test in ``test_scpdsi.py`` already proves both functions succeed for every
-real division, so a swallowed exception here would hide a real regression.
+the test fails loudly (no broad except/continue): both functions succeed for
+every real division, so a swallowed exception here would hide a real regression.
 
 The PDSI-family ceilings are the ``validation_tolerance`` of that
 ``provenance.json``; the scPDSI ceilings are defined here. Ceilings are derived
@@ -43,8 +40,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
-from climate_indices.drought import self_calibration
 
 _FIXTURE_ROOT = Path(__file__).parent / "fixture"
 _NCLIMDIV_ROOT = _FIXTURE_ROOT / "nclimdiv"
@@ -75,17 +70,17 @@ _PDSI_CEILINGS = {
     series: {stat: _TOLERANCE[f"{series}_{stat}"] for stat in measured} for series, measured in _PDSI_MEASURED.items()
 }
 
-# Measured across all 344 divisions (GitHub issue #755).
+# Measured across all 344 divisions (#1765; the previous implementation: #755).
 _SCPDSI_MEASURED = {
-    "pdsi": {"median": 0.4731, "mean": 0.7574, "p90": 1.7786, "max": 9.3753},
-    "phdi": {"median": 0.6055, "max": 9.0613},
-    "pmdi": {"median": 0.5714, "max": 8.9270},
-    "zindex": {"median": 0.1525, "max": 6.9305},
+    "pdsi": {"median": 0.5589, "mean": 0.8946, "p90": 2.1776, "max": 10.6770},
+    "phdi": {"median": 0.7139, "max": 9.7381},
+    "pmdi": {"median": 0.6690, "max": 8.3077},
+    "zindex": {"median": 0.1436, "max": 7.0922},
 }
 _SCPDSI_CEILINGS = {
-    "pdsi": {"median": 0.9, "mean": 1.5, "p90": 3.0, "max": 15.0},
-    "phdi": {"median": 1.1, "max": 14.0},
-    "pmdi": {"median": 1.0, "max": 14.0},
+    "pdsi": {"median": 1.0, "mean": 1.6, "p90": 3.8, "max": 17.0},
+    "phdi": {"median": 1.3, "max": 16.0},
+    "pmdi": {"median": 1.2, "max": 14.0},
     "zindex": {"median": 0.3, "max": 11.0},
 }
 
@@ -201,8 +196,7 @@ def test_scpdsi_vs_noaa_nclimdiv_characterization(
     """Characterization only: nClimDiv applies standard Palmer's fixed national
     K-factors while ``scpdsi()`` self-calibrates duration and K-prime factors
     per division (Wells, Goddard, and Hayes 2004), so the two diverge by design
-    and its ceilings are correspondingly wider. For the separate check of
-    reference reproduction against ``Sibada/scPDSI``, see ``tests/test_scpdsi.py``.
+    and its ceilings are correspondingly wider.
     """
     summary = _summarize_diffs("scpdsi", palmer_scpdsi_results, palmer_division_dirs, row_by_division, nclimdiv)
     _assert_ceilings(summary, _SCPDSI_CEILINGS)
@@ -214,9 +208,9 @@ def test_scpdsi_calibration_anchor_lands_on_target(palmer_division_dirs, palmer_
 
     This is the defining property of Wells self-calibration, and the source of
     the figures published in VALIDATION.md's "scPDSI Calibration-Anchor
-    Measurement" section. ``scpdsi()`` applies a fixed three rescaling passes
-    rather than iterating to a fixed point, so unsettled divisions retain a
-    residual deviation; the ceilings bound that residual.
+    Measurement" section. ``scpdsi()`` rescales the Z-index once, as the paper
+    describes, and the recursion then runs again, so a residual deviation
+    remains; the ceilings bound that residual.
     """
     start = (_CALIBRATION_YEAR_INITIAL - _DATA_START_YEAR) * 12
     end = (_CALIBRATION_YEAR_FINAL - _DATA_START_YEAR + 1) * 12
@@ -227,18 +221,19 @@ def test_scpdsi_calibration_anchor_lands_on_target(palmer_division_dirs, palmer_
         division = division_dir.name
         scpdsi_values = palmer_scpdsi_results[division][0]
         window = scpdsi_values[start:end]
-        low_deviations.append(abs(self_calibration.nan_safe_percentile(window, 0.02) - (-4.0)))
-        high_deviations.append(abs(self_calibration.nan_safe_percentile(window, 0.98) - 4.0))
+        low_percentile, high_percentile = np.percentile(window, [2, 98], method="hazen")
+        low_deviations.append(abs(low_percentile - (-4.0)))
+        high_deviations.append(abs(high_percentile - 4.0))
 
     low = np.asarray(low_deviations)
     high = np.asarray(high_deviations)
     assert low.size == high.size == len(palmer_division_dirs)
 
-    # Measured: 2nd median deviation 0.0102, max 0.9730, 74% within 0.05, 93%
-    # within 0.25; 98th median deviation 0.0130, max 1.5421, 70% and 91%.
+    # Measured: 2nd median deviation 0.0480, max 0.7669, 52% within 0.05, 92%
+    # within 0.25; 98th median deviation 0.0916, max 1.6783, 33% and 81%.
     for label, deviations, median_ceiling, max_ceiling, within_005, within_025 in (
-        ("2nd", low, 0.03, 2.0, 0.60, 0.85),
-        ("98th", high, 0.03, 2.5, 0.55, 0.80),
+        ("2nd", low, 0.1, 1.5, 0.40, 0.85),
+        ("98th", high, 0.2, 2.7, 0.25, 0.70),
     ):
         assert float(np.median(deviations)) < median_ceiling, f"{label}: median deviation {np.median(deviations)}"
         assert float(np.max(deviations)) < max_ceiling, f"{label}: max deviation {np.max(deviations)}"

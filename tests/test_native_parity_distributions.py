@@ -250,7 +250,8 @@ def test_pearson_nonzero_component_matches_closed_form(monkeypatch: pytest.Monke
         return np.stack(compute.pearson_parameters(values, 2000, 2000, 2009, _MONTHLY))
 
     rust, python, calls = _rust_and_python(monkeypatch, run)
-    assert calls == ({"pearson_parameters"} if spatial else {"pearson_parameters", "pearson_ks_statistics"})
+    # the goodness-of-fit check of a grid scores through the family's CDF
+    assert calls == {"pearson_parameters", "pearson_cdf" if spatial else "pearson_ks_statistics"}
     _assert_parity(rust, python)
     for result, expected in zip(rust, (2 / 9, 4.0, 4 / 3 * np.sqrt(np.pi), 0.0), strict=True):
         # The seven-point symmetric sample has exact L-moments; allow f64 roundoff.
@@ -268,7 +269,8 @@ def test_pearson_parameters_daily(monkeypatch, precips_mm_daily, data_year_start
         )
     )
     rust, python, calls = _rust_and_python(monkeypatch, run)
-    assert calls == {"pearson_parameters", "pearson_ks_statistics"}
+    # some days fit poorly, and their exact goodness-of-fit test scores through the family's CDF
+    assert calls == {"pearson_parameters", "pearson_ks_statistics", "pearson_cdf"}
     _assert_parity(rust, python)
 
 
@@ -848,6 +850,13 @@ def _failing_loglogistic_block(precips_mm_monthly: np.ndarray) -> np.ndarray:
     return block
 
 
+def _goodness_of_fit_kernels(kernel: str, spatial: bool) -> set[str]:
+    """The kernels that the goodness-of-fit check of a fit reaches: Pearson's K-S one, or its CDF for a grid."""
+    if kernel != "pearson_parameters":
+        return set()
+    return {"pearson_cdf" if spatial else "pearson_ks_statistics"}
+
+
 def _failed_fit_parity(
     monkeypatch, caplog, fit, block: np.ndarray, kernel: str
 ) -> tuple[set[str], np.ndarray, list[tuple[str, str]]]:
@@ -909,7 +918,7 @@ def test_failed_fit_counts_and_warning_events_match(
     if spatial:
         block = block[:, :, None] * np.ones((1, 1, 3))
     calls, _, events = _failed_fit_parity(monkeypatch, caplog, fit, block, kernel)
-    assert calls == {kernel} | ({"pearson_ks_statistics"} if kernel == "pearson_parameters" and not spatial else set())
+    assert calls == {kernel} | _goodness_of_fit_kernels(kernel, spatial)
     assert any("failure" in event.lower() for _, event in events), "the case must trigger the warning"
 
 
@@ -951,8 +960,7 @@ def test_failures_below_the_high_rate_threshold_are_summarized(
         rust = summaries()
         monkeypatch.setattr(compute, "_native", None)
         python = summaries()
-    expected = {kernel} | ({"pearson_ks_statistics"} if kernel == "pearson_parameters" and not spatial else set())
-    assert recorder.calls == expected
+    assert recorder.calls == {kernel} | _goodness_of_fit_kernels(kernel, spatial)
     cells = block[0].size // 12
     for events in (rust, python):
         assert len(events) == 1
@@ -973,18 +981,21 @@ def test_unbounded_calibration_values_keep_the_python_fit(monkeypatch, precips_m
     for fit in (compute.pearson_parameters, compute.loglogistic_parameters):
         recorder = _Recorder(native)
         monkeypatch.setattr(compute, "_native", recorder)
-        with np.errstate(all="ignore"):
+        with conftest.native_errstate():
             fit(values, _DATA_START, 1981, 2010, _MONTHLY)
-        assert not recorder.calls, fit.__name__
+        # Pearson's goodness-of-fit check scores through the CDF kernel
+        expected = {"pearson_cdf"} if fit is compute.pearson_parameters else set()
+        assert recorder.calls == expected, fit.__name__
 
 
 def test_float32_and_masked_blocks_keep_the_python_fit(monkeypatch, precips_mm_monthly):
     recorder = _Recorder(native)
     monkeypatch.setattr(compute, "_native", recorder)
-    with np.errstate(all="ignore"):
+    with conftest.native_errstate():
         compute.pearson_parameters(precips_mm_monthly.astype(np.float32), _DATA_START, 1981, 2010, _MONTHLY)
         compute.loglogistic_parameters(np.ma.masked_less(precips_mm_monthly, 1.0), _DATA_START, 1981, 2010, _MONTHLY)
-    assert not recorder.calls
+    # Pearson's goodness-of-fit check scores through the CDF kernel
+    assert recorder.calls == {"pearson_cdf"}
 
 
 def test_numpy_error_policy_keeps_the_python_fit(monkeypatch, precips_mm_monthly):

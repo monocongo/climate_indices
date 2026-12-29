@@ -2,6 +2,11 @@
 
 ## Status
 
+Amended by [#1765](https://github.com/monocongo/climate_indices/issues/1765): the modules
+`self_calibration`, `_palmer_duration`, and `_palmer_wells` in the table below no longer
+exist, and the alias `climate_indices.self_calibration` is removed before 4.0.0 with the
+module it named. The other aliases keep their schedule.
+
 Accepted. [#1555](https://github.com/monocongo/climate_indices/issues/1555)
 moves the modules and adds the facade described here.
 This decision changes import paths, not numerical behavior.
