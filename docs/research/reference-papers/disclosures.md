@@ -64,7 +64,7 @@ The study records span multiple revisions. Do not attribute all results to one r
 >
 > The author reviewed all scientific algorithms, numerical tolerances and validation benchmarks, and repeated the gridded calculation on a separate Linux cloud machine (Section 8).
 >
-> The author checked Palmer's Tables 1–4, 9 and 12 against the scan, without finding an error, but not yet Tables 5, 6, 13 and 16.
+> The author also checked all ten transcribed tables against the scan and found no error.
 
 **AI use** (acknowledgments section):
 

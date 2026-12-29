@@ -136,13 +136,14 @@ disagreement), and both found the same printing oddities independently.
 Tables 5, 6, 13 and 16 were read the same way on 2026-12-24 by two passes, the second by a reader
 that saw only the page images. They agree in all 2,616 monthly cells. Table 5's departures equal
 Table 4's in the 36 months that both print, and Table 13's X equals Table 12's in 40. Tables 13 and
-16 have no printed sums, so outside those 40 months nothing but the two passes checks them.
+16 have no printed sums, so outside those 40 months nothing but the two passes and the author's check
+below covers them.
 
-**Check by the author.** On 2026-12-29 James Adams compared every row of Tables 1, 2, 3, 4, 9 and 12
-with the page images of the scan and found no error. All 1,973 values in the list used for the check
-equal the CSVs. The same check covered Equations 20 and 24 to 27, the class boundaries of Table 11, the
-near-normal and 0.15 passages (p. 35) and the zero-candidate rule (p. 39). Tables 5, 6, 13 and 16 are
-not yet checked by a person.
+**Check by the author.** On 2026-12-29 James Adams compared every row of the ten tables with the page
+images of the scan and found no error. The lists used for the check equal the CSVs: 1,973 values in
+Tables 1, 2, 3, 4, 9 and 12, and in Tables 5, 6, 13 and 16 2,616 monthly values and the summary rows
+of Tables 5 and 6. The same check covered Equations 20 and 24 to 27, the class boundaries of Table 11,
+the near-normal and 0.15 passages (p. 35) and the zero-candidate rule (p. 39).
 
 **Corrections to the pre-registered bounds, made after the first run.** One bound omitted a
 rounding that the paper itself documents, and one count was mis-stated; the tolerances (0.01,
