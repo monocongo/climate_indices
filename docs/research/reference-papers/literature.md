@@ -142,8 +142,8 @@ metadata was verified and the content was not opened, so no content claim is mad
   for `palmer-provenance.md`, which is the source for the index's known weaknesses.
 - **Karl (1986).** The sensitivity of the PDSI and the Z-Index to the calibration coefficients, including
   potential evapotranspiration. Not read here; opened for `palmer-provenance.md`. The citation check of
-  2026-12-29 (#1647) read it: Karl compares calibration periods, and a varying with a fixed annual cycle of one PET
-  method. Manuscript 2 cites it for the calibration period, not for the choice of a PET method.
+  2026-12-29 (#1647) read it: Karl compares calibration periods, and PET that varies from year to year with PET held at its
+  long-term monthly means, both from Thornthwaite's method. Manuscript 2 cites it for the calibration period, not for the choice of a PET method.
 - **Heddinghaus and Sabol (1991).** The review that NCEI cites for the PMDI. Read in full on 2026-12-23 for #1644,
   from NCEI's copy (`heddinghaus-sabol-1991` in `sources/sources.yaml`). Page 243 gives the PMDI weighting in
   words, for an operational weekly index: "the sum of the wet and dry terms after they have been weighted by
