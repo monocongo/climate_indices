@@ -16,8 +16,8 @@ import scipy.stats
 from structlog.stdlib import BoundLogger
 
 from climate_indices import _distributions, _native_backend, utils
+from climate_indices._calibration_period import FIT_POLICY, CalibrationPeriod, resolve_calibration_period
 from climate_indices._calibration_period import MIN_CALIBRATION_YEARS as MIN_CALIBRATION_YEARS
-from climate_indices._calibration_period import CalibrationPeriod, resolve_calibration_period
 from climate_indices.exceptions import (
     CalibrationPeriodClampedWarning,
     DistributionFittingError,
@@ -625,7 +625,7 @@ def _calibration_block(
         values = reshape_values(values, periodicity)
         time_steps_per_year = validate_values_shape(values)
     period = resolve_calibration_period(
-        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
+        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy=FIT_POLICY
     )
     calibration_values = values[period.rows, ...]
 
@@ -1596,7 +1596,7 @@ def gamma_parameters(
 
     # use the full period of record when the record does not cover the calibration period
     period = resolve_calibration_period(
-        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
+        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy=FIT_POLICY
     )
 
     # get the values for the current calendar time step
@@ -1729,7 +1729,7 @@ def beta_parameters(
 
     # use the full period of record when the record does not cover the calibration period
     period = resolve_calibration_period(
-        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
+        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy=FIT_POLICY
     )
 
     # get the values for the current calendar time step
@@ -2907,7 +2907,7 @@ def fit_and_standardize(
     # an index would transform values for a reversed Calibration Period instead of
     # rejecting it. A window the record does not cover still clamps, as the fits do.
     resolve_calibration_period(
-        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
+        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy=FIT_POLICY
     )
 
     _validate_empirical_fitting_params(distribution, fitting_params)
@@ -3139,7 +3139,7 @@ def fit_diagnostics(
     values = _validate_array(values, periodicity)
 
     period = resolve_calibration_period(
-        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
+        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy=FIT_POLICY
     )
     calibration_values = values[period.rows, ...]
 

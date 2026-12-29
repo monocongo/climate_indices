@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import warnings
 
@@ -12,8 +13,14 @@ import pytest
 import xarray as xr
 
 import climate_indices as ci
-from climate_indices import compute, flood
-from climate_indices._calibration_period import CalibrationPeriod, CalibrationPeriodError, resolve_calibration_period
+from climate_indices import _calibration_period, compute, energy, flood, suitability
+from climate_indices._calibration_period import (
+    CalibrationPeriod,
+    CalibrationPeriodError,
+    kernel_calibration_policy,
+    resolve_calibration_period,
+)
+from climate_indices._distributions import beta, gamma
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import (
     CalibrationPeriodClampedWarning,
@@ -25,7 +32,7 @@ from climate_indices.exceptions import (
 )
 from climate_indices.flood._edi import edi as _numpy_edi
 from climate_indices.flood._if import flood_index as _numpy_flood_index
-from climate_indices.xarray_adapter import xarray_adapter
+from climate_indices.xarray_adapter import INFER_TIME_PARAMETERS, xarray_adapter
 
 MONTHLY = compute.Periodicity.monthly
 DAILY = compute.Periodicity.daily
@@ -786,6 +793,180 @@ class TestLazyInputRejectsAtTheCall:
         with dask.config.set(scheduler=_forbid_compute):
             result = calls[name]()
         assert (result.attrs["calibration_year_initial"], result.attrs["calibration_year_final"]) == (2000, 2009)
+
+
+# every public function that fits a distribution to a Calibration Period, on values in (0, 1)
+FITTED = {
+    "spi": lambda data, **window: ci.spi(data, 3, GAMMA, **window),
+    "spei": lambda data, **window: ci.spei(data, data / 2, 3, GAMMA, **window),
+    "spai": lambda data, **window: ci.spai(data, 3, PEARSON, **window),
+    "standardized_index": lambda data, **window: ci.standardized_index(data, 3, GAMMA, **window),
+    "srli": lambda data, **window: energy.srli(data, 3, **window),
+    "srepi": lambda data, **window: energy.srepi(data, 3, **window),
+    "standardized_demand_index": lambda data, **window: energy.standardized_demand_index(data, 3, **window),
+    "fit_diagnostics": lambda data, **window: ci.fit_diagnostics(data, 3, GAMMA, **window),
+    "compare_distributions": lambda data, **window: suitability.compare_distributions(data, 3, index="spi", **window),
+}
+UNFITTED = {
+    "eddi": lambda data, **window: ci.eddi(data, 3, **window),
+    "percentage_of_normal": lambda data, **window: ci.percentage_of_normal(data, 3, **window),
+}
+
+
+def _share_grid(end: str, frequency: str, cells: dict[str, int]) -> xr.DataArray:
+    data = _record_grid(end, frequency, cells)
+    return data / (data.max() + 1.0) if data.size else data
+
+
+def _window(initial: int, final: int) -> dict[str, int]:
+    return {"calibration_year_initial": initial, "calibration_year_final": final}
+
+
+def _reported_years(result: xr.DataArray | xr.Dataset) -> tuple[int, int]:
+    output = next(iter(result.data_vars.values())) if isinstance(result, xr.Dataset) else result
+    return int(output.attrs["calibration_year_initial"]), int(output.attrs["calibration_year_final"])
+
+
+@pytest.mark.filterwarnings("ignore::climate_indices.exceptions.ClimateIndicesWarning")
+class TestLazyFittedInputRejectsAtTheCall:
+    """An index that fits a distribution rejects a reversed window at the call on Dask input too (#1975)."""
+
+    @staticmethod
+    def _assert_same_error(call, data, **window):
+        with pytest.raises(CalibrationPeriodError) as eager:
+            call(data, **window)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(CalibrationPeriodError) as lazy:
+            call(_lazy(data), **window)
+        assert str(lazy.value) == str(eager.value)
+        assert lazy.value.argument_name == eager.value.argument_name
+
+    @pytest.mark.parametrize("cells", [{}, {"x": 2}, {"lat": 2, "lon": 2}], ids=["series", "x", "lat-lon"])
+    @pytest.mark.parametrize("window", [(2005, 2002), (2005, 1990), (2020, 2008), (1995, 1990), (2020, 2015)])
+    @pytest.mark.parametrize("name", FITTED)
+    def test_the_error_is_the_eager_one_and_nothing_is_computed(self, name, window, cells):
+        self._assert_same_error(FITTED[name], _share_grid("2009-12-31", "MS", cells), **_window(*window))
+
+    @pytest.mark.parametrize("name", FITTED)
+    def test_daily_input(self, name):
+        self._assert_same_error(FITTED[name], _share_grid("2003-01-02", "D", {"x": 2}), **_window(2002, 2001))
+
+    def test_hourly_input(self):
+        def call(data, **window):
+            return ci.standardized_index(data, 3, indices.Distribution.empirical, **window)
+
+        self._assert_same_error(call, _share_grid("2001-12-31 23:00", "h", {}), **_window(2001, 2000))
+
+    def test_supplied_parameters_do_not_bypass_the_check(self):
+        parameters = {name: np.full(12, 0.5) for name in ("alpha", "beta", "prob_zero")}
+
+        def call(data, **window):
+            return ci.spi(data, 3, GAMMA, fitting_params=parameters, **window)
+
+        self._assert_same_error(call, _share_grid("2009-12-31", "MS", {"x": 2}), **_window(2005, 2002))
+
+    def test_a_lazy_secondary_input_is_enough(self):
+        data = _share_grid("2009-12-31", "MS", {"x": 2})
+        for call in (
+            lambda pet: ci.spei(data, pet, 3, GAMMA, **_window(2005, 2002)),
+            lambda pet: suitability.compare_distributions(data, 3, index="spei", pet_mm=pet, **_window(2005, 2002)),
+        ):
+            with (
+                dask.config.set(scheduler=_forbid_compute),
+                pytest.raises(CalibrationPeriodError, match="initial year"),
+            ):
+                call(_lazy(data))
+
+    @pytest.mark.parametrize(
+        "name", [name for name in FITTED if name not in ("fit_diagnostics", "compare_distributions")]
+    )
+    def test_a_grid_without_cells_agrees_with_eager_input(self, name):
+        # the kernel runs once per cell here, so without a cell nothing rejects the window
+        data = _share_grid("2009-12-31", "MS", {"x": 0})
+        for grid in (data, _lazy(data)):
+            assert FITTED[name](grid, **_window(2005, 2002)).compute().sizes["x"] == 0
+
+    def test_diagnostics_without_cells_agree_with_eager_input(self):
+        # no window makes this call succeed, so the reversed one must not change its error
+        data = _share_grid("2009-12-31", "MS", {"x": 0})
+        for grid in (data, _lazy(data)):
+            with pytest.raises(ValueError, match="size 0 inputs"):
+                ci.fit_diagnostics(grid, 3, GAMMA, **_window(2005, 2002)).compute()
+
+
+@pytest.mark.filterwarnings("ignore::climate_indices.exceptions.ClimateIndicesWarning")
+class TestLabelsMatchTheKernel:
+    """An output is labelled with the years its kernel resolves, on eager and Dask input (#1050, #1975)."""
+
+    @staticmethod
+    def _record_resolved_years(monkeypatch) -> set[tuple[int, int]]:
+        resolved: set[tuple[int, int]] = set()
+
+        def recording(*args, **kwargs):
+            period = resolve_calibration_period(*args, **kwargs)
+            resolved.add((period.start_year, period.end_year))
+            return period
+
+        # the kernels' modules, not the adapter's: its own resolutions are what is being tested
+        for module in (_calibration_period, compute, indices, suitability, gamma, beta):
+            monkeypatch.setattr(module, "resolve_calibration_period", recording)
+        return resolved
+
+    @pytest.mark.parametrize(("end", "frequency"), [("2009-12-31", "MS"), ("2010-01-31", "MS"), ("2004-01-02", "D")])
+    @pytest.mark.parametrize("window", ["inferred", "inside", "one past the end", "before"])
+    @pytest.mark.parametrize("name", [*FITTED, *UNFITTED])
+    def test_labels_are_the_resolved_years(self, monkeypatch, name, window, end, frequency):
+        if name in UNFITTED and window in ("one past the end", "before"):
+            pytest.skip("a window the record does not cover is an error here")
+        data = _share_grid(end, frequency, {"x": 2})
+        last = int(data.time.dt.year[-1])
+        arguments = {
+            "inferred": {},
+            "inside": _window(2001, last - 1),
+            "one past the end": _window(2001, last + 1),
+            "before": _window(1990, last - 1),
+        }[window]
+        call = {**FITTED, **UNFITTED}[name]
+        resolved = self._record_resolved_years(monkeypatch)
+        eager = call(data, **arguments)
+        assert {_reported_years(eager)} == resolved
+        with dask.config.set(scheduler=_forbid_compute):
+            lazy = call(_lazy(data), **arguments)
+        assert _reported_years(lazy) == _reported_years(eager)
+
+
+class TestCustomKernelsStateNoPolicy:
+    """A kernel registered by a caller keeps its labels and its errors (ADR-0012, #1975)."""
+
+    REGISTRATION = {
+        "calculation_metadata_keys": ["calibration_year_initial", "calibration_year_final"],
+        "inferred_parameters": INFER_TIME_PARAMETERS,
+    }
+
+    def test_a_reversed_window_is_the_kernels_own_business(self):
+        @xarray_adapter(**self.REGISTRATION)
+        def southern_season(
+            values, scale, data_start_year, calibration_year_initial, calibration_year_final, periodicity
+        ):
+            return values * scale
+
+        data = _record_grid("2009-12-31", "MS", {"x": 2})
+        for grid in (data, _lazy(data)):
+            result = southern_season(grid, 2, **_window(2005, 2002))
+            assert _reported_years(result) == (2005, 2002)
+            np.testing.assert_array_equal(result.transpose(*data.dims).values, data.values * 2)
+
+    def test_a_wrapped_library_kernel_raises_when_it_runs(self):
+        @functools.wraps(indices.spi)
+        def wrapped(*args, **kwargs):
+            return indices.spi(*args, **kwargs)
+
+        assert kernel_calibration_policy(indices.spi) == "clamp"
+        assert kernel_calibration_policy(wrapped) is None
+        index = xarray_adapter(**self.REGISTRATION)(wrapped)
+        data = _record_grid("2009-12-31", "MS", {"x": 2})
+        lazy = index(_lazy(data), 3, GAMMA, **_window(2005, 2002))
+        with pytest.raises(CalibrationPeriodError, match="initial year"):
+            lazy.compute()
 
 
 class TestLazyFloodInputRejectsAtTheCall:

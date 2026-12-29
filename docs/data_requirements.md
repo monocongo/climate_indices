@@ -114,9 +114,8 @@ rejects unrecognized declarations.
   ranking and the count of a missing gamma or beta boundary mass clamp a
   non-reversed window the record does not cover; EDDI, Palmer,
   and `percentage_of_normal()` reject uncovered windows with
-  `CalibrationPeriodError`. On Dask-backed input EDDI and
-  `percentage_of_normal()` raise it at the call, and Palmer raises it at
-  compute. Supplied fitting parameters do not bypass the
+  `CalibrationPeriodError`. On Dask-backed input Palmer raises either error at
+  compute, and the others raise theirs at the call. Supplied fitting parameters do not bypass the
   reversed-window check. The flood-family EDI and Flood Index instead raise
   `InvalidArgumentError` for reversed or uncovered windows and require at least
   two complete calibration years (`flood.edi()` pads a partial final year to
