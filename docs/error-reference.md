@@ -107,14 +107,17 @@ ClimateIndicesWarning (base warning)
 `CalibrationPeriodError` has no public import path. Catch it as
 `InvalidArgumentError` or `ValueError`.
 
+In the examples below, `precip_da` stands for your own `xarray.DataArray`.
+
 ### Catching all library errors
 
 ```python
+import climate_indices
 from climate_indices.drought import indices
 from climate_indices.exceptions import ClimateIndicesError
 
 try:
-    result = indices.spi(precip_da, scale=6, distribution=indices.Distribution.gamma)
+    result = climate_indices.spi(precip_da, scale=6, distribution=indices.Distribution.gamma)
 except ClimateIndicesError as e:
     # catches all library-specific errors
     print(f"Climate indices error: {e}")
@@ -124,6 +127,9 @@ except ClimateIndicesError as e:
 ### Catching specific error categories
 
 ```python
+import climate_indices
+from climate_indices import compute
+from climate_indices.drought import indices
 from climate_indices.exceptions import (
     DistributionFittingError,
     CoordinateValidationError,
@@ -131,16 +137,16 @@ from climate_indices.exceptions import (
 )
 
 try:
-    result = indices.spi(precip_da, scale=6, distribution=indices.Distribution.gamma)
+    result = climate_indices.spi(precip_da, scale=6, distribution=indices.Distribution.gamma)
 except DistributionFittingError as e:
     # retry with different distribution
-    result = indices.spi(precip_da, scale=6, distribution=indices.Distribution.pearson)
+    result = climate_indices.spi(precip_da, scale=6, distribution=indices.Distribution.pearson)
 except CoordinateValidationError as e:
-    # fix coordinate issues
+    # e.g., sort an unsorted time coordinate
     precip_fixed = precip_da.sortby("time")
-    result = indices.spi(precip_fixed, scale=6, distribution=indices.Distribution.gamma)
+    result = climate_indices.spi(precip_fixed, scale=6, distribution=indices.Distribution.gamma)
 except InputTypeError as e:
-    # convert input type
+    # e.g., convert a known array-like input to NumPy
     precip_array = precip_da.values
     result = indices.spi(
         precip_array,
