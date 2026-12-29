@@ -85,8 +85,9 @@ class _StderrHandler(logging.StreamHandler[TextIO]):
 
     def follow_stderr(self) -> None:
         """Move to the current ``sys.stderr``, unless the application chose a stream itself."""
+        stderr = sys.stderr  # read once: another thread can set it to None before the move
         # nothing to move, so leave the lock alone: a record may be being written
-        if sys.stderr is None or sys.stderr is self.stream or self.stream is not self._initial_stream:
+        if stderr is None or stderr is self.stream or self.stream is not self._initial_stream:
             return
         # checked again under the (reentrant) lock, so that an application's own setStream()
         # cannot land between the check and the change and then be overwritten
@@ -95,9 +96,9 @@ class _StderrHandler(logging.StreamHandler[TextIO]):
             if self.stream is not self._initial_stream:
                 return
             try:
-                self.setStream(sys.stderr)
+                self.setStream(stderr)
             except (ValueError, OSError):  # setStream() flushes the old stream first: closed or broken pipe
-                self.stream = sys.stderr
+                self.stream = stderr
         finally:
             self.release()
 

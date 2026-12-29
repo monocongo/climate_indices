@@ -246,6 +246,26 @@ class TestLogLevelResolution:
 
         assert automatic_handler.stream is chosen_stream
 
+    def test_explicit_configure_keeps_the_stderr_it_checked(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A sys.stderr set to None after the check is not installed as the handler's stream."""
+        new_stream = StringIO()
+        monkeypatch.setattr(sys, "stderr", StringIO())
+        get_logger("test.auto").warning("before")
+        automatic_handler = logging.getLogger().handlers[0]
+        assert isinstance(automatic_handler, logging.StreamHandler)
+        acquire = automatic_handler.acquire
+
+        def lose_stderr_then_acquire() -> None:
+            monkeypatch.setattr(sys, "stderr", None)
+            acquire()
+
+        monkeypatch.setattr(automatic_handler, "acquire", lose_stderr_then_acquire)
+        monkeypatch.setattr(sys, "stderr", new_stream)
+        configure_logging(log_format="json")
+
+        assert sys.stderr is None  # the move did take the lock
+        assert automatic_handler.stream is new_stream
+
     def test_explicit_configure_leaves_a_broken_stderr(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A broken pipe while flushing the old stream does not stop the move."""
 
