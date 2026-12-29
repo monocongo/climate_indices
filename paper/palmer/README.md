@@ -3,7 +3,7 @@
 Ticket: REFIMPL-42, [#1644](https://github.com/monocongo/climate_indices/issues/1644). Venue: *Journal of Hydrometeorology*, Article.
 Scope and order: [`portfolio.md`](../../docs/research/reference-papers/portfolio.md#amendment-of-2026-12-18-paper-b-first-narrowed).
 
-All 13 sections and the abstract have draft text. The first version goes to EarthArXiv as a preprint. On 2026-12-29 the author approved the title, text and declarations and accepted the report of the independent check (#1647), which stays open for the deposited files. The preprint has no DOIs for the research bundle and the fixtures; a later version adds them, before the journal submission.
+All 13 sections and the abstract have draft text. The first version goes to EarthArXiv as a preprint. On 2026-12-29 the author approved the title, text and declarations as they stood at commit `9ee3e5aa`, and accepted the report of the independent check (#1647), which stays open for the deposited files. Later changes to the text need the author's approval before the upload. The preprint has no DOIs for the research bundle and the fixtures; a later version adds them, before the journal submission.
 
 ## Build
 
