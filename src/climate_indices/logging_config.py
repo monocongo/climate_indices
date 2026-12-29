@@ -36,6 +36,7 @@ _HANDLER_NAME = __name__
 # guard against double-configuration
 _LOGGING_CONFIGURED = False
 _LOGGING_EXPLICITLY_CONFIGURED = False
+_STRUCTLOG_CONFIGURED = False
 _EXPLICIT_CONFIG_OWNER: int | None = None
 # reentrant, so that a signal handler that interrupts the configuration cannot deadlock on it
 _LOGGING_LOCK = threading.RLock()
@@ -119,7 +120,19 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
         root_logger.handlers = [handler]
     root_logger.setLevel(resolved_level)
 
-    # configure structlog
+    _configure_structlog(timestamper)
+
+    _LOGGING_CONFIGURED = True
+
+
+def _configure_structlog(timestamper: structlog.processors.TimeStamper | None = None) -> None:
+    """Configure structlog's stdlib bridge without changing the root logger."""
+    global _STRUCTLOG_CONFIGURED
+    if _STRUCTLOG_CONFIGURED and timestamper is None:
+        return
+    if timestamper is None:
+        timestamper = structlog.processors.TimeStamper(fmt="iso", utc=True)
+
     structlog.configure(
         processors=[
             structlog.stdlib.filter_by_level,
@@ -135,8 +148,7 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
         wrapper_class=structlog.stdlib.BoundLogger,
         cache_logger_on_first_use=True,
     )
-
-    _LOGGING_CONFIGURED = True
+    _STRUCTLOG_CONFIGURED = True
 
 
 def configure_logging(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
@@ -147,10 +159,11 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     allowing both structlog and stdlib loggers to work together seamlessly. The log level
     can be set via parameter, environment variable, or defaults to INFO.
 
-    An explicit call replaces automatic import-time configuration; subsequent explicit
-    calls are ignored so the first explicit configuration wins. Handlers that the
-    application added to the root logger after the import are kept, so an application
-    with its own console handler sees each event twice.
+    Calling this function is the only way the package configures the stdlib root
+    logger. Subsequent explicit calls are ignored so the first explicit
+    configuration wins. Handlers that the application added to the root logger
+    after this function's first call are kept, so an application with its own
+    console handler sees each event twice.
 
     Args:
         log_format: "console" for human-readable logs or "json" for structured output.
@@ -183,8 +196,10 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     This is a convenience wrapper for internal library use. Library consumers should
     use configure_logging() to set up logging, then use structlog.get_logger() directly.
 
-    Automatically configures logging with the defaults on first use if not already
-    configured. The first explicit configure_logging() call replaces those defaults.
+    Getting a logger does not change the stdlib root logger's handlers or level.
+    Applications that want the package's default rendering should call
+    :func:`configure_logging` explicitly. Before that call, events use the
+    application's existing stdlib handlers and formatters.
 
     Args:
         name: Logger name, typically __name__ of the calling module.
@@ -192,11 +207,10 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     Returns:
         A structlog BoundLogger instance.
     """
-    # auto-configure logging on first use
-    if not _LOGGING_CONFIGURED:
+    if not _STRUCTLOG_CONFIGURED:
         with _LOGGING_LOCK:
-            if not _LOGGING_CONFIGURED:
-                _apply_logging_configuration()
+            if not _STRUCTLOG_CONFIGURED:
+                _configure_structlog()
 
     return cast(structlog.stdlib.BoundLogger, structlog.get_logger(name))
 
@@ -234,9 +248,10 @@ def _reset_logging_for_testing() -> None:
     Returns:
         None
     """
-    global _LOGGING_CONFIGURED, _LOGGING_EXPLICITLY_CONFIGURED, _EXPLICIT_CONFIG_OWNER
+    global _LOGGING_CONFIGURED, _LOGGING_EXPLICITLY_CONFIGURED, _STRUCTLOG_CONFIGURED, _EXPLICIT_CONFIG_OWNER
     with _LOGGING_LOCK:
         _LOGGING_CONFIGURED = False
         _LOGGING_EXPLICITLY_CONFIGURED = False
+        _STRUCTLOG_CONFIGURED = False
         _EXPLICIT_CONFIG_OWNER = None
         structlog.reset_defaults()

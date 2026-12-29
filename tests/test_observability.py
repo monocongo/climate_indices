@@ -154,14 +154,16 @@ class TestLogLevelResolution:
         configure_logging(log_level="DEBUG")
         assert logging.getLogger().level == logging.INFO
 
-    def test_explicit_configure_overrides_auto_configure(self) -> None:
-        """An explicit configure_logging() call replaces automatic setup, then locks."""
+    def test_get_logger_does_not_configure_root_logging(self) -> None:
+        """Getting a logger leaves root logging untouched until explicit configuration."""
+        root = logging.getLogger()
+        root.setLevel(logging.ERROR)
         get_logger("test.auto")
-        assert logging.getLogger().level == logging.INFO
+        assert root.level == logging.ERROR
         configure_logging(log_format="json", log_level="DEBUG")
-        assert logging.getLogger().level == logging.DEBUG
+        assert root.level == logging.DEBUG
         configure_logging(log_format="console", log_level="ERROR")
-        assert logging.getLogger().level == logging.DEBUG
+        assert root.level == logging.DEBUG
 
     def test_get_logger_keeps_an_explicit_configuration(self) -> None:
         """A logger created after configure_logging() does not restore the defaults."""
@@ -178,8 +180,8 @@ class TestLogLevelResolution:
         assert logging.getLogger().level == logging.DEBUG
 
     def test_explicit_configure_keeps_application_handlers(self) -> None:
-        """An explicit call updates the automatic handler in place and keeps application handlers."""
-        get_logger("test.auto")
+        """An explicit call keeps application handlers added before configuration."""
+        logging_config._apply_logging_configuration()
         root = logging.getLogger()
         automatic_handler = root.handlers[0]
         initial_formatter = automatic_handler.formatter
@@ -218,7 +220,7 @@ class TestLogLevelResolution:
             def emit(self, record: logging.LogRecord) -> None:
                 seen_by_app.append(record.getMessage())
 
-        get_logger("test.auto")
+        logging_config._apply_logging_configuration()
         root = logging.getLogger()
         automatic_handler = root.handlers[0]
         assert isinstance(automatic_handler, logging.StreamHandler)
@@ -269,7 +271,7 @@ class TestLogLevelResolution:
                 if late_handler not in self:
                     self.append(late_handler)
 
-        get_logger("test.auto")
+        logging_config._apply_logging_configuration()
         root = logging.getLogger()
         root.handlers = HandlersWithLateAddition(root.handlers)
 
@@ -284,7 +286,7 @@ class TestLogLevelResolution:
         class ApplicationLogger(logging.Logger):
             pass
 
-        get_logger("test.auto")
+        logging_config._apply_logging_configuration()
         previous_class = logging.getLoggerClass()
         logging.setLoggerClass(ApplicationLogger)
         try:
@@ -316,7 +318,7 @@ class TestLogLevelResolution:
     def test_concurrent_get_logger_does_not_overwrite_explicit_configuration(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A get_logger() call that races configure_logging() waits for it instead of applying the defaults."""
+        """A get_logger() call racing explicit configuration keeps its settings."""
         apply = logging_config._apply_logging_configuration
         entered = threading.Event()
         applied: list[dict[str, object]] = []
@@ -337,6 +339,7 @@ class TestLogLevelResolution:
 
         assert applied == [{"log_format": "json", "log_level": "DEBUG"}]
         assert level_after_get_logger == logging.DEBUG
+        assert logging.getLogger().level == logging.DEBUG
 
     def test_reentrant_explicit_call_is_ignored(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A signal handler that interrupts the first explicit call cannot replace its settings."""
@@ -468,7 +471,7 @@ class TestLogLevelResolution:
                 "import climate_indices",
                 "from climate_indices import logging_config",
                 "import structlog",
-                "assert logging_config._LOGGING_CONFIGURED is True",
+                "assert logging_config._LOGGING_CONFIGURED is False",
                 "climate_indices.configure_logging(log_format='json', log_level='DEBUG')",
                 "assert logging.getLogger().level == logging.DEBUG",
                 "structlog.get_logger('x').warning('hello')",
@@ -493,6 +496,32 @@ class TestLogLevelResolution:
         assert events[1]["event"] == "still json"
         assert events[1]["level"] == "info"
         assert events[1]["logger"] == "x"
+
+    def test_import_does_not_modify_host_root_logging(self) -> None:
+        """Importing the package preserves handlers and level configured by the host."""
+        script = "\n".join(
+            [
+                "import logging",
+                "root = logging.getLogger()",
+                "root.handlers.clear()",
+                "handler = logging.StreamHandler()",
+                "handler.name = 'host-handler'",
+                "root.addHandler(handler)",
+                "root.setLevel(logging.ERROR)",
+                "import climate_indices",
+                "from climate_indices import logging_config",
+                "assert logging_config._LOGGING_CONFIGURED is False",
+                "assert root.level == logging.ERROR",
+                "assert root.handlers == [handler]",
+            ]
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert not completed.stderr
 
     def test_default_configuration_uses_a_single_stream_handler(self) -> None:
         """Default setup installs one StreamHandler and no FileHandler."""
