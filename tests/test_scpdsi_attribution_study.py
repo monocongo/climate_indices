@@ -369,8 +369,12 @@ def test_decimals_that_differ_from_the_registered_ones_are_refused(runs: Runs, m
     assert "archive" in problems({**record, "archive_sha256": "0" * 64})[0]
     for source in (None, "", "a" * 63):
         assert "source_sha256" in problems({**record, "source_sha256": source})[0]
+    monkeypatch.setattr(study, "PRINTED_DECIMALS", {"pdsi": 4})
+    assert problems(record) == ["wells-original: PRINTED_DECIMALS fixes no tolerance for dur"]
     monkeypatch.setattr(study, "PRINTED_DECIMALS", {})
-    assert len(problems(record)) == 2  # no output of the original is compared before its tolerances are fixed
+    for held in (stages, {"z_final": stages["pdsi"]}):  # a stage without a tolerance of its own is refused too
+        (problem,) = study.original_problems(held, record)
+        assert "PRINTED_DECIMALS is empty" in problem
 
 
 def test_only_the_pilot_division_is_compared_without_a_tag(tmp_path: Path) -> None:
@@ -531,6 +535,10 @@ def test_the_second_registration_needs_the_original_program(
     _without_the_original(one_division)
     with pytest.raises(SystemExit, match="run absent: wells-original"):
         study.compare(tmp_path, ["0101"], "prereg/2018-2")
+    monkeypatch.setattr(study, "PRINTED_DECIMALS", {})  # the tag needs the program, whatever the constant holds
+    with pytest.raises(SystemExit, match="run absent: wells-original") as caught:
+        study.compare(tmp_path, ["0101"], "prereg/2018-2")
+    assert "fixes no tolerance for pdsi" in str(caught.value)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -541,7 +549,7 @@ def test_the_first_registration_refuses_the_original_program(
     with pytest.raises(SystemExit, match="does not register H6 and H7"):
         study.compare(tmp_path, ["0101"], "prereg/2018-1")
     monkeypatch.setattr(study, "PRINTED_DECIMALS", {})
-    with pytest.raises(SystemExit, match="PRINTED_DECIMALS fixes no tolerance for pdsi"):
+    with pytest.raises(SystemExit, match="PRINTED_DECIMALS is empty"):
         study.compare(tmp_path, ["0101"], "prereg/2018-1")
     assert list(tmp_path.iterdir()) == []
 

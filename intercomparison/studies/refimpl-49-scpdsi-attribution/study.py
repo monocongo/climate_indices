@@ -504,6 +504,8 @@ def stopping_problems(runs: Runs) -> list[str]:
 
 def original_problems(stages: Stages, record: dict[str, Any]) -> list[str]:
     """Why the run of the original C++ is not the one whose tolerances this script fixes."""
+    if not PRINTED_DECIMALS:  # whatever stages the run holds
+        return [f"{ORIGINAL}: PRINTED_DECIMALS is empty, so no output of this program is compared"]
     problems = []
     if record.get("archive_sha256") != ARCHIVE_SHA256:
         problems.append(f"{ORIGINAL}: made from another archive than the registered one")
@@ -546,10 +548,12 @@ def run_problems(
         return problems + [
             f"{run}: made at {made}, compared at {commit}" for run, made in made_at.items() if made != commit
         ]
-    required = {name: stages for name, stages in runs.items() if name != ORIGINAL or PRINTED_DECIMALS}
+    required = {name: stages for name, stages in runs.items() if name != ORIGINAL or tag != FIRST_TAG}
     problems += refimpl31.registration_problems(required, provenance, commit, divisions)  # checks the commits too
     if PRINTED_DECIMALS and tag == FIRST_TAG:
         problems.append(f"{FIRST_TAG} does not register H6 and H7, but PRINTED_DECIMALS is set")
+    if tag != FIRST_TAG and "pdsi" not in PRINTED_DECIMALS:  # H7 runs without duration factors, H6 does not
+        problems.append(f"{tag} registers H6 and H7, but PRINTED_DECIMALS fixes no tolerance for pdsi")
     if environment["git_dirty"]:
         problems.append("comparing from a modified working tree")
     return problems
