@@ -138,6 +138,12 @@ that saw only the page images. They agree in all 2,616 monthly cells. Table 5's 
 Table 4's in the 36 months that both print, and Table 13's X equals Table 12's in 40. Tables 13 and
 16 have no printed sums, so outside those 40 months nothing but the two passes checks them.
 
+**Check by the author.** On 2026-12-29 James Adams compared every row of Tables 1, 2, 3, 4, 9 and 12
+with the page images of the scan and found no error. All 1,973 values in the list used for the check
+equal the CSVs. The same check covered Equations 20 and 24 to 27, the class boundaries of Table 11, the
+near-normal and 0.15 passages (p. 35) and the zero-candidate rule (p. 39). Tables 5, 6, 13 and 16 are
+not yet checked by a person.
+
 **Corrections to the pre-registered bounds, made after the first run.** One bound omitted a
 rounding that the paper itself documents, and one count was mis-stated; the tolerances (0.01,
 0.02) are unchanged.
@@ -182,8 +188,8 @@ goes unnoticed in most Table 1 and Table 4 cells). Some columns are unconstraine
 partly constrained: `t_f` in Tables 1 and 2, Table 1's `delta_ss_in` and `delta_su_in`
 (audited only as their sum), Table 3 column `k` for central Iowa (no printed d to test it
 against), Table 4 `pro_in` and, for the most part, `pr_in` (gamma and beta are small), and
-Table 12 `v`, `pe_pct` and the X1/X2/X3 cells printed as 0. For those the guard is the blind
-second pass; the checksum detects later edits to the CSVs, not a slip already present when the
+Table 12 `v`, `pe_pct` and the X1/X2/X3 cells printed as 0. For those the guards are the blind
+second pass and the author's check of 2026-12-29; the checksum detects later edits to the CSVs, not a slip already present when the
 digest was recorded. The Table 12 count of 32 matching months depends on the 0.02
 tolerance: November and December 1890 (0.016, 0.0197) are inside it and October 1890 (0.0210)
 is not.
