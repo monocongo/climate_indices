@@ -1,0 +1,435 @@
+"""Offline tests of the REFIMPL-49 study code (issue 2018).
+
+No comparator is downloaded or run, and no test compares the output of two programs: H1 to H7 are tested on
+made-up arrays.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from collections.abc import Callable
+from functools import partial
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import numpy as np
+import pytest
+
+from climate_indices.drought import palmer
+
+ROOT = Path(__file__).parent.parent
+STUDY = ROOT / "intercomparison/studies/refimpl-49-scpdsi-attribution/study.py"
+_spec = importlib.util.spec_from_file_location("refimpl49_study", STUDY)
+assert _spec is not None
+assert _spec.loader is not None
+study = importlib.util.module_from_spec(_spec)
+sys.modules["refimpl49_study"] = study
+_spec.loader.exec_module(study)
+
+UNITS, STEPS = 10, 1000
+DECIMALS = {"pdsi": 4, "dur": 4}
+HALF_UNIT = 5e-5  # of the fourth decimal
+
+Runs = dict[str, Any]
+
+
+# --- the chains ---------------------------------------------------------------------------------
+
+
+def test_the_chain_of_the_new_core_is_the_public_function(
+    palmer_division_inputs: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(palmer, "_native", None)
+    precips, pet, awc = palmer_division_inputs["0101"]
+    expected, _, _, _, params = palmer.scpdsi(precips, pet, awc, 1895, 1931, 1990)
+    new, stages, _ = study.new_core(precips, pet, awc)
+    chains = study.run_chains(new, new)
+    assert list(chains) == [f"chain_{name}" for name in study.CHAINS]
+    for name, x in chains.items():
+        np.testing.assert_array_equal(x, expected, err_msg=name)
+    assert params is not None
+    assert stages["dur"].tolist() == [params[key] for key in ("wetm", "wetb", "drym", "dryb")]
+    assert stages["z"].shape == (1536,)
+    assert stages["kprime"].shape == (12,)
+
+
+def test_each_chain_takes_the_named_stages_from_the_other_program() -> None:
+    def program(name: str) -> Any:
+        factors = study.Factors(mb=(name,), pq=(name,))
+        return study.Program(
+            factors=factors,
+            rescale=lambda fitted, recurse: (name, recurse("z")),
+            recurse=lambda fitted, z: (name, fitted.mb[0]),
+        )
+
+    chains = study.run_chains(program("new"), program("other"))
+    for name in study.CHAINS:
+        taken = {stage: "other" if stage in name else "new" for stage in "FCR"}
+        assert chains[f"chain_{name}"] == (taken["C"], (taken["R"], taken["F"]))
+
+
+def test_duration_factors_keep_the_form_they_were_fitted_in() -> None:
+    fitted = (0.1, 2.0, 0.2, 3.0)
+    factors = study.factors_from_mb(*fitted)
+    assert factors.mb == fitted
+    assert factors.pq == (3.0 / 3.2, 1 / 3.2, 2.0 / 2.1, 1 / 2.1)  # p_dry, q_dry, p_wet, q_wet
+    back = study.factors_from_pq(*factors.pq)
+    assert back.pq == factors.pq
+    np.testing.assert_allclose(back.mb, fitted, rtol=1e-12)
+
+
+def _symmetric_z(size: float) -> np.ndarray:
+    """A series whose 2nd and 98th percentiles over the calibration period are -size and size."""
+    return size * np.where(np.arange(1536) % 2 == 0, 1.0, -1.0)
+
+
+@pytest.mark.parametrize(
+    ("size", "gain", "calls"),
+    [
+        (3.96, 1.0, 2),  # the score is already below 0.1: nothing is rescaled
+        (0.01, 2.0**7, 9),  # the ratio is held at 2 in each of the 7 updates of 8 passes
+        (4000.0, 0.5**7, 9),  # and at 0.5
+        (1.0, 4.0 * 0.25 ** (1 / 128), 9),  # inside the limits, the square root halves the distance in log space
+    ],
+)
+def test_the_restated_loop_of_scpdsi_tools_on_a_linear_recursion(size: float, gain: float, calls: int) -> None:
+    seen: list[np.ndarray] = []
+
+    def recurse(z: np.ndarray) -> np.ndarray:
+        seen.append(z)
+        return z
+
+    z = _symmetric_z(size)
+    np.testing.assert_allclose(study.damped_rescaling(z, None, recurse), gain * z, rtol=1e-12)
+    assert len(seen) == calls
+
+
+def test_the_restated_loop_keeps_the_best_series() -> None:
+    sizes = iter([2.0, 3.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])  # the second pass has the best score
+    seen: list[np.ndarray] = []
+
+    def recurse(z: np.ndarray) -> np.ndarray:
+        seen.append(z)
+        return _symmetric_z(next(sizes, 0.0))
+
+    study.damped_rescaling(_symmetric_z(1.0), None, recurse)
+    assert len(seen) == 9
+    np.testing.assert_array_equal(seen[-1], seen[1])
+
+
+def test_the_restated_loop_stops_without_a_dry_and_a_wet_percentile() -> None:
+    z = np.ones(1536)
+    np.testing.assert_array_equal(study.damped_rescaling(z, None, lambda series: series), z)
+
+
+def test_scpdsi_tools_falls_back_to_the_national_factors() -> None:
+    def fit(z: np.ndarray, sign: int, longest: int) -> tuple[float, float] | None:
+        assert (z.size, longest) == (720, 48)
+        return None if sign > 0 else (0.2, 3.0)
+
+    def recursion(z: np.ndarray, wet: tuple[float, float], dry: tuple[float, float]) -> tuple[np.ndarray, None, None]:
+        return z * wet[1] * dry[1], None, None
+
+    tools = SimpleNamespace(PALMER_P=0.9, PALMER_Q=0.5, _duration_factors=fit, _recursion=recursion)
+    program = study.tools_program(tools, np.ones(1536))
+    assert program.factors.mb == pytest.approx((0.2, 1.8, 0.2, 3.0))
+    assert program.recurse(program.factors, np.ones(3)) == pytest.approx([5.4] * 3)
+
+
+# --- the hypotheses, on made-up arrays ------------------------------------------------------------
+
+
+def _changed(counts: list[int]) -> np.ndarray:
+    """Zeros, with the first ``counts[i]`` months of division ``i`` in the next wet class."""
+    x = np.zeros((len(counts), STEPS))
+    for row, count in zip(x, counts, strict=True):
+        row[:count] = 0.75
+    return x
+
+
+def _final(pdsi: np.ndarray) -> dict[str, np.ndarray]:
+    z = np.tile(np.linspace(-5.0, 5.0, STEPS), (UNITS, 1))
+    dur = np.tile([0.1, 2.0, 0.2, 3.0], (UNITS, 1))
+    return {"pdsi": pdsi, "phdi": pdsi, "pmdi": pdsi, "z_final": z, "dur": dur}
+
+
+@pytest.fixture
+def runs(monkeypatch: pytest.MonkeyPatch) -> Runs:
+    """Made-up runs on which every hypothesis passes and no check stops the study."""
+    monkeypatch.setattr(study, "PRINTED_DECIMALS", dict(DECIMALS))
+    quiet = np.zeros((UNITS, STEPS))
+    oracle = _changed([231] * 8 + [230] * 2)  # 2,308 of 10,000 months: the 23.08% of the record
+    z = np.tile(np.linspace(-3.0, 3.0, STEPS), (UNITS, 1))
+    kprime = np.ones((UNITS, 12))
+    share = {"F": 300, "C": 100, "R": 50}
+    singles = {f"chain_{stage}": _changed([count] * UNITS) for stage, count in share.items()}
+    pairs = {f"chain_{pair}": quiet for pair in ("FC", "FR", "CR")}
+    shared = {"z": z, "kprime": kprime, "chain_none": quiet, **singles, **pairs}
+    made_up = {
+        study.LIBRARY: _final(quiet),
+        study.NATIVE: _final(quiet),
+        "wells-oracle": _final(oracle),
+        "ktripa": {**_final(quiet), "z": z, "kprime": kprime},
+        "exchange-E1": {**shared, "chain_FCR": quiet},
+        "exchange-E2": {**shared, "chain_FCR": oracle, "chain_one_pass": oracle, "z_earlier": z},
+        "wells-original": {"pdsi": oracle, "dur": _final(quiet)["dur"]},
+    }
+    # each run gets its own arrays, so a test can change one of them
+    return {name: {stage: values.copy() for stage, values in stages.items()} for name, stages in made_up.items()}
+
+
+def _verdicts(runs: Runs) -> dict[str, str]:
+    return {name: result["verdict"] for name, result in study.verdicts(runs).items()}
+
+
+def test_made_up_runs_that_meet_every_criterion(runs: Runs) -> None:
+    assert _verdicts(runs) == dict.fromkeys(("H1", "H2", "H3", "H4", "H5", "H6", "H7"), "pass")
+    assert study.stopping_problems(runs) == []
+
+
+def _replace(run: str, stage: str, value: np.ndarray) -> Callable[[Runs], None]:
+    return lambda runs: runs[run].update({stage: value})
+
+
+def _add(run: str, stage: str, amount: float, column: int = 0) -> Callable[[Runs], None]:
+    """Move one value of one division: a criterion holds in every division or it fails."""
+
+    def change(runs: Runs) -> None:
+        runs[run][stage][UNITS - 1, column] += amount
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("hypothesis", "change", "verdict"),
+    [
+        ("H1", _replace("wells-oracle", "pdsi", _changed([231] * 9 + [234])), "pass"),  # 23.13%, the limit
+        ("H1", _replace("wells-oracle", "pdsi", _changed([231] * 9 + [235])), "fail"),  # 23.14%
+        ("H2", _add("library-native/scpdsi", "pmdi", 1e-6), "pass"),
+        ("H2", _add("library-native/scpdsi", "pmdi", 1.1e-6), "fail"),
+        ("H2", _add("library-native/scpdsi", "phdi", 1.1e-6), "fail"),
+        ("H2", _add("library-native/scpdsi", "z_final", 1.1e-6), "fail"),
+        ("H3", _add("ktripa", "kprime", 0.9e-6), "pass"),
+        ("H3", _add("ktripa", "kprime", 1.1e-6), "fail"),
+        ("H3", _add("ktripa", "z", 1.1e-6), "fail"),
+        ("H4", _replace("ktripa", "pdsi", _changed([231] * 8 + [230] * 2)), "fail"),
+        ("H4", _replace("ktripa", "pdsi", _changed([231] * 5 + [0] * 5)), "fail"),  # the interval holds 0
+        ("H5", _replace("exchange-E1", "chain_C", _changed([300] * UNITS)), "fail"),  # a tie is not larger
+        ("H5", _replace("exchange-E1", "chain_R", _changed([400] * UNITS)), "fail"),
+        ("H5", _replace("exchange-E1", "chain_C", _changed([400] * 5 + [100] * 5)), "fail"),  # the interval holds 0
+        ("H6", _add("wells-original", "dur", HALF_UNIT * (1 - 1e-6), column=1), "pass"),
+        ("H6", _add("wells-original", "dur", 1.1 * HALF_UNIT, column=1), "fail"),
+        ("H6", _add("wells-original", "dur", 1.1 * HALF_UNIT, column=2), "not decided"),
+        ("H7", _add("wells-original", "pdsi", HALF_UNIT, column=STEPS - 1), "pass"),
+        ("H7", _add("wells-original", "pdsi", 1.1 * HALF_UNIT, column=STEPS - 1), "fail"),
+    ],
+)
+def test_each_criterion_at_its_limit(runs: Runs, hypothesis: str, change: Callable[[Runs], None], verdict: str) -> None:
+    change(runs)
+    assert _verdicts(runs)[hypothesis] == verdict
+
+
+@pytest.mark.parametrize(
+    ("run", "stage", "failing"),
+    [
+        ("library-python/scpdsi", "pdsi", {"H1", "H2", "H4"}),
+        ("ktripa", "z", {"H3"}),
+        ("ktripa", "pdsi", {"H4"}),
+        ("exchange-E1", "chain_F", {"H5"}),
+        ("wells-original", "pdsi", {"H7"}),
+    ],
+)
+def test_a_missing_month_in_one_series_fails_the_row(runs: Runs, run: str, stage: str, failing: set[str]) -> None:
+    runs[run][stage][0, 0] = np.nan
+    assert {name for name, verdict in _verdicts(runs).items() if verdict == "fail"} == failing
+
+
+def test_the_original_program_is_not_run_without_its_output(runs: Runs, monkeypatch: pytest.MonkeyPatch) -> None:
+    factors = runs["wells-original"].pop("dur")
+    assert _verdicts(runs)["H6"] == "not run"
+    assert _verdicts(runs)["H7"] == "pass"
+    runs["wells-original"]["dur"] = factors
+    monkeypatch.setattr(study, "PRINTED_DECIMALS", {})
+    assert {_verdicts(runs)[name] for name in ("H6", "H7")} == {"not run"}
+    runs["wells-original"] = None
+    monkeypatch.setattr(study, "PRINTED_DECIMALS", dict(DECIMALS))
+    assert {_verdicts(runs)[name] for name in ("H6", "H7")} == {"not run"}
+
+
+def test_the_tolerance_has_a_floor(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(study, "PRINTED_DECIMALS", {"pdsi": 2, "dur": 7})
+    assert study.printed_tolerance("pdsi") == pytest.approx(0.005)
+    assert study.printed_tolerance("dur") == 1e-6
+
+
+def test_h5_is_the_registered_bootstrap(runs: Runs) -> None:
+    effects = np.arange(1, UNITS + 1) * 20
+    runs["exchange-E1"]["chain_F"] = _changed([100 + int(e) for e in effects])
+    interval = study.metrics.median_interval(effects / STEPS, seed=2018, row=6)
+    np.testing.assert_allclose(study.verdicts(runs)["H5"]["interval_F_minus_C"], interval, rtol=1e-9)
+
+
+# --- what stops the study ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("change", "named"),
+    [
+        (_add("exchange-E1", "chain_none", 1.1e-6), "E1: every stage from the new core"),
+        (_add("exchange-E1", "chain_FCR", 1.1e-6), "E1: every stage from scpdsi-tools"),
+        (_add("ktripa", "z", 1.1e-6), "E1: unscaled Z"),
+        (_add("exchange-E2", "chain_none", 1e-12), "E2: every stage from the new core"),  # an exact check
+        (_add("exchange-E2", "chain_FCR", 5.1e-5), "E2: every stage from the earlier path"),
+        (_add("exchange-E2", "z_earlier", 1.1e-6), "E2: unscaled Z"),
+    ],
+)
+def test_a_chain_that_does_not_reproduce_its_program_stops_the_study(
+    runs: Runs, change: Callable[[Runs], None], named: str
+) -> None:
+    change(runs)
+    (problem,) = study.stopping_problems(runs)
+    assert problem.startswith(named)
+    assert f"1 of {UNITS} divisions" in problem
+
+
+def test_decimals_that_differ_from_the_registered_ones_are_refused(runs: Runs, monkeypatch: pytest.MonkeyPatch) -> None:
+    stages = runs["wells-original"]
+    record = {"decimals_pdsi": "4", "decimals_dur": "4", "archive_sha256": study.ARCHIVE_SHA256}
+    problems = partial(study.original_problems, stages)
+    assert problems(record, registered=True) == []
+    assert "3 decimals of pdsi" in problems({**record, "decimals_pdsi": "3"}, registered=False)[0]
+    assert "archive" in problems({**record, "archive_sha256": "0" * 64}, registered=False)[0]
+    monkeypatch.setattr(study, "PRINTED_DECIMALS", {})
+    assert problems(record, registered=False) == []  # H6 and H7 are then not run
+    assert len(problems(record, registered=True)) == 2
+
+
+def test_only_the_pilot_division_is_compared_without_a_tag(tmp_path: Path) -> None:
+    for divisions in (["0102"], ["0101", "0102"], study.refimpl31.all_divisions()):
+        with pytest.raises(SystemExit, match="only division 0101"):
+            study.compare(tmp_path, divisions, None)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_an_exchange_needs_the_library_it_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert study.require_library(None) == study._provenance.snapshot(ROOT).partition("+")[0]
+    earlier = study.EARLIER_COMMIT
+    for found in ("0" * 40, f"{earlier}+dirty"):
+        monkeypatch.setattr(study._provenance, "snapshot", lambda repo, found=found: found)
+        with pytest.raises(SystemExit, match=earlier):
+            study.require_library(earlier)
+    monkeypatch.setattr(study._provenance, "snapshot", lambda repo: earlier)
+    assert study.require_library(earlier) == earlier
+    monkeypatch.setattr(study, "ROOT", tmp_path)
+    with pytest.raises(SystemExit, match="not from this checkout"):
+        study.require_library(None)
+
+
+def test_scpdsi_tools_must_be_the_pinned_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(SystemExit, match=study.KTRIPA_COMMIT):
+        study.load_tools(tmp_path)
+    (tmp_path / "ktripa/upstream/.git").mkdir(parents=True)
+    monkeypatch.setattr(study._provenance, "snapshot", lambda repo: f"{study.KTRIPA_COMMIT}+dirty")
+    with pytest.raises(SystemExit, match=study.KTRIPA_COMMIT):
+        study.load_tools(tmp_path)
+
+
+def test_only_a_tag_of_this_study_is_accepted() -> None:
+    assert study.prereg_tag_argument("prereg/2018-1") == "prereg/2018-1"
+    for value in ("prereg/1633-1", "prereg/2018-0", "--output=x", "prereg/2018-1\n"):
+        with pytest.raises(study.argparse.ArgumentTypeError):
+            study.prereg_tag_argument(value)
+
+
+# --- the comparison, on made-up runs ----------------------------------------------------------------
+
+
+@pytest.fixture
+def one_division(runs: Runs, monkeypatch: pytest.MonkeyPatch) -> Runs:
+    """``compare`` reads the first division of the made-up runs instead of a work directory."""
+    head = study._provenance.snapshot(ROOT).partition("+")[0]
+    record = {"git_commit": head, "git_dirty": False}
+    provenance = {
+        "library-python": {**record, "backend": "python"},
+        "library-native": {**record, "backend": "native"},
+        "ktripa": {**record, "upstream_commit": study.KTRIPA_COMMIT},
+        "exchange-E1": {**record, "exchange": "E1", "library_commit": head, "upstream_commit": study.KTRIPA_COMMIT},
+        "exchange-E2": {**record, "exchange": "E2", "library_commit": study.EARLIER_COMMIT},
+        "wells-original": {**record, "decimals_pdsi": "4", "decimals_dur": "4", "archive_sha256": study.ARCHIVE_SHA256},
+    }
+    first = {name: {stage: values[:1] for stage, values in stages.items()} for name, stages in runs.items()}
+    monkeypatch.setattr(study.refimpl31, "load_run", lambda name, work, divisions: first.get(name))
+    monkeypatch.setattr(study.refimpl31, "run_provenance", lambda work, runs: provenance)
+    return {"runs": first, "provenance": provenance}
+
+
+def test_a_comparison_writes_its_four_files_and_prints_only_where(
+    tmp_path: Path, one_division: Runs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("jsonschema")
+    study.compare(tmp_path, ["0101"], None)
+    results = tmp_path / study.RESULTS
+    assert capsys.readouterr().out == f"{results}\n"
+    assert {path.name for path in results.iterdir()} == {
+        "attribution.json", "inputs.json", "metrics.json", "verdicts.json",
+    }  # fmt: skip
+    documents = {path.stem: json.loads(path.read_text()) for path in results.iterdir()}
+    assert list(documents["verdicts"]["hypotheses"]) == ["H1", "H2", "H3", "H4", "H5", "H6", "H7"]
+    assert documents["verdicts"]["preregistration"] is None
+    assert set(documents["attribution"]["effects"]) == {"E1", "E2"}
+    assert set(documents["attribution"]["effects"]["E1"]) == set(study.CHAINS) - {"none"}
+    assert "chain" not in (results / "metrics.json").read_text()  # never reported as output of a program
+    assert documents["inputs"]["seed"] == 2018
+    records = study.metrics.read_metrics(results / "metrics.json")["records"]
+    assert {record["row"] for record in records} == {4, 5, 6, 9, 16, 17}
+    assert {record["options"]["seed"] for record in records if record["row"] == 17} == {2018}
+    labels = {record["options"]["hypothesis"] for record in records}
+    assert labels == {"H1", "H2", "H3", "H4", "H6", "exploratory"}
+
+
+def test_a_stopped_or_unidentified_comparison_writes_nothing(tmp_path: Path, one_division: Runs) -> None:
+    record = one_division["provenance"]["exchange-E2"]
+    record["library_commit"] = "0" * 40
+    with pytest.raises(SystemExit, match="exchange-E2"):
+        study.compare(tmp_path, ["0101"], None)
+    record["library_commit"] = study.EARLIER_COMMIT
+    stages = one_division["runs"]["exchange-E1"]
+    stages["chain_FCR"] = stages["chain_FCR"] + 1.0
+    with pytest.raises(SystemExit, match="the study stops"):
+        study.compare(tmp_path, ["0101"], None)
+    del one_division["runs"]["ktripa"]
+    with pytest.raises(SystemExit, match="ktripa"):
+        study.compare(tmp_path, ["0101"], None)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_tagged_comparison_needs_the_original_program(
+    tmp_path: Path, one_division: Runs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        study._provenance, "preregistration", lambda repo, tag: {"tag": "prereg/2018-1", "commit": "b" * 40}
+    )
+    one_division["runs"].pop("wells-original")
+    one_division["provenance"].pop("wells-original")
+    with pytest.raises(SystemExit, match="run absent: wells-original"):
+        study.compare(tmp_path, ["0101"], "prereg/2018-1")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_tagged_comparison_records_the_registration(
+    tmp_path: Path, one_division: Runs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("jsonschema")
+    registration = {"tag": "prereg/2018-1", "commit": "b" * 40}
+    environment = study._provenance.environment
+    monkeypatch.setattr(study._provenance, "preregistration", lambda repo, tag: registration)
+    # neither the state of this checkout nor the number of divisions is under test
+    monkeypatch.setattr(study._provenance, "environment", lambda repo: {**environment(repo), "git_dirty": False})
+    monkeypatch.setattr(study.refimpl31, "all_divisions", lambda: ["0101"])
+    study.compare(tmp_path, ["0101"], "prereg/2018-1")
+    results = tmp_path / study.RESULTS
+    assert study.metrics.read_metrics(results / "metrics.json")["preregistration"] == registration
+    assert json.loads((results / "verdicts.json").read_text())["preregistration"] == registration
