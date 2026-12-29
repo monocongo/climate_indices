@@ -163,6 +163,20 @@ class TestLogLevelResolution:
         configure_logging(log_format="console", log_level="ERROR")
         assert logging.getLogger().level == logging.DEBUG
 
+    def test_get_logger_keeps_an_explicit_configuration(self) -> None:
+        """A logger created after configure_logging() does not restore the defaults."""
+        configure_logging(log_level="ERROR")
+        get_logger("test.module")
+        assert logging.getLogger().level == logging.ERROR
+
+    def test_preserved_logging_state_forgets_an_explicit_call(self) -> None:
+        """An explicit call inside preserved_logging_state() does not disable one in a later test."""
+        get_logger("test.module")
+        with conftest.preserved_logging_state():
+            configure_logging(log_level="ERROR")
+        configure_logging(log_level="DEBUG")
+        assert logging.getLogger().level == logging.DEBUG
+
     def test_explicit_configure_keeps_application_handlers(self) -> None:
         """An explicit call updates the automatic handler in place and keeps application handlers."""
         get_logger("test.auto")
@@ -298,6 +312,31 @@ class TestLogLevelResolution:
 
         # 0 is a call that did not wait, 2 is a call that was not ignored
         assert counts == [1, 1]
+
+    def test_concurrent_get_logger_does_not_overwrite_explicit_configuration(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A get_logger() call that races configure_logging() waits for it instead of applying the defaults."""
+        apply = logging_config._apply_logging_configuration
+        entered = threading.Event()
+        applied: list[dict[str, object]] = []
+
+        def slow_apply(**kwargs: object) -> None:
+            applied.append(kwargs)
+            entered.set()
+            time.sleep(0.1)
+            apply(**kwargs)
+
+        monkeypatch.setattr(logging_config, "_apply_logging_configuration", slow_apply)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            explicit = pool.submit(configure_logging, log_format="json", log_level="DEBUG")
+            assert entered.wait(timeout=30.0)
+            get_logger("test.concurrent")
+            level_after_get_logger = logging.getLogger().level
+            explicit.result(timeout=30.0)
+
+        assert applied == [{"log_format": "json", "log_level": "DEBUG"}]
+        assert level_after_get_logger == logging.DEBUG
 
     def test_reentrant_explicit_call_is_ignored(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A signal handler that interrupts the first explicit call cannot replace its settings."""

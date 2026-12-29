@@ -302,6 +302,8 @@ _reset_logging_for_testing()
 get_logger("docs")
 ```
 
+Logs go to standard error; redirect it to write them to a file.
+
 ### Performance Metrics
 - Memory usage monitoring via `check_large_array_memory()`
 - Logged in structured format
