@@ -26,6 +26,7 @@ from climate_indices.exceptions import (
     CalibrationPeriodClampedWarning,
     ClimateIndicesWarning,
     InputTypeError,
+    InsufficientDataError,
     InvalidArgumentError,
     PeriodicityError,
     ShortCalibrationWarning,
@@ -856,6 +857,19 @@ class TestLazyFittedInputRejectsAtTheCall:
 
         self._assert_same_error(call, _share_grid("2001-12-31 23:00", "h", {}), **_window(2001, 2000))
 
+    @pytest.mark.parametrize("window", [(2005, 2002), (2020, 2008)])
+    @pytest.mark.parametrize("name", FITTED)
+    def test_a_series_with_missing_values(self, name, window):
+        # the window comes before the 30-year sample check that an in-memory series with NaNs gets
+        data = _share_grid("2009-12-31", "MS", {})
+        data[5] = np.nan
+        self._assert_same_error(FITTED[name], data, **_window(*window))
+
+    def test_a_daily_series_with_missing_values(self):
+        data = _share_grid("2003-01-02", "D", {})
+        data[5] = np.nan
+        self._assert_same_error(FITTED["spi"], data, **_window(2002, 2001))
+
     def test_supplied_parameters_do_not_bypass_the_check(self):
         parameters = {name: np.full(12, 0.5) for name in ("alpha", "beta", "prob_zero")}
 
@@ -1017,6 +1031,18 @@ class TestCustomKernelsStateNoPolicy:
             result = southern_season(grid, 2, **_window(2005, 2002))
             assert _reported_years(result) == (2005, 2002)
             np.testing.assert_array_equal(result.transpose(*data.dims).values, data.values * 2)
+
+    def test_a_series_with_missing_values_keeps_the_sample_error(self):
+        @xarray_adapter(**self.REGISTRATION)
+        def southern_season(
+            values, scale, data_start_year, calibration_year_initial, calibration_year_final, periodicity
+        ):
+            return values * scale
+
+        data = _record_grid("2009-12-31", "MS", {})
+        data[5] = np.nan
+        with pytest.raises(InsufficientDataError, match="contains no data points"):
+            southern_season(data, 2, **_window(2005, 2002))
 
     def test_a_wrapped_library_kernel_raises_when_it_runs(self):
         @functools.wraps(indices.spi)

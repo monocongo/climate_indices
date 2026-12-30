@@ -2077,7 +2077,7 @@ def _validate_flood_index_lazy_window(
     flood_if._validate_calibration_period(n_steps, data_start_year, initial, final, month)
 
 
-def _validate_lazy_fit_options(parameters: Mapping[str, Any]) -> None:
+def _validate_fit_options(parameters: Mapping[str, Any]) -> None:
     """Validate the options a fitting kernel declares, in its order, once scale and distribution are known good."""
     scale, periodicity, distribution = (parameters[name] for name in ("scale", "periodicity", "distribution"))
     indices._validate_hourly_distribution(periodicity, distribution)
@@ -2092,8 +2092,8 @@ def _validate_lazy_fit_options(parameters: Mapping[str, Any]) -> None:
         compute._validate_aggregation(parameters["aggregation"])
 
 
-def _validate_stated_lazy_window(func: Callable[..., Any], parameters: Mapping[str, Any], *, n_steps: int) -> None:
-    """Validate a stated kernel's Calibration Period on lazy input, after the arguments it checks first."""
+def _validate_stated_window(func: Callable[..., Any], parameters: Mapping[str, Any], *, n_steps: int) -> None:
+    """Validate a stated kernel's Calibration Period before it runs, after the arguments it checks first."""
     stated = kernel_calibration(func)
     if stated is None:
         return
@@ -2107,7 +2107,7 @@ def _validate_stated_lazy_window(func: Callable[..., Any], parameters: Mapping[s
     indices._validate_scale(scale, periodicity)
     if stated.distributions:
         indices._validate_distribution(parameters["distribution"], stated.distributions)
-        _validate_lazy_fit_options(parameters)
+        _validate_fit_options(parameters)
     resolve_unfolded_calibration_period(
         data_start_year, n_steps, periodicity.period_length, initial, final, policy=stated.policy
     )
@@ -2130,7 +2130,7 @@ def _reject_lazy_window(
     if input_da.ndim == 2 and input_da.size == 0:
         return  # the kernel runs once per cell, so without a cell nothing rejects the window
     n_steps = calendar_plan.all_leap_length if calendar_plan is not None else input_da.sizes[time_dim]
-    _validate_stated_lazy_window(kernel, parameters, n_steps=n_steps)
+    _validate_stated_window(kernel, parameters, n_steps=n_steps)
 
 
 def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> None:
@@ -2161,7 +2161,7 @@ def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> 
     elif kind == "flood_index":
         _validate_flood_index_lazy_window(parameters, input_da, n_steps=n_steps, check_dtype=plan is None)
     else:
-        _validate_stated_lazy_window(spec.func, parameters, n_steps=n_steps)
+        _validate_stated_window(spec.func, parameters, n_steps=n_steps)
 
 
 def _run_dask(spec: _AdapterSpec, *, prepared: _PreparedCall) -> xr.DataArray:
@@ -2348,12 +2348,17 @@ def _run_series(
         # var-keyword name
         bound = spec.signature.bind_partial(*prepared.args, **prepared.call_kwargs)
         bound.apply_defaults()
+        parameters = {**bound.arguments, **prepared.call_kwargs}
+        plan = prepared.calendar_plan
+        # a window the kernel rejects has no sample to count, so raise the kernel's own error for it (#1975)
+        n_steps = plan.all_leap_length if plan is not None else input_da.sizes[spec.time_dim]
+        _validate_stated_window(spec.func, parameters, n_steps=n_steps)
         _check_calibration_sample(
             input_da=input_da,
             values=numpy_args[0],
-            call_kwargs={**bound.arguments, **prepared.call_kwargs},
+            call_kwargs=parameters,
             time_dim=spec.time_dim,
-            converted_calendar=prepared.calendar_plan is not None,
+            converted_calendar=plan is not None,
         )
 
     result_values = _compute_with_calendar_plan(

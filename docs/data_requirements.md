@@ -108,9 +108,7 @@ rejects unrecognized declarations.
   precipitation, and inspect output and fit diagnostics.
 - SPI, SPEI, SPAI, `standardized_index()`, EDDI, Palmer, and
   `percentage_of_normal()` reject a reversed Calibration Period with
-  `CalibrationPeriodError`, except in
-  [one xarray case](troubleshooting.md#calibration-period-reversed-or-outside-the-record)
-  that raises `InsufficientDataError`. Distribution fits, the empirical
+  `CalibrationPeriodError`. Distribution fits, the empirical
   ranking and the count of a missing gamma or beta boundary mass clamp a
   non-reversed window the record does not cover; EDDI, Palmer,
   and `percentage_of_normal()` reject uncovered windows with
