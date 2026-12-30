@@ -35,11 +35,12 @@ The submission build checks the original ZIP member hashes, selects the official
 EarthArXiv takes one PDF, with a cover sheet that states the preprint's status. `build.sh` does not build it. After `sh paper/palmer/build.sh`, run:
 
 ```bash
-tectonic -X compile paper/palmer/cover.tex --outdir paper/palmer/build
+rm -f paper/palmer/build/cover.pdf paper/palmer/build/preprint.pdf &&
+tectonic -X compile paper/palmer/cover.tex --outdir paper/palmer/build &&
 pdfunite paper/palmer/build/cover.pdf paper/palmer/build/main.pdf paper/palmer/build/preprint.pdf
 ```
 
-`pdfunite` is part of Poppler. Name the journal on the cover sheet only after the paper is submitted there.
+The old cover and preprint are deleted first, so a failed build leaves no `preprint.pdf`. `pdfunite` is part of Poppler. Name the journal on the cover sheet only after the paper is submitted there.
 
 ## Layout
 
