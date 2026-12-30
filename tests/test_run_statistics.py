@@ -1,5 +1,6 @@
 """Hand-calculated period summaries for generic run-theory events, and their gridded counterparts."""
 
+import datetime as dt
 from collections.abc import Callable, Iterator
 from dataclasses import fields
 
@@ -253,6 +254,44 @@ def test_gridded_energy_events_match_the_one_dimensional_summary(
         )
         names = ("count", "total_duration", "max_magnitude", "valid_count", "frequency")
         _assert_cell_matches_series(result, site, expected, {name: getattr(expected, name) for name in names})
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize("first", [dt.datetime(2023, 1, 1), dt.timedelta(days=1)])
+def test_gridded_energy_normalizes_python_time_labels(first: dt.datetime | dt.timedelta, lazy: bool) -> None:
+    """Xarray supplies the datetime or timedelta resolution for Python objects."""
+    second = first + dt.timedelta(microseconds=3)
+    grid = xr.DataArray([[0.0, -2.0, -2.0, 0.0, -3.0, 0.0]], dims=("site", "time"))
+    if lazy:
+        grid = grid.chunk({"time": -1})
+
+    result = energy.energy_drought_events(grid, periods=[second, second, first, first, first, second])
+
+    result = _computed(result, lazy)
+    expected = xr.DataArray([first, second], dims="period")
+    assert result["period"].dtype == expected.dtype
+    np.testing.assert_array_equal(result["period"].values, expected.values)
+    np.testing.assert_array_equal(result["count"].values, [[1], [1]])
+    np.testing.assert_array_equal(result["total_duration"].values, [[1], [2]])
+
+
+def test_gridded_energy_preserves_spatial_chunks_with_repeated_periods() -> None:
+    """Non-adjacent steps sharing a label use the same group across uneven cell chunks."""
+    grid = xr.DataArray(np.broadcast_to([0.0, -2.0, 0.0, -3.0], (3, 5, 4)), dims=("row", "column", "time")).chunk(
+        {"row": 2, "column": 3, "time": -1}
+    )
+
+    result = energy.energy_drought_events(grid, periods=[2, 1, 2, 1])
+
+    assert isinstance(result, xr.Dataset)
+    assert result["count"].dims == ("period", "row", "column")
+    assert result["events"].dims == ("row", "column")
+    for dim in ("row", "column"):
+        assert result.chunksizes[dim] == grid.chunksizes[dim]
+    np.testing.assert_array_equal(result["period"].values, [1, 2])
+    counts = result["count"].compute()
+    np.testing.assert_array_equal(counts.sel(period=1).values, 2)
+    np.testing.assert_array_equal(counts.sel(period=2).values, 0)
 
 
 @pytest.mark.parametrize("lazy", [False, True])

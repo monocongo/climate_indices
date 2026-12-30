@@ -33,6 +33,7 @@ downstream.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from typing import Any, Literal
 
@@ -47,6 +48,7 @@ from climate_indices.exceptions import (
     InputTypeError,
     InvalidArgumentError,
 )
+from climate_indices.xarray_adapter import build_output_attrs
 
 # this family's switch on the optional Rust kernels (climate_indices._native_backend);
 # None runs the scan and per-run loop below on their pure-Python implementation
@@ -448,31 +450,46 @@ def summarize_runs(
     """
     series = _as_float_series(values)
     events = identify_runs(series, threshold, direction, min_duration, max_gap=max_gap)
-    if periods is None:
-        period = np.array([0], dtype=np.int64)
-        groups = np.zeros(series.size, dtype=np.int64)
-    else:
-        labels = np.asarray(periods)
+    labels = None if periods is None else np.asanyarray(periods)
+    if labels is not None:
         if labels.shape != series.shape:
             raise DataShapeError(
                 "periods must have the same one-dimensional shape as values.",
                 expected_shape=str(series.shape),
                 actual_shape=labels.shape,
             )
-        if labels.dtype.kind not in "biufUSmM":
-            raise InputTypeError(
-                "periods must contain real numeric, string, datetime64, or timedelta64 labels.",
-                expected_type=np.ndarray,
-                actual_type=labels.dtype.type,
-            )
-        if (
-            np.ma.is_masked(periods)
-            or (labels.dtype.kind == "f" and not np.isfinite(labels).all())
-            or (labels.dtype.kind in "mM" and np.isnat(labels).any())
-        ):
-            raise InvalidArgumentError("periods must not contain missing or infinite labels.", argument_name="periods")
-        period, groups = np.unique(labels, return_inverse=True)
+        _validate_period_labels(labels)
+    period, groups = _period_groups(labels, series.size)
+    return _summarize_events(series, events, period, groups)
 
+
+def _validate_period_labels(labels: np.ndarray) -> None:
+    """Reject unsupported and missing labels before reducing a series."""
+    if labels.dtype.kind not in "biufUSmM":
+        raise InputTypeError(
+            "periods must contain real numeric, string, datetime64, or timedelta64 labels.",
+            expected_type=np.ndarray,
+            actual_type=labels.dtype.type,
+        )
+    if (
+        np.ma.is_masked(labels)
+        or (labels.dtype.kind == "f" and not np.isfinite(labels).all())
+        or (labels.dtype.kind in "mM" and np.isnat(labels).any())
+    ):
+        raise InvalidArgumentError("periods must not contain missing or infinite labels.", argument_name="periods")
+
+
+def _period_groups(periods: np.ndarray | None, size: int) -> tuple[np.ndarray, np.ndarray]:
+    """Map each step to a sorted period, preserving the whole-series group for empty input."""
+    if periods is None:
+        return np.array([0], dtype=np.int64), np.zeros(size, dtype=np.int64)
+    return np.unique(np.asarray(periods), return_inverse=True)
+
+
+def _summarize_events(
+    series: npt.NDArray[np.float64], events: RunSet, period: np.ndarray, groups: np.ndarray
+) -> RunStatistics:
+    """Count observations in their own periods and complete events in their onset periods."""
     event_groups = groups[events.start_index]
     count = np.bincount(event_groups, minlength=period.size).astype(np.int64)
     valid_count = np.bincount(groups[~np.isnan(series)], minlength=period.size).astype(np.int64)
@@ -483,6 +500,84 @@ def summarize_runs(
     frequency = np.full(period.size, np.nan, dtype=np.float64)
     np.divide(count, valid_count, out=frequency, where=valid_count > 0)
     return RunStatistics(events, period, count, total_duration, max_magnitude, valid_count, frequency)
+
+
+def _summary_block(
+    series: np.ndarray,
+    groups: np.ndarray,
+    *,
+    period: np.ndarray,
+    threshold: float,
+    direction: Direction,
+    min_duration: int,
+    max_gap: int,
+) -> tuple[Any, ...]:
+    """Summarize one cell's series, returning the summary fields then its run set."""
+    values = _as_float_series(series)
+    events = identify_runs(values, threshold, direction, min_duration, max_gap=max_gap)
+    # Preserve the per-cell timing of label errors on lazy arrays.
+    _validate_period_labels(period)
+    statistics = _summarize_events(values, events, period, groups)
+    return (
+        statistics.count,
+        statistics.total_duration,
+        statistics.max_magnitude,
+        statistics.valid_count,
+        statistics.frequency,
+        statistics.events,
+    )
+
+
+def _summarize_grid(
+    index: xr.DataArray,
+    period_values: np.ndarray | None,
+    *,
+    threshold: float,
+    direction: Direction,
+    min_duration: int,
+    max_gap: int,
+    time_dim: str,
+    summary_metadata: Mapping[str, tuple[str, str]],
+) -> xr.Dataset:
+    """Report per-cell summaries over an onset-period axis plus each cell's events."""
+    period_labels, groups = _period_groups(period_values, index.sizes[time_dim])
+    period_dim = "period"
+    # Keep xarray's conversion of Python datetime and timedelta labels before the cell checks their dtype.
+    period_coord = xr.DataArray(period_labels, dims=period_dim)
+    kernel_outputs = ("count", "total_duration", "max_magnitude", "valid_count", "frequency", "events")
+    calculation_metadata: dict[str, Any] = {
+        "threshold": threshold,
+        "direction": direction,
+        "min_duration": min_duration,
+        "max_gap": max_gap,
+    }
+    result = xr.apply_ufunc(
+        _summary_block,
+        index,
+        xr.DataArray(groups, dims=time_dim),
+        input_core_dims=[[time_dim], [time_dim]],
+        output_core_dims=[[period_dim]] * (len(kernel_outputs) - 1) + [[]],
+        vectorize=True,
+        dask="parallelized",
+        dask_gufunc_kwargs={"allow_rechunk": False, "output_sizes": {period_dim: period_labels.size}},
+        output_dtypes=[np.int64, np.int64, np.float64, np.int64, np.float64, object],
+        kwargs={"period": period_coord.values, **calculation_metadata},
+    )
+    arrays = result if isinstance(result, tuple) else (result,)
+    variables: dict[str, xr.DataArray] = {}
+    for name, array in zip(kernel_outputs, arrays, strict=True):
+        if name == "events":
+            variables[name] = array.assign_attrs(calculation_metadata)
+            continue
+        long_name, units = summary_metadata[name]
+        variables[name] = array.transpose(period_dim, ...).assign_coords({period_dim: period_coord})
+        variables[name].attrs = build_output_attrs(
+            index,
+            cf_metadata={"long_name": long_name, "units": units},
+            calculation_metadata=calculation_metadata,
+            index_name=long_name,
+        )
+    return xr.Dataset(variables)
 
 
 def identify_runs_xarray(

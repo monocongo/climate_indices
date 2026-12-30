@@ -9,12 +9,8 @@ import numpy.typing as npt
 import xarray as xr
 
 from climate_indices.exceptions import CoordinateValidationError, InsufficientDataError, InvalidArgumentError
-from climate_indices.runs import Direction, RunStatistics, _resolve_options, summarize_runs
+from climate_indices.runs import Direction, RunStatistics, _resolve_options, _summarize_grid, summarize_runs
 from climate_indices.validation import validate_dask_chunks, validate_time_dimension, validate_time_monotonicity
-from climate_indices.xarray_adapter import build_output_attrs
-
-# the gridded summary variables, in the order the apply_ufunc kernel returns them
-_SUMMARY_FIELDS = ("count", "total_duration", "max_magnitude", "valid_count", "frequency")
 
 _SUMMARY_METADATA: dict[str, tuple[str, str]] = {
     "count": ("Energy Drought Event Count", "1"),
@@ -23,34 +19,6 @@ _SUMMARY_METADATA: dict[str, tuple[str, str]] = {
     "valid_count": ("Valid Input Step Count", "1"),
     "frequency": ("Energy Drought Event Frequency", "1"),
 }
-
-
-def _events_block(
-    series: np.ndarray,
-    period_values: np.ndarray,
-    *,
-    threshold: float,
-    direction: Direction,
-    min_duration: int,
-    max_gap: int,
-) -> tuple[Any, ...]:
-    """Summarize one cell's series, returning the summary fields then its run set."""
-    statistics = summarize_runs(
-        series,
-        periods=period_values,
-        threshold=threshold,
-        direction=direction,
-        min_duration=min_duration,
-        max_gap=max_gap,
-    )
-    return (
-        statistics.count,
-        statistics.total_duration,
-        statistics.max_magnitude,
-        statistics.valid_count,
-        statistics.frequency,
-        statistics.events,
-    )
 
 
 def _period_values(
@@ -87,61 +55,6 @@ def _validated_labels(periods: Any, size: int) -> np.ndarray:
     if labels.shape != (size,):
         raise ValueError("periods must hold one label per input time step")
     return labels
-
-
-def _gridded_events(
-    index: xr.DataArray,
-    period_values: np.ndarray | None,
-    *,
-    threshold: float,
-    direction: Direction,
-    min_duration: int,
-    max_gap: int,
-    time_dim: str,
-) -> xr.Dataset:
-    """Report per-cell summaries over an onset-period axis plus each cell's events."""
-    period_labels = np.array([0], dtype=np.int64) if period_values is None else np.unique(period_values)
-    labels = np.zeros(index.sizes[time_dim], dtype=np.int64) if period_values is None else period_values
-    period_dim = "period"
-    kernel_outputs = (*_SUMMARY_FIELDS, "events")
-    result = xr.apply_ufunc(
-        _events_block,
-        index,
-        xr.DataArray(labels, dims=time_dim),
-        input_core_dims=[[time_dim], [time_dim]],
-        output_core_dims=[[period_dim]] * len(_SUMMARY_FIELDS) + [[]],
-        vectorize=True,
-        dask="parallelized",
-        dask_gufunc_kwargs={"allow_rechunk": True, "output_sizes": {period_dim: period_labels.size}},
-        output_dtypes=[np.int64, np.int64, np.float64, np.int64, np.float64, object],
-        kwargs={
-            "threshold": threshold,
-            "direction": direction,
-            "min_duration": min_duration,
-            "max_gap": max_gap,
-        },
-    )
-    arrays = result if isinstance(result, tuple) else (result,)
-    calculation_metadata = {
-        "threshold": threshold,
-        "direction": direction,
-        "min_duration": min_duration,
-        "max_gap": max_gap,
-    }
-    variables: dict[str, xr.DataArray] = {}
-    for name, array in zip(kernel_outputs, arrays, strict=True):
-        if name == "events":
-            variables[name] = array.assign_attrs(calculation_metadata)
-            continue
-        long_name, units = _SUMMARY_METADATA[name]
-        variables[name] = array.transpose(period_dim, ...).assign_coords({period_dim: period_labels})
-        variables[name].attrs = build_output_attrs(
-            index,
-            cf_metadata={"long_name": long_name, "units": units},
-            calculation_metadata=calculation_metadata,
-            index_name=long_name,
-        )
-    return xr.Dataset(variables)
 
 
 @overload
@@ -267,7 +180,7 @@ def energy_drought_events(
         validate_dask_chunks(index, time_dim)
     if index.sizes[time_dim] == 0:
         raise InsufficientDataError("An empty time axis has no steps to run over.")
-    return _gridded_events(
+    return _summarize_grid(
         index,
         None if labels is None else _validated_labels(labels, index.sizes[time_dim]),
         threshold=threshold,
@@ -275,4 +188,5 @@ def energy_drought_events(
         min_duration=min_duration,
         max_gap=max_gap,
         time_dim=time_dim,
+        summary_metadata=_SUMMARY_METADATA,
     )
