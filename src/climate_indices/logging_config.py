@@ -75,7 +75,7 @@ def _resolve_log_level(log_level: object) -> int:
 
 
 class _StderrHandler(logging.StreamHandler[TextIO]):
-    """The root handler this module installs, writing to the ``sys.stderr`` of its creation."""
+    """Follow stderr at first explicit configuration unless the application chose a stream."""
 
     def __init__(self, formatter: logging.Formatter) -> None:
         self._application_stream_selected = False
@@ -86,25 +86,37 @@ class _StderrHandler(logging.StreamHandler[TextIO]):
 
     def setStream(self, stream: TextIO) -> TextIO | None:
         """Select a stream and remember that the application made the selection."""
-        self._application_stream_selected = True
-        return super().setStream(stream)
+        self.acquire()
+        try:
+            previous = super().setStream(stream)
+            self._application_stream_selected = True
+            return previous
+        finally:
+            self.release()
 
     def follow_stderr(self) -> None:
         """Move to the current ``sys.stderr``, unless the application chose a stream itself."""
-        if self._application_stream_selected or self.stream is not self._initial_stream:
+        target = sys.stderr
+        # Avoid waiting on an active write when no switch is needed.
+        if (
+            target is None
+            or target is self.stream
+            or self._application_stream_selected
+            or self.stream is not self._initial_stream
+        ):
             return
-        # Keep the stream check and update atomic with respect to StreamHandler.setStream().
-        # This preserves an application-selected stream if it races the first explicit setup.
         self.acquire()
         try:
             if self._application_stream_selected or self.stream is not self._initial_stream:
                 return
+            # StreamHandler.setStream would overwrite a choice made by flush() itself.
             try:
-                # Call the base implementation so this module's own move is not recorded as
-                # an application stream selection.
-                super().setStream(sys.stderr)
-            except ValueError:  # setStream() flushes the old stream, which fails if it was closed
-                self.stream = sys.stderr
+                self.flush()
+            except (ValueError, OSError):
+                # A closed stream or broken pipe should not prevent recovery.
+                pass
+            if not self._application_stream_selected and self.stream is self._initial_stream:
+                self.stream = target
         finally:
             self.release()
 
@@ -180,8 +192,9 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     can be set via parameter, environment variable, or defaults to INFO.
 
     An explicit call replaces automatic import-time configuration; subsequent explicit
-    calls are ignored so the first explicit configuration wins. Logs go to the
-    ``sys.stderr`` that is current at that first explicit call. Handlers that the
+    calls are ignored. The automatic handler switches to the current ``sys.stderr``
+    unless it is unavailable or the application has selected a stream with
+    ``setStream()``, even if it selected the original stream. Handlers that the
     application added to the root logger after the import are kept, so an application
     with its own console handler sees each event twice.
 

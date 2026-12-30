@@ -239,50 +239,81 @@ class TestLogLevelResolution:
 
         assert handler.stream is old_stream
 
-    def test_explicit_configure_does_not_overwrite_a_concurrent_stream_choice(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize("error", [None, BrokenPipeError, OSError])
+    def test_stderr_switch_flushes_old_stream(
+        self, monkeypatch: pytest.MonkeyPatch, error: type[OSError] | None
     ) -> None:
-        """A stream selected while configuration runs wins over the stderr update."""
-        old_stream, new_stream, application_stream = StringIO(), StringIO(), StringIO()
-        monkeypatch.setattr(sys, "stderr", old_stream)
-        get_logger("test.auto")
+        old, current = StringIO(), StringIO()
+        monkeypatch.setattr(sys, "stderr", old)
+        logger = get_logger("test.flush")
+        monkeypatch.setattr(sys, "stderr", current)
+        with mock.patch.object(old, "flush", side_effect=error) as flush:
+            configure_logging(log_format="json")
+            flush.assert_called_once_with()
+        logger.warning("moved")
+        assert _parse_events(current)[0]["event"] == "moved"
+
+    def test_stderr_switch_keeps_reentrant_selection(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        old, current, selected = StringIO(), StringIO(), StringIO()
+        monkeypatch.setattr(sys, "stderr", old)
+        logger = get_logger("test.reentrant")
         handler = logging.getLogger().handlers[0]
+        assert isinstance(handler, logging.StreamHandler)
 
-        original_set_stream = logging.StreamHandler.setStream
-        first_call_entered = threading.Event()
-        release_first_call = threading.Event()
-        application_call_entered = threading.Event()
-        call_count = 0
+        def select_stream() -> None:
+            old.flush = original_flush
+            handler.setStream(selected)
 
-        def pausing_set_stream(stream_handler: logging.StreamHandler, stream: StringIO) -> object:
-            nonlocal call_count
-            call_count += 1
-            if call_count == 1:
-                first_call_entered.set()
-                assert release_first_call.wait(timeout=5)
-            else:
-                application_call_entered.set()
-            return original_set_stream(stream_handler, stream)
+        original_flush = old.flush
+        monkeypatch.setattr(old, "flush", select_stream)
+        monkeypatch.setattr(sys, "stderr", current)
+        configure_logging(log_format="json")
+        logger.warning("selected")
+        assert _parse_events(selected)[0]["event"] == "selected"
+        assert current.getvalue() == ""
 
-        monkeypatch.setattr(logging.StreamHandler, "setStream", pausing_set_stream)
-        monkeypatch.setattr(sys, "stderr", new_stream)
+    def test_missing_stderr_keeps_previous_stream(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        old = StringIO()
+        monkeypatch.setattr(sys, "stderr", old)
+        logger = get_logger("test.missing")
+        monkeypatch.setattr(sys, "stderr", None)
+        configure_logging(log_format="json")
+        logger.warning("retained")
+        assert _parse_events(old)[0]["event"] == "retained"
 
-        configure_thread = threading.Thread(target=configure_logging, kwargs={"log_format": "json"})
-        configure_thread.start()
-        assert first_call_entered.wait(timeout=5)
+    @pytest.mark.parametrize("reselect_original", [False, True])
+    def test_explicit_configure_does_not_overwrite_a_concurrent_stream_choice(
+        self, monkeypatch: pytest.MonkeyPatch, reselect_original: bool
+    ) -> None:
+        old, current = StringIO(), StringIO()
+        selected = old if reselect_original else StringIO()
+        monkeypatch.setattr(sys, "stderr", old)
+        get_logger("test.concurrent")
+        handler = logging.getLogger().handlers[0]
+        assert isinstance(handler, logging.StreamHandler)
+        entered, resume, selecting = threading.Event(), threading.Event(), threading.Event()
 
-        application_stream_thread = threading.Thread(target=handler.setStream, args=(application_stream,))
-        application_stream_thread.start()
-        assert application_call_entered.wait(timeout=5)
-        assert application_stream_thread.is_alive()
+        def pause_flush() -> None:
+            entered.set()
+            assert resume.wait(timeout=5)
 
-        release_first_call.set()
-        configure_thread.join(timeout=5)
-        application_stream_thread.join(timeout=5)
+        def select_stream() -> None:
+            selecting.set()
+            handler.setStream(selected)
 
-        assert not configure_thread.is_alive()
-        assert not application_stream_thread.is_alive()
-        assert handler.stream is application_stream
+        monkeypatch.setattr(old, "flush", pause_flush)
+        monkeypatch.setattr(sys, "stderr", current)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            config = pool.submit(configure_logging, log_format="json")
+            try:
+                assert entered.wait(timeout=5)
+                choice = pool.submit(select_stream)
+                assert selecting.wait(timeout=5)
+            finally:
+                resume.set()
+            config.result(timeout=5)
+            choice.result(timeout=5)
+        assert handler.stream is selected
 
     def test_explicit_configure_does_not_skip_handler_during_emission(self) -> None:
         """Updating the automatic handler during an active emission does not skip a sibling handler."""
