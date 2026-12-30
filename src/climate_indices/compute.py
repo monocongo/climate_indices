@@ -1804,6 +1804,17 @@ def _sum_in_time_order(values: np.ndarray, scale: int) -> np.ndarray:
     return result
 
 
+def _validate_record_length(available_steps: int, scale: int) -> None:
+    """Reject a scale longer than the series."""
+    if scale > available_steps:
+        raise InsufficientDataError(
+            f"Insufficient data for scale={scale}: {available_steps} time steps available, "
+            f"but at least {scale} required.",
+            non_zero_count=available_steps,
+            required_count=scale,
+        )
+
+
 def prepare_scaled(
     values: np.ndarray,  # NOSONAR (S107) preserves the shared preparation options and lets bootstrap fix the sum order.
     scale: int,
@@ -1878,14 +1889,7 @@ def prepare_scaled(
     # input; the xarray adapter pre-checks its adapted length, so this is the NumPy
     # path's equivalent and both paths fail with the same error. This check precedes
     # the all-missing return so that a short all-missing series fails loudly too.
-    available_steps = values.shape[0]
-    if scale > available_steps:
-        raise InsufficientDataError(
-            f"Insufficient data for scale={scale}: {available_steps} time steps available, "
-            f"but at least {scale} required.",
-            non_zero_count=available_steps,
-            required_count=scale,
-        )
+    _validate_record_length(values.shape[0], scale)
 
     # if we're passed all missing values then we can't compute anything,
     # so we return the same array of missing values

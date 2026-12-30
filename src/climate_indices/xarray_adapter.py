@@ -2108,6 +2108,7 @@ def _validate_stated_window(func: Callable[..., Any], parameters: Mapping[str, A
     if stated.distributions:
         indices._validate_distribution(parameters["distribution"], stated.distributions)
         _validate_fit_options(parameters)
+        compute._validate_record_length(n_steps, scale)
     resolve_unfolded_calibration_period(
         data_start_year, n_steps, periodicity.period_length, initial, final, policy=stated.policy
     )
@@ -2154,6 +2155,8 @@ def _reject_uncovered_window(spec: _AdapterSpec, *, prepared: _PreparedCall) -> 
     bound = spec.signature.bind_partial(*prepared.args, **prepared.call_kwargs)
     bound.apply_defaults()
     parameters = bound.arguments
+    if len(parameters) < len(spec.signature.parameters):
+        return  # the kernel reports a missing argument
     plan = prepared.calendar_plan
     n_steps = plan.all_leap_length if plan is not None else input_da.sizes[spec.time_dim]
     if kind == "edi":
@@ -2352,7 +2355,8 @@ def _run_series(
         plan = prepared.calendar_plan
         # a window the kernel rejects has no sample to count, so raise the kernel's own error for it (#1975)
         n_steps = plan.all_leap_length if plan is not None else input_da.sizes[spec.time_dim]
-        _validate_stated_window(spec.func, parameters, n_steps=n_steps)
+        if len(bound.arguments) == len(spec.signature.parameters):  # else the kernel reports a missing argument
+            _validate_stated_window(spec.func, parameters, n_steps=n_steps)
         _check_calibration_sample(
             input_da=input_da,
             values=numpy_args[0],

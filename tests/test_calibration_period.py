@@ -926,6 +926,23 @@ class TestLazyFittedInputRejectsAtTheCall:
         assert not isinstance(eager.value, CalibrationPeriodError)
         assert (type(lazy.value), str(lazy.value)) == (type(eager.value), str(eager.value))
 
+    def test_a_custom_registration_reports_a_short_record_first(self):
+        # without a declared timescale parameter, only the kernel checks the record's length
+        index = xarray_adapter(inferred_parameters=INFER_TIME_PARAMETERS)(indices.spi)
+        data = _share_grid("2000-12-31", "MS", {"x": 2})
+        with pytest.raises(InsufficientDataError) as eager:
+            index(data, 24, GAMMA, **_window(2001, 2000))
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(InsufficientDataError) as lazy:
+            index(_lazy(data), 24, GAMMA, **_window(2001, 2000))
+        assert str(lazy.value) == str(eager.value)
+
+    def test_a_missing_input_is_left_to_the_kernel(self):
+        index = xarray_adapter(inferred_parameters=INFER_TIME_PARAMETERS)(indices.spei)
+        data = _share_grid("2009-12-31", "MS", {"x": 2})
+        for grid in (data, _lazy(data)):
+            with pytest.raises(TypeError, match="pet_mm"):
+                index(grid, scale=3, distribution=GAMMA, **_window(2005, 2002)).compute()
+
     @pytest.mark.parametrize("window", [(2005, 2002), (2002, 2005)], ids=["reversed", "valid"])
     def test_diagnostics_report_an_unsupported_distribution_first(self, window):
         data = _share_grid("2009-12-31", "MS", {"x": 2})
