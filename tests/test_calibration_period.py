@@ -889,6 +889,29 @@ class TestLazyFittedInputRejectsAtTheCall:
         if argument is not None:
             assert lazy.value.argument_name == argument
 
+    @pytest.mark.parametrize(
+        ("kernel", "distribution", "option"),
+        [
+            (indices.spi, GAMMA, {"output_scale": "bad"}),
+            (indices.spi, GAMMA, {"zero_handling": "bad"}),
+            (indices.spei, GAMMA, {"output_scale": "bad"}),
+            (indices._spai, PEARSON, {"output_scale": "bad"}),
+            (indices.standardized_index, GAMMA, {"pool_window_days": 1}),
+            (indices.standardized_index, GAMMA, {"aggregation": "bad"}),
+            (indices.standardized_index, indices.Distribution.empirical, {"fitting_params": {"alpha": 1.0}}),
+        ],
+    )
+    def test_a_custom_registration_reports_a_bad_option_first(self, kernel, distribution, option):
+        index = xarray_adapter(inferred_parameters=INFER_TIME_PARAMETERS)(kernel)
+        data = _share_grid("2009-12-31", "MS", {"x": 2})
+        inputs = (data, data / 2) if kernel is indices.spei else (data,)
+        with pytest.raises((InvalidArgumentError, ValueError)) as eager:
+            index(*inputs, 3, distribution, **option, **_window(2005, 2002))
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises((InvalidArgumentError, ValueError)) as lazy:
+            index(*map(_lazy, inputs), 3, distribution, **option, **_window(2005, 2002))
+        assert not isinstance(eager.value, CalibrationPeriodError)
+        assert (type(lazy.value), str(lazy.value)) == (type(eager.value), str(eager.value))
+
     @pytest.mark.parametrize("window", [(2005, 2002), (2002, 2005)], ids=["reversed", "valid"])
     def test_diagnostics_report_an_unsupported_distribution_first(self, window):
         data = _share_grid("2009-12-31", "MS", {"x": 2})

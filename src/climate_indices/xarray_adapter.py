@@ -2077,6 +2077,21 @@ def _validate_flood_index_lazy_window(
     flood_if._validate_calibration_period(n_steps, data_start_year, initial, final, month)
 
 
+def _validate_lazy_fit_options(parameters: Mapping[str, Any]) -> None:
+    """Validate the options a fitting kernel declares, in its order, once scale and distribution are known good."""
+    scale, periodicity, distribution = (parameters[name] for name in ("scale", "periodicity", "distribution"))
+    indices._validate_hourly_distribution(periodicity, distribution)
+    if "output_scale" in parameters:
+        compute.validate_output_scale(parameters["output_scale"])
+    if "zero_handling" in parameters:
+        compute._validate_zero_handling(parameters["zero_handling"])
+    if "pool_window_days" in parameters:
+        compute._validate_pool_window_days(parameters["pool_window_days"], periodicity, distribution, scale=scale)
+    compute._validate_empirical_fitting_params(distribution, parameters.get("fitting_params"))
+    if "aggregation" in parameters:
+        compute._validate_aggregation(parameters["aggregation"])
+
+
 def _validate_stated_lazy_window(func: Callable[..., Any], parameters: Mapping[str, Any], *, n_steps: int) -> None:
     """Validate a stated kernel's Calibration Period on lazy input, after the arguments it checks first."""
     stated = kernel_calibration(func)
@@ -2092,7 +2107,7 @@ def _validate_stated_lazy_window(func: Callable[..., Any], parameters: Mapping[s
     indices._validate_scale(scale, periodicity)
     if stated.distributions:
         indices._validate_distribution(parameters["distribution"], stated.distributions)
-        indices._validate_hourly_distribution(periodicity, parameters["distribution"])
+        _validate_lazy_fit_options(parameters)
     resolve_unfolded_calibration_period(
         data_start_year, n_steps, periodicity.period_length, initial, final, policy=stated.policy
     )
