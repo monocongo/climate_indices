@@ -17,7 +17,7 @@ from climate_indices import _calibration_period, compute, energy, flood, suitabi
 from climate_indices._calibration_period import (
     CalibrationPeriod,
     CalibrationPeriodError,
-    kernel_calibration_policy,
+    kernel_calibration,
     resolve_calibration_period,
 )
 from climate_indices._distributions import beta, gamma
@@ -864,6 +864,41 @@ class TestLazyFittedInputRejectsAtTheCall:
 
         self._assert_same_error(call, _share_grid("2009-12-31", "MS", {"x": 2}), **_window(2005, 2002))
 
+    @pytest.mark.parametrize(
+        ("kernel", "distribution", "end", "frequency", "argument"),
+        [
+            (indices.spi, GAMMA, "2001-12-31 23:00", "h", "periodicity"),
+            (indices.spi, indices.Distribution.empirical, "2001-12-31 23:00", "h", "periodicity"),
+            (indices.standardized_index, GAMMA, "2001-12-31 23:00", "h", None),
+            (indices.spi, indices.Distribution.beta, "2009-12-31", "MS", "distribution"),
+            (indices.standardized_index, indices.Distribution.gev, "2009-12-31", "MS", "distribution"),
+        ],
+        ids=["spi hourly", "spi hourly empirical", "standardized_index hourly gamma", "spi beta", "standardized gev"],
+    )
+    def test_a_custom_registration_raises_the_eager_error(self, kernel, distribution, end, frequency, argument):
+        # without declared validators, the kernel's own checks run first: periodicity, scale, distribution, window
+        index = xarray_adapter(inferred_parameters=INFER_TIME_PARAMETERS)(kernel)
+        data = _share_grid(end, frequency, {"x": 2})
+        with pytest.raises(InvalidArgumentError) as eager:
+            index(data, 3, distribution, **_window(2001, 2000))
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(InvalidArgumentError) as lazy:
+            index(_lazy(data), 3, distribution, **_window(2001, 2000))
+        assert not isinstance(eager.value, CalibrationPeriodError)
+        assert (type(lazy.value), str(lazy.value)) == (type(eager.value), str(eager.value))
+        assert lazy.value.argument_name == eager.value.argument_name
+        if argument is not None:
+            assert lazy.value.argument_name == argument
+
+    @pytest.mark.parametrize("window", [(2005, 2002), (2002, 2005)], ids=["reversed", "valid"])
+    def test_diagnostics_report_an_unsupported_distribution_first(self, window):
+        data = _share_grid("2009-12-31", "MS", {"x": 2})
+        with pytest.raises(InvalidArgumentError) as eager:
+            ci.fit_diagnostics(data, 3, indices.Distribution.beta, **_window(*window))
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(InvalidArgumentError) as lazy:
+            ci.fit_diagnostics(_lazy(data), 3, indices.Distribution.beta, **_window(*window))
+        assert lazy.value.argument_name == eager.value.argument_name == "distribution"
+        assert str(lazy.value) == str(eager.value)
+
     def test_a_lazy_secondary_input_is_enough(self):
         data = _share_grid("2009-12-31", "MS", {"x": 2})
         for call in (
@@ -932,6 +967,11 @@ class TestLabelsMatchTheKernel:
         with dask.config.set(scheduler=_forbid_compute):
             lazy = call(_lazy(data), **arguments)
         assert _reported_years(lazy) == _reported_years(eager)
+        # the years above came from the eager run and the call; the blocks resolve their own when they run
+        resolved.clear()
+        with dask.config.set(scheduler="synchronous"):
+            lazy.compute()
+        assert {_reported_years(lazy)} == resolved
 
 
 class TestCustomKernelsStateNoPolicy:
@@ -960,8 +1000,8 @@ class TestCustomKernelsStateNoPolicy:
         def wrapped(*args, **kwargs):
             return indices.spi(*args, **kwargs)
 
-        assert kernel_calibration_policy(indices.spi) == "clamp"
-        assert kernel_calibration_policy(wrapped) is None
+        assert kernel_calibration(indices.spi).policy == "clamp"
+        assert kernel_calibration(wrapped) is None
         index = xarray_adapter(**self.REGISTRATION)(wrapped)
         data = _record_grid("2009-12-31", "MS", {"x": 2})
         lazy = index(_lazy(data), 3, GAMMA, **_window(2005, 2002))

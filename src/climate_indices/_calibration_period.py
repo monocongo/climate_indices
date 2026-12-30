@@ -31,26 +31,39 @@ CalibrationPolicy = Literal["clamp", "reject"]
 FIT_POLICY: CalibrationPolicy = "clamp"
 
 _Kernel = TypeVar("_Kernel", bound=Callable[..., Any])
-_KERNEL_POLICIES: list[tuple[Callable[..., Any], CalibrationPolicy]] = []
 
 
-def calibration_policy(policy: CalibrationPolicy) -> Callable[[_Kernel], _Kernel]:
+@dataclass(frozen=True)
+class StatedCalibration:
+    """What a kernel states with :func:`calibration_policy`."""
+
+    policy: CalibrationPolicy
+    distributions: tuple[Any, ...] = ()
+
+
+_KERNEL_CALIBRATIONS: list[tuple[Callable[..., Any], StatedCalibration]] = []
+
+
+def calibration_policy(policy: CalibrationPolicy, distributions: tuple[Any, ...] = ()) -> Callable[[_Kernel], _Kernel]:
     """State how the decorated kernel treats a window the record does not cover.
+
+    ``distributions`` are the members its ``distribution`` argument accepts, for a kernel that has one:
+    it checks them before the window, so a caller that checks the window first must check them too.
 
     The kernel is returned unchanged and recorded by identity, so a wrapper around it states no
     policy of its own, even one that copies its attributes with :func:`functools.wraps`.
     """
 
     def register(kernel: _Kernel) -> _Kernel:
-        _KERNEL_POLICIES.append((kernel, policy))
+        _KERNEL_CALIBRATIONS.append((kernel, StatedCalibration(policy, distributions)))
         return kernel
 
     return register
 
 
-def kernel_calibration_policy(kernel: Callable[..., Any]) -> CalibrationPolicy | None:
-    """The policy ``kernel`` states, or None for a kernel that states none."""
-    return next((policy for known, policy in _KERNEL_POLICIES if known is kernel), None)
+def kernel_calibration(kernel: Callable[..., Any]) -> StatedCalibration | None:
+    """What ``kernel`` states, or None for a kernel that states nothing."""
+    return next((stated for known, stated in _KERNEL_CALIBRATIONS if known is kernel), None)
 
 
 class CalibrationPeriodError(InvalidArgumentError, ValueError):

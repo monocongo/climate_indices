@@ -82,7 +82,7 @@ def _standardize(
     )
 
 
-@calibration_policy(FIT_POLICY)
+@calibration_policy(FIT_POLICY, _DISTRIBUTIONS)
 def _srepi_numpy(
     values: np.ndarray,
     scale: int,
@@ -170,7 +170,7 @@ def _srepi_numpy(
     )
 
 
-@calibration_policy(FIT_POLICY)
+@calibration_policy(FIT_POLICY, _DISTRIBUTIONS)
 def _standardized_demand_index_numpy(
     values: np.ndarray,
     scale: int,

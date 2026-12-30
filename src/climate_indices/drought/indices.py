@@ -87,6 +87,17 @@ _PCI_MONTH_STARTS: dict[int, np.ndarray] = {
 }
 
 
+# the distributions each fitting index accepts; a surface without its own set takes the first
+_DEFAULT_DISTRIBUTIONS = (Distribution.gamma, Distribution.pearson)
+_STANDARDIZED_INDEX_DISTRIBUTIONS = (
+    Distribution.gamma,
+    Distribution.pearson,
+    Distribution.empirical,
+    Distribution.beta,
+)
+_SPEI_DISTRIBUTIONS = (Distribution.gamma, Distribution.pearson, Distribution.loglogistic, Distribution.gev)
+
+
 def _validate_scale(scale: int, periodicity: compute.Periodicity) -> None:
     """Validate that scale is an integer within the valid range for the periodicity.
 
@@ -124,7 +135,7 @@ def _validate_scale(scale: int, periodicity: compute.Periodicity) -> None:
 
 def _validate_distribution(
     distribution: Distribution,
-    allowed: tuple[Distribution, ...] = (Distribution.gamma, Distribution.pearson),
+    allowed: tuple[Distribution, ...] = _DEFAULT_DISTRIBUTIONS,
 ) -> None:
     """Validate that distribution is a Distribution enum member allowed on this surface.
 
@@ -541,7 +552,7 @@ def _standardized_index_pipeline(
     spatial_time_major: bool = False,
     output_scale: compute.OutputScale = "normal",
     zero_handling: compute.ZeroHandling = "classic",
-    allowed_distributions: tuple[Distribution, ...] = (Distribution.gamma, Distribution.pearson),
+    allowed_distributions: tuple[Distribution, ...] = _DEFAULT_DISTRIBUTIONS,
     clip_negatives: bool = True,
     fallback_to_gamma: bool = True,
     preprocess: Callable[[np.ndarray], np.ndarray] | None = None,
@@ -701,7 +712,7 @@ def _standardized_index_pipeline(
         raise
 
 
-@calibration_policy(FIT_POLICY)
+@calibration_policy(FIT_POLICY, _STANDARDIZED_INDEX_DISTRIBUTIONS)
 def standardized_index(
     values: np.ndarray,  # NOSONAR (S107) the public API exposes each standardization option as a keyword
     scale: int,
@@ -859,7 +870,7 @@ def standardized_index(
         output_scale=output_scale,
         zero_handling=zero_handling,
         aggregation=aggregation,
-        allowed_distributions=(Distribution.gamma, Distribution.pearson, Distribution.empirical, Distribution.beta),
+        allowed_distributions=_STANDARDIZED_INDEX_DISTRIBUTIONS,
         # beta must see the raw values: clipping a negative to a zero would count it in
         # the zero mass and standardize a different series, so the beta fit's support
         # check raises instead (ADR-0019, decision 3; ADR-0024, decision 4)
@@ -869,7 +880,7 @@ def standardized_index(
     )
 
 
-@calibration_policy(FIT_POLICY)
+@calibration_policy(FIT_POLICY, _DEFAULT_DISTRIBUTIONS)
 def fit_diagnostics(
     values: np.ndarray,
     scale: int,
@@ -923,7 +934,7 @@ def fit_diagnostics(
     # validate arguments
     _validate_periodicity(periodicity)
     _validate_scale(scale, periodicity)
-    _validate_distribution(distribution, (Distribution.gamma, Distribution.pearson))
+    _validate_distribution(distribution)
 
     log = _logger.bind(
         index_type="fit_diagnostics",
@@ -969,7 +980,7 @@ def fit_diagnostics(
         raise
 
 
-@calibration_policy(FIT_POLICY)
+@calibration_policy(FIT_POLICY, _DEFAULT_DISTRIBUTIONS)
 def spi(
     values: np.ndarray,
     scale: int,
@@ -1115,7 +1126,7 @@ def _spei_water_balance(precips_mm: np.ndarray, pet_mm: np.ndarray) -> np.ndarra
     return series_balance
 
 
-@calibration_policy(FIT_POLICY)
+@calibration_policy(FIT_POLICY, _SPEI_DISTRIBUTIONS)
 def spei(
     precips_mm: np.ndarray,
     pet_mm: np.ndarray,
@@ -1220,8 +1231,6 @@ def spei(
 # SPAI subtracts each calendar period's calibration mean and fits one distribution to
 # the anomalies of every period pooled (#1480); gamma's positive support cannot hold a
 # signed anomaly
-_SPEI_DISTRIBUTIONS = (Distribution.gamma, Distribution.pearson, Distribution.loglogistic, Distribution.gev)
-
 _SPAI_DISTRIBUTIONS = (Distribution.t_location_scale, Distribution.pearson, Distribution.normal)
 
 # one calibration value per calendar period leaves every anomaly exactly zero, so the
@@ -1358,7 +1367,7 @@ def _resolve_spai_parameters(
     return resolved
 
 
-@calibration_policy(FIT_POLICY)
+@calibration_policy(FIT_POLICY, _SPAI_DISTRIBUTIONS)
 def _spai(
     values: np.ndarray,
     scale: int,

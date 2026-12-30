@@ -115,8 +115,9 @@ rejects unrecognized declarations.
   non-reversed window the record does not cover; EDDI, Palmer,
   and `percentage_of_normal()` reject uncovered windows with
   `CalibrationPeriodError`. On Dask-backed input Palmer raises either error at
-  compute, and the others raise theirs at the call. Supplied fitting parameters do not bypass the
-  reversed-window check. The flood-family EDI and Flood Index instead raise
+  compute, and the others raise theirs at the call, unless a per-cell grid has no
+  cells to run on. Supplied fitting parameters do not bypass the reversed-window
+  check. The flood-family EDI and Flood Index instead raise
   `InvalidArgumentError` for reversed or uncovered windows and require at least
   two complete calibration years (`flood.edi()` pads a partial final year to
   366 days on xarray input, so that padded year counts). On Dask-backed input,

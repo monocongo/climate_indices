@@ -43,7 +43,7 @@ from climate_indices._calibration_period import (
     FIT_POLICY,
     MIN_CALIBRATION_YEARS,
     CalibrationPeriod,
-    kernel_calibration_policy,
+    kernel_calibration,
     resolve_calibration_period,
     resolve_unfolded_calibration_period,
 )
@@ -2022,7 +2022,7 @@ def _apply_kernel(
 
 def _window_check_kind(func: Callable[..., Any]) -> Literal["stated", "edi", "flood_index"] | None:
     """Classify a kernel whose Calibration Period is checked at the call on lazy input."""
-    if kernel_calibration_policy(func) is not None:
+    if kernel_calibration(func) is not None:
         return "stated"
     # deferred import to avoid circular dependency (flood._xarray imports this module)
     from climate_indices.flood import _edi as flood_edi
@@ -2078,20 +2078,23 @@ def _validate_flood_index_lazy_window(
 
 
 def _validate_stated_lazy_window(func: Callable[..., Any], parameters: Mapping[str, Any], *, n_steps: int) -> None:
-    """Validate periodicity, scale, and Calibration Period on lazy input, for a kernel that states its policy."""
-    policy = kernel_calibration_policy(func)
-    if policy is None:
+    """Validate a stated kernel's Calibration Period on lazy input, after the arguments it checks first."""
+    stated = kernel_calibration(func)
+    if stated is None:
         return
     names = ("scale", "periodicity", "data_start_year", "calibration_year_initial", "calibration_year_final")
-    if any(name not in parameters for name in names):
+    if any(name not in parameters for name in (*names, *(("distribution",) if stated.distributions else ()))):
         return  # the kernel reports a missing argument
     scale, periodicity, data_start_year, initial, final = (parameters[name] for name in names)
-    # the kernel checks these two before its window, and a custom registration may not have; whether a fit
-    # takes hourly data depends on its distribution, so that is left to the kernel
-    indices._validate_periodicity(periodicity, allow_hourly=policy == FIT_POLICY)
+    # the kernel checks these before its window, and a custom registration may not have
+    allow_hourly = indices.Distribution.empirical in stated.distributions
+    indices._validate_periodicity(periodicity, allow_hourly=allow_hourly)
     indices._validate_scale(scale, periodicity)
+    if stated.distributions:
+        indices._validate_distribution(parameters["distribution"], stated.distributions)
+        indices._validate_hourly_distribution(periodicity, parameters["distribution"])
     resolve_unfolded_calibration_period(
-        data_start_year, n_steps, periodicity.period_length, initial, final, policy=policy
+        data_start_year, n_steps, periodicity.period_length, initial, final, policy=stated.policy
     )
 
 

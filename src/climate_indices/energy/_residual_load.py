@@ -153,7 +153,7 @@ def _validate_distribution(distribution: indices.Distribution) -> None:
         )
 
 
-@calibration_policy(FIT_POLICY)
+@calibration_policy(FIT_POLICY, (indices.Distribution.empirical,))
 def _srli_numpy(
     values: np.ndarray,
     scale: int,
