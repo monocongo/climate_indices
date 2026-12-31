@@ -227,6 +227,17 @@ def test_required_checks_still_require_the_rust_and_native_jobs() -> None:
     assert {"rust-standalone", "rust-crate", "rust-msrv", "rust-semver", "rust-deny"} <= required_jobs
 
 
+@pytest.mark.parametrize("workflow", [UNIT_TESTS_WORKFLOW, Path(".github/workflows/release.yml")], ids=str)
+def test_security_audit_covers_the_newest_python(workflow: Path) -> None:
+    """pip-audit skips pins whose marker excludes its own Python, so netCDF4 (3.15 only) needs a second call (#2044)."""
+    job = _workflow_job((ROOT / workflow).read_text(encoding="utf-8"), "security-audit")
+    newest = _declared_python_versions()[-1]
+    pins = f"runtime-requirements-{newest}.txt"
+    compiled = f"--python-version {newest} --no-deps --generate-hashes runtime-requirements.txt --output-file {pins}\n"
+    assert f"          uv pip compile {compiled}" in job
+    assert f"          uv run --no-sync --no-build pip-audit --requirement {pins} --disable-pip\n" in job
+
+
 def test_required_checks_include_the_validation_job() -> None:
     """The default run deselects the external-reference tests, so only this job stops a regression in them."""
     workflow = (ROOT / UNIT_TESTS_WORKFLOW).read_text(encoding="utf-8")
