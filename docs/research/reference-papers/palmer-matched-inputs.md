@@ -139,16 +139,16 @@ The second row of the table in section 4.1 changes two things: the heat-index co
 
 *Resolved* counts the months over 0.05 in the registered row that are not over it in this one, and *new* the reverse. The limit has an allowance of 1e-9 for the binary representation of two-decimal values, as in the earlier tables.
 
-- The constants make the difference. They resolve 98.8% of the registered months over 0.05 with either calendar. Of the 904 months left, 854 were over 0.05 before and 50 are new.
+- The constants make the difference. The rows with the 2024 constants resolve 98.8% of the registered months over 0.05 with either calendar. Of the 904 months left, 854 were over 0.05 before and 50 are new. These rows take their PE from the formula, as the check row does. Between the check row and the row with 2024 constants and 29 days only the constants change: 71,807 of 72,661 months are resolved, also 98.8%, and 50 are new.
 - The calendar matters little. With the 1998 constants it moves 20 months across 0.05, all in 1900 and 1901. With the 2024 constants it moves none: the two rows have the same 904 months. The months over 0.0051 fall from 5,548 to 5,086.
 - The first two rows use the registered PE. The one with 28 days scales February 1900 by 28/29 and leaves every other month as it was.
-- The check row computes the 1998 PE from the formula. It differs from the registered PE by at most 0.000011 inches, and that alone moves 15 months across 0.05. This is as large as the effect of the calendar, so the two are kept apart.
+- The check row takes the 1998 PE from the formula in place of the registered series. The two differ by up to about 0.00001 inches, and that alone moves 15 months across 0.05, against 20 for the calendar. The two effects are therefore kept apart.
 
 `results/constants-calendar-months-v3.4.1.npz` marks the months over 0.05 of every row, by division and month.
 
 ### 7.2 The latest months, by class
 
-To November 2026, 137 of the 8,256 PDSI division-months in the last 24 months (1.7%) differ from the product by more than 0.05, 128 of them by more than 1. They lie in 50 divisions, from June 2025 to October 2026. Section 4.2 gives the cause. The record lists each month with both values and both classes. A value on a class boundary belongs to the class farther from zero.
+To November 2026, 137 of the 8,256 PDSI division-months in the last 24 months (1.7%) differ from the product by more than 0.05, 128 of them by more than 1. They lie in 50 divisions, from June 2025 to October 2026. Section 4.2 gives the cause. The record lists each month with both values and both classes. A value on a class boundary belongs to the class farther from zero. The shares of equal classes in `matched.json` follow the registered comparison, which puts a value on a positive boundary in the class nearer to zero.
 
 | Index | Months | Library's class is drier | Library's class is wetter | Same class |
 | --- | --- | --- | --- | --- |
@@ -167,7 +167,7 @@ The provenance file also has the four constants of the division from `soilconstd
 
 ### 7.4 Command
 
-From the root of a clean checkout, with `NCEI` the directory of the input files and `RUN` a directory outside the checkout:
+From the root of a clean checkout, with `NCEI` the directory of the input files and `RUN` a new directory outside the checkout, both as absolute paths:
 
 ```bash
 mkdir -p "$RUN/tag" && git archive v3.4.1 src | tar -x -C "$RUN/tag"

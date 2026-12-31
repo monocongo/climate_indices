@@ -560,6 +560,9 @@ def test_the_rows_with_the_registered_pe_follow_from_the_fixtures(posthoc_record
     changed = np.nonzero(masks["1998_29"] != masks["1998_28"])[1]
     assert set(1895 + changed // 12) == {1900, 1901}
     np.testing.assert_array_equal(masks["2024_29"], masks["2024_28"])
+    # both from the formula and with 29 days, so that only the constants change
+    only_constants = posthoc.crossings(masks["2024_29"], masks["1998_29_formula"])
+    assert only_constants == {"remaining": 854, "resolved": 71_807, "new": 50}
 
 
 @pytest.mark.parametrize(("index", "count"), [("pdsi", 137), ("phdi", 3)])

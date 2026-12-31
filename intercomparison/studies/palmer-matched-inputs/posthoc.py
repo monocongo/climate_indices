@@ -4,7 +4,8 @@
    and the length of February 1900 (29 days in ``pdi.f``, 28 in the calendar) together. Here each has its own row. The
    1998 rows use the registered evapotranspiration, ``tests/fixture/palmer/*/pet.npy``, and the row with 28 days scales
    its February 1900 by 28/29, so that the two rows differ in that month only. The 2024 rows use the formula. A fifth
-   row, the 1998 constants through the formula, is a check: it shows what the rounding of the registered series does.
+   row, the 1998 constants through the formula, is a check: it shows what the formula does in place of the registered
+   series, and between it and the 2024 row with 29 days only the constants change.
 2. Latest months. Each month of the whole record in which PDSI or PHDI differs from the product by more than 0.05, with
    its Palmer class. A value on a class boundary belongs to the class farther from zero.
 3. Extract. Division 0101 of the nClimDiv files, with its constants, for the companion notebook.
