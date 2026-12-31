@@ -61,7 +61,7 @@ of indices, or of a product against its own documentation. Six kinds of prior wo
 | Vonk's `spei` package comparison notebook (2023, read) | SPI 3-month from `spei`, `standard_precip`, `climate_indices`, R `SPEI`; SGI from `spei` and `pastas` | One station (DEBILT), monthly precipitation, one scale | "Difference is very small between SPEI and the standard_precip package"; the difference from R `SPEI` is attributed to gamma fitting as a hypothesis, and "more research is needed". The `climate_indices` cell is commented out because it could not be installed, and the R call fails in the published build | One station, one index, no reported number for `climate_indices`, no method-axis alignment, not peer reviewed |
 | Vremec et al. (2024), *GMD* (read) | Each PET method in `PyEt` against the R `Evapotranspiration` package (Guo et al.) and against published values | Method-by-method benchmarks, daily PET | Agreement is the benchmarking criterion, and each new method must ship benchmark data and tests | PET equations only: no drought index, no distribution or estimator axis, and no effect of PET choice on SPEI or PDSI output |
 | Allen and Otero (2024), *The R Journal* (read) | `SEI` positioned against `SCI`, `SPEI`, `standard-precip`, `spei`, `climate-indices`, `standaRdized` and `SPIGA` | Functional description of each package | Existing packages are limited in flexibility and assumptions; `SEI` is more general | Functional comparison, no numeric cross-package comparison and no per-axis attribution |
-| Spade et al. (2020), *J. Appl. Meteor. Climatol.* (abstract; full text not read) | NCEI's published climate divisional SPI against SPI recomputed by the NOAA/NCEI method | 3- and 6-month September SPI for the U.S. climate divisions, 1931-2019 | Drought frequency is mischaracterised: the published SPI is biased toward or away from drought by region and its standard deviation differs from 1, because NCEI calibrates over a sliding 1895-2019 period instead of the cited fixed 1931-90 period; the authors recommend a fixed baseline | A product against its own documented procedure, not implementation against implementation |
+| Spade et al. (2020), *J. Appl. Meteor. Climatol.* (full text read by the maintainer, stated 2026-12-31) | NCEI's published climate divisional SPI against SPI recomputed by the NOAA/NCEI method | 3- and 6-month September SPI for the U.S. climate divisions, 1931-2019 | Drought frequency is mischaracterised: the published SPI is biased toward or away from drought by region and its standard deviation differs from 1, because NCEI calibrates over a sliding 1895-2019 period instead of the cited fixed 1931-90 period; the authors recommend a fixed baseline | A product against its own documented procedure, not implementation against implementation |
 | Laimighofer and Laaha (2022), *J. Hydrol.* | Uncertainty components inside one standardized-index procedure | Precipitation and water-balance series | Distribution choice and observation window dominate; the estimator matters less (abstract as recorded in [`research-notes.md`](research-notes.md)) | A method study, not an implementation study |
 | Guttman (1999), *JAWRA* | Candidate distributions for the SPI | As summarised by Allen and Otero (2024) | Pearson III is preferred for its third parameter | A distribution argument, not a package comparison |
 | Stagge et al. (2015), *Int. J. Climatol.* | Candidate distributions for SPI and SPEI | 0.5° gridded Watch Forcing Dataset over Europe; abstract read | The two-parameter gamma is recommended for SPI across all accumulation periods and regions within Europe, and the generalized extreme value distribution for SPEI. The Weibull serves the short-accumulation group (1-2 months) only | A distribution study, contested by a published comment and response; the Weibull result covers short accumulations, not all of them |
@@ -178,9 +178,9 @@ metadata was verified and the content was not opened, so no content claim is mad
   "drought indices are also available" (p. 1232) and names none of them. It is the source for the input side of
   every nClimDiv comparison.
 - **Spade et al. (2020).** The NCEI divisional SPI critique, misattributed in this repository (see the
-  corrections table). Full text not read: the comparison and the calibration-window result (a sliding 1895-2019
-  period in place of the cited 1931-90) rest on its Crossref abstract, and `tests/fixture/ncei_spi/provenance.json`
-  cites it and no other paper for that result.
+  corrections table). Full text read by the maintainer (stated 2026-12-31). It is the source for the comparison and
+  the calibration-window result (a sliding 1895-2019 period in place of the cited 1931-90), and
+  `tests/fixture/ncei_spi/provenance.json` cites it and no other paper for that result.
 
 ### Reporting of computational results
 
@@ -274,8 +274,8 @@ A paper that states only those adds nothing.
 ## Not verified, and for the maintainer
 
 - **Publisher-blocked full texts.** Wiley returned 403 for Wells et al. (2004) in an earlier ticket. The AMS papers were not opened for this
-  review, except Vose et al. (2014) and Heddinghaus and Sabol (1991), read on 2026-12-23 from NCEI's copies, and
-  Wells et al. (2004), read for REFIMPL-48 from a local copy. Bibliographic fields are verified; content
+  review, except Vose et al. (2014) and Heddinghaus and Sabol (1991), read on 2026-12-23 from NCEI's copies,
+  Wells et al. (2004), read for REFIMPL-48 from a local copy, and Spade et al. (2020), read by the maintainer. Bibliographic fields are verified; content
   claims for the unopened works are carried from `research-notes.md` and are marked as carried.
 - **Pagination absent from the record.** Carbone et al. (2018) has no page range in Crossref or OpenAlex.
 - **Second-hand content.** The annotations for Guttman (1999), McKee et al. (1993) and Beguería et al. (2014)
