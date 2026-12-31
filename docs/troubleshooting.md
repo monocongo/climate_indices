@@ -1334,11 +1334,13 @@ exactly two values:
 ```bash
 # default: writer-chosen output chunking
 process_climate_indices --index spi --periodicity monthly --netcdf_precip precip.nc \
-    --var_name_precip precipitation --output_file_base spi
+    --var_name_precip precipitation --output_file_base spi \
+    --scales 6 12 --calibration_start_year 1951 --calibration_end_year 2010
 
 # match the input file's on-disk chunking
 process_climate_indices --index spi --periodicity monthly --netcdf_precip precip.nc \
     --var_name_precip precipitation --output_file_base spi \
+    --scales 6 12 --calibration_start_year 1951 --calibration_end_year 2010 \
     --chunksizes input
 ```
 
