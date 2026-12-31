@@ -1373,17 +1373,21 @@ exactly two values:
 ```bash
 # default: writer-chosen output chunking
 process_climate_indices --index spi --periodicity monthly --netcdf_precip precip.nc \
-    --var_name_precip precipitation --output_file_base spi
+    --var_name_precip precipitation --output_file_base spi \
+    --scales 3 --calibration_start_year 1981 --calibration_end_year 2010
 
 # match the input file's on-disk chunking
 process_climate_indices --index spi --periodicity monthly --netcdf_precip precip.nc \
-    --var_name_precip precipitation --output_file_base spi \
+    --var_name_precip precipitation --output_file_base spi_input_chunks \
+    --scales 3 --calibration_start_year 1981 --calibration_end_year 2010 \
     --chunksizes input
 ```
 
-To change how the computation is chunked, rechunk the input before the call
-(e.g. `ds.chunk({"time": -1, "lat": 20, "lon": 20})`) per the chunk size
-guidelines above.
+The command line opens the input files itself, so rechunking a dataset in Python
+does not affect it. To change how the computation is chunked, use the Python API
+and rechunk the input before the call (e.g.
+`ds.chunk({"time": -1, "lat": 20, "lon": 20})`) per the chunk size guidelines
+above.
 
 ### When NOT to use Dask
 
