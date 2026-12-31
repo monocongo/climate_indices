@@ -187,11 +187,11 @@ Open before `prereg/2018-2`:
 
 ## Procedure
 
-1. This file and the analysis code are merged.
-2. The maintainer approves an annotated tag `prereg/2018-1`, with the date in its message, on that commit of `main`, and its push.
-3. The study runs from that commit or a descendant. The Rust extension is built from the commit that the study runs from, just before the native run, because no run can record which source its extension came from. E2 runs from a checkout of `dde6000c` with the study script of the tagged commit. The results cite the tag and both commits, and qualify under [`protocol.md`](protocol.md#pre-registration) only when `git rev-parse 'refs/tags/prereg/2018-1^{commit}'` equals the cited commit, `git merge-base --is-ancestor <cited commit> <commit that adds the results>` passes, and any adapter tags match the commits named here.
+1. This file and the analysis code are merged. Then the first release with the new core is prepared on `main`: `v3.4.1` does not contain it, and the protocol allows [no unreleased branch](protocol.md#safeguards).
+2. The maintainer approves an annotated tag `prereg/2018-1`, with the date in its message, on the commit of `main` that the tag of that release names, and its push. The library under study is then one that a user can install.
+3. The study runs at the tagged commit only, and the study script refuses any other. The Rust extension is built from that commit just before the native run, because no run can record which source its extension came from. E2 runs from a checkout of `dde6000c` with the study script of the tagged commit. The results cite the tag and both commits, and qualify under [`protocol.md`](protocol.md#pre-registration) only when `git rev-parse 'refs/tags/prereg/2018-1^{commit}'` equals the cited commit, `git merge-base --is-ancestor <cited commit> <commit that adds the results>` passes, and any adapter tags match the commits named here.
 4. Failed hypotheses and surviving disagreements go to the [#1626](https://github.com/monocongo/climate_indices/issues/1626) ledger as `P49-...`, each with a cause class and an owner.
-5. Anything changed after the tag is an amendment: dated, listed with its reason, and marked *post hoc* wherever it affects a number.
+5. Anything changed after the tag is an amendment: dated, listed with its reason, and marked *post hoc* wherever it affects a number. An amendment that changes code needs a tag of its own, because the study runs at the tagged commit only.
 6. H6 and H7 go through the same steps later, with their recipe and `prereg/2018-2`.
 
 ## Amendments
