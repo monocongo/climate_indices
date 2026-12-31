@@ -390,6 +390,8 @@ class TestEnergyValidation:
             netcdf_temp=path,
             var_name_temp=source.name,
             scales=[1],
+            calibration_start_year=2015,
+            calibration_end_year=2026,
         )
 
         with pytest.raises(ValueError) as error:
