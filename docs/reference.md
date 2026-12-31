@@ -796,7 +796,7 @@ catalog = compound.compound_events_xarray(
     subset, first="drought", second="heat", mode="sequential",
     lag_window=(1, 3), min_duration=2,
 )
-catalog.to_netcdf("compound-events.nc", engine="h5netcdf")
+catalog.to_netcdf("compound-events.nc", engine="h5netcdf")  # "netcdf4" on Python 3.15
 ```
 
 :::{warning}

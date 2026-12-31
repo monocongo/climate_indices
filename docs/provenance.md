@@ -258,8 +258,8 @@ precipitation = xr.DataArray(
 ... )
 >>> combined = xr.Dataset({"spi_1981": spi_1981, "spi_1991": spi_1991})
 >>> path = Path(workdir.name) / "spi.nc"
->>> combined.to_netcdf(path, engine="h5netcdf")
->>> with xr.open_dataset(path, engine="h5netcdf") as reopened:
+>>> combined.to_netcdf(path)
+>>> with xr.open_dataset(path) as reopened:
 ...     records = {name: read_provenance(reopened[name]) for name in reopened.data_vars}
 >>> [records[name]["parameters"]["calibration_year_initial"] for name in ("spi_1981", "spi_1991")]
 [1981, 1991]

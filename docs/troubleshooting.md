@@ -898,7 +898,7 @@ not require it themselves. A new installation then has no HDF5 library, so it ca
 NetCDF4 files, and the command line cannot write any output. Computing indices on arrays already in
 memory is not affected.
 
-**Solution:** Install the library yourself, or use a release after 3.4.1:
+**Solution:** Use a release after 3.4.1, or install the library yourself (with `uv pip` in a uv environment):
 
 ```bash
 pip install h5py
@@ -913,7 +913,11 @@ pip install netCDF4
 With 3.4.1 and earlier, `netCDF4` alone does not cover the command-line options `--pack` and
 `--chunksizes input`, which need `h5py`.
 
-Pinning `h5netcdf<1.8` does not help: recent `xarray` releases do not work with it.
+On Python 3.15, any release gives the same error when your own call names `engine="h5netcdf"` and `h5py`
+is not installed. Use `engine="netcdf4"` there.
+
+Pinning `h5netcdf<1.8` does not help. It brings `h5py` back, but recent `xarray` releases then fail with
+`'Variable' object has no attribute 'filters'`.
 :::
 
 ______________________________________________________________________
