@@ -537,8 +537,8 @@ def _effective_calibration_years(
     A distribution fit clamps a window the record does not cover, so the requested
     years can differ from the fitted ones. The fit reads the record as starting in
     ``data_start_year``, which is the time coordinate's first year unless the caller
-    set it otherwise. A reversed window is returned as given: a library kernel has already
-    rejected it, and a custom kernel may read the years in its own way.
+    set it otherwise. A reversed window is returned as given: a custom kernel may read the
+    years in its own way, and on a grid without cells no library kernel runs to reject it.
     """
     if initial > final:
         return initial, final
