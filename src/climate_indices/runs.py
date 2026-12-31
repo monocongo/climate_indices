@@ -463,8 +463,10 @@ def summarize_runs(
     return _summarize_events(series, events, period, groups)
 
 
-def _validate_period_labels(labels: np.ndarray) -> None:
+def _validate_period_labels(periods: np.ndarray) -> None:
     """Reject unsupported and missing labels before reducing a series."""
+    # only the mask check needs the subclass: all() of an empty masked array is masked, not True
+    labels = np.asarray(periods)
     if labels.dtype.kind not in "biufUSmM":
         raise InputTypeError(
             "periods must contain real numeric, string, datetime64, or timedelta64 labels.",
@@ -472,7 +474,7 @@ def _validate_period_labels(labels: np.ndarray) -> None:
             actual_type=labels.dtype.type,
         )
     if (
-        np.ma.is_masked(labels)
+        np.ma.is_masked(periods)
         or (labels.dtype.kind == "f" and not np.isfinite(labels).all())
         or (labels.dtype.kind in "mM" and np.isnat(labels).any())
     ):

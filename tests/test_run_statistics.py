@@ -95,8 +95,9 @@ def test_repeated_period_labels_form_one_group_without_splitting_runs() -> None:
     np.testing.assert_array_equal(result.valid_count, [1, 2])
 
 
-def test_explicit_empty_periods_produce_empty_summary_arrays() -> None:
-    result = runs.summarize_runs([], periods=[])
+@pytest.mark.parametrize("periods", [[], np.ma.array([], dtype=np.float64)])
+def test_explicit_empty_periods_produce_empty_summary_arrays(periods: np.ndarray) -> None:
+    result = runs.summarize_runs([], periods=periods)
     for array in (result.period, result.count, result.total_duration, result.max_magnitude, result.frequency):
         assert array.size == 0
 
