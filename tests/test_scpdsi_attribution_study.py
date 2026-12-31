@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 from collections.abc import Callable
 from functools import partial
@@ -109,6 +110,14 @@ def test_the_restated_loop_of_scpdsi_tools_on_a_linear_recursion(size: float, ga
     assert len(seen) == calls
 
 
+def test_the_restated_loop_rescales_each_side_by_its_own_ratio() -> None:
+    dry, wet = np.arange(1536) % 2 == 0, np.arange(1536) % 2 == 1
+    # the wet side is at 4 from the start; the sixth update brings the dry side within 0.1 of -4
+    expected = np.where(wet, 4.0, -4.0 * 0.25 ** (1 / 64))
+    x = study.damped_rescaling(np.where(dry, -1.0, 4.0), None, lambda series: series)
+    np.testing.assert_allclose(x, expected, rtol=1e-12)
+
+
 def test_the_restated_loop_keeps_the_best_series() -> None:
     sizes = iter([2.0, 3.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])  # the second pass has the best score
     seen: list[np.ndarray] = []
@@ -202,15 +211,18 @@ def test_the_earlier_path_scales_z_by_its_own_k_factors(monkeypatch: pytest.Monk
     calls: list[str] = []
     for name in ("_calc_zindex_factors", "_calc_scpdsi_k_factors"):
         monkeypatch.setattr(palmer, name, lambda prepared, name=name: calls.append(name), raising=False)
-    monkeypatch.setattr(palmer, "_calc_raw_zindex", lambda prepared: calls.append("z") or np.zeros((2, 12, 1)))
-    assert study.earlier_z(None).shape == (24,)
+    monkeypatch.setattr(
+        palmer, "_calc_raw_zindex", lambda prepared: calls.append("z") or np.arange(24.0).reshape(2, 12, 1)
+    )
+    assert study.earlier_z(None).tolist() == list(range(24))
     assert calls == ["_calc_zindex_factors", "_calc_scpdsi_k_factors", "z"]
 
 
+@pytest.mark.parametrize("value", [np.nan, np.inf])
 def test_a_month_that_is_not_finite_stops_an_exchange(
-    palmer_division_inputs: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    palmer_division_inputs: dict[str, Any], monkeypatch: pytest.MonkeyPatch, value: float
 ) -> None:
-    chains = {"chain_F": np.array([0.0, np.nan]), "chain_R": np.zeros(2)}
+    chains = {"chain_F": np.array([0.0, value]), "chain_R": np.zeros(2)}
     monkeypatch.setattr(study, "tools_program", lambda tools, z: SimpleNamespace(factors=SimpleNamespace(mb=(1.0,))))
     monkeypatch.setattr(study, "run_chains", lambda new, other: chains)
     with pytest.raises(SystemExit, match=r"division 0101: \['chain_F'\] are not finite"):
@@ -242,6 +254,7 @@ def test_an_exchange_records_what_made_it(tmp_path: Path, monkeypatch: pytest.Mo
     run = tmp_path / study.EXCHANGES[exchange]
     record = json.loads((run / "provenance.json").read_text())
     assert (record["git_commit"], record["exchange"], record["seed"]) == (head, exchange, 2018)
+    assert record.items() >= study.PROTOCOL_FIELDS.items()
     assert record["library_commit"] == (head if exchange == "E1" else study.EARLIER_COMMIT)
     assert record.get("upstream_commit") == (study.KTRIPA_COMMIT if exchange == "E1" else None)
     loaded = study.refimpl31.load_run(study.EXCHANGES[exchange], tmp_path, ["0101", "0102"])
@@ -258,10 +271,14 @@ def test_an_exchange_records_what_made_it(tmp_path: Path, monkeypatch: pytest.Mo
     assert palmer._native is kernels
 
 
-@pytest.mark.parametrize(("exchange", "checkout"), [("E1", "require_tools"), ("E2", "require_library")])
+@pytest.mark.parametrize(
+    ("exchange", "checkout"), [("E1", "require_tools"), ("E1", "require_library"), ("E2", "require_library")]
+)
 def test_a_checkout_that_changes_during_an_exchange_leaves_no_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exchange: str, checkout: str
 ) -> None:
+    asked = tmp_path if checkout == "require_tools" else {"E1": None, "E2": study.EARLIER_COMMIT}[exchange]
+
     def refuse(*arguments: object) -> None:
         raise SystemExit(f"the checkout changed: {arguments[0]}")
 
@@ -273,7 +290,7 @@ def test_a_checkout_that_changes_during_an_exchange_leaves_no_run(
     monkeypatch.setattr(study, "load_tools", lambda work: None)
     monkeypatch.setattr(study, "require_tools", lambda work: work)
     monkeypatch.setattr(study, "division_stages", stages)
-    with pytest.raises(SystemExit, match=f"changed: {study.EARLIER_COMMIT if exchange == 'E2' else tmp_path}"):
+    with pytest.raises(SystemExit, match=re.escape(f"the checkout changed: {asked}")):
         study.write_exchange(tmp_path, exchange, ["0101"])
     assert list((tmp_path / study.EXCHANGES[exchange]).iterdir()) == []
 
@@ -359,6 +376,7 @@ def _add(run: str, stage: str, amount: float, column: int = 0) -> Callable[[Runs
     [
         ("H1", _replace("wells-oracle", "pdsi", _changed([231] * 9 + [234])), "pass"),  # 23.13%, the limit
         ("H1", _replace("wells-oracle", "pdsi", _changed([231] * 9 + [235])), "fail"),  # 23.14%
+        ("H1", _replace("wells-oracle", "pdsi", _changed([230] * 10)), "fail"),  # 23.00%
         # 0.5 is wet by the symmetric rule of the record, and near normal by the rule of every other measure
         ("H1", _replace("wells-oracle", "pdsi", _changed([231] * 8 + [230] * 2) / 1.5), "pass"),
         ("H2", _add("library-native/scpdsi", "pmdi", 1e-6), "pass"),
@@ -391,9 +409,12 @@ def test_each_criterion_at_its_limit(runs: Runs, hypothesis: str, change: Callab
     ("run", "stage", "failing"),
     [
         ("library-python/scpdsi", "pdsi", {"H1", "H2", "H4"}),
+        ("wells-oracle", "pdsi", {"H1", "H4"}),
         ("ktripa", "z", {"H3"}),
         ("ktripa", "pdsi", {"H4"}),
         ("exchange-E1", "chain_F", {"H5"}),
+        ("exchange-E1", "chain_C", {"H5"}),
+        ("exchange-E1", "chain_R", {"H5"}),
         ("wells-original", "pdsi", {"H7"}),
     ],
 )
@@ -457,6 +478,7 @@ def test_h4_and_h5_use_the_registered_bootstrap(runs: Runs, monkeypatch: pytest.
         (_add("exchange-E2", "chain_none", 1e-12), "E2: every stage from the new core"),  # an exact check
         (_add("exchange-E2", "chain_FCR", 5.1e-5), "E2: every stage from the earlier path"),
         (_add("exchange-E2", "z_earlier", 1.1e-6), "E2: unscaled Z"),
+        (_add("exchange-E2", "z", 1.1e-6), "E2: unscaled Z"),
     ],
 )
 def test_a_chain_that_does_not_reproduce_its_program_stops_the_study(
@@ -468,6 +490,11 @@ def test_a_chain_that_does_not_reproduce_its_program_stops_the_study(
     assert f"1 of {UNITS} divisions" in problem
 
 
+def test_the_earlier_path_may_differ_from_its_stored_arrays_by_their_precision(runs: Runs) -> None:
+    _add("exchange-E2", "chain_FCR", 4.9e-5)(runs)
+    assert study.stopping_problems(runs) == []
+
+
 def test_decimals_that_differ_from_the_registered_ones_are_refused(runs: Runs, monkeypatch: pytest.MonkeyPatch) -> None:
     stages = runs["wells-original"]
     record = {
@@ -476,6 +503,7 @@ def test_decimals_that_differ_from_the_registered_ones_are_refused(runs: Runs, m
     problems = partial(study.original_problems, stages)
     assert problems(record) == []
     assert "3 decimals of pdsi" in problems({**record, "decimals_pdsi": "3"})[0]
+    assert "3 decimals of dur" in problems({**record, "decimals_dur": "3"})[0]
     assert study.original_problems({"dur": stages["dur"]}, record) == ["wells-original: holds no pdsi"]
     assert "archive" in problems({**record, "archive_sha256": "0" * 64})[0]
     for source in (None, "", "a" * 63):
@@ -513,12 +541,14 @@ def test_scpdsi_tools_must_be_the_pinned_commit(tmp_path: Path, monkeypatch: pyt
     with pytest.raises(SystemExit, match=study.KTRIPA_COMMIT):
         study.load_tools(tmp_path)
     (tmp_path / "ktripa/upstream/.git").mkdir(parents=True)
-    monkeypatch.setattr(study._provenance, "snapshot", lambda repo: f"{study.KTRIPA_COMMIT}+dirty")
-    with pytest.raises(SystemExit, match=study.KTRIPA_COMMIT):
-        study.load_tools(tmp_path)
+    monkeypatch.setitem(sys.modules, "scpdsi_tools", None)  # so that the stand-in is removed afterwards
+    (tmp_path / "ktripa/upstream/scpdsi_tools.py").write_text("PALMER_P = 0.897\n")
+    for found in (f"{study.KTRIPA_COMMIT}+dirty", "0" * 40):
+        monkeypatch.setattr(study._provenance, "snapshot", lambda repo, found=found: found)
+        with pytest.raises(SystemExit, match=study.KTRIPA_COMMIT):
+            study.load_tools(tmp_path)
     monkeypatch.setattr(study._provenance, "snapshot", lambda repo: study.KTRIPA_COMMIT)
     monkeypatch.setattr(sys, "dont_write_bytecode", False)
-    (tmp_path / "ktripa/upstream/scpdsi_tools.py").write_text("PALMER_P = 0.897\n")
     assert study.load_tools(tmp_path).PALMER_P == 0.897
     assert {path.name for path in (tmp_path / "ktripa/upstream").iterdir()} == {".git", "scpdsi_tools.py"}
 
@@ -563,7 +593,7 @@ def test_a_comparison_writes_its_four_files_and_prints_only_where(
 ) -> None:
     pytest.importorskip("jsonschema")
     study.compare(tmp_path, ["0101"], None)
-    results = tmp_path / study.RESULTS
+    results = tmp_path / "results-refimpl-49"  # REFIMPL-31 writes to results
     assert capsys.readouterr().out == f"{results}\n"
     assert {path.name for path in results.iterdir()} == {
         "attribution.json", "inputs.json", "metrics.json", "verdicts.json",
@@ -584,7 +614,17 @@ def test_a_comparison_writes_its_four_files_and_prints_only_where(
     assert "tests/fixture/palmer/0101/scdurfact.npy" in documents["inputs"]["inputs"]
     effective = documents["inputs"]["effective_calibration_years"]
     assert (effective["ktripa"], effective["wells-oracle"]) == ([1931, 1990], "unverified")
+    assert documents["verdicts"]["divisions"] == 1
+    assert documents["metrics"]["study"] == "refimpl-49-scpdsi-attribution"
+    assert documents["metrics"]["manifest_sha256"] == study.contract.sha256_file(results / "inputs.json")
     records = study.metrics.read_metrics(results / "metrics.json")["records"]
+    (bias,) = (
+        record["values"]["bias"]
+        for record in records
+        if (record["row"], record["unit"], record["options"]["stage"]) == (4, "0101", "pdsi")
+        and record["options"]["pair"] == "library-python/scpdsi vs wells-oracle"
+    )
+    assert bias == pytest.approx(-0.75 * 0.231)  # the first run of the pair minus the second
     assert {record["row"] for record in records} == {4, 5, 6, 9, 16, 17}
     assert {record["options"]["seed"] for record in records if record["row"] == 17} == {2018}
     labels = {record["options"]["hypothesis"] for record in records}
@@ -746,15 +786,22 @@ def test_the_first_registration_refuses_the_original_program(
 def test_a_tagged_comparison_needs_a_clean_checkout_and_clean_runs(
     tmp_path: Path, one_division: Runs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _tagged(monkeypatch, "prereg/2018-2")
+    population = study.refimpl31.all_divisions
+    _tagged(monkeypatch, "prereg/2018-1")
+    monkeypatch.setattr(study, "PRINTED_DECIMALS", {})
+    _without_the_original(one_division)
+    with monkeypatch.context() as context:
+        context.setattr(study.refimpl31, "all_divisions", population)
+        with pytest.raises(SystemExit, match="compared 1 divisions; the registration needs each of the 344"):
+            study.compare(tmp_path, ["0101"], "prereg/2018-1")
     one_division["provenance"]["exchange-E2"]["git_dirty"] = True
     with pytest.raises(SystemExit, match="exchange-E2: made from a modified working tree"):
-        study.compare(tmp_path, ["0101"], "prereg/2018-2")
+        study.compare(tmp_path, ["0101"], "prereg/2018-1")
     one_division["provenance"]["exchange-E2"]["git_dirty"] = False
     environment = study._provenance.environment
     monkeypatch.setattr(study._provenance, "environment", lambda repo: {**environment(repo), "git_dirty": True})
     with pytest.raises(SystemExit, match="comparing from a modified working tree"):
-        study.compare(tmp_path, ["0101"], "prereg/2018-2")
+        study.compare(tmp_path, ["0101"], "prereg/2018-1")
     assert list(tmp_path.iterdir()) == []
 
 
