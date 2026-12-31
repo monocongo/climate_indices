@@ -81,6 +81,19 @@ def test_the_writer_refuses_any_build_but_the_release(
     assert not study.RECORD.exists()
 
 
+def test_the_writer_accepts_the_release_and_writes_every_section(
+    study: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    release = {"version": study.RELEASE, "git_commit": study.COMMIT, "git_dirty": False}
+    monkeypatch.setattr(study, "software_identity", lambda: release)
+    monkeypatch.setattr(study, "RECORD", tmp_path / "record.json")
+    assert study.main() == 0
+    written = json.loads(study.RECORD.read_text(encoding="utf-8"))
+    assert written.keys() == RECORD.keys()
+    for section in ("end_of_record_overwrite", "calibration", "provenance"):
+        assert written[section].keys() == RECORD[section].keys(), section
+
+
 def test_fields_the_user_gave_are_absent_without_with_source(study: ModuleType) -> None:
     """The document's split: identifiers and checksum exist only because the script supplied them."""
     labeled = study._source("precips")
