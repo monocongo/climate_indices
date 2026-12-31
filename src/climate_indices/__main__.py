@@ -600,6 +600,29 @@ def _validate_scales(args: argparse.Namespace) -> None:
         args.scales = list(dict.fromkeys(args.scales))
 
 
+def _validate_calibration_years(args: argparse.Namespace) -> None:
+    """
+    Validate that both calibration years were provided for indices that require them.
+
+    :param args: an arguments object of the type returned by
+        argparse.ArgumentParser.parse_args()
+    :raise ValueError: if the initial or final calibration year is missing
+    """
+    missing = [
+        flag
+        for flag, year in (
+            ("--calibration_start_year", getattr(args, "calibration_start_year", None)),
+            ("--calibration_end_year", getattr(args, "calibration_end_year", None)),
+        )
+        if year is None
+    ]
+    if missing:
+        plural = "s" if len(missing) > 1 else ""
+        msg = f"Missing the required {_join_flag_names(missing)} argument{plural}"
+        _logger.error(msg)
+        raise ValueError(msg)
+
+
 def _validate_output_scale(args: argparse.Namespace, handlers: Sequence[_IndexAdapter]) -> None:
     """
     Validate that ``--output_scale`` applies to at least one requested index,
@@ -790,6 +813,9 @@ def _validate_args(args: argparse.Namespace) -> DatasetLayout:
 
     if any(handler.requires_scales for handler in handlers):
         _validate_scales(args)
+
+    if any(handler.requires_calibration_years for handler in handlers):
+        _validate_calibration_years(args)
 
     return context.input_type
 
@@ -1389,6 +1415,7 @@ class _IndexAdapter(ABC):
     requires_wind = False
     requires_values = False
     requires_scales = False
+    requires_calibration_years = False
     consumed_flags: frozenset[str] = frozenset()
 
     @staticmethod
@@ -1717,6 +1744,7 @@ class _SPIAdapter(_SingleOutputAdapter):
     input_paths = ("netcdf_precip", "var_name_precip")
     requires_precip = True
     requires_scales = True
+    requires_calibration_years = True
     consumed_flags = _PRECIP_FLAGS | _CALIBRATION_FLAGS | _SCALE_FLAGS
     kernel = staticmethod(_spi)
     worker = staticmethod(run_along_axis)
@@ -1757,6 +1785,7 @@ class _SPEIAdapter(_SingleOutputAdapter):
     requires_precip = True
     requires_pet_or_temp = True
     requires_scales = True
+    requires_calibration_years = True
     consumed_flags = _PRECIP_FLAGS | _TEMPERATURE_FLAGS | _PET_FLAGS | _CALIBRATION_FLAGS | _SCALE_FLAGS
     kernel = staticmethod(_spei)
     worker = staticmethod(run_along_axis_double)
@@ -1802,6 +1831,7 @@ class _PNPAdapter(_SingleOutputAdapter):
     input_paths = ("netcdf_precip", "var_name_precip")
     requires_precip = True
     requires_scales = True
+    requires_calibration_years = True
     consumed_flags = _PRECIP_FLAGS | _CALIBRATION_FLAGS | _SCALE_FLAGS
     kernel = staticmethod(_pnp)
     worker = staticmethod(run_along_axis)
@@ -1900,6 +1930,7 @@ class _PalmersAdapter(_SharedArrayAdapter):
     requires_precip = True
     requires_pet_or_temp = True
     requires_awc = True
+    requires_calibration_years = True
     consumed_flags = _PRECIP_FLAGS | _TEMPERATURE_FLAGS | _PET_FLAGS | _AWC_FLAGS | _CALIBRATION_FLAGS
     kernel = staticmethod(_palmers)
     worker = staticmethod(run_palmers)
