@@ -52,8 +52,10 @@ def test_the_chain_of_the_new_core_is_the_public_function(
         np.testing.assert_array_equal(x, expected, err_msg=name)
     assert params is not None
     assert stages["dur"].tolist() == [params[key] for key in ("wetm", "wetb", "drym", "dryb")]
-    assert stages["z"].shape == (1536,)
-    assert stages["kprime"].shape == (12,)
+    # H3 needs K' and the Z of the first pass: the standard index has the same two, before its own K factors
+    standard = study.refimpl31.library_stages(precips, pet, awc, "scpdsi")
+    for stage in ("kprime", "z"):
+        np.testing.assert_allclose(stages[stage], standard[stage], rtol=1e-12, atol=1e-12, err_msg=stage)
 
 
 def test_each_chain_takes_the_named_stages_from_the_other_program() -> None:
@@ -118,6 +120,13 @@ def test_the_restated_loop_keeps_the_best_series() -> None:
     study.damped_rescaling(_symmetric_z(1.0), None, recurse)
     assert len(seen) == 9
     np.testing.assert_array_equal(seen[-1], seen[1])
+
+
+def test_the_restated_loop_reads_the_2nd_and_98th_percentiles_of_the_calibration_period() -> None:
+    z = np.zeros(1536)
+    ranks = np.linspace(-1.0, 1.0, 720)
+    z[study.CALIBRATION] = 4.0 * np.sign(ranks) * np.abs(ranks / 0.96) ** 9  # -4 and 4 at exactly those two
+    np.testing.assert_array_equal(study.damped_rescaling(z, None, lambda series: series), z)
 
 
 def test_the_restated_loop_stops_without_a_dry_and_a_wet_percentile() -> None:
@@ -187,6 +196,76 @@ def test_a_division_that_cannot_be_calibrated_is_named(monkeypatch: pytest.Monke
     with pytest.raises(ValueError, match="cannot calibrate this division: 'no fit'") as caught:
         study.division_stages("E2", "0101", 6.0, None)
     assert caught.value.__notes__ == ["division 0101"]
+
+
+def test_the_earlier_path_scales_z_by_its_own_k_factors(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    for name in ("_calc_zindex_factors", "_calc_scpdsi_k_factors"):
+        monkeypatch.setattr(palmer, name, lambda prepared, name=name: calls.append(name), raising=False)
+    monkeypatch.setattr(palmer, "_calc_raw_zindex", lambda prepared: calls.append("z") or np.zeros((2, 12, 1)))
+    assert study.earlier_z(None).shape == (24,)
+    assert calls == ["_calc_zindex_factors", "_calc_scpdsi_k_factors", "z"]
+
+
+def test_a_month_that_is_not_finite_stops_an_exchange(
+    palmer_division_inputs: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chains = {"chain_F": np.array([0.0, np.nan]), "chain_R": np.zeros(2)}
+    monkeypatch.setattr(study, "tools_program", lambda tools, z: SimpleNamespace(factors=SimpleNamespace(mb=(1.0,))))
+    monkeypatch.setattr(study, "run_chains", lambda new, other: chains)
+    with pytest.raises(SystemExit, match=r"division 0101: \['chain_F'\] are not finite"):
+        study.division_stages("E1", "0101", palmer_division_inputs["0101"][2], None)
+
+
+@pytest.mark.parametrize("exchange", ["E1", "E2"])
+def test_an_exchange_records_what_made_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exchange: str) -> None:
+    head = study._provenance.snapshot(ROOT).partition("+")[0]
+    kernels = object()
+    monkeypatch.setattr(palmer, "_native", kernels)
+    monkeypatch.setattr(study, "require_library", lambda commit: commit or head)
+    monkeypatch.setattr(study, "load_tools", lambda work: "tools")
+    seen: list[tuple[Any, ...]] = []
+
+    def stages(exchange: str, division: str, awc: float, tools: Any) -> dict[str, np.ndarray]:
+        seen.append((exchange, division, awc, tools, palmer._native))
+        return {"z": np.full(3, float(division))}
+
+    monkeypatch.setattr(study, "division_stages", stages)
+    arguments = ["exchange", "--work", str(tmp_path), "--exchange", exchange]
+    study.main([*arguments, "--divisions", "0102,0101,0103"])
+    awc = json.loads((ROOT / "tests/fixture/palmer_awc.json").read_text())
+    tools = "tools" if exchange == "E1" else None
+    assert seen == [(exchange, division, awc[division], tools, None) for division in ("0102", "0101", "0103")]
+    assert palmer._native is kernels
+
+    run = tmp_path / study.EXCHANGES[exchange]
+    record = json.loads((run / "provenance.json").read_text())
+    assert (record["git_commit"], record["exchange"], record["seed"]) == (head, exchange, 2018)
+    assert record["library_commit"] == (head if exchange == "E1" else study.EARLIER_COMMIT)
+    assert record.get("upstream_commit") == (study.KTRIPA_COMMIT if exchange == "E1" else None)
+    loaded = study.refimpl31.load_run(study.EXCHANGES[exchange], tmp_path, ["0101", "0102"])
+    assert loaded["z"][:, 0].tolist() == [101.0, 102.0]  # each row still belongs to its division
+
+    def fail(*arguments: object) -> None:
+        raise ValueError("no fit")
+
+    with monkeypatch.context() as context:
+        context.setattr(study, "division_stages", fail)
+        with pytest.raises(ValueError, match="no fit"):
+            study.main(arguments)
+    assert not (run / "provenance.json").exists()  # so the arrays of the earlier run are not read
+    assert palmer._native is kernels
+
+
+def test_an_exchange_runs_on_every_division_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ran: list[Any] = []
+    monkeypatch.setattr(study, "write_exchange", lambda *arguments: ran.append(arguments))
+    study.main(["exchange", "--work", str(tmp_path), "--exchange", "E2"])
+    assert ran == [(tmp_path.resolve(), "E2", study.refimpl31.all_divisions())]
+    for divisions in ("0101,0101", "9999"):
+        with pytest.raises(SystemExit):
+            study.main(["exchange", "--work", str(tmp_path), "--exchange", "E2", "--divisions", divisions])
+    assert len(ran) == 1
 
 
 # --- the hypotheses, on made-up arrays ------------------------------------------------------------
@@ -415,6 +494,11 @@ def test_scpdsi_tools_must_be_the_pinned_commit(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(study._provenance, "snapshot", lambda repo: f"{study.KTRIPA_COMMIT}+dirty")
     with pytest.raises(SystemExit, match=study.KTRIPA_COMMIT):
         study.load_tools(tmp_path)
+    monkeypatch.setattr(study._provenance, "snapshot", lambda repo: study.KTRIPA_COMMIT)
+    monkeypatch.setattr(sys, "dont_write_bytecode", False)
+    (tmp_path / "ktripa/upstream/scpdsi_tools.py").write_text("PALMER_P = 0.897\n")
+    assert study.load_tools(tmp_path).PALMER_P == 0.897
+    assert {path.name for path in (tmp_path / "ktripa/upstream").iterdir()} == {".git", "scpdsi_tools.py"}
 
 
 def test_only_a_tag_of_this_study_is_accepted() -> None:
@@ -475,6 +559,9 @@ def test_a_comparison_writes_its_four_files_and_prints_only_where(
     assert "chain" not in (results / "metrics.json").read_text()  # never reported as output of a program
     assert documents["inputs"]["seed"] == 2018
     assert documents["inputs"]["arguments"] == {"command": "compare", "divisions": ["0101"], "prereg_tag": None}
+    assert "tests/fixture/palmer/0101/scdurfact.npy" in documents["inputs"]["inputs"]
+    effective = documents["inputs"]["effective_calibration_years"]
+    assert (effective["ktripa"], effective["wells-oracle"]) == ([1931, 1990], "unverified")
     records = study.metrics.read_metrics(results / "metrics.json")["records"]
     assert {record["row"] for record in records} == {4, 5, 6, 9, 16, 17}
     assert {record["options"]["seed"] for record in records if record["row"] == 17} == {2018}
@@ -483,6 +570,65 @@ def test_a_comparison_writes_its_four_files_and_prints_only_where(
     assert len({record["options"]["pair"] for record in records}) == 10  # every pair of the five whole-program runs
     captured = {record["options"]["stage"] for record in records if record["options"].get("source") == "exchange-E1"}
     assert captured == {"kprime", "z"}
+
+
+def test_the_records_of_a_pair_name_their_division_and_their_row(runs: Runs, monkeypatch: pytest.MonkeyPatch) -> None:
+    keys: list[tuple[int, int]] = []
+    monkeypatch.setattr(study.metrics, "median_interval", lambda values, seed, row: keys.append((seed, row)) or (0, 0))
+    divisions = [f"d{unit}" for unit in range(UNITS)]
+    library, oracle = runs["library-python/scpdsi"], runs["wells-oracle"]
+    oracle["pdsi"] = _changed(list(range(UNITS)))
+    oracle["pdsi"][0, 0] = -0.75  # the only change that touches a drought class
+    records = study.pair_records(("library-python/scpdsi", "wells-oracle"), library, oracle, divisions)
+    pdsi = [record for record in records if record["options"]["stage"] == "pdsi"]
+    shares = {record["unit"]: record["values"] for record in pdsi if record["row"] == 6}
+    assert {unit: values["share"] for unit, values in shares.items()} == {
+        "d0": 0.001, **{f"d{unit}": unit / STEPS for unit in range(1, UNITS)},
+    }  # fmt: skip
+    assert (shares["d0"]["share_touching_drought"], shares["d1"]["share_touching_drought"]) == (1.0, 0.0)
+    summaries = [record["options"] for record in pdsi if record["row"] == 17]
+    assert {(options["of_row"], options["scalar"]) for options in summaries} == {
+        *((4, key) for key in ("bias", "mae", "rmse", "r", "max_abs")),
+        (5, "d"), (6, "share"), (6, "share_touching_drought"), (9, "value"),
+    }  # fmt: skip
+    intervals = [record["options"]["of_row"] for record in records if record["row"] == 17]
+    assert keys == [(2018, row) for row in intervals]  # the bootstrap is keyed on the summarized row
+
+
+def test_a_checkout_that_changes_during_the_comparison_writes_nothing(
+    tmp_path: Path, one_division: Runs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    judge = study.verdicts
+
+    def verdicts(runs: Runs) -> Any:
+        monkeypatch.setattr(study._provenance, "snapshot", lambda repo: "moved")
+        return judge(runs)
+
+    monkeypatch.setattr(study, "verdicts", verdicts)
+    with pytest.raises(SystemExit, match="the checkout changed during the comparison"):
+        study.compare(tmp_path, ["0101"], None)
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("directory", "field", "value"),
+    [
+        ("library-python", "backend", "native"),
+        ("library-native", "backend", "python"),
+        ("ktripa", "upstream_commit", "0" * 40),
+        ("exchange-E1", "exchange", "E2"),
+        ("exchange-E1", "upstream_commit", "0" * 40),
+        ("exchange-E2", "exchange", "E1"),
+        ("exchange-E2", "library_commit", "0" * 40),
+    ],
+)
+def test_a_run_of_another_program_is_refused(
+    tmp_path: Path, one_division: Runs, directory: str, field: str, value: str
+) -> None:
+    one_division["provenance"][directory][field] = value
+    with pytest.raises(SystemExit, match=f"{directory}: recorded {field} is '{value}'"):
+        study.compare(tmp_path, ["0101"], None)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_a_stopped_or_unidentified_comparison_writes_nothing(tmp_path: Path, one_division: Runs) -> None:
@@ -575,6 +721,21 @@ def test_the_first_registration_refuses_the_original_program(
     assert list(tmp_path.iterdir()) == []
 
 
+def test_a_tagged_comparison_needs_a_clean_checkout_and_clean_runs(
+    tmp_path: Path, one_division: Runs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tagged(monkeypatch, "prereg/2018-2")
+    one_division["provenance"]["exchange-E2"]["git_dirty"] = True
+    with pytest.raises(SystemExit, match="exchange-E2: made from a modified working tree"):
+        study.compare(tmp_path, ["0101"], "prereg/2018-2")
+    one_division["provenance"]["exchange-E2"]["git_dirty"] = False
+    environment = study._provenance.environment
+    monkeypatch.setattr(study._provenance, "environment", lambda repo: {**environment(repo), "git_dirty": True})
+    with pytest.raises(SystemExit, match="comparing from a modified working tree"):
+        study.compare(tmp_path, ["0101"], "prereg/2018-2")
+    assert list(tmp_path.iterdir()) == []
+
+
 @pytest.mark.parametrize("tag", ["prereg/2018-1", "prereg/2018-2"])
 def test_a_tagged_comparison_records_the_registration(
     tmp_path: Path, one_division: Runs, monkeypatch: pytest.MonkeyPatch, tag: str
@@ -592,5 +753,7 @@ def test_a_tagged_comparison_records_the_registration(
     assert written["preregistration"] == registration
     not_run = {name for name, result in written["hypotheses"].items() if result["verdict"] == "not run"}
     assert not_run == ({"H6", "H7"} if first else set())
+    manifest = json.loads((results / "inputs.json").read_text())
+    assert manifest["absent_runs"] == (["wells-original"] if first else [])
     if first:
         assert "no tolerance is registered" in written["hypotheses"]["H7"]["reason"]
