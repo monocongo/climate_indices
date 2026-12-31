@@ -2098,8 +2098,6 @@ def _validate_stated_window(func: Callable[..., Any], parameters: Mapping[str, A
     if stated is None:
         return
     names = ("scale", "periodicity", "data_start_year", "calibration_year_initial", "calibration_year_final")
-    if any(name not in parameters for name in (*names, *(("distribution",) if stated.distributions else ()))):
-        return  # the kernel reports a missing argument
     scale, periodicity, data_start_year, initial, final = (parameters[name] for name in names)
     # the kernel checks these before its window, and a custom registration may not have
     allow_hourly = indices.Distribution.empirical in stated.distributions
