@@ -38,10 +38,11 @@ The `provenance` entry of the JSON is the record of the PDSI of division 0101, 1
 
 | Fields | Where they come from |
 | --- | --- |
-| `schema`, `schema_version`, `created`, `operation`, `software`, `backend`, `parameters`, `inputs`, `record_id` | The library always writes them. For each input array it describes the name, dimensions, shape, type, coordinate range and attributes. |
+| `schema`, `schema_version`, `created`, `operation`, `software`, `backend`, `parameters`, `inputs`, `record_id` | The library always writes them. For each xarray input it describes the role, name, dimensions, shape, type, coordinate range and attributes, says whether the array is in Dask chunks (`chunked`), and lists the records of earlier steps (`upstream`, empty here). For a single number, here the available water capacity, it gives the role, the type and the value. |
 | `identifiers` (DOI, dataset identifier, version) and `checksum` of an input | They exist only because the user gave them through `with_source`. The library copies them. It never computes the checksum and does not compare it with the data. |
 | `source` of an input | The user's `uri`; without one, xarray's own note of the file that the data was opened from. A local path is reduced to its file name. A remote URL is kept without user information, query and fragment. |
 
+- The table covers the fields of this record. An input can also have `dataset_attributes`: global attributes of its dataset, given through `with_source` or by the command line.
 - `backend` says whether the Rust extension is available. It does not say which kernel ran.
 - The script gave each series the identifier and version of the committed fixture, and a SHA-256 that it computed itself. It gave no DOI, and no nClimDiv version, because the fixture's own record (`tests/fixture/palmer/provenance.json`) states neither.
 - `created` and `record_id` change with every run, so the test compares neither.
