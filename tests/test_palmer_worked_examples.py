@@ -8,6 +8,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import numpy as np
 import pytest
 
 from climate_indices import provenance
@@ -42,6 +43,26 @@ def test_only_the_fifth_month_is_overwritten() -> None:
     assert [row["month"] for row in months if row["pdsi_old_rule"] != row["pdsi_library"]] == [5]
     assert (months[4]["pdsi_library"], months[4]["pdsi_old_rule"]) == (1.0, -0.618839)
     assert all(row["pdsi_before_final_write"] == row["pdsi_library"] for row in months)
+
+
+def test_the_old_rule_changes_the_months_that_the_fixture_record_names(study: ModuleType) -> None:
+    """Mechanism F on real data: the #1665 fix changed PDSI and PHDI in as many months as the fixture's record says.
+
+    The six-month example holds back one month only, so it cannot tell the last run's length from a running maximum.
+    """
+    old: Any = study._tools().build_pdi_variant(("F",))
+    divisions = sorted(path for path in study.FIXTURE.iterdir() if path.is_dir())
+    z, pdsi, phdi = (
+        np.stack([np.load(path / f"{name}.npy") for path in divisions], axis=1) for name in ("zindex", "pdsi", "phdi")
+    )
+    result = old.calculate(z.reshape(-1, 12, len(divisions)), old.PdiDurationFactors.from_defaults())
+    counts = []
+    for computed, committed in ((result.pdsi, pdsi), (result.phdi, phdi)):
+        changed = np.abs(np.asarray(computed).reshape(z.shape) - committed) > 5e-5  # the fixture's own tolerance
+        counts.append((int(changed.sum()), int(changed.any(axis=0).sum())))
+    assert counts == [(177, 51), (24, 14)]
+    notes = json.loads((study.FIXTURE / "provenance.json").read_text(encoding="utf-8"))["notes"]
+    assert "pdsi.npy changed for 177 months in 51 divisions and phdi.npy for 24 in 14 (both #1665)" in notes
 
 
 def test_calibration_zeros_match_the_record(study: ModuleType) -> None:

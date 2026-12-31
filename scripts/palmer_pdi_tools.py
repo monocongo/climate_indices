@@ -92,8 +92,9 @@ MECHANISMS: dict[str, list[tuple[str, str, int]]] = {
             1,
         ),
     ],
-    # the end of the record flushes up to k8max, a high-water mark no assignment resets, and not only the k8 months
-    # still open, as in pdi.f and in the library before #1665. Each month keeps its own PMDI, unlike before #1666
+    # the end of the record writes the last k8max months held back and not only the k8 still open, as in pdi.f and in the
+    # library before #1665. k8max is the length of the last run of held-back months; settling a spell does not reset it.
+    # Each month keeps its own PMDI, unlike before #1666
     "F": [
         ("    k8: np.ndarray\n", "    k8: np.ndarray\n    k8max: np.ndarray\n", 1),
         (
