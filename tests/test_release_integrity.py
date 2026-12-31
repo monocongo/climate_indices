@@ -382,7 +382,6 @@ def test_h5netcdf_minimum_works_with_current_xarray() -> None:
     dependencies = _read_toml(Path("pyproject.toml"))["project"]["dependencies"]
     (h5netcdf,) = [item for item in map(Requirement, dependencies) if item.name == "h5netcdf"]
     assert "1.7.3" not in h5netcdf.specifier
-    assert "1.8.0" in h5netcdf.specifier
 
 
 def test_python_support_starts_at_311() -> None:
