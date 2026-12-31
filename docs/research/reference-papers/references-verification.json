@@ -1,5 +1,5 @@
 {
-  "issued": "2026-11-22",
+  "issued": "2026-12-31",
   "source": "Crossref REST API, api.crossref.org/works/{doi}, for entries with a doi; the publisher, agency or library page named by record_url otherwise",
   "entries": {
     "adams2018": {
@@ -27,7 +27,7 @@
       "volume": "16",
       "issue": "4",
       "pages": "102-122",
-      "checked": "2026-11-22",
+      "checked": "2026-12-31",
       "note": "The R Journal article page read 2026-11-22 dates the article 2024-12-31 and Crossref registers the issue on 2025-07-14, so the entry cites the article year 2024 and this record keeps the registered date.",
       "cited_year": "2024"
     },
@@ -42,7 +42,7 @@
       "volume": "23",
       "issue": "7",
       "pages": "1100-1109",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "begueria2014": {
       "check": "crossref",
@@ -55,7 +55,7 @@
       "volume": "34",
       "issue": "10",
       "pages": "3001-3023",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "bourgault2023": {
       "check": "crossref",
@@ -68,7 +68,7 @@
       "volume": "8",
       "issue": "85",
       "pages": "5415",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "carbone2018": {
       "check": "crossref",
@@ -81,7 +81,7 @@
       "volume": "38",
       "issue": "S1",
       "pages": null,
-      "checked": "2026-11-22",
+      "checked": "2026-12-31",
       "note": "Neither the Crossref record nor the OpenAlex record (api.openalex.org/works/https://doi.org/10.1002/joc.5393, read 2026-11-22) carries a page range or an article number for this article."
     },
     "dai2011": {
@@ -95,7 +95,7 @@
       "volume": "116",
       "issue": "D12",
       "pages": "D12115",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "farahmand2015": {
       "check": "crossref",
@@ -108,7 +108,7 @@
       "volume": "76",
       "issue": null,
       "pages": "140-145",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "ficklin2015": {
       "check": "crossref",
@@ -121,7 +121,7 @@
       "volume": "85",
       "issue": null,
       "pages": "136-141",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "guttman1999": {
       "check": "crossref",
@@ -134,7 +134,7 @@
       "volume": "35",
       "issue": "2",
       "pages": "311-322",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "heddinghaus1991": {
       "check": "record",
@@ -142,6 +142,19 @@
       "record_states": "Conference preprint with no DOI and no publisher record: Preprints of the 7th Conference on Applied Climatology, Salt Lake City, Utah, 10-13 September 1991, American Meteorological Society, pp. 242-246; authors Heddinghaus and Sabol. Venue, place, date and the first page 242 read from the citing work Munson et al. (2013), Ecology 94(9), 2030-2041, doi:10.1890/12-1586.1; the end page 246, the second author Sabol and the 'Preprints' wording read from the citing work Ma et al. (2014), Hydrological Processes 28(23), 5645-5661, doi:10.1002/hyp.10063; both Crossref records were read.",
       "year": "1991",
       "checked": "2026-11-22"
+    },
+    "heim2002": {
+      "check": "crossref",
+      "doi": "10.1175/1520-0477-83.8.1149",
+      "title": "A Review of Twentieth-Century Drought Indices Used in the United States",
+      "first_author_family": "Heim",
+      "issued": "2002-08",
+      "published_print": "2002-08",
+      "container": "Bulletin of the American Meteorological Society",
+      "volume": "83",
+      "issue": "8",
+      "pages": "1149-1166",
+      "checked": "2026-12-31"
     },
     "hobbins2016": {
       "check": "crossref",
@@ -154,7 +167,7 @@
       "volume": "17",
       "issue": "6",
       "pages": "1745-1761",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "hoffmann2020": {
       "check": "crossref",
@@ -167,7 +180,20 @@
       "volume": "125",
       "issue": "18",
       "pages": "e2019JD031946",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
+    },
+    "irving2016": {
+      "check": "crossref",
+      "doi": "10.1175/bams-d-15-00010.1",
+      "title": "A Minimum Standard for Publishing Computational Results in the Weather and Climate Sciences",
+      "first_author_family": "Irving",
+      "issued": "2016-07-01",
+      "published_print": "2016-07-01",
+      "container": "Bulletin of the American Meteorological Society",
+      "volume": "97",
+      "issue": "7",
+      "pages": "1149-1158",
+      "checked": "2026-12-31"
     },
     "jacobi2013": {
       "check": "crossref",
@@ -180,7 +206,7 @@
       "volume": "49",
       "issue": "9",
       "pages": "6086-6089",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "karl1986": {
       "check": "crossref",
@@ -193,7 +219,7 @@
       "volume": "25",
       "issue": "1",
       "pages": "77-86",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "laimighofer2022": {
       "check": "crossref",
@@ -206,7 +232,7 @@
       "volume": "613",
       "issue": null,
       "pages": "128385",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "mckee1993": {
       "check": "record",
@@ -233,7 +259,7 @@
       "volume": "24",
       "issue": "9",
       "pages": "4541-4565",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "rhee2007": {
       "check": "crossref",
@@ -246,7 +272,7 @@
       "volume": "20",
       "issue": "24",
       "pages": "6033-6044",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "spade2020": {
       "check": "crossref",
@@ -259,7 +285,7 @@
       "volume": "59",
       "issue": "9",
       "pages": "1469-1480",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "stagge2015": {
       "check": "crossref",
@@ -272,7 +298,7 @@
       "volume": "35",
       "issue": "13",
       "pages": "4027-4040",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "vanderschrier2013": {
       "check": "crossref",
@@ -285,7 +311,7 @@
       "volume": "118",
       "issue": "10",
       "pages": "4025-4048",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "vicente-serrano2010": {
       "check": "crossref",
@@ -298,7 +324,7 @@
       "volume": "23",
       "issue": "7",
       "pages": "1696-1718",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "vonk2023comparison": {
       "check": "record",
@@ -318,7 +344,7 @@
       "volume": "10",
       "issue": "111",
       "pages": "8454",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "vose2014": {
       "check": "crossref",
@@ -331,7 +357,7 @@
       "volume": "53",
       "issue": "5",
       "pages": "1232-1251",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "vremec2024": {
       "check": "crossref",
@@ -344,7 +370,7 @@
       "volume": "17",
       "issue": "18",
       "pages": "7083-7103",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "wells2003": {
       "check": "record",
@@ -364,7 +390,7 @@
       "volume": "17",
       "issue": "12",
       "pages": "2335-2351",
-      "checked": "2026-11-22"
+      "checked": "2026-12-31"
     },
     "wmo1090": {
       "check": "record",

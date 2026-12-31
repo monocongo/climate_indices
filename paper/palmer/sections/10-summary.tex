@@ -1,18 +1,25 @@
-% budget: 296
+% budget: 334
 % ledger-allow: 1895 2022 0.05
 % Sources: the sections above; no new claim.
 \section{Summary}\label{sec:summary}
-Given identical moisture anomalies and Palmer's duration factors, two established recursions placed \ledger{diverge-category-months} division-months in different categories; this pairing is not the published self-calibrating index.
-The threshold for establishing a spell accounted for most disagreements, and a small difference in the abatement rule produced the largest one.
-Results from \texttt{pdi.f} can depend on the order in which divisions are processed, although neither the operational product nor NCEI's later program shows this.
-The size of these effects is not evident from the published equations. Source code that could be read, run and modified made it possible to measure them and to trace most of them.
+The scientific value of a drought index depends on rigorous engineering of the software that computes it, as the Palmer indices show.
 
-The open implementation reproduced much of the published arithmetic. In a post hoc test with NCEI's published inputs and PE formula, it matched the operational product to within rounding in every division and month from 1895 to 2022.
-On the older inputs, most PDSI departures above 0.05 came from the version of one input file, not from the code.
-Its Python and Rust paths met the numerical contract on all tested platforms, and it completed a continental grid.
-Its main contribution is transparency: with public code, tests and statement-level provenance, a difference can be traced to a statement, discussed and, where needed, corrected. The same applies to our own code, whose end-of-record handling changed through this work.
+First, open-source code allows an operational record to be verified.
+In a post hoc test on NCEI's published inputs, the library matched the product to within rounding in every division and month from 1895 to 2022.
+On older inputs, most PDSI departures above 0.05 came from the version of one input file, not from the code.
+
+Second, details of implementation propagate to the published values.
+In the last two years of the record, the period most relevant to current decisions, the product follows a rule that overwrites months already resolved.
+Given identical moisture anomalies and Palmer's duration factors, two established recursions placed \ledger{diverge-category-months} division-months in different categories.
+Results from \texttt{pdi.f} can depend on the order of the divisions, although neither the product nor NCEI's later program shows this.
+None of these effects is apparent from the published equations.
+
+Third, the same scrutiny improves the library itself.
+Earlier releases of the library shared two end-of-record defects with \texttt{pdi.f}, which the comparison exposed and we corrected.
+Because the code, tests and provenance are public, a discrepancy can be traced to a statement and corrected. We therefore regard rigorous engineering of index software as a scientific contribution in its own right, because it strengthens the evidence on which subsequent studies depend.
+Openness did not limit use: the Python and Rust paths met the numerical contract on all tested platforms, and the library completed a continental grid.
 
 In support of the agencies and developers who maintain these indices, we suggest three practices.
 The first is to publish the code, input files and versions behind each product, and to note where the operational code differs.
-The second is to record the recursion, end-of-record rule, input retrievals, calibration period and spatial aggregation.
+The second is to record, in the dataset itself, the recursion, end-of-record rule, input retrievals, calibration period and spatial aggregation.
 The third, where decisions depend on drought categories, is to check individual transitions, which an aggregate error or correlation can conceal.

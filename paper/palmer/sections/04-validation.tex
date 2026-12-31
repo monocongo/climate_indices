@@ -1,4 +1,4 @@
-% budget: 1910
+% budget: 1943
 % Sources: tests/fixture/palmer_literature/README.md, VALIDATION.md, docs/research/reference-papers/pdi-f-fidelity.md, docs/research/reference-papers/palmer-comparison.md.
 % Figure 2 (#1895) and Table 5 use the stored post hoc pdi.f per-process results.
 % #1942 is the later build that isolates the pdi.f carry-over. The comparison on NCEI's inputs and the variants of JonKing93/pdsi are in palmer-matched-inputs.md.
@@ -9,6 +9,7 @@ Printed worked examples give stage-level evidence.
 On the registered inputs, the operational nClimDiv product gives qualified independent external-product validation.
 The public \texttt{pdi.f} and one further implementation give a cross-implementation comparison, pre-registered under the tag \texttt{prereg/1633-1} before the runs.
 Tables~\ref{tab:implementations} and~\ref{tab:hypotheses} list the runs and the registered hypotheses, Tables~\ref{tab:first-stage} and~\ref{tab:agreement} the stage and final differences, and Table~\ref{tab:pdi-per-process} the process configurations. Table~\ref{tab:nclimdiv-inputs} gives a post hoc comparison on NCEI's inputs.
+For the divisional comparison the calibration period is \ledger{calibration-start}--\ledger{calibration-end}, the period that NCEI documents for its divisional product (\texttt{divisional-readme.txt}).
 For the ``same class'' criterion, the maximum absolute difference must not exceed \ledger{perproc-tolerance} in any division, with matching missing values.
 
 \subsection{Printed worked examples}
@@ -39,6 +40,7 @@ This is stage-level evidence, not a full-series validation from climate data.
 \subsection{The operational nClimDiv product}
 Given the temperature and precipitation to \ledger{matched-last-month}, the constants and the PE formula that NCEI has published, the library matches the PDSI, PHDI, PMDI and Z-Index of the nClimDiv monthly files to within rounding in each of the \ledger{matched-months} division-months from 1895 to 2022 (Table~\ref{tab:nclimdiv-inputs}).
 No difference exceeds 0.0051; in \ledger{matched-rounding-pdsi} PDSI months the library's value lies just past a rounding boundary and rounds to the next hundredth.
+The match also indicates that the product keeps to its documented calibration period.
 The comparison takes NCEI's PE inputs as given, so it tests the water balance, the coefficients and the recursion, but not PE.
 It is post hoc: we knew the outcome from an earlier check.
 Over the whole record the PDSI differs in \ledger{matched-late-pdsi} months and the PHDI in \ledger{matched-late-phdi}, all in the last two years, where the product follows the end-of-record rule of \texttt{pdi\_v2.f90}, not ours (Section~\ref{sec:implementation}).

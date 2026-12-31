@@ -1,4 +1,4 @@
-% budget: 358
+% budget: 349
 % The grid timing settings are from benchmarks/README.md.
 % ledger-allow: 1991 2020
 % Sources: docs/research/reference-papers/palmer-performance.md.
@@ -23,8 +23,7 @@ With \ledger{perf-grid-blocks-64} blocks Rust continued to gain through eight th
 The experiment did not separate core scheduling from memory pressure or measure time spent holding the interpreter lock.
 
 For the same divisional workload, the median times were \ledger{perf-pdi-f-short}~s for the public Fortran program, \ledger{perf-jonking93}~s for the MATLAB tool under Octave and \ledger{perf-sibada-short}~s for the standard calculation in the R package \texttt{Sibada/scPDSI} (\url{https://github.com/Sibada/scPDSI/tree/10f8c3b20465fca0547f2df60e2759d61d3d66b3}).
-These comparisons describe the tested configurations. The unoptimized Fortran timing includes process startup and text input and output, Octave ran under emulation, and the programs use different spell rules.
-Those differences prevent interpreting the times as a ranking of languages.
+The unoptimized Fortran timing includes process startup and text input and output, Octave ran under emulation, and the programs use different spell rules, so the times do not rank the languages.
 
 \begin{table}[htbp]
 \caption{Performance of \texttt{pdsi()}: vectorization, the compiled kernel and other implementations.}\label{tab:performance}
