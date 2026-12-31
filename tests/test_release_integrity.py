@@ -377,6 +377,14 @@ def test_core_dependencies_install_an_hdf5_library(python: str) -> None:
     assert installed & {"h5py", "netCDF4"}, f"no HDF5 library in a plain install on Python {python}"
 
 
+def test_h5netcdf_minimum_works_with_current_xarray() -> None:
+    """From 2026.9.0 xarray calls Variable.filters(), which h5netcdf has only from 1.8.0 (#2052)."""
+    dependencies = _read_toml(Path("pyproject.toml"))["project"]["dependencies"]
+    (h5netcdf,) = [item for item in map(Requirement, dependencies) if item.name == "h5netcdf"]
+    assert "1.7.3" not in h5netcdf.specifier
+    assert "1.8.0" in h5netcdf.specifier
+
+
 def test_python_support_starts_at_311() -> None:
     """Metadata and analysis tools must reject the retired Python 3.10 baseline."""
     pyproject = _read_toml(Path("pyproject.toml"))
