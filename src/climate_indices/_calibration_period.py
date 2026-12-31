@@ -4,15 +4,17 @@ Every fitted or ranked index turns a requested Calibration Period (inclusive
 calendar years) into a row slice of an array folded to ``(years, periods, ...)``.
 This module owns coordinate inference, the single-series non-NaN sample check,
 and the two policies an index can apply to a window the record does not cover:
-``"clamp"`` it to the whole record, or ``"reject"`` it. Each index names its policy at its call site. A reversed window
+``"clamp"`` it to the whole record, or ``"reject"`` it. A kernel states its policy once, with
+:func:`calibration_policy`, so a caller can check a window before the kernel runs. A reversed window
 (start year after end year) is rejected under both, since no policy can give it a
 meaning (#1231).
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar
 
 import numpy as np
 import numpy.typing as npt
@@ -24,6 +26,44 @@ from climate_indices.exceptions import InsufficientDataError, InvalidArgumentErr
 MIN_CALIBRATION_YEARS = 30
 
 CalibrationPolicy = Literal["clamp", "reject"]
+
+# every distribution fit clamps, so every index built on one does too
+FIT_POLICY: CalibrationPolicy = "clamp"
+
+_Kernel = TypeVar("_Kernel", bound=Callable[..., Any])
+
+
+@dataclass(frozen=True)
+class StatedCalibration:
+    """What a kernel states with :func:`calibration_policy`."""
+
+    policy: CalibrationPolicy
+    distributions: tuple[Any, ...] = ()
+
+
+_KERNEL_CALIBRATIONS: list[tuple[Callable[..., Any], StatedCalibration]] = []
+
+
+def calibration_policy(policy: CalibrationPolicy, distributions: tuple[Any, ...] = ()) -> Callable[[_Kernel], _Kernel]:
+    """State how the decorated kernel treats a window the record does not cover.
+
+    ``distributions`` are the members its ``distribution`` argument accepts, for a kernel that has one:
+    it checks them before the window, so a caller that checks the window first must check them too.
+
+    The kernel is returned unchanged and recorded by identity, so a wrapper around it states no
+    policy of its own, even one that copies its attributes with :func:`functools.wraps`.
+    """
+
+    def register(kernel: _Kernel) -> _Kernel:
+        _KERNEL_CALIBRATIONS.append((kernel, StatedCalibration(policy, distributions)))
+        return kernel
+
+    return register
+
+
+def kernel_calibration(kernel: Callable[..., Any]) -> StatedCalibration | None:
+    """What ``kernel`` states, or None for a kernel that states nothing."""
+    return next((stated for known, stated in _KERNEL_CALIBRATIONS if known is kernel), None)
 
 
 class CalibrationPeriodError(InvalidArgumentError, ValueError):
@@ -201,6 +241,25 @@ def resolve_calibration_period(
     else:
         calibration_end_year = min(calibration_end_year, data_end_year)
     return CalibrationPeriod(calibration_start_year, calibration_end_year, calibration_start_year - data_start_year)
+
+
+def resolve_unfolded_calibration_period(
+    data_start_year: int,
+    n_steps: int,
+    period_length: int,
+    calibration_start_year: int,
+    calibration_end_year: int,
+    *,
+    policy: CalibrationPolicy,
+) -> CalibrationPeriod:
+    """Resolve a window against a time axis of ``n_steps`` that is not folded into years yet.
+
+    As when the series is folded, a trailing partial year counts as a year.
+    """
+    n_years = -(-n_steps // period_length)
+    return resolve_calibration_period(
+        data_start_year, n_years, calibration_start_year, calibration_end_year, policy=policy
+    )
 
 
 def _reject_uncovered(data_start_year: int, data_end_year: int, start_year: int, end_year: int) -> None:

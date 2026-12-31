@@ -19,6 +19,7 @@ import numpy.typing as npt
 import xarray as xr
 
 from climate_indices import compute
+from climate_indices._calibration_period import FIT_POLICY, calibration_policy
 from climate_indices.cf_metadata_registry import CF_METADATA
 from climate_indices.drought import indices
 from climate_indices.energy._xarray import STANDARDIZED_VALIDATORS, apply_standardized
@@ -152,6 +153,7 @@ def _validate_distribution(distribution: indices.Distribution) -> None:
         )
 
 
+@calibration_policy(FIT_POLICY, (indices.Distribution.empirical,))
 def _srli_numpy(
     values: np.ndarray,
     scale: int,

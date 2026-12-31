@@ -22,7 +22,7 @@ import numpy as np
 import scipy.stats
 
 from climate_indices import _native_backend
-from climate_indices._calibration_period import resolve_calibration_period
+from climate_indices._calibration_period import FIT_POLICY, resolve_calibration_period
 from climate_indices._distributions import gamma
 from climate_indices._distributions._mixture import missing_where_zero_mass_undefined, mix, place_zeros
 from climate_indices._distributions._scale import to_output_scale
@@ -247,7 +247,7 @@ def resolve(
                 parameters[name] = parameter
     elif parameters["prob_zero"] is None or parameters["prob_one"] is None:
         period = resolve_calibration_period(
-            data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
+            data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy=FIT_POLICY
         )
         compute._warn_if_calibration_clamped(
             (period.start_year, period.end_year),

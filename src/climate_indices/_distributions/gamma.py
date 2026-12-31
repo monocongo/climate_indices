@@ -17,7 +17,7 @@ import scipy.special
 import scipy.stats
 
 from climate_indices import _native_backend
-from climate_indices._calibration_period import resolve_calibration_period
+from climate_indices._calibration_period import FIT_POLICY, resolve_calibration_period
 from climate_indices._distributions._mixture import (
     missing_where_zero_mass_undefined,
     mix,
@@ -196,7 +196,7 @@ def resolve(
     probabilities_of_zero = params.get("prob_zero")
     if probabilities_of_zero is None:
         period = resolve_calibration_period(
-            data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
+            data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy=FIT_POLICY
         )
         # a fit has already warned about a clamped period
         if not fitted:

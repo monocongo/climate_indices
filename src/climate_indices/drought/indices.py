@@ -13,7 +13,14 @@ import scipy.stats
 import structlog.stdlib
 
 from climate_indices import _distributions, compute, lmoments
-from climate_indices._calibration_period import CalibrationPeriod, CalibrationPolicy, resolve_calibration_period
+from climate_indices._calibration_period import (
+    FIT_POLICY,
+    CalibrationPeriod,
+    CalibrationPolicy,
+    calibration_policy,
+    resolve_calibration_period,
+    resolve_unfolded_calibration_period,
+)
 from climate_indices._distributions._scale import map_non_normal_scale
 from climate_indices.drought import eto
 from climate_indices.exceptions import (
@@ -80,6 +87,17 @@ _PCI_MONTH_STARTS: dict[int, np.ndarray] = {
 }
 
 
+# the distributions each fitting index accepts; a surface without its own set takes the first
+_DEFAULT_DISTRIBUTIONS = (Distribution.gamma, Distribution.pearson)
+_STANDARDIZED_INDEX_DISTRIBUTIONS = (
+    Distribution.gamma,
+    Distribution.pearson,
+    Distribution.empirical,
+    Distribution.beta,
+)
+_SPEI_DISTRIBUTIONS = (Distribution.gamma, Distribution.pearson, Distribution.loglogistic, Distribution.gev)
+
+
 def _validate_scale(scale: int, periodicity: compute.Periodicity) -> None:
     """Validate that scale is an integer within the valid range for the periodicity.
 
@@ -117,7 +135,7 @@ def _validate_scale(scale: int, periodicity: compute.Periodicity) -> None:
 
 def _validate_distribution(
     distribution: Distribution,
-    allowed: tuple[Distribution, ...] = (Distribution.gamma, Distribution.pearson),
+    allowed: tuple[Distribution, ...] = _DEFAULT_DISTRIBUTIONS,
 ) -> None:
     """Validate that distribution is a Distribution enum member allowed on this surface.
 
@@ -304,6 +322,11 @@ def _hastings_inverse_normal(probability: np.ndarray) -> np.ndarray:
     return cast(np.ndarray, z)
 
 
+# eddi() and percentage_of_normal() fit nothing, and never compute on years the caller did not ask for
+_UNFITTED_POLICY: CalibrationPolicy = "reject"
+
+
+@calibration_policy(_UNFITTED_POLICY)
 def eddi(
     pet_values: np.ndarray,
     scale: int,
@@ -393,7 +416,7 @@ def eddi(
             data_start_year,
             calibration_year_initial,
             calibration_year_final,
-            policy="reject",
+            policy=_UNFITTED_POLICY,
         )
 
         # an all-missing block is returned as it arrived, as the preparation seam
@@ -500,13 +523,13 @@ def _resolve_unfolded_window(
 
     An all-missing input is returned without being folded, so its window can only be
     checked from the time axis: a 1-D or 2-D series is measured by its length and a
-    time-major block by its first axis. As when the series is folded, a trailing
-    partial year counts as a year.
+    time-major block by its first axis.
     """
     n_steps = values.shape[0] if values.ndim > 2 else values.size
-    return resolve_calibration_period(
+    return resolve_unfolded_calibration_period(
         data_start_year,
-        -(-n_steps // periodicity.period_length),
+        n_steps,
+        periodicity.period_length,
         calibration_year_initial,
         calibration_year_final,
         policy=policy,
@@ -529,7 +552,7 @@ def _standardized_index_pipeline(
     spatial_time_major: bool = False,
     output_scale: compute.OutputScale = "normal",
     zero_handling: compute.ZeroHandling = "classic",
-    allowed_distributions: tuple[Distribution, ...] = (Distribution.gamma, Distribution.pearson),
+    allowed_distributions: tuple[Distribution, ...] = _DEFAULT_DISTRIBUTIONS,
     clip_negatives: bool = True,
     fallback_to_gamma: bool = True,
     preprocess: Callable[[np.ndarray], np.ndarray] | None = None,
@@ -651,7 +674,7 @@ def _standardized_index_pipeline(
                 data_start_year,
                 calibration_year_initial,
                 calibration_year_final,
-                policy="clamp",
+                policy=FIT_POLICY,
             )
             _log_calculation_completed(log, t0, values.shape, memory_metrics)
             return values
@@ -689,6 +712,7 @@ def _standardized_index_pipeline(
         raise
 
 
+@calibration_policy(FIT_POLICY, _STANDARDIZED_INDEX_DISTRIBUTIONS)
 def standardized_index(
     values: np.ndarray,  # NOSONAR (S107) the public API exposes each standardization option as a keyword
     scale: int,
@@ -846,7 +870,7 @@ def standardized_index(
         output_scale=output_scale,
         zero_handling=zero_handling,
         aggregation=aggregation,
-        allowed_distributions=(Distribution.gamma, Distribution.pearson, Distribution.empirical, Distribution.beta),
+        allowed_distributions=_STANDARDIZED_INDEX_DISTRIBUTIONS,
         # beta must see the raw values: clipping a negative to a zero would count it in
         # the zero mass and standardize a different series, so the beta fit's support
         # check raises instead (ADR-0019, decision 3; ADR-0024, decision 4)
@@ -856,6 +880,7 @@ def standardized_index(
     )
 
 
+@calibration_policy(FIT_POLICY, _DEFAULT_DISTRIBUTIONS)
 def fit_diagnostics(
     values: np.ndarray,
     scale: int,
@@ -909,7 +934,7 @@ def fit_diagnostics(
     # validate arguments
     _validate_periodicity(periodicity)
     _validate_scale(scale, periodicity)
-    _validate_distribution(distribution, (Distribution.gamma, Distribution.pearson))
+    _validate_distribution(distribution)
 
     log = _logger.bind(
         index_type="fit_diagnostics",
@@ -955,6 +980,7 @@ def fit_diagnostics(
         raise
 
 
+@calibration_policy(FIT_POLICY, _DEFAULT_DISTRIBUTIONS)
 def spi(
     values: np.ndarray,
     scale: int,
@@ -1100,6 +1126,7 @@ def _spei_water_balance(precips_mm: np.ndarray, pet_mm: np.ndarray) -> np.ndarra
     return series_balance
 
 
+@calibration_policy(FIT_POLICY, _SPEI_DISTRIBUTIONS)
 def spei(
     precips_mm: np.ndarray,
     pet_mm: np.ndarray,
@@ -1204,8 +1231,6 @@ def spei(
 # SPAI subtracts each calendar period's calibration mean and fits one distribution to
 # the anomalies of every period pooled (#1480); gamma's positive support cannot hold a
 # signed anomaly
-_SPEI_DISTRIBUTIONS = (Distribution.gamma, Distribution.pearson, Distribution.loglogistic, Distribution.gev)
-
 _SPAI_DISTRIBUTIONS = (Distribution.t_location_scale, Distribution.pearson, Distribution.normal)
 
 # one calibration value per calendar period leaves every anomaly exactly zero, so the
@@ -1342,6 +1367,7 @@ def _resolve_spai_parameters(
     return resolved
 
 
+@calibration_policy(FIT_POLICY, _SPAI_DISTRIBUTIONS)
 def _spai(
     values: np.ndarray,
     scale: int,
@@ -1382,6 +1408,14 @@ def _spai(
         # for a time-major block, and the unfolded input when everything is missing
         scaled = compute.prepare_scaled(values, scale, periodicity, spatial_time_major=spatial_time_major)
         if input_all_missing:
+            _resolve_unfolded_window(
+                scaled,
+                periodicity,
+                data_start_year,
+                calibration_year_initial,
+                calibration_year_final,
+                policy=FIT_POLICY,
+            )
             # an incomplete or non-broadcastable parameter set is a configuration error
             # whatever the input holds, so it is rejected before the early return
             _resolve_spai_parameters(
@@ -1390,21 +1424,13 @@ def _spai(
                 periodicity.period_length,
                 tuple(scaled.shape[1:]) if scaled.ndim > 2 else (),
             )
-            _resolve_unfolded_window(
-                scaled,
-                periodicity,
-                data_start_year,
-                calibration_year_initial,
-                calibration_year_final,
-                policy="clamp",
-            )
             _log_calculation_completed(log, t0, scaled.shape, memory_metrics)
             return scaled
 
         years, periods, *cells_shape = scaled.shape
         folded = scaled.reshape(years, periods, -1)
         period = resolve_calibration_period(
-            data_start_year, years, calibration_year_initial, calibration_year_final, policy="clamp"
+            data_start_year, years, calibration_year_initial, calibration_year_final, policy=FIT_POLICY
         )
         if period.n_years < _SPAI_MIN_CALIBRATION_YEARS:
             raise InsufficientDataError(
@@ -1674,6 +1700,7 @@ def percentage_of_normal(  # ty: ignore[inconsistent-overload-implementation]
 
 # The decorator translates legacy keywords before this canonical implementation binds,
 # which is why the overloads above suppress ty's overload-implementation check.
+@calibration_policy(_UNFITTED_POLICY)
 @_pnp_calibration_alias
 def percentage_of_normal(
     values: np.ndarray,
@@ -1775,7 +1802,7 @@ def percentage_of_normal(
             data_start_year,
             calibration_start_year,
             calibration_end_year,
-            policy="reject",
+            policy=_UNFITTED_POLICY,
         )
 
         # bypass processing if all values are masked, or when a spatial block is all

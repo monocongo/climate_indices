@@ -166,16 +166,9 @@ _wrapped_eddi = xarray_adapter(
     validate_calibration_sample=False,
 )(indices.eddi)
 
-# the four families the generic seam fits, as asserted by indices.standardized_index
-_STANDARDIZED_INDEX_DISTRIBUTIONS = (
-    Distribution.gamma,
-    Distribution.pearson,
-    Distribution.empirical,
-    Distribution.beta,
-)
 _STANDARDIZED_INDEX_VALIDATORS = (
     *_STANDARDIZED_TEMPORAL_VALIDATORS,
-    lambda args: indices._validate_distribution(args["distribution"], _STANDARDIZED_INDEX_DISTRIBUTIONS),
+    lambda args: indices._validate_distribution(args["distribution"], indices._STANDARDIZED_INDEX_DISTRIBUTIONS),
     lambda args: indices._validate_hourly_distribution(args["periodicity"], args["distribution"]),
     lambda args: compute.validate_output_scale(args["output_scale"]),
     lambda args: compute._validate_zero_handling(args["zero_handling"]),

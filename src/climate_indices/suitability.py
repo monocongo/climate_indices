@@ -39,8 +39,10 @@ import xarray as xr
 
 from climate_indices import __version__, _distributions, compute, provenance, utils
 from climate_indices._calibration_period import (
+    FIT_POLICY,
     MIN_CALIBRATION_YEARS,
     CalibrationPeriod,
+    calibration_policy,
     python_year,
     resolve_calibration_period,
 )
@@ -73,6 +75,7 @@ from climate_indices.xarray_adapter import (
     _infer_periodicity,
     _infer_temporal_parameters,
     _OutputProvenance,
+    _reject_lazy_window,
     _resolve_calendar_plan,
     _spatial_kernel_call,
     _SpatialOutput,
@@ -1332,6 +1335,7 @@ def _warn_short_sample(n: np.ndarray, period: CalibrationPeriod) -> None:
         )
 
 
+@calibration_policy(FIT_POLICY)
 def _compare_numpy(
     values: np.ndarray,  # NOSONAR (S107) mirrors the public keywords, which the temporal-inference helpers bind against
     scale: int,
@@ -1390,7 +1394,7 @@ def _compare_numpy(
     if not require_valid:
         scaled = _shape_all_missing(scaled, prepared, periodicity, spatial_time_major)
     period = resolve_calibration_period(
-        data_start_year, scaled.shape[0], calibration_year_initial, calibration_year_final, policy="clamp"
+        data_start_year, scaled.shape[0], calibration_year_initial, calibration_year_final, policy=FIT_POLICY
     )
     sample = scaled[period.rows, ...]
     if gof.bh_adjust and sample.ndim == 2 and summarize:
@@ -1906,6 +1910,9 @@ def _compare_xarray(
     if gof.statistics and cell_dims:
         reserved.update(_across_cell_output_names(gof))
     _reject_output_name_clashes(reserved, time_dim, input_da, pet_da)
+    _reject_lazy_window(
+        _compare_numpy, input_da, pet_da, parameters=provided, calendar_plan=calendar_plan, time_dim=time_dim
+    )
 
     first_year, last_year = _effective_calibration_years(
         input_da[time_dim],
@@ -2391,7 +2398,11 @@ def _pit_calibration_period(
     _indices._validate_scale(scale, periodicity)
     initial, final = calibration_years
     return resolve_calibration_period(
-        first, last - first + 1, first if initial is None else initial, last if final is None else final, policy="clamp"
+        first,
+        last - first + 1,
+        first if initial is None else initial,
+        last if final is None else final,
+        policy=FIT_POLICY,
     )
 
 

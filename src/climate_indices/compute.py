@@ -16,8 +16,8 @@ import scipy.stats
 from structlog.stdlib import BoundLogger
 
 from climate_indices import _distributions, _native_backend, utils
+from climate_indices._calibration_period import FIT_POLICY, CalibrationPeriod, resolve_calibration_period
 from climate_indices._calibration_period import MIN_CALIBRATION_YEARS as MIN_CALIBRATION_YEARS
-from climate_indices._calibration_period import CalibrationPeriod, resolve_calibration_period
 from climate_indices.exceptions import (
     CalibrationPeriodClampedWarning,
     DistributionFittingError,
@@ -625,7 +625,7 @@ def _calibration_block(
         values = reshape_values(values, periodicity)
         time_steps_per_year = validate_values_shape(values)
     period = resolve_calibration_period(
-        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
+        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy=FIT_POLICY
     )
     calibration_values = values[period.rows, ...]
 
@@ -1596,7 +1596,7 @@ def gamma_parameters(
 
     # use the full period of record when the record does not cover the calibration period
     period = resolve_calibration_period(
-        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
+        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy=FIT_POLICY
     )
 
     # get the values for the current calendar time step
@@ -1729,7 +1729,7 @@ def beta_parameters(
 
     # use the full period of record when the record does not cover the calibration period
     period = resolve_calibration_period(
-        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
+        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy=FIT_POLICY
     )
 
     # get the values for the current calendar time step
@@ -1802,6 +1802,17 @@ def _sum_in_time_order(values: np.ndarray, scale: int) -> np.ndarray:
     for offset in range(1, scale):
         sums += values[offset : offset + size]
     return result
+
+
+def _validate_record_length(available_steps: int, scale: int) -> None:
+    """Reject a scale longer than the series."""
+    if scale > available_steps:
+        raise InsufficientDataError(
+            f"Insufficient data for scale={scale}: {available_steps} time steps available, "
+            f"but at least {scale} required.",
+            non_zero_count=available_steps,
+            required_count=scale,
+        )
 
 
 def prepare_scaled(
@@ -1878,14 +1889,7 @@ def prepare_scaled(
     # input; the xarray adapter pre-checks its adapted length, so this is the NumPy
     # path's equivalent and both paths fail with the same error. This check precedes
     # the all-missing return so that a short all-missing series fails loudly too.
-    available_steps = values.shape[0]
-    if scale > available_steps:
-        raise InsufficientDataError(
-            f"Insufficient data for scale={scale}: {available_steps} time steps available, "
-            f"but at least {scale} required.",
-            non_zero_count=available_steps,
-            required_count=scale,
-        )
+    _validate_record_length(values.shape[0], scale)
 
     # if we're passed all missing values then we can't compute anything,
     # so we return the same array of missing values
@@ -2907,7 +2911,7 @@ def fit_and_standardize(
     # an index would transform values for a reversed Calibration Period instead of
     # rejecting it. A window the record does not cover still clamps, as the fits do.
     resolve_calibration_period(
-        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
+        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy=FIT_POLICY
     )
 
     _validate_empirical_fitting_params(distribution, fitting_params)
@@ -3139,7 +3143,7 @@ def fit_diagnostics(
     values = _validate_array(values, periodicity)
 
     period = resolve_calibration_period(
-        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy="clamp"
+        data_start_year, values.shape[0], calibration_start_year, calibration_end_year, policy=FIT_POLICY
     )
     calibration_values = values[period.rows, ...]
 
