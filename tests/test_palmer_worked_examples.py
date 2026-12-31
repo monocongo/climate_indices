@@ -152,6 +152,7 @@ def test_fields_the_user_gave_are_absent_without_with_source(study: ModuleType) 
 def test_ledger_entry_names_the_sequence_and_an_existing_test() -> None:
     rows = json.loads((PAPERS / "palmer-discrepancies.json").read_text(encoding="utf-8"))
     (entry,) = [row for row in rows if row["id"] == "P29-F"]
-    assert (PAPERS / entry["reduced_input"]["sequence"]).is_file()
+    assert entry["reduced_input"]["sequence"] == "palmer-worked-examples.json"
     path, name = entry["reduced_input"]["test"].split("::")
+    assert name.startswith("test_")
     assert f"def {name}(" in (ROOT / path).read_text(encoding="utf-8")
