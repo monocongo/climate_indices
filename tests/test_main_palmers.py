@@ -89,6 +89,8 @@ class TestAWCDimensions:
         arguments = argparse.Namespace(
             index=index,
             periodicity=compute.Periodicity.monthly,
+            calibration_start_year=1991,
+            calibration_end_year=2020,
             netcdf_precip="precip.nc",
             var_name_precip="precip",
             netcdf_temp=None,
@@ -117,6 +119,8 @@ class TestAWCDimensions:
         arguments = argparse.Namespace(
             index="palmers",
             periodicity=compute.Periodicity.monthly,
+            calibration_start_year=1991,
+            calibration_end_year=2020,
             netcdf_precip="precip.nc",
             var_name_precip="precip",
             netcdf_temp=None,
@@ -151,6 +155,8 @@ class TestScalesRequirement:
         arguments = argparse.Namespace(
             index="all",
             periodicity=compute.Periodicity.monthly,
+            calibration_start_year=1991,
+            calibration_end_year=2020,
             scales=None,
             netcdf_precip="precip.nc",
             var_name_precip="precip",
@@ -187,6 +193,8 @@ class TestScalesRequirement:
         arguments = argparse.Namespace(
             index="all",
             periodicity=compute.Periodicity.monthly,
+            calibration_start_year=1991,
+            calibration_end_year=2020,
             scales=[],
             netcdf_precip="precip.nc",
             var_name_precip="precip",

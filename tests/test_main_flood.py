@@ -440,6 +440,27 @@ class TestFloodProcessing:
         with xr.open_dataset(tmp_path / "out_flood_index.nc") as dataset:
             np.testing.assert_allclose(dataset["flood_index"].values, expected.values, equal_nan=True)
 
+    @pytest.mark.parametrize(
+        ("index", "years", "calibration_period"),
+        [
+            pytest.param("edi", {}, (2015, 2020), id="edi-no-years"),
+            pytest.param("edi", {"calibration_start_year": 2016}, (2016, 2020), id="edi-only-start-year"),
+            pytest.param("edi", {"calibration_end_year": 2018}, (2015, 2018), id="edi-only-end-year"),
+            # the two tests above cover the Flood Index without years and with only the first
+            pytest.param("flood_index", {"calibration_end_year": 2018}, (2016, 2018), id="flood_index-only-end-year"),
+        ],
+    )
+    def test_an_omitted_calibration_year_comes_from_the_input(
+        self, tmp_path, precip_file, index, years, calibration_period
+    ):
+        cli_main.process_climate_indices(
+            _flood_arguments(index, netcdf_precip=precip_file, output_file_base=str(tmp_path / "out"), **years)
+        )
+
+        with xr.open_dataset(tmp_path / f"out_{index}.nc") as dataset:
+            attributes = dataset[index].attrs
+        assert (attributes["calibration_year_initial"], attributes["calibration_year_final"]) == calibration_period
+
     def test_api_writes_cf_annotated_output(self, tmp_path, precipitation, precip_file):
         cli_main.process_climate_indices(
             _flood_arguments("api", netcdf_precip=precip_file, api_k=0.8, output_file_base=str(tmp_path / "out"))

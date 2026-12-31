@@ -437,6 +437,15 @@ def test_each_registration_declares_exactly_the_flags_it_consumes():
     assert {name: registration.consumed_flags for name, registration in cli_main._INDEX_REGISTRY.items()} == expected
 
 
+def test_only_calibration_year_indices_require_calibration_years():
+    """EDI, the Flood Index and the energy indices infer missing calibration years from their input."""
+    required = {
+        name for name, registration in cli_main._INDEX_REGISTRY.items() if registration.requires_calibration_years
+    }
+
+    assert required == {"spi", "spei", "pnp", "palmers"}
+
+
 # one argument each --index value does not consume; API owns --api_k, so it gets
 # the unconsumed --scales instead
 _UNCONSUMED_ARGUMENTS = {

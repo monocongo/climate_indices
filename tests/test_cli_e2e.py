@@ -753,6 +753,104 @@ def test_palmers_rejects_a_daily_rate_label(
     assert not list(tmp_path.glob("palmers_*"))
 
 
+_REQUIRED_CALIBRATION_INDICES = ("spi", "spei", "pnp", "palmers", "all", "scaled")
+_CALIBRATION_YEAR_CASES = (
+    pytest.param(
+        (), "Missing the required --calibration_start_year and --calibration_end_year arguments", id="no-years"
+    ),
+    pytest.param(
+        ("--calibration_start_year", str(_CALIBRATION_START_YEAR)),
+        "Missing the required --calibration_end_year argument",
+        id="only-start-year",
+    ),
+    pytest.param(
+        ("--calibration_end_year", str(_CALIBRATION_END_YEAR)),
+        "Missing the required --calibration_start_year argument",
+        id="only-end-year",
+    ),
+)
+
+
+@pytest.fixture
+def calibration_input_files(tmp_path, precips_mm_monthly, pet_thornthwaite_mm, palmer_awcs):
+    precip_path = tmp_path / "precip.nc"
+    pet_path = tmp_path / "pet.nc"
+    awc_path = tmp_path / "awc.nc"
+    _write_divisions(precip_path, precips_mm_monthly.reshape(-1))
+    _write_divisions(pet_path, pet_thornthwaite_mm.reshape(-1), var_name="pet")
+    xr.Dataset(
+        {"awc": ("division", [palmer_awcs[_DIVISION]])},
+        coords={"division": [_DIVISION]},
+    ).to_netcdf(awc_path)
+    return precip_path, pet_path, awc_path
+
+
+def _calibration_test_arguments(index, precip_path, pet_path, awc_path, output_base, years):
+    arguments = [
+        "--index",
+        index,
+        "--periodicity",
+        "monthly",
+        "--netcdf_precip",
+        str(precip_path),
+        "--var_name_precip",
+        "precip",
+        "--output_file_base",
+        str(output_base),
+        "--multiprocessing",
+        "single",
+        *years,
+    ]
+    if index in ("spi", "spei", "pnp", "all", "scaled"):
+        arguments += ["--scales", "1"]
+    if index in ("spei", "palmers", "all", "scaled"):
+        arguments += ["--netcdf_pet", str(pet_path), "--var_name_pet", "pet"]
+    if index in ("palmers", "all"):
+        arguments += ["--netcdf_awc", str(awc_path), "--var_name_awc", "awc"]
+    return arguments
+
+
+@pytest.mark.parametrize("index", _REQUIRED_CALIBRATION_INDICES)
+@pytest.mark.parametrize(("years", "message"), _CALIBRATION_YEAR_CASES)
+def test_required_calibration_years_are_checked_before_computation(
+    tmp_path, calibration_input_files, index, years, message
+):
+    """Indices that need a calibration period name the missing year flags instead of raising TypeError."""
+    precip_path, pet_path, awc_path = calibration_input_files
+    output_base = tmp_path / "out"
+    arguments = _calibration_test_arguments(index, precip_path, pet_path, awc_path, output_base, years)
+
+    with pytest.raises(ValueError) as error:
+        main(arguments)
+
+    assert str(error.value) == message
+    assert not list(tmp_path.glob("out*"))
+
+
+def test_missing_calibration_years_are_reported_before_input_is_opened(tmp_path):
+    """A missing calibration year is reported without opening the input path."""
+    arguments = [
+        "--index",
+        "spi",
+        "--periodicity",
+        "monthly",
+        "--netcdf_precip",
+        str(tmp_path / "does_not_exist.nc"),
+        "--var_name_precip",
+        "precip",
+        "--output_file_base",
+        str(tmp_path / "out"),
+        "--scales",
+        "1",
+    ]
+
+    with pytest.raises(ValueError) as error:
+        main(arguments)
+
+    assert str(error.value) == "Missing the required --calibration_start_year and --calibration_end_year arguments"
+    assert not list(tmp_path.glob("out*"))
+
+
 def test_invalid_scale_raises_and_writes_no_output(tmp_path, precips_mm_monthly):
     precip_path = tmp_path / "precip.nc"
     _write_timeseries(precip_path, precips_mm_monthly.reshape(-1))

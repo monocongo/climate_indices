@@ -109,9 +109,9 @@ The options are described below:
 * - output_scale
   - Output convention for the standardized SPI, SPEI, SREPI, demand index, and SRLI values, applicable only to these indices. 'normal' (default) writes standard-normal z-scores; 'probability' writes the fitted cumulative probability in [0, 1] without clipping; 'bounded' writes its 2p - 1 mapping in [-1, 1]. In a mixed pipeline such as 'all' the other outputs ignore it. Each scale writes its own output files and variable names (see **output_file_base**).
 * - calibration_start_year
-  - Initial year of the calibration period. Optional for EDI and the Flood Index, and inferred from the input when omitted: EDI starts in the first year of the record, and the Flood Index in the second, since effective precipitation is undefined for a record's first 364 days.
+  - Initial year of the calibration period. Required when the **index** argument is 'spi', 'spei', 'pnp', 'palmers', 'scaled', or 'all'. Optional for 'edi', 'flood_index', 'srepi', 'demand_index', and 'srli', and inferred from the input when omitted: EDI starts in the first year of the record, the Flood Index in the second, since effective precipitation is undefined for a record's first 364 days, and the energy indices start in the first year of the input.
 * - calibration_end_year
-  - Final year of the calibration period (inclusive). Optional for EDI and the Flood Index, and inferred from the input when omitted. For the Flood Index it is the start year of the last complete annual period, as set by **year_start_month**.
+  - Final year of the calibration period (inclusive). Required when the **index** argument is 'spi', 'spei', 'pnp', 'palmers', 'scaled', or 'all'. Optional for 'edi', 'flood_index', 'srepi', 'demand_index', and 'srli', and inferred from the input when omitted: the energy indices end in the last year of the input, complete or not, and EDI in the last complete calendar year. For the Flood Index it is the start year of the last complete annual period, as set by **year_start_month**.
 * - multiprocessing
   - Valid values are 'all' (uses all available CPUs), 'single' (uses a single CPU), or 'all_but_one' (uses all CPUs minus one). Default value is 'all_but_one'.
 ```
