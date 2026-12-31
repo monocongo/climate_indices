@@ -10,6 +10,8 @@ uv run --isolated --no-project --python 3.13 --with climate-indices==3.4.1 \
     python intercomparison/studies/palmer-worked-examples/worked_examples.py
 ```
 
+The command takes the newest NumPy, SciPy and xarray that it finds. On 2026-12-31 it gave the same values with NumPy 2.6.0, SciPy 1.18.1 and xarray 2026.12.0 as with the lowest supported versions on Python 3.11 (NumPy 1.26.0, SciPy 1.15.3, xarray 2025.6.1). Only the `python`, `numpy`, `created` and `record_id` fields differed.
+
 `tests/test_palmer_worked_examples.py` computes the values again with the current source and compares them with the record.
 
 ## 1. The end-of-record overwrite
