@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import calendar
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -101,6 +102,11 @@ def test_provenance_record_is_from_the_release_and_repeats(study: ModuleType) ->
     assert RECORD["release"] == stored["software"]["version"] == study.RELEASE
     assert stored["software"]["git_commit"] == study.COMMIT == "e27bcd9a876d152bc6275bd92c6f976d0b40edc4"
     assert stored["software"]["git_dirty"] is False
+    # the identifier is the digest of the rest of the record, so an edit by hand to any field shows
+    content = json.dumps(
+        {name: value for name, value in stored.items() if name != "record_id"}, sort_keys=True, separators=(",", ":")
+    )
+    assert stored["record_id"] == "sha256:" + hashlib.sha256(content.encode("ascii")).hexdigest()
 
     computed = study.provenance_record()
     # software, backend, created and record_id describe the run, so they differ in this checkout
