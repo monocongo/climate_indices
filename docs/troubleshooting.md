@@ -1339,7 +1339,7 @@ process_climate_indices --index spi --periodicity monthly --netcdf_precip precip
 
 # match the input file's on-disk chunking
 process_climate_indices --index spi --periodicity monthly --netcdf_precip precip.nc \
-    --var_name_precip precipitation --output_file_base spi \
+    --var_name_precip precipitation --output_file_base spi_input_chunks \
     --scales 3 --calibration_start_year 1981 --calibration_end_year 2010 \
     --chunksizes input
 ```
