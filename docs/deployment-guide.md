@@ -9,7 +9,7 @@ docker build -t climate_indices:X.Y.Z .
 
 ### Running the Container
 ```bash
-docker run -v $(pwd)/data:/data climate_indices:X.Y.Z \
+docker run -v "$(pwd)/data:/data" climate_indices:X.Y.Z \
     --index spi \
     --periodicity monthly \
     --scales 6 \
@@ -26,7 +26,7 @@ docker run -v $(pwd)/data:/data climate_indices:X.Y.Z \
 FROM python:3.14-slim AS builder
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock hatch_build.py ./
 COPY README.md LICENSE THIRD_PARTY_NOTICES.md ./
 COPY docs/licensing.md ./docs/licensing.md
 COPY src/ ./src/
