@@ -779,6 +779,9 @@ def _validate_args(args: argparse.Namespace) -> DatasetLayout:
     for handler in handlers:
         handler.validate_arguments(args)
 
+    if any(handler.requires_calibration_years for handler in handlers):
+        _validate_calibration_years(args)
+
     # only the standardized indices have an output scale to set
     if getattr(args, "output_scale", None) is not None:
         _validate_output_scale(args, handlers)
@@ -813,9 +816,6 @@ def _validate_args(args: argparse.Namespace) -> DatasetLayout:
 
     if any(handler.requires_scales for handler in handlers):
         _validate_scales(args)
-
-    if any(handler.requires_calibration_years for handler in handlers):
-        _validate_calibration_years(args)
 
     return context.input_type
 

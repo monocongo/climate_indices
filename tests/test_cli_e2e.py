@@ -827,6 +827,30 @@ def test_required_calibration_years_are_checked_before_computation(
     assert not list(tmp_path.glob("out*"))
 
 
+def test_missing_calibration_years_are_reported_before_input_is_opened(tmp_path):
+    """A missing calibration year is reported without opening the input path."""
+    arguments = [
+        "--index",
+        "spi",
+        "--periodicity",
+        "monthly",
+        "--netcdf_precip",
+        str(tmp_path / "does_not_exist.nc"),
+        "--var_name_precip",
+        "precip",
+        "--output_file_base",
+        str(tmp_path / "out"),
+        "--scales",
+        "1",
+    ]
+
+    with pytest.raises(ValueError) as error:
+        main(arguments)
+
+    assert str(error.value) == "Missing the required --calibration_start_year and --calibration_end_year arguments"
+    assert not list(tmp_path.glob("out*"))
+
+
 def test_invalid_scale_raises_and_writes_no_output(tmp_path, precips_mm_monthly):
     precip_path = tmp_path / "precip.nc"
     _write_timeseries(precip_path, precips_mm_monthly.reshape(-1))
