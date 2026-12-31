@@ -338,9 +338,12 @@ def test_gridded_energy_rejects_the_labels_that_a_series_rejects(
     if lazy:
         grid = grid.chunk({"time": -1})
 
-    # a lazy grid raises at compute, so this covers the call and the computation together
-    with pytest.raises(error, match="periods"):
+    def summarize() -> None:
         energy.energy_drought_events(grid, periods=periods).compute()
+
+    # an eager grid raises at the call and a lazy one at compute; either step may raise here
+    with pytest.raises(error, match="periods"):
+        summarize()
 
 
 @pytest.mark.parametrize("lazy", [False, True])
