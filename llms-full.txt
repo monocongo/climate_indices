@@ -2392,7 +2392,7 @@ The installed script names `climate_indices` and `process_climate_indices` both 
 | Category | Technology |
 |----------|-----------|
 | **Core language** | Python 3.11+ |
-| **Scientific computing** | NumPy, SciPy, xarray, Dask, pandas, cftime, h5netcdf |
+| **Scientific computing** | NumPy, SciPy, xarray, Dask, pandas, cftime, h5netcdf, h5py (netCDF4 on Python 3.15) |
 | **Optional acceleration** | Rust (PyO3 bindings, built with maturin) |
 | **Logging** | structlog (structured logging) |
 | **Testing** | pytest, hypothesis (property-based), pytest-benchmark |
@@ -2544,7 +2544,7 @@ We welcome comparisons with other implementations. To help others reproduce a re
 
 ### Dependencies and constraints
 
-- **Core dependencies**: cftime>=1.6.4.post1, dask>=2025.7.0, h5netcdf>=1.6.3, numpy>=1.24.0, pandas>=2.0.0, scipy>=1.15.3, structlog>=24.1.0, xarray>=2025.6.1
+- **Core dependencies**: cftime>=1.6.4.post1, dask>=2025.7.0, h5netcdf>=1.6.3, h5py>=3.11.0 (Python 3.11-3.14), netCDF4>=1.7.6 (Python 3.15), numpy>=1.24.0, pandas>=2.0.0, scipy>=1.15.3, structlog>=24.1.0, xarray>=2025.6.1
 - **Python version**: Python 3.11-3.15 (`requires-python = ">=3.11,<3.16"`)
 - **Line length**: 120 characters (ruff configuration)
 - **Import order**: standard library, third party, then local (enforced by ruff)
@@ -2609,6 +2609,8 @@ The **climate_indices** library implements a **layered library architecture** op
 | **xarray** | >=2025.6.1 | Labeled multi-dimensional arrays, CF metadata |
 | **dask** | >=2025.7.0 | Parallel computation, lazy evaluation |
 | **h5netcdf** | >=1.6.3 | NetCDF file I/O backend |
+| **h5py** | >=3.11.0 | HDF5 library for h5netcdf (Python 3.11-3.14) |
+| **netCDF4** | >=1.7.6 | NetCDF file I/O backend on Python 3.15, where h5py has no wheels yet |
 | **cftime** | >=1.6.4 | Calendar-aware datetime handling |
 | **structlog** | >=24.1.0 | Structured logging with context |
 
@@ -4571,6 +4573,10 @@ touches another object in the bucket. Delete the prefix when it is no longer nee
 ### Common Issues
 
 #### NetCDF Import Errors
+For `No module named 'h5py'`, see the
+[troubleshooting entry](docs/troubleshooting.md#no-module-named-h5py). For a source build that needs the
+system libraries:
+
 ```bash
 # Install system dependencies
 brew install hdf5 netcdf  # macOS

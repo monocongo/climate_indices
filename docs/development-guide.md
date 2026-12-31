@@ -581,6 +581,10 @@ touches another object in the bucket. Delete the prefix when it is no longer nee
 ### Common Issues
 
 #### NetCDF Import Errors
+For `No module named 'h5py'`, see the
+[troubleshooting entry](troubleshooting.md#no-module-named-h5py). For a source build that needs the
+system libraries:
+
 ```bash
 # Install system dependencies
 brew install hdf5 netcdf  # macOS
