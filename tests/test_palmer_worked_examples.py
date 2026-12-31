@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import importlib.util
 import json
 from pathlib import Path
@@ -43,6 +44,24 @@ def test_only_the_fifth_month_is_overwritten() -> None:
     assert [row["month"] for row in months if row["pdsi_old_rule"] != row["pdsi_library"]] == [5]
     assert (months[4]["pdsi_library"], months[4]["pdsi_old_rule"]) == (1.0, -0.618839)
     assert all(row["pdsi_before_final_write"] == row["pdsi_library"] for row in months)
+
+
+def test_the_document_prints_the_values_of_the_record() -> None:
+    lines = (PAPERS / "palmer-worked-examples.md").read_text(encoding="utf-8").replace("**", "").splitlines()
+    for row in RECORD["end_of_record_overwrite"]["months"]:
+        values = [row[name] for name in ("pdsi_before_final_write", "pdsi_old_rule", "pdsi_library")]
+        assert f"| {row['month']} | {row['z']} | " + " | ".join(f"{value:.6f}" for value in values) + " |" in lines
+    calibration = RECORD["calibration"]
+    smallest = calibration["smallest_precipitation_sum"]
+    month = calendar.month_name[smallest["calendar_month"]]
+    assert f"| Moisture supply, 60-year sum | 0 | {calibration['smallest_supply_sum_in']} in |" in lines
+    assert f"| Mean absolute departure | 0 | {calibration['smallest_mean_departure_in']} in |" in lines
+    assert (
+        f"| Precipitation, 60-year sum | 0 | {smallest['inches']} in (division {smallest['division']}, {month}) |"
+        in lines
+    )
+    total = f"{calibration['calendar_months']:,} calendar months of the {calibration['divisions']} divisions"
+    assert any(total in line for line in lines)
 
 
 def test_the_old_rule_changes_the_months_that_the_fixture_record_names(study: ModuleType) -> None:
