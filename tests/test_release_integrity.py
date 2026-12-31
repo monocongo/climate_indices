@@ -1474,8 +1474,16 @@ def test_native_wheel_job_checks_a_plain_install_on_the_newest_python() -> None:
     match = _PY_HEREDOC.search(step)
     assert match is not None
     script = ast.parse(textwrap.dedent(match.group("body")))
-    assert "assert find_spec('h5py') is None" in [ast.unparse(node) for node in script.body]
+    live = [ast.unparse(node) for node in script.body]
+    assert "assert find_spec('h5py') is None" in live
     _assert_round_trips_netcdf4(script)
+
+    # the test legs install h5py, so only this run reaches the netcdf4 engine through the real command line
+    assert "precipitation.to_netcdf('precipitation.nc')" in live
+    command = step[match.end() :]
+    assert "\n          plain-install/bin/climate_indices --index spi " in command
+    assert " --netcdf_precip precipitation.nc " in command
+    assert " --pack\n          test -s packed_spi_gamma_03.nc\n" in command
 
 
 @_each_wheel_smoke_job
