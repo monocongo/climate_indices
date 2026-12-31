@@ -887,6 +887,23 @@ class TestLazyFittedInputRejectsAtTheCall:
         for values in (data, data * np.nan):
             self._assert_same_error(call, values, **_window(2005, 2002))
 
+    @pytest.mark.parametrize("cells", [{}, {"x": 2}], ids=["series", "x"])
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda data, **window: ci.spi(data, 732, GAMMA, **window),
+            lambda data, **window: ci.fit_diagnostics(data, 732, GAMMA, **window),
+            lambda data, **window: suitability.compare_distributions(data, 732, index="spi", **window),
+        ],
+        ids=["spi", "fit_diagnostics", "compare_distributions"],
+    )
+    def test_the_record_is_measured_after_the_calendar_conversion(self, call, cells):
+        # the 731 days become 732 steps, so this scale fits the record and only the window is wrong
+        data = _share_grid("2001-12-31", "D", cells)
+        assert data.sizes["time"] == 731
+        data[5] = np.nan
+        self._assert_same_error(call, data, **_window(2001, 2000))
+
     @pytest.mark.parametrize(
         ("kernel", "distribution", "end", "frequency", "argument"),
         [
@@ -938,6 +955,19 @@ class TestLazyFittedInputRejectsAtTheCall:
             index(*chunked, 3, distribution, **option, **window)
         assert not isinstance(eager.value, CalibrationPeriodError)
         assert (type(lazy.value), str(lazy.value)) == (type(eager.value), str(eager.value))
+
+    def test_a_custom_registration_checks_pooling_against_the_scale(self):
+        index = xarray_adapter(inferred_parameters=INFER_TIME_PARAMETERS)(indices.standardized_index)
+        data = _share_grid("2001-12-31 23:00", "h", {"x": 1})
+        chunked = _lazy(data)
+        arguments = {"distribution": indices.Distribution.empirical, "pool_window_days": 1, **_window(2001, 2000)}
+        # a scale of 72 hours holds out more days around 29 February than one day of pooling can replace
+        with pytest.raises(InvalidArgumentError) as eager:
+            index(data, 72, **arguments)
+        with dask.config.set(scheduler=_forbid_compute), pytest.raises(InvalidArgumentError) as lazy:
+            index(chunked, 72, **arguments)
+        assert lazy.value.argument_name == eager.value.argument_name == "pool_window_days"
+        assert str(lazy.value) == str(eager.value)
 
     def test_a_custom_registration_reports_a_short_record_first(self):
         # without a declared timescale parameter, only the kernel checks the record's length
