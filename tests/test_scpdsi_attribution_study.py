@@ -224,6 +224,7 @@ def test_an_exchange_records_what_made_it(tmp_path: Path, monkeypatch: pytest.Mo
     monkeypatch.setattr(palmer, "_native", kernels)
     monkeypatch.setattr(study, "require_library", lambda commit: commit or head)
     monkeypatch.setattr(study, "load_tools", lambda work: "tools")
+    monkeypatch.setattr(study, "require_tools", lambda work: work)
     seen: list[tuple[Any, ...]] = []
 
     def stages(exchange: str, division: str, awc: float, tools: Any) -> dict[str, np.ndarray]:
@@ -255,6 +256,26 @@ def test_an_exchange_records_what_made_it(tmp_path: Path, monkeypatch: pytest.Mo
             study.main(arguments)
     assert not (run / "provenance.json").exists()  # so the arrays of the earlier run are not read
     assert palmer._native is kernels
+
+
+@pytest.mark.parametrize(("exchange", "checkout"), [("E1", "require_tools"), ("E2", "require_library")])
+def test_a_checkout_that_changes_during_an_exchange_leaves_no_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exchange: str, checkout: str
+) -> None:
+    def refuse(*arguments: object) -> None:
+        raise SystemExit(f"the checkout changed: {arguments[0]}")
+
+    def stages(*arguments: object) -> dict[str, np.ndarray]:
+        monkeypatch.setattr(study, checkout, refuse)  # the checks before the first division have passed
+        return {"z": np.zeros(3)}
+
+    monkeypatch.setattr(study, "require_library", lambda commit: commit or "head")
+    monkeypatch.setattr(study, "load_tools", lambda work: None)
+    monkeypatch.setattr(study, "require_tools", lambda work: work)
+    monkeypatch.setattr(study, "division_stages", stages)
+    with pytest.raises(SystemExit, match=f"changed: {study.EARLIER_COMMIT if exchange == 'E2' else tmp_path}"):
+        study.write_exchange(tmp_path, exchange, ["0101"])
+    assert list((tmp_path / study.EXCHANGES[exchange]).iterdir()) == []
 
 
 def test_an_exchange_runs_on_every_division_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

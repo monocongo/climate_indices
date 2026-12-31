@@ -298,12 +298,17 @@ def require_library(commit: str | None) -> str:
     return found.partition("+")[0]
 
 
-def load_tools(work: Path) -> ModuleType:
-    """``scpdsi-tools`` from the checkout that its recipe made, unmodified and at the pinned commit."""
+def require_tools(work: Path) -> Path:
+    """The checkout of ``scpdsi-tools`` that its recipe made, unmodified and at the pinned commit."""
     upstream = work / "ktripa/upstream"
     found = _provenance.snapshot(upstream) if (upstream / ".git").exists() else "absent"
     if found != KTRIPA_COMMIT:
         raise SystemExit(f"{upstream} must be a clean checkout of {KTRIPA_COMMIT}, it is {found}: run palmer-ktripa")
+    return upstream
+
+
+def load_tools(work: Path) -> ModuleType:
+    upstream = require_tools(work)
     sys.dont_write_bytecode = True  # a __pycache__ in the checkout would make it modified
     return _load("scpdsi_tools", upstream / "scpdsi_tools.py")
 
@@ -338,7 +343,8 @@ def write_exchange(work: Path, exchange: str, divisions: Sequence[str]) -> None:
     from climate_indices.drought import palmer
 
     started_at = _provenance.snapshot(ROOT)
-    fields = {"exchange": exchange, "library_commit": require_library(EARLIER_COMMIT if exchange == "E2" else None)}
+    library = EARLIER_COMMIT if exchange == "E2" else None
+    fields = {"exchange": exchange, "library_commit": require_library(library)}
     tools = None
     if exchange == "E1":
         tools = load_tools(work)
@@ -352,6 +358,9 @@ def write_exchange(work: Path, exchange: str, divisions: Sequence[str]) -> None:
         rows = [division_stages(exchange, division, awc[division], tools) for division in divisions]
     finally:
         palmer._native = previous
+    require_library(library)  # neither checkout that the run imports from may have changed since the start
+    if exchange == "E1":
+        require_tools(work)
     np.savez_compressed(out / "stages.npz", **refimpl31.stack(rows))
     contract.write_json(out / "divisions.json", {"divisions": list(divisions)})
     _provenance.write(ROOT, out, started_at, **fields, **PROTOCOL_FIELDS)
