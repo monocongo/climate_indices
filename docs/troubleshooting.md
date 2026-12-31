@@ -916,8 +916,8 @@ With 3.4.1 and earlier, `netCDF4` alone does not cover the command-line options 
 On Python 3.15, any release gives the same error when your own call names `engine="h5netcdf"` and `h5py`
 is not installed. Use `engine="netcdf4"` there.
 
-Pinning `h5netcdf<1.8` does not help. It brings `h5py` back, but recent `xarray` releases then fail with
-`'Variable' object has no attribute 'filters'`.
+Pinning `h5netcdf<1.8` does not help. On Python 3.14 and earlier it brings `h5py` back, but recent `xarray`
+releases then fail with `'Variable' object has no attribute 'filters'`.
 :::
 
 ______________________________________________________________________
