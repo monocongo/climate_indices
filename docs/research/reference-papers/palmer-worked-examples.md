@@ -40,7 +40,7 @@ The `provenance` entry of the JSON is the record of the PDSI of division 0101, 1
 | --- | --- |
 | `schema`, `schema_version`, `created`, `operation`, `software`, `backend`, `parameters`, `inputs`, `record_id` | The library always writes them. For each input array it describes the name, dimensions, shape, type, coordinate range and attributes. |
 | `identifiers` (DOI, dataset identifier, version) and `checksum` of an input | They exist only because the user gave them through `with_source`. The library copies them. It never computes the checksum and does not compare it with the data. |
-| `source` of an input | The user's `uri`, reduced to a file name. For data opened from a file, xarray's own note of the file supplies it instead. |
+| `source` of an input | The user's `uri`; without one, xarray's own note of the file that the data was opened from. A local path is reduced to its file name. A remote URL is kept without user information, query and fragment. |
 
 - `backend` says whether the Rust extension is available. It does not say which kernel ran.
 - The script gave each series the identifier and version of the committed fixture, and a SHA-256 that it computed itself. It gave no DOI, and no nClimDiv version, because the fixture's own record (`tests/fixture/palmer/provenance.json`) states neither.
