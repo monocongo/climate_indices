@@ -522,12 +522,13 @@ def test_stored_months_recount_to_every_row(posthoc_record):
 
 def test_the_calendar_moves_few_months_and_the_constants_most(posthoc_record):
     rows = posthoc_record["constants_and_calendar"]["rows"]
-    assert {name: (row["over_0.05"], row["resolved"], row["new"]) for name, row in rows.items()} == {
-        "1998_29": (72_674, 0, 0),
-        "1998_28": (72_662, 16, 4),
-        "2024_29": (904, 71_820, 50),
-        "2024_28": (904, 71_820, 50),
-        "1998_29_formula": (72_661, 14, 1),
+    found = {name: [row[key] for key in ("over_0.05", "over_1", "resolved", "new")] for name, row in rows.items()}
+    assert found == {
+        "1998_29": [72_674, 3_536, 0, 0],
+        "1998_28": [72_662, 3_536, 16, 4],
+        "2024_29": [904, 524, 71_820, 50],
+        "2024_28": [904, 524, 71_820, 50],
+        "1998_29_formula": [72_661, 3_535, 14, 1],
     }
 
 
@@ -591,6 +592,17 @@ def test_the_extract_has_the_published_indices_of_its_division():
     for name, file in matched.FIXTURE_NAMES.items():
         fixture = np.load(_ROOT / f"tests/fixture/nclimdiv/{file}.npy")[row]
         np.testing.assert_allclose(table[name][: fixture.size], fixture, rtol=0, atol=1e-5, err_msg=name)
+
+
+def test_the_extract_and_its_constants_give_the_published_indices():
+    constants = json.loads((_RESULTS / posthoc.EXTRACT_PROVENANCE).read_text())["constants"]
+    names = ("under_layer_capacity_inches", "heat_index_exponent_b", "heat_index_h", "minus_tangent_of_latitude")
+    soil = np.array([[constants[name] for name in names]])
+    table = np.genfromtxt(_RESULTS / posthoc.EXTRACT, delimiter=",", names=True)
+    pe = matched.potential_evapotranspiration(table["temperature"][np.newaxis], soil)
+    library = matched.run_library(table["precipitation"][np.newaxis], pe, soil[:, 0] + 1.0)
+    for name in _INDEXES:  # division 0101 has no difference in the last 24 months
+        np.testing.assert_allclose(library[name][0], table[name], rtol=0, atol=matched.PUBLISHED, err_msg=name)
 
 
 @pytest.mark.skip(reason="needs the scPDSI recursion that #1765 removed: run it at the v3.4.1 tag")
