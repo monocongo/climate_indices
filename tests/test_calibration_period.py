@@ -836,8 +836,9 @@ class TestLazyFittedInputRejectsAtTheCall:
     def _assert_same_error(call, data, **window):
         with pytest.raises(CalibrationPeriodError) as eager:
             call(data, **window)
+        chunked = _lazy(data)
         with dask.config.set(scheduler=_forbid_compute), pytest.raises(CalibrationPeriodError) as lazy:
-            call(_lazy(data), **window)
+            call(chunked, **window)
         assert str(lazy.value) == str(eager.value)
         assert lazy.value.argument_name == eager.value.argument_name
 
@@ -893,10 +894,12 @@ class TestLazyFittedInputRejectsAtTheCall:
         # without declared validators, the kernel's own checks run first: periodicity, scale, distribution, window
         index = xarray_adapter(inferred_parameters=INFER_TIME_PARAMETERS)(kernel)
         data = _share_grid(end, frequency, {"x": 2})
+        chunked = _lazy(data)
+        window = _window(2001, 2000)
         with pytest.raises(InvalidArgumentError) as eager:
-            index(data, 3, distribution, **_window(2001, 2000))
+            index(data, 3, distribution, **window)
         with dask.config.set(scheduler=_forbid_compute), pytest.raises(InvalidArgumentError) as lazy:
-            index(_lazy(data), 3, distribution, **_window(2001, 2000))
+            index(chunked, 3, distribution, **window)
         assert not isinstance(eager.value, CalibrationPeriodError)
         assert (type(lazy.value), str(lazy.value)) == (type(eager.value), str(eager.value))
         assert lazy.value.argument_name == eager.value.argument_name
@@ -919,10 +922,12 @@ class TestLazyFittedInputRejectsAtTheCall:
         index = xarray_adapter(inferred_parameters=INFER_TIME_PARAMETERS)(kernel)
         data = _share_grid("2009-12-31", "MS", {"x": 2})
         inputs = (data, data / 2) if kernel is indices.spei else (data,)
+        chunked = [_lazy(values) for values in inputs]
+        window = _window(2005, 2002)
         with pytest.raises((InvalidArgumentError, ValueError)) as eager:
-            index(*inputs, 3, distribution, **option, **_window(2005, 2002))
+            index(*inputs, 3, distribution, **option, **window)
         with dask.config.set(scheduler=_forbid_compute), pytest.raises((InvalidArgumentError, ValueError)) as lazy:
-            index(*map(_lazy, inputs), 3, distribution, **option, **_window(2005, 2002))
+            index(*chunked, 3, distribution, **option, **window)
         assert not isinstance(eager.value, CalibrationPeriodError)
         assert (type(lazy.value), str(lazy.value)) == (type(eager.value), str(eager.value))
 
@@ -930,31 +935,41 @@ class TestLazyFittedInputRejectsAtTheCall:
         # without a declared timescale parameter, only the kernel checks the record's length
         index = xarray_adapter(inferred_parameters=INFER_TIME_PARAMETERS)(indices.spi)
         data = _share_grid("2000-12-31", "MS", {"x": 2})
+        chunked = _lazy(data)
+        window = _window(2001, 2000)
         with pytest.raises(InsufficientDataError) as eager:
-            index(data, 24, GAMMA, **_window(2001, 2000))
+            index(data, 24, GAMMA, **window)
         with dask.config.set(scheduler=_forbid_compute), pytest.raises(InsufficientDataError) as lazy:
-            index(_lazy(data), 24, GAMMA, **_window(2001, 2000))
+            index(chunked, 24, GAMMA, **window)
         assert str(lazy.value) == str(eager.value)
 
     def test_a_missing_input_is_left_to_the_kernel(self):
         index = xarray_adapter(inferred_parameters=INFER_TIME_PARAMETERS)(indices.spei)
         data = _share_grid("2009-12-31", "MS", {"x": 2})
+        window = _window(2005, 2002)
+
+        def run(grid):
+            return index(grid, scale=3, distribution=GAMMA, **window).compute()
+
         for grid in (data, _lazy(data)):
             with pytest.raises(TypeError, match="pet_mm"):
-                index(grid, scale=3, distribution=GAMMA, **_window(2005, 2002)).compute()
+                run(grid)
 
     @pytest.mark.parametrize("window", [(2005, 2002), (2002, 2005)], ids=["reversed", "valid"])
     def test_diagnostics_report_an_unsupported_distribution_first(self, window):
         data = _share_grid("2009-12-31", "MS", {"x": 2})
+        chunked = _lazy(data)
+        arguments = _window(*window)
         with pytest.raises(InvalidArgumentError) as eager:
-            ci.fit_diagnostics(data, 3, indices.Distribution.beta, **_window(*window))
+            ci.fit_diagnostics(data, 3, indices.Distribution.beta, **arguments)
         with dask.config.set(scheduler=_forbid_compute), pytest.raises(InvalidArgumentError) as lazy:
-            ci.fit_diagnostics(_lazy(data), 3, indices.Distribution.beta, **_window(*window))
+            ci.fit_diagnostics(chunked, 3, indices.Distribution.beta, **arguments)
         assert lazy.value.argument_name == eager.value.argument_name == "distribution"
         assert str(lazy.value) == str(eager.value)
 
     def test_a_lazy_secondary_input_is_enough(self):
         data = _share_grid("2009-12-31", "MS", {"x": 2})
+        chunked = _lazy(data)
         for call in (
             lambda pet: ci.spei(data, pet, 3, GAMMA, **_window(2005, 2002)),
             lambda pet: suitability.compare_distributions(data, 3, index="spei", pet_mm=pet, **_window(2005, 2002)),
@@ -963,7 +978,7 @@ class TestLazyFittedInputRejectsAtTheCall:
                 dask.config.set(scheduler=_forbid_compute),
                 pytest.raises(CalibrationPeriodError, match="initial year"),
             ):
-                call(_lazy(data))
+                call(chunked)
 
     @pytest.mark.parametrize(
         "name", [name for name in FITTED if name not in ("fit_diagnostics", "compare_distributions")]
@@ -977,9 +992,14 @@ class TestLazyFittedInputRejectsAtTheCall:
     def test_diagnostics_without_cells_agree_with_eager_input(self):
         # no window makes this call succeed, so the reversed one must not change its error
         data = _share_grid("2009-12-31", "MS", {"x": 0})
+        window = _window(2005, 2002)
+
+        def run(grid):
+            return ci.fit_diagnostics(grid, 3, GAMMA, **window).compute()
+
         for grid in (data, _lazy(data)):
             with pytest.raises(ValueError, match="size 0 inputs"):
-                ci.fit_diagnostics(grid, 3, GAMMA, **_window(2005, 2002)).compute()
+                run(grid)
 
 
 @pytest.mark.filterwarnings("ignore::climate_indices.exceptions.ClimateIndicesWarning")
@@ -1058,8 +1078,9 @@ class TestCustomKernelsStateNoPolicy:
 
         data = _record_grid("2009-12-31", "MS", {})
         data[5] = np.nan
+        window = _window(2005, 2002)
         with pytest.raises(InsufficientDataError, match="contains no data points"):
-            southern_season(data, 2, **_window(2005, 2002))
+            southern_season(data, 2, **window)
 
     def test_a_wrapped_library_kernel_raises_when_it_runs(self):
         @functools.wraps(indices.spi)
