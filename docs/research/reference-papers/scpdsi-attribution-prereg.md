@@ -3,7 +3,7 @@
 Issue: [REFIMPL-49](https://github.com/monocongo/climate_indices/issues/2018), part of the [reference-implementation map](https://github.com/monocongo/climate_indices/issues/1602).
 Protocol: [`protocol.md`](protocol.md) version 1.1.0.
 Tags: `prereg/2018-1` for H1 to H5, not yet created. H6 and H7 wait for a [second registration](#second-registration-h6-and-h7), `prereg/2018-2`.
-**Status: draft.** [Open before the tag](#open-before-the-tag) lists what is missing. No run has been made except the [pilot](#open-before-the-tag), whose output nobody has opened.
+**Status: draft.** [Open before the tag](#open-before-the-tag) lists what is missing. The only runs are the [pilot](#open-before-the-tag) on division 0101 and `exchange` on every division, which compares nothing. Nobody has opened their output.
 
 The maintainer of `climate_indices` wrote the protocol and runs the study.
 
@@ -189,7 +189,7 @@ Open before `prereg/2018-2`:
 
 1. This file and the analysis code are merged.
 2. The maintainer approves an annotated tag `prereg/2018-1`, with the date in its message, on that commit of `main`, and its push.
-3. The study runs from that commit or a descendant. E2 runs from a checkout of `dde6000c` with the study script of the tagged commit. The results cite the tag and both commits, and qualify under [`protocol.md`](protocol.md#pre-registration) only when `git rev-parse 'refs/tags/prereg/2018-1^{commit}'` equals the cited commit, `git merge-base --is-ancestor <cited commit> <commit that adds the results>` passes, and any adapter tags match the commits named here.
+3. The study runs from that commit or a descendant. The Rust extension is built from the same commit just before the native run, because no run can record which source its extension came from. E2 runs from a checkout of `dde6000c` with the study script of the tagged commit. The results cite the tag and both commits, and qualify under [`protocol.md`](protocol.md#pre-registration) only when `git rev-parse 'refs/tags/prereg/2018-1^{commit}'` equals the cited commit, `git merge-base --is-ancestor <cited commit> <commit that adds the results>` passes, and any adapter tags match the commits named here.
 4. Failed hypotheses and surviving disagreements go to the [#1626](https://github.com/monocongo/climate_indices/issues/1626) ledger as `P49-...`, each with a cause class and an owner.
 5. Anything changed after the tag is an amendment: dated, listed with its reason, and marked *post hoc* wherever it affects a number.
 6. H6 and H7 go through the same steps later, with their recipe and `prereg/2018-2`.
