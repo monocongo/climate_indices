@@ -53,6 +53,7 @@ import pytest
 import yaml
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
+from packaging.version import Version
 
 ROOT = Path(__file__).parent.parent
 PYTHON_CLASSIFIER_PREFIX = "Programming Language :: Python :: "
@@ -375,6 +376,14 @@ def test_core_dependencies_install_an_hdf5_library(python: str) -> None:
     requirements = [Requirement(line) for line in _read_toml(Path("pyproject.toml"))["project"]["dependencies"]]
     installed = {item.name for item in requirements if item.marker is None or item.marker.evaluate(environment)}
     assert installed & {"h5py", "netCDF4"}, f"no HDF5 library in a plain install on Python {python}"
+
+
+def test_h5netcdf_minimum_works_with_current_xarray() -> None:
+    """From 2026.9.0 xarray calls Variable.filters(), which h5netcdf has only from 1.8.0 (#2052)."""
+    dependencies = _read_toml(Path("pyproject.toml"))["project"]["dependencies"]
+    (h5netcdf,) = [item for item in map(Requirement, dependencies) if item.name == "h5netcdf"]
+    (minimum,) = [item.version for item in h5netcdf.specifier if item.operator == ">="]
+    assert Version(minimum) >= Version("1.8.0")
 
 
 def test_python_support_starts_at_311() -> None:

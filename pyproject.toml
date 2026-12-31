@@ -28,7 +28,7 @@ requires-python = ">=3.11,<3.16"
 dependencies = [
     "cftime>=1.6.4.post1",
     "dask>=2025.7.0",
-    "h5netcdf>=1.6.3",
+    "h5netcdf>=1.8.0",
     "h5py>=3.11.0; python_version < '3.15'",
     # h5py has no cp315 wheels yet; netCDF4 does. Drop this and the h5py marker once it does (#2044).
     "netCDF4>=1.7.6; python_version >= '3.15'",
