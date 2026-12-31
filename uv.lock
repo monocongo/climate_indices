@@ -812,6 +812,8 @@ dependencies = [
     { name = "cftime" },
     { name = "dask" },
     { name = "h5netcdf" },
+    { name = "h5py", marker = "python_full_version < '3.15'" },
+    { name = "netcdf4", marker = "python_full_version >= '3.15'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15'" },
     { name = "pandas" },
@@ -976,6 +978,7 @@ requires-dist = [
     { name = "earthengine-api", marker = "extra == 'earthengine'", specifier = ">=1.6.12" },
     { name = "fsspec", marker = "extra == 'dev'", specifier = ">=2025.7.0" },
     { name = "h5netcdf", specifier = ">=1.6.3" },
+    { name = "h5py", marker = "python_full_version < '3.15'", specifier = ">=3.11.0" },
     { name = "h5py", marker = "extra == 'dev'", specifier = ">=3.11.0" },
     { name = "h5py", marker = "extra == 'docs'", specifier = ">=3.11.0" },
     { name = "hatchling", marker = "extra == 'test'", specifier = ">=1.27.0" },
@@ -991,6 +994,7 @@ requires-dist = [
     { name = "myst-parser", marker = "extra == 'docs'", specifier = ">=4.0" },
     { name = "nbclient", marker = "extra == 'docs'", specifier = ">=0.10" },
     { name = "nbformat", marker = "extra == 'docs'", specifier = ">=5.10" },
+    { name = "netcdf4", marker = "python_full_version >= '3.15'", specifier = ">=1.7.6" },
     { name = "numpy", specifier = ">=1.24.0" },
     { name = "pandas", specifier = ">=2.0.0" },
     { name = "psutil", marker = "extra == 'performance'", specifier = ">=5.9.0" },
@@ -3576,6 +3580,46 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/32/2c/70e3b6bb2189cfd260280b7e1042bd622949a258663f95e887fada4ac1e6/nest_asyncio2-1.7.4.tar.gz", hash = "sha256:995b1409d926ec55e0876ea39a69bffdd8852cf1db3652c177e8c8ffdbcaf3cc", size = 16891, upload-time = "2026-10-07T22:31:50.507Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/09/ed/559d2915dce85794bc0c36064043da170da50cd98746dcbddd85d5932017/nest_asyncio2-1.7.4-py3-none-any.whl", hash = "sha256:86e77b52c3d1496b294af3c944b44213b9b82a12a5ee590c0acc4ca4692ef6c7", size = 8543, upload-time = "2026-10-07T22:31:49.245Z" },
+]
+
+[[package]]
+name = "netcdf4"
+version = "1.7.6"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi" },
+    { name = "cftime" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "packaging" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c7/69/2cda5f01a9bb7a72acfab8e7c35359e1a88c12f096e9840cfb1d36aa8a72/netcdf4-1.7.6.tar.gz", hash = "sha256:9d405e2ef90d0dff992c8107d15666f361badc18f1177dc58bf8541aa4cf3f11", size = 865702, upload-time = "2026-12-18T15:47:31.554Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5d/a0/a5afd7e526b53bb79ee445a0ec0745ce5923f1704098ff7055f436df15d7/netcdf4-1.7.6-cp311-abi3-macosx_15_0_arm64.whl", hash = "sha256:a133da7841c3bef5be42e1a539f35b98de47bebfb33b449e15b62cfbca4a4b56", size = 24401682, upload-time = "2026-12-18T15:46:36.179Z" },
+    { url = "https://files.pythonhosted.org/packages/c8/f7/7967cd0f2c7914690a7214f760c62d4c0228051e973a1eb0f001a22f14b7/netcdf4-1.7.6-cp311-abi3-macosx_15_0_x86_64.whl", hash = "sha256:6235a4b9320aec475148bdf34e19f4266a8ac3ad36ae1ac360b43595eb8c8f7a", size = 25136267, upload-time = "2026-12-18T15:46:39.134Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/e5/3d7657e1c3fd220d9a229ad50b03cc695ba2644dd9a72faea8974519aaaa/netcdf4-1.7.6-cp311-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:6762fca4b3e2377f7a7fc81dc28f79ccecf5d477d07008abbdf48f4a840d310d", size = 9968110, upload-time = "2026-12-18T15:46:41.569Z" },
+    { url = "https://files.pythonhosted.org/packages/62/ce/3dee4536276bedf119b7393d9e37d864e080718d2c5dffdfdff52a5030fe/netcdf4-1.7.6-cp311-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:c451cbce0930cfbc332fb50080eaf7315558d0eb86dec62d6b888d5163d0a60d", size = 9867052, upload-time = "2026-12-18T15:46:43.389Z" },
+    { url = "https://files.pythonhosted.org/packages/00/be/28acc6d69360f2cfdb62554298773e3a46fd6f7672640450b80ce67ec69f/netcdf4-1.7.6-cp311-cp311-win_amd64.whl", hash = "sha256:e2d37feb4002faf78bdf7e75847b0f603bf7a3d754d91c6fa0c9083d3f45c0cb", size = 22556305, upload-time = "2026-12-18T15:46:45.488Z" },
+    { url = "https://files.pythonhosted.org/packages/21/73/66d90943437ee82af12a1e651d07cbb7879fe5b65829ed341e1d3e8baeeb/netcdf4-1.7.6-cp311-cp311-win_arm64.whl", hash = "sha256:62a13c1eebc45833767faa8c136c7265a2ebac78951b5fe9df7e6c666e09ee7a", size = 2858016, upload-time = "2026-12-18T15:46:49.929Z" },
+    { url = "https://files.pythonhosted.org/packages/9b/bd/cdc49f5398531fa2943462425106bbf344915257a036d17940b1e5b945a6/netcdf4-1.7.6-cp312-cp312-win_amd64.whl", hash = "sha256:ed9b675e283dd1138e7a53af3a2cddcaf670237ddacb4c820d414c09634c93c1", size = 22534358, upload-time = "2026-12-18T15:46:51.598Z" },
+    { url = "https://files.pythonhosted.org/packages/15/1e/25271619ba6172de4140bbca1fea51785d5a3f2b07ff16a713eb8e419ad9/netcdf4-1.7.6-cp312-cp312-win_arm64.whl", hash = "sha256:fd2282653c72c2ecfecbe38374ee21290b57201561965f266e1f638b77534ed1", size = 2837881, upload-time = "2026-12-18T15:46:53.778Z" },
+    { url = "https://files.pythonhosted.org/packages/5a/81/4aae87062e19fa1bc5796420cfd19f9bfc2c5e4e4e2d36ae9fe3ef919273/netcdf4-1.7.6-cp313-cp313-win_amd64.whl", hash = "sha256:79bccfb785fb24c83d2ab28fb0ecd311b38c098d243ac4bc18ffee9688c4f1c2", size = 22534184, upload-time = "2026-12-18T15:46:55.381Z" },
+    { url = "https://files.pythonhosted.org/packages/bc/8e/646ab3b016a38f65b422d9c1c95bc78a756d80201eb8a3b121925a544249/netcdf4-1.7.6-cp313-cp313-win_arm64.whl", hash = "sha256:44ae2719f57ffe67c7f3b69d966004633d74410b9cacd1b59a5f4f9d7bbcb2a9", size = 2838105, upload-time = "2026-12-18T15:46:57.31Z" },
+    { url = "https://files.pythonhosted.org/packages/4d/d4/f0d943b1c897efe117ec8ea29213c42dc9222d9de2fd604867a772e5f6d7/netcdf4-1.7.6-cp314-cp314-win_amd64.whl", hash = "sha256:035920462e638885b71290e1759cec76805ec3cb3b418057b39be36d91450ec7", size = 23464745, upload-time = "2026-12-18T15:46:59.305Z" },
+    { url = "https://files.pythonhosted.org/packages/7c/4c/60c8981b6208ce946702a98d138346efffdbe90758e05c8c858963fd9509/netcdf4-1.7.6-cp314-cp314-win_arm64.whl", hash = "sha256:e16b21331e95f4ebe080a5bb2025320a0b57f13eb3898e4d00921a1348f7413a", size = 2956254, upload-time = "2026-12-18T15:47:01.791Z" },
+    { url = "https://files.pythonhosted.org/packages/86/52/adaf1cf9df1a17b2e9b122daf9e8ac4e74cc0618898bdb8330c932a33171/netcdf4-1.7.6-cp314-cp314t-macosx_15_0_arm64.whl", hash = "sha256:91152673bf894a981529ae2dddccd1b359a3b96e57bbf6bd0b628ce4d5d5af43", size = 24520877, upload-time = "2026-12-18T15:47:03.649Z" },
+    { url = "https://files.pythonhosted.org/packages/3a/22/05b5e01f4031e050fedf1d719bc5bc6f26ca8e7ffa11f2dacac006367186/netcdf4-1.7.6-cp314-cp314t-macosx_15_0_x86_64.whl", hash = "sha256:9d226e2d053a9aa18396c7d13daa8edc4abb54ae114864d2fd51714f0d2657ab", size = 25244619, upload-time = "2026-12-18T15:47:06.219Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/3e/1b8d6dbd9e7552a70a3274605c11b925de3a116af6764880fd9b58b91d8f/netcdf4-1.7.6-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:9e5b6dbaaec853b87756ee1499e57933949008e38a2069cc26925914420ba06e", size = 11224328, upload-time = "2026-12-18T15:47:08.43Z" },
+    { url = "https://files.pythonhosted.org/packages/65/02/976dd9aeacebbf58c0a2cb639b695fe4d9b2215441bda133fd2d069933cd/netcdf4-1.7.6-cp314-cp314t-manylinux_2_28_x86_64.whl", hash = "sha256:30a2baabf89982786fae13e07ff94fb35d14e4d0b210c373d008d81ceaf75e8d", size = 10953508, upload-time = "2026-12-18T15:47:10.3Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/8f/3944b43fe2fd5c6307fe0eaf0a59779041585b010d8e10e826ad4fb4fe45/netcdf4-1.7.6-cp314-cp314t-win_amd64.whl", hash = "sha256:b2325d9fa233aba5eeb4c19a69698085da1e2d967ec53f4f2d859bea8313aa45", size = 23496106, upload-time = "2026-12-18T15:47:12.465Z" },
+    { url = "https://files.pythonhosted.org/packages/0b/14/4daeabe8ebcab2a02c7781a380fcf43d8ff2e9dc32c3e6c18165375be23d/netcdf4-1.7.6-cp314-cp314t-win_arm64.whl", hash = "sha256:c52be05e425b9357353e815a7186d0d5ac6f6f30ab92e7903f4fb62ba44e7419", size = 2980385, upload-time = "2026-12-18T15:47:14.531Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/47/f316395b97f24b8f3acaffbbd21cee14d3ef1cddf50ec308fa63be7b7bc8/netcdf4-1.7.6-cp315-cp315-win_amd64.whl", hash = "sha256:e1e470d56c2f0278cc6b90f40da369bb47982b6c4506ddf2b62ab205570b26f3", size = 23464148, upload-time = "2026-12-18T15:47:16.107Z" },
+    { url = "https://files.pythonhosted.org/packages/21/89/5851f3934f1a0bc36f4a5327892924a1ae4e029fbed7e32b0c5ccf93e7c2/netcdf4-1.7.6-cp315-cp315-win_arm64.whl", hash = "sha256:0d82ad187a25b2a772f4ef00caf3e255c895f41c0ae306a27d33f2cd2f09f2f9", size = 2955575, upload-time = "2026-12-18T15:47:18.052Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/53/dc360034f4c73759e682f3d6ec2892c2da01e0269d660477d1567f0ee1eb/netcdf4-1.7.6-cp315-cp315t-macosx_15_0_arm64.whl", hash = "sha256:b3caf832104ee0030e3011212efb18d68c5c00c32ef6b328032b4327c014e01e", size = 24519469, upload-time = "2026-12-18T15:47:19.61Z" },
+    { url = "https://files.pythonhosted.org/packages/21/fc/5a3fe309e5580db18e604bb26d4aa997172fd84a9d4e5882fd748de6d1f2/netcdf4-1.7.6-cp315-cp315t-macosx_15_0_x86_64.whl", hash = "sha256:4d0dbd78f0330d2fcd77b9814a5e0388a6c691b9581a37d30ff036d3032ec54a", size = 25243495, upload-time = "2026-12-18T15:47:22.021Z" },
+    { url = "https://files.pythonhosted.org/packages/7d/ff/810b7f8ffcf676098e6c942cd5c5d4609bae0d609233a15a511190ee880b/netcdf4-1.7.6-cp315-cp315t-manylinux_2_28_aarch64.whl", hash = "sha256:f0c0b59118d7e43b1a4b9e4b8f748f456a586fee577d9766e9c082c26a0922aa", size = 11207660, upload-time = "2026-12-18T15:47:24.355Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/61/e1d6247e7ad2434582253ecfec1563377723eb30e2250ac5818c5d437e95/netcdf4-1.7.6-cp315-cp315t-manylinux_2_28_x86_64.whl", hash = "sha256:13648cb285ae065befccd0677ccaff9d3d0a2f7201b56f0455c2e310ba66d33b", size = 10976508, upload-time = "2026-12-18T15:47:26.107Z" },
+    { url = "https://files.pythonhosted.org/packages/46/f2/b348bcf1b0c5f701384ced2678159c4b8b95734a0e7f96955c95f1d285d9/netcdf4-1.7.6-cp315-cp315t-win_amd64.whl", hash = "sha256:d5829b4aded47a19617906650fefdf723bc3990d230f128ad9b6cc61779e546a", size = 23495361, upload-time = "2026-12-18T15:47:28.31Z" },
+    { url = "https://files.pythonhosted.org/packages/95/8d/19fa100703ec72525af04fe70200cdb057f47ce5b0b68c8e0c36799145ff/netcdf4-1.7.6-cp315-cp315t-win_arm64.whl", hash = "sha256:3fda8c822b876b33f49f273d887446c9d0be97f24ce2075795eab9586daeb55d", size = 2979869, upload-time = "2026-12-18T15:47:30.394Z" },
 ]
 
 [[package]]

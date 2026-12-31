@@ -51,6 +51,7 @@ from typing import Any
 import jsonschema
 import pytest
 import yaml
+from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 
 ROOT = Path(__file__).parent.parent
@@ -354,6 +355,15 @@ def test_python_classifiers_are_contiguous_and_match_requires_python() -> None:
     assert SpecifierSet(requires_python) == _expected_python_constraint(), (
         "project.requires-python must exactly span the classified Python minors"
     )
+
+
+@pytest.mark.parametrize("python", _declared_python_versions())
+def test_core_dependencies_install_an_hdf5_library(python: str) -> None:
+    """h5netcdf 1.8 made h5py an optional extra, so a plain install must name an HDF5 library itself (#2044)."""
+    environment = {"python_version": python, "python_full_version": f"{python}.0"}
+    requirements = [Requirement(line) for line in _read_toml(Path("pyproject.toml"))["project"]["dependencies"]]
+    installed = {item.name for item in requirements if item.marker is None or item.marker.evaluate(environment)}
+    assert installed & {"h5py", "netCDF4"}, f"no HDF5 library in a plain install on Python {python}"
 
 
 def test_python_support_starts_at_311() -> None:

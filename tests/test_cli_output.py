@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from decimal import Decimal
 from pathlib import Path
 
@@ -292,6 +293,29 @@ def test_packing_without_an_engine_uses_h5netcdf(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(xr.Dataset, "to_netcdf", spy)
     _cli_output.write_netcdf_atomic(_grid(np.zeros((2, 3, 24))), str(tmp_path / "o.nc"), pack=True)
     assert engines == ["h5netcdf"]
+
+
+def test_hdf5_engine_falls_back_to_netcdf4_without_h5py(monkeypatch) -> None:
+    pytest.importorskip("h5py")
+    assert _cli_output.hdf5_engine() == "h5netcdf"
+    monkeypatch.setitem(sys.modules, "h5py", None)
+    assert _cli_output.hdf5_engine() == "netcdf4"
+
+
+def test_packed_chunks_round_trip_through_netcdf4(tmp_path, monkeypatch) -> None:
+    # Python 3.15 installs netCDF4 instead of h5py (#2044)
+    pytest.importorskip("netCDF4")
+    monkeypatch.setitem(sys.modules, "h5py", None)
+    values = np.random.default_rng(0).uniform(-3.0, 3.0, (2, 3, 24))
+    values[0, 0, :4] = np.nan
+    dataset = _grid(values)
+    dataset["z"].encoding["chunksizes"] = (1, 3, 12)
+    path = tmp_path / "o.nc"
+    _cli_output.write_netcdf_atomic(dataset, str(path), pack=True)
+    with xr.open_dataset(path, engine="netcdf4") as written:
+        assert written["z"].encoding["dtype"] == np.dtype("int16")
+        assert written["z"].encoding["chunksizes"] == (1, 3, 12)
+        np.testing.assert_allclose(written["z"].values, values, rtol=0, atol=_SCALE / 2 + 1e-12)
 
 
 def test_in_range_values_pack_to_int16_within_half_a_step(tmp_path) -> None:

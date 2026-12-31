@@ -17,6 +17,7 @@ float32 otherwise, compressed either way. Without it the output encoding is xarr
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import tempfile
 from collections.abc import Hashable, Mapping
@@ -173,6 +174,11 @@ def choose_netcdf_encoding(
     return encoding
 
 
+def hdf5_engine() -> Literal["h5netcdf", "netcdf4"]:
+    """The HDF5-backed xarray engine to pin: h5netcdf, or netcdf4 where h5py is not installed (Python 3.15)."""
+    return "h5netcdf" if importlib.util.find_spec("h5py") else "netcdf4"
+
+
 def write_netcdf_atomic(
     obj: xr.Dataset | xr.DataArray,
     output_file: str,
@@ -186,7 +192,7 @@ def write_netcdf_atomic(
         obj: The Dataset or DataArray to write; a DataArray must be named.
         output_file: The NetCDF file to write.
         engine: The NetCDF engine, or None to let xarray choose; packing needs
-            an HDF5-backed one (netcdf4 or h5netcdf), defaulting to h5netcdf.
+            an HDF5-backed one, defaulting to ``hdf5_engine()``.
         pack: Store the floating-point data variables compressed, as int16
             where they fit and float32 otherwise (see
             ``choose_netcdf_encoding``); experimental.
@@ -204,7 +210,7 @@ def write_netcdf_atomic(
             encoding = choose_netcdf_encoding(dataset)
             _store_bounds_in_storage_units(dataset, encoding)
             # xarray's default writer falls back to scipy without netCDF4, which rejects zlib.
-            dataset.to_netcdf(temporary_file, engine=engine or "h5netcdf", encoding=encoding)
+            dataset.to_netcdf(temporary_file, engine=engine or hdf5_engine(), encoding=encoding)
         else:
             obj.to_netcdf(temporary_file, engine=engine)
         Path(temporary_file).replace(output_file)
