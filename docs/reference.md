@@ -796,7 +796,9 @@ catalog = compound.compound_events_xarray(
     subset, first="drought", second="heat", mode="sequential",
     lag_window=(1, 3), min_duration=2,
 )
-catalog.to_netcdf("compound-events.nc", engine="h5netcdf")  # "netcdf4" on Python 3.15
+# Name the engine: before 2025.8, xarray can fall back to SciPy, which fails on the
+# catalog's `mode` attribute. On Python 3.15, use engine="netcdf4".
+catalog.to_netcdf("compound-events.nc", engine="h5netcdf")
 ```
 
 :::{warning}
