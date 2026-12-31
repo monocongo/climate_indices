@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import inspect
 import json
 import warnings
 
@@ -13,7 +14,7 @@ import pytest
 import xarray as xr
 
 import climate_indices as ci
-from climate_indices import _calibration_period, compute, energy, flood, suitability
+from climate_indices import _calibration_period, compute, energy, flood, suitability, typed_public_api
 from climate_indices._calibration_period import (
     CalibrationPeriod,
     CalibrationPeriodError,
@@ -22,6 +23,7 @@ from climate_indices._calibration_period import (
 )
 from climate_indices._distributions import beta, gamma
 from climate_indices.drought import indices, palmer
+from climate_indices.energy import _residual_load, _standardized
 from climate_indices.exceptions import (
     CalibrationPeriodClampedWarning,
     ClimateIndicesWarning,
@@ -31,9 +33,10 @@ from climate_indices.exceptions import (
     PeriodicityError,
     ShortCalibrationWarning,
 )
+from climate_indices.flood import _xarray as flood_xarray
 from climate_indices.flood._edi import edi as _numpy_edi
 from climate_indices.flood._if import flood_index as _numpy_flood_index
-from climate_indices.xarray_adapter import INFER_TIME_PARAMETERS, xarray_adapter
+from climate_indices.xarray_adapter import INFER_TIME_PARAMETERS, _window_check_kind, xarray_adapter
 
 MONTHLY = compute.Periodicity.monthly
 DAILY = compute.Periodicity.daily
@@ -1092,6 +1095,21 @@ class TestLabelsMatchTheKernel:
         with dask.config.set(scheduler="synchronous"):
             lazy.compute()
         assert resolved == {_reported_years(lazy)}
+
+
+@pytest.mark.parametrize(
+    "kernel",
+    [
+        wrapped.__wrapped__
+        for module in (typed_public_api, _standardized, _residual_load, flood_xarray)
+        for name, wrapped in vars(module).items()
+        if name.startswith("_wrapped_") and "calibration_year_initial" in inspect.signature(wrapped).parameters
+    ],
+    ids=lambda kernel: kernel.__name__,
+)
+def test_every_shipped_kernel_with_a_calibration_period_is_checked_at_the_call(kernel):
+    # a new index that states no policy would label Dask output with a reversed window again
+    assert _window_check_kind(kernel) is not None
 
 
 class TestCustomKernelsStateNoPolicy:
