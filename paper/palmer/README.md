@@ -11,7 +11,7 @@ All 13 sections and the abstract have draft text. The first version goes to Eart
 sh paper/palmer/build.sh
 ```
 
-It needs `uv` and [`tectonic`](https://tectonic-typesetting.github.io/) (0.17.0 here), which downloads the LaTeX packages it uses on the first run. The script deletes any old `build/main.pdf`, so a failed build leaves none, and then:
+It needs `uv` and [`tectonic`](https://tectonic-typesetting.github.io/) (0.17.0 here), which downloads the LaTeX packages it uses on the first run. The script deletes any old `build/main.pdf` and `build/preprint.pdf`, so a failed build leaves neither, and then:
 
 1. runs `intercomparison/figures/make.py --check`, and stops when a committed table or figure differs from what the generator writes;
 2. runs `intercomparison/figures/check_numbers.py` on `main.tex` and every section, and stops at a typed number that is neither a ledger key nor on a `% ledger-allow:` line;

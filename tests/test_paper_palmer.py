@@ -354,17 +354,25 @@ def test_displays_are_cited_in_order_and_numbers_checked() -> None:
     )
 
 
-def test_failure_before_compilation_removes_old_submission(draft: Path) -> None:
-    for name in ("submission.pdf", "submission.zip"):
+@pytest.mark.parametrize(
+    ("options", "outputs"),
+    [
+        # The preprint is main.pdf behind a cover sheet, so it is out of date as soon as main.pdf is.
+        ([], ["main.pdf", "preprint.pdf"]),
+        (["--submission"], ["submission.pdf", "submission.zip"]),
+    ],
+)
+def test_failure_before_compilation_removes_old_outputs(draft: Path, options: list[str], outputs: list[str]) -> None:
+    for name in outputs:
         (draft / "build" / name).write_bytes(b"stale")
     result = subprocess.run(
-        ["/bin/sh", "build.sh", "--submission"],
+        ["/bin/sh", "build.sh", *options],
         cwd=draft,
         env={**os.environ, "PATH": "/bin:/usr/bin"},
         capture_output=True,
     )
     assert result.returncode != 0
-    assert not list((draft / "build").glob("submission.*"))
+    assert not list((draft / "build").iterdir())
 
 
 def test_wrong_class_rejected(draft: Path) -> None:
