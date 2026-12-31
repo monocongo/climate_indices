@@ -184,9 +184,12 @@ metadata was verified and the content was not opened, so no content claim is mad
 
 ### Reporting of computational results
 
-- **Irving (2016).** A minimum standard for publishing computational results. Full text not read: manuscript 2
-  cites it only for two statements in its publisher abstract, that weather and climate research relies heavily
-  on software and that the reporting of computational results has changed very little in academic journals.
+- **Irving (2016).** A minimum standard for publishing computational results. Full text read by the maintainer
+  (stated 2026-12-31). Manuscript 2 cites it for the state of the field: weather and climate research relies heavily
+  on software, and papers have rarely made their code available (p. 1149). It is an essay that draws on earlier
+  surveys, and its proposed author guidelines have four requirements (p. 1156). It is not a source of this project's
+  practices: the maintainer first met it while preparing this paper (stated 2026-12-31), and the README named
+  transparency and reproducibility among the project's goals on 2017-12-27 (`37835708`).
 
 ### Input and index uncertainty
 - **Hoffmann et al. (2020).** Uncertainty in drought from index and data selection. Not read; the publisher
