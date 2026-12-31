@@ -910,6 +910,9 @@ On Python 3.15, `h5py` has no prebuilt wheels yet, so install `netCDF4` instead:
 pip install netCDF4
 ```
 
+On macOS 14 or earlier and on musl Linux (Alpine), `netCDF4` has no wheel either and builds from source. Install
+the [HDF5 and netCDF C libraries](development-guide.md#system-dependencies-for-netcdf-support) first, or use Python 3.14.
+
 With 3.4.1 and earlier, `netCDF4` alone does not cover the command-line options `--pack` and
 `--chunksizes input`, which need `h5py`.
 
