@@ -70,7 +70,7 @@
     }
   },
   "environment": {
-    "git_commit": "8c4c26d9933364a32d6a290f0c523e3a86d56f5d",
+    "git_commit": "485dfac7768ac726885b5776068cf2b2bec589e8",
     "git_dirty": false,
     "numpy": "2.4.6",
     "pandas": "3.1.2",
