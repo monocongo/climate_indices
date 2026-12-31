@@ -50,7 +50,7 @@ The `provenance` entry of the JSON is the record of the PDSI of division 0101, 1
 
 ## 3. Zeros in the calibration period
 
-The weighting divides by the moisture supply (precipitation plus loss) and by the mean absolute departure of each calendar month. Neither is zero in any of the 4,128 calendar months of the 344 divisions, 1931-1990.
+K′, the first form of the weight, divides by the moisture supply (precipitation plus loss) and by the mean absolute departure of each calendar month. Neither is zero in any of the 4,128 calendar months of the 344 divisions, 1931-1990. The final weight also divides by the sum over the 12 months of mean departure times K′, which this check does not cover.
 
 | Quantity, by calendar month and division | Zeros | Smallest |
 | --- | ---: | --- |
