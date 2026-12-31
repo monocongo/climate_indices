@@ -51,6 +51,7 @@ from typing import Any
 import jsonschema
 import pytest
 import yaml
+from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 
 ROOT = Path(__file__).parent.parent
@@ -226,6 +227,17 @@ def test_required_checks_still_require_the_rust_and_native_jobs() -> None:
     assert {"rust-standalone", "rust-crate", "rust-msrv", "rust-semver", "rust-deny"} <= required_jobs
 
 
+@pytest.mark.parametrize("workflow", [UNIT_TESTS_WORKFLOW, Path(".github/workflows/release.yml")], ids=str)
+def test_security_audit_covers_the_newest_python(workflow: Path) -> None:
+    """pip-audit skips pins whose marker excludes its own Python, so netCDF4 (3.15 only) needs a second call (#2044)."""
+    job = _workflow_job((ROOT / workflow).read_text(encoding="utf-8"), "security-audit")
+    newest = _declared_python_versions()[-1]
+    pins = f"runtime-requirements-{newest}.txt"
+    compiled = f"--python-version {newest} --no-deps --generate-hashes runtime-requirements.txt --output-file {pins}\n"
+    assert f"          uv pip compile {compiled}" in job
+    assert f"          uv run --no-sync --no-build pip-audit --requirement {pins} --disable-pip\n" in job
+
+
 def test_required_checks_include_the_validation_job() -> None:
     """The default run deselects the external-reference tests, so only this job stops a regression in them."""
     workflow = (ROOT / UNIT_TESTS_WORKFLOW).read_text(encoding="utf-8")
@@ -354,6 +366,15 @@ def test_python_classifiers_are_contiguous_and_match_requires_python() -> None:
     assert SpecifierSet(requires_python) == _expected_python_constraint(), (
         "project.requires-python must exactly span the classified Python minors"
     )
+
+
+@pytest.mark.parametrize("python", _declared_python_versions())
+def test_core_dependencies_install_an_hdf5_library(python: str) -> None:
+    """h5netcdf 1.8 made h5py an optional extra, so a plain install must name an HDF5 library itself (#2044)."""
+    environment = {"python_version": python, "python_full_version": f"{python}.0"}
+    requirements = [Requirement(line) for line in _read_toml(Path("pyproject.toml"))["project"]["dependencies"]]
+    installed = {item.name for item in requirements if item.marker is None or item.marker.evaluate(environment)}
+    assert installed & {"h5py", "netCDF4"}, f"no HDF5 library in a plain install on Python {python}"
 
 
 def test_python_support_starts_at_311() -> None:
@@ -1347,6 +1368,16 @@ def _smoke_script(job: str) -> ast.Module:
     return smoke[0]
 
 
+def _assert_round_trips_netcdf4(script: ast.Module) -> None:
+    """The script writes with the default engine, checks the HDF5 signature, then reads the file back."""
+    live = [ast.unparse(node) for node in script.body]
+    write = live.index("dataarray.to_netcdf('smoke.nc')")
+    assert live[write + 1 : write + 3] == [
+        "assert Path('smoke.nc').read_bytes().startswith(b'\\x89HDF')",
+        "assert xr.load_dataarray('smoke.nc').equals(dataarray)",
+    ]
+
+
 def _smoke_recorder(job: str) -> type:
     """The `Recorder` class from the wheel smoke script a job inlines, executed on its own."""
     recorder = next(
@@ -1409,7 +1440,7 @@ def test_smoke_script_ignores_a_decoy_heredoc() -> None:
         _smoke_dispatch_gate(job=decoy + executed)
 
 
-@pytest.mark.parametrize(
+_each_wheel_smoke_job = pytest.mark.parametrize(
     "load_job",
     [
         pytest.param(lambda: _native_jobs()["native-wheel"], id="native-wheel"),
@@ -1421,6 +1452,41 @@ def test_smoke_script_ignores_a_decoy_heredoc() -> None:
         ),
     ],
 )
+
+
+@_each_wheel_smoke_job
+def test_wheel_smoke_round_trips_netcdf4(load_job: Any) -> None:
+    """The clean environment must write NetCDF4 and read it back with the default engine (#2044)."""
+    _assert_round_trips_netcdf4(_smoke_script(load_job()))
+
+
+def test_native_wheel_job_checks_a_plain_install_on_the_newest_python() -> None:
+    """The matrix stops at 3.14, and the 3.15 test legs get h5py from the dev group, so neither covers it (#2044)."""
+    job = _native_jobs()["native-wheel"]
+    step = job[job.index("- name: Test a plain install on Python") :]
+    assert f"uv venv --python {_declared_python_versions()[-1]} plain-install\n" in step
+    assert 'uv pip install --python plain-install --no-build "${WHEEL}"\n' in step
+    # the leg that runs the step must exist, or the check is skipped without a failure
+    condition = f"if: matrix.os == 'ubuntu-latest' && matrix.python-version == '{NEWEST_WHEEL_COVERED_PYTHON}'\n"
+    assert condition in step
+    assert (NEWEST_WHEEL_COVERED_PYTHON, "ubuntu-latest") in _job_legs(job)
+
+    match = _PY_HEREDOC.search(step)
+    assert match is not None
+    script = ast.parse(textwrap.dedent(match.group("body")))
+    live = [ast.unparse(node) for node in script.body]
+    assert "assert find_spec('h5py') is None" in live
+    _assert_round_trips_netcdf4(script)
+
+    # the test legs install h5py, so only this run reaches the netcdf4 engine through the real command line
+    assert "precipitation.to_netcdf('precipitation.nc')" in live
+    command = step[match.end() :]
+    assert "\n          plain-install/bin/climate_indices --index spi " in command
+    assert " --netcdf_precip precipitation.nc " in command
+    assert " --pack\n          test -s packed_spi_gamma_03.nc\n" in command
+
+
+@_each_wheel_smoke_job
 def test_wheel_smoke_recorder_counts_kernel_calls_not_dispatch_probes(load_job: Any) -> None:
     """`_native_backend.kernels` probes each kernel with `hasattr`; only a call proves the Rust path ran (#1781)."""
 

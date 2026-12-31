@@ -105,6 +105,40 @@ def test_pnp_copies_h5netcdf_input_chunksizes(monkeypatch, tmp_path, caplog):
     assert "Trimming copied input chunksizes" not in caplog.text
 
 
+def test_input_chunksizes_pin_the_installed_hdf5_engine(monkeypatch, tmp_path):
+    """The shared-memory and xarray write paths both pin the engine that is installed (#2044)."""
+    engines = []
+    monkeypatch.setattr(cli_main, "hdf5_engine", lambda: "netcdf4")
+    monkeypatch.setattr(cli_main, "write_netcdf_atomic", lambda *_args, engine, **_kwargs: engines.append(engine))
+    precip = xr.DataArray(
+        np.ones((2, 3, 24)),
+        dims=("lat", "lon", "time"),
+        coords={
+            "lat": [25.0, 30.0],
+            "lon": [-100.0, -95.0, -90.0],
+            "time": xr.date_range("1990-01-01", periods=24, freq="MS"),
+        },
+        name="prcp",
+        attrs={"units": "mm"},
+    )
+    input_file = tmp_path / "prcp.nc"
+    precip.to_netcdf(input_file, encoding={"prcp": {"chunksizes": (2, 3, 12)}}, engine="h5netcdf")
+
+    _write_pnp_monthly(monkeypatch, tmp_path, input_file)
+
+    precip.encoding["chunksizes"] = (2, 3, 12)
+    request = cli_main._IndexRequest(
+        index="kbdi",
+        output_file_base=str(tmp_path / "out"),
+        input_type=DatasetLayout.GRID,
+        periodicity=compute.Periodicity.daily,
+        chunksizes="input",
+    )
+    cli_main._write_xarray_index(request, precip.rename("kbdi"), str(tmp_path / "out_kbdi.nc"), precip)
+
+    assert engines == ["netcdf4", "netcdf4"]
+
+
 def test_input_chunksizes_ignores_contiguous_inputs(tmp_path):
     """Contiguous inputs are skipped while later chunked variables remain eligible."""
     time = xr.date_range("1990-01-01", periods=24, freq="MS")

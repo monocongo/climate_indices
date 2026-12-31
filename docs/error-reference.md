@@ -61,6 +61,8 @@ error message:
   - [Dask and Chunking Issues](troubleshooting.md#dask-and-chunking-issues)
 * - `No overlapping time steps after alignment`
   - [Dask and Chunking Issues](troubleshooting.md#dask-and-chunking-issues)
+* - `No module named 'h5py'`
+  - [NetCDF File Errors](troubleshooting.md#netcdf-file-errors)
 * - `Prepared inputs not found` / `Input manifest not found`
   - [Notebook and Prepared-Input Workflow](troubleshooting.md#notebook-and-prepared-input-workflow)
 * - `must keep time as a single chunk`

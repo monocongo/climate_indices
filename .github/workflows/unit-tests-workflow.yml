@@ -602,6 +602,10 @@ jobs:
           time = pd.date_range("1990-01-01", periods=values.size, freq="MS")
           dataarray = xr.DataArray(values, dims="time", coords={"time": time}, name="precipitation")
           assert climate_indices.spi(dataarray, 3, indices.Distribution.gamma).sizes["time"] == values.size
+          # A plain install must write and read NetCDF4 (#2044); the HDF5 signature rules out a NetCDF3 fallback.
+          dataarray.to_netcdf("smoke.nc")
+          assert Path("smoke.nc").read_bytes().startswith(b"\x89HDF")
+          assert xr.load_dataarray("smoke.nc").equals(dataarray)
 
           # the wheel reports the commit it was built from, without the checkout
           from climate_indices import provenance
@@ -610,6 +614,45 @@ jobs:
           assert identity["git_commit"] == os.environ["GITHUB_SHA"], identity
           assert identity["git_commit_source"] == "build-metadata", identity
           PY
+
+      # Python 3.15 is not in the matrix yet, and the 3.15 test legs get h5py from the dev
+      # group, so only this step installs what a 3.15 user gets (#2044). The abi3 wheel runs
+      # there too. `--no-build` fails the step if a runtime dependency has no 3.15 wheel.
+      - name: Test a plain install on Python 3.15
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
+        run: |
+          set -euo pipefail
+          WHEEL="$(find "${PWD}/dist-native" -maxdepth 1 -type f -name '*.whl' -print -quit)"
+          cd "${RUNNER_TEMP}"
+          uv venv --python 3.15 plain-install
+          uv pip install --python plain-install --no-build "${WHEEL}"
+          plain-install/bin/python - <<'PY'
+          from importlib.util import find_spec
+          from pathlib import Path
+
+          import numpy as np
+          import pandas as pd
+          import xarray as xr
+
+          import climate_indices
+          from climate_indices.drought import indices
+
+          # with h5py present this would not test the netCDF4 dependency
+          assert find_spec("h5py") is None
+          time = pd.date_range("1990-01-01", periods=360, freq="MS")
+          values = np.random.default_rng(0).gamma(2.0, 30.0, time.size)
+          precipitation = xr.DataArray(values, dims="time", coords={"time": time}, name="precipitation", attrs={"units": "mm"})
+          dataarray = climate_indices.spi(precipitation, 3, indices.Distribution.gamma)
+          dataarray.to_netcdf("smoke.nc")
+          assert Path("smoke.nc").read_bytes().startswith(b"\x89HDF")
+          assert xr.load_dataarray("smoke.nc").equals(dataarray)
+          precipitation.to_netcdf("precipitation.nc")
+          PY
+          # --pack names its engine, which must be netcdf4 here
+          plain-install/bin/climate_indices --index spi --periodicity monthly --scales 3 \
+            --calibration_start_year 1990 --calibration_end_year 2019 \
+            --netcdf_precip precipitation.nc --var_name_precip precipitation --output_file_base packed --pack
+          test -s packed_spi_gamma_03.nc
 
   validation:
     runs-on: ubuntu-latest
@@ -753,3 +796,10 @@ jobs:
 
       - name: Run pip-audit
         run: uv run --no-sync --no-build pip-audit --requirement runtime-requirements.txt --disable-pip
+
+      # pip-audit evaluates markers for the Python that runs it, so the call above skips what only
+      # 3.15 installs, netCDF4 among it (#2044). Its locked release does not run on 3.15.
+      - name: Audit the Python 3.15 requirements
+        run: |
+          uv pip compile --python-version 3.15 --no-deps --generate-hashes runtime-requirements.txt --output-file runtime-requirements-3.15.txt
+          uv run --no-sync --no-build pip-audit --requirement runtime-requirements-3.15.txt --disable-pip

@@ -136,6 +136,13 @@ jobs:
       - name: Run pip-audit
         run: uv run --no-sync --no-build pip-audit --requirement runtime-requirements.txt --disable-pip
 
+      # pip-audit evaluates markers for the Python that runs it, so the call above skips what only
+      # 3.15 installs, netCDF4 among it (#2044). Its locked release does not run on 3.15.
+      - name: Audit the Python 3.15 requirements
+        run: |
+          uv pip compile --python-version 3.15 --no-deps --generate-hashes runtime-requirements.txt --output-file runtime-requirements-3.15.txt
+          uv run --no-sync --no-build pip-audit --requirement runtime-requirements-3.15.txt --disable-pip
+
   # Build and test artifacts without publishing privileges
   build:
     needs: [test, security-audit]
@@ -397,6 +404,10 @@ jobs:
         time = pd.date_range("1990-01-01", periods=values.size, freq="MS")
         dataarray = xr.DataArray(values, dims="time", coords={"time": time}, name="precipitation")
         assert climate_indices.spi(dataarray, 3, indices.Distribution.gamma).sizes["time"] == values.size
+        # A plain install must write and read NetCDF4 (#2044); the HDF5 signature rules out a NetCDF3 fallback.
+        dataarray.to_netcdf("smoke.nc")
+        assert Path("smoke.nc").read_bytes().startswith(b"\x89HDF")
+        assert xr.load_dataarray("smoke.nc").equals(dataarray)
 
         # the wheel reports the commit it was built from, without Git or the checkout
         from climate_indices import provenance

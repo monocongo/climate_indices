@@ -29,6 +29,9 @@ dependencies = [
     "cftime>=1.6.4.post1",
     "dask>=2025.7.0",
     "h5netcdf>=1.6.3",
+    "h5py>=3.11.0; python_version < '3.15'",
+    # h5py has no cp315 wheels yet; netCDF4 does. Drop this and the h5py marker once it does (#2044).
+    "netCDF4>=1.7.6; python_version >= '3.15'",
     "numpy>=1.24.0",
     "pandas>=2.0.0",
     "scipy>=1.15.3",
@@ -307,6 +310,7 @@ security = [
 # `uv export --no-dev --no-emit-project` and runs
 # `pip-audit --requirement runtime-requirements.txt --disable-pip`,
 # so dev/notebook/sphinx tooling and pip-audit's own toolchain are excluded.
+# A second call audits the pins that only Python 3.15 selects.
 # Each entry in `ignore-vulns` must include: the advisory ID, a one-line
 # justification, and a review-by date in YYYY-MM-DD form. Empty by design.
 [tool.pip-audit]

@@ -28,6 +28,8 @@ The **climate_indices** library implements a **layered library architecture** op
 | **xarray** | >=2025.6.1 | Labeled multi-dimensional arrays, CF metadata |
 | **dask** | >=2025.7.0 | Parallel computation, lazy evaluation |
 | **h5netcdf** | >=1.6.3 | NetCDF file I/O backend |
+| **h5py** | >=3.11.0 | HDF5 library for h5netcdf (Python 3.11-3.14) |
+| **netCDF4** | >=1.7.6 | NetCDF file I/O backend on Python 3.15, where h5py has no wheels yet |
 | **cftime** | >=1.6.4 | Calendar-aware datetime handling |
 | **structlog** | >=24.1.0 | Structured logging with context |
 
@@ -954,8 +956,10 @@ no Rust toolchain, so they keep proving the fallback.
   `tests/test_aws_ingest.py` run there.
 - `native-wheel`: `maturin build --release` on Linux and macOS at Python 3.11 and
   3.14, plus a Windows smoke build on 3.14. Python 3.15 is not in this matrix yet. Each wheel is installed
-  into a fresh venv and imported from outside the checkout, and SPI must reach
-  the bundled `gamma_parameters`, `gamma_probabilities`, and `norm_ppf` kernels.
+  into a fresh venv and imported from outside the checkout. SPI must reach
+  the bundled `gamma_parameters`, `gamma_probabilities`, and `norm_ppf` kernels, and a
+  NetCDF4 file must survive a write and a read. The Linux 3.14 leg then installs its wheel alone
+  on Python 3.15, from wheels only, repeats the file check there, and runs the command line with `--pack`.
   This validates the developer build; the published wheel matrix, its abi3 tag,
   and the installation checks for each artifact run in `.github/workflows/release.yml`
   ([ADR-0018](adr/0018-optional-rust-packaging.md)).

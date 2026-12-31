@@ -17,7 +17,7 @@ import xarray as xr
 
 from climate_indices import compute, energy, fire, flood, provenance, utils
 from climate_indices._cli import _add_common_spi_arguments, _open_with_default_chunks
-from climate_indices._cli_output import build_index_attrs, write_netcdf_atomic
+from climate_indices._cli_output import build_index_attrs, hdf5_engine, write_netcdf_atomic
 from climate_indices._cli_transport import (
     LATITUDE_ARRAY_KEY,
     PALMER_RESULT_KEYS,
@@ -165,7 +165,7 @@ class _ComputeContext:
     output_dims: tuple[Hashable, ...]
     output_shape: tuple[int, ...]
     output_encodings: dict[str, Any] | None
-    output_engine: Literal["h5netcdf"] | None
+    output_engine: Literal["h5netcdf", "netcdf4"] | None
     arguments: dict[str, Any]
     # the shared-array transport for this CLI invocation
     transport: Transport
@@ -1190,7 +1190,7 @@ def _compute_write_index(request: _IndexRequest, transport: Transport) -> tuple[
 
     output_encodings = {"chunksizes": output_chunksizes} if output_chunksizes else None
     # pin the HDF5-backed writer so copied chunk sizes are always honored
-    output_engine: Literal["h5netcdf"] | None = "h5netcdf" if output_chunksizes else None
+    output_engine = hdf5_engine() if output_chunksizes else None
 
     context = _ComputeContext(
         request=request,
@@ -2072,7 +2072,7 @@ def _write_xarray_index(
         input_chunksizes = source.encoding.get("chunksizes")
         if input_chunksizes:
             output_encodings = _trimmed_output_encodings({"chunksizes": input_chunksizes}, values.shape)
-    output_engine: Literal["h5netcdf"] | None = "h5netcdf" if output_encodings else None
+    output_engine = hdf5_engine() if output_encodings else None
     if output_encodings:
         values.encoding.update(output_encodings)
 

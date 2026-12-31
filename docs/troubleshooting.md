@@ -886,6 +886,45 @@ result = climate_indices.spei(
 
 ______________________________________________________________________
 
+## NetCDF File Errors
+
+### No module named 'h5py'
+
+:::{warning}
+**Error:** `ImportError: No module named 'h5py', backend not available. Please install 'h5py' into your Python environment.`
+
+**Cause:** `h5netcdf` 1.8.0 made `h5py` an optional extra, and `climate-indices` 3.4.1 and earlier do
+not require it themselves. A new installation then has no HDF5 library, so it cannot open or write
+NetCDF4 files, and the command line cannot write any output. Computing indices on arrays already in
+memory is not affected.
+
+**Solution:** Use a release after 3.4.1, or install the library yourself (with `uv pip` in a uv environment):
+
+```bash
+pip install h5py
+```
+
+On Python 3.15, `h5py` has no prebuilt wheels yet, so install `netCDF4` instead:
+
+```bash
+pip install netCDF4
+```
+
+On macOS 14 or earlier and on musl Linux (Alpine), `netCDF4` has no wheel either and builds from source. Install
+the [HDF5 and netCDF C libraries](development-guide.md#system-dependencies-for-netcdf-support) first, or use Python 3.14.
+
+With 3.4.1 and earlier, `netCDF4` alone does not cover the command-line options `--pack` and
+`--chunksizes input`, which need `h5py`.
+
+On Python 3.15, any release gives the same error when your own call names `engine="h5netcdf"` and `h5py`
+is not installed. Use `engine="netcdf4"` there.
+
+Pinning `h5netcdf<1.8` does not help. On Python 3.14 and earlier it brings `h5py` back, but recent `xarray`
+releases then fail with `'Variable' object has no attribute 'filters'`.
+:::
+
+______________________________________________________________________
+
 ## Notebook and Prepared-Input Workflow
 
 The xarray/Dask tutorial
