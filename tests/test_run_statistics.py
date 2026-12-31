@@ -1,5 +1,6 @@
 """Hand-calculated period summaries for generic run-theory events, and their gridded counterparts."""
 
+import datetime as dt
 from collections.abc import Callable, Iterator
 from dataclasses import fields
 
@@ -41,6 +42,13 @@ def test_no_observations_have_zero_counts_and_undefined_frequency(values: np.nda
     np.testing.assert_array_equal(result.max_magnitude, [0.0])
     np.testing.assert_array_equal(result.valid_count, [0])
     assert np.isnan(result.frequency[0])
+    assert result.period.dtype == np.int64
+
+
+def test_infinite_values_are_frequency_observations() -> None:
+    result = runs.summarize_runs([np.inf, -2, np.nan, 0])
+    np.testing.assert_array_equal(result.valid_count, [3])
+    np.testing.assert_array_equal(result.frequency, [1 / 3])
 
 
 @pytest.mark.parametrize("min_duration, count, duration, maximum", [(1, 2, 2, 3), (2, 0, 0, 0)])
@@ -87,8 +95,9 @@ def test_repeated_period_labels_form_one_group_without_splitting_runs() -> None:
     np.testing.assert_array_equal(result.valid_count, [1, 2])
 
 
-def test_explicit_empty_periods_produce_empty_summary_arrays() -> None:
-    result = runs.summarize_runs([], periods=[])
+@pytest.mark.parametrize("periods", [[], np.ma.array([], dtype=np.float64)])
+def test_explicit_empty_periods_produce_empty_summary_arrays(periods: np.ndarray) -> None:
+    result = runs.summarize_runs([], periods=periods)
     for array in (result.period, result.count, result.total_duration, result.max_magnitude, result.frequency):
         assert array.size == 0
 
@@ -256,6 +265,134 @@ def test_gridded_energy_events_match_the_one_dimensional_summary(
 
 
 @pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize("first", [dt.datetime(2023, 1, 1), dt.timedelta(days=1)])
+def test_gridded_energy_normalizes_python_time_labels(first: dt.datetime | dt.timedelta, lazy: bool) -> None:
+    """Xarray supplies the datetime or timedelta resolution for Python objects."""
+    second = first + dt.timedelta(microseconds=3)
+    grid = xr.DataArray([[0.0, -2.0, -2.0, 0.0, -3.0, 0.0]], dims=("site", "time"))
+    if lazy:
+        grid = grid.chunk({"time": -1})
+
+    result = energy.energy_drought_events(grid, periods=[second, second, first, first, first, second])
+
+    result = _computed(result, lazy)
+    expected = xr.DataArray([first, second], dims="period")
+    assert result["period"].dtype == expected.dtype
+    np.testing.assert_array_equal(result["period"].values, expected.values)
+    np.testing.assert_array_equal(result["count"].values, [[1], [1]])
+    np.testing.assert_array_equal(result["total_duration"].values, [[1], [2]])
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize("dtype", ["datetime64[ps]", "timedelta64[ps]"])
+def test_gridded_energy_merges_periods_that_xarray_makes_equal(dtype: str, lazy: bool) -> None:
+    """Labels that xarray converts to one nanosecond value form one period."""
+    periods = np.array([0, 0, 1, 1, 1000, 1000], dtype=np.int64).astype(dtype)
+    grid = xr.DataArray([[0.0, -2.0, -2.0, 0.0, -3.0, 0.0]], dims=("site", "time"))
+    if lazy:
+        grid = grid.chunk({"time": -1})
+
+    result = _computed(energy.energy_drought_events(grid, periods=periods), lazy)
+
+    np.testing.assert_array_equal(result["period"].values, periods[[0, 4]])
+    np.testing.assert_array_equal(result["count"].values, [[1], [1]])
+    np.testing.assert_array_equal(result["total_duration"].values, [[2], [1]])
+    np.testing.assert_array_equal(result["valid_count"].values, [[4], [2]])
+
+
+def test_gridded_energy_preserves_spatial_chunks_with_repeated_periods() -> None:
+    """Non-adjacent steps sharing a label use the same group across uneven cell chunks."""
+    grid = xr.DataArray(np.broadcast_to([0.0, -2.0, 0.0, -3.0], (3, 5, 4)), dims=("row", "column", "time")).chunk(
+        {"row": 2, "column": 3, "time": -1}
+    )
+
+    result = energy.energy_drought_events(grid, periods=[2, 1, 2, 1])
+
+    assert isinstance(result, xr.Dataset)
+    assert result["count"].dims == ("period", "row", "column")
+    assert result["events"].dims == ("row", "column")
+    for dim in ("row", "column"):
+        assert result.chunksizes[dim] == grid.chunksizes[dim]
+    np.testing.assert_array_equal(result["period"].values, [1, 2])
+    counts = result["count"].compute()
+    np.testing.assert_array_equal(counts.sel(period=1).values, 2)
+    np.testing.assert_array_equal(counts.sel(period=2).values, 0)
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize(
+    "periods, error",
+    [
+        ([np.nan, 1], InvalidArgumentError),
+        ([np.inf, 1], InvalidArgumentError),
+        (np.array(["NaT", "2000"], dtype="datetime64[Y]"), InvalidArgumentError),
+        (np.array(["NaT", "1"], dtype="timedelta64[D]"), InvalidArgumentError),
+        ([1j, 2j], InputTypeError),
+        (np.array([1, 2], dtype=object), InputTypeError),
+    ],
+)
+def test_gridded_energy_rejects_the_labels_that_a_series_rejects(
+    periods: np.ndarray, error: type[Exception], lazy: bool
+) -> None:
+    grid = xr.DataArray([[-2.0, -3.0]], dims=("site", "time"))
+    if lazy:
+        grid = grid.chunk({"time": -1})
+
+    def summarize() -> None:
+        energy.energy_drought_events(grid, periods=periods).compute()
+
+    # an eager grid raises at the call and a lazy one at compute; either step may raise here
+    with pytest.raises(error, match="periods"):
+        summarize()
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+def test_gridded_energy_groups_its_labels_once_for_all_cells(lazy: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+    unique = np.unique
+    monkeypatch.setattr(np, "unique", lambda *args, **kwargs: calls.append(1) or unique(*args, **kwargs))
+
+    def grouping_calls(grid: xr.DataArray) -> int:
+        calls.clear()
+        _computed(energy.energy_drought_events(grid, periods=_GRID_DATES.year.to_numpy()), lazy)
+        return len(calls)
+
+    grid = _run_grid(-1.0, lazy)
+    assert grouping_calls(grid) == grouping_calls(grid.isel(site=[0])) > 0
+
+
+def test_lazy_energy_grid_accepts_a_time_axis_longer_than_the_configured_chunk() -> None:
+    """Dask splits NumPy arguments at its configured size, here two steps, but not the grid's own chunks."""
+    grid = _run_grid(-1.0, lazy=True)
+    periods = _GRID_DATES.year.to_numpy()
+
+    with dask.config.set({"array.chunk-size": "16B"}):
+        result = _computed(energy.energy_drought_events(grid, periods=periods), lazy=True)
+
+    expected = _computed(energy.energy_drought_events(grid.compute(), periods=periods), lazy=False)
+    assert expected["count"].sum() > 0
+    for name in ("period", "count", "total_duration", "max_magnitude", "valid_count", "frequency"):
+        np.testing.assert_array_equal(result[name].values, expected[name].values, err_msg=name)
+
+
+def test_grid_summary_does_not_rechunk_a_split_time_axis() -> None:
+    """The shared helper leaves the time axis alone, whatever its caller checked."""
+    grid = _run_grid(-1.0, lazy=True).chunk({"time": 4})
+
+    with pytest.raises(ValueError, match="multiple chunks"):
+        runs._summarize_grid(
+            grid,
+            None,
+            threshold=-1.0,
+            direction="below",
+            min_duration=1,
+            max_gap=0,
+            time_dim="time",
+            summary_metadata={},
+        )
+
+
+@pytest.mark.parametrize("lazy", [False, True])
 @pytest.mark.parametrize("min_duration", [1, 2])
 @pytest.mark.parametrize("threshold", [1.0, -3.0])
 @pytest.mark.parametrize("year_start_month", [1, 10])
@@ -304,8 +441,9 @@ def test_gridded_flood_summary_matches_the_one_dimensional_summary(
         )
 
 
-def test_gridded_variables_carry_their_family_names_options_and_input_attributes() -> None:
-    grid = _run_grid(1.0, lazy=False).assign_attrs(institution="test lab")
+@pytest.mark.parametrize("lazy", [False, True])
+def test_gridded_variables_carry_their_family_names_options_and_input_attributes(lazy: bool) -> None:
+    grid = _run_grid(1.0, lazy).assign_attrs(institution="test lab")
     energy_options = {"threshold": 1.0, "direction": "above", "min_duration": 2, "max_gap": 1}
     flood_options = {"threshold": 1.0, "min_duration": 2}
     cases = [
