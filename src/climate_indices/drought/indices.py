@@ -1408,14 +1408,6 @@ def _spai(
         # for a time-major block, and the unfolded input when everything is missing
         scaled = compute.prepare_scaled(values, scale, periodicity, spatial_time_major=spatial_time_major)
         if input_all_missing:
-            # an incomplete or non-broadcastable parameter set is a configuration error
-            # whatever the input holds, so it is rejected before the early return
-            _resolve_spai_parameters(
-                fitting_params,
-                distribution,
-                periodicity.period_length,
-                tuple(scaled.shape[1:]) if scaled.ndim > 2 else (),
-            )
             _resolve_unfolded_window(
                 scaled,
                 periodicity,
@@ -1423,6 +1415,14 @@ def _spai(
                 calibration_year_initial,
                 calibration_year_final,
                 policy=FIT_POLICY,
+            )
+            # an incomplete or non-broadcastable parameter set is a configuration error
+            # whatever the input holds, so it is rejected before the early return
+            _resolve_spai_parameters(
+                fitting_params,
+                distribution,
+                periodicity.period_length,
+                tuple(scaled.shape[1:]) if scaled.ndim > 2 else (),
             )
             _log_calculation_completed(log, t0, scaled.shape, memory_metrics)
             return scaled

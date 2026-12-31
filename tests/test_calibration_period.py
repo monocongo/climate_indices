@@ -879,6 +879,14 @@ class TestLazyFittedInputRejectsAtTheCall:
 
         self._assert_same_error(call, _share_grid("2009-12-31", "MS", {"x": 2}), **_window(2005, 2002))
 
+    def test_incomplete_spai_parameters_do_not_hide_the_window(self):
+        def call(data, **window):
+            return ci.spai(data, 3, PEARSON, fitting_params={}, **window)
+
+        data = _share_grid("2009-12-31", "MS", {"x": 2})
+        for values in (data, data * np.nan):
+            self._assert_same_error(call, values, **_window(2005, 2002))
+
     @pytest.mark.parametrize(
         ("kernel", "distribution", "end", "frequency", "argument"),
         [
