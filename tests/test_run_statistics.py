@@ -311,6 +311,37 @@ def test_gridded_energy_preserves_spatial_chunks_with_repeated_periods() -> None
     np.testing.assert_array_equal(counts.sel(period=2).values, 0)
 
 
+def test_lazy_energy_grid_accepts_a_time_axis_longer_than_the_configured_chunk() -> None:
+    """Dask splits NumPy arguments at its configured size, here two steps, but not the grid's own chunks."""
+    grid = _run_grid(-1.0, lazy=True)
+    periods = _GRID_DATES.year.to_numpy()
+
+    with dask.config.set({"array.chunk-size": "16B"}):
+        result = _computed(energy.energy_drought_events(grid, periods=periods), lazy=True)
+
+    expected = _computed(energy.energy_drought_events(grid.compute(), periods=periods), lazy=False)
+    assert expected["count"].sum() > 0
+    for name in ("period", "count", "total_duration", "max_magnitude", "valid_count", "frequency"):
+        np.testing.assert_array_equal(result[name].values, expected[name].values, err_msg=name)
+
+
+def test_grid_summary_does_not_rechunk_a_split_time_axis() -> None:
+    """The shared helper leaves the time axis alone, whatever its caller checked."""
+    grid = _run_grid(-1.0, lazy=True).chunk({"time": 4})
+
+    with pytest.raises(ValueError, match="multiple chunks"):
+        runs._summarize_grid(
+            grid,
+            None,
+            threshold=-1.0,
+            direction="below",
+            min_duration=1,
+            max_gap=0,
+            time_dim="time",
+            summary_metadata={},
+        )
+
+
 @pytest.mark.parametrize("lazy", [False, True])
 @pytest.mark.parametrize("min_duration", [1, 2])
 @pytest.mark.parametrize("threshold", [1.0, -3.0])

@@ -543,6 +543,10 @@ def _summarize_grid(
     # Group the labels as xarray stores them: its datetime conversion can make two labels equal.
     labels = None if period_values is None else xr.DataArray(period_values, dims=time_dim).values
     period_labels, groups = _period_groups(labels, index.sizes[time_dim])
+    group_steps = xr.DataArray(groups, dims=time_dim)
+    if index.chunks is not None:
+        # one chunk, like the index: dask splits a long NumPy array at its configured chunk size
+        group_steps = group_steps.chunk({time_dim: -1})
     period_dim = "period"
     kernel_outputs = ("count", "total_duration", "max_magnitude", "valid_count", "frequency", "events")
     calculation_metadata: dict[str, Any] = {
@@ -554,7 +558,7 @@ def _summarize_grid(
     result = xr.apply_ufunc(
         _summary_block,
         index,
-        xr.DataArray(groups, dims=time_dim),
+        group_steps,
         input_core_dims=[[time_dim], [time_dim]],
         output_core_dims=[[period_dim]] * (len(kernel_outputs) - 1) + [[]],
         vectorize=True,
