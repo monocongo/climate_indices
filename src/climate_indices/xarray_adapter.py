@@ -4104,7 +4104,7 @@ def fit_diagnostics(
     indices._validate_periodicity(provided["periodicity"])
     calendar_plan = _resolve_calendar_plan(indices.fit_diagnostics, input_da, [input_da], {}, provided, time_dim)
     _validate_sufficient_data(input_da[time_dim], scale, calendar_plan)
-    # in the kernel's order, and before the distribution's name is read for the log
+    # scale before distribution, as in the kernel, and both before the distribution's name is read for the log
     indices._validate_scale(scale, provided["periodicity"])
     indices._validate_distribution(distribution)
     _reject_lazy_window(
