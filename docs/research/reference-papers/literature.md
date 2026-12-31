@@ -278,8 +278,9 @@ A paper that states only those adds nothing.
 
 - **Publisher-blocked full texts.** Wiley returned 403 for Wells et al. (2004) in an earlier ticket. The AMS papers were not opened for this
   review, except Vose et al. (2014) and Heddinghaus and Sabol (1991), read on 2026-12-23 from NCEI's copies,
-  Wells et al. (2004), read for REFIMPL-48 from a local copy, and Spade et al. (2020), read by the maintainer. Bibliographic fields are verified; content
-  claims for the unopened works are carried from `research-notes.md` and are marked as carried.
+  Wells et al. (2004), read for REFIMPL-48 from a local copy, and Spade et al. (2020) and Irving (2016), both read
+  by the maintainer. Bibliographic fields are verified; content claims for the unopened works are carried from
+  `research-notes.md` and are marked as carried.
 - **Pagination absent from the record.** Carbone et al. (2018) has no page range in Crossref or OpenAlex.
 - **Second-hand content.** The annotations for Guttman (1999), McKee et al. (1993) and Beguería et al. (2014)
   rest on statements in Allen and Otero (2024) or in `research-notes.md`; the Hoffmann et al. (2020) and Stagge et
