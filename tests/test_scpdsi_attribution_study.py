@@ -254,7 +254,12 @@ def test_an_exchange_records_what_made_it(tmp_path: Path, monkeypatch: pytest.Mo
     run = tmp_path / study.EXCHANGES[exchange]
     record = json.loads((run / "provenance.json").read_text())
     assert (record["git_commit"], record["exchange"], record["seed"]) == (head, exchange, 2018)
-    assert record.items() >= study.PROTOCOL_FIELDS.items()
+    registered = {
+        "protocol_version": "1.1.0", "seed": 2018, "configured_calibration_years": [1931, 1990],
+        "output_bound": None, "zero_handling": "not applicable",
+    }  # fmt: skip
+    assert record.items() >= registered.items()
+    assert record["period_label"]["labels"] == list(range(1, 13))
     assert record["library_commit"] == (head if exchange == "E1" else study.EARLIER_COMMIT)
     assert record.get("upstream_commit") == (study.KTRIPA_COMMIT if exchange == "E1" else None)
     loaded = study.refimpl31.load_run(study.EXCHANGES[exchange], tmp_path, ["0101", "0102"])
