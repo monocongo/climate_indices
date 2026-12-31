@@ -1357,6 +1357,16 @@ def _smoke_script(job: str) -> ast.Module:
     return smoke[0]
 
 
+def _assert_round_trips_netcdf4(script: ast.Module) -> None:
+    """The script writes with the default engine, checks the HDF5 signature, then reads the file back."""
+    live = [ast.unparse(node) for node in script.body]
+    write = live.index("dataarray.to_netcdf('smoke.nc')")
+    assert live[write + 1 : write + 3] == [
+        "assert Path('smoke.nc').read_bytes().startswith(b'\\x89HDF')",
+        "assert xr.load_dataarray('smoke.nc').equals(dataarray)",
+    ]
+
+
 def _smoke_recorder(job: str) -> type:
     """The `Recorder` class from the wheel smoke script a job inlines, executed on its own."""
     recorder = next(
@@ -1436,9 +1446,25 @@ _each_wheel_smoke_job = pytest.mark.parametrize(
 @_each_wheel_smoke_job
 def test_wheel_smoke_round_trips_netcdf4(load_job: Any) -> None:
     """The clean environment must write NetCDF4 and read it back with the default engine (#2044)."""
-    live = [ast.unparse(node) for node in _smoke_script(load_job()).body]
-    write = live.index("dataarray.to_netcdf('smoke.nc', engine='h5netcdf')")
-    assert "assert xr.load_dataarray('smoke.nc').equals(dataarray)" in live[write:]
+    _assert_round_trips_netcdf4(_smoke_script(load_job()))
+
+
+def test_native_wheel_job_checks_a_plain_install_on_the_newest_python() -> None:
+    """The matrix stops at 3.14, and the 3.15 test legs get h5py from the dev group, so neither covers it (#2044)."""
+    job = _native_jobs()["native-wheel"]
+    step = job[job.index("- name: Test a plain install on Python") :]
+    assert f"uv venv --python {_declared_python_versions()[-1]} plain-install\n" in step
+    assert 'uv pip install --python plain-install --no-build "${WHEEL}"\n' in step
+    # the leg that runs the step must exist, or the check is skipped without a failure
+    condition = f"if: matrix.os == 'ubuntu-latest' && matrix.python-version == '{NEWEST_WHEEL_COVERED_PYTHON}'\n"
+    assert condition in step
+    assert (NEWEST_WHEEL_COVERED_PYTHON, "ubuntu-latest") in _job_legs(job)
+
+    match = _PY_HEREDOC.search(step)
+    assert match is not None
+    script = ast.parse(textwrap.dedent(match.group("body")))
+    assert "assert find_spec('h5py') is None" in [ast.unparse(node) for node in script.body]
+    _assert_round_trips_netcdf4(script)
 
 
 @_each_wheel_smoke_job

@@ -602,8 +602,9 @@ jobs:
           time = pd.date_range("1990-01-01", periods=values.size, freq="MS")
           dataarray = xr.DataArray(values, dims="time", coords={"time": time}, name="precipitation")
           assert climate_indices.spi(dataarray, 3, indices.Distribution.gamma).sizes["time"] == values.size
-          # A plain install must write and read NetCDF4 (#2044); the pinned engine rules out a NetCDF3 fallback.
-          dataarray.to_netcdf("smoke.nc", engine="h5netcdf")
+          # A plain install must write and read NetCDF4 (#2044); the HDF5 signature rules out a NetCDF3 fallback.
+          dataarray.to_netcdf("smoke.nc")
+          assert Path("smoke.nc").read_bytes().startswith(b"\x89HDF")
           assert xr.load_dataarray("smoke.nc").equals(dataarray)
 
           # the wheel reports the commit it was built from, without the checkout
@@ -612,6 +613,39 @@ jobs:
           identity = provenance.software_identity()
           assert identity["git_commit"] == os.environ["GITHUB_SHA"], identity
           assert identity["git_commit_source"] == "build-metadata", identity
+          PY
+
+      # Python 3.15 is not in the matrix yet, and the 3.15 test legs get h5py from the dev
+      # group, so only this step installs what a 3.15 user gets (#2044). The abi3 wheel runs
+      # there too. `--no-build` fails the step if a runtime dependency has no 3.15 wheel.
+      - name: Test a plain install on Python 3.15
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
+        run: |
+          set -euo pipefail
+          WHEEL="$(find "${PWD}/dist-native" -maxdepth 1 -type f -name '*.whl' -print -quit)"
+          cd "${RUNNER_TEMP}"
+          uv venv --python 3.15 plain-install
+          uv pip install --python plain-install --no-build "${WHEEL}"
+          plain-install/bin/python - <<'PY'
+          from importlib.util import find_spec
+          from pathlib import Path
+
+          import numpy as np
+          import pandas as pd
+          import xarray as xr
+
+          import climate_indices
+          from climate_indices.drought import indices
+
+          # with h5py present this would not test the netCDF4 dependency
+          assert find_spec("h5py") is None
+          time = pd.date_range("1990-01-01", periods=360, freq="MS")
+          values = np.random.default_rng(0).gamma(2.0, 30.0, time.size)
+          precipitation = xr.DataArray(values, dims="time", coords={"time": time}, name="precipitation")
+          dataarray = climate_indices.spi(precipitation, 3, indices.Distribution.gamma)
+          dataarray.to_netcdf("smoke.nc")
+          assert Path("smoke.nc").read_bytes().startswith(b"\x89HDF")
+          assert xr.load_dataarray("smoke.nc").equals(dataarray)
           PY
 
   validation:

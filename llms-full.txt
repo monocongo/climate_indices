@@ -3539,7 +3539,8 @@ no Rust toolchain, so they keep proving the fallback.
   3.14, plus a Windows smoke build on 3.14. Python 3.15 is not in this matrix yet. Each wheel is installed
   into a fresh venv and imported from outside the checkout. SPI must reach
   the bundled `gamma_parameters`, `gamma_probabilities`, and `norm_ppf` kernels, and a
-  NetCDF4 file must survive a write and a read.
+  NetCDF4 file must survive a write and a read. The Linux 3.14 leg then installs its wheel alone
+  on Python 3.15, from wheels only, and repeats the file check there.
   This validates the developer build; the published wheel matrix, its abi3 tag,
   and the installation checks for each artifact run in `.github/workflows/release.yml`
   ([ADR-0018](docs/adr/0018-optional-rust-packaging.md)).

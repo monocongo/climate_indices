@@ -397,8 +397,9 @@ jobs:
         time = pd.date_range("1990-01-01", periods=values.size, freq="MS")
         dataarray = xr.DataArray(values, dims="time", coords={"time": time}, name="precipitation")
         assert climate_indices.spi(dataarray, 3, indices.Distribution.gamma).sizes["time"] == values.size
-        # A plain install must write and read NetCDF4 (#2044); the pinned engine rules out a NetCDF3 fallback.
-        dataarray.to_netcdf("smoke.nc", engine="h5netcdf")
+        # A plain install must write and read NetCDF4 (#2044); the HDF5 signature rules out a NetCDF3 fallback.
+        dataarray.to_netcdf("smoke.nc")
+        assert Path("smoke.nc").read_bytes().startswith(b"\x89HDF")
         assert xr.load_dataarray("smoke.nc").equals(dataarray)
 
         # the wheel reports the commit it was built from, without Git or the checkout
