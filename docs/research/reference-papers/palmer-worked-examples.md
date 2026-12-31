@@ -45,7 +45,7 @@ The `provenance` entry of the JSON is the record of the PDSI of division 0101, 1
 - The table covers the fields of this record. An input can also have `dataset_attributes`: global attributes of its dataset, given through `with_source` or by the command line.
 - `backend` says whether the Rust extension is available. It does not say which kernel ran.
 - The script gave each series the identifier and version of the committed fixture, and a SHA-256 that it computed itself. It gave no DOI, and no nClimDiv version, because the fixture's own record (`tests/fixture/palmer/provenance.json`) states neither.
-- `created` and `record_id` change with every run, so the test compares neither.
+- `created` and `record_id` change with every run, so the test does not compare them with a new run. It checks that `record_id` is the digest of the stored record.
 
 `tests/test_provenance.py` covers the round trip through NetCDF and Zarr in general.
 
