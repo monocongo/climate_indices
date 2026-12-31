@@ -1037,7 +1037,7 @@ class TestLabelsMatchTheKernel:
         call = {**FITTED, **UNFITTED}[name]
         resolved = self._record_resolved_years(monkeypatch)
         eager = call(data, **arguments)
-        assert {_reported_years(eager)} == resolved
+        assert resolved == {_reported_years(eager)}
         with dask.config.set(scheduler=_forbid_compute):
             lazy = call(_lazy(data), **arguments)
         assert _reported_years(lazy) == _reported_years(eager)
@@ -1045,7 +1045,7 @@ class TestLabelsMatchTheKernel:
         resolved.clear()
         with dask.config.set(scheduler="synchronous"):
             lazy.compute()
-        assert {_reported_years(lazy)} == resolved
+        assert resolved == {_reported_years(lazy)}
 
 
 class TestCustomKernelsStateNoPolicy:
