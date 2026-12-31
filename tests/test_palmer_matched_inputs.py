@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import yaml
 
 _ROOT = Path(__file__).resolve().parents[1]
 _STUDY = _ROOT / "intercomparison/studies/palmer-matched-inputs"
@@ -346,6 +347,11 @@ def test_the_run_refuses_a_library_other_than_the_tagged_one(tmp_path):
         posthoc.main(["--inputs", str(tmp_path), "--results", str(tmp_path)])
 
 
+def test_the_run_refuses_to_write_inside_the_checkout(tmp_path):
+    with pytest.raises(SystemExit, match="is inside the checkout"):
+        posthoc.main(["--inputs", str(tmp_path), "--results", str(_RESULTS)])
+
+
 # --- the stored records -----------------------------------------------------
 
 
@@ -522,14 +528,38 @@ def test_stored_months_recount_to_every_row(posthoc_record):
 
 def test_the_calendar_moves_few_months_and_the_constants_most(posthoc_record):
     rows = posthoc_record["constants_and_calendar"]["rows"]
-    found = {name: [row[key] for key in ("over_0.05", "over_1", "resolved", "new")] for name, row in rows.items()}
-    assert found == {
+    counts = {name: [row[key] for key in ("over_0.05", "over_1", "resolved", "new")] for name, row in rows.items()}
+    assert counts == {
         "1998_29": [72_674, 3_536, 0, 0],
         "1998_28": [72_662, 3_536, 16, 4],
         "2024_29": [904, 524, 71_820, 50],
         "2024_28": [904, 524, 71_820, 50],
         "1998_29_formula": [72_661, 3_535, 14, 1],
     }
+    sizes = {name: (round(row["max_abs"], 2), round(row["median_division_mae"], 4)) for name, row in rows.items()}
+    old, new = (7.63, 0.0330), (6.02, 0.0030)
+    assert sizes == {"1998_29": old, "1998_28": old, "2024_29": new, "2024_28": new, "1998_29_formula": old}
+
+
+def test_the_rows_with_the_registered_pe_follow_from_the_fixtures(posthoc_record):
+    """These two rows need none of NCEI's files, so the stored months can be computed again."""
+    divisions = matched.study.all_divisions()
+    capacities = json.loads((_ROOT / "tests/fixture/palmer_awc.json").read_text())
+    awc = np.array([capacities[division] for division in divisions])
+    published = np.round(np.load(_ROOT / "tests/fixture/nclimdiv/pdsi.npy").astype(np.float64), 2)
+    precips, pet = matched.fixture("precips", divisions), matched.fixture("pet", divisions)
+    stored = posthoc_record["constants_and_calendar"]
+    with np.load(_RESULTS / stored["months_over_0.05"]["file"]) as months:
+        masks = dict(months)
+    for name, potential in (("1998_29", pet), ("1998_28", posthoc.february_1900_of_28_days(pet))):
+        pdsi = matched.run_library(precips, potential, awc)["pdsi"]
+        np.testing.assert_array_equal(np.abs(pdsi - published) > posthoc.LIMIT, masks[name], err_msg=name)
+        measures = matched.difference(pdsi, published)
+        assert measures == pytest.approx({key: stored["rows"][name][key] for key in measures}, abs=2e-6)
+
+    changed = np.nonzero(masks["1998_29"] != masks["1998_28"])[1]
+    assert set(1895 + changed // 12) == {1900, 1901}
+    np.testing.assert_array_equal(masks["2024_29"], masks["2024_28"])
 
 
 @pytest.mark.parametrize(("index", "count"), [("pdsi", 137), ("phdi", 3)])
@@ -581,7 +611,18 @@ def test_the_extract_has_the_published_indices_of_its_division():
     assert provenance["source"]["sha256"] == {
         name: digest for name, (_, digest) in matched.INPUTS.items() if not name.startswith("soil")
     }
-    assert provenance["constants"]["source"]["sha256"] == matched.INPUTS["soil_2024"][1]
+    # the addresses and the licences are those of the source manifest
+    manifest = _ROOT / "docs/research/reference-papers/sources/sources.yaml"
+    sources = {source["id"]: source for source in yaml.safe_load(manifest.read_text())["sources"]}
+    files, constants = sources["ncei-nclimdiv-20261207"], sources["ncei-soilconstdiv-2024"]
+    assert {key: provenance["source"][key] for key in ("url", "doi")} == {key: files[key] for key in ("url", "doi")}
+    assert files["license_class"] == "us-gov-public-domain"
+    assert provenance["source"]["license"] == "US Government work, public domain"
+    found = provenance["constants"]["source"]
+    assert {key: found[key] for key in ("url", "sha256")} == {key: constants[key] for key in ("url", "sha256")}
+    assert constants["license_class"] == "unknown"
+    assert found["license"] == "NCEI states no licence for this file"
+    assert provenance["source"]["retrieved"] == found["retrieved"] == "2026-12-23"
 
     table = np.genfromtxt(path, delimiter=",", names=True)
     assert table.dtype.names == ("year", "month", "temperature", "precipitation", *_INDEXES)

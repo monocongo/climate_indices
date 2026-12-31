@@ -15,8 +15,8 @@ usage:
     posthoc.py --inputs DIR --results DIR
         --inputs has NCEI's files, as for matched.py. --results must be outside the checkout, which has to stay clean.
         Writes posthoc-v3.4.1.json, constants-calendar-months-v3.4.1.npz, division-0101.csv and
-        division-0101.provenance.json. Needs the package source of v3.4.1, extracted with ``git archive``, on
-        PYTHONPATH (and so no ``-I``), and refuses any other.
+        division-0101.provenance.json. Needs the package source of v3.4.1, newly extracted with ``git archive``, on
+        PYTHONPATH (and so no ``-I``). It refuses a package whose Python source has another digest.
 """
 
 from __future__ import annotations
@@ -247,6 +247,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--inputs", type=contract.path_arg, required=True, help="directory that has NCEI's files")
     parser.add_argument("--results", type=contract.path_arg, required=True, help="directory outside the checkout")
     arguments = parser.parse_args(argv)
+    if arguments.results.is_relative_to(matched.ROOT):
+        raise SystemExit(f"{arguments.results} is inside the checkout, where a run could replace a stored record")
     require_tagged_library()
     structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.WARNING))
     arguments.results.mkdir(parents=True, exist_ok=True)

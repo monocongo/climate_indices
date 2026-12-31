@@ -123,7 +123,7 @@ The rerun shows that a released version gives the recorded numbers. It adds no e
 
 Amendment of 2026-12-31, for [#2049](https://github.com/monocongo/climate_indices/issues/2049). It adds two results and a data extract, and changes no earlier number. The run used the source of `v3.4.1`, a clean tree, and the platform named at the top.
 
-**Known before the run.** The first and last rows of the table in 7.1 are in section 4.1. While the work was planned, the months that the last row resolves and adds, and all numbers of the check row, were computed once. The two rows in the middle and the classes in 7.2 were not. The script was committed before the recorded run.
+**Known before the run.** Two rows of the table in 7.1 are in section 4.1: 1998 constants with 29 days, and 2024 constants with 28 days. While the work was planned, the months that the second of these resolves and adds, and all numbers of the check row, were computed once. The other two rows and the classes in 7.2 were not. The script was committed before the recorded run.
 
 ### 7.1 Constants and calendar, one at a time
 
@@ -141,7 +141,7 @@ The second row of the table in section 4.1 changes two things: the heat-index co
 
 - The constants make the difference. They resolve 98.8% of the registered months over 0.05 with either calendar. Of the 904 months left, 854 were over 0.05 before and 50 are new.
 - The calendar matters little. With the 1998 constants it moves 20 months across 0.05, all in 1900 and 1901. With the 2024 constants it moves none: the two rows have the same 904 months. The months over 0.0051 fall from 5,548 to 5,086.
-- The rows with the 1998 constants use the registered PE. The one with 28 days scales February 1900 by 28/29 and leaves every other month as it was.
+- The first two rows use the registered PE. The one with 28 days scales February 1900 by 28/29 and leaves every other month as it was.
 - The check row computes the 1998 PE from the formula. It differs from the registered PE by at most 0.000011 inches, and that alone moves 15 months across 0.05. This is as large as the effect of the calendar, so the two are kept apart.
 
 `results/constants-calendar-months-v3.4.1.npz` marks the months over 0.05 of every row, by division and month.
@@ -174,4 +174,4 @@ mkdir -p "$RUN/tag" && git archive v3.4.1 src | tar -x -C "$RUN/tag"
 PYTHONPATH="$RUN/tag/src" .venv/bin/python intercomparison/studies/palmer-matched-inputs/posthoc.py --inputs "$NCEI" --results "$RUN/results"
 ```
 
-The script refuses any other source of the library. Two runs gave identical files.
+The script compares the digest of the library's Python source with that of the tag and refuses any other. It also refuses a results directory inside the checkout. Two runs gave identical files.
