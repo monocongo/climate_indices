@@ -1419,7 +1419,7 @@ def test_smoke_script_ignores_a_decoy_heredoc() -> None:
         _smoke_dispatch_gate(job=decoy + executed)
 
 
-@pytest.mark.parametrize(
+_each_wheel_smoke_job = pytest.mark.parametrize(
     "load_job",
     [
         pytest.param(lambda: _native_jobs()["native-wheel"], id="native-wheel"),
@@ -1431,6 +1431,17 @@ def test_smoke_script_ignores_a_decoy_heredoc() -> None:
         ),
     ],
 )
+
+
+@_each_wheel_smoke_job
+def test_wheel_smoke_round_trips_netcdf4(load_job: Any) -> None:
+    """The clean environment must write NetCDF4 and read it back with the default engine (#2044)."""
+    live = [ast.unparse(node) for node in _smoke_script(load_job()).body]
+    write = live.index("dataarray.to_netcdf('smoke.nc', engine='h5netcdf')")
+    assert "assert xr.load_dataarray('smoke.nc').equals(dataarray)" in live[write:]
+
+
+@_each_wheel_smoke_job
 def test_wheel_smoke_recorder_counts_kernel_calls_not_dispatch_probes(load_job: Any) -> None:
     """`_native_backend.kernels` probes each kernel with `hasattr`; only a call proves the Rust path ran (#1781)."""
 
