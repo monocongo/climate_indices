@@ -27,8 +27,8 @@ Six months are enough to show it. Six months of Z = 0 come first; they complete 
 | 5 | 3.0 | 1.000000 | **-0.618839** | 1.000000 |
 | 6 | 3.0 | 1.897000 | 1.897000 | 1.897000 |
 
-- **By hand.** The recursion is X = 0.897 X(previous) + Z/3. Month 5 continues the drought as 0.897 × (-1.804726) + 1 = -0.618839, and starts a wet spell from zero as 0 + 3/3 = 1. Month 6 continues the wet spell: 0.897 × 1 + 1 = 1.897.
-- **What happens.** Month 5 is held back. Month 6 settles it as wet, 1.0, and no month is open when the record ends. The old count still says one, so the old rule writes month 5 again with the drought value it held while it was open.
+- **By hand.** The recursion is X = 0.897 X(previous) + Z/3. Month 5 has two candidates: the drought continues, 0.897 × (-1.804726) + 1 = -0.618839, or a wet spell starts from zero, 0 + 3/3 = 1. Month 6 adds to the wet candidate: 0.897 × 1 + 1 = 1.897.
+- **What happens.** In month 5 the drought is not certain to have ended, so the month is held back with the drought value. Month 6 ends the drought and establishes the wet spell, which settles month 5 as wet, 1.0. No month is open when the record ends. The old count still says one, so the old rule writes month 5 again with the drought value it held while it was open.
 - **How the old rule was run.** Mechanism F of `scripts/palmer_pdi_tools.py` puts the count back into a copy of the 3.4.1 source in memory. It restores this rule alone: each month keeps its own PMDI, which releases before 3.3.0 did not do ([#1666](https://github.com/monocongo/climate_indices/issues/1666)). The table therefore gives PDSI only.
 - **Tests of the same sequence.** `test_a_resolved_month_keeps_its_value_when_nothing_is_pending_at_the_end` in `tests/test_palmer_duration_factors.py`, and `finish_up_leaves_months_of_a_resolved_spell_alone` in the Rust crate.
 
