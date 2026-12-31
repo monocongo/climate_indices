@@ -9,7 +9,7 @@ usage, from the repository root:
     uv run --isolated --no-project --python 3.13 --with climate-indices==3.4.1 \\
         python intercomparison/studies/palmer-worked-examples/worked_examples.py
 
-Writes ``docs/research/reference-papers/palmer-worked-examples.json`` and refuses any other release.
+Writes ``docs/research/reference-papers/palmer-worked-examples.json`` and refuses any build other than that release.
 """
 
 from __future__ import annotations
@@ -29,13 +29,14 @@ import xarray as xr
 
 import climate_indices
 from climate_indices.drought import _palmer_pdi, palmer
-from climate_indices.provenance import read_provenance, with_source
+from climate_indices.provenance import read_provenance, software_identity, with_source
 from climate_indices.xarray_adapter import palmer_pdsi
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / "tests/fixture/palmer"
 RECORD = ROOT / "docs/research/reference-papers/palmer-worked-examples.json"
 RELEASE = "3.4.1"
+COMMIT = "e27bcd9a876d152bc6275bd92c6f976d0b40edc4"  # tag v3.4.1; a later checkout still says 3.4.1
 START, CALIBRATION = 1895, (1931, 1990)
 DIVISION = "0101"
 Z = (-2.0, -1.0, -1.3, -2.0, 3.0, 3.0)
@@ -168,8 +169,10 @@ def document() -> dict[str, Any]:
 
 
 def main() -> int:
-    if climate_indices.__version__ != RELEASE:
-        raise SystemExit(f"climate_indices {climate_indices.__version__} is installed; the record is of {RELEASE}")
+    software = software_identity()
+    installed = (software["version"], software["git_commit"], software["git_dirty"])
+    if installed != (RELEASE, COMMIT, False):
+        raise SystemExit(f"the record is of a clean build of {RELEASE} ({COMMIT}); installed: {installed}")
     RECORD.write_text(json.dumps(document(), indent=2, allow_nan=False) + "\n", encoding="utf-8")
     return 0
 

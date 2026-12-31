@@ -59,7 +59,7 @@ def test_calibration_zeros_match_the_record(study: ModuleType) -> None:
 def test_provenance_record_is_from_the_release_and_repeats(study: ModuleType) -> None:
     stored = RECORD["provenance"]
     assert RECORD["release"] == stored["software"]["version"] == study.RELEASE
-    assert stored["software"]["git_commit"] == "e27bcd9a876d152bc6275bd92c6f976d0b40edc4"  # tag v3.4.1
+    assert stored["software"]["git_commit"] == study.COMMIT == "e27bcd9a876d152bc6275bd92c6f976d0b40edc4"
     assert stored["software"]["git_dirty"] is False
 
     computed = study.provenance_record()
@@ -67,6 +67,18 @@ def test_provenance_record_is_from_the_release_and_repeats(study: ModuleType) ->
     assert computed.keys() == stored.keys()
     for name in ("schema", "schema_version", "operation", "parameters", "inputs"):
         assert computed[name] == stored[name], name
+
+
+@pytest.mark.parametrize("difference", [{"version": "3.4.0"}, {"git_commit": "0" * 40}, {"git_dirty": True}])
+def test_the_writer_refuses_any_build_but_the_release(
+    study: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, difference: dict[str, Any]
+) -> None:
+    release = {"version": study.RELEASE, "git_commit": study.COMMIT, "git_dirty": False}
+    monkeypatch.setattr(study, "software_identity", lambda: release | difference)
+    monkeypatch.setattr(study, "RECORD", tmp_path / "record.json")
+    with pytest.raises(SystemExit, match="clean build"):
+        study.main()
+    assert not study.RECORD.exists()
 
 
 def test_fields_the_user_gave_are_absent_without_with_source(study: ModuleType) -> None:
