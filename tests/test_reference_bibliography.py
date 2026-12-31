@@ -35,6 +35,7 @@ EXPECTED_KEYS = frozenset(
         "heim2002",
         "hobbins2016",
         "hoffmann2020",
+        "irving2016",
         "jacobi2013",
         "karl1986",
         "laimighofer2022",

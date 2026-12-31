@@ -20,13 +20,13 @@
 \authors{James Adams\correspondingauthor{James Adams, monocongo@gmail.com}}
 \affiliation{Independent researcher}
 
-\abstract{Drought research and monitoring rely on published index datasets as foundational evidence, yet the software that generates them is seldom examined as part of the science.
+\abstract{Drought research and monitoring rely on published index datasets as foundational evidence, yet their values also depend on the software that generates them.
 We consider what open-source software contributes to the reliability of that evidence, with the Palmer drought indices as a case study.
 The library \texttt{climate\_indices} provides an implementation traced to Palmer's original report and to the program published by the National Centers for Environmental Information (NCEI).
 In a post hoc comparison using NCEI's published inputs, it reproduced the operational indices to within rounding for every contiguous-U.S. climate division and month from 1895 to 2022.
 Examining the code also revealed behavior that the published equations do not convey, including an apparent end-of-record rule that temporarily alters some recent operational values, and a dependence on processing order in the public program.
 In a controlled experiment, exchanging one established set of rules for delimiting drought spells for another changed the index in \ledger{diverge-rate-short}\% of months, and sometimes the drought category.
-These results show that the scientific value of an index dataset depends on rigorous software engineering: fidelity to the scientific literature, testing against reference results, and version control that ties each value to the code and inputs behind it.
+These results show that the scientific value of an index dataset depends on rigorous software engineering: fidelity to the scientific literature, testing against reference results, and version control and provenance that tie each value to the code and inputs behind it.
 Those practices traced most departures under older inputs to one outdated file, and exposed defects in the library itself, since corrected.
 We offer the library as an open foundation for drought science, and recommend publishing index datasets with the same record of code, inputs and conventions.}
 

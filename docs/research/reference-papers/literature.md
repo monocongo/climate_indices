@@ -182,8 +182,13 @@ metadata was verified and the content was not opened, so no content claim is mad
   period in place of the cited 1931-90) rest on its Crossref abstract, and `tests/fixture/ncei_spi/provenance.json`
   cites it and no other paper for that result.
 
-### Input and index uncertainty
+### Reporting of computational results
 
+- **Irving (2016).** A minimum standard for publishing computational results. Full text not read: manuscript 2
+  cites it only for two statements in its publisher abstract, that weather and climate research relies heavily
+  on software and that the reporting of computational results has changed very little in academic journals.
+
+### Input and index uncertainty
 - **Hoffmann et al. (2020).** Uncertainty in drought from index and data selection. Not read; the publisher
   abstract describes PDSI, SPEI and SPI assessed against soil-moisture estimates. It compares indices and data
   choices, not implementations, and it is the closest precedent for a multi-index uncertainty statement.
