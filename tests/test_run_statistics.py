@@ -311,6 +311,21 @@ def test_gridded_energy_preserves_spatial_chunks_with_repeated_periods() -> None
     np.testing.assert_array_equal(counts.sel(period=2).values, 0)
 
 
+@pytest.mark.parametrize("lazy", [False, True])
+def test_gridded_energy_groups_its_labels_once_for_all_cells(lazy: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+    unique = np.unique
+    monkeypatch.setattr(np, "unique", lambda *args, **kwargs: calls.append(1) or unique(*args, **kwargs))
+
+    def grouping_calls(grid: xr.DataArray) -> int:
+        calls.clear()
+        _computed(energy.energy_drought_events(grid, periods=_GRID_DATES.year.to_numpy()), lazy)
+        return len(calls)
+
+    grid = _run_grid(-1.0, lazy)
+    assert grouping_calls(grid) == grouping_calls(grid.isel(site=[0])) > 0
+
+
 def test_lazy_energy_grid_accepts_a_time_axis_longer_than_the_configured_chunk() -> None:
     """Dask splits NumPy arguments at its configured size, here two steps, but not the grid's own chunks."""
     grid = _run_grid(-1.0, lazy=True)
