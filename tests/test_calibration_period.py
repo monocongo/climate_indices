@@ -959,15 +959,20 @@ class TestLazyFittedInputRejectsAtTheCall:
                 run(grid)
 
     @pytest.mark.parametrize("window", [(2005, 2002), (2002, 2005)], ids=["reversed", "valid"])
-    def test_diagnostics_report_an_unsupported_distribution_first(self, window):
+    @pytest.mark.parametrize(
+        ("scale", "distribution", "argument"),
+        [(3, indices.Distribution.beta, "distribution"), (3, "gamma", "distribution"), (0, "gamma", "scale")],
+        ids=["beta", "a string", "a string and a bad scale"],
+    )
+    def test_diagnostics_report_a_bad_argument_first(self, scale, distribution, argument, window):
         data = _share_grid("2009-12-31", "MS", {"x": 2})
         chunked = _lazy(data)
         arguments = _window(*window)
         with pytest.raises(InvalidArgumentError) as eager:
-            ci.fit_diagnostics(data, 3, indices.Distribution.beta, **arguments)
+            ci.fit_diagnostics(data, scale, distribution, **arguments)
         with dask.config.set(scheduler=_forbid_compute), pytest.raises(InvalidArgumentError) as lazy:
-            ci.fit_diagnostics(chunked, 3, indices.Distribution.beta, **arguments)
-        assert lazy.value.argument_name == eager.value.argument_name == "distribution"
+            ci.fit_diagnostics(chunked, scale, distribution, **arguments)
+        assert lazy.value.argument_name == eager.value.argument_name == argument
         assert str(lazy.value) == str(eager.value)
 
     def test_a_lazy_secondary_input_is_enough(self):
