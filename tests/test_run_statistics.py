@@ -312,6 +312,30 @@ def test_gridded_energy_preserves_spatial_chunks_with_repeated_periods() -> None
 
 
 @pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize(
+    "periods, error",
+    [
+        ([np.nan, 1], InvalidArgumentError),
+        ([np.inf, 1], InvalidArgumentError),
+        (np.array(["NaT", "2000"], dtype="datetime64[Y]"), InvalidArgumentError),
+        (np.array(["NaT", "1"], dtype="timedelta64[D]"), InvalidArgumentError),
+        ([1j, 2j], InputTypeError),
+        (np.array([1, 2], dtype=object), InputTypeError),
+    ],
+)
+def test_gridded_energy_rejects_the_labels_that_a_series_rejects(
+    periods: np.ndarray, error: type[Exception], lazy: bool
+) -> None:
+    grid = xr.DataArray([[-2.0, -3.0]], dims=("site", "time"))
+    if lazy:
+        grid = grid.chunk({"time": -1})
+
+    # a lazy grid raises at compute, so this covers the call and the computation together
+    with pytest.raises(error, match="periods"):
+        energy.energy_drought_events(grid, periods=periods).compute()
+
+
+@pytest.mark.parametrize("lazy", [False, True])
 def test_gridded_energy_groups_its_labels_once_for_all_cells(lazy: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     calls = []
     unique = np.unique
