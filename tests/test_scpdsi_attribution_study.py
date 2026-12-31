@@ -476,6 +476,7 @@ def test_decimals_that_differ_from_the_registered_ones_are_refused(runs: Runs, m
     problems = partial(study.original_problems, stages)
     assert problems(record) == []
     assert "3 decimals of pdsi" in problems({**record, "decimals_pdsi": "3"})[0]
+    assert study.original_problems({"dur": stages["dur"]}, record) == ["wells-original: holds no pdsi"]
     assert "archive" in problems({**record, "archive_sha256": "0" * 64})[0]
     for source in (None, "", "a" * 63):
         assert "source_sha256" in problems({**record, "source_sha256": source})[0]

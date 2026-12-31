@@ -520,6 +520,8 @@ def original_problems(stages: Stages, record: dict[str, Any]) -> list[str]:
         problems.append(f"{ORIGINAL}: made from another archive than the registered one")
     if not re.fullmatch(r"[0-9a-f]{64}", str(record.get("source_sha256")), flags=re.ASCII):
         problems.append(f"{ORIGINAL}: records no source_sha256, the digest of src/scpdsi.cpp")
+    if "pdsi" not in stages:  # its duration factors are optional, its index is not
+        problems.append(f"{ORIGINAL}: holds no pdsi")
     for stage in ("pdsi", "dur"):
         fixed, printed = PRINTED_DECIMALS.get(stage), record.get(f"decimals_{stage}")
         if fixed is not None and str(printed) != str(fixed):
