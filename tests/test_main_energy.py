@@ -478,6 +478,23 @@ class TestEnergyProcessing:
                 )
 
     @pytest.mark.parametrize("index", _STANDARDIZED_INDICES)
+    @pytest.mark.parametrize(
+        ("years", "calibration_period"),
+        [
+            pytest.param({}, (2015, 2026), id="no-years"),
+            pytest.param({"calibration_start_year": 2016}, (2016, 2026), id="only-start-year"),
+            pytest.param({"calibration_end_year": 2025}, (2015, 2025), id="only-end-year"),
+        ],
+    )
+    def test_an_omitted_calibration_year_comes_from_the_input(self, tmp_path, index, years, calibration_period):
+        cli_main.process_climate_indices(_arguments_for(index, tmp_path, **years))
+
+        name = _OUTPUT_NAMES[index]
+        with xr.open_dataset(tmp_path / f"out_{name}.nc") as dataset:
+            attributes = dataset[name].attrs
+        assert (attributes["calibration_year_initial"], attributes["calibration_year_final"]) == calibration_period
+
+    @pytest.mark.parametrize("index", _STANDARDIZED_INDICES)
     def test_a_non_normal_output_scale_names_the_output(self, tmp_path, index):
         _path, source = _input_file(tmp_path, index)
 
