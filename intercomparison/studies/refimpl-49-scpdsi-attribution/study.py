@@ -6,7 +6,7 @@ The design, the hypotheses and the criteria are in
 usage:
     study.py exchange --work DIR --exchange {E1,E2} [--divisions 0101,...]
     study.py compare --work DIR --divisions 0101                 the pilot
-    study.py compare --work DIR --prereg-tag prereg/2018-1       H1 to H5, on every division
+    study.py compare --work DIR --prereg-tag prereg/2018-1       H1 to H5, on every division, at the tagged commit
 
 H6 and H7 wait for a second registration, ``prereg/2018-2``. Until ``PRINTED_DECIMALS`` fixes their tolerances they are
 *not run*, and ``compare`` refuses a work directory that holds ``wells-original``.
@@ -644,6 +644,10 @@ def compare(work: Path, divisions: Sequence[str], prereg_tag: str | None) -> Non
         raise SystemExit("without --prereg-tag, only division 0101 is compared (the pilot): pass --divisions 0101")
     started_at = _provenance.snapshot(ROOT)
     registration = _provenance.preregistration(repo=ROOT, tag=prereg_tag)
+    if registration is not None and registration["commit"] != (commit := started_at.partition("+")[0]):
+        raise SystemExit(
+            f"{prereg_tag} is {registration['commit']}, this checkout is {commit}: the study runs at the tagged commit only"
+        )
     results = work / RESULTS
     # metrics.json marks a complete set, so nothing of an earlier comparison may survive one that fails
     for name in ("metrics.json", "verdicts.json", "attribution.json", refimpl31.INPUT_MANIFEST):

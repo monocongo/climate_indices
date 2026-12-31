@@ -749,7 +749,7 @@ def test_a_library_of_another_checkout_leaves_no_earlier_result(
 
 def _tagged(monkeypatch: pytest.MonkeyPatch, tag: str) -> dict[str, str]:
     """Neither the state of this checkout nor the number of divisions is under test."""
-    registration = {"tag": tag, "commit": "b" * 40}
+    registration = {"tag": tag, "commit": study._provenance.snapshot(ROOT).partition("+")[0]}
     environment = study._provenance.environment
     monkeypatch.setattr(study._provenance, "preregistration", lambda repo, tag: registration)
     monkeypatch.setattr(study._provenance, "environment", lambda repo: {**environment(repo), "git_dirty": False})
@@ -786,6 +786,18 @@ def test_the_first_registration_refuses_the_original_program(
     with pytest.raises(SystemExit, match="PRINTED_DECIMALS is empty"):
         study.compare(tmp_path, ["0101"], "prereg/2018-1")
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_tagged_comparison_runs_at_the_tagged_commit_only(
+    tmp_path: Path, one_division: Runs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("jsonschema")
+    registration = _tagged(monkeypatch, "prereg/2018-2")
+    study.compare(tmp_path, ["0101"], "prereg/2018-2")
+    registration["commit"] = "b" * 40  # an ancestor: the tag is found, but this checkout is a later commit
+    with pytest.raises(SystemExit, match=f"prereg/2018-2 is {'b' * 40}, .* the tagged commit only"):
+        study.compare(tmp_path, ["0101"], "prereg/2018-2")
+    assert len(list((tmp_path / study.RESULTS).iterdir())) == 4  # the results of the tagged commit stay
 
 
 def test_a_tagged_comparison_needs_a_clean_checkout_and_clean_runs(
