@@ -16,6 +16,7 @@ import pytest
 
 _ROOT = Path(__file__).resolve().parents[1]
 _STUDY = _ROOT / "intercomparison/studies/palmer-matched-inputs"
+_RESULTS = _STUDY / "results"
 _ARCHIVE = os.environ.get("CLIMATE_INDICES_NCEI_ARCHIVE")
 _INDEXES = ("pdsi", "phdi", "pmdi", "z")
 
@@ -385,7 +386,18 @@ def calibration_record() -> dict:
     return json.loads(calibration.RECORD.read_text())
 
 
-@pytest.mark.parametrize("name", ["record", "programs_record", "calibration_record"])
+@pytest.fixture(scope="module")
+def posthoc_record() -> dict:
+    return json.loads((_RESULTS / posthoc.RECORD).read_text())
+
+
+@pytest.fixture(scope="module")
+def tagged_record() -> dict:
+    """The record of matched.py at the same release as the post hoc one."""
+    return json.loads((_RESULTS / "matched-v3.4.1.json").read_text())
+
+
+@pytest.mark.parametrize("name", ["record", "programs_record", "calibration_record", "posthoc_record"])
 def test_records_come_from_a_clean_commit_and_the_named_files(name, request):
     stored = request.getfixturevalue(name)
     assert stored["environment"]["git_dirty"] is False
@@ -479,6 +491,106 @@ def test_the_calibration_period_alone_gives_the_mean_differences_of_the_grid(cal
     # the largest differences are in the northern Plains: South Dakota, North Dakota, Nebraska and Minnesota
     states = {division[:2] for rows in calibration_record["largest_mean_differences"].values() for division, _ in rows}
     assert states == {"39", "32", "25", "21"}
+
+
+def test_the_post_hoc_library_is_the_tag_of_the_fidelity_rerun(posthoc_record):
+    fidelity = _STUDY.parent / "refimpl-46-pdi-fidelity/results/fidelity-v3.4.1.json"
+    assert f'"source_sha256": "{posthoc.LIBRARY["source_sha256"]}"' in fidelity.read_text()
+    assert posthoc_record["library"] == posthoc.LIBRARY | {"backend": "python"}
+
+
+@pytest.mark.parametrize(("row", "case"), [("1998_29", "paper"), ("2024_28", "constants")])
+def test_post_hoc_rows_reproduce_the_two_rows_that_existed(posthoc_record, tagged_record, row, case):
+    found, expected = posthoc_record["constants_and_calendar"]["rows"][row], tagged_record["attribution"][case]
+    measures = found.keys() & expected.keys()
+    assert {"over_0.05", "over_1", "max_abs", "median_division_mae"} <= measures
+    assert {name: found[name] for name in measures} == {name: expected[name] for name in measures}
+
+
+def test_stored_months_recount_to_every_row(posthoc_record):
+    stored = posthoc_record["constants_and_calendar"]
+    path = _RESULTS / stored["months_over_0.05"]["file"]
+    assert matched.contract.sha256_file(path) == stored["months_over_0.05"]["sha256"]
+    with np.load(path) as months:
+        assert months["divisions"].tolist() == matched.study.all_divisions()
+        masks = {name: months[name] for name in stored["rows"]}
+    for name, row in stored["rows"].items():
+        assert masks[name].shape == (344, matched.PAPER_MONTHS)
+        assert row["over_0.05"] == masks[name].sum() == row["remaining"] + row["new"]
+        assert posthoc.crossings(masks[name], masks["1998_29"]) == {k: row[k] for k in ("remaining", "resolved", "new")}
+
+
+def test_the_calendar_moves_few_months_and_the_constants_most(posthoc_record):
+    rows = posthoc_record["constants_and_calendar"]["rows"]
+    assert {name: (row["over_0.05"], row["resolved"], row["new"]) for name, row in rows.items()} == {
+        "1998_29": (72_674, 0, 0),
+        "1998_28": (72_662, 16, 4),
+        "2024_29": (904, 71_820, 50),
+        "2024_28": (904, 71_820, 50),
+        "1998_29_formula": (72_661, 14, 1),
+    }
+
+
+@pytest.mark.parametrize(("index", "count"), [("pdsi", 137), ("phdi", 3)])
+def test_latest_months_are_those_over_the_published_precision(posthoc_record, tagged_record, index, count):
+    months = posthoc_record["latest_months"][index]["months"]
+    over = tagged_record["over_published_precision"][index]
+    assert len({(row["division"], row["month"]) for row in months}) == len(months) == over["months"] == count
+    assert len({row["division"] for row in months}) == over["divisions"]
+    assert all("2024-12" <= row["month"] <= "2026-11" for row in months)  # the last 24 months
+    assert all(abs(row["library"] - row["published"]) > 0.05 for row in months)
+
+
+@pytest.mark.parametrize("index", ["pdsi", "phdi"])
+def test_latest_classes_and_their_changes_follow_from_the_listed_values(posthoc_record, index):
+    stored = posthoc_record["latest_months"][index]
+    library, published = (np.array([row[name] for row in stored["months"]]) for name in ("library", "published"))
+    classes = {
+        "as_computed": posthoc.palmer_class(library),
+        "after_rounding": posthoc.palmer_class(np.round(library, 2)),
+        "published": posthoc.palmer_class(published),
+    }
+    assert [row["class"] for row in stored["months"]] == [
+        {name: int(values[i]) for name, values in classes.items()} for i in range(library.size)
+    ]
+    for rule in ("as_computed", "after_rounding"):
+        assert stored["class_changes"][rule] == {
+            "library_drier": int((classes[rule] < classes["published"]).sum()),
+            "library_wetter": int((classes[rule] > classes["published"]).sum()),
+            "same": int((classes[rule] == classes["published"]).sum()),
+        }
+
+
+def test_latest_months_support_the_statements_of_the_report(posthoc_record):
+    pdsi, phdi = (posthoc_record["latest_months"][name] for name in ("pdsi", "phdi"))
+    for changes in pdsi["class_changes"].values():
+        assert changes == {"library_drier": 92, "library_wetter": 42, "same": 3}
+    months, classes = pdsi["months"], [row["class"] for row in pdsi["months"]]
+    assert (min(row["month"] for row in months), max(row["month"] for row in months)) == ("2025-06", "2026-10")
+    assert sum(abs(row["library"] - row["published"]) > 1 for row in months) == 128
+    assert sum(row["as_computed"] * row["published"] < 0 for row in classes) == 84
+    assert all(set(row["class"].values()) == {0} for row in phdi["months"])
+
+
+def test_the_extract_has_the_published_indices_of_its_division():
+    provenance = json.loads((_RESULTS / posthoc.EXTRACT_PROVENANCE).read_text())
+    path = _RESULTS / posthoc.EXTRACT
+    assert matched.contract.sha256_file(path) == provenance["sha256"]
+    assert provenance["environment"]["git_dirty"] is False
+    assert provenance["source"]["sha256"] == {
+        name: digest for name, (_, digest) in matched.INPUTS.items() if not name.startswith("soil")
+    }
+    assert provenance["constants"]["source"]["sha256"] == matched.INPUTS["soil_2024"][1]
+
+    table = np.genfromtxt(path, delimiter=",", names=True)
+    assert table.dtype.names == ("year", "month", "temperature", "precipitation", *_INDEXES)
+    assert table.size == provenance["months"] == 1583
+    np.testing.assert_array_equal((table["year"] - 1895) * 12 + table["month"] - 1, np.arange(1583))
+    # tests/fixture/nclimdiv is a separate download, of the files stamped 2026-07-07
+    row = matched.study.all_divisions().index(provenance["division"])
+    for name, file in matched.FIXTURE_NAMES.items():
+        fixture = np.load(_ROOT / f"tests/fixture/nclimdiv/{file}.npy")[row]
+        np.testing.assert_allclose(table[name][: fixture.size], fixture, rtol=0, atol=1e-5, err_msg=name)
 
 
 @pytest.mark.skip(reason="needs the scPDSI recursion that #1765 removed: run it at the v3.4.1 tag")
