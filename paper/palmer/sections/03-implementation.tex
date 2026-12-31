@@ -48,6 +48,6 @@ Both compare outputs, so they do not show that two paths took the same branch.
 \subsection{Engineering practice}\label{sec:engineering}
 The library is developed under public version control with archived releases, and automated tests run on each proposed change.
 For the Palmer indices, these cover Palmer's printed tables, agreement between the two backends and stored reference results.
-Each variable produced through the xarray interface or the command line carries a provenance record of the library version and commit, backend, parameters and inputs.
-The record is stored as attributes, which NetCDF and Zarr files preserve.
-If users supply a DOI or checksum for an input, a change such as the constants file of Section~\ref{sec:validation} is visible in the dataset itself.
+Each variable from the xarray interface or command line carries a provenance record of the library version and commit, Rust extension availability, parameters and inputs.
+It is stored as attributes, which NetCDF and Zarr files preserve.
+If users supply a checksum or version-specific DOI for an input, a change such as the constants file of Section~\ref{sec:validation} is visible in the dataset itself.
