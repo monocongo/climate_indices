@@ -42,6 +42,13 @@ def test_no_observations_have_zero_counts_and_undefined_frequency(values: np.nda
     np.testing.assert_array_equal(result.max_magnitude, [0.0])
     np.testing.assert_array_equal(result.valid_count, [0])
     assert np.isnan(result.frequency[0])
+    assert result.period.dtype == np.int64
+
+
+def test_infinite_values_are_frequency_observations() -> None:
+    result = runs.summarize_runs([np.inf, -2, np.nan, 0])
+    np.testing.assert_array_equal(result.valid_count, [3])
+    np.testing.assert_array_equal(result.frequency, [1 / 3])
 
 
 @pytest.mark.parametrize("min_duration, count, duration, maximum", [(1, 2, 2, 3), (2, 0, 0, 0)])
