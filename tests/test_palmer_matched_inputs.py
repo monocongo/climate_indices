@@ -34,6 +34,7 @@ matched = _load("matched")
 sys.modules["matched"] = matched
 programs = _load("ncei_programs")
 calibration = _load("calibration")
+posthoc = _load("posthoc")
 
 
 def _soil(b: float = 1.6432, h: float = 72.7011, tla: float = -0.6899) -> np.ndarray:
@@ -294,6 +295,54 @@ def test_each_program_run_has_its_own_scratch_directory(tmp_path, monkeypatch):
         programs.main(["--inputs", str(tmp_path)])
     assert used[0] != used[1]
     assert list((tmp_path / "work").iterdir()) == []
+
+
+# --- post hoc additions (issue 2049) ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(0.49, 0), (0.5, 1), (-0.5, -1), (1.99, 2), (2.0, 3), (-2.0, -3), (4.0, 5), (-4.0, -5), (0.0, 0)],
+)
+def test_a_value_on_a_class_boundary_belongs_to_the_class_farther_from_zero(value, expected):
+    assert posthoc.palmer_class(np.array([value])).tolist() == [expected]
+
+
+def test_a_february_of_28_days_changes_no_other_month_of_the_registered_pe():
+    pet = np.random.default_rng(seed=2049).uniform(0.1, 6.0, size=(2, 120))
+    changed = posthoc.february_1900_of_28_days(pet)
+    february_1900 = (1900 - 1895) * 12 + 1
+    np.testing.assert_allclose(changed[:, february_1900], pet[:, february_1900] * 28 / 29, rtol=1e-15)
+    np.testing.assert_array_equal(np.delete(changed, february_1900, axis=1), np.delete(pet, february_1900, axis=1))
+
+
+def test_crossings_separate_resolved_months_from_new_ones():
+    registered = np.array([[True, True, True, False, False]])
+    over = np.array([[True, False, False, True, False]])
+    assert posthoc.crossings(over, registered) == {"remaining": 1, "resolved": 2, "new": 1}
+
+
+def test_latest_months_list_the_differences_and_the_class_changes_of_both_roundings():
+    # over the limit: -1.996 against -1.50 (another class only once rounded), 1.2 against 0.3, and -3.1 against -2.5
+    published = np.array([[-1.50, 0.30, 1.00], [0.00, -2.50, 0.10]])
+    library = np.array([[-1.996, 1.20, 1.05], [0.004, -3.10, 0.10]])
+    found = posthoc.latest_months(library, published, divisions=["0101", "0102"])
+    assert [(row["division"], row["month"]) for row in found["months"]] == [
+        ("0101", "1895-01"),
+        ("0101", "1895-02"),
+        ("0102", "1895-02"),
+    ]
+    assert found["months"][0]["class"] == {"as_computed": -2, "after_rounding": -3, "published": -2}
+    assert found["class_changes"] == {
+        "as_computed": {"library_drier": 1, "library_wetter": 1, "same": 1},
+        "after_rounding": {"library_drier": 2, "library_wetter": 1, "same": 0},
+    }
+
+
+def test_the_run_refuses_a_library_other_than_the_tagged_one(tmp_path):
+    # the checkout's own package is later than v3.4.1
+    with pytest.raises(SystemExit, match="is not the source of v3.4.1"):
+        posthoc.main(["--inputs", str(tmp_path), "--results", str(tmp_path)])
 
 
 # --- the stored records -----------------------------------------------------
