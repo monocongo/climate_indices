@@ -1,16 +1,17 @@
-% budget: 260
-% Sources: docs/research/reference-papers/reproducibility.md (Draft Availability Statement). The DOIs are #1804 and #1641.
-% ledger-allow: 3 1.0 2012 2024 2026 7 22
+% budget: 300
+% Approved 2026-12-29; a change needs a new approval (#1609). Sources: docs/research/reference-papers/reproducibility.md. The DOIs are #1804 and #1641.
+% ledger-allow: 3 1.0 3.4 2012 2024 2026 7 22
 \availstatement
-The software is \texttt{climate\_indices} (\url{https://github.com/monocongo/climate_indices}), \textbf{[release version to be supplied]}, archived at \textbf{[version DOI to be supplied]}. The concept DOI, \textbf{[concept DOI to be supplied]}, identifies all versions.
-Its primary licence is BSD-3-Clause, with third-party code under the Boost Software License 1.0. The terms for the self-calibrating path are undetermined.
-The separate research bundle, \textbf{[bundle DOI to be supplied]}, records the study commits, environments, retrieval instructions, checksums, metrics and regeneration scripts.
-The fixtures dataset is \textbf{[fixtures version to be supplied]} at \textbf{[fixtures DOI to be supplied]}.
+The software is \texttt{climate\_indices} (\url{https://github.com/monocongo/climate_indices}), release 3.4.1 \citep{adams2026}, archived at \url{https://doi.org/10.5281/zenodo.25668964}. The concept DOI, \url{https://doi.org/10.5281/zenodo.25668963}, identifies all versions.
+Its primary licence is BSD-3-Clause; it includes third-party code under BSD-3-Clause and the Boost Software License 1.0, and some test fixtures have other terms. The terms for the self-calibrating path of this release are undetermined.
+The study records and the test fixtures are in the same repository, at \url{https://github.com/monocongo/climate_indices/tree/e68862aa539c937bf590bc99c3fd6304ba2ab313}, which still holds the second recursion that later revisions replace.
+There, \texttt{docs/research/reference-papers/reproducibility.md} lists the study commits, environments, retrieval instructions, checksums and metrics.
+These records and fixtures will be deposited with a DOI before journal submission.
 The input data are public: nClimDiv (\url{https://doi.org/10.7289/V5M32STR}), nClimGrid-Monthly (\url{https://doi.org/10.7289/V5SX6B56}), the U.S. Geological Survey soil-properties dataset (\url{https://doi.org/10.5066/P9TI3IS8}) and the NCEI division boundaries (\url{https://www.ncei.noaa.gov/pub/data/cirs/climdiv/CONUS_CLIMATE_DIVISIONS.shp.zip}).
-From the assembled checkout, run \texttt{uv run python intercomparison/figures/make.py} to regenerate figures, tables and the numerical ledger.
+From a checkout of that commit, run \texttt{uv run python intercomparison/figures/make.py} to regenerate the figures and tables. The manuscript source and its numerical ledger are on the main branch.
 Comparator source, including \texttt{pdi.f} (\url{https://www.ncei.noaa.gov/pub/data/nidis/software/ncei/palmer/pdi.f}), must be obtained separately at the recorded revisions.
 The soil and boundary datasets are obtained by retrieval and checked by digest; the polygons are not redistributed.
-The comparison on NCEI's inputs uses the nClimDiv files of 7 December 2026 and the constants file \texttt{soilconstdiv.} of 22 January 2024. NCEI no longer lists that file or \texttt{pdi\_v2.f90}; we give web archive addresses and digests.
-NOAA has since replaced the November 2026 nClimGrid files used for the grid calculation, and they are not publicly archived. A new retrieval is checked against the analysis-window content digest.
-\textbf{[Redistribution terms to be supplied.]} Decisions remain open for divisional inputs, comparator output arrays, soil and boundary data, the July 2012 map data and parts of the software.
+The comparison on NCEI's inputs uses the nClimDiv files of 7 December 2026 and the constants file \texttt{soilconstdiv.} of 22 January 2024. NCEI no longer lists that file or \texttt{pdi\_v2.f90}; the same record gives web archive addresses and digests.
+NCEI replaces the nClimDiv files every month and has since replaced the November 2026 nClimGrid files used for the grid calculation. Neither set is publicly archived. A new nClimGrid retrieval is checked against the analysis-window content digest.
+The redistribution terms are not settled for the divisional inputs, comparator output arrays, soil and boundary data, the July 2012 map data and parts of the software.
 The full grid is represented by its recipe and checksums.

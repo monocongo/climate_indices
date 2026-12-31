@@ -4,8 +4,8 @@ The numbers are transcribed from Tables 1-6, 9, 12, 13 and 16 of Palmer, W. C. (
 *Meteorological Drought*, U.S. Weather Bureau Research Paper No. 45, in
 ``tests/fixture/palmer_literature/``. The tolerances, the hypotheses and the printing
 inconsistencies found in the paper are described in that directory's README. They were
-committed before any library comparison was run; the README records the two corrections made
-after the first run, and the 0.01 and 0.02 tolerances did not change.
+committed before any library comparison was run; the README records the corrections made after
+the first run and the inconsistencies found later. The 0.01 and 0.02 tolerances did not change.
 
 Three kinds of test live here:
 
@@ -410,6 +410,109 @@ def test_full_tables_agree_with_the_worked_examples_that_overlap_them() -> None:
     assert [tag for tag, row in table12.items() if severity[tag] != Decimal(row["x"])] == []
     assert [tag for tag, row in table4.items() if z[tag] != Decimal(row["z_big_in"])] == []
     assert [tag for tag, row in table12.items() if z[tag] != Decimal(row["z"])] == [(1889, 4)]
+
+
+# Months whose printed X does not follow from the month before: (year, month) -> printed X minus the nearer value
+# that one month can give. Each X was compared with the page image on 2026-12-29 and matches the print (README).
+_STEPS_BROKEN = {
+    "western_kansas": {
+        (1887, 4): -0.95,
+        (1889, 6): -0.10,
+        (1890, 6): 0.04,
+        (1891, 7): 0.34,
+        (1893, 11): 0.04,
+        (1895, 2): 0.08,
+        (1899, 7): -0.04,
+        (1909, 10): 0.26,
+        (1909, 11): 0.06,
+        (1911, 4): 0.20,
+        (1912, 1): -0.03,
+        (1928, 12): -0.03,
+        (1930, 6): -0.07,
+        (1948, 11): 0.58,
+        (1952, 8): 0.40,
+    },
+    "central_iowa": {
+        (1930, 9): 0.04,
+        (1931, 1): 0.19,
+        (1931, 2): 0.24,
+        (1931, 3): 0.19,
+        (1931, 4): 0.19,
+        (1931, 5): 0.17,
+        (1931, 6): 0.07,
+        (1931, 7): 0.23,
+        (1931, 8): 0.13,
+        (1931, 9): 0.12,
+        (1931, 10): 0.10,
+        (1931, 11): 1.64,
+        (1934, 5): 0.33,
+        (1935, 4): -0.30,
+        (1937, 8): -0.14,
+        (1942, 1): -0.03,
+        (1942, 6): -0.10,
+        (1943, 7): -0.10,
+        (1943, 8): -0.03,
+        (1946, 1): 0.03,
+        (1946, 4): -0.03,
+        (1946, 9): 0.02,
+        (1957, 8): 0.24,
+        (1958, 8): -0.18,
+        (1960, 12): -0.10,
+    },
+}
+
+
+def _steps(region: str) -> tuple[list[tuple[int, int]], list[float], list[float]]:
+    """The months of a region with the printed X and Z/3 of each."""
+    severity = _series(_FULL[region][1])
+    z = _z_from_departures(region)
+    tags = sorted(severity)
+    return tags, [float(severity[tag]) for tag in tags], [float(z[tag]) / 3 for tag in tags]
+
+
+def _step_error(before: float, x: float, gain: float) -> float:
+    """X minus the nearer of the two values one month can give: the spell goes on, or X starts again from zero."""
+    return min(x - (0.897 * before + gain), x - gain, key=abs)
+
+
+@pytest.mark.parametrize("region", ["western_kansas", "central_iowa"])
+def test_printed_x_follows_from_the_month_before_except_in_the_documented_months(region: str) -> None:
+    """Tables 13 and 16 have no printed sums, so each X is tested against the X before it and the d of its month."""
+    tags, x, gain = _steps(region)
+    errors = {tags[i]: _step_error(before=x[i - 1], x=x[i], gain=gain[i]) for i in range(1, len(tags))}
+    assert len(errors) == {"western_kansas": 911, "central_iowa": 395}[region]
+    broken = {tag: round(error, 2) for tag, error in errors.items() if abs(error) > X_ATOL + 1e-9}
+    assert broken == _STEPS_BROKEN[region]
+
+
+@pytest.mark.parametrize("region", ["western_kansas", "central_iowa"])
+def test_month_to_month_check_sees_small_slips_in_a_cell(region: str) -> None:
+    """A slip of 0.03 in one X, or of 0.10 in one d, breaks its own step or the next in over 99% of the cells."""
+    tags, x, gain = _steps(region)
+    weights = [float(row["k_weight"]) for row in _region(_rows("table3_coefficients.csv"), region)]
+    months = [i for i in range(1, len(x) - 1) if not {tags[i], tags[i + 1]} & _STEPS_BROKEN[region].keys()]
+    seen_x = seen_d = 0
+    for i in months:
+        for sign in (1, -1):
+            slipped = x[i] + sign * 0.03
+            own = _step_error(before=x[i - 1], x=slipped, gain=gain[i])
+            following = _step_error(before=slipped, x=x[i + 1], gain=gain[i + 1])
+            seen_x += max(abs(own), abs(following)) > X_ATOL + 1e-9
+            slipped_gain = gain[i] + sign * 0.10 * weights[tags[i][1] - 1] / 3
+            seen_d += abs(_step_error(before=x[i - 1], x=x[i], gain=slipped_gain)) > X_ATOL + 1e-9
+    assert min(seen_x, seen_d) / (2 * len(months)) > 0.99
+
+
+def test_october_1909_and_april_1935_are_no_slips_of_the_transcription() -> None:
+    """The print reads 0.33 where 0.07 fits both neighbours; April 1935 is a dry candidate begun in March."""
+    tags, x, gain = _steps("western_kansas")
+    i = tags.index((1909, 10))
+    expected = 0.897 * x[i - 1] + gain[i]
+    assert (x[i], round(expected, 2)) == (0.33, 0.07)
+    assert abs(0.897 * expected + gain[i + 1] - x[i + 1]) <= X_ATOL
+    tags, x, gain = _steps("central_iowa")
+    i = tags.index((1935, 4))
+    assert abs(0.897 * gain[i - 1] + gain[i] - x[i]) <= X_ATOL
 
 
 # ---------------------------------------------------------------------------

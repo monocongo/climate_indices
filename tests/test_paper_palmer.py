@@ -100,8 +100,8 @@ def test_the_manuscript_is_within_its_budgets() -> None:
     rows, problems = wordcount.report()
     assert problems == []
     assert len(rows) == 13
-    # README.md: "The budgets sum to 7,325 words"; the availability statement is outside the limit.
-    assert sum(budget for name, _, budget in rows if name != "availability.tex") == 7325
+    # README.md: "The budgets sum to 7,500 words"; the availability statement is outside the limit.
+    assert sum(budget for name, _, budget in rows if name != "availability.tex") == 7500
 
 
 def test_committed_manuscript_passes_word_count_gates() -> None:
@@ -111,6 +111,15 @@ def test_committed_manuscript_passes_word_count_gates() -> None:
 def test_main_tex_inputs_every_section() -> None:
     inputs = set(re.findall(r"\\input\{sections/([^}]+)\}", (PAPER / "main.tex").read_text(encoding="utf-8")))
     assert inputs == {path.stem for path in (PAPER / "sections").glob("*.tex")}
+
+
+def test_the_cover_sheet_has_the_title_of_the_paper() -> None:
+    titles = [
+        re.findall(r"^\\title\{(.+)\}$", (PAPER / name).read_text(encoding="utf-8"), re.MULTILINE)
+        for name in ("main.tex", "cover.tex")
+    ]
+    assert len(titles[0]) == 1
+    assert titles[0] == titles[1]
 
 
 def test_the_build_script_runs_the_three_checks() -> None:
@@ -345,17 +354,25 @@ def test_displays_are_cited_in_order_and_numbers_checked() -> None:
     )
 
 
-def test_failure_before_compilation_removes_old_submission(draft: Path) -> None:
-    for name in ("submission.pdf", "submission.zip"):
+@pytest.mark.parametrize(
+    ("options", "outputs"),
+    [
+        # The preprint is main.pdf behind a cover sheet, so it is out of date as soon as main.pdf is.
+        ([], ["main.pdf", "preprint.pdf"]),
+        (["--submission"], ["submission.pdf", "submission.zip"]),
+    ],
+)
+def test_failure_before_compilation_removes_old_outputs(draft: Path, options: list[str], outputs: list[str]) -> None:
+    for name in outputs:
         (draft / "build" / name).write_bytes(b"stale")
     result = subprocess.run(
-        ["/bin/sh", "build.sh", "--submission"],
+        ["/bin/sh", "build.sh", *options],
         cwd=draft,
         env={**os.environ, "PATH": "/bin:/usr/bin"},
         capture_output=True,
     )
     assert result.returncode != 0
-    assert not list((draft / "build").glob("submission.*"))
+    assert not list((draft / "build").iterdir())
 
 
 def test_wrong_class_rejected(draft: Path) -> None:

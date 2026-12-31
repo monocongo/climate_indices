@@ -6,7 +6,7 @@ set -eu
 cd "$(dirname "$0")"
 if [ -L build ]; then echo "build.sh: refusing to delete through a symlinked build directory" >&2; exit 1; fi
 case "$#:$*" in
-  0:) rm -f build/main.pdf ;;
+  0:) rm -f build/main.pdf build/preprint.pdf ;;
   1:--submission) rm -f build/submission.pdf build/submission.zip ;;
   *) echo "usage: sh build.sh [--submission]" >&2; exit 2 ;;
 esac

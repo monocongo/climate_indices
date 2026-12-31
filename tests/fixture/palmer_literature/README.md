@@ -56,7 +56,7 @@ listed below and handled in the tests.
 
 ## Printing inconsistencies found
 
-All were re-read at 600 dpi: the CSV matches the page.
+All were re-read at 600 dpi (`pdftoppm -r 600`): the CSV matches the page.
 
 | Where | Printed | Arithmetic from the neighbouring printed cells | Consequence |
 | --- | --- | --- | --- |
@@ -69,12 +69,19 @@ All were re-read at 600 dpi: the CSV matches the page.
 | Table 5 against Table 9, western Kansas, July, mean absolute d | 1.52 (Table 5), 1.56 (Table 9) | The cells give 1.52. K' = 1.20 in Table 9 follows from 1.56 | Palmer's K for July uses 1.56. The recursion test uses his K, so nothing changes. |
 | Table 6, November 1931 | 0.85 | The printed sum and mean absolute d both need 4.85 | A digit is missing from the cell. |
 | Table 6, August 1957 | -0.39 | The printed sums need +0.39 | The sign of the cell is wrong. |
+| Table 6, September 1930 | -2.14 | The printed X needs -2.09 to -1.97 | Found on 2026-12-29 by the month-to-month check. No printed sum covers 1930. Not corrected in any count. |
+| Table 6, August 1958 | 0.28 | The printed X needs -0.36 to -0.23 | As above, for 1958; probably a missing minus sign. |
+| Table 6, December 1960 | -0.40 | The printed X needs -0.63 to -0.56 | As above, for 1960. |
+| Table 13, October 1909 | 0.33 | 0.07, from September and October, and the same value gives the printed November | The cell is wrong in the print; November uses 0.07. |
 | Table 12, April 1889, Z | 0.58 | 0.35 (Table 5) x 1.54 = 0.54 | The other 75 printed values of Z in Tables 4 and 12 are d x K rounded to 0.01. |
 | Table 12, June 1889, X1 | 1.10 | X1 (May) 0.95 + dX1 0.25 = 1.20 | X1 and X3 carry 1.10 forward, so the printed X3 from June 1889 onward is 0.10 below the value the corrected X1 gives (an offset decaying by 0.897 a month). |
 | Table 12, June 1890, Z/3 | -0.94 | -2.92 / 3 = -0.97. Z itself is right: Table 5 d x Table 3 K = -2.28 x 1.28 = -2.92 | The printed dX2 (-0.84) uses -0.94, so the slip carries into X2 and then X3. |
 | Table 12, July 1891, Z/3 | 1.74 | 4.22 / 3 = 1.41. Z itself is right: Table 5 d x Table 3 K = 3.06 x 1.38 = 4.22 | The printed dX3 (1.46) and X3 (4.21) use 1.74, so the slip carries into X3. |
 
-An earlier version of this list named Z as the wrong value in those two rows.
+An earlier version of this list named Z as the wrong value in those two rows. The signed list
+[`author-check/tables-1-2-3-4-9-12.md`](author-check/tables-1-2-3-4-9-12.md), kept unchanged, repeats that
+error in its note above Table 12 (Z of -2.82 and 5.22) and in its `†` marks on the two Z cells. Z is right
+there; Z/3 is the misprint.
 
 ## Hypotheses and tolerances (committed before any library comparison was run)
 
@@ -130,15 +137,55 @@ Kansas, 236 of 396 for Iowa), and those counts were known when the rules were wr
 
 ## Verification result
 
-**Transcription.** Pass 1 and the blind pass 2 agree on all 2,600 cells (six files, no
-disagreement), and both found the same printing oddities independently.
+**Transcription.** Pass 1 and the blind pass 2 agree on all 2,600 cells (six files, with
+the identifier columns and the blanks; no disagreement), and both found the same printing oddities independently.
 
 Tables 5, 6, 13 and 16 were read the same way on 2026-12-24 by two passes, the second by a reader
 that saw only the page images. They agree in all 2,616 monthly cells. Table 5's departures equal
 Table 4's in the 36 months that both print, and Table 13's X equals Table 12's in 40. Tables 13 and
-16 have no printed sums, so outside those 40 months nothing but the two passes checks them.
+16 have no printed sums; outside those 40 months the author's check and the month-to-month check below
+cover them.
 
-**Corrections to the pre-registered bounds, made after the first run.** One bound omitted a
+**Check by the author.** On 2026-12-29 James Adams compared every row of the ten tables with the page
+images of the scan and found no error. The two lists with the ticks are in [`author-check/`](author-check/),
+copied unchanged; the images and the PDF that they name are not committed. The lists equal the CSVs: 1,973
+values in Tables 1, 2, 3, 4, 9 and 12, and in Tables 5, 6, 13 and 16 2,616 monthly values and the summary
+rows of Tables 5 and 6. The same check covered Equations 20 and 24 to 27, the class boundaries of Table 11,
+the near-normal and 0.15 passages (p. 35) and the zero-candidate rule (p. 39).
+
+**Month-to-month check.** Written on 2026-12-29, after every result here was known. It changes no count and
+corrects no cell. Tables 13 and 16 have no printed sums, but each X must follow from the X printed before it
+and the d of its month: `0.897 X(i-1) + Z/3` if the spell goes on, or `Z/3` if X starts again from zero.
+
+* **Result.** 1,266 of 1,306 steps agree within 0.02, the tolerance fixed earlier for X: 896 of 911 for western
+  Kansas and 370 of 395 for central Iowa. The tests pin the other 40.
+* **What it can see.** A slip of 0.03 in one X, or of 0.10 in one d, breaks a step in over 99% of the cells
+  tested. It sees about 60% of slips of 0.02 in X and almost none of 0.01.
+* **The 40 months.** An AI tool compared the X and the d of each with the page images again. All match the
+  print. In 25 of them the next printed X follows from the printed one, so Palmer's own calculation used it.
+
+| Months | Cause |
+| --- | --- |
+| Kansas, April 1887 | The sign of X is misprinted |
+| Kansas, June 1889, June 1890, July 1891 | The slips of Table 12 listed above |
+| Kansas, October and November 1909 | October prints 0.33 where 0.07 fits the months on both sides |
+| Kansas, the other 9 | Slips of 0.03 to 0.58, all but one carried forward; see the categories below |
+| Iowa, November 1931, August 1957 | The two misprinted departures listed above. With 4.85, November 1931 is still 0.09 above the calculation, like the ten months before it |
+| Iowa, September 1930, August 1958, December 1960 | The printed d does not give the printed X; see the list above |
+| Iowa, April 1935 | No slip: a dry candidate that began in March gives -0.629 for the printed -0.63 |
+| Iowa, January to October 1931 | Ten months in a row, 0.07 to 0.24 above the calculation; cause not established |
+| Iowa, the other 9 | 0.02 to 0.33 in size; cause not established |
+
+**Which check covers which cells.**
+
+| Cells | Two passes | Author | Printed arithmetic | Month to month |
+| --- | --- | --- | --- | --- |
+| Tables 1, 2, 3, 4, 9, 12 | yes | yes | most columns; see the limits below | no |
+| Table 5 for 1887-1957 and Table 6 for 1931-1957 (1,176 cells) | yes | yes | column sums | yes |
+| Table 5 for 1958-1962 and Table 6 for 1930 and 1958-1962 (132 cells) | yes | yes | none | yes |
+| Tables 13 and 16 (1,308 cells) | yes | yes | 40 months, against Table 12 | yes, except the first month of each |
+
+**Corrections to the pre-registered bounds, made after the first run.** Two bounds omitted a
 rounding that the paper itself documents, and one count was mis-stated; the tolerances (0.01,
 0.02) are unchanged.
 
@@ -146,6 +193,10 @@ rounding that the paper itself documents, and one count was mis-stated; the tole
   P-hat is the sum of four products each rounded to 0.01. The first-run bound left those four
   roundings out, so June 1933 measured 0.0142 against 0.0066 and missed by 0.0076; the committed
   bound adds `4 x 0.005`. The audit already confirms the footnote holds.
+* H2: the rule above takes only the rounding of the means. The test, committed with the first results,
+  also allows for the four-place rounding of the printed coefficient (0.00005). Without it 90 of the 92
+  values lie inside, not 91: western Kansas September beta, printed 0.0009, falls below 0.000908. This
+  item was missing here until 2026-12-29.
 * H2: the number of coefficient-months whose interval is defined is 92 (not the 93 first
   written down).
 
@@ -168,7 +219,8 @@ The largest are -0.88 (November 1948), +0.40 (August 1952), +0.35 (July 1891) an
 the other eleven are at most 0.10. With each carried forward, 12 months are left: one sign misprint (April 1887, -0.84 for
 +0.84), seven selections (February 1910, October and November 1911 and December 1914, where Palmer
 keeps X3, and February to April 1932, where he keeps X1), three at the end of the record (October to
-December 1962) and one unexplained cell (October 1909, 0.33 for 0.07).
+December 1962) and one unexplained cell (October 1909, 0.33 for 0.07). It fits none of these categories; the
+month-to-month check shows that the next month does not use the printed 0.33.
 
 **The establishment threshold.** On the same Z the Wells recursion is within 0.02 in 735 Kansas
 months. For Iowa the printed X is nearer the pdi.f recursion in 9 of the 19 months where the two
@@ -182,8 +234,8 @@ goes unnoticed in most Table 1 and Table 4 cells). Some columns are unconstraine
 partly constrained: `t_f` in Tables 1 and 2, Table 1's `delta_ss_in` and `delta_su_in`
 (audited only as their sum), Table 3 column `k` for central Iowa (no printed d to test it
 against), Table 4 `pro_in` and, for the most part, `pr_in` (gamma and beta are small), and
-Table 12 `v`, `pe_pct` and the X1/X2/X3 cells printed as 0. For those the guard is the blind
-second pass; the checksum detects later edits to the CSVs, not a slip already present when the
+Table 12 `v`, `pe_pct` and the X1/X2/X3 cells printed as 0. For those the guards are the blind
+second pass and the author's check of 2026-12-29; the checksum detects later edits to the CSVs, not a slip already present when the
 digest was recorded. The Table 12 count of 32 matching months depends on the 0.02
 tolerance: November and December 1890 (0.016, 0.0197) are inside it and October 1890 (0.0210)
 is not.

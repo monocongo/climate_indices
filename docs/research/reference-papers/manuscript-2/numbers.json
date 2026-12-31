@@ -1633,6 +1633,20 @@
    "text": "\\ensuremath{5.5\\times10^{-12}}",
    "value": 5.516476164757478e-12
   },
+  "fidelity-single-max": {
+   "metric": "pdi_f_builds.single_vs_double_per_process.pdsi.max_abs",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "1.1",
+   "value": 1.093886680693
+  },
+  "fidelity-single-months": {
+   "metric": "pdi_f_builds.single_vs_double_per_process.pdsi.months_over_reporting_precision",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "14",
+   "value": 14
+  },
   "fidelity-stage-max-diff": {
    "derived": "Max per-process max_abs through Z",
    "sources": [
@@ -1887,6 +1901,13 @@
    "study": "refimpl-48-isolation",
    "text": "10,493",
    "value": 10493
+  },
+  "isolation-reversed-pdsi-months": {
+   "metric": "forward_vs_reversed_division_order.pdsi.months_over_tolerance",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/isolation.json",
+   "study": "refimpl-48-isolation",
+   "text": "19,050",
+   "value": 19050
   },
   "isolation-update-restart-months": {
    "metric": "x2_rule_in_the_establishing_month.zero_vs_updated.months",
@@ -2176,6 +2197,42 @@
    "text": "245",
    "value": 245
   },
+  "literature-iowa-printed-months": {
+   "derived": "H7 full tables, secondary | Within 0.02 of the printed X in 235 of 396 central",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "396",
+   "value": 396
+  },
+  "literature-iowa-printed-months-within": {
+   "derived": "H7 full tables, secondary | Within 0.02 of the printed X in 235 of 396 central",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "235",
+   "value": 235
+  },
+  "literature-iowa-printed-threshold-months": {
+   "derived": "H7 establishment threshold | Where the pdi.f and Wells recursions differ by more than 0.02, the printed X is nearer the pdi.f recursion in 56 of 56 western Kansas months, and in 22 of 32 central Iowa months with the two misprinted departures corrected (9 of 19 as printed)",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "19",
+   "value": 19
+  },
+  "literature-iowa-printed-threshold-months-within": {
+   "derived": "H7 establishment threshold | Where the pdi.f and Wells recursions differ by more than 0.02, the printed X is nearer the pdi.f recursion in 56 of 56 western Kansas months, and in 22 of 32 central Iowa months with the two misprinted departures corrected (9 of 19 as printed)",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "9",
+   "value": 9
+  },
   "literature-iowa-threshold-months": {
    "derived": "H7 establishment threshold | Where the pdi.f and Wells recursions differ by more than 0.02, the printed X is nearer the pdi.f recursion in 56 of 56 western Kansas months, and in 22 of 32 central Iowa months",
    "sources": [
@@ -2229,6 +2286,15 @@
    "study": "refimpl-28-literature",
    "text": "56",
    "value": 56
+  },
+  "literature-water-balance-drift": {
+   "derived": "H1 water balance | One month from the printed start state: reproduced within 0.01 in in 33 of 36 months. 1933-08 (0.012), 1934-05 (0.0201) and 1934-07 (0.0124) are not. Print rounding fully explains none of them: the printed inputs of 1933-08 allow a loss of 1.1168 to 1.1304 against the printed 1.11, 1934-05 exceeds its print-rounding bound of 0.016, and 1934-07 only just exceeds its bound of 0.0115. In all three the printed loss is smaller than `(PE - P) S'u / AWC` computed from the printed values; cause not established. Carrying the library's own state over the 36 months drifts from the print by up to 0.0286",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "0.0286",
+   "value": 0.0286
   },
   "literature-water-balance-months": {
    "derived": "H1 water balance | One month from the printed start state: reproduced within 0.01 in in 33 of 36 months",
@@ -4263,7 +4329,7 @@
    "study": "refimpl-37-gridded-palmer"
   },
   "tests/fixture/palmer_literature/README.md": {
-   "sha256": "86ae273291842d0e9d3934620ef45b381519a726f6e46c085aa5bb361f334710",
+   "sha256": "9c88132b20471b4342bc482326f6e3d560164fc04c42af24d90c60d76b736139",
    "study": "refimpl-28-literature"
   }
  },

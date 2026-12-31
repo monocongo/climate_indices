@@ -9,6 +9,13 @@
       "year": "2018",
       "checked": "2026-12-24"
     },
+    "adams2026": {
+      "check": "record",
+      "record_url": "https://doi.org/10.5281/zenodo.25668964",
+      "record_states": "Zenodo record 25668964, read through the Zenodo API: 'climate_indices v3.4.1', resource type software, publication date 2026-12-26, creator James Adams, licence BSD-3-Clause, version DOI 10.5281/zenodo.25668964, concept DOI 10.5281/zenodo.25668963. The entry has no doi field because that field is checked against Crossref, and this DOI is not a Crossref record.",
+      "year": "2026",
+      "checked": "2026-12-27"
+    },
     "allen2025": {
       "check": "crossref",
       "doi": "10.32614/rj-2024-038",
@@ -338,6 +345,13 @@
       "issue": "18",
       "pages": "7083-7103",
       "checked": "2026-11-22"
+    },
+    "wells2003": {
+      "check": "record",
+      "record_url": "https://greenleaf.unl.edu/downloads/scPDSI_Manual.pdf",
+      "record_states": "Title page: 'PDSI Users Manual, Version 2.0, Nathan Wells, National Agricultural Decision Support System, University of Nebraska-Lincoln, July 15, 2003'. 17 pages, SHA-256 2da8b858163d205d8d54c4ef5e30807cfad73477c9db3b7d400f5df38a8662c9. The section 'Bugs' (p. 17) gives the 0.011 tolerance, reached with the flag '-b' that replicates the bugs of the FORTRAN program, and the causes of 'a few' remaining discrepancies, without a count. No DOI.",
+      "year": "2003",
+      "checked": "2026-12-29"
     },
     "wells2004": {
       "check": "crossref",

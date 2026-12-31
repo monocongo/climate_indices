@@ -78,7 +78,7 @@ The published Z-Index has two decimals, so a recursion fed with it cannot match 
 
 ### 4.4 NCEI's programs
 
-- **`pdi_v2.f90`**, compiled unchanged, gives the product within 0.01 in all 544,552 months for the four indices. Its control files are not public and were rebuilt from the statements that read them. Reversing the order of the divisions changes no output. It is numerically equivalent to the operational processing for these divisions. NCEI has not said that it is the operational program.
+- **`pdi_v2.f90`**, compiled unchanged, gives the product within 0.01 in all 544,552 months for the four indices. Its control files are not public and were rebuilt from the statements that read them. Reversing the order of the divisions changes no output: line 273, inside the loop over divisions, sets `PPR`, `PX1`, `PX2` and `PX3` to zero, which `pdi.f` does not do. It is numerically equivalent to the operational processing for these divisions. NCEI has not said that it is the operational program.
 - **`pdi.f`** with the 2024 constants: in the 10,488 PDSI months of 1895-2022 where one process for all divisions and one process per division differ, the product has the per-division value in all and the one-process value in none. The product does not show the carry-over between divisions ([`pdi-f-fidelity.md`](pdi-f-fidelity.md#44-the-two-pdif-builds-and-the-many-division-process)).
 
 ### 4.5 The calibration period alone

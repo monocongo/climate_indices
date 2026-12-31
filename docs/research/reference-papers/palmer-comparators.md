@@ -238,7 +238,10 @@ Lineage, read from source: `zPDSI.m` uses the Palmer 1965 constants (0.897, -2.6
 1.5, 0.15) with X1/X2/X3 accountings, `probEnd`, and retroactive assignment of X1/X2 over a
 spell (`useX1(t-nump...)`, backtracking); `pdsi.m` computes K' = 1.5 log10(w/D) + 0.5 and
 K = 17.67 K' / sum(D K'). The README makes no validation claim against NCEI and does not
-state a derivation, so independence from `pdi.f` is not established. One difference to carry
+state a derivation, so independence from `pdi.f` is not established. Its recursion differs from
+`pdi.f` in two rules: in a month without an established spell it takes the larger of X1 and X2 in
+magnitude (`maxwet`, end of `zPDSI.m`), where `pdi.f` leaves the month open while both are nonzero
+and backtracks over the open months when it assigns a value, and it has no counterpart of the test that ends a spell at |X3| <= 0.5. A further difference to carry
 into REFIMPL-31: it starts the soil-moisture model by running ten years on calibration-period
 monthly means.
 
