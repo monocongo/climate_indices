@@ -176,7 +176,10 @@ aggregation, so reuse the same one when passing the parameters back.
   which emits the warning. `eddi` and `percentage_of_normal` raise `CalibrationPeriodError`
   instead of clamping.
 - On the command line, set `--calibration_start_year` and
-  `--calibration_end_year`. The xarray API infers both from the `time` coordinate
+  `--calibration_end_year`. SPI, SPEI, PNP and the Palmer indices require both.
+  EDI, the Flood Index and the standardized energy indices infer an omitted year
+  from the input (see the [command-line reference](reference.md#command-line-interface)).
+  The xarray API infers both from the `time` coordinate
   when they are omitted, and records inferred years in the result either way;
   pass them explicitly in anything published or compared, so the baseline is
   visible in the call itself and does not move with the coordinate values.
