@@ -43,8 +43,10 @@ PADDING = 6  # months of zero before Z, which complete the year and leave the re
 
 
 def _tools() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("palmer_pdi_tools", ROOT / "scripts/palmer_pdi_tools.py")
-    assert spec is not None and spec.loader is not None
+    path = ROOT / "scripts/palmer_pdi_tools.py"
+    spec = importlib.util.spec_from_file_location("palmer_pdi_tools", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -114,8 +116,8 @@ def provenance_record() -> dict[str, Any]:
         indices.to_netcdf(path, engine="scipy")
         with xr.open_dataset(path, engine="scipy") as reopened:
             record = read_provenance(reopened["pdsi"])
-    assert record is not None
-    assert record == read_provenance(indices["pdsi"])
+    if record is None or record != read_provenance(indices["pdsi"]):
+        raise RuntimeError("the provenance record changed in the NetCDF round trip")
     return record
 
 
@@ -134,7 +136,8 @@ def calibration_zeros() -> dict[str, Any]:
     palmer._calc_zindex_factors(prepared)
     departure, _ = palmer._calc_k_prime_and_dbar(prepared)
     supply = prepared.psum + prepared.tlsum
-    assert np.isfinite(supply).all() and np.isfinite(departure).all()
+    if not (np.isfinite(supply).all() and np.isfinite(departure).all()):
+        raise RuntimeError("the moisture supply or the mean departure is not finite")
     month, division = np.unravel_index(prepared.psum.argmin(), prepared.psum.shape)
     return {
         "calibration_years": list(CALIBRATION),
