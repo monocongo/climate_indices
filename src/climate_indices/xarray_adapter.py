@@ -2351,19 +2351,21 @@ def _run_series(
         # var-keyword name
         bound = spec.signature.bind_partial(*prepared.args, **prepared.call_kwargs)
         bound.apply_defaults()
-        parameters = {**bound.arguments, **prepared.call_kwargs}
-        plan = prepared.calendar_plan
-        # a window the kernel rejects has no sample to count, so raise the kernel's own error for it (#1975)
-        n_steps = plan.all_leap_length if plan is not None else input_da.sizes[spec.time_dim]
-        if len(bound.arguments) == len(spec.signature.parameters):  # else the kernel reports a missing argument
+        # a library kernel reports a missing argument itself; a custom wrapper can supply one that its signature lists
+        complete = len(bound.arguments) == len(spec.signature.parameters)
+        if complete or kernel_calibration(spec.func) is None:
+            parameters = {**bound.arguments, **prepared.call_kwargs}
+            plan = prepared.calendar_plan
+            # a window the kernel rejects has no sample to count, so raise the kernel's own error for it (#1975)
+            n_steps = plan.all_leap_length if plan is not None else input_da.sizes[spec.time_dim]
             _validate_stated_window(spec.func, parameters, n_steps=n_steps)
-        _check_calibration_sample(
-            input_da=input_da,
-            values=numpy_args[0],
-            call_kwargs=parameters,
-            time_dim=spec.time_dim,
-            converted_calendar=plan is not None,
-        )
+            _check_calibration_sample(
+                input_da=input_da,
+                values=numpy_args[0],
+                call_kwargs=parameters,
+                time_dim=spec.time_dim,
+                converted_calendar=plan is not None,
+            )
 
     result_values = _compute_with_calendar_plan(
         func=spec.func,

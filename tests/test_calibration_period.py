@@ -943,10 +943,13 @@ class TestLazyFittedInputRejectsAtTheCall:
             index(chunked, 24, GAMMA, **window)
         assert str(lazy.value) == str(eager.value)
 
-    def test_a_missing_input_is_left_to_the_kernel(self):
+    @pytest.mark.parametrize("window", [(2005, 2002), (2002, 2005)], ids=["reversed", "valid"])
+    @pytest.mark.parametrize("cells", [{}, {"x": 2}], ids=["series", "x"])
+    def test_a_missing_input_is_left_to_the_kernel(self, cells, window):
         index = xarray_adapter(inferred_parameters=INFER_TIME_PARAMETERS)(indices.spei)
-        data = _share_grid("2009-12-31", "MS", {"x": 2})
-        window = _window(2005, 2002)
+        data = _share_grid("2009-12-31", "MS", cells)
+        data[5] = np.nan  # an in-memory series with NaNs also has its 30-year sample checked
+        window = _window(*window)
 
         def run(grid):
             return index(grid, scale=3, distribution=GAMMA, **window).compute()
@@ -1081,6 +1084,18 @@ class TestCustomKernelsStateNoPolicy:
         window = _window(2005, 2002)
         with pytest.raises(InsufficientDataError, match="contains no data points"):
             southern_season(data, 2, **window)
+
+    def test_a_wrapper_that_supplies_an_argument_keeps_the_sample_error(self):
+        @functools.wraps(indices.spi)
+        def gamma_spi(values, scale, **kwargs):
+            return indices.spi(values, scale, GAMMA, **kwargs)
+
+        # the copied signature makes ``distribution`` look missing, but the call is complete
+        index = xarray_adapter(**self.REGISTRATION)(gamma_spi)
+        data = _record_grid("2009-12-31", "MS", {})
+        data[5] = np.nan
+        with pytest.raises(InsufficientDataError, match="Insufficient non-NaN data"):
+            index(data, 3, **_window(2002, 2005))
 
     def test_a_wrapped_library_kernel_raises_when_it_runs(self):
         @functools.wraps(indices.spi)
