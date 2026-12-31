@@ -1344,8 +1344,9 @@ process_climate_indices --index spi --periodicity monthly --netcdf_precip precip
     --chunksizes input
 ```
 
-To change how the computation is chunked, rechunk the input before the call
-(e.g. `ds.chunk({"time": -1, "lat": 20, "lon": 20})`) per the chunk size
+The command line opens the input files itself and chooses its own compute
+chunks. To choose them yourself, use the Python API and rechunk the input before
+the call (e.g. `ds.chunk({"time": -1, "lat": 20, "lon": 20})`) per the chunk size
 guidelines above.
 
 ### When NOT to use Dask
