@@ -437,8 +437,9 @@ def test_gridded_flood_summary_matches_the_one_dimensional_summary(
         )
 
 
-def test_gridded_variables_carry_their_family_names_options_and_input_attributes() -> None:
-    grid = _run_grid(1.0, lazy=False).assign_attrs(institution="test lab")
+@pytest.mark.parametrize("lazy", [False, True])
+def test_gridded_variables_carry_their_family_names_options_and_input_attributes(lazy: bool) -> None:
+    grid = _run_grid(1.0, lazy).assign_attrs(institution="test lab")
     energy_options = {"threshold": 1.0, "direction": "above", "min_duration": 2, "max_gap": 1}
     flood_options = {"threshold": 1.0, "min_duration": 2}
     cases = [
