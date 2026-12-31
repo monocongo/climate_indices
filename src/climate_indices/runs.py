@@ -540,10 +540,10 @@ def _summarize_grid(
     summary_metadata: Mapping[str, tuple[str, str]],
 ) -> xr.Dataset:
     """Report per-cell summaries over an onset-period axis plus each cell's events."""
-    period_labels, groups = _period_groups(period_values, index.sizes[time_dim])
+    # Group the labels as xarray stores them: its datetime conversion can make two labels equal.
+    labels = None if period_values is None else xr.DataArray(period_values, dims=time_dim).values
+    period_labels, groups = _period_groups(labels, index.sizes[time_dim])
     period_dim = "period"
-    # Keep xarray's conversion of Python datetime and timedelta labels before the cell checks their dtype.
-    period_coord = xr.DataArray(period_labels, dims=period_dim)
     kernel_outputs = ("count", "total_duration", "max_magnitude", "valid_count", "frequency", "events")
     calculation_metadata: dict[str, Any] = {
         "threshold": threshold,
@@ -561,7 +561,7 @@ def _summarize_grid(
         dask="parallelized",
         dask_gufunc_kwargs={"allow_rechunk": False, "output_sizes": {period_dim: period_labels.size}},
         output_dtypes=[np.int64, np.int64, np.float64, np.int64, np.float64, object],
-        kwargs={"period": period_coord.values, **calculation_metadata},
+        kwargs={"period": period_labels, **calculation_metadata},
     )
     arrays = result if isinstance(result, tuple) else (result,)
     variables: dict[str, xr.DataArray] = {}
@@ -570,7 +570,7 @@ def _summarize_grid(
             variables[name] = array.assign_attrs(calculation_metadata)
             continue
         long_name, units = summary_metadata[name]
-        variables[name] = array.transpose(period_dim, ...).assign_coords({period_dim: period_coord})
+        variables[name] = array.transpose(period_dim, ...).assign_coords({period_dim: period_labels})
         variables[name].attrs = build_output_attrs(
             index,
             cf_metadata={"long_name": long_name, "units": units},

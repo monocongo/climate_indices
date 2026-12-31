@@ -275,6 +275,23 @@ def test_gridded_energy_normalizes_python_time_labels(first: dt.datetime | dt.ti
     np.testing.assert_array_equal(result["total_duration"].values, [[1], [2]])
 
 
+@pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize("dtype", ["datetime64[ps]", "timedelta64[ps]"])
+def test_gridded_energy_merges_periods_that_xarray_makes_equal(dtype: str, lazy: bool) -> None:
+    """Labels that xarray converts to one nanosecond value form one period."""
+    periods = np.array([0, 0, 1, 1, 1000, 1000], dtype=np.int64).astype(dtype)
+    grid = xr.DataArray([[0.0, -2.0, -2.0, 0.0, -3.0, 0.0]], dims=("site", "time"))
+    if lazy:
+        grid = grid.chunk({"time": -1})
+
+    result = _computed(energy.energy_drought_events(grid, periods=periods), lazy)
+
+    np.testing.assert_array_equal(result["period"].values, periods[[0, 4]])
+    np.testing.assert_array_equal(result["count"].values, [[1], [1]])
+    np.testing.assert_array_equal(result["total_duration"].values, [[2], [1]])
+    np.testing.assert_array_equal(result["valid_count"].values, [[4], [2]])
+
+
 def test_gridded_energy_preserves_spatial_chunks_with_repeated_periods() -> None:
     """Non-adjacent steps sharing a label use the same group across uneven cell chunks."""
     grid = xr.DataArray(np.broadcast_to([0.0, -2.0, 0.0, -3.0], (3, 5, 4)), dims=("row", "column", "time")).chunk(
