@@ -5,7 +5,6 @@ from __future__ import annotations
 import sys
 from decimal import Decimal
 from pathlib import Path
-from types import ModuleType
 
 import dask
 import numpy as np
@@ -296,24 +295,26 @@ def test_packing_without_an_engine_uses_h5netcdf(tmp_path, monkeypatch) -> None:
     assert engines == ["h5netcdf"]
 
 
-def test_hdf5_engine_falls_back_to_netcdf4_without_h5py(monkeypatch) -> None:
+def test_hdf5_engine_falls_back_to_netcdf4_without_h5py(tmp_path, monkeypatch) -> None:
     pytest.importorskip("h5py")
     assert _cli_output.hdf5_engine() == "h5netcdf"
     monkeypatch.setitem(sys.modules, "h5py", None)
-    monkeypatch.setitem(sys.modules, "netCDF4", ModuleType("netCDF4"))
-    assert _cli_output.hdf5_engine() == "netcdf4"
-    # with neither library, the h5netcdf error is the one the troubleshooting guide explains
     monkeypatch.setitem(sys.modules, "netCDF4", None)
     assert _cli_output.hdf5_engine() == "h5netcdf"
+    # installed counts even if it does not import: the writer then reports why
+    monkeypatch.delitem(sys.modules, "netCDF4")
+    (tmp_path / "netCDF4.py").write_text("raise ImportError('libnetcdf.so: cannot open shared object file')\n")
+    monkeypatch.syspath_prepend(tmp_path)
+    assert _cli_output.hdf5_engine() == "netcdf4"
 
 
 def test_hdf5_engine_skips_an_h5py_that_does_not_import(tmp_path, monkeypatch) -> None:
     # e.g. a source build whose HDF5 library is gone: installed, but unusable
-    (tmp_path / "h5py").mkdir()
-    (tmp_path / "h5py" / "__init__.py").write_text("raise ImportError('libhdf5.so: cannot open shared object file')\n")
+    (tmp_path / "h5py.py").write_text("raise ImportError('libhdf5.so: cannot open shared object file')\n")
+    (tmp_path / "netCDF4.py").touch()
     monkeypatch.delitem(sys.modules, "h5py", raising=False)
+    monkeypatch.delitem(sys.modules, "netCDF4", raising=False)
     monkeypatch.syspath_prepend(tmp_path)
-    monkeypatch.setitem(sys.modules, "netCDF4", ModuleType("netCDF4"))
     assert _cli_output.hdf5_engine() == "netcdf4"
 
 

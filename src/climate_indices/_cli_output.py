@@ -17,7 +17,7 @@ float32 otherwise, compressed either way. Without it the output encoding is xarr
 
 from __future__ import annotations
 
-import importlib
+import importlib.util
 import os
 import tempfile
 from collections.abc import Hashable, Mapping
@@ -175,15 +175,12 @@ def choose_netcdf_encoding(
 
 
 def hdf5_engine() -> Literal["h5netcdf", "netcdf4"]:
-    """The HDF5-backed xarray engine to pin: h5netcdf, or netcdf4 where only netCDF4 imports (Python 3.15)."""
+    """The HDF5-backed xarray engine to pin: h5netcdf, or netcdf4 where h5py does not import (Python 3.15)."""
     try:
         importlib.import_module("h5py")
     except ImportError:
-        try:
-            importlib.import_module("netCDF4")
-        except ImportError:
-            return "h5netcdf"  # its error names the missing h5py, as the troubleshooting guide does
-        return "netcdf4"
+        # with neither library, the h5netcdf error is the one the troubleshooting guide explains
+        return "netcdf4" if importlib.util.find_spec("netCDF4") else "h5netcdf"
     return "h5netcdf"
 
 
