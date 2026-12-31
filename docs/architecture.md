@@ -1291,8 +1291,10 @@ ENTRYPOINT ["python", "-m", "climate_indices"]
 ```bash
 docker build -t climate_indices:X.Y.Z .
 docker run -v $(pwd)/data:/data climate_indices:X.Y.Z \
-    --index spi --scales 6 --netcdf_precip /data/precip.nc \
-    --var_name_precip prcp --output_file_base /data/spi
+    --index spi --periodicity monthly --scales 6 \
+    --netcdf_precip /data/precip.nc --var_name_precip prcp \
+    --calibration_start_year 1981 --calibration_end_year 2010 \
+    --output_file_base /data/spi
 ```
 
 ### PyPI Distribution
