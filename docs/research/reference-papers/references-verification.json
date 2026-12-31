@@ -143,6 +143,19 @@
       "year": "1991",
       "checked": "2026-11-22"
     },
+    "heim2002": {
+      "check": "crossref",
+      "doi": "10.1175/1520-0477-83.8.1149",
+      "title": "A Review of Twentieth-Century Drought Indices Used in the United States",
+      "first_author_family": "Heim",
+      "issued": "2002-08",
+      "published_print": "2002-08",
+      "container": "Bulletin of the American Meteorological Society",
+      "volume": "83",
+      "issue": "8",
+      "pages": "1149-1166",
+      "checked": "2026-11-23"
+    },
     "hobbins2016": {
       "check": "crossref",
       "doi": "10.1175/jhm-d-15-0121.1",

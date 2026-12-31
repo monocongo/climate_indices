@@ -1,13 +1,14 @@
-% budget: 708
+% budget: 740
 % Sources: docs/architecture.md (optional Rust backend), docs/adr/0030-palmer-end-of-record-flush.md.
-% ledger-allow: 1 3.3 1e-10 0.01 0030 2022 2026
+% ledger-allow: 1 3.3 3.4 1e-10 0.01 0030 2022 2026
 \section{Implementation}\label{sec:implementation}
+Statements about the library refer to release 3.4.1 \citep{adams2026}.
+The division studies first ran on earlier revisions and were repeated on that release, with no change in any result. The timings (Section~\ref{sec:performance}) and gridded calculation (Section~\ref{sec:demonstration}) were not repeated.
 
 \subsection{Python reference path and vectorized block path}
 The Python path is the reference.
 For NumPy arrays, \texttt{pdsi()} takes monthly precipitation, PE, AWC, the start year and the calibration years.
 It returns a tuple of PDSI, PHDI, PMDI, the Z-Index and the fitting parameters.
-Only the last item becomes \texttt{None} for all-missing precipitation.
 The library computes PE separately; \texttt{pdi.f} computes its own.
 The library's AWC is the total capacity, which exceeds the underlying-layer value that \texttt{pdi.f} reads by the 1~in.\ of the surface layer.
 The spell recursion is one module whose input is a Z-Index series, so any Z-Index can drive it, as in Sections~\ref{sec:validation} and~\ref{sec:divergence}.
@@ -25,22 +26,16 @@ Without the first, appending data to a record could change months that a spell h
 NCEI's later program, \texttt{pdi\_v2.f90}, corrects the second behaviour but keeps the first, and the operational product agrees with it on both.
 In the December 2026 nClimDiv release, \ledger{matched-late-pdsi} of \ledger{matched-record-months} PDSI months differ from ours, all in the last two years.
 When we cut a record in December 2022 and then extended it, all \ledger{matched-extension-pdsi} PDSI months in which that program had differed from the library returned to the library's value within 0.01.
-Section~\ref{sec:validation} measures the months they change.
 
 \subsection{Rust kernels}
 An optional compiled backend ports the loops and state machines of the Palmer family: the water balance, $K'$ and $\bar D$, the raw Z-Index and the spell recursion.
 Python uses NumPy for the CAFEC ratios, the ratio inside $K'$ and the normalization of $K$.
-The kernels form a pure-Rust crate; a second crate holds the Python bindings.
 
-A single module imports the extension conditionally.
 Without the extension, every computation runs in Python. Both backends share the public API and numerical contract.
-A shared gate admits only plain, aligned double-precision data, and only when NumPy's floating-point error policy is set to \texttt{ignore}. Under NumPy's default policy, every call stays in Python.
-Input that the kernels do not accept keeps the Python path, which computes it or raises its own error.
-A runtime error in the extension propagates and is never retried silently in Python.
+A shared gate admits only plain, aligned double-precision data, and only when NumPy's floating-point error policy is set to \texttt{ignore}.
 
-The Python recursion advances all active cells together.
-The Rust kernel runs the same state machine one cell at a time, with the same branch order and the same exact comparisons with zero.
-The Python functions remain directly testable and serve as the oracle for the kernels until a separate decision retires them.
+The Rust kernel runs the state machine one cell at a time, with the same branch order and the same exact comparisons with zero.
+The Python functions remain directly testable and serve as the oracle for the kernels.
 
 \subsection{Numerical contract}
 The library's kernel registry sets both relative and absolute tolerances to $1\times10^{-10}$.
@@ -48,5 +43,11 @@ The parity tests also require matching signs, zeros and NaN positions.
 The recursion branches on exact comparisons with zero and on fixed thresholds.
 A difference of one unit in the last place upstream of such a comparison could therefore change the branch taken and move an index by much more than the tolerance, and agreement on one set of inputs does not exclude that on another.
 We test all \ledger{divisions} divisions and series with values on selected spell thresholds and one unit in the last place to either side.
-Both compare outputs, not the internal state of the recursion, so they show that outputs agree, not that two paths took the same branch.
-Section~\ref{sec:reproducibility} reports the division results for each release target.
+Both compare outputs, so they do not show that two paths took the same branch.
+
+\subsection{Engineering practice}\label{sec:engineering}
+The library is developed under public version control with archived releases, and automated tests run on each proposed change.
+For the Palmer indices, these cover Palmer's printed tables, agreement between the two backends and stored reference results.
+Each variable produced through the xarray interface or the command line carries a provenance record of the library version and commit, backend, parameters and inputs.
+The record is stored as attributes, which NetCDF and Zarr files preserve.
+If users supply a DOI or checksum for an input, a change such as the constants file of Section~\ref{sec:validation} is visible in the dataset itself.
