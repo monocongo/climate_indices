@@ -1155,8 +1155,9 @@ class TestCustomKernelsStateNoPolicy:
         index = xarray_adapter(**self.REGISTRATION)(gamma_spi)
         data = _record_grid("2009-12-31", "MS", {})
         data[5] = np.nan
+        window = _window(2002, 2005)
         with pytest.raises(InsufficientDataError, match="Insufficient non-NaN data"):
-            index(data, 3, **_window(2002, 2005))
+            index(data, 3, **window)
 
     def test_a_wrapped_library_kernel_raises_when_it_runs(self):
         @functools.wraps(indices.spi)
