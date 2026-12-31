@@ -1107,7 +1107,7 @@ class TestLabelsMatchTheKernel:
     ],
     ids=lambda kernel: kernel.__name__,
 )
-def test_every_shipped_kernel_with_a_calibration_period_is_checked_at_the_call(kernel):
+def test_every_shipped_kernel_with_a_calibration_period_has_a_window_check(kernel):
     # a new index that states no policy would label Dask output with a reversed window again
     assert _window_check_kind(kernel) is not None
 
