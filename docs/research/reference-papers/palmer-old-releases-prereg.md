@@ -48,6 +48,7 @@ This pre-registration is not blind.
 - NumPy's floating-point error policy stays at its default. Releases 3.2.0 and 3.4.1 use their Rust kernels only when every policy is `ignore`, so the default call runs the Python path.
 - Each lock file allows one archive of `climate-indices`, the one in the table, and `uv` refuses any other.
 - Each run records the platform, the exact Python version, the installed versions, the archive digest, and the checksums of the lock file and the inputs. Scoring stops if the inputs, lock files or worker of a run are not those of the checkout that scores it.
+- Of the protocol's C6 fields, the period label is the calendar month, no output bound applies, and the C4 zero-handling inputs do not apply to the Palmer indices.
 
 ## Entry points, read from source
 
@@ -109,6 +110,10 @@ For that reason:
 
 The command line held its inputs and outputs partly in `float32`. The runs here use `float64`.
 
+## Rungs
+
+R1, R2 and R3 against Ref or Ref-2021 are at P1 of the [Palmer ladder](protocol.md#palmer-ladder): the same precipitation, PET, capacity and calibration period. Initial state, K form and recursion rules are those of each release, so a difference is a residual with those axes unaligned. The two comparisons with U-mm are at no rung, because its inputs differ on purpose.
+
 ## Months compared
 
 `pdsi()` of 1.0.13 removes the last 12 months of a record of whole years (`palmer.py`, lines 2364 and 2397-2398).
@@ -132,7 +137,9 @@ For each index, release and window. A difference is the earlier release minus 3.
 5. For PDSI, the months that enter and the months that leave "PDSI at or below -2", as two counts.
 6. Months that are finite in only one of the two series, and in neither.
 
-- **Categories:** Palmer's edges, -4, -3, -2, -1, -0.5, 0.5, 1, 2, 3, 4. A value on an edge belongs to the class farther from zero, so -2.0 is a moderate drought. `intercomparison/metrics.py` has no such rule, so the scoring script has its own classifier, with a test at every edge. The [REFIMPL-31 study](palmer-comparison-prereg.md#class-edges-and-stages) used another rule, so its category shares are not directly comparable.
+The shares of measures 1 and 4 are also computed per division and summarized like the MAE: median, 5th and 95th percentiles, and bootstrap interval, with row 6 for the shares above a limit and row 7 for the category share. E5 and E6 use these medians.
+
+- **Categories:** Palmer's edges, -4, -3, -2, -1, -0.5, 0.5, 1, 2, 3, 4. A value on an edge belongs to the class farther from zero, so -2.0 is a moderate drought. `intercomparison/metrics.py` has no such rule, so the scoring script has its own classifier, with a test at every edge. The [REFIMPL-31 study](palmer-comparison-prereg.md#class-edges-and-stages) used another rule, so its category shares are not directly comparable. The protocol's own rule differs at the wet edges: there, +0.5 is in the class nearer to zero.
 - **Z-Index:** the category share is *not applicable*. These edges are not for the Z-Index, and the repository defines none for it.
 - **Limits** use the protocol's tolerance rule, `error <= limit * (1 + 1e-9)`. Category edges do not.
 - Counts pool the divisions. No significance test is made.
