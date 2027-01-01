@@ -15,6 +15,8 @@ import numpy as np
 import pytest
 import yaml
 
+from tests import conftest
+
 _ROOT = Path(__file__).resolve().parents[1]
 _STUDY = _ROOT / "intercomparison/studies/palmer-matched-inputs"
 _RESULTS = _STUDY / "results"
@@ -423,12 +425,13 @@ def test_a_run_that_fails_leaves_no_series_without_its_record(tmp_path, monkeypa
     monkeypatch.setattr(posthoc, "extract_document", document)
     arguments = ["--inputs", str(tmp_path), "--results", str(tmp_path / "run")]
     _snapshots(monkeypatch, "a", "a", "b")
-    with pytest.raises(SystemExit, match="nothing written"):
+    with conftest.preserved_logging_state(), pytest.raises(SystemExit, match="nothing written"):
         posthoc.main(arguments)
     assert list(tmp_path.iterdir()) == []
 
     _snapshots(monkeypatch, "a", "a", "a")
-    posthoc.main(arguments)
+    with conftest.preserved_logging_state():
+        posthoc.main(arguments)
     written = {path.name for path in (tmp_path / "run").iterdir()}
     assert written == {"series.csv", posthoc.RECORD, posthoc.EXTRACT_PROVENANCE}
 
