@@ -133,6 +133,31 @@ def test_a_missing_value_in_2022_leaves_only_the_verdicts_that_need_it_open(run,
     assert {name for name, verdict in verdicts.items() if verdict is None} == undecided
 
 
+def test_amendment_1_changes_only_the_python_of_1_0_13() -> None:
+    changed = {release for release in study.PYTHON if study.PYTHON[release] != study.AMENDMENT_1[release]}
+    assert changed == {"1.0.13"}
+    assert study.AMENDMENT_1["1.0.13"] == "3.9"
+    assert study.PYTHON["1.0.13"] == "3.10"
+    assert "Amendment 1, 2027-01-01: Python 3.9 for release 1.0.13" in PREREG
+
+
+@pytest.mark.parametrize(
+    ("options", "directory", "python", "filename"),
+    [([], ".", "3.10", "results.json"), (["--amendment-1"], "amendment-1", "3.9", "results-amendment-1.json")],
+)
+def test_the_amendment_keeps_its_runs_and_scores_apart(
+    tmp_path, monkeypatch, options, directory, python, filename
+) -> None:
+    calls = []
+    monkeypatch.setattr(study, "run", lambda release, work, jobs, versions: calls.append((work, versions[release])))
+    monkeypatch.setattr(study, "write_results", lambda work, name: calls.append((work, name)))
+    for command in (["run", "1.0.13"], ["score"]):
+        monkeypatch.setattr(sys, "argv", ["study.py", "--work", str(tmp_path), *options, *command])
+        study.main()
+    work = (tmp_path / directory).resolve()
+    assert calls == [(work, python), (work, filename)]
+
+
 def test_the_largest_difference_is_never_a_missing_month() -> None:
     result = study.compare("pdsi", np.array([[np.nan, np.nan, 0.0]]), np.array([[0.0, np.nan, 0.0]]), ["0101"])
     assert result["largest"]["month"] == "1895-03"

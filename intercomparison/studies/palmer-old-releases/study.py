@@ -10,6 +10,10 @@ usage, from a clean checkout:
 ``run`` builds the release's environment from its lock file under ``work/`` and calls ``worker.py`` in it.
 It refuses an earlier release unless the annotated tag ``prereg/2047-1`` is an ancestor of HEAD and the
 tree is clean. ``--jobs`` sets the number of processes (4 by default). ``score`` reads the runs and writes ``results/results.json``.
+
+``--amendment-1`` before the command applies amendment 1 of the pre-registration: release 1.0.13 on Python 3.9.
+Its runs are in ``work/amendment-1/`` and its scores in ``results/results-amendment-1.json``, so the
+registered ones stay as they are.
 """
 
 from __future__ import annotations
@@ -44,6 +48,7 @@ TAG = "prereg/2047-1"
 SEED = 2047
 REFERENCE = "3.4.1"
 PYTHON = {"1.0.13": "3.10", "2.4.0": "3.12", "3.2.0": "3.12", REFERENCE: "3.12"}
+AMENDMENT_1 = {**PYTHON, "1.0.13": "3.9"}  # indices.scpdsi() of 1.0.13 does not compile on 3.10
 FIXTURES = ROOT / "tests/fixture/palmer"
 AWC = ROOT / "tests/fixture/palmer_awc.json"
 INDEXES = worker.INDEXES
@@ -153,7 +158,7 @@ def exclusive(work: Path) -> Iterator[None]:
         yield
 
 
-def run(release: str, work: Path, jobs: int) -> None:
+def run(release: str, work: Path, jobs: int, versions: Mapping[str, str] = PYTHON) -> None:
     """Build the release's environment from its lock, then make every run of that release.
 
     The results of an earlier attempt are removed first. A command that fails is recorded in
@@ -163,6 +168,7 @@ def run(release: str, work: Path, jobs: int) -> None:
         release: A key of ``PYTHON``.
         work: The work directory.
         jobs: The number of worker processes.
+        versions: The Python version of each release.
 
     Raises:
         SystemExit: If the guard refuses the release, a command fails, or the checkout changes.
@@ -197,7 +203,7 @@ def run(release: str, work: Path, jobs: int) -> None:
             raise SystemExit(f"{' '.join(command)}\nended with status {status}:\n{output}")
 
     call(
-        [uv, "venv", "--no-project", "--clear", "--python", PYTHON[release], str(environment)],
+        [uv, "venv", "--no-project", "--clear", "--python", versions[release], str(environment)],
         work / "environments" / f"{release}-venv.log",
     )
     call(
@@ -511,11 +517,12 @@ def check_reference(runs: Mapping[str, Series], divisions: list[str]) -> float:
     return largest
 
 
-def write_results(work: Path) -> None:
-    """Score the runs in the work directory and write ``results/results.json``.
+def write_results(work: Path, filename: str = "results.json") -> None:
+    """Score the runs in the work directory and write the scores under ``results/``.
 
     Args:
         work: The work directory.
+        filename: The name of the file.
     """
     divisions, _, pet, _ = load_inputs()
     earlier = any((work / name / PROVENANCE_FILE).exists() for name in ("R1", "R2", "R3", "U-mm", "U-in"))
@@ -539,25 +546,28 @@ def write_results(work: Path) -> None:
     }
     out = HERE / "results"
     out.mkdir(exist_ok=True)
-    worker.write_json(out / "results.json", metrics.jsonable(document))
+    worker.write_json(out / filename, metrics.jsonable(document))
 
 
 def main() -> None:
     """Parse the command line."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--work", type=Path, default=HERE / "work")
+    parser.add_argument("--amendment-1", action="store_true", help="release 1.0.13 on Python 3.9, post hoc")
     commands = parser.add_subparsers(dest="command", required=True)
     run_parser = commands.add_parser("run")
     run_parser.add_argument("release", choices=sorted(PYTHON))
     run_parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
     commands.add_parser("score")
     arguments = parser.parse_args()
-    work = arguments.work.resolve()
+    work, versions, filename = arguments.work.resolve(), PYTHON, "results.json"
+    if arguments.amendment_1:
+        work, versions, filename = work / "amendment-1", AMENDMENT_1, "results-amendment-1.json"
     with exclusive(work):
         if arguments.command == "run":
-            run(arguments.release, work, arguments.jobs)
+            run(arguments.release, work, arguments.jobs, versions)
         else:
-            write_results(work)
+            write_results(work, filename)
 
 
 if __name__ == "__main__":

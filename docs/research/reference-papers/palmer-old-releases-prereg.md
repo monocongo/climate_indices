@@ -2,8 +2,8 @@
 
 Issue: [#2047](https://github.com/monocongo/climate_indices/issues/2047). The notice to users ([#2039](https://github.com/monocongo/climate_indices/issues/2039)) promises this comparison.
 Protocol: [`protocol.md`](protocol.md) version 1.1.0.
-Tag: `prereg/2047-1`, not yet created.
-**Status: draft.** No earlier release has been run for this study.
+Tag: `prereg/2047-1`, on commit `212069dc`, 2027-01-01.
+**Status: registered.** The text above the [amendments](#amendments) is that of the tag, except this status and the tag line.
 
 The maintainer of `climate_indices` wrote the protocol and runs the study.
 
@@ -207,4 +207,14 @@ The report is `palmer-old-releases.md`. It does not edit `paper/palmer/`, `repro
 
 ## Amendments
 
-None. The file is a draft until the tag exists.
+### Amendment 1, 2027-01-01: Python 3.9 for release 1.0.13
+
+Approved by the maintainer after the registered runs and before any real input was given to 1.0.13 on Python 3.9. **Every number from it is *post hoc*.**
+
+- **Why.** In the registered runs, U-mm and U-in failed in all 344 divisions. On Python 3.10, Numba 0.56.4 cannot compile a function that `indices.scpdsi()` needs (`ValueError: Failed in object mode pipeline (step: object mode frontend)`). Release 1.0.13 declares support for Python 3.7 to 3.10.
+- **What changes.** The Python of 1.0.13, from 3.10 to 3.9. The lock file, the archive, the inputs, the calls, the measures and the expectations stay the same.
+- **What was known.** The scores of the registered runs, so also all results in inches except U-in. On Python 3.9 the function had run only on made-up data, to see that it returns finite series of the expected length. No value was looked at.
+- **Runs.** All releases run again in a separate work directory. R1 on Python 3.9 is a check: it should equal the registered R1.
+- **Results.** They are in `results/results-amendment-1.json`. The registered scores in `results/results.json` stay, with E6 without a verdict. The E6 verdict of this amendment is reported beside it as *post hoc*.
+
+The runs repeat with `study.py --amendment-1 run <release>` and `study.py --amendment-1 score`.
