@@ -39,7 +39,9 @@ import numpy as np
 
 sys.path.insert(0, "benchmarks")
 import rust_vs_python as bench
-from climate_indices import fire
+from climate_indices import configure_logging, fire
+
+configure_logging()
 
 rng = np.random.default_rng(20261028)
 days, cells = 3650, 1000
@@ -149,9 +151,11 @@ import sys
 import numpy as np
 sys.path.insert(0, "benchmarks")
 import rust_vs_python as bench
-from climate_indices import compound
+from climate_indices import compound, configure_logging
 from tests.parity_registry import ENTRIES_BY_NAME
 from tests.test_compound_bootstrap import prepared
+
+configure_logging()
 
 print(bench.render_entries(bench.time_entries([ENTRIES_BY_NAME["compound_bootstrap"]], repeats=3)))
 hazards = dataclasses.replace(
