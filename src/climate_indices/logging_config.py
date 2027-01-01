@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import threading
-from typing import Any, Literal
+from types import FrameType
+from typing import Any, Literal, TextIO
 
 import structlog
 from structlog.typing import EventDict, Processor, WrappedLogger
@@ -60,11 +62,44 @@ class _LogMessage(dict[str, Any]):
         return f"{message}\n{exception}" if exception else message
 
 
+class _PackageHandler(logging.StreamHandler[TextIO]):
+    """The root handler that configure_logging() installs; the class tells it from the application's own."""
+
+
+def _is_wrapper_frame(frame: FrameType) -> bool:
+    """Tell whether a frame belongs to structlog or to a helper in this module."""
+    module: str = frame.f_globals.get("__name__", "")
+    return module == __name__ or module.partition(".")[0] == "structlog"
+
+
 def _wrap_event(logger: WrappedLogger, name: str, event: EventDict) -> tuple[tuple[EventDict], dict[str, Any]]:
     """Keep the application call site without installing a global logger class."""
     args, kwargs = structlog.stdlib.ProcessorFormatter.wrap_for_formatter(logger, name, _LogMessage(event))
-    # Skip BoundLoggerBase._proxy_to_logger, BoundLogger._proxy_to_logger and the level method.
-    return args, {**kwargs, "stacklevel": 4}
+    # Two frames out is the BoundLoggerBase._proxy_to_logger() that calls the stdlib logger: stacklevel 1.
+    # Count from there, because the wrappers vary: exception() goes through error(), and
+    # log_calculation_failure() adds a frame of this module.
+    frame = sys._getframe(2)
+    wrappers = own_wrappers = 0
+    while frame.f_back is not None and _is_wrapper_frame(frame):
+        wrappers += 1
+        own_wrappers += frame.f_globals.get("__name__") == __name__
+        frame = frame.f_back
+    # the logger class that structlog's LoggerFactory installs skips structlog's frames itself
+    skips_structlog = type(logger).findCaller.__module__.partition(".")[0] == "structlog"
+    return args, {**kwargs, "stacklevel": 1 + (own_wrappers if skips_structlog else wrappers)}
+
+
+def _application_logger(*args: Any) -> logging.Logger:
+    """Return the stdlib logger of that name, or of the calling module, as structlog's LoggerFactory does.
+
+    LoggerFactory itself replaces logging's global logger class when it is created.
+    """
+    if args:
+        return logging.getLogger(args[0])
+    frame = sys._getframe(1)
+    while frame.f_back is not None and _is_wrapper_frame(frame):
+        frame = frame.f_back
+    return logging.getLogger(frame.f_globals.get("__name__"))
 
 
 # Use a private processor chain for package events. LoggerFactory() changes
@@ -124,14 +159,17 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
     )
     root_logger = logging.getLogger()
     # an interrupted call, or a fork during one, can leave this module's handler attached already
-    handler = next((h for h in root_logger.handlers if h.name == __name__), None)
+    handler = next((h for h in root_logger.handlers if isinstance(h, _PackageHandler)), None)
     if handler is None:
-        handler = logging.StreamHandler()
+        handler = _PackageHandler()
         handler.name = __name__
+    else:
+        # not setStream(), which flushes the old stream and raises if the application closed it
+        handler.stream = sys.stderr
     handler.setFormatter(formatter)
     structlog.configure(
         processors=list(_PROCESSORS),
-        logger_factory=logging.getLogger,
+        logger_factory=_application_logger,
         wrapper_class=structlog.stdlib.BoundLogger,
         cache_logger_on_first_use=True,
     )
@@ -173,6 +211,24 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
             _EXPLICIT_CONFIG = (log_format, logging.getLogger().level)
         finally:
             _EXPLICIT_CONFIG_OWNER = None
+
+
+def _worker_configuration() -> tuple[LogFormat, int] | None:
+    """Return the format and current root level for a spawned worker, or None before configure_logging()."""
+    with _LOGGING_LOCK:  # wait for a configuration that another thread has started
+        if _EXPLICIT_CONFIG is None:
+            return None
+        return _EXPLICIT_CONFIG[0], logging.getLogger().level
+
+
+def _configure_worker(configuration: tuple[LogFormat, int] | None) -> None:
+    """Apply the parent's logging in a spawned worker; a forked worker already has it."""
+    if configuration is None or _EXPLICIT_CONFIG is not None:
+        return
+    log_format, level = configuration
+    configure_logging(log_format=log_format)
+    # set directly: the parent's level can be one that configure_logging() does not accept as an argument
+    logging.getLogger().setLevel(level)
 
 
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
@@ -223,8 +279,8 @@ def _reset_logging_for_testing() -> None:
     Reset logging configuration state for testing purposes.
 
     This function is intended for use in test fixtures only. It resets the
-    configuration guard flag and structlog's internal state, allowing tests
-    to verify configuration behavior in isolation.
+    configuration guard flag and structlog's internal state, and removes this
+    module's handler, allowing tests to verify configuration behavior in isolation.
 
     Returns:
         None
@@ -233,4 +289,7 @@ def _reset_logging_for_testing() -> None:
     with _LOGGING_LOCK:
         _EXPLICIT_CONFIG = None
         _EXPLICIT_CONFIG_OWNER = None
+        root_logger = logging.getLogger()
+        for handler in [h for h in root_logger.handlers if isinstance(h, _PackageHandler)]:
+            root_logger.removeHandler(handler)
         structlog.reset_defaults()

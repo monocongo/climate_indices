@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from io import StringIO
@@ -195,6 +195,18 @@ class TestLogLevelResolution:
         assert "still attached" in application_handler.stream.getvalue()
         assert isinstance(root.handlers[-1].formatter, structlog.stdlib.ProcessorFormatter)
         assert isinstance(root.handlers[-1].formatter.processors[-1], structlog.processors.JSONRenderer)
+
+    def test_explicit_configure_keeps_an_application_handler_with_the_same_name(self) -> None:
+        """A handler that the application gave the package handler's name is not taken over."""
+        root = logging.getLogger()
+        application_handler = logging.StreamHandler(StringIO())
+        application_handler.name = logging_config.__name__
+        root.addHandler(application_handler)
+
+        configure_logging(log_format="json")
+
+        assert application_handler.formatter is None
+        assert sum(handler.name == logging_config.__name__ for handler in root.handlers) == 2
 
     def test_explicit_configure_does_not_skip_handler_during_emission(self) -> None:
         """Adding a handler during an active emission does not skip a sibling handler."""
@@ -376,18 +388,33 @@ class TestLogLevelResolution:
         if not old_stream_closed:
             assert old.getvalue() == ""
 
+    def test_unnamed_structlog_logger_uses_the_calling_module(self) -> None:
+        """structlog.get_logger() without a name logs under the caller's module, not the root logger."""
+        stream = _capture_stream()
+
+        structlog.get_logger().warning("unnamed")
+        structlog.get_logger("named").warning("with a name")
+
+        assert [event["logger"] for event in _parse_events(stream)] == [__name__, "named"]
+
     def test_retry_after_an_interrupted_call_does_not_duplicate_the_handler(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A call that stops after it attached the handler leaves one handler, not two, once retried."""
+        """A retry reuses the handler that a stopped call attached, with the present format and stderr."""
         root = logging.getLogger()
+        old, current = StringIO(), StringIO()
+        monkeypatch.setattr(sys, "stderr", old)
         with monkeypatch.context() as patch:
             patch.setattr(root, "setLevel", mock.Mock(side_effect=RuntimeError("interrupted")))
             with pytest.raises(RuntimeError, match="interrupted"):
                 configure_logging(log_format="console")
 
+        old.close()
+        monkeypatch.setattr(sys, "stderr", current)
         configure_logging(log_format="json")
+        get_logger("test.retry").warning("hello")
 
+        assert [event["event"] for event in _parse_events(current)] == ["hello"]
         package_handlers = [h for h in root.handlers if h.name == logging_config.__name__]
         assert len(package_handlers) == 1
         assert isinstance(package_handlers[0].formatter, structlog.stdlib.ProcessorFormatter)
@@ -539,6 +566,37 @@ class TestLogLevelResolution:
 
         assert stream.getvalue().startswith("application_call host event count=2")
 
+    @pytest.mark.parametrize("logger_factory", [logging.getLogger, structlog.stdlib.LoggerFactory])
+    def test_events_identify_the_application_caller(self, logger_factory: Callable[..., object]) -> None:
+        """Every route through structlog names the application function, whichever logger class the host has."""
+        previous_class = logging.getLoggerClass()
+        if logger_factory is structlog.stdlib.LoggerFactory:
+            logger_factory()  # replaces logging's logger class
+        records: list[logging.LogRecord] = []
+
+        class Recorder(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                records.append(record)
+
+        logging.getLogger().addHandler(Recorder())
+
+        def application_call() -> None:
+            logger = get_logger(f"test.caller.{logging.getLoggerClass().__name__}")
+            logger.warning("direct")
+            try:
+                raise ValueError("bad input")
+            except ValueError as exc:
+                logger.exception("through error()")
+                logging_config.log_calculation_failure(logger, exc)
+
+        try:
+            application_call()
+        finally:
+            logging.setLoggerClass(previous_class)
+
+        assert [record.funcName for record in records] == ["application_call"] * 3
+        assert "ValueError: bad input" in records[1].getMessage()
+
     def test_import_does_not_modify_host_root_logging(self) -> None:
         """Importing the package preserves handlers and level configured by the host."""
         script = "\n".join(
@@ -566,7 +624,8 @@ class TestLogLevelResolution:
         assert completed.returncode == 0, completed.stderr
         assert "visible" in completed.stderr
 
-    def test_cli_configures_logging_only_on_startup(self) -> None:
+    @pytest.mark.parametrize("arguments", ["", "['--help']"])
+    def test_cli_configures_logging_only_on_startup(self, arguments: str) -> None:
         """Importing the CLI leaves an empty root alone. Running it enables package progress logs."""
         script = "\n".join(
             [
@@ -575,7 +634,7 @@ class TestLogLevelResolution:
                 "from climate_indices import __main__ as cli, _cli_output",
                 "assert not root.handlers and root.level == logging.WARNING",
                 "sys.argv = ['climate_indices', '--help']",
-                "try: cli.main()",
+                f"try: cli.main({arguments})",
                 "except SystemExit as exc: assert exc.code == 0",
                 "_cli_output._logger.info('package progress')",
             ]

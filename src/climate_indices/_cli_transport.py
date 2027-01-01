@@ -166,9 +166,7 @@ def _initialize_worker(
     """Give each pool worker the shared store and the caller's NumPy policy."""
     global _worker_store
     _worker_store = store
-    # Spawned workers do not run main(). Forked workers already have the configuration.
-    if log_config is not None:
-        logging_config.configure_logging(*log_config)
+    logging_config._configure_worker(log_config)
     np.seterr(**float_error_policy)
     if float_error_handler is not None:
         np.seterrcall(float_error_handler)
@@ -327,7 +325,7 @@ class PoolExecutor:
         with multiprocessing.Pool(
             processes=self._processes,
             initializer=_initialize_worker,
-            initargs=(self._store, policy, handler, logging_config._EXPLICIT_CONFIG),
+            initargs=(self._store, policy, handler, logging_config._worker_configuration()),
         ) as pool:
             pool.map(worker, items)
 

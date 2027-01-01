@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import multiprocessing
 
 import numpy as np
@@ -9,10 +10,11 @@ import pytest
 import xarray as xr
 
 from climate_indices import __main__ as cli_main
-from climate_indices import _cli_transport, compute
+from climate_indices import _cli_transport, compute, logging_config
 from climate_indices.__main__ import DatasetLayout
 from climate_indices._cli_transport import WorkItem
 from climate_indices.drought import indices
+from tests import conftest
 
 
 def _double(x, parameters):
@@ -171,6 +173,35 @@ def test_pool_forwards_the_error_handler(monkeypatch):
         np.seterr(**previous_policy)
         np.seterrcall(previous_handler)
     np.testing.assert_array_equal(transport.read("out"), 1.0)
+
+
+def _reports_the_root_level(x, parameters):
+    return np.full_like(x, logging.getLogger().level if logging_config._EXPLICIT_CONFIG else -1)
+
+
+def test_pool_gives_a_spawned_worker_the_current_log_level(monkeypatch):
+    """A spawned worker logs at the parent's present root level, also one configure_logging() does not accept."""
+    spawn_context = multiprocessing.get_context("spawn")
+    monkeypatch.setattr(_cli_transport.multiprocessing, "Pool", spawn_context.Pool)
+    monkeypatch.setattr(_cli_transport.multiprocessing, "Array", spawn_context.Array)
+    transport = _cli_transport.Transport(2)
+    transport.write("values", np.ones((2, 12)))
+    transport.allocate("out", (2, 12))
+    with conftest.preserved_logging_state():
+        logging_config._reset_logging_for_testing()
+        logging_config.configure_logging(log_level="ERROR")
+        logging.getLogger().setLevel(15)
+        transport.execute(
+            kernel=_reports_the_root_level,
+            input_names=("values",),
+            output_names=("out",),
+            coordinate_input=False,
+            layout=DatasetLayout.DIVISIONS,
+            arguments={},
+            worker=_cli_transport.run_along_axis,
+            executor=_cli_transport.PoolExecutor(transport.store, 2),
+        )
+    np.testing.assert_array_equal(transport.read("out"), 15.0)
 
 
 def test_worker_error_state_forwards_any_handler():

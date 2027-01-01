@@ -2907,8 +2907,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     --var_name_precip prcp
     --output_file_base ~/data/test/spi/nclimgrid_lowres
     """
-    if argv is None:
-        configure_logging()
+    configure_logging()
     try:
         # log some timing info, used later for elapsed time
         start_datetime = datetime.now()

@@ -150,14 +150,16 @@ replaced the root handlers with one on standard error and set the root level to 
   the import, and writes to the `sys.stderr` that is current at the call
   ([#2024](https://github.com/monocongo/climate_indices/issues/2024)).
 
-Index values do not change.
+The change affects logging only; it does not touch any index calculation.
 
 **How to detect it:** look for scripts that read the library's log output, or that set
 `CLIMATE_INDICES_LOG_LEVEL`, and do not call `configure_logging()`.
 
 **What to change:** call `climate_indices.configure_logging()` once at startup to get the
-earlier output. An application with its own console handler does not need the call; with it,
-each event appears twice.
+earlier output. An application with its own console handler can instead set the level that it
+wants, for example `logging.getLogger("climate_indices").setLevel(logging.INFO)`;
+`logging.basicConfig()` alone leaves the root level at WARNING. With both its own handler and
+the call, an event that both handlers accept appears twice.
 
 ## Pearson zero-mass correction in 3.3.0
 
