@@ -996,7 +996,7 @@ requires-dist = [
     { name = "nbformat", marker = "extra == 'docs'", specifier = ">=5.10" },
     { name = "netcdf4", marker = "python_full_version >= '3.15'", specifier = ">=1.7.6" },
     { name = "numpy", specifier = ">=1.26.0" },
-    { name = "pandas", specifier = ">=2.2.0" },
+    { name = "pandas", specifier = ">=2.2.1" },
     { name = "psutil", marker = "extra == 'performance'", specifier = ">=5.9.0" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8.4.1" },
     { name = "pytest-benchmark", marker = "extra == 'test'", specifier = ">=4.0.0" },
