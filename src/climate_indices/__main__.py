@@ -2973,6 +2973,6 @@ if __name__ == "__main__":
     # "__main__", which spawn and forkserver workers do not load for a package, so
     # they could not unpickle the index functions and the pool would wait forever.
     # The same functions imported by package name are importable in every worker.
-    from climate_indices.__main__ import main
+    from climate_indices.__main__ import main  # ty: ignore[missing-module-member]
 
     main()
