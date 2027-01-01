@@ -1665,8 +1665,11 @@ def test_docker_builder_copies_the_build_hook() -> None:
     hook = _read_toml(Path("pyproject.toml"))["tool"]["hatch"]["build"]["hooks"]["custom"].get("path", "hatch_build.py")
     before_sync, sync, _ = (ROOT / "Dockerfile").read_text(encoding="utf-8").partition("RUN uv sync")
     assert sync, "Dockerfile no longer installs the package with uv sync"
-    copied = {source for line in before_sync.splitlines() if line.startswith("COPY ") for source in line.split()[1:-1]}
-    assert hook in copied, f"Dockerfile must copy {hook} before uv sync"
+    copies = [line.split()[1:] for line in before_sync.splitlines() if line.startswith("COPY ")]
+    destinations = {source: destination for *sources, destination in copies for source in sources}
+    assert destinations.get(hook) == destinations["pyproject.toml"], (
+        f"Dockerfile must copy {hook} next to pyproject.toml before uv sync"
+    )
 
 
 def test_front_page_python_support_matches_classifiers() -> None:
