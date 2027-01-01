@@ -181,7 +181,7 @@ def with_source(
 
 
 def label_opened_input(
-    data: xr.DataArray, *, uri: str | os.PathLike[str] | None, dataset_attributes: Mapping[str, Any] | None
+    data: xr.DataArray, *, uri: str | os.PathLike[str] | None, opened: xr.Dataset | None
 ) -> xr.DataArray:
     """Label a variable with the file it was opened from, and keep a label saved in that file.
 
@@ -191,15 +191,18 @@ def label_opened_input(
     global attributes are current, so they win over the saved copy of the same key.
 
     Args:
-        data: The variable selected from the opened file.
+        data: The variable to label, selected from the opened file or from several combined files.
         uri: The file it was opened from, recorded unless the saved label names a source.
-        dataset_attributes: That file's global attributes, or None if they are unknown.
+        opened: That file's own Dataset, or None if it is unknown. Its global attributes and
+            its copy of the variable are read, since combining files keeps only the first
+            file's attributes for both.
 
     Returns:
         A shallow copy of ``data`` carrying the merged label.
     """
-    labeled = with_source(data, uri=uri, dataset_attributes=dataset_attributes)
-    saved = _decode(data.attrs.get(SOURCE_ATTR))
+    labeled = with_source(data, uri=uri, dataset_attributes=None if opened is None else opened.attrs)
+    in_file = data if opened is None or data.name not in opened else opened[data.name]
+    saved = _decode(in_file.attrs.get(SOURCE_ATTR))
     if not isinstance(saved, dict):
         return labeled
     fields = _source_fields(saved)
@@ -760,7 +763,7 @@ def _decode(raw: Any) -> Any:
         return None
     try:
         return json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):  # deep nesting raises the latter
         return None
 
 

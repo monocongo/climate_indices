@@ -603,7 +603,12 @@ def test_cli_palmer_record_keeps_each_files_label_and_global_attributes(tmp_path
         checksum = {"algorithm": "sha256", "value": f"checksum-of-{name}", "object": "file"}
         labeled = provenance.with_source(array, doi=f"doi-of-{name}", checksum=checksum)
         attrs = {"history": f"history-of-{name}", "comment": "not kept"}
-        labeled.to_dataset().assign_attrs(attrs).to_netcdf(tmp_path / f"{name}.nc")
+        opened = labeled.to_dataset().assign_attrs(attrs)
+        if name == "prcp":
+            # an equal copy of another input must not lend that input its label
+            copy = xr.DataArray(values["pet"], coords=coords, dims=list(coords), attrs={"units": "inches"})
+            opened["pet"] = provenance.with_source(copy, doi="doi-of-the-copy")
+        opened.to_netcdf(tmp_path / f"{name}.nc")
         arguments += [f"--netcdf_{option}", str(tmp_path / f"{name}.nc"), f"--var_name_{option}", name]
 
     main(arguments)
@@ -657,10 +662,11 @@ def test_cli_xarray_route_merges_a_saved_label_with_the_opened_file(tmp_path: Pa
     }
 
 
-@pytest.mark.parametrize("raw", ["not json", "[1, 2]"])
+@pytest.mark.parametrize("raw", ["not json", "[1, 2]", "[" * 100_000], ids=["text", "list", "deeply nested"])
 def test_cli_ignores_an_unreadable_saved_label(tmp_path: Path, raw: str) -> None:
     data = xr.DataArray([1.0], dims=["time"], name="tas", attrs={provenance.SOURCE_ATTR: raw})
-    labeled = provenance.label_opened_input(data, uri=tmp_path / "tas.nc", dataset_attributes={"title": "Fixture"})
+    opened = data.to_dataset().assign_attrs(title="Fixture")
+    labeled = provenance.label_opened_input(data, uri=tmp_path / "tas.nc", opened=opened)
     assert json.loads(labeled.attrs[provenance.SOURCE_ATTR]) == {
         "dataset_attributes": {"title": "Fixture"},
         "source": {"kind": "local-file", "name": "tas.nc"},
