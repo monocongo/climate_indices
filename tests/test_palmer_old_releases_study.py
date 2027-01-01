@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import subprocess
 import sys
@@ -92,7 +93,7 @@ def test_expectations_follow_the_runs() -> None:
     divisions, _, pet, _ = study.load_inputs()
     runs = _synthetic_runs(pet)
     verdicts = study.score(runs, divisions, pet)["expectations"]
-    assert verdicts == {"E1": True, "E2": True, "E3": False, "E4": True, "E5": False, "E6": False}
+    assert verdicts == {"E1": True, "E2": True, "E3": False, "E4": False, "E5": False, "E6": False}
 
     for index, count in (("pdsi", 177), ("phdi", 24), ("pmdi", 858)):
         for name in ("R2", "R3"):
@@ -102,8 +103,98 @@ def test_expectations_follow_the_runs() -> None:
     runs["U-mm"]["pdsi"] *= -3
     assert all(study.score(runs, divisions, pet)["expectations"].values())
 
-    runs["R1"]["zindex"][0, 0] += 0.2
-    assert study.score(runs, divisions, pet)["expectations"]["E4"] is False
+    known = np.argwhere(study.loss_coefficient_months(pet))
+    for place, change in ((known[0], -0.2), (known[0], -0.4), ((0, 0), 0.2)):  # absent, reversed, unexpected
+        runs["R1"]["zindex"][tuple(place)] += change
+        assert study.score(runs, divisions, pet)["expectations"]["E4"] is False
+        runs["R1"]["zindex"][tuple(place)] -= change
+
+
+@pytest.mark.parametrize(
+    ("run", "index", "undecided"),
+    [
+        ("R2", "zindex", {"E1", "E2"}),
+        ("R3", "phdi", {"E2", "E3"}),
+        ("R3", "pdsi", {"E2", "E3", "E6"}),
+        ("U-mm", "pdsi", {"E6"}),
+    ],
+)
+def test_a_missing_value_in_2022_leaves_only_the_verdicts_that_need_it_open(run, index, undecided) -> None:
+    divisions, _, pet, _ = study.load_inputs()
+    divisions, pet = divisions[:20], pet[:20]
+    runs = _synthetic_runs(pet)
+    runs[run][index][5, -1] = np.nan
+    verdicts = study.score(runs, divisions, pet)["expectations"]
+    assert {name for name, verdict in verdicts.items() if verdict is None} == undecided
+
+
+def test_the_largest_difference_is_never_a_missing_month() -> None:
+    result = study.compare("pdsi", np.array([[np.nan, np.nan, 0.0]]), np.array([[0.0, np.nan, 0.0]]), ["0101"])
+    assert result["largest"]["month"] == "1895-03"
+    assert (result["months_finite_in_one_only"], result["months_finite_in_neither"]) == (1, 1)
+
+
+def _reference_runs() -> tuple[list[str], dict[str, dict[str, np.ndarray]]]:
+    divisions = study.load_inputs()[0]
+    stored = {i: np.stack([np.load(study.FIXTURES / d / f"{i}.npy") for d in divisions]) for i in study.INDEXES}
+    cut = {i: np.where(np.arange(study.FULL) < study.MAIN, v, np.nan) for i, v in stored.items()}
+    return divisions, {"Ref": stored, "Ref-2021": cut}
+
+
+def test_an_incomplete_or_different_reference_stops_the_study() -> None:
+    divisions, runs = _reference_runs()
+    assert study.check_reference(runs, divisions) == 0.0
+
+    runs["Ref"]["pdsi"][0, 0] += 1
+    with pytest.raises(SystemExit, match="differs"):
+        study.check_reference(runs, divisions)
+    runs["Ref"]["pdsi"][1] = np.nan  # a failed division must not hide the difference
+    with pytest.raises(SystemExit, match="Ref has missing pdsi"):
+        study.check_reference(runs, divisions)
+
+    divisions, runs = _reference_runs()
+    runs["Ref-2021"]["pmdi"][:] = np.nan
+    with pytest.raises(SystemExit, match="Ref-2021 has missing pmdi"):
+        study.check_reference(runs, divisions)
+
+
+@pytest.mark.parametrize("field", ["inputs", "lock_sha256", "worker_sha256", "preregistration"])
+def test_a_run_from_other_files_is_refused(field) -> None:
+    inputs, tag = {"a": "1"}, {"tag": study.TAG, "commit": "c"}
+    record = {
+        "inputs": inputs,
+        "lock_sha256": study._sha256(STUDY / "locks/1.0.13.txt"),
+        "worker_sha256": study._sha256(STUDY / "worker.py"),
+        "preregistration": tag,
+    }
+    study.check_provenance("R1", record, inputs, tag)
+    with pytest.raises(SystemExit, match=field):
+        study.check_provenance("R1", {**record, field: None}, inputs, tag)
+
+
+def test_a_failed_installation_is_recorded_and_removes_older_runs(tmp_path, monkeypatch) -> None:
+    for name in ("Ref", "Ref-2021"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "provenance.json").write_text("{}")
+    monkeypatch.setattr(study.shutil, "which", lambda _: sys.executable)  # not uv, so the first command fails
+    with pytest.raises(SystemExit, match="ended with status"):
+        study.run("3.4.1", tmp_path, 1)
+    assert not (tmp_path / "Ref").exists()
+    assert not (tmp_path / "Ref-2021").exists()
+    failure = json.loads((tmp_path / "failures/3.4.1.json").read_text())
+    assert failure["command"][1] == "venv"
+    assert failure["output"]
+    assert failure["platform"]
+
+
+def test_two_commands_cannot_share_a_work_directory(tmp_path) -> None:
+    with study.exclusive(tmp_path), pytest.raises(SystemExit, match="another"), study.exclusive(tmp_path):
+        pass
+
+
+def test_missing_and_infinite_values_are_counted_apart() -> None:
+    values = np.array([np.nan, np.inf, -np.inf, 1.0])
+    assert worker.nonfinite_counts(values) == {"nan": 1, "infinite": 2}
 
 
 def test_a_missing_release_is_reported_and_not_judged() -> None:
@@ -154,4 +245,4 @@ def test_each_lock_holds_the_release_and_the_digest_of_the_protocol(release) -> 
     assert f"climate-indices=={release} " in lock
     assert row[1] == study.PYTHON[release]
     assert f"numpy=={row[2]} " in lock
-    assert f"sha256:{row[3]}" in lock
+    assert study.archive_digest(STUDY / "locks" / f"{release}.txt") == row[3]

@@ -48,8 +48,7 @@ click==8.3.2 \
     --hash=sha256:1924d2c27c5653561cd2cae4548d1406039cb79b858b747cfea24924bbc1616d
     # via dask
 climate-indices==2.4.0 \
-    --hash=sha256:19b47d76b2b1024cf7ca41b8a9a6d894b95928a6ceaced7f4cfa57f75c78b893 \
-    --hash=sha256:834546bf1f39aa88c44e1ee974898126bd9f329d7579e547e8928d4252b652cb
+    --hash=sha256:19b47d76b2b1024cf7ca41b8a9a6d894b95928a6ceaced7f4cfa57f75c78b893
     # via -r 2.4.0.in
 cloudpickle==3.1.2 \
     --hash=sha256:7fda9eb655c9c230dab534f1983763de5835249750e85fbcef43aaa30a9a2414 \

@@ -9,19 +9,23 @@ usage, from a clean checkout:
 
 ``run`` builds the release's environment from its lock file under ``work/`` and calls ``worker.py`` in it.
 It refuses an earlier release unless the annotated tag ``prereg/2047-1`` is an ancestor of HEAD and the
-tree is clean. ``score`` reads the runs and writes ``results/results.json``.
+tree is clean. ``--jobs`` sets the number of processes (4 by default). ``score`` reads the runs and writes ``results/results.json``.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
+import platform
+import re
 import shutil
 import subprocess  # nosec B404 # runs uv and the environment's Python, without a shell
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -83,56 +87,143 @@ def input_checksums(divisions: list[str]) -> dict[str, str]:
     return {p.relative_to(ROOT).as_posix(): _sha256(p) for p in paths}
 
 
+def archive_digest(lock: Path) -> str:
+    """Read the SHA-256 of the one climate-indices archive that a lock file allows.
+
+    Args:
+        lock: The lock file of a release.
+
+    Returns:
+        The digest. ``uv pip sync --require-hashes`` installs no other archive.
+
+    Raises:
+        SystemExit: If the lock allows more than one archive.
+    """
+    entry = re.search(
+        r"^climate-indices==\S+ \\\n((?:    --hash=.*\n)+)", lock.read_text(encoding="utf-8"), re.MULTILINE
+    )
+    digests = re.findall(r"sha256:([0-9a-f]{64})", entry[1]) if entry else []
+    if len(digests) != 1:
+        raise SystemExit(f"{lock.name} must allow exactly one climate-indices archive, not {len(digests)}")
+    return digests[0]
+
+
 def guard(release: str, repo: Path = ROOT) -> dict[str, str] | None:
-    """Refuse an earlier release before the tag exists or from a modified tree; return the tag."""
+    """Refuse an earlier release before the tag exists or from a modified tree.
+
+    Args:
+        release: The release to run.
+        repo: The checkout.
+
+    Returns:
+        The tag and its commit, or None for the reference release.
+
+    Raises:
+        SystemExit: If the annotated tag is not an ancestor of HEAD, the tree is modified, or HEAD moves
+            during the check.
+    """
     if release == REFERENCE:
         return None
+    before = _provenance.snapshot(repo)
     tag = _provenance.preregistration(repo, TAG)
-    if _provenance.snapshot(repo).endswith("+dirty"):
+    if before.endswith("+dirty"):
         raise SystemExit("the tree is modified; an earlier release runs from a clean checkout only")
+    if _provenance.snapshot(repo) != before:
+        raise SystemExit("the checkout changed during the tag check")
     return tag
 
 
-def run(release: str, work: Path) -> None:
-    """Build the release's environment from its lock, then make every run of that release."""
-    tag = guard(release)
+@contextlib.contextmanager
+def exclusive(work: Path) -> Iterator[None]:
+    """Hold the work directory, so that two commands cannot mix their files.
+
+    Args:
+        work: The work directory; it is created if needed.
+
+    Raises:
+        SystemExit: If another command holds it.
+    """
+    work.mkdir(parents=True, exist_ok=True)
+    with (work / "lock").open("w") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f"another study.py is using {work}") from None
+        yield
+
+
+def run(release: str, work: Path, jobs: int) -> None:
+    """Build the release's environment from its lock, then make every run of that release.
+
+    The results of an earlier attempt are removed first. A command that fails is recorded in
+    ``failures/<release>.json``, which ``score`` reports.
+
+    Args:
+        release: A key of ``PYTHON``.
+        work: The work directory.
+        jobs: The number of worker processes.
+
+    Raises:
+        SystemExit: If the guard refuses the release, a command fails, or the checkout changes.
+    """
     started = _provenance.snapshot(ROOT)
+    tag = guard(release)
+    names = [name for name, spec in worker.RUNS.items() if spec[0] == release]
+    failure = work / "failures" / f"{release}.json"
+    for name in names:
+        shutil.rmtree(work / name, ignore_errors=True)
+    failure.unlink(missing_ok=True)
     lock = HERE / "locks" / f"{release}.txt"
+    archive = archive_digest(lock)
     environment = work / "environments" / release
     python = environment / "bin" / "python"
     clean = {k: v for k, v in os.environ.items() if not k.startswith(("PYTHON", "VIRTUAL_ENV", "UV_PROJECT"))}
     uv = shutil.which("uv")
     if uv is None:
         raise SystemExit("uv is not installed")
-    work.mkdir(parents=True, exist_ok=True)
-    for command in (
+
+    def call(command: list[str], log: Path) -> None:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("w") as handle:
+            status = subprocess.run(  # nosec B603 # fixed arguments, no shell
+                command, check=False, env=clean, cwd=work, stdout=handle, stderr=subprocess.STDOUT
+            ).returncode
+        if status:
+            failure.parent.mkdir(exist_ok=True)
+            output = log.read_text(encoding="utf-8", errors="replace")[-4000:]
+            record = {"command": command, "status": status, "output": output, "platform": platform.platform()}
+            worker.write_json(failure, {**record, "repository": started})
+            raise SystemExit(f"{' '.join(command)}\nended with status {status}:\n{output}")
+
+    call(
         [uv, "venv", "--no-project", "--clear", "--python", PYTHON[release], str(environment)],
+        work / "environments" / f"{release}-venv.log",
+    )
+    call(
         [uv, "pip", "sync", "--require-hashes", "--only-binary", ":all:", "--python", str(python), str(lock)],
-    ):
-        subprocess.run(command, check=True, env=clean, cwd=work)  # nosec B603 # fixed arguments, no shell
+        work / "environments" / f"{release}-sync.log",
+    )
     divisions, precips, pet, awc = load_inputs()
+    consumed = input_checksums(divisions)
     np.savez(work / "inputs.npz", divisions=np.array(divisions), precips=precips, pet=pet, awc=awc)
-    for name in (n for n, spec in worker.RUNS.items() if spec[0] == release):
+    for name in names:
         out = work / name
-        shutil.rmtree(out, ignore_errors=True)
-        out.mkdir()
-        with (out / "run.log").open("w") as log:
-            subprocess.run(  # nosec B603 # fixed arguments, no shell
-                [str(python), str(HERE / "worker.py"), name],
-                check=True, env=clean, cwd=work, stdout=log, stderr=subprocess.STDOUT,
-            )  # fmt: skip
-        measured = json.loads((out / "worker.json").read_text())
+        call([str(python), str(HERE / "worker.py"), name, "--jobs", str(jobs)], out / "run.log")
+        measured = json.loads((out / "worker.json").read_text(encoding="utf-8"))
         if _provenance.snapshot(ROOT) != started:
             raise SystemExit("the checkout changed during the run")
         record = {
             **measured,
             "repository": started,
             "preregistration": tag,
+            "archive_sha256": archive,
             "lock_sha256": _sha256(lock),
+            "worker_sha256": _sha256(HERE / "worker.py"),
+            "inputs": consumed,
             "calibration_years": [worker.CAL_FIRST, worker.CAL_LAST],
             "series_sha256": _sha256(out / "series.npz"),
         }
-        (out / "provenance.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+        worker.write_json(out / "provenance.json", record)
         print(f"{name}: {len(divisions) - len(measured['errors'])} of {len(divisions)} divisions")
 
 
@@ -160,13 +251,24 @@ def _summary(values: np.ndarray, row: int) -> dict[str, Any]:
 
 
 def compare(index: str, earlier: np.ndarray, reference: np.ndarray, divisions: list[str]) -> dict[str, Any]:
-    """The registered measures of one index over one window; both arrays are (division, month)."""
+    """Compute the registered measures of one index over one window.
+
+    Args:
+        index: A name of ``INDEXES``; it decides which measures apply.
+        earlier: The earlier release's values, (division, month).
+        reference: The reference values, of the same shape.
+        divisions: The division of each row.
+
+    Returns:
+        The measures by name. A month counts only where both values are finite.
+    """
     finite = np.isfinite(earlier) & np.isfinite(reference)
     d = np.where(finite, earlier - np.where(finite, reference, 0.0), 0.0)
     d = np.where(finite, d, 0.0)
     result: dict[str, Any] = {
         "months_compared": int(finite.sum()),
         "months_finite_in_one_only": int((np.isfinite(earlier) != np.isfinite(reference)).sum()),
+        "months_finite_in_neither": int((~np.isfinite(earlier) & ~np.isfinite(reference)).sum()),
     }
     for limit in (EQUAL, 0.05, 1.0):
         over = exceeds(d, limit)
@@ -177,7 +279,7 @@ def compare(index: str, earlier: np.ndarray, reference: np.ndarray, divisions: l
             "share_per_division": _summary(_per_division(over, finite), row=6),
         }
     if finite.any():
-        i, month = np.unravel_index(int(np.abs(d).argmax()), d.shape)
+        i, month = np.unravel_index(int(np.where(finite, np.abs(d), -1.0).argmax()), d.shape)
         year = worker.START_YEAR + int(month) // 12
         result["largest"] = {
             "absolute_difference": float(abs(d[i, month])),
@@ -229,30 +331,42 @@ def loss_coefficient_months(pet: np.ndarray) -> np.ndarray:
 
 
 def expectations(runs: Mapping[str, Series], pairs: Mapping[str, Any], pet: np.ndarray) -> dict[str, Any]:
-    """The verdict on each registered expectation; None where a run is absent or incomplete."""
-    verdicts: dict[str, Any] = dict.fromkeys(("E1", "E2", "E3", "E4", "E5", "E6"))
+    """Judge each registered expectation.
 
-    def complete(*names: str) -> bool:
-        return all(n in runs and np.isfinite(np.stack(list(runs[n].values()))[..., :MAIN]).all() for n in names)
+    Args:
+        runs: The series of each run that is present.
+        pairs: The comparisons that ``score`` made, by label.
+        pet: The PET of each division, (division, month).
+
+    Returns:
+        True or False by expectation, or None where a value that the verdict needs is absent or not finite.
+    """
+    verdicts: dict[str, Any] = dict.fromkeys(("E1", "E2", "E3", "E4", "E5", "E6"))
+    standard = ("pdsi", "phdi", "pmdi")
+
+    def finite(names: tuple[str, ...], indexes: tuple[str, ...], months: int) -> bool:
+        return all(n in runs and np.isfinite(runs[n][i][:, :months]).all() for n in names for i in indexes)
 
     def equal(a: np.ndarray, b: np.ndarray) -> bool:
-        return bool(np.isfinite(a - b).all() and not exceeds(a - b, EQUAL).any())
+        return not exceeds(a - b, EQUAL).any()
 
-    if complete("R2", "R3"):
+    if finite(("R2", "R3", "Ref"), ("zindex",), FULL):
         verdicts["E1"] = all(equal(runs[n]["zindex"], runs["Ref"]["zindex"]) for n in ("R2", "R3"))
+    if finite(("R2", "R3"), INDEXES, FULL):
         verdicts["E2"] = all(equal(runs["R2"][i], runs["R3"][i]) for i in INDEXES)
-    if complete("R3"):
+    if finite(("R3", "Ref"), standard, FULL):
         full = pairs["3.2.0, full record"]
-        counts = {i: full[i]["over_1e-06"]["months"] for i in ("pdsi", "phdi", "pmdi")}
+        counts = {i: full[i]["over_1e-06"]["months"] for i in standard}
         verdicts["E3"] = counts == {"pdsi": 177, "phdi": 24, "pmdi": 858}
-    if complete("R1"):
+    if finite(("R1", "Ref"), ("zindex",), MAIN):
         d = runs["R1"]["zindex"][:, :MAIN] - runs["Ref"]["zindex"][:, :MAIN]
-        over, known = exceeds(d, EQUAL), loss_coefficient_months(pet)[:, :MAIN]
-        verdicts["E4"] = bool(not (over & ~known).any() and (d[over] > 0).all())
+        known = loss_coefficient_months(pet)[:, :MAIN]
+        verdicts["E4"] = bool(np.array_equal(exceeds(d, EQUAL), known) and (d[known] > 0).all())
+    if finite(("R1", "Ref"), ("pdsi",), MAIN):
         over_05 = pairs["1.0.13, main window"]["pdsi"]["over_0.05"]
         half = len(pet) / 2
         verdicts["E5"] = bool(over_05["divisions"] > half and over_05["share_per_division"]["median"] < 0.05)
-    if complete("U-mm", "R1", "R2", "R3"):
+    if finite(("U-mm", "R2", "R3", "Ref"), ("pdsi",), FULL) and finite(("R1", "Ref-2021"), ("pdsi",), MAIN):
         unit = pairs["unit error, against 3.4.1"]["pdsi"]
         largest = max(pairs[label]["pdsi"]["mae"]["median"] for label in INCH_PAIRS)
         changed = 1 - unit["same_category"]["share_per_division"]["median"]
@@ -261,7 +375,19 @@ def expectations(runs: Mapping[str, Series], pairs: Mapping[str, Any], pet: np.n
 
 
 def score(runs: Mapping[str, Series], divisions: list[str], pet: np.ndarray) -> dict[str, Any]:
-    """Every registered comparison of the runs that are present, after the alignment check."""
+    """Make every registered comparison of the runs that are present, after the alignment check.
+
+    Args:
+        runs: The series of each run that is present; both reference runs are needed.
+        divisions: The division of each row.
+        pet: The PET of each division, (division, month).
+
+    Returns:
+        The runs that are absent, the alignment, the comparisons and the verdicts.
+
+    Raises:
+        SystemExit: If 1.0.13 is not aligned with the reference.
+    """
     result: dict[str, Any] = {"not_run": sorted(set(worker.RUNS) - set(runs)), "pairs": {}}
     if "R1" in runs:
         result["alignment"] = alignment(runs["R1"]["zindex"][:, :MAIN], runs["Ref"]["zindex"][:, :MAIN])
@@ -281,15 +407,56 @@ def score(runs: Mapping[str, Series], divisions: list[str], pet: np.ndarray) -> 
     return result
 
 
-def load_runs(work: Path, divisions: list[str]) -> tuple[dict[str, Series], dict[str, Any]]:
-    """The series and provenance of each run present; stop at an unexpected length or a changed file."""
+def check_provenance(name: str, record: Mapping[str, Any], inputs: Mapping[str, str], tag: object) -> None:
+    """Stop if a run did not use this checkout's inputs, lock, worker and tag.
+
+    The commits may differ: the protocol allows a run from any descendant of the tag.
+
+    Args:
+        name: The run.
+        record: Its ``provenance.json``.
+        inputs: The checksums of this checkout's input files.
+        tag: This checkout's pre-registration tag and commit.
+
+    Raises:
+        SystemExit: If one of them differs.
+    """
+    release = worker.RUNS[name][0]
+    expected = {
+        "inputs": inputs,
+        "lock_sha256": _sha256(HERE / "locks" / f"{release}.txt"),
+        "worker_sha256": _sha256(HERE / "worker.py"),
+    }
+    if release != REFERENCE:
+        expected["preregistration"] = tag
+    for field, value in expected.items():
+        if record.get(field) != value:
+            raise SystemExit(f"{name}: {field} is not that of this checkout; run release {release} again")
+
+
+def load_runs(work: Path, divisions: list[str], tag: object = None) -> tuple[dict[str, Series], dict[str, Any]]:
+    """Load each run that is present.
+
+    Args:
+        work: The work directory.
+        divisions: The divisions that every run must hold, in order.
+        tag: This checkout's pre-registration tag and commit.
+
+    Returns:
+        The series and the provenance, by run.
+
+    Raises:
+        SystemExit: If a file changed after the run, a length is unexpected, or the provenance differs.
+    """
     runs: dict[str, Series] = {}
     provenance: dict[str, Any] = {}
+    inputs = input_checksums(divisions)
     for name in worker.RUNS:
         record = work / name / "provenance.json"
         if not record.exists():
             continue
-        provenance[name] = json.loads(record.read_text())
+        provenance[name] = json.loads(record.read_text(encoding="utf-8"))
+        check_provenance(name, provenance[name], inputs, tag)
         if _sha256(work / name / "series.npz") != provenance[name]["series_sha256"]:
             raise SystemExit(f"{name}: series.npz is not the file that the run wrote")
         wanted = [EXPECTED_LENGTH.get(name, FULL)]
@@ -302,15 +469,60 @@ def load_runs(work: Path, divisions: list[str]) -> tuple[dict[str, Series], dict
     return runs, provenance
 
 
-def check_reference(reference: Series, divisions: list[str]) -> float:
-    """The largest difference of release 3.4.1 from the committed outputs; stop above the tolerance."""
+def check_reference(runs: Mapping[str, Series], divisions: list[str]) -> float:
+    """Stop if a reference run is absent or incomplete, or differs from the committed outputs.
+
+    Args:
+        runs: The series of each run that is present.
+        divisions: The division of each row.
+
+    Returns:
+        The largest absolute difference of release 3.4.1 from the committed outputs.
+
+    Raises:
+        SystemExit: If a reference value is missing or the difference is above the tolerance.
+    """
+    for name, months in (("Ref", FULL), ("Ref-2021", MAIN)):
+        if name not in runs:
+            raise SystemExit(f"run release {REFERENCE} first: {name} is absent")
+        for index in INDEXES:
+            if not np.isfinite(runs[name][index][:, :months]).all():
+                raise SystemExit(f"{REFERENCE} failed: {name} has missing {index} values")
     largest = 0.0
     for index in INDEXES:
         stored = np.stack([np.load(FIXTURES / d / f"{index}.npy") for d in divisions])
-        largest = max(largest, float(np.abs(reference[index] - stored).max()))
+        largest = max(largest, float(np.abs(runs["Ref"][index] - stored).max()))
     if not metrics.within_tolerance(largest, FIXTURE_TOLERANCE):
         raise SystemExit(f"{REFERENCE} differs from the committed outputs by {largest}")
     return largest
+
+
+def write_results(work: Path) -> None:
+    """Score the runs in the work directory and write ``results/results.json``.
+
+    Args:
+        work: The work directory.
+    """
+    divisions, _, pet, _ = load_inputs()
+    earlier = any((work / name / "provenance.json").exists() for name in ("R1", "R2", "R3", "U-mm", "U-in"))
+    tag = _provenance.preregistration(ROOT, TAG if earlier else None)
+    runs, provenance = load_runs(work, divisions, tag)
+    failures = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted((work / "failures").glob("*.json"))}
+    document = {
+        "protocol": "1.1.0",
+        "preregistration": tag,
+        "repository": _provenance.snapshot(ROOT),
+        "seed": SEED,
+        "reference_against_committed_outputs": check_reference(runs, divisions),
+        **score(runs, divisions, pet),
+        "failures": failures,
+        "inputs": input_checksums(divisions),
+        # the inputs are the same for every run, which load_runs checked
+        "runs": {name: {k: v for k, v in record.items() if k != "inputs"} for name, record in provenance.items()},
+    }
+    out = HERE / "results"
+    out.mkdir(exist_ok=True)
+    worker.write_json(out / "results.json", metrics.jsonable(document))
 
 
 def main() -> None:
@@ -318,30 +530,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--work", type=Path, default=HERE / "work")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("run").add_argument("release", choices=sorted(PYTHON))
+    run_parser = commands.add_parser("run")
+    run_parser.add_argument("release", choices=sorted(PYTHON))
+    run_parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
     commands.add_parser("score")
     arguments = parser.parse_args()
     work = arguments.work.resolve()
-    if arguments.command == "run":
-        run(arguments.release, work)
-        return
-    divisions, _, pet, _ = load_inputs()
-    runs, provenance = load_runs(work, divisions)
-    if not {"Ref", "Ref-2021"} <= runs.keys():
-        raise SystemExit(f"run release {REFERENCE} first")
-    document = {
-        "protocol": "1.1.0",
-        "preregistration": _provenance.preregistration(ROOT, TAG),
-        "repository": _provenance.snapshot(ROOT),
-        "seed": SEED,
-        "reference_against_committed_outputs": check_reference(runs["Ref"], divisions),
-        **score(runs, divisions, pet),
-        "runs": provenance,
-        "inputs": input_checksums(divisions),
-    }
-    out = HERE / "results"
-    out.mkdir(exist_ok=True)
-    (out / "results.json").write_text(json.dumps(metrics.jsonable(document), indent=2, sort_keys=True) + "\n")
+    with exclusive(work):
+        if arguments.command == "run":
+            run(arguments.release, work, arguments.jobs)
+        else:
+            write_results(work)
 
 
 if __name__ == "__main__":

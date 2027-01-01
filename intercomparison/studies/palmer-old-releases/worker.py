@@ -4,14 +4,13 @@ It imports NumPy, the standard library and the release under test, and nothing f
 A division that raises is recorded and the others still run. It reads ``inputs.npz`` in the current
 directory and writes to the run's own directory there, so it takes no path from the command line.
 
-usage: worker.py {R1,R2,R3,Ref,Ref-2021,U-mm,U-in}
+usage: worker.py {R1,R2,R3,Ref,Ref-2021,U-mm,U-in} [--jobs N]
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import platform
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -36,8 +35,30 @@ RUNS = {
 }
 
 
+def write_json(path: Path, document: object) -> None:
+    """Write a JSON file in one step, so that an interrupted write leaves no partial file.
+
+    Args:
+        path: The file to write.
+        document: Any value that ``json`` can serialize.
+    """
+    partial = path.with_name(path.name + ".tmp")
+    partial.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    partial.replace(path)
+
+
 def compute(run: str, precips: np.ndarray, pet: np.ndarray, awc: float) -> list[np.ndarray]:
-    """PDSI, PHDI, PMDI and Z-Index of one division, in that order."""
+    """Call the release under test for one division.
+
+    Args:
+        run: A key of ``RUNS``.
+        precips: Monthly precipitation, in inches.
+        pet: Monthly PET, in inches.
+        awc: Available water capacity, in inches.
+
+    Returns:
+        PDSI, PHDI, PMDI and Z-Index, in that order.
+    """
     _, module, name, factor, months = RUNS[run]
     function = getattr(import_module(module), name)
     # copies, so that a release that writes to its input cannot change another run's
@@ -48,7 +69,14 @@ def compute(run: str, precips: np.ndarray, pet: np.ndarray, awc: float) -> list[
 
 
 def division(task: tuple[str, str, np.ndarray, np.ndarray, float]) -> tuple[str, list[np.ndarray] | None, str | None]:
-    """One division's outputs, or the exception it raised."""
+    """Compute one division and catch what it raises.
+
+    Args:
+        task: The run, the division, its precipitation, PET and capacity.
+
+    Returns:
+        The division, its four series or None, and the exception as text or None.
+    """
     run, name, precips, pet, awc = task
     try:
         return name, compute(run, precips, pet, awc), None
@@ -56,8 +84,28 @@ def division(task: tuple[str, str, np.ndarray, np.ndarray, float]) -> tuple[str,
         return name, None, f"{type(error).__name__}: {error}"
 
 
-def main(run: str) -> None:
-    """Run every division and write ``series.npz`` and ``worker.json``."""
+def nonfinite_counts(values: np.ndarray) -> dict[str, int]:
+    """Count the missing and infinite values that a release returned.
+
+    Args:
+        values: One series as returned, before it is padded to the full record.
+
+    Returns:
+        The number of NaN and of infinite values.
+    """
+    return {"nan": int(np.isnan(values).sum()), "infinite": int(np.isinf(values).sum())}
+
+
+def main(run: str, jobs: int) -> None:
+    """Run every division and write ``series.npz`` and ``worker.json``.
+
+    Args:
+        run: A key of ``RUNS``.
+        jobs: The number of worker processes.
+
+    Raises:
+        SystemExit: If the environment holds another release, or the package comes from outside it.
+    """
     release = RUNS[run][0]
     if metadata.version("climate-indices") != release:
         raise SystemExit(f"{run} needs climate-indices {release}; found {metadata.version('climate-indices')}")
@@ -71,13 +119,16 @@ def main(run: str) -> None:
     series = np.full((len(INDEXES), len(tasks), precips.shape[1]), np.nan)
     lengths: dict[str, list[int]] = {}
     errors: dict[str, str] = {}
-    with ProcessPoolExecutor(max_workers=os.cpu_count()) as pool:
+    nonfinite: dict[str, dict[str, dict[str, int]]] = {index: {} for index in INDEXES}
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
         for i, (name, values, error) in enumerate(pool.map(division, tasks, chunksize=4)):
             if values is None:
                 errors[name] = str(error)
                 continue
             lengths[name] = [v.size for v in values]
             for k, v in enumerate(values):
+                if any((counts := nonfinite_counts(v)).values()):
+                    nonfinite[INDEXES[k]][name] = counts
                 kept = v.reshape(-1)[: series.shape[2]]
                 series[k, i, : kept.size] = kept
     out.mkdir(parents=True, exist_ok=True)
@@ -94,11 +145,14 @@ def main(run: str) -> None:
         "numpy_error_policy": np.geterr(),
         "output_lengths": sorted({n for sizes in lengths.values() for n in sizes}),
         "errors": errors,
+        "nonfinite": nonfinite,
     }
-    (out / "worker.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    write_json(out / "worker.json", record)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", choices=RUNS)
-    main(parser.parse_args().run)
+    parser.add_argument("--jobs", type=int, default=1)
+    arguments = parser.parse_args()
+    main(arguments.run, arguments.jobs)
