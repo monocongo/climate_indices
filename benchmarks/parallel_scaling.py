@@ -82,7 +82,7 @@ from climate_indices import eddi, pet_thornthwaite, spei, spi
 from climate_indices.compute import Periodicity
 from climate_indices.drought.indices import Distribution
 from climate_indices.exceptions import GoodnessOfFitWarning
-from climate_indices.logging_config import ENV_LOG_LEVEL
+from climate_indices.logging_config import ENV_LOG_LEVEL, configure_logging
 
 PET_FRACTION = 0.6
 TEMPERATURE_SEED = SEED + 1
@@ -294,6 +294,8 @@ def _serial_timings(grid: _Grid, index: _Index, repeat: int) -> tuple[tuple[floa
     Returns:
         INFO samples and WARNING samples, both in run order
     """
+    # importing the library leaves logging alone; without this the INFO runs render nothing
+    configure_logging()
     logging.getLogger().setLevel(logging.INFO)
     info = tuple(_time_serial(grid, index) for _ in range(repeat))
     logging.getLogger().setLevel(logging.WARNING)
