@@ -192,7 +192,7 @@ Result: `intercomparison/studies/refimpl-31-palmer/results/category-rule-v3.4.1.
 
 **Inputs.** Both calculations read the same precipitation, PE and soil capacity (8.0 inches), in inches. None of the inputs is missing or negative, so neither units nor a missing-value code is the cause.
 
-**First parting.** With limits of 0.005 for a monthly value and 0.0005 for a coefficient (both post hoc), the two calculations part in January 1895, the first month, at potential recharge. The package starts from ten years of mean climate and the library from full soil. This gap of 4.03 inches is gone after March 1895, and it is not the cause of the 38.3.
+**First parting.** With limits of 0.005 for a monthly value and 0.0005 for a coefficient (both post hoc), the two calculations part in January 1895, the first month, at the soil moisture that the month starts with. The package starts from ten years of mean climate and the library from full soil. Potential recharge and potential runoff, the first two stages in the registered order, both follow from it, so both differ, by 4.03 inches. This gap is gone after March 1895, and it is not the cause of the 38.3.
 
 **Cause.** The cause is the December loss coefficient δ: 0 in the library and −361.85 in the package. The package floors the change of the under layer at zero, but it records the loss without that floor, so a recorded loss can be negative. This happens in 89 of the 720 calibration months, and in 19 of the 60 Decembers. The mean December loss is then −0.034 inches. The mean December potential loss is only 0.000095 inches, because one December of the 60 has any. δ is the ratio of the two. In December 1896 PE is 0.103 inches, so the loss term alone adds 37.4 inches to the CAFEC precipitation:
 
@@ -228,7 +228,7 @@ Result: `intercomparison/studies/palmer-jonking93-variants/results/entry-point-v
 
 ### Commands
 
-`$WORK` is the work directory of the [v3.4.1 command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag), after its `study.py` and `exploratory.py` steps. Those steps run on a checkout of the tag, which does not have the scripts below. Keep `$WORK`, and run them from a later revision that has them: `git switch main` and `uv sync --locked`. `$OUT` is an absolute path outside the checkout, because the scripts refuse a checkout with uncommitted files. The records were written at `40171b0c`. The last two commands need git, docker and the network, and the third reads what the second wrote.
+`$WORK` is the work directory of the [v3.4.1 command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag), after its `study.py` and `exploratory.py` steps. Those steps run on a checkout of the tag, which does not have the scripts below. Keep `$WORK`, and run them from a later revision that has them: `git switch main` and `uv sync --locked`. `$OUT` is an absolute path outside the checkout, because the scripts refuse a checkout with uncommitted files. The records were written at `4c8cb4c0`. The last two commands need git, docker and the network, and the third reads what the second wrote.
 
 ```bash
 uv run python intercomparison/studies/refimpl-31-palmer/category_rule.py --work "$WORK" --results "$OUT"

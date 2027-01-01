@@ -161,7 +161,7 @@
     "stored_record_sha256": "8935a9176b4d20757a82af09e3e22cd99b7bf584ca46405040c951ffccce06cf"
   },
   "environment": {
-    "git_commit": "40171b0cddfd53c8199845100785c44bf5f2a633",
+    "git_commit": "4c8cb4c0e99e7b0c13bd5eec5c8feea19d06b95a",
     "git_dirty": false,
     "numpy": "2.4.6",
     "pandas": "3.1.2",

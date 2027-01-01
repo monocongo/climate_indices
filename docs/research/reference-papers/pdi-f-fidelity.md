@@ -260,7 +260,7 @@ With `PX2` cleared, both orders give each division the values of a process of it
 
 **Arrays.** The runs were rebuilt at `v3.4.1` on Linux x86-64, and they do not reproduce the stored digest of the comparison. The maintainer accepted them on 2027-01-01, under limits set after that. See [the comparison report](palmer-comparison.md#post-hoc-checks-on-the-v341-arrays-2027-01-01). The run of all divisions gives the stored counts of `isolation-v3.4.1.json`: 11,491 PDSI months, 20,859 unassigned reads and 4,056 nonzero.
 
-Result: `intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json`, with both series for every month that changes. It was written at `40171b0c`. Code: `order_pair.py`, which needs the `gfortran` that built the runs. `$WORK` is the work directory of the [v3.4.1 command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag), and `$OUT` is an absolute path outside the checkout. The tag does not have the script, so run it from a later revision (`git switch main` and `uv sync --locked`):
+Result: `intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json`, with both series for every month that changes. It was written at `4c8cb4c0`. Code: `order_pair.py`, which needs the `gfortran` that built the runs. `$WORK` is the work directory of the [v3.4.1 command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag), and `$OUT` is an absolute path outside the checkout. The tag does not have the script, so run it from a later revision (`git switch main` and `uv sync --locked`):
 
 ```bash
 uv run python intercomparison/studies/refimpl-46-pdi-fidelity/order_pair.py --work "$WORK" --results "$OUT"

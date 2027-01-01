@@ -139,7 +139,7 @@
     "losses(m,:) = es + max(eu, 0);"
   ],
   "environment": {
-    "git_commit": "40171b0cddfd53c8199845100785c44bf5f2a633",
+    "git_commit": "4c8cb4c0e99e7b0c13bd5eec5c8feea19d06b95a",
     "git_dirty": false,
     "numpy": "2.4.6",
     "pandas": "3.1.2",
@@ -150,7 +150,14 @@
   },
   "first_parting": {
     "month": "1895-01",
-    "stage": "pr"
+    "stages": [
+      "pr",
+      "pro",
+      "d",
+      "z",
+      "pdsi",
+      "pmdi"
+    ]
   },
   "inputs": {
     "pet": {
@@ -293,15 +300,6 @@
       "stage": "delta"
     },
     {
-      "first_over_limit": "1895-01",
-      "largest_in": "1896-12",
-      "last_over_limit": "2022-10",
-      "max_abs": 37.415704,
-      "over_1e-6": 1536,
-      "over_limit": 668,
-      "stage": "d"
-    },
-    {
       "calendar_months_over_limit": [
         1,
         2,
@@ -321,6 +319,15 @@
       "over_1e-6": 12,
       "over_limit": 12,
       "stage": "trat"
+    },
+    {
+      "first_over_limit": "1895-01",
+      "largest_in": "1896-12",
+      "last_over_limit": "2022-10",
+      "max_abs": 37.415704,
+      "over_1e-6": 1536,
+      "over_limit": 668,
+      "stage": "d"
     },
     {
       "calendar_months_over_limit": [
