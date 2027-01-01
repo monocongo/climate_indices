@@ -317,7 +317,7 @@ def _check_probability_scales(inputs: Mapping[str, xr.DataArray], input_scale: M
                 f"z-score inside [0, 1] cannot be detected numerically. {remedy}",
                 argument_name="input_scale",
                 argument_value=repr(input_scale[name]),
-                valid_values="probability inputs with output_scale='probability' or no output_scale",
+                valid_values="probability inputs whose metadata names output_scale='probability' or no output_scale",
             )
 
 
