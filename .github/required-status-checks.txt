@@ -22,7 +22,7 @@
 #
 # Do not add `test-full`. It has `if: github.event_name != 'pull_request'`, reports
 # `skipped` on pull requests, and would block every pull request forever.
-# `docs` and `meta` do report, but they are deliberately optional.
+# `docs`, `meta` and `docker` do report, but they are deliberately optional.
 
 lint
 test (3.11, ubuntu-latest)

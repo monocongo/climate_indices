@@ -62,8 +62,8 @@ ship wheels (3.14), and `tests/test_release_integrity.py` enforces that the two 
 overlap and never drop a supported version.
 
 Single-owner jobs run once per event: `lint` (ruff, ty), `docs`, `validation`
-(3.12), `meta` (repo checks, 3.11), `test-minimum-deps` (3.11), `notebooks`, and
-`security-audit`.
+(3.12), `meta` (repo checks, 3.11), `test-minimum-deps` (3.11), `notebooks`,
+`security-audit`, and `docker` (builds the image and runs its `--help`).
 
 Three Rust jobs run on every event next to the pure-Python legs: `rust` (cargo
 fmt, clippy, and tests), `test-native` (the core suite with the extension built and
