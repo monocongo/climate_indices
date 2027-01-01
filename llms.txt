@@ -72,7 +72,7 @@ The script prints the last 12 monthly values:
 
 With a `DataArray`, the function reads the start year, the periodicity, and the calibration period from the `time` coordinate. The result is a `DataArray` on the same coordinates.
 The first `scale - 1` values are missing because the 3-month window is not yet full. Values are standard-normal scores: negative means drier than the calibration period, and positive means wetter.
-The library prints no progress by default. Call `climate_indices.configure_logging()` first to log it to stderr; see [logging](docs/troubleshooting.md#logging-and-debugging).
+The library prints no progress by default. To log it to stderr, import `configure_logging` from `climate_indices` and call it first; see [logging](docs/troubleshooting.md#logging-and-debugging).
 
 With a plain NumPy array, the same function needs the time information stated explicitly. It returns the same values:
 
