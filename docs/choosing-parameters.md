@@ -90,14 +90,17 @@ independently held-out data.
 **Finite-sample variance: Pearson Type III vs. Gamma.** Even under a fixed
 60-year Calibration Period, estimating three parameters with L-moments leaves
 more finite-sample spread in the standardized series than fitting the
-two-parameter Gamma distribution. Consistent with Appendix A of Spade, de
-Beurs, and Shafer (2020,
-[doi:10.1175/JAMC-D-19-0272.1](https://doi.org/10.1175/JAMC-D-19-0272.1)),
-across the 344 U.S. climate divisions over a fixed 1931–1990 Calibration Period
-(September SPI-3 and SPI-6), `indices.Distribution.pearson` leaves ~64% of
-divisions with sample standard deviation outside `[0.99, 1.01]` (`p05–p95`
-`[0.971, 1.027]` for SPI-3 and `[0.974, 1.026]` for SPI-6), compared with ~3.8%
-(13 of 344) under `indices.Distribution.gamma` (Thom, 1958). Prefer
+two-parameter Gamma distribution. In Spade, de Beurs, and Shafer (2020,
+[doi:10.1175/JAMC-D-19-0272.1](https://doi.org/10.1175/JAMC-D-19-0272.1),
+main text and Appendix A), across the 344 U.S. climate divisions over a fixed
+1931–1990 Calibration Period (September SPI-3 and SPI-6), Pearson Type III
+left roughly 63% of divisions with sample standard deviation outside
+`[0.99, 1.01]` (218 of 344 for SPI-3 and 216 of 344 for SPI-6), compared with
+12 of 344 (3.5%) under maximum-likelihood Gamma. On this library's committed
+344-division fixture over the same 1931–1990 window, `indices.Distribution.pearson`
+(L-moments) similarly leaves ~64% of divisions outside `[0.99, 1.01]`
+(`p05–p95` `[0.971, 1.027]` for SPI-3 and `[0.974, 1.026]` for SPI-6), versus
+13 of 344 (~3.8%) under `indices.Distribution.gamma` (Thom, 1958). Prefer
 `indices.Distribution.gamma` when tight unit-variance calibration on
 30-to-60-year records is the priority; keep `indices.Distribution.pearson` when
 matching NOAA/NCEI's Pearson Type III convention, and account for that wider
@@ -236,7 +239,10 @@ if it drifts:
   complete `fitting_params` mapping (`alpha`, `beta`, and `prob_zero` for gamma;
   `prob_zero`, `loc`, `scale`, and `skew` for Pearson Type III) alongside the
   same Timescale so later calls neither refit nor recount boundary masses (see
-  {doc}`workflow-examples`).
+  {doc}`workflow-examples`). As noted under [Choose the distribution](#choose-the-distribution),
+  per-cell `fitting_params` arrays align on the NumPy API or on a whole-grid
+  in-memory xarray call; do not pass full-grid parameter arrays into an xarray
+  call whose spatial cell dimensions are chunked across Dask blocks.
 - **Treat `CalibrationPeriodClampedWarning` as an error.** SPI, SPEI, and
   `standardized_index()` clamp an uncovered Calibration Period with a warning
   rather than raising (see
@@ -252,13 +258,22 @@ if it drifts:
   `site` adds installed packages to `sys.path`, so third-party warning classes
   are ignored with an invalid-module message. Under `scheduler="processes"`,
   worker processes also do not inherit a filter registered only in the caller.
-- **Verify effective calibration years in Output Provenance.** Call
-  `read_provenance()` from `climate_indices.provenance` (see {doc}`provenance`)
-  and assert that `record["parameters"]["calibration_year_initial"]` and
+- **Verify effective calibration years in Output Provenance (at fit time and on
+  output).** Call `read_provenance()` from `climate_indices.provenance` (see
+  {doc}`provenance`) and assert that
+  `record["parameters"]["calibration_year_initial"]` and
   `record["parameters"]["calibration_year_final"]` match the intended
-  Calibration Period. Output Provenance records the effective years the fit used
-  (or the requested window when a complete `fitting_params` set skips fitting)
-  and persists when outputs are written to NetCDF or Zarr.
+  Calibration Period. Output Provenance persists when outputs are written to
+  NetCDF or Zarr. When a call fits parameters, it records the effective years
+  the fit actually used; when a call reuses a complete `fitting_params` set,
+  fitting is skipped and Output Provenance records only the requested years
+  passed to that call. Therefore, always check the originating calibration years
+  on a parameter array of the fit output itself (for example,
+  `read_provenance(fit["alpha"])` under error-escalated
+  `CalibrationPeriodClampedWarning`) and store that originating Calibration
+  Period and Timescale alongside your saved `fitting_params` artifact so reuse
+  jobs verify the artifact's origin rather than relying solely on the requested
+  years.
 
 ## Verify the choices
 
@@ -325,14 +340,19 @@ updates:
 >>> from climate_indices.provenance import read_provenance
 >>>
 >>> rng = np.random.default_rng(42)
+>>> raw = rng.gamma(shape=2.0, scale=15.0, size=40 * 12)
+>>> # Include dry spells so 3-month sums contain exact zeros (prob_zero > 0).
+>>> for year in range(0, 40, 4):
+...     raw[year * 12 : year * 12 + 3] = 0.0
 >>> precip = xr.DataArray(
-...     rng.gamma(shape=2.0, scale=15.0, size=40 * 12),
+...     raw,
 ...     coords={"time": pd.date_range("1981-01-01", periods=40 * 12, freq="MS")},
 ...     dims=["time"],
 ...     attrs={"units": "mm"},
 ... )
 >>>
->>> # 1. Lock an explicit Calibration Period and verify it in Output Provenance.
+>>> # 1. Lock an explicit Calibration Period and verify both provenance and values
+>>> #    against an independent fit restricted to 1981–2010.
 >>> locked = spi(
 ...     precip,
 ...     scale=3,
@@ -343,6 +363,15 @@ updates:
 >>> prov = read_provenance(locked)
 >>> (prov["parameters"]["calibration_year_initial"], prov["parameters"]["calibration_year_final"])
 (1981, 2010)
+>>> baseline_only = spi(
+...     precip.sel(time=slice("1981-01-01", "2010-12-01")),
+...     scale=3,
+...     distribution=Distribution.gamma,
+...     calibration_year_initial=1981,
+...     calibration_year_final=2010,
+... )
+>>> bool(np.allclose(locked.sel(time=slice("1981-01-01", "2010-12-01")), baseline_only, equal_nan=True))
+True
 >>>
 >>> # 2. Fail fast if a requested Calibration Period is not covered by the record.
 >>> with warnings.catch_warnings():
@@ -359,29 +388,46 @@ updates:
 ...         print("clamping blocked")
 clamping blocked
 >>>
->>> # 3. Fit once and reuse complete fitting_params on a later operational window.
->>> fit = fit_diagnostics(
-...     precip,
-...     scale=3,
-...     distribution=Distribution.gamma,
-...     calibration_year_initial=1981,
-...     calibration_year_final=2010,
-... )
->>> saved_params = {
-...     "alpha": fit["alpha"].values,
-...     "beta": fit["beta"].values,
-...     "prob_zero": fit["prob_zero"].values,
-... }
->>> later = precip.sel(time=slice("2011-01-01", "2020-12-01"))
+>>> # 3. Fit once under error-escalated clamping, verify the fit's own calibration
+>>> #    years and nonzero prob_zero, and reuse complete fitting_params later.
 >>> with warnings.catch_warnings():
 ...     warnings.filterwarnings("error", category=CalibrationPeriodClampedWarning)
-...     updated = spi(
-...         later,
+...     fit = fit_diagnostics(
+...         precip,
 ...         scale=3,
 ...         distribution=Distribution.gamma,
 ...         calibration_year_initial=1981,
 ...         calibration_year_final=2010,
-...         fitting_params=saved_params,
+...     )
+>>> fit_prov = read_provenance(fit["alpha"])
+>>> fit_window = (
+...     fit_prov["parameters"]["calibration_year_initial"],
+...     fit_prov["parameters"]["calibration_year_final"],
+... )
+>>> fit_window
+(1981, 2010)
+>>> bool((fit["prob_zero"] > 0).any())
+True
+>>> saved_artifact = {
+...     "calibration_window": fit_window,
+...     "scale": 3,
+...     "fitting_params": {
+...         "alpha": fit["alpha"].values,
+...         "beta": fit["beta"].values,
+...         "prob_zero": fit["prob_zero"].values,
+...     },
+... }
+>>> later = precip.sel(time=slice("2011-01-01", "2020-12-01"))
+>>> assert saved_artifact["calibration_window"] == (1981, 2010)
+>>> with warnings.catch_warnings():
+...     warnings.filterwarnings("error", category=CalibrationPeriodClampedWarning)
+...     updated = spi(
+...         later,
+...         scale=saved_artifact["scale"],
+...         distribution=Distribution.gamma,
+...         calibration_year_initial=saved_artifact["calibration_window"][0],
+...         calibration_year_final=saved_artifact["calibration_window"][1],
+...         fitting_params=saved_artifact["fitting_params"],
 ...     )
 >>> updated_prov = read_provenance(updated)
 >>> (
