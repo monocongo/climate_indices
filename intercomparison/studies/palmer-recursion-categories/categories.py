@@ -67,6 +67,7 @@ CLASSES = (  # class -5 to 5; Palmer (1965), Table 11
 MORE_THRESHOLDS = (0.005, 0.05)
 DIVERGENT = ("0501", 249)  # division and month index (October 1915) of the largest difference
 EXAMPLE = ("0101", 288, 310)  # half-open: January 1919 to October 1920, the months of figure specification 2
+STATE = ("x1", "x2", "x3", "end_probability")  # what the study compares month by month
 PLACES = 6  # decimals stored
 
 
@@ -157,31 +158,33 @@ def single_rules(study: Any, wells: dict[str, np.ndarray], base: dict[str, np.nd
     """Per rule: what is left when only it takes the Wells form, and when every other rule does.
 
     An episode is one of the study's, a run of differing months in the unchanged recursions. It is removed when no
-    month of its span still differs, and it remains when at least one does.
+    month of its span still differs, and it remains when at least one does. ``months_left`` counts every month that
+    differs after the change; ``months_new`` of them lie outside every episode, so they did not differ before it.
     """
     episodes = [(d, start, stop) for d in base for start, stop in study.episodes(base[d])]
     names = study.MECH_NAMES
     if any(mask.any() for mask in study.variant_masks(names, wells).values()):
         raise SystemExit("months still differ after all the rules are changed")
 
-    def count(rules: tuple[str, ...]) -> tuple[int, int]:
+    def count(rules: tuple[str, ...]) -> tuple[dict[str, int], int]:
         masks = study.variant_masks(rules, wells)
-        remaining = sum(bool(masks[d][start:stop].any()) for d, start, stop in episodes)
-        return sum(int(mask.sum()) for mask in masks.values()), remaining
+        left = sum(int(mask.sum()) for mask in masks.values())
+        spans = [int(masks[d][start:stop].sum()) for d, start, stop in episodes]
+        return {"months_left": left, "months_new": left - sum(spans)}, sum(months > 0 for months in spans)
 
     rows = {}
     for name in names:
         only_months, only_episodes = count((name,))
         but_months, but_episodes = count(tuple(other for other in names if other != name))
         rows[name] = {
-            "only_this_changed": {"months_left": only_months, "episodes_removed": len(episodes) - only_episodes},
-            "all_but_this_changed": {"months_left": but_months, "episodes_remaining": but_episodes},
+            "only_this_changed": only_months | {"episodes_removed": len(episodes) - only_episodes},
+            "all_but_this_changed": but_months | {"episodes_remaining": but_episodes},
         }
     return {"episodes": len(episodes), "rules": rows}
 
 
 def trace(study: Any, division: str) -> tuple[list[dict[str, Any]], np.ndarray]:
-    """Each month's Z and, for each recursion, its state, PDSI and class; and where the two states differ."""
+    """Each month's Z and, for each recursion, its state, PDSI and class; and which state values differ, unrounded."""
     z = study.load_z(division)
     pdi_factors, wells_factors = study.default_factors()
     pdi, pdi_rows = study.trace_pdi(z, pdi_factors)
@@ -197,29 +200,27 @@ def trace(study: Any, division: str) -> tuple[list[dict[str, Any]], np.ndarray]:
     months = [
         {"index": t, "month": month_name(t), "z": number(z[t])}
         | {
-            name: dict(zip(("x1", "x2", "x3", "end_probability"), map(number, state[t]), strict=True))
+            name: dict(zip(STATE, map(number, state[t]), strict=True))
             | {"pdsi": number(pdsi[t]), "category": int(category(pdsi[t]))}
             for name, (state, pdsi) in states.items()
         }
         for t in range(z.size)
     ]
-    return months, study.state_mismatch(pdi_rows, wells)
+    return months, np.abs(states["pdi"][0] - states["wells"][0]) > study.STATE_TOL
 
 
 def divergent_trace(study: Any, base: dict[str, np.ndarray]) -> dict[str, Any]:
     """Division 0501, from the last month with one state to the month in which the states agree again."""
     division, peak = DIVERGENT
     months, differs = trace(study, division)
-    start, stop = next(span for span in study.episodes(differs) if span[0] <= peak < span[1])
+    start, stop = next(span for span in study.episodes(differs.any(axis=1)) if span[0] <= peak < span[1])
     output = next(span for span in study.episodes(base[division]) if span[0] <= peak < span[1])
-    first = months[start]
-    fields = ("x1", "x2", "x3", "end_probability")
     return {
         "division": division,
         "largest_difference": month_name(peak),
         "last_same_state": month_name(start - 1),
         "first_different_state": month_name(start),
-        "first_different_fields": [name for name in fields if first["pdi"][name] != first["wells"][name]],
+        "first_different_fields": [name for name, differ in zip(STATE, differs[start], strict=True) if differ],
         "pdsi_differs": [month_name(output[0]), month_name(output[1] - 1)],
         "same_state_again": month_name(stop),
         "months": months[start - 1 : stop + 1],
@@ -271,8 +272,8 @@ def compute(study: Any, stored: dict[str, Any]) -> dict[str, Any]:
     row, column = np.unravel_index(gap.argmax(), gap.shape)
     require_equal(
         "largest difference",
-        (round(float(gap.max()), PLACES), divisions[row], int(column)),
-        (peak["abs_diff"], peak["division"], peak["month_index"]),
+        (round(float(gap.max()), PLACES), divisions[row], int(column), month_name(int(column))),
+        (peak["abs_diff"], peak["division"], peak["month_index"], f"{peak['year']}-{peak['month']:02d}"),
     )
     require_equal("largest difference traced", (divisions[row], int(column)), DIVERGENT)
     matrix = transitions(pdi_all, wells_all)

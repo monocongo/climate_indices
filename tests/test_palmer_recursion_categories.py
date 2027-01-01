@@ -6,6 +6,7 @@ import importlib.util
 import json
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -95,6 +96,46 @@ def test_single_rules_reproduce_the_stored_months_and_episodes(record: dict[str,
         assert rule["all_but_this_changed"]["months_left"] == months[f"all but {name}"]
         labels = {k: n for k, n in attribution["episodes_by_label"].items() if ":" not in k and name in k.split("+")}
         assert rule["all_but_this_changed"]["episodes_remaining"] == sum(labels.values())
+
+
+def _fake_study(masks: dict[tuple[str, ...], list[int]]) -> SimpleNamespace:
+    """A study of two rules and one division, with the differing months that each change of rules leaves."""
+
+    def episodes(mask: np.ndarray) -> list[tuple[int, int]]:
+        edges = np.flatnonzero(np.diff(np.concatenate(([False], mask, [False]))))
+        return [(int(a), int(b)) for a, b in zip(edges[::2], edges[1::2], strict=True)]
+
+    return SimpleNamespace(
+        MECH_NAMES=("E", "A"),
+        episodes=episodes,
+        variant_masks=lambda rules, _: {"0101": np.array(masks.get(rules, [0] * 6), dtype=bool)},
+    )
+
+
+def test_a_rule_removes_an_episode_only_when_no_month_of_its_span_still_differs() -> None:
+    base = {"0101": np.array([1, 1, 0, 1, 0, 0], dtype=bool)}  # two episodes
+    fake = _fake_study({("E",): [0, 1, 0, 0, 1, 1], ("A",): [1, 1, 0, 1, 0, 0]})
+    result = study.single_rules(fake, {}, base)
+    assert result["episodes"] == 2
+    # Changing E alone shortens the first episode, removes the second, and makes two other months differ.
+    assert result["rules"]["E"] == {
+        "only_this_changed": {"months_left": 3, "months_new": 2, "episodes_removed": 1},
+        "all_but_this_changed": {"months_left": 3, "months_new": 0, "episodes_remaining": 2},
+    }
+    assert result["rules"]["A"] == {
+        "only_this_changed": {"months_left": 3, "months_new": 0, "episodes_removed": 0},
+        "all_but_this_changed": {"months_left": 3, "months_new": 2, "episodes_remaining": 1},
+    }
+
+
+def test_months_that_all_the_rules_leave_stop_the_run() -> None:
+    fake = _fake_study({("E", "A"): [0, 0, 0, 0, 0, 1]})
+    with pytest.raises(SystemExit, match="months still differ after all the rules are changed"):
+        study.single_rules(fake, {}, {"0101": np.zeros(6, dtype=bool)})
+
+
+def test_month_names_count_from_january_1895() -> None:
+    assert [study.month_name(index) for index in (0, 11, 249, 1535)] == ["1895-01", "1895-12", "1915-10", "2022-12"]
 
 
 def test_the_traces_start_and_end_where_the_states_agree(record: dict[str, Any]) -> None:
