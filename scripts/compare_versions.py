@@ -390,10 +390,10 @@ def run_cli(
     output_base = str(output_dir / "output")
 
     # Use the entry-point script (process_climate_indices) rather than
-    # "python -m climate_indices".  On macOS, multiprocessing uses 'spawn'
-    # by default: workers import '__main__' but with '-m', that resolves to
-    # the built-in bootstrap, not climate_indices.__main__.  The entry-point
-    # runs climate_indices.__main__:main, which is importable by workers.
+    # "python -m climate_indices".  With '-m', releases up to 3.4.1 never
+    # finish when the workers start with 'spawn' (the macOS default) or
+    # 'forkserver', because the workers cannot import the index functions
+    # (#2069).  This script runs such a release as the old version.
     entry_point = venv_dir / "bin" / "process_climate_indices"
     cmd: list[str] = [
         str(entry_point),
