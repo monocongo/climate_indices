@@ -1421,6 +1421,11 @@ ______________________________________________________________________
 Enable detailed logging to diagnose issues:
 
 ```{testsetup} troubleshooting-logging
+import logging
+
+_root = logging.getLogger()
+_previous_level = _root.level
+_previous_handlers = _root.handlers[:]
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -1453,21 +1458,24 @@ import logging
 
 _root_logger = logging.getLogger()
 assert _root_logger.level == logging.DEBUG
-assert type(_root_logger.handlers[0].formatter.processors[-1]).__name__ == "ConsoleRenderer"
+assert type(_root_logger.handlers[-1].formatter.processors[-1]).__name__ == "ConsoleRenderer"
 ```
 
 ```{testcleanup} troubleshooting-logging
-from climate_indices.logging_config import _reset_logging_for_testing, get_logger
+from climate_indices.logging_config import _reset_logging_for_testing
 
-# put the import-time configuration back, so that later examples do not log to stdout
+_root.handlers = _previous_handlers
+_root.setLevel(_previous_level)
 _reset_logging_for_testing()
-get_logger("docs")
 ```
 
 Only the first `configure_logging()` call in a process has an effect. To change both settings,
 pass them together: `configure_logging(log_format="json", log_level="DEBUG")`.
 
-**Using environment variable:**
+**Using the environment variable**
+
+The CLI reads `CLIMATE_INDICES_LOG_LEVEL` on startup. In a Python script, call
+`configure_logging()` without a `log_level` argument to use this setting.
 
 ```bash
 # set log level via environment variable
@@ -1480,6 +1488,14 @@ python my_script.py
 ### JSON log format
 
 For production environments or log aggregation (e.g., Elasticsearch, Splunk), use JSON format:
+
+```{testsetup} troubleshooting-logging-json
+import logging
+
+_root = logging.getLogger()
+_previous_level = _root.level
+_previous_handlers = _root.handlers[:]
+```
 
 ```{testcode} troubleshooting-logging-json
 from climate_indices import configure_logging
@@ -1498,15 +1514,15 @@ import logging
 
 _root_logger = logging.getLogger()
 assert _root_logger.level == logging.INFO
-assert type(_root_logger.handlers[0].formatter.processors[-1]).__name__ == "JSONRenderer"
+assert type(_root_logger.handlers[-1].formatter.processors[-1]).__name__ == "JSONRenderer"
 ```
 
 ```{testcleanup} troubleshooting-logging-json
-from climate_indices.logging_config import _reset_logging_for_testing, get_logger
+from climate_indices.logging_config import _reset_logging_for_testing
 
-# put the import-time configuration back, so that later examples do not log to stdout
+_root.handlers = _previous_handlers
+_root.setLevel(_previous_level)
 _reset_logging_for_testing()
-get_logger("docs")
 ```
 
 ### Key logging events

@@ -30,8 +30,10 @@ from hypothesis.extra.numpy import arrays
 from scipy.special import ndtri
 from scipy.stats import kurtosis, skew
 
+from climate_indices.logging_config import _reset_logging_for_testing
 from climate_indices.suitability import drought_category
 from scripts import earthengine_climate_engine_pilot as pilot
+from tests import conftest
 
 ROOT = Path(__file__).parent.parent
 HARNESS = ROOT / "intercomparison"
@@ -944,8 +946,12 @@ def test_pilot_quiets_library_logs_unless_a_level_is_requested(
     before = library.level
     library.setLevel(logging.NOTSET)
     try:
-        pilot.quiet_library_logs()
-        assert library.level == expected
+        with conftest.preserved_logging_state():
+            _reset_logging_for_testing()
+            pilot.quiet_library_logs()
+            assert library.level == expected
+            # importing the package does not read the variable, so the pilot has to apply it
+            assert library.getEffectiveLevel() == (logging.INFO if env_level else logging.WARNING)
     finally:
         library.setLevel(before)
 

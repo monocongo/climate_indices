@@ -24,6 +24,7 @@ from typing import Any, Protocol, cast
 import numpy as np
 import xarray as xr
 
+from climate_indices import logging_config
 from climate_indices.utils import DailyCalendarPlan
 from climate_indices.validation import DatasetLayout, expected_dimensions
 
@@ -160,10 +161,12 @@ def _initialize_worker(
     store: SharedArrayStore,
     float_error_policy: dict[str, Any],
     float_error_handler: Any,
+    log_config: tuple[logging_config.LogFormat, int] | None,
 ) -> None:
     """Give each pool worker the shared store and the caller's NumPy policy."""
     global _worker_store
     _worker_store = store
+    logging_config._configure_worker(log_config)
     np.seterr(**float_error_policy)
     if float_error_handler is not None:
         np.seterrcall(float_error_handler)
@@ -322,7 +325,7 @@ class PoolExecutor:
         with multiprocessing.Pool(
             processes=self._processes,
             initializer=_initialize_worker,
-            initargs=(self._store, policy, handler),
+            initargs=(self._store, policy, handler, logging_config._worker_configuration()),
         ) as pool:
             pool.map(worker, items)
 

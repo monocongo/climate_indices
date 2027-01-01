@@ -421,7 +421,10 @@ def test_event_row_cap_bounds_the_catalog(monkeypatch: pytest.MonkeyPatch, limit
 def test_beta_warning_and_lifecycle(caplog: Any) -> None:
     """Warn once at the caller and log eager completion or structured failure."""
     hazards = prepared(grid=False)
-    with warnings.catch_warnings(record=True) as caught:
+    with (
+        caplog.at_level("INFO", logger="climate_indices.compound._xarray"),
+        warnings.catch_warnings(record=True) as caught,
+    ):
         warnings.simplefilter("always")
         compound.compound_events_xarray(hazards, first="dry", second="hot", mode="concurrent")
     beta = [warning for warning in caught if issubclass(warning.category, BetaFeatureWarning)]
