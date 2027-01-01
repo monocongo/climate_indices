@@ -5,10 +5,10 @@ from __future__ import annotations
 import logging
 import os
 import threading
-from typing import Literal, cast
+from typing import Any, Literal
 
 import structlog
-from structlog.typing import Processor
+from structlog.typing import EventDict, Processor, WrappedLogger
 
 # environment variable for log level configuration
 ENV_LOG_LEVEL = "CLIMATE_INDICES_LOG_LEVEL"
@@ -30,12 +30,7 @@ LogFormat = Literal["console", "json"]
 # sentinel for distinguishing "no value provided" from "value provided"
 _UNSET = object()
 
-# name of the root handler this module installs, so that a later call can find and replace it
-_HANDLER_NAME = __name__
-
-# guard against double-configuration
-_LOGGING_CONFIGURED = False
-_LOGGING_EXPLICITLY_CONFIGURED = False
+_EXPLICIT_CONFIG: tuple[LogFormat, int] | None = None
 _EXPLICIT_CONFIG_OWNER: int | None = None
 # reentrant, so that a signal handler that interrupts the configuration cannot deadlock on it
 _LOGGING_LOCK = threading.RLock()
@@ -52,9 +47,39 @@ def _renew_lock_after_fork() -> None:
 if hasattr(os, "register_at_fork"):  # not on Windows
     os.register_at_fork(after_in_child=_renew_lock_after_fork)
 
-# built once, because LoggerFactory() also replaces logging's logger class, which would undo
-# an application's own logging.setLoggerClass()
-_LOGGER_FACTORY = structlog.stdlib.LoggerFactory()
+
+class _LogMessage(dict[str, Any]):
+    """Keep fields for ProcessorFormatter and provide text for stdlib getMessage()."""
+
+    def __str__(self) -> str:
+        fields = self.copy()
+        event = str(fields.pop("event", ""))
+        exception = fields.pop("exception", None)
+        context = " ".join(f"{k}={v!r}" for k, v in fields.items() if k not in {"level", "logger", "timestamp"})
+        message = f"{event} {context}" if context else event
+        return f"{message}\n{exception}" if exception else message
+
+
+def _wrap_event(logger: WrappedLogger, name: str, event: EventDict) -> tuple[tuple[EventDict], dict[str, Any]]:
+    """Keep the application call site without installing a global logger class."""
+    args, kwargs = structlog.stdlib.ProcessorFormatter.wrap_for_formatter(logger, name, _LogMessage(event))
+    # Skip BoundLoggerBase._proxy_to_logger, BoundLogger._proxy_to_logger and the level method.
+    return args, {**kwargs, "stacklevel": 4}
+
+
+# Use a private processor chain for package events. LoggerFactory() changes
+# logging's global logger class, even when the application already chose one.
+_TIMESTAMP = structlog.processors.TimeStamper(fmt="iso", utc=True)
+_PROCESSORS: list[Processor] = [
+    structlog.stdlib.filter_by_level,
+    structlog.stdlib.add_logger_name,
+    structlog.stdlib.add_log_level,
+    _TIMESTAMP,
+    structlog.processors.StackInfoRenderer(),
+    structlog.processors.format_exc_info,
+    structlog.processors.UnicodeDecoder(),
+    _wrap_event,
+]
 
 
 def _resolve_log_level(log_level: object) -> int:
@@ -75,15 +100,13 @@ def _resolve_log_level(log_level: object) -> int:
 
 def _apply_logging_configuration(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
     """Configure structlog and stdlib root logging handlers."""
-    global _LOGGING_CONFIGURED
     resolved_level = _resolve_log_level(log_level)
 
     # build processor chain for structlog
-    timestamper = structlog.processors.TimeStamper(fmt="iso", utc=True)
     pre_chain: list[Processor] = [
         structlog.stdlib.add_logger_name,
         structlog.stdlib.add_log_level,
-        timestamper,
+        _TIMESTAMP,
     ]
 
     # select renderer based on format
@@ -100,43 +123,17 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
         foreign_pre_chain=pre_chain,
     )
     root_logger = logging.getLogger()
-    if _LOGGING_CONFIGURED:
-        # keep the handlers the application added since the automatic configuration; update this
-        # module's own handler in place so an active Logger.callHandlers() loop cannot skip one
-        existing_handlers = [h for h in root_logger.handlers if h.name == _HANDLER_NAME]
-        if existing_handlers:
-            for existing_handler in existing_handlers:
-                existing_handler.setFormatter(formatter)
-        else:
-            handler = logging.StreamHandler()
-            handler.name = _HANDLER_NAME
-            handler.setFormatter(formatter)
-            root_logger.addHandler(handler)
-    else:
-        handler = logging.StreamHandler()
-        handler.name = _HANDLER_NAME
-        handler.setFormatter(formatter)
-        root_logger.handlers = [handler]
-    root_logger.setLevel(resolved_level)
-
-    # configure structlog
+    handler = logging.StreamHandler()
+    handler.name = __name__
+    handler.setFormatter(formatter)
     structlog.configure(
-        processors=[
-            structlog.stdlib.filter_by_level,
-            structlog.stdlib.add_logger_name,
-            structlog.stdlib.add_log_level,
-            timestamper,
-            structlog.processors.StackInfoRenderer(),
-            structlog.processors.format_exc_info,
-            structlog.processors.UnicodeDecoder(),
-            structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
-        ],
-        logger_factory=_LOGGER_FACTORY,
+        processors=list(_PROCESSORS),
+        logger_factory=logging.getLogger,
         wrapper_class=structlog.stdlib.BoundLogger,
         cache_logger_on_first_use=True,
     )
-
-    _LOGGING_CONFIGURED = True
+    root_logger.addHandler(handler)
+    root_logger.setLevel(resolved_level)
 
 
 def configure_logging(log_format: LogFormat = "console", log_level: object = _UNSET) -> None:
@@ -147,10 +144,9 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     allowing both structlog and stdlib loggers to work together seamlessly. The log level
     can be set via parameter, environment variable, or defaults to INFO.
 
-    An explicit call replaces automatic import-time configuration; subsequent explicit
-    calls are ignored so the first explicit configuration wins. Handlers that the
-    application added to the root logger after the import are kept, so an application
-    with its own console handler sees each event twice.
+    The first call configures structlog, sets the root level and adds a stderr
+    handler. Existing handlers are preserved, so another console handler can
+    produce duplicate output. Subsequent calls are ignored.
 
     Args:
         log_format: "console" for human-readable logs or "json" for structured output.
@@ -162,16 +158,16 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
     Returns:
         None
     """
-    global _LOGGING_EXPLICITLY_CONFIGURED, _EXPLICIT_CONFIG_OWNER
+    global _EXPLICIT_CONFIG, _EXPLICIT_CONFIG_OWNER
     with _LOGGING_LOCK:
-        if _LOGGING_EXPLICITLY_CONFIGURED or _EXPLICIT_CONFIG_OWNER is not None:
+        if _EXPLICIT_CONFIG is not None or _EXPLICIT_CONFIG_OWNER is not None:
             return
 
         # claimed first, so that a signal handler that interrupts this call cannot replace its settings
         _EXPLICIT_CONFIG_OWNER = threading.get_ident()
         try:
             _apply_logging_configuration(log_format=log_format, log_level=log_level)
-            _LOGGING_EXPLICITLY_CONFIGURED = True
+            _EXPLICIT_CONFIG = (log_format, logging.getLogger().level)
         finally:
             _EXPLICIT_CONFIG_OWNER = None
 
@@ -183,8 +179,10 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     This is a convenience wrapper for internal library use. Library consumers should
     use configure_logging() to set up logging, then use structlog.get_logger() directly.
 
-    Automatically configures logging with the defaults on first use if not already
-    configured. The first explicit configure_logging() call replaces those defaults.
+    Getting a logger does not change the stdlib root logger's handlers or level.
+    Applications that want the package's default rendering should call
+    :func:`configure_logging` explicitly. Before that call, events use the
+    application's existing stdlib handlers and formatters.
 
     Args:
         name: Logger name, typically __name__ of the calling module.
@@ -192,13 +190,7 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     Returns:
         A structlog BoundLogger instance.
     """
-    # auto-configure logging on first use
-    if not _LOGGING_CONFIGURED:
-        with _LOGGING_LOCK:
-            if not _LOGGING_CONFIGURED:
-                _apply_logging_configuration()
-
-    return cast(structlog.stdlib.BoundLogger, structlog.get_logger(name))
+    return structlog.stdlib.BoundLogger(logging.getLogger(name), _PROCESSORS, {})
 
 
 def log_calculation_failure(
@@ -234,9 +226,8 @@ def _reset_logging_for_testing() -> None:
     Returns:
         None
     """
-    global _LOGGING_CONFIGURED, _LOGGING_EXPLICITLY_CONFIGURED, _EXPLICIT_CONFIG_OWNER
+    global _EXPLICIT_CONFIG, _EXPLICIT_CONFIG_OWNER
     with _LOGGING_LOCK:
-        _LOGGING_CONFIGURED = False
-        _LOGGING_EXPLICITLY_CONFIGURED = False
+        _EXPLICIT_CONFIG = None
         _EXPLICIT_CONFIG_OWNER = None
         structlog.reset_defaults()
