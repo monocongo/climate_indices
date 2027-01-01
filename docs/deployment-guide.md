@@ -9,7 +9,7 @@ docker build -t climate_indices:X.Y.Z .
 
 ### Running the Container
 ```bash
-docker run -v $(pwd)/data:/data climate_indices:X.Y.Z \
+docker run -v "$(pwd)/data:/data" climate_indices:X.Y.Z \
     --index spi \
     --periodicity monthly \
     --scales 6 \
@@ -26,7 +26,7 @@ docker run -v $(pwd)/data:/data climate_indices:X.Y.Z \
 FROM python:3.14-slim AS builder
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock hatch_build.py ./
 COPY README.md LICENSE THIRD_PARTY_NOTICES.md ./
 COPY docs/licensing.md ./docs/licensing.md
 COPY src/ ./src/
@@ -62,8 +62,8 @@ ship wheels (3.14), and `tests/test_release_integrity.py` enforces that the two 
 overlap and never drop a supported version.
 
 Single-owner jobs run once per event: `lint` (ruff, ty), `docs`, `validation`
-(3.12), `meta` (repo checks, 3.11), `test-minimum-deps` (3.11), `notebooks`, and
-`security-audit`.
+(3.12), `meta` (repo checks, 3.11), `test-minimum-deps` (3.11), `notebooks`,
+`security-audit`, and `docker` (builds the image and runs its `--help`).
 
 Three Rust jobs run on every event next to the pure-Python legs: `rust` (cargo
 fmt, clippy, and tests), `test-native` (the core suite with the extension built and

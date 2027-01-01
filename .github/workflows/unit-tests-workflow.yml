@@ -816,3 +816,21 @@ jobs:
         run: |
           uv pip compile --python-version 3.15 --no-deps --generate-hashes runtime-requirements.txt --output-file runtime-requirements-3.15.txt
           uv run --no-sync --no-build pip-audit --requirement runtime-requirements-3.15.txt --disable-pip
+
+  # The only job that builds the image: nothing else noticed that `docker build` failed from 3.1.1 on (#2071).
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build --tag climate_indices:ci .
+
+      - name: Run the image
+        run: docker run --rm climate_indices:ci --help
