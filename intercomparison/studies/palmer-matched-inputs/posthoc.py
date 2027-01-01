@@ -15,7 +15,7 @@ The rule and the results are in ``docs/research/reference-papers/palmer-matched-
 usage:
     posthoc.py --inputs DIR --results DIR
         --inputs has NCEI's files, as for matched.py. --results must be a new directory outside the checkout, which has
-        to stay clean.
+        to stay clean. A run that fails removes the directory it made.
         Writes posthoc-v3.4.1.json, constants-calendar-months-v3.4.1.npz, division-0101.csv and
         division-0101.provenance.json. Needs the package source of v3.4.1, newly extracted with ``git archive``, on
         PYTHONPATH (and so no ``-I``). It refuses a package whose Python source has another digest.
@@ -27,6 +27,7 @@ import argparse
 import hashlib
 import io
 import logging
+import shutil
 import sys
 from collections.abc import Sequence
 from functools import partial
@@ -260,13 +261,17 @@ def main(argv: Sequence[str] | None = None) -> None:
         raise SystemExit(f"{arguments.results} exists; name a new directory") from None
     structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.WARNING))
     documents = {RECORD: posthoc_document, EXTRACT_PROVENANCE: extract_document}
-    matched.write_records(
-        {
-            arguments.results / name: partial(document, arguments.inputs, results=arguments.results)
-            for name, document in documents.items()
-        },
-        allow_dirty=False,
-    )
+    try:
+        matched.write_records(
+            {
+                arguments.results / name: partial(document, arguments.inputs, results=arguments.results)
+                for name, document in documents.items()
+            },
+            allow_dirty=False,
+        )
+    except BaseException:  # also Ctrl-C and SystemExit: no series may stay without the record that describes it
+        shutil.rmtree(arguments.results)
+        raise
 
 
 if __name__ == "__main__":

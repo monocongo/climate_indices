@@ -174,4 +174,4 @@ mkdir -p "$RUN/tag" && git archive v3.4.1 src | tar -x -C "$RUN/tag"
 PYTHONPATH="$RUN/tag/src" .venv/bin/python intercomparison/studies/palmer-matched-inputs/posthoc.py --inputs "$NCEI" --results "$RUN/results"
 ```
 
-The script compares the digest of the library's Python source with that of the tag and refuses any other. It also refuses a results directory that exists or that is inside the checkout, so each run needs a new one. It checks the digests of the input files before and after it reads them. Two runs gave identical files.
+The script compares the digest of the library's Python source with that of the tag and refuses any other. It also refuses a results directory that exists or that is inside the checkout, so each run needs a new one. A run that fails removes the directory it made, so that no series stays without the record that describes it. It checks the digests of the input files before and after it reads them. Two runs gave identical files.
