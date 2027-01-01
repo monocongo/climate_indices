@@ -192,7 +192,9 @@ rounding that the paper itself documents, and one count was mis-stated; the tole
 * H4: Table 4's footnote says column 10 is `col 6 + col 7 + col 8 - col 9`, so the printed
   P-hat is the sum of four products each rounded to 0.01. The first-run bound left those four
   roundings out, so June 1933 measured 0.0142 against 0.0066 and missed by 0.0076; the committed
-  bound adds `4 x 0.005`. The audit already confirms the footnote holds.
+  bound adds `4 x 0.005`. The audit already confirms the footnote holds. The first-run bound is exceeded in 8 of
+  the 36 months: June 1932, May, June and August 1933, and March, April, August and September 1934 (May 1933
+  by only 0.00005). Counted post hoc on 2026-12-31; none exceeds the committed bound.
 * H2: the rule above takes only the rounding of the means. The test, committed with the first results,
   also allows for the four-place rounding of the printed coefficient (0.00005). Without it 90 of the 92
   values lie inside, not 91: western Kansas September beta, printed 0.0009, falls below 0.000908. This
@@ -225,6 +227,18 @@ month-to-month check shows that the next month does not use the printed 0.33.
 **The establishment threshold.** On the same Z the Wells recursion is within 0.02 in 735 Kansas
 months. For Iowa the printed X is nearer the pdi.f recursion in 9 of the 19 months where the two
 differ as printed, and in 22 of 32 as corrected. The recursions differ in more than the threshold, so this is not a test of it alone.
+
+**How the Iowa misses are spread.** With the two departures corrected, the 151 months outside 0.02 form 12 runs of
+consecutive months. Five runs of 13 months or longer hold 126 of them; the other seven, of one to eight months, hold 25.
+Counted post hoc on 2026-12-31.
+
+| Run | Months |
+| --- | ---: |
+| September 1930 to May 1933 | 33 |
+| April 1942 to July 1945 | 40 |
+| October 1947 to October 1948 | 13 |
+| August 1958 to August 1960 | 25 |
+| December 1960 to February 1962 | 15 |
 
 **Against the drafts.** The Kansas count equals the draft count. For Iowa the draft gave 236 and 246:
 it used a tolerance of 0.0201, and July 1945 differs by 0.02003.

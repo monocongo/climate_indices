@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "release": "3.4.1",
+  "python": "3.13.18",
+  "numpy": "2.6.0",
+  "end_of_record_overwrite": {
+    "months_of_zero_before": 6,
+    "months": [
+      {
+        "month": 1,
+        "z": -2.0,
+        "pdsi_before_final_write": -0.666667,
+        "pdsi_old_rule": -0.666667,
+        "pdsi_library": -0.666667
+      },
+      {
+        "month": 2,
+        "z": -1.0,
+        "pdsi_before_final_write": -0.931333,
+        "pdsi_old_rule": -0.931333,
+        "pdsi_library": -0.931333
+      },
+      {
+        "month": 3,
+        "z": -1.3,
+        "pdsi_before_final_write": -1.268739,
+        "pdsi_old_rule": -1.268739,
+        "pdsi_library": -1.268739
+      },
+      {
+        "month": 4,
+        "z": -2.0,
+        "pdsi_before_final_write": -1.804726,
+        "pdsi_old_rule": -1.804726,
+        "pdsi_library": -1.804726
+      },
+      {
+        "month": 5,
+        "z": 3.0,
+        "pdsi_before_final_write": 1.0,
+        "pdsi_old_rule": -0.618839,
+        "pdsi_library": 1.0
+      },
+      {
+        "month": 6,
+        "z": 3.0,
+        "pdsi_before_final_write": 1.897,
+        "pdsi_old_rule": 1.897,
+        "pdsi_library": 1.897
+      }
+    ]
+  },
+  "calibration": {
+    "calibration_years": [
+      1931,
+      1990
+    ],
+    "divisions": 344,
+    "calendar_months": 4128,
+    "zero_supply": 0,
+    "zero_mean_departure": 0,
+    "smallest_supply_sum_in": 5.4864,
+    "smallest_mean_departure_in": 0.0939,
+    "smallest_precipitation_sum": {
+      "inches": 1.03,
+      "division": "0404",
+      "calendar_month": 7
+    }
+  },
+  "provenance": {
+    "backend": {
+      "kernel_selection": "per call at execution time; not recorded",
+      "native_extension": "available",
+      "native_version": "0.2.0"
+    },
+    "created": "2026-12-31T23:15:41Z",
+    "inputs": [
+      {
+        "attributes": {
+          "units": "inches"
+        },
+        "checksum": {
+          "algorithm": "sha256",
+          "object": "file",
+          "value": "d4bfc73117c1eb518f639d802fbe18cdc5481ecfe16b731c243389ffb0d0a58c"
+        },
+        "chunked": false,
+        "coordinates": {
+          "time": {
+            "first": "1895-01-01T00:00:00",
+            "last": "2022-12-01T00:00:00",
+            "size": 1536
+          }
+        },
+        "dims": [
+          "time"
+        ],
+        "dtype": "float64",
+        "identifiers": {
+          "dataset_id": "climate_indices/tests/fixture/palmer",
+          "version": "1.2.0"
+        },
+        "role": "precips",
+        "shape": [
+          1536
+        ],
+        "source": {
+          "kind": "local-file",
+          "name": "precips.npy"
+        },
+        "upstream": [],
+        "variable": "precips"
+      },
+      {
+        "attributes": {
+          "units": "inches"
+        },
+        "checksum": {
+          "algorithm": "sha256",
+          "object": "file",
+          "value": "e0a01aa3868416cda1e5a56b941ebc70076fed701a048b6553e4fbf42b7cac9f"
+        },
+        "chunked": false,
+        "coordinates": {
+          "time": {
+            "first": "1895-01-01T00:00:00",
+            "last": "2022-12-01T00:00:00",
+            "size": 1536
+          }
+        },
+        "dims": [
+          "time"
+        ],
+        "dtype": "float64",
+        "identifiers": {
+          "dataset_id": "climate_indices/tests/fixture/palmer",
+          "version": "1.2.0"
+        },
+        "role": "pet",
+        "shape": [
+          1536
+        ],
+        "source": {
+          "kind": "local-file",
+          "name": "pet.npy"
+        },
+        "upstream": [],
+        "variable": "pet"
+      },
+      {
+        "role": "awc",
+        "type": "scalar",
+        "value": 6.0
+      }
+    ],
+    "operation": {
+      "implementation": "climate_indices.drought.palmer.pdsi",
+      "index": "PDSI",
+      "interface": "python"
+    },
+    "parameters": {
+      "awc": "6.0",
+      "calibration_year_final": 1990,
+      "calibration_year_initial": 1931,
+      "data_start_year": 1895,
+      "fitting_params": null
+    },
+    "record_id": "sha256:77d5d34294eae4e2420e7b4a0cd7e5f7b7f2cb6a1fcd6fa18c2f2414d678a72f",
+    "schema": "climate_indices.dataset-provenance",
+    "schema_version": "1.0.0",
+    "software": {
+      "distribution": "climate_indices",
+      "git_commit": "e27bcd9a876d152bc6275bd92c6f976d0b40edc4",
+      "git_commit_source": "build-metadata",
+      "git_dirty": false,
+      "repository_url": "https://github.com/monocongo/climate_indices",
+      "version": "3.4.1"
+    }
+  }
+}

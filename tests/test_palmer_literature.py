@@ -765,6 +765,35 @@ def test_h4_cafec_precipitation_d_and_z_for_western_kansas(python_path: None) ->
         assert abs(float(z[year, month, 0]) - value["z_big_in"]) <= z_bound, tag
 
 
+def test_h4_first_p_hat_bound_is_exceeded_in_eight_months() -> None:
+    """Without the four product roundings the P-hat bound fails in the months the README names (#2048).
+
+    In exact arithmetic on the printed decimals: May 1933 exceeds the bound by 0.00005 only.
+    """
+    coefficients = _region(_rows("table3_coefficients.csv"), "western_kansas")
+    exceeded = {}
+    for row in _rows("table4_moisture_departures_western_kansas.csv"):
+        weights = [Decimal(coefficients[int(row["month"]) - 1][name]) for name in ("alpha", "beta", "gamma", "delta")]
+        inputs = [Decimal(row[name]) for name in ("pe_in", "pr_in", "pro_in", "pl_in")]
+        products = [w * x for w, x in zip(weights, inputs, strict=True)]
+        bound = sum(weights) * Decimal("0.005") + sum(inputs) * Decimal("0.00005")
+        excess = abs(sum(products[:3]) - products[3] - Decimal(row["p_hat_in"])) - bound
+        assert excess <= 4 * Decimal("0.005"), _ym(row)
+        if excess > 0:
+            exceeded[_ym(row)] = excess
+    assert list(exceeded) == [
+        (1932, 6),
+        (1933, 5),
+        (1933, 6),
+        (1933, 8),
+        (1934, 3),
+        (1934, 4),
+        (1934, 8),
+        (1934, 9),
+    ]
+    assert float(exceeded[1933, 5]) == pytest.approx(0.0000475, abs=1e-9)
+
+
 @lru_cache(maxsize=1)
 def _table12_z_series() -> np.ndarray:
     """Z from January 1888: Palmer's stated March 1888 Z = +0.81 (X = +0.27), then Table 12's column 2.
@@ -918,6 +947,24 @@ def test_h7_recursion_on_the_full_tables(
     pdi, _ = _trace(z)
     measured = (printed.size, int((np.abs(pdi - printed) <= X_ATOL).sum()))
     assert measured == counts
+
+
+def test_h7_corrected_iowa_misses_form_twelve_runs() -> None:
+    """The 151 months outside 0.02 are concentrated: five runs of 13 months or longer hold 126 (#2048)."""
+    tags, z, printed = _full_series("central_iowa", _IOWA_CORRECTED)
+    x, _ = _trace(z)
+    missed = np.concatenate([[False], np.abs(x - printed) > X_ATOL, [False]])
+    edges = np.flatnonzero(missed[1:] != missed[:-1]).reshape(-1, 2)  # first month, and the month after the last
+    lengths = np.diff(edges, axis=1).reshape(-1)
+    assert (lengths.size, int(lengths.sum())) == (12, 151)
+    assert [(tags[start], tags[stop - 1], int(stop - start)) for start, stop in edges if stop - start >= 13] == [
+        ((1930, 9), (1933, 5), 33),
+        ((1942, 4), (1945, 7), 40),
+        ((1947, 10), (1948, 10), 13),
+        ((1958, 8), (1960, 8), 25),
+        ((1960, 12), (1962, 2), 15),
+    ]
+    assert sorted(lengths)[:7] == [1, 1, 3, 4, 4, 4, 8]
 
 
 # Months in which Palmer's worksheet steps away from its own recurrence and then carries the step on.
