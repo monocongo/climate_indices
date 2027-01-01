@@ -21,12 +21,14 @@ import numpy as np
 
 START_YEAR, CAL_FIRST, CAL_LAST = 1895, 1931, 1990
 MM_PER_INCH = 25.4
+SERIES_FILE = "series.npz"
 INDEXES = ("pdsi", "phdi", "pmdi", "zindex")
+EARLIER_PALMER = "climate_indices.palmer"  # the module of the three earlier releases
 # run name -> (release, module, function, factor on precipitation and PET, months of input)
 RUNS = {
-    "R1": ("1.0.13", "climate_indices.palmer", "pdsi", 1.0, 1536),
-    "R2": ("2.4.0", "climate_indices.palmer", "pdsi", 1.0, 1536),
-    "R3": ("3.2.0", "climate_indices.palmer", "pdsi", 1.0, 1536),
+    "R1": ("1.0.13", EARLIER_PALMER, "pdsi", 1.0, 1536),
+    "R2": ("2.4.0", EARLIER_PALMER, "pdsi", 1.0, 1536),
+    "R3": ("3.2.0", EARLIER_PALMER, "pdsi", 1.0, 1536),
     "Ref": ("3.4.1", "climate_indices.drought.palmer", "pdsi", 1.0, 1536),
     "Ref-2021": ("3.4.1", "climate_indices.drought.palmer", "pdsi", 1.0, 1524),
     # what the command line of 1.0.13 called: __main__.py line 1164
@@ -132,7 +134,7 @@ def main(run: str, jobs: int) -> None:
                 kept = v.reshape(-1)[: series.shape[2]]
                 series[k, i, : kept.size] = kept
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / "series.npz", divisions=names, **dict(zip(INDEXES, series, strict=True)))
+    np.savez_compressed(out / SERIES_FILE, divisions=names, **dict(zip(INDEXES, series, strict=True)))
     record = {
         "run": run,
         "release": release,

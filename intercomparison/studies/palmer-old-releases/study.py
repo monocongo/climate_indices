@@ -47,6 +47,8 @@ PYTHON = {"1.0.13": "3.10", "2.4.0": "3.12", "3.2.0": "3.12", REFERENCE: "3.12"}
 FIXTURES = ROOT / "tests/fixture/palmer"
 AWC = ROOT / "tests/fixture/palmer_awc.json"
 INDEXES = worker.INDEXES
+WORKER = HERE / "worker.py"
+PROVENANCE_FILE = "provenance.json"
 FULL, MAIN = 1536, 1524
 EXPECTED_LENGTH = {"R1": MAIN, "Ref-2021": MAIN}  # every other run returns the full record
 DROUGHT_EDGES = (-4.0, -3.0, -2.0, -1.0, -0.5)
@@ -100,7 +102,7 @@ def archive_digest(lock: Path) -> str:
         SystemExit: If the lock allows more than one archive.
     """
     entry = re.search(
-        r"^climate-indices==\S+ \\\n((?:    --hash=.*\n)+)", lock.read_text(encoding="utf-8"), re.MULTILINE
+        r"^climate-indices==\S+ \\\n((?: {4}--hash=.*\n)+)", lock.read_text(encoding="utf-8"), re.MULTILINE
     )
     digests = re.findall(r"sha256:([0-9a-f]{64})", entry[1]) if entry else []
     if len(digests) != 1:
@@ -208,7 +210,8 @@ def run(release: str, work: Path, jobs: int) -> None:
     np.savez(work / "inputs.npz", divisions=np.array(divisions), precips=precips, pet=pet, awc=awc)
     for name in names:
         out = work / name
-        call([str(python), str(HERE / "worker.py"), name, "--jobs", str(jobs)], out / "run.log")
+        # -I keeps the directory of worker.py, which is in the checkout, out of the import path
+        call([str(python), "-I", str(WORKER), name, "--jobs", str(jobs)], out / "run.log")
         measured = json.loads((out / "worker.json").read_text(encoding="utf-8"))
         if _provenance.snapshot(ROOT) != started:
             raise SystemExit("the checkout changed during the run")
@@ -218,12 +221,12 @@ def run(release: str, work: Path, jobs: int) -> None:
             "preregistration": tag,
             "archive_sha256": archive,
             "lock_sha256": _sha256(lock),
-            "worker_sha256": _sha256(HERE / "worker.py"),
+            "worker_sha256": _sha256(WORKER),
             "inputs": consumed,
             "calibration_years": [worker.CAL_FIRST, worker.CAL_LAST],
-            "series_sha256": _sha256(out / "series.npz"),
+            "series_sha256": _sha256(out / worker.SERIES_FILE),
         }
-        worker.write_json(out / "provenance.json", record)
+        worker.write_json(out / PROVENANCE_FILE, record)
         print(f"{name}: {len(divisions) - len(measured['errors'])} of {len(divisions)} divisions")
 
 
@@ -383,7 +386,7 @@ def score(runs: Mapping[str, Series], divisions: list[str], pet: np.ndarray) -> 
         pet: The PET of each division, (division, month).
 
     Returns:
-        The runs that are absent, the alignment, the comparisons and the verdicts.
+        The runs that were not given, the alignment, the comparisons and the verdicts.
 
     Raises:
         SystemExit: If 1.0.13 is not aligned with the reference.
@@ -425,7 +428,7 @@ def check_provenance(name: str, record: Mapping[str, Any], inputs: Mapping[str, 
     expected = {
         "inputs": inputs,
         "lock_sha256": _sha256(HERE / "locks" / f"{release}.txt"),
-        "worker_sha256": _sha256(HERE / "worker.py"),
+        "worker_sha256": _sha256(WORKER),
     }
     if release != REFERENCE:
         expected["preregistration"] = tag
@@ -434,8 +437,10 @@ def check_provenance(name: str, record: Mapping[str, Any], inputs: Mapping[str, 
             raise SystemExit(f"{name}: {field} is not that of this checkout; run release {release} again")
 
 
-def load_runs(work: Path, divisions: list[str], tag: object = None) -> tuple[dict[str, Series], dict[str, Any]]:
-    """Load each run that is present.
+def load_runs(
+    work: Path, divisions: list[str], tag: object = None
+) -> tuple[dict[str, Series], dict[str, Any], dict[str, list[int]]]:
+    """Load each run that is present, except every run of an earlier release with an unexpected length.
 
     Args:
         work: The work directory.
@@ -443,30 +448,36 @@ def load_runs(work: Path, divisions: list[str], tag: object = None) -> tuple[dic
         tag: This checkout's pre-registration tag and commit.
 
     Returns:
-        The series and the provenance, by run.
+        The series and the provenance, by run, and the lengths of each run that has an unexpected one.
 
     Raises:
-        SystemExit: If a file changed after the run, a length is unexpected, or the provenance differs.
+        SystemExit: If a file changed after the run, the provenance differs, or a reference run has an
+            unexpected length.
     """
     runs: dict[str, Series] = {}
     provenance: dict[str, Any] = {}
+    unexpected: dict[str, list[int]] = {}
     inputs = input_checksums(divisions)
     for name in worker.RUNS:
-        record = work / name / "provenance.json"
+        record = work / name / PROVENANCE_FILE
         if not record.exists():
             continue
         provenance[name] = json.loads(record.read_text(encoding="utf-8"))
         check_provenance(name, provenance[name], inputs, tag)
-        if _sha256(work / name / "series.npz") != provenance[name]["series_sha256"]:
+        if _sha256(work / name / worker.SERIES_FILE) != provenance[name]["series_sha256"]:
             raise SystemExit(f"{name}: series.npz is not the file that the run wrote")
         wanted = [EXPECTED_LENGTH.get(name, FULL)]
         if provenance[name]["output_lengths"] not in (wanted, []):
-            raise SystemExit(f"{name}: returned {provenance[name]['output_lengths']} months, expected {wanted}")
-        with np.load(work / name / "series.npz") as data:
+            if worker.RUNS[name][0] == REFERENCE:
+                raise SystemExit(f"{name}: returned {provenance[name]['output_lengths']} months, expected {wanted}")
+            unexpected[name] = provenance[name]["output_lengths"]
+            continue
+        with np.load(work / name / worker.SERIES_FILE) as data:
             if data["divisions"].tolist() != divisions:
                 raise SystemExit(f"{name}: the divisions differ from the fixtures")
             runs[name] = {i: data[i] for i in INDEXES}
-    return runs, provenance
+    stopped = {worker.RUNS[name][0] for name in unexpected}
+    return {n: r for n, r in runs.items() if worker.RUNS[n][0] not in stopped}, provenance, unexpected
 
 
 def check_reference(runs: Mapping[str, Series], divisions: list[str]) -> float:
@@ -504,9 +515,9 @@ def write_results(work: Path) -> None:
         work: The work directory.
     """
     divisions, _, pet, _ = load_inputs()
-    earlier = any((work / name / "provenance.json").exists() for name in ("R1", "R2", "R3", "U-mm", "U-in"))
+    earlier = any((work / name / PROVENANCE_FILE).exists() for name in ("R1", "R2", "R3", "U-mm", "U-in"))
     tag = _provenance.preregistration(ROOT, TAG if earlier else None)
-    runs, provenance = load_runs(work, divisions, tag)
+    runs, provenance, unexpected = load_runs(work, divisions, tag)
     failures = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted((work / "failures").glob("*.json"))}
     document = {
         "protocol": "1.1.0",
@@ -515,6 +526,9 @@ def write_results(work: Path) -> None:
         "seed": SEED,
         "reference_against_committed_outputs": check_reference(runs, divisions),
         **score(runs, divisions, pet),
+        "not_run": sorted(set(worker.RUNS) - set(provenance)),
+        # the protocol stops the scoring of a release with an unexpected length until an amendment explains it
+        "unexpected_lengths": unexpected,
         "failures": failures,
         "inputs": input_checksums(divisions),
         # the inputs are the same for every run, which load_runs checked
