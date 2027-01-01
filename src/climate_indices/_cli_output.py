@@ -41,6 +41,9 @@ _INT16_FILL = -32768
 # packing chosen here, e.g. an old int16 ``scale_factor`` applied to widened data
 _STALE_ENCODING_KEYS = ("dtype", "scale_factor", "add_offset", "_FillValue", "missing_value")
 
+# compression filters that netCDF4 reports for an opened file and h5netcdf cannot write
+_NETCDF4_ONLY_FILTERS = ("szip", "bzip2", "blosc", "zstd")
+
 
 def build_index_attrs(
     source: xr.DataArray,
@@ -184,6 +187,17 @@ def hdf5_engine() -> Literal["h5netcdf", "netcdf4"]:
     return "h5netcdf"
 
 
+def _drop_netcdf4_only_filters(obj: xr.Dataset | xr.DataArray) -> None:
+    """Clear, in place, the compression of each coordinate that h5netcdf cannot compress the same way.
+
+    A coordinate keeps the encoding of the input file, and netCDF4 knows more filters than h5netcdf.
+    """
+    for coordinate in obj.coords.values():
+        if any(coordinate.encoding.get(name) for name in _NETCDF4_ONLY_FILTERS):
+            for key in (*_NETCDF4_ONLY_FILTERS, "complevel"):
+                coordinate.encoding.pop(key, None)
+
+
 def write_netcdf_atomic(
     obj: xr.Dataset | xr.DataArray,
     output_file: str,
@@ -211,11 +225,16 @@ def write_netcdf_atomic(
     os.close(file_descriptor)
     try:
         if pack:
+            # xarray's default writer falls back to scipy without netCDF4, which rejects zlib.
+            engine = engine or hdf5_engine()
+        if engine == "h5netcdf":
+            obj = obj.copy(deep=False)
+            _drop_netcdf4_only_filters(obj)
+        if pack:
             dataset = (obj.to_dataset() if isinstance(obj, xr.DataArray) else obj).copy(deep=False)
             encoding = choose_netcdf_encoding(dataset)
             _store_bounds_in_storage_units(dataset, encoding)
-            # xarray's default writer falls back to scipy without netCDF4, which rejects zlib.
-            dataset.to_netcdf(temporary_file, engine=engine or hdf5_engine(), encoding=encoding)
+            dataset.to_netcdf(temporary_file, engine=engine, encoding=encoding)
         else:
             obj.to_netcdf(temporary_file, engine=engine)
         Path(temporary_file).replace(output_file)

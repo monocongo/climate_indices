@@ -504,3 +504,39 @@ def test_writing_without_packing_keeps_the_default_encoding(tmp_path) -> None:
     with xr.open_dataset(path, engine="h5netcdf", mask_and_scale=False) as written:
         assert written["z"].dtype == np.dtype("float64")
         np.testing.assert_array_equal(written["z"].values, values)
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {"szip": {"coding": "nn", "pixels_per_block": 8}},
+        {"bzip2": True, "complevel": 4},
+        {"blosc": {"compressor": "blosc_lz4", "shuffle": 1}, "complevel": 4},
+        {"zstd": True, "complevel": 4},
+    ],
+    ids=lambda filters: next(iter(filters)),
+)
+@pytest.mark.parametrize("pack", [False, True])
+def test_a_coordinate_filter_that_h5netcdf_cannot_write_is_dropped(tmp_path, filters, pack) -> None:
+    # the encoding that xarray reads with netCDF4, as the output's coordinate inherits it
+    pytest.importorskip("h5py")
+    inherited = {"zlib": False, "shuffle": True, "chunksizes": (12,), **filters}
+    grid = _grid(np.zeros((2, 3, 24))).assign_coords(time=np.arange(24))
+    grid["time"].encoding.update(inherited)
+    path = tmp_path / "o.nc"
+    _cli_output.write_netcdf_atomic(grid, str(path), engine="h5netcdf", pack=pack)
+    with xr.open_dataset(path, engine="h5netcdf") as written:
+        assert written["time"].encoding["chunksizes"] == (12,)
+        np.testing.assert_array_equal(written["time"].values, grid["time"].values)
+    assert grid["time"].encoding.items() >= inherited.items()  # the caller's object is left alone
+
+
+def test_a_zlib_coordinate_stays_compressed(tmp_path) -> None:
+    pytest.importorskip("h5py")
+    grid = _grid(np.zeros((2, 3, 24))).assign_coords(time=np.arange(24))
+    grid["time"].encoding.update(zlib=True, complevel=5, chunksizes=(12,))
+    path = tmp_path / "o.nc"
+    _cli_output.write_netcdf_atomic(grid, str(path), engine="h5netcdf")
+    with xr.open_dataset(path, engine="h5netcdf") as written:
+        assert written["time"].encoding["zlib"]
+        assert written["time"].encoding["complevel"] == 5
