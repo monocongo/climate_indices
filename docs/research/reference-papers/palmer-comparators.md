@@ -459,11 +459,18 @@ Searched on 2027-01-01. None of these pages links to code that computes the grid
   [tools](https://www.climatologylab.org/tools.html)
 - drought.gov, [U.S. Gridded PDSI from gridMET](https://www.drought.gov/data-maps-tools/us-gridded-palmer-drought-severity-index-pdsi-gridmet)
 - Google Earth Engine, [GRIDMET/DROUGHT](https://developers.google.com/earth-engine/datasets/catalog/GRIDMET_DROUGHT)
-- the [data directory](https://www.northwestknowledge.net/metdata/data/) at Northwest Knowledge Network
-- three web searches for gridMET with "PDSI" and "source code", "GitHub", "MATLAB" or "Python"
+- the [data directory](https://www.northwestknowledge.net/metdata/data/) and the
+  [THREDDS catalog](http://thredds.northwestknowledge.net:8080/thredds/reacch_climate_MET_aggregated_catalog.html)
+  at Northwest Knowledge Network, which hold the PDSI and Z-Index data
+- the ten results of each of three web searches: `gridMET pentad PDSI source code GitHub`, `gridMET
+  Palmer Drought Severity Index MATLAB code Abatzoglou` and `gridMET PDSI calculation Python code 5-day
+  Z-index 0.9828`
 
-The THREDDS catalog and the list of the author's GitHub repositories could not be opened. Apart from
-`WATERBALANCE`, the author's repositories were not searched.
+The GitHub account `abatz`, whose profile links to the Climatology Lab, has nine public repositories.
+We searched the file names and contents of every branch of all nine for "palmer" and "pdsi". Apart
+from `WATERBALANCE`, only two contain either word: `WebInterface`, in descriptions and in the display
+of existing PDSI data, and `VIC`, a fork, in the names of weather stations. Code that uses neither
+word would have been missed.
 
 The method is described, by drought.gov: a modified Palmer formula with reference evapotranspiration
 and precipitation from gridMET and a STATSGO soil capacity; a Z-Index from blocks of six 5-day
