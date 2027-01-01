@@ -392,9 +392,11 @@ Checked on 2027-01-01, except where a row gives another date.
 
 *Read.* The import and the call are in `terraclimate.py`. `climate_indices` is not in the project's
 declared dependencies. We searched every commit of `pyproject.toml`, `setup.py`, `requirements.txt`,
-`dev-requirements.txt`, `pixi.lock` and the three conda environment files for `climate_indices` and
-`climate-indices`, and found neither. Only `setup.cfg` named it, from 2020-11-11 (`c26ede8`) to
-2024-01-31 (`0d8508c`), in a list for sorting imports that has no versions. The call was added on 2020-11-25 (`ef6c120`) and the limit of ±16 on 2021-04-15 (`0439631`).
+`dev-requirements.txt`, `pixi.lock`, `ci/environment.yaml`, `docs/environment.yml` and
+`envs/python-notebook/environment.yml` for `climate_indices` and `climate-indices`, and found neither.
+Only `setup.cfg` named it, from 2020-11-11 (`c26ede8`) to 2024-01-31 (`0d8508c`), in a list for
+sorting imports that has no versions. The call was added on 2020-11-25 (`ef6c120`) and the limit of
+±16 on 2021-04-15 (`0439631`).
 
 *Inferred.* Release 1.0.9 (2020-02-11) was the newest on PyPI during those months; 1.0.10 came on
 2021-11-05. The wrapper was therefore probably written against 1.0.9. Nothing in the repository
