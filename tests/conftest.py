@@ -51,7 +51,7 @@ def import_native() -> ModuleType:
 
 @contextmanager
 def preserved_logging_state() -> Iterator[None]:
-    """Restore structlog, the root logger and logging_config's flags after a test reconfigures them.
+    """Restore structlog, the root logger, the logger class and logging_config's flags after a test reconfigures them.
 
     Keep explicit configuration in one test from affecting the next.
     """
@@ -62,6 +62,7 @@ def preserved_logging_state() -> Iterator[None]:
     explicit_config_owner = logging_config._EXPLICIT_CONFIG_OWNER
     handlers = root.handlers[:]
     level = root.level
+    logger_class = logging.getLoggerClass()
     try:
         yield
     finally:
@@ -73,6 +74,7 @@ def preserved_logging_state() -> Iterator[None]:
         logging_config._EXPLICIT_CONFIG_OWNER = explicit_config_owner
         root.handlers = handlers
         root.setLevel(level)
+        logging.setLoggerClass(logger_class)
 
 
 @pytest.fixture
