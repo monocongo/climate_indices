@@ -52,6 +52,8 @@ including an assigned session branch:
 - Never attribute work to an AI model, agent, or coding tool. Commits carry no
   `Co-Authored-By`, `Generated-by`, or session trailers naming one, and PR bodies,
   issue text, and review comments carry no "Generated with" line or footer.
+  Cloud sessions add a footer, and a "Requested by" header on PRs, each time they save a
+  post; `.github/workflows/strip-attribution.yml` removes both from `monocongo`'s posts.
 - These rules cover branches, commits, pull requests, issues, and review
   comments; they do not limit the AI-use disclosure a journal requires (see
   [`disclosures.md`](docs/research/reference-papers/disclosures.md)).
