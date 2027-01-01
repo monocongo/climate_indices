@@ -119,7 +119,7 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
     study.git(tmp_path, "init", "-q")
     study.git(tmp_path, "add", "input")
-    study.git(tmp_path, *identity, "commit", "-q", "-m", "tag")
+    study.git(tmp_path, *identity, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "tag")
     monkeypatch.setattr(study, "TAG_COMMIT", study.git(tmp_path, "rev-parse", "HEAD").strip())
     monkeypatch.setattr(study, "PINNED", ("input",))
     return tmp_path
@@ -157,6 +157,22 @@ def test_a_changed_input_is_refused_even_when_git_assumes_it_unchanged(checkout:
         study.verify_checkout(checkout)
 
 
+def test_a_clean_filter_does_not_hide_a_change(checkout: Path) -> None:
+    (checkout / ".git/info").mkdir(exist_ok=True)
+    (checkout / ".git/info/attributes").write_text("*.txt filter=x\n", encoding="utf-8")
+    study.git(checkout, "config", "filter.x.clean", "echo 1")  # git would hash every text file as the tag's "1"
+    (checkout / "input/z.txt").write_text("2\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="differs from v3.4.1"):
+        study.verify_checkout(checkout)
+
+
+def test_git_reads_the_named_repository_and_not_one_from_the_environment(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GIT_DIR", str(checkout / "no-such-repository"))
+    assert study.git(checkout, "rev-parse", "HEAD").strip() == study.TAG_COMMIT
+
+
 def test_another_revision_is_refused(checkout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(study, "TAG_COMMIT", "0" * 40)
     with pytest.raises(SystemExit, match="not at v3.4.1"):
@@ -172,6 +188,20 @@ def test_a_failed_git_query_is_not_a_clean_harness(failing: str, monkeypatch: py
     monkeypatch.setattr(study.subprocess, "run", run)
     with pytest.raises(SystemExit, match=f"git {failing} failed .* not a git repository"):
         study.harness_commit(allow_dirty=False)
+
+
+def test_an_uncommitted_harness_is_refused_or_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[str] = []
+
+    def git(_: Path, *arguments: str) -> str:
+        asked.extend(arguments)
+        return " M file\n" if arguments[0] == "status" else "c0ffee\n"
+
+    monkeypatch.setattr(study, "git", git)
+    with pytest.raises(SystemExit, match="commit this script and contract.py first"):
+        study.harness_commit(allow_dirty=False)
+    assert study.harness_commit(allow_dirty=True) == {"git_commit": "c0ffee", "git_dirty": True}
+    assert {str(STUDY / "categories.py"), str(ROOT / "intercomparison/contract.py"), str(STORED)} <= set(asked)
 
 
 def test_an_edited_baseline_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stored: dict[str, Any]) -> None:

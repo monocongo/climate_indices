@@ -1,9 +1,9 @@
 """Category changes, single-rule episodes and two traces for the ``pdi.f`` and Wells recursions (issue 2046, post hoc).
 
 The study it extends is ``docs/research/reference-papers/palmer-recursion-divergence.md`` (REFIMPL-29). Its scripts and
-the Wells recursion were removed after v3.4.1 (issue 1765), so this script runs in a checkout of that tag and calls the
-study's own functions there. It refuses a checkout whose recursion modules, study script or inputs differ from the tag,
-and it stops, writing nothing, unless the run first gives every value the study stored for the tag.
+the Wells recursion were removed after v3.4.1 (issue 1765), so this script runs against a checkout of that tag and calls
+the study's own functions there. It refuses a checkout whose package, study script or inputs differ from the tag, and it
+stops, writing nothing, unless the run first gives the stored values that issue 2046 lists.
 
 The registered hypotheses and their verdicts are not touched: every result here was chosen after they were known.
 
@@ -17,11 +17,13 @@ Writes results/categories.json (about 3 minutes).
 from __future__ import annotations
 
 import argparse
+import atexit
 import hashlib
 import importlib
 import json
 import os
 import platform
+import shutil
 import subprocess  # nosec B404 # git, with literal arguments and no shell
 import sys
 import tempfile
@@ -42,7 +44,7 @@ STORED_SHA256 = "430f1cd9d0e142fb329451e1f3b4350aebea0c3e833b20aa9a191cc87210276
 TAG_COMMIT = "e27bcd9a876d152bc6275bd92c6f976d0b40edc4"  # v3.4.1
 MODULES = ("_palmer_pdi", "_palmer_wells", "_palmer_duration", "_palmer_common")
 PINNED = (
-    *(f"src/climate_indices/drought/{name}.py" for name in MODULES),
+    "src/climate_indices",  # importing the recursion modules runs the package around them too
     "scripts/characterize_palmer_recursion_divergence.py",
     "tests/fixture/palmer",
     "tests/fixture/nclimdiv",
@@ -85,15 +87,25 @@ def month_name(index: int) -> str:
     return f"{START_YEAR + index // 12}-{index % 12 + 1:02d}"
 
 
-def git(directory: Path, *arguments: str, stdin: str | None = None) -> str:
+def git(directory: Path, *arguments: str) -> str:
     """What git prints, or a stop with git's own error."""
-    environment = os.environ | {"GIT_NO_REPLACE_OBJECTS": "1"}  # a replacement ref could alter the tag's tree
+    # GIT_DIR, GIT_WORK_TREE and friends would point git at another repository
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    environment["GIT_NO_REPLACE_OBJECTS"] = "1"  # a replacement ref could alter the tag's tree
     proc = subprocess.run(  # nosec B603 B607 # literal arguments, no shell
-        ["git", *arguments], cwd=directory, env=environment, input=stdin, capture_output=True, text=True, check=False
+        ["git", *arguments], cwd=directory, env=environment, capture_output=True, text=True, check=False
     )
     if proc.returncode != 0:
         raise SystemExit(f"git {arguments[0]} failed in {directory}: {proc.stderr.strip()}")
     return proc.stdout
+
+
+def blob_id(path: Path) -> str:
+    """Git's object id of the file as it is on disk, without the clean filters that a checkout can configure."""
+    data = path.read_bytes()
+    if path.suffix != ".npy":  # git may have given a text file CRLF line ends
+        data = data.replace(b"\r\n", b"\n")
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
 
 
 def verify_checkout(checkout: Path) -> None:
@@ -104,14 +116,11 @@ def verify_checkout(checkout: Path) -> None:
     head = git(checkout, "rev-parse", "HEAD").strip()
     if head != TAG_COMMIT:
         raise SystemExit(f"{checkout} is at {head}, not at v3.4.1 ({TAG_COMMIT})")
-    listed = [line.split("\t", 1) for line in git(checkout, "ls-tree", "-r", TAG_COMMIT, "--", *PINNED).splitlines()]
-    paths = [path for _, path in listed]
-    for path in paths:
+    for line in git(checkout, "ls-tree", "-r", TAG_COMMIT, "--", *PINNED).splitlines():
+        entry, path = line.split("\t", 1)
         if not (checkout / path).is_file():
             raise SystemExit(f"{path} is missing from {checkout}")
-    hashes = git(checkout, "hash-object", "--stdin-paths", stdin="".join(f"{path}\n" for path in paths)).split()
-    for (entry, path), found in zip(listed, hashes, strict=True):
-        if entry.split()[2] != found:
+        if entry.split()[2] != blob_id(checkout / path):
             raise SystemExit(f"{path} in {checkout} differs from v3.4.1 ({TAG_COMMIT})")
 
 
@@ -128,6 +137,7 @@ def load_study(checkout: Path) -> Any:
     """The study's module from the checkout, after checking that it runs the checkout's recursion modules."""
     verify_checkout(checkout)
     sys.pycache_prefix = tempfile.mkdtemp()  # compile the checked sources; do not read bytecode cached in the checkout
+    atexit.register(shutil.rmtree, sys.pycache_prefix, ignore_errors=True)
     sys.path.insert(0, str(checkout / "scripts"))
     study = importlib.import_module("characterize_palmer_recursion_divergence")
     for name in MODULES:
@@ -319,9 +329,10 @@ def compute(study: Any, stored: dict[str, Any]) -> dict[str, Any]:
 
 def harness_commit(allow_dirty: bool) -> dict[str, Any]:
     commit = git(ROOT, "rev-parse", "HEAD").strip()
-    dirty = bool(git(ROOT, "status", "--porcelain", "--", str(Path(__file__).resolve()), str(STORED)).strip())
+    sources = (str(Path(name).resolve()) for name in (__file__, str(contract.__file__), STORED))
+    dirty = bool(git(ROOT, "status", "--porcelain", "--", *sources).strip())
     if dirty and not allow_dirty:
-        raise SystemExit("commit this script first, or pass --allow-dirty with --out for a trial run")
+        raise SystemExit("commit this script and contract.py first, or pass --allow-dirty with --out for a trial run")
     return {"git_commit": commit, "git_dirty": dirty}
 
 
