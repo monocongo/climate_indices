@@ -415,11 +415,13 @@ recipe below is ours.
   function name differs from the file name; it uses the file name. It also warns, about 48,000 times,
   of a "Matlab-style short-circuit operation" for the operator `&` in `PDSIr.m` and `gettingout.m`.
 
-To repeat the second run from the root of this repository, set `UP` to a checkout of the commit above
-and `W` to an empty directory, both as absolute paths. Without the two functions in `trial.m`, the
-same commands give the first result.
+To repeat the second run from the root of this repository, set `UP` and `W` to two new directories, as
+absolute paths. Without the two functions in `trial.m`, the same commands give the first result.
 
 ```bash
+git clone https://github.com/abatz/WATERBALANCE.git "$UP"
+git -C "$UP" checkout --detach c42dc14d437eab37a6c7f8b5fe983b5c8fa4ca1b
+mkdir -p "$W"
 uv run python - "$W" <<'EOF'
 import sys
 import numpy as np
