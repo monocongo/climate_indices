@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import logging
 import multiprocessing
+
+import dask
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -2949,16 +2951,19 @@ def process_climate_indices(
         elif arguments.multiprocessing == "all":
             processes = multiprocessing.cpu_count()
         else:  # default ("all_but_one")
-            processes = multiprocessing.cpu_count() - 1
+            processes = max(1, multiprocessing.cpu_count() - 1)
 
         # a fresh transport per invocation, so result storage retained from an
         # earlier invocation in this process (with a possibly incompatible
         # shape) is never reused
         transport = Transport(processes)
 
-        # run every index behind the --index value, in pipeline order
-        for handler in _handlers_for_index(arguments.index):
-            handler.run(arguments, input_type, transport)
+        # apply the same worker limit to Dask-backed xarray indices as well as
+        # the multiprocessing.Pool indices driven through Transport
+        with dask.config.set({"num_workers": processes}):
+            # run every index behind the --index value, in pipeline order
+            for handler in _handlers_for_index(arguments.index):
+                handler.run(arguments, input_type, transport)
 
     except Exception:
         _logger.exception("Failed to complete", exc_info=True)

@@ -1,3 +1,4 @@
+from pathlib import Path
 """Tests for the CLI's per-index registrations in ``climate_indices.__main__``.
 
 Each ``--index`` value maps onto a pipeline of registered indices, and each
@@ -585,3 +586,70 @@ def test_a_replaced_inputs_file_keeps_its_mutual_exclusion_message():
         cli_main.main(argv)
 
     assert str(error.value) == "Both precipitation and PE files were specified, only one of these should be provided"
+
+
+def test_process_climate_indices_applies_multiprocessing_to_dask_num_workers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """--multiprocessing sets dask num_workers for xarray/Dask-backed CLI indices (#2088)."""
+    import dask
+
+    observed_workers: list[int | None] = []
+
+    class _FakeHandler:
+        def run(self, arguments: argparse.Namespace, input_type: object, transport: object) -> None:
+            observed_workers.append(dask.config.get("num_workers", None))
+
+    monkeypatch.setattr(cli_main, "_validate_args", lambda _args: "daily")
+    monkeypatch.setattr(cli_main, "_handlers_for_index", lambda _idx: (_FakeHandler(),))
+    monkeypatch.setattr(cli_main.multiprocessing, "cpu_count", lambda: 8)
+
+    prior = dask.config.get("num_workers", None)
+    for mode, expected in [("single", 1), ("all_but_one", 7), ("all", 8)]:
+        observed_workers.clear()
+        cli_main.process_climate_indices(argparse.Namespace(index="api", multiprocessing=mode))
+        assert observed_workers == [expected]
+        assert dask.config.get("num_workers", None) == prior
+
+
+def test_cli_api_multiprocessing_single_uses_one_dask_thread(tmp_path: Path) -> None:
+    """Running a Dask-backed CLI index with --multiprocessing single uses a single worker thread."""
+    import dask
+    import numpy as np
+    import xarray as xr
+    from dask.callbacks import Callback
+
+    inp = tmp_path / "input.nc"
+    out = tmp_path / "out"
+    time = xr.date_range("2008-01-01", "2021-12-31", freq="D")
+    values = np.random.default_rng(0).gamma(0.5, 8.0, (8, 8, time.size)).astype("float32")
+    xr.Dataset(
+        {"prcp": (("lat", "lon", "time"), values, {"units": "mm"})},
+        {"lat": np.arange(30.0, 38.0), "lon": np.arange(-100.0, -92.0), "time": time},
+    ).to_netcdf(inp, encoding={"prcp": {"chunksizes": (2, 2, time.size)}})
+
+    threads: set[object] = set()
+    with (
+        dask.config.set({"array.chunk-size": "300KiB"}),
+        Callback(posttask=lambda key, result, dsk, state, worker: threads.add(worker)),
+    ):
+        cli_main.main(
+            [
+                "--index",
+                "api",
+                "--api_k",
+                "0.9",
+                "--periodicity",
+                "daily",
+                "--multiprocessing",
+                "single",
+                "--netcdf_precip",
+                str(inp),
+                "--var_name_precip",
+                "prcp",
+                "--output_file_base",
+                str(out),
+            ]
+        )
+
+    assert len(threads) == 1
