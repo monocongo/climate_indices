@@ -17,6 +17,8 @@ before the fix, ``_parallel_process()`` raised ``ValueError`` for every CLI
 Palmers invocation and wrote no output.
 """
 
+import inspect
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -211,6 +213,21 @@ def test_module_entry_point_finishes_with_worker_processes(tmp_path, precips_mm_
             xr.open_dataset(tmp_path / f"module_{name}.nc") as module,
         ):
             np.testing.assert_array_equal(module[name].values, single[name].values)
+
+
+def test_file_run_by_its_path_keeps_its_own_main(tmp_path, monkeypatch, capsys):
+    """Running a copy of ``__main__.py`` by its path runs that copy, not the installed package."""
+    source = Path(inspect.getfile(main)).read_text(encoding="utf-8")
+    edited = source.replace("argparse.ArgumentParser()", 'argparse.ArgumentParser(prog="edited-copy")')
+    assert edited != source
+    copy = tmp_path / "__main__.py"
+    copy.write_text(edited, encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", [str(copy), "--help"])
+
+    with pytest.raises(SystemExit):
+        runpy.run_path(str(copy), run_name="__main__")
+
+    assert "edited-copy" in capsys.readouterr().out
 
 
 def test_pack_flag_is_opt_in_and_packs_spi_to_int16(tmp_path, precips_mm_monthly):
