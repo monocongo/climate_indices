@@ -175,7 +175,8 @@ def test_the_stored_result_of_pdi_f_is_that_of_the_study():
     }
     assert f"on {study['divisions']} divisions, 1895 to 2022," in text
     assert f"There are {study['divisions'] * 128 * 12:,} months" in text
-    assert f"more than {study['tolerance']:.6f} apart" in text
+    assert study["tolerance"] == 1e-6
+    assert "more than 0.000001 apart" in text
 
 
 def test_the_stored_outputs_are_those_of_the_release():
@@ -198,7 +199,9 @@ def test_the_stored_tables_are_those_that_the_cells_compute(namespace):
         if not hasattr(shown, "columns") or len(shown) > 60:  # a long table is stored with its middle left out
             continue
         (html,) = ("".join(output["data"]["text/html"]) for output in cell["outputs"] if "data" in output)
-        stored = [float(value) for value in re.findall(r"<td>([^<]*)</td>", html)]
-        np.testing.assert_allclose(stored, shown.to_numpy(dtype=float).ravel(), rtol=0, atol=0.011)  # two decimals
+        stored = re.findall(r"<td>([^<]*)</td>", html)
+        for value, computed in zip(stored, shown.to_numpy(dtype=float).ravel(), strict=True):
+            decimals = len(value.partition(".")[2])
+            assert abs(float(value) - computed) <= (1.1 * 10**-decimals if decimals else 0), (value, computed)
         compared += 1
     assert compared == 5
