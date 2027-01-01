@@ -1,0 +1,21 @@
+{
+  "provisional_end": {
+    "months_over_0.05": 283,
+    "divisions_over_0.05": 95,
+    "largest": 6.012829417602682
+  },
+  "against_ref_2021_over_0.005": {
+    "months": 905,
+    "divisions": 72,
+    "divisions_without_a_z_change": 24,
+    "months_without_a_z_change": 186,
+    "largest_without_a_z_change": 0.6576875687834467
+  },
+  "against_ref_2021_over_0.05": {
+    "months": 199,
+    "divisions": 41,
+    "divisions_without_a_z_change": 11,
+    "months_without_a_z_change": 34,
+    "largest_without_a_z_change": 0.6576875687834467
+  }
+}
