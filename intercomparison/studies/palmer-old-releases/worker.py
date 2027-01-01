@@ -1,13 +1,15 @@
 """Call one release of climate_indices on every division; ``study.py run`` starts this in that release's environment.
 
 It imports NumPy, the standard library and the release under test, and nothing from the checkout.
-A division that raises is recorded and the others still run.
+A division that raises is recorded and the others still run. It reads ``inputs.npz`` in the current
+directory and writes to the run's own directory there, so it takes no path from the command line.
 
-usage: worker.py <release> <run name> <inputs.npz> <output directory>
+usage: worker.py {R1,R2,R3,Ref,Ref-2021,U-mm,U-in}
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import platform
@@ -54,14 +56,16 @@ def division(task: tuple[str, str, np.ndarray, np.ndarray, float]) -> tuple[str,
         return name, None, f"{type(error).__name__}: {error}"
 
 
-def main(release: str, run: str, inputs: Path, out: Path) -> None:
+def main(run: str) -> None:
     """Run every division and write ``series.npz`` and ``worker.json``."""
-    if RUNS[run][0] != release or metadata.version("climate-indices") != release:
-        raise SystemExit(f"{run} needs climate-indices {RUNS[run][0]}; found {metadata.version('climate-indices')}")
+    release = RUNS[run][0]
+    if metadata.version("climate-indices") != release:
+        raise SystemExit(f"{run} needs climate-indices {release}; found {metadata.version('climate-indices')}")
     package = Path(str(import_module("climate_indices").__file__)).resolve()
     if not package.is_relative_to(Path(sys.prefix).resolve()):
         raise SystemExit(f"climate_indices was imported from {package}, outside this environment")
-    with np.load(inputs) as data:
+    out = Path(next(name for name in RUNS if name == run))
+    with np.load("inputs.npz") as data:
         names, precips, pet, awc = (data[key] for key in ("divisions", "precips", "pet", "awc"))
     tasks = [(run, str(n), precips[i], pet[i], float(awc[i])) for i, n in enumerate(names)]
     series = np.full((len(INDEXES), len(tasks), precips.shape[1]), np.nan)
@@ -95,4 +99,6 @@ def main(release: str, run: str, inputs: Path, out: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", choices=RUNS)
+    main(parser.parse_args().run)

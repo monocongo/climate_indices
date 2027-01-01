@@ -111,15 +111,14 @@ def run(release: str, work: Path) -> None:
     ):
         subprocess.run(command, check=True, env=clean, cwd=work)  # nosec B603 # fixed arguments, no shell
     divisions, precips, pet, awc = load_inputs()
-    inputs = work / "inputs.npz"
-    np.savez(inputs, divisions=np.array(divisions), precips=precips, pet=pet, awc=awc)
+    np.savez(work / "inputs.npz", divisions=np.array(divisions), precips=precips, pet=pet, awc=awc)
     for name in (n for n, spec in worker.RUNS.items() if spec[0] == release):
         out = work / name
         shutil.rmtree(out, ignore_errors=True)
         out.mkdir()
         with (out / "run.log").open("w") as log:
             subprocess.run(  # nosec B603 # fixed arguments, no shell
-                [str(python), str(HERE / "worker.py"), release, name, str(inputs), str(out)],
+                [str(python), str(HERE / "worker.py"), name],
                 check=True, env=clean, cwd=work, stdout=log, stderr=subprocess.STDOUT,
             )  # fmt: skip
         measured = json.loads((out / "worker.json").read_text())
