@@ -172,6 +172,113 @@ def test_a_run_from_other_files_is_refused(field) -> None:
         study.check_provenance("R1", {**record, field: None}, inputs, tag)
 
 
+def test_each_comparison_uses_the_registered_runs_and_window() -> None:
+    assert set(study.PAIRS.values()) == {
+        ("R1", "Ref", 1524), ("R2", "Ref", 1524), ("R3", "Ref", 1524), ("R1", "Ref-2021", 1524),
+        ("R2", "Ref", 1536), ("R3", "Ref", 1536), ("U-mm", "Ref", 1536), ("U-mm", "U-in", 1536),
+    }  # fmt: skip
+    for label, (earlier, reference, months) in study.PAIRS.items():
+        if earlier != "U-mm":
+            assert label.startswith(worker.RUNS[earlier][0])
+            assert ("full record" in label) == (months == study.FULL)
+            assert ("reference cut" in label) == (reference == "Ref-2021")
+        else:
+            assert ("in inches" in label) == (reference == "U-in")
+
+
+def test_the_intervals_use_the_registered_seed_and_rows(monkeypatch) -> None:
+    keys: list[tuple[int, int]] = []
+    monkeypatch.setattr(study.metrics, "median_interval", lambda _, seed, row: keys.append((seed, row)) or (0, 0))
+    zeros = np.zeros((2, 24))
+    study.compare("pdsi", zeros, zeros, ["a", "b"])
+    assert keys == [(2047, 6)] * 3 + [(2047, 4), (2047, 7)]
+
+
+def test_a_misaligned_release_stops_the_scoring() -> None:
+    divisions, _, pet, _ = study.load_inputs()
+    divisions, pet = divisions[:3], pet[:3]
+    runs = _synthetic_runs(pet)
+    runs["R1"]["zindex"][:, : study.MAIN] = np.roll(runs["R1"]["zindex"][:, : study.MAIN], 12, axis=1)
+    with pytest.raises(SystemExit, match="not aligned"):
+        study.score(runs, divisions, pet)
+
+
+def test_the_share_of_opposite_z_signs_leaves_out_zeros_and_missing_months() -> None:
+    divisions, _, pet, _ = study.load_inputs()
+    divisions, pet = divisions[:1], pet[:1]
+    runs = {name: {i: np.ones_like(pet) for i in study.INDEXES} for name in ("U-mm", "U-in")}
+    runs["U-mm"]["zindex"][0, :3] = (-1.0, 0.0, np.nan)
+    share = study.score(runs, divisions, pet)["unit_error_opposite_z_sign_share"]
+    assert share == pytest.approx(1 / (pet.size - 1))
+
+
+def _write_run(work: Path, name: str, divisions: list[str], tag: object, lengths: list[int] | None = None) -> None:
+    release, out = worker.RUNS[name][0], work / name
+    out.mkdir()
+    values = np.zeros((len(divisions), study.FULL))
+    np.savez(out / "series.npz", divisions=np.array(divisions), **dict.fromkeys(study.INDEXES, values))
+    record = {
+        "inputs": study.input_checksums(divisions),
+        "lock_sha256": study._sha256(STUDY / "locks" / f"{release}.txt"),
+        "worker_sha256": study._sha256(STUDY / "worker.py"),
+        "preregistration": tag,
+        "series_sha256": study._sha256(out / "series.npz"),
+        "output_lengths": lengths or [1524 if name in ("R1", "Ref-2021") else 1536],
+    }
+    worker.write_json(out / "provenance.json", record)
+
+
+def test_runs_of_the_registered_lengths_are_loaded(tmp_path) -> None:
+    divisions = study.load_inputs()[0][:2]
+    for name in worker.RUNS:
+        _write_run(tmp_path, name, divisions, None)
+    runs, provenance, unexpected = study.load_runs(tmp_path, divisions)
+    assert set(runs) == set(provenance) == set(worker.RUNS)
+    assert unexpected == {}
+    with pytest.raises(SystemExit, match="divisions differ"):
+        study.load_runs(tmp_path, divisions[::-1])
+    with (tmp_path / "R2/series.npz").open("ab") as handle:
+        handle.write(b"x")
+    with pytest.raises(SystemExit, match="R2: series.npz is not the file"):
+        study.load_runs(tmp_path, divisions)
+
+
+def test_an_unexpected_length_stops_only_that_release(tmp_path) -> None:
+    divisions = study.load_inputs()[0][:2]
+    for name in worker.RUNS:
+        _write_run(tmp_path, name, divisions, None, [1512] if name == "R1" else None)
+    runs, provenance, unexpected = study.load_runs(tmp_path, divisions)
+    assert set(runs) == {"R2", "R3", "Ref", "Ref-2021"}  # no run of 1.0.13
+    assert "R1" in provenance
+    assert unexpected == {"R1": [1512]}
+
+
+def test_an_unexpected_length_of_the_reference_stops_the_scoring(tmp_path) -> None:
+    divisions = study.load_inputs()[0][:2]
+    _write_run(tmp_path, "Ref-2021", divisions, None, [1536])
+    with pytest.raises(SystemExit, match="Ref-2021: returned"):
+        study.load_runs(tmp_path, divisions)
+
+
+def test_a_division_that_raises_is_recorded_and_not_raised(monkeypatch) -> None:
+    def fail(*_arguments: object) -> None:
+        raise ValueError("bad division")
+
+    monkeypatch.setattr(worker, "compute", fail)
+    zeros = np.zeros(12)
+    assert worker.division(("R1", "0101", zeros, zeros, 5.0)) == ("0101", None, "ValueError: bad division")
+
+
+def test_the_worker_refuses_another_release_or_a_package_from_outside(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(worker.metadata, "version", lambda _: "2.4.0")
+    with pytest.raises(SystemExit, match="R1 needs climate-indices 1.0.13; found 2.4.0"):
+        worker.main("R1", 1)
+    outside = type("M", (), {"__file__": str(tmp_path / "climate_indices/__init__.py")})
+    monkeypatch.setattr(worker, "import_module", lambda _: outside)
+    with pytest.raises(SystemExit, match="outside this environment"):
+        worker.main("R2", 1)
+
+
 def test_a_failed_installation_is_recorded_and_removes_older_runs(tmp_path, monkeypatch) -> None:
     for name in ("Ref", "Ref-2021"):
         (tmp_path / name).mkdir()
@@ -245,4 +352,6 @@ def test_each_lock_holds_the_release_and_the_digest_of_the_protocol(release) -> 
     assert f"climate-indices=={release} " in lock
     assert row[1] == study.PYTHON[release]
     assert f"numpy=={row[2]} " in lock
+    if numba := re.search(r"\(Numba ([\d.]+)\)", row[0]):
+        assert f"numba=={numba[1]} " in lock
     assert study.archive_digest(STUDY / "locks" / f"{release}.txt") == row[3]
