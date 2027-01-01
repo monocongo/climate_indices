@@ -145,13 +145,13 @@ The executables have new digests although the compiler version is the same. The 
 
 Four checks for [#2050](https://github.com/monocongo/climate_indices/issues/2050). Three are here. The fourth, two divisions run through `pdi.f` in both orders, is in [`pdi-f-fidelity.md`](pdi-f-fidelity.md#45-two-divisions-in-both-orders-post-hoc-2027-01-01) section 4.5. All were chosen after the results above were read, so all are post hoc. They change no stored result.
 
-**The arrays were rebuilt, and the stored digest was not reproduced.** The `work/` directory of the v3.4.1 rerun was not used. The seven runs were made again at `v3.4.1` (`e27bcd9a`) with a clean tree, on Linux x86-64 with Python 3.14.7 and GNU Fortran 16.2.0 (conda-forge). The rebuilt `metrics.json` has SHA-256 `5e88ebcf…`, and the stored one has `8935a917…`. The likely cause is the platform: the stored run was made on macOS arm64, and the last bits of some results differ. Limits for accepting the rebuilt arrays were set after that failure and before the checks below were run, so they are post hoc too:
+**The arrays were rebuilt, and the stored digest was not reproduced.** The `work/` directory of the v3.4.1 rerun was not used. The seven runs were made again at `v3.4.1` (`e27bcd9a`) with a clean tree, on Linux x86-64 with Python 3.14.7 and GNU Fortran 16.2.0 (conda-forge). The rebuilt `metrics.json` has SHA-256 `5e88ebcf…`, and the stored one has `8935a917…`. The likely cause is the platform: the stored run was made on macOS arm64, and the last bits of some results differ. On 2027-01-01 the maintainer accepted the rebuilt arrays in place of the kept ones that #2050 asks for, under the limits below. They were set after that failure and before the checks were run, so they are post hoc too:
 
 - Every category value of the standard indices must be identical. All 495,520 are.
 - Every month count of the double-precision `pdi.f` runs must be identical. All are.
 - Every other number must be within 0.005, half of the last decimal that NCEI publishes. Of 285,558 numbers, 33,012 differ, by 6.5e-6 at most.
 
-Seven difference-class labels moved, all for numbers next to a class limit and all in pairs with a single-precision `pdi.f` build. Each result file lists them under `arrays`, with both digests. `rebuilt.py` makes this check, and every script below stops if it fails.
+Seven difference-class labels moved, all for numbers next to a class limit and all in pairs with a single-precision `pdi.f` build. Each result file lists them under `arrays`, with both digests. `rebuilt.py` makes this check, and every script below stops if it fails. It also computes the error statistics of every division again from the arrays, and stops unless they equal those in the rebuilt `metrics.json`.
 
 ### Category columns under two boundary rules
 
@@ -228,7 +228,7 @@ Result: `intercomparison/studies/palmer-jonking93-variants/results/entry-point-v
 
 ### Commands
 
-`$WORK` is the work directory of the [v3.4.1 command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag), after its `study.py` and `exploratory.py` steps. `$OUT` is an absolute path outside the checkout, because the scripts refuse a checkout with uncommitted files. The records were written at `d57167aa`. The last two commands need git, docker and the network, and the third reads what the second wrote.
+`$WORK` is the work directory of the [v3.4.1 command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag), after its `study.py` and `exploratory.py` steps. Those steps run on a checkout of the tag, which does not have the scripts below. Keep `$WORK`, and run them from a later revision that has them: `git switch main` and `uv sync --locked`. `$OUT` is an absolute path outside the checkout, because the scripts refuse a checkout with uncommitted files. The records were written at `40171b0c`. The last two commands need git, docker and the network, and the third reads what the second wrote.
 
 ```bash
 uv run python intercomparison/studies/refimpl-31-palmer/category_rule.py --work "$WORK" --results "$OUT"

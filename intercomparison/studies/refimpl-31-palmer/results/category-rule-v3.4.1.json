@@ -106,12 +106,13 @@
     "other_values_that_differ": 33012,
     "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
     "rebuilt_record_sha256": "5e88ebcf983c32254484da3cecadce5f648e0193338329de28565bc0d1475a1f",
+    "statistics_recomputed_from_the_arrays": 31304,
     "stored_digest_reproduced": false,
     "stored_record_sha256": "8935a9176b4d20757a82af09e3e22cd99b7bf584ca46405040c951ffccce06cf"
   },
   "division_months": 528384,
   "environment": {
-    "git_commit": "d57167aad8227913c6af1e716734ac82361a42d3",
+    "git_commit": "40171b0cddfd53c8199845100785c44bf5f2a633",
     "git_dirty": false,
     "numpy": "2.4.6",
     "pandas": "3.1.2",
