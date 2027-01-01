@@ -2969,4 +2969,10 @@ def process_climate_indices(
 if __name__ == "__main__":
     # (please do not remove -- useful for running as a script when debugging)
 
+    # Under "python -m climate_indices" the functions above belong to the module
+    # "__main__", which spawn and forkserver workers do not load for a package, so
+    # they could not unpickle the index functions and the pool would wait forever.
+    # The same functions imported by package name are importable in every worker.
+    from climate_indices.__main__ import main
+
     main()

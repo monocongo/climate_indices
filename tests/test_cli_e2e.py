@@ -3,7 +3,8 @@
 Each test drives ``__main__.main()`` with real netCDF files written under
 ``tmp_path`` -- no subprocess and no monkeypatched ``xarray.open_dataset`` --
 so argument parsing, input-type detection, file I/O, and index dispatch run
-the way a user invokes them. Expected values come from calling the library
+the way a user invokes them. The one exception is the ``python -m`` test, because
+only a new interpreter runs the package as ``__main__``. Expected values come from calling the library
 functions directly on the same fixture arrays, so a dispatch or reshape
 mistake cannot pass by comparing the CLI against itself.
 
@@ -13,6 +14,8 @@ before the fix, ``_parallel_process()`` raised ``ValueError`` for every CLI
 Palmers invocation and wrote no output.
 """
 
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -155,6 +158,40 @@ def test_timeseries_spi_matches_in_process_computation(tmp_path, precips_mm_mont
     )
     with xr.open_dataset(tmp_path / "spi_timeseries_spi_gamma_06.nc") as dataset:
         np.testing.assert_allclose(dataset["spi_gamma_06"].values, expected, equal_nan=True)
+
+
+def test_module_entry_point_finishes_with_worker_processes(tmp_path, precips_mm_monthly):
+    """``python -m climate_indices`` sends its workers functions that they can import.
+
+    Before the fix, a spawn or forkserver worker could not find the index function in
+    its own ``__main__``, so the task was lost and the command waited forever.
+    """
+    values = precips_mm_monthly.reshape(-1)
+    grid = np.stack([values, values[::-1], values * 2.0, values + 1.0]).reshape(2, 2, -1)
+    precip_path = tmp_path / "precip.nc"
+    _write_grid(precip_path, grid)
+    main(_spi_arguments(precip_path, tmp_path / "single"))
+
+    arguments = _spi_arguments(precip_path, tmp_path / "module")
+    # "all" starts a pool on a two-CPU machine too, where the default leaves one process
+    arguments[arguments.index("single")] = "all"
+    completed = subprocess.run(
+        [sys.executable, "-m", "climate_indices", *arguments],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=180,
+        check=False,
+    )
+
+    assert completed.returncode == 0
+    for distribution in _SPI_DISTRIBUTIONS:
+        name = f"spi_{distribution.value}_06"
+        with (
+            xr.open_dataset(tmp_path / f"single_{name}.nc") as single,
+            xr.open_dataset(tmp_path / f"module_{name}.nc") as module,
+        ):
+            np.testing.assert_array_equal(module[name].values, single[name].values)
 
 
 def test_pack_flag_is_opt_in_and_packs_spi_to_int16(tmp_path, precips_mm_monthly):
