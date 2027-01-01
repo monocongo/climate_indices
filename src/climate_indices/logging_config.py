@@ -123,8 +123,11 @@ def _apply_logging_configuration(log_format: LogFormat = "console", log_level: o
         foreign_pre_chain=pre_chain,
     )
     root_logger = logging.getLogger()
-    handler = logging.StreamHandler()
-    handler.name = __name__
+    # an interrupted call, or a fork during one, can leave this module's handler attached already
+    handler = next((h for h in root_logger.handlers if h.name == __name__), None)
+    if handler is None:
+        handler = logging.StreamHandler()
+        handler.name = __name__
     handler.setFormatter(formatter)
     structlog.configure(
         processors=list(_PROCESSORS),

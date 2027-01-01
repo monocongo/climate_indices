@@ -354,6 +354,45 @@ class TestLogLevelResolution:
 
         assert logging.getLogger().level == logging.DEBUG
 
+    @pytest.mark.parametrize("old_stream_closed", [False, True])
+    def test_explicit_configure_uses_the_current_stderr(
+        self, monkeypatch: pytest.MonkeyPatch, old_stream_closed: bool
+    ) -> None:
+        """Logs go to the sys.stderr of the first explicit call, not to one the application replaced."""
+        old, current, later = StringIO(), StringIO(), StringIO()
+        monkeypatch.setattr(sys, "stderr", old)
+        logger = get_logger("test.stderr")
+        if old_stream_closed:
+            old.close()
+        monkeypatch.setattr(sys, "stderr", current)
+        configure_logging(log_format="json")
+        monkeypatch.setattr(sys, "stderr", later)
+        configure_logging(log_format="json")
+
+        logger.warning("hello")
+
+        assert [event["event"] for event in _parse_events(current)] == ["hello"]
+        assert later.getvalue() == ""
+        if not old_stream_closed:
+            assert old.getvalue() == ""
+
+    def test_retry_after_an_interrupted_call_does_not_duplicate_the_handler(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A call that stops after it attached the handler leaves one handler, not two, once retried."""
+        root = logging.getLogger()
+        with monkeypatch.context() as patch:
+            patch.setattr(root, "setLevel", mock.Mock(side_effect=RuntimeError("interrupted")))
+            with pytest.raises(RuntimeError, match="interrupted"):
+                configure_logging(log_format="console")
+
+        configure_logging(log_format="json")
+
+        package_handlers = [h for h in root.handlers if h.name == logging_config.__name__]
+        assert len(package_handlers) == 1
+        assert isinstance(package_handlers[0].formatter, structlog.stdlib.ProcessorFormatter)
+        assert isinstance(package_handlers[0].formatter.processors[-1], structlog.processors.JSONRenderer)
+
     @pytest.mark.skipif(not hasattr(os, "fork"), reason="needs os.fork")
     def test_forked_child_can_configure_while_parent_thread_holds_the_lock(self) -> None:
         """A child forked while another thread configures logging does not inherit a held lock."""
