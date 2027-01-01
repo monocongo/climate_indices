@@ -5,6 +5,7 @@ The `notebooks` CI job runs the notebook with release 3.4.1 from PyPI. This test
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import logging
@@ -35,7 +36,10 @@ def _cells(kind: str) -> list[str]:
 
 @pytest.fixture(scope="module")
 def namespace() -> Any:
-    """The names that the notebook leaves, after all its cells ran in order without the network."""
+    """The names that the notebook leaves, after all its cells ran in order without the network.
+
+    `_shown` is added: the value that each code cell displays, or None.
+    """
     matplotlib = pytest.importorskip("matplotlib")
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -44,7 +48,9 @@ def namespace() -> Any:
         raise AssertionError("the companion notebook must not use the network")
 
     names: dict[str, Any] = {"__name__": "__palmer_companion_test__"}
-    disabled = logging.root.manager.disable
+    shown = []
+    library_logger = logging.getLogger("climate_indices")
+    level = library_logger.level
     with pytest.MonkeyPatch.context() as monkeypatch, conftest.preserved_logging_state():
         monkeypatch.setattr(socket.socket, "connect", reject_network)
         monkeypatch.setattr(socket, "create_connection", reject_network)
@@ -52,11 +58,14 @@ def namespace() -> Any:
         monkeypatch.chdir(NOTEBOOK.parent)
         try:
             for source in _cells("code"):
-                exec(compile(source, NOTEBOOK.name, "exec"), names)
+                tree = ast.parse(source)
+                last = tree.body.pop() if isinstance(tree.body[-1], ast.Expr) else None
+                exec(compile(tree, NOTEBOOK.name, "exec"), names)
+                shown.append(last and eval(compile(ast.Expression(last.value), NOTEBOOK.name, "eval"), names))
         finally:
             plt.close("all")
-            logging.disable(disabled)
-    return names
+            library_logger.setLevel(level)
+    return names | {"_shown": shown}
 
 
 @pytest.mark.parametrize("name", ["division-0101.csv", "division-0101.provenance.json"])
@@ -151,6 +160,8 @@ def test_the_stored_result_of_pdi_f_is_that_of_the_study():
         study["variant_one_process_vs_original_per_division"]["clear-px2"],
     )
     rows = {}
+    (text,) = (cell for cell in _cells("markdown") if "`PX2` cleared" in cell)
+    assert "\n| | PDSI | PHDI | PMDI | Z-Index |\n" in text
     for cell in _cells("markdown"):
         for label, *values in re.findall(r"^\| ([^|]+?) \|" + r" ([\d.,]+) \|" * 4 + "$", cell, flags=re.MULTILINE):
             rows[label] = [float(value.replace(",", "")) for value in values]
@@ -162,8 +173,9 @@ def test_the_stored_result_of_pdi_f_is_that_of_the_study():
             cleared[name]["months_over_tolerance"] for name in order
         ],
     }
-    assert study["tolerance"] == 1e-6
-    assert study["divisions"] * 128 * 12 == 528_384
+    assert f"on {study['divisions']} divisions, 1895 to 2022," in text
+    assert f"There are {study['divisions'] * 128 * 12:,} months" in text
+    assert f"more than {study['tolerance']:.6f} apart" in text
 
 
 def test_the_stored_outputs_are_those_of_the_release():
@@ -176,3 +188,17 @@ def test_the_stored_outputs_are_those_of_the_release():
     assert "e27bcd9a876d152bc6275bd92c6f976d0b40edc4" in outputs  # the commit of the tag v3.4.1
     assert "All checks passed." in outputs
     assert '"output_type": "error"' not in outputs
+
+
+def test_the_stored_tables_are_those_that_the_cells_compute(namespace):
+    notebook = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
+    code = [cell for cell in notebook["cells"] if cell["cell_type"] == "code"]
+    compared = 0
+    for cell, shown in zip(code, namespace["_shown"], strict=True):
+        if not hasattr(shown, "columns") or len(shown) > 60:  # a long table is stored with its middle left out
+            continue
+        (html,) = ("".join(output["data"]["text/html"]) for output in cell["outputs"] if "data" in output)
+        stored = [float(value) for value in re.findall(r"<td>([^<]*)</td>", html)]
+        np.testing.assert_allclose(stored, shown.to_numpy(dtype=float).ravel(), rtol=0, atol=0.011)  # two decimals
+        compared += 1
+    assert compared == 5
