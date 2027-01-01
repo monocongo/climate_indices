@@ -472,8 +472,9 @@ from `WATERBALANCE`, only two contain either word: `WebInterface`, in descriptio
 of existing PDSI data, and `VIC`, a fork, in the names of weather stations. Code that uses neither
 word would have been missed.
 
-The method is described, by drought.gov: a modified Palmer formula with reference evapotranspiration
-and precipitation from gridMET and a STATSGO soil capacity; a Z-Index from blocks of six 5-day
-periods; the recursion `X(i) = 0.9828 X(i-1) + Z/3` with Z divided by 6; and a baseline of 1979 to
-2018. The page calls the 5-day PDSI and Z-Index experimental. We did not read or run the code, so
+The method is described by drought.gov, which bases the 5-day version on Rhee and Carbone (2007, *J.
+Climate*, 20(24), 6033-6044): a modified Palmer formula with reference evapotranspiration and
+precipitation from gridMET and a STATSGO soil capacity; a Z-Index from blocks of six 5-day periods;
+the recursion `X(i) = 0.9828 X(i-1) + Z/3` with Z divided by 6; effective wetness and dryness modified
+for the shorter step; and a baseline of 1979 to 2018. The page calls the 5-day PDSI and Z-Index experimental. We did not read or run the code, so
 nothing here says how it behaves.
