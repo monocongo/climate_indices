@@ -621,6 +621,7 @@ def test_cli_palmer_record_keeps_each_files_label_and_global_attributes(tmp_path
         assert set(inputs) == set(values)
         for name, entry in inputs.items():
             assert entry["source"] == {"kind": "local-file", "name": f"{name}.nc"}
+            assert "opened_file" not in entry  # the label names no source, so source is the file
             assert entry["identifiers"] == {"doi": f"doi-of-{name}"}
             assert entry["checksum"] == {"algorithm": "sha256", "value": f"checksum-of-{name}", "object": "file"}
             assert entry["dataset_attributes"] == {"history": f"history-of-{name}"}
@@ -655,6 +656,7 @@ def test_cli_xarray_route_merges_a_saved_label_with_the_opened_file(tmp_path: Pa
     assert entry["identifiers"] == {"version": "2.1"}
     # the label's own locator wins, as it does for an input opened in Python
     assert entry["source"] == {"kind": "url", "url": "https://example.org/data/tas.nc", "query_removed": True}
+    assert entry["opened_file"] == {"kind": "local-file", "name": "tas.nc"}
     assert entry["dataset_attributes"] == {
         "history": "after the file was written",
         "institution": "Test",

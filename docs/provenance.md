@@ -23,7 +23,7 @@ They are not CF or ACDD attributes, and they do not change `Conventions`.
 | --- | --- |
 | `climate_indices_version` | The installed package version, e.g. `3.1.0`. |
 | `climate_indices_git_commit` | The full source commit (40 or 64 hexadecimal characters), or `unknown`. |
-| `climate_indices_provenance_schema_version` | The record schema version, `1.0.0`. |
+| `climate_indices_provenance_schema_version` | The record schema version, `1.1.0`. |
 | `climate_indices_provenance` | The complete record, as one strict-JSON string. |
 | `history` | The input's `history`, with one new UTC line appended. |
 
@@ -149,6 +149,8 @@ never triggers a Dask computation.
   attributes. They are recorded under the input, not copied onto the output.
 - `source`: the file the input was opened from (xarray's `encoding["source"]`),
   or the locator a caller supplied.
+- `opened_file`: the file that the command line opened, present only when the
+  input's saved label names its own `source` (schema 1.1.0 and later).
 - `upstream`: when the input is itself a `climate_indices` output, a digest of
   its record (`record_id`, `created`, `operation`, `parameters`, the software
   version and commit, and its inputs' identifiers) followed by the digests of its
@@ -181,8 +183,9 @@ checksum.
 The command line labels each input with its file name and that file's own global
 attributes. A label that `with_source` saved in the input file is kept: its
 `identifiers`, `checksum`, and `dataset_attributes` are recorded too. If the label
-names a `source`, the record shows that locator instead of the file name. If the
-label and the file hold the same global attribute, the record shows the file's.
+names a `source`, the record keeps that locator as `source` and shows the file name
+as `opened_file`. If the label and the file hold the same global attribute, the
+record shows the file's.
 
 The shared-memory routes describe each input before unit normalization, so the
 record keeps the source's own `units`. The one exception is the flood family

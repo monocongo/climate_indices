@@ -50,7 +50,7 @@ __all__ = [
 ]
 
 SCHEMA = "climate_indices.dataset-provenance"
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.1.0"
 
 VERSION_ATTR = "climate_indices_version"
 GIT_COMMIT_ATTR = "climate_indices_git_commit"
@@ -189,10 +189,12 @@ def label_opened_input(
     caller stored before writing the file would be lost. Here the saved fields win,
     as they do for an input opened in Python, with one exception: the file's own
     global attributes are current, so they win over the saved copy of the same key.
+    A saved source does not hide the file that was read: ``opened_file`` names it.
 
     Args:
         data: The variable to label, selected from the opened file or from several combined files.
-        uri: The file it was opened from, recorded unless the saved label names a source.
+        uri: The file it was opened from, recorded as ``opened_file`` if the saved label names
+            a source, and as ``source`` otherwise.
         opened: That file's own Dataset, or None if it is unknown. Its global attributes and
             its copy of the variable are read, since combining files keeps only the first
             file's attributes for both.
@@ -208,6 +210,8 @@ def label_opened_input(
     fields = _source_fields(saved)
     opened = _decode(labeled.attrs[SOURCE_ATTR])
     merged = {**opened, **fields}
+    if "source" in fields and "source" in opened:
+        merged["opened_file"] = opened["source"]
     if "dataset_attributes" in fields and "dataset_attributes" in opened:
         merged["dataset_attributes"] = {**fields["dataset_attributes"], **opened["dataset_attributes"]}
     labeled.attrs[SOURCE_ATTR] = _canonical(merged)
@@ -523,14 +527,10 @@ def _array_summary(data: Any) -> dict[str, Any]:
 def _source_fields(payload: Mapping[str, Any]) -> dict[str, Any]:
     """Validate and sanitize persisted source fields without accepting arbitrary input fields."""
     result: dict[str, Any] = {}
-    source = payload.get("source")
-    if isinstance(source, dict):
-        if source.get("kind") == "url" and isinstance(source.get("url"), str):
-            result["source"] = _locator(source["url"])
-            if source.get("query_removed") is True:
-                result["source"]["query_removed"] = True
-        elif source.get("kind") == "local-file" and isinstance(source.get("name"), str):
-            result["source"] = _locator(source["name"])
+    for field in ("source", "opened_file"):
+        locator = _saved_locator(payload.get(field))
+        if locator is not None:
+            result[field] = locator
     for field, keys in (
         ("identifiers", ("dataset_id", "doi", "version")),
         ("checksum", ("algorithm", "value", "object")),
@@ -542,6 +542,20 @@ def _source_fields(payload: Mapping[str, Any]) -> dict[str, Any]:
     if isinstance(attrs, dict):
         result["dataset_attributes"] = _dataset_attributes(attrs)
     return result
+
+
+def _saved_locator(value: Any) -> dict[str, Any] | None:
+    """Validate and sanitize one persisted locator, or None if it is not one."""
+    if not isinstance(value, dict):
+        return None
+    if value.get("kind") == "url" and isinstance(value.get("url"), str):
+        locator = _locator(value["url"])
+        if value.get("query_removed") is True:
+            locator["query_removed"] = True
+        return locator
+    if value.get("kind") == "local-file" and isinstance(value.get("name"), str):
+        return _locator(value["name"])
+    return None
 
 
 def _lineage_digest(record: dict[str, Any]) -> dict[str, Any] | None:
