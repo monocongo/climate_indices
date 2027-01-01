@@ -14,7 +14,6 @@ before the fix, ``_parallel_process()`` raised ``ValueError`` for every CLI
 Palmers invocation and wrote no output.
 """
 
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -37,6 +36,17 @@ _CALIBRATION_END_YEAR = 2010
 _DIVISION = "0101"
 _LATITUDES = [25.0, 35.0]
 _LONGITUDES = [250.0, 260.0]
+
+# Runs the package as "python -m climate_indices" does, but always with two spawn workers:
+# fork workers inherit "__main__", and a one-CPU host uses no worker, so both hide the hang.
+_MODULE_LAUNCHER = """
+import multiprocessing
+import runpy
+
+multiprocessing.set_start_method("spawn")
+multiprocessing.cpu_count = lambda: 2
+runpy.run_module("climate_indices", run_name="__main__", alter_sys=True)
+"""
 
 
 def _months(periods: int):
@@ -175,18 +185,15 @@ def test_module_entry_point_finishes_with_worker_processes(tmp_path, precips_mm_
 
     arguments = _spi_arguments(precip_path, tmp_path / "module")
     arguments[arguments.index("single")] = "all"
-    # Two workers are enough for two rows. Python 3.12 and older ignore the variable.
-    environment = {**os.environ, "PYTHON_CPU_COUNT": "2"}
     # A file instead of a pipe: after a timeout, leftover workers would keep a pipe open.
     log_path = tmp_path / "module.log"
     with log_path.open("wb") as log:
         try:
             returncode = subprocess.run(
-                [sys.executable, "-m", "climate_indices", *arguments],
+                [sys.executable, "-c", _MODULE_LAUNCHER, *arguments],
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=subprocess.STDOUT,
-                env=environment,
                 timeout=180,
                 check=False,
             ).returncode
