@@ -2022,6 +2022,7 @@ CATEGORIES = "intercomparison/studies/palmer-recursion-categories/results/catego
     [
         (("harness", "git_dirty"), True, "uncommitted"),
         (("traces", "0101", "months"), [], "months 288 to 309"),
+        (("traces", "0101", "month_before", "index"), 286, "the month before division 0101's series"),
         (("traces", "0101", "wells_alone_establishes"), ["1919-03"], "not those of the report"),
         (("traces", "0101", "same_pdsi_again"), "1920-08", "between the stored marks"),
         (("traces", "0501", "first_different_state"), r"\input{x}-10", "where a month is expected"),
