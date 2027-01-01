@@ -757,6 +757,18 @@ jobs:
           notebooks/eddi_xarray.ipynb
           notebooks/icechunk_spi_spei.ipynb
 
+      # The companion notebook of the Palmer paper is for release 3.4.1, so the published wheel replaces the checkout
+      # here. tests/test_palmer_companion_notebook.py runs the same cells with the checkout.
+      - name: Execute the Palmer companion notebook with release 3.4.1
+        timeout-minutes: 5
+        run: |
+          echo "climate-indices==3.4.1 --hash=sha256:372c854f5be22f5a3936b54db29f6483651e128c0e9d2ea0f841d0d02e803eae" \
+            | uv pip install --no-deps --no-build --require-hashes -r -
+          uv run --no-sync --no-build python -c \
+            "from climate_indices.provenance import software_identity as s; assert s()['git_commit_source'] == 'build-metadata', s()"
+          uv run --no-sync --no-build jupyter nbconvert --execute --to notebook --output-dir "${RUNNER_TEMP}" \
+            notebooks/palmer_paper_companion.ipynb
+
       # The Zarr/Dask tutorial is owned by tests/test_e2e_with_dask.py in the
       # core suite; do not re-add a notebook-execution step here (#917).
 

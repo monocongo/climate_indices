@@ -21,6 +21,7 @@ docs/algorithm_refs/palmer-provenance.md text eol=lf
 intercomparison/studies/refimpl-46-pdi-fidelity/results/*.json text eol=lf
 intercomparison/studies/palmer-matched-inputs/results/*.json text eol=lf
 intercomparison/studies/palmer-matched-inputs/results/*.csv text eol=lf
+notebooks/fixtures/palmer-division-0101/division-0101.* text eol=lf
 intercomparison/studies/palmer-jonking93-variants/results/*.json text eol=lf
 tests/fixture/nclimdiv/provenance.json text eol=lf
 tests/fixture/palmer_ties/pdi_ties.json text eol=lf
