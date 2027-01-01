@@ -32,7 +32,8 @@ LogFormat = Literal["console", "json"]
 # sentinel for distinguishing "no value provided" from "value provided"
 _UNSET = object()
 
-_EXPLICIT_CONFIG: tuple[LogFormat, int] | None = None
+# the format of the completed configure_logging() call
+_EXPLICIT_CONFIG: LogFormat | None = None
 _EXPLICIT_CONFIG_OWNER: int | None = None
 # reentrant, so that a signal handler that interrupts the configuration cannot deadlock on it
 _LOGGING_LOCK = threading.RLock()
@@ -187,7 +188,10 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
 
     The first call configures structlog, sets the root level and adds a stderr
     handler. Existing handlers are preserved, so another console handler can
-    produce duplicate output. Subsequent calls are ignored.
+    produce duplicate output. An existing structlog configuration is replaced,
+    including its processors: an application that configures structlog itself
+    should do so after this call, or set the levels and handlers it wants instead
+    of calling this function. Subsequent calls are ignored.
 
     Args:
         log_format: "console" for human-readable logs or "json" for structured output.
@@ -208,7 +212,7 @@ def configure_logging(log_format: LogFormat = "console", log_level: object = _UN
         _EXPLICIT_CONFIG_OWNER = threading.get_ident()
         try:
             _apply_logging_configuration(log_format=log_format, log_level=log_level)
-            _EXPLICIT_CONFIG = (log_format, logging.getLogger().level)
+            _EXPLICIT_CONFIG = log_format
         finally:
             _EXPLICIT_CONFIG_OWNER = None
 
@@ -218,7 +222,7 @@ def _worker_configuration() -> tuple[LogFormat, int] | None:
     with _LOGGING_LOCK:  # wait for a configuration that another thread has started
         if _EXPLICIT_CONFIG is None:
             return None
-        return _EXPLICIT_CONFIG[0], logging.getLogger().level
+        return _EXPLICIT_CONFIG, logging.getLogger().level
 
 
 def _configure_worker(configuration: tuple[LogFormat, int] | None) -> None:
