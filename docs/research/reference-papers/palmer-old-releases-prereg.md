@@ -217,4 +217,6 @@ Approved by the maintainer after the registered runs and before any real input w
 - **Runs.** All releases run again in a separate work directory. R1 on Python 3.9 is a check: it should equal the registered R1.
 - **Results.** They are in `results/results-amendment-1.json`. The registered scores in `results/results.json` stay, with E6 without a verdict. The E6 verdict of this amendment is reported beside it as *post hoc*.
 
+- **First attempt.** It stopped when `worker.py` saved R1, because `zip(..., strict=True)` does not exist in Python 3.9. Nothing was saved or looked at, and U-mm and U-in had not started. The line was replaced by one with the same effect, and tested on 3.9 with made-up data. The registered scores cite the earlier `worker.py`, so they repeat from the tag.
+
 The runs repeat with `study.py --amendment-1 run <release>` and `study.py --amendment-1 score`.
