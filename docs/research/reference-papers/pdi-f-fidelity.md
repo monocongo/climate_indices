@@ -230,6 +230,42 @@ No month has a value under one rule and not under another. nClimDiv does not loo
 
 **Against the earlier run.** Issue [#1942](https://github.com/monocongo/climate_indices/issues/1942) reports these figures from GNU Fortran 13.3.0 on Linux. `isolate.py` holds them as `EXPECTED`, committed in `a31a6725` before the script first ran on all 344 divisions and not changed since, with one check of its own (that the trace build leaves the output unchanged). The script first ran at `a31a6725`; that run's file is in the history at `c7e3aa85`. A review before the pull request then tightened what the script refuses and added the count of months that have a value under one rule only. The stored results are from the rerun at `5a1e69d0`, in which every number of the first run is unchanged. `isolation.json` gives each expected value beside the observed one: 65 of 66 reproduce. The exception is the class-change count, 2,648 here against 2,649. The protocol's rule puts a value on a class boundary in the class below; under the opposite rule the count is 2,643. The earlier run's script was not kept, so its rule is not known and the difference is unexplained.
 
+### 4.5 Two divisions in both orders (post hoc, 2027-01-01)
+
+**Question.** Section 4.4 runs all 344 divisions. Can two divisions alone show that the order changes the output, with the month, the value read and the division that wrote it? This check is for [#2050](https://github.com/monocongo/climate_indices/issues/2050). It was chosen after the results of 4.4 were read, so it is post hoc.
+
+**The pair.** A rule chose it, not a search. In the run of all 344 divisions, the largest PDSI difference between `pdi.f` as published and `pdi.f` with `PX2` cleared for each division is in division 4509, September 1934: −3.85 and 0.01. That episode starts from a value that division 4508 wrote, so the pair is 4508 and 4509. Here "as published" means the program's own statements, in the double-precision build that reads the fixture's PE.
+
+**Result.** In each order the first division does not change when `PX2` is cleared, and the second one does. A month counts when the two builds differ by more than 1e-6, the limit of 4.4:
+
+| Order | Division that changes | PDSI months | Largest PDSI difference | First and last PDSI month | PDSI months in another class | PHDI months | PMDI months |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 4508, 4509 | 4509 | 53 | 3.86 | 1909-03, 1968-04 | 13 | 62 | 68 |
+| 4509, 4508 | 4508 | 21 | 0.44 | 1910-03, 1963-03 | 7 | 20 | 33 |
+
+Every PDSI and PHDI month in the table also differs by more than 0.005, a limit added for this check. For PMDI, 32 of the 33 months of division 4508 do. The PDSI months fall in six episodes. Each starts in the month after `pdi.f` reads an element of `PX2` that it did not assign for that division:
+
+| Order | Episode | Read in | Value read | Written by |
+| --- | --- | --- | --- | --- |
+| 4508, 4509 | 1909-03 to 1909-04 | 1909-02 | −0.1449 | 4508 |
+| 4508, 4509 | 1934-02 to 1937-01 | 1934-01 | −0.3173 | 4508 |
+| 4508, 4509 | 1967-02 to 1968-04 | 1967-01 | −0.1147 | 4508 |
+| 4509, 4508 | 1910-03 to 1911-04 | 1910-02 | −0.4892 | 4509 |
+| 4509, 4508 | 1962-06 to 1962-07 | 1962-05 | −0.2731 | 4509 |
+| 4509, 4508 | 1962-11 to 1963-03 | 1962-10 | −0.1266 | 4509 |
+
+With `PX2` cleared, both orders give each division the values of a process of its own, for PDSI, PHDI and PMDI. In this build the elements that no division has written are zero, so the first division reads zeros. Another compiler or other flags could start storage with other values.
+
+**How far back a value comes from.** Section 4.4 found that each read after the first division holds what the previous division left in that element. That division need not have written it. If it established a wet spell in the same month, it left the element as it was. Of the 20,859 unassigned reads in the run of all divisions, 14,489 were written by the division just before, 6,247 by one further back (up to 12 divisions), and 123 by none. The 123 are zero in this build. Of the 4,056 nonzero values, 2,904 were written one division back and 1,152 further back (up to 9).
+
+**Arrays.** The runs were rebuilt at `v3.4.1` on Linux x86-64, and they do not reproduce the stored digest of the comparison. They were accepted under limits set after that. See [the comparison report](palmer-comparison.md#post-hoc-checks-on-the-v341-arrays-2027-01-01). The run of all divisions gives the stored counts of `isolation-v3.4.1.json`: 11,491 PDSI months, 20,859 unassigned reads and 4,056 nonzero.
+
+Result: `intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json`, with both series for every month that changes. It was written at `d57167aa`. Code: `order_pair.py`, which needs the `gfortran` that built the runs. `$WORK` is the work directory of the [v3.4.1 command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag), and `$OUT` is an absolute path outside the checkout:
+
+```bash
+uv run python intercomparison/studies/refimpl-46-pdi-fidelity/order_pair.py --work "$WORK" --results "$OUT"
+```
+
 ## 5. Classification
 
 | ID | Class | What | Evidence |

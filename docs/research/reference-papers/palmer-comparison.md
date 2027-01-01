@@ -141,6 +141,101 @@ The seven runs, the comparison and the post hoc analyses were repeated at the re
 
 The executables have new digests although the compiler version is the same. The reason was not traced. The new files are beside the originals, with `-v3.4.1` in their names. This report and the paper keep reading the originals. The commands are in the [command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag).
 
+## Post hoc checks on the v3.4.1 arrays, 2027-01-01
+
+Four checks for [#2050](https://github.com/monocongo/climate_indices/issues/2050). Three are here. The fourth, two divisions run through `pdi.f` in both orders, is in [`pdi-f-fidelity.md`](pdi-f-fidelity.md#45-two-divisions-in-both-orders-post-hoc-2027-01-01) section 4.5. All were chosen after the results above were read, so all are post hoc. They change no stored result.
+
+**The arrays were rebuilt, and the stored digest was not reproduced.** The `work/` directory of the v3.4.1 rerun was not used. The seven runs were made again at `v3.4.1` (`e27bcd9a`) with a clean tree, on Linux x86-64 with Python 3.14.7 and GNU Fortran 16.2.0 (conda-forge). The rebuilt `metrics.json` has SHA-256 `5e88ebcf…`, and the stored one has `8935a917…`. The likely cause is the platform: the stored run was made on macOS arm64, and the last bits of some results differ. Limits for accepting the rebuilt arrays were set after that failure and before the checks below were run, so they are post hoc too:
+
+- Every category value of the standard indices must be identical. All 495,520 are.
+- Every month count of the double-precision `pdi.f` runs must be identical. All are.
+- Every other number must be within 0.005, half of the last decimal that NCEI publishes. Of 285,558 numbers, 33,012 differ, by 6.5e-6 at most.
+
+Seven difference-class labels moved, all for numbers next to a class limit and all in pairs with a single-precision `pdi.f` build. Each result file lists them under `arrays`, with both digests. `rebuilt.py` makes this check, and every script below stops if it fails.
+
+### Category columns under two boundary rules
+
+**Question.** The category columns above put a value on a class boundary in the drier class. The [recursion study](palmer-recursion-divergence.md) puts it in the class farther from zero. The two rules differ on the wet side only: +2.00 is slightly wet under the first and moderately wet under the second. Does the choice change the columns?
+
+**Result.** Yes, a little, and only beside a series that is published to two decimals. The registered columns were computed again first, and each equals its stored value exactly. Then the same pairs and arrays were classified by the second rule. The computed series have no value on a wet boundary, except for one month each of PDSI and PHDI in the single-precision `pdi_f-supplied-sp`. nClimDiv has 2,701 (PDSI), 2,769 (PHDI) and 3,067 (PMDI), and `pdi_f-published` has 2,854, 2,833 and 2,987.
+
+Division-months in different classes, of 528,384, and the medians over divisions, for every row whose count changes. Where a percentage changes at the printed precision, both values are given, the registered rule first:
+
+| Pair | Index | Drier class (registered) | Farther from zero | Median class-change share | Same class (nClimDiv) |
+| --- | --- | --- | --- | --- | --- |
+| `jonking93` vs `nclimdiv` | PDSI | 43,618 | 44,587 | 7.7% → 8.0% | 92.3% → 92.0% |
+| `jonking93` vs `nclimdiv` | PMDI | 41,781 | 43,196 | 7.2% → 7.6% | 92.8% → 92.4% |
+| `library-python/pdsi` vs `nclimdiv` | PDSI | 18,938 | 19,358 | 2.8% → 2.9% | 97.2% → 97.1% |
+| `library-python/pdsi` vs `nclimdiv` | PHDI | 18,864 | 19,472 | 2.8% → 3.0% | 97.2% → 97.0% |
+| `library-python/pdsi` vs `nclimdiv` | PMDI | 22,284 | 22,859 | 3.4% → 3.5% | 96.6% → 96.5% |
+| `library-python/pdsi` vs `pdi_f-published` | PDSI | 5,829 | 5,772 | 0.98% → 0.91% |  |
+| `library-python/pdsi` vs `pdi_f-published` | PHDI | 5,065 | 5,056 | 0.78% |  |
+| `library-python/pdsi` vs `pdi_f-published` | PMDI | 6,269 | 6,208 | 1.0% → 0.98% |  |
+| `library-python/pdsi` vs `pdi_f-supplied-sp` | PDSI | 2,804 | 2,805 | 0.33% |  |
+| `library-python/pdsi` vs `pdi_f-supplied-sp` | PHDI | 2,337 | 2,338 | 0.26% |  |
+| `pdi_f-published` vs `nclimdiv` | PDSI | 21,202 | 21,200 | 3.3% | 96.7% |
+| `pdi_f-published` vs `nclimdiv` | PHDI | 20,710 | 20,741 | 3.3% | 96.7% |
+| `pdi_f-published` vs `nclimdiv` | PMDI | 25,055 | 25,049 | 3.9% → 4.0% | 96.1% → 96.0% |
+| `pdi_f-supplied-dp` vs `nclimdiv` | PDSI | 21,347 | 21,767 | 3.3% → 3.4% | 96.7% → 96.6% |
+| `pdi_f-supplied-dp` vs `nclimdiv` | PHDI | 20,767 | 21,372 | 3.2% → 3.3% | 96.8% → 96.7% |
+| `pdi_f-supplied-dp` vs `nclimdiv` | PMDI | 25,022 | 25,613 | 3.9% → 4.0% | 96.1% → 96.0% |
+
+The largest change in a printed percentage is 0.4 points, in PMDI for `jonking93` against nClimDiv. For the library against nClimDiv the same-class share changes from 97.2% to 97.1% (PDSI), 97.2% to 97.0% (PHDI) and 96.6% to 96.5% (PMDI). No count changes for the library against itself on the native path, against `jonking93`, or against `pdi_f-supplied-dp`. The table under [Final indices, every pair](#final-indices-every-pair) keeps the registered rule.
+
+Result: `intercomparison/studies/refimpl-31-palmer/results/category-rule-v3.4.1.json`, with both sets of columns for every pair.
+
+### The largest `jonking93` difference
+
+**Two baselines.** The typical PDSI difference between `JonKing93/pdsi` and the library depends on the recursion. With the package's own recursion the median division MAE is 0.083. With the library's recursion on the package's Z it is 0.055. The largest difference is 38.3 under both.
+
+**Where it is.** Division 3904, December 1896. The library's PDSI is 3.05 and the package's is −35.29, a difference of 38.34. Z is −1.53 and −105.87.
+
+**Inputs.** Both calculations read the same precipitation, PE and soil capacity (8.0 inches), in inches. None of the inputs is missing or negative, so neither units nor a missing-value code is the cause.
+
+**First parting.** With limits of 0.005 for a monthly value and 0.0005 for a coefficient (both post hoc), the two calculations part in January 1895, the first month, at potential recharge. The package starts from ten years of mean climate and the library from full soil. This gap of 4.03 inches is gone after March 1895, and it is not the cause of the 38.3.
+
+**Cause.** The cause is the December loss coefficient δ: 0 in the library and −361.85 in the package. The package floors the change of the under layer at zero, but it records the loss without that floor, so a recorded loss can be negative. This happens in 89 of the 720 calibration months, and in 19 of the 60 Decembers. The mean December loss is then −0.034 inches. The mean December potential loss is only 0.000095 inches, because one December of the 60 has any. δ is the ratio of the two. In December 1896 PE is 0.103 inches, so the loss term alone adds 37.4 inches to the CAFEC precipitation:
+
+| December 1896, inches | Library | Package |
+| --- | --- | --- |
+| Precipitation | 0.030 | 0.030 |
+| CAFEC evapotranspiration term | 0.103 | 0.103 |
+| CAFEC recharge term | 0.455 | 0.455 |
+| CAFEC runoff term | 0.001 | 0.001 |
+| CAFEC loss term | 0.000 | 37.416 |
+| Departure | −0.529 | −37.945 |
+
+**Test.** With the recorded loss floored at zero, the edit that [`variants.py`](palmer-matched-inputs.md#46-jonking93pdsi) makes, December δ is 0 and the difference in that month falls from 38.34 to 0.07. The largest difference in the division is then 1.59, in July 1991. The 8.2 of section 4.6 of that report is the largest over all 344 divisions.
+
+Result: `intercomparison/studies/palmer-jonking93-variants/results/largest-difference-v3.4.1.json`, with the months over each limit for every stage.
+
+### The `jonking93` driver against the package's own `pdsi()`
+
+**Question.** The comparison does not call the package's entry point, `pdsi()`, because that function computes its own PE from temperature. Its driver, `jk_run_all.m`, repeats the steps of `pdsi.m` on the PE of the comparison. The recipe's earlier check set `pdsi()` beside the driver for division 0101, but the two had different PE. The median Z difference was 0.0118, which mixes the PE with any difference in the steps. Does the driver repeat `pdsi()` when both have the same PE?
+
+**Result.** Yes, to rounding error, on the three divisions tested. `pdsi()` was run on 0101, on 3904 (the division above, with 511 months without PE) and on 0807 (the warmest, with 556 months above 26.5 °C, where the PE formula takes another branch). The driver then ran on the PE that `pdsi()` returned. The largest differences over the three divisions:
+
+| Quantity | Largest difference | Limit (post hoc) |
+| --- | --- | --- |
+| Coefficients α, β, γ and δ | 7.3e-15 | 0.0005 |
+| K | 8.9e-16 | 0.0005 |
+| Z | 2.8e-14 | 0.005 |
+| PDSI | 7.1e-15 | 0.005 |
+
+`pdsi()` does not return its coefficients. They come from a copy of `pdsi.m` with one more output, and the run stops unless the copy returns the index, Z and PE of `pdsi()` bit for bit. The other 341 divisions were not run through `pdsi()`.
+
+Result: `intercomparison/studies/palmer-jonking93-variants/results/entry-point-v3.4.1.json`.
+
+### Commands
+
+`$WORK` is the work directory of the [v3.4.1 command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag), after its `study.py` and `exploratory.py` steps. `$OUT` is an absolute path outside the checkout, because the scripts refuse a checkout with uncommitted files. The records were written at `d57167aa`. The last two commands need git, docker and the network, and the third reads what the second wrote.
+
+```bash
+uv run python intercomparison/studies/refimpl-31-palmer/category_rule.py --work "$WORK" --results "$OUT"
+uv run python intercomparison/studies/palmer-jonking93-variants/largest.py --work "$WORK" --results "$OUT"
+uv run python intercomparison/studies/palmer-jonking93-variants/entry_point.py --work "$WORK" --results "$OUT"
+```
+
 ## Reproduce
 
 The registered run is made at the registered revision. `exploratory.py` was added after it, so the post hoc analyses are run from a later revision. `work/` is gitignored and so survives the switch.
