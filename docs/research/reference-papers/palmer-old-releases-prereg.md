@@ -130,7 +130,7 @@ The 12 months that 1.0.13 does not return are reported as missing, never as diff
 
 For each index, release and window. A difference is the earlier release minus 3.4.1.
 
-1. Months with an absolute difference above 0.05 and above 1: count, share, and number of divisions.
+1. Months with an absolute difference above 0.005, above 0.05 and above 1: count, share, and number of divisions.
 2. The largest absolute difference, with its division and month.
 3. Median MAE: the mean absolute difference per division, then the median of the 344, with the 5th and 95th percentiles and the bootstrap interval of the protocol (seed 2047, row 4). Neighbouring divisions are correlated, so the interval understates uncertainty.
 4. The share of months in the same category, for PDSI, PHDI and PMDI.
@@ -146,14 +146,16 @@ The shares of measures 1 and 4 are also computed per division and summarized lik
 
 ## Expectations
 
-Written before any earlier release was run. *Equal* means within 1e-6 in every month of all 344 divisions.
+Written before any earlier release was run. *Equal* means within 0.005 in every month of all 344 divisions. That is half of the last digit of a two-decimal value, and [`protocol.md`](protocol.md#difference-classes) calls anything smaller *below reporting precision*. The largest difference is reported for every pair, so a smaller one is still visible.
+
+A tiny difference in the Z-Index can move the recursion to another spell, and then the PDSI differs by much more than 0.005 ([`pdi-f-fidelity.md`](pdi-f-fidelity.md), section 4.4). Such a month counts as a difference.
 
 | ID | Expectation | Reason |
 | --- | --- | --- |
 | E1 | The Z-Index of 2.4.0 and 3.2.0 equals that of 3.4.1 | The water balance, coefficients and K factors read the same for a capacity of at least 1 inch and a complete record |
 | E2 | 2.4.0 equals 3.2.0 in all four indices, on the full record | Both follow `pdi.f` with the same end-of-record rules |
-| E3 | On the full record, 3.2.0 differs from 3.4.1 by more than 1e-6 in 177 PDSI, 24 PHDI and 858 PMDI months | A replication. `pdi-f-fidelity.md` counted them with this limit, on the commits before and after the corrections |
-| E4 | The Z-Index of 1.0.13 differs from 3.4.1 by more than 1e-6 in exactly 74 known months of 49 divisions, and is higher in all of them | When a calendar month has no potential loss in the whole calibration period, 1.0.13 sets the loss coefficient to 1 and 3.4.1 sets it to 0. The 74 are the months with PET above zero in a calendar month whose PET is zero in all of 1931 to 1990, counted from `pet.npy` alone |
+| E3 | On the full record, 3.2.0 differs from 3.4.1 by more than 0.005 in 177 PDSI, 24 PHDI and 856 PMDI months | A replication. `pdi-f-fidelity.md` counted 177, 24 and 858 with a limit of 1e-6, on the commits before and after the corrections. The counts here use the stored outputs of commit `394c23fa`, before the corrections, and those of 3.4.1. Two PMDI months are below 0.005 |
+| E4 | The Z-Index of 1.0.13 is higher than that of 3.4.1 in all 74 known months of 49 divisions, by more than 0.005 in exactly 73 of them, and differs by more than 0.005 in no other month | When a calendar month has no potential loss in the whole calibration period, 1.0.13 sets the loss coefficient to 1 and 3.4.1 sets it to 0. The 74 are the months with PET above zero in a calendar month whose PET is zero in all of 1931 to 1990, counted from `pet.npy` alone. The expected difference is K times the potential loss, both from 3.4.1: 0.0044 in the smallest month, 0.0081 in the next, and 0.11 at the median |
 | E5 | The PDSI of 1.0.13 differs from 3.4.1 by more than 0.05 in at least one month of more than half the divisions, but in fewer than 5% of the months of the median division | E4 carries into later months. Also, when one incipient spell becomes established, 1.0.13 keeps the opposite incipient index and 3.4.1 sets it to zero. The two limits are a judgement, not a calculation |
 | E6 | With the unit error, more than 25% of the months of the median division are in another PDSI category (U-mm against Ref, full record), and the median MAE is larger than for any release run in inches | This comparison holds the release differences too, which E5 expects to be small. The soil holds about 25 times too little water relative to the precipitation, and the monthly weights change as described below. The limit is a judgement |
 
@@ -169,7 +171,7 @@ An expectation that fails is reported in the same table as those that hold.
 | An import or a call raises an error | The division, the exception type and the message. The other divisions still run. The release is reported with the number of divisions that completed, and its medians are over those |
 | A release returns missing or infinite values | The count of each, per index and division. They are left out of the differences and reported by measure 6. An expectation that needs a missing value gets no verdict |
 | An array has an unexpected length | The length. Scoring of that release stops until an amendment explains the alignment |
-| Release 3.4.1 fails in any division, returns a missing value, or differs from the committed outputs by more than 5e-5 | The study stops |
+| Release 3.4.1 fails in any division, returns a missing value, or differs from the committed outputs by more than 0.005 | The study stops |
 
 No division is excluded in advance. Release 2.4.0 has room for 40 undecided months and raises an error beyond that. The longest run in 3.4.1 is 30, so no failure is expected.
 

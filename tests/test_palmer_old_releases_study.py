@@ -95,16 +95,18 @@ def test_expectations_follow_the_runs() -> None:
     verdicts = study.score(runs, divisions, pet)["expectations"]
     assert verdicts == {"E1": True, "E2": True, "E3": False, "E4": False, "E5": False, "E6": False}
 
-    for index, count in (("pdsi", 177), ("phdi", 24), ("pmdi", 858)):
+    for index, count in (("pdsi", 177), ("phdi", 24), ("pmdi", 856)):
         for name in ("R2", "R3"):
             runs[name][index].reshape(-1)[:count] += 0.01
     runs["R1"]["pdsi"][:, 0] += 0.1
+    known = np.argwhere(study.loss_coefficient_months(pet))
     runs["R1"]["zindex"][study.loss_coefficient_months(pet)] += 0.2
+    runs["R1"]["zindex"][tuple(known[-1])] -= 0.196  # one of the 74 stays below 0.005
     runs["U-mm"]["pdsi"] *= -3
     assert all(study.score(runs, divisions, pet)["expectations"].values())
 
-    known = np.argwhere(study.loss_coefficient_months(pet))
-    for place, change in ((known[0], -0.2), (known[0], -0.4), ((0, 0), 0.2)):  # absent, reversed, unexpected
+    # absent, reversed, unexpected, and the small one reversed
+    for place, change in ((known[0], -0.2), (known[0], -0.4), ((0, 0), 0.2), (known[-1], -0.008)):
         runs["R1"]["zindex"][tuple(place)] += change
         assert study.score(runs, divisions, pet)["expectations"]["E4"] is False
         runs["R1"]["zindex"][tuple(place)] -= change

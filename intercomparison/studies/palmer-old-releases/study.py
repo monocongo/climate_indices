@@ -53,8 +53,7 @@ FULL, MAIN = 1536, 1524
 EXPECTED_LENGTH = {"R1": MAIN, "Ref-2021": MAIN}  # every other run returns the full record
 DROUGHT_EDGES = (-4.0, -3.0, -2.0, -1.0, -0.5)
 WET_EDGES = (0.5, 1.0, 2.0, 3.0, 4.0)
-EQUAL = 1e-6
-FIXTURE_TOLERANCE = 5e-5
+EQUAL = 0.005  # half of the last digit of a two-decimal value, the reporting precision of protocol.md
 # label -> (earlier run, reference run, months compared)
 PAIRS = {
     "1.0.13, main window": ("R1", "Ref", MAIN),
@@ -359,12 +358,13 @@ def expectations(runs: Mapping[str, Series], pairs: Mapping[str, Any], pet: np.n
         verdicts["E2"] = all(equal(runs["R2"][i], runs["R3"][i]) for i in INDEXES)
     if finite(("R3", "Ref"), standard, FULL):
         full = pairs["3.2.0, full record"]
-        counts = {i: full[i]["over_1e-06"]["months"] for i in standard}
-        verdicts["E3"] = counts == {"pdsi": 177, "phdi": 24, "pmdi": 858}
+        counts = {i: full[i]["over_0.005"]["months"] for i in standard}
+        verdicts["E3"] = counts == {"pdsi": 177, "phdi": 24, "pmdi": 856}
     if finite(("R1", "Ref"), ("zindex",), MAIN):
         d = runs["R1"]["zindex"][:, :MAIN] - runs["Ref"]["zindex"][:, :MAIN]
         known = loss_coefficient_months(pet)[:, :MAIN]
-        verdicts["E4"] = bool(np.array_equal(exceeds(d, EQUAL), known) and (d[known] > 0).all())
+        over = exceeds(d, EQUAL)
+        verdicts["E4"] = bool(over.sum() == 73 and not over[~known].any() and (d[known] > 0).all())
     if finite(("R1", "Ref"), ("pdsi",), MAIN):
         over_05 = pairs["1.0.13, main window"]["pdsi"]["over_0.05"]
         half = len(pet) / 2
@@ -503,7 +503,7 @@ def check_reference(runs: Mapping[str, Series], divisions: list[str]) -> float:
     for index in INDEXES:
         stored = np.stack([np.load(FIXTURES / d / f"{index}.npy") for d in divisions])
         largest = max(largest, float(np.abs(runs["Ref"][index] - stored).max()))
-    if not metrics.within_tolerance(largest, FIXTURE_TOLERANCE):
+    if not metrics.within_tolerance(largest, EQUAL):
         raise SystemExit(f"{REFERENCE} differs from the committed outputs by {largest}")
     return largest
 
