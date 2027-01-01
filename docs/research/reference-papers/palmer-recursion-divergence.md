@@ -268,7 +268,7 @@ Both scripts were run again at the release tag `v3.4.1` (`e27bcd9a876d152bc6275b
 
 ### Post hoc: categories, single changes and traces
 
-Run on 2026-12-31 for [#2046](https://github.com/monocongo/climate_indices/issues/2046), after H1 to H5 were known. It registers no hypothesis and changes no verdict. The script runs in a checkout of `v3.4.1` and refuses one whose recursion modules, study script or fixtures differ from the tag. It stops unless it first gives the values stored in `palmer-recursion-divergence-results-v3.4.1.json`: the differing months, the largest difference, the class changes, the episodes, the months left by each change of rules, and the H5 counts. It gave all of them.
+Run on 2026-12-31 for [#2046](https://github.com/monocongo/climate_indices/issues/2046), after H1 to H5 were known. It registers no hypothesis and changes no verdict. The script runs in a checkout of `v3.4.1`. It refuses a checkout of another commit, or one whose recursion modules, study script or fixtures differ on disk from the tag. It stops unless it first gives the values stored in `palmer-recursion-divergence-results-v3.4.1.json`: the differing months, the largest difference, the class changes, the episodes, the months left by each change of rules, and the H5 counts. It gave all of them.
 
 ```bash
 git worktree add --detach ../climate_indices-v3.4.1 v3.4.1

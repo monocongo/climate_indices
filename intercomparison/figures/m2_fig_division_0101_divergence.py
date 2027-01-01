@@ -46,6 +46,15 @@ def _check(record: dict[str, Any]) -> dict[str, Any]:
         raise SystemExit("categories.json does not hold division 0101's months 288 to 309")
     if {name: round(months[name]["wells"]["x3"], 3) for name in series["wells_alone_establishes"]} != ESTABLISHED:
         raise SystemExit("the months that only the Wells rules establish are not those of the report")
+    states = {row["month"]: row for row in (series["month_before"], *series["months"])}
+    if series["month_before"]["index"] != 287:
+        raise SystemExit("categories.json does not hold the month before division 0101's series")
+    order = list(states)
+    for name in ESTABLISHED:
+        before, now = (states[key]["wells"]["x3"] for key in (order[order.index(name) - 1], name))
+        # a new spell has another sign than the X3 of the month before, which is zero when no spell was established
+        if states[name]["pdi"]["x3"] != 0 or np.sign(now) == np.sign(before):
+            raise SystemExit(f"{name} is not a month in which the Wells rules alone establish a new spell")
     differ = [name for name, row in months.items() if abs(row["pdi"]["pdsi"] - row["wells"]["pdsi"]) > DISAGREE]
     names = list(months)
     first, again = names.index(series["first_different_pdsi"]), names.index(series["same_pdsi_again"])

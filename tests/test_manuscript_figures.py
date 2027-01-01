@@ -1000,6 +1000,7 @@ def test_reproducibility_names_the_digest_of_each_output_it_cites() -> None:
     assert sorted(name for name, _ in cited) == [
         "figures/figure-conus-division-difference.pdf",
         "figures/figure-conus-drought-month.pdf",
+        "figures/figure-division-0101-divergence.pdf",
         "figures/figure4-divergence-rate.pdf",
         "figures/figure5-performance-grid.pdf",
         "tables/table6-parity.tex",
@@ -2032,6 +2033,25 @@ def test_division_0101_figure_refuses_a_record_whose_marks_do_not_follow(
     _spoil(store=ledger.json(pipeline.ROOT / CATEGORIES, pipeline.STUDY_CATEGORIES), path=path, value=value)
     module = importlib.import_module("m2_fig_division_0101_divergence")
     with pytest.raises(SystemExit, match=match):
+        module.render(tmp_path, ledger)
+
+
+@pytest.mark.parametrize(
+    ("row", "side", "x3"),
+    [
+        (2, "pdi", 1.0),  # both recursions hold a spell in March 1919
+        (1, "wells", 0.6),  # the wet spell of March 1919 began the month before
+        (None, "wells", -0.6),  # the dry spell of January 1919 began before the series
+    ],
+)
+def test_division_0101_figure_refuses_a_mark_that_is_not_a_new_wells_spell(
+    row: int | None, side: str, x3: float, tmp_path: Path
+) -> None:
+    ledger = pipeline.Ledger()
+    series = ledger.json(pipeline.ROOT / CATEGORIES, pipeline.STUDY_CATEGORIES)["traces"]["0101"]
+    (series["month_before"] if row is None else series["months"][row])[side]["x3"] = x3
+    module = importlib.import_module("m2_fig_division_0101_divergence")
+    with pytest.raises(SystemExit, match="alone establish a new spell"):
         module.render(tmp_path, ledger)
 
 
