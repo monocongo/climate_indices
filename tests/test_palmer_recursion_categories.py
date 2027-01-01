@@ -129,6 +129,23 @@ def test_a_checkout_of_the_tag_is_accepted(checkout: Path) -> None:
     study.verify_checkout(checkout)
 
 
+def test_a_checkout_with_converted_line_ends_is_accepted(checkout: Path) -> None:
+    study.git(checkout, "config", "core.autocrlf", "true")
+    (checkout / "input/z.txt").write_bytes(b"1\r\n")
+    study.verify_checkout(checkout)
+
+
+def test_a_replacement_ref_does_not_hide_a_change(checkout: Path) -> None:
+    tag_blob = study.git(checkout, "rev-parse", "HEAD:input/z.txt").strip()
+    tag_tree = study.git(checkout, "rev-parse", "HEAD^{tree}").strip()
+    (checkout / "input/z.txt").write_text("2\n", encoding="utf-8")
+    study.git(checkout, "add", "input")
+    study.git(checkout, "replace", tag_tree, study.git(checkout, "write-tree").strip())
+    assert study.git(checkout, "rev-parse", "HEAD:input/z.txt").strip() == tag_blob
+    with pytest.raises(SystemExit, match="differs from v3.4.1"):
+        study.verify_checkout(checkout)
+
+
 def test_a_changed_input_is_refused_even_when_git_assumes_it_unchanged(checkout: Path) -> None:
     study.git(checkout, "update-index", "--assume-unchanged", "input/z.txt")
     (checkout / "input/z.txt").write_text("2\n", encoding="utf-8")
@@ -172,6 +189,26 @@ def test_a_trial_run_cannot_replace_the_committed_record(capsys: pytest.CaptureF
         with pytest.raises(SystemExit):
             study.main(arguments)
         assert "must not replace the committed record" in capsys.readouterr().err
+
+
+def test_no_run_can_replace_the_stored_baseline(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        study.main(["--checkout", str(ROOT), "--allow-dirty", "--out", str(STORED)])
+    assert "must not replace the stored baseline" in capsys.readouterr().err
+
+
+def test_a_checkout_changed_during_the_run_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def changed(_: Path) -> None:
+        raise SystemExit("differs from v3.4.1")
+
+    monkeypatch.setattr(study, "harness_commit", lambda _: {})
+    monkeypatch.setattr(study, "load_study", lambda _: None)
+    monkeypatch.setattr(study, "compute", lambda *_: {})
+    monkeypatch.setattr(study, "verify_checkout", changed)
+    out = tmp_path / "categories.json"
+    with pytest.raises(SystemExit, match="differs"):
+        study.main(["--checkout", str(ROOT), "--out", str(out)])
+    assert not out.exists()
 
 
 def test_a_run_that_does_not_give_a_stored_value_stops() -> None:

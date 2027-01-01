@@ -10,7 +10,7 @@ The registered hypotheses and their verdicts are not touched: every result here 
 usage, from the root of this repository:
     git worktree add --detach ../climate_indices-v3.4.1 v3.4.1
     uv run --project ../climate_indices-v3.4.1 python \\
-        intercomparison/studies/palmer-recursion-categories/categories.py --checkout ../climate_indices-v3.4.1
+        intercomparison/studies/palmer-recursion-categories/categories.py --checkout "$PWD/../climate_indices-v3.4.1"
 Writes results/categories.json (about 3 minutes).
 """
 
@@ -20,9 +20,11 @@ import argparse
 import hashlib
 import importlib
 import json
+import os
 import platform
 import subprocess  # nosec B404 # git, with literal arguments and no shell
 import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -85,8 +87,10 @@ def month_name(index: int) -> str:
 
 def git(directory: Path, *arguments: str, stdin: str | None = None) -> str:
     """What git prints, or a stop with git's own error."""
-    command = ["git", "-C", str(directory), *arguments]
-    proc = subprocess.run(command, input=stdin, capture_output=True, text=True, check=False)  # nosec B603 B607
+    environment = os.environ | {"GIT_NO_REPLACE_OBJECTS": "1"}  # a replacement ref could alter the tag's tree
+    proc = subprocess.run(  # nosec B603 B607 # literal arguments, no shell
+        ["git", *arguments], cwd=directory, env=environment, input=stdin, capture_output=True, text=True, check=False
+    )
     if proc.returncode != 0:
         raise SystemExit(f"git {arguments[0]} failed in {directory}: {proc.stderr.strip()}")
     return proc.stdout
@@ -123,6 +127,7 @@ def read_stored() -> dict[str, Any]:
 def load_study(checkout: Path) -> Any:
     """The study's module from the checkout, after checking that it runs the checkout's recursion modules."""
     verify_checkout(checkout)
+    sys.pycache_prefix = tempfile.mkdtemp()  # compile the checked sources; do not read bytecode cached in the checkout
     sys.path.insert(0, str(checkout / "scripts"))
     study = importlib.import_module("characterize_palmer_recursion_divergence")
     for name in MODULES:
@@ -326,10 +331,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--out", type=contract.path_arg, default=RECORD)
     parser.add_argument("--allow-dirty", action="store_true", help="a trial run; needs an --out of its own")
     arguments = parser.parse_args(argv)
+    if arguments.out.resolve() == STORED:
+        parser.error("--out must not replace the stored baseline")
     if arguments.allow_dirty and arguments.out.resolve() == RECORD:
         parser.error("--allow-dirty needs --out: a trial run must not replace the committed record")
     harness = harness_commit(arguments.allow_dirty)
     results = compute(load_study(arguments.checkout), read_stored())
+    verify_checkout(arguments.checkout)  # nothing that the run read has changed since the first check
     document = {
         "post_hoc": True,
         "library": {"tag": "v3.4.1", "git_commit": TAG_COMMIT},
