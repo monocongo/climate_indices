@@ -17,5 +17,37 @@
     "divisions_without_a_z_change": 11,
     "months_without_a_z_change": 34,
     "largest_without_a_z_change": 0.6576875687834467
+  },
+  "unit_error": {
+    "largest_absolute_pdsi": {
+      "millimetres": 1149.7890546244746,
+      "inches": 13.75615594226568
+    },
+    "divisions_with_absolute_pdsi_over_20": [
+      "0201",
+      "0206",
+      "0404",
+      "0407",
+      "1007",
+      "2601",
+      "2603",
+      "2604",
+      "2901",
+      "2903",
+      "2905",
+      "2908",
+      "4201",
+      "4207",
+      "4508"
+    ],
+    "months_at_or_below_minus_2": {
+      "millimetres": 67302,
+      "inches": 100340
+    },
+    "correlation_per_division": {
+      "median": 0.684229278083322,
+      "smallest": -0.20880228079100566,
+      "largest": 0.8595381360377322
+    }
   }
 }

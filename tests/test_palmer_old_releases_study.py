@@ -404,3 +404,85 @@ def test_each_lock_holds_the_release_and_the_digest_of_the_protocol(release) -> 
     if numba := re.search(r"\(Numba ([\d.]+)\)", row[0]):
         assert f"numba=={numba[1]} " in lock
     assert study.archive_digest(STUDY / "locks" / f"{release}.txt") == row[3]
+
+
+REPORT = (ROOT / "docs/research/reference-papers/palmer-old-releases.md").read_text(encoding="utf-8")
+LABELS = {"pdsi": "PDSI", "phdi": "PHDI", "pmdi": "PMDI", "zindex": "Z-Index"}
+
+
+def _results(name: str) -> dict:
+    return json.loads((STUDY / "results" / name).read_text(encoding="utf-8"))
+
+
+def test_the_committed_results_are_those_of_the_tag_and_keep_the_registered_failure() -> None:
+    registered, amended = _results("results.json"), _results("results-amendment-1.json")
+    tag = {"tag": "prereg/2047-1", "commit": "212069dc2e76fc3140d319e0d9741deb0b658c46"}
+    assert registered["preregistration"] == amended["preregistration"] == tag
+    assert registered["repository"] == tag["commit"]
+    assert not amended["repository"].endswith("+dirty")
+    shared = {"E1": True, "E2": True, "E3": True, "E4": True, "E5": False}
+    assert registered["expectations"] == {**shared, "E6": None}
+    assert amended["expectations"] == {**shared, "E6": True}
+    for name in ("U-mm", "U-in"):
+        assert len(registered["runs"][name]["errors"]) == 344
+        assert amended["runs"][name]["errors"] == {}
+        assert registered["runs"][name]["python"].startswith("3.10.")
+        assert amended["runs"][name]["python"].startswith("3.9.")
+        assert registered["runs"][name]["packages"] == amended["runs"][name]["packages"]
+    for label in study.INCH_PAIRS:
+        assert registered["pairs"][label] == amended["pairs"][label]
+    divisions = study.load_inputs()[0]
+    assert registered["inputs"] == amended["inputs"] == study.input_checksums(divisions)
+    assert amended["runs"]["R1"]["worker_sha256"] == study._sha256(study.WORKER)
+
+
+@pytest.mark.parametrize("label", study.INCH_PAIRS)
+def test_the_report_states_the_registered_counts(label) -> None:
+    release = label.split(",")[0]
+    for index, result in _results("results.json")["pairs"][label].items():
+        counts = [f"{result[k]['months']:,} ({result[k]['divisions']})" for k in ("over_0.005", "over_0.05", "over_1")]
+        largest, place = result["largest"], "below 1e-13"
+        if largest["absolute_difference"] > study.EQUAL:
+            place = f"{largest['absolute_difference']:.2f} ({largest['division']}, {largest['month']})"
+        same = result["same_category"]
+        share = "n/a" if same == "not applicable" else f"{100 * same['share']:.3f}%"
+        assert f"| {release} | {LABELS[index]} | {' | '.join(counts)} | {place} | {share} |" in REPORT
+
+
+@pytest.mark.parametrize(
+    ("label", "name"),
+    [
+        ("unit error, against the same function in inches", "U-mm against U-in"),
+        ("unit error, against 3.4.1", "U-mm against 3.4.1"),
+    ],
+)
+def test_the_report_states_the_unit_error_of_the_amendment(label, name) -> None:
+    for index, result in _results("results-amendment-1.json")["pairs"][label].items():
+        mae, largest, same = result["mae"], result["largest"], result["same_category"]
+        low, high = mae["median_interval_95"]
+        share = "n/a" if same == "not applicable" else f"{100 * same['share_per_division']['median']:.1f}%"
+        cells = [
+            name,
+            LABELS[index],
+            f"{mae['median']:.2f} [{low:.2f}, {high:.2f}]",
+            f"{mae['p5']:.2f} to {mae['p95']:.2f}",
+            f"{100 * result['over_1']['share']:.1f}%",
+            f"{largest['absolute_difference']:.1f} ({largest['division']}, {largest['month']})",
+            share,
+        ]
+        assert f"| {' | '.join(cells)} |" in REPORT
+
+
+def test_the_report_states_the_exploratory_counts() -> None:
+    found = _results("exploratory.json")
+    end, cut, unit = found["provisional_end"], found["against_ref_2021_over_0.05"], found["unit_error"]
+    for text in (
+        f"{end['months_over_0.05']} PDSI months of {end['divisions_over_0.05']} divisions",
+        f"differs in {cut['months']} months of {cut['divisions']} divisions",
+        f"In {cut['divisions_without_a_z_change']} of the {cut['divisions']} divisions above 0.05",
+        f"{cut['months_without_a_z_change']} months, by up to {cut['largest_without_a_z_change']:.2f}",
+        f"below -20 in {len(unit['divisions_with_absolute_pdsi_over_20'])} divisions",
+        f"{unit['correlation_per_division']['median']:.2f} in the median division",
+        "falls from {inches:,} to {millimetres:,}".format(**unit["months_at_or_below_minus_2"]),
+    ):
+        assert text in REPORT
