@@ -52,6 +52,7 @@ def test_measures_on_known_differences() -> None:
 
     assert result["months_compared"] == 7
     assert result["months_finite_in_one_only"] == 1
+    assert (result["over_0.005"]["months"], result["over_0.005"]["divisions"]) == (4, 1)
     assert result["over_0.05"]["months"] == 3  # 0.05 itself is not above the limit
     assert result["over_1"]["months"] == 1
     assert result["over_1"]["divisions"] == 1
@@ -97,11 +98,13 @@ def test_expectations_follow_the_runs() -> None:
 
     for index, count in (("pdsi", 177), ("phdi", 24), ("pmdi", 856)):
         for name in ("R2", "R3"):
-            runs[name][index].reshape(-1)[:count] += 0.01
+            runs[name][index].reshape(-1)[-count:] += 0.01  # the last months are in 2022, outside the main window
     runs["R1"]["pdsi"][:, 0] += 0.1
     known = np.argwhere(study.loss_coefficient_months(pet))
     runs["R1"]["zindex"][study.loss_coefficient_months(pet)] += 0.2
-    runs["R1"]["zindex"][tuple(known[-1])] -= 0.196  # one of the 74 stays below 0.005
+    # the two smallest differences that the protocol expects, on either side of 0.005
+    runs["R1"]["zindex"][tuple(known[-1])] -= 0.2 - 0.0044
+    runs["R1"]["zindex"][tuple(known[-2])] -= 0.2 - 0.0081
     runs["U-mm"]["pdsi"] *= -3
     assert all(study.score(runs, divisions, pet)["expectations"].values())
 
@@ -147,7 +150,10 @@ def test_an_incomplete_or_different_reference_stops_the_study() -> None:
     divisions, runs = _reference_runs()
     assert study.check_reference(runs, divisions) == 0.0
 
-    runs["Ref"]["pdsi"][0, 0] += 1
+    first = runs["Ref"]["pdsi"][0, 0]
+    runs["Ref"]["pdsi"][0, 0] = first + 0.004
+    assert study.check_reference(runs, divisions) == pytest.approx(0.004)
+    runs["Ref"]["pdsi"][0, 0] = first + 0.006
     with pytest.raises(SystemExit, match="differs"):
         study.check_reference(runs, divisions)
     runs["Ref"]["pdsi"][1] = np.nan  # a failed division must not hide the difference
@@ -200,7 +206,7 @@ def test_a_misaligned_release_stops_the_scoring() -> None:
     divisions, _, pet, _ = study.load_inputs()
     divisions, pet = divisions[:3], pet[:3]
     runs = _synthetic_runs(pet)
-    runs["R1"]["zindex"][:, : study.MAIN] = np.roll(runs["R1"]["zindex"][:, : study.MAIN], 12, axis=1)
+    runs["R1"]["zindex"][0, : study.MAIN] = np.roll(runs["R1"]["zindex"][0, : study.MAIN], 12)  # one is enough
     with pytest.raises(SystemExit, match="not aligned"):
         study.score(runs, divisions, pet)
 
