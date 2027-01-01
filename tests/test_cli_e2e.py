@@ -14,6 +14,7 @@ before the fix, ``_parallel_process()`` raised ``ValueError`` for every CLI
 Palmers invocation and wrote no output.
 """
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -173,18 +174,26 @@ def test_module_entry_point_finishes_with_worker_processes(tmp_path, precips_mm_
     main(_spi_arguments(precip_path, tmp_path / "single"))
 
     arguments = _spi_arguments(precip_path, tmp_path / "module")
-    # "all" starts a pool on a two-CPU machine too, where the default leaves one process
     arguments[arguments.index("single")] = "all"
-    completed = subprocess.run(
-        [sys.executable, "-m", "climate_indices", *arguments],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        timeout=180,
-        check=False,
-    )
+    # Two workers are enough for two rows. Python 3.12 and older ignore the variable.
+    environment = {**os.environ, "PYTHON_CPU_COUNT": "2"}
+    # A file instead of a pipe: after a timeout, leftover workers would keep a pipe open.
+    log_path = tmp_path / "module.log"
+    with log_path.open("wb") as log:
+        try:
+            returncode = subprocess.run(
+                [sys.executable, "-m", "climate_indices", *arguments],
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env=environment,
+                timeout=180,
+                check=False,
+            ).returncode
+        except subprocess.TimeoutExpired:
+            returncode = None
 
-    assert completed.returncode == 0
+    assert returncode == 0, f"{returncode=}\n{log_path.read_text(errors='replace')[-4000:]}"
     for distribution in _SPI_DISTRIBUTIONS:
         name = f"spi_{distribution.value}_06"
         with (
