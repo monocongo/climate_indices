@@ -537,6 +537,9 @@ def test_the_committed_results_are_those_of_the_tag_and_keep_the_registered_fail
     tag = {"tag": "prereg/2047-1", "commit": "212069dc2e76fc3140d319e0d9741deb0b658c46"}
     assert registered["preregistration"] == amended["preregistration"] == tag
     assert registered["repository"] == tag["commit"]
+    assert "amendment" not in registered
+    assert amended["amendment"] == study.AMENDMENT_1_RECORD
+    assert amended["repository"][:8] in REPORT
     assert not amended["repository"].endswith("+dirty")
     shared = {"E1": True, "E2": True, "E3": True, "E4": True, "E5": False}
     assert registered["expectations"] == {**shared, "E6": None}
@@ -549,6 +552,11 @@ def test_the_committed_results_are_those_of_the_tag_and_keep_the_registered_fail
         assert registered["runs"][name]["packages"] == amended["runs"][name]["packages"]
     for label in study.INCH_PAIRS:
         assert registered["pairs"][label] == amended["pairs"][label]
+    for name, run in amended["runs"].items():
+        for key in ("archive_sha256", "lock_sha256"):
+            assert run[key] == registered["runs"][name][key]
+        if name not in ("U-mm", "U-in"):  # those failed in the registered run
+            assert run["series_sha256"] == registered["runs"][name]["series_sha256"]
     divisions = study.load_inputs()[0]
     assert registered["inputs"] == amended["inputs"] == study.input_checksums(divisions)
     assert amended["runs"]["R1"]["worker_sha256"] == study._sha256(study.WORKER)
@@ -562,7 +570,7 @@ def test_the_report_states_the_registered_counts(label) -> None:
     for index, result in _results("results.json")["pairs"][label].items():
         counts = [f"{result[k]['months']:,} ({result[k]['divisions']})" for k in ("over_0.005", "over_0.05", "over_1")]
         largest, place = result["largest"], "below 1e-13"
-        if largest["absolute_difference"] > study.EQUAL:
+        if largest["absolute_difference"] >= 1e-13:
             place = f"{largest['absolute_difference']:.2f} ({largest['division']}, {largest['month']})"
         same = result["same_category"]
         share = "n/a" if same == "not applicable" else f"{100 * same['share']:.3f}%"
@@ -594,15 +602,51 @@ def test_the_report_states_the_unit_error_of_the_amendment(label, name) -> None:
 
 
 def test_the_report_states_the_exploratory_counts() -> None:
-    found = _results("exploratory.json")
-    end, cut, unit = found["provisional_end"], found["against_ref_2021_over_0.05"], found["unit_error"]
+    found, amended = _results("exploratory.json"), _results("results-amendment-1.json")
+    assert found["status"] == "exploratory, not registered"
+    assert found["repository"] == amended["repository"]
+    for name, run in found["runs"].items():
+        assert run["series_sha256"] == amended["runs"][name]["series_sha256"]
+    end, cut, unit = found["provisional_end_over_0.05"], found["against_ref_2021_over_0.05"], found["unit_error"]
+    assert set(end["by_year"]) == {"2020", "2021"}
+    z, largest, spread = found["1.0.13_z_changes"], unit["largest_absolute_pdsi"], unit["correlation_per_division"]
+    for release in ("2.4.0", "3.2.0"):
+        counts = found[f"{release}_over_0.005"]
+        assert [counts[i]["first"] for i in ("pdsi", "pmdi", "phdi")] == ["2021-04", "2021-04", "2021-07"]
+        assert {counts[i]["last"] for i in ("pdsi", "pmdi", "phdi")} == {"2022-11"}
     for text in (
-        f"{end['months_over_0.05']} PDSI months of {end['divisions_over_0.05']} divisions",
+        "The first month above 0.005 is April 2021 for the PDSI and PMDI, and July 2021 for the PHDI",
+        "The last month is November 2022",
+        f"Of those months, {found['1.0.13_over_0.05']['by_year']['2021']} are in 2021",
+        f"{end['months']} PDSI months of {end['divisions']} divisions, and by up to {end['largest']:.2f}",
+        f"In {z['months']} months of {z['divisions']} divisions the Z-Index of 1.0.13 is higher",
         f"differs in {cut['months']} months of {cut['divisions']} divisions",
+        f"Of the {cut['months']} months, {cut['months_from_the_first_z_change']} are in these divisions",
         f"In {cut['divisions_without_a_z_change']} of the {cut['divisions']} divisions above 0.05",
         f"{cut['months_without_a_z_change']} months, by up to {cut['largest_without_a_z_change']:.2f}",
+        f"Another {cut['months_before_the_first_z_change']} months come before the first change",
         f"below -20 in {len(unit['divisions_with_absolute_pdsi_over_20'])} divisions",
-        f"{unit['correlation_per_division']['median']:.2f} in the median division",
+        f"reaches {largest['millimetres']:,.0f} in absolute value in division {largest['division']}, November 1982",
+        f"{spread['median']:.2f} in the median division, and from {spread['smallest']:.2f} to {spread['largest']:.2f}",
         "falls from {inches:,} to {millimetres:,}".format(**unit["months_at_or_below_minus_2"]),
+    ):
+        assert text in REPORT
+    assert largest["month"] == "1982-11"
+
+
+def test_the_report_states_the_other_scores() -> None:
+    registered, amended = _results("results.json"), _results("results-amendment-1.json")
+    unit = amended["pairs"]["unit error, against the same function in inches"]["pdsi"]
+    low = registered["pairs"]["1.0.13, main window"]["pdsi"]["at_or_below_minus_2"]
+    changed = 1 - unit["same_category"]["share_per_division"]["median"]
+    assert registered["alignment"] == {"aligned": True, "divisions": 344, "failed": 0}
+    assert registered["runs"]["R1"]["output_lengths"] == [1524]
+    for text in (
+        "The lag check passed in all 344 divisions",
+        "returned 1,524 of 1,536 months in every division",
+        f"With 1.0.13, {low['enter']} months enter and {low['leave']} leave",
+        f"the mean absolute difference is {unit['mae']['median']:.2f} and {100 * changed:.0f}% of the months",
+        "{enter:,} months enter and {leave:,} leave, U-mm against U-in".format(**unit["at_or_below_minus_2"]),
+        f"opposite in {100 * amended['unit_error_opposite_z_sign_share']:.1f}% of all months",
     ):
         assert text in REPORT

@@ -4,6 +4,12 @@
     "divisions": 344,
     "failed": 0
   },
+  "amendment": {
+    "date": "2027-01-01",
+    "number": 1,
+    "post_hoc": true,
+    "reason": "indices.scpdsi() of 1.0.13 failed in all 344 divisions on Python 3.10; release 1.0.13 runs on Python 3.9"
+  },
   "expectations": {
     "E1": true,
     "E2": true,
@@ -3313,7 +3319,7 @@
   },
   "protocol": "1.1.0",
   "reference_against_committed_outputs": 2.743469860599923e-05,
-  "repository": "98c5f93e642c0235554359bdbc5a5f4a73d062a6",
+  "repository": "65461940d6c6ac692b4e1ae965fb0ad7b3a2a539",
   "runs": {
     "R1": {
       "archive_sha256": "83fb5f70f2cbc9469d4975589569343810b440123fc0e2187685f334d4ad3efb",
