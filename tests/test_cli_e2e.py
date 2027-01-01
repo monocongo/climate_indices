@@ -7,9 +7,10 @@ the way a user invokes them. Expected values come from calling the library
 functions directly on the same fixture arrays, so a dispatch or reshape
 mistake cannot pass by comparing the CLI against itself.
 
-The one exception is the ``python -m`` test. Only a new interpreter runs the
-package as ``__main__``, so it starts a subprocess, and it compares the output
-with an in-process run, which the other tests compare with the library.
+Two tests of how ``__main__.py`` is started are exceptions. The ``python -m`` test
+needs a new interpreter, so it starts a subprocess, and it compares the output
+with an in-process run, which the other tests compare with the library. The test
+of a file run by its path reads only the ``--help`` text.
 
 The Palmers test is the end-to-end regression guard for the historical
 ``--index palmers`` dispatch bug documented in ``tests/test_main_palmers.py``:
