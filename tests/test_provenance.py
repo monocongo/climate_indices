@@ -581,6 +581,93 @@ def test_cli_xarray_route_records_the_input_file_and_its_global_attributes(tmp_p
     assert entry["dataset_attributes"] == {"institution": "Test", "title": "Daily fixture"}
 
 
+def test_cli_palmer_record_keeps_each_files_label_and_global_attributes(tmp_path: Path) -> None:
+    time = xr.date_range("1981-01-01", periods=480, freq="MS")
+    season = 2.8 + 2.4 * np.sin(2.0 * np.pi * (np.arange(time.size) % 12 - 3) / 12.0)
+    values = {
+        "prcp": np.random.default_rng(3).gamma(2.0, 1.6, (1, 1, time.size)),
+        "pet": season.reshape(1, 1, -1),
+        "awc": np.full((1, 1), 6.0),
+    }
+    arguments = [
+        "--index", "palmers", "--periodicity", "monthly", "--multiprocessing", "single",
+        "--calibration_start_year", "1981", "--calibration_end_year", "2010",
+        "--output_file_base", str(tmp_path / "out"),
+    ]  # fmt: skip
+    for option, name in (("precip", "prcp"), ("pet", "pet"), ("awc", "awc")):
+        data = values[name]
+        coords: dict[str, Any] = {"lat": [40.0], "lon": [-100.0]}
+        if data.ndim == 3:
+            coords["time"] = time
+        array = xr.DataArray(data, coords=coords, dims=list(coords), name=name, attrs={"units": "inches"})
+        checksum = {"algorithm": "sha256", "value": f"checksum-of-{name}", "object": "file"}
+        labeled = provenance.with_source(array, doi=f"doi-of-{name}", checksum=checksum)
+        attrs = {"history": f"history-of-{name}", "comment": "not kept"}
+        labeled.to_dataset().assign_attrs(attrs).to_netcdf(tmp_path / f"{name}.nc")
+        arguments += [f"--netcdf_{option}", str(tmp_path / f"{name}.nc"), f"--var_name_{option}", name]
+
+    main(arguments)
+
+    for output in ("pdsi", "scpdsi"):
+        with xr.open_dataset(tmp_path / f"out_{output}.nc") as written:
+            record = read_provenance(written[output])
+        assert record is not None
+        inputs = {entry["variable"]: entry for entry in record["inputs"]}
+        assert set(inputs) == set(values)
+        for name, entry in inputs.items():
+            assert entry["source"] == {"kind": "local-file", "name": f"{name}.nc"}
+            assert entry["identifiers"] == {"doi": f"doi-of-{name}"}
+            assert entry["checksum"] == {"algorithm": "sha256", "value": f"checksum-of-{name}", "object": "file"}
+            assert entry["dataset_attributes"] == {"history": f"history-of-{name}"}
+
+
+def test_cli_xarray_route_merges_a_saved_label_with_the_opened_file(tmp_path: Path) -> None:
+    time = xr.date_range("2000-01-01", periods=730, freq="D")
+    temperature = xr.DataArray(
+        280.0 + 10.0 * np.sin(np.arange(time.size) / 58.0), coords={"time": time}, name="tas", attrs={"units": "K"}
+    )
+    labeled = provenance.with_source(
+        temperature,
+        uri="https://example.org/data/tas.nc?token=abc",
+        version="2.1",
+        dataset_attributes={"title": "Daily fixture", "history": "before the file was written"},
+    )
+    attrs = {"history": "after the file was written", "institution": "Test"}
+    labeled.to_dataset().assign_attrs(attrs).to_netcdf(tmp_path / "tas.nc")
+
+    main(
+        [
+            "--index", "hdd", "--periodicity", "daily", "--heating_base_temperature", "18",
+            "--netcdf_temp", str(tmp_path / "tas.nc"), "--var_name_temp", "tas",
+            "--output_file_base", str(tmp_path / "out"), "--multiprocessing", "single",
+        ]
+    )  # fmt: skip
+
+    with xr.open_dataset(tmp_path / "out_heating_degree_days.nc") as written:
+        record = read_provenance(written["heating_degree_days"])
+    assert record is not None
+    [entry] = record["inputs"]
+    assert entry["identifiers"] == {"version": "2.1"}
+    # the label's own locator wins, as it does for an input opened in Python
+    assert entry["source"] == {"kind": "url", "url": "https://example.org/data/tas.nc", "query_removed": True}
+    assert entry["dataset_attributes"] == {
+        "history": "after the file was written",
+        "institution": "Test",
+        "title": "Daily fixture",
+    }
+
+
+@pytest.mark.parametrize("raw", ["not json", "[1, 2]"])
+def test_cli_ignores_an_unreadable_saved_label(tmp_path: Path, raw: str) -> None:
+    data = xr.DataArray([1.0], dims=["time"], name="tas", attrs={provenance.SOURCE_ATTR: raw})
+    labeled = provenance.label_opened_input(data, uri=tmp_path / "tas.nc", dataset_attributes={"title": "Fixture"})
+    assert json.loads(labeled.attrs[provenance.SOURCE_ATTR]) == {
+        "dataset_attributes": {"title": "Fixture"},
+        "source": {"kind": "local-file", "name": "tas.nc"},
+    }
+    assert data.attrs[provenance.SOURCE_ATTR] == raw
+
+
 # --- review regressions --------------------------------------------------------------------------
 
 

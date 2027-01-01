@@ -178,13 +178,16 @@ licensing, and lineage keys of `dataset_attributes` are kept, such as `title`,
 identifies; nothing is computed, and an object-store ETag is not a content
 checksum.
 
-The command line labels each input with its file. The xarray routes also record
-each file's global attributes. The shared-memory routes retain global attributes
-only for inputs from the first opened file. Secondary files' global attributes
-are unavailable after the files are combined. These routes describe each input
-before unit normalization, so the record keeps the source's own `units`. The one
-exception is the flood family (`pe`, `edi`, and `flood_index`): it converts
-precipitation to millimeters first, so its record shows `units` as `mm`.
+The command line labels each input with its file name and that file's own global
+attributes. A label that `with_source` saved in the input file is kept: its
+`identifiers`, `checksum`, and `dataset_attributes` are recorded too. If the label
+names a `source`, the record shows that locator instead of the file name. If the
+label and the file hold the same global attribute, the record shows the file's.
+
+The shared-memory routes describe each input before unit normalization, so the
+record keeps the source's own `units`. The one exception is the flood family
+(`pe`, `edi`, and `flood_index`): it converts precipitation to millimeters first,
+so its record shows `units` as `mm`.
 
 ### Normalization and limits
 

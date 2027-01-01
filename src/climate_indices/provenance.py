@@ -180,6 +180,37 @@ def with_source(
     return labeled
 
 
+def label_opened_input(
+    data: xr.DataArray, *, uri: str | os.PathLike[str] | None, dataset_attributes: Mapping[str, Any] | None
+) -> xr.DataArray:
+    """Label a variable with the file it was opened from, and keep a label saved in that file.
+
+    ``with_source`` replaces the whole label, so a checksum, DOI, or version that a
+    caller stored before writing the file would be lost. Here the saved fields win,
+    as they do for an input opened in Python, with one exception: the file's own
+    global attributes are current, so they win over the saved copy of the same key.
+
+    Args:
+        data: The variable selected from the opened file.
+        uri: The file it was opened from, recorded unless the saved label names a source.
+        dataset_attributes: That file's global attributes, or None if they are unknown.
+
+    Returns:
+        A shallow copy of ``data`` carrying the merged label.
+    """
+    labeled = with_source(data, uri=uri, dataset_attributes=dataset_attributes)
+    saved = _decode(data.attrs.get(SOURCE_ATTR))
+    if not isinstance(saved, dict):
+        return labeled
+    fields = _source_fields(saved)
+    opened = _decode(labeled.attrs[SOURCE_ATTR])
+    merged = {**opened, **fields}
+    if "dataset_attributes" in fields and "dataset_attributes" in opened:
+        merged["dataset_attributes"] = {**fields["dataset_attributes"], **opened["dataset_attributes"]}
+    labeled.attrs[SOURCE_ATTR] = _canonical(merged)
+    return labeled
+
+
 def read_provenance(data: xr.DataArray | xr.Dataset) -> dict[str, Any] | None:
     """Decode the provenance record from a DataArray's or Dataset's own attributes.
 
