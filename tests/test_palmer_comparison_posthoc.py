@@ -15,6 +15,8 @@ from typing import Any
 import numpy as np
 import pytest
 
+pytest.importorskip("matplotlib")  # category_rule.py reads the pairs and the printed precision of the paper's tables
+
 ROOT = Path(__file__).resolve().parents[1]
 STUDIES = ROOT / "intercomparison/studies"
 
@@ -78,6 +80,25 @@ def test_a_rebuild_must_give_the_same_month_counts() -> None:
     other["pdsi"]["a vs b"]["months"] = 11
     with pytest.raises(SystemExit, match="pdsi/a vs b/months is 11, stored 10"):
         rebuilt.compare_counts(counts, other)
+
+
+def test_arrays_that_changed_after_the_comparison_are_refused() -> None:
+    pair, rng = "library-python/pdsi vs nclimdiv", np.random.default_rng(0)
+    runs = {name: {"z": rng.normal(size=(2, 24))} for name in pair.split(" vs ")}
+    records = [
+        {
+            "options": {"pair": pair, "stage": "z"},
+            "row": rebuilt.AGREEMENT_ROW,
+            "unit": unit,
+            "values": rebuilt.study.metrics.pair_agreement(*(run["z"][i] for run in runs.values())),
+        }
+        for i, unit in enumerate(("0101", "0102"))
+    ]
+    found = rebuilt.compare_arrays(runs, records, ["0101", "0102"])
+    assert found == {"statistics_recomputed_from_the_arrays": 2}
+    runs["nclimdiv"]["z"][1, 3] += 1e-6  # one month, far from the largest difference
+    with pytest.raises(SystemExit, match="z, 0102: metrics.json was not made from these arrays"):
+        rebuilt.compare_arrays(runs, records, ["0101", "0102"])
 
 
 def test_the_two_rules_differ_on_a_wet_boundary_only() -> None:

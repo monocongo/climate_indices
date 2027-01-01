@@ -24,8 +24,8 @@ from typing import Any
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parents[1] / "figures"), str(HERE.parent / "palmer-recursion-categories")]
-sys.path[:0] = [str(HERE.parent / "palmer-matched-inputs"), str(HERE)]
+SIBLINGS = ("palmer-matched-inputs", "refimpl-31-palmer", "palmer-recursion-categories")
+sys.path[:0] = [*(str(HERE.parent / name) for name in SIBLINGS), str(HERE.parents[1] / "figures")]
 import matched  # noqa: E402
 import rebuilt  # noqa: E402
 import study  # noqa: E402

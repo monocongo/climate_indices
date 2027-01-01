@@ -90,8 +90,11 @@ def document(work: Path, scratch: Path, results: Path) -> dict[str, Any]:
     arrays = rebuilt.accept(work)
     temperature = matched.fixture("temps", study.all_divisions())
     warmest = study.all_divisions()[int(temperature.mean(axis=1).argmax())]
-    divisions = ["0101", contract.read_json(results / largest.NAME)["largest"]["division"], warmest]
-    if len(set(divisions)) != 3:
+    found = contract.read_json(results / largest.NAME)
+    if found["arrays"] != arrays:
+        raise SystemExit(f"{largest.NAME} was not made from the arrays in {work}")
+    divisions = ["0101", found["largest"]["division"], warmest]
+    if len(set(divisions)) != 3 or not set(divisions) <= set(study.all_divisions()):
         raise SystemExit(f"three divisions are needed, the rules give {divisions}")
     north = latitudes(work / "pdi_f-supplied-dp/upstream/soilcnst.asc")
     capacities = json.loads((study.ROOT / "tests/fixture/palmer_awc.json").read_text())

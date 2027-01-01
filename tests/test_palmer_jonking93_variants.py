@@ -200,6 +200,15 @@ def test_entry_point_differences_use_the_limit_of_each_kind():
     assert found["z"] == {"max_abs": 0.001, "where": "1896-03", "over_1e-6": 1, "over_limit": 0}
 
 
+def test_entry_point_refuses_a_largest_difference_of_other_arrays(tmp_path, monkeypatch):
+    monkeypatch.setattr(entry_point.rebuilt, "accept", lambda work: {"rebuilt_record_sha256": "a"})
+    monkeypatch.setattr(entry_point.matched, "fixture", lambda name, divisions: np.zeros((len(divisions), 12)))
+    found = {"arrays": {"rebuilt_record_sha256": "b"}, "largest": {"division": "3904"}}
+    (tmp_path / largest.NAME).write_text(json.dumps(found))
+    with pytest.raises(SystemExit, match="was not made from the arrays"):
+        entry_point.document(tmp_path, tmp_path, tmp_path)
+
+
 @pytest.fixture(scope="module")
 def largest_record():
     return json.loads((STUDY / "results" / largest.NAME).read_text())
@@ -216,7 +225,7 @@ def test_the_post_hoc_records_are_clean_and_say_that_the_digest_was_not_reproduc
         assert record["post_hoc"] is True
         assert record["arrays"]["stored_digest_reproduced"] is False
         assert record["limits"] == {"monthly": 0.005, "coefficient": 0.0005}
-        assert (record["upstream"]["commit"], record["upstream"]["image"]) == variants.pins()
+        assert variants.pins() == (record["upstream"]["commit"], record["upstream"]["image"])
 
 
 def test_the_largest_difference_and_both_baselines_are_the_stored_ones(largest_record, record):
