@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import logging
 import math
 import subprocess
 import sys
@@ -410,8 +411,11 @@ def test_cluster_requires_a_known_client_revision(monkeypatch: pytest.MonkeyPatc
         parallel_scaling._connect_cluster(address="tcp://worker", revision="unknown")
 
 
-def test_worker_revision_is_read_from_the_workers_own_directory(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A worker started elsewhere must not pass by reading this script's checkout."""
+@pytest.mark.parametrize(
+    ("level", "message"), [(logging.WARNING, "'unknown'"), (logging.INFO, "not logging at WARNING")]
+)
+def test_cluster_checks_each_worker(monkeypatch: pytest.MonkeyPatch, level: int, message: str) -> None:
+    """A worker must log at WARNING, and one started elsewhere must not pass by reading this script's checkout."""
 
     class Client:
         """Runs each ``client.run`` call here, as a worker started in the current directory would."""
@@ -427,10 +431,11 @@ def test_worker_revision_is_read_from_the_workers_own_directory(monkeypatch: pyt
 
     monkeypatch.setattr(distributed, "Client", Client)
     monkeypatch.setattr(parallel_scaling, "_quiet_worker", lambda: None)  # would change this process's warnings
-    monkeypatch.setenv(parallel_scaling.ENV_LOG_LEVEL, "WARNING")
+    monkeypatch.setattr(logging.getLogger("climate_indices"), "level", level)
     git = Mock(side_effect=subprocess.CalledProcessError(128, ["git", "rev-parse", "HEAD"]))
     monkeypatch.setattr(subprocess, "run", git)
 
-    with pytest.raises(SystemExit, match="'unknown'"):
+    with pytest.raises(SystemExit, match=message):
         parallel_scaling._connect_cluster(address="tcp://worker", revision="0" * 40)
-    assert git.call_args.kwargs["cwd"] is None
+    if level == logging.WARNING:
+        assert git.call_args.kwargs["cwd"] is None

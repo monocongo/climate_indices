@@ -827,7 +827,7 @@ commit under test, `uv sync --group test`.
 Worker nodes:
 
 ```bash
-CLIMATE_INDICES_LOG_LEVEL=WARNING uv run dask worker tcp://<scheduler-private-ip>:8786 \
+uv run dask worker tcp://<scheduler-private-ip>:8786 \
   --nworkers 16 --nthreads 1
 ```
 

@@ -82,7 +82,7 @@ from climate_indices import eddi, pet_thornthwaite, spei, spi
 from climate_indices.compute import Periodicity
 from climate_indices.drought.indices import Distribution
 from climate_indices.exceptions import GoodnessOfFitWarning
-from climate_indices.logging_config import ENV_LOG_LEVEL, configure_logging
+from climate_indices.logging_config import configure_logging
 
 PET_FRACTION = 0.6
 TEMPERATURE_SEED = SEED + 1
@@ -576,10 +576,10 @@ def _connect_cluster(address: str, revision: str) -> Any:
     client = distributed.Client(address)
     client.get_versions(check=True)
     client.run(_quiet_worker)
-    levels = client.run(lambda: os.environ.get(ENV_LOG_LEVEL))
-    bad_levels = {worker: level for worker, level in levels.items() if level != "WARNING"}
+    levels = client.run(lambda: logging.getLogger("climate_indices").getEffectiveLevel())
+    bad_levels = {worker: logging.getLevelName(level) for worker, level in levels.items() if level != logging.WARNING}
     if bad_levels:
-        raise SystemExit(f"workers not running with {ENV_LOG_LEVEL}=WARNING: {bad_levels}")
+        raise SystemExit(f"workers not logging at WARNING: {bad_levels}")
     # cwd=None: each worker reports the checkout it was started in, not this script's path
     revisions = client.run(_revision, cwd=None)
     bad_revisions = {worker: rev for worker, rev in revisions.items() if rev != revision}
@@ -849,11 +849,11 @@ def _parse_args() -> argparse.Namespace:
 def _quiet_logging() -> None:
     """Pin logging off for the Dask runs.
 
-    Workers inherit the log level from the environment, and the pool
-    initializer installs the goodness-of-fit filter in each worker, so
-    unrelated warning categories stay visible on both sides of the pool.
+    A forked worker inherits this level and a spawned one starts at WARNING,
+    Python's default. The pool initializer installs the goodness-of-fit filter
+    in each worker, so unrelated warning categories stay visible on both sides
+    of the pool.
     """
-    os.environ[ENV_LOG_LEVEL] = "WARNING"
     logging.getLogger().setLevel(logging.WARNING)
 
 
