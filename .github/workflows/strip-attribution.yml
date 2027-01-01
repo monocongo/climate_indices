@@ -24,4 +24,5 @@ permissions:
 
 jobs:
   strip:
+    # Update this pin by hand: that repository has no version tags, so Dependabot skips it.
     uses: monocongo/github-workflows/.github/workflows/strip-attribution.yml@212ab120512c8a8b370a01a76930b494d06287dd  # main, 2027-01-01
