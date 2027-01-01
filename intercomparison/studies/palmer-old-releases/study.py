@@ -307,7 +307,10 @@ def compare(index: str, earlier: np.ndarray, reference: np.ndarray, divisions: l
 
 
 def alignment(earlier_z: np.ndarray, reference_z: np.ndarray) -> dict[str, Any]:
-    """Whether lag 0 has the smallest median |difference| of the lags -12 to 12 in every completed division."""
+    """Whether lag 0 has the smallest median |difference| of the lags -12 to 12 in every completed division.
+
+    ``aligned`` is None when no division completed, because there is nothing to check.
+    """
     n = earlier_z.shape[1]
     core = np.arange(12, n - 12)
     completed = np.isfinite(earlier_z).any(axis=1)
@@ -318,7 +321,7 @@ def alignment(earlier_z: np.ndarray, reference_z: np.ndarray) -> dict[str, Any]:
         return np.asarray(np.nanmedian(gap, axis=1))
 
     if not completed.any():
-        return {"aligned": False, "divisions": 0, "failed": 0}
+        return {"aligned": None, "divisions": 0, "failed": 0}
     zero = distance(0)
     failed = ~(zero < np.min([distance(lag) for lag in lags], axis=0))
     return {"aligned": not failed.any(), "divisions": int(completed.sum()), "failed": int(failed.sum())}
@@ -394,7 +397,7 @@ def score(runs: Mapping[str, Series], divisions: list[str], pet: np.ndarray) -> 
     result: dict[str, Any] = {"not_run": sorted(set(worker.RUNS) - set(runs)), "pairs": {}}
     if "R1" in runs:
         result["alignment"] = alignment(runs["R1"]["zindex"][:, :MAIN], runs["Ref"]["zindex"][:, :MAIN])
-        if not result["alignment"]["aligned"]:
+        if result["alignment"]["aligned"] is False:
             raise SystemExit(f"1.0.13 is not aligned with {REFERENCE}: {result['alignment']}")
     for label, (earlier, reference, months) in PAIRS.items():
         if earlier in runs and reference in runs:

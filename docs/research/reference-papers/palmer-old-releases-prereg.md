@@ -124,7 +124,7 @@ R1, R2 and R3 against Ref or Ref-2021 are at P1 of the [Palmer ladder](protocol.
 
 The 12 months that 1.0.13 does not return are reported as missing, never as differences.
 
-**Alignment, confirmed before any scoring.** R1 must have 1,524 values per division. In every division, the median absolute difference between its Z-Index and that of Ref must be smaller at lag 0 than at every other lag from -12 to 12 months. If either check fails, the scoring stops.
+**Alignment, confirmed before any scoring.** R1 must have 1,524 values in every division that completed. In each of these divisions, the median absolute difference between its Z-Index and that of Ref must be smaller at lag 0 than at every other lag from -12 to 12 months. If a completed division fails the lag check, the scoring stops. Another length stops the scoring of 1.0.13, as the [failure table](#failures) says. A division that failed to run is counted and reported, and does not stop the scoring. Each scoring repeats the check, so a division that completes in a later run is checked then.
 
 ## Measures
 

@@ -205,6 +205,22 @@ def test_a_misaligned_release_stops_the_scoring() -> None:
         study.score(runs, divisions, pet)
 
 
+@pytest.mark.parametrize("failed", [1, 3])
+def test_a_failed_division_does_not_stop_the_scoring(failed) -> None:
+    divisions, _, pet, _ = study.load_inputs()
+    divisions, pet = divisions[:3], pet[:3]
+    runs = _synthetic_runs(pet)
+    for values in runs["R1"].values():
+        values[:failed] = np.nan
+    result = study.score(runs, divisions, pet)
+    completed = 3 - failed
+    assert result["alignment"] == {"aligned": True if completed else None, "divisions": completed, "failed": 0}
+    assert result["pairs"]["1.0.13, main window"]["pdsi"]["months_compared"] == completed * study.MAIN
+    assert result["pairs"]["2.4.0, full record"]["pdsi"]["months_compared"] == 3 * study.FULL
+    assert result["expectations"]["E4"] is None
+    assert result["expectations"]["E1"] is True
+
+
 def test_the_share_of_opposite_z_signs_leaves_out_zeros_and_missing_months() -> None:
     divisions, _, pet, _ = study.load_inputs()
     divisions, pet = divisions[:1], pet[:1]
