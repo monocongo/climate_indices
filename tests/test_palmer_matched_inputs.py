@@ -401,6 +401,18 @@ def test_the_run_refuses_a_results_directory_that_exists(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_a_record_is_named_as_written_only_when_all_are(tmp_path, monkeypatch, capsys):
+    def write_json(path, content):
+        if path.name == "two.json":
+            raise OSError("no space left")
+
+    _snapshots(monkeypatch, "a", "a", "a")
+    monkeypatch.setattr(matched.contract, "write_json", write_json)
+    with pytest.raises(OSError, match="no space left"):
+        matched.write_records({tmp_path / name: dict for name in ("one.json", "two.json")}, allow_dirty=False)
+    assert "wrote" not in capsys.readouterr().out
+
+
 def test_a_run_that_fails_leaves_no_series_without_its_record(tmp_path, monkeypatch):
     def document(archive, *, results):
         (results / "series.csv").write_text("a series\n")

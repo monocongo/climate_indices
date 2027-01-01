@@ -499,6 +499,7 @@ def write_records(documents: Mapping[Path, Callable[[], dict[str, Any]]], *, all
     for path, content in contents.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         contract.write_json(path, {**content, "environment": environment})
+    for path in contents:  # only when all are written: a caller may remove them after a failure
         print(f"wrote {path}")
 
 
