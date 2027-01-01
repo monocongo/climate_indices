@@ -217,7 +217,7 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / "input").mkdir()
     (tmp_path / "input/z.txt").write_text("1\n", encoding="utf-8")
     identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
-    study.git(tmp_path, "init", "-q")
+    study.git(tmp_path, "init", "-q", "--object-format=sha1")  # the real repository's
     study.git(tmp_path, "add", "input")
     study.git(tmp_path, *identity, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "tag")
     monkeypatch.setattr(study, "TAG_COMMIT", study.git(tmp_path, "rev-parse", "HEAD").strip())
