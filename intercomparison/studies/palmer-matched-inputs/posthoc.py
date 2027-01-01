@@ -15,7 +15,7 @@ The rule and the results are in ``docs/research/reference-papers/palmer-matched-
 usage:
     posthoc.py --inputs DIR --results DIR
         --inputs has NCEI's files, as for matched.py. --results must be a new directory outside the checkout, which has
-        to stay clean. A run that fails removes the directory it made.
+        to stay clean. A run that fails before it has written both records removes the directory it made.
         Writes posthoc-v3.4.1.json, constants-calendar-months-v3.4.1.npz, division-0101.csv and
         division-0101.provenance.json. Needs the package source of v3.4.1, newly extracted with ``git archive``, on
         PYTHONPATH (and so no ``-I``). It refuses a package whose Python source has another digest.
@@ -270,7 +270,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             allow_dirty=False,
         )
     except BaseException:  # also Ctrl-C and SystemExit: no series may stay without the record that describes it
-        shutil.rmtree(arguments.results)
+        if not all((arguments.results / name).is_file() for name in documents):
+            shutil.rmtree(arguments.results)
         raise
 
 

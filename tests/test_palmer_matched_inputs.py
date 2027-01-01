@@ -432,8 +432,17 @@ def test_a_run_that_fails_leaves_no_series_without_its_record(tmp_path, monkeypa
     _snapshots(monkeypatch, "a", "a", "a")
     with conftest.preserved_logging_state():
         posthoc.main(arguments)
-    written = {path.name for path in (tmp_path / "run").iterdir()}
-    assert written == {"series.csv", posthoc.RECORD, posthoc.EXTRACT_PROVENANCE}
+    complete = {"series.csv", posthoc.RECORD, posthoc.EXTRACT_PROVENANCE}
+    assert {path.name for path in (tmp_path / "run").iterdir()} == complete
+
+    def closed_output(*_):
+        raise BrokenPipeError
+
+    _snapshots(monkeypatch, "a", "a", "a")
+    monkeypatch.setattr(matched, "print", closed_output, raising=False)
+    with conftest.preserved_logging_state(), pytest.raises(BrokenPipeError):
+        posthoc.main([*arguments[:-1], str(tmp_path / "unnamed")])
+    assert {path.name for path in (tmp_path / "unnamed").iterdir()} == complete
 
 
 # --- the stored records -----------------------------------------------------
