@@ -2586,10 +2586,10 @@
   },
   "environment": {
     "numpy": "2.4.6",
-    "python": "3.13.18"
+    "python": "3.14.7"
   },
   "harness": {
-    "git_commit": "528623fe91124da2e76350cd758217fbcfff0d8a",
+    "git_commit": "7cb039c07a09ac009131af0e5e261718b8f6e14d",
     "git_dirty": false
   },
   "library": {
@@ -2609,51 +2609,61 @@
       "A": {
         "all_but_this_changed": {
           "episodes_remaining": 220,
-          "months_left": 1255
+          "months_left": 1255,
+          "months_new": 98
         },
         "only_this_changed": {
           "episodes_removed": 164,
-          "months_left": 32316
+          "months_left": 32316,
+          "months_new": 8
         }
       },
       "C": {
         "all_but_this_changed": {
           "episodes_remaining": 68,
-          "months_left": 936
+          "months_left": 936,
+          "months_new": 501
         },
         "only_this_changed": {
           "episodes_removed": 21,
-          "months_left": 33004
+          "months_left": 33004,
+          "months_new": 0
         }
       },
       "E": {
         "all_but_this_changed": {
           "episodes_remaining": 3603,
-          "months_left": 32119
+          "months_left": 32119,
+          "months_new": 8
         },
         "only_this_changed": {
           "episodes_removed": 3422,
-          "months_left": 2846
+          "months_left": 2846,
+          "months_new": 611
         }
       },
       "T": {
         "all_but_this_changed": {
           "episodes_remaining": 90,
-          "months_left": 766
+          "months_left": 766,
+          "months_new": 20
         },
         "only_this_changed": {
           "episodes_removed": 0,
-          "months_left": 33213
+          "months_left": 33213,
+          "months_new": 0
         }
       },
       "Tol": {
         "all_but_this_changed": {
           "episodes_remaining": 0,
-          "months_left": 0
+          "months_left": 0,
+          "months_new": 0
         },
         "only_this_changed": {
           "episodes_removed": 0,
-          "months_left": 33213
+          "months_left": 33213,
+          "months_new": 0
         }
       }
     }

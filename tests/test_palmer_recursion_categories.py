@@ -15,6 +15,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 STUDY = ROOT / "intercomparison/studies/palmer-recursion-categories"
 STORED = ROOT / "docs/research/reference-papers/palmer-recursion-divergence-results-v3.4.1.json"
+REPORT = ROOT / "docs/research/reference-papers/palmer-recursion-divergence.md"
 ROWS = [17892, 28184, 54266, 81578, 50824, 68154, 37619, 73773, 57827, 32975, 25292]
 
 
@@ -150,6 +151,64 @@ def test_the_traces_start_and_end_where_the_states_agree(record: dict[str, Any])
     example = {row["month"]: row for row in record["traces"]["0101"]["months"]}
     assert len(example) == 22
     assert round(example["1919-03"]["wells"]["x3"], 3) == 0.704  # the value of issue 1949
+
+
+@pytest.fixture(scope="module")
+def section() -> str:
+    """The report's section on this study."""
+    text = REPORT.read_text(encoding="utf-8").split("\n### Post hoc: categories, single changes and traces\n")[1]
+    return text.split("\n## ")[0]
+
+
+def _table(section: str, header: str) -> list[list[int]]:
+    """The numbers of the table whose first heading is ``header``, without its column of names."""
+    rows = section[section.index(f"| {header} |") :].split("\n\n")[0].splitlines()[2:]
+    return [[int(cell.replace(",", "")) for cell in row.strip("| ").split("|")[1:]] for row in rows]
+
+
+def test_the_report_prints_the_stored_tables(record: dict[str, Any], section: str) -> None:
+    assert _table(section, "`pdi.f` rules ↓, Wells rules →") == record["category_matrix"]["months"]
+    rules = record["single_rules"]["rules"]
+    assert _table(section, "Rule") == [
+        [only["months_left"], only["episodes_removed"], but["months_left"], but["episodes_remaining"]]
+        for only, but in (
+            (rules[n]["only_this_changed"], rules[n]["all_but_this_changed"]) for n in "E A C T Tol".split()
+        )
+    ]
+
+
+def test_the_report_prints_the_stored_values(record: dict[str, Any], section: str) -> None:
+    rules = record["single_rules"]["rules"]
+    only, but = ({n: rules[n][k] for n in rules} for k in ("only_this_changed", "all_but_this_changed"))
+    changes = record["category_changes"]
+    divisions = changes["by_division"]
+    highest = max(divisions, key=lambda d: divisions[d]["established_share"])
+    unchanged = sum(row["established_changed"] == 0 for row in divisions.values())
+    wet = {row["month"]: row for row in record["traces"]["0501"]["months"]}
+    example = {row["month"]: row for row in record["traces"]["0101"]["months"]}
+    for text in (
+        f"only E changed, {only['E']['months_new']} of the {only['E']['months_left']:,} months are new",
+        f"only A changed, {only['A']['months_new']} of the {only['A']['months_left']:,}",
+        f"{but['E']['months_new']} for E, {but['A']['months_new']} for A, {but['C']['months_new']} of the "
+        f"{but['C']['months_left']} for C and {but['T']['months_new']} for T",
+        f"{changes['established']['changed']} of {changes['established']['months']:,} "
+        f"({changes['established']['share']:.2%})",
+        f"In {unchanged} divisions no such month changes class; "
+        f"the highest share is {divisions[highest]['established_share']:.1%} ({highest})",
+        f"{record['over']['0.005']:,} months differ by more than 0.005, and {record['over']['0.05']:,} by more than 0.05",
+        "{:.3f} under the `pdi.f` rules and {:.3f} under the Wells rules".format(
+            *(wet["1915-10"][side]["end_probability"] for side in ("pdi", "wells"))
+        ),
+        f"{wet['1917-09']['wells']['end_probability']:.3f} under the Wells rules",
+        f"{wet['1915-10']['pdi']['pdsi']:.3f} under one set of rules and "
+        f"−{-wet['1915-10']['wells']['pdsi']:.3f} under the other",
+        f"January 1919, at −{-example['1919-01']['wells']['x3']:.3f}",
+        "May 1919, at {:.3f} and {:.3f}".format(*(example["1919-05"][side]["x3"] for side in ("pdi", "wells"))),
+        "{:.3f} against {:.3f}".format(*(example["1920-09"][side]["x3"] for side in ("pdi", "wells"))),
+    ):
+        assert text in section
+    assert [n for n in rules if only[n]["months_new"] or but[n]["months_new"]] == ["A", "C", "E", "T"]
+    assert only["C"]["months_new"] == only["T"]["months_new"] == 0
 
 
 @pytest.fixture
