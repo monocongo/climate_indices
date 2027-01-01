@@ -121,7 +121,8 @@ The last two rows were read on 2026-12-23, after the survey.
 
 Product-only items (`gridMET` pentad PDSI, WestWide Drought Tracker scPDSI, CRU scPDSI, Dai
 PDSI) are external products, not runnable implementations; they are not assessed further
-here. `research-notes.md` records no Palmer function in the SPI and SPEI modules of `xclim`
+here, except that [Other public Palmer code](#other-public-palmer-code) records a search for the
+gridMET code. `research-notes.md` records no Palmer function in the SPI and SPEI modules of `xclim`
 1.0.0, which is the version REFIMPL-03 pins; the package as a whole was not searched. GitHub
 repository searches ("palmer drought", "pdsi",
 "scpdsi", and Julia-language queries) found no Julia Palmer repository. Other ports seen but
@@ -468,19 +469,24 @@ Searched on 2027-01-01. None of these pages links to code that computes the grid
 - the [data directory](https://www.northwestknowledge.net/metdata/data/) and the
   [THREDDS catalog](http://thredds.northwestknowledge.net:8080/thredds/reacch_climate_MET_aggregated_catalog.html)
   at Northwest Knowledge Network, which hold the PDSI and Z-Index data
-- the ten results of each of three web searches: `gridMET pentad PDSI source code GitHub`, `gridMET
-  Palmer Drought Severity Index MATLAB code Abatzoglou` and `gridMET PDSI calculation Python code 5-day
-  Z-index 0.9828`
 
-The GitHub account `abatz`, whose profile links to the Climatology Lab, has nine public repositories.
-We searched the file names and contents of every branch of all nine for "palmer" and "pdsi". Apart
-from `WATERBALANCE`, only two contain either word: `WebInterface`, in descriptions and in the display
-of existing PDSI data, and `VIC`, a fork, in the names of weather stations. Code that uses neither
-word would have been missed.
+Three web searches gave no such code in their lists of ten results; the results themselves were not
+all opened, and another search engine or date can give other lists:
+
+- `gridMET pentad PDSI source code GitHub`
+- `gridMET Palmer Drought Severity Index MATLAB code Abatzoglou`
+- `gridMET PDSI calculation Python code 5-day Z-index 0.9828`
+
+The GitHub account `abatz`, whose profile links to the Climatology Lab, has nine public repositories:
+`firemodel`, `law-nat_comm`, `law_comm-e-e`, `MATLAB`, `snowmodel`, `VIC` (a fork), `VPD`,
+`WATERBALANCE` and `WebInterface`. We searched the file names and contents of every branch of all nine
+for "palmer" and "pdsi", ignoring case. Apart from `WATERBALANCE`, only two contain either word:
+`WebInterface`, in descriptions and in the display of existing PDSI data, and `VIC`, in the names of
+weather stations. Code that uses neither word would have been missed.
 
 The method is described by drought.gov, which bases the 5-day version on Rhee and Carbone (2007, *J.
 Climate*, 20(24), 6033-6044): a modified Palmer formula with reference evapotranspiration and
 precipitation from gridMET and a STATSGO soil capacity; a Z-Index from blocks of six 5-day periods;
 the recursion `X(i) = 0.9828 X(i-1) + Z/3` with Z divided by 6; effective wetness and dryness modified
-for the shorter step; and a baseline of 1979 to 2018. The page calls the 5-day PDSI and Z-Index experimental. We did not read or run the code, so
-nothing here says how it behaves.
+for the shorter step; and a baseline of 1979 to 2018. The page calls the 5-day PDSI and Z-Index
+experimental. We did not read or run the code, so nothing here says how it behaves.
