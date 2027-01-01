@@ -116,7 +116,13 @@ def test_an_earlier_end_changes_the_last_nine_months_of_the_pdsi_only(namespace)
 def test_the_overwrite_is_that_of_the_worked_example(namespace):
     months = json.loads(WORKED_EXAMPLES.read_text(encoding="utf-8"))["end_of_record_overwrite"]["months"]
     table = namespace["overwrite"]
-    columns = {"Z": "z", "PDSI, old count": "pdsi_old_rule", "PDSI, corrected": "pdsi_library"}
+    columns = {
+        "Z": "z",
+        "PDSI, before the final write": "pdsi_before_final_write",
+        "PDSI, old count": "pdsi_old_rule",
+        "PDSI, corrected": "pdsi_library",
+    }
+    assert set(table.columns) == columns.keys()
     for column, key in columns.items():
         np.testing.assert_allclose(table[column], [month[key] for month in months], rtol=0, atol=1e-6)
 
@@ -128,6 +134,14 @@ def test_the_result_of_a_division_does_not_depend_on_the_others(namespace):
     together = namespace["together"]
     np.testing.assert_allclose(together.pdsi.sel(division="0101"), namespace["indices"].pdsi, rtol=0, atol=1e-9)
     assert np.ptp(together.pdsi.to_numpy(), axis=1).max() > 1  # the divisions differ, so a mix-up would show
+
+
+def test_other_calibration_years_change_the_pdsi(namespace):
+    assert namespace["MY_YEARS"] == (1991, 2020)
+    registered, mine = (namespace[name]["pdsi"].to_numpy() for name in ("indices", "mine"))
+    assert np.isfinite(mine).all()
+    assert [(values <= -2).sum() for values in (registered, mine)] == [292, 458]
+    assert [(values >= 2).sum() for values in (registered, mine)] == [258, 180]
 
 
 def test_the_stored_result_of_pdi_f_is_that_of_the_study():
