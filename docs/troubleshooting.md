@@ -1383,6 +1383,10 @@ process_climate_indices --index spi --periodicity monthly --netcdf_precip precip
     --chunksizes input
 ```
 
+`h5netcdf` cannot write the zstd, szip, bzip2 and blosc filters. If a coordinate of the
+input uses one of them, `--chunksizes input` and `--pack` write this coordinate without
+compression when they write with `h5netcdf`. Its values and chunk sizes stay the same.
+
 The command line opens the input files itself, so rechunking a dataset in Python
 does not affect it. To change how the computation is chunked, use the Python API
 and rechunk the input before the call (e.g.

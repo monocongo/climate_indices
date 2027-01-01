@@ -184,6 +184,34 @@ def test_pack_flag_is_opt_in_and_packs_spi_to_int16(tmp_path, precips_mm_monthly
         }
 
 
+@pytest.mark.parametrize("compression", ["zstd", "szip"])
+@pytest.mark.parametrize("option", [["--pack"], ["--chunksizes", "input"]], ids=["pack", "chunksizes"])
+def test_input_with_a_time_filter_that_h5netcdf_cannot_write(tmp_path, precips_mm_monthly, option, compression):
+    """The output's time coordinate inherits the filter that netCDF4 reads from the input (#2054)."""
+    pytest.importorskip("h5py")
+    netcdf4 = pytest.importorskip("netCDF4")
+    with netcdf4.Dataset(tmp_path / "probe.nc", "w") as probe:
+        if not getattr(probe, f"has_{compression}_filter")():
+            pytest.skip(f"this netCDF4 cannot write {compression}")
+    values = precips_mm_monthly.reshape(-1)
+    plain_path, precip_path = tmp_path / "plain.nc", tmp_path / "precip.nc"
+    _write_timeseries(plain_path, values)
+    encoding = {"time": {"compression": compression}, "precip": {"chunksizes": (120,)}}
+    with xr.open_dataset(plain_path) as plain:
+        plain.to_netcdf(precip_path, engine="netcdf4", encoding=encoding)
+    with xr.open_dataset(precip_path, engine="netcdf4") as precip:
+        assert precip["time"].encoding[compression]
+
+    main([*_spi_arguments(plain_path, tmp_path / "expected"), *option])
+    main([*_spi_arguments(precip_path, tmp_path / "filtered"), *option])
+
+    with (
+        xr.open_dataset(tmp_path / "expected_spi_gamma_06.nc") as expected,
+        xr.open_dataset(tmp_path / "filtered_spi_gamma_06.nc") as filtered,
+    ):
+        xr.testing.assert_equal(filtered, expected)
+
+
 # the CLI must not call the deprecated spi_output_attributes on its own SPI path
 @pytest.mark.filterwarnings("error::climate_indices.exceptions.ClimateIndicesDeprecationWarning")
 @pytest.mark.parametrize("mode", ["classic", "center_of_mass", "mean_zero"])
