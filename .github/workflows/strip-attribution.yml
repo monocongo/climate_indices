@@ -1,9 +1,13 @@
 name: strip-attribution
 
+# Removes tool-added attribution from the maintainer's own posts. How it works and what it
+# skips, such as pull requests from forks: https://github.com/monocongo/github-workflows
+
 on:
   # Not pull_request_target: GitHub blocks that in public repositories by default.
+  # GitHub skips pull_request while there are merge conflicts; synchronize retries on a push.
   pull_request:
-    types: [opened, edited, reopened]
+    types: [opened, edited, reopened, synchronize]
   issues:
     types: [opened, edited, reopened]
   issue_comment:
@@ -19,4 +23,4 @@ permissions:
 
 jobs:
   strip:
-    uses: monocongo/github-workflows/.github/workflows/strip-attribution.yml@main
+    uses: monocongo/github-workflows/.github/workflows/strip-attribution.yml@212ab120512c8a8b370a01a76930b494d06287dd  # main, 2027-01-01
