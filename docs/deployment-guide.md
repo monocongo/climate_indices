@@ -258,7 +258,7 @@ source_suffix = ".md"
 # Core runtime dependencies
 dependencies = [
     "scipy>=1.15.3",
-    "xarray>=2025.6.1",
+    "xarray>=2025.8.0",
     "dask>=2025.7.0",
     "structlog>=24.1.0",
 ]

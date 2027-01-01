@@ -504,3 +504,10 @@ def test_writing_without_packing_keeps_the_default_encoding(tmp_path) -> None:
     with xr.open_dataset(path, engine="h5netcdf", mask_and_scale=False) as written:
         assert written["z"].dtype == np.dtype("float64")
         np.testing.assert_array_equal(written["z"].values, values)
+
+
+def test_default_engine_writes_netcdf4(tmp_path) -> None:
+    """The default engine must write NetCDF4, not SciPy's NetCDF3 fallback (#2053)."""
+    path = tmp_path / "default.nc"
+    _cli_output.write_netcdf_atomic(_grid(np.zeros((2, 3, 24))), str(path))
+    assert path.read_bytes().startswith(b"\x89HDF\r\n\x1a\n")

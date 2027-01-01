@@ -278,7 +278,7 @@ We welcome comparisons with other implementations. To help others reproduce a re
 
 ### Dependencies and constraints
 
-- **Core dependencies**: cftime>=1.6.4.post1, dask>=2025.7.0, h5netcdf>=1.8.0, h5py>=3.11.0 (Python 3.11-3.14), netCDF4>=1.7.6 (Python 3.15), numpy>=1.24.0, pandas>=2.0.0, scipy>=1.15.3, structlog>=24.1.0, xarray>=2025.6.1
+- **Core dependencies**: cftime>=1.6.4.post1, dask>=2025.7.0, h5netcdf>=1.8.0, h5py>=3.11.0 (Python 3.11-3.14), netCDF4>=1.7.6 (Python 3.15), numpy>=1.26.0, pandas>=2.2.1, scipy>=1.15.3, structlog>=24.1.0, xarray>=2025.8.0
 - **Python version**: Python 3.11-3.15 (`requires-python = ">=3.11,<3.16"`)
 - **Line length**: 120 characters (ruff configuration)
 - **Import order**: standard library, third party, then local (enforced by ruff)
