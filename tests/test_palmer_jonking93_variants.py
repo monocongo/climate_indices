@@ -15,10 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 STUDY = ROOT / "intercomparison/studies/palmer-jonking93-variants"
 
 
-def _load():
+def _load(name="variants"):
     sys.path.insert(0, str(STUDY))
     try:
-        spec = importlib.util.spec_from_file_location("jonking93_variants", STUDY / "variants.py")
+        spec = importlib.util.spec_from_file_location(f"jonking93_{name}", STUDY / f"{name}.py")
         assert spec is not None
         assert spec.loader is not None
         module = importlib.util.module_from_spec(spec)
@@ -29,6 +29,8 @@ def _load():
 
 
 variants = _load()
+largest = _load("largest")
+entry_point = _load("entry_point")
 
 
 def test_loss_edit_floors_the_recorded_loss_and_needs_exactly_one_line():
@@ -142,3 +144,104 @@ def test_the_unfloored_loss_accounts_for_the_largest_differences(record):
     assert largest["loss_floored"] < 10
     assert largest["all_three"] == min(largest.values())
     assert runs["all_three"]["library_recursion"]["divisions_over_5"] == 0
+
+
+# the post hoc checks of issue 2050: where the largest difference comes from, and the package's own entry point
+
+
+def _stages(**changed):
+    """One division's stages, two years of zeros unless given."""
+    shape = {stage: 12 if stage in largest.COEFFICIENTS else 24 for stage in largest.ORDER}
+    return {stage: np.zeros(n) for stage, n in shape.items()} | {k: np.asarray(v, float) for k, v in changed.items()}
+
+
+def test_parting_names_the_earliest_month_and_the_first_stage_over_the_limit():
+    pr, z, delta = np.zeros(24), np.zeros(24), np.zeros(12)
+    pr[3], z[[1, 3]], delta[11] = 0.01, [0.004, 2.0], -361.0  # 0.004 is under the monthly limit
+    rows = {row["stage"]: row for row in largest.parting(_stages(), _stages(pr=pr, z=z, delta=delta))}
+    assert (rows["z"]["over_limit"], rows["z"]["over_1e-6"], rows["z"]["first_over_limit"]) == (1, 2, "1895-04")
+    assert rows["delta"]["calendar_months_over_limit"] == [12]
+    assert rows["pdsi"]["first_over_limit"] is None
+    assert largest.first_parting(list(rows.values())) == {"month": "1895-04", "stage": "pr"}
+
+
+def test_cafec_terms_give_the_departure_of_the_run_or_stop():
+    stages = _stages(alpha=np.full(12, 0.5), delta=np.full(12, -2.0), pl=np.full(24, 0.1), d=np.full(24, 0.3))
+    found = largest.cafec_terms(stages, precip=1.0, pet=1.0, month=13)
+    assert found == {"evapotranspiration": 0.5, "recharge": 0.0, "runoff": 0.0, "loss": 0.2, "departure": 0.3}
+    with pytest.raises(SystemExit, match="the run has 0.3"):
+        largest.cafec_terms(stages, precip=2.0, pet=1.0, month=13)
+
+
+def test_balance_averages_one_calendar_month(tmp_path):
+    table = np.zeros((24, len(largest.BALANCE)))
+    table[[11, 23], 0], table[23, 1], table[0, 0] = [-0.3, 0.1], 0.002, -1.0
+    np.savetxt(tmp_path / "balance.txt", table)
+    found = largest.balance(tmp_path / "balance.txt", 11)
+    assert found["delta"] == pytest.approx(-0.1 / 0.001)
+    assert (found["years"], found["years_with_a_negative_loss"], found["years_with_a_potential_loss"]) == (2, 1, 1)
+    assert found["months_with_a_negative_loss_in_all_calendar_months"] == 2
+
+
+def test_the_copy_of_pdsi_needs_each_edited_text_once():
+    source = "function[X, Xm, Z, PE] = pdsi(T)\nZ = K .* D;\n"
+    edited = entry_point.with_stages(source)
+    assert edited.startswith("function[X, Xm, Z, PE, stages] = pdsi_stages(T)\nZ = K .* D;\nstages = struct(")
+    for changed in (source.replace(".*", "*"), source + source):
+        with pytest.raises(SystemExit, match="pdsi.m has"):
+            entry_point.with_stages(changed)
+
+
+def test_entry_point_differences_use_the_limit_of_each_kind():
+    k, z = np.zeros(12), np.zeros(24)
+    k[4], z[14] = 0.001, 0.001
+    found = entry_point.differences(_stages(), _stages(k=k, z=z))
+    assert found["k"] == {"max_abs": 0.001, "where": 5, "over_1e-6": 1, "over_limit": 1}
+    assert found["z"] == {"max_abs": 0.001, "where": "1896-03", "over_1e-6": 1, "over_limit": 0}
+
+
+@pytest.fixture(scope="module")
+def largest_record():
+    return json.loads((STUDY / "results" / largest.NAME).read_text())
+
+
+@pytest.fixture(scope="module")
+def entry_record():
+    return json.loads((STUDY / "results" / entry_point.NAME).read_text())
+
+
+def test_the_post_hoc_records_are_clean_and_say_that_the_digest_was_not_reproduced(largest_record, entry_record):
+    for record in (largest_record, entry_record):
+        assert record["environment"]["git_dirty"] is False
+        assert record["post_hoc"] is True
+        assert record["arrays"]["stored_digest_reproduced"] is False
+        assert record["limits"] == {"monthly": 0.005, "coefficient": 0.0005}
+        assert (record["upstream"]["commit"], record["upstream"]["image"]) == variants.pins()
+
+
+def test_the_largest_difference_and_both_baselines_are_the_stored_ones(largest_record, record):
+    stored = record["registered_inputs"]["as_published"]
+    for name, baseline in largest_record["typical_difference"].items():
+        assert baseline["median_division_mae"] == pytest.approx(stored[name]["median_division_mae"], abs=1e-6)
+    month = largest_record["largest"]
+    assert month["difference"] == pytest.approx(stored["own_recursion"]["max_abs"], abs=1e-6)
+    assert month["difference"] == pytest.approx(month["library"]["pdsi"] - month["package"]["pdsi"], abs=2e-6)
+
+
+def test_the_loss_term_makes_the_largest_difference(largest_record):
+    month = largest_record["month"]
+    library, package = (month["cafec_precipitation"][name] for name in ("library", "package"))
+    gaps = {name: abs(package[name] - library[name]) for name in package if name != "departure"}
+    assert max(gaps, key=gaps.get) == "loss"
+    balance = largest_record["calibration_balance_in_that_calendar_month"]
+    assert balance["package"]["mean_loss"] < 0 <= balance["package_loss_floored"]["mean_loss"]
+    assert balance["package"]["delta"] == pytest.approx(month["delta"]["package"], rel=1e-6)
+    assert largest_record["the_month_with_the_loss_floored"]["own_recursion"]["difference"] < 0.1
+    assert all(largest_record["inputs"][name]["missing_or_negative"] == 0 for name in ("precips", "pet"))
+
+
+def test_the_driver_repeats_the_entry_point_on_three_divisions(entry_record, largest_record):
+    assert len(entry_record["divisions"]) == 3
+    assert {"0101", largest_record["largest"]["division"]} < set(entry_record["divisions"])
+    assert entry_record["within_limits"] is True
+    assert max(entry_record["largest"].values()) < 1e-6

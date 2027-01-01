@@ -1,0 +1,604 @@
+{
+  "arrays": {
+    "category_values_identical": 495520,
+    "difference_classes_that_moved": [
+      {
+        "d": [
+          9.878163420573571e-07,
+          1.0050339289691124e-06
+        ],
+        "pair": "library-python/pdsi vs pdi_f-supplied-sp",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "d",
+        "stored": "equivalent",
+        "unit": "4801"
+      },
+      {
+        "d": [
+          0.004999477088076909,
+          0.0050005229119231
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "above reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "below reporting precision",
+        "unit": "1206"
+      },
+      {
+        "d": [
+          0.005000896889918005,
+          0.004999103110082004
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "above reporting precision",
+        "unit": "2107"
+      },
+      {
+        "d": [
+          0.005000335094699215,
+          0.0049996649053007935
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "phdi",
+        "stored": "category-changing",
+        "unit": "3309"
+      },
+      {
+        "d": [
+          0.005000051602150224,
+          0.004999948397849785
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "above reporting precision",
+        "unit": "3406"
+      },
+      {
+        "d": [
+          0.004999589217910216,
+          0.0050004107820897925
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "category-changing",
+        "row": 5,
+        "stage": "phdi",
+        "stored": "below reporting precision",
+        "unit": "4508"
+      },
+      {
+        "d": [
+          0.0049997868630156095,
+          0.005000213136984399
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "above reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "below reporting precision",
+        "unit": "4807"
+      }
+    ],
+    "double_precision_values_checked": 13914,
+    "gfortran": "GNU Fortran (conda-forge gcc 16.2.0-10) 16.2.0",
+    "largest_difference": {
+      "difference": 6.510416666674623e-06,
+      "pair": "pdi_f-published vs nclimdiv",
+      "row": 4,
+      "stage": "pdsi",
+      "unit": "4003",
+      "value": "mae"
+    },
+    "library": {
+      "git_commit": "e27bcd9a876d152bc6275bd92c6f976d0b40edc4",
+      "tag": "v3.4.1"
+    },
+    "limit": 0.005,
+    "other_values": 285558,
+    "other_values_that_differ": 33012,
+    "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "rebuilt_record_sha256": "5e88ebcf983c32254484da3cecadce5f648e0193338329de28565bc0d1475a1f",
+    "stored_digest_reproduced": false,
+    "stored_record_sha256": "8935a9176b4d20757a82af09e3e22cd99b7bf584ca46405040c951ffccce06cf"
+  },
+  "division_months": 528384,
+  "environment": {
+    "git_commit": "d57167aad8227913c6af1e716734ac82361a42d3",
+    "git_dirty": false,
+    "numpy": "2.4.6",
+    "pandas": "3.1.2",
+    "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "python": "3.14.7",
+    "scipy": "1.17.1",
+    "uv_lock_sha256": "acb3d82a0ae0decb7e5a3f02bfa06e7e8db39692a997c3e542bb56d7f04e8c50"
+  },
+  "pairs": {
+    "jonking93 vs nclimdiv": {
+      "pdsi": {
+        "a_printed_percentage_changes": true,
+        "drier": {
+          "median_same_class": 0.9231770833333334,
+          "median_share": 0.07682291666666667,
+          "months_in_different_classes": 43618,
+          "printed": "7.7",
+          "printed_same": "92.3"
+        },
+        "farther_from_zero": {
+          "median_same_class": 0.919921875,
+          "median_share": 0.080078125,
+          "months_in_different_classes": 44587,
+          "printed": "8.0",
+          "printed_same": "92.0"
+        },
+        "only_the_drier_rule_counts_a_change": 810,
+        "only_the_farther_rule_counts_a_change": 1779
+      },
+      "pmdi": {
+        "a_printed_percentage_changes": true,
+        "drier": {
+          "median_same_class": 0.927734375,
+          "median_share": 0.072265625,
+          "months_in_different_classes": 41781,
+          "printed": "7.2",
+          "printed_same": "92.8"
+        },
+        "farther_from_zero": {
+          "median_same_class": 0.9244791666666666,
+          "median_share": 0.07552083333333333,
+          "months_in_different_classes": 43196,
+          "printed": "7.6",
+          "printed_same": "92.4"
+        },
+        "only_the_drier_rule_counts_a_change": 818,
+        "only_the_farther_rule_counts_a_change": 2233
+      }
+    },
+    "library-native/pdsi vs library-python/pdsi": {
+      "pdsi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_share": 0.0,
+          "months_in_different_classes": 0,
+          "printed": "0"
+        },
+        "farther_from_zero": {
+          "median_share": 0.0,
+          "months_in_different_classes": 0,
+          "printed": "0"
+        },
+        "only_the_drier_rule_counts_a_change": 0,
+        "only_the_farther_rule_counts_a_change": 0
+      },
+      "phdi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_share": 0.0,
+          "months_in_different_classes": 0,
+          "printed": "0"
+        },
+        "farther_from_zero": {
+          "median_share": 0.0,
+          "months_in_different_classes": 0,
+          "printed": "0"
+        },
+        "only_the_drier_rule_counts_a_change": 0,
+        "only_the_farther_rule_counts_a_change": 0
+      },
+      "pmdi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_share": 0.0,
+          "months_in_different_classes": 0,
+          "printed": "0"
+        },
+        "farther_from_zero": {
+          "median_share": 0.0,
+          "months_in_different_classes": 0,
+          "printed": "0"
+        },
+        "only_the_drier_rule_counts_a_change": 0,
+        "only_the_farther_rule_counts_a_change": 0
+      }
+    },
+    "library-python/pdsi vs jonking93": {
+      "pdsi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_share": 0.068359375,
+          "months_in_different_classes": 38068,
+          "printed": "6.8"
+        },
+        "farther_from_zero": {
+          "median_share": 0.068359375,
+          "months_in_different_classes": 38068,
+          "printed": "6.8"
+        },
+        "only_the_drier_rule_counts_a_change": 0,
+        "only_the_farther_rule_counts_a_change": 0
+      },
+      "pmdi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_share": 0.061197916666666664,
+          "months_in_different_classes": 35678,
+          "printed": "6.1"
+        },
+        "farther_from_zero": {
+          "median_share": 0.061197916666666664,
+          "months_in_different_classes": 35678,
+          "printed": "6.1"
+        },
+        "only_the_drier_rule_counts_a_change": 0,
+        "only_the_farther_rule_counts_a_change": 0
+      }
+    },
+    "library-python/pdsi vs nclimdiv": {
+      "pdsi": {
+        "a_printed_percentage_changes": true,
+        "drier": {
+          "median_same_class": 0.9720052083333334,
+          "median_share": 0.027994791666666668,
+          "months_in_different_classes": 18938,
+          "printed": "2.8",
+          "printed_same": "97.2"
+        },
+        "farther_from_zero": {
+          "median_same_class": 0.9713541666666666,
+          "median_share": 0.028645833333333332,
+          "months_in_different_classes": 19358,
+          "printed": "2.9",
+          "printed_same": "97.1"
+        },
+        "only_the_drier_rule_counts_a_change": 1128,
+        "only_the_farther_rule_counts_a_change": 1548
+      },
+      "phdi": {
+        "a_printed_percentage_changes": true,
+        "drier": {
+          "median_same_class": 0.9716796875,
+          "median_share": 0.0283203125,
+          "months_in_different_classes": 18864,
+          "printed": "2.8",
+          "printed_same": "97.2"
+        },
+        "farther_from_zero": {
+          "median_same_class": 0.9700520833333334,
+          "median_share": 0.029947916666666668,
+          "months_in_different_classes": 19472,
+          "printed": "3.0",
+          "printed_same": "97.0"
+        },
+        "only_the_drier_rule_counts_a_change": 1073,
+        "only_the_farther_rule_counts_a_change": 1681
+      },
+      "pmdi": {
+        "a_printed_percentage_changes": true,
+        "drier": {
+          "median_same_class": 0.9664713541666667,
+          "median_share": 0.03352864583333333,
+          "months_in_different_classes": 22284,
+          "printed": "3.4",
+          "printed_same": "96.6"
+        },
+        "farther_from_zero": {
+          "median_same_class": 0.96484375,
+          "median_share": 0.03515625,
+          "months_in_different_classes": 22859,
+          "printed": "3.5",
+          "printed_same": "96.5"
+        },
+        "only_the_drier_rule_counts_a_change": 1244,
+        "only_the_farther_rule_counts_a_change": 1819
+      }
+    },
+    "library-python/pdsi vs pdi_f-published": {
+      "pdsi": {
+        "a_printed_percentage_changes": true,
+        "drier": {
+          "median_share": 0.009765625,
+          "months_in_different_classes": 5829,
+          "printed": "0.98"
+        },
+        "farther_from_zero": {
+          "median_share": 0.009114583333333334,
+          "months_in_different_classes": 5772,
+          "printed": "0.91"
+        },
+        "only_the_drier_rule_counts_a_change": 1455,
+        "only_the_farther_rule_counts_a_change": 1398
+      },
+      "phdi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_share": 0.0078125,
+          "months_in_different_classes": 5065,
+          "printed": "0.78"
+        },
+        "farther_from_zero": {
+          "median_share": 0.0078125,
+          "months_in_different_classes": 5056,
+          "printed": "0.78"
+        },
+        "only_the_drier_rule_counts_a_change": 1421,
+        "only_the_farther_rule_counts_a_change": 1412
+      },
+      "pmdi": {
+        "a_printed_percentage_changes": true,
+        "drier": {
+          "median_share": 0.010416666666666666,
+          "months_in_different_classes": 6269,
+          "printed": "1.0"
+        },
+        "farther_from_zero": {
+          "median_share": 0.009765625,
+          "months_in_different_classes": 6208,
+          "printed": "0.98"
+        },
+        "only_the_drier_rule_counts_a_change": 1524,
+        "only_the_farther_rule_counts_a_change": 1463
+      }
+    },
+    "library-python/pdsi vs pdi_f-supplied-dp": {
+      "pdsi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_share": 0.0032552083333333335,
+          "months_in_different_classes": 2798,
+          "printed": "0.33"
+        },
+        "farther_from_zero": {
+          "median_share": 0.0032552083333333335,
+          "months_in_different_classes": 2798,
+          "printed": "0.33"
+        },
+        "only_the_drier_rule_counts_a_change": 0,
+        "only_the_farther_rule_counts_a_change": 0
+      },
+      "phdi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_share": 0.0026041666666666665,
+          "months_in_different_classes": 2331,
+          "printed": "0.26"
+        },
+        "farther_from_zero": {
+          "median_share": 0.0026041666666666665,
+          "months_in_different_classes": 2331,
+          "printed": "0.26"
+        },
+        "only_the_drier_rule_counts_a_change": 0,
+        "only_the_farther_rule_counts_a_change": 0
+      },
+      "pmdi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_share": 0.004557291666666667,
+          "months_in_different_classes": 3299,
+          "printed": "0.46"
+        },
+        "farther_from_zero": {
+          "median_share": 0.004557291666666667,
+          "months_in_different_classes": 3299,
+          "printed": "0.46"
+        },
+        "only_the_drier_rule_counts_a_change": 0,
+        "only_the_farther_rule_counts_a_change": 0
+      }
+    },
+    "library-python/pdsi vs pdi_f-supplied-sp": {
+      "pdsi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_share": 0.0032552083333333335,
+          "months_in_different_classes": 2804,
+          "printed": "0.33"
+        },
+        "farther_from_zero": {
+          "median_share": 0.0032552083333333335,
+          "months_in_different_classes": 2805,
+          "printed": "0.33"
+        },
+        "only_the_drier_rule_counts_a_change": 0,
+        "only_the_farther_rule_counts_a_change": 1
+      },
+      "phdi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_share": 0.0026041666666666665,
+          "months_in_different_classes": 2337,
+          "printed": "0.26"
+        },
+        "farther_from_zero": {
+          "median_share": 0.0026041666666666665,
+          "months_in_different_classes": 2338,
+          "printed": "0.26"
+        },
+        "only_the_drier_rule_counts_a_change": 0,
+        "only_the_farther_rule_counts_a_change": 1
+      },
+      "pmdi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_share": 0.004557291666666667,
+          "months_in_different_classes": 3305,
+          "printed": "0.46"
+        },
+        "farther_from_zero": {
+          "median_share": 0.004557291666666667,
+          "months_in_different_classes": 3305,
+          "printed": "0.46"
+        },
+        "only_the_drier_rule_counts_a_change": 0,
+        "only_the_farther_rule_counts_a_change": 0
+      }
+    },
+    "pdi_f-published vs nclimdiv": {
+      "pdsi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_same_class": 0.966796875,
+          "median_share": 0.033203125,
+          "months_in_different_classes": 21202,
+          "printed": "3.3",
+          "printed_same": "96.7"
+        },
+        "farther_from_zero": {
+          "median_same_class": 0.966796875,
+          "median_share": 0.033203125,
+          "months_in_different_classes": 21200,
+          "printed": "3.3",
+          "printed_same": "96.7"
+        },
+        "only_the_drier_rule_counts_a_change": 2020,
+        "only_the_farther_rule_counts_a_change": 2018
+      },
+      "phdi": {
+        "a_printed_percentage_changes": false,
+        "drier": {
+          "median_same_class": 0.9674479166666666,
+          "median_share": 0.032552083333333336,
+          "months_in_different_classes": 20710,
+          "printed": "3.3",
+          "printed_same": "96.7"
+        },
+        "farther_from_zero": {
+          "median_same_class": 0.9671223958333333,
+          "median_share": 0.03287760416666667,
+          "months_in_different_classes": 20741,
+          "printed": "3.3",
+          "printed_same": "96.7"
+        },
+        "only_the_drier_rule_counts_a_change": 2186,
+        "only_the_farther_rule_counts_a_change": 2217
+      },
+      "pmdi": {
+        "a_printed_percentage_changes": true,
+        "drier": {
+          "median_same_class": 0.9609375,
+          "median_share": 0.0390625,
+          "months_in_different_classes": 25055,
+          "printed": "3.9",
+          "printed_same": "96.1"
+        },
+        "farther_from_zero": {
+          "median_same_class": 0.9602864583333334,
+          "median_share": 0.039713541666666664,
+          "months_in_different_classes": 25049,
+          "printed": "4.0",
+          "printed_same": "96.0"
+        },
+        "only_the_drier_rule_counts_a_change": 2483,
+        "only_the_farther_rule_counts_a_change": 2477
+      }
+    },
+    "pdi_f-supplied-dp vs nclimdiv": {
+      "pdsi": {
+        "a_printed_percentage_changes": true,
+        "drier": {
+          "median_same_class": 0.966796875,
+          "median_share": 0.033203125,
+          "months_in_different_classes": 21347,
+          "printed": "3.3",
+          "printed_same": "96.7"
+        },
+        "farther_from_zero": {
+          "median_same_class": 0.9661458333333334,
+          "median_share": 0.033854166666666664,
+          "months_in_different_classes": 21767,
+          "printed": "3.4",
+          "printed_same": "96.6"
+        },
+        "only_the_drier_rule_counts_a_change": 1126,
+        "only_the_farther_rule_counts_a_change": 1546
+      },
+      "phdi": {
+        "a_printed_percentage_changes": true,
+        "drier": {
+          "median_same_class": 0.9677734375,
+          "median_share": 0.0322265625,
+          "months_in_different_classes": 20767,
+          "printed": "3.2",
+          "printed_same": "96.8"
+        },
+        "farther_from_zero": {
+          "median_same_class": 0.966796875,
+          "median_share": 0.033203125,
+          "months_in_different_classes": 21372,
+          "printed": "3.3",
+          "printed_same": "96.7"
+        },
+        "only_the_drier_rule_counts_a_change": 1072,
+        "only_the_farther_rule_counts_a_change": 1677
+      },
+      "pmdi": {
+        "a_printed_percentage_changes": true,
+        "drier": {
+          "median_same_class": 0.9609375,
+          "median_share": 0.0390625,
+          "months_in_different_classes": 25022,
+          "printed": "3.9",
+          "printed_same": "96.1"
+        },
+        "farther_from_zero": {
+          "median_same_class": 0.9596354166666666,
+          "median_share": 0.040364583333333336,
+          "months_in_different_classes": 25613,
+          "printed": "4.0",
+          "printed_same": "96.0"
+        },
+        "only_the_drier_rule_counts_a_change": 1234,
+        "only_the_farther_rule_counts_a_change": 1825
+      }
+    }
+  },
+  "post_hoc": true,
+  "rules": {
+    "drier": "a value on a boundary is in the drier class (registered)",
+    "farther_from_zero": "a value on a boundary is in the class farther from zero (recursion study)"
+  },
+  "schema_version": 1,
+  "values_on_a_wet_boundary": {
+    "jonking93": {
+      "pdsi": 0,
+      "pmdi": 0
+    },
+    "library-native/pdsi": {
+      "pdsi": 0,
+      "phdi": 0,
+      "pmdi": 0
+    },
+    "library-python/pdsi": {
+      "pdsi": 0,
+      "phdi": 0,
+      "pmdi": 0
+    },
+    "nclimdiv": {
+      "pdsi": 2701,
+      "phdi": 2769,
+      "pmdi": 3067
+    },
+    "pdi_f-published": {
+      "pdsi": 2854,
+      "phdi": 2833,
+      "pmdi": 2987
+    },
+    "pdi_f-supplied-dp": {
+      "pdsi": 0,
+      "phdi": 0,
+      "pmdi": 0
+    },
+    "pdi_f-supplied-sp": {
+      "pdsi": 1,
+      "phdi": 1,
+      "pmdi": 0
+    }
+  }
+}

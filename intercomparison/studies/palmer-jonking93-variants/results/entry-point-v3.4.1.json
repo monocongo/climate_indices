@@ -1,0 +1,432 @@
+{
+  "arrays": {
+    "category_values_identical": 495520,
+    "difference_classes_that_moved": [
+      {
+        "d": [
+          9.878163420573571e-07,
+          1.0050339289691124e-06
+        ],
+        "pair": "library-python/pdsi vs pdi_f-supplied-sp",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "d",
+        "stored": "equivalent",
+        "unit": "4801"
+      },
+      {
+        "d": [
+          0.004999477088076909,
+          0.0050005229119231
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "above reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "below reporting precision",
+        "unit": "1206"
+      },
+      {
+        "d": [
+          0.005000896889918005,
+          0.004999103110082004
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "above reporting precision",
+        "unit": "2107"
+      },
+      {
+        "d": [
+          0.005000335094699215,
+          0.0049996649053007935
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "phdi",
+        "stored": "category-changing",
+        "unit": "3309"
+      },
+      {
+        "d": [
+          0.005000051602150224,
+          0.004999948397849785
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "above reporting precision",
+        "unit": "3406"
+      },
+      {
+        "d": [
+          0.004999589217910216,
+          0.0050004107820897925
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "category-changing",
+        "row": 5,
+        "stage": "phdi",
+        "stored": "below reporting precision",
+        "unit": "4508"
+      },
+      {
+        "d": [
+          0.0049997868630156095,
+          0.005000213136984399
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "above reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "below reporting precision",
+        "unit": "4807"
+      }
+    ],
+    "double_precision_values_checked": 13914,
+    "gfortran": "GNU Fortran (conda-forge gcc 16.2.0-10) 16.2.0",
+    "largest_difference": {
+      "difference": 6.510416666674623e-06,
+      "pair": "pdi_f-published vs nclimdiv",
+      "row": 4,
+      "stage": "pdsi",
+      "unit": "4003",
+      "value": "mae"
+    },
+    "library": {
+      "git_commit": "e27bcd9a876d152bc6275bd92c6f976d0b40edc4",
+      "tag": "v3.4.1"
+    },
+    "limit": 0.005,
+    "other_values": 285558,
+    "other_values_that_differ": 33012,
+    "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "rebuilt_record_sha256": "5e88ebcf983c32254484da3cecadce5f648e0193338329de28565bc0d1475a1f",
+    "stored_digest_reproduced": false,
+    "stored_record_sha256": "8935a9176b4d20757a82af09e3e22cd99b7bf584ca46405040c951ffccce06cf"
+  },
+  "divisions": {
+    "0101": {
+      "latitude": 34.6018,
+      "mean_temperature_f": 60.08,
+      "months_above_26.5_c": 73,
+      "months_with_no_pe": 7,
+      "stages": {
+        "alpha": {
+          "max_abs": 2.220446049250313e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 2
+        },
+        "beta": {
+          "max_abs": 3.3306690738754696e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 11
+        },
+        "d": {
+          "max_abs": 2.6645352591003757e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1895-07"
+        },
+        "delta": {
+          "max_abs": 1.1102230246251565e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 8
+        },
+        "gamma": {
+          "max_abs": 1.1102230246251565e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 3
+        },
+        "k": {
+          "max_abs": 2.220446049250313e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 4
+        },
+        "kprime": {
+          "max_abs": 4.440892098500626e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 4
+        },
+        "pdsi": {
+          "max_abs": 2.6645352591003757e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1915-04"
+        },
+        "pl": {
+          "max_abs": 1.7763568394002505e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1906-08"
+        },
+        "pmdi": {
+          "max_abs": 2.942091015256665e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1935-04"
+        },
+        "pr": {
+          "max_abs": 2.6645352591003757e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1906-10"
+        },
+        "pro": {
+          "max_abs": 2.6645352591003757e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1906-10"
+        },
+        "trat": {
+          "max_abs": 4.440892098500626e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 1
+        },
+        "z": {
+          "max_abs": 3.552713678800501e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1900-06"
+        }
+      }
+    },
+    "0807": {
+      "latitude": 24.7024,
+      "mean_temperature_f": 76.08,
+      "months_above_26.5_c": 556,
+      "months_with_no_pe": 0,
+      "stages": {
+        "alpha": {
+          "max_abs": 3.3306690738754696e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 3
+        },
+        "beta": {
+          "max_abs": 1.1102230246251565e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 9
+        },
+        "d": {
+          "max_abs": 3.552713678800501e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1934-05"
+        },
+        "delta": {
+          "max_abs": 2.220446049250313e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 11
+        },
+        "gamma": {
+          "max_abs": 1.6653345369377348e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 6
+        },
+        "k": {
+          "max_abs": 3.3306690738754696e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 8
+        },
+        "kprime": {
+          "max_abs": 4.440892098500626e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 8
+        },
+        "pdsi": {
+          "max_abs": 3.1086244689504383e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1959-09"
+        },
+        "pl": {
+          "max_abs": 5.329070518200751e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1978-07"
+        },
+        "pmdi": {
+          "max_abs": 3.4416913763379853e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "2000-08"
+        },
+        "pr": {
+          "max_abs": 5.329070518200751e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1978-07"
+        },
+        "pro": {
+          "max_abs": 5.329070518200751e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1978-07"
+        },
+        "trat": {
+          "max_abs": 0.0,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 1
+        },
+        "z": {
+          "max_abs": 4.440892098500626e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1926-08"
+        }
+      }
+    },
+    "3904": {
+      "latitude": 43.6664,
+      "mean_temperature_f": 43.34,
+      "months_above_26.5_c": 0,
+      "months_with_no_pe": 511,
+      "stages": {
+        "alpha": {
+          "max_abs": 7.327471962526033e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 12
+        },
+        "beta": {
+          "max_abs": 1.1102230246251565e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 4
+        },
+        "d": {
+          "max_abs": 1.7763568394002505e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1952-05"
+        },
+        "delta": {
+          "max_abs": 4.440892098500626e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 11
+        },
+        "gamma": {
+          "max_abs": 1.3877787807814457e-17,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 5
+        },
+        "k": {
+          "max_abs": 8.881784197001252e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 11
+        },
+        "kprime": {
+          "max_abs": 4.440892098500626e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 2
+        },
+        "pdsi": {
+          "max_abs": 7.105427357601002e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1896-12"
+        },
+        "pl": {
+          "max_abs": 2.220446049250313e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1980-07"
+        },
+        "pmdi": {
+          "max_abs": 7.105427357601002e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1896-12"
+        },
+        "pr": {
+          "max_abs": 3.552713678800501e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1926-08"
+        },
+        "pro": {
+          "max_abs": 4.440892098500626e-15,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1926-08"
+        },
+        "trat": {
+          "max_abs": 4.440892098500626e-16,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": 1
+        },
+        "z": {
+          "max_abs": 2.842170943040401e-14,
+          "over_1e-6": 0,
+          "over_limit": 0,
+          "where": "1896-12"
+        }
+      }
+    }
+  },
+  "earlier_check_0101": {
+    "median_abs_z_difference": 0.011758
+  },
+  "environment": {
+    "git_commit": "d57167aad8227913c6af1e716734ac82361a42d3",
+    "git_dirty": false,
+    "numpy": "2.4.6",
+    "pandas": "3.1.2",
+    "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "python": "3.14.7",
+    "scipy": "1.17.1",
+    "uv_lock_sha256": "acb3d82a0ae0decb7e5a3f02bfa06e7e8db39692a997c3e542bb56d7f04e8c50"
+  },
+  "largest": {
+    "alpha": 7.327471962526033e-15,
+    "beta": 3.3306690738754696e-16,
+    "d": 3.552713678800501e-15,
+    "delta": 4.440892098500626e-16,
+    "gamma": 1.6653345369377348e-16,
+    "k": 8.881784197001252e-16,
+    "kprime": 4.440892098500626e-16,
+    "pdsi": 7.105427357601002e-15,
+    "pl": 5.329070518200751e-15,
+    "pmdi": 7.105427357601002e-15,
+    "pr": 5.329070518200751e-15,
+    "pro": 5.329070518200751e-15,
+    "trat": 4.440892098500626e-16,
+    "z": 2.842170943040401e-14
+  },
+  "limits": {
+    "coefficient": 0.0005,
+    "monthly": 0.005
+  },
+  "post_hoc": true,
+  "schema_version": 1,
+  "the_copy_repeats_pdsi_bit_for_bit": true,
+  "upstream": {
+    "commit": "9a636117577f476a93f206897fb91dc94d4eddc2",
+    "image": "gnuoctave/octave@sha256:100d394c57b86469748d26ddafcf73a1074338a66dabcababe2e4e05146772b9",
+    "repository": "https://github.com/JonKing93/pdsi.git"
+  },
+  "within_limits": true
+}

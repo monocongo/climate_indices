@@ -1,0 +1,1678 @@
+{
+  "all_divisions": {
+    "choice": {
+      "divisions_back": 1,
+      "first_differing_month": "1934-02",
+      "largest_difference": {
+        "cleared": 0.009657,
+        "division": "4509",
+        "month": "1934-09",
+        "published": -3.853708
+      },
+      "last_differing_month": "1937-01",
+      "pair": [
+        "4508",
+        "4509"
+      ],
+      "read_in": "1934-01",
+      "value_read": -0.3172769081063211,
+      "written_by": "4508"
+    },
+    "pdsi_months_over_1e-6": 11491,
+    "unassigned_reads": {
+      "by_divisions_back": {
+        "1": 14489,
+        "10": 4,
+        "11": 1,
+        "12": 1,
+        "2": 3882,
+        "3": 1322,
+        "4": 543,
+        "5": 270,
+        "6": 129,
+        "7": 58,
+        "8": 26,
+        "9": 11
+      },
+      "never_written": 123,
+      "nonzero_by_divisions_back": {
+        "1": 2904,
+        "2": 714,
+        "3": 243,
+        "4": 100,
+        "5": 52,
+        "6": 24,
+        "7": 11,
+        "8": 7,
+        "9": 1
+      },
+      "reads": 20859
+    }
+  },
+  "arrays": {
+    "category_values_identical": 495520,
+    "difference_classes_that_moved": [
+      {
+        "d": [
+          9.878163420573571e-07,
+          1.0050339289691124e-06
+        ],
+        "pair": "library-python/pdsi vs pdi_f-supplied-sp",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "d",
+        "stored": "equivalent",
+        "unit": "4801"
+      },
+      {
+        "d": [
+          0.004999477088076909,
+          0.0050005229119231
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "above reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "below reporting precision",
+        "unit": "1206"
+      },
+      {
+        "d": [
+          0.005000896889918005,
+          0.004999103110082004
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "above reporting precision",
+        "unit": "2107"
+      },
+      {
+        "d": [
+          0.005000335094699215,
+          0.0049996649053007935
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "phdi",
+        "stored": "category-changing",
+        "unit": "3309"
+      },
+      {
+        "d": [
+          0.005000051602150224,
+          0.004999948397849785
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "above reporting precision",
+        "unit": "3406"
+      },
+      {
+        "d": [
+          0.004999589217910216,
+          0.0050004107820897925
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "category-changing",
+        "row": 5,
+        "stage": "phdi",
+        "stored": "below reporting precision",
+        "unit": "4508"
+      },
+      {
+        "d": [
+          0.0049997868630156095,
+          0.005000213136984399
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "above reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "below reporting precision",
+        "unit": "4807"
+      }
+    ],
+    "double_precision_values_checked": 13914,
+    "gfortran": "GNU Fortran (conda-forge gcc 16.2.0-10) 16.2.0",
+    "largest_difference": {
+      "difference": 6.510416666674623e-06,
+      "pair": "pdi_f-published vs nclimdiv",
+      "row": 4,
+      "stage": "pdsi",
+      "unit": "4003",
+      "value": "mae"
+    },
+    "library": {
+      "git_commit": "e27bcd9a876d152bc6275bd92c6f976d0b40edc4",
+      "tag": "v3.4.1"
+    },
+    "limit": 0.005,
+    "other_values": 285558,
+    "other_values_that_differ": 33012,
+    "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "rebuilt_record_sha256": "5e88ebcf983c32254484da3cecadce5f648e0193338329de28565bc0d1475a1f",
+    "stored_digest_reproduced": false,
+    "stored_record_sha256": "8935a9176b4d20757a82af09e3e22cd99b7bf584ca46405040c951ffccce06cf"
+  },
+  "environment": {
+    "git_commit": "d57167aad8227913c6af1e716734ac82361a42d3",
+    "git_dirty": false,
+    "numpy": "2.4.6",
+    "pandas": "3.1.2",
+    "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "python": "3.14.7",
+    "scipy": "1.17.1",
+    "uv_lock_sha256": "acb3d82a0ae0decb7e5a3f02bfa06e7e8db39692a997c3e542bb56d7f04e8c50"
+  },
+  "limits": {
+    "differs": 1e-06,
+    "visible": 0.005
+  },
+  "post_hoc": true,
+  "program": {
+    "executables": {
+      "clear-px2": "1251edcd51cee3c77a714720ba08d4ef0110dfe43c95a3e54c9b90a1b7e0d2c0",
+      "published": "dc6aeea7a0a973a9254165f8cf01e26fd2d005ab0927beda259ca40b58398128",
+      "trace": "7dc11955e2f5121d822f5ecd579bd62996b1b04ed60bc42ce3cc6aac1cc946af"
+    },
+    "gfortran": "GNU Fortran (conda-forge gcc 16.2.0-10) 16.2.0",
+    "gfortran_flags": "-std=legacy -O0 -w -fdefault-real-8 -fdefault-double-8",
+    "pdi_f_sha256": "e0c58ccbdc5fe694e9218e317065cf14cb6095de329e1dd43087fab67f20cb9e",
+    "soilcnst_sha256": "40fc3a55a0c91aa1f83ce753b45950b2dbebad7c2fb7d23c9e829416cae588c2"
+  },
+  "runs": [
+    {
+      "divisions": {
+        "4508": {
+          "changed_months": [],
+          "pdsi": {
+            "first": null,
+            "last": null,
+            "max_abs": 0.0,
+            "months_over_0.005": 0,
+            "months_over_1e-6": 0
+          },
+          "pdsi_episodes": [],
+          "pdsi_months_in_another_class": 0,
+          "phdi": {
+            "first": null,
+            "last": null,
+            "max_abs": 0.0,
+            "months_over_0.005": 0,
+            "months_over_1e-6": 0
+          },
+          "pmdi": {
+            "first": null,
+            "last": null,
+            "max_abs": 0.0,
+            "months_over_0.005": 0,
+            "months_over_1e-6": 0
+          },
+          "unassigned_reads": 50,
+          "unassigned_reads_not_zero": 0
+        },
+        "4509": {
+          "changed_months": [
+            {
+              "cleared": {
+                "pdsi": 1.449479,
+                "phdi": 1.449479,
+                "pmdi": 1.17173
+              },
+              "month": "1905-08",
+              "published": {
+                "pdsi": 1.449479,
+                "phdi": 1.449479,
+                "pmdi": 1.112464
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.824146,
+                "phdi": -0.824146,
+                "pmdi": -0.824146
+              },
+              "month": "1909-03",
+              "published": {
+                "pdsi": -0.954076,
+                "phdi": -0.954076,
+                "pmdi": -0.954076
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.150428,
+                "phdi": -1.150428,
+                "pmdi": -1.150428
+              },
+              "month": "1909-04",
+              "published": {
+                "pdsi": -1.266976,
+                "phdi": -1.266976,
+                "pmdi": -1.266976
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 0.326838,
+                "phdi": -0.705096,
+                "pmdi": 0.025957
+              },
+              "month": "1909-05",
+              "published": {
+                "pdsi": 0.326838,
+                "phdi": -0.80964,
+                "pmdi": -0.136768
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 0.041744,
+                "phdi": -0.883901,
+                "pmdi": -0.565106
+              },
+              "month": "1909-06",
+              "published": {
+                "pdsi": 0.041744,
+                "phdi": -0.977677,
+                "pmdi": -0.681177
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.910971,
+                "phdi": -0.910971,
+                "pmdi": -0.910971
+              },
+              "month": "1934-02",
+              "published": {
+                "pdsi": -1.195568,
+                "phdi": -1.195568,
+                "pmdi": -1.195568
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.111803,
+                "phdi": -1.111803,
+                "pmdi": -1.111803
+              },
+              "month": "1934-03",
+              "published": {
+                "pdsi": -1.367087,
+                "phdi": -1.367087,
+                "pmdi": -1.367087
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.654796,
+                "phdi": -1.654796,
+                "pmdi": -1.654796
+              },
+              "month": "1934-04",
+              "published": {
+                "pdsi": -1.883786,
+                "phdi": -1.883786,
+                "pmdi": -1.883786
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.179003,
+                "phdi": -2.179003,
+                "pmdi": -2.179003
+              },
+              "month": "1934-05",
+              "published": {
+                "pdsi": -2.384407,
+                "phdi": -2.384407,
+                "pmdi": -2.384407
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.954905,
+                "phdi": -2.954905,
+                "pmdi": -2.954905
+              },
+              "month": "1934-06",
+              "published": {
+                "pdsi": -3.139153,
+                "phdi": -3.139153,
+                "pmdi": -3.139153
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -3.724905,
+                "phdi": -3.724905,
+                "pmdi": -3.724905
+              },
+              "month": "1934-07",
+              "published": {
+                "pdsi": -3.890175,
+                "phdi": -3.890175,
+                "pmdi": -3.890175
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -4.158738,
+                "phdi": -4.158738,
+                "pmdi": -4.158738
+              },
+              "month": "1934-08",
+              "published": {
+                "pdsi": -4.306984,
+                "phdi": -4.306984,
+                "pmdi": -4.306984
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 0.009657,
+                "phdi": -3.720731,
+                "pmdi": -3.651841
+              },
+              "month": "1934-09",
+              "published": {
+                "pdsi": -3.853708,
+                "phdi": -3.853708,
+                "pmdi": -3.785183
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 0.771904,
+                "phdi": -2.574254,
+                "pmdi": -1.566072
+              },
+              "month": "1934-10",
+              "published": {
+                "pdsi": -2.693534,
+                "phdi": -2.693534,
+                "pmdi": -1.690702
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.109391,
+                "phdi": -1.892112,
+                "pmdi": -0.392602
+              },
+              "month": "1934-11",
+              "published": {
+                "pdsi": -1.999107,
+                "phdi": -1.999107,
+                "pmdi": -0.505721
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.306373,
+                "phdi": -1.385976,
+                "pmdi": 0.419248
+              },
+              "month": "1934-12",
+              "published": {
+                "pdsi": -1.48195,
+                "phdi": -1.48195,
+                "pmdi": 0.31948
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.944838,
+                "phdi": 1.944838,
+                "pmdi": 1.944838
+              },
+              "month": "1935-01",
+              "published": {
+                "pdsi": -0.556288,
+                "phdi": -0.556288,
+                "pmdi": 1.938623
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.554764,
+                "phdi": 1.189756,
+                "pmdi": 0.342022
+              },
+              "month": "1935-02",
+              "published": {
+                "pdsi": -1.053754,
+                "phdi": -1.053754,
+                "pmdi": 0.741834
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.664505,
+                "phdi": 0.900329,
+                "pmdi": -0.196741
+              },
+              "month": "1935-03",
+              "published": {
+                "pdsi": -1.112099,
+                "phdi": -1.112099,
+                "pmdi": 0.44136
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.994675,
+                "phdi": -0.994675,
+                "pmdi": -0.994675
+              },
+              "month": "1935-04",
+              "published": {
+                "pdsi": -1.396167,
+                "phdi": -1.396167,
+                "pmdi": -0.227441
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.580888,
+                "phdi": -1.580888,
+                "pmdi": -1.580888
+              },
+              "month": "1935-05",
+              "published": {
+                "pdsi": -1.941026,
+                "phdi": -1.941026,
+                "pmdi": -1.170733
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.707185,
+                "phdi": -1.707185,
+                "pmdi": -1.707185
+              },
+              "month": "1935-06",
+              "published": {
+                "pdsi": -2.030229,
+                "phdi": -2.030229,
+                "pmdi": -1.39366
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.511372,
+                "phdi": -1.511372,
+                "pmdi": -1.407478
+              },
+              "month": "1935-07",
+              "published": {
+                "pdsi": -1.801143,
+                "phdi": -1.801143,
+                "pmdi": -1.120848
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.573873,
+                "phdi": -1.573873,
+                "pmdi": -1.573873
+              },
+              "month": "1935-08",
+              "published": {
+                "pdsi": -1.833797,
+                "phdi": -1.833797,
+                "pmdi": -1.264551
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.101336,
+                "phdi": -2.101336,
+                "pmdi": -2.101336
+              },
+              "month": "1935-09",
+              "published": {
+                "pdsi": -2.334488,
+                "phdi": -2.334488,
+                "pmdi": -2.334488
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.820466,
+                "phdi": -1.820466,
+                "pmdi": -1.66472
+              },
+              "month": "1935-10",
+              "published": {
+                "pdsi": -2.029604,
+                "phdi": -2.029604,
+                "pmdi": -1.879278
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.319717,
+                "phdi": -2.319717,
+                "pmdi": -2.319717
+              },
+              "month": "1935-11",
+              "published": {
+                "pdsi": -2.507313,
+                "phdi": -2.507313,
+                "pmdi": -2.507313
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.77419,
+                "phdi": -2.77419,
+                "pmdi": -2.77419
+              },
+              "month": "1935-12",
+              "published": {
+                "pdsi": -2.942463,
+                "phdi": -2.942463,
+                "pmdi": -2.942463
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.343297,
+                "phdi": -2.343297,
+                "pmdi": -2.099075
+              },
+              "month": "1936-01",
+              "published": {
+                "pdsi": -2.494238,
+                "phdi": -2.494238,
+                "pmdi": -2.253478
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.292763,
+                "phdi": -2.292763,
+                "pmdi": -2.223453
+              },
+              "month": "1936-02",
+              "published": {
+                "pdsi": -2.428157,
+                "phdi": -2.428157,
+                "pmdi": -2.359897
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.68746,
+                "phdi": -2.68746,
+                "pmdi": -2.68746
+              },
+              "month": "1936-03",
+              "published": {
+                "pdsi": -2.808909,
+                "phdi": -2.808909,
+                "pmdi": -2.808909
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.820465,
+                "phdi": -2.820465,
+                "pmdi": -2.820465
+              },
+              "month": "1936-04",
+              "published": {
+                "pdsi": -2.929404,
+                "phdi": -2.929404,
+                "pmdi": -2.929404
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -3.169296,
+                "phdi": -3.169296,
+                "pmdi": -3.169296
+              },
+              "month": "1936-05",
+              "published": {
+                "pdsi": -3.267015,
+                "phdi": -3.267015,
+                "pmdi": -3.267015
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.42365,
+                "phdi": -2.42365,
+                "pmdi": -1.854306
+              },
+              "month": "1936-06",
+              "published": {
+                "pdsi": -2.511304,
+                "phdi": -2.511304,
+                "pmdi": -1.945572
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.650557,
+                "phdi": -2.650557,
+                "pmdi": -2.597791
+              },
+              "month": "1936-07",
+              "published": {
+                "pdsi": -2.729182,
+                "phdi": -2.729182,
+                "pmdi": -2.676774
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -3.004395,
+                "phdi": -3.004395,
+                "pmdi": -3.004395
+              },
+              "month": "1936-08",
+              "published": {
+                "pdsi": -3.074922,
+                "phdi": -3.074922,
+                "pmdi": -3.074922
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.750148,
+                "phdi": -2.750148,
+                "pmdi": -2.750148
+              },
+              "month": "1936-09",
+              "published": {
+                "pdsi": -2.813411,
+                "phdi": -2.813411,
+                "pmdi": -2.813411
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -3.458264,
+                "phdi": -3.458264,
+                "pmdi": -3.458264
+              },
+              "month": "1936-10",
+              "published": {
+                "pdsi": -3.51501,
+                "phdi": -3.51501,
+                "pmdi": -3.51501
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -4.611399,
+                "phdi": -4.611399,
+                "pmdi": -4.611399
+              },
+              "month": "1936-11",
+              "published": {
+                "pdsi": -4.662301,
+                "phdi": -4.662301,
+                "pmdi": -4.662301
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -5.512519,
+                "phdi": -5.512519,
+                "pmdi": -5.512519
+              },
+              "month": "1936-12",
+              "published": {
+                "pdsi": -5.558178,
+                "phdi": -5.558178,
+                "pmdi": -5.558178
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -6.162873,
+                "phdi": -6.162873,
+                "pmdi": -6.162873
+              },
+              "month": "1937-01",
+              "published": {
+                "pdsi": -6.203829,
+                "phdi": -6.203829,
+                "pmdi": -6.203829
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 0.216632,
+                "phdi": -5.311466,
+                "pmdi": -5.01832
+              },
+              "month": "1937-02",
+              "published": {
+                "pdsi": 0.216632,
+                "phdi": -5.348203,
+                "pmdi": -5.05525
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 0.06721,
+                "phdi": -4.891493,
+                "pmdi": -4.684081
+              },
+              "month": "1937-03",
+              "published": {
+                "pdsi": 0.06721,
+                "phdi": -4.924447,
+                "pmdi": -4.717164
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.095844,
+                "phdi": -3.352112,
+                "pmdi": -1.961081
+              },
+              "month": "1937-04",
+              "published": {
+                "pdsi": 1.095844,
+                "phdi": -3.381672,
+                "pmdi": -1.991475
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 0.180354,
+                "phdi": -3.809463,
+                "pmdi": -3.258282
+              },
+              "month": "1937-05",
+              "published": {
+                "pdsi": 0.180354,
+                "phdi": -3.835978,
+                "pmdi": -3.284996
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.265421,
+                "phdi": -2.313445,
+                "pmdi": -0.569451
+              },
+              "month": "1937-06",
+              "published": {
+                "pdsi": 1.265421,
+                "phdi": -2.337229,
+                "pmdi": -0.593701
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.400467,
+                "phdi": -1.809776,
+                "pmdi": 0.156587
+              },
+              "month": "1937-07",
+              "published": {
+                "pdsi": 1.400467,
+                "phdi": -1.83111,
+                "pmdi": 0.135417
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.128259,
+                "phdi": -1.751329,
+                "pmdi": 0.017668
+              },
+              "month": "1937-08",
+              "published": {
+                "pdsi": 1.128259,
+                "phdi": -1.770466,
+                "pmdi": -0.000587
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.119509,
+                "phdi": -1.463481,
+                "pmdi": 0.328913
+              },
+              "month": "1937-09",
+              "published": {
+                "pdsi": 1.119509,
+                "phdi": -1.480647,
+                "pmdi": 0.31334
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 0.60709,
+                "phdi": -1.709853,
+                "pmdi": -0.324797
+              },
+              "month": "1937-10",
+              "published": {
+                "pdsi": 0.60709,
+                "phdi": -1.72525,
+                "pmdi": -0.338395
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.789503,
+                "phdi": 0.730349,
+                "pmdi": -0.520735
+              },
+              "month": "1967-02",
+              "published": {
+                "pdsi": -0.892394,
+                "phdi": 0.730349,
+                "pmdi": -0.605432
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 0.307873,
+                "phdi": 0.962996,
+                "pmdi": 0.165771
+              },
+              "month": "1967-03",
+              "published": {
+                "pdsi": -0.492605,
+                "phdi": 0.962996,
+                "pmdi": 0.1118
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 0.688621,
+                "phdi": 1.276266,
+                "pmdi": 0.980403
+              },
+              "month": "1967-04",
+              "published": {
+                "pdsi": -0.029407,
+                "phdi": 1.276266,
+                "pmdi": 0.973586
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.165841,
+                "phdi": 0.97897,
+                "pmdi": 0.402561
+              },
+              "month": "1967-05",
+              "published": {
+                "pdsi": -0.19222,
+                "phdi": 0.97897,
+                "pmdi": 0.38928
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.198962,
+                "phdi": 0.827933,
+                "pmdi": 0.15203
+              },
+              "month": "1967-06",
+              "published": {
+                "pdsi": -0.222624,
+                "phdi": 0.827933,
+                "pmdi": 0.136456
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.65548,
+                "phdi": -0.65548,
+                "pmdi": -0.65548
+              },
+              "month": "1967-07",
+              "published": {
+                "pdsi": -0.676705,
+                "phdi": -0.676705,
+                "pmdi": -0.676705
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.495649,
+                "phdi": -1.495649,
+                "pmdi": -1.495649
+              },
+              "month": "1967-08",
+              "published": {
+                "pdsi": -1.514687,
+                "phdi": -1.514687,
+                "pmdi": -1.514687
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.262138,
+                "phdi": -2.262138,
+                "pmdi": -2.262138
+              },
+              "month": "1967-09",
+              "published": {
+                "pdsi": -2.279215,
+                "phdi": -2.279215,
+                "pmdi": -2.279215
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.493106,
+                "phdi": -1.493106,
+                "pmdi": -0.715453
+              },
+              "month": "1967-10",
+              "published": {
+                "pdsi": -1.508424,
+                "phdi": -1.508424,
+                "pmdi": -0.732671
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.830526,
+                "phdi": -1.830526,
+                "pmdi": -1.644537
+              },
+              "month": "1967-11",
+              "published": {
+                "pdsi": -1.844267,
+                "phdi": -1.844267,
+                "pmdi": -1.65867
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.867864,
+                "phdi": -1.867864,
+                "pmdi": -1.867864
+              },
+              "month": "1967-12",
+              "published": {
+                "pdsi": -1.880189,
+                "phdi": -1.880189,
+                "pmdi": -1.880189
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.34562,
+                "phdi": -1.34562,
+                "pmdi": -0.80419
+              },
+              "month": "1968-01",
+              "published": {
+                "pdsi": -1.356675,
+                "phdi": -1.356675,
+                "pmdi": -0.816752
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.133091,
+                "phdi": -1.133091,
+                "pmdi": -0.436473
+              },
+              "month": "1968-02",
+              "published": {
+                "pdsi": -1.143008,
+                "phdi": -1.143008,
+                "pmdi": -0.448134
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.520055,
+                "phdi": -1.520055,
+                "pmdi": -1.445388
+              },
+              "month": "1968-03",
+              "published": {
+                "pdsi": -1.528951,
+                "phdi": -1.528951,
+                "pmdi": -1.454496
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.684856,
+                "phdi": -1.684856,
+                "pmdi": -1.684856
+              },
+              "month": "1968-04",
+              "published": {
+                "pdsi": -1.692836,
+                "phdi": -1.692836,
+                "pmdi": -1.692836
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 0.091969,
+                "phdi": -1.419347,
+                "pmdi": -1.207188
+              },
+              "month": "1968-05",
+              "published": {
+                "pdsi": 0.091969,
+                "phdi": -1.426505,
+                "pmdi": -1.214839
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.017923,
+                "phdi": -1.291078,
+                "pmdi": -1.033249
+              },
+              "month": "1968-06",
+              "published": {
+                "pdsi": -0.017923,
+                "phdi": -1.297498,
+                "pmdi": -1.040253
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.077067,
+                "phdi": -1.219086,
+                "pmdi": -0.98021
+              },
+              "month": "1968-07",
+              "published": {
+                "pdsi": -0.077067,
+                "phdi": -1.224845,
+                "pmdi": -0.98649
+              }
+            }
+          ],
+          "pdsi": {
+            "first": "1909-03",
+            "last": "1968-04",
+            "max_abs": 3.863365,
+            "months_over_0.005": 53,
+            "months_over_1e-6": 53
+          },
+          "pdsi_episodes": [
+            {
+              "first": "1909-03",
+              "last": "1909-04",
+              "read_in": "1909-02",
+              "value_read": -0.14485033460372493,
+              "written_by": "4508"
+            },
+            {
+              "first": "1934-02",
+              "last": "1937-01",
+              "read_in": "1934-01",
+              "value_read": -0.3172769081063211,
+              "written_by": "4508"
+            },
+            {
+              "first": "1967-02",
+              "last": "1968-04",
+              "read_in": "1967-01",
+              "value_read": -0.11470603337603626,
+              "written_by": "4508"
+            }
+          ],
+          "pdsi_months_in_another_class": 13,
+          "phdi": {
+            "first": "1909-03",
+            "last": "1968-07",
+            "max_abs": 2.501126,
+            "months_over_0.005": 62,
+            "months_over_1e-6": 62
+          },
+          "pmdi": {
+            "first": "1905-08",
+            "last": "1968-07",
+            "max_abs": 0.767234,
+            "months_over_0.005": 68,
+            "months_over_1e-6": 68
+          },
+          "unassigned_reads": 59,
+          "unassigned_reads_not_zero": 7
+        }
+      },
+      "order": [
+        "4508",
+        "4509"
+      ]
+    },
+    {
+      "divisions": {
+        "4508": {
+          "changed_months": [
+            {
+              "cleared": {
+                "pdsi": -0.301172,
+                "phdi": 0.995766,
+                "pmdi": 0.424268
+              },
+              "month": "1910-03",
+              "published": {
+                "pdsi": -0.740014,
+                "phdi": 0.995766,
+                "pmdi": 0.230892
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.517016,
+                "phdi": 0.646337,
+                "pmdi": -0.366454
+              },
+              "month": "1910-04",
+              "published": {
+                "pdsi": -0.910657,
+                "phdi": 0.646337,
+                "pmdi": -0.70915
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.70772,
+                "phdi": -0.70772,
+                "pmdi": -0.70772
+              },
+              "month": "1910-05",
+              "published": {
+                "pdsi": -1.060816,
+                "phdi": -1.060816,
+                "pmdi": -1.060816
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.981048,
+                "phdi": -0.981048,
+                "pmdi": -0.981048
+              },
+              "month": "1910-06",
+              "published": {
+                "pdsi": -1.297775,
+                "phdi": -1.297775,
+                "pmdi": -1.297775
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.277135,
+                "phdi": -1.277135,
+                "pmdi": -1.277135
+              },
+              "month": "1910-07",
+              "published": {
+                "pdsi": -1.561239,
+                "phdi": -1.561239,
+                "pmdi": -1.561239
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.556774,
+                "phdi": -1.556774,
+                "pmdi": -1.556774
+              },
+              "month": "1910-08",
+              "published": {
+                "pdsi": -1.811616,
+                "phdi": -1.811616,
+                "pmdi": -1.811616
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.261158,
+                "phdi": -1.261158,
+                "pmdi": -0.972554
+              },
+              "month": "1910-09",
+              "published": {
+                "pdsi": -1.489751,
+                "phdi": -1.489751,
+                "pmdi": -1.222143
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.554069,
+                "phdi": -1.554069,
+                "pmdi": -1.554069
+              },
+              "month": "1910-10",
+              "published": {
+                "pdsi": -1.759116,
+                "phdi": -1.759116,
+                "pmdi": -1.759116
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.65848,
+                "phdi": -0.65848,
+                "pmdi": 0.566369
+              },
+              "month": "1910-11",
+              "published": {
+                "pdsi": -0.842408,
+                "phdi": -0.842408,
+                "pmdi": 0.307478
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.846285,
+                "phdi": -0.846285,
+                "pmdi": -0.018704
+              },
+              "month": "1910-12",
+              "published": {
+                "pdsi": -1.011268,
+                "phdi": -1.011268,
+                "pmdi": -0.222937
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.095582,
+                "phdi": -1.095582,
+                "pmdi": -0.703315
+              },
+              "month": "1911-01",
+              "published": {
+                "pdsi": -1.243572,
+                "phdi": -1.243572,
+                "pmdi": -0.866125
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.147444,
+                "phdi": -1.147444,
+                "pmdi": -0.883233
+              },
+              "month": "1911-02",
+              "published": {
+                "pdsi": -1.280191,
+                "phdi": -1.280191,
+                "pmdi": -1.028466
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.645205,
+                "phdi": -1.645205,
+                "pmdi": -1.645205
+              },
+              "month": "1911-03",
+              "published": {
+                "pdsi": -1.764279,
+                "phdi": -1.764279,
+                "pmdi": -1.764279
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -2.061346,
+                "phdi": -2.061346,
+                "pmdi": -2.061346
+              },
+              "month": "1911-04",
+              "published": {
+                "pdsi": -2.168155,
+                "phdi": -2.168155,
+                "pmdi": -2.168155
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 0.368622,
+                "phdi": -1.480405,
+                "pmdi": -0.906626
+              },
+              "month": "1911-05",
+              "published": {
+                "pdsi": 0.368622,
+                "phdi": -1.576213,
+                "pmdi": -1.012723
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.10157,
+                "phdi": -1.429493,
+                "pmdi": -0.941116
+              },
+              "month": "1911-06",
+              "published": {
+                "pdsi": -0.10157,
+                "phdi": -1.515433,
+                "pmdi": -1.034881
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.444404,
+                "phdi": -1.635551,
+                "pmdi": -1.544821
+              },
+              "month": "1911-07",
+              "published": {
+                "pdsi": -0.444404,
+                "phdi": -1.712639,
+                "pmdi": -1.623605
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.410762,
+                "phdi": -1.479221,
+                "pmdi": -1.333394
+              },
+              "month": "1911-08",
+              "published": {
+                "pdsi": -0.410762,
+                "phdi": -1.548369,
+                "pmdi": -1.40532
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.58323,
+                "phdi": 1.58323,
+                "pmdi": 0.979398
+              },
+              "month": "1940-06",
+              "published": {
+                "pdsi": 1.58323,
+                "phdi": 1.58323,
+                "pmdi": 0.791173
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.648256,
+                "phdi": 1.648256,
+                "pmdi": 1.293123
+              },
+              "month": "1940-07",
+              "published": {
+                "pdsi": 1.648256,
+                "phdi": 1.648256,
+                "pmdi": 1.182421
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.023466,
+                "phdi": 1.023466,
+                "pmdi": 0.030272
+              },
+              "month": "1940-08",
+              "published": {
+                "pdsi": 1.023466,
+                "phdi": 1.023466,
+                "pmdi": -0.279326
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.266562,
+                "phdi": 1.266562,
+                "pmdi": 0.69177
+              },
+              "month": "1940-09",
+              "published": {
+                "pdsi": 1.266562,
+                "phdi": 1.266562,
+                "pmdi": 0.512597
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.074539,
+                "phdi": 1.074539,
+                "pmdi": 0.897564
+              },
+              "month": "1950-05",
+              "published": {
+                "pdsi": 1.074539,
+                "phdi": 1.074539,
+                "pmdi": 0.880899
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.264555,
+                "phdi": 0.658636,
+                "pmdi": -0.027565
+              },
+              "month": "1962-06",
+              "published": {
+                "pdsi": -0.509492,
+                "phdi": 0.658636,
+                "pmdi": -0.209625
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.465434,
+                "phdi": -0.465434,
+                "pmdi": -0.465434
+              },
+              "month": "1962-07",
+              "published": {
+                "pdsi": -0.685141,
+                "phdi": -0.685141,
+                "pmdi": -0.685141
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.043275,
+                "phdi": 1.048557,
+                "pmdi": 0.87648
+              },
+              "month": "1962-11",
+              "published": {
+                "pdsi": -0.156845,
+                "phdi": 1.048557,
+                "pmdi": 0.85858
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.376424,
+                "phdi": 0.602949,
+                "pmdi": -0.279284
+              },
+              "month": "1962-12",
+              "published": {
+                "pdsi": -0.478297,
+                "phdi": 0.602949,
+                "pmdi": -0.371052
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.090061,
+                "phdi": -1.090061,
+                "pmdi": -1.090061
+              },
+              "month": "1963-01",
+              "published": {
+                "pdsi": -1.181441,
+                "phdi": -1.181441,
+                "pmdi": -1.181441
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -0.967743,
+                "phdi": -0.967743,
+                "pmdi": -0.844867
+              },
+              "month": "1963-02",
+              "published": {
+                "pdsi": -1.04971,
+                "phdi": -1.04971,
+                "pmdi": -0.936035
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": -1.017029,
+                "phdi": -1.017029,
+                "pmdi": -1.017029
+              },
+              "month": "1963-03",
+              "published": {
+                "pdsi": -1.090554,
+                "phdi": -1.090554,
+                "pmdi": -1.090554
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 2.139802,
+                "phdi": 2.139802,
+                "pmdi": 2.004308
+              },
+              "month": "2006-03",
+              "published": {
+                "pdsi": 2.139802,
+                "phdi": 2.139802,
+                "pmdi": 2.001867
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 1.177055,
+                "phdi": 1.177055,
+                "pmdi": 0.572276
+              },
+              "month": "2016-08",
+              "published": {
+                "pdsi": 1.177055,
+                "phdi": 1.177055,
+                "pmdi": 0.308892
+              }
+            },
+            {
+              "cleared": {
+                "pdsi": 0.773988,
+                "phdi": 0.773988,
+                "pmdi": -0.282714
+              },
+              "month": "2016-09",
+              "published": {
+                "pdsi": 0.773988,
+                "phdi": 0.773988,
+                "pmdi": -0.742913
+              }
+            }
+          ],
+          "pdsi": {
+            "first": "1910-03",
+            "last": "1963-03",
+            "max_abs": 0.438842,
+            "months_over_0.005": 21,
+            "months_over_1e-6": 21
+          },
+          "pdsi_episodes": [
+            {
+              "first": "1910-03",
+              "last": "1911-04",
+              "read_in": "1910-02",
+              "value_read": -0.4892327290206563,
+              "written_by": "4509"
+            },
+            {
+              "first": "1962-06",
+              "last": "1962-07",
+              "read_in": "1962-05",
+              "value_read": -0.2730617924214946,
+              "written_by": "4509"
+            },
+            {
+              "first": "1962-11",
+              "last": "1963-03",
+              "read_in": "1962-10",
+              "value_read": -0.12661134292584364,
+              "written_by": "4509"
+            }
+          ],
+          "pdsi_months_in_another_class": 7,
+          "phdi": {
+            "first": "1910-05",
+            "last": "1963-03",
+            "max_abs": 0.353096,
+            "months_over_0.005": 20,
+            "months_over_1e-6": 20
+          },
+          "pmdi": {
+            "first": "1910-03",
+            "last": "2016-09",
+            "max_abs": 0.460199,
+            "months_over_0.005": 32,
+            "months_over_1e-6": 33
+          },
+          "unassigned_reads": 50,
+          "unassigned_reads_not_zero": 12
+        },
+        "4509": {
+          "changed_months": [],
+          "pdsi": {
+            "first": null,
+            "last": null,
+            "max_abs": 0.0,
+            "months_over_0.005": 0,
+            "months_over_1e-6": 0
+          },
+          "pdsi_episodes": [],
+          "pdsi_months_in_another_class": 0,
+          "phdi": {
+            "first": null,
+            "last": null,
+            "max_abs": 0.0,
+            "months_over_0.005": 0,
+            "months_over_1e-6": 0
+          },
+          "pmdi": {
+            "first": null,
+            "last": null,
+            "max_abs": 0.0,
+            "months_over_0.005": 0,
+            "months_over_1e-6": 0
+          },
+          "unassigned_reads": 60,
+          "unassigned_reads_not_zero": 0
+        }
+      },
+      "order": [
+        "4509",
+        "4508"
+      ]
+    }
+  ],
+  "schema_version": 1
+}
