@@ -392,8 +392,8 @@ def run_cli(
     # Use the entry-point script (process_climate_indices) rather than
     # "python -m climate_indices".  With '-m', releases up to 3.4.1 never
     # finish when the workers start with 'spawn' (the macOS default) or
-    # 'forkserver', because the workers cannot import the index functions
-    # (#2069).  This script runs such a release as the old version.
+    # 'forkserver', because the workers cannot import the functions that
+    # '__main__' sends them (#2069).  The old version here is such a release.
     entry_point = venv_dir / "bin" / "process_climate_indices"
     cmd: list[str] = [
         str(entry_point),
