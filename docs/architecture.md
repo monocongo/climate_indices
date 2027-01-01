@@ -25,7 +25,7 @@ The **climate_indices** library implements a **layered library architecture** op
 |------------|---------|---------|
 | **Python** | 3.11-3.15 | Language runtime |
 | **scipy** | >=1.15.3 | Statistical distributions, numerical optimization |
-| **xarray** | >=2025.6.1 | Labeled multi-dimensional arrays, CF metadata |
+| **xarray** | >=2025.8.0 | Labeled multi-dimensional arrays, CF metadata |
 | **dask** | >=2025.7.0 | Parallel computation, lazy evaluation |
 | **h5netcdf** | >=1.8.0 | NetCDF file I/O backend |
 | **h5py** | >=3.11.0 | HDF5 library for h5netcdf (Python 3.11-3.14) |

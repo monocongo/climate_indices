@@ -20,6 +20,7 @@ is in the `dev` dependency group.
 | --- | --- | --- | --- | --- |
 | [xarray_getting_started] | Computing SPI from a labeled monthly precipitation series, and checking that coordinates and metadata survive the xarray adapter path | None; the notebook generates a synthetic series | Seconds | Executed by the `notebooks` CI job |
 | [palmer_indices_xarray] | The Palmer bridge pattern: keep labeled xarray inputs at workflow boundaries, call `palmer.pdsi()` on values, then rewrap the outputs with coordinates and metadata | None; the notebook generates a synthetic series | Seconds | Executed by the `notebooks` CI job |
+| [palmer_paper_companion] | The main result of the Palmer paper on one US climate division: PDSI, PHDI, PMDI and the Z-Index against NCEI's published values, the provenance record, the provisional months at the end of a record, and the effect of the calibration years | Committed nClimDiv extract for one division; no download or credentials | Less than a minute | Executed by the `notebooks` CI job with release 3.4.1, and by `tests/test_palmer_companion_notebook.py` with the current source |
 | [eddi_xarray] | Computing EDDI from a labeled monthly PET series through the typed public API | None; the notebook generates a synthetic series | Seconds | Executed by the `notebooks` CI job |
 | [icechunk_spi_spei] | The Icechunk interface end to end: write a prepared input repository, compute SPI-3 and SPEI-3 from a committed snapshot, commit the results, and verify them against the NumPy API | None; the notebook generates a synthetic repository (needs the optional `icechunk` extra, Python 3.12 or later) | Seconds | Executed by the `notebooks` CI job |
 | [zarr_dask_spi_spei] | The end-to-end workflow: prepared Zarr → inspect and validate → compute SPI/SPEI with Dask → write Zarr → reopen → maps and time series | Prepared sample store; generate it once with `uv run --group dev scripts/prepare_e2e_inputs.py` (about 15 MB downloaded on the first run, then cached under the git-ignored `data/e2e/`) | About 15 seconds once the store is prepared | Executed by `tests/test_e2e_with_dask.py` in the core test suite, not the notebook job (#917); the notebook's `dask.distributed` client cell runs only through `scripts/smoke_e2e_notebook.sh` locally (#829) |
@@ -30,9 +31,10 @@ is in the `dev` dependency group.
 | [energy_demo] | ERA5 wind and degree-day transforms, SREPI, standardized demand, an explicitly normalized SRLI proxy, events, and sampled-cell maps for the January 2017 European cold spell | Committed six-hourly ERA5 cache for twelve cells over 1991–2020; no download or credentials | Less than a minute on the development machine | Executed by the documentation doctest build and the offline core regression test |
 | [reliability_demo] | IEEE Std 1366 distribution reliability indices (SAIFI, SAIDI, CAIDI, MAIFI_E, MAIFI, ASAI) from an interruption record, including classification, momentary-event grouping, undefined metrics, and reporting-period exposure | Committed five-record synthetic fixture under `tests/fixture/reliability/`; no download or credentials | Seconds | Executed by the documentation doctest build |
 
-The four notebooks the `notebooks` CI job executes are verified on every pull
-request targeting `main` by the workflow step `Execute 3.0.0 notebooks`; changes
-that break them fail CI. The Zarr/Dask notebook is verified by the core test
+The `notebooks` CI job executes five notebooks on every pull request targeting
+`main`; changes that break them fail CI. Four run in the workflow step
+`Execute 3.0.0 notebooks`. The Palmer companion runs in a step of its own with
+release 3.4.1, the version that it describes. The Zarr/Dask notebook is verified by the core test
 suite instead, apart from its local-only Dask client cell; the fit-audit and
 distribution-suitability notebooks also run against an offline test store in
 that suite. The fire-weather and flood-event demos are manual examples that no
@@ -126,6 +128,7 @@ for the single-time-chunk correctness constraint.
 
 [xarray_getting_started]: https://github.com/monocongo/climate_indices/blob/main/notebooks/xarray_getting_started.ipynb
 [palmer_indices_xarray]: https://github.com/monocongo/climate_indices/blob/main/notebooks/palmer_indices_xarray.ipynb
+[palmer_paper_companion]: https://github.com/monocongo/climate_indices/blob/main/notebooks/palmer_paper_companion.ipynb
 [eddi_xarray]: https://github.com/monocongo/climate_indices/blob/main/notebooks/eddi_xarray.ipynb
 [icechunk_spi_spei]: https://github.com/monocongo/climate_indices/blob/main/notebooks/icechunk_spi_spei.ipynb
 [zarr_dask_spi_spei]: https://github.com/monocongo/climate_indices/blob/main/notebooks/zarr_dask_spi_spei.ipynb

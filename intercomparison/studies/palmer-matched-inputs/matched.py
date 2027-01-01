@@ -422,6 +422,7 @@ def load_archive(archive: Path) -> tuple[np.ndarray, np.ndarray, Series, dict[in
     capacities = json.loads((ROOT / "tests/fixture/palmer_awc.json").read_text())
     if not np.allclose(soils[2024][:, 0] + 1.0, [capacities[d] for d in divisions], rtol=0, atol=1e-3):
         raise SystemExit("the capacities of soilconstdiv. are not those of tests/fixture/palmer_awc.json")
+    check_archive(archive)  # the readers open the files again, so no file may have changed since the first check
     return temperature, precips, product, soils
 
 
@@ -487,17 +488,24 @@ def study_document(archive: Path, *, work: Path) -> dict[str, Any]:
     }
 
 
-def write_record(path: Path, document: Callable[[], dict[str, Any]], *, allow_dirty: bool) -> None:
-    """Write ``document()`` with the environment, from a clean checkout that does not change during the run."""
+def write_records(documents: Mapping[Path, Callable[[], dict[str, Any]]], *, allow_dirty: bool) -> None:
+    """Write each document with one environment, from a clean checkout that does not change during the run."""
     started_at = _provenance.snapshot(ROOT)
     environment = _provenance.environment(ROOT)
     if environment["git_dirty"] and not allow_dirty:
         raise SystemExit("the checkout has uncommitted files; commit them first, or pass --allow-dirty")
-    content = document()
+    contents = {path: document() for path, document in documents.items()}
     study._require_unchanged(started_at)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    contract.write_json(path, {**content, "environment": environment})
-    print(f"wrote {path}")
+    for path, content in contents.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        contract.write_json(path, {**content, "environment": environment})
+    for path in contents:  # only when all are written: a caller may remove them after a failure
+        print(f"wrote {path}")
+
+
+def write_record(path: Path, document: Callable[[], dict[str, Any]], *, allow_dirty: bool) -> None:
+    """``write_records`` for one document."""
+    write_records({path: document}, allow_dirty=allow_dirty)
 
 
 def main(argv: Sequence[str] | None = None) -> None:

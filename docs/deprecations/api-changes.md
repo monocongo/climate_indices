@@ -135,6 +135,32 @@ implementations in one series. For the duration factors of a location, use the p
 that `scpdsi()` returns (`wetm`, `wetb`, `drym`, `dryb`). The removed module has no other
 public replacement. To reproduce earlier values, use `climate_indices` 3.4.1.
 
+## Importing the package no longer configures logging (after 3.4.1)
+
+**What a user sees:** `import climate_indices` leaves the root logger's handlers and level,
+the `logging` logger class, and the `structlog` configuration as the application set them
+([#2022](https://github.com/monocongo/climate_indices/issues/2022)). Through 3.4.1, the import
+replaced the root handlers with one on standard error and set the root level to INFO.
+
+- A script that configures no logging no longer prints the library's INFO events. Python's
+  default shows warnings and errors only.
+- `CLIMATE_INDICES_LOG_LEVEL` has an effect in a script only when it calls
+  `configure_logging()`. The command line still reads it at startup.
+- The first `configure_logging()` call keeps the handlers that the application added before
+  the import, and writes to the `sys.stderr` that is current at the call
+  ([#2024](https://github.com/monocongo/climate_indices/issues/2024)).
+
+The change affects logging only; it does not touch any index calculation.
+
+**How to detect it:** look for scripts that read the library's log output, or that set
+`CLIMATE_INDICES_LOG_LEVEL`, and do not call `configure_logging()`.
+
+**What to change:** call `climate_indices.configure_logging()` once at startup to get the
+earlier output. An application with its own console handler can instead set the level that it
+wants, for example `logging.getLogger("climate_indices").setLevel(logging.INFO)`;
+`logging.basicConfig()` alone leaves the root level at WARNING. With both its own handler and
+the call, an event that both handlers accept appears twice.
+
 ## Pearson zero-mass correction in 3.3.0
 
 The correction applies to the Python library and to `pearson::pearson_parameters`

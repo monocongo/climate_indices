@@ -72,6 +72,7 @@ from scipy.special import ndtri
 
 from climate_indices import compute, eddi, standardized_index
 from climate_indices.drought.indices import Distribution
+from climate_indices.logging_config import configure_logging
 from climate_indices.provenance import software_identity
 
 # Region and period. The bounding box is a rectangle around HUC 0313, not the
@@ -266,7 +267,9 @@ def quiet_library_logs() -> None:
 
     Setting ``CLIMATE_INDICES_LOG_LEVEL`` keeps the level it names.
     """
-    if "CLIMATE_INDICES_LOG_LEVEL" not in os.environ:
+    if "CLIMATE_INDICES_LOG_LEVEL" in os.environ:
+        configure_logging()
+    else:
         logging.getLogger("climate_indices").setLevel(logging.WARNING)
 
 

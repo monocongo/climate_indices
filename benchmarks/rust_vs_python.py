@@ -75,6 +75,7 @@ import pytest  # noqa: E402  (pytest.MonkeyPatch is the tests' backend switch, u
 
 from climate_indices import compute  # noqa: E402
 from climate_indices.drought import eto, indices, palmer  # noqa: E402
+from climate_indices.logging_config import configure_logging  # noqa: E402
 from tests import conftest, parity_registry  # noqa: E402
 from tests.parity_registry import ENTRIES, SAMPLES, Entry  # noqa: E402
 
@@ -924,6 +925,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.netcdf and not args.tavg:
         parser.error("--netcdf needs --tavg: the PET-based entries compute from the grid's own temperature")
 
+    configure_logging()  # applies CLIMATE_INDICES_LOG_LEVEL, which the import does not read
     if args.cold_entry:
         print(json.dumps({"seconds": cold_call_seconds(args.cold_entry)}))
         return 0

@@ -97,27 +97,47 @@ def write_inputs(directory: Path, *, precips: np.ndarray, pet: np.ndarray, awc: 
     return months
 
 
-def run_octave(work: Path, *, inputs: str, variant: str, image: str) -> tuple[np.ndarray, np.ndarray]:
-    """PDSI and Z, ``(division, month)``, of one variant on one set of inputs."""
-    floored, switches = VARIANTS[variant]
-    out = work / f"out-{inputs}-{variant}"
+def octave(
+    script: Path,
+    *,
+    upstream: Path,
+    data: Path,
+    out: Path,
+    image: str,
+    switches: Sequence[str] = (),
+    extra: Path | None = None,
+) -> None:
+    """Run one script of ours in the image, without a network, on ``data``; it writes into an empty ``out``."""
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir()
     command = ["docker", "run", "--rm", "--platform", "linux/amd64", "--network", "none"]
     command += ["--user", f"{os.getuid()}:{os.getgid()}"]
     for switch in switches:
         command += ["--env", f"{switch}=1"]
-    for source, target in (
-        (work / ("floored" if floored else "upstream"), "/work/upstream:ro"),
-        (work / f"data-{inputs}", "/work/data:ro"),
-        (out, "/work/out"),
-        (RECIPE / "jk_run_all.m", "/work/jk_run_all.m:ro"),
-    ):
+    volumes = [(upstream, "/work/upstream:ro"), (data, "/work/data:ro"), (out, "/work/out")]
+    volumes += [(script, f"/work/{script.name}:ro")]
+    if extra is not None:
+        volumes.append((extra, "/work/extra:ro"))
+    for source, target in volumes:
         command += ["--volume", f"{source}:{target}"]
-    command += [image, "octave-cli", "--no-gui", "/work/jk_run_all.m"]
+    command += [image, "octave-cli", "--no-gui", f"/work/{script.name}"]
     done = subprocess.run(command, capture_output=True, text=True)  # nosec B603
     if done.returncode:
-        raise SystemExit(f"{inputs} {variant}: octave failed\n{done.stderr[-2000:]}")
+        raise SystemExit(f"{out.name}: octave failed\n{done.stderr[-2000:]}")
+
+
+def run_octave(work: Path, *, inputs: str, variant: str, image: str) -> tuple[np.ndarray, np.ndarray]:
+    """PDSI and Z, ``(division, month)``, of one variant on one set of inputs."""
+    floored, switches = VARIANTS[variant]
+    out = work / f"out-{inputs}-{variant}"
+    octave(
+        RECIPE / "jk_run_all.m",
+        upstream=work / ("floored" if floored else "upstream"),
+        data=work / f"data-{inputs}",
+        out=out,
+        image=image,
+        switches=switches,
+    )
     return np.loadtxt(out / "supplied_pe_X.txt"), np.loadtxt(out / "supplied_pe_Z.txt")
 
 
