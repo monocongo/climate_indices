@@ -14,7 +14,8 @@ The rule and the results are in ``docs/research/reference-papers/palmer-matched-
 
 usage:
     posthoc.py --inputs DIR --results DIR
-        --inputs has NCEI's files, as for matched.py. --results must be outside the checkout, which has to stay clean.
+        --inputs has NCEI's files, as for matched.py. --results must be a new directory outside the checkout, which has
+        to stay clean.
         Writes posthoc-v3.4.1.json, constants-calendar-months-v3.4.1.npz, division-0101.csv and
         division-0101.provenance.json. Needs the package source of v3.4.1, newly extracted with ``git archive``, on
         PYTHONPATH (and so no ``-I``). It refuses a package whose Python source has another digest.
@@ -28,6 +29,7 @@ import io
 import logging
 import sys
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -172,7 +174,8 @@ def posthoc_document(archive: Path, *, results: Path) -> dict[str, Any]:
     divisions = study.all_divisions()
     temperature, precips, product, soils = matched.load_archive(archive)
     rows, masks = constants_and_calendar(soils, product["pdsi"][:, :PAPER_MONTHS])
-    np.savez_compressed(stored := io.BytesIO(), divisions=np.array(divisions), **masks)
+    stored = io.BytesIO()
+    np.savez_compressed(stored, divisions=np.array(divisions), **masks)
     (results / MASKS).write_bytes(stored.getvalue())
 
     pet = matched.potential_evapotranspiration(temperature, soils[2024])
@@ -246,19 +249,24 @@ def extract_document(archive: Path, *, results: Path) -> dict[str, Any]:
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Post hoc additions to the comparison on NCEI's inputs.")
     parser.add_argument("--inputs", type=contract.path_arg, required=True, help="directory that has NCEI's files")
-    parser.add_argument("--results", type=contract.path_arg, required=True, help="directory outside the checkout")
+    parser.add_argument("--results", type=contract.path_arg, required=True, help="new directory outside the checkout")
     arguments = parser.parse_args(argv)
     if arguments.results.is_relative_to(matched.ROOT):
         raise SystemExit(f"{arguments.results} is inside the checkout, where a run could replace a stored record")
     require_tagged_library()
+    try:  # a new directory has no earlier output to replace, and no second run can use it
+        arguments.results.mkdir(parents=True)
+    except FileExistsError:
+        raise SystemExit(f"{arguments.results} exists; name a new directory") from None
     structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.WARNING))
-    arguments.results.mkdir(parents=True, exist_ok=True)
-    for name, document in ((RECORD, posthoc_document), (EXTRACT_PROVENANCE, extract_document)):
-        matched.write_record(
-            arguments.results / name,
-            lambda document=document: document(arguments.inputs, results=arguments.results),
-            allow_dirty=False,
-        )
+    documents = {RECORD: posthoc_document, EXTRACT_PROVENANCE: extract_document}
+    matched.write_records(
+        {
+            arguments.results / name: partial(document, arguments.inputs, results=arguments.results)
+            for name, document in documents.items()
+        },
+        allow_dirty=False,
+    )
 
 
 if __name__ == "__main__":

@@ -148,6 +148,25 @@ def test_archive_check_names_the_file_that_differs(tmp_path):
         matched.check_archive(tmp_path)
 
 
+def test_an_input_that_changes_while_it_is_read_stops_the_run(tmp_path, monkeypatch):
+    for name in matched.INPUTS:
+        (tmp_path / name).write_text(name)
+        monkeypatch.setitem(matched.INPUTS, name, (name, matched.contract.sha256_file(tmp_path / name)))
+    capacities = json.loads((_ROOT / "tests/fixture/palmer_awc.json").read_text())
+    soil = np.array([[capacities[division] - 1.0] for division in matched.study.all_divisions()])
+    monkeypatch.setattr(matched, "read_nclimdiv", lambda path, **_: np.zeros((344, 12)))
+    monkeypatch.setattr(matched, "read_soil", lambda path, **_: soil)
+    assert matched.load_archive(tmp_path)[0].shape == (344, 12)
+
+    def read_and_change(path, **_):
+        path.write_text("another file")
+        return soil
+
+    monkeypatch.setattr(matched, "read_soil", read_and_change)
+    with pytest.raises(SystemExit, match="has SHA-256"):
+        matched.load_archive(tmp_path)
+
+
 def test_soil_reader_takes_the_division_rows_and_skips_the_other_series(tmp_path):
     path = tmp_path / "soil"
     path.write_text("101 0  6.0000  1.4278 58.7591  -.7819     \n  101  5.0000  1.7600 79.0000  -.6899     \n")
@@ -299,6 +318,29 @@ def test_each_program_run_has_its_own_scratch_directory(tmp_path, monkeypatch):
     assert list((tmp_path / "work").iterdir()) == []
 
 
+def _snapshots(monkeypatch, *states):
+    """The checkout's states: at the start, in environment(), and after the documents are made."""
+    remaining = iter(states)
+    monkeypatch.setattr(matched._provenance, "snapshot", lambda repo: next(remaining))
+
+
+def test_records_of_one_run_have_one_environment(tmp_path, monkeypatch):
+    _snapshots(monkeypatch, "a", "a", "a")
+    paths = [tmp_path / "one.json", tmp_path / "two.json"]
+    matched.write_records({path: lambda path=path: {"name": path.stem} for path in paths}, allow_dirty=False)
+    one, two = (json.loads(path.read_text()) for path in paths)
+    assert (one["name"], two["name"]) == ("one", "two")
+    assert one["environment"] == two["environment"]
+    assert one["environment"]["git_commit"] == "a"
+
+
+def test_a_checkout_that_changes_during_a_run_leaves_no_record(tmp_path, monkeypatch):
+    _snapshots(monkeypatch, "a", "a", "b")
+    with pytest.raises(SystemExit, match="changed during the comparison"):
+        matched.write_records({tmp_path / "one.json": dict, tmp_path / "two.json": dict}, allow_dirty=False)
+    assert list(tmp_path.iterdir()) == []
+
+
 # --- post hoc additions (issue 2049) ----------------------------------------
 
 
@@ -350,6 +392,13 @@ def test_the_run_refuses_a_library_other_than_the_tagged_one(tmp_path):
 def test_the_run_refuses_to_write_inside_the_checkout(tmp_path):
     with pytest.raises(SystemExit, match="is inside the checkout"):
         posthoc.main(["--inputs", str(tmp_path), "--results", str(_RESULTS)])
+
+
+def test_the_run_refuses_a_results_directory_that_exists(tmp_path, monkeypatch):
+    monkeypatch.setattr(posthoc, "require_tagged_library", lambda: None)
+    with pytest.raises(SystemExit, match="exists; name a new directory"):
+        posthoc.main(["--inputs", str(tmp_path), "--results", str(tmp_path)])
+    assert list(tmp_path.iterdir()) == []
 
 
 # --- the stored records -----------------------------------------------------
