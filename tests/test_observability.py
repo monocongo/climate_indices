@@ -9,6 +9,7 @@ failure context are covered by the shared cases in this module.
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import os
@@ -594,7 +595,13 @@ class TestLogLevelResolution:
         finally:
             logging.setLoggerClass(previous_class)
 
-        assert [record.funcName for record in records] == ["application_call"] * 3
+        # the logger class of an older structlog ignores stacklevel, so it cannot skip this package's helper
+        skips_helper = (
+            logger_factory is logging.getLogger
+            or "stacklevel" in inspect.signature(structlog._frames._find_first_app_frame_and_name).parameters
+        )
+        failure_caller = "application_call" if skips_helper else "log_calculation_failure"
+        assert [record.funcName for record in records] == ["application_call", "application_call", failure_caller]
         assert "ValueError: bad input" in records[1].getMessage()
 
     def test_import_does_not_modify_host_root_logging(self) -> None:
