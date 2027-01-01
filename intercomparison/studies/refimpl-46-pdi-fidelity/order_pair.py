@@ -33,12 +33,12 @@ from typing import Any, NamedTuple
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent / name) for name in ("palmer-matched-inputs", "palmer-recursion-categories")]
-sys.path.insert(0, str(HERE))
+SIBLINGS = ("refimpl-46-pdi-fidelity", "palmer-matched-inputs", "refimpl-31-palmer", "palmer-recursion-categories")
+sys.path[:0] = [str(HERE.parent / name) for name in SIBLINGS]
 import isolate  # noqa: E402
 import matched  # noqa: E402
 import rebuilt  # noqa: E402
-from categories import category  # noqa: E402
+from categories import category, month_name  # noqa: E402
 from isolate import DOUBLE, INDEXES, REPORTING, TOLERANCE, exploratory, study  # noqa: E402
 
 NAME = "order-pair-v3.4.1.json"
@@ -53,10 +53,6 @@ class Run(NamedTuple):
     divisions: tuple[str, ...]
     stages: study.Stages  # name -> (division in run order, month)
     reads: dict[tuple[int, int], float]  # (position in the run, month index) -> the value read
-
-
-def month_name(index: int) -> str:
-    return f"{study.START_YEAR + index // 12}-{index % 12 + 1:02d}"
 
 
 def writer(reads: Mapping[tuple[int, int], float], position: int, month: int) -> int | None:

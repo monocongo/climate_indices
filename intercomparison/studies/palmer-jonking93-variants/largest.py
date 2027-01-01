@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import sys
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
@@ -28,25 +29,24 @@ from typing import Any
 
 import numpy as np
 import structlog
-import variants
-from variants import matched
-
-from matched import contract, study  # isort: skip # variants puts matched on the path
-import rebuilt  # isort: skip
 
 HERE = Path(__file__).resolve().parent
+SIBLINGS = ("palmer-jonking93-variants", "palmer-matched-inputs", "refimpl-31-palmer", "palmer-recursion-categories")
+sys.path[:0] = [str(HERE.parent / name) for name in SIBLINGS]
+import matched  # noqa: E402
+import rebuilt  # noqa: E402
+import variants  # noqa: E402
+from categories import month_name  # noqa: E402
+from matched import contract, study  # noqa: E402
+
 NAME = "largest-difference-v3.4.1.json"
 STORED = HERE / "results/variants-v3.4.1.json"
 MONTHLY_LIMIT, COEFFICIENT_LIMIT, EQUIVALENT = 0.005, 0.0005, 1e-6
 COEFFICIENTS = ("alpha", "beta", "gamma", "delta", "trat", "kprime", "k")
-# the order of the calculation, over the stages that the package's driver writes
-ORDER = ("pr", "pro", "pl", "alpha", "beta", "gamma", "delta", "d", "trat", "kprime", "k", "z", "pdsi", "pmdi")
+# the registered order of the stages (study.STAGES), over those that the package's driver writes
+ORDER = ("pr", "pro", "pl", "alpha", "beta", "gamma", "delta", "trat", "d", "kprime", "k", "z", "pdsi", "pmdi")
 CALIBRATION = slice((study.CAL_FIRST - study.START_YEAR) * 12, (study.CAL_LAST + 1 - study.START_YEAR) * 12)
 BALANCE = ("loss", "ploss", "et", "r", "pr", "ro", "pro")  # the columns of soil_balance.m
-
-
-def month_name(index: int) -> str:
-    return f"{study.START_YEAR + index // 12}-{index % 12 + 1:02d}"
 
 
 def number(value: Any) -> float:
@@ -54,7 +54,7 @@ def number(value: Any) -> float:
 
 
 def parting(library: dict[str, np.ndarray], package: dict[str, np.ndarray]) -> list[dict[str, Any]]:
-    """Per stage of one division, in calculation order: the months over each limit, the first, and the largest gap."""
+    """Per stage of one division, in the registered order: the months over each limit, the first, and the largest gap."""
     rows = []
     for stage in ORDER:
         gap = np.abs(library[stage] - package[stage])
@@ -79,11 +79,11 @@ def parting(library: dict[str, np.ndarray], package: dict[str, np.ndarray]) -> l
     return rows
 
 
-def first_parting(rows: list[dict[str, Any]]) -> dict[str, str]:
-    """The earliest month over the limit, and the first stage of the calculation that is over it in that month."""
+def first_parting(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """The earliest month over the limit, and the monthly stages that are over it then, in the registered order."""
     months = [(row["first_over_limit"], row["stage"]) for row in rows if row.get("first_over_limit")]
     month = min(month for month, _ in months)
-    return {"month": month, "stage": next(stage for first, stage in months if first == month)}
+    return {"month": month, "stages": [stage for first, stage in months if first == month]}
 
 
 def cafec_terms(stages: dict[str, np.ndarray], *, precip: float, pet: float, month: int) -> dict[str, float]:
@@ -132,7 +132,7 @@ def balance(path: Path, month: int) -> dict[str, Any]:
         "years": len(loss),
         "mean_loss": float(loss.mean()),
         "mean_potential_loss": float(potential.mean()),
-        "delta": float(loss.mean() / potential.mean()) if potential.mean() else None,
+        "delta": float(loss.mean() / potential.mean()) if potential.mean() else 0.0,
         "years_with_a_negative_loss": int((loss < 0).sum()),
         "years_with_a_potential_loss": int((potential > 0).sum()),
         "months_with_a_negative_loss_in_all_calendar_months": int((table[:, 0] < 0).sum()),

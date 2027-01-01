@@ -94,6 +94,28 @@ def test_each_variant_runs_its_source_with_its_switches(variant, switches, sourc
     assert all(f"getenv('{switch.removesuffix('=1')}')" in driver for switch in switches)
 
 
+def test_octave_mounts_the_script_and_the_extra_directory_it_is_given(tmp_path, monkeypatch):
+    commands = []
+
+    def run(command, **_):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, returncode=len(commands) - 1, stderr="no such function")
+
+    monkeypatch.setattr(variants.subprocess, "run", run)
+    monkeypatch.setattr(variants.os, "getuid", lambda: 1, raising=False)  # absent on Windows
+    monkeypatch.setattr(variants.os, "getgid", lambda: 1, raising=False)
+    given = {"upstream": tmp_path / "up", "data": tmp_path / "data", "out": tmp_path / "out-x", "image": "image"}
+    script = STUDY / "entry_point.m"
+    variants.octave(script, **given, extra=tmp_path / "extra")
+    flags = list(zip(commands[0], commands[0][1:], strict=False))
+    assert ("--volume", f"{script}:/work/entry_point.m:ro") in flags
+    assert ("--volume", f"{tmp_path / 'extra'}:/work/extra:ro") in flags
+    assert commands[0][-1] == "/work/entry_point.m"
+    with pytest.raises(SystemExit, match="out-x: octave failed\nno such function"):
+        variants.octave(script, **given)
+    assert not any(part.endswith("/work/extra:ro") for part in commands[1])
+
+
 def test_written_inputs_keep_whole_years_and_every_digit(tmp_path):
     # jk_run_all.m reads one row per division and one column per month
     precips = np.linspace(0.1, 3.0, 52).reshape(2, 26) / 3
@@ -155,14 +177,14 @@ def _stages(**changed):
     return {stage: np.zeros(n) for stage, n in shape.items()} | {k: np.asarray(v, float) for k, v in changed.items()}
 
 
-def test_parting_names_the_earliest_month_and_the_first_stage_over_the_limit():
+def test_parting_names_the_earliest_month_and_the_stages_over_the_limit_then():
     pr, z, delta = np.zeros(24), np.zeros(24), np.zeros(12)
     pr[3], z[[1, 3]], delta[11] = 0.01, [0.004, 2.0], -361.0  # 0.004 is under the monthly limit
     rows = {row["stage"]: row for row in largest.parting(_stages(), _stages(pr=pr, z=z, delta=delta))}
     assert (rows["z"]["over_limit"], rows["z"]["over_1e-6"], rows["z"]["first_over_limit"]) == (1, 2, "1895-04")
     assert rows["delta"]["calendar_months_over_limit"] == [12]
     assert rows["pdsi"]["first_over_limit"] is None
-    assert largest.first_parting(list(rows.values())) == {"month": "1895-04", "stage": "pr"}
+    assert largest.first_parting(list(rows.values())) == {"month": "1895-04", "stages": ["pr", "z"]}
 
 
 def test_cafec_terms_give_the_departure_of_the_run_or_stop():
@@ -177,6 +199,7 @@ def test_balance_averages_one_calendar_month(tmp_path):
     table = np.zeros((24, len(largest.BALANCE)))
     table[[11, 23], 0], table[23, 1], table[0, 0] = [-0.3, 0.1], 0.002, -1.0
     np.savetxt(tmp_path / "balance.txt", table)
+    assert largest.balance(tmp_path / "balance.txt", 0)["delta"] == 0.0  # the package's rule without a potential loss
     found = largest.balance(tmp_path / "balance.txt", 11)
     assert found["delta"] == pytest.approx(-0.1 / 0.001)
     assert (found["years"], found["years_with_a_negative_loss"], found["years_with_a_potential_loss"]) == (2, 1, 1)
@@ -250,6 +273,7 @@ def test_the_loss_term_makes_the_largest_difference(largest_record):
 
 
 def test_the_driver_repeats_the_entry_point_on_three_divisions(entry_record, largest_record):
+    assert entry_record["arrays"] == largest_record["arrays"]
     assert len(entry_record["divisions"]) == 3
     assert {"0101", largest_record["largest"]["division"]} < set(entry_record["divisions"])
     assert entry_record["within_limits"] is True

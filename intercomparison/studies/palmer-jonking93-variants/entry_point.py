@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import sys
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
@@ -30,18 +31,19 @@ from typing import Any
 
 import numpy as np
 import structlog
-import variants
-from variants import matched
-
-import largest  # isort: skip
-from largest import COEFFICIENT_LIMIT, COEFFICIENTS, EQUIVALENT, MONTHLY_LIMIT, ORDER, month_name  # isort: skip
-from matched import contract, study  # isort: skip # variants puts matched on the path
-import rebuilt  # isort: skip
 
 HERE = Path(__file__).resolve().parent
+SIBLINGS = ("palmer-jonking93-variants", "palmer-matched-inputs", "refimpl-31-palmer", "palmer-recursion-categories")
+sys.path[:0] = [str(HERE.parent / name) for name in SIBLINGS]
+import largest  # noqa: E402
+import matched  # noqa: E402
+import rebuilt  # noqa: E402
+import variants  # noqa: E402
+from categories import month_name  # noqa: E402
+from largest import COEFFICIENT_LIMIT, COEFFICIENTS, EQUIVALENT, MONTHLY_LIMIT, ORDER  # noqa: E402
+from matched import contract, study  # noqa: E402
+
 NAME = "entry-point-v3.4.1.json"
-SOIL_SHA256 = "40fc3a55a0c91aa1f83ce753b45950b2dbebad7c2fb7d23c9e829416cae588c2"  # soilcnst.asc (I16)
-SOIL_HEADER_ROWS = 58  # another series; rows 59 on are the 344 divisions
 MM = 25.4
 # the edit of pdsi.m: each text is in the file once
 EDITS = (
@@ -63,12 +65,13 @@ def with_stages(source: str) -> str:
     return source
 
 
-def latitudes(soil: Path) -> dict[int, float]:
-    """Degrees north per division id, from the negative tangent in the last column of NCEI's soil file."""
-    if contract.sha256_file(soil) != SOIL_SHA256:
+def latitudes(soil: Path, divisions: Sequence[str]) -> np.ndarray:
+    """Degrees north of the divisions, from the negative tangent in NCEI's soil file."""
+    if contract.sha256_file(soil) != matched.INPUTS["soil_1998"][1]:
         raise SystemExit(f"{soil} is not the soil file of the registered recipe")
-    rows = [line.split() for line in soil.read_text().splitlines()[SOIL_HEADER_ROWS:]]
-    return {int(row[0]): float(np.degrees(np.arctan(-float(row[-1])))) for row in rows}
+    tangents = -matched.read_soil(soil, divisions=divisions, skip=matched.SOIL_1998_SKIP)[:, 3]
+    degrees: np.ndarray = np.degrees(np.arctan(tangents))
+    return degrees
 
 
 def differences(driver: dict[str, np.ndarray], entry: dict[str, np.ndarray]) -> dict[str, Any]:
@@ -96,7 +99,7 @@ def document(work: Path, scratch: Path, results: Path) -> dict[str, Any]:
     divisions = ["0101", found["largest"]["division"], warmest]
     if len(set(divisions)) != 3 or not set(divisions) <= set(study.all_divisions()):
         raise SystemExit(f"three divisions are needed, the rules give {divisions}")
-    north = latitudes(work / "pdi_f-supplied-dp/upstream/soilcnst.asc")
+    north = latitudes(work / "pdi_f-supplied-dp/upstream/soilcnst.asc", divisions)
     capacities = json.loads((study.ROOT / "tests/fixture/palmer_awc.json").read_text())
     awc = np.array([capacities[d] for d in divisions])
     precips = matched.fixture("precips", divisions)
@@ -107,7 +110,7 @@ def document(work: Path, scratch: Path, results: Path) -> dict[str, Any]:
     variants.write_inputs(scratch / "data-entry", precips=precips, pet=np.zeros_like(precips), awc=awc)
     (scratch / "data-entry/pet_in.txt").unlink()  # pdsi() computes it
     np.savetxt(scratch / "data-entry/temp_c.txt", celsius, fmt="%.17g")
-    np.savetxt(scratch / "data-entry/lat.txt", [north[int(d)] for d in divisions], fmt="%.17g")
+    np.savetxt(scratch / "data-entry/lat.txt", north, fmt="%.17g")
     (scratch / "extra").mkdir()
     (scratch / "extra/pdsi_stages.m").write_text(with_stages((scratch / "upstream/pdsi.m").read_text()))
     variants.octave(
@@ -128,7 +131,7 @@ def document(work: Path, scratch: Path, results: Path) -> dict[str, Any]:
     rows = {}
     for i, division in enumerate(divisions):
         rows[division] = {
-            "latitude": round(north[int(division)], 4),
+            "latitude": round(float(north[i]), 4),
             "mean_temperature_f": round(float(matched.fixture("temps", [division]).mean()), 2),
             "months_above_26.5_c": int((celsius[i] > 26.5).sum()),
             "months_with_no_pe": int((pet[i] == 0).sum()),
