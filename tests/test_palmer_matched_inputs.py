@@ -570,7 +570,10 @@ def test_the_calibration_period_alone_gives_the_mean_differences_of_the_grid(cal
 
 def test_the_post_hoc_library_is_the_tag_of_the_fidelity_rerun(posthoc_record):
     fidelity = _STUDY.parent / "refimpl-46-pdi-fidelity/results/fidelity-v3.4.1.json"
-    assert f'"source_sha256": "{posthoc.LIBRARY["source_sha256"]}"' in fidelity.read_text()
+    evaluated = json.loads(fidelity.read_text())["revisions"][-1]
+    assert {key: posthoc.LIBRARY[key] for key in ("commit", "source_sha256")} == {
+        key: evaluated[key] for key in ("commit", "source_sha256")
+    }
     assert posthoc_record["library"] == posthoc.LIBRARY | {"backend": "python"}
 
 
@@ -605,6 +608,7 @@ def test_the_calendar_moves_few_months_and_the_constants_most(posthoc_record):
         "2024_28": [904, 524, 71_820, 50],
         "1998_29_formula": [72_661, 3_535, 14, 1],
     }
+    assert [rows[name]["over_0.0051"] for name in ("2024_29", "2024_28")] == [5_548, 5_086]
     sizes = {name: (round(row["max_abs"], 2), round(row["median_division_mae"], 4)) for name, row in rows.items()}
     old, new = (7.63, 0.0330), (6.02, 0.0030)
     assert sizes == {"1998_29": old, "1998_28": old, "2024_29": new, "2024_28": new, "1998_29_formula": old}
