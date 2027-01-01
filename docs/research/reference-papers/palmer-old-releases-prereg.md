@@ -46,7 +46,8 @@ This pre-registration is not blind.
 - Each release has its own environment and its own hashed lock file. Dependencies are the newest that PyPI offered on the day of the release (`uv pip compile --exclude-newer`, the day after the upload). Release 1.0.13 sets no upper limits on NumPy or Numba, so a lock resolved today would not represent what its users had.
 - Release 3.4.1 is also installed from PyPI. The checkout is not imported.
 - NumPy's floating-point error policy stays at its default. Releases 3.2.0 and 3.4.1 use their Rust kernels only when every policy is `ignore`, so the default call runs the Python path.
-- Each run records the platform, the exact Python version, the installed versions, the archive digest and the lock's checksum.
+- Each lock file allows one archive of `climate-indices`, the one in the table, and `uv` refuses any other.
+- Each run records the platform, the exact Python version, the installed versions, the archive digest, and the checksums of the lock file and the inputs. Scoring stops if the inputs, lock files or worker of a run are not those of the checkout that scores it.
 
 ## Entry points, read from source
 
@@ -101,8 +102,9 @@ The run uses `indices.scpdsi()` because that is what the command line called.
 
 For that reason:
 
-- **PDSI:** U-mm against Ref is the effect of the unit error on a standard index. It is the number for the report and the paper.
-- **PHDI, PMDI, Z-Index:** U-mm against U-in is the effect of the unit error on what the command line wrote. U-mm against Ref is also reported, labelled as the unit error and self-calibration together.
+- **The effect of the unit error** is U-mm against U-in, for all four series. The release and the function are the same, so only the units differ. The PDSI is the one standard index among them.
+- **What a user sees on recomputing** is U-mm against Ref. For the PDSI it holds the unit error and the differences between 1.0.13 and 3.4.1 together. For the PHDI, PMDI and Z-Index it also holds self-calibration.
+- The report gives both PDSI numbers, and calls only the first the effect of the unit error.
 - **scPDSI** is not reported.
 
 The command line held its inputs and outputs partly in `float32`. The runs here use `float64`.
@@ -113,7 +115,7 @@ The command line held its inputs and outputs partly in `float32`. The runs here 
 
 1. **Main window: January 1895 to December 2021** (1,524 months). Every release returns it. The main table uses it.
 2. **Full record: January 1895 to December 2022** (1,536 months), for 2.4.0, 3.2.0 and the unit runs. The known faults of 3.0.0 to 3.2.0 are at the end of a record, so the main window alone would hide most of them.
-3. **R1 against Ref-2021**, over the main window. For 1.0.13 the record ends in December 2021, so its last months are provisional, while Ref has seen 2022. This comparison removes that cause.
+3. **R1 against Ref-2021**, over the main window. For 1.0.13 the record ends in December 2021, so its last months are provisional, while Ref has seen 2022. This comparison removes that cause. Both recursions then end in December 2021: 1.0.13 receives the 2022 inputs, but it cuts the Z-Index before the recursion (lines 2397-2401), and no Z-Index value before 2022 depends on them.
 
 The 12 months that 1.0.13 does not return are reported as missing, never as differences.
 
@@ -128,7 +130,7 @@ For each index, release and window. A difference is the earlier release minus 3.
 3. Median MAE: the mean absolute difference per division, then the median of the 344, with the 5th and 95th percentiles and the bootstrap interval of the protocol (seed 2047, row 4). Neighbouring divisions are correlated, so the interval understates uncertainty.
 4. The share of months in the same category, for PDSI, PHDI and PMDI.
 5. For PDSI, the months that enter and the months that leave "PDSI at or below -2", as two counts.
-6. Months that are finite in only one of the two series.
+6. Months that are finite in only one of the two series, and in neither.
 
 - **Categories:** Palmer's edges, -4, -3, -2, -1, -0.5, 0.5, 1, 2, 3, 4. A value on an edge belongs to the class farther from zero, so -2.0 is a moderate drought. `intercomparison/metrics.py` has no such rule, so the scoring script has its own classifier, with a test at every edge. The [REFIMPL-31 study](palmer-comparison-prereg.md#class-edges-and-stages) used another rule, so its category shares are not directly comparable.
 - **Z-Index:** the category share is *not applicable*. These edges are not for the Z-Index, and the repository defines none for it.
@@ -144,9 +146,9 @@ Written before any earlier release was run. *Equal* means within 1e-6 in every m
 | E1 | The Z-Index of 2.4.0 and 3.2.0 equals that of 3.4.1 | The water balance, coefficients and K factors read the same for a capacity of at least 1 inch and a complete record |
 | E2 | 2.4.0 equals 3.2.0 in all four indices, on the full record | Both follow `pdi.f` with the same end-of-record rules |
 | E3 | On the full record, 3.2.0 differs from 3.4.1 by more than 1e-6 in 177 PDSI, 24 PHDI and 858 PMDI months | A replication. `pdi-f-fidelity.md` counted them with this limit, on the commits before and after the corrections |
-| E4 | The Z-Index of 1.0.13 differs from 3.4.1 by more than 1e-6 only in 74 known months of 49 divisions, and is higher there | When a calendar month has no potential loss in the whole calibration period, 1.0.13 sets the loss coefficient to 1 and 3.4.1 sets it to 0. The 74 are the months with PET above zero in a calendar month whose PET is zero in all of 1931 to 1990, counted from `pet.npy` alone |
+| E4 | The Z-Index of 1.0.13 differs from 3.4.1 by more than 1e-6 in exactly 74 known months of 49 divisions, and is higher in all of them | When a calendar month has no potential loss in the whole calibration period, 1.0.13 sets the loss coefficient to 1 and 3.4.1 sets it to 0. The 74 are the months with PET above zero in a calendar month whose PET is zero in all of 1931 to 1990, counted from `pet.npy` alone |
 | E5 | The PDSI of 1.0.13 differs from 3.4.1 by more than 0.05 in at least one month of more than half the divisions, but in fewer than 5% of the months of the median division | E4 carries into later months. Also, when one incipient spell becomes established, 1.0.13 keeps the opposite incipient index and 3.4.1 sets it to zero. The two limits are a judgement, not a calculation |
-| E6 | With the unit error, more than 25% of the months of the median division are in another PDSI category (U-mm against Ref, full record), and the median MAE is larger than for any release run in inches | The soil holds about 25 times too little water relative to the precipitation, and the monthly weights change as described below. The limit is a judgement |
+| E6 | With the unit error, more than 25% of the months of the median division are in another PDSI category (U-mm against Ref, full record), and the median MAE is larger than for any release run in inches | This comparison holds the release differences too, which E5 expects to be small. The soil holds about 25 times too little water relative to the precipitation, and the monthly weights change as described below. The limit is a judgement |
 
 **Why the unit error may do more than rescale.** The method normalizes its weights, which suggests that a change of units cancels out. It does not cancel. Palmer's K' is `1.5 log10((T + 2.8) / D) + 0.5`, where `D` is the mean absolute departure in inches. With `D` in millimetres, K' is negative when `D` is above about `2.15 (T + 2.8)`, which is about 9 mm (0.36 inch) for `T` = 1.5. If all twelve months are negative, the normalization makes the weights positive again, but gives the largest weights to the wrong months. If the signs are mixed, some months get a negative weight and a wet month counts as dry. If the weighted sum is near zero, the values can be very large. The report therefore gives the share of months whose Z-Index has opposite signs in U-mm and U-in. No limit is set for it.
 
@@ -158,9 +160,9 @@ An expectation that fails is reported in the same table as those that hold.
 | --- | --- |
 | A release cannot be installed from its lock | The command, the error and the platform. The release is reported as *not run*. Another Python or dependency version is an amendment |
 | An import or a call raises an error | The division, the exception type and the message. The other divisions still run. The release is reported with the number of divisions that completed, and its medians are over those |
-| A release returns missing or infinite values | Their count per index and division. They are left out of the differences and reported by measure 6 |
+| A release returns missing or infinite values | The count of each, per index and division. They are left out of the differences and reported by measure 6. An expectation that needs a missing value gets no verdict |
 | An array has an unexpected length | The length. Scoring of that release stops until an amendment explains the alignment |
-| Release 3.4.1 fails, or differs from the committed outputs by more than 5e-5 | The study stops |
+| Release 3.4.1 fails in any division, returns a missing value, or differs from the committed outputs by more than 5e-5 | The study stops |
 
 No division is excluded in advance. Release 2.4.0 has room for 40 undecided months and raises an error beyond that. The longest run in 3.4.1 is 30, so no failure is expected.
 
