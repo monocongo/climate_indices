@@ -34,6 +34,9 @@ def strip_attribution() -> Callable[[str | None], str | None]:
         (f"{HEADER}Closes #1\n\nText", "Closes #1\n\nText"),
         (f"{HEADER}Text\n\n---\n{FOOTER}\n\n<!-- bot -->\n## Summary", "Text\n\n<!-- bot -->\n## Summary"),
         (f"Text\n\n---\n{FOOTER}\n\n---\n{FOOTER}", "Text"),
+        (f"{HEADER}    code\n\nText", "    code\n\nText"),
+        (f"    code\n\n---\n{FOOTER}", "    code"),
+        (f"```\n---\n{FOOTER}\n```\n\n---\n{FOOTER}", f"```\n---\n{FOOTER}\n```"),
         (FOOTER, ""),
     ],
 )
@@ -49,6 +52,7 @@ def test_attribution_is_removed(
         None,
         "",
         "Text\n\n---\nMore text",
+        f"```text\n---\n{FOOTER}\n```\n\nText",
         f"> {FOOTER}\n\nquoted above",
         f"The footer is `{FOOTER}`.",
         "_Requested by **Someone** in a meeting_\n\nText",
