@@ -236,7 +236,7 @@ def extract_document(archive: Path, *, results: Path) -> dict[str, Any]:
             "note": "The available water capacity that pdsi() takes is the under layer's plus 1 inch for the surface.",
             "source": {
                 "citation": "NOAA NCEI, soilconstdiv., dated 2024-01-22",
-                "url": "http://web.archive.org/web/20250803222745id_/"
+                "url": "https://web.archive.org/web/20250803222745id_/"
                 "https://www.ncei.noaa.gov/pub/data/cirs/software/palmer/soilconstdiv.",
                 "retrieved": RETRIEVED,
                 "license": "NCEI states no licence for this file",

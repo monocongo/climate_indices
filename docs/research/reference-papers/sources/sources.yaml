@@ -313,7 +313,7 @@ sources:
   family: palmer
   citation: 'NCEI, soilconstdiv., the soil constants file of pub/data/cirs/software/palmer, dated 2024-01-22.'
   doi: null
-  url: http://web.archive.org/web/20250803222745id_/https://www.ncei.noaa.gov/pub/data/cirs/software/palmer/soilconstdiv.
+  url: https://web.archive.org/web/20250803222745id_/https://www.ncei.noaa.gov/pub/data/cirs/software/palmer/soilconstdiv.
   status: opened
   opened_in: docs/algorithm_refs/palmer-provenance.md
   license_class: unknown
