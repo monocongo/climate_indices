@@ -790,11 +790,14 @@ def harmonize(
     thresholded with a strict ``>`` or ``<`` in the declared direction, and
     ``"indicator"`` inputs are already Boolean hazard occurrence. A declared
     probability is a trust boundary: a z-score that happens to lie in ``[0, 1]``
-    cannot be detected, and nothing here proves the values are uniform PIT values
-    or a good fit. Probabilities are compared in float64 after exact widening, so
-    a float32 value that prints as the threshold is not equal to it. A
-    probability dtype wider than float64 is rejected, because float64 cannot hold
-    every value it stores and therefore cannot validate it faithfully.
+    cannot be detected from its values, and nothing here proves the values are
+    uniform PIT values or a good fit. A DataArray whose ``output_scale`` attribute
+    or, without one, provenance record names another scale is rejected; a z-score
+    with no recorded scale, such as EDDI, is not detected. Probabilities are
+    compared in float64 after exact widening, so a float32 value that prints as the
+    threshold is not equal to it. A probability dtype wider than float64 is
+    rejected, because float64 cannot hold every value it stores and therefore cannot
+    validate it faithfully.
 
     Daily sources are thresholded first. With ``target_cadence="monthly"`` each
     is then reduced per calendar month with ``aggregation[name]``: ``"any"`` asks
@@ -844,8 +847,9 @@ def harmonize(
         InvalidArgumentError: For an inconsistent or unsupported declaration, a
             probability outside ``[0, 1]``, a reducer that does not apply, a monthly
             source with a daily target, sources with conflicting known Calibration
-            Periods, ``time_dim`` with NumPy input, or ``time`` or ``spatial_time_major``
-            with DataArray input.
+            Periods, a DataArray declared a probability whose metadata names another
+            output scale or whose provenance record is malformed, ``time_dim`` with NumPy
+            input, or ``time`` or ``spatial_time_major`` with DataArray input.
         InputTypeError: For a dtype that does not match the declared scale, a
             probability dtype wider than float64, dates that are not ``datetime64``, or a
             mapping that mixes DataArrays with other types.
