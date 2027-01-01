@@ -398,18 +398,54 @@ confirms it, and the version used for any published result is not known.
 ### Trial of `calcPDSI`
 
 Run on 2027-01-01, outside this repository, to see only whether the code runs and what it needs. Its
-values were not compared with anything. The code has no licence statement, so none of it is here.
+values were not compared with anything. The code has no licence statement, so none of it is here; the
+recipe below is ours.
 
 - Commit `c42dc14d`; image `gnuoctave/octave@sha256:100d394c57b86469748d26ddafcf73a1074338a66dabcababe2e4e05146772b9`
-  (Octave 9.2.0, no packages installed), without network.
-- Input: division 0101, 1895 to 2022, the committed `precips.npy` and `pet.npy` in millimeters;
-  capacity of 25.4 mm in the upper layer and 127 mm in the lower; calibration 1931 to 1990.
-  The array shape and the call follow `samplerun.m`.
+  (Octave 9.2.0, no packages installed; amd64 under emulation), without network.
+- Input: division 0101, 1895 to 2022. The committed `precips.npy` and `pet.npy` are stored in inches
+  (`tests/fixture/palmer/provenance.json`) and were multiplied by 25.4 to give millimeters. Capacity of
+  25.4 mm in the upper layer and 127 mm in the lower; calibration 1931 to 1990. The array shape and
+  the call follow `samplerun.m`.
 - **As published, it stops** at line 19 of `calcPDSI.m`: `nansum` is undefined. `nansum` and `nanmean`
   are not part of Octave itself. Octave's message names its `statistics` package.
 - **With those two functions supplied by us**, and no change to the repository's files, it finishes
-  and returns 1,536 finite PDSI values for 1,536 months. Octave warns that in `calcPDSI.m` and
-  `pdsicoeff.m` the function name differs from the file name; it uses the file name.
+  and returns 1,536 finite PDSI values for 1,536 months. The count shows only that the code ran: it is
+  the same if the input is left in inches. Octave warns that in `calcPDSI.m` and `pdsicoeff.m` the
+  function name differs from the file name; it uses the file name. It also warns, about 48,000 times,
+  of a "Matlab-style short-circuit operation" for the operator `&` in `PDSIr.m` and `gettingout.m`.
+
+To repeat the second run from the root of this repository, set `UP` to a checkout of the commit above
+and `W` to an empty directory, both as absolute paths. Without the two functions in `trial.m`, the
+same commands give the first result.
+
+```bash
+uv run python - "$W" <<'EOF'
+import sys
+import numpy as np
+for name in ("precips", "pet"):
+    inches = np.load(f"tests/fixture/palmer/0101/{name}.npy")
+    np.savetxt(f"{sys.argv[1]}/{name}.txt", inches.reshape(-1, 12) * 25.4, fmt="%.17g")
+EOF
+cat > "$W/trial.m" <<'EOF'
+1;
+function y = nansum(x, d)
+  x(isnan(x)) = 0;
+  y = sum(x, d);
+end
+function y = nanmean(x, d)
+  y = nansum(x, d) ./ sum(~isnan(x), d);
+end
+addpath("/up/PDSI");
+ppt = reshape(load("/w/precips.txt")', 1, 12, 128);
+pet = reshape(load("/w/pet.txt")', 1, 12, 128);
+PDSI = calcPDSI(pet, ppt, 25.4, 127, 37:96);
+printf("%d finite of %d\n", sum(isfinite(PDSI)), numel(PDSI));
+EOF
+docker run --rm --platform linux/amd64 --network none -v "$UP:/up:ro" -v "$W:/w:ro" \
+  gnuoctave/octave@sha256:100d394c57b86469748d26ddafcf73a1074338a66dabcababe2e4e05146772b9 \
+  octave-cli /w/trial.m 2> "$W/warnings.txt"
+```
 
 MATLAB itself was not tried.
 
