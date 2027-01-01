@@ -24,6 +24,7 @@ This pre-registration is not blind.
 | Releases 3.0.0 to 3.2.0 have faults at the end of a record | #1663, #1665, #1666 |
 | **The 3.2.0 result on the full record is largely known.** When the end-of-record faults were corrected, the committed outputs for these same inputs changed in 177 PDSI months (51 divisions), 24 PHDI months (14 divisions) and 858 PMDI months (262 divisions), by up to 5.54 for PMDI. All of them are in 2021 or 2022, and 168 of the 177 PDSI months are in 2022 | [ADR-0030](../../adr/0030-palmer-end-of-record-flush.md); [`pdi-f-fidelity.md`](pdi-f-fidelity.md), sections 4.2 and 4.3 |
 | Release 3.4.1 reproduces the committed `pdsi`, `phdi`, `pmdi` and `zindex` arrays within 2.8e-5. Its longest run of undecided months on these inputs is 30 (division 3606) | run of 3.4.1 from PyPI while this file was drafted |
+| The counts of E3 and the magnitudes of E4 at the limit of 0.005. Commit `394c23fa` has the PDSI source of 3.2.0, apart from import paths and one equal expression. Its stored outputs differ from the 3.4.1 run by more than 0.005 in 177 PDSI, 24 PHDI and 856 PMDI months. The month closest to the limit is a PMDI month at 0.00505 | stored outputs of that commit, and the K factors and potential loss of 3.4.1 from PyPI, computed while this file was drafted |
 | The source of the three earlier releases, which the [expectations](#expectations) rest on | read from the PyPI archives, not run |
 
 ## Inputs
@@ -124,7 +125,7 @@ R1, R2 and R3 against Ref or Ref-2021 are at P1 of the [Palmer ladder](protocol.
 
 The 12 months that 1.0.13 does not return are reported as missing, never as differences.
 
-**Alignment, confirmed before any scoring.** R1 must have 1,524 values in every division that completed. In each of these divisions, the median absolute difference between its Z-Index and that of Ref must be smaller at lag 0 than at every other lag from -12 to 12 months. If a completed division fails the lag check, the scoring stops. Another length stops the scoring of 1.0.13, as the [failure table](#failures) says. A division that failed to run is counted and reported, and does not stop the scoring. Each scoring repeats the check, so a division that completes in a later run is checked then.
+**Alignment, confirmed before any scoring.** R1 must have 1,524 values in every division that completed. In each of these divisions, the median absolute difference between its Z-Index and that of Ref must be smaller at lag 0 than at every other lag from -12 to 12 months. If a completed division fails the lag check, the scoring stops. Another length stops the scoring of 1.0.13, as the [failure table](#failures) says. A division that failed to run, or returned no finite Z-Index value, is reported and does not stop the scoring. Each scoring repeats the check, so a division that completes in a later run is checked then.
 
 ## Measures
 
@@ -146,7 +147,7 @@ The shares of measures 1 and 4 are also computed per division and summarized lik
 
 ## Expectations
 
-Written before any earlier release was run. *Equal* means within 0.005 in every month of all 344 divisions. That is half of the last digit of a two-decimal value, and [`protocol.md`](protocol.md#difference-classes) calls anything smaller *below reporting precision*. The largest difference is reported for every pair, so a smaller one is still visible.
+Written before any earlier release was run. *Equal* means within 0.005 in every month of all 344 divisions. That is half of the last digit of a two-decimal value, and the upper limit of the class *below reporting precision* in [`protocol.md`](protocol.md#difference-classes). The largest difference is reported for every pair, so a smaller one is still visible.
 
 A tiny difference in the Z-Index can move the recursion to another spell, and then the PDSI differs by much more than 0.005 ([`pdi-f-fidelity.md`](pdi-f-fidelity.md), section 4.4). Such a month counts as a difference.
 
