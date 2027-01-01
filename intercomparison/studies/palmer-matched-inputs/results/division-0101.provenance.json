@@ -9,13 +9,13 @@
       "license": "NCEI states no licence for this file",
       "retrieved": "2026-12-23",
       "sha256": "3dfbb2759d6b7181bc395e475f481c96a4d6172d3bb4261c64c4183ea6a1190d",
-      "url": "http://web.archive.org/web/20250803222745id_/https://www.ncei.noaa.gov/pub/data/cirs/software/palmer/soilconstdiv."
+      "url": "https://web.archive.org/web/20250803222745id_/https://www.ncei.noaa.gov/pub/data/cirs/software/palmer/soilconstdiv."
     },
     "under_layer_capacity_inches": 5.0
   },
   "division": "0101",
   "environment": {
-    "git_commit": "485dfac7768ac726885b5776068cf2b2bec589e8",
+    "git_commit": "6fa904cd6a514571874c42af04548e7c3043e207",
     "git_dirty": false,
     "numpy": "2.4.6",
     "pandas": "3.1.2",
