@@ -53,7 +53,8 @@ jobs:
           # Away from the end, only a footer under its own rule counts. A fenced code
           # block matches first and is kept, so an example of a footer survives.
           RULED_FOOTER = re.compile(
-              rf"(?P<fence>^(?P<mark>`{{3,}}|~{{3,}}).*\n(?:.*\n)*?(?P=mark))|(?:\A|\n)\s*^---[ \t]*\n\s*^{FOOTER}$",
+              r"(?P<fence>^[ \t]*(?P<mark>`{3,}|~{3,}).*\n(?:.*\n)*?[ \t]*(?P=mark))|"
+              rf"(?:\A|\n)\s*^---[ \t]*\n\s*^{FOOTER}$",
               re.MULTILINE,
           )
           LAST_FOOTER = re.compile(rf"(?:\A|\n)[ \t]*{FOOTER}\s*\Z")

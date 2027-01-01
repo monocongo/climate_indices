@@ -53,6 +53,7 @@ def test_attribution_is_removed(
         "",
         "Text\n\n---\nMore text",
         f"```text\n---\n{FOOTER}\n```\n\nText",
+        f"- item\n  ```text\n---\n{FOOTER}\n  ```\n\nText",
         f"> {FOOTER}\n\nquoted above",
         f"The footer is `{FOOTER}`.",
         "_Requested by **Someone** in a meeting_\n\nText",
