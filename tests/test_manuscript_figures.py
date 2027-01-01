@@ -2024,6 +2024,7 @@ CATEGORIES = "intercomparison/studies/palmer-recursion-categories/results/catego
         (("traces", "0101", "months"), [], "months 288 to 309"),
         (("traces", "0101", "wells_alone_establishes"), ["1919-03"], "not those of the report"),
         (("traces", "0101", "same_pdsi_again"), "1920-08", "between the stored marks"),
+        (("traces", "0501", "first_different_state"), r"\input{x}-10", "where a month is expected"),
     ],
 )
 def test_division_0101_figure_refuses_a_record_whose_marks_do_not_follow(

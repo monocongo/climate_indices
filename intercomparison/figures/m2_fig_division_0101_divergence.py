@@ -10,6 +10,7 @@ v3.4.1. This module also records the post hoc numbers of that study that the tex
 from __future__ import annotations
 
 import calendar
+import re
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,8 @@ def _check(record: dict[str, Any]) -> dict[str, Any]:
 
 
 def _month(name: str) -> str:
+    if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", name):  # the text goes into a LaTeX definition
+        raise SystemExit(f"categories.json has {name!r} where a month is expected")
     year, month = name.split("-")
     return f"{calendar.month_name[int(month)]} {year}"
 

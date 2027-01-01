@@ -2589,7 +2589,7 @@
     "python": "3.13.18"
   },
   "harness": {
-    "git_commit": "b6e42c58e1d96ea284a349729a5c63f42d5968b3",
+    "git_commit": "528623fe91124da2e76350cd758217fbcfff0d8a",
     "git_dirty": false
   },
   "library": {

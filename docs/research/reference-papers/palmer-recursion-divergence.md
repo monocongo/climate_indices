@@ -233,7 +233,7 @@ Reported by headline only. With each division's fitted factors the recursions di
 Figure 1 is rendered as manuscript 2 Figure 4 by `uv run python intercomparison/figures/make.py` (`intercomparison/figures/m2_fig4_divergence_rate.py`). Figure 2 is rendered by `intercomparison/figures/m2_fig_division_0101_divergence.py` as `figure-division-0101-divergence.pdf`, from the series stored by the [post hoc run](#post-hoc-categories-single-changes-and-traces). It marks two months with E, January and March 1919, because the Wells rules alone establish a spell in each.
 
 1. **Disagreement rate by division.** One value per division, `per_division_rate_P` in the results file (range 0.5% to 16%). Ranked horizontal bars with the median (6.0% in the rerun) marked and the lowest and highest divisions labelled; a choropleth over nClimDiv boundaries would need a geometry source that is not in the repository. The rendered figure has no class colouring, because the results file does not store each division's dominant class.
-2. **Annotated example series.** Division 0101, months 288 to 309 (1919-01 to 1920-10): Z-Index as bars, `pdi.f` and Wells PDSI as two lines, the establishment month (`x3 = 0.704` in the Wells port, below `pdi.f`'s threshold of 1) marked with the label E, and the later month where the two series rejoin marked. Source values are reproducible from the fixture with the commands above.
+2. **Annotated example series.** Division 0101, months 288 to 309 (1919-01 to 1920-10): Z-Index as bars, `pdi.f` and Wells PDSI as two lines, the two months in which the Wells port alone establishes a spell, January 1919 (`x3 = -0.618`) and March 1919 (`x3 = 0.704`), both below `pdi.f`'s threshold of 1 in magnitude, marked with the label E, and the later month where the two series rejoin marked. Source values are reproducible from the fixture with the commands above.
 
 ## Rerun on the current code, 2026-12-24
 
@@ -273,7 +273,7 @@ Run on 2026-12-31 for [#2046](https://github.com/monocongo/climate_indices/issue
 ```bash
 git worktree add --detach ../climate_indices-v3.4.1 v3.4.1
 uv run --project ../climate_indices-v3.4.1 python \
-    intercomparison/studies/palmer-recursion-categories/categories.py --checkout ../climate_indices-v3.4.1
+    intercomparison/studies/palmer-recursion-categories/categories.py --checkout "$PWD/../climate_indices-v3.4.1"
 ```
 
 The results are in `intercomparison/studies/palmer-recursion-categories/results/categories.json`.
