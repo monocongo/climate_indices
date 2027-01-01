@@ -658,6 +658,7 @@ def test_latest_months_support_the_statements_of_the_report(posthoc_record):
 def test_the_extract_has_the_published_indices_of_its_division():
     provenance = json.loads((_RESULTS / posthoc.EXTRACT_PROVENANCE).read_text())
     path = _RESULTS / posthoc.EXTRACT
+    assert provenance["division"] == posthoc.DIVISION == "0101"
     assert matched.contract.sha256_file(path) == provenance["sha256"]
     assert provenance["environment"]["git_dirty"] is False
     assert provenance["source"]["sha256"] == {
