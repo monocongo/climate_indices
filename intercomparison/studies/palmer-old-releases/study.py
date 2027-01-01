@@ -49,6 +49,12 @@ SEED = 2047
 REFERENCE = "3.4.1"
 PYTHON = {"1.0.13": "3.10", "2.4.0": "3.12", "3.2.0": "3.12", REFERENCE: "3.12"}
 AMENDMENT_1 = {**PYTHON, "1.0.13": "3.9"}  # indices.scpdsi() of 1.0.13 does not compile on 3.10
+AMENDMENT_1_RECORD = {
+    "number": 1,
+    "date": "2027-01-01",
+    "reason": "indices.scpdsi() of 1.0.13 failed in all 344 divisions on Python 3.10; release 1.0.13 runs on Python 3.9",
+    "post_hoc": True,
+}
 FIXTURES = ROOT / "tests/fixture/palmer"
 AWC = ROOT / "tests/fixture/palmer_awc.json"
 INDEXES = worker.INDEXES
@@ -420,7 +426,7 @@ def score(runs: Mapping[str, Series], divisions: list[str], pet: np.ndarray) -> 
 
 
 def check_provenance(name: str, record: Mapping[str, Any], inputs: Mapping[str, str], tag: object) -> None:
-    """Stop if a run did not use this checkout's inputs, lock, worker and tag.
+    """Stop if a run is not the one its directory names, or did not use this checkout's inputs, lock, worker and tag.
 
     The commits may differ: the protocol allows a run from any descendant of the tag.
 
@@ -433,8 +439,12 @@ def check_provenance(name: str, record: Mapping[str, Any], inputs: Mapping[str, 
     Raises:
         SystemExit: If one of them differs.
     """
-    release = worker.RUNS[name][0]
+    release, module, function, factor, months = worker.RUNS[name]
     expected = {
+        "run": name,
+        "function": f"{module}.{function}",
+        "factor_on_precipitation_and_pet": factor,
+        "months_of_input": months,
         "inputs": inputs,
         "lock_sha256": _sha256(HERE / "locks" / f"{release}.txt"),
         "worker_sha256": _sha256(WORKER),
@@ -533,13 +543,19 @@ def check_python(provenance: Mapping[str, Any], versions: Mapping[str, str]) -> 
             raise SystemExit(f"{name}: ran on Python {record['python']}, expected {wanted}")
 
 
-def write_results(work: Path, filename: str = "results.json", versions: Mapping[str, str] = PYTHON) -> None:
+def write_results(
+    work: Path,
+    filename: str = "results.json",
+    versions: Mapping[str, str] = PYTHON,
+    amendment: Mapping[str, Any] | None = None,
+) -> None:
     """Score the runs in the work directory and write the scores under ``results/``.
 
     Args:
         work: The work directory.
         filename: The name of the file.
         versions: The Python version that each release must have run on.
+        amendment: The amendment that the scores belong to; None for the registered scores.
 
     Raises:
         SystemExit: If a run is from another Python version.
@@ -552,6 +568,7 @@ def write_results(work: Path, filename: str = "results.json", versions: Mapping[
     failures = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted((work / "failures").glob("*.json"))}
     document = {
         "protocol": "1.1.0",
+        **({"amendment": amendment} if amendment else {}),
         "preregistration": tag,
         "repository": _provenance.snapshot(ROOT),
         "seed": SEED,
@@ -581,14 +598,15 @@ def main() -> None:
     run_parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
     commands.add_parser("score")
     arguments = parser.parse_args()
-    work, versions, filename = arguments.work.resolve(), PYTHON, "results.json"
+    work, versions, filename, amendment = arguments.work.resolve(), PYTHON, "results.json", None
     if arguments.amendment_1:
         work, versions, filename = work / "amendment-1", AMENDMENT_1, "results-amendment-1.json"
+        amendment = AMENDMENT_1_RECORD
     with exclusive(work):
         if arguments.command == "run":
             run(arguments.release, work, arguments.jobs, versions)
         else:
-            write_results(work, filename, versions)
+            write_results(work, filename, versions, amendment)
 
 
 if __name__ == "__main__":

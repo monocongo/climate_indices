@@ -30,9 +30,12 @@ def _load(name: str, path: Path) -> ModuleType:
 
 study = _load("palmer_old_releases_study", STUDY / "study.py")
 worker = study.worker
+earlier_module = sys.modules.get("study")
 sys.modules["study"] = study  # exploratory.py imports it by this name
 exploratory = _load("palmer_old_releases_exploratory", STUDY / "exploratory.py")
 del sys.modules["study"]
+if earlier_module is not None:
+    sys.modules["study"] = earlier_module
 
 
 @pytest.mark.parametrize(
@@ -154,13 +157,15 @@ def test_the_amendment_keeps_its_runs_and_scores_apart(
     calls = []
     monkeypatch.setattr(study, "run", lambda release, work, jobs, versions: calls.append((work, versions[release])))
     monkeypatch.setattr(
-        study, "write_results", lambda work, name, versions: calls.append((work, name, versions["1.0.13"]))
+        study,
+        "write_results",
+        lambda work, name, versions, amendment: calls.append((work, name, versions["1.0.13"], amendment)),
     )
     for command in (["run", "1.0.13"], ["score"]):
         monkeypatch.setattr(sys, "argv", ["study.py", "--work", str(tmp_path), *options, *command])
         study.main()
     work = (tmp_path / directory).resolve()
-    assert calls == [(work, python), (work, filename, python)]
+    assert calls == [(work, python), (work, filename, python, study.AMENDMENT_1_RECORD if options else None)]
 
 
 def test_the_largest_difference_is_never_a_missing_month() -> None:
@@ -196,17 +201,33 @@ def test_an_incomplete_or_different_reference_stops_the_study() -> None:
         study.check_reference(runs, divisions)
 
 
-@pytest.mark.parametrize("field", ["inputs", "lock_sha256", "worker_sha256", "preregistration"])
+@pytest.mark.parametrize(
+    "field",
+    [
+        "run",
+        "function",
+        "factor_on_precipitation_and_pet",
+        "months_of_input",
+        "inputs",
+        "lock_sha256",
+        "worker_sha256",
+        "preregistration",
+    ],
+)
 def test_a_run_from_other_files_is_refused(field) -> None:
     inputs, tag = {"a": "1"}, {"tag": study.TAG, "commit": "c"}
     record = {
+        "run": "R1",
+        "function": "climate_indices.palmer.pdsi",
+        "factor_on_precipitation_and_pet": 1.0,
+        "months_of_input": 1536,
         "inputs": inputs,
         "lock_sha256": study._sha256(STUDY / "locks/1.0.13.txt"),
         "worker_sha256": study._sha256(STUDY / "worker.py"),
         "preregistration": tag,
     }
     study.check_provenance("R1", record, inputs, tag)
-    with pytest.raises(SystemExit, match=field):
+    with pytest.raises(SystemExit, match=f"R1: {field} is not"):
         study.check_provenance("R1", {**record, field: None}, inputs, tag)
 
 
@@ -272,6 +293,10 @@ def _write_run(work: Path, name: str, divisions: list[str], tag: object, lengths
     values = np.zeros((len(divisions), study.FULL))
     np.savez(out / "series.npz", divisions=np.array(divisions), **dict.fromkeys(study.INDEXES, values))
     record = {
+        "run": name,
+        "function": ".".join(worker.RUNS[name][1:3]),
+        "factor_on_precipitation_and_pet": worker.RUNS[name][3],
+        "months_of_input": worker.RUNS[name][4],
         "inputs": study.input_checksums(divisions),
         "lock_sha256": study._sha256(STUDY / "locks" / f"{release}.txt"),
         "worker_sha256": study._sha256(STUDY / "worker.py"),
@@ -308,24 +333,75 @@ def test_runs_of_another_python_are_not_scored(tmp_path, monkeypatch, python, ve
         study.write_results(tmp_path, filename, versions)
 
 
+def _made_up_runs() -> dict[str, dict[str, np.ndarray]]:
+    base = np.random.default_rng(2047).normal(size=(2, study.FULL))
+    runs = {name: {index: base.copy() for index in study.INDEXES} for name in worker.RUNS}
+    for name in study.EXPECTED_LENGTH:  # the padding of a run without 2022 is not a failure
+        for values in runs[name].values():
+            values[:, study.MAIN :] = np.nan
+    return runs
+
+
 @pytest.mark.parametrize("failed", [None, "R1", "U-mm"])
 def test_the_exploratory_counts_need_complete_runs(failed) -> None:
-    rng, runs = np.random.default_rng(2047), {}
-    for name in ("R1", "Ref", "Ref-2021", "U-mm", "U-in"):
-        values = rng.normal(size=(2, study.FULL))
-        if name in ("R1", "Ref-2021"):
-            values[:, study.MAIN :] = np.nan  # the padding of a run without 2022 is not a failure
-        if name == failed:
-            values[1] = np.nan
-        runs[name] = {"pdsi": values, "zindex": values}
-    if failed is None:
-        assert set(exploratory.measure(runs, ["0101", "0102"])) == set(_results("exploratory.json"))
-        del runs["U-in"]
-        with pytest.raises(SystemExit, match="U-in is absent"):
-            exploratory.measure(runs, ["0101", "0102"])
-    else:
+    runs = _made_up_runs()
+    if failed:
+        runs[failed]["pdsi"][1] = np.nan
         with pytest.raises(SystemExit, match=f"{failed} has missing pdsi values"):
             exploratory.measure(runs, ["0101", "0102"])
+        return
+    exploratory.measure(runs, ["0101", "0102"])
+    del runs["U-in"]
+    with pytest.raises(SystemExit, match="U-in is absent"):
+        exploratory.measure(runs, ["0101", "0102"])
+
+
+def test_the_exploratory_counts_of_two_made_up_divisions() -> None:
+    runs = _made_up_runs()
+    runs["R1"]["zindex"][0, 100] += 0.5  # a Z change in the first division only
+    runs["R1"]["pdsi"][0, [50, 100, 101]] += 1.0
+    runs["R1"]["pdsi"][1, [7, 8]] += 0.25
+    runs["Ref"]["pdsi"][1, 1520] += 2.0  # the year 2022 changes one month of 2021
+    runs["R2"]["pmdi"][1, 1535] += 0.01
+    runs["U-mm"]["pdsi"][1, 13] = -30.0
+    found = exploratory.measure(runs, ["0101", "0102"])
+    end = {
+        "months": 1,
+        "divisions": 1,
+        "first": "2021-09",
+        "last": "2021-09",
+        "by_year": {"2021": 1},
+        "largest": pytest.approx(2.0),
+    }
+    assert found["provisional_end_over_0.05"] == end
+    assert found["1.0.13_z_changes"] == {"months": 1, "divisions": 1}
+    assert found["1.0.13_over_0.05"] == {
+        "months": 6, "divisions": 2, "first": "1895-08", "last": "2021-09",
+        "by_year": {"1895": 2, "1899": 1, "1903": 2, "2021": 1},
+    }  # fmt: skip
+    assert found["2.4.0_over_0.005"]["pmdi"]["first"] == "2022-12"
+    assert found["3.2.0_over_0.005"]["pmdi"]["months"] == 0
+    assert found["against_ref_2021_over_0.05"] == {
+        "months": 5, "divisions": 2, "divisions_without_a_z_change": 1, "months_without_a_z_change": 2,
+        "largest_without_a_z_change": pytest.approx(0.25),
+        "months_before_the_first_z_change": 1, "months_from_the_first_z_change": 2,
+    }  # fmt: skip
+    unit = found["unit_error"]
+    assert (unit["largest_absolute_pdsi"]["division"], unit["largest_absolute_pdsi"]["month"]) == ("0102", "1896-02")
+    assert unit["divisions_with_absolute_pdsi_over_20"] == ["0102"]
+    assert unit["correlation_per_division"]["largest"] == pytest.approx(1.0)
+    assert unit["correlation_per_division"]["smallest"] < 0.9
+
+
+def test_runs_in_each_others_directories_are_refused(tmp_path) -> None:
+    divisions = study.load_inputs()[0][:2]
+    for name in ("U-mm", "U-in"):
+        _write_run(tmp_path, name, divisions, None)
+    (tmp_path / "U-mm").rename(tmp_path / "other")
+    (tmp_path / "U-in").rename(tmp_path / "U-mm")
+    (tmp_path / "other").rename(tmp_path / "U-in")
+    with pytest.raises(SystemExit, match="U-mm: run is not that"):
+        study.load_runs(tmp_path, divisions)
 
 
 def test_an_unexpected_length_stops_only_that_release(tmp_path) -> None:
