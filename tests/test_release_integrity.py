@@ -1663,9 +1663,11 @@ def test_docker_uses_newest_wheel_covered_python() -> None:
 def test_docker_builder_copies_the_build_hook() -> None:
     """The image builds the package itself, so it needs the build hook that pyproject.toml names."""
     hook = _read_toml(Path("pyproject.toml"))["tool"]["hatch"]["build"]["hooks"]["custom"].get("path", "hatch_build.py")
-    before_sync, sync, _ = (ROOT / "Dockerfile").read_text(encoding="utf-8").partition("RUN uv sync")
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8").replace("\\\n", " ")  # join continued lines
+    before_sync, sync, _ = dockerfile.partition("RUN uv sync")
     assert sync, "Dockerfile no longer installs the package with uv sync"
-    copies = [line.split()[1:] for line in before_sync.splitlines() if line.startswith("COPY ")]
+    # COPY --from takes files from another image, not from this repository
+    copies = [line.split()[1:] for line in before_sync.splitlines() if re.match(r"COPY (?!.*--from=)", line)]
     destinations = {source: destination for *sources, destination in copies for source in sources}
     assert destinations.get(hook) == destinations["pyproject.toml"], (
         f"Dockerfile must copy {hook} next to pyproject.toml before uv sync"
