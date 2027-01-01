@@ -14,6 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 STUDY = ROOT / "intercomparison/studies/palmer-recursion-categories"
 STORED = ROOT / "docs/research/reference-papers/palmer-recursion-divergence-results-v3.4.1.json"
+ROWS = [17892, 28184, 54266, 81578, 50824, 68154, 37619, 73773, 57827, 32975, 25292]
 
 
 def _load() -> Any:
@@ -69,6 +70,8 @@ def test_the_stored_matrix_reproduces_the_registered_counts(record: dict[str, An
     for edge, last in (("-2", 3), ("-3", 2), ("-4", 1)):  # the drought classes at or below the edge come first
         row = {"months": matrix[:last].sum(), "leave": matrix[:last, last:].sum(), "enter": matrix[last:, :last].sum()}
         assert row == stored["post_hoc"]["drought_classes"][edge]
+    # Months in each class under the pdi.f rules, from extreme drought to extremely wet.
+    assert matrix.sum(axis=1).tolist() == ROWS
     assert record["category_matrix"]["boundary_cases"] == {"+2.00": "moderately wet", "-2.00": "moderate drought"}
 
 
@@ -108,16 +111,67 @@ def test_the_traces_start_and_end_where_the_states_agree(record: dict[str, Any])
     assert round(example["1919-03"]["wells"]["x3"], 3) == 0.704  # the value of issue 1949
 
 
-def test_a_checkout_that_differs_from_the_tag_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    def answer(code: int) -> None:
-        monkeypatch.setattr(study, "git", lambda *_: subprocess.CompletedProcess([], code, "", "bad revision"))
+@pytest.fixture
+def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A small repository that stands for the checkout, with its one commit as the tag."""
+    (tmp_path / "input").mkdir()
+    (tmp_path / "input/z.txt").write_text("1\n", encoding="utf-8")
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
+    study.git(tmp_path, "init", "-q")
+    study.git(tmp_path, "add", "input")
+    study.git(tmp_path, *identity, "commit", "-q", "-m", "tag")
+    monkeypatch.setattr(study, "TAG_COMMIT", study.git(tmp_path, "rev-parse", "HEAD").strip())
+    monkeypatch.setattr(study, "PINNED", ("input",))
+    return tmp_path
 
-    answer(1)
-    with pytest.raises(SystemExit, match=r"_palmer_pdi.py in .* differs from v3.4.1"):
-        study.verify_checkout(ROOT)
-    answer(128)
-    with pytest.raises(SystemExit, match="cannot compare"):
-        study.verify_checkout(ROOT)
+
+def test_a_checkout_of_the_tag_is_accepted(checkout: Path) -> None:
+    study.verify_checkout(checkout)
+
+
+def test_a_changed_input_is_refused_even_when_git_assumes_it_unchanged(checkout: Path) -> None:
+    study.git(checkout, "update-index", "--assume-unchanged", "input/z.txt")
+    (checkout / "input/z.txt").write_text("2\n", encoding="utf-8")
+    assert study.git(checkout, "status", "--porcelain") == ""
+    with pytest.raises(SystemExit, match=r"input/z.txt in .* differs from v3.4.1"):
+        study.verify_checkout(checkout)
+    (checkout / "input/z.txt").unlink()
+    with pytest.raises(SystemExit, match="input/z.txt is missing"):
+        study.verify_checkout(checkout)
+
+
+def test_another_revision_is_refused(checkout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(study, "TAG_COMMIT", "0" * 40)
+    with pytest.raises(SystemExit, match="not at v3.4.1"):
+        study.verify_checkout(checkout)
+
+
+@pytest.mark.parametrize("failing", ["rev-parse", "status"])
+def test_a_failed_git_query_is_not_a_clean_harness(failing: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    def run(command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        failed = failing in command
+        return subprocess.CompletedProcess(command, 128 if failed else 0, "", "not a git repository" if failed else "")
+
+    monkeypatch.setattr(study.subprocess, "run", run)
+    with pytest.raises(SystemExit, match=f"git {failing} failed .* not a git repository"):
+        study.harness_commit(allow_dirty=False)
+
+
+def test_an_edited_baseline_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stored: dict[str, Any]) -> None:
+    assert study.read_stored() == stored
+    edited = tmp_path / STORED.name
+    edited.write_bytes(STORED.read_bytes().replace(b'"0.5": 7048', b'"0.6": 7048'))
+    monkeypatch.setattr(study, "STORED", edited)
+    with pytest.raises(SystemExit, match="not the file recorded as R50"):
+        study.read_stored()
+
+
+def test_a_trial_run_cannot_replace_the_committed_record(capsys: pytest.CaptureFixture[str]) -> None:
+    for out in ([], ["--out", str(study.RECORD)]):
+        arguments = ["--checkout", str(ROOT), "--allow-dirty", *out]
+        with pytest.raises(SystemExit):
+            study.main(arguments)
+        assert "must not replace the committed record" in capsys.readouterr().err
 
 
 def test_a_run_that_does_not_give_a_stored_value_stops() -> None:

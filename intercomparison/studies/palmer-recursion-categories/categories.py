@@ -17,6 +17,7 @@ Writes results/categories.json (about 3 minutes).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
 import json
 import platform
@@ -30,8 +31,12 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.insert(0, str(HERE.parents[1]))
+import contract  # noqa: E402
+
 RECORD = HERE / "results/categories.json"
 STORED = ROOT / "docs/research/reference-papers/palmer-recursion-divergence-results-v3.4.1.json"
+STORED_SHA256 = "430f1cd9d0e142fb329451e1f3b4350aebea0c3e833b20aa9a191cc872102762"  # R50 in reproducibility.md
 TAG_COMMIT = "e27bcd9a876d152bc6275bd92c6f976d0b40edc4"  # v3.4.1
 MODULES = ("_palmer_pdi", "_palmer_wells", "_palmer_duration", "_palmer_common")
 PINNED = (
@@ -78,19 +83,41 @@ def month_name(index: int) -> str:
     return f"{START_YEAR + index // 12}-{index % 12 + 1:02d}"
 
 
-def git(directory: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+def git(directory: Path, *arguments: str, stdin: str | None = None) -> str:
+    """What git prints, or a stop with git's own error."""
     command = ["git", "-C", str(directory), *arguments]
-    return subprocess.run(command, capture_output=True, text=True, check=False)  # nosec B603 B607 # literal arguments
+    proc = subprocess.run(command, input=stdin, capture_output=True, text=True, check=False)  # nosec B603 B607
+    if proc.returncode != 0:
+        raise SystemExit(f"git {arguments[0]} failed in {directory}: {proc.stderr.strip()}")
+    return proc.stdout
 
 
 def verify_checkout(checkout: Path) -> None:
-    """Refuse a checkout in which anything the study reads differs from the tag."""
-    for path in PINNED:
-        proc = git(checkout, "diff", "--quiet", TAG_COMMIT, "--", path)
-        if proc.returncode == 1:
+    """Refuse a checkout that is not at the tag, or in which a file that the study reads differs from the tag's.
+
+    The files are hashed from disk, because ``git diff`` trusts an index that can be told to assume a file unchanged.
+    """
+    head = git(checkout, "rev-parse", "HEAD").strip()
+    if head != TAG_COMMIT:
+        raise SystemExit(f"{checkout} is at {head}, not at v3.4.1 ({TAG_COMMIT})")
+    listed = [line.split("\t", 1) for line in git(checkout, "ls-tree", "-r", TAG_COMMIT, "--", *PINNED).splitlines()]
+    paths = [path for _, path in listed]
+    for path in paths:
+        if not (checkout / path).is_file():
+            raise SystemExit(f"{path} is missing from {checkout}")
+    hashes = git(checkout, "hash-object", "--stdin-paths", stdin="".join(f"{path}\n" for path in paths)).split()
+    for (entry, path), found in zip(listed, hashes, strict=True):
+        if entry.split()[2] != found:
             raise SystemExit(f"{path} in {checkout} differs from v3.4.1 ({TAG_COMMIT})")
-        if proc.returncode != 0:
-            raise SystemExit(f"cannot compare {path} with v3.4.1 in {checkout}: {proc.stderr.strip()}")
+
+
+def read_stored() -> dict[str, Any]:
+    """The study's v3.4.1 results, after checking that they are the bytes that the inventory records."""
+    data = STORED.read_bytes()
+    if hashlib.sha256(data).hexdigest() != STORED_SHA256:
+        raise SystemExit(f"{STORED.name} is not the file recorded as R50")
+    document: dict[str, Any] = json.loads(data)
+    return document
 
 
 def load_study(checkout: Path) -> Any:
@@ -208,6 +235,7 @@ def example_series(study: Any, base: dict[str, np.ndarray]) -> dict[str, Any]:
         "wells_alone_establishes": [month_name(t) for t in only_wells],
         "first_different_pdsi": month_name(spans[0][0]),
         "same_pdsi_again": month_name(spans[0][1]),
+        "month_before": months[start - 1],
         "months": months[start:stop],
     }
 
@@ -285,20 +313,23 @@ def compute(study: Any, stored: dict[str, Any]) -> dict[str, Any]:
 
 
 def harness_commit(allow_dirty: bool) -> dict[str, Any]:
-    dirty = bool(git(ROOT, "status", "--porcelain", "--", str(Path(__file__).resolve()), str(STORED)).stdout.strip())
+    commit = git(ROOT, "rev-parse", "HEAD").strip()
+    dirty = bool(git(ROOT, "status", "--porcelain", "--", str(Path(__file__).resolve()), str(STORED)).strip())
     if dirty and not allow_dirty:
-        raise SystemExit("commit this script first, or pass --allow-dirty for a trial run")
-    return {"git_commit": git(ROOT, "rev-parse", "HEAD").stdout.strip(), "git_dirty": dirty}
+        raise SystemExit("commit this script first, or pass --allow-dirty with --out for a trial run")
+    return {"git_commit": commit, "git_dirty": dirty}
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Category changes and traces of the two Palmer recursions.")
-    parser.add_argument("--checkout", type=Path, required=True, help="a checkout of the tag v3.4.1")
-    parser.add_argument("--out", type=Path, default=RECORD)
-    parser.add_argument("--allow-dirty", action="store_true")
+    parser.add_argument("--checkout", type=contract.path_arg, required=True, help="a checkout of the tag v3.4.1")
+    parser.add_argument("--out", type=contract.path_arg, default=RECORD)
+    parser.add_argument("--allow-dirty", action="store_true", help="a trial run; needs an --out of its own")
     arguments = parser.parse_args(argv)
+    if arguments.allow_dirty and arguments.out.resolve() == RECORD:
+        parser.error("--allow-dirty needs --out: a trial run must not replace the committed record")
     harness = harness_commit(arguments.allow_dirty)
-    results = compute(load_study(arguments.checkout.resolve()), json.loads(STORED.read_text(encoding="utf-8")))
+    results = compute(load_study(arguments.checkout), read_stored())
     document = {
         "post_hoc": True,
         "library": {"tag": "v3.4.1", "git_commit": TAG_COMMIT},
@@ -307,7 +338,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         **results,
     }
     arguments.out.parent.mkdir(parents=True, exist_ok=True)
-    arguments.out.write_text(json.dumps(document, indent=1) + "\n", encoding="utf-8")
+    contract.write_json(arguments.out, document)
 
 
 if __name__ == "__main__":
