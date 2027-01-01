@@ -63,6 +63,10 @@
     "disposition": "fixed library defect",
     "finding": "P29-F",
     "reproduction": "palmer-recursion-divergence.md",
+    "reduced_input": {
+      "sequence": "palmer-worked-examples.json",
+      "test": "tests/test_palmer_duration_factors.py::test_a_resolved_month_keeps_its_value_when_nothing_is_pending_at_the_end"
+    },
     "comparison": "F, E+F, overdetermined with F",
     "configuration": "P",
     "size": "47 episodes, 223 months (including 15 months in overdetermined episodes); up to 3.42 (1502, 2022-03). The 48 episodes left when only F is unharmonized start in the last 21 months of the record (months 1515-1535); E+F episodes can start earlier (division 1207 at month 1473). The results JSON carries example episodes, including that one, but not every start month",
