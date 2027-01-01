@@ -366,10 +366,14 @@ here.
 ## Other public Palmer code
 
 Added for [#2040](https://github.com/monocongo/climate_indices/issues/2040), after the survey. It
-records what an outside reader can obtain of other groups' Palmer code. "Not published" and "no
-public copy found" describe what could be read on the date given. They limit what a reader can
-check, and they are not evidence of an error. Each row says whether the code was read, run, or only
-described by its authors. No group named here has reviewed or endorsed `climate_indices`.
+records what an outside reader can obtain of other groups' Palmer code, with the evaluated release of
+`climate_indices` as the last row for comparison. "Not published" and "no public copy found" describe
+what could be read on the date given. They limit what a reader can check, and they are not evidence
+of an error. Each row says whether the code was read, run, or only described by its authors.
+
+Naming a group here does not mean that it has reviewed or endorsed the Palmer code of
+`climate_indices`. The project began as a fork of code developed by NIDIS and NCEI
+([licensing](../../licensing.md)); that is its origin, not an endorsement.
 
 Checked on 2027-01-01, except where a row gives another date.
 
