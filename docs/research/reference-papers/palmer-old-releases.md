@@ -124,7 +124,10 @@ STUDY=intercomparison/studies/palmer-old-releases
 git checkout prereg/2047-1
 for r in 3.4.1 1.0.13 2.4.0 3.2.0; do uv run python $STUDY/study.py run $r; done
 uv run python $STUDY/study.py score
-# amendment 1 and the exploratory counts, from commit 98c5f93e or later
+# keep these scores outside the checkout: the tag has no results file, and a run needs a clean tree
+mv $STUDY/results/results.json ../registered-results.json
+# amendment 1 and the exploratory counts, from a commit that has this report
+git checkout main
 for r in 3.4.1 1.0.13 2.4.0 3.2.0; do uv run python $STUDY/study.py --amendment-1 run $r; done
 uv run python $STUDY/study.py --amendment-1 score
 uv run python $STUDY/exploratory.py

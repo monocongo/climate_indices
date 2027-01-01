@@ -8,30 +8,42 @@ It reads the runs of releases 3.4.1 and 1.0.13 that ``study.py --amendment-1`` l
 
 from __future__ import annotations
 
-import json
+import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-MAIN = 1524
+sys.path.insert(0, str(HERE))
+import study  # noqa: E402
+
 CHANGED = 1e-6  # far above rounding (1e-14) and below the smallest known change of the Z-Index (0.0044)
+MONTHS = {"R1": study.MAIN, "Ref": study.MAIN, "Ref-2021": study.MAIN, "U-mm": study.FULL, "U-in": study.FULL}
 
 
-def measure(work: Path) -> dict[str, Any]:
+def measure(series: Mapping[str, study.Series], divisions: list[str]) -> dict[str, Any]:
     """Count the divisions and months behind the PDSI differences.
 
     Args:
-        work: The directory with the runs R1, Ref, Ref-2021, U-mm and U-in.
+        series: The runs R1, Ref, Ref-2021, U-mm and U-in.
+        divisions: The division of each row.
 
     Returns:
         The counts, by comparison and limit.
+
+    Raises:
+        SystemExit: If a run is absent or has missing values, for example from a division that failed.
     """
-    runs = {}
-    for name in ("R1", "Ref", "Ref-2021"):
-        with np.load(work / name / "series.npz") as data:
-            runs[name] = {index: data[index][:, :MAIN] for index in ("pdsi", "zindex")}
+    runs: dict[str, study.Series] = {}
+    for name, months in MONTHS.items():
+        if name not in series:
+            raise SystemExit(f"{name} is absent")
+        runs[name] = {index: series[name][index][:, :months] for index in ("pdsi", "zindex")}
+        for index, values in runs[name].items():
+            if not np.isfinite(values).all():
+                raise SystemExit(f"{name} has missing {index} values")
     earlier, reference, cut = runs["R1"], runs["Ref"], runs["Ref-2021"]
     z_changed = (np.abs(earlier["zindex"] - reference["zindex"]) > CHANGED).any(axis=1)
     against_cut = np.abs(earlier["pdsi"] - cut["pdsi"])
@@ -52,12 +64,11 @@ def measure(work: Path) -> dict[str, Any]:
             "months_without_a_z_change": int(over[unchanged].sum()),
             "largest_without_a_z_change": float(against_cut[unchanged].max()) if unchanged.any() else None,
         }
-    with np.load(work / "U-mm" / "series.npz") as mm, np.load(work / "U-in" / "series.npz") as inch:
-        wrong, right, names = mm["pdsi"], inch["pdsi"], mm["divisions"]
+    wrong, right = runs["U-mm"]["pdsi"], runs["U-in"]["pdsi"]
     correlation = [float(np.corrcoef(a, b)[0, 1]) for a, b in zip(wrong, right, strict=True)]
     result["unit_error"] = {
         "largest_absolute_pdsi": {"millimetres": float(np.abs(wrong).max()), "inches": float(np.abs(right).max())},
-        "divisions_with_absolute_pdsi_over_20": names[np.abs(wrong).max(axis=1) > 20].tolist(),
+        "divisions_with_absolute_pdsi_over_20": np.array(divisions)[np.abs(wrong).max(axis=1) > 20].tolist(),
         "months_at_or_below_minus_2": {"millimetres": int((wrong <= -2).sum()), "inches": int((right <= -2).sum())},
         "correlation_per_division": {
             "median": float(np.median(correlation)),
@@ -68,7 +79,16 @@ def measure(work: Path) -> dict[str, Any]:
     return result
 
 
+def main() -> None:
+    """Measure the runs of amendment 1, after the same checks as the scoring."""
+    work = HERE / "work/amendment-1"
+    divisions = study.load_inputs()[0]
+    with study.exclusive(work):
+        tag = study._provenance.preregistration(study.ROOT, study.TAG)
+        runs, provenance, _ = study.load_runs(work, divisions, tag)
+        study.check_python(provenance, study.AMENDMENT_1)
+        study.worker.write_json(HERE / "results/exploratory.json", measure(runs, divisions))
+
+
 if __name__ == "__main__":
-    target = HERE / "results" / "exploratory.json"
-    target.write_text(json.dumps(measure(HERE / "work/amendment-1"), indent=2) + "\n", encoding="utf-8")
-    print(target.read_text(encoding="utf-8"))
+    main()

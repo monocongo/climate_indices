@@ -517,17 +517,38 @@ def check_reference(runs: Mapping[str, Series], divisions: list[str]) -> float:
     return largest
 
 
-def write_results(work: Path, filename: str = "results.json") -> None:
+def check_python(provenance: Mapping[str, Any], versions: Mapping[str, str]) -> None:
+    """Stop when a run is from another Python version than the one chosen for its release.
+
+    Args:
+        provenance: The provenance, by run.
+        versions: The Python version of each release.
+
+    Raises:
+        SystemExit: If a version differs.
+    """
+    for name, record in provenance.items():
+        wanted = versions[worker.RUNS[name][0]]
+        if not record["python"].startswith(f"{wanted}."):
+            raise SystemExit(f"{name}: ran on Python {record['python']}, expected {wanted}")
+
+
+def write_results(work: Path, filename: str = "results.json", versions: Mapping[str, str] = PYTHON) -> None:
     """Score the runs in the work directory and write the scores under ``results/``.
 
     Args:
         work: The work directory.
         filename: The name of the file.
+        versions: The Python version that each release must have run on.
+
+    Raises:
+        SystemExit: If a run is from another Python version.
     """
     divisions, _, pet, _ = load_inputs()
     earlier = any((work / name / PROVENANCE_FILE).exists() for name in ("R1", "R2", "R3", "U-mm", "U-in"))
     tag = _provenance.preregistration(ROOT, TAG if earlier else None)
     runs, provenance, unexpected = load_runs(work, divisions, tag)
+    check_python(provenance, versions)
     failures = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted((work / "failures").glob("*.json"))}
     document = {
         "protocol": "1.1.0",
@@ -567,7 +588,7 @@ def main() -> None:
         if arguments.command == "run":
             run(arguments.release, work, arguments.jobs, versions)
         else:
-            write_results(work, filename)
+            write_results(work, filename, versions)
 
 
 if __name__ == "__main__":

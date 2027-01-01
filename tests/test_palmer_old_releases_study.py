@@ -30,6 +30,9 @@ def _load(name: str, path: Path) -> ModuleType:
 
 study = _load("palmer_old_releases_study", STUDY / "study.py")
 worker = study.worker
+sys.modules["study"] = study  # exploratory.py imports it by this name
+exploratory = _load("palmer_old_releases_exploratory", STUDY / "exploratory.py")
+del sys.modules["study"]
 
 
 @pytest.mark.parametrize(
@@ -150,12 +153,14 @@ def test_the_amendment_keeps_its_runs_and_scores_apart(
 ) -> None:
     calls = []
     monkeypatch.setattr(study, "run", lambda release, work, jobs, versions: calls.append((work, versions[release])))
-    monkeypatch.setattr(study, "write_results", lambda work, name: calls.append((work, name)))
+    monkeypatch.setattr(
+        study, "write_results", lambda work, name, versions: calls.append((work, name, versions["1.0.13"]))
+    )
     for command in (["run", "1.0.13"], ["score"]):
         monkeypatch.setattr(sys, "argv", ["study.py", "--work", str(tmp_path), *options, *command])
         study.main()
     work = (tmp_path / directory).resolve()
-    assert calls == [(work, python), (work, filename)]
+    assert calls == [(work, python), (work, filename, python)]
 
 
 def test_the_largest_difference_is_never_a_missing_month() -> None:
@@ -292,6 +297,37 @@ def test_runs_of_the_registered_lengths_are_loaded(tmp_path) -> None:
         study.load_runs(tmp_path, divisions)
 
 
+@pytest.mark.parametrize(
+    ("python", "versions", "filename"),
+    [("3.10.20", study.AMENDMENT_1, "results-amendment-1.json"), ("3.9.25", study.PYTHON, "results.json")],
+)
+def test_runs_of_another_python_are_not_scored(tmp_path, monkeypatch, python, versions, filename) -> None:
+    record = {"R1": {"python": python}}
+    monkeypatch.setattr(study, "load_runs", lambda work, divisions, tag: ({}, record, {}))
+    with pytest.raises(SystemExit, match=f"R1: ran on Python {python}, expected {versions['1.0.13']}$"):
+        study.write_results(tmp_path, filename, versions)
+
+
+@pytest.mark.parametrize("failed", [None, "R1", "U-mm"])
+def test_the_exploratory_counts_need_complete_runs(failed) -> None:
+    rng, runs = np.random.default_rng(2047), {}
+    for name in ("R1", "Ref", "Ref-2021", "U-mm", "U-in"):
+        values = rng.normal(size=(2, study.FULL))
+        if name in ("R1", "Ref-2021"):
+            values[:, study.MAIN :] = np.nan  # the padding of a run without 2022 is not a failure
+        if name == failed:
+            values[1] = np.nan
+        runs[name] = {"pdsi": values, "zindex": values}
+    if failed is None:
+        assert set(exploratory.measure(runs, ["0101", "0102"])) == set(_results("exploratory.json"))
+        del runs["U-in"]
+        with pytest.raises(SystemExit, match="U-in is absent"):
+            exploratory.measure(runs, ["0101", "0102"])
+    else:
+        with pytest.raises(SystemExit, match=f"{failed} has missing pdsi values"):
+            exploratory.measure(runs, ["0101", "0102"])
+
+
 def test_an_unexpected_length_stops_only_that_release(tmp_path) -> None:
     divisions = study.load_inputs()[0][:2]
     for name in worker.RUNS:
@@ -407,6 +443,12 @@ def test_each_lock_holds_the_release_and_the_digest_of_the_protocol(release) -> 
 
 
 REPORT = (ROOT / "docs/research/reference-papers/palmer-old-releases.md").read_text(encoding="utf-8")
+# the text before each table of section 1 and 2, by the last part of the pair's label
+TABLES = {
+    "full record": "Counts are months, with divisions in brackets. Full record",
+    "main window": "\nMain window, January 1895",
+    "reference cut after 2021": "Against 3.4.1 on a record that also ends in December 2021",
+}
 LABELS = {"pdsi": "PDSI", "phdi": "PHDI", "pmdi": "PMDI", "zindex": "Z-Index"}
 
 
@@ -438,7 +480,9 @@ def test_the_committed_results_are_those_of_the_tag_and_keep_the_registered_fail
 
 @pytest.mark.parametrize("label", study.INCH_PAIRS)
 def test_the_report_states_the_registered_counts(label) -> None:
-    release = label.split(",")[0]
+    release, _, window = label.partition(", ")
+    assert REPORT.count(TABLES[window]) == 1
+    table = REPORT.split(TABLES[window])[1].split("\n\n")[1].splitlines()
     for index, result in _results("results.json")["pairs"][label].items():
         counts = [f"{result[k]['months']:,} ({result[k]['divisions']})" for k in ("over_0.005", "over_0.05", "over_1")]
         largest, place = result["largest"], "below 1e-13"
@@ -446,7 +490,7 @@ def test_the_report_states_the_registered_counts(label) -> None:
             place = f"{largest['absolute_difference']:.2f} ({largest['division']}, {largest['month']})"
         same = result["same_category"]
         share = "n/a" if same == "not applicable" else f"{100 * same['share']:.3f}%"
-        assert f"| {release} | {LABELS[index]} | {' | '.join(counts)} | {place} | {share} |" in REPORT
+        assert f"| {release} | {LABELS[index]} | {' | '.join(counts)} | {place} | {share} |" in table
 
 
 @pytest.mark.parametrize(
