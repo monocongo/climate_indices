@@ -65,7 +65,7 @@ def _check(record: dict[str, Any]) -> dict[str, Any]:
 
 
 def _month(name: str) -> str:
-    if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", name):  # the text goes into a LaTeX definition
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", name, re.ASCII):  # the text goes into a LaTeX definition
         raise SystemExit(f"categories.json has {name!r} where a month is expected")
     year, month = name.split("-")
     return f"{calendar.month_name[int(month)]} {year}"
