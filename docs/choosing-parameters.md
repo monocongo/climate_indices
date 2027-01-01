@@ -246,16 +246,24 @@ if it drifts:
   Save the parameters of the family that `distribution_used` reports, and pass
   that distribution when you reuse them: a Pearson Type III fit that fell back to
   gamma leaves `loc`, `scale`, and `skew` NaN, and passing those makes a later
-  call refit on its own record. For SPEI, fit the series that `spei()`
-  standardizes, `precip.clip(min=0) - pet + 1000` with both inputs in
-  millimeters, then pass the original precipitation and PET to `spei()` with the
-  saved parameters. Saved parameters do not relax the calendar rules: each later
+  call refit on its own record. The fallback is decided per fitted block, so a
+  chunked fit can report both families, and so can `(time, station)` input, where
+  each station is its own block. One call takes one distribution, so save the
+  block boundaries too, then load each block into memory and standardize it in its
+  own call with that block's family and parameters. For SPEI, fit the series that
+  `spei()` standardizes, `precip.clip(min=0) - pet + 1000` with both inputs in
+  millimeters. `spei()` itself never falls back to gamma, so where a Pearson Type
+  III fit of that series reports `gamma`, the saved gamma parameters do not
+  reproduce a direct Pearson Type III `spei()` call, and there are no Pearson
+  parameters to save: keep the Calibration Period in the record and let `spei()`
+  fit there. Otherwise, pass the original precipitation and PET to `spei()` with
+  the saved parameters. Saved parameters do not relax the calendar rules: each later
   record must still begin in January (on January 1 for daily input), and its
   first `scale - 1` steps are NaN, so start it early enough to cover that warm-up.
   As noted under [Choose the distribution](#choose-the-distribution),
   per-cell `fitting_params` arrays align only for time-major input with three or
   more dimensions, on the NumPy API or on a whole-grid in-memory xarray call. For
-  `(time, station)` input, make one call per station with that station's
+  `(time, station)` input, make one call per station with that station's family and
   parameters, and do not pass full-grid parameter arrays into an xarray call whose
   spatial cell dimensions are chunked across Dask blocks.
 - **Treat `CalibrationPeriodClampedWarning` as an error.** SPI, SPEI, and
