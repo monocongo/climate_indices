@@ -242,7 +242,17 @@ if it drifts:
   complete `fitting_params` mapping (`alpha`, `beta`, and `prob_zero` for gamma;
   `prob_zero`, `loc`, `scale`, and `skew` for Pearson Type III) alongside the
   same Timescale so later calls neither refit nor recount boundary masses (see
-  {doc}`workflow-examples`). As noted under [Choose the distribution](#choose-the-distribution),
+  {doc}`workflow-examples`).
+  Save the parameters of the family that `distribution_used` reports, and pass
+  that distribution when you reuse them: a Pearson Type III fit that fell back to
+  gamma leaves `loc`, `scale`, and `skew` NaN, and passing those makes a later
+  call refit on its own record. For SPEI, fit the series that `spei()`
+  standardizes, `precip.clip(min=0) - pet + 1000` with both inputs in
+  millimeters, then pass the original precipitation and PET to `spei()` with the
+  saved parameters. Saved parameters do not relax the calendar rules: each later
+  record must still begin in January (on January 1 for daily input), and its
+  first `scale - 1` steps are NaN, so start it early enough to cover that warm-up.
+  As noted under [Choose the distribution](#choose-the-distribution),
   per-cell `fitting_params` arrays align only for time-major input with three or
   more dimensions, on the NumPy API or on a whole-grid in-memory xarray call. For
   `(time, station)` input, make one call per station with that station's
