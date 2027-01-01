@@ -119,9 +119,12 @@ unless the saved `fitting_params` also carries `prob_zero` (or the deprecated
 complete (ADR-0015). Without it, a call whose record does not cover the
 calibration period, as in most projection runs, counts the mass over other years
 and emits `CalibrationPeriodClampedWarning`. And per-cell parameter arrays align
-only on the NumPy API or on a whole-grid in-memory call:
-the xarray adapter passes one `fitting_params` value to every Dask block, so a
-Dask run should reuse period-only parameters, or let each block fit.
+only for time-major input with three or more dimensions, on the NumPy API or on a
+whole-grid in-memory call: the xarray adapter passes one `fitting_params` value to
+every Dask block, so a Dask run should reuse period-only parameters, or let each
+block fit. A 2-D `(time, station)` DataArray is standardized one station at a time
+with the same `fitting_params` value, so select each station's parameters and make
+one call per station.
 
 ## Choose a zero-handling mode
 
@@ -240,9 +243,11 @@ if it drifts:
   `prob_zero`, `loc`, `scale`, and `skew` for Pearson Type III) alongside the
   same Timescale so later calls neither refit nor recount boundary masses (see
   {doc}`workflow-examples`). As noted under [Choose the distribution](#choose-the-distribution),
-  per-cell `fitting_params` arrays align on the NumPy API or on a whole-grid
-  in-memory xarray call; do not pass full-grid parameter arrays into an xarray
-  call whose spatial cell dimensions are chunked across Dask blocks.
+  per-cell `fitting_params` arrays align only for time-major input with three or
+  more dimensions, on the NumPy API or on a whole-grid in-memory xarray call. For
+  `(time, station)` input, make one call per station with that station's
+  parameters, and do not pass full-grid parameter arrays into an xarray call whose
+  spatial cell dimensions are chunked across Dask blocks.
 - **Treat `CalibrationPeriodClampedWarning` as an error.** SPI, SPEI, and
   `standardized_index()` clamp an uncovered Calibration Period with a warning
   rather than raising (see
