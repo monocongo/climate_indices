@@ -3333,8 +3333,9 @@ class TestCalibrationSampleWithASuppliedFit:
     ) -> None:
         later, options, params = self._fitted_on_forty_years(spi, distribution)
         supplied = None if changes is None else {**params, **changes}
+        gapped = self._with_gap(later)
         with pytest.raises(InsufficientDataError, match="at least 30 years"):
-            spi(self._with_gap(later), fitting_params=supplied, **options)
+            spi(gapped, fitting_params=supplied, **options)
 
     @pytest.mark.parametrize(
         "mask_july", [False, True], ids=["july-reported-as-zero-parameters", "july-masked-in-one-parameter"]
@@ -3347,8 +3348,9 @@ class TestCalibrationSampleWithASuppliedFit:
         else:
             params.update({key: np.where(july, 0.0, params[key]) for key in ("loc", "scale", "skew")})
             params["prob_zero"] = np.where(july, 1.0, params["prob_zero"])
+        gapped = self._with_gap(later)
         with pytest.raises(InsufficientDataError, match="at least 30 years"):
-            spi(self._with_gap(later), fitting_params=params, **options)
+            spi(gapped, fitting_params=params, **options)
 
     def test_a_gamma_fit_with_an_always_dry_month_needs_no_sample(self) -> None:
         later, options, params = self._fitted_on_forty_years(spi, self.FAMILY.gamma)
@@ -3390,14 +3392,16 @@ class TestCalibrationSampleWithASuppliedFit:
     def test_a_wrong_length_parameter_raises_the_kernels_error(self) -> None:
         later, options, params = self._fitted_on_forty_years(spi, self.FAMILY.pearson)
         params["loc"] = params["loc"][:11]
+        gapped = self._with_gap(later)
         with pytest.raises(ValueError, match="'loc' has shape"):
-            spi(self._with_gap(later), fitting_params=params, **options)
+            spi(gapped, fitting_params=params, **options)
 
     def test_a_reversed_calibration_period_is_still_rejected(self) -> None:
         later, options, params = self._fitted_on_forty_years(spi, self.FAMILY.gamma)
+        gapped = self._with_gap(later)
         with pytest.raises(CalibrationPeriodError):
             spi(
-                self._with_gap(later),
+                gapped,
                 fitting_params=params,
                 calibration_year_initial=2020,
                 calibration_year_final=2011,
