@@ -1,7 +1,7 @@
 # AI use, authorship and competing interests for the reference papers (REFIMPL-07)
 
 Issue: [REFIMPL-07](https://github.com/monocongo/climate_indices/issues/1609), part of the [reference-implementation map](https://github.com/monocongo/climate_indices/issues/1602).
-Status: **proposed**. The maintainer made the decisions below on 2026-12-04; each statement takes effect when the maintainer approves its text in writing. **Paper B's statements were approved on 2026-12-29** for the EarthArXiv preprint, as they stand at commit `9ee3e5aa`. Paper B's AI-use text was shortened afterwards, for [#2115](https://github.com/monocongo/climate_indices/issues/2115): the list of model versions moved from the paper to [this file](#model-versions-tools-and-services-for-paper-b). That change needs the maintainer's approval. Paper A's are still proposed.
+Status: **proposed**. The maintainer made the decisions below on 2026-12-04; each statement takes effect when the maintainer approves its text in writing. **Paper B's statements were approved on 2026-12-29** for the EarthArXiv preprint, as they stand at commit `9ee3e5aa`. Paper B's AI-use text was shortened afterwards, for [#2115](https://github.com/monocongo/climate_indices/issues/2115): the list of model versions moved from the paper to [this file](#model-versions-tools-and-services-for-paper-b). The maintainer approved that change on 2027-01-02, as it stands at commit `d5ce8450`. Paper A's are still proposed.
 Date: 2026-12-04.
 
 This document holds the statements that the manuscripts will use (#1643, #1644, #1645).
@@ -13,7 +13,7 @@ Papers A, B and C are defined in [portfolio.md](portfolio.md).
 | Question | Decision (maintainer, 2026-12-04) |
 | --- | --- |
 | Venue of B | *Journal of Hydrometeorology* (JHM), fallback *Journal of Applied Meteorology and Climatology* (JAMC). [*GMD* is dropped](#gmd-considered-and-not-chosen) because of its AI policy |
-| AI tools to name | Claude models in Claude Code, OpenAI GPT models, DeepSeek and Kimi models, and CodeRabbit review. Amended 2026-12-22 for B: also Gemini, Qwen, GLM and Mistral models, model versions from session logs, and the other review services. Amended 2026-12-29 for B: the list says that it comes from session logs and review notes since November 2026. Proposed for B in #2115: the paper names the providers and model families, and this file holds the versions |
+| AI tools to name | Claude models in Claude Code, OpenAI GPT models, DeepSeek and Kimi models, and CodeRabbit review. Amended 2026-12-22 for B: also Gemini, Qwen, GLM and Mistral models, model versions from session logs, and the other review services. Amended 2026-12-29 for B: the list says that it comes from session logs and review notes since November 2026. Amended 2027-01-02 for B (#2115): the paper names the providers and model families, and this file holds the versions |
 | Workflow to describe | For A only (amended 2026-12-22): specification-driven development, the `mattpocock/skills` and `superpowers` skill packs, skills written by the maintainer, and repeated rounds of review and of resolving findings and conflicts until CI passes |
 | Competing interests | The maintainer develops `climate_indices`; the maintainer worked on it earlier as a contractor supporting NOAA/NCEI (role stated 2026-12-29), with no current tie |
 | Funding | No external funding |
@@ -93,7 +93,7 @@ The study records span multiple revisions. Do not attribute all results to one r
 
 #### Model versions, tools and services for Paper B
 
-The paper refers to this list. Before [#2115](https://github.com/monocongo/climate_indices/issues/2115) it was part of the paper's text, approved on 2026-12-29. Kimi K3.2 Flash is new; the multi-review notes on pull requests since then name it. The list in this place, with that addition, needs the maintainer's approval.
+The paper refers to this list. Before [#2115](https://github.com/monocongo/climate_indices/issues/2115) it was part of the paper's text, approved on 2026-12-29. Kimi K3.2 Flash is new; the multi-review notes on pull requests since then name it. The maintainer approved the list in this place, with that addition, on 2027-01-02.
 Project session logs and pull-request review notes since November 2026 record these models:
 
 | Provider | Models | Used in |
