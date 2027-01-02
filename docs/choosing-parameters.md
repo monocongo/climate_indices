@@ -251,7 +251,11 @@ if it drifts:
   complete `fitting_params` mapping (`alpha`, `beta`, and `prob_zero` for gamma;
   `prob_zero`, `loc`, `scale`, and `skew` for Pearson Type III) alongside the
   same Timescale so later calls neither refit nor recount boundary masses (see
-  {doc}`workflow-examples`).
+  {doc}`workflow-examples`). `fit_diagnostics()` fits those two families only. For
+  the others, fit the scaled series with `loglogistic_parameters()`,
+  `gev_parameters()`, or `beta_parameters()` from `climate_indices.compute`, and
+  pass `loc`, `scale`, and `shape`, or for beta `alpha`, `beta`, `prob_zero`, and
+  `prob_one`.
   Save the parameters of the family that `distribution_used` reports, and pass
   that distribution when you reuse them: a Pearson Type III fit that fell back to
   gamma leaves `loc`, `scale`, and `skew` NaN, and passing those makes a later
