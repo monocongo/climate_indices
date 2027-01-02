@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 import json
+import reprlib
 import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -67,6 +68,7 @@ from climate_indices.exceptions import (
     InvalidArgumentError,
 )
 from climate_indices.logging_config import get_logger, log_calculation_failure
+from climate_indices.provenance import PROVENANCE_ATTR, read_provenance
 from climate_indices.runs import Direction
 from climate_indices.validation import validate_dask_chunks, validate_time_dimension
 from climate_indices.xarray_adapter import _validate_supported_calendar, build_output_attrs
@@ -282,17 +284,43 @@ def _harmonize_block(
     )
 
 
+def _own_scale(name: str, array: xr.DataArray, remedy: str) -> Any:
+    """Return the output scale an input's metadata names: its attribute, else its provenance record, else None."""
+    declared = array.attrs.get("output_scale")
+    if declared is not None:
+        return declared
+    try:
+        parameters = (read_provenance(array) or {}).get("parameters", {})
+        if not isinstance(parameters, dict):
+            raise TypeError(f"parameters is not a JSON object: {type(parameters).__name__}")
+    except (TypeError, ValueError) as exc:
+        raise InvalidArgumentError(
+            f"inputs[{name!r}] is declared a probability, but its {PROVENANCE_ATTR} attribute is malformed, so its "
+            f"output scale cannot be checked. {remedy}",
+            argument_name="inputs",
+        ) from exc
+    return parameters.get("output_scale")
+
+
 def _check_probability_scales(inputs: Mapping[str, xr.DataArray], input_scale: Mapping[str, InputScale]) -> None:
     """Reject a declared probability whose own metadata says it holds another scale."""
     for name, array in inputs.items():
-        declared = array.attrs.get("output_scale")
-        if input_scale[name] == "probability" and declared not in (None, "probability"):
+        if input_scale[name] != "probability":
+            continue
+        remedy = (
+            'Request output_scale="probability" upstream or, if the values are already converted to probabilities, '
+            f'set inputs[{name!r}].attrs["output_scale"] = "probability".'
+        )
+        declared = _own_scale(name, array, remedy)
+        # a file's attribute can be an array, and `in` cannot compare one that does not hold a single value
+        unusable = isinstance(declared, np.ndarray) and declared.size != 1
+        if unusable or declared not in (None, "probability"):
             raise InvalidArgumentError(
-                f"inputs[{name!r}] declares output_scale={declared!r} but is declared a probability: a z-score "
-                'inside [0, 1] cannot be detected numerically. Request output_scale="probability" upstream.',
+                f"inputs[{name!r}] is declared a probability, but its metadata says output_scale="
+                f"{reprlib.repr(declared)}: a z-score inside [0, 1] cannot be detected numerically. {remedy}",
                 argument_name="input_scale",
                 argument_value=repr(input_scale[name]),
-                valid_values="probability inputs with output_scale='probability' or no output_scale",
+                valid_values="probability inputs whose metadata names output_scale='probability' or no output_scale",
             )
 
 
