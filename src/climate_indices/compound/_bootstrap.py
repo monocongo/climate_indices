@@ -486,6 +486,7 @@ def _bootstrap(
                 "resample counts. Fewer than ten nonoverlapping blocks requires particular caution."
             )
         )
+    harmonization = _harmonization_record(hazards.metadata)
     manifest = {
         "schema_version": 1,
         "function": "bootstrap_dependence",
@@ -497,7 +498,7 @@ def _bootstrap(
         "lag_window": lag_window,
         "lag_units": "calendar months",
         "cadence": "monthly",
-        "calendar": hazards.metadata.get("calendar", "unknown"),
+        "calendar": harmonization.get("calendar", "unknown"),
         "segment_selection": "longest contiguous complete calendar-year segment; earliest tie",
         "block_selector": "explicit" if block_length_years is not None else "ceil(Y ** (1/3)) years",
         "block_length_years_override": block_length_years,
@@ -533,7 +534,7 @@ def _bootstrap(
         ),
         "numpy_version": np.__version__,
         "scipy_version": scipy.__version__,
-        "harmonization": _harmonization_record(hazards.metadata),
+        "harmonization": harmonization,
     }
     return BootstrapResult(
         statistic=statistic,

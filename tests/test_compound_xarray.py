@@ -512,6 +512,23 @@ def test_statistics_reject_a_manifest_nested_too_deeply(call: Any, depth: int, l
         call(dataset)
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda h: compound.joint_statistics(h),
+        lambda h: compound.conditional_probability(h, given="drought", target="heat"),
+        lambda h: compound.bootstrap_dependence(h, statistic="joint_probability", seed=1, n_resamples=1),
+    ],
+    ids=["joint", "conditional", "bootstrap"],
+)
+def test_statistics_take_the_calendar_from_the_frozen_record(call: Any) -> None:
+    """Freeze a nested calendar once: a second walk, outside the guard, could raise RecursionError."""
+    hazards = dataclasses.replace(numpy_aligned(), metadata={"calendar": {"name": "noleap"}})
+    metadata = call(hazards).metadata
+    assert metadata["calendar"] == {"name": "noleap"}
+    assert metadata["calendar"] is metadata["harmonization"]["calendar"]
+
+
 def test_dask_input_accepts_the_same_nested_manifest_as_eager_input() -> None:
     """Keep the manifest out of the graph, where naming the tasks would recurse through it."""
     manifest = nested_manifest(250)
