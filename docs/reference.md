@@ -1006,8 +1006,9 @@ calendar step. It supports NumPy and xarray/Dask inputs, including SPAI. For an 
 continuous part of a mixed CDF, see {doc}`checking-distribution-fit`.
 
 A DataArray is rejected when its metadata names an output scale other than `"probability"`, under the
-same {ref}`scale check <compound-xarray-route>` as compound `harmonize()`. NumPy input and a DataArray
-with no recorded scale are checked only for the range `[0, 1]`, which a z-score can also lie in.
+same {ref}`scale check <compound-xarray-route>` as compound `harmonize()`. Without an `output_scale`
+attribute, a malformed provenance record is rejected too. NumPy input and a DataArray with no recorded
+scale are checked only for the range `[0, 1]`, which a z-score can also lie in.
 
 ```{eval-rst}
 .. automodule:: climate_indices.suitability

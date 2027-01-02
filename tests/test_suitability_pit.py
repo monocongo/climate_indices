@@ -590,6 +590,7 @@ def test_xarray_accepts_index_output_recorded_as_a_probability(lazy):
     if lazy:
         score = score.chunk({"time": -1})
     actual = suitability.pit_uniformity(score, 3, distribution=Distribution.gamma)
+    assert (actual.ks_statistic.chunks is not None) == lazy
     np.testing.assert_array_equal(actual.ks_statistic, expected.ks_statistic)
 
 
