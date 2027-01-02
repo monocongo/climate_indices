@@ -2,7 +2,8 @@
 
 The table goes from the inputs of the registered comparison to those that NCEI has published, one change at a time.
 The text says "every division and month", so a record with an exception stops the build. Sources:
-``matched.json``, ``ncei-programs.json`` and ``calibration.json`` of ``intercomparison/studies/palmer-matched-inputs``.
+``matched.json``, ``ncei-programs.json``, ``calibration.json`` and ``posthoc-v3.4.1.json`` of
+``intercomparison/studies/palmer-matched-inputs``.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from _pipeline import (
     MIDRULE,
     RESULTS31,
@@ -18,6 +20,7 @@ from _pipeline import (
     STUDY_MATCHED,
     Ledger,
     count,
+    month_words,
     pct,
     rel,
     sig,
@@ -26,6 +29,7 @@ from _pipeline import (
 
 RECORD, PROGRAMS = RESULTS_MATCHED / "matched.json", RESULTS_MATCHED / "ncei-programs.json"
 CALIBRATION = RESULTS_MATCHED / "calibration.json"
+POSTHOC = RESULTS_MATCHED / "posthoc-v3.4.1.json"
 INDEX_LABELS = {"pdsi": "PDSI", "phdi": "PHDI", "pmdi": "PMDI", "z": "Z-Index"}
 TO_2022, WHOLE, RESOLVED = "1895-2022", "whole_record", "without_last_24_months"
 MONTHS_TO_2022 = 1536  # January 1895 to December 2022, the MONTHS of study.py
@@ -38,7 +42,8 @@ STEPS = {
     "constants_and_revisions_to_2023": "and the record to December 2023",
     "constants_revisions_and_length": "and the record to {last_month}",
 }
-MONTHS = "January February March April May June July August September October November December".split()
+FIRST_ROW, CALENDAR_ROW, FORMULA_ROW = "1998_29", "1998_28", "1998_29_formula"  # rows of posthoc-v3.4.1.json
+CONSTANTS_ROWS = ("2024_29", "2024_28")
 
 
 def _check(record: dict[str, Any], programs: dict[str, Any], registered: dict[str, Any]) -> None:
@@ -85,8 +90,11 @@ def _numbers(ledger: Ledger, record: dict[str, Any], programs: dict[str, Any], l
 
     months = record["matched"][TO_2022]["pdsi"]["months"]
     add("matched-months", f"matched.{TO_2022}.pdsi.months", months, count(months))
-    value = record["matched"][TO_2022]["pdsi"]["rounded_to_another_hundredth"]
-    add("matched-rounding-pdsi", f"matched.{TO_2022}.pdsi.rounded_to_another_hundredth", *_counted(value))
+    for index in INDEX_LABELS:
+        found, metric = record["matched"][TO_2022][index], f"matched.{TO_2022}.{index}"
+        value, largest = found["rounded_to_another_hundredth"], found["max_abs"]
+        add(f"matched-rounding-{index}", f"{metric}.rounded_to_another_hundredth", *_counted(value))
+        add(f"matched-to-2022-{index}-max-d-long", f"{metric}.max_abs", largest, f"{largest:.6f}")
     months = record["matched"][WHOLE]["pdsi"]["months"]
     add("matched-record-months", f"matched.{WHOLE}.pdsi.months", months, count(months))
     ledger.derive(
@@ -139,6 +147,73 @@ def _calibration(ledger: Ledger, record: dict[str, Any], inputs: dict[str, Any])
     ledger.add("calibration-only-median-abs", middle, f"{middle:.1f}", CALIBRATION, path)
 
 
+def _check_posthoc(ledger: Ledger, posthoc: dict[str, Any], record: dict[str, Any]) -> None:
+    """Every claim of the text on the post hoc additions that is not itself a printed number."""
+    if posthoc["environment"]["git_dirty"] or posthoc["inputs"] != record["inputs"]:
+        raise SystemExit(f"{POSTHOC.name} has other inputs, or comes from a checkout with uncommitted files")
+    rows = posthoc["constants_and_calendar"]["rows"]
+    if rows[FIRST_ROW][OVER] != record["attribution"]["paper"][OVER]:
+        raise SystemExit("the first row of the post hoc table is not the registered comparison")
+    alone, both = (rows[name] for name in CONSTANTS_ROWS)
+    if any(alone[name] != both[name] for name in ("resolved", "new", OVER)):
+        raise SystemExit("the constants no longer resolve the same months with either calendar")
+    marks = posthoc["constants_and_calendar"]["months_over_0.05"]
+    path = RESULTS_MATCHED / marks["file"]
+    months = ledger.array(path, STUDY_MATCHED)
+    if ledger.sources[rel(path)]["sha256"] != marks["sha256"]:
+        raise SystemExit(f"{marks['file']} is not the file that the post hoc record names")
+    moved = np.flatnonzero((months[FIRST_ROW] != months[CALENDAR_ROW]).any(axis=0))
+    if {int(month) // 12 + int(marks["first_month"][:4]) for month in moved} != {1900, 1901}:
+        raise SystemExit("the calendar alone moves months outside 1900 and 1901")
+    latest, late = posthoc["latest_months"], record["over_published_precision"]
+    if any(len(latest[index]["months"]) != late[index]["months"] for index in ("pdsi", "phdi")):
+        raise SystemExit("the post hoc record lists other late months than matched.json")
+    if any(latest["phdi"]["class_changes"]["as_computed"][way] for way in ("library_drier", "library_wetter")):
+        raise SystemExit("a late PHDI month changes its category")
+
+
+def _posthoc(ledger: Ledger, posthoc: dict[str, Any], record: dict[str, Any]) -> None:
+    """Constants and calendar one at a time, and the latest months by category."""
+
+    def add(key: str, metric: str, value: int) -> None:
+        ledger.add(f"matched-{key}", value, count(value), POSTHOC, metric)
+
+    rows, metric = posthoc["constants_and_calendar"]["rows"], "constants_and_calendar.rows"
+    alone = CONSTANTS_ROWS[0]
+    for key, row in (("constants", alone), ("calendar", CALENDAR_ROW)):
+        for name in ("resolved", "new"):
+            add(f"{key}-{name}", f"{metric}.{row}.{name}", rows[row][name])
+    share = rows[alone]["resolved"] / rows[FIRST_ROW][OVER]
+    how = f"{metric}.{alone}.resolved / {metric}.{FIRST_ROW}.{OVER}"
+    ledger.derive("matched-constants-resolved-share", share, pct(share), [POSTHOC], how)
+    for key, row in (("calendar", CALENDAR_ROW), ("formula", FORMULA_ROW)):
+        moved = rows[row]["resolved"] + rows[row]["new"]
+        how = f"{metric}.{row}.resolved + {metric}.{row}.new"
+        ledger.derive(f"matched-{key}-moved", moved, count(moved), [POSTHOC], how)
+
+    latest = posthoc["latest_months"]["pdsi"]
+    for key, name in (("drier", "library_drier"), ("wetter", "library_wetter"), ("same", "same")):
+        value = latest["class_changes"]["as_computed"][name]
+        add(f"late-{key}", f"latest_months.pdsi.class_changes.as_computed.{name}", value)
+    classes = [(month["class"]["as_computed"], month["class"]["published"]) for month in latest["months"]]
+    opposite = sum(ours * published < 0 for ours, published in classes)
+    how = "latest_months.pdsi.months with class.as_computed and class.published of opposite sign"
+    ledger.derive("matched-late-opposite", opposite, count(opposite), [POSTHOC], how)
+    dates = [month["month"] for month in latest["months"]]
+    for key, date in (("first", min(dates)), ("last", max(dates))):
+        how = f"{key} of latest_months.pdsi.months, in words"
+        ledger.derive(f"matched-late-{key}", date, month_words(date), [POSTHOC], how)
+    whole = record["record"]
+    window = whole["division_months"] - record["matched"][RESOLVED]["pdsi"]["months"]
+    if window != 24 * whole["divisions"]:
+        raise SystemExit("the resolved record does not leave out 24 months of every division")
+    how = f"record.division_months - matched.{RESOLVED}.pdsi.months"
+    ledger.derive("matched-late-window", window, count(window), [RECORD], how)
+    share = len(dates) / window
+    how = f"matched.{WHOLE}.pdsi.{OVER} / (record.division_months - matched.{RESOLVED}.pdsi.months)"
+    ledger.derive("matched-late-share", share, pct(share), [RECORD], how)
+
+
 def _counted(value: int) -> tuple[int, str]:
     return value, count(value)
 
@@ -152,10 +227,12 @@ def render(out: Path, ledger: Ledger) -> None:
         "record_sha256": ledger.sources[rel(RECORD)]["sha256"],
         "harness_commit": record["environment"]["git_commit"],
     }
-    year, month = record["record"]["last_month"].split("-")
-    last_month = f"{MONTHS[int(month) - 1]} {year}"
+    last_month = month_words(record["record"]["last_month"])
     _numbers(ledger, record, programs, last_month)
     _calibration(ledger, ledger.json(CALIBRATION, STUDY_MATCHED), record["inputs"])
+    posthoc = ledger.json(POSTHOC, STUDY_MATCHED)
+    _check_posthoc(ledger, posthoc, record)
+    _posthoc(ledger, posthoc, record)
 
     def row(label: str, key: str, metric: str, values: dict[str, Any]) -> list[str]:
         return [
