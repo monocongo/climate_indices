@@ -3343,8 +3343,11 @@ class TestCalibrationSampleWithASuppliedFit:
         params.update({key: np.where(july, np.nan, params[key]) for key in ("alpha", "beta")})
         params["prob_zero"] = np.where(july, 1.0, params["prob_zero"])
         gapped = self._with_gap(later)
-        result = spi(gapped, fitting_params=params, **options)
-        np.testing.assert_array_equal(result.values, spi(gapped.chunk(), fitting_params=params, **options).values)
+        result = spi(gapped, fitting_params=params, **options).values
+        np.testing.assert_array_equal(result, spi(gapped.chunk(), fitting_params=params, **options).values)
+        # the warm-up, the gap's three windows, and every July, whose rain the dry-month fit cannot place
+        missing = sorted({0, 1, *range(self.GAP, self.GAP + 3), *range(6, 120, 12)})
+        assert np.flatnonzero(np.isnan(result)).tolist() == missing
 
     @pytest.mark.parametrize("distribution", [FAMILY.gamma, FAMILY.pearson], ids=lambda value: value.value)
     def test_deprecated_parameter_names_supply_the_fit_too(self, distribution: indices.Distribution) -> None:
