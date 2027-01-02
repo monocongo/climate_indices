@@ -292,6 +292,18 @@ def test_pool_keeps_a_kernel_error():
     assert "in _raise_invalid_argument" in str(error.__cause__)
 
 
+def _raise_after(seconds):
+    time.sleep(seconds)
+    raise ValueError(f"raised after {seconds} s")
+
+
+def test_pool_reports_the_first_error_first():
+    """An error ends the run at once, also when an earlier chunk is still busy."""
+    executor = _cli_transport.PoolExecutor(_cli_transport.SharedArrayStore(), 2)
+    with pytest.raises(ValueError, match="^raised after 0 s$"):
+        executor.map(_raise_after, [30, 0])
+
+
 def _ignore(item):
     pass
 

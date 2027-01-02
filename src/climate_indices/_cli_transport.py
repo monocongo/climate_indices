@@ -21,7 +21,7 @@ import os
 import sys
 import threading
 from collections.abc import Callable, Hashable, Mapping, Sequence
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
@@ -352,7 +352,9 @@ class PoolExecutor:
             initargs=(self._store, policy, handler, logging_config._worker_configuration()),
         ) as pool:
             try:
-                list(pool.map(worker, items))
+                # in the order they finish, so that no busy chunk holds back an error
+                for finished in as_completed([pool.submit(worker, item) for item in items]):
+                    finished.result()
             finally:
                 # do not wait for the workers to end by themselves: after an error they
                 # still compute their chunks, otherwise their interpreters take time to
