@@ -65,13 +65,13 @@ The options are described below:
 * - periodicity
   - The periodicity of the input dataset files (required). Valid values are 'monthly', 'daily', and 'hourly'. Only 'srepi', 'demand_index', and 'srli' accept 'hourly'; they also accept 'monthly' and 'daily'. These three indices require their own **index** selection; 'all' excludes them.
 
-    **NOTE**: SPI, SPEI (with a PET input), PNP, and KBDI accept daily inputs; KBDI and the flood indices require daily inputs. Palmers and 'all' require monthly inputs.
+    **NOTE**: SPI, SPEI (with a PET input), PNP, and KBDI accept daily inputs; KBDI, the flood indices, and the degree days ('hdd', 'cdd', and 'edd') require daily inputs. Palmers and 'all' require monthly inputs.
 * - netcdf_precip
-  - Input NetCDF file containing a precipitation dataset, required for all indices except for PET, and except for EDI and the Flood Index when **netcdf_pe** is provided instead. Requires the use of **var_name_precip** in conjunction so as to identify the NetCDF's precipitation variable.
+  - Input NetCDF file containing a precipitation dataset. Required when **index** is 'spi', 'spei', 'pnp', 'scaled', 'palmers', 'kbdi', 'pe', 'api', or 'all', and for 'edi' and 'flood_index' unless **netcdf_pe** is provided instead. Not applicable to the other indices. Requires the use of **var_name_precip** in conjunction so as to identify the NetCDF's precipitation variable.
 * - var_name_precip
   - Name of the precipitation variable within the input precipitation NetCDF.
 * - netcdf_temp
-  - Input NetCDF file containing a temperature dataset, required for PET. For KBDI this dataset must contain daily maximum temperature. If specified in conjunction with an index specification of SPEI, Palmers, 'scaled', or 'all' then PET will be computed and written as a side effect, since these indices require PET. This option is mutually exclusive with **netcdf_pet/var_name_pet**, as either temperature or PET is required as an input (but not both) when computing SPEI, Palmers, 'scaled', or 'all'. Requires the use of **var_name_temp** in conjunction so as to identify the NetCDF's temperature variable.
+  - Input NetCDF file containing a temperature dataset, required for PET, KBDI, and the degree days ('hdd', 'cdd', and 'edd'). For KBDI this dataset must contain daily maximum temperature, and for the degree days daily mean temperature. If specified in conjunction with an index specification of SPEI, Palmers, 'scaled', or 'all' then PET will be computed and written as a side effect, since these indices require PET. This option is mutually exclusive with **netcdf_pet/var_name_pet**, as either temperature or PET is required as an input (but not both) when computing SPEI, Palmers, 'scaled', or 'all'. Requires the use of **var_name_temp** in conjunction so as to identify the NetCDF's temperature variable.
 * - var_name_temp
   - Name of the temperature variable within the input temperature NetCDF.
 * - netcdf_pet
