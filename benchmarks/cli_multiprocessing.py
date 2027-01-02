@@ -255,14 +255,14 @@ def _time_cli(args: argparse.Namespace) -> None:
     mode = args.multiprocessing or "all_but_one"
     requested = {"single": 1, "all": os.cpu_count() or 1}.get(mode, (os.cpu_count() or 1) - 1)
     workers = cli.Transport(requested).processes  # at least one, and at most 61 on Windows
-    # single runs the shared-array transport in-process, not through a pool
-    executor = "in-process map" if mode == "single" else "ProcessPoolExecutor"
+    # one worker runs the shared-array transport in-process, not through a pool
+    executor = "in-process map" if workers == 1 else "ProcessPoolExecutor"
 
     print(f"checkout revision: {_revision()}")
     print(f"fixture: {os.path.abspath(args.prepared)} sha256={_hash_file(args.prepared)}")
     print(grid_line)
     print(_environment())
-    print(f"process: workers={workers} (--multiprocessing {mode}); {args.repeat} timed runs after a warm-up")
+    print(f"process: worker limit={workers} (--multiprocessing {mode}); {args.repeat} timed runs after a warm-up")
 
     cli._compute_write_index = _timed_write
     cli._parallel_process = _timed_parallel
@@ -285,7 +285,7 @@ def _time_cli(args: argparse.Namespace) -> None:
         compute = tuple(compute_samples[name])
         total = tuple(total_samples[name])
         print(
-            f"\ncli {name} ({executor}, {workers} workers): "
+            f"\ncli {name} ({executor}, at most {workers} workers): "
             f"compute samples=[{_format_samples(compute)}] min={min(compute):.3f} s; "
             f"total samples=[{_format_samples(total)}] min={min(total):.3f} s"
         )
