@@ -1993,8 +1993,9 @@ def test_matched_inputs_refuses_a_late_phdi_month_that_changes_its_category(tmp_
     record = ledger.json(pipeline.ROOT / POSTHOC, pipeline.STUDY_MATCHED)
     month = record["latest_months"]["phdi"]["months"][0]
     month["library"], month["class"]["as_computed"] = -0.5, -1  # a boundary value belongs to the drier category
+    module = importlib.import_module("m2_matched_inputs")
     with pytest.raises(SystemExit, match="a late PHDI month changes its category"):
-        importlib.import_module("m2_matched_inputs").render(tmp_path, ledger)
+        module.render(tmp_path, ledger)
 
 
 def test_matched_inputs_refuses_constants_that_resolve_other_months_with_equal_counts(
