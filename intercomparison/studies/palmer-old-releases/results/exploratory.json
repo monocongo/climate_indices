@@ -1,0 +1,229 @@
+{
+  "1.0.13_over_0.05": {
+    "by_year": {
+      "1910": 10,
+      "1911": 3,
+      "1917": 2,
+      "1918": 4,
+      "1931": 1,
+      "1932": 3,
+      "1937": 2,
+      "1942": 1,
+      "1956": 6,
+      "1968": 5,
+      "1969": 2,
+      "1989": 10,
+      "1998": 15,
+      "2005": 5,
+      "2006": 47,
+      "2007": 8,
+      "2008": 12,
+      "2009": 7,
+      "2010": 4,
+      "2012": 1,
+      "2015": 13,
+      "2016": 32,
+      "2017": 4,
+      "2020": 7,
+      "2021": 275
+    },
+    "divisions": 124,
+    "first": "1910-03",
+    "last": "2021-12",
+    "months": 479
+  },
+  "1.0.13_z_changes": {
+    "divisions": 49,
+    "months": 74
+  },
+  "2.4.0_over_0.005": {
+    "pdsi": {
+      "by_year": {
+        "2021": 9,
+        "2022": 168
+      },
+      "divisions": 51,
+      "first": "2021-04",
+      "last": "2022-11",
+      "months": 177
+    },
+    "phdi": {
+      "by_year": {
+        "2021": 2,
+        "2022": 22
+      },
+      "divisions": 14,
+      "first": "2021-07",
+      "last": "2022-11",
+      "months": 24
+    },
+    "pmdi": {
+      "by_year": {
+        "2021": 25,
+        "2022": 831
+      },
+      "divisions": 261,
+      "first": "2021-04",
+      "last": "2022-11",
+      "months": 856
+    },
+    "zindex": {
+      "by_year": {},
+      "divisions": 0,
+      "first": null,
+      "last": null,
+      "months": 0
+    }
+  },
+  "3.2.0_over_0.005": {
+    "pdsi": {
+      "by_year": {
+        "2021": 9,
+        "2022": 168
+      },
+      "divisions": 51,
+      "first": "2021-04",
+      "last": "2022-11",
+      "months": 177
+    },
+    "phdi": {
+      "by_year": {
+        "2021": 2,
+        "2022": 22
+      },
+      "divisions": 14,
+      "first": "2021-07",
+      "last": "2022-11",
+      "months": 24
+    },
+    "pmdi": {
+      "by_year": {
+        "2021": 25,
+        "2022": 831
+      },
+      "divisions": 261,
+      "first": "2021-04",
+      "last": "2022-11",
+      "months": 856
+    },
+    "zindex": {
+      "by_year": {},
+      "divisions": 0,
+      "first": null,
+      "last": null,
+      "months": 0
+    }
+  },
+  "against_ref_2021_over_0.005": {
+    "divisions": 72,
+    "divisions_without_a_z_change": 24,
+    "largest_without_a_z_change": 0.6576875687834467,
+    "months": 905,
+    "months_before_the_first_z_change": 17,
+    "months_from_the_first_z_change": 702,
+    "months_without_a_z_change": 186
+  },
+  "against_ref_2021_over_0.05": {
+    "divisions": 41,
+    "divisions_without_a_z_change": 11,
+    "largest_without_a_z_change": 0.6576875687834467,
+    "months": 199,
+    "months_before_the_first_z_change": 4,
+    "months_from_the_first_z_change": 161,
+    "months_without_a_z_change": 34
+  },
+  "amendment": {
+    "date": "2027-01-01",
+    "number": 1,
+    "post_hoc": true,
+    "reason": "indices.scpdsi() of 1.0.13 failed in all 344 divisions on Python 3.10; release 1.0.13 runs on Python 3.9"
+  },
+  "preregistration": {
+    "commit": "212069dc2e76fc3140d319e0d9741deb0b658c46",
+    "tag": "prereg/2047-1"
+  },
+  "provisional_end_over_0.05": {
+    "by_year": {
+      "2020": 7,
+      "2021": 276
+    },
+    "divisions": 95,
+    "first": "2020-06",
+    "largest": 6.012829417602682,
+    "last": "2021-12",
+    "months": 283
+  },
+  "repository": "65461940d6c6ac692b4e1ae965fb0ad7b3a2a539",
+  "runs": {
+    "R1": {
+      "python": "3.9.25",
+      "repository": "98c5f93e642c0235554359bdbc5a5f4a73d062a6",
+      "series_sha256": "fe2970125e194d641db64a12796b8dc5b30cb76f079a0ac741466c1bb254ae27"
+    },
+    "R2": {
+      "python": "3.12.3",
+      "repository": "98c5f93e642c0235554359bdbc5a5f4a73d062a6",
+      "series_sha256": "7a559c535a16060abd4087aa0ced74fec2e39d2c40f44751bfea3bb416b75835"
+    },
+    "R3": {
+      "python": "3.12.3",
+      "repository": "98c5f93e642c0235554359bdbc5a5f4a73d062a6",
+      "series_sha256": "82e31a14788abace7f4568a5402358b4902e96d1106a1613adf0b08700d64923"
+    },
+    "Ref": {
+      "python": "3.12.3",
+      "repository": "98c5f93e642c0235554359bdbc5a5f4a73d062a6",
+      "series_sha256": "694093e8045ef5f005226fed4b1d807598844c999848c448f8b8d9370a7a5fc7"
+    },
+    "Ref-2021": {
+      "python": "3.12.3",
+      "repository": "98c5f93e642c0235554359bdbc5a5f4a73d062a6",
+      "series_sha256": "8eeff306cf1ed2cfb13018bf5bd3ea08ff6201994fd17732e6d29d20b0a252da"
+    },
+    "U-in": {
+      "python": "3.9.25",
+      "repository": "98c5f93e642c0235554359bdbc5a5f4a73d062a6",
+      "series_sha256": "a3caf54a131266ac22f6471fa98f2f6b90fdc771da30b0cded810e16bf03ec84"
+    },
+    "U-mm": {
+      "python": "3.9.25",
+      "repository": "98c5f93e642c0235554359bdbc5a5f4a73d062a6",
+      "series_sha256": "79bf890826498cd2e93782699ed8aae4c42d73ae2789eabaaa63a2aaf5b9df27"
+    }
+  },
+  "status": "exploratory, not registered",
+  "unit_error": {
+    "correlation_per_division": {
+      "largest": 0.8595381360377322,
+      "median": 0.684229278083322,
+      "smallest": -0.20880228079100566
+    },
+    "divisions_with_absolute_pdsi_over_20": [
+      "0201",
+      "0206",
+      "0404",
+      "0407",
+      "1007",
+      "2601",
+      "2603",
+      "2604",
+      "2901",
+      "2903",
+      "2905",
+      "2908",
+      "4201",
+      "4207",
+      "4508"
+    ],
+    "largest_absolute_pdsi": {
+      "division": "4201",
+      "inches": 13.75615594226568,
+      "millimetres": 1149.7890546244746,
+      "month": "1982-11"
+    },
+    "months_at_or_below_minus_2": {
+      "inches": 100340,
+      "millimetres": 67302
+    }
+  }
+}
