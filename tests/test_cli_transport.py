@@ -404,6 +404,48 @@ def test_workers_end_with_a_killed_parent(tmp_path):
     assert exit_code == -signal.SIGKILL
 
 
+_KILLED_FORKING_PARENT_PROGRAM = """
+import multiprocessing
+import os
+import signal
+import time
+
+from climate_indices._cli_transport import PoolExecutor, SharedArrayStore
+
+
+def sleep_without_output():
+    os.close(1)
+    os.close(2)
+    time.sleep(600)
+
+
+def items():
+    yield "wait"
+    # the workers run by now, so this process inherits the pipes that tell them about their parent
+    multiprocessing.Process(target=sleep_without_output).start()
+    yield "kill the parent"
+
+
+def work(item):
+    if item == "kill the parent":
+        os.kill(multiprocessing.parent_process().pid, signal.SIGKILL)
+    time.sleep(600)
+
+
+if __name__ == "__main__":
+    multiprocessing.set_start_method("fork")
+    PoolExecutor(SharedArrayStore(), 2).map(work, items())
+"""
+
+
+@pytest.mark.skipif(sys.platform in ("darwin", "win32"), reason="fork is missing or unsafe on this platform")
+def test_workers_end_with_a_killed_parent_that_forked_another_process(tmp_path):
+    """A process that the parent forked later, and that outlives it, does not keep the workers alive."""
+    exit_code, _, _ = _run_program(tmp_path, _KILLED_FORKING_PARENT_PROGRAM)
+
+    assert exit_code == -signal.SIGKILL
+
+
 @pytest.mark.parametrize(("platform", "expected"), [("win32", 61), ("linux", 100)])
 def test_transport_stays_within_the_windows_limit(monkeypatch, platform, expected):
     """ProcessPoolExecutor refuses more than 61 workers on Windows, which a large machine would ask for."""

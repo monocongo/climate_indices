@@ -168,7 +168,11 @@ def _end_with_parent() -> None:
     """End this worker when its parent ends, also a parent that was killed."""
     parent = multiprocessing.parent_process()
     assert parent is not None, "only a worker process has a parent to wait for"
-    parent.join()
+    # with fork, a process that the parent starts later also holds the pipe that join()
+    # waits on, and may outlive the parent; so look for a new parent process as well
+    os_parent = os.getppid()
+    while parent.is_alive() and os.getppid() == os_parent:
+        parent.join(timeout=1)
     os._exit(1)
 
 
