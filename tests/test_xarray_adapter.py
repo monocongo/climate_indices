@@ -22,7 +22,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from climate_indices import compute, spei, spi, standardized_index
+from climate_indices import compute, fit_diagnostics, spei, spi, standardized_index
 from climate_indices.drought import indices
 from climate_indices.exceptions import (
     ClimateIndicesWarning,
@@ -48,6 +48,7 @@ from climate_indices.xarray_adapter import (
     _resolve_secondary_inputs,
     _serialize_attr_value,
     _supplies_complete_fit,
+    _supplies_usable_fit,
     _validate_calibration_non_nan_sample_size,
     _validate_sufficient_data,
     _verify_nan_propagation,
@@ -3049,6 +3050,98 @@ class TestValidateCalibrationNonNanSampleSize:
             calibration_year_final=1994,
             min_years=10,
         )
+
+
+class TestSuppliedFittingParamsCalibrationSample:
+    """A short record with a NaN skips the sample check only with a usable supplied fit (#2099)."""
+
+    @staticmethod
+    def _series() -> xr.DataArray:
+        rng = np.random.default_rng(1)
+        return xr.DataArray(
+            rng.gamma(2.0, 15.0, 40 * 12),
+            coords={"time": pd.date_range("1981-01-01", periods=480, freq="MS")},
+            dims=["time"],
+            attrs={"units": "mm"},
+        )
+
+    @staticmethod
+    def _saved_fit(series: xr.DataArray, distribution: Any = None) -> dict[str, Any]:
+        distribution = indices.Distribution.gamma if distribution is None else distribution
+        fit = fit_diagnostics(
+            series,
+            scale=3,
+            distribution=distribution,
+            calibration_year_initial=1981,
+            calibration_year_final=2010,
+        )
+        return {name: fit[name].values for name in compute._PARAMETER_KEYS[distribution.value]}
+
+    def test_usable_fit_requires_complete_finite_values(self) -> None:
+        complete = {"alpha": np.full(12, 2.0), "beta": np.full(12, 30.0), "prob_zero": np.zeros(12)}
+        gamma = indices.Distribution.gamma
+        assert _supplies_usable_fit({"distribution": gamma, "fitting_params": complete})
+        assert not _supplies_usable_fit({"distribution": gamma, "fitting_params": {"alpha": 2.0}})
+        for bad in (np.nan, np.inf, "bad", True, np.array([])):
+            params = {**complete, "alpha": bad}
+            assert not _supplies_usable_fit({"distribution": gamma, "fitting_params": params})
+
+    def test_short_nan_series_uses_saved_gamma_fit(self) -> None:
+        precip = self._series()
+        saved = self._saved_fit(precip)
+        later = precip.sel(time=slice("2011-01-01", None)).copy()
+        clean = spi(later, scale=3, distribution=indices.Distribution.gamma, fitting_params=saved)
+
+        later[40] = np.nan
+        gapped = spi(later, scale=3, distribution=indices.Distribution.gamma, fitting_params=saved)
+
+        positions = np.arange(later.size)
+        expected_nan = np.isnan(clean.values) | ((positions >= 40) & (positions <= 42))
+        assert np.array_equal(np.isnan(gapped.values), expected_nan)
+        outside = ~expected_nan
+        np.testing.assert_allclose(gapped.values[outside], clean.values[outside], rtol=1e-12)
+        dask_gapped = spi(
+            later.chunk({"time": -1}), scale=3, distribution=indices.Distribution.gamma, fitting_params=saved
+        )
+        np.testing.assert_allclose(dask_gapped.values, gapped.values, equal_nan=True)
+
+    def test_short_nan_series_uses_saved_fit_for_spei(self) -> None:
+        precip = self._series()
+        pet = xr.full_like(precip, 5.0)
+        saved = self._saved_fit(precip - pet)
+        later = precip.sel(time=slice("2011-01-01", None)).copy()
+        later_pet = pet.sel(time=slice("2011-01-01", None))
+        clean = spei(later, later_pet, scale=3, distribution=indices.Distribution.gamma, fitting_params=saved)
+
+        later[40] = np.nan
+        gapped = spei(later, later_pet, scale=3, distribution=indices.Distribution.gamma, fitting_params=saved)
+
+        positions = np.arange(later.size)
+        expected_nan = np.isnan(clean.values) | ((positions >= 40) & (positions <= 42))
+        assert np.array_equal(np.isnan(gapped.values), expected_nan)
+        outside = ~expected_nan
+        np.testing.assert_allclose(gapped.values[outside], clean.values[outside], rtol=1e-12)
+
+    @pytest.mark.parametrize(
+        ("distribution", "params"),
+        [
+            (
+                indices.Distribution.gamma,
+                {"alpha": np.nan, "beta": np.nan, "prob_zero": np.nan},
+            ),
+            (
+                indices.Distribution.pearson,
+                {"loc": np.nan, "scale": np.nan, "skew": np.nan, "prob_zero": np.nan},
+            ),
+        ],
+    )
+    def test_nan_fitting_params_still_require_the_full_calibration_sample(
+        self, distribution: Any, params: dict[str, Any]
+    ) -> None:
+        later = self._series().sel(time=slice("2011-01-01", None)).copy()
+        later[40] = np.nan
+        with pytest.raises(InsufficientDataError):
+            spi(later, scale=3, distribution=distribution, fitting_params=params)
 
 
 class TestUnobservedFebruary29Warning:

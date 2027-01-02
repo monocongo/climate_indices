@@ -573,6 +573,36 @@ def _supplies_complete_fit(valid_kwargs: dict[str, Any], func_name: str = "") ->
     )
 
 
+def _supplies_usable_fit(valid_kwargs: dict[str, Any], func_name: str = "") -> bool:
+    """True when ``fitting_params`` is complete and every value is finite.
+
+    Completeness alone lets a fallback set such as Pearson Type III with NaN
+    parameters skip the calibration sample check and fit the record instead.
+    """
+    if not _supplies_complete_fit(valid_kwargs, func_name):
+        return False
+    params = valid_kwargs["fitting_params"]
+    distribution = valid_kwargs["distribution"]
+    if func_name == "_spai":
+        keys = ("mean", *_distributions.FAMILIES[distribution].continuous_keys)
+        values = [params.get(key) for key in keys]
+    else:
+        altnames = dict(compute._FIT_ALTNAMES)
+        values = []
+        for key in compute._PARAMETER_KEYS[distribution.value]:
+            value = params.get(key)
+            if value is None:
+                value = params.get(altnames.get(key, key))
+            values.append(value)
+    for value in values:
+        array = np.asarray(value)
+        if array.dtype.kind not in "iuf":
+            return False
+        if array.size == 0 or not bool(np.all(np.isfinite(array))):
+            return False
+    return True
+
+
 def _validate_latitude_range(
     latitude: float | int | np.floating | np.integer | xr.DataArray,
 ) -> None:
@@ -2307,13 +2337,14 @@ def _check_calibration_sample(
     cal_initial, cal_final = _effective_calibration_years(
         time_coord=time_coord, initial=cal_initial, final=cal_final, data_start_year=data_start_year
     )
-    _validate_calibration_non_nan_sample_size(
-        time_coord=time_coord,
-        values=values,
-        calibration_year_initial=cal_initial,
-        calibration_year_final=cal_final,
-        data_start_year=data_start_year,
-    )
+    if not _supplies_usable_fit(valid_kwargs=call_kwargs):
+        _validate_calibration_non_nan_sample_size(
+            time_coord=time_coord,
+            values=values,
+            calibration_year_initial=cal_initial,
+            calibration_year_final=cal_final,
+            data_start_year=data_start_year,
+        )
     # monthly data is never converted, and its leap-year Februaries can be stamped on the 29th;
     # a complete fitting_params set fits nothing; a positive pool_window_days only exists on the hourly
     # empirical path (compute._validate_pool_window_days), which holds all of February 29 out of the sample
