@@ -65,6 +65,9 @@ def _check(record: dict[str, Any], programs: dict[str, Any], registered: dict[st
         raise SystemExit("a difference from nClimDiv lies before the last 24 months")
     if any(record["matched"][WHOLE][index][OVER_PUBLISHED] for index in ("pmdi", "z")):
         raise SystemExit("PMDI or Z-Index differs from nClimDiv in the last 24 months")
+    nearer = record["nearer_recursion"]
+    if nearer["pdi_matches"] != nearer["months"]:
+        raise SystemExit("the product is no longer within 0.0051 of the pdi.f rules wherever the recursions differ")
     first = record["attribution"]["paper"]
     if (first["median_division_mae"], first["max_abs"]) != (
         round(registered["median_mae"], 6),
@@ -117,6 +120,10 @@ def _numbers(ledger: Ledger, record: dict[str, Any], programs: dict[str, Any], l
         add(f"matched-x2-{key}", f"x2_at_establishment.{name}", *_counted(record["x2_at_establishment"][name]))
     value = record["nearer_recursion"]["pdi_nearer_share"]
     add("matched-pdi-nearer-share", "nearer_recursion.pdi_nearer_share", value, pct(value))
+    nearer = record["nearer_recursion"]
+    add("matched-recursions-differ", "nearer_recursion.months", *_counted(nearer["months"]))
+    add("matched-pdi-nearer", "nearer_recursion.pdi_nearer", *_counted(nearer["pdi_nearer"]))
+    _published_z(ledger, record["published_z"]["pdi"])
     metric = "pdi_f.published.pdsi_1895-2022_where_the_processes_differ"
     found = programs["pdi_f"]["published"]["pdsi_1895-2022_where_the_processes_differ"]
     add("matched-isolation-months", f"{metric}.months", *_counted(found["months"]), source=PROGRAMS)
@@ -128,6 +135,20 @@ def _numbers(ledger: Ledger, record: dict[str, Any], programs: dict[str, Any], l
             raise SystemExit(f"{index}: the longer record no longer gives the library's value in every month")
         metric = f"pdi_v2.record_cut_in_2022_then_extended.{index}.months"
         add(f"matched-extension-{index}", metric, *_counted(found["months"]), source=PROGRAMS)
+
+
+def _published_z(ledger: Ledger, found: dict[str, Any]) -> None:
+    """The months in which the product's own Z does not give its PDSI within the limit, early and late in the record."""
+    every, early, metric = found["all_months"], found["before_last_24_months"], "published_z.pdi"
+    within = every["within_0.025"]
+    ledger.add("matched-z-pdi-within", within, count(within), RECORD, f"{metric}.all_months.within_0.025")
+    outside, before = (row["months"] - row["within_0.025"] for row in (every, early))
+    for key, value, how in (
+        ("outside", outside, f"{metric}.all_months: months - within_0.025"),
+        ("outside-before", before, f"{metric}.before_last_24_months: months - within_0.025"),
+        ("outside-late", outside - before, f"{metric}: the first difference less the second"),
+    ):
+        ledger.derive(f"matched-z-pdi-{key}", value, count(value), [RECORD], how)
 
 
 def _calibration(ledger: Ledger, record: dict[str, Any], inputs: dict[str, Any]) -> None:

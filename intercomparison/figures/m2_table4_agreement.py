@@ -9,10 +9,44 @@ uses "same class" for the registered criterion on ``d``. Source: ``results/explo
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
-from _pipeline import PAIRS31, PAIRS_M2, RESULTS31, STAGE_LABELS, STUDY31, Ledger, pair_tex, pct, sig, slug, write_table
+from _pipeline import (
+    PAIRS31,
+    PAIRS_M2,
+    RESULTS31,
+    STAGE_LABELS,
+    STUDY31,
+    Ledger,
+    pair_tex,
+    pct,
+    rebuilt,
+    sig,
+    slug,
+    write_table,
+)
 
 INDICES = ("pdsi", "phdi", "pmdi")
+CATEGORY_RULE = RESULTS31 / "category-rule-v3.4.1.json"  # the same shares under the rule of the recursion study
+
+
+def _other_rule(ledger: Ledger, summary: dict[str, Any]) -> None:
+    """How far the other boundary rule would move a percentage of this table, as printed (post hoc, rebuilt arrays)."""
+    record = ledger.json(CATEGORY_RULE, STUDY31)
+    rebuilt(record, CATEGORY_RULE.name)
+    moves = []
+    for pair in PAIRS_M2:
+        if set(record["pairs"][pair]) != set(INDICES) & set(summary[pair]):
+            raise SystemExit(f"{CATEGORY_RULE.name} does not cover the indices of {pair}")
+        for index, rows in record["pairs"][pair].items():
+            drier, farther, values = rows["drier"], rows["farther_from_zero"], summary[pair][index]
+            for name in {"median_share", "median_same_class"} & {*values, *drier}:
+                if values.get(name) != drier.get(name):
+                    raise SystemExit(f"{CATEGORY_RULE.name} does not give the registered {name} of {pair}, {index}")
+                moves.append(abs(float(pct(farther[name])) - float(pct(drier[name]))))
+    largest = max(moves)
+    how = "largest change of a printed percentage between pairs.*.*.drier and farther_from_zero, in points"
+    ledger.derive("agree-category-rule-max-change", round(largest, 6), f"{largest:.1f}", [CATEGORY_RULE], how)
 
 
 def render(out: Path, ledger: Ledger) -> None:
@@ -48,3 +82,4 @@ def render(out: Path, ledger: Ledger) -> None:
         r"Pair & Index & Median MAE & Max $d$ & \shortstack[r]{Category\\change (\%)} & \shortstack[r]{Same category,\\nClimDiv (\%)} \\"
     ]
     write_table(out, "table4-agreement.tex", "p{4.6cm}lrrrr", head, body)
+    _other_rule(ledger, summary)

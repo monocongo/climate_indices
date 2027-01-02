@@ -1,9 +1,9 @@
-% budget: 3186
+% budget: 3347
 % Sources: tests/fixture/palmer_literature/README.md, VALIDATION.md, docs/research/reference-papers/pdi-f-fidelity.md, docs/research/reference-papers/palmer-comparison.md, docs/research/reference-papers/palmer-matched-inputs.md.
 % Figure 2 (#1895) and Table 5 use the stored post hoc pdi.f per-process results.
 % #1942 is the later build that isolates the pdi.f carry-over. The comparison on NCEI's inputs and the variants of JonKing93/pdsi are in palmer-matched-inputs.md.
 % "Rebuilt arrays" marks the results of #2050 (palmer-comparison.md, post hoc checks of 2027-01-01, and pdi-f-fidelity.md, section 4.5). Constants, calendar and latest months are from #2049 (palmer-matched-inputs.md, section 7).
-% ledger-allow: 1 2 3 3.4 12 24 100 0.001 1889 1887 1890 1891 1895 1900 1901 1930 1933 1934 1962 1998 2022 2023 2024 0.005 0.0051 0.00005 0.05 0.01 0.02 0.5 28 1633 1e-9 6.316 8.135
+% ledger-allow: 1 2 3 4 3.4 11 12 24 100 0.001 1889 1887 1890 1891 1895 1900 1901 1930 1933 1934 1962 1998 2022 2023 2024 0.005 0.0051 0.00005 0.05 0.01 0.02 0.5 -0.49 -0.50 2.00 -2.00 28 1633 1e-9 6.316 8.135
 \section{Verification and comparison with references}\label{sec:validation}
 We compare the standard path against four kinds of reference.
 Printed worked examples give stage-level evidence.
@@ -14,6 +14,13 @@ Tables~\ref{tab:implementations} and~\ref{tab:hypotheses} list the runs and the 
 For the divisional comparison the calibration period is \ledger{calibration-start}--\ledger{calibration-end}, the period that NCEI documents for its divisional product (\texttt{divisional-readme.txt}).
 Two results are numerically equivalent in a division when their largest absolute difference there is at most \ledger{perproc-tolerance}, with the same missing months; a hypothesis of agreement must hold in every division.
 Except in the registered names of Table~\ref{tab:hypotheses}, ``class'' and ``category'' mean only Palmer's drought and wet-spell categories.
+
+Palmer's eleven categories \citep[Table~11]{palmer1965} follow the absolute value of the index.
+Below 0.5 a month is near normal. On each side of zero, five categories start at 0.5, 1, 2, 3 and 4: incipient, mild, moderate, severe and extreme drought, and incipient wet spell, slightly, moderately, very and extremely wet.
+Palmer prints them with gaps, such as $-0.49$ to $-0.50$, so the rule for a value on a boundary is ours.
+Our main rule puts it in the category farther from zero: 2.00 is moderately wet and $-2.00$ is moderate drought. Section~\ref{sec:divergence} and the latest months below use this rule.
+The registered comparison puts it in the drier category, so 2.00 is slightly wet. Three sets of numbers in this section use the drier category: Table~\ref{tab:agreement}, the shares of months in the product's category, and the months in which the two configurations of \texttt{pdi.f} give different categories.
+In Table~\ref{tab:agreement} the main rule would change a printed percentage by at most \ledger{agree-category-rule-max-change} points (rebuilt arrays, explained below). For the two configurations we have no count under the main rule.
 
 Most registered outcomes were known in part before the runs.
 We had already measured that the two backends agree (H1b, H2c).
@@ -89,7 +96,7 @@ Counted from the formula run, the constants alone resolve \ledger{matched-consta
 Over the whole record the PDSI differs by more than 0.05 in \ledger{matched-late-pdsi} months and the PHDI in \ledger{matched-late-phdi}, all in the last two years, where the product follows the end-of-record rule of \texttt{pdi\_v2.f90}, not ours (Section~\ref{sec:implementation}).
 The last 24 months hold \ledger{matched-late-window} division-months, so the PDSI differs in \ledger{matched-late-share}\% of them, and by more than 1 in \ledger{matched-whole-pdsi-over-one} months.
 These months lie in \ledger{matched-late-pdsi-divisions} divisions, from \ledger{matched-late-first} to \ledger{matched-late-last}.
-The library's Palmer category is drier than the product's in \ledger{matched-late-drier}, wetter in \ledger{matched-late-wetter} and the same in \ledger{matched-late-same}; in \ledger{matched-late-opposite} one value is dry and the other wet (post hoc). In these counts a value on a category boundary belongs to the category farther from zero, as in Section~\ref{sec:divergence}.
+The library's Palmer category is drier than the product's in \ledger{matched-late-drier}, wetter in \ledger{matched-late-wetter} and the same in \ledger{matched-late-same}; in \ledger{matched-late-opposite} one value is dry and the other wet (post hoc).
 The \ledger{matched-late-phdi} PHDI months keep their category.
 NCEI's later program, \texttt{pdi\_v2.f90}, compiled unchanged with control files that we rebuilt, gives the product within 0.01 in all \ledger{matched-record-months} months of each index. NCEI has not said whether it is the operational program.
 
@@ -202,7 +209,7 @@ On NCEI's inputs its PDSI falls in the product's category in \ledger{jk-as-publi
 \end{table}
 
 \begin{table}[htbp]
-\caption{Final-index agreement. Category change is the percentage of months in which the two implementations give different Palmer categories. Same category, shown for product comparisons, is the percentage in the nClimDiv category. Both percentages are medians over divisions. In this section, except for the latest months, a value exactly on a category boundary counts in the drier category; in Section~\ref{sec:divergence} it counts in the category farther from zero. Values are classed without rounding, although nClimDiv has two decimals, and the nClimDiv rows use the registered inputs.}\label{tab:agreement}
+\caption{Final-index agreement. Category change is the percentage of months in which the two implementations give different Palmer categories. Same category, shown for product comparisons, is the percentage in the nClimDiv category. Both percentages are medians over divisions, with a value on a category boundary in the drier category. Values are classed without rounding, although nClimDiv has two decimals, and the nClimDiv rows use the registered inputs.}\label{tab:agreement}
 \footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table4-agreement.tex}
 \end{table}
