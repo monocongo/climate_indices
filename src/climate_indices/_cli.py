@@ -6,6 +6,7 @@ from typing import Any
 
 import dask
 import xarray as xr
+from dask.system import CPU_COUNT
 
 from climate_indices import compute
 
@@ -54,6 +55,43 @@ def _open_with_default_chunks(
 
     with dask.config.set({"array.chunk-size": DEFAULT_ARRAY_CHUNK_SIZE}):
         return opener(*args, **kwargs)
+
+
+def _worker_count(option: str, cpus: int) -> int:
+    """
+    Return the number of workers a ``--multiprocessing`` value stands for.
+
+    Args:
+        option: ``"single"``, ``"all_but_one"``, or ``"all"``.
+        cpus: number of CPUs available.
+
+    Returns:
+        The worker count, at least one: a one-CPU host's all-but-one count is zero.
+    """
+    if option == "single":
+        return 1
+    return cpus if option == "all" else max(1, cpus - 1)
+
+
+def _dask_workers(option: str) -> dask.config.set:
+    """
+    Apply a ``--multiprocessing`` value to the indices that compute through Dask.
+
+    ``"single"`` and ``"all"`` override a worker count the caller configured. The
+    default, ``"all_but_one"``, leaves it in place, since argparse does not record
+    whether the option was typed. CPUs are counted as Dask counts them, which
+    respects CPU affinity and container limits; ``multiprocessing.cpu_count()``
+    does not.
+
+    Args:
+        option: ``"single"``, ``"all_but_one"``, or ``"all"``.
+
+    Returns:
+        A context manager that restores the caller's Dask configuration on exit.
+    """
+    if option == "all_but_one" and dask.config.get("num_workers", None) is not None:
+        return dask.config.set({})
+    return dask.config.set(num_workers=_worker_count(option, CPU_COUNT))
 
 
 def _add_common_spi_arguments(

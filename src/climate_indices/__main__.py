@@ -5,8 +5,6 @@ from __future__ import annotations
 import argparse
 import logging
 import multiprocessing
-
-import dask
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -18,7 +16,12 @@ import numpy as np
 import xarray as xr
 
 from climate_indices import compute, energy, fire, flood, provenance, utils
-from climate_indices._cli import _add_common_spi_arguments, _open_with_default_chunks
+from climate_indices._cli import (
+    _add_common_spi_arguments,
+    _dask_workers,
+    _open_with_default_chunks,
+    _worker_count,
+)
 from climate_indices._cli_output import build_index_attrs, hdf5_engine, write_netcdf_atomic
 from climate_indices._cli_transport import (
     LATITUDE_ARRAY_KEY,
@@ -2946,21 +2949,14 @@ def process_climate_indices(
         # validate the arguments and determine the input type
         input_type = _validate_args(arguments)
 
-        if arguments.multiprocessing == "single":
-            processes = 1
-        elif arguments.multiprocessing == "all":
-            processes = multiprocessing.cpu_count()
-        else:  # default ("all_but_one")
-            processes = max(1, multiprocessing.cpu_count() - 1)
-
         # a fresh transport per invocation, so result storage retained from an
         # earlier invocation in this process (with a possibly incompatible
         # shape) is never reused
-        transport = Transport(processes)
+        transport = Transport(_worker_count(arguments.multiprocessing, multiprocessing.cpu_count()))
 
-        # apply the same worker limit to Dask-backed xarray indices as well as
+        # apply the worker limit to the Dask-backed xarray indices as well as
         # the multiprocessing.Pool indices driven through Transport
-        with dask.config.set({"num_workers": processes}):
+        with _dask_workers(arguments.multiprocessing):
             # run every index behind the --index value, in pipeline order
             for handler in _handlers_for_index(arguments.index):
                 handler.run(arguments, input_type, transport)

@@ -1,4 +1,3 @@
-from pathlib import Path
 """Tests for the CLI's per-index registrations in ``climate_indices.__main__``.
 
 Each ``--index`` value maps onto a pipeline of registered indices, and each
@@ -10,13 +9,14 @@ through monkeypatched dispatch.
 
 import argparse
 import logging
+from pathlib import Path
 
 import numpy as np
 import pytest
 import xarray as xr
 
 from climate_indices import __main__ as cli_main
-from climate_indices import _cli_transport, compute
+from climate_indices import _cli, _cli_transport, compute
 from climate_indices.__main__ import DatasetLayout
 from climate_indices.drought import indices
 
@@ -588,28 +588,45 @@ def test_a_replaced_inputs_file_keeps_its_mutual_exclusion_message():
     assert str(error.value) == "Both precipitation and PE files were specified, only one of these should be provided"
 
 
+@pytest.mark.parametrize(
+    ("configured", "mode", "processes", "dask_workers"),
+    [
+        (None, "single", 1, 1),
+        (None, "all_but_one", 7, 3),
+        (None, "all", 8, 4),
+        # a configured Dask worker count yields only to 'single' and 'all'
+        (2, "single", 1, 1),
+        (2, "all_but_one", 7, 2),
+        (2, "all", 8, 4),
+    ],
+)
 def test_process_climate_indices_applies_multiprocessing_to_dask_num_workers(
     monkeypatch: pytest.MonkeyPatch,
+    configured: int | None,
+    mode: str,
+    processes: int,
+    dask_workers: int,
 ) -> None:
     """--multiprocessing sets dask num_workers for xarray/Dask-backed CLI indices (#2088)."""
     import dask
 
-    observed_workers: list[int | None] = []
+    observed: list[tuple[int, int | None]] = []
 
     class _FakeHandler:
-        def run(self, arguments: argparse.Namespace, input_type: object, transport: object) -> None:
-            observed_workers.append(dask.config.get("num_workers", None))
+        def run(self, arguments: argparse.Namespace, input_type: object, transport: _cli_transport.Transport) -> None:
+            observed.append((transport.processes, dask.config.get("num_workers", None)))
 
     monkeypatch.setattr(cli_main, "_validate_args", lambda _args: "daily")
     monkeypatch.setattr(cli_main, "_handlers_for_index", lambda _idx: (_FakeHandler(),))
+    # Dask may use fewer CPUs than the host has, e.g. under a container limit
     monkeypatch.setattr(cli_main.multiprocessing, "cpu_count", lambda: 8)
+    monkeypatch.setattr(_cli, "CPU_COUNT", 4)
 
-    prior = dask.config.get("num_workers", None)
-    for mode, expected in [("single", 1), ("all_but_one", 7), ("all", 8)]:
-        observed_workers.clear()
+    with dask.config.set(num_workers=configured):
         cli_main.process_climate_indices(argparse.Namespace(index="api", multiprocessing=mode))
-        assert observed_workers == [expected]
-        assert dask.config.get("num_workers", None) == prior
+        assert dask.config.get("num_workers", None) == configured
+
+    assert observed == [(processes, dask_workers)]
 
 
 def test_cli_api_multiprocessing_single_uses_one_dask_thread(tmp_path: Path) -> None:
