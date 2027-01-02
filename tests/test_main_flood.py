@@ -9,9 +9,11 @@ precipitation input, or take a PE file in its place.
 
 import argparse
 
+import dask
 import numpy as np
 import pytest
 import xarray as xr
+from dask.callbacks import Callback
 
 from climate_indices import __main__ as cli_main
 from climate_indices import _cli, compute, flood
@@ -573,6 +575,38 @@ class TestFloodProcessing:
 
         with xr.open_dataset(tmp_path / f"out_{index}.nc", engine="h5netcdf") as dataset:
             assert dataset[index].encoding["chunksizes"] == (2, 3, 500)
+
+    @pytest.mark.parametrize(("option", "workers"), [("single", 1), ("all_but_one", 3), ("all", 4)])
+    def test_multiprocessing_sets_the_dask_worker_count(self, monkeypatch, tmp_path, option, workers):
+        precipitation, _ = _LAYOUTS["lat_lon_time"]()
+        path = tmp_path / "grid.nc"
+        precipitation.to_netcdf(path)
+        monkeypatch.setattr(_cli, "CPU_COUNT", 4)
+        # one chunk per cell, so there is work for more threads than the option allows
+        monkeypatch.setattr(_cli, "DEFAULT_ARRAY_CHUNK_SIZE", "1 B")
+        counts, threads = set(), set()
+        record = Callback(
+            start=lambda dsk: counts.add(dask.config.get("num_workers")),
+            posttask=lambda key, result, dsk, state, worker: threads.add(worker),
+        )
+
+        # no configured worker count, whatever the host's environment sets
+        with dask.config.set(num_workers=None), record:
+            cli_main.process_climate_indices(
+                _flood_arguments(
+                    "api",
+                    netcdf_precip=str(path),
+                    output_file_base=str(tmp_path / "out"),
+                    multiprocessing=option,
+                )
+            )
+            # the caller's own configuration is restored
+            assert dask.config.get("num_workers") is None
+
+        assert 1 <= len(threads) <= workers
+        assert counts == {workers}
+        with xr.open_dataset(tmp_path / "out_api.nc") as dataset:
+            np.testing.assert_allclose(dataset["api"].values, _expected("api", precipitation).values, equal_nan=True)
 
 
 class TestFloodRegistration:
