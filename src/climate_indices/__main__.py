@@ -2972,7 +2972,7 @@ if __name__ == "__main__":
 
     # Under "python -m climate_indices" the functions above belong to the module
     # "__main__", which spawn and forkserver workers do not load for a package, so
-    # they could not unpickle the index functions and the pool would wait forever.
+    # they could not unpickle the index functions and the command would fail.
     # The same functions imported by package name are importable in every worker.
     # A file that is run by its path has no __spec__. Workers load that file, so it
     # keeps its own main, even when another copy of the package is installed.

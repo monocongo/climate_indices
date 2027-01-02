@@ -44,7 +44,7 @@ _LATITUDES = [25.0, 35.0]
 _LONGITUDES = [250.0, 260.0]
 
 # Runs the package as "python -m climate_indices" does, but always with two spawn workers:
-# fork workers inherit "__main__", and a one-CPU host uses no worker, so both hide the hang.
+# fork workers inherit "__main__", and a one-CPU host uses no worker, so both hide the failure.
 _MODULE_LAUNCHER = """
 import multiprocessing
 import runpy
