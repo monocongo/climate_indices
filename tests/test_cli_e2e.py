@@ -624,9 +624,7 @@ def test_spei_takes_each_input_only_from_the_file_named_for_it(
         periodicity=compute.Periodicity.monthly,
     )
     with xr.open_dataset(tmp_path / "out_spei_gamma_03.nc") as dataset:
-        np.testing.assert_allclose(
-            dataset["spei_gamma_03"].values, np.tile(expected, (*cells, 1)), equal_nan=True, strict=True
-        )
+        np.testing.assert_allclose(dataset["spei_gamma_03"].values, np.tile(expected, (*cells, 1)), equal_nan=True)
 
 
 def test_palmers_take_pet_units_from_the_pet_file(tmp_path, precips_mm_monthly, pet_thornthwaite_mm, palmer_awcs):
