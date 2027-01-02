@@ -115,7 +115,9 @@ The options are described below:
 * - multiprocessing
   - Valid values are 'all' (uses all available CPUs), 'single' (uses a single CPU), or 'all_but_one' (uses all CPUs minus one, and at least one). Default value is 'all_but_one'.
 
-    For 'spi', 'spei', 'pnp', 'pet', 'palmers', 'scaled', and 'all' this sets the number of worker processes. The other indices compute through Dask, where it sets the number of Dask workers, which are threads by default.
+    For 'spi', 'spei', 'pnp', 'pet', 'palmers', 'scaled', and 'all' this sets the number of worker processes, and the number of Dask workers that read the input. The other indices read and compute through Dask, so it sets only the number of Dask workers. Dask workers are threads by default.
+
+    Worker processes are counted from all CPUs of the host. Dask workers are counted from the CPUs the command may use, so a container's CPU limit or a CPU affinity mask lowers only their number.
 
     A Dask worker count you configured, for example with the **DASK_NUM_WORKERS** environment variable, is kept under 'all_but_one' and overridden by 'single' and 'all'.
 ```
