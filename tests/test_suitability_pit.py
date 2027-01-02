@@ -4,13 +4,14 @@ import dataclasses
 import functools
 import warnings
 
+import dask
 import numpy as np
 import pandas as pd
 import pytest
 import scipy.stats
 import xarray as xr
 
-from climate_indices import _distributions, compute, fit_diagnostics, provenance, spi, suitability
+from climate_indices import _distributions, compute, fit_diagnostics, provenance, spi, standardized_index, suitability
 from climate_indices.drought import indices
 from climate_indices.exceptions import BetaFeatureWarning, ClimateIndicesWarning, InvalidArgumentError
 from climate_indices.vocabulary import Distribution
@@ -544,6 +545,81 @@ def test_xarray_retains_primary_coordinates_and_records_diagnostic_metadata():
     )
     assert "long_name" not in result.n_valid.attrs
     assert result.n_valid.attrs[provenance.PROVENANCE_ATTR] == result.attrs[provenance.PROVENANCE_ATTR]
+
+
+def _index_output(output_scale):
+    """Return real index output on ``output_scale``, restricted to the [0, 1] that no value check can reject."""
+    times = pd.date_range(f"{START}-01-01", periods=40 * 12, freq="MS")
+    rain = xr.DataArray(
+        np.random.default_rng(0).gamma(2, 45, times.size), dims="time", coords={"time": times}, attrs={"units": "mm"}
+    )
+    score = standardized_index(
+        rain, scale=3, distribution=Distribution.gamma, periodicity=MONTHLY, output_scale=output_scale
+    )
+    # the scale is only in the provenance record; a hand-set attribute would hide that from these tests
+    assert "output_scale" not in score.attrs
+    return score.where((score >= 0) & (score <= 1))
+
+
+def _forbid_compute(*args, **kwargs):
+    raise AssertionError("the scale check must not compute a Dask input")
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize("output_scale", ["normal", "bounded"])
+def test_xarray_refuses_index_output_recorded_on_another_scale(output_scale, lazy):
+    score = _index_output(output_scale)
+    if lazy:
+        score = score.chunk({"time": -1})
+    with (
+        dask.config.set(scheduler=_forbid_compute),
+        pytest.raises(
+            InvalidArgumentError,
+            match=f"^probabilities must be on the probability scale, .*output_scale='{output_scale}'",
+        ) as caught,
+    ):
+        suitability.pit_uniformity(score, 3, distribution=Distribution.gamma)
+    assert caught.value.argument_name == "probabilities"
+    assert caught.value.argument_value == repr(output_scale)
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+def test_xarray_accepts_index_output_recorded_as_a_probability(lazy):
+    score = _index_output("probability")
+    expected = _pit(score.values, 3, distribution=Distribution.gamma)
+    if lazy:
+        score = score.chunk({"time": -1})
+    actual = suitability.pit_uniformity(score, 3, distribution=Distribution.gamma)
+    assert (actual.ks_statistic.chunks is not None) == lazy
+    np.testing.assert_array_equal(actual.ks_statistic, expected.ks_statistic)
+
+
+def test_xarray_scale_attribute_overrides_the_provenance_record():
+    score = _index_output("bounded")
+    with xr.set_options(keep_attrs=True):  # the default for arithmetic differs between xarray versions
+        converted = (score + 1) / 2
+    with pytest.raises(InvalidArgumentError, match=r'set probabilities\.attrs\["output_scale"\] = "probability"'):
+        suitability.pit_uniformity(converted, 3, distribution=Distribution.gamma)
+    converted.attrs["output_scale"] = "probability"
+    suitability.pit_uniformity(converted, 3, distribution=Distribution.gamma)
+    contradicted = _index_output("probability").assign_attrs(output_scale="normal")
+    with pytest.raises(InvalidArgumentError, match="output_scale='normal'"):
+        suitability.pit_uniformity(contradicted, 3, distribution=Distribution.gamma)
+
+
+def test_xarray_refuses_a_malformed_provenance_record_unless_the_scale_is_declared():
+    score = _index_output("probability").assign_attrs({provenance.PROVENANCE_ATTR: "{not json"})
+    with pytest.raises(InvalidArgumentError, match=provenance.PROVENANCE_ATTR) as caught:
+        suitability.pit_uniformity(score, 3, distribution=Distribution.gamma)
+    assert caught.value.argument_name == "probabilities"
+    score.attrs["output_scale"] = "probability"
+    suitability.pit_uniformity(score, 3, distribution=Distribution.gamma)
+
+
+def test_scale_is_unchecked_without_metadata():
+    score = _index_output("normal")
+    suitability.pit_uniformity(score.drop_attrs(), 3, distribution=Distribution.gamma)
+    _pit(score.values, 3, distribution=Distribution.gamma)
 
 
 def test_daily_calendar_scores_only_observed_dates():

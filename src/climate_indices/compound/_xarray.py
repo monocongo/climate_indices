@@ -284,7 +284,7 @@ def _harmonize_block(
     )
 
 
-def _own_scale(name: str, array: xr.DataArray, remedy: str) -> Any:
+def _own_scale(claim: str, array: xr.DataArray, argument_name: str, remedy: str) -> Any:
     """Return the output scale an input's metadata names: its attribute, else its provenance record, else None."""
     declared = array.attrs.get("output_scale")
     if declared is not None:
@@ -295,32 +295,49 @@ def _own_scale(name: str, array: xr.DataArray, remedy: str) -> Any:
             raise TypeError(f"parameters is not a JSON object: {type(parameters).__name__}")
     except (TypeError, ValueError) as exc:
         raise InvalidArgumentError(
-            f"inputs[{name!r}] is declared a probability, but its {PROVENANCE_ATTR} attribute is malformed, so its "
+            f"{claim}, but its {PROVENANCE_ATTR} attribute is malformed, so its "
             f"output scale cannot be checked. {remedy}",
-            argument_name="inputs",
+            argument_name=argument_name,
         ) from exc
     return parameters.get("output_scale")
+
+
+def _check_probability_scale(
+    label: str, claim: str, array: xr.DataArray, *, argument_name: str, scale_argument: str | None = None
+) -> None:
+    """Reject a probability input whose own metadata says it holds another scale.
+
+    ``label`` is the expression that names the input in the remedy, and ``claim`` opens the message by saying
+    why the input has to be a probability. ``scale_argument`` is the argument that declares the scale, if any.
+    """
+    remedy = (
+        'Request output_scale="probability" upstream or, if the values are already converted to probabilities, '
+        f'set {label}.attrs["output_scale"] = "probability".'
+    )
+    declared = _own_scale(claim, array, argument_name, remedy)
+    # a file's attribute can be an array, and `in` cannot compare one that does not hold a single value
+    unusable = isinstance(declared, np.ndarray) and declared.size != 1
+    if unusable or declared not in (None, "probability"):
+        raise InvalidArgumentError(
+            f"{claim}, but its metadata says output_scale="
+            f"{reprlib.repr(declared)}: a z-score inside [0, 1] cannot be detected numerically. {remedy}",
+            argument_name=scale_argument or argument_name,
+            argument_value=reprlib.repr(declared) if scale_argument is None else repr("probability"),
+            valid_values="probability inputs whose metadata names output_scale='probability' or no output_scale",
+        )
 
 
 def _check_probability_scales(inputs: Mapping[str, xr.DataArray], input_scale: Mapping[str, InputScale]) -> None:
     """Reject a declared probability whose own metadata says it holds another scale."""
     for name, array in inputs.items():
-        if input_scale[name] != "probability":
-            continue
-        remedy = (
-            'Request output_scale="probability" upstream or, if the values are already converted to probabilities, '
-            f'set inputs[{name!r}].attrs["output_scale"] = "probability".'
-        )
-        declared = _own_scale(name, array, remedy)
-        # a file's attribute can be an array, and `in` cannot compare one that does not hold a single value
-        unusable = isinstance(declared, np.ndarray) and declared.size != 1
-        if unusable or declared not in (None, "probability"):
-            raise InvalidArgumentError(
-                f"inputs[{name!r}] is declared a probability, but its metadata says output_scale="
-                f"{reprlib.repr(declared)}: a z-score inside [0, 1] cannot be detected numerically. {remedy}",
-                argument_name="input_scale",
-                argument_value=repr(input_scale[name]),
-                valid_values="probability inputs whose metadata names output_scale='probability' or no output_scale",
+        if input_scale[name] == "probability":
+            label = f"inputs[{name!r}]"
+            _check_probability_scale(
+                label,
+                f"{label} is declared a probability",
+                array,
+                argument_name="inputs",
+                scale_argument="input_scale",
             )
 
 

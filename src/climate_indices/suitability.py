@@ -49,6 +49,7 @@ from climate_indices._calibration_period import (
 from climate_indices.compound import compound_events
 from climate_indices.compound._events import _validated_runs
 from climate_indices.compound._harmonize import Cadence
+from climate_indices.compound._xarray import _check_probability_scale
 from climate_indices.drought import indices as _indices
 from climate_indices.exceptions import (
     BetaFeatureWarning,
@@ -2486,7 +2487,12 @@ def pit_uniformity(
             ``(years, periods)`` array, or ``(time, *cells)`` array. Daily NumPy
             input uses 366 calendar positions per year. A DataArray uses its
             Gregorian coordinates, starts in January (January 1 for daily),
-            and counts only observed leap days.
+            and counts only observed leap days. A DataArray whose ``output_scale``
+            attribute or, without one, provenance record names another scale is
+            rejected. After you convert values to probabilities yourself, set
+            ``probabilities.attrs["output_scale"] = "probability"``. NumPy input and
+            a DataArray with no recorded scale are checked only for the range
+            ``[0, 1]``, which a z-score can also lie in.
         scale: The source index's Timescale, in steps. No aggregation is applied.
         distribution: The continuous family that produced the probabilities.
             Empirical and beta outputs are unsupported.
@@ -2554,7 +2560,9 @@ def pit_uniformity(
 
     Raises:
         ValueError: A mixed-CDF probability contradicts its point-mass mask.
-        InvalidArgumentError: Invalid distributions, options, or probability inputs.
+        InvalidArgumentError: Invalid distributions, options, or probability inputs,
+            including a DataArray whose metadata names another output scale or, without
+            an ``output_scale`` attribute, whose provenance record is malformed.
     """
     warnings.warn(_BETA_MESSAGE, BetaFeatureWarning, stacklevel=2)
     # a table family with no likelihood (empirical, beta) has no density to score; normal and t hold one
@@ -2572,6 +2580,12 @@ def pit_uniformity(
     if isinstance(probabilities, xr.DataArray):
         if not probabilities.size:
             raise ValueError("probabilities must be a nonempty array with a time axis.")
+        _check_probability_scale(
+            "probabilities",
+            "probabilities must be on the probability scale",
+            probabilities,
+            argument_name="probabilities",
+        )
         _validate_time_axis(probabilities, time_dim)
         first, last = _infer_calibration_period(probabilities[time_dim])
         if data_start_year is not None and data_start_year != first:
