@@ -1383,11 +1383,10 @@ process_climate_indices --index spi --periodicity monthly --netcdf_precip precip
     --chunksizes input
 ```
 
-A coordinate of the output, such as `time`, keeps the compression that it has in the input, except for
-filters that the output writer does not support. Such a coordinate is written without compression, and its
-values do not change. This applies to zstd, szip, bzip2 and blosc with `--pack` and `--chunksizes input`,
-which write with `h5netcdf` if `h5py` is installed. It applies to blosc with any option, and to every
-filter that `h5py` reads through an HDF5 plugin.
+A coordinate of the output, such as `time`, keeps the zlib compression that it has in the input. A
+coordinate that the input compresses with zstd, szip, bzip2 or blosc can be written without compression,
+because the output writer does not support every filter. This depends on the installed libraries and on
+the options. The values of the coordinate do not change.
 
 The command line opens the input files itself, so rechunking a dataset in Python
 does not affect it. To change how the computation is chunked, use the Python API
