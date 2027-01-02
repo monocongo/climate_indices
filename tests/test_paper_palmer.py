@@ -72,19 +72,19 @@ def test_count_takes_prose_and_leaves_markup(text: str, words: int) -> None:
     assert wordcount.count(text=text) == words
 
 
-def test_a_section_over_budget_and_budgets_over_the_limit_are_reported(tmp_path: Path) -> None:
+def test_a_section_over_budget_or_without_a_budget_is_reported(tmp_path: Path) -> None:
     (tmp_path / "a.tex").write_text("% budget: 2\none two three\n", encoding="utf-8")
     (tmp_path / "b.tex").write_text("no budget line\n", encoding="utf-8")
-    rows, problems = wordcount.report(tmp_path, limit=1)
+    rows, problems = wordcount.report(tmp_path)
     assert rows == [("a.tex", 3, 2)]
-    assert problems == ["a.tex: 3 words, budget 2", "b.tex: no '% budget: N' line", "budgets total 2, limit 1"]
+    assert problems == ["a.tex: 3 words, budget 2", "b.tex: no '% budget: N' line"]
 
 
-def test_the_budget_sum_leaves_out_the_availability_statement(tmp_path: Path) -> None:
-    (tmp_path / "a.tex").write_text("% budget: 10\nText.\n", encoding="utf-8")
-    (tmp_path / "availability.tex").write_text("% budget: 5\nText.\n", encoding="utf-8")
-    assert wordcount.report(tmp_path, limit=10)[1] == []
-    assert wordcount.report(tmp_path, limit=9)[1] == ["budgets total 10, limit 9"]
+def test_the_guide_leaves_out_the_availability_statement() -> None:
+    rows = [("a.tex", 8, 10), ("availability.tex", 5, 5)]
+    assert wordcount.over_guide(rows, limit=10) == []
+    assert wordcount.over_guide(rows, limit=9) == ["budgets total 10, guide 9"]
+    assert wordcount.over_guide(rows, limit=7) == ["body total 8, guide 7", "budgets total 10, guide 7"]
 
 
 def test_a_directory_with_no_budgeted_sections_is_a_failure(tmp_path: Path) -> None:
@@ -100,8 +100,6 @@ def test_the_manuscript_is_within_its_budgets() -> None:
     rows, problems = wordcount.report()
     assert problems == []
     assert len(rows) == 13
-    # README.md: "The budgets sum to 7,500 words"; the availability statement is outside the limit.
-    assert sum(budget for name, _, budget in rows if name != "availability.tex") == 7500
 
 
 def test_committed_manuscript_passes_word_count_gates() -> None:
@@ -187,14 +185,30 @@ def test_abstract_and_statement_rules(
     assert problem in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(("words", "status"), [(7500, 0), (7501, 1)])
-def test_body_limit_leaves_out_the_availability_statement(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, words: int, status: int
+@pytest.mark.parametrize(("words", "warning"), [(7500, ""), (7501, "warning: body total 7501, guide 7500\n")])
+def test_a_body_over_the_guide_warns_and_passes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    words: int,
+    warning: str,
 ) -> None:
     monkeypatch.setattr(wordcount, "SECTIONS", tmp_path / "sections")
-    monkeypatch.setattr(wordcount, "report", lambda: ([("a.tex", words, 9000), ("availability.tex", 100, 250)], []))
+    monkeypatch.setattr(wordcount, "report", lambda: ([("a.tex", words, 7500), ("availability.tex", 100, 250)], []))
     (tmp_path / "main.tex").write_text("\\statement S.\n\\abstract{Short abstract.}")
-    assert wordcount.main() == status
+    assert wordcount.main() == 0
+    assert capsys.readouterr().err == warning
+
+
+def test_a_warning_does_not_hide_a_problem(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    problem = "a.tex: 7501 words, budget 7500"
+    monkeypatch.setattr(wordcount, "SECTIONS", tmp_path / "sections")
+    monkeypatch.setattr(wordcount, "report", lambda: ([("a.tex", 7501, 7500)], [problem]))
+    (tmp_path / "main.tex").write_text("\\statement S.\n\\abstract{Short abstract.}")
+    assert wordcount.main() == 1
+    assert capsys.readouterr().err == f"warning: body total 7501, guide 7500\n{problem}\n"
 
 
 def test_abstract_ignores_comment_only_lines() -> None:

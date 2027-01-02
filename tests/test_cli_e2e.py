@@ -7,12 +7,21 @@ the way a user invokes them. Expected values come from calling the library
 functions directly on the same fixture arrays, so a dispatch or reshape
 mistake cannot pass by comparing the CLI against itself.
 
+Two tests of how ``__main__.py`` is started are exceptions. The ``python -m`` test
+needs a new interpreter, so it starts a subprocess, and it compares the output
+with an in-process run, which the other tests compare with the library. The test
+of a file run by its path reads only the ``--help`` text.
+
 The Palmers test is the end-to-end regression guard for the historical
 ``--index palmers`` dispatch bug documented in ``tests/test_main_palmers.py``:
 before the fix, ``_parallel_process()`` raised ``ValueError`` for every CLI
 Palmers invocation and wrote no output.
 """
 
+import inspect
+import runpy
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +42,17 @@ _CALIBRATION_END_YEAR = 2010
 _DIVISION = "0101"
 _LATITUDES = [25.0, 35.0]
 _LONGITUDES = [250.0, 260.0]
+
+# Runs the package as "python -m climate_indices" does, but always with two spawn workers:
+# fork workers inherit "__main__", and a one-CPU host uses no worker, so both hide the hang.
+_MODULE_LAUNCHER = """
+import multiprocessing
+import runpy
+
+multiprocessing.set_start_method("spawn")
+multiprocessing.cpu_count = lambda: 2
+runpy.run_module("climate_indices", run_name="__main__", alter_sys=True)
+"""
 
 
 def _months(periods: int):
@@ -155,6 +175,60 @@ def test_timeseries_spi_matches_in_process_computation(tmp_path, precips_mm_mont
     )
     with xr.open_dataset(tmp_path / "spi_timeseries_spi_gamma_06.nc") as dataset:
         np.testing.assert_allclose(dataset["spi_gamma_06"].values, expected, equal_nan=True)
+
+
+def test_module_entry_point_finishes_with_worker_processes(tmp_path, precips_mm_monthly):
+    """``python -m climate_indices`` sends its workers functions that they can import.
+
+    Before the fix, a spawn or forkserver worker could not find the index function in
+    its own ``__main__``, so the task was lost and the command waited forever.
+    """
+    values = precips_mm_monthly.reshape(-1)
+    grid = np.stack([values, values[::-1], values * 2.0, values + 1.0]).reshape(2, 2, -1)
+    precip_path = tmp_path / "precip.nc"
+    _write_grid(precip_path, grid)
+    main(_spi_arguments(precip_path, tmp_path / "single"))
+
+    arguments = _spi_arguments(precip_path, tmp_path / "module")
+    arguments[arguments.index("single")] = "all"
+    # A file instead of a pipe: after a timeout, leftover workers would keep a pipe open.
+    log_path = tmp_path / "module.log"
+    with log_path.open("wb") as log:
+        try:
+            returncode = subprocess.run(
+                [sys.executable, "-c", _MODULE_LAUNCHER, *arguments],
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                timeout=180,
+                check=False,
+            ).returncode
+        except subprocess.TimeoutExpired:
+            returncode = None
+
+    assert returncode == 0, f"{returncode=}\n{log_path.read_text(errors='replace')[-4000:]}"
+    for distribution in _SPI_DISTRIBUTIONS:
+        name = f"spi_{distribution.value}_06"
+        with (
+            xr.open_dataset(tmp_path / f"single_{name}.nc") as single,
+            xr.open_dataset(tmp_path / f"module_{name}.nc") as module,
+        ):
+            np.testing.assert_array_equal(module[name].values, single[name].values)
+
+
+def test_file_run_by_its_path_keeps_its_own_main(tmp_path, monkeypatch, capsys):
+    """Running a copy of ``__main__.py`` by its path runs that copy, not the installed package."""
+    source = Path(inspect.getfile(main)).read_text(encoding="utf-8")
+    edited = source.replace("argparse.ArgumentParser()", 'argparse.ArgumentParser(prog="edited-copy")')
+    assert edited != source
+    copy = tmp_path / "__main__.py"
+    copy.write_text(edited, encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", [str(copy), "--help"])
+
+    with pytest.raises(SystemExit):
+        runpy.run_path(str(copy), run_name="__main__")
+
+    assert "edited-copy" in capsys.readouterr().out
 
 
 def test_pack_flag_is_opt_in_and_packs_spi_to_int16(tmp_path, precips_mm_monthly):

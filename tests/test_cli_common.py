@@ -4,6 +4,7 @@ import argparse
 
 import dask
 import numpy as np
+import pytest
 import xarray as xr
 
 from climate_indices import _cli, compute
@@ -70,6 +71,11 @@ def test_configured_chunk_size_overrides_the_default(monkeypatch, tmp_path):
             assert len(opened["precip"].chunks[1]) > 1
             assert len(opened["precip"].chunks[2]) > 1
             assert dask.config.get("array.chunk-size") == "1 kB"
+
+
+@pytest.mark.parametrize("option", ["single", "all_but_one", "all"])
+def test_one_cpu_host_keeps_one_worker(option):
+    assert _cli._worker_count(option, 1) == 1
 
 
 def test_common_arguments_parse():

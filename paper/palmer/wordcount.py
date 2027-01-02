@@ -1,9 +1,10 @@
 """Word count of each section of the Palmer manuscript against its budget (REFIMPL-42, issue 1644).
 
-    uv run python paper/palmer/wordcount.py     # prints the table; exit 1 if anything is over
+    uv run python paper/palmer/wordcount.py     # prints the table; exit 1 on a problem, 0 on a warning
 
-Each ``sections/*.tex`` file gives its budget on a ``% budget: N`` line. The budgets must fit
-``LIMIT``, the journal's length limit for body text, acknowledgments and appendixes. The abstract,
+Each ``sections/*.tex`` file gives its budget on a ``% budget: N`` line, and a section over it is a
+problem. ``LIMIT`` is a guide for body text, acknowledgments and appendixes until the journal's rule
+is confirmed: budgets or a body over it give a warning. The abstract,
 availability statement, captions, tables, figures and references are outside it. The availability
 statement has a budget of its own that the sum leaves out. Display equations are not counted, and a
 citation counts as three words for each key.
@@ -62,7 +63,7 @@ def count(text: str) -> int:
     return len(WORD.findall(COMMAND.sub(" ", ONE_WORD.sub(" x ", SILENT.sub(" ", text)))))
 
 
-def report(sections: Path = SECTIONS, limit: int = LIMIT) -> tuple[list[tuple[str, int, int]], list[str]]:
+def report(sections: Path = SECTIONS) -> tuple[list[tuple[str, int, int]], list[str]]:
     """One ``(file, words, budget)`` row per section, and one message per problem."""
     rows, problems = [], []
     for path in sorted(sections.glob("*.tex")):
@@ -74,11 +75,24 @@ def report(sections: Path = SECTIONS, limit: int = LIMIT) -> tuple[list[tuple[st
         rows.append((path.name, count(text), int(budget.group(1))))
         if rows[-1][1] > rows[-1][2]:
             problems.append(f"{path.name}: {rows[-1][1]} words, budget {rows[-1][2]}")
-    if not rows:  # a missing or budget-less section set must fail, not pass both gates
+    if not rows:  # a missing or budget-less section set must fail, not pass the gate
         problems.append(f"no sections with a '% budget: N' line in {sections}")
-    if (total := sum(row[2] for row in rows if row[0] != OUTSIDE_LIMIT)) > limit:
-        problems.append(f"budgets total {total}, limit {limit}")
     return rows, problems
+
+
+def over_guide(rows: list[tuple[str, int, int]], limit: int = LIMIT) -> list[str]:
+    """Warn about a body or budgets over the guide, without the availability statement.
+
+    Args:
+        rows: One ``(file, words, budget)`` row per section, as ``report`` returns them.
+        limit: The number of words that the body and the budgets may reach without a warning.
+
+    Returns:
+        One message for each total over ``limit``, the body first; empty when both fit.
+    """
+    inside = [row for row in rows if row[0] != OUTSIDE_LIMIT]
+    totals = {"body": sum(words for _, words, _ in inside), "budgets": sum(budget for *_, budget in inside)}
+    return [f"{name} total {total}, guide {limit}" for name, total in totals.items() if total > limit]
 
 
 def abstract(text: str) -> str:
@@ -110,7 +124,7 @@ def main() -> int:
         print(f"{words:6d} / {budget:<6d} {name}")
     inside = [row for row in rows if row[0] != OUTSIDE_LIMIT]
     body = sum(words for _, words, _ in inside)
-    print(f"{body:6d} / {sum(row[2] for row in inside):<6d} total without {OUTSIDE_LIMIT} (limit {LIMIT})")
+    print(f"{body:6d} / {sum(row[2] for row in inside):<6d} total without {OUTSIDE_LIMIT} (guide {LIMIT})")
     main_text = (SECTIONS.parent / "main.tex").read_text(encoding="utf-8")
     summary = abstract(main_text)
     length = count(summary)
@@ -118,14 +132,14 @@ def main() -> int:
     print(
         f"JHM estimates  body {body}/{LIMIT}  abstract {length}/{ABSTRACT_LIMIT}  significance {significance}/{STATEMENT_LIMIT}"
     )
-    if body > LIMIT:
-        problems.append("JHM body over limit")
     if not 0 < length <= ABSTRACT_LIMIT:
         problems.append("abstract empty or over limit")
     if not 0 < significance <= STATEMENT_LIMIT:
         problems.append("significance statement empty or over limit")
     if re.search(r"\\(?:\w*cite\w*|footnote|url|href|hyperref)|\\par\b|https?://|\n\s*\n", summary):
         problems.append("abstract must be one paragraph without citations, links or footnotes")
+    for warning in over_guide(rows):
+        print(f"warning: {warning}", file=sys.stderr)
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0
