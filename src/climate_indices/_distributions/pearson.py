@@ -499,7 +499,9 @@ def _continuous_usable(parameters: Mapping[str, np.ndarray]) -> np.ndarray:
     locs, scales, skews = parameters["loc"], parameters["scale"], parameters["skew"]
     # an unfitted step is reported as all-zero parameters
     result: np.ndarray = ~((locs == 0) & (scales == 0) & (skews == 0))
-    result &= np.isfinite(locs) & np.isfinite(scales) & np.isfinite(skews) & (scales > 0)
+    # the CDF's gamma shape is 4 / skew**2, so a skew whose square overflows leaves it NaN inside the support
+    with np.errstate(over="ignore"):
+        result &= np.isfinite(locs) & np.isfinite(scales) & np.isfinite(skews * skews) & (scales > 0)
     return result
 
 

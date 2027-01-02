@@ -479,6 +479,15 @@ def test_pearson_cdf_skips_the_kernel_gate_outside_the_ignore_policy(monkeypatch
     assert gate_calls
 
 
+@pytest.mark.parametrize("skew", [1e200, -1e200])
+def test_a_pearson_skew_the_cdf_cannot_score_is_not_usable(skew: float) -> None:
+    """The gamma shape ``4 / skew**2`` underflows to zero, and the CDF is NaN inside the support (#2099)."""
+    parameters = {key: np.asarray(value) for key, value in {**_PEARSON, "prob_zero": 0.0, "skew": skew}.items()}
+    inside = parameters["loc"] + np.sign(skew)
+    assert np.isnan(pearson_family.cdf(np.atleast_1d(inside), parameters)).all()
+    assert not pearson_family.usable(parameters).any()
+
+
 def test_pearson_usable_requires_a_fitted_step_and_a_finite_prob_zero() -> None:
     """``isfinite(prob_zero)`` joins Pearson's ``usable`` predicate (#1832), as it did gamma's."""
     params = {

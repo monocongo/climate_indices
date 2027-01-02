@@ -3321,6 +3321,11 @@ class TestCalibrationSampleWithASuppliedFit:
                 id="pearson-without-a-usable-fit",
             ),
             pytest.param(FAMILY.pearson, {"prob_zero": np.full(12, np.nan)}, id="pearson-with-a-nan-prob_zero"),
+            pytest.param(
+                FAMILY.pearson,
+                {"scale": np.full(12, 1e300), "skew": np.full(12, 1e200)},
+                id="pearson-with-a-skew-the-cdf-cannot-score",
+            ),
         ],
     )
     def test_a_call_that_can_fit_the_record_still_needs_thirty_years(
