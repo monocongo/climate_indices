@@ -184,14 +184,23 @@ def test_pack_flag_is_opt_in_and_packs_spi_to_int16(tmp_path, precips_mm_monthly
         }
 
 
-@pytest.mark.parametrize("compression", ["zstd", "szip"])
-@pytest.mark.parametrize("option", [["--pack"], ["--chunksizes", "input"]], ids=["pack", "chunksizes"])
-def test_input_with_a_time_filter_that_h5netcdf_cannot_write(tmp_path, precips_mm_monthly, option, compression):
+@pytest.mark.parametrize("h5py_imports", [True, False], ids=["h5py", "no-h5py"])
+@pytest.mark.parametrize("compression", ["zstd", "szip", "blosc_lz4"])
+@pytest.mark.parametrize("option", [[], ["--pack"], ["--chunksizes", "input"]], ids=["none", "pack", "chunksizes"])
+def test_input_with_a_time_filter_that_the_writer_lacks(
+    tmp_path, monkeypatch, precips_mm_monthly, option, compression, h5py_imports
+):
     """The output's time coordinate inherits the filter that netCDF4 reads from the input (#2054)."""
-    pytest.importorskip("h5py")
     netcdf4 = pytest.importorskip("netCDF4")
+    if h5py_imports:
+        pytest.importorskip("h5py")
+    else:
+        # as on Python 3.15, where the installed writer is netCDF4
+        monkeypatch.setattr("climate_indices.__main__.hdf5_engine", lambda: "netcdf4")
+        monkeypatch.setattr("climate_indices._cli_output.hdf5_engine", lambda: "netcdf4")
+    filter_name = compression.partition("_")[0]
     with netcdf4.Dataset(tmp_path / "probe.nc", "w") as probe:
-        if not getattr(probe, f"has_{compression}_filter")():
+        if not getattr(probe, f"has_{filter_name}_filter")():
             pytest.skip(f"this netCDF4 cannot write {compression}")
     values = precips_mm_monthly.reshape(-1)
     plain_path, precip_path = tmp_path / "plain.nc", tmp_path / "precip.nc"
@@ -200,7 +209,7 @@ def test_input_with_a_time_filter_that_h5netcdf_cannot_write(tmp_path, precips_m
     with xr.open_dataset(plain_path) as plain:
         plain.to_netcdf(precip_path, engine="netcdf4", encoding=encoding)
     with xr.open_dataset(precip_path, engine="netcdf4") as precip:
-        assert precip["time"].encoding[compression]
+        assert precip["time"].encoding[filter_name]
 
     main([*_spi_arguments(plain_path, tmp_path / "expected"), *option])
     main([*_spi_arguments(precip_path, tmp_path / "filtered"), *option])

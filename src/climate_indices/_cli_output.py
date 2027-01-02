@@ -41,7 +41,7 @@ _INT16_FILL = -32768
 # packing chosen here, e.g. an old int16 ``scale_factor`` applied to widened data
 _STALE_ENCODING_KEYS = ("dtype", "scale_factor", "add_offset", "_FillValue", "missing_value")
 
-# compression filters that netCDF4 reports for an opened file and h5netcdf cannot write
+# compression filters that netCDF4 can write and h5netcdf cannot, or not with every h5py build (szip)
 _NETCDF4_ONLY_FILTERS = ("szip", "bzip2", "blosc", "zstd")
 
 
@@ -187,15 +187,23 @@ def hdf5_engine() -> Literal["h5netcdf", "netcdf4"]:
     return "h5netcdf"
 
 
-def _drop_netcdf4_only_filters(obj: xr.Dataset | xr.DataArray) -> None:
-    """Clear, in place, the compression of each coordinate that h5netcdf cannot compress the same way.
+def _drop_unwritable_compression(obj: xr.Dataset | xr.DataArray, engine: str | None) -> None:
+    """Clear, in place, the compression of each coordinate that ``engine`` cannot write.
 
-    A coordinate keeps the encoding of the input file, and netCDF4 knows more filters than h5netcdf.
+    A coordinate keeps the encoding of the input file, which can name a filter that only the reader knows.
     """
+    # No engine can write these two: xarray passes netCDF4 "blosc" without the compressor that it
+    # requires, and "unknown" is h5py's name for any filter that it reads through an HDF5 plugin.
+    unwritable = {"blosc", "unknown"}
+    if engine == "h5netcdf":
+        unwritable.update(_NETCDF4_ONLY_FILTERS)
     for coordinate in obj.coords.values():
-        if any(coordinate.encoding.get(name) for name in _NETCDF4_ONLY_FILTERS):
-            for key in (*_NETCDF4_ONLY_FILTERS, "complevel"):
-                coordinate.encoding.pop(key, None)
+        encoding = coordinate.encoding
+        # a flag per filter from netCDF4, a name from h5py
+        filters = {name for name in _NETCDF4_ONLY_FILTERS if encoding.get(name)} | {encoding.get("compression")}
+        if filters & unwritable:
+            for key in (*_NETCDF4_ONLY_FILTERS, "complevel", "compression", "compression_opts"):
+                encoding.pop(key, None)
 
 
 def write_netcdf_atomic(
@@ -225,13 +233,12 @@ def write_netcdf_atomic(
     os.close(file_descriptor)
     try:
         if pack:
-            # xarray's default writer falls back to scipy without netCDF4, which rejects zlib.
+            # xarray's own choice can be a writer that rejects zlib (scipy), so name one that accepts it
             engine = engine or hdf5_engine()
-        if engine == "h5netcdf":
-            obj = obj.copy(deep=False)
-            _drop_netcdf4_only_filters(obj)
+        obj = obj.copy(deep=False)
+        _drop_unwritable_compression(obj, engine)
         if pack:
-            dataset = (obj.to_dataset() if isinstance(obj, xr.DataArray) else obj).copy(deep=False)
+            dataset = obj.to_dataset() if isinstance(obj, xr.DataArray) else obj
             encoding = choose_netcdf_encoding(dataset)
             _store_bounds_in_storage_units(dataset, encoding)
             dataset.to_netcdf(temporary_file, engine=engine, encoding=encoding)
