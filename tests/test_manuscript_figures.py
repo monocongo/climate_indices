@@ -1999,6 +1999,12 @@ def _spoil(store: Any, path: tuple[Any, ...], value: Any) -> None:
             544_551,
             "pdi_v2.f90 does not cover every index",
         ),
+        (
+            PROGRAMS,
+            ("pdi_v2", "record_cut_in_2022_then_extended", "pdsi", "returned_to_the_library"),
+            184,
+            "the longer record no longer gives",
+        ),
         (PROGRAMS, ("inputs", "tmpcdv", "sha256"), "0" * 64, "other inputs"),
         (POSTHOC, ("environment", "git_dirty"), True, "uncommitted"),
         (POSTHOC, ("inputs", "tmpcdv", "sha256"), "0" * 64, "other inputs"),
@@ -2534,6 +2540,8 @@ def test_provenance_table_parts_what_the_library_writes_from_what_the_user_suppl
         assert item["checksum"]["value"][:12] in supplied
         assert item["source"]["name"] in supplied
         assert item["checksum"]["value"][:12] not in written
+        assert item["source"]["name"] not in written
+    assert record["inputs"][0]["identifiers"]["version"] not in written
 
 
 @pytest.mark.parametrize(
@@ -2543,12 +2551,19 @@ def test_provenance_table_parts_what_the_library_writes_from_what_the_user_suppl
         (("end_of_record_overwrite", "months", 3, "pdsi_old_rule"), 0.0, "fifth month alone"),
         (("end_of_record_overwrite", "months", 4, "pdsi_before_final_write"), 0.0, "fifth month alone"),
         (("calibration", "zero_supply"), 1, "has a zero"),
+        (("calibration", "zero_mean_departure"), 1, "has a zero"),
         (("calibration", "divisions"), 343, "not of the same divisions"),
         (("provenance", "software", "version"), "3.4.2", "no longer has the fields"),
         (("provenance", "inputs", 1, "attributes", "units"), "mm", "no longer has the fields"),
         (("provenance", "inputs", 0, "checksum", "algorithm"), "md5", "no longer has the fields"),
         (("provenance", "inputs", 1, "checksum", "object"), "variable", "no longer has the fields"),
         (("provenance", "backend", "native_extension"), "not-installed", "no longer has the fields"),
+        (("provenance", "backend", "kernel_selection"), "rust", "no longer has the fields"),
+        (("provenance", "record_id"), "sha512:77d5d34294ea", "no longer has the fields"),
+        (("provenance", "parameters", "awc"), "7.0", "no longer has the fields"),
+        (("provenance", "inputs", 0, "role"), "pet", "no longer has the fields"),
+        (("provenance", "inputs", 1, "coordinates", "time", "size"), 1_535, "no longer has the fields"),
+        (("provenance", "inputs", 1, "identifiers", "version"), "1.1.0", "no longer has the fields"),
     ],
 )
 def test_worked_examples_refuse_a_record_that_does_not_support_the_text(

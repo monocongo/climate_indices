@@ -46,6 +46,7 @@ def _provenance_rows(ledger: Ledger, record: dict[str, Any]) -> list[list[str]]:
         or any(item["attributes"] != {"units": "inches"} for item in series)
         or float(parameters["awc"]) != capacity["value"]
         or any((item["checksum"]["algorithm"], item["checksum"]["object"]) != ("sha256", "file") for item in series)
+        or not record["record_id"].startswith("sha256:")
         or record["backend"]["native_extension"] != "available"
         or "not recorded" not in record["backend"]["kernel_selection"]
     ):
@@ -65,16 +66,16 @@ def _provenance_rows(ledger: Ledger, record: dict[str, Any]) -> list[list[str]]:
     water = cell("awc", "inputs.2.value", capacity["value"], f"{capacity['value']:.1f}")
     version = cell("version", "software.version", software["version"], software["version"])
     native = record["backend"]["native_version"]
-    native = cell("native-version", "backend.native_version", native, native)
+    native = cell("native-version", "backend.native_version", native, tex(native))
     commit = software["git_commit"]
     commit = cell("commit", "software.git_commit", commit, rf"\texttt{{{commit[:SHORT]}}}")
-    schema = cell("schema", "schema_version", record["schema_version"], record["schema_version"])
-    created = cell("created", "created", record["created"], rf"\texttt{{{record['created']}}}")
+    schema = cell("schema", "schema_version", record["schema_version"], tex(record["schema_version"]))
+    created = cell("created", "created", record["created"], rf"\texttt{{{tex(record['created'])}}}")
     digest = record["record_id"].removeprefix("sha256:")
     digest = cell("id", "record_id", record["record_id"], rf"SHA-256 \texttt{{{digest[:SHORT]}}}")
     label = series[0]["identifiers"]
     dataset = rf"\texttt{{{tex(label['dataset_id'])}}}, version "
-    dataset += cell("dataset-version", "inputs.0.identifiers.version", label["version"], label["version"])
+    dataset += cell("dataset-version", "inputs.0.identifiers.version", label["version"], tex(label["version"]))
     checksums = [
         cell(
             f"{item['role']}-checksum",
