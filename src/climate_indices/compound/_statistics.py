@@ -340,13 +340,13 @@ def _harmonization_record(metadata: Mapping[str, Any]) -> Mapping[str, Any]:
     """Detach and freeze the embedded harmonization manifest; reject values JSON cannot represent."""
     try:
         copied = json.loads(json.dumps(dict(metadata), allow_nan=False))
-    except (TypeError, ValueError) as exc:
+        return cast(Mapping[str, Any], _freeze(copied))
+    except (TypeError, ValueError, RecursionError) as exc:
         raise InvalidArgumentError(
             "hazards.metadata must be a JSON-compatible mapping.",
             argument_name="hazards",
             valid_values="a mapping of JSON strings, numbers, booleans, null, lists, and mappings",
         ) from exc
-    return cast(Mapping[str, Any], _freeze(copied))
 
 
 def _month_index(time: npt.NDArray[np.datetime64]) -> npt.NDArray[np.int64]:

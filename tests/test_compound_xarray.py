@@ -489,6 +489,29 @@ def test_statistics_reject_unprepared_and_malformed_datasets() -> None:
         compound.joint_statistics(sub_daily)
 
 
+@pytest.mark.parametrize("depth", [500, 10**6], ids=["freeze-depth", "decoder-depth"])
+def test_statistics_reject_a_deeply_nested_manifest(depth: int) -> None:
+    """Reject a manifest too deep to freeze or decode as an invalid argument, not a RecursionError."""
+    dataset = prepared().assign_attrs(compound_manifest='{"x": ' + "[" * depth + "]" * depth + "}")
+    calls = (
+        lambda: compound.joint_statistics(dataset),
+        lambda: compound.conditional_probability(dataset, given="drought", target="heat"),
+        lambda: compound.bootstrap_dependence(dataset, statistic="joint_probability", seed=0),
+    )
+    for call in calls:
+        with pytest.raises(InvalidArgumentError):
+            call()
+
+
+def test_events_reject_a_manifest_too_deep_to_decode() -> None:
+    """Reject a manifest the JSON decoder cannot read as an invalid argument, not a RecursionError."""
+    dataset = prepared().assign_attrs(compound_manifest='{"x": ' + "[" * 10**6 + "]" * 10**6 + "}")
+    with pytest.raises(InvalidArgumentError, match="compound_manifest"):
+        compound.compound_events_xarray(
+            dataset, first="drought", second="heat", mode="concurrent", lag_window=None, min_duration=1
+        )
+
+
 @pytest.mark.parametrize(
     ("call", "match"),
     [

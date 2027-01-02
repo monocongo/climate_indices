@@ -536,7 +536,7 @@ def _prepare(dataset: xr.Dataset) -> _Prepared:
             metadata = json.loads(dataset.attrs[_MANIFEST])
             if not isinstance(metadata, dict):
                 raise TypeError(type(metadata).__name__)
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, RecursionError) as exc:
             raise InvalidArgumentError(
                 f"hazards.attrs[{_MANIFEST!r}] must be a JSON object, as compound.harmonize() writes it.",
                 argument_name="hazards",
