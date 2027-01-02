@@ -918,10 +918,11 @@ def _expected_divergence() -> dict[str, Any]:
         "diverge-with-c-episodes": sum(episodes[label] for label in with_c),
         "diverge-with-c-months": sum(months[label] for label in with_c),
         "diverge-drought-2-others": 528384 - stored["post_hoc"]["drought_classes"]["-2"]["months"],
-        "recursion-half-life": pytest.approx(6.377, abs=5e-4),
-        "recursion-rounding-step": pytest.approx(0.0016667, abs=5e-7),
-        "recursion-rounding-limit": pytest.approx(0.016181, abs=5e-7),
-        "recursion-rounding-total": pytest.approx(0.021181, abs=5e-7),
+        "recursion-half-life": pytest.approx(math.log(2) / -math.log(0.897)),
+        "recursion-rounding-step": pytest.approx(0.005 / 3),
+        # the sum month by month: 300 months are enough for a factor of 0.897
+        "recursion-rounding-limit": pytest.approx(sum(0.005 / 3 * 0.897**month for month in range(300))),
+        "recursion-rounding-total": pytest.approx(0.005 + 0.005 / 3 / 0.103),
         "diverge-max-abs-diff-month": f"{peak['year']}-{peak['month']:02d}",
         "diverge-category-share-of-all": stored["category_changes"]["months"] / stored["headline"]["P"]["months"],
         "diverge-rate-median": float(np.median(list(rates.values()))),
@@ -1093,6 +1094,15 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
     differences = [abs(row["a"] - row["b"]) for row in cells if row["variable"] in {"pdsi", "phdi", "pmdi", "zindex"}]
     indices = ("pdsi", "phdi", "pmdi")
     stages = fidelity["library_main_vs_pdi_f_double_per_process"]
+    product_z = _store(MATCHED)["published_z"]["pdi"]
+    outside = {part: row["months"] - row["within_0.025"] for part, row in product_z.items()}
+    shares = _store("intercomparison/studies/refimpl-31-palmer/results/category-rule-v3.4.1.json")["pairs"]
+    moved = [
+        abs(float(rows["farther_from_zero"][share]) - float(rows["drier"][share]))
+        for pair in shares.values()
+        for rows in pair.values()
+        for share in {"printed", "printed_same"} & set(rows["drier"])
+    ]
     # named here rather than "every stage but the indices", so a stage past Z in the store is caught
     through_z = ("pr", "pro", "pl", "r", "tl", "et", "ro", "alpha", "beta", "gamma", "delta", "trat")
     through_z += ("d", "kprime", "k", "z")
@@ -1130,10 +1140,10 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
             "agree-library-python-pdsi--nclimdiv-pdsi-same-min": 1236 / 1536,
             "matched-last-month": "2026-11",
             "matched-constants-share": 1 - 904 / 72674,
-            "matched-z-pdi-outside": 528_384 - 526_995,
-            "matched-z-pdi-outside-before": 520_128 - 519_350,
-            "matched-z-pdi-outside-late": 8_256 - (526_995 - 519_350),
-            "agree-category-rule-max-change": 0.4,  # PMDI of jonking93 against nClimDiv, 92.8 and 92.4
+            "matched-z-pdi-outside": outside["all_months"],
+            "matched-z-pdi-outside-before": outside["before_last_24_months"],
+            "matched-z-pdi-outside-late": outside["all_months"] - outside["before_last_24_months"],
+            "agree-category-rule-max-change": pytest.approx(max(moved)),
             "provenance-standard-step-count": 23,
             "fidelity-stage-max-diff": max(stages[name]["max_abs"] for name in through_z),
             "fidelity-before-flush-max-diff": max(fidelity["by_revision"][i]["R0"]["max_abs"] for i in indices),
@@ -2325,9 +2335,13 @@ def test_recursion_tables_print_the_numbers_of_the_report(built: Path) -> None:
     episodes = {row[0]: (row[1], row[2]) for row in rows["episodes"][1:]}
     counts = [[int(cell.replace(",", "")) for cell in cells] for cells in episodes.values()]
     assert [sum(column) for column in zip(*counts[:-1], strict=True)] == counts[-1] == [3_789, 33_213]
-    assert len(episodes) == 12
-    assert episodes["E + T"] == ("85", "1,008")
-    assert episodes["None (changing E or A is enough)"] == ("1", "5")
+    attribution = _store(DIVERGENCE)["attribution"]
+    found = [attribution[f"{unit}_by_label"] for unit in ("episodes", "months")]
+    names = {label.replace("+", " + "): label for label in found[0] if label != "overdetermined:E+A"}
+    names |= {"None (changing E or A is enough)": "overdetermined:E+A"}
+    assert dict(zip(list(episodes)[:-1], counts[:-1], strict=True)) == {
+        name: [unit[label] for unit in found] for name, label in names.items()
+    }
     assert rows["rules"][-5:] == [
         ["Establishment (E)", "3,422", "2,846", "611", "3,603", "32,119", "8"],
         ["Abatement offset (A)", "164", "32,316", "8", "220", "1,255", "98"],
@@ -2347,6 +2361,15 @@ def test_recursion_case_and_bounds_print_the_numbers_of_the_report(built: Path) 
         r"\ensuremath{-}0.180",
         "0.06",
         r"\ensuremath{-}0.04",
+    ]
+    before = ("start-x3", "before-x1", "before-x2", "before-x3", "before-pdi-probability", "before-wells-probability")
+    assert [text[f"categories-0501-{k}"] for k in before] == [
+        "9.069",
+        "1.081",
+        r"\ensuremath{-}0.148",
+        "1.523",
+        "34.3",
+        "35.8",
     ]
     months = ("last-same-state", "last-same-candidates", "decision")
     assert [text[f"categories-0501-{k}"] for k in months] == ["September 1915", "August 1917", "September 1917"]
@@ -2397,6 +2420,10 @@ def test_recursion_case_and_bounds_print_the_numbers_of_the_report(built: Path) 
             "does not end in the month",
         ),
         (CATEGORIES, ("traces", "0501", "months", 24, "z"), 1.0, "do not explain the decision"),
+        (CATEGORIES, ("category_matrix", "months"), [[1]], "eleven categories"),
+        (DIVERGENCE, ("attribution", "episodes_by_label", "T"), 1, "needs T without E"),
+        (DIVERGENCE, ("attribution", "episodes_by_label", "Tol"), 1, "other than the four rules"),
+        (DIVERGENCE, ("attribution", "months_by_label", "E+T"), 1_009, "do not add up"),
         (DIVERGENCE, ("post_hoc", "drought_classes", "-2", "enter"), 2, "at or below -2"),
         (DIVERGENCE, ("largest_by_label", "A", "month"), 11, "not of the largest difference"),
     ],
@@ -2412,6 +2439,13 @@ def test_recursion_tables_refuse_a_record_that_does_not_support_the_text(
     tables = importlib.import_module("m2_recursion_tables")
     with pytest.raises(SystemExit, match=match):
         tables.render(tmp_path, ledger)
+
+
+def test_recursion_bounds_refuse_a_report_without_the_factor(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(target=pipeline.Ledger, name="text", value=lambda *_: "no factor here")
+    tables = importlib.import_module("m2_recursion_tables")
+    with pytest.raises(SystemExit, match="does not give the factor"):
+        tables._bounds(ledger=pipeline.Ledger())
 
 
 def test_table4_refuses_another_rule_record_with_other_registered_shares(tmp_path: Path) -> None:
