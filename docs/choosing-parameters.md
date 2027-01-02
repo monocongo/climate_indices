@@ -126,12 +126,14 @@ unless the saved `fitting_params` also carries `prob_zero` (or the deprecated
 complete (ADR-0015). Without it, a call whose record does not cover the
 calibration period, as in most projection runs, counts the mass over other years
 and emits `CalibrationPeriodClampedWarning`. And per-cell parameter arrays align
-only for time-major input with three or more dimensions, on the NumPy API or on a
-whole-grid in-memory call: the xarray adapter passes one `fitting_params` value to
-every Dask block, so a Dask run should reuse period-only parameters, or let each
-block fit. A 2-D `(time, station)` DataArray is standardized one station at a time
-with the same `fitting_params` value, so select each station's parameters and make
-one call per station.
+only for input with three or more dimensions: time-major input on the NumPy API, or
+an xarray call to `spi()`, `spei()`, or `fit_diagnostics()` that keeps each cell
+dimension in one chunk, in memory or Dask-backed. The xarray adapter passes one
+`fitting_params` value to every Dask block, so a run that splits the cells should
+reuse period-only parameters, or let each block fit. The xarray
+`standardized_index()` and any 2-D `(time, station)` DataArray are standardized one
+cell at a time with that same value, so select each cell's parameters and make one
+call per cell.
 
 ## Choose a zero-handling mode
 
@@ -267,9 +269,8 @@ if it drifts:
   the saved parameters. Saved parameters do not relax the calendar rules: each later
   record must still begin in January (on January 1 for daily input), and its
   first `scale - 1` steps are NaN, so start it early enough to cover that warm-up.
-  As noted under [Choose the distribution](#choose-the-distribution),
-  per-cell `fitting_params` arrays align only for time-major input with three or
-  more dimensions, on the NumPy API or on a whole-grid in-memory xarray call. For
+  Per-cell `fitting_params` arrays align only on the calls named under
+  [Choose the distribution](#choose-the-distribution). For
   `(time, station)` input, make one call per station with that station's family and
   parameters, and do not pass full-grid parameter arrays into an xarray call whose
   spatial cell dimensions are chunked across Dask blocks. An in-memory xarray call
