@@ -162,7 +162,8 @@ def _add_common_spi_arguments(
     )
     parser.add_argument(
         "--multiprocessing",
-        help="options for multiprocessing -- single core, all cores but one, or all cores",
+        help="options for multiprocessing -- single core, all cores but one "
+        "(keeps a configured Dask worker count), or all cores",
         choices=["single", "all_but_one", "all"],
         required=False,
         default="all_but_one",
