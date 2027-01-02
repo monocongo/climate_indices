@@ -1969,6 +1969,7 @@ def _spoil(store: Any, path: tuple[Any, ...], value: Any) -> None:
         (POSTHOC, ("constants_and_calendar", "months_over_0.05", "first_month"), "1896-01", "1900 and 1901"),
         (POSTHOC, ("latest_months", "phdi", "months"), [], "other late months"),
         (POSTHOC, ("latest_months", "pdsi", "months", 0, "library"), 0.92, "other late months"),
+        (POSTHOC, ("latest_months", "phdi", "months", 0, "division"), "3003", "other late divisions"),
         (POSTHOC, ("latest_months", "phdi", "class_changes", "as_computed", "library_drier"), 1, "late PHDI month"),
         (MATCHED, ("matched", "without_last_24_months", "pdsi", "months"), 1, "24 months of every division"),
     ],
@@ -1981,6 +1982,27 @@ def test_matched_inputs_refuses_a_record_that_does_not_support_the_text(
     _spoil(store=ledger.json(pipeline.ROOT / name, pipeline.STUDY_MATCHED), path=path, value=value)
     module = importlib.import_module("m2_matched_inputs")
     with pytest.raises(SystemExit, match=match):
+        module.render(tmp_path, ledger)
+
+
+def test_matched_inputs_refuses_constants_that_resolve_other_months_with_equal_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With either calendar the same months are resolved, which equal counts alone do not show."""
+    ledger = pipeline.Ledger()
+    read = ledger.array
+
+    def swapped(path: Path, study: str) -> dict[str, Any]:
+        stored = read(path, study)
+        months = {name: stored[name].copy() for name in stored.files}
+        first, row = months["1998_29"], months["2024_28"]
+        row[tuple(np.argwhere(first & row)[0])] = False
+        row[tuple(np.argwhere(first & ~stored["2024_28"])[0])] = True
+        return months
+
+    monkeypatch.setattr(ledger, "array", swapped)
+    module = importlib.import_module("m2_matched_inputs")
+    with pytest.raises(SystemExit, match="with either calendar"):
         module.render(tmp_path, ledger)
 
 
@@ -2042,13 +2064,19 @@ def test_pdi_f_details_print_the_numbers_of_the_report(built: Path) -> None:
 
 
 SINGLE = ("pdi_f_builds", "worst_pdsi_division_single_vs_double")
+PROBABILITY = {
+    build: (*SINGLE, "first_spell_state_difference", build, "end_probability_percent") for build in ("double", "single")
+}
 
 
 @pytest.mark.parametrize(
     ("name", "path", "value", "match"),
     [
         (FIDELITY, (*SINGLE, "consecutive"), False, "not one run"),
+        (FIDELITY, (*SINGLE, "months_over_reporting_precision"), 13, "not one run"),
         (FIDELITY, (*SINGLE, "first_spell_state_difference", "month"), 6, "where the spell states part"),
+        (FIDELITY, PROBABILITY["double"], 100.0, "no longer goes on"),
+        (FIDELITY, PROBABILITY["single"], 99.9, "no longer goes on"),
         (ORDER, ("post_hoc",), False, "not a post hoc record"),
         (ORDER, ("environment", "git_dirty"), True, "clean checkout"),
         (ORDER, ("arrays", "stored_digest_reproduced"), True, "another digest"),
@@ -2133,6 +2161,7 @@ def test_jonking93_variants_print_the_numbers_of_the_report(built: Path) -> None
     ]
     assert text["jk-driver-divisions"] == "0101, 0807 and 3904"
     assert text["jk-driver-max"] == r"\ensuremath{2.8\times10^{-14}}"
+    assert text["rebuilt-labels-moved"] == "7"
     assert text["rebuilt-max-d"] == r"\ensuremath{6.5\times10^{-6}}"
 
 

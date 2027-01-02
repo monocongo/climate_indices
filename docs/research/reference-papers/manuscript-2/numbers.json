@@ -4825,6 +4825,13 @@
    "text": "23",
    "value": 23
   },
+  "rebuilt-labels-moved": {
+   "metric": "arrays.difference_classes_that_moved",
+   "source": "intercomparison/studies/palmer-jonking93-variants/results/entry-point-v3.4.1.json",
+   "study": "palmer-jonking93-variants",
+   "text": "7",
+   "value": 7
+  },
   "rebuilt-max-d": {
    "metric": "arrays.largest_difference.difference",
    "source": "intercomparison/studies/palmer-jonking93-variants/results/entry-point-v3.4.1.json",

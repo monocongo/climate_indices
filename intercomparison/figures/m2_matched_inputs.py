@@ -183,6 +183,9 @@ def _check_posthoc(ledger: Ledger, posthoc: dict[str, Any], record: dict[str, An
         over = [month for month in listed if abs(month["library"] - month["published"]) > 0.05]
         if not len(over) == len(listed) == record["matched"][WHOLE][index][OVER]:
             raise SystemExit("the post hoc record lists other late months than matched.json")
+        late = record["over_published_precision"][index]
+        if len({month["division"] for month in listed}) != late["divisions"]:
+            raise SystemExit("the post hoc record lists other late divisions than matched.json")
     if any(latest["phdi"]["class_changes"]["as_computed"][way] for way in ("library_drier", "library_wetter")):
         raise SystemExit("a late PHDI month changes its category")
     return months

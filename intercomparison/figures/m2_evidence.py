@@ -106,6 +106,8 @@ def _fortran(ledger: Ledger) -> None:
     state = episode["first_spell_state_difference"]
     if (state["year"], state["month"]) != (episode["first_year"], episode["first_month"]):
         raise SystemExit("the single-precision months do not start where the spell states part")
+    if not state["double"]["end_probability_percent"] < 100 <= state["single"]["end_probability_percent"]:
+        raise SystemExit("the drought no longer goes on in double precision and ends in single precision")
     for build in ("double", "single"):
         value, name = state[build]["end_probability_percent"], "first_spell_state_difference"
         where = f"{metric}.{name}.{build}.end_probability_percent"

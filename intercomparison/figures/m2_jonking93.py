@@ -87,6 +87,8 @@ def _driver(ledger: Ledger, record: dict[str, Any]) -> None:
     ledger.add("jk-driver-max", record["largest"]["z"], sig(record["largest"]["z"], 2), DRIVER, "largest.z")
     largest = arrays["largest_difference"]["difference"]
     ledger.add("rebuilt-max-d", largest, sig(largest, 2), DRIVER, "arrays.largest_difference.difference")
+    moved = len(arrays["difference_classes_that_moved"])
+    ledger.add("rebuilt-labels-moved", moved, count(moved), DRIVER, "arrays.difference_classes_that_moved")
 
 
 def render(out: Path, ledger: Ledger) -> None:  # NOSONAR (S1172) make.py calls render(out, ledger) on every module
