@@ -186,9 +186,10 @@ class TestKBDIValidation:
     )
     def test_rejects_a_temperature_grid_shifted_by_half_a_cell(self, tmp_path, lat_shift, lon_shift, message):
         _write_fine_grids(tmp_path, _FINE_LATITUDES + lat_shift, _FINE_LONGITUDES + lon_shift)
+        arguments = _fine_grid_arguments(tmp_path)
 
         with pytest.raises(ValueError, match=message):
-            cli_main.process_climate_indices(_fine_grid_arguments(tmp_path))
+            cli_main.process_climate_indices(arguments)
 
         assert not list(tmp_path.glob("out*"))
 

@@ -805,9 +805,10 @@ def test_a_pet_grid_shifted_by_half_a_cell_is_rejected(
     _write_grid(tmp_path / "precip.nc", _fine_grid(precips_mm_monthly, 0.8, 1.2), **coords)
     coords[shifted] = coords[shifted] + 0.05
     _write_grid(tmp_path / "pet.nc", _fine_grid(pet_thornthwaite_mm, 1.3, 0.7), var_name="pet", **coords)
+    arguments = _spei_arguments(tmp_path / "precip.nc", tmp_path / "out", "pet", tmp_path / "pet.nc")
 
     with pytest.raises(ValueError, match=message):
-        main(_spei_arguments(tmp_path / "precip.nc", tmp_path / "out", "pet", tmp_path / "pet.nc"))
+        main(arguments)
 
     assert not list(tmp_path.glob("out*"))
 
