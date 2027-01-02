@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib.machinery
+import importlib.util
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -515,7 +517,7 @@ def test_writing_without_packing_keeps_the_default_encoding(tmp_path) -> None:
         {"zstd": True, "complevel": 4},
         # read with h5netcdf through an HDF5 plugin
         {"compression": "unknown", "compression_opts": None, "zstd": True, "complevel": 4},
-        # read with h5netcdf 1.8, which reports no flags
+        # read with h5netcdf by xarray 2025.8, which sets no flags
         {"compression": "szip", "compression_opts": ("nn", 8)},
     ],
     ids=["szip", "bzip2", "blosc", "zstd", "plugin", "szip-h5py"],
@@ -544,7 +546,6 @@ def test_a_coordinate_filter_that_h5netcdf_cannot_write_is_dropped(tmp_path, fil
     ("filters", "engine", "kept"),
     [
         ({"zstd": True}, "netcdf4", True),
-        ({"zstd": True}, None, True),
         ({"bzip2": True}, "netcdf4", True),
         ({"zstd": True}, "h5netcdf", False),
         ({"blosc": {"compressor": "blosc_lz4", "shuffle": 1}}, "netcdf4", False),
@@ -561,6 +562,16 @@ def test_only_compression_that_the_engine_cannot_write_is_dropped(filters, engin
     grid["time"].encoding.update(inherited)
     _cli_output._drop_unwritable_compression(grid, engine)
     assert grid["time"].encoding == (inherited if kept else {"shuffle": True, "chunksizes": (12,)})
+
+
+@pytest.mark.parametrize("has_netcdf4", [False, True])
+def test_without_an_engine_the_compression_depends_on_the_writer_that_xarray_picks(monkeypatch, has_netcdf4) -> None:
+    spec = importlib.machinery.ModuleSpec("netCDF4", None) if has_netcdf4 else None
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: spec)
+    grid = _grid(np.zeros((2, 3, 24))).assign_coords(time=np.arange(24))
+    grid["time"].encoding.update(zstd=True, complevel=4)
+    _cli_output._drop_unwritable_compression(grid, None)
+    assert grid["time"].encoding == ({"zstd": True, "complevel": 4} if has_netcdf4 else {})
 
 
 @pytest.mark.parametrize("pack", [False, True])

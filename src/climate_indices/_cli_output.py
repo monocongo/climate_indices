@@ -193,13 +193,14 @@ def _drop_unwritable_compression(obj: xr.Dataset | xr.DataArray, engine: str | N
     A coordinate keeps the encoding of the input file, which can name a filter that only the reader knows.
     """
     # No engine can write these two: xarray passes netCDF4 "blosc" without the compressor that it
-    # requires, and "unknown" is h5py's name for any filter that it reads through an HDF5 plugin.
+    # requires, and "unknown" is the name that h5py gives a filter that it reads through an HDF5 plugin.
     unwritable = {"blosc", "unknown"}
-    if engine == "h5netcdf":
+    # without netCDF4, xarray's own choice is h5netcdf
+    if engine == "h5netcdf" or (engine is None and importlib.util.find_spec("netCDF4") is None):
         unwritable.update(_NETCDF4_ONLY_FILTERS)
     for coordinate in obj.coords.values():
         encoding = coordinate.encoding
-        # a flag per filter from netCDF4, a name from h5py
+        # depending on the reader and its version, a flag per filter, a name, or both
         filters = {name for name in _NETCDF4_ONLY_FILTERS if encoding.get(name)} | {encoding.get("compression")}
         if filters & unwritable:
             for key in (*_NETCDF4_ONLY_FILTERS, "complevel", "compression", "compression_opts"):

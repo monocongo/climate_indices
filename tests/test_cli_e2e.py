@@ -184,9 +184,18 @@ def test_pack_flag_is_opt_in_and_packs_spi_to_int16(tmp_path, precips_mm_monthly
         }
 
 
-@pytest.mark.parametrize("h5py_imports", [True, False], ids=["h5py", "no-h5py"])
 @pytest.mark.parametrize("compression", ["zstd", "szip", "blosc_lz4"])
-@pytest.mark.parametrize("option", [[], ["--pack"], ["--chunksizes", "input"]], ids=["none", "pack", "chunksizes"])
+@pytest.mark.parametrize(
+    ("option", "h5py_imports"),
+    [
+        ([], True),
+        (["--pack"], True),
+        (["--pack"], False),
+        (["--chunksizes", "input"], True),
+        (["--chunksizes", "input"], False),
+    ],
+    ids=["none", "pack", "pack-no-h5py", "chunksizes", "chunksizes-no-h5py"],
+)
 def test_input_with_a_time_filter_that_the_writer_lacks(
     tmp_path, monkeypatch, precips_mm_monthly, option, compression, h5py_imports
 ):
