@@ -81,7 +81,15 @@ def report(sections: Path = SECTIONS) -> tuple[list[tuple[str, int, int]], list[
 
 
 def over_guide(rows: list[tuple[str, int, int]], limit: int = LIMIT) -> list[str]:
-    """One warning each for budgets and words that total more than ``limit``, without the availability statement."""
+    """Warn about a body or budgets over the guide, without the availability statement.
+
+    Args:
+        rows: One ``(file, words, budget)`` row per section, as ``report`` returns them.
+        limit: The number of words that the body and the budgets may reach without a warning.
+
+    Returns:
+        One message for each total over ``limit``, the body first; empty when both fit.
+    """
     inside = [row for row in rows if row[0] != OUTSIDE_LIMIT]
     totals = {"body": sum(words for _, words, _ in inside), "budgets": sum(budget for *_, budget in inside)}
     return [f"{name} total {total}, guide {limit}" for name, total in totals.items() if total > limit]
