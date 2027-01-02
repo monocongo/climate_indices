@@ -701,10 +701,26 @@ def test_cli_ignores_an_unusable_saved_label(tmp_path: Path, raw: str) -> None:
     assert data.attrs[provenance.SOURCE_ATTR] == raw
 
 
-@pytest.mark.parametrize("uri", ["https://example.org:99999/tas.nc", "hdfs:///data/tas.nc"])
-def test_a_source_that_is_stored_without_a_scheme_reaches_the_record(uri: str) -> None:
+@pytest.mark.parametrize(
+    ("uri", "expected"),
+    [
+        ("https://example.org:99999/tas.nc", {"kind": "local-file", "name": "[unparseable URL]"}),
+        ("hdfs:///data/tas.nc", {"kind": "url", "url": "hdfs:/data/tas.nc"}),
+        ("s3:///data/tas.nc?token=abc", {"kind": "url", "url": "s3:/data/tas.nc", "query_removed": True}),
+    ],
+)
+def test_a_source_that_is_stored_without_two_slashes_reaches_the_record(uri: str, expected: dict[str, Any]) -> None:
     labeled = provenance.with_source(xr.DataArray([1.0], dims=["time"]), uri=uri)
-    assert "source" in provenance.describe_input("values", labeled)
+    assert provenance.describe_input("values", labeled)["source"] == expected
+
+
+@pytest.mark.parametrize(
+    "url", ["/srv/private/tas.nc", "C:/Users/alice/tas.nc", "file:/Users/alice/tas.nc", "https:/alice:pw@host/tas.nc"]
+)
+def test_a_saved_url_that_is_a_path_or_holds_credentials_is_reduced_to_its_file_name(url: str) -> None:
+    raw = json.dumps({"source": {"kind": "url", "url": url}})
+    data = xr.DataArray([1.0], dims=["time"], attrs={provenance.SOURCE_ATTR: raw})
+    assert provenance.describe_input("values", data)["source"] == {"kind": "local-file", "name": "tas.nc"}
 
 
 def test_cli_summarizes_a_ragged_list_in_a_saved_label(tmp_path: Path) -> None:

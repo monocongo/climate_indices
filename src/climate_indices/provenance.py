@@ -559,7 +559,9 @@ def _saved_locator(value: Any) -> dict[str, Any] | None:
         return None
     # "//user:password@host" has no scheme, so it would pass as a file name with its credentials
     if value.get("kind") == "url" and isinstance(value.get("url"), str) and not value["url"].startswith("//"):
-        locator = _locator(value["url"])
+        # with_source() stores "hdfs:///tas.nc" as "hdfs:/tas.nc", which would pass as a file path;
+        # text with an "@" may hold credentials, so it is still reduced to a file name
+        locator = _locator(re.sub(r"^([a-z][a-z0-9+.-]+):/(?=[^/@][^@]*$)", r"\1:///", value["url"]))
         if value.get("query_removed") is True:
             locator["query_removed"] = True
         return locator
