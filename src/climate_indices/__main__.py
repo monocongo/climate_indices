@@ -1169,7 +1169,13 @@ def _compute_write_index(request: _IndexRequest, transport: Transport) -> tuple[
 
     def _keep_opened_file(opened: xr.Dataset) -> xr.Dataset:
         opened_files.append(opened)
-        return opened
+        if request.input_type != DatasetLayout.GRID:
+            return opened
+        # validation accepts coordinates that differ by rounding, but combining the files matches
+        # them exactly, so give every file the grid of the first; join="override" would do so for
+        # every dimension, and stop on an unused one whose length differs between the files
+        first = opened_files[0]
+        return opened.assign_coords({dim: first[dim].variable for dim in ("lat", "lon") if dim in first.coords})
 
     dataset = xr.open_mfdataset(files, chunks=chunks, preprocess=_keep_opened_file)
 
@@ -2223,12 +2229,15 @@ class _KBDIAdapter(_IndexAdapter):
             # Resolve defaults here so flags for other indices remain detectable as unused.
             units: Literal["metric", "imperial"] = arguments.kbdi_units or "metric"
             initial_kbdi: float = 0.0 if arguments.kbdi_initial is None else arguments.kbdi_initial
-            kbdi_values = fire.kbdi(
+            # validation accepts coordinates that differ by rounding, but fire.kbdi() does not,
+            # so put the temperature on the precipitation grid
+            precipitation, temperature = xr.align(
                 _labeled_input(dataset_precip, request.var_name_precip, request.netcdf_precip),
                 _labeled_input(dataset_temp, request.var_name_temp, request.netcdf_temp),
-                units=units,
-                initial_kbdi=initial_kbdi,
+                join="override",
+                copy=False,
             )
+            kbdi_values = fire.kbdi(precipitation, temperature, units=units, initial_kbdi=initial_kbdi)
             if not isinstance(kbdi_values, xr.DataArray):
                 raise TypeError("KBDI computation must return an xarray.DataArray")
             kbdi_values.name = "kbdi_imperial" if units == "imperial" else "kbdi"
@@ -2237,7 +2246,7 @@ class _KBDIAdapter(_IndexAdapter):
                 request,
                 kbdi_values,
                 output_file,
-                _labeled_input(dataset_precip, request.var_name_precip, request.netcdf_precip),
+                precipitation,
             )
 
 
