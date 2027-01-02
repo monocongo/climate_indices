@@ -729,8 +729,9 @@ cftime, and non-Gregorian calendars are rejected, and no calendar is converted.
 A source declared `"probability"` is rejected when its own metadata names another scale. The scale
 comes from its `output_scale` attribute or, without one, from `parameters.output_scale` in its
 [provenance record](provenance.md), which SPI, SPEI, and the other standardized indices write. A
-malformed record is an error. xarray can keep the record through arithmetic, so values that you
-converted to probabilities yourself, such as `(bounded + 1) / 2`, can still name the old scale.
+malformed record is an error unless the attribute is set, because the record is then not read.
+xarray can keep the record through arithmetic, so values that you converted to probabilities
+yourself, such as `(bounded + 1) / 2`, can still name the old scale.
 Declare the new one with `array.attrs["output_scale"] = "probability"`. A source with no recorded
 scale is not checked: EDDI is always a z-score and records none, so do not declare it a probability.
 

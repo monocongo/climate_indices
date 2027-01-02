@@ -848,8 +848,9 @@ def harmonize(
             probability outside ``[0, 1]``, a reducer that does not apply, a monthly
             source with a daily target, sources with conflicting known Calibration
             Periods, a DataArray declared a probability whose metadata names another
-            output scale or whose provenance record is malformed, ``time_dim`` with NumPy
-            input, or ``time`` or ``spatial_time_major`` with DataArray input.
+            output scale or, without an ``output_scale`` attribute, whose provenance record
+            is malformed, ``time_dim`` with NumPy input, or ``time`` or
+            ``spatial_time_major`` with DataArray input.
         InputTypeError: For a dtype that does not match the declared scale, a
             probability dtype wider than float64, dates that are not ``datetime64``, or a
             mapping that mixes DataArrays with other types.
