@@ -1,99 +1,116 @@
-% budget: 1065
-% Sources: docs/algorithm_refs/palmer-provenance.md, docs/research/reference-papers/pdi-f-fidelity.md (section 3), docs/research/reference-papers/palmer-comparators.md.
-% ledger-allow: 0 10 1 2 3 0.897 0.103 1.5 2.80 0.50 17.67 2.691 -2.691 1.50 0.15 100 1.00 -1.00 0.5 1.0 2017 2023 1765 3.4
+% budget: 884
+% Sources: docs/algorithm_refs/palmer-provenance.md (every step, with pages and lines), docs/research/reference-papers/pdi-f-fidelity.md (section 3), docs/research/reference-papers/palmer-comparators.md, docs/research/reference-papers/palmer-worked-examples.md (section 3, post hoc).
+% ledger-allow: 0 1 5 10 12 1.5 2.80 0.50 17.67 0.897 3 -2.691 1.50 -1.50 0.15 0.1545 100 1.00 -1.00 0.5 1e-5 2017 2023 3.4 0.09 0.17 0.18 0.19 0.22 0.27 0.32
 \section{Algorithm and provenance}\label{sec:algorithm}
 
-\subsection{The computation, step by step}
-The standard path takes monthly precipitation $P$, potential evapotranspiration (PE) and the soil's available water capacity (AWC), and follows \citet{palmer1965} in five stages.
-The provenance record links each step to the library code, the corresponding \texttt{pdi.f} statements and the published equations where available.
+\subsection{The computation}
+The standard path follows \citet{palmer1965}; \citet{alley1984} explains the method, and \citet{heim2002} its history.
+Here we give what a reader needs for the results. The provenance record in the repository (\texttt{palmer-provenance.md}) links every step to its source, to \texttt{pdi.f} and to the library code.
 
 \emph{Water balance.}
-The surface layer holds 1~in.\ and the underlying layer holds the remaining AWC, with a minimum of zero.
-The monthly balance gives actual evapotranspiration ET, recharge $R$, runoff RO and loss $L$, and their potential values PE, PR, PRO and PL.
-
-\emph{CAFEC precipitation.}
-For each calendar month, the coefficients $\alpha$, $\beta$, $\gamma$ and $\delta$ are the ratios of the calibration-period sums ET/PE, $R$/PR, RO/PRO and $L$/PL.
-For a zero denominator the library sets the coefficient to zero, except that $\alpha$, $\beta$ and $\gamma$ each take the value one if both sums vanish.
-The coefficients give the precipitation climatically appropriate for existing conditions, $\hat P$, and the moisture departure $d$:
-\begin{equation}
-\hat P = \alpha\,\mathrm{PE} + \beta\,\mathrm{PR} + \gamma\,\mathrm{PRO} - \delta\,\mathrm{PL},
-\qquad d = P - \hat P.
-\end{equation}
+The inputs are monthly precipitation $P$, potential evapotranspiration (PE) and the soil's available water capacity (AWC), all in inches.
+The surface layer holds 1~in.\ and the lower layer the rest of the AWC, so an AWC below 1~in.\ acts as 1~in.; the smallest in this study is \ledger{smallest-awc}~in.
+Both layers start full, with no spin-up period.
+The first month without precipitation or PE ends the record. If it comes before the end of the calibration period, there is no result.
+The balance gives evapotranspiration ET, recharge $R$, runoff RO and loss $L$, and their potential values PE, PR, PRO and PL.
 
 \emph{Z-Index.}
-The departure is scaled by a climatic characteristic, $Z = Kd$.
-With $\bar D$ the mean of $|d|$ and the ratio formed from sums, each for one calendar month over the calibration period,
+For calendar month $j$, let $\sum_j$ be a sum over that month in the $n$ calibration years.
+The ratios $\alpha_j=\sum_j\mathrm{ET}/\sum_j\mathrm{PE}$, $\beta_j=\sum_j R/\sum_j\mathrm{PR}$, $\gamma_j=\sum_j\mathrm{RO}/\sum_j\mathrm{PRO}$ and $\delta_j=\sum_j L/\sum_j\mathrm{PL}$ give the precipitation that is climatically appropriate for existing conditions (CAFEC), $\hat P$, and the departure $d$:
 \begin{equation}
-K' = 1.5\log_{10}\!\left[\frac{(\mathrm{PE}+R+\mathrm{RO})/(P+L) + 2.80}{\bar D}\right] + 0.50,
-\qquad K = \frac{17.67\,K'}{\sum \bar D K'},
+\hat P = \alpha_j\,\mathrm{PE} + \beta_j\,\mathrm{PR} + \gamma_j\,\mathrm{PRO} - \delta_j\,\mathrm{PL},
+\qquad d = P - \hat P.
 \end{equation}
-where the sum runs over the twelve months.
-
-\emph{Spell recursion.}
-The recursion tracks wet and dry candidates $X_1$ and $X_2$ and the established spell's severity $X_3$.
-With Palmer's default national duration factors, the basic update for each index $X$ in month $i$ is
+The Z-Index is $Z = K_j d$. The weight $K_j$ makes departures comparable between places and months:
 \begin{equation}
-X(i) = 0.897\,X(i-1) + Z(i)/3,
+K'_j = 1.5\log_{10}\!\left[\frac{1}{\bar D_j}\left(\frac{\sum_j(\mathrm{PE}+R+\mathrm{RO})}{\sum_j(P+L)} + 2.80\right)\right] + 0.50,
+\qquad \bar D_j = \frac{1}{n}\sum\nolimits_j |d|,
 \end{equation}
-which \citet{wells2004} write in this form and \citet{palmer1965} as $\Delta X = Z/3 - 0.103\,X(i-1)$.
-The recursion holds $X_1$ at or above zero and $X_2$ at or below zero.
-Only when $X_3$ is zero can a candidate establish a spell: $X_1 \ge 1.00$ or $X_2 \le -1.00$ \citep[p.~32]{palmer1965}.
-The candidate then becomes $X_3$.
-During an attempt to end a spell (abatement), the spell ends when the probability $P_e$ reaches or exceeds 100.
-With $U = Z + 0.15$ for ending a drought and $U = Z - 0.15$ for ending a wet spell,
 \begin{equation}
-Z_e = -2.691\,X_3 \pm 1.50,
-\qquad P_e = 100\,\frac{\sum U}{Z_e + \sum U - U},
+K_j = \frac{17.67\,K'_j}{\sum_{m=1}^{12} \bar D_m K'_m}.
 \end{equation}
-where $X_3$ is the previous month's severity and the upper sign applies to a wet spell.
-The sum covers the current attempt. If it reaches zero or takes the sign of the spell, the attempt fails and the sum resets.
-Outside abatement, \texttt{pdi.f} also treats a spell as ended if the previous month's $|X_3| \le 0.5$.
-After testing for a new spell, the recursion defers the month only if abatement continues or if no spell is established and both candidates are nonzero.
+In principle a denominator can be zero. In the four ratios the library then substitutes the same values as \texttt{pdi.f}.
+Neither the moisture supply $\sum_j(P+L)$ nor $\bar D_j$ is zero in any of the \ledger{calibration-calendar-months} calendar months of our divisions, twelve in each (post hoc; the check does not cover the sum under $K_j$). A drier grid cell can have a zero, and the library then gives no result for it.
 
-\emph{Selection.}
-If abatement fails, each deferred month takes its stored $X_3$ as PDSI.
-While a spell intensifies, the PDSI is $X_3$.
-With no established spell, a candidate that establishes one or remains when the other reaches zero determines the PDSI.
-Backtracking follows that candidate through the deferred months, switching to the other whenever it encounters a zero.
-Months still pending at the end of the record retain their provisional $X_3$ (Section~\ref{sec:implementation}).
-The PMDI requires no backtracking.
-When $X_3=0$ it takes the candidate of larger magnitude, with ties going to $X_1$.
-Otherwise it takes $X_3$ unless $0<P_e<100$.
-In that interval it takes $(1-P_e/100)\,X_3 + (P_e/100)\,X_j$, with $X_j$ the candidate of the opposite sign.
-The PHDI takes $X_3$ when nonzero and the PDSI otherwise.
-\citet[p.~33]{palmer1965} and \citet[p.~1104]{alley1984} describe the backtracking, and \citet{karl1986} describes the PHDI.
-\citet[p.~243]{heddinghaus1991}, to whom NCEI's \texttt{divisional-readme.txt} attributes the PMDI, describe its probability weighting in words, for an operational weekly index.
-\citet{alley1984} reports, as operational practice for the PDSI, the choice of the larger candidate when $X_3=0$.
-The remaining details, among them the PHDI formula and the PMDI's rule for ties, are taken from the reference code.
+\emph{Spells.}
+The recursion keeps a wet candidate $X_1\ge0$, a dry candidate $X_2\le0$ and the established spell $X_3$.
+With Palmer's national duration factors, each follows, within these bounds,
+\begin{equation}
+X_i = 0.897\,X_{i-1} + Z_i/3 .
+\end{equation}
+The factor 0.897 is the recursion's memory: between two established spells that receive the same $Z$, a gap shrinks by it every month and halves in \ledger{recursion-half-life} months.
+When no spell is established, a candidate that reaches $X_1\ge1.00$ or $X_2\le-1.00$ becomes $X_3$ \citep[p.~32]{palmer1965}.
 
-\subsection{Two recursion lineages}
-The library implements two published establishment thresholds.
-The public \texttt{pdi.f} uses a magnitude of 1.00, as in \citet{palmer1965} and \citet{alley1984}.
-\citet{wells2004} specify $\pm0.5$.
-Further differences lie in the implementation, beyond the published thresholds.
-The library's Wells port tests the end probability without the separate near-normal test.
-It offsets the Z-Index by half the fitted slope rather than the printed 0.15.
-It recomputes the dry candidate in the month a wet spell becomes established, where \texttt{pdi.f} skips that update.
-It uses a tolerance for the abatement sum and end probability but tests candidates for zero exactly.
-The published thresholds represent different methods, and this comparison does not establish either as correct.
-The standard path, \texttt{pdsi()}, follows the NCEI convention.
-The recursion of \citet{wells2004} appears here only as the second lineage against which Section~\ref{sec:divergence} measures the first.
+When an established spell may be ending, the recursion scores how close the spell is to its end.
+For a wet spell in month $i$,
+\begin{equation}
+U_i = Z_i - 0.15,
+\qquad V_i = \min(0,\;V_{i-1}+U_i),
+\end{equation}
+\begin{equation}
+Z_e = -2.691\,X_{3,i-1} + 1.50,
+\qquad P_e = \min\!\left(100,\;\frac{100\,V_i}{Z_e+V_{i-1}}\right).
+\end{equation}
+$Z_e$ is the value of $Z$ that would end the spell in one month, and $V$ is the running sum of $U$ over the attempt.
+For a drought, $U_i=Z_i+0.15$, the minimum in $V_i$ becomes a maximum, and $Z_e=-2.691\,X_{3,i-1}-1.50$.
+If $V_i$ comes back to zero, the attempt has failed: $P_e$ is zero and the sum starts again.
+At $P_e=100$ the spell ends and $X_3$ becomes zero, unless a candidate establishes a new spell in the same month. The next month starts a new sum, and its denominator is $Z_e$ alone.
+Palmer calls $P_e$ a probability, but it is a score of the algorithm, the moisture received as a percentage of the amount needed \citep[p.~29]{palmer1965}. It is not a calibrated probability.
 
-\subsection{Provenance, licence and public code}
-The trace also records where the code follows \texttt{pdi.f} against a published form, for example the denominator of the potential loss when the capacity is below the surface layer, and where it follows Palmer against a secondary source.
-The repository records a disposition for each, some still proposed.
+While $P_e$ lies between 0 and 100, or while no spell is established and both candidates are nonzero, the month stays open.
+When a later month decides the case, the open months are filled in backward, from $X_3$ if the spell goes on and from the candidates if it ended \citep[p.~33]{palmer1965}; \citet[p.~1104]{alley1984} gives the steps.
 
-The standard path follows the NCEI \texttt{pdi.f} lineage.
-The library was presented by \citet{adams2018}. According to the author and the Git history, this path was ported in 2017 from code obtained from NCEI or drought.gov, including a translation of \texttt{pdinew.f}, and re-added in 2023 as a translation of NCEI's \texttt{pdi.f}; the exact file version is not confirmed.
-In release 3.4.1 the self-calibrating path follows the recursion of \citet{wells2004}.
-It was written with reference to the source of \texttt{Sibada/scPDSI} (GPL-3), a port of the authors' C++, and is not a clean-room implementation.
-The primary licence of \texttt{climate\_indices} is BSD-3-Clause.
-Its Rust routines include third-party code, some under the Boost Software License 1.0, so the distribution metadata reads \texttt{BSD-3-Clause AND BSL-1.0}.
-The licence terms for that release's self-calibrating path remain undetermined.
-A clean-room rewrite of its core has since replaced it in the repository (issue 1765), and Section~\ref{sec:limitations} gives the status of the path.
+\emph{Outputs.}
+Table~\ref{tab:outputs} sets out what later months can change.
+The PMDI weights $X_3$ and the opposite candidate by $P_e$ \citep[p.~1156]{heim2002}, a method that \citet[p.~243]{heddinghaus1991} describe for a weekly index.
+The PHDI formula and the PMDI's rule for ties come from \texttt{pdi.f}.
 
-The extent of such a trace depends on the material that is public.
-NCEI releases \texttt{pdi.f} ``as is'', and we found no licence statement for the file. The accompanying drought.gov page (\url{https://www.drought.gov/data-maps-tools/drought-indices-fortran-spi-pdsi}) explains that the code ``is not an exact copy of what is run on NCEI's internal servers''.
-Other implementations were less accessible.
-We did not obtain the MATLAB tool of \citet{jacobi2013}. One public Perl package, \texttt{libperl-cpc-palmer}, did not run as published. The original C++ of \citet{wells2004} (\url{https://greenleaf.unl.edu/downloads/scPDSI.zip}) carries no licence statement that we found.
-These gaps limit what an outside reader can verify. They are not evidence of error in any of these products.
+\subsection{Two sets of rules}\label{sec:rules}
+Table~\ref{tab:rules} compares Palmer's text, \texttt{pdi.f} and the two ports that Section~\ref{sec:divergence} compares.
+Only the threshold that establishes a spell is a published choice of method: 1.00 in \citet{palmer1965} and 0.5 in \citet{wells2004}. The other rows are details of the programs.
+Our comparison does not establish either set as correct.
+The standard path, \texttt{pdsi()}, is the port of \texttt{pdi.f}. The second port is the Wells recursion as it stands in release 3.4.1; a later rewrite has replaced it in the repository.
+Both ports use Palmer's national duration factors here. The self-calibrating PDSI (scPDSI), which fits its own, is outside this study (Section~\ref{sec:limitations}).
+
+\subsection{Provenance, license and public code}\label{sec:provenance}
+According to the author and the Git history, the standard path was ported in 2017 from code obtained from NCEI or drought.gov, including a file named \texttt{pdinew.f}, and added again in 2023 as a translation of \texttt{pdi.f}. The exact file version is not confirmed.
+The provenance record also lists where the code departs from a published form, with a decision for each, some still proposed.
+
+NCEI releases \texttt{pdi.f} ``as is'', and we found no license statement for it. The drought.gov page (\url{https://www.drought.gov/data-maps-tools/drought-indices-fortran-spi-pdsi}) says that it ``is not an exact copy of what is run on NCEI's internal servers''.
+The Wells port was written with reference to the source of \texttt{Sibada/scPDSI} (GPL-3), a port of the authors' C++, and is not a clean-room implementation. The availability statement gives the license terms.
+A table in the repository (\texttt{palmer-comparators.md}, ``Other public Palmer code'') lists what other groups have published. A gap there limits what a reader can check; it is not evidence of an error.
+
+\begin{table}[htbp]
+\caption{The four outputs of the standard path, with the inputs and the calibration held fixed. A month is open while the recursion has not settled it. The program \texttt{pdi.f} calls the PMDI \texttt{WPLM}.}\label{tab:outputs}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.32\textwidth}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.27\textwidth}@{}}
+\toprule
+Index & Computed from & Changed by later months & If the last month is open \\
+\midrule
+Z-Index & the month's water balance, with the calibrated ratios and weight & never & final \\
+PDSI & $X_1$, $X_2$ and $X_3$, after the open months are settled & yes, while the month is open & takes $X_3$ for the time being, zero if no spell is established \\
+PHDI & $X_3$, or the PDSI when $X_3$ is zero & only where $X_3$ is zero & takes $X_3$, or the provisional PDSI \\
+PMDI & the month's own $X_1$, $X_2$, $X_3$ and $P_e$; if $X_3$ is zero, the larger candidate in magnitude, with ties to $X_1$ & never & final \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\caption{Rules that start and end a spell. Letters mark the rules that Section~\ref{sec:divergence} exchanges. Both ports are those of release 3.4.1 and use Palmer's national duration factors. Thresholds and offsets are magnitudes.}\label{tab:rules}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.18\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+Rule & \citet{palmer1965} & \texttt{pdi.f} & Port of \texttt{pdi.f} & Wells port \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Choice of method}} \\
+Threshold for a new spell (E) & 1.00 & 1.00 & 1.00 & 0.5, from \citet{wells2004} \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Details of the programs}} \\
+Offset in $U$ (A) & 0.15 & 0.15 & 0.15 & 0.1545, half the slope of the duration line \\
+$X_2$ in the month in which $X_1$ starts a spell (C) & no rule stated & not assigned; an older array value stays & zero & computed \\
+End of a spell outside an attempt (T) & the index is back to 0.50 & previous $|X_3|\le0.5$ & previous $|X_3|\le0.5$ & no separate test \\
+Test for $P_e=100$ & 100 & exact & exact & within $1\times10^{-5}$ \\
+Months rewritten at the end of the record & no rule found & open months and some settled ones & open months & open months \\
+\bottomrule
+\end{tabular}
+\end{table}

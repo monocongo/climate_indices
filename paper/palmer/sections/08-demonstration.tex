@@ -10,7 +10,7 @@ The standard calculation completed at every land cell.
 
 Figure~\ref{fig:july} compares the July 2012 drought at two spatial resolutions.
 The gridded field resolves variation within divisions that a single divisional value cannot show.
-To compare monthly series, we assigned each cell to the climate division containing its centre (the first of two, where divisions overlap), left out the few in none, and averaged finite PDSI values with weights proportional to the cosine of latitude.
+To compare monthly series, we assigned each cell to the climate division containing its center (the first of two, where divisions overlap), left out the few in none, and averaged finite PDSI values with weights proportional to the cosine of latitude.
 For each division we computed the median absolute difference from nClimDiv over the common period, January 1981 through December 2022 (Fig.~\ref{fig:divisions}).
 Across \ledger{conus-divisions} divisions the medians ranged from \ledger{conus-pdsi-mad-min-short} to \ledger{conus-pdsi-mad-max-short} PDSI units, with a median of \ledger{conus-pdsi-mad-median-short}.
 The median Pearson correlation was \ledger{conus-pdsi-r-median-short}.
@@ -28,11 +28,11 @@ The maximum absolute difference was \ledger{machine-max-short}. This is numerica
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{../../docs/research/reference-papers/manuscript-2/figures/figure-conus-drought-month.pdf}
-\caption{July 2012 PDSI across CONUS from (a) the cellwise calculation and (b) nClimDiv, with each division's value displayed on the same grid. Brown indicates dry conditions and green wet conditions. Both panels use a common scale centred on zero and saturated at $\pm 6$ PDSI units.}\label{fig:july}
+\caption{July 2012 PDSI across CONUS from (a) the cellwise calculation and (b) nClimDiv, with each division's value displayed on the same grid. Brown indicates dry conditions and green wet conditions. Both panels use a common scale centered on zero and saturated at $\pm 6$ PDSI units.}\label{fig:july}
 \end{figure}
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{../../docs/research/reference-papers/manuscript-2/figures/figure-conus-division-difference.pdf}
-\caption{Median absolute monthly difference in PDSI units between the latitude-weighted mean of grid cells in each division and its published nClimDiv series, January 1981 to December 2022. Each division has one colour. Larger values show greater disagreement irrespective of which series was drier.}\label{fig:divisions}
+\caption{Median absolute monthly difference in PDSI units between the latitude-weighted mean of grid cells in each division and its published nClimDiv series, January 1981 to December 2022. Each division has one color. Larger values show greater disagreement irrespective of which series was drier.}\label{fig:divisions}
 \end{figure}

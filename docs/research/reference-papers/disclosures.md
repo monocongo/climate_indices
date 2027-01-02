@@ -1,7 +1,7 @@
 # AI use, authorship and competing interests for the reference papers (REFIMPL-07)
 
 Issue: [REFIMPL-07](https://github.com/monocongo/climate_indices/issues/1609), part of the [reference-implementation map](https://github.com/monocongo/climate_indices/issues/1602).
-Status: **proposed**. The maintainer made the decisions below on 2026-12-04; each statement takes effect when the maintainer approves its text in writing. **Paper B's statements were approved on 2026-12-29** for the EarthArXiv preprint, as they stand at commit `9ee3e5aa`. Paper A's are still proposed.
+Status: **proposed**. The maintainer made the decisions below on 2026-12-04; each statement takes effect when the maintainer approves its text in writing. **Paper B's statements were approved on 2026-12-29** for the EarthArXiv preprint, as they stand at commit `9ee3e5aa`. Paper B's AI-use text was shortened afterwards, for [#2115](https://github.com/monocongo/climate_indices/issues/2115): the list of model versions moved from the paper to [this file](#model-versions-tools-and-services-for-paper-b). That change needs the maintainer's approval. Paper A's are still proposed.
 Date: 2026-12-04.
 
 This document holds the statements that the manuscripts will use (#1643, #1644, #1645).
@@ -13,7 +13,7 @@ Papers A, B and C are defined in [portfolio.md](portfolio.md).
 | Question | Decision (maintainer, 2026-12-04) |
 | --- | --- |
 | Venue of B | *Journal of Hydrometeorology* (JHM), fallback *Journal of Applied Meteorology and Climatology* (JAMC). [*GMD* is dropped](#gmd-considered-and-not-chosen) because of its AI policy |
-| AI tools to name | Claude models in Claude Code, OpenAI GPT models, DeepSeek and Kimi models, and CodeRabbit review. Amended 2026-12-22 for B: also Gemini, Qwen, GLM and Mistral models, model versions from session logs, and the other review services. Amended 2026-12-29 for B: the list says that it comes from session logs and review notes since November 2026 |
+| AI tools to name | Claude models in Claude Code, OpenAI GPT models, DeepSeek and Kimi models, and CodeRabbit review. Amended 2026-12-22 for B: also Gemini, Qwen, GLM and Mistral models, model versions from session logs, and the other review services. Amended 2026-12-29 for B: the list says that it comes from session logs and review notes since November 2026. Proposed for B in #2115: the paper names the providers and model families, and this file holds the versions |
 | Workflow to describe | For A only (amended 2026-12-22): specification-driven development, the `mattpocock/skills` and `superpowers` skill packs, skills written by the maintainer, and repeated rounds of review and of resolving findings and conflicts until CI passes |
 | Competing interests | The maintainer develops `climate_indices`; the maintainer worked on it earlier as a contractor supporting NOAA/NCEI (role stated 2026-12-29), with no current tie |
 | Funding | No external funding |
@@ -59,8 +59,8 @@ The study records span multiple revisions. Do not attribute all results to one r
 
 > AI coding and writing assistants were used to write and revise the climate_indices software and tests, to write and run data-preparation and analysis scripts, to plot figures, to compile the provenance record, to transcribe the tables of Palmer (1965) in two passes (the second without access to the first), to search and check the literature, to review code and pull requests, and to structure, draft, format, check and refine the manuscript from author-specified outlines and quantitative outputs.
 > Software work followed human-defined specifications, test-driven contracts, and deterministic verification against legacy reference outputs.
-> Project session logs and pull-request review notes since November 2026 record these models: Claude Opus 5.5 and 5.6, Sonnet 4.5, 5.5 and 5.6, Fable 5.2 and Haiku 5.5 (Anthropic, in Claude Code and Pi); GPT-6.3-astra, GPT-6.2-sol, GPT-6.1-sol, GPT-6-sol, GPT-6-astra and GPT-6-luna (OpenAI, in Codex and Pi); Gemini 4 Neon (Google, in Antigravity CLI); DeepSeek V4.1 Flash (in Pi); and, mainly for review, DeepSeek V4 Pro and V4 Flash, Gemini 4 Hydrogen, Qwen4 Max, Qwen3.8 Flash and 27B, Qwen3.7 Flash and Plus, Qwen3 Coder, GLM-5.3, 5.3 Flash, 5.3 FlashX and 5.2, Kimi K3.1 Pro and Mistral Large 4. Earlier use is not listed.
-> AI review services (CodeRabbit, cubic, Gitar, Greptile, Qodo, Sourcery, Tessl) commented on pull requests.
+> The assistants were Claude (Anthropic), GPT (OpenAI), Gemini (Google) and DeepSeek models. Qwen, GLM, Kimi and Mistral models and AI review services were used mainly for review.
+> The file docs/research/reference-papers/disclosures.md in the repository lists the model versions, tools and services found in project records since November 2026. Earlier use is not listed.
 >
 > The author reviewed all scientific algorithms, numerical tolerances and validation benchmarks, and repeated the gridded calculation on a separate Linux cloud machine (Section 8).
 >
@@ -90,6 +90,22 @@ The study records span multiple revisions. Do not attribute all results to one r
 **Acknowledgments:**
 
 > The author thanks the contributors to the climate_indices code, and NOAA's National Centers for Environmental Information for making the climate-division data, the nClimGrid data, and the pdi.f source publicly available, and the U.S. Geological Survey for its soil-properties dataset.
+
+#### Model versions, tools and services for Paper B
+
+The paper refers to this list. It was part of the text approved on 2026-12-29. Kimi K3.2 Flash is new; the multi-review notes on pull requests since then name it.
+Project session logs and pull-request review notes since November 2026 record these models:
+
+| Provider | Models | Used in |
+| --- | --- | --- |
+| Anthropic | Claude Opus 5.5 and 5.6, Sonnet 4.5, 5.5 and 5.6, Fable 5.2, Haiku 5.5 | Claude Code and Pi |
+| OpenAI | GPT-6.3-astra, GPT-6.2-sol, GPT-6.1-sol, GPT-6-sol, GPT-6-astra, GPT-6-luna | Codex and Pi |
+| Google | Gemini 4 Neon | Antigravity CLI |
+| DeepSeek | DeepSeek V4.1 Flash | Pi |
+| Several, mainly for review | DeepSeek V4 Pro and V4 Flash, Gemini 4 Hydrogen, Qwen4 Max, Qwen3.8 Flash and 27B, Qwen3.7 Flash and Plus, Qwen3 Coder, GLM-5.3, 5.3 Flash, 5.3 FlashX and 5.2, Kimi K3.1 Pro and K3.2 Flash, Mistral Large 4 | |
+
+AI review services that commented on pull requests: CodeRabbit, cubic, Gitar, Greptile, Qodo, Sourcery, Tessl.
+Earlier use is not listed.
 
 ### Paper A (intercomparison)
 

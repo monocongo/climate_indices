@@ -900,6 +900,13 @@
    "text": "344",
    "value": 344
   },
+  "calibration-calendar-months": {
+   "metric": "calibration.calendar_months",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "4,128",
+   "value": 4128
+  },
   "calibration-end": {
    "metric": "calibration_years.1",
    "source": "intercomparison/studies/refimpl-31-palmer/results/inputs.json",
@@ -4108,12 +4115,26 @@
    "text": "185",
    "value": 185
   },
+  "matched-extension-pdsi-divisions": {
+   "metric": "pdi_v2.record_cut_in_2022_then_extended.pdsi.divisions",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json",
+   "study": "palmer-matched-inputs",
+   "text": "49",
+   "value": 49
+  },
   "matched-extension-phdi": {
    "metric": "pdi_v2.record_cut_in_2022_then_extended.phdi.months",
    "source": "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json",
    "study": "palmer-matched-inputs",
    "text": "20",
    "value": 20
+  },
+  "matched-extension-phdi-divisions": {
+   "metric": "pdi_v2.record_cut_in_2022_then_extended.phdi.divisions",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json",
+   "study": "palmer-matched-inputs",
+   "text": "11",
+   "value": 11
   },
   "matched-formula-moved": {
    "derived": "constants_and_calendar.rows.1998_29_formula.resolved + constants_and_calendar.rows.1998_29_formula.new",
@@ -4777,6 +4798,34 @@
    "study": "refimpl-46-pdi-fidelity",
    "text": "123",
    "value": 123
+  },
+  "overwrite-after": {
+   "metric": "end_of_record_overwrite.months.5.pdsi_library",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "\\ensuremath{1.90}",
+   "value": 1.897
+  },
+  "overwrite-before": {
+   "metric": "end_of_record_overwrite.months.3.pdsi_library",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "\\ensuremath{-1.80}",
+   "value": -1.804726
+  },
+  "overwrite-rewritten": {
+   "metric": "end_of_record_overwrite.months.4.pdsi_old_rule",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "\\ensuremath{-0.62}",
+   "value": -0.618839
+  },
+  "overwrite-settled": {
+   "metric": "end_of_record_overwrite.months.4.pdsi_library",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "\\ensuremath{1.00}",
+   "value": 1.0
   },
   "parity-divisions": {
    "metric": "divisions_count",
@@ -6085,6 +6134,120 @@
    "study": "refimpl-29-divergence",
    "text": "0.021",
    "value": 0.02118122977346279
+  },
+  "saved-record-awc": {
+   "metric": "provenance.inputs.2.value",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "6.0",
+   "value": 6.0
+  },
+  "saved-record-commit": {
+   "metric": "provenance.software.git_commit",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "\\texttt{e27bcd9a876d}",
+   "value": "e27bcd9a876d152bc6275bd92c6f976d0b40edc4"
+  },
+  "saved-record-created": {
+   "metric": "provenance.created",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "\\texttt{2026-12-31T23:15:41Z}",
+   "value": "2026-12-31T23:15:41Z"
+  },
+  "saved-record-dataset-version": {
+   "metric": "provenance.inputs.0.identifiers.version",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "1.2.0",
+   "value": "1.2.0"
+  },
+  "saved-record-final": {
+   "metric": "provenance.parameters.calibration_year_final",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "1990",
+   "value": 1990
+  },
+  "saved-record-first": {
+   "metric": "provenance.inputs.0.coordinates.time.first",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "1895-01",
+   "value": "1895-01-01T00:00:00"
+  },
+  "saved-record-id": {
+   "metric": "provenance.record_id",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "SHA-256 \\texttt{77d5d34294ea}",
+   "value": "sha256:77d5d34294eae4e2420e7b4a0cd7e5f7b7f2cb6a1fcd6fa18c2f2414d678a72f"
+  },
+  "saved-record-initial": {
+   "metric": "provenance.parameters.calibration_year_initial",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "1931",
+   "value": 1931
+  },
+  "saved-record-last": {
+   "metric": "provenance.inputs.0.coordinates.time.last",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "2022-12",
+   "value": "2022-12-01T00:00:00"
+  },
+  "saved-record-months": {
+   "metric": "provenance.inputs.0.coordinates.time.size",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "1,536",
+   "value": 1536
+  },
+  "saved-record-native-version": {
+   "metric": "provenance.backend.native_version",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "0.2.0",
+   "value": "0.2.0"
+  },
+  "saved-record-pet-checksum": {
+   "metric": "provenance.inputs.1.checksum.value",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "\\texttt{e0a01aa38684}",
+   "value": "e0a01aa3868416cda1e5a56b941ebc70076fed701a048b6553e4fbf42b7cac9f"
+  },
+  "saved-record-precips-checksum": {
+   "metric": "provenance.inputs.0.checksum.value",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "\\texttt{d4bfc73117c1}",
+   "value": "d4bfc73117c1eb518f639d802fbe18cdc5481ecfe16b731c243389ffb0d0a58c"
+  },
+  "saved-record-schema": {
+   "metric": "provenance.schema_version",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "1.0.0",
+   "value": "1.0.0"
+  },
+  "saved-record-version": {
+   "metric": "provenance.software.version",
+   "source": "docs/research/reference-papers/palmer-worked-examples.json",
+   "study": "palmer-worked-examples",
+   "text": "3.4.1",
+   "value": "3.4.1"
+  },
+  "smallest-awc": {
+   "derived": "the smallest capacity, in inches",
+   "sources": [
+    "tests/fixture/palmer_awc.json"
+   ],
+   "study": "palmer-worked-examples",
+   "text": "4.0",
+   "value": 4.0
   }
  },
  "generated_by": "intercomparison/figures/make.py",
@@ -6153,6 +6316,10 @@
   "docs/research/reference-papers/palmer-recursion-divergence.md": {
    "sha256": "f35fb7533855d078df524908aa0797b49c9558f6125a7faab327e268afbed15e",
    "study": "refimpl-29-divergence"
+  },
+  "docs/research/reference-papers/palmer-worked-examples.json": {
+   "sha256": "f2eb952045ea582e05b54aadabc8b03c0de22e45c55331584135232d92c929fd",
+   "study": "palmer-worked-examples"
   },
   "intercomparison/studies/palmer-jonking93-variants/results/entry-point-v3.4.1.json": {
    "sha256": "a650ee9e8da6ec698073fab4ed1a5565eee7539a29c3901c4d80027fcf3acb3d",
@@ -6263,6 +6430,10 @@
   "tests/fixture/nclimdiv/pdsi.npy": {
    "sha256": "cf023f1c3e34ebfe1874eba27124c437ef767b6e180009569cf39ea89e14d787",
    "study": "refimpl-37-gridded-palmer"
+  },
+  "tests/fixture/palmer_awc.json": {
+   "sha256": "8ae522b8315d36eba281d54c38bf86066b8f1595f12e89f787246e5c30cf6c58",
+   "study": "palmer-worked-examples"
   },
   "tests/fixture/palmer_literature/README.md": {
    "sha256": "0cff81d03bc2c424816335cf990552e3ddbfacbf9db444188bf703a2072ec4a6",
