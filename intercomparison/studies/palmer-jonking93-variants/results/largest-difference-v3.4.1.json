@@ -1,0 +1,456 @@
+{
+  "arrays": {
+    "category_values_identical": 495520,
+    "difference_classes_that_moved": [
+      {
+        "d": [
+          9.878163420573571e-07,
+          1.0050339289691124e-06
+        ],
+        "pair": "library-python/pdsi vs pdi_f-supplied-sp",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "d",
+        "stored": "equivalent",
+        "unit": "4801"
+      },
+      {
+        "d": [
+          0.004999477088076909,
+          0.0050005229119231
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "above reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "below reporting precision",
+        "unit": "1206"
+      },
+      {
+        "d": [
+          0.005000896889918005,
+          0.004999103110082004
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "above reporting precision",
+        "unit": "2107"
+      },
+      {
+        "d": [
+          0.005000335094699215,
+          0.0049996649053007935
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "phdi",
+        "stored": "category-changing",
+        "unit": "3309"
+      },
+      {
+        "d": [
+          0.005000051602150224,
+          0.004999948397849785
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "below reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "above reporting precision",
+        "unit": "3406"
+      },
+      {
+        "d": [
+          0.004999589217910216,
+          0.0050004107820897925
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "category-changing",
+        "row": 5,
+        "stage": "phdi",
+        "stored": "below reporting precision",
+        "unit": "4508"
+      },
+      {
+        "d": [
+          0.0049997868630156095,
+          0.005000213136984399
+        ],
+        "pair": "library-python/pdsi vs pdi_f-published",
+        "rebuilt": "above reporting precision",
+        "row": 5,
+        "stage": "z",
+        "stored": "below reporting precision",
+        "unit": "4807"
+      }
+    ],
+    "double_precision_values_checked": 13914,
+    "gfortran": "GNU Fortran (conda-forge gcc 16.2.0-10) 16.2.0",
+    "largest_difference": {
+      "difference": 6.510416666674623e-06,
+      "pair": "pdi_f-published vs nclimdiv",
+      "row": 4,
+      "stage": "pdsi",
+      "unit": "4003",
+      "value": "mae"
+    },
+    "library": {
+      "git_commit": "e27bcd9a876d152bc6275bd92c6f976d0b40edc4",
+      "tag": "v3.4.1"
+    },
+    "limit": 0.005,
+    "other_values": 285558,
+    "other_values_that_differ": 33012,
+    "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "rebuilt_record_sha256": "5e88ebcf983c32254484da3cecadce5f648e0193338329de28565bc0d1475a1f",
+    "statistics_recomputed_from_the_arrays": 31304,
+    "stored_digest_reproduced": false,
+    "stored_record_sha256": "8935a9176b4d20757a82af09e3e22cd99b7bf584ca46405040c951ffccce06cf"
+  },
+  "calibration_balance_in_that_calendar_month": {
+    "library": {
+      "mean_loss": 0.0,
+      "mean_potential_loss": 9.506297692123715e-05
+    },
+    "package": {
+      "delta": -361.85178097020463,
+      "mean_loss": -0.03439870750327912,
+      "mean_potential_loss": 9.506297692123715e-05,
+      "months_with_a_negative_loss_in_all_calendar_months": 89,
+      "years": 60,
+      "years_with_a_negative_loss": 19,
+      "years_with_a_potential_loss": 1
+    },
+    "package_loss_floored": {
+      "delta": 0.0,
+      "mean_loss": 0.0,
+      "mean_potential_loss": 9.506297692123715e-05,
+      "months_with_a_negative_loss_in_all_calendar_months": 0,
+      "years": 60,
+      "years_with_a_negative_loss": 0,
+      "years_with_a_potential_loss": 1
+    }
+  },
+  "edit": [
+    "losses(m,:) = es + eu;",
+    "losses(m,:) = es + max(eu, 0);"
+  ],
+  "environment": {
+    "git_commit": "4c8cb4c0e99e7b0c13bd5eec5c8feea19d06b95a",
+    "git_dirty": false,
+    "numpy": "2.4.6",
+    "pandas": "3.1.2",
+    "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "python": "3.14.7",
+    "scipy": "1.17.1",
+    "uv_lock_sha256": "acb3d82a0ae0decb7e5a3f02bfa06e7e8db39692a997c3e542bb56d7f04e8c50"
+  },
+  "first_parting": {
+    "month": "1895-01",
+    "stages": [
+      "pr",
+      "pro",
+      "d",
+      "z",
+      "pdsi",
+      "pmdi"
+    ]
+  },
+  "inputs": {
+    "pet": {
+      "max": 6.373441,
+      "min": 0.0,
+      "missing_or_negative": 0,
+      "months_at_zero": 511,
+      "same_in_both": true,
+      "unit": "inches"
+    },
+    "precips": {
+      "max": 9.06,
+      "min": 0.01,
+      "missing_or_negative": 0,
+      "months_at_zero": 0,
+      "same_in_both": true,
+      "unit": "inches"
+    },
+    "soil_capacity_inches": 8.0
+  },
+  "largest": {
+    "difference": 38.338894,
+    "division": "3904",
+    "library": {
+      "pdsi": 3.047874,
+      "z": -1.531674
+    },
+    "month": "1896-12",
+    "package": {
+      "pdsi": -35.29102,
+      "z": -105.87306
+    }
+  },
+  "limits": {
+    "coefficient": 0.0005,
+    "monthly": 0.005
+  },
+  "month": {
+    "cafec_precipitation": {
+      "library": {
+        "departure": -0.529399,
+        "evapotranspiration": 0.103401,
+        "loss": 0.0,
+        "recharge": 0.455216,
+        "runoff": 0.000781
+      },
+      "package": {
+        "departure": -37.945102,
+        "evapotranspiration": 0.103401,
+        "loss": 37.415948,
+        "recharge": 0.45497,
+        "runoff": 0.000782
+      }
+    },
+    "delta": {
+      "library": 0.0,
+      "package": -361.851781
+    },
+    "potential_evapotranspiration": 0.103401,
+    "potential_loss": 0.103401,
+    "precipitation": 0.03
+  },
+  "parting": [
+    {
+      "first_over_limit": "1895-01",
+      "largest_in": "1895-01",
+      "last_over_limit": "1895-03",
+      "max_abs": 4.028623,
+      "over_1e-6": 3,
+      "over_limit": 3,
+      "stage": "pr"
+    },
+    {
+      "first_over_limit": "1895-01",
+      "largest_in": "1895-01",
+      "last_over_limit": "1895-03",
+      "max_abs": 4.028623,
+      "over_1e-6": 3,
+      "over_limit": 3,
+      "stage": "pro"
+    },
+    {
+      "first_over_limit": null,
+      "largest_in": "1895-01",
+      "last_over_limit": null,
+      "max_abs": 0.0,
+      "over_1e-6": 0,
+      "over_limit": 0,
+      "stage": "pl"
+    },
+    {
+      "calendar_months_over_limit": [
+        1,
+        6,
+        7,
+        9
+      ],
+      "largest_in_calendar_month": 1,
+      "max_abs": 1.0,
+      "over_1e-6": 5,
+      "over_limit": 4,
+      "stage": "alpha"
+    },
+    {
+      "calendar_months_over_limit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "largest_in_calendar_month": 4,
+      "max_abs": 0.004386,
+      "over_1e-6": 11,
+      "over_limit": 6,
+      "stage": "beta"
+    },
+    {
+      "calendar_months_over_limit": [],
+      "largest_in_calendar_month": 4,
+      "max_abs": 0.000262,
+      "over_1e-6": 7,
+      "over_limit": 0,
+      "stage": "gamma"
+    },
+    {
+      "calendar_months_over_limit": [
+        6,
+        7,
+        9,
+        10,
+        11,
+        12
+      ],
+      "largest_in_calendar_month": 12,
+      "max_abs": 361.851781,
+      "over_1e-6": 9,
+      "over_limit": 6,
+      "stage": "delta"
+    },
+    {
+      "calendar_months_over_limit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "largest_in_calendar_month": 9,
+      "max_abs": 0.353323,
+      "over_1e-6": 12,
+      "over_limit": 12,
+      "stage": "trat"
+    },
+    {
+      "first_over_limit": "1895-01",
+      "largest_in": "1896-12",
+      "last_over_limit": "2022-10",
+      "max_abs": 37.415704,
+      "over_1e-6": 1536,
+      "over_limit": 668,
+      "stage": "d"
+    },
+    {
+      "calendar_months_over_limit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "largest_in_calendar_month": 11,
+      "max_abs": 0.075643,
+      "over_1e-6": 12,
+      "over_limit": 12,
+      "stage": "kprime"
+    },
+    {
+      "calendar_months_over_limit": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "largest_in_calendar_month": 11,
+      "max_abs": 0.129699,
+      "over_1e-6": 12,
+      "over_limit": 11,
+      "stage": "k"
+    },
+    {
+      "first_over_limit": "1895-01",
+      "largest_in": "1896-12",
+      "last_over_limit": "2022-12",
+      "max_abs": 104.341386,
+      "over_1e-6": 1536,
+      "over_limit": 1348,
+      "stage": "z"
+    },
+    {
+      "first_over_limit": "1895-01",
+      "largest_in": "1896-12",
+      "last_over_limit": "2022-12",
+      "max_abs": 38.338894,
+      "over_1e-6": 1536,
+      "over_limit": 1420,
+      "stage": "pdsi"
+    },
+    {
+      "first_over_limit": "1895-01",
+      "largest_in": "1896-12",
+      "last_over_limit": "2022-12",
+      "max_abs": 37.686694,
+      "over_1e-6": 1536,
+      "over_limit": 1473,
+      "stage": "pmdi"
+    }
+  ],
+  "post_hoc": true,
+  "schema_version": 1,
+  "the_month_as_published": {
+    "library_recursion": {
+      "difference": 38.338894,
+      "largest_in_division": 38.338894,
+      "largest_in_division_month": "1896-12",
+      "pdsi": -35.29102
+    },
+    "own_recursion": {
+      "difference": 38.338894,
+      "largest_in_division": 38.338894,
+      "largest_in_division_month": "1896-12",
+      "pdsi": -35.29102
+    }
+  },
+  "the_month_with_the_loss_floored": {
+    "library_recursion": {
+      "difference": 0.06878,
+      "largest_in_division": 1.593929,
+      "largest_in_division_month": "1991-07",
+      "pdsi": 2.979094
+    },
+    "own_recursion": {
+      "difference": 0.06878,
+      "largest_in_division": 1.593929,
+      "largest_in_division_month": "1991-07",
+      "pdsi": 2.979094
+    }
+  },
+  "typical_difference": {
+    "library_recursion": {
+      "max_abs": 38.338894,
+      "median_abs": 0.02439,
+      "median_division_mae": 0.05486,
+      "months": 528384,
+      "over_0.0051": 444915,
+      "over_0.05": 141394,
+      "over_1": 5122
+    },
+    "own_recursion": {
+      "max_abs": 38.338894,
+      "median_abs": 0.026916,
+      "median_division_mae": 0.083045,
+      "months": 528384,
+      "over_0.0051": 453044,
+      "over_0.05": 158963,
+      "over_1": 8481
+    }
+  },
+  "upstream": {
+    "commit": "9a636117577f476a93f206897fb91dc94d4eddc2",
+    "image": "gnuoctave/octave@sha256:100d394c57b86469748d26ddafcf73a1074338a66dabcababe2e4e05146772b9",
+    "repository": "https://github.com/JonKing93/pdsi.git"
+  }
+}

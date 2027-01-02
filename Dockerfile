@@ -9,7 +9,7 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 WORKDIR /app
 
 # Copy dependency and project metadata files
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock hatch_build.py ./
 COPY README.md LICENSE THIRD_PARTY_NOTICES.md ./
 COPY docs/licensing.md ./docs/licensing.md
 COPY src/ ./src/

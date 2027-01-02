@@ -1245,6 +1245,11 @@ def build_output_attrs(
         output_attrs.pop(key, None)
     for key in (*_STALE_INPUT_ATTRS, *_INPUT_RANGE_ATTRS):
         output_attrs.pop(key, None)
+    if parameters is None:
+        parameters = calculation_metadata or {}
+    if parameters.get("output_scale") is not None:
+        # the input's scale would contradict the one this result records
+        output_attrs.pop("output_scale", None)
 
     # apply CF metadata overrides to DA-level attrs only
     if cf_metadata is not None:
@@ -1279,7 +1284,7 @@ def build_output_attrs(
             index=index_name,
             implementation=implementation,
             interface=interface,
-            parameters=parameters if parameters is not None else calculation_metadata or {},
+            parameters=parameters,
             inputs=inputs if inputs is not None else {"primary": input_da},
         )
     )

@@ -35,11 +35,11 @@ from climate_indices._units import _convert_precipitation_units, _convert_temper
 from climate_indices.cf_metadata_registry import _spi_zero_handling_attributes, output_scale_key
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import ConvergenceError, InsufficientDataError
+from climate_indices.logging_config import configure_logging
 from climate_indices.validation import DatasetLayout, detect_dataset_layout, expected_dimensions
 from climate_indices.xarray_adapter import _report_effective_calibration_years
 
-# Retrieve logger and set desired logging level
-_logger = utils.get_logger(__name__, logging.INFO)
+_logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -2907,6 +2907,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     --var_name_precip prcp
     --output_file_base ~/data/test/spi/nclimgrid_lowres
     """
+    configure_logging()
     try:
         # log some timing info, used later for elapsed time
         start_datetime = datetime.now()
@@ -2968,5 +2969,14 @@ def process_climate_indices(
 
 if __name__ == "__main__":
     # (please do not remove -- useful for running as a script when debugging)
+
+    # Under "python -m climate_indices" the functions above belong to the module
+    # "__main__", which spawn and forkserver workers do not load for a package, so
+    # they could not unpickle the index functions and the pool would wait forever.
+    # The same functions imported by package name are importable in every worker.
+    # A file that is run by its path has no __spec__. Workers load that file, so it
+    # keeps its own main, even when another copy of the package is installed.
+    if __spec__ is not None:
+        from climate_indices.__main__ import main  # ty: ignore[missing-module-member]
 
     main()

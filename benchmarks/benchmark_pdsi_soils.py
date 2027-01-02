@@ -67,7 +67,7 @@ import xarray as xr
 from climate_indices import aws_ingest
 from climate_indices.aws_ingest import AwsIngestError, HarmonizedAws
 from climate_indices.exceptions import ClimateIndicesError
-from climate_indices.logging_config import get_logger
+from climate_indices.logging_config import configure_logging, get_logger
 
 _logger = get_logger(__name__)
 
@@ -565,6 +565,7 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
+    configure_logging()
     # S8707: developer-run benchmark writing to the operator's own --out; only fixed CSV/NetCDF names are joined.
     Path(args.out).mkdir(parents=True, exist_ok=True)  # NOSONAR (S8707)
     if args.period is None:

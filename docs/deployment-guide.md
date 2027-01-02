@@ -9,7 +9,7 @@ docker build -t climate_indices:X.Y.Z .
 
 ### Running the Container
 ```bash
-docker run -v $(pwd)/data:/data climate_indices:X.Y.Z \
+docker run -v "$(pwd)/data:/data" climate_indices:X.Y.Z \
     --index spi \
     --periodicity monthly \
     --scales 6 \
@@ -26,7 +26,7 @@ docker run -v $(pwd)/data:/data climate_indices:X.Y.Z \
 FROM python:3.14-slim AS builder
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock hatch_build.py ./
 COPY README.md LICENSE THIRD_PARTY_NOTICES.md ./
 COPY docs/licensing.md ./docs/licensing.md
 COPY src/ ./src/
@@ -62,8 +62,8 @@ ship wheels (3.14), and `tests/test_release_integrity.py` enforces that the two 
 overlap and never drop a supported version.
 
 Single-owner jobs run once per event: `lint` (ruff, ty), `docs`, `validation`
-(3.12), `meta` (repo checks, 3.11), `test-minimum-deps` (3.11), `notebooks`, and
-`security-audit`.
+(3.12), `meta` (repo checks, 3.11), `test-minimum-deps` (3.11), `notebooks`,
+`security-audit`, and `docker` (builds the image and runs its `--help`).
 
 Three Rust jobs run on every event next to the pure-Python legs: `rust` (cargo
 fmt, clippy, and tests), `test-native` (the core suite with the extension built and
@@ -258,7 +258,7 @@ source_suffix = ".md"
 # Core runtime dependencies
 dependencies = [
     "scipy>=1.15.3",
-    "xarray>=2025.6.1",
+    "xarray>=2025.8.0",
     "dask>=2025.7.0",
     "structlog>=24.1.0",
 ]
@@ -274,6 +274,19 @@ dev = [
 ## Monitoring and Observability
 
 ### Structured Logging
+
+Importing `climate_indices` leaves the application's logging settings intact.
+Call `configure_logging()` to add a standard error handler and set the root
+level. Existing console handlers can produce duplicate output.
+
+```{testsetup} deployment-logging
+import logging
+
+_root = logging.getLogger()
+_previous_level = _root.level
+_previous_handlers = _root.handlers[:]
+```
+
 ```{testcode} deployment-logging
 from climate_indices import configure_logging
 import logging
@@ -291,15 +304,15 @@ import logging
 
 _root_logger = logging.getLogger()
 assert _root_logger.level == logging.INFO
-assert type(_root_logger.handlers[0].formatter.processors[-1]).__name__ == "JSONRenderer"
+assert type(_root_logger.handlers[-1].formatter.processors[-1]).__name__ == "JSONRenderer"
 ```
 
 ```{testcleanup} deployment-logging
-from climate_indices.logging_config import _reset_logging_for_testing, get_logger
+from climate_indices.logging_config import _reset_logging_for_testing
 
-# put the import-time configuration back, so that later examples do not log to stdout
+_root.handlers = _previous_handlers
+_root.setLevel(_previous_level)
 _reset_logging_for_testing()
-get_logger("docs")
 ```
 
 Logs go to standard error; redirect it to write them to a file.

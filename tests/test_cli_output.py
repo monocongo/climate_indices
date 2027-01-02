@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib.machinery
+import importlib.util
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -504,3 +506,89 @@ def test_writing_without_packing_keeps_the_default_encoding(tmp_path) -> None:
     with xr.open_dataset(path, engine="h5netcdf", mask_and_scale=False) as written:
         assert written["z"].dtype == np.dtype("float64")
         np.testing.assert_array_equal(written["z"].values, values)
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {"szip": {"coding": "nn", "pixels_per_block": 8}},
+        {"bzip2": True, "complevel": 4},
+        {"blosc": {"compressor": "blosc_lz4", "shuffle": 1}, "complevel": 4},
+        {"zstd": True, "complevel": 4},
+        # read with h5netcdf through an HDF5 plugin
+        {"compression": "unknown", "compression_opts": None, "zstd": True, "complevel": 4},
+        # read with h5netcdf by xarray 2025.8, which sets no flags
+        {"compression": "szip", "compression_opts": ("nn", 8)},
+    ],
+    ids=["szip", "bzip2", "blosc", "zstd", "plugin", "szip-h5py"],
+)
+@pytest.mark.parametrize("pack", [False, True])
+@pytest.mark.parametrize("as_dataarray", [False, True], ids=["dataset", "dataarray"])
+def test_a_coordinate_filter_that_h5netcdf_cannot_write_is_dropped(tmp_path, filters, pack, as_dataarray) -> None:
+    # the encoding that xarray reads from the input, as the output's coordinate inherits it
+    pytest.importorskip("h5py")
+    inherited = {"zlib": False, "shuffle": True, "chunksizes": (12,), **filters}
+    grid = _grid(np.zeros((2, 3, 24))).assign_coords(time=np.arange(24))
+    grid = grid["z"] if as_dataarray else grid
+    grid["time"].encoding.update(inherited)
+    path = tmp_path / "o.nc"
+    _cli_output.write_netcdf_atomic(grid, str(path), engine="h5netcdf", pack=pack)
+    with xr.open_dataset(path, engine="h5netcdf") as written:
+        encoding = written["time"].encoding
+        assert encoding["chunksizes"] == (12,)
+        assert encoding["shuffle"]
+        assert not any(encoding.get(name) for name in ("zlib", "szip", "bzip2", "blosc", "zstd", "compression"))
+        np.testing.assert_array_equal(written["time"].values, grid["time"].values)
+    assert grid["time"].encoding.items() >= inherited.items()  # the caller's object is left alone
+
+
+@pytest.mark.parametrize(
+    ("filters", "engine", "kept"),
+    [
+        ({"zstd": True}, "netcdf4", True),
+        ({"bzip2": True}, "netcdf4", True),
+        ({"zstd": True}, "h5netcdf", False),
+        ({"blosc": {"compressor": "blosc_lz4", "shuffle": 1}}, "netcdf4", False),
+        ({"blosc": {"compressor": "blosc_lz4", "shuffle": 1}}, None, False),
+        # what h5py 3.16 reports for blosc: no flag is set
+        ({"blosc": False, "compression": "unknown", "compression_opts": None}, "netcdf4", False),
+        ({"compression": "szip", "compression_opts": ("nn", 8)}, "netcdf4", True),
+        ({"compression": "szip", "compression_opts": ("nn", 8)}, "h5netcdf", False),
+        ({"compression": "lzf", "compression_opts": None}, "h5netcdf", True),
+    ],
+)
+def test_only_compression_that_the_engine_cannot_write_is_dropped(filters, engine, kept) -> None:
+    inherited = {**filters, "complevel": 4, "shuffle": True, "chunksizes": (12,)}
+    grid = _grid(np.zeros((2, 3, 24))).assign_coords(time=np.arange(24))
+    grid["time"].encoding.update(inherited)
+    _cli_output._drop_unwritable_compression(grid, engine)
+    assert grid["time"].encoding == (inherited if kept else {"shuffle": True, "chunksizes": (12,)})
+
+
+@pytest.mark.parametrize("has_netcdf4", [False, True])
+def test_without_an_engine_the_compression_depends_on_the_writer_that_xarray_picks(monkeypatch, has_netcdf4) -> None:
+    spec = importlib.machinery.ModuleSpec("netCDF4", None) if has_netcdf4 else None
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: spec)
+    grid = _grid(np.zeros((2, 3, 24))).assign_coords(time=np.arange(24))
+    grid["time"].encoding.update(zstd=True, complevel=4)
+    _cli_output._drop_unwritable_compression(grid, None)
+    assert grid["time"].encoding == ({"zstd": True, "complevel": 4} if has_netcdf4 else {})
+
+
+@pytest.mark.parametrize("pack", [False, True])
+def test_a_zlib_coordinate_stays_compressed(tmp_path, pack) -> None:
+    pytest.importorskip("h5py")
+    grid = _grid(np.zeros((2, 3, 24))).assign_coords(time=np.arange(24))
+    grid["time"].encoding.update(zlib=True, complevel=5, chunksizes=(12,))
+    path = tmp_path / "o.nc"
+    _cli_output.write_netcdf_atomic(grid, str(path), engine="h5netcdf", pack=pack)
+    with xr.open_dataset(path, engine="h5netcdf") as written:
+        assert written["time"].encoding["zlib"]
+        assert written["time"].encoding["complevel"] == 5
+
+
+def test_default_engine_writes_netcdf4(tmp_path) -> None:
+    """The default engine must write NetCDF4, not SciPy's NetCDF3 fallback (#2053)."""
+    path = tmp_path / "default.nc"
+    _cli_output.write_netcdf_atomic(_grid(np.zeros((2, 3, 24))), str(path))
+    assert path.read_bytes().startswith(b"\x89HDF\r\n\x1a\n")

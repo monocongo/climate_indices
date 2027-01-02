@@ -6,6 +6,7 @@ import importlib.util
 import subprocess
 import sys
 import warnings
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
@@ -40,6 +41,13 @@ harness = _load_script("rust_vs_python", "benchmarks/rust_vs_python.py")
 def native() -> ModuleType:
     """The built Rust extension; the harness has nothing to measure without it."""
     return conftest.import_native()
+
+
+@pytest.fixture(autouse=True)
+def restored_logging() -> Iterator[None]:
+    """Undo the logging configuration that the harness's main() applies."""
+    with conftest.preserved_logging_state():
+        yield
 
 
 def test_report_covers_every_registry_entry() -> None:

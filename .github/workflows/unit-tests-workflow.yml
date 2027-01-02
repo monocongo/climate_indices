@@ -757,6 +757,19 @@ jobs:
           notebooks/eddi_xarray.ipynb
           notebooks/icechunk_spi_spei.ipynb
 
+      # The companion notebook of the Palmer paper is for release 3.4.1, so the published wheel replaces the checkout
+      # here. --no-config, because --require-hashes refuses the constraints of pyproject.toml.
+      # tests/test_palmer_companion_notebook.py runs the same cells with the checkout.
+      - name: Execute the Palmer companion notebook with release 3.4.1
+        timeout-minutes: 5
+        run: |
+          echo "climate-indices==3.4.1 --hash=sha256:372c854f5be22f5a3936b54db29f6483651e128c0e9d2ea0f841d0d02e803eae" \
+            | uv pip install --no-config --reinstall --no-deps --no-build --require-hashes -r -
+          uv run --no-sync --no-build python -c \
+            "from climate_indices.provenance import software_identity; assert software_identity()['git_commit_source'] == 'build-metadata'"
+          uv run --no-sync --no-build jupyter nbconvert --execute --to notebook --output-dir "${RUNNER_TEMP}" \
+            notebooks/palmer_paper_companion.ipynb
+
       # The Zarr/Dask tutorial is owned by tests/test_e2e_with_dask.py in the
       # core suite; do not re-add a notebook-execution step here (#917).
 
@@ -803,3 +816,21 @@ jobs:
         run: |
           uv pip compile --python-version 3.15 --no-deps --generate-hashes runtime-requirements.txt --output-file runtime-requirements-3.15.txt
           uv run --no-sync --no-build pip-audit --requirement runtime-requirements-3.15.txt --disable-pip
+
+  # The only job that builds the image: nothing else noticed that `docker build` failed from 3.1.1 on (#2071).
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build --tag climate_indices:ci .
+
+      - name: Run the image
+        run: docker run --rm climate_indices:ci --help

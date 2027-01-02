@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import logging
 import multiprocessing
+import sys
 
 import numpy as np
 import pytest
+import structlog
 import xarray as xr
 
 from climate_indices import __main__ as cli_main
-from climate_indices import _cli_transport, compute
+from climate_indices import _cli_transport, compute, logging_config
 from climate_indices.__main__ import DatasetLayout
 from climate_indices._cli_transport import WorkItem
 from climate_indices.drought import indices
+from tests import conftest
 
 
 def _double(x, parameters):
@@ -171,6 +175,53 @@ def test_pool_forwards_the_error_handler(monkeypatch):
         np.seterr(**previous_policy)
         np.seterrcall(previous_handler)
     np.testing.assert_array_equal(transport.read("out"), 1.0)
+
+
+def _reports_the_logging_setup(x, parameters):
+    """Return the worker's root level, its number of package handlers, and 1 when they render JSON."""
+    handlers = [h for h in logging.getLogger().handlers if isinstance(h, logging_config._PackageHandler)]
+    renders_json = [isinstance(h.formatter.processors[-1], structlog.processors.JSONRenderer) for h in handlers]
+    report = np.zeros_like(x)
+    report[:3] = logging.getLogger().level, len(handlers), all(renders_json)
+    return report
+
+
+@pytest.mark.parametrize("start_method", ["spawn", "fork"])
+def test_pool_gives_a_worker_the_current_logging_setup(monkeypatch, start_method):
+    """A worker logs in the parent's format at its present root level, also one configure_logging() does not accept."""
+    if start_method == "fork" and (sys.platform == "darwin" or "fork" not in multiprocessing.get_all_start_methods()):
+        pytest.skip("fork is missing or unsafe on this platform")
+    context = multiprocessing.get_context(start_method)
+    monkeypatch.setattr(_cli_transport.multiprocessing, "Pool", context.Pool)
+    monkeypatch.setattr(_cli_transport.multiprocessing, "Array", context.Array)
+    transport = _cli_transport.Transport(2)
+    transport.write("values", np.ones((2, 12)))
+    transport.allocate("out", (2, 12))
+    with conftest.preserved_logging_state():
+        logging_config._reset_logging_for_testing()
+        logging_config.configure_logging(log_format="json", log_level="ERROR")
+        logging.getLogger().setLevel(15)
+        transport.execute(
+            kernel=_reports_the_logging_setup,
+            input_names=("values",),
+            output_names=("out",),
+            coordinate_input=False,
+            layout=DatasetLayout.DIVISIONS,
+            arguments={},
+            worker=_cli_transport.run_along_axis,
+            executor=_cli_transport.PoolExecutor(transport.store, 2),
+        )
+    np.testing.assert_array_equal(transport.read("out")[:, :3], [[15.0, 1.0, 1.0]] * 2)
+
+
+def test_worker_configuration_is_empty_before_configure_logging():
+    """A parent that leaves logging to its application does not configure it in the workers either."""
+    with conftest.preserved_logging_state():
+        logging_config._reset_logging_for_testing()
+        before = logging.getLogger().handlers[:]
+        assert logging_config._worker_configuration() is None
+        logging_config._configure_worker(None)
+        assert logging.getLogger().handlers == before
 
 
 def test_worker_error_state_forwards_any_handler():

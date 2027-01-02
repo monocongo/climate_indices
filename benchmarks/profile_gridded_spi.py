@@ -35,6 +35,7 @@ import xarray as xr
 from climate_indices import spi
 from climate_indices.compute import Periodicity
 from climate_indices.drought.indices import Distribution
+from climate_indices.logging_config import configure_logging
 
 REFERENCE_LAT = 38
 REFERENCE_LON = 87
@@ -102,6 +103,9 @@ def profile(top: int) -> tuple[float, float, float]:
     Returns:
         Fastest baseline seconds at INFO, profiled seconds at INFO, fastest baseline seconds at WARNING
     """
+    # importing the library leaves logging alone, so the INFO baseline has to ask for it
+    configure_logging()
+
     # exercise imports and first-call caches before measuring
     run_spi(build_grid(lat=WARMUP_LAT, lon=WARMUP_LON, years=REFERENCE_YEARS))
 

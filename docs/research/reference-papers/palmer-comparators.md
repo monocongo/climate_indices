@@ -103,6 +103,7 @@ division-months.
 ### Summary
 
 The last two rows were read on 2026-12-23, after the survey.
+[Other public Palmer code](#other-public-palmer-code) has a later reading of both.
 
 | Implementation | Source and pin | Licence | Runtime | Runs on divisions? | Lineage (from source) | Proposal |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -120,7 +121,8 @@ The last two rows were read on 2026-12-23, after the survey.
 
 Product-only items (`gridMET` pentad PDSI, WestWide Drought Tracker scPDSI, CRU scPDSI, Dai
 PDSI) are external products, not runnable implementations; they are not assessed further
-here. `research-notes.md` records no Palmer function in the SPI and SPEI modules of `xclim`
+here, except that [Other public Palmer code](#other-public-palmer-code) records a search for the
+gridMET code. `research-notes.md` records no Palmer function in the SPI and SPEI modules of `xclim`
 1.0.0, which is the version REFIMPL-03 pins; the package as a whole was not searched. GitHub
 repository searches ("palmer drought", "pdsi",
 "scpdsi", and Julia-language queries) found no Julia Palmer repository. Other ports seen but
@@ -361,3 +363,132 @@ here.
 | `libperl-cpc-palmer` 0.50 | Three defects above | Defect in comparator; draft upstream report |
 | `scpdsi-tools` vs Wells oracle | scPDSI 24.7% within 0.05, 34,988 months > 1; Z-Index median 0.055 off | Unexplained |
 | `pdi.f` sync check | `if(iyr.ne.jyr.and.id.ne.jd) STOP` stops only when both differ, probably `.or.`; read from source, not triggered | Defect in comparator (not reproduced) |
+
+## Other public Palmer code
+
+Added for [#2040](https://github.com/monocongo/climate_indices/issues/2040), after the survey. It
+records what an outside reader can obtain of other groups' Palmer code, with the evaluated release of
+`climate_indices` as the last row for comparison. "Not published" and "no public copy found" describe
+what could be read on the date given. They limit what a reader can check, and they are not evidence
+of an error. Each row says whether the code was read, run, or only described by its authors.
+
+Naming a group here does not mean that it has reviewed or endorsed the Palmer code of
+`climate_indices`. The project began as a fork of code developed by NIDIS and NCEI
+([licensing](../../licensing.md)); that is its origin, not an endorsement.
+
+Checked on 2027-01-01, except where a row gives another date.
+
+| Implementation | Version read | What is public | Runs as published | Relation to `climate_indices` |
+| --- | --- | --- | --- | --- |
+| CarbonPlan `cmip6-downscaling`, [`terraclimate.py`](https://github.com/carbonplan/cmip6-downscaling/blob/ff336c24d77983c3b6e027b6a255fd0c3a4d4262/cmip6_downscaling/disagg/terraclimate.py) | `ff336c24d77983c3b6e027b6a255fd0c3a4d4262`, 2026-06-23 (default branch) | The wrapper `pdsi()`, MIT licence. It puts 10 years of monthly climatology before the record (`pad_years=10`), converts precipitation, PET and AWC from millimeters to inches, replaces precipitation of zero or less by 1e-10 in (`SMALL_PPT`), and limits the PDSI to ±16 | Not run | Calls `climate_indices.palmer.pdsi()`. No version is given ([below](#the-climate_indices-version-behind-the-carbonplan-wrapper)) |
+| [`abatz/WATERBALANCE`](https://github.com/abatz/WATERBALANCE/tree/c42dc14d437eab37a6c7f8b5fe983b5c8fa4ca1b), `PDSI/` | `c42dc14d437eab37a6c7f8b5fe983b5c8fa4ca1b`, 2026-12-30 (default branch) | MATLAB code for the PDSI and for a monthly water balance, and a soil file, `terraclimate_awc.nc`. Since this commit, which adds `gettingout.m`, every project function that the PDSI code calls is there. No sample input, README or licence statement | Not in plain Octave. With two missing general functions supplied, its files ran unchanged ([below](#trial-of-calcpdsi)) | None found. The repository does not say which product uses the folder |
+| gridMET drought indices (PDSI and Z-Index every 5 days) | Documentation, read 2027-01-01 | The data and a description of the method. We found no public copy of the PDSI code ([pages searched](#search-for-the-gridmet-code)) | Not applicable | None known |
+| NCEI [`pdi.f`](https://www.ncei.noaa.gov/pub/data/nidis/software/ncei/palmer/pdi.f) | SHA-256 `e0c58ccbdc5fe694e9218e317065cf14cb6095de329e1dd43087fab67f20cb9e`, dated 2013-04-03 | Source, with no licence statement in the file. [drought.gov](https://www.drought.gov/data-maps-tools/drought-indices-fortran-spi-pdsi) says that it is furnished "as is" and "is not an exact copy of what is run on NCEI's internal servers" | Yes, with GNU Fortran, after setting the end of the period in its parameter statement, as its comments direct. We also left out rows 1-58 of its soil file, which belong to another series ([above](#ncei-public-pdif)) | The standard path follows the `pdi.f` lineage. Which version of the file was ported is not confirmed ([provenance](../../algorithm_refs/palmer-provenance.md#statement-for-the-paper)) |
+| NCEI `pdi_v2.f90` | SHA-256 `57c4842bd2255b0ef23bdba6c5257b306d8fb536de57388516e4576654c2bef2`, dated 2024-01-22; [web archive copy](http://web.archive.org/web/20250218053536/https://www.ncei.noaa.gov/pub/data/cirs/software/palmer/pdi_v2.f90), read and run 2026-12-24 | Source, with no licence statement in the file. Its control files are not published. NCEI's own address still gave 404 on 2027-01-01 | Not from the published files alone. With control files that we rebuilt, it ran unchanged | A later NCEI program for the same indices. On NCEI's inputs for the full record, 1895 to November 2026, it gives the nClimDiv product within 0.01 in all 544,552 division-months ([record](palmer-matched-inputs.md#44-nceis-programs)). NCEI has not said that it is the operational program |
+| Wells et al. (2004) C++, [`scPDSI.zip`](https://greenleaf.unl.edu/downloads/scPDSI.zip) | v2.0 of 2007-05-18; archive SHA-256 `52ceeb4287396e969556548bd8c2c12baa95bf14f80a92e366f6aeaef24e30ba`, confirmed by a new download on 2027-01-01 | Source and manual. We found no licence statement in either. An R port with most of this code is in [`Sibada/scPDSI`](https://github.com/Sibada/scPDSI/tree/10f8c3b20465fca0547f2df60e2759d61d3d66b3/src), `src/`, under GPL-3: about 95% of the lines of its `pdsi.cpp` are also in the archive's `scpdsi.cpp`, ignoring white space | The archive: read, not run. The port: its C++ was run outside this repository for our scPDSI fixtures (`tests/fixture/palmer/provenance.json`) | Context only: the scPDSI is outside the paper's evaluation. The self-calibrating path of releases up to 3.4.1 was written with reference to `Sibada/scPDSI`, a port of this code ([provenance](../../algorithm_refs/palmer-provenance.md#statement-for-the-paper)) |
+| `climate_indices` | [3.4.1](https://github.com/monocongo/climate_indices/releases/tag/v3.4.1), commit `e27bcd9a876d152bc6275bd92c6f976d0b40edc4` | Source, tests, releases and these study records | Yes | The evaluated release |
+
+### The `climate_indices` version behind the CarbonPlan wrapper
+
+*Read.* The import and the call are in `terraclimate.py`. `climate_indices` is not in the project's
+declared dependencies. We searched every commit of `pyproject.toml`, `setup.py`, `requirements.txt`,
+`dev-requirements.txt`, `pixi.lock`, `ci/environment.yaml`, `docs/environment.yml` and
+`envs/python-notebook/environment.yml` for `climate_indices` and `climate-indices`, and found neither.
+Only `setup.cfg` named it, from 2020-11-11 (`c26ede8`) to 2024-01-31 (`0d8508c`), in a list for
+sorting imports that has no versions. The call was added on 2020-11-25 (`ef6c120`) and the limit of
+±16 on 2021-04-15 (`0439631`).
+
+*Inferred.* Release 1.0.9 (2020-02-11) was the newest on PyPI during those months; 1.0.10 came on
+2021-11-05. The wrapper was therefore probably written against 1.0.9. Nothing in the repository
+confirms it, and the version used for any published result is not known.
+
+### Trial of `calcPDSI`
+
+Run on 2027-01-01, outside this repository, to see only whether the code runs and what it needs. Its
+values were not compared with anything. The code has no licence statement, so none of it is here; the
+recipe below is ours.
+
+- Commit `c42dc14d`; image `gnuoctave/octave@sha256:100d394c57b86469748d26ddafcf73a1074338a66dabcababe2e4e05146772b9`
+  (Octave 9.2.0, no packages installed; amd64 under emulation), without network.
+- Input: division 0101, 1895 to 2022. The committed `precips.npy` and `pet.npy` are stored in inches
+  (`tests/fixture/palmer/provenance.json`) and were multiplied by 25.4 to give millimeters. Capacity of
+  25.4 mm in the upper layer and 127 mm in the lower; calibration 1931 to 1990. The array shape and
+  the call follow `samplerun.m`.
+- **As published, it stops** at line 19 of `calcPDSI.m`: `nansum` is undefined. `nansum` and `nanmean`
+  are not part of Octave itself. Octave's message names its `statistics` package.
+- **With those two functions supplied by us**, and no change to the repository's files, it finishes
+  and returns 1,536 finite PDSI values for 1,536 months. The count shows only that the code ran: it is
+  the same if the input is left in inches. Octave warns that in `calcPDSI.m` and `pdsicoeff.m` the
+  function name differs from the file name; it uses the file name. It also warns, about 48,000 times,
+  of a "Matlab-style short-circuit operation" for the operator `&` in `PDSIr.m` and `gettingout.m`.
+
+To repeat the second run from the root of this repository, set `UP` and `W` to two new directories, as
+absolute paths. Without the two functions in `trial.m`, the same commands give the first result.
+
+```bash
+git clone https://github.com/abatz/WATERBALANCE.git "$UP"
+git -C "$UP" checkout --detach c42dc14d437eab37a6c7f8b5fe983b5c8fa4ca1b
+mkdir -p "$W"
+uv run python - "$W" <<'EOF'
+import sys
+import numpy as np
+for name in ("precips", "pet"):
+    inches = np.load(f"tests/fixture/palmer/0101/{name}.npy")
+    np.savetxt(f"{sys.argv[1]}/{name}.txt", inches.reshape(-1, 12) * 25.4, fmt="%.17g")
+EOF
+cat > "$W/trial.m" <<'EOF'
+1;
+function y = nansum(x, d)
+  x(isnan(x)) = 0;
+  y = sum(x, d);
+end
+function y = nanmean(x, d)
+  y = nansum(x, d) ./ sum(~isnan(x), d);
+end
+addpath("/up/PDSI");
+ppt = reshape(load("/w/precips.txt")', 1, 12, 128);
+pet = reshape(load("/w/pet.txt")', 1, 12, 128);
+PDSI = calcPDSI(pet, ppt, 25.4, 127, 37:96);
+printf("%d finite of %d\n", sum(isfinite(PDSI)), numel(PDSI));
+EOF
+docker run --rm --platform linux/amd64 --network none -v "$UP:/up:ro" -v "$W:/w:ro" \
+  gnuoctave/octave@sha256:100d394c57b86469748d26ddafcf73a1074338a66dabcababe2e4e05146772b9 \
+  octave-cli /w/trial.m 2> "$W/warnings.txt"
+```
+
+MATLAB itself was not tried.
+
+### Search for the gridMET code
+
+Searched on 2027-01-01. None of these pages links to code that computes the gridMET PDSI:
+
+- Climatology Lab: [gridMET](https://www.climatologylab.org/gridmet.html),
+  [datasets](https://www.climatologylab.org/datasets.html),
+  [products](https://www.climatologylab.org/products.html) and
+  [tools](https://www.climatologylab.org/tools.html)
+- drought.gov, [U.S. Gridded PDSI from gridMET](https://www.drought.gov/data-maps-tools/us-gridded-palmer-drought-severity-index-pdsi-gridmet)
+- Google Earth Engine, [GRIDMET/DROUGHT](https://developers.google.com/earth-engine/datasets/catalog/GRIDMET_DROUGHT)
+- the [data directory](https://www.northwestknowledge.net/metdata/data/) and the
+  [THREDDS catalog](http://thredds.northwestknowledge.net:8080/thredds/reacch_climate_MET_aggregated_catalog.html)
+  at Northwest Knowledge Network, which hold the PDSI and Z-Index data
+
+Three web searches gave no such code in their lists of ten results; the results themselves were not
+all opened, and another search engine or date can give other lists:
+
+- `gridMET pentad PDSI source code GitHub`
+- `gridMET Palmer Drought Severity Index MATLAB code Abatzoglou`
+- `gridMET PDSI calculation Python code 5-day Z-index 0.9828`
+
+The GitHub account `abatz`, whose profile links to the Climatology Lab, has nine public repositories:
+`firemodel`, `law-nat_comm`, `law_comm-e-e`, `MATLAB`, `snowmodel`, `VIC` (a fork), `VPD`,
+`WATERBALANCE` and `WebInterface`. We searched the file names and contents of every branch of all nine
+for "palmer" and "pdsi", ignoring case. Apart from `WATERBALANCE`, only two contain either word:
+`WebInterface`, in descriptions and in the display of existing PDSI data, and `VIC`, in the names of
+weather stations. Code that uses neither word would have been missed.
+
+The method is described by drought.gov, which bases the 5-day version on Rhee and Carbone (2007, *J.
+Climate*, 20(24), 6033-6044): a modified Palmer formula with reference evapotranspiration and
+precipitation from gridMET and a STATSGO soil capacity; a Z-Index from blocks of six 5-day periods;
+the recursion `X(i) = 0.9828 X(i-1) + Z/3` with Z divided by 6; effective wetness and dryness modified
+for the shorter step; and a baseline of 1979 to 2018. The page calls the 5-day PDSI and Z-Index
+experimental. We did not read or run the code, so nothing here says how it behaves.

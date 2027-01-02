@@ -726,6 +726,15 @@ DataArray `harmonize()` reads each source's dates from its `time_dim` coordinate
 dates must be real `datetime64` labels on a Gregorian calendar; a dimension-only time,
 cftime, and non-Gregorian calendars are rejected, and no calendar is converted.
 
+A source declared `"probability"` is rejected when its own metadata names another scale. The scale
+comes from its `output_scale` attribute or, without one, from `parameters.output_scale` in its
+[provenance record](provenance.md), which SPI, SPEI, and the other standardized indices write. A
+malformed record is an error unless the attribute is set, because the record is then not read.
+xarray can keep the record through arithmetic, so values that you converted to probabilities
+yourself, such as `(bounded + 1) / 2`, can still name the old scale.
+Declare the new one with `array.attrs["output_scale"] = "probability"`. A source with no recorded
+scale is not checked: EDDI is always a z-score and records none, so do not declare it a probability.
+
 Results follow the NumPy layout: `month` (coordinate 1 to 12) is omitted when pooled,
 `hazard` labels marginal and per-channel values (for the bootstrap, the selected channels),
 and spatial dimensions keep their input order and index coordinates, with their attributes.
@@ -796,9 +805,7 @@ catalog = compound.compound_events_xarray(
     subset, first="drought", second="heat", mode="sequential",
     lag_window=(1, 3), min_duration=2,
 )
-# Name the engine: before 2025.8, xarray can fall back to SciPy, which fails on the
-# catalog's `mode` attribute. On Python 3.15, use engine="netcdf4".
-catalog.to_netcdf("compound-events.nc", engine="h5netcdf")
+catalog.to_netcdf("compound-events.nc")
 ```
 
 :::{warning}
