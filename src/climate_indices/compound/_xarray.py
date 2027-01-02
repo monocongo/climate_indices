@@ -312,8 +312,9 @@ def _check_probability_scales(inputs: Mapping[str, xr.DataArray], input_scale: M
             f'set inputs[{name!r}].attrs["output_scale"] = "probability".'
         )
         declared = _own_scale(name, array, remedy)
-        # a file can hold an array here, which has no single truth value, or a text of any length
-        if declared is not None and not (isinstance(declared, str) and declared == "probability"):
+        # a file's attribute can be an array, and `in` cannot compare one that does not hold a single value
+        unusable = isinstance(declared, np.ndarray) and declared.size != 1
+        if unusable or declared not in (None, "probability"):
             raise InvalidArgumentError(
                 f"inputs[{name!r}] is declared a probability, but its metadata says output_scale="
                 f"{reprlib.repr(declared)}: a z-score inside [0, 1] cannot be detected numerically. {remedy}",
