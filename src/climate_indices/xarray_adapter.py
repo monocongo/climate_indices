@@ -1247,7 +1247,7 @@ def build_output_attrs(
         output_attrs.pop(key, None)
     if parameters is None:
         parameters = calculation_metadata or {}
-    if "output_scale" in parameters:
+    if parameters.get("output_scale") is not None:
         # the input's scale would contradict the one this result records
         output_attrs.pop("output_scale", None)
 
