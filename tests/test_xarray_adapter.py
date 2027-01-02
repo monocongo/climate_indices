@@ -3350,11 +3350,17 @@ class TestCalibrationSampleWithASuppliedFit:
         assert np.flatnonzero(np.isnan(result)).tolist() == missing
 
     @pytest.mark.parametrize("distribution", [FAMILY.gamma, FAMILY.pearson], ids=lambda value: value.value)
-    def test_deprecated_parameter_names_supply_the_fit_too(self, distribution: indices.Distribution) -> None:
+    def test_deprecated_parameter_names_supply_the_fit_too(
+        self, distribution: indices.Distribution, caplog: pytest.LogCaptureFixture
+    ) -> None:
         later, options, params = self._fitted_on_forty_years(spi, distribution)
         names = dict(compute._FIT_ALTNAMES)
         gapped = self._with_gap(later)
+        caplog.set_level(logging.WARNING)
         result = spi(gapped, fitting_params={names[key]: value for key, value in params.items()}, **options)
+        # the kernel reports each deprecated name, and the sample check does not report it again
+        messages = [record.getMessage() for record in caplog.records]
+        assert sum("deprecated fitting parameter key" in message for message in messages) == len(params)
         np.testing.assert_array_equal(result.values, spi(gapped, fitting_params=params, **options).values)
 
     def test_a_wrong_length_parameter_raises_the_kernels_error(self) -> None:

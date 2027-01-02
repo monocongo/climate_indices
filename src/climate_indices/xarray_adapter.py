@@ -584,7 +584,9 @@ def _uses_no_calibration_sample(valid_kwargs: dict[str, Any]) -> bool:
     entry = _distributions.FAMILIES[valid_kwargs["distribution"]]
     if not entry.has_fallback:
         return True
-    params = compute._normalize_fitting_params(valid_kwargs["fitting_params"]) or {}
+    supplied, altnames = valid_kwargs["fitting_params"], dict(compute._FIT_ALTNAMES)
+    # compute._normalize_fitting_params would log each deprecated name here and again in the kernel
+    params = {key: supplied[key if supplied.get(key) is not None else altnames[key]] for key in entry.keys}
     # a mask is a missing marker
     parameters = {key: np.ma.filled(np.ma.asarray(params[key], dtype=float), np.nan) for key in entry.keys}
     try:
