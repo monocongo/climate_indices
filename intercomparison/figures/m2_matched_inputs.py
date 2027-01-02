@@ -8,12 +8,14 @@ The text says "every division and month", so a record with an exception stops th
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from _pipeline import (
     MIDRULE,
+    RELEASE,
     RESULTS31,
     RESULTS_MATCHED,
     STUDY31,
@@ -147,32 +149,46 @@ def _calibration(ledger: Ledger, record: dict[str, Any], inputs: dict[str, Any])
     ledger.add("calibration-only-median-abs", middle, f"{middle:.1f}", CALIBRATION, path)
 
 
-def _check_posthoc(ledger: Ledger, posthoc: dict[str, Any], record: dict[str, Any]) -> None:
-    """Every claim of the text on the post hoc additions that is not itself a printed number."""
+def _check_posthoc(ledger: Ledger, posthoc: dict[str, Any], record: dict[str, Any]) -> Mapping[str, np.ndarray]:
+    """Every claim of the text on the post hoc additions that is not itself a printed number.
+
+    Returns the months over 0.05 of every row, by division and month, with which the counts of the record agree.
+    """
     if posthoc["environment"]["git_dirty"] or posthoc["inputs"] != record["inputs"]:
         raise SystemExit(f"{POSTHOC.name} has other inputs, or comes from a checkout with uncommitted files")
+    if posthoc["library"]["tag"] != RELEASE:
+        raise SystemExit(f"{POSTHOC.name} is not about release {RELEASE}")
     rows = posthoc["constants_and_calendar"]["rows"]
     if rows[FIRST_ROW][OVER] != record["attribution"]["paper"][OVER]:
         raise SystemExit("the first row of the post hoc table is not the registered comparison")
-    alone, both = (rows[name] for name in CONSTANTS_ROWS)
-    if any(alone[name] != both[name] for name in ("resolved", "new", OVER)):
-        raise SystemExit("the constants no longer resolve the same months with either calendar")
     marks = posthoc["constants_and_calendar"]["months_over_0.05"]
     path = RESULTS_MATCHED / marks["file"]
     months = ledger.array(path, STUDY_MATCHED)
     if ledger.sources[rel(path)]["sha256"] != marks["sha256"]:
         raise SystemExit(f"{marks['file']} is not the file that the post hoc record names")
+    first = months[FIRST_ROW]
+    for name, row in rows.items():
+        marked = months[name]
+        found = {OVER: marked.sum(), "resolved": (first & ~marked).sum(), "new": (marked & ~first).sum()}
+        if any(row[key] != value for key, value in found.items()):
+            raise SystemExit(f"row {name} of {POSTHOC.name} does not count the months of {marks['file']}")
+    if (months[CONSTANTS_ROWS[0]] != months[CONSTANTS_ROWS[1]]).any():
+        raise SystemExit("the constants no longer resolve the same months with either calendar")
     moved = np.flatnonzero((months[FIRST_ROW] != months[CALENDAR_ROW]).any(axis=0))
     if {int(month) // 12 + int(marks["first_month"][:4]) for month in moved} != {1900, 1901}:
         raise SystemExit("the calendar alone moves months outside 1900 and 1901")
-    latest, late = posthoc["latest_months"], record["over_published_precision"]
-    if any(len(latest[index]["months"]) != late[index]["months"] for index in ("pdsi", "phdi")):
-        raise SystemExit("the post hoc record lists other late months than matched.json")
+    latest = posthoc["latest_months"]
+    for index in ("pdsi", "phdi"):
+        listed = latest[index]["months"]
+        over = [month for month in listed if abs(month["library"] - month["published"]) > 0.05]
+        if not len(over) == len(listed) == record["matched"][WHOLE][index][OVER]:
+            raise SystemExit("the post hoc record lists other late months than matched.json")
     if any(latest["phdi"]["class_changes"]["as_computed"][way] for way in ("library_drier", "library_wetter")):
         raise SystemExit("a late PHDI month changes its category")
+    return months
 
 
-def _posthoc(ledger: Ledger, posthoc: dict[str, Any], record: dict[str, Any]) -> None:
+def _posthoc(ledger: Ledger, posthoc: dict[str, Any], record: dict[str, Any], months: Mapping[str, np.ndarray]) -> None:
     """Constants and calendar one at a time, and the latest months by category."""
 
     def add(key: str, metric: str, value: int) -> None:
@@ -190,6 +206,15 @@ def _posthoc(ledger: Ledger, posthoc: dict[str, Any], record: dict[str, Any]) ->
         moved = rows[row]["resolved"] + rows[row]["new"]
         how = f"{metric}.{row}.resolved + {metric}.{row}.new"
         ledger.derive(f"matched-{key}-moved", moved, count(moved), [POSTHOC], how)
+    # Between these two rows only the constants change: both take their PE from the formula.
+    add("formula-over", f"{metric}.{FORMULA_ROW}.{OVER}", rows[FORMULA_ROW][OVER])
+    resolved = int((months[FORMULA_ROW] & ~months[alone]).sum())
+    source = RESULTS_MATCHED / posthoc["constants_and_calendar"]["months_over_0.05"]["file"]
+    how = f"months marked in {FORMULA_ROW} and not in {alone}"
+    ledger.derive("matched-constants-only-resolved", resolved, count(resolved), [source], how)
+    share = resolved / rows[FORMULA_ROW][OVER]
+    how += f" / {metric}.{FORMULA_ROW}.{OVER}"
+    ledger.derive("matched-constants-only-resolved-share", share, pct(share), [source, POSTHOC], how)
 
     latest = posthoc["latest_months"]["pdsi"]
     for key, name in (("drier", "library_drier"), ("wetter", "library_wetter"), ("same", "same")):
@@ -231,8 +256,7 @@ def render(out: Path, ledger: Ledger) -> None:
     _numbers(ledger, record, programs, last_month)
     _calibration(ledger, ledger.json(CALIBRATION, STUDY_MATCHED), record["inputs"])
     posthoc = ledger.json(POSTHOC, STUDY_MATCHED)
-    _check_posthoc(ledger, posthoc, record)
-    _posthoc(ledger, posthoc, record)
+    _posthoc(ledger, posthoc, record, _check_posthoc(ledger, posthoc, record))
 
     def row(label: str, key: str, metric: str, values: dict[str, Any]) -> list[str]:
         return [

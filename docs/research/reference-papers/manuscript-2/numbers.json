@@ -2852,6 +2852,25 @@
    "text": "50",
    "value": 50
   },
+  "matched-constants-only-resolved": {
+   "derived": "months marked in 1998_29_formula and not in 2024_29",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/constants-calendar-months-v3.4.1.npz"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "71,807",
+   "value": 71807
+  },
+  "matched-constants-only-resolved-share": {
+   "derived": "months marked in 1998_29_formula and not in 2024_29 / constants_and_calendar.rows.1998_29_formula.over_0.05",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/constants-calendar-months-v3.4.1.npz",
+    "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "98.8",
+   "value": 0.9882467898872848
+  },
   "matched-constants-over": {
    "metric": "attribution.constants.over_0.05",
    "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
@@ -2941,6 +2960,13 @@
    "study": "palmer-matched-inputs",
    "text": "15",
    "value": 15
+  },
+  "matched-formula-over": {
+   "metric": "constants_and_calendar.rows.1998_29_formula.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json",
+   "study": "palmer-matched-inputs",
+   "text": "72,661",
+   "value": 72661
   },
   "matched-isolation-months": {
    "metric": "pdi_f.published.pdsi_1895-2022_where_the_processes_differ.months",

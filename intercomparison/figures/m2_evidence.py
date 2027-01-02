@@ -10,6 +10,27 @@ COMPARISON = DIR37 / "gridded-palmer-conus-compare.json"
 MACHINE2 = DIR37 / "gridded-palmer-conus-manifest-machine2.json"
 
 
+def _printed_notes(ledger: Ledger, record: str, path: Path) -> None:
+    """Counts from the notes under the outcome table, whose sentences may wrap."""
+    for keys, pattern in (
+        (("phat-months-over-first-bound", "phat-months"), r"first-run bound is exceeded in (\d+) of the (\d+) months"),
+        (("coefficient-cases-within-first-bound",), r"Without it (\d+) of the 92 values lie inside, not 91"),
+        (
+            ("iowa-months-outside", "iowa-runs", "iowa-long-run-length", "iowa-long-run-months"),
+            r"the (\d+) months outside 0\.02 form (\d+) runs of consecutive months\. "
+            r"Five runs of (\d+) months or longer hold (\d+) of them",
+        ),
+    ):
+        match = re.search(pattern.replace(" ", r"\s+"), record)
+        if not match:
+            raise SystemExit(f"missing worked example result: {keys[0]}")
+        for key, value in zip(keys, match.groups(), strict=True):
+            ledger.derive(f"literature-{key}", int(value), value, [path], " ".join(match[0].split()))
+    counts = [ledger.entries[f"literature-iowa-months{end}"]["value"] for end in ("", "-within", "-outside")]
+    if counts[0] - counts[1] != counts[2]:
+        raise SystemExit("the central Iowa months within and outside 0.02 do not add up")
+
+
 def _printed(ledger: Ledger) -> None:
     path = ROOT / "tests/fixture/palmer_literature/README.md"
     record = ledger.text(path, "refimpl-28-literature")
@@ -44,24 +65,7 @@ def _printed(ledger: Ledger) -> None:
             number = float(value) if "." in value else int(value)
             ledger.derive(f"literature-{key}{suffix}", number, value, [path], match[0].removeprefix("| "))
 
-    # These are sentences of the notes under the tables, which may wrap.
-    for keys, pattern in (
-        (("phat-months-over-first-bound", "phat-months"), r"first-run bound is exceeded in (\d+) of the (\d+) months"),
-        (("coefficient-cases-within-first-bound",), r"Without it (\d+) of the 92 values lie inside, not 91"),
-        (
-            ("iowa-months-outside", "iowa-runs", "iowa-long-run-length", "iowa-long-run-months"),
-            r"the (\d+) months outside 0\.02 form (\d+) runs of consecutive months\. "
-            r"Five runs of (\d+) months or longer hold (\d+) of them",
-        ),
-    ):
-        match = re.search(pattern.replace(" ", r"\s+"), record)
-        if not match:
-            raise SystemExit(f"missing worked example result: {keys[0]}")
-        for key, value in zip(keys, match.groups(), strict=True):
-            ledger.derive(f"literature-{key}", int(value), value, [path], " ".join(match[0].split()))
-    counts = [ledger.entries[f"literature-iowa-months{end}"]["value"] for end in ("", "-within", "-outside")]
-    if counts[0] - counts[1] != counts[2]:
-        raise SystemExit("the central Iowa months within and outside 0.02 do not add up")
+    _printed_notes(ledger, record, path)
 
     path = ROOT / "docs/algorithm_refs/palmer-provenance.md"
     rows = re.findall(r"^\| (\d+) \|", ledger.text(path, "refimpl-26-provenance"), re.MULTILINE)

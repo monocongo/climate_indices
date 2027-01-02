@@ -1034,6 +1034,8 @@ def _expected_posthoc() -> dict[str, Any]:
     classes = [month["class"]["as_computed"] * month["class"]["published"] for month in latest]
     back = _store(ORDER)["all_divisions"]["unassigned_reads"]["by_divisions_back"]
     return {
+        "matched-constants-only-resolved": int((by_row["1998_29_formula"] & ~by_row["2024_28"]).sum()),
+        "matched-constants-only-resolved-share": 71_807 / 72_661,
         "matched-constants-resolved-share": int((first & ~by_row["2024_28"]).sum()) / int(first.sum()),
         "matched-calendar-moved": int((first ^ by_row["1998_28"]).sum()),
         "matched-formula-moved": int((first ^ by_row["1998_29_formula"]).sum()),
@@ -1960,16 +1962,19 @@ def _spoil(store: Any, path: tuple[Any, ...], value: Any) -> None:
         (POSTHOC, ("environment", "git_dirty"), True, "uncommitted"),
         (POSTHOC, ("inputs", "tmpcdv", "sha256"), "0" * 64, "other inputs"),
         (POSTHOC, ("constants_and_calendar", "rows", "1998_29", "over_0.05"), 1, "not the registered comparison"),
-        (POSTHOC, ("constants_and_calendar", "rows", "2024_28", "new"), 51, "with either calendar"),
+        (POSTHOC, ("library", "tag"), "v3.5.0", "not about release v3.4.1"),
+        (POSTHOC, ("constants_and_calendar", "rows", "2024_28", "new"), 51, "does not count the months"),
+        (POSTHOC, ("constants_and_calendar", "rows", "1998_28", "resolved"), 15, "does not count the months"),
         (POSTHOC, ("constants_and_calendar", "months_over_0.05", "sha256"), "0" * 64, "is not the file"),
         (POSTHOC, ("constants_and_calendar", "months_over_0.05", "first_month"), "1896-01", "1900 and 1901"),
         (POSTHOC, ("latest_months", "phdi", "months"), [], "other late months"),
+        (POSTHOC, ("latest_months", "pdsi", "months", 0, "library"), 0.92, "other late months"),
         (POSTHOC, ("latest_months", "phdi", "class_changes", "as_computed", "library_drier"), 1, "late PHDI month"),
         (MATCHED, ("matched", "without_last_24_months", "pdsi", "months"), 1, "24 months of every division"),
     ],
 )
 def test_matched_inputs_refuses_a_record_that_does_not_support_the_text(
-    name: str, path: tuple[str, ...], value: Any, match: str, tmp_path: Path
+    name: str, path: tuple[Any, ...], value: Any, match: str, tmp_path: Path
 ) -> None:
     """The paper says "every division and month", so a record with one exception must stop the build."""
     ledger = pipeline.Ledger()
@@ -2004,7 +2009,8 @@ def test_matched_inputs_print_the_numbers_of_the_report(built: Path) -> None:
     ]
     assert [text[f"matched-constants-{k}"] for k in ("resolved", "new", "resolved-share")] == ["71,820", "50", "98.8"]
     assert [text[f"matched-calendar-{k}"] for k in ("moved", "resolved", "new")] == ["20", "16", "4"]
-    assert text["matched-formula-moved"] == "15"
+    assert [text[f"matched-formula-{k}"] for k in ("moved", "over")] == ["15", "72,661"]
+    assert [text[f"matched-constants-only-resolved{k}"] for k in ("", "-share")] == ["71,807", "98.8"]
     assert [text[f"matched-late-{k}"] for k in ("drier", "wetter", "same", "opposite")] == ["92", "42", "3", "84"]
     assert [text[f"matched-late-{k}"] for k in ("window", "share")] == ["8,256", "1.7"]
     assert [text[f"matched-late-{k}"] for k in ("first", "last")] == ["June 2025", "October 2026"]
@@ -2047,6 +2053,7 @@ SINGLE = ("pdi_f_builds", "worst_pdsi_division_single_vs_double")
         (ORDER, ("environment", "git_dirty"), True, "clean checkout"),
         (ORDER, ("arrays", "stored_digest_reproduced"), True, "another digest"),
         (ORDER, ("arrays", "platform"), "macOS-26-arm64", "rebuilt on Linux"),
+        (ORDER, ("arrays", "library", "tag"), "v3.5.0", "not about release v3.4.1"),
         (ORDER, ("runs", 1, "order"), ["4508", "4509"], "both orders"),
         (ORDER, ("runs", 0, "divisions", "4508", "pmdi", "months_over_1e-6"), 1, "which runs first"),
         (ORDER, ("all_divisions", "unassigned_reads", "never_written"), 122, "do not add up"),
@@ -2057,8 +2064,9 @@ def test_pdi_f_details_refuse_a_record_that_does_not_support_the_text(
 ) -> None:
     ledger = pipeline.Ledger()
     _spoil(store=ledger.json(pipeline.ROOT / name, "refimpl-46-pdi-fidelity"), path=path, value=value)
+    module = importlib.import_module("m2_evidence")
     with pytest.raises(SystemExit, match=match):
-        importlib.import_module("m2_evidence").render(tmp_path, ledger)
+        module.render(tmp_path, ledger)
 
 
 JONKING93 = "intercomparison/studies/palmer-jonking93-variants/results/variants.json"
