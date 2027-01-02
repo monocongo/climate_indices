@@ -9,15 +9,19 @@ and return these named outputs*.
 
 The store is an instance, not a module global, so two transports in one process
 cannot reuse each other's buffers. A worker reads the store through the module
-reference :func:`_initialize_worker` sets from ``Pool(initializer=...)`` (a
-shared ``multiprocessing.Array`` cannot be pickled through the task queue); the
-inline executor sets and then restores it around its map.
+reference :func:`_initialize_worker` sets as the pool's ``initializer`` (a shared
+``multiprocessing.Array`` cannot be pickled through the task queue); the inline
+executor sets and then restores it around its map.
 """
 
 from __future__ import annotations
 
 import multiprocessing
+import os
+import sys
+import threading
 from collections.abc import Callable, Hashable, Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
@@ -67,6 +71,9 @@ _TIME_AXIS_INDEX: dict[DatasetLayout, int] = {
     DatasetLayout.DIVISIONS: 1,
     DatasetLayout.TIMESERIES: 0,
 }
+
+# the most workers ProcessPoolExecutor accepts on Windows
+_MAX_WINDOWS_WORKERS = 61
 
 
 def canonical_dimensions(layout: DatasetLayout) -> tuple[Hashable, ...]:
@@ -157,6 +164,14 @@ class WorkItem:
 _worker_store: SharedArrayStore | None = None
 
 
+def _end_with_parent() -> None:
+    """End this worker when its parent ends, also a parent that was killed."""
+    parent = multiprocessing.parent_process()
+    assert parent is not None, "only a worker process has a parent to wait for"
+    parent.join()
+    os._exit(1)
+
+
 def _initialize_worker(
     store: SharedArrayStore,
     float_error_policy: dict[str, Any],
@@ -166,6 +181,9 @@ def _initialize_worker(
     """Give each pool worker the shared store and the caller's NumPy policy."""
     global _worker_store
     _worker_store = store
+    # a ProcessPoolExecutor worker holds both ends of its task queue, so unlike a
+    # multiprocessing.Pool worker it does not notice that its parent is gone
+    threading.Thread(target=_end_with_parent, daemon=True).start()
     logging_config._configure_worker(log_config)
     np.seterr(**float_error_policy)
     if float_error_handler is not None:
@@ -196,7 +214,7 @@ def run_along_axis(item: WorkItem) -> None:
     Apply ``item.kernel`` along the time axis of one chunk of a single input.
 
     Like :func:`numpy.apply_along_axis`, but reading and writing the shared
-    store. Suitable as a :meth:`multiprocessing.Pool.map` target.
+    store. Suitable as an :meth:`Executor.map` target.
     """
     store = _require_worker_store()
     input_name = item.input_names[0]
@@ -215,8 +233,8 @@ def run_along_axis_double(item: WorkItem) -> None:
     Apply ``item.kernel`` across the time axis of two chunks, one per input.
 
     The second input is a coordinate fixed per row rather than a per-cell value
-    when ``item.coordinate_input`` is set. Suitable as a
-    :meth:`multiprocessing.Pool.map` target.
+    when ``item.coordinate_input`` is set. Suitable as an :meth:`Executor.map`
+    target.
     """
     store = _require_worker_store()
     first_array_key, second_array_key = item.input_names
@@ -314,7 +332,13 @@ class InlineExecutor:
 
 
 class PoolExecutor:
-    """Run work items across a ``multiprocessing.Pool``."""
+    """Run work items across worker processes.
+
+    A worker that dies, for example because the system ran out of memory, raises
+    :class:`concurrent.futures.process.BrokenProcessPool`. A
+    ``multiprocessing.Pool`` would replace the worker, lose its work item, and
+    wait for it forever.
+    """
 
     def __init__(self, store: SharedArrayStore, processes: int) -> None:
         self._store = store
@@ -322,12 +346,21 @@ class PoolExecutor:
 
     def map(self, worker: Callable[[WorkItem], None], items: Sequence[WorkItem]) -> None:
         policy, handler = _worker_error_state()
-        with multiprocessing.Pool(
-            processes=self._processes,
+        max_workers = min(self._processes, _MAX_WINDOWS_WORKERS) if sys.platform == "win32" else self._processes
+        earlier_children = set(multiprocessing.active_children())
+        with ProcessPoolExecutor(
+            max_workers=max_workers,
             initializer=_initialize_worker,
             initargs=(self._store, policy, handler, logging_config._worker_configuration()),
         ) as pool:
-            pool.map(worker, items)
+            try:
+                list(pool.map(worker, items))
+            except BaseException:
+                # leaving the pool waits for its workers to finish, and a pool that
+                # could not start all of them never tells the others to stop
+                for process in set(multiprocessing.active_children()) - earlier_children:
+                    process.terminate()
+                raise
 
 
 class Transport:

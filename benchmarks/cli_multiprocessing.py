@@ -1,7 +1,7 @@
-"""Time the legacy CLI's multiprocessing.Pool path against the xarray/Dask API.
+"""Time the legacy CLI's worker-process path against the xarray/Dask API.
 
 `process_climate_indices` (`__main__.py`) parallelizes gridded NetCDF processing
-with Python's `multiprocessing.Pool` over shared-memory arrays, split by
+with Python's `ProcessPoolExecutor` over shared-memory arrays, split by
 latitude, at a fixed worker count (ADR-0002). #1097
 (`benchmarks/parallel_scaling.py --netcdf`) measured eager-vs-Dask on the
 xarray/Dask API alone; neither side of that comparison goes through the CLI.
@@ -202,7 +202,7 @@ def _assert_equivalence(cli_path: str, cli_var: str, xarray_path: str) -> None:
 
 
 def _time_cli(args: argparse.Namespace) -> None:
-    """Time `climate_indices.__main__.main`'s default multiprocessing.Pool path.
+    """Time `climate_indices.__main__.main`'s default worker-process path.
 
     Wraps two module-level functions the CLI looks up by name at call time, so
     the wrap is transparent to everything the Pool spawns: `_compute_write_index`
@@ -254,8 +254,8 @@ def _time_cli(args: argparse.Namespace) -> None:
         )
     mode = args.multiprocessing or "all_but_one"
     workers = {"single": 1, "all": os.cpu_count() or 1}.get(mode, (os.cpu_count() or 1) - 1)
-    # single runs the shared-array transport in-process, not through a Pool
-    executor = "in-process map" if mode == "single" else "multiprocessing.Pool"
+    # single runs the shared-array transport in-process, not through a pool
+    executor = "in-process map" if mode == "single" else "ProcessPoolExecutor"
 
     print(f"checkout revision: {_revision()}")
     print(f"fixture: {os.path.abspath(args.prepared)} sha256={_hash_file(args.prepared)}")
@@ -302,7 +302,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     prepare.add_argument("--start", type=int, required=True, help="first calendar year to keep")
     prepare.add_argument("--end", type=int, required=True, help="last calendar year to keep")
 
-    time_cmd = subparsers.add_parser("time", help="time the CLI's multiprocessing.Pool path")
+    time_cmd = subparsers.add_parser("time", help="time the CLI's worker-process path")
     time_cmd.add_argument("prepared", help="output of the prepare subcommand")
     time_cmd.add_argument("--var-name", default="prcp", help="precipitation variable in --prepared (default: prcp)")
     time_cmd.add_argument("--scale", type=int, default=6, help="SPI timescale (default: 6)")

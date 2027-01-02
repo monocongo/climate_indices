@@ -3702,8 +3702,9 @@ climate_indices/
 # Each worker processes a spatial subset
 # Shared memory arrays for inputs/outputs
 # Pool size: CPU count - 1
-with multiprocessing.Pool(processes=num_workers) as pool:
-    pool.map(_apply_along_axis, chunk_params)
+# A worker that dies raises BrokenProcessPool
+with ProcessPoolExecutor(max_workers=num_workers) as pool:
+    list(pool.map(run_along_axis, work_items))
 ```
 
 #### 2. Dask Lazy Evaluation (xarray_adapter.py)
