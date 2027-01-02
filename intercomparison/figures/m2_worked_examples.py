@@ -56,9 +56,7 @@ def _provenance_rows(ledger: Ledger, record: dict[str, Any]) -> list[list[str]]:
 
     time = series[0]["coordinates"]["time"]
     size = cell("months", "inputs.0.coordinates.time.size", time["size"], count(time["size"]))
-    first, last = (
-        cell(key, f"inputs.0.coordinates.time.{key}", time[key], time[key][:7]) for key in ("first", "last")
-    )
+    first, last = (cell(key, f"inputs.0.coordinates.time.{key}", time[key], time[key][:7]) for key in ("first", "last"))
     start, end = (
         cell(key, f"parameters.calibration_year_{key}", year, str(year))
         for key in ("initial", "final")
