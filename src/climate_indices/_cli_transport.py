@@ -365,7 +365,7 @@ class PoolExecutor:
                 # shut down, and a pool that could not start all of them never tells
                 # the others to stop. The executor has no public list of its workers, and
                 # active_children() also has the processes that other threads started.
-                for process in list(pool._processes.values()):
+                for process in pool._processes.values():
                     process.terminate()
 
 
