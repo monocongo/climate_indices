@@ -21,7 +21,7 @@ this script's own ``time`` subcommand (the CLI side).
 ``time`` calls `climate_indices.__main__.main()` — the real CLI entry point,
 default `--multiprocessing all_but_one` — the number of times the harness
 convention calls for (one warm-up, then `--repeat` timed runs), and reports
-Pool-map-only ("compute") and open+copy+compute+write ("total") seconds per
+pool-map-only ("compute") and open+copy+compute+write ("total") seconds per
 SPI distribution the CLI always computes (gamma and pearson; the CLI has no
 flag to pick one). Before any timing is reported, the CLI's gamma output is
 checked cell-for-cell against a `parallel_scaling.py --netcdf` xarray/Dask run
@@ -205,9 +205,9 @@ def _time_cli(args: argparse.Namespace) -> None:
     """Time `climate_indices.__main__.main`'s default worker-process path.
 
     Wraps two module-level functions the CLI looks up by name at call time, so
-    the wrap is transparent to everything the Pool spawns: `_compute_write_index`
+    the wrap is transparent to everything the pool spawns: `_compute_write_index`
     (open + shared-memory copy + compute + write, called once per distribution)
-    gives "total"; `_parallel_process` (Pool spawn + map, called once inside
+    gives "total"; `_parallel_process` (pool spawn + map, called once inside
     each `_compute_write_index` call) gives "compute". Spawned workers reimport
     `climate_indices.__main__` fresh in their own process, so they run the real,
     unwrapped functions -- only the parent-side timing is patched.
