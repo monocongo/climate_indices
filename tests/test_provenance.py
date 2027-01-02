@@ -671,8 +671,12 @@ def test_cli_xarray_route_merges_a_saved_label_with_the_opened_file(tmp_path: Pa
     }
 
 
-@pytest.mark.parametrize("raw", ["not json", "[1, 2]", "[" * 100_000], ids=["text", "list", "deeply nested"])
-def test_cli_ignores_an_unreadable_saved_label(tmp_path: Path, raw: str) -> None:
+@pytest.mark.parametrize(
+    "raw",
+    ["not json", "[1, 2]", "[" * 100_000, '{"opened_file":{"kind":"local-file","name":"earlier.nc"}}'],
+    ids=["text", "list", "deeply nested", "opened file of an earlier run"],
+)
+def test_cli_ignores_an_unusable_saved_label(tmp_path: Path, raw: str) -> None:
     data = xr.DataArray([1.0], dims=["time"], name="tas", attrs={provenance.SOURCE_ATTR: raw})
     opened = data.to_dataset().assign_attrs(title="Fixture")
     labeled = provenance.label_opened_input(data, uri=tmp_path / "tas.nc", opened=opened)

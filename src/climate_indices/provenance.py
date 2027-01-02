@@ -212,6 +212,7 @@ def label_opened_input(
     if not isinstance(saved, dict):
         return labeled
     fields = _source_fields(saved)
+    fields.pop("opened_file", None)  # names an earlier run's file, not this one's
     opened = _decode(labeled.attrs[SOURCE_ATTR])
     merged = {**opened, **fields}
     if "source" in fields and "source" in opened:
