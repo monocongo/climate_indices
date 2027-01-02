@@ -730,7 +730,7 @@ def _decode(raw: Any) -> Any:
         return None
     try:
         return json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):  # JSON nested too deeply to decode is as invalid as malformed text
         return None
 
 

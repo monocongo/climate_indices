@@ -445,9 +445,10 @@ def test_read_provenance_rejects_json_that_is_not_an_object(container: Any, labe
         read_provenance(data)
 
 
-def test_an_unparseable_input_record_is_flagged_not_propagated() -> None:
+@pytest.mark.parametrize("raw", ["{not json", pytest.param("[" * 10**6 + "]" * 10**6, id="nested-too-deeply")])
+def test_an_unparseable_input_record_is_flagged_not_propagated(raw: str) -> None:
     data = _monthly()
-    data.attrs[PROVENANCE_ATTR] = "{not json"
+    data.attrs[PROVENANCE_ATTR] = raw
     record = _strict(build_output_attrs(data, index_name="Test")[PROVENANCE_ATTR])
     assert record["inputs"][0]["upstream"] == [{"unparseable": True}]
 
