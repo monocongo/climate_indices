@@ -281,12 +281,7 @@ if it drifts:
   [Choose the distribution](#choose-the-distribution). For
   `(time, station)` input, make one call per station with that station's family and
   parameters, and do not pass full-grid parameter arrays into an xarray call whose
-  spatial cell dimensions are chunked across Dask blocks. An in-memory xarray call
-  on a single series that contains a NaN still applies the 30-year check described
-  above, even when saved parameters leave nothing to fit, so a 2011–2020 station
-  record with one missing month raises `InsufficientDataError`. For such a record,
-  pass the series Dask-backed with time in one chunk (`series.chunk(time=-1)`), or
-  use the NumPy API.
+  spatial cell dimensions are chunked across Dask blocks.
 - **Treat `CalibrationPeriodClampedWarning` as an error.** SPI, SPEI, and
   `standardized_index()` clamp an uncovered Calibration Period with a warning
   rather than raising (see
