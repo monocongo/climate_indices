@@ -234,7 +234,7 @@ def write_netcdf_atomic(
     os.close(file_descriptor)
     try:
         if pack:
-            # xarray's own choice can be a writer that rejects zlib (scipy), so name one that accepts it
+            # packing needs an HDF5-backed writer, whatever xarray's engine order is
             engine = engine or hdf5_engine()
         obj = obj.copy(deep=False)
         _drop_unwritable_compression(obj, engine)

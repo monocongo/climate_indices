@@ -196,10 +196,10 @@ def test_pack_flag_is_opt_in_and_packs_spi_to_int16(tmp_path, precips_mm_monthly
     ],
     ids=["none", "pack", "pack-no-h5py", "chunksizes", "chunksizes-no-h5py"],
 )
-def test_input_with_a_time_filter_that_the_writer_lacks(
+def test_a_compressed_time_coordinate_of_the_input_does_not_stop_the_write(
     tmp_path, monkeypatch, precips_mm_monthly, option, compression, h5py_imports
 ):
-    """The output's time coordinate inherits the filter that netCDF4 reads from the input (#2054)."""
+    """The output inherits the input's filter, which the output writer may not support (#2054)."""
     netcdf4 = pytest.importorskip("netCDF4")
     if h5py_imports:
         pytest.importorskip("h5py")

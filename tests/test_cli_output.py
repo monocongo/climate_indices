@@ -550,7 +550,8 @@ def test_a_coordinate_filter_that_h5netcdf_cannot_write_is_dropped(tmp_path, fil
         ({"zstd": True}, "h5netcdf", False),
         ({"blosc": {"compressor": "blosc_lz4", "shuffle": 1}}, "netcdf4", False),
         ({"blosc": {"compressor": "blosc_lz4", "shuffle": 1}}, None, False),
-        ({"zstd": True, "compression": "unknown", "compression_opts": None}, None, False),
+        # what h5py 3.16 reports for blosc: no flag is set
+        ({"blosc": False, "compression": "unknown", "compression_opts": None}, "netcdf4", False),
         ({"compression": "szip", "compression_opts": ("nn", 8)}, "netcdf4", True),
         ({"compression": "szip", "compression_opts": ("nn", 8)}, "h5netcdf", False),
         ({"compression": "lzf", "compression_opts": None}, "h5netcdf", True),
