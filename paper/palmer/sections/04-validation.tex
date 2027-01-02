@@ -1,4 +1,4 @@
-% budget: 3108
+% budget: 3141
 % Sources: tests/fixture/palmer_literature/README.md, VALIDATION.md, docs/research/reference-papers/pdi-f-fidelity.md, docs/research/reference-papers/palmer-comparison.md, docs/research/reference-papers/palmer-matched-inputs.md.
 % Figure 2 (#1895) and Table 5 use the stored post hoc pdi.f per-process results.
 % #1942 is the later build that isolates the pdi.f carry-over. The comparison on NCEI's inputs and the variants of JonKing93/pdsi are in palmer-matched-inputs.md.
@@ -27,7 +27,8 @@ The failed prediction on established spells is a separate test, in Section~\ref{
 Some later checks are marked ``rebuilt arrays''. They are post hoc.
 For them we repeated the runs on Linux at release 3.4.1, and the new files did not reproduce the stored digest of the comparison.
 We accepted them under limits that we set after that failure.
-Every Palmer category value of the standard indices and every month count of the double-precision \texttt{pdi.f} runs is the same, and no other number differs by more than \ledger{rebuilt-max-d}.
+Every statistic of the Palmer categories for the standard indices and every month count of the double-precision \texttt{pdi.f} runs is the same, and no other statistic of the comparison differs by more than \ledger{rebuilt-max-d}.
+We compared these statistics, not the arrays month by month.
 
 \subsection{Printed worked examples}
 \citet{palmer1965} prints worked examples with their intermediate columns.
@@ -77,11 +78,12 @@ In \ledger{matched-rounding-pdsi} PDSI, \ledger{matched-rounding-phdi} PHDI, \le
 The match is consistent with the calibration period that NCEI documents.
 The library computes the PE from NCEI's temperature and constants, with the formula that NCEI has published. The comparison therefore tests the water balance, the coefficients and the recursion, but not PE.
 
-The second row of the table makes two changes, so we also made each alone (post hoc).
+The second row of the table changes the constants and the calendar, so we also changed each by itself (post hoc).
 We call a month resolved when it is over 0.05 on the registered inputs and not after the change, and new in the reverse case.
-The constants alone resolve \ledger{matched-constants-resolved} of the \ledger{matched-paper-over} months (\ledger{matched-constants-resolved-share}\%), add \ledger{matched-constants-new} new ones and leave \ledger{matched-constants-over}, with either calendar.
+The constants, with the PE computed from the formula, resolve \ledger{matched-constants-resolved} of the \ledger{matched-paper-over} months (\ledger{matched-constants-resolved-share}\%), add \ledger{matched-constants-new} new ones and leave \ledger{matched-constants-over}, with either calendar.
 The calendar alone, with the 1998 constants, moves \ledger{matched-calendar-moved} months, all in 1900 and 1901: \ledger{matched-calendar-resolved} resolved and \ledger{matched-calendar-new} new.
-The runs with the new constants also compute the PE from the formula and do not read the registered PE series. With the 1998 constants that step alone moves \ledger{matched-formula-moved} months.
+The registered run reads a stored PE series; the formula alone, with the 1998 constants, moves \ledger{matched-formula-moved} months.
+Counted from the formula run, the constants alone resolve \ledger{matched-constants-only-resolved} of \ledger{matched-formula-over} months, also \ledger{matched-constants-only-resolved-share}\%.
 
 Over the whole record the PDSI differs by more than 0.05 in \ledger{matched-late-pdsi} months and the PHDI in \ledger{matched-late-phdi}, all in the last two years, where the product follows the end-of-record rule of \texttt{pdi\_v2.f90}, not ours (Section~\ref{sec:implementation}).
 The last 24 months hold \ledger{matched-late-window} division-months, so the PDSI differs in \ledger{matched-late-share}\% of them, and by more than 1 in \ledger{matched-whole-pdsi-over-one} months.
@@ -112,7 +114,7 @@ The Z-Index agrees with this build in every division (Figure~\ref{fig:stage-chai
 In a separate comparison across library revisions we ran one division per process.
 The water balance, coefficients, $K$ and departure (taken as $Z/K$) agree to about \ledger{fidelity-stage-max-diff-short}.
 In the single precision that the file declares, division \ledger{fidelity-single-division} departs from this build by up to \ledger{fidelity-single-max} PDSI units in \ledger{fidelity-single-months} consecutive months, \ledger{fidelity-single-first} to \ledger{fidelity-single-last}.
-In the first of them the probability that a drought has ended, computed from each build's $Z$, is \ledger{fidelity-single-probability-double}\% in double precision and \ledger{fidelity-single-probability-single}\% in single precision, so the drought goes on in one build and ends in the other.
+In the first of them the probability that a drought has ended, computed from each build's $Z$ and before its cap at 100\%, is \ledger{fidelity-single-probability-double}\% in double precision and \ledger{fidelity-single-probability-single}\% in single precision, so the drought goes on in one build and ends in the other.
 No other division differs by more than 0.005.
 Before the end-of-record changes of Section~\ref{sec:implementation}, the largest difference over PDSI, PHDI and PMDI was \ledger{fidelity-before-flush-max-diff-short}.
 Afterwards, \ledger{perproc-pdsi-per-process-months} PDSI, \ledger{perproc-phdi-per-process-months} PHDI and \ledger{perproc-pmdi-per-process-months} PMDI months differ by more than \ledger{perproc-tolerance}.
