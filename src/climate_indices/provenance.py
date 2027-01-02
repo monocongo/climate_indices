@@ -243,7 +243,7 @@ def read_provenance(data: xr.DataArray | xr.Dataset) -> dict[str, Any] | None:
     label = repr(data.name) if isinstance(data, xr.DataArray) else "Dataset"
     try:
         record = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
-    except (TypeError, ValueError) as error:  # a non-text attribute is as invalid as malformed text
+    except (TypeError, ValueError, RecursionError) as error:  # not text, malformed, or nested too deeply
         raise ValueError(f"{PROVENANCE_ATTR} of {label} is not valid JSON: {error}") from error
     if not isinstance(record, dict):
         raise ValueError(f"{PROVENANCE_ATTR} of {label} is not a JSON object: {type(record).__name__}")
