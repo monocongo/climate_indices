@@ -33,7 +33,7 @@ from climate_indices.__main__ import _SPI_DISTRIBUTIONS, _same_cells, main
 from climate_indices.cf_metadata_registry import CF_METADATA
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import InvalidArgumentError
-from climate_indices.provenance import PROVENANCE_ATTR
+from climate_indices.provenance import PROVENANCE_ATTR, read_provenance
 
 # the fixture data starts in January of this year (see tests/conftest.py)
 _DATA_START_YEAR = 1895
@@ -722,6 +722,25 @@ def test_spei_uses_the_precipitation_grid_when_coordinates_differ_by_rounding(
     main(_spei_arguments(tmp_path / "precip.nc", tmp_path / "out", "pet", tmp_path / "pet.nc"))
 
     _assert_spei_on_grid(tmp_path / "out_spei_gamma_06.nc", precips, pet, **coords["precip"])
+
+
+def test_spei_provenance_records_each_file_with_its_own_coordinates(tmp_path, precips_mm_monthly, pet_thornthwaite_mm):
+    """The PET values move to the precipitation grid, but the record describes the file as it was read."""
+    rounded = {"lat": _FINE_LATITUDES.astype("float32"), "lon": _FINE_LONGITUDES.astype("float32")}
+    precips = _fine_grid(precips_mm_monthly, 0.8, 1.2)
+    _write_grid(tmp_path / "precip.nc", precips, lat=_FINE_LATITUDES, lon=_FINE_LONGITUDES)
+    _write_grid(tmp_path / "pet.nc", _fine_grid(pet_thornthwaite_mm, 1.3, 0.7), var_name="pet", **rounded)
+
+    main(_spei_arguments(tmp_path / "precip.nc", tmp_path / "out", "pet", tmp_path / "pet.nc"))
+
+    with xr.open_dataset(tmp_path / "out_spei_gamma_06.nc") as dataset:
+        record = read_provenance(dataset["spei_gamma_06"])
+    assert record is not None
+    recorded = {entry["role"]: entry["coordinates"] for entry in record["inputs"]}
+    for role, coords in (("precipitation", {"lat": _FINE_LATITUDES, "lon": _FINE_LONGITUDES}), ("pet", rounded)):
+        for dim, values in coords.items():
+            ends = (recorded[role][dim]["first"], recorded[role][dim]["last"])
+            assert ends == (float(values[0]), float(values[-1])), f"{role} {dim}"
 
 
 def test_spei_from_a_temperature_file_whose_coordinates_differ_by_rounding(tmp_path, precips_mm_monthly, temps_celsius):

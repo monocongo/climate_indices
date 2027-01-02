@@ -969,7 +969,8 @@ def _snapshot_inputs(
 
     ``open_mfdataset`` keeps only the first file's global attributes, and the first
     copy's attributes for a variable that several files hold, so each file's own
-    dataset is passed in.
+    dataset is passed in. Its coordinates are recorded too, not those of the
+    precipitation file, whose grid the opened inputs share.
 
     param request: the index request being computed
     param dataset: the opened, trimmed inputs
@@ -981,7 +982,13 @@ def _snapshot_inputs(
         path, var_name = getattr(request, file_field), getattr(request, var_field)
         if path is None or var_name is None or var_name not in dataset:
             continue
-        labeled = provenance.label_opened_input(dataset[var_name], uri=path, opened=opened_files.get(path))
+        variable, opened = dataset[var_name], opened_files.get(path)
+        if opened is not None and request.input_type == DatasetLayout.GRID:
+            # the combined files share the first file's grid, but the record describes this file
+            variable = variable.assign_coords(
+                {dim: opened[dim].variable for dim in ("lat", "lon") if dim in opened.coords}
+            )
+        labeled = provenance.label_opened_input(variable, uri=path, opened=opened)
         records[role] = provenance.snapshot_input(labeled)
     if request.index == "pet" and request.netcdf_temp is not None:
         latitude = provenance.label_opened_input(
