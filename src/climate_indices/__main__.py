@@ -2966,7 +2966,7 @@ def process_climate_indices(
         transport = Transport(_worker_count(arguments.multiprocessing, multiprocessing.cpu_count()))
 
         # apply the worker limit to the Dask-backed xarray indices as well as
-        # the multiprocessing.Pool indices driven through Transport
+        # the shared-memory indices driven through Transport
         with _dask_workers(arguments.multiprocessing):
             # run every index behind the --index value, in pipeline order
             for handler in _handlers_for_index(arguments.index):
@@ -2984,7 +2984,7 @@ if __name__ == "__main__":
 
     # Under "python -m climate_indices" the functions above belong to the module
     # "__main__", which spawn and forkserver workers do not load for a package, so
-    # they could not unpickle the index functions and the pool would wait forever.
+    # they could not unpickle the index functions and the command would fail.
     # The same functions imported by package name are importable in every worker.
     # A file that is run by its path has no __spec__. Workers load that file, so it
     # keeps its own main, even when another copy of the package is installed.

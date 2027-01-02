@@ -16,7 +16,13 @@ need Dask. That was never accurate, because `pyproject.toml` lists Dask as a
 required dependency. The decision stands for the shared-memory indices and for
 the xarray API.
 
-The CLI (`__main__.py`) computes `spi`, `spei`, `pnp`, `pet`, and `palmers` over shared-memory arrays, splitting gridded NetCDF work across latitude for Python's `multiprocessing.Pool`. With one process it uses no pool. Its other indices call the xarray API. The xarray API instead delegates to Dask (via `xr.apply_ufunc(..., dask="parallelized")`) when given a Dask-backed array, without importing `dask` directly. We use different mechanisms rather than standardizing on one: multiprocessing keeps the memory usage of the CLI's shared-memory indices predictable, while Dask gives the xarray workflow lazy evaluation and integrates naturally with the rest of the xarray/Dask ecosystem that those users are already in.
+Amended for [#2093](https://github.com/monocongo/climate_indices/issues/2093):
+the CLI starts its worker processes with `concurrent.futures.ProcessPoolExecutor`
+instead of `multiprocessing.Pool`. `Pool` loses the task of a worker that dies and
+waits for it forever; the executor raises `BrokenProcessPool`. The shared-memory
+arrays, the split into chunks and the decision are unchanged.
+
+The CLI (`__main__.py`) computes `spi`, `spei`, `pnp`, `pet`, and `palmers` over shared-memory arrays, splitting gridded NetCDF work across latitude for the worker processes of a `ProcessPoolExecutor`. With one process it uses no pool. Its other indices call the xarray API. The xarray API instead delegates to Dask (via `xr.apply_ufunc(..., dask="parallelized")`) when given a Dask-backed array, without importing `dask` directly. We use different mechanisms rather than standardizing on one: multiprocessing keeps the memory usage of the CLI's shared-memory indices predictable, while Dask gives the xarray workflow lazy evaluation and integrates naturally with the rest of the xarray/Dask ecosystem that those users are already in.
 
 ## Consequences
 
