@@ -380,6 +380,25 @@ def _validate_pe_or_precipitation_input(args: argparse.Namespace) -> _InputConte
     )
 
 
+def _same_cells(reference: np.ndarray, other: np.ndarray) -> bool:
+    """
+    Tell whether two files' coordinates name the same cells in the same order.
+
+    The files are paired by position, so the coordinates may differ by rounding,
+    up to a tenth of the smallest grid spacing, and by nothing more: the default
+    relative tolerance of ``np.allclose`` spans whole cells of a very fine grid.
+
+    param reference: the precipitation file's coordinates along one dimension
+    param other: the other file's coordinates along that dimension
+    return: True if the coordinates differ by no more than rounding
+    """
+    # a single coordinate has no spacing to measure, and no other cell to be confused with
+    rtol = 0.0 if reference.size > 1 else 1e-5
+    return reference.shape == other.shape and np.allclose(
+        reference, other, rtol=rtol, atol=utils.get_tolerance(reference)
+    )
+
+
 def _validate_matching_input_file(
     context: _InputContext,
     label: str,
@@ -428,19 +447,11 @@ def _validate_matching_input_file(
         if context.input_type == DatasetLayout.GRID:
             assert context.latitudes is not None
             assert context.longitudes is not None
-            if not np.allclose(
-                context.latitudes,
-                dataset["lat"][:],
-                atol=utils.get_tolerance(context.latitudes),
-            ):
+            if not _same_cells(reference=context.latitudes, other=dataset["lat"].values):
                 msg = f"Precipitation and {label} variables contain non-matching latitudes"
                 _logger.error(msg)
                 raise ValueError(msg)
-            if not np.allclose(
-                context.longitudes,
-                dataset["lon"][:],
-                atol=utils.get_tolerance(context.longitudes),
-            ):
+            if not _same_cells(reference=context.longitudes, other=dataset["lon"].values):
                 msg = f"Precipitation and {label} variables contain non-matching longitudes"
                 _logger.error(msg)
                 raise ValueError(msg)
@@ -548,19 +559,11 @@ def _validate_awc_input(args: argparse.Namespace, context: _InputContext) -> Non
         if context.input_type == DatasetLayout.GRID:
             assert context.latitudes is not None
             assert context.longitudes is not None
-            if not np.allclose(
-                context.latitudes,
-                dataset_awc["lat"][:],
-                atol=utils.get_tolerance(context.latitudes),
-            ):
+            if not _same_cells(reference=context.latitudes, other=dataset_awc["lat"].values):
                 msg = "Precipitation and AWC variables contain non-matching latitudes"
                 _logger.error(msg)
                 raise ValueError(msg)
-            if not np.allclose(
-                context.longitudes,
-                dataset_awc["lon"][:],
-                atol=utils.get_tolerance(context.longitudes),
-            ):
+            if not _same_cells(reference=context.longitudes, other=dataset_awc["lon"].values):
                 msg = "Precipitation and AWC variables contain non-matching longitudes"
                 _logger.error(msg)
                 raise ValueError(msg)
@@ -971,7 +974,8 @@ def _snapshot_inputs(
 
     ``open_mfdataset`` keeps only the first file's global attributes, and the first
     copy's attributes for a variable that several files hold, so each file's own
-    dataset is passed in.
+    dataset is passed in. Its coordinates are recorded too, not those of the
+    precipitation file, whose grid the opened inputs share.
 
     param request: the index request being computed
     param dataset: the opened, trimmed inputs
@@ -983,7 +987,13 @@ def _snapshot_inputs(
         path, var_name = getattr(request, file_field), getattr(request, var_field)
         if path is None or var_name is None or var_name not in dataset:
             continue
-        labeled = provenance.label_opened_input(dataset[var_name], uri=path, opened=opened_files.get(path))
+        variable, opened = dataset[var_name], opened_files.get(path)
+        if opened is not None and request.input_type == DatasetLayout.GRID:
+            # the combined files share the first file's grid, but the record describes this file
+            variable = variable.assign_coords(
+                {dim: opened[dim].variable for dim in ("lat", "lon") if dim in opened.coords}
+            )
+        labeled = provenance.label_opened_input(variable, uri=path, opened=opened)
         records[role] = provenance.snapshot_input(labeled)
     if request.index == "pet" and request.netcdf_temp is not None:
         latitude = provenance.label_opened_input(
@@ -1174,7 +1184,13 @@ def _compute_write_index(request: _IndexRequest, transport: Transport) -> tuple[
 
     def _keep_opened_file(opened: xr.Dataset) -> xr.Dataset:
         opened_files.append(opened)
-        return opened
+        if request.input_type != DatasetLayout.GRID:
+            return opened
+        # validation accepts coordinates that differ by rounding, but combining the files matches
+        # them exactly, so give every file the grid of the first; join="override" would do so for
+        # every dimension, and stop on an unused one whose length differs between the files
+        first = opened_files[0]
+        return opened.assign_coords({dim: first[dim].variable for dim in ("lat", "lon") if dim in first.coords})
 
     dataset = xr.open_mfdataset(files, chunks=chunks, preprocess=_keep_opened_file)
 
@@ -2189,19 +2205,11 @@ class _KBDIAdapter(_IndexAdapter):
                 raise ValueError("the input latitudes were not validated")
             if context.longitudes is None:
                 raise ValueError("the input longitudes were not validated")
-            if not np.allclose(
-                context.latitudes,
-                dataset_temp["lat"][:],
-                atol=utils.get_tolerance(context.latitudes),
-            ):
+            if not _same_cells(reference=context.latitudes, other=dataset_temp["lat"].values):
                 msg = "Precipitation and temperature variables contain non-matching latitudes"
                 _logger.error(msg)
                 raise ValueError(msg)
-            if not np.allclose(
-                context.longitudes,
-                dataset_temp["lon"][:],
-                atol=utils.get_tolerance(context.longitudes),
-            ):
+            if not _same_cells(reference=context.longitudes, other=dataset_temp["lon"].values):
                 msg = "Precipitation and temperature variables contain non-matching longitudes"
                 _logger.error(msg)
                 raise ValueError(msg)
@@ -2228,12 +2236,15 @@ class _KBDIAdapter(_IndexAdapter):
             # Resolve defaults here so flags for other indices remain detectable as unused.
             units: Literal["metric", "imperial"] = arguments.kbdi_units or "metric"
             initial_kbdi: float = 0.0 if arguments.kbdi_initial is None else arguments.kbdi_initial
-            kbdi_values = fire.kbdi(
+            # validation accepts coordinates that differ by rounding, but fire.kbdi() does not,
+            # so put the temperature on the precipitation grid
+            precipitation, temperature = xr.align(
                 _labeled_input(dataset_precip, request.var_name_precip, request.netcdf_precip),
                 _labeled_input(dataset_temp, request.var_name_temp, request.netcdf_temp),
-                units=units,
-                initial_kbdi=initial_kbdi,
+                join="override",
+                copy=False,
             )
+            kbdi_values = fire.kbdi(precipitation, temperature, units=units, initial_kbdi=initial_kbdi)
             if not isinstance(kbdi_values, xr.DataArray):
                 raise TypeError("KBDI computation must return an xarray.DataArray")
             kbdi_values.name = "kbdi_imperial" if units == "imperial" else "kbdi"
@@ -2242,7 +2253,7 @@ class _KBDIAdapter(_IndexAdapter):
                 request,
                 kbdi_values,
                 output_file,
-                _labeled_input(dataset_precip, request.var_name_precip, request.netcdf_precip),
+                precipitation,
             )
 
 

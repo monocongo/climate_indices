@@ -22,6 +22,10 @@ _PRECIP_RANGE = {"valid_min": 0.0, "valid_max": 1234.5, "valid_range": [0.0, 123
 # KBDI derives mean annual precipitation from at least 30 * 365 days of record
 _DAILY_PERIODS = 11000
 
+# float32 rounds all of these except 40.25, so a float32 file holds slightly different coordinates
+_FINE_LATITUDES = np.array([40.05, 40.15, 40.25])
+_FINE_LONGITUDES = np.array([-99.95, -99.85])
+
 
 @pytest.fixture
 def kbdi_datasets():
@@ -78,6 +82,37 @@ def _patch_open_dataset(monkeypatch, datasets):
 
     monkeypatch.setattr(cli_main.xr, "open_dataset", _open_dataset)
     return original_open_dataset
+
+
+def _write_fine_grids(folder, temp_lat, temp_lon, precip_lat=_FINE_LATITUDES, precip_lon=_FINE_LONGITUDES):
+    """Write a precipitation and a time-first temperature file, and return their variables."""
+    rng = np.random.default_rng(5)
+    time = xr.date_range("1990-01-01", periods=_DAILY_PERIODS, freq="D")
+    precip = xr.DataArray(
+        rng.gamma(2.0, 2.0, (3, 2, _DAILY_PERIODS)),
+        coords={"lat": precip_lat, "lon": precip_lon, "time": time},
+        dims=("lat", "lon", "time"),
+        attrs={"units": "mm"},
+        name="precip",
+    )
+    temperature = xr.DataArray(
+        25.0 + 5.0 * rng.random((_DAILY_PERIODS, 3, 2)),
+        coords={"time": time, "lat": temp_lat, "lon": temp_lon},
+        dims=("time", "lat", "lon"),
+        attrs={"units": "degC"},
+        name="tmax",
+    )
+    precip.to_netcdf(folder / "precip.nc")
+    temperature.to_netcdf(folder / "temp.nc")
+    return precip, temperature
+
+
+def _fine_grid_arguments(folder):
+    return _kbdi_arguments(
+        netcdf_precip=str(folder / "precip.nc"),
+        netcdf_temp=str(folder / "temp.nc"),
+        output_file_base=str(folder / "out"),
+    )
 
 
 class TestKBDIValidation:
@@ -144,6 +179,41 @@ class TestKBDIValidation:
             cli_main._validate_args(arguments)
 
         assert str(error.value) == "Precipitation and temperature variables contain non-matching times"
+
+    @pytest.mark.parametrize(
+        ("lat_shift", "lon_shift", "message"),
+        [(0.05, 0.0, "non-matching latitudes"), (0.0, 0.05, "non-matching longitudes")],
+    )
+    def test_rejects_a_temperature_grid_shifted_by_half_a_cell(self, tmp_path, lat_shift, lon_shift, message):
+        _write_fine_grids(tmp_path, _FINE_LATITUDES + lat_shift, _FINE_LONGITUDES + lon_shift)
+        arguments = _fine_grid_arguments(tmp_path)
+
+        with pytest.raises(ValueError, match=message):
+            cli_main.process_climate_indices(arguments)
+
+        assert not list(tmp_path.glob("out*"))
+
+    @pytest.mark.parametrize(
+        ("displaced", "message"), [("lat", "non-matching latitudes"), ("lon", "non-matching longitudes")]
+    )
+    @pytest.mark.parametrize(
+        "displace", [lambda values: values + 0.0001, lambda values: values[::-1]], ids=["shift", "flip"]
+    )
+    def test_rejects_a_temperature_grid_displaced_by_whole_cells_on_a_very_fine_grid(
+        self, tmp_path, displaced, message, displace
+    ):
+        """Cells about 10 m apart differ by less than np.allclose's default relative tolerance."""
+        precip = {"lat": np.array([40.0, 40.0001, 40.0002]), "lon": np.array([-100.0, -99.9999])}
+        temp = precip | {displaced: displace(precip[displaced])}
+        _write_fine_grids(
+            tmp_path, temp_lat=temp["lat"], temp_lon=temp["lon"], precip_lat=precip["lat"], precip_lon=precip["lon"]
+        )
+        arguments = _fine_grid_arguments(tmp_path)
+
+        with pytest.raises(ValueError, match=message):
+            cli_main.process_climate_indices(arguments)
+
+        assert not list(tmp_path.glob("out*"))
 
     def test_rejects_time_dependent_temperature_dimensions(self, monkeypatch, kbdi_datasets):
         kbdi_datasets["temp.nc"] = kbdi_datasets["temp.nc"].expand_dims("division", axis=0)
@@ -270,6 +340,23 @@ class TestKBDIProcessing:
             assert dataset["kbdi"].sizes["lat"] == n_lat
             assert dataset["kbdi"].sizes["lon"] == n_lon
             assert np.isfinite(dataset["kbdi"].values).all()
+
+    def test_uses_the_precipitation_grid_when_coordinates_differ_by_rounding(self, tmp_path):
+        """fire.kbdi() rejects grids that differ at all, but validation accepts a rounding difference (#2100)."""
+        precip, temperature = _write_fine_grids(
+            tmp_path, _FINE_LATITUDES.astype("float32"), _FINE_LONGITUDES.astype("float32")
+        )
+
+        cli_main.process_climate_indices(_fine_grid_arguments(tmp_path))
+
+        same_grid = temperature.assign_coords(lat=_FINE_LATITUDES, lon=_FINE_LONGITUDES)
+        expected = cli_main.fire.kbdi(precip, same_grid)
+        with xr.open_dataset(tmp_path / "out_kbdi.nc") as dataset:
+            np.testing.assert_array_equal(dataset["lat"].values, _FINE_LATITUDES)
+            np.testing.assert_array_equal(dataset["lon"].values, _FINE_LONGITUDES)
+            written = dataset["kbdi"].transpose(*expected.dims).values
+        assert np.isfinite(written).all()
+        np.testing.assert_allclose(written, expected.values)
 
     @pytest.mark.filterwarnings("ignore:The specified chunks separate the stored chunks")
     def test_chunked_inputs_keep_time_whole_and_copy_input_chunksizes(self, monkeypatch, tmp_path):

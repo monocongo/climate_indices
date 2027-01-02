@@ -29,11 +29,11 @@ import pytest
 import xarray as xr
 
 from climate_indices import compute, utils
-from climate_indices.__main__ import _SPI_DISTRIBUTIONS, main
+from climate_indices.__main__ import _SPI_DISTRIBUTIONS, _same_cells, main
 from climate_indices.cf_metadata_registry import CF_METADATA
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import InvalidArgumentError
-from climate_indices.provenance import PROVENANCE_ATTR
+from climate_indices.provenance import PROVENANCE_ATTR, read_provenance
 
 # the fixture data starts in January of this year (see tests/conftest.py)
 _DATA_START_YEAR = 1895
@@ -42,6 +42,12 @@ _CALIBRATION_END_YEAR = 2010
 _DIVISION = "0101"
 _LATITUDES = [25.0, 35.0]
 _LONGITUDES = [250.0, 260.0]
+# float32 rounds all of these except 40.25, so a float32 file holds slightly different coordinates
+_FINE_LATITUDES = np.array([40.05, 40.15, 40.25])
+_FINE_LONGITUDES = np.array([-99.95, -99.85])
+# about 10 m apart, so neighboring cells differ by less than np.allclose's default relative tolerance
+_TEN_METER_LATITUDES = np.array([40.0, 40.0001, 40.0002])
+_TEN_METER_LONGITUDES = np.array([-100.0, -99.9999])
 
 # Runs the package as "python -m climate_indices" does, but always with two spawn workers:
 # fork workers inherit "__main__", and a one-CPU host uses no worker, so both hide the hang.
@@ -79,11 +85,11 @@ def _write_divisions(path, values, var_name="precip", units="mm") -> None:
     ).to_netcdf(path)
 
 
-def _write_grid(path, values, var_name="precip", units="mm") -> None:
+def _write_grid(path, values, var_name="precip", units="mm", lat=_LATITUDES, lon=_LONGITUDES) -> None:
     values = np.asarray(values, dtype=float)
     xr.Dataset(
         {var_name: (("lat", "lon", "time"), values, {"units": units})},
-        coords={"lat": _LATITUDES, "lon": _LONGITUDES, "time": _months(values.shape[-1])},
+        coords={"lat": lat, "lon": lon, "time": _months(values.shape[-1])},
     ).to_netcdf(path)
 
 
@@ -661,6 +667,193 @@ def test_spei_with_temperature_input_computes_and_consumes_pet(
         assert written.attrs["valid_max"] == (30900 if pack_output else 3.09)
 
 
+def _fine_grid(values, first_factor, last_factor):
+    """Scale a series differently in every cell of the fine grid, so a misplaced row cannot match."""
+    shape = (_FINE_LATITUDES.size, _FINE_LONGITUDES.size, 1)
+    return values.reshape(-1) * np.linspace(first_factor, last_factor, shape[0] * shape[1]).reshape(shape)
+
+
+def _spei_arguments(precip_path, output_base, kind, companion_path) -> list[str]:
+    return [
+        *_common_arguments("spei", precip_path, output_base),
+        *("--scales", "6", f"--netcdf_{kind}", str(companion_path), f"--var_name_{kind}", kind),
+    ]
+
+
+def _assert_spei_on_grid(path, precips, pet, lat, lon) -> None:
+    """Compare a gridded SPEI-6 file with the library's values, and its coordinates with those given."""
+    with xr.open_dataset(path) as dataset:
+        np.testing.assert_array_equal(dataset["lat"].values, lat)
+        np.testing.assert_array_equal(dataset["lon"].values, lon)
+        written = dataset["spei_gamma_06"].transpose("lat", "lon", "time").values
+    for cell in np.ndindex(written.shape[:2]):
+        expected = indices.spei(
+            precips_mm=precips[cell],
+            pet_mm=pet[cell],
+            scale=6,
+            distribution=indices.Distribution.gamma,
+            data_start_year=_DATA_START_YEAR,
+            calibration_year_initial=_CALIBRATION_START_YEAR,
+            calibration_year_final=_CALIBRATION_END_YEAR,
+            periodicity=compute.Periodicity.monthly,
+        )
+        np.testing.assert_allclose(written[cell], expected, equal_nan=True, err_msg=f"cell {cell}")
+
+
+@pytest.mark.parametrize("descending", [False, True], ids=["ascending", "descending"])
+@pytest.mark.parametrize("rounded_dims", [("lat",), ("lon",), ("lat", "lon")], ids="-".join)
+@pytest.mark.parametrize(("rounded_file", "rounding"), [("pet", "float32"), ("pet", "shifted"), ("precip", "float32")])
+def test_spei_uses_the_precipitation_grid_when_coordinates_differ_by_rounding(
+    tmp_path, precips_mm_monthly, pet_thornthwaite_mm, rounded_file, rounding, rounded_dims, descending
+):
+    """Validation accepts such files, so the computation must not treat them as two grids (#2100)."""
+    precips = _fine_grid(precips_mm_monthly, 0.8, 1.2)
+    pet = _fine_grid(pet_thornthwaite_mm, 1.3, 0.7)
+    exact = {"lat": _FINE_LATITUDES[::-1] if descending else _FINE_LATITUDES, "lon": _FINE_LONGITUDES}
+    rounded = {
+        dim: values.astype("float32") if rounding == "float32" else values + 1e-6
+        for dim, values in exact.items()
+        if dim in rounded_dims
+    }
+    coords = {"precip": exact, "pet": exact} | {rounded_file: exact | rounded}
+    _write_grid(tmp_path / "precip.nc", precips, **coords["precip"])
+    _write_grid(tmp_path / "pet.nc", pet, var_name="pet", **coords["pet"])
+
+    main(_spei_arguments(tmp_path / "precip.nc", tmp_path / "out", "pet", tmp_path / "pet.nc"))
+
+    _assert_spei_on_grid(tmp_path / "out_spei_gamma_06.nc", precips, pet, **coords["precip"])
+
+
+def test_spei_provenance_records_each_file_with_its_own_coordinates(tmp_path, precips_mm_monthly, pet_thornthwaite_mm):
+    """The PET values move to the precipitation grid, but the record describes the file as it was read."""
+    rounded = {"lat": _FINE_LATITUDES.astype("float32"), "lon": _FINE_LONGITUDES.astype("float32")}
+    precips = _fine_grid(precips_mm_monthly, 0.8, 1.2)
+    _write_grid(tmp_path / "precip.nc", precips, lat=_FINE_LATITUDES, lon=_FINE_LONGITUDES)
+    _write_grid(tmp_path / "pet.nc", _fine_grid(pet_thornthwaite_mm, 1.3, 0.7), var_name="pet", **rounded)
+
+    main(_spei_arguments(tmp_path / "precip.nc", tmp_path / "out", "pet", tmp_path / "pet.nc"))
+
+    with xr.open_dataset(tmp_path / "out_spei_gamma_06.nc") as dataset:
+        record = read_provenance(dataset["spei_gamma_06"])
+    assert record is not None
+    recorded = {entry["role"]: entry["coordinates"] for entry in record["inputs"]}
+    for role, coords in (("precipitation", {"lat": _FINE_LATITUDES, "lon": _FINE_LONGITUDES}), ("pet", rounded)):
+        for dim, values in coords.items():
+            ends = (recorded[role][dim]["first"], recorded[role][dim]["last"])
+            assert ends == (float(values[0]), float(values[-1])), f"{role} {dim}"
+
+
+def test_spei_from_a_temperature_file_whose_coordinates_differ_by_rounding(tmp_path, precips_mm_monthly, temps_celsius):
+    """The PET file written first keeps the temperature file's coordinates, so SPEI meets the difference."""
+    precips = _fine_grid(precips_mm_monthly, 0.8, 1.2)
+    _write_grid(tmp_path / "precip.nc", precips, lat=_FINE_LATITUDES, lon=_FINE_LONGITUDES)
+    _write_grid(
+        tmp_path / "temp.nc",
+        _fine_grid(temps_celsius, 1.1, 0.9),
+        var_name="temp",
+        units="degrees_celsius",
+        lat=_FINE_LATITUDES.astype("float32"),
+        lon=_FINE_LONGITUDES.astype("float32"),
+    )
+
+    main(_spei_arguments(tmp_path / "precip.nc", tmp_path / "out", "temp", tmp_path / "temp.nc"))
+
+    with xr.open_dataset(tmp_path / "out_pet_thornthwaite.nc") as dataset:
+        pet = dataset["pet_thornthwaite"].transpose("lat", "lon", "time").values
+    _assert_spei_on_grid(tmp_path / "out_spei_gamma_06.nc", precips, pet, _FINE_LATITUDES, _FINE_LONGITUDES)
+
+
+def test_spei_ignores_an_unused_dimension_whose_length_differs_between_the_files(
+    tmp_path, precips_mm_monthly, pet_thornthwaite_mm
+):
+    """Only the grid is taken from the precipitation file; other dimensions may still differ."""
+    precips = _fine_grid(precips_mm_monthly, 0.8, 1.2)
+    pet = _fine_grid(pet_thornthwaite_mm, 1.3, 0.7)
+    _write_grid(tmp_path / "precip.nc", precips, lat=_FINE_LATITUDES, lon=_FINE_LONGITUDES)
+    _write_grid(tmp_path / "pet.nc", pet, var_name="pet", lat=_FINE_LATITUDES.astype("float32"), lon=_FINE_LONGITUDES)
+    for name, levels in (("precip", 3), ("pet", 5)):
+        unused = xr.Dataset({f"{name}_levels": ("level", np.zeros(levels))}, coords={"level": np.arange(levels)})
+        unused.to_netcdf(tmp_path / f"{name}.nc", mode="a")
+
+    main(_spei_arguments(tmp_path / "precip.nc", tmp_path / "out", "pet", tmp_path / "pet.nc"))
+
+    _assert_spei_on_grid(tmp_path / "out_spei_gamma_06.nc", precips, pet, _FINE_LATITUDES, _FINE_LONGITUDES)
+
+
+def test_spei_adds_no_coordinates_to_a_grid_that_stores_none(tmp_path, precips_mm_monthly, pet_thornthwaite_mm):
+    for name, values in (("precip", precips_mm_monthly), ("pet", pet_thornthwaite_mm)):
+        grid = np.tile(values.reshape(-1), (3, 2, 1))
+        xr.Dataset(
+            {name: (("lat", "lon", "time"), grid, {"units": "mm"})}, coords={"time": _months(grid.shape[-1])}
+        ).to_netcdf(tmp_path / f"{name}.nc")
+
+    main(_spei_arguments(tmp_path / "precip.nc", tmp_path / "out", "pet", tmp_path / "pet.nc"))
+
+    with xr.open_dataset(tmp_path / "out_spei_gamma_06.nc") as dataset:
+        assert set(dataset.coords) == {"time"}
+        assert dataset["spei_gamma_06"].notnull().any("time").all()
+
+
+@pytest.mark.parametrize(
+    ("shifted", "message"), [("lat", "non-matching latitudes"), ("lon", "non-matching longitudes")]
+)
+def test_a_pet_grid_shifted_by_half_a_cell_is_rejected(
+    tmp_path, precips_mm_monthly, pet_thornthwaite_mm, shifted, message
+):
+    """The precipitation grid replaces the PET grid, so validation must stop a grid that really differs."""
+    coords = {"lat": _FINE_LATITUDES, "lon": _FINE_LONGITUDES}
+    _write_grid(tmp_path / "precip.nc", _fine_grid(precips_mm_monthly, 0.8, 1.2), **coords)
+    coords[shifted] = coords[shifted] + 0.05
+    _write_grid(tmp_path / "pet.nc", _fine_grid(pet_thornthwaite_mm, 1.3, 0.7), var_name="pet", **coords)
+    arguments = _spei_arguments(tmp_path / "precip.nc", tmp_path / "out", "pet", tmp_path / "pet.nc")
+
+    with pytest.raises(ValueError, match=message):
+        main(arguments)
+
+    assert not list(tmp_path.glob("out*"))
+
+
+@pytest.mark.parametrize(
+    "displace", [lambda values: values + 0.0001, lambda values: values[::-1]], ids=["shift", "flip"]
+)
+@pytest.mark.parametrize(
+    ("displaced", "message"), [("lat", "non-matching latitudes"), ("lon", "non-matching longitudes")]
+)
+def test_a_pet_grid_displaced_by_whole_cells_is_rejected_on_a_very_fine_grid(
+    tmp_path, precips_mm_monthly, pet_thornthwaite_mm, displaced, message, displace
+):
+    """Inputs are paired by position, so a file whose rows are other cells must not pass as rounding."""
+    coords = {"lat": _TEN_METER_LATITUDES, "lon": _TEN_METER_LONGITUDES}
+    _write_grid(tmp_path / "precip.nc", _fine_grid(precips_mm_monthly, 0.8, 1.2), **coords)
+    coords[displaced] = displace(coords[displaced])
+    _write_grid(tmp_path / "pet.nc", _fine_grid(pet_thornthwaite_mm, 1.3, 0.7), var_name="pet", **coords)
+    arguments = _spei_arguments(tmp_path / "precip.nc", tmp_path / "out", "pet", tmp_path / "pet.nc")
+
+    with pytest.raises(ValueError, match=message):
+        main(arguments)
+
+    assert not list(tmp_path.glob("out*"))
+
+
+@pytest.mark.parametrize(
+    ("reference", "other", "expected"),
+    [
+        pytest.param(40.05 + 0.1 * np.arange(50), np.float32, True, id="float32-0.1deg"),
+        pytest.param(40.05 + np.arange(50) / 120, np.float32, True, id="float32-30arcsec"),
+        pytest.param(-99.95 + 0.0005 * np.arange(50), np.float32, True, id="float32-0.0005deg"),
+        pytest.param(-99.95 + 0.0001 * np.arange(50), np.float32, True, id="float32-0.0001deg"),
+        pytest.param(np.array([40.05]), np.float32, True, id="float32-single"),
+        pytest.param(np.array([40.05, 40.15]), lambda values: values[:1], False, id="fewer-cells"),
+        pytest.param(np.array([40.05]), lambda values: np.repeat(values, 2), False, id="more-cells"),
+    ],
+)
+def test_same_cells_accepts_rounding_only(reference, other, expected):
+    other = other(reference)
+    assert _same_cells(reference=reference, other=other) is expected
+    # either file may be the rounded one
+    assert _same_cells(reference=other, other=reference) is expected
+
+
 def _length_in(values_inches, units):
     """Express values known in inches under the given length unit label."""
     return values_inches if units in ("inches", None) else values_inches * 25.4
@@ -804,6 +997,60 @@ def test_palmers_leaves_a_grid_cell_with_an_undeclared_awc_fill_value_missing(
         assert np.isnan(written[0, 1]).all()
         for lat, lon in ((0, 0), (1, 0), (1, 1)):
             np.testing.assert_allclose(written[lat, lon], expected, equal_nan=True)
+
+
+def test_palmers_uses_the_precipitation_grid_when_coordinates_differ_by_rounding(
+    tmp_path, precips_mm_monthly, pet_thornthwaite_mm, palmer_awcs
+):
+    """PET and AWC files with float32 coordinates used to stop the run on a reshape error (#2100)."""
+    precips = _fine_grid(precips_mm_monthly, 0.8, 1.2) / 25.4
+    pet = _fine_grid(pet_thornthwaite_mm, 1.3, 0.7) / 25.4
+    awc = palmer_awcs[_DIVISION] * np.linspace(0.6, 1.4, 6).reshape(3, 2)
+    rounded = {"lat": _FINE_LATITUDES.astype("float32"), "lon": _FINE_LONGITUDES.astype("float32")}
+    awc_path = tmp_path / "awc.nc"
+    _write_grid(tmp_path / "precip.nc", precips, units="inches", lat=_FINE_LATITUDES, lon=_FINE_LONGITUDES)
+    _write_grid(tmp_path / "pet.nc", pet, var_name="pet", units="inches", **rounded)
+    xr.Dataset({"awc": (("lat", "lon"), awc, {"units": "inches"})}, coords=rounded).to_netcdf(awc_path)
+
+    main(
+        [
+            *_common_arguments("palmers", tmp_path / "precip.nc", tmp_path / "palmers"),
+            *("--netcdf_pet", str(tmp_path / "pet.nc"), "--var_name_pet", "pet"),
+            *("--netcdf_awc", str(awc_path), "--var_name_awc", "awc"),
+        ]
+    )
+
+    years = (_DATA_START_YEAR, _CALIBRATION_START_YEAR, _CALIBRATION_END_YEAR)
+    for variable_name, compute_index in (("pdsi", palmer.pdsi), ("scpdsi", palmer.scpdsi)):
+        with xr.open_dataset(tmp_path / f"palmers_{variable_name}.nc") as dataset:
+            np.testing.assert_array_equal(dataset["lat"].values, _FINE_LATITUDES)
+            np.testing.assert_array_equal(dataset["lon"].values, _FINE_LONGITUDES)
+            written = dataset[variable_name].transpose("lat", "lon", "time").values
+        for cell in np.ndindex(awc.shape):
+            expected = compute_index(precips[cell], pet[cell], awc[cell], *years)[0]
+            np.testing.assert_allclose(written[cell], expected, equal_nan=True, err_msg=f"{variable_name} cell {cell}")
+
+
+def test_palmers_rejects_an_awc_grid_shifted_by_one_cell_on_a_very_fine_grid(
+    tmp_path, precips_mm_monthly, pet_thornthwaite_mm
+):
+    """AWC is read by position, so a shifted file would give each cell its neighbor's capacity."""
+    coords = {"lat": _TEN_METER_LATITUDES, "lon": _TEN_METER_LONGITUDES}
+    _write_grid(tmp_path / "precip.nc", _fine_grid(precips_mm_monthly, 0.8, 1.2), **coords)
+    _write_grid(tmp_path / "pet.nc", _fine_grid(pet_thornthwaite_mm, 1.3, 0.7), var_name="pet", **coords)
+    shifted = coords | {"lat": _TEN_METER_LATITUDES + 0.0001}
+    awc = xr.Dataset({"awc": (("lat", "lon"), np.full((3, 2), 5.0), {"units": "inches"})}, coords=shifted)
+    awc.to_netcdf(tmp_path / "awc.nc")
+    arguments = [
+        *_common_arguments("palmers", tmp_path / "precip.nc", tmp_path / "palmers"),
+        *("--netcdf_pet", str(tmp_path / "pet.nc"), "--var_name_pet", "pet"),
+        *("--netcdf_awc", str(tmp_path / "awc.nc"), "--var_name_awc", "awc"),
+    ]
+
+    with pytest.raises(ValueError, match="Precipitation and AWC variables contain non-matching latitudes"):
+        main(arguments)
+
+    assert not list(tmp_path.glob("palmers*"))
 
 
 def test_palmers_rejects_an_awc_variable_with_unsupported_units(

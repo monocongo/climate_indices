@@ -67,7 +67,7 @@ The options are described below:
 
     **NOTE**: SPI, SPEI (with a PET input), PNP, and KBDI accept daily inputs; KBDI and the flood indices require daily inputs. Palmers and 'all' require monthly inputs.
 * - netcdf_precip
-  - Input NetCDF file containing a precipitation dataset, required for all indices except for PET, and except for EDI and the Flood Index when **netcdf_pe** is provided instead. Requires the use of **var_name_precip** in conjunction so as to identify the NetCDF's precipitation variable.
+  - Input NetCDF file containing a precipitation dataset, required for all indices except for PET, and except for EDI and the Flood Index when **netcdf_pe** is provided instead. Requires the use of **var_name_precip** in conjunction so as to identify the NetCDF's precipitation variable. The latitudes and longitudes of a gridded temperature, PET, or AWC file may differ from this file's by rounding, up to a tenth of the grid spacing; the index is computed on this file's grid. PET computed from a temperature file uses the temperature file's own latitudes.
 * - var_name_precip
   - Name of the precipitation variable within the input precipitation NetCDF.
 * - netcdf_temp
