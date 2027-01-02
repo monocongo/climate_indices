@@ -3111,14 +3111,22 @@ class TestUnobservedFebruary29Warning:
         params = {"alpha": np.full(366, 2.0), "beta": np.full(366, 900.0), "prob_zero": np.zeros(366)}
         assert not self._february_29_warnings(precip.where(~self._leap_days(precip)), fitting_params=params)
 
-    def test_warns_when_a_supplied_pearson_set_has_no_usable_fit(self) -> None:
-        # spi() falls back to a gamma fit of this record, which reads the interpolated February 29 values (#2099)
+    @pytest.mark.parametrize("index", [spi, spei])
+    def test_silent_when_a_supplied_pearson_set_has_an_unusable_step(self, index: Any) -> None:
+        # the 30-year check runs for this set, but the index uses the set and fits nothing (#2099)
         precip = self._series("1991-01-01", "2020-12-31", "D")
-        params = {key: np.full(366, np.nan) for key in ("prob_zero", "loc", "scale", "skew")}
-        warned = self._february_29_warnings(
-            precip.where(~self._leap_days(precip)), distribution=indices.Distribution.pearson, fitting_params=params
+        params = {key: np.full(366, value) for key, value in (("loc", 900.0), ("scale", 200.0), ("skew", 0.5))}
+        params["prob_zero"] = np.zeros(366)
+        for values in params.values():
+            values[200] = 0.0
+        options = {"pet_mm": precip.copy(data=precip.values / 2)} if index is spei else {}
+        assert not self._february_29_warnings(
+            precip.where(~self._leap_days(precip)),
+            index=index,
+            distribution=indices.Distribution.pearson,
+            fitting_params=params,
+            **options,
         )
-        assert len(warned) == 1
 
     def test_checks_the_rows_a_shifted_data_start_year_calibrates_on(self) -> None:
         # data_start_year=1993 reads the record's 1988-2019 rows as years 1993-2024, so the fit sees the

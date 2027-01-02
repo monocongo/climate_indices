@@ -95,8 +95,8 @@ rejects unrecognized declarations.
   century year such as 1900. A missing leap-day observation is not
   interpolated: it leaves one fewer observed value. None of this warns. A
   Calibration Period with no observed February 29 at all makes the same
-  single-series check emit a `ClimateIndicesWarning`, unless `fitting_params`
-  supplies the whole fit or a positive `pool_window_days` holds
+  single-series check emit a `ClimateIndicesWarning`, unless a complete
+  `fitting_params` set is supplied or a positive `pool_window_days` holds
   February 29 out of an hourly empirical sample
   ([issue #760](https://github.com/monocongo/climate_indices/issues/760)).
 - Pearson fitting requires at least four non-zero values in every calendar

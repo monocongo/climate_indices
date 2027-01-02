@@ -2343,9 +2343,14 @@ def _check_calibration_sample(
         data_start_year=data_start_year,
     )
     # monthly data is never converted, and its leap-year Februaries can be stamped on the 29th;
-    # a positive pool_window_days only exists on the hourly empirical path
+    # a complete fitting_params set fits nothing, unless a Pearson Type III one falls back to gamma, which the
+    # kernel logs; a positive pool_window_days only exists on the hourly empirical path
     # (compute._validate_pool_window_days), which holds all of February 29 out of the sample
-    if converted_calendar and not call_kwargs.get("pool_window_days"):
+    if (
+        converted_calendar
+        and not _supplies_complete_fit(valid_kwargs=call_kwargs)
+        and not call_kwargs.get("pool_window_days")
+    ):
         _warn_if_no_observed_february_29(
             time_coord=time_coord,
             values=values,
