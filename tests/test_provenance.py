@@ -582,29 +582,44 @@ def test_cli_xarray_route_records_the_input_file_and_its_global_attributes(tmp_p
     assert entry["dataset_attributes"] == {"institution": "Test", "title": "Daily fixture"}
 
 
-def test_cli_palmer_record_keeps_each_files_label_and_global_attributes(tmp_path: Path) -> None:
+def _palmer_inputs() -> dict[str, xr.DataArray]:
+    """Monthly precipitation and PET, and the AWC, in inches on a one-cell grid."""
     time = xr.date_range("1981-01-01", periods=480, freq="MS")
     season = 2.8 + 2.4 * np.sin(2.0 * np.pi * (np.arange(time.size) % 12 - 3) / 12.0)
-
-    def saved_record(record_id: str) -> str:
-        return json.dumps({"schema": provenance.SCHEMA, "record_id": record_id, "inputs": []})
-
     values = {
         "prcp": np.random.default_rng(3).gamma(2.0, 1.6, (1, 1, time.size)),
         "pet": season.reshape(1, 1, -1),
         "awc": np.full((1, 1), 6.0),
     }
+    arrays = {}
+    for name, data in values.items():
+        coords: dict[str, Any] = {"lat": [40.0], "lon": [-100.0]}
+        if data.ndim == 3:
+            coords["time"] = time
+        arrays[name] = xr.DataArray(data, coords=coords, dims=list(coords), name=name, attrs={"units": "inches"})
+    return arrays
+
+
+def _run_cli_palmer(tmp_path: Path, files: dict[str, xr.Dataset]) -> None:
+    """Write each input to its own file, and run the Palmer family on them."""
     arguments = [
         "--index", "palmers", "--periodicity", "monthly", "--multiprocessing", "single",
         "--calibration_start_year", "1981", "--calibration_end_year", "2010",
         "--output_file_base", str(tmp_path / "out"),
     ]  # fmt: skip
     for option, name in (("precip", "prcp"), ("pet", "pet"), ("awc", "awc")):
-        data = values[name]
-        coords: dict[str, Any] = {"lat": [40.0], "lon": [-100.0]}
-        if data.ndim == 3:
-            coords["time"] = time
-        array = xr.DataArray(data, coords=coords, dims=list(coords), name=name, attrs={"units": "inches"})
+        files[name].to_netcdf(tmp_path / f"{name}.nc")
+        arguments += [f"--netcdf_{option}", str(tmp_path / f"{name}.nc"), f"--var_name_{option}", name]
+    main(arguments)
+
+
+def test_cli_palmer_record_keeps_each_files_label_and_global_attributes(tmp_path: Path) -> None:
+    def saved_record(record_id: str) -> str:
+        return json.dumps({"schema": provenance.SCHEMA, "record_id": record_id, "inputs": []})
+
+    arrays = _palmer_inputs()
+    files = {}
+    for name, array in arrays.items():
         if name != "pet":  # pet.nc is not an output, whatever the copy in prcp.nc says
             array.attrs[PROVENANCE_ATTR] = saved_record(f"record-of-{name}")
         checksum = {"algorithm": "sha256", "value": f"checksum-of-{name}", "object": "file"}
@@ -614,19 +629,17 @@ def test_cli_palmer_record_keeps_each_files_label_and_global_attributes(tmp_path
         if name == "prcp":
             # an equal copy of another input must not lend that input its label or its record
             copy_attrs = {"units": "inches", PROVENANCE_ATTR: saved_record("record-of-the-copy")}
-            copy = xr.DataArray(values["pet"], coords=coords, dims=list(coords), attrs=copy_attrs)
-            opened["pet"] = provenance.with_source(copy, doi="doi-of-the-copy")
-        opened.to_netcdf(tmp_path / f"{name}.nc")
-        arguments += [f"--netcdf_{option}", str(tmp_path / f"{name}.nc"), f"--var_name_{option}", name]
+            opened["pet"] = provenance.with_source(arrays["pet"].assign_attrs(copy_attrs), doi="doi-of-the-copy")
+        files[name] = opened
 
-    main(arguments)
+    _run_cli_palmer(tmp_path, files)
 
     for output in ("pdsi", "scpdsi"):
         with xr.open_dataset(tmp_path / f"out_{output}.nc") as written:
             record = read_provenance(written[output])
         assert record is not None
         inputs = {entry["variable"]: entry for entry in record["inputs"]}
-        assert set(inputs) == set(values)
+        assert set(inputs) == set(arrays)
         for name, entry in inputs.items():
             assert entry["source"] == {"kind": "local-file", "name": f"{name}.nc"}
             assert "opened_file" not in entry  # the label names no source, so source is the file
@@ -635,6 +648,21 @@ def test_cli_palmer_record_keeps_each_files_label_and_global_attributes(tmp_path
             assert entry["dataset_attributes"] == {"history": f"history-of-{name}"}
             upstream = [] if name == "pet" else [f"record-of-{name}"]
             assert [step["record_id"] for step in entry["upstream"]] == upstream
+
+
+def test_cli_palmer_record_describes_the_awc_before_unit_conversion(tmp_path: Path) -> None:
+    arrays = _palmer_inputs()
+    # the conversion to inches turns whole millimeters into floating-point values
+    arrays["awc"] = xr.full_like(arrays["awc"], 152, dtype=np.int16).assign_attrs(units="mm")
+
+    _run_cli_palmer(tmp_path, {name: array.to_dataset() for name, array in arrays.items()})
+
+    for output in ("pdsi", "phdi", "pmdi", "zindex", "scpdsi"):
+        with xr.open_dataset(tmp_path / f"out_{output}.nc") as written:
+            record = read_provenance(written[output])
+        assert record is not None
+        [awc] = [entry for entry in record["inputs"] if entry["role"] == "awc"]
+        assert (awc["dtype"], awc["attributes"]["units"]) == ("int16", "mm")
 
 
 def test_cli_xarray_route_merges_a_saved_label_with_the_opened_file(tmp_path: Path) -> None:

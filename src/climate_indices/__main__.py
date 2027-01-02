@@ -178,20 +178,12 @@ class _ComputeContext:
 
     def output_provenance(self) -> dict[str, Any]:
         """The inputs and effective kernel arguments an output's provenance record names."""
-        inputs: dict[str, Any] = dict(self.input_records)
-        if self.prepared is not None and self.request.var_name_awc is not None:
-            # unit conversion rewrote the AWC values in place, not its attributes
-            inputs["awc"] = provenance.label_opened_input(
-                self.prepared[self.request.var_name_awc],
-                uri=self.request.netcdf_awc,
-                opened=self.prepared,
-            )
         parameters = dict(self.arguments)
         if self.request.index in ("spi", "spei") and self.request.var_name_precip is not None:
             _report_effective_calibration_years(
                 parameters, self.dataset[self.request.var_name_precip], parameters, "time"
             )
-        return {"inputs": inputs, "parameters": parameters}
+        return {"inputs": dict(self.input_records), "parameters": parameters}
 
 
 def _validate_precipitation_input(
@@ -1209,7 +1201,7 @@ def _compute_write_index(request: _IndexRequest, transport: Transport) -> tuple[
     # precipitation and PET to millimeters for every other index; this runs
     # before the inputs are copied into shared memory below, so an invalid AWC
     # label is rejected without paying for those full-array copies
-    prepared = handler.prepare_inputs(request, dataset)
+    prepared = handler.prepare_inputs(request, dataset, input_records)
 
     # confirm every variable's dimensions before copying any of them, so an
     # invalid variable cannot leave the shared arrays half filled
@@ -1471,8 +1463,10 @@ class _SharedArrayAdapter(_IndexAdapter):
         """Build the kernel parameters."""
 
     @staticmethod
-    def prepare_inputs(request: _IndexRequest, dataset: xr.Dataset) -> xr.Dataset | None:
-        """Prepare companion inputs before the transport copies arrays."""
+    def prepare_inputs(
+        request: _IndexRequest, dataset: xr.Dataset, input_records: dict[str, provenance.InputSnapshot]
+    ) -> xr.Dataset | None:
+        """Prepare companion inputs before the transport copies arrays, and add their records to ``input_records``."""
         return None
 
     @staticmethod
@@ -1981,7 +1975,9 @@ class _PalmersAdapter(_SharedArrayAdapter):
         }
 
     @staticmethod
-    def prepare_inputs(request: _IndexRequest, dataset: xr.Dataset) -> xr.Dataset:
+    def prepare_inputs(
+        request: _IndexRequest, dataset: xr.Dataset, input_records: dict[str, provenance.InputSnapshot]
+    ) -> xr.Dataset:
         """Convert monthly depths and AWC to the inches the Palmer kernel requires."""
         if request.var_name_precip is None:
             raise ValueError(_UNVALIDATED_PRECIP)
@@ -1994,6 +1990,10 @@ class _PalmersAdapter(_SharedArrayAdapter):
             raise ValueError("Missing the AWC file and/or variable name argument(s)")
         awc_dataset = xr.open_dataset(request.netcdf_awc)
         awc_var_name = request.var_name_awc
+        # before the unit conversion below replaces the AWC's own data type
+        input_records["awc"] = provenance.snapshot_input(
+            provenance.label_opened_input(awc_dataset[awc_var_name], uri=request.netcdf_awc, opened=awc_dataset)
+        )
         # An absent units attribute means the AWC is already in inches.
         awc_units = str(awc_dataset[awc_var_name].attrs.get("units", "")).strip().lower()
         if awc_units in ("mm", "millimeters", "millimeter"):

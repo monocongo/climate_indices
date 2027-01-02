@@ -154,7 +154,7 @@ def test_palmer_steps_reject_missing_names(
     if method == "prepare_inputs":
         dataset = xr.Dataset()
         with pytest.raises(ValueError, match=message):
-            cli._PalmersAdapter.prepare_inputs(adapter_request, dataset)
+            cli._PalmersAdapter.prepare_inputs(adapter_request, dataset, {})
     else:
         context = _palmer_context(adapter_request)
         with pytest.raises(ValueError, match=message):
