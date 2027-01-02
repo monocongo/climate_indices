@@ -573,6 +573,27 @@ def _supplies_complete_fit(valid_kwargs: dict[str, Any], func_name: str = "") ->
     )
 
 
+def _uses_no_calibration_sample(valid_kwargs: dict[str, Any]) -> bool:
+    """True when ``fitting_params`` supplies the whole fit, so that the call fits nothing (#2099).
+
+    A family with a fallback (Pearson Type III) can discard a complete set and fit the record to gamma, so its
+    set counts only when every calendar step has a usable fit.
+    """
+    if not _supplies_complete_fit(valid_kwargs):
+        return False
+    entry = _distributions.FAMILIES[valid_kwargs["distribution"]]
+    if not entry.has_fallback or entry.usable is None:
+        return True
+    params = compute._normalize_fitting_params(valid_kwargs["fitting_params"]) or {}
+    # a mask is a missing marker
+    parameters = {key: np.ma.filled(np.ma.asarray(params[key], dtype=float), np.nan) for key in entry.keys}
+    try:
+        np.broadcast_shapes(*(parameter.shape for parameter in parameters.values()))
+    except ValueError:
+        return True  # the kernel rejects these shapes before it fits anything
+    return bool(np.all(entry.usable(parameters)))
+
+
 def _validate_latitude_range(
     latitude: float | int | np.floating | np.integer | xr.DataArray,
 ) -> None:
@@ -2296,10 +2317,13 @@ def _check_calibration_sample(
     time_dim: str,
     converted_calendar: bool,
 ) -> None:
-    """Require enough non-NaN data in the calibration period, when its years are inferred or provided."""
+    """Require enough non-NaN data in the calibration period, when its years are inferred or provided.
+
+    A call that fits nothing has no sample to check.
+    """
     cal_initial = call_kwargs.get("calibration_year_initial")
     cal_final = call_kwargs.get("calibration_year_final")
-    if cal_initial is None or cal_final is None:
+    if cal_initial is None or cal_final is None or _uses_no_calibration_sample(call_kwargs):
         return
     time_coord = input_da[time_dim]
     data_start_year = call_kwargs.get("data_start_year")
@@ -2315,13 +2339,9 @@ def _check_calibration_sample(
         data_start_year=data_start_year,
     )
     # monthly data is never converted, and its leap-year Februaries can be stamped on the 29th;
-    # a complete fitting_params set fits nothing; a positive pool_window_days only exists on the hourly
-    # empirical path (compute._validate_pool_window_days), which holds all of February 29 out of the sample
-    if (
-        converted_calendar
-        and not _supplies_complete_fit(valid_kwargs=call_kwargs)
-        and not call_kwargs.get("pool_window_days")
-    ):
+    # a positive pool_window_days only exists on the hourly empirical path
+    # (compute._validate_pool_window_days), which holds all of February 29 out of the sample
+    if converted_calendar and not call_kwargs.get("pool_window_days"):
         _warn_if_no_observed_february_29(
             time_coord=time_coord,
             values=values,
@@ -2481,7 +2501,9 @@ def xarray_adapter(
             non-NaN minimum. Disable for indices with their own calibration contract.
             Only checked for an in-memory 1-D (single time series) input. Gridded
             inputs skip this preflight check, as Dask inputs do; no per-cell
-            30-year non-NaN minimum is enforced (see #1156).
+            30-year non-NaN minimum is enforced (see #1156). A call whose
+            ``fitting_params`` supply the whole fit skips it too, because nothing is
+            fitted (see #2099).
         spatial_kernel: If True, the wrapped function accepts the core ``time_dim``
             dimension alongside any number of cell dimensions, packed as
             ``(time, *cells)``, so ``apply_ufunc`` makes one call per non-core block

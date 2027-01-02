@@ -154,7 +154,8 @@ aggregation, so reuse the same one when passing the parameters back.
   `ShortCalibrationWarning`, and more than 20% missing values inside the period
   warns about fitting reliability. A single-series in-memory xarray input that
   contains missing values is checked against the same threshold and raises
-  `InsufficientDataError` when the window falls short. A window the record
+  `InsufficientDataError` when the window falls short, unless `fitting_params`
+  supplies the whole fit. A window the record
   does not cover is fitted on the years it does cover, or on the whole record,
   with a `CalibrationPeriodClampedWarning`, and the check reads those years.
   Gridded in-memory inputs and Dask-backed inputs skip

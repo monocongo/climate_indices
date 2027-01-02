@@ -22,7 +22,8 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from climate_indices import compute, spei, spi, standardized_index
+from climate_indices import compute, energy, spei, spi, standardized_index
+from climate_indices._calibration_period import CalibrationPeriodError
 from climate_indices.drought import indices
 from climate_indices.exceptions import (
     ClimateIndicesWarning,
@@ -3110,6 +3111,15 @@ class TestUnobservedFebruary29Warning:
         params = {"alpha": np.full(366, 2.0), "beta": np.full(366, 900.0), "prob_zero": np.zeros(366)}
         assert not self._february_29_warnings(precip.where(~self._leap_days(precip)), fitting_params=params)
 
+    def test_warns_when_a_supplied_pearson_set_has_no_usable_fit(self) -> None:
+        # spi() falls back to a gamma fit of this record, which reads the interpolated February 29 values (#2099)
+        precip = self._series("1991-01-01", "2020-12-31", "D")
+        params = {key: np.full(366, np.nan) for key in ("prob_zero", "loc", "scale", "skew")}
+        warned = self._february_29_warnings(
+            precip.where(~self._leap_days(precip)), distribution=indices.Distribution.pearson, fitting_params=params
+        )
+        assert len(warned) == 1
+
     def test_checks_the_rows_a_shifted_data_start_year_calibrates_on(self) -> None:
         # data_start_year=1993 reads the record's 1988-2019 rows as years 1993-2024, so the fit sees the
         # observed 1988 and 1992 February 29; the NaN leap days sit in coordinate years 1993-2024 only
@@ -3202,6 +3212,175 @@ class TestUnobservedFebruary29Warning:
                 fitting_params=params,
             )
         assert not [warning for warning in caught if "no observed February 29" in str(warning.message)]
+
+
+class TestCalibrationSampleWithASuppliedFit:
+    """A call that fits nothing needs no 30-year sample in its Calibration Period (#2099)."""
+
+    GAP = 40
+    FAMILY = indices.Distribution
+    CASES = [
+        pytest.param(spi, FAMILY.gamma, id="spi-gamma"),
+        pytest.param(spi, FAMILY.pearson, id="spi-pearson"),
+        pytest.param(standardized_index, FAMILY.gamma, id="standardized_index-gamma"),
+        pytest.param(standardized_index, FAMILY.pearson, id="standardized_index-pearson"),
+        pytest.param(standardized_index, FAMILY.beta, id="standardized_index-beta"),
+        pytest.param(spei, FAMILY.gamma, id="spei-gamma"),
+        pytest.param(spei, FAMILY.pearson, id="spei-pearson"),
+        pytest.param(spei, FAMILY.loglogistic, id="spei-loglogistic"),
+        pytest.param(spei, FAMILY.gev, id="spei-gev"),
+        pytest.param(energy.srepi, FAMILY.beta, id="srepi-beta"),
+        pytest.param(energy.standardized_demand_index, FAMILY.beta, id="standardized_demand_index-beta"),
+    ]
+
+    @staticmethod
+    def _monthly(values: np.ndarray, units: str = "mm") -> xr.DataArray:
+        time = pd.date_range("1981-01-01", periods=values.size, freq="MS")
+        return xr.DataArray(values, coords={"time": time}, dims=["time"], attrs={"units": units})
+
+    @classmethod
+    def _fitted_on_forty_years(
+        cls, index: Any, distribution: indices.Distribution
+    ) -> tuple[xr.DataArray, dict[str, Any], dict[str, np.ndarray]]:
+        """The last ten years of a 40-year record, the index's options, and the fit of 1981-2010."""
+        rng = np.random.default_rng(1)
+        options: dict[str, Any] = {"scale": 3, "distribution": distribution}
+        if distribution is cls.FAMILY.beta:
+            record = cls._monthly(rng.beta(2.0, 3.0, 480), units="1")
+            options["aggregation"] = "mean"
+        else:
+            record = cls._monthly(rng.gamma(2.0, 15.0, 480))
+        source = record.values
+        if index is spei:
+            pet = cls._monthly(rng.gamma(4.0, 5.0, 480))
+            options["pet_mm"] = pet.isel(time=slice(360, None))
+            source = indices._spei_water_balance(record.values, pet.values)
+        scaled = compute.prepare_scaled(
+            source, 3, compute.Periodicity.monthly, aggregation=options.get("aggregation", "sum"), clip_negatives=False
+        )
+        fit = compute.FittedDistribution.resolve(
+            scaled, distribution, 1981, 1981, 2010, compute.Periodicity.monthly, None
+        )
+        return record.isel(time=slice(360, None)), options, dict(fit.parameters)
+
+    @classmethod
+    def _with_gap(cls, later: xr.DataArray) -> xr.DataArray:
+        gapped = later.copy()
+        gapped[cls.GAP] = np.nan
+        return gapped
+
+    @pytest.mark.parametrize(("index", "distribution"), CASES)
+    def test_a_short_record_with_a_gap_is_standardized_with_the_supplied_fit(
+        self, index: Any, distribution: indices.Distribution
+    ) -> None:
+        later, options, params = self._fitted_on_forty_years(index, distribution)
+        gapped = self._with_gap(later)
+
+        result = index(gapped, fitting_params=params, **options).values
+
+        lazy_options = {key: value.chunk() if key == "pet_mm" else value for key, value in options.items()}
+        np.testing.assert_array_equal(result, index(gapped.chunk(), fitting_params=params, **lazy_options).values)
+        numpy_options = {key: value.values if key == "pet_mm" else value for key, value in options.items()}
+        # the energy indices take both kinds of input; the others have a NumPy function of the same name
+        from_numpy = getattr(indices, index.__name__, index)(
+            gapped.values,
+            data_start_year=2011,
+            calibration_year_initial=2011,
+            calibration_year_final=2020,
+            periodicity=compute.Periodicity.monthly,
+            fitting_params=params,
+            **numpy_options,
+        )
+        np.testing.assert_array_equal(result, from_numpy)
+        # missing at the two warm-up steps and the three 3-month windows that hold the gap, and nowhere else
+        expected = index(later, fitting_params=params, **options).values.copy()
+        assert np.flatnonzero(np.isnan(expected)).tolist() == [0, 1]
+        expected[self.GAP : self.GAP + 3] = np.nan
+        np.testing.assert_array_equal(result, expected)
+
+    @pytest.mark.parametrize(
+        ("distribution", "changes"),
+        [
+            pytest.param(FAMILY.gamma, None, id="gamma-no-parameters"),
+            pytest.param(FAMILY.gamma, {"prob_zero": None}, id="gamma-without-prob_zero"),
+            pytest.param(FAMILY.gamma, {"alpha": None, "beta": None}, id="gamma-without-the-shapes"),
+            pytest.param(FAMILY.pearson, None, id="pearson-no-parameters"),
+            pytest.param(FAMILY.pearson, {"skew": None}, id="pearson-without-skew"),
+            # what fit_diagnostics() reports after a fall back to gamma
+            pytest.param(
+                FAMILY.pearson,
+                dict.fromkeys(("loc", "scale", "skew"), np.full(12, np.nan)),
+                id="pearson-without-a-usable-fit",
+            ),
+            pytest.param(FAMILY.pearson, {"prob_zero": np.full(12, np.nan)}, id="pearson-with-a-nan-prob_zero"),
+        ],
+    )
+    def test_a_call_that_can_fit_the_record_still_needs_thirty_years(
+        self, distribution: indices.Distribution, changes: dict[str, Any] | None
+    ) -> None:
+        later, options, params = self._fitted_on_forty_years(spi, distribution)
+        supplied = None if changes is None else {**params, **changes}
+        with pytest.raises(InsufficientDataError, match="at least 30 years"):
+            spi(self._with_gap(later), fitting_params=supplied, **options)
+
+    @pytest.mark.parametrize(
+        "mask_july", [False, True], ids=["july-reported-as-zero-parameters", "july-masked-in-one-parameter"]
+    )
+    def test_one_unfitted_pearson_step_keeps_the_check(self, mask_july: bool) -> None:
+        later, options, params = self._fitted_on_forty_years(spi, self.FAMILY.pearson)
+        july = np.arange(12) == 6
+        if mask_july:
+            params["loc"] = np.ma.masked_array(params["loc"], mask=july)
+        else:
+            params.update({key: np.where(july, 0.0, params[key]) for key in ("loc", "scale", "skew")})
+            params["prob_zero"] = np.where(july, 1.0, params["prob_zero"])
+        with pytest.raises(InsufficientDataError, match="at least 30 years"):
+            spi(self._with_gap(later), fitting_params=params, **options)
+
+    def test_a_gamma_fit_with_an_always_dry_month_needs_no_sample(self) -> None:
+        later, options, params = self._fitted_on_forty_years(spi, self.FAMILY.gamma)
+        july = np.arange(12) == 6
+        params.update({key: np.where(july, np.nan, params[key]) for key in ("alpha", "beta")})
+        params["prob_zero"] = np.where(july, 1.0, params["prob_zero"])
+        gapped = self._with_gap(later)
+        result = spi(gapped, fitting_params=params, **options)
+        np.testing.assert_array_equal(result.values, spi(gapped.chunk(), fitting_params=params, **options).values)
+
+    @pytest.mark.parametrize("distribution", [FAMILY.gamma, FAMILY.pearson], ids=lambda value: value.value)
+    def test_deprecated_parameter_names_supply_the_fit_too(self, distribution: indices.Distribution) -> None:
+        later, options, params = self._fitted_on_forty_years(spi, distribution)
+        names = dict(compute._FIT_ALTNAMES)
+        gapped = self._with_gap(later)
+        result = spi(gapped, fitting_params={names[key]: value for key, value in params.items()}, **options)
+        np.testing.assert_array_equal(result.values, spi(gapped, fitting_params=params, **options).values)
+
+    def test_a_wrong_length_parameter_raises_the_kernels_error(self) -> None:
+        later, options, params = self._fitted_on_forty_years(spi, self.FAMILY.pearson)
+        params["loc"] = params["loc"][:11]
+        with pytest.raises(ValueError, match="'loc' has shape"):
+            spi(self._with_gap(later), fitting_params=params, **options)
+
+    def test_a_reversed_calibration_period_is_still_rejected(self) -> None:
+        later, options, params = self._fitted_on_forty_years(spi, self.FAMILY.gamma)
+        with pytest.raises(CalibrationPeriodError):
+            spi(
+                self._with_gap(later),
+                fitting_params=params,
+                calibration_year_initial=2020,
+                calibration_year_final=2011,
+                **options,
+            )
+
+    def test_a_daily_record_with_a_gap_is_standardized_with_the_supplied_fit(self) -> None:
+        time = pd.date_range("2011-01-01", "2014-12-31", freq="D")
+        values = np.random.default_rng(1).gamma(2.0, 2.0, time.size)
+        daily = xr.DataArray(values, coords={"time": time}, dims=["time"], attrs={"units": "mm"})
+        daily[500] = np.nan
+        params = {"alpha": np.full(366, 20.0), "beta": np.full(366, 2.0), "prob_zero": np.zeros(366)}
+        options = {"scale": 10, "distribution": self.FAMILY.gamma, "fitting_params": params}
+        result = spi(daily, **options)
+        assert np.flatnonzero(np.isnan(result.values)).tolist() == [*range(9), *range(500, 510)]
+        np.testing.assert_array_equal(result.values, spi(daily.chunk(), **options).values)
 
 
 class TestSkipnaParameter:
