@@ -315,9 +315,13 @@ def reshape_to_divs_years_months(
         raise ValueError(message)
 
     # otherwise make sure that we've been passed in a 2-D array
-    # of values with the final dimension size == 12
-    elif shape[1] != 12:
-        message = "Values array has an invalid shape (second dimension " + "should be 12, but is not): " + str(shape)
+    # of values with the final dimension size divisible by 12
+    elif shape[1] == 0 or shape[1] % 12 != 0:
+        message = (
+            "Values array has an invalid shape (second dimension "
+            + "should be a positive multiple of 12, but is not): "
+            + str(shape)
+        )
         _logger.error(
             "array_reshape_error",
             operation="reshape_to_divs_years_months",
@@ -327,7 +331,7 @@ def reshape_to_divs_years_months(
         raise ValueError(message)
 
     # we should have an ordinal number of years now (ordinally divisible by 12)
-    total_years = int(monthly_values.shape[1] / 12)
+    total_years = monthly_values.shape[1] // 12
 
     # reshape from (months) to (years, 12) in order
     # to have one year of months per row
