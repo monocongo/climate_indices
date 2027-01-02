@@ -1,4 +1,4 @@
-% budget: 3141
+% budget: 3186
 % Sources: tests/fixture/palmer_literature/README.md, VALIDATION.md, docs/research/reference-papers/pdi-f-fidelity.md, docs/research/reference-papers/palmer-comparison.md, docs/research/reference-papers/palmer-matched-inputs.md.
 % Figure 2 (#1895) and Table 5 use the stored post hoc pdi.f per-process results.
 % #1942 is the later build that isolates the pdi.f carry-over. The comparison on NCEI's inputs and the variants of JonKing93/pdsi are in palmer-matched-inputs.md.
@@ -12,8 +12,8 @@ The public \texttt{pdi.f} and one further implementation give a cross-implementa
 Registering a test in advance does not make two programs independent when their code has a common ancestor, and the standard path follows NCEI's public program.
 Tables~\ref{tab:implementations} and~\ref{tab:hypotheses} list the runs and the registered hypotheses, Tables~\ref{tab:first-stage} and~\ref{tab:agreement} the stage and final differences, and Table~\ref{tab:pdi-per-process} the process configurations. Table~\ref{tab:nclimdiv-inputs} goes from the registered inputs to NCEI's.
 For the divisional comparison the calibration period is \ledger{calibration-start}--\ledger{calibration-end}, the period that NCEI documents for its divisional product (\texttt{divisional-readme.txt}).
-Two results are numerically equivalent when their largest absolute difference is at most \ledger{perproc-tolerance} in every division, with the same missing months.
-We use ``class'' and ``category'' only for Palmer's drought and wet-spell categories.
+Two results are numerically equivalent in a division when their largest absolute difference there is at most \ledger{perproc-tolerance}, with the same missing months; a hypothesis of agreement must hold in every division.
+Except in the registered names of Table~\ref{tab:hypotheses}, ``class'' and ``category'' mean only Palmer's drought and wet-spell categories.
 
 Most registered outcomes were known in part before the runs.
 We had already measured that the two backends agree (H1b, H2c).
@@ -25,10 +25,11 @@ H3 passes on both.
 The failed prediction on established spells is a separate test, in Section~\ref{sec:divergence}.
 
 Some later checks are marked ``rebuilt arrays''. They are post hoc.
-For them we repeated the runs on Linux at release 3.4.1, and the new files did not reproduce the stored digest of the comparison.
+For them we made the runs of release 3.4.1 again, on Linux, and the new files did not reproduce the stored digest of the comparison.
 We accepted them under limits that we set after that failure.
 Every statistic of the Palmer categories for the standard indices and every month count of the double-precision \texttt{pdi.f} runs is the same, and no other statistic of the comparison differs by more than \ledger{rebuilt-max-d}.
 We compared these statistics, not the arrays month by month.
+The comparison also grades differences by size; \ledger{rebuilt-labels-moved} grades changed, each for a value next to a limit.
 
 \subsection{Printed worked examples}
 \citet{palmer1965} prints worked examples with their intermediate columns.
@@ -36,7 +37,7 @@ We transcribed ten tables twice from the scan, the second pass blind.
 Arithmetic checks before the comparison found inconsistencies in the print; we left them uncorrected and handled each in the tests.
 The tolerances were fixed from the print precision before the library was run: 0.01~in for the water balance and 0.02 for $X$. The bounds for the other stages propagate the rounding of the printed inputs.
 Two of these bounds changed after the first run, for roundings that the print documents.
-For $\hat P$ we added the rounding of the four printed products that form it, 0.005 each; \ledger{literature-phat-months-over-first-bound} of \ledger{literature-phat-months} months exceed the first bound and none the second.
+For $\hat P$ we added the rounding of the four printed products that form it, 0.005 each; \ledger{literature-phat-months-over-first-bound} of \ledger{literature-phat-months} months exceed the first bound (counted post hoc) and none the second.
 For the CAFEC coefficients we added the rounding of the printed coefficient, 0.00005. This moved one result: \ledger{literature-coefficient-cases-within-first-bound} of \ledger{literature-coefficient-cases} testable coefficients lie inside the first bound and \ledger{literature-coefficient-cases-within} inside the second.
 
 We ran the water balance in two ways.
@@ -78,7 +79,7 @@ In \ledger{matched-rounding-pdsi} PDSI, \ledger{matched-rounding-phdi} PHDI, \le
 The match is consistent with the calibration period that NCEI documents.
 The library computes the PE from NCEI's temperature and constants, with the formula that NCEI has published. The comparison therefore tests the water balance, the coefficients and the recursion, but not PE.
 
-The second row of the table changes the constants and the calendar, so we also changed each by itself (post hoc).
+The second row of the table changes the constants, the calendar and the source of the PE, so we also made each change by itself (post hoc).
 We call a month resolved when it is over 0.05 on the registered inputs and not after the change, and new in the reverse case.
 The constants, with the PE computed from the formula, resolve \ledger{matched-constants-resolved} of the \ledger{matched-paper-over} months (\ledger{matched-constants-resolved-share}\%), add \ledger{matched-constants-new} new ones and leave \ledger{matched-constants-over}, with either calendar.
 The calendar alone, with the 1998 constants, moves \ledger{matched-calendar-moved} months, all in 1900 and 1901: \ledger{matched-calendar-resolved} resolved and \ledger{matched-calendar-new} new.
@@ -98,7 +99,7 @@ We give two typical values.
 The pooled median is the median absolute difference over all division-months, here \ledger{nclimdiv-pooled-median-short}.
 The median division mean is the median, over the \ledger{divisions} divisions, of each division's mean absolute difference, here \ledger{agree-library-python-pdsi--nclimdiv-pdsi-mae}; the tables print it as median MAE.
 In the median division \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same}\% of months fall in the same Palmer category as the product, and in the lowest \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same-min}\%.
-Double-precision \texttt{pdi.f} gives a median of \ledger{perproc-pdsi-registered-same}\% in one process, which includes the carry-over described below, and \ledger{perproc-pdsi-per-process-same}\% with one process per division.
+Double-precision \texttt{pdi.f} gives a median of \ledger{perproc-pdsi-registered-same}\% in one process, which includes the carry-over described below, and \ledger{perproc-pdsi-per-process-same}\% with one process per division (post hoc).
 
 NCEI has not documented the operational build, so agreement is with a product, not with a documented algorithm.
 \texttt{VALIDATION.md} classes the comparison on the registered inputs as \emph{qualified independent external-product validation}, for Palmer's default duration factors.
@@ -201,7 +202,7 @@ On NCEI's inputs its PDSI falls in the product's category in \ledger{jk-as-publi
 \end{table}
 
 \begin{table}[htbp]
-\caption{Final-index agreement. Category change is the percentage of months in which the two implementations give different Palmer categories. Same category, shown for product comparisons, is the percentage in the nClimDiv category. Both percentages are medians over divisions. In this table a value exactly on a category boundary counts in the drier category; in Section~\ref{sec:divergence} it counts in the category farther from zero. Values are classed without rounding, although nClimDiv has two decimals, and the nClimDiv rows use the registered inputs.}\label{tab:agreement}
+\caption{Final-index agreement. Category change is the percentage of months in which the two implementations give different Palmer categories. Same category, shown for product comparisons, is the percentage in the nClimDiv category. Both percentages are medians over divisions. In this section, except for the latest months, a value exactly on a category boundary counts in the drier category; in Section~\ref{sec:divergence} it counts in the category farther from zero. Values are classed without rounding, although nClimDiv has two decimals, and the nClimDiv rows use the registered inputs.}\label{tab:agreement}
 \footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table4-agreement.tex}
 \end{table}
@@ -213,7 +214,7 @@ On NCEI's inputs its PDSI falls in the product's category in \ledger{jk-as-publi
 \end{table}
 
 \begin{table}[htbp]
-\caption{The standard path against nClimDiv as its inputs change to NCEI's (post hoc after the first row). In the first block each row adds one change to the row above; the second row also gives February 1900 its 28 days, where \texttt{pdi.f} has a leap year. The second and third columns count division-months by absolute difference, Max $d$ is the largest, and Median MAE is the median of the divisions' mean absolute differences.}\label{tab:nclimdiv-inputs}
+\caption{The standard path against nClimDiv as its inputs change to NCEI's (post hoc after the first row). In the first block each row adds one change to the row above; the second row also gives February 1900 its 28 days, where \texttt{pdi.f} has a leap year, and computes the PE from NCEI's formula. The second and third columns count division-months by absolute difference, Max $d$ is the largest, and Median MAE is the median of the divisions' mean absolute differences.}\label{tab:nclimdiv-inputs}
 \footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table-nclimdiv-inputs.tex}
 \end{table}
