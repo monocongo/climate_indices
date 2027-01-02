@@ -1190,8 +1190,9 @@ def _apply_calculation_metadata(output_attrs: dict[str, Any], calculation_metada
 
 
 # an input's stored-byte packing describes the input, never a computed result: a CF-decoded
-# read would re-apply it to different values and a different dtype
-_STALE_INPUT_ATTRS = ("dtype", "_Unsigned", "scale_factor", "add_offset", "_FillValue", "missing_value")
+# read would re-apply it to different values and a different dtype. An input's output scale
+# would likewise contradict the result's own, which the provenance record holds.
+_STALE_INPUT_ATTRS = ("dtype", "_Unsigned", "scale_factor", "add_offset", "_FillValue", "missing_value", "output_scale")
 
 # CF Range Omission: an input's valid range bounds the input quantity (rainfall, temperature),
 # and CF readers may mask every output value outside it. An output carries a range only when

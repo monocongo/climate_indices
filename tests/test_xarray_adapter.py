@@ -1860,7 +1860,7 @@ class TestEndToEndIntegration:
     ) -> None:
         precipitation = sample_monthly_precip_da.copy(deep=True)
         precipitation.attrs.update(
-            valid_min=0.0, valid_max=1000.0, valid_range=[0.0, 1000.0], actual_range=[0.0, 200.0]
+            valid_min=0.0, valid_max=1000.0, valid_range=[0.0, 1000.0], actual_range=[0.0, 200.0], output_scale="normal"
         )
         if dask_backed:
             precipitation = precipitation.chunk({"time": -1})
@@ -1879,6 +1879,8 @@ class TestEndToEndIntegration:
         assert result.attrs["valid_max"] == 1.0
         assert "valid_range" not in result.attrs
         assert "actual_range" not in result.attrs
+        # an inherited scale would contradict the one in the provenance record
+        assert "output_scale" not in result.attrs
         if cf_metadata is not None:
             assert result.attrs["long_name"] == cf_metadata["long_name"]
 
