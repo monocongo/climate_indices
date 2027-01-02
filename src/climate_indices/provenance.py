@@ -520,7 +520,10 @@ def _array_summary(data: Any) -> dict[str, Any]:
     summary: dict[str, Any] = {"type": type(data).__name__}
     shape = getattr(data, "shape", None)
     if shape is None and isinstance(data, list | tuple):
-        shape = np.shape(data)
+        try:
+            shape = np.shape(data)
+        except ValueError:  # ragged nesting has a length, but no shape
+            shape = (len(data),)
     if shape is not None:
         summary["shape"] = [int(length) for length in shape]
     dtype = getattr(data, "dtype", None)

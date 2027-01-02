@@ -687,6 +687,15 @@ def test_cli_ignores_an_unusable_saved_label(tmp_path: Path, raw: str) -> None:
     assert data.attrs[provenance.SOURCE_ATTR] == raw
 
 
+def test_cli_summarizes_a_ragged_list_in_a_saved_label(tmp_path: Path) -> None:
+    raw = json.dumps({"identifiers": {"doi": [[1], [2, 3]] * 9, "version": "2.1"}})
+    data = xr.DataArray([1.0], dims=["time"], name="tas", attrs={provenance.SOURCE_ATTR: raw})
+    labeled = provenance.label_opened_input(data, uri=tmp_path / "tas.nc", opened=data.to_dataset())
+    entry = provenance.describe_input("temperature", labeled)
+    assert entry["identifiers"]["doi"]["type"] == "list"
+    assert entry["identifiers"]["version"] == "2.1"
+
+
 # --- review regressions --------------------------------------------------------------------------
 
 
