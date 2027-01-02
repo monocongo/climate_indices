@@ -320,8 +320,8 @@ if it drifts:
   on a parameter array of the fit output itself (for example,
   `read_provenance(fit["alpha"])` under error-escalated
   `CalibrationPeriodClampedWarning`) and store that originating Calibration
-  Period and Timescale alongside your saved `fitting_params` artifact so reuse
-  jobs verify the artifact's origin rather than relying solely on the requested
+  Period, Timescale, and distribution alongside your saved `fitting_params` artifact
+  so reuse jobs verify the artifact's origin rather than relying solely on the requested
   years.
 
 ## Verify the choices
@@ -460,6 +460,7 @@ True
 >>> saved_artifact = {
 ...     "calibration_window": fit_window,
 ...     "scale": 3,
+...     "distribution": str(fit["distribution_used"].item()),
 ...     "fitting_params": {
 ...         "alpha": fit["alpha"].values,
 ...         "beta": fit["beta"].values,
@@ -473,7 +474,7 @@ True
 ...     updated = spi(
 ...         later,
 ...         scale=saved_artifact["scale"],
-...         distribution=Distribution.gamma,
+...         distribution=Distribution(saved_artifact["distribution"]),
 ...         calibration_year_initial=saved_artifact["calibration_window"][0],
 ...         calibration_year_final=saved_artifact["calibration_window"][1],
 ...         fitting_params=saved_artifact["fitting_params"],
