@@ -604,7 +604,8 @@ def test_cli_palmer_record_keeps_each_files_label_and_global_attributes(tmp_path
         if data.ndim == 3:
             coords["time"] = time
         array = xr.DataArray(data, coords=coords, dims=list(coords), name=name, attrs={"units": "inches"})
-        array.attrs[PROVENANCE_ATTR] = saved_record(f"record-of-{name}")
+        if name != "pet":  # pet.nc is not an output, whatever the copy in prcp.nc says
+            array.attrs[PROVENANCE_ATTR] = saved_record(f"record-of-{name}")
         checksum = {"algorithm": "sha256", "value": f"checksum-of-{name}", "object": "file"}
         labeled = provenance.with_source(array, doi=f"doi-of-{name}", checksum=checksum)
         attrs = {"history": f"history-of-{name}", "comment": "not kept"}
@@ -631,7 +632,8 @@ def test_cli_palmer_record_keeps_each_files_label_and_global_attributes(tmp_path
             assert entry["identifiers"] == {"doi": f"doi-of-{name}"}
             assert entry["checksum"] == {"algorithm": "sha256", "value": f"checksum-of-{name}", "object": "file"}
             assert entry["dataset_attributes"] == {"history": f"history-of-{name}"}
-            assert [step["record_id"] for step in entry["upstream"]] == [f"record-of-{name}"]
+            upstream = [] if name == "pet" else [f"record-of-{name}"]
+            assert [step["record_id"] for step in entry["upstream"]] == upstream
 
 
 def test_cli_xarray_route_merges_a_saved_label_with_the_opened_file(tmp_path: Path) -> None:
