@@ -13,22 +13,20 @@ from climate_indices.drought import indices
 def test_spei_chunksizes_follow_output_dimension_order(monkeypatch, tmp_path):
     """
     Chunks copied from the first chunked variable must be reordered by
-    dimension name before being applied to the precipitation output dims.
+    dimension name before being applied to the time-last output dims.
     """
     time = xr.date_range("1990-01-01", periods=24, freq="MS")
     dataset = xr.Dataset(
         {
-            # a chunked, time-major variable listed first forces the copied
-            # tuple into an order that differs from the precip output dims
-            "precip_qc": (("time", "division"), np.ones((24, 1))),
-            "precip": (("division", "time"), np.ones((1, 24)), {"units": "mm"}),
+            # a chunked, time-major input listed first forces the copied
+            # tuple into an order that differs from the output dims
+            "precip": (("time", "division"), np.ones((24, 1)), {"units": "mm"}),
             "pet": (("division", "time"), np.ones((1, 24)), {"units": "mm"}),
             "lat": (("division",), [35.0]),
         },
         coords={"division": ["0101"], "time": time},
     )
-    dataset["precip_qc"].encoding.update(contiguous=False, chunksizes=(12, 1))
-    dataset["precip"].encoding.update(contiguous=False, chunksizes=(1, 12))
+    dataset["precip"].encoding.update(contiguous=False, chunksizes=(12, 1))
     dataset["pet"].encoding.update(contiguous=False, chunksizes=(1, 12))
 
     monkeypatch.setattr(cli_main.xr, "open_mfdataset", lambda *_args, **_kwargs: dataset)
@@ -103,6 +101,27 @@ def test_pnp_copies_h5netcdf_input_chunksizes(monkeypatch, tmp_path, caplog):
     with xr.open_dataset(tmp_path / "out_pnp_03.nc", engine="h5netcdf") as written:
         assert written["pnp_03"].encoding["chunksizes"] == (2, 3, 12)
     assert "Trimming copied input chunksizes" not in caplog.text
+
+
+def test_input_chunksizes_ignore_a_variable_that_is_not_an_input(monkeypatch, tmp_path):
+    """``--chunksizes input`` copies the chunks of an input, not of the file's first chunked variable (#2095)."""
+    dims = ("lat", "lon", "time")
+    dataset = xr.Dataset(
+        {"quality": (dims, np.ones((2, 3, 24))), "prcp": (dims, np.ones((2, 3, 24)), {"units": "mm"})},
+        coords={
+            "lat": [25.0, 30.0],
+            "lon": [-100.0, -95.0, -90.0],
+            "time": xr.date_range("1990-01-01", periods=24, freq="MS"),
+        },
+    )
+    input_file = tmp_path / "prcp.nc"
+    encoding = {"quality": {"chunksizes": (1, 1, 24)}, "prcp": {"chunksizes": (2, 3, 12)}}
+    dataset.to_netcdf(input_file, encoding=encoding, engine="h5netcdf")
+
+    _write_pnp_monthly(monkeypatch, tmp_path, input_file)
+
+    with xr.open_dataset(tmp_path / "out_pnp_03.nc", engine="h5netcdf") as written:
+        assert written["pnp_03"].encoding["chunksizes"] == (2, 3, 12)
 
 
 def test_input_chunksizes_pin_the_installed_hdf5_engine(monkeypatch, tmp_path):

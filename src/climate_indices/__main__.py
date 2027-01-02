@@ -993,22 +993,24 @@ def _snapshot_inputs(
     return records
 
 
-def _trim_to_input_variables(request: _IndexRequest, dataset: xr.Dataset) -> tuple[xr.Dataset, list[str]]:
+def _trim_to_input_variables(request: _IndexRequest, opened: xr.Dataset, path: str) -> xr.Dataset:
     """
-    Keep only the data variables an index's request actually uses.
+    Keep only the data variables an index's request takes from one file.
+
+    Each file is trimmed before the files are combined, since ``open_mfdataset`` mixes
+    the copies of a variable that several files hold: it keeps the first copy's
+    attributes, such as its units, and fills one copy's missing values from another.
 
     param request: the index request being computed
-    param dataset: the opened inputs
-    return: the trimmed dataset and the kept variable names
+    param opened: the file's own dataset
+    param path: the file's path, as the request names it
+    return: the dataset without the file's other data variables
     """
-    input_var_names = [name for name in (request.var_name_precip, request.var_name_temp, request.var_name_pet) if name]
+    input_var_names = {getattr(request, var) for _, file, var in _INPUT_ROLES if getattr(request, file) == path}
     # keep the latitude variable if we're dealing with divisions
     if request.input_type == DatasetLayout.DIVISIONS:
-        input_var_names.append("lat")
-    for var in dataset.data_vars:
-        if var not in input_var_names:
-            dataset = dataset.drop_vars(names=[var])
-    return dataset, input_var_names
+        input_var_names.add("lat")
+    return opened.drop_vars([name for name in opened.data_vars if name not in input_var_names])
 
 
 def _output_dims(request: _IndexRequest) -> tuple[Hashable, ...]:
@@ -1173,8 +1175,9 @@ def _compute_write_index(request: _IndexRequest, transport: Transport) -> tuple[
     opened_files: list[xr.Dataset] = []
 
     def _keep_opened_file(opened: xr.Dataset) -> xr.Dataset:
+        path = files[len(opened_files)]
         opened_files.append(opened)
-        return opened
+        return _trim_to_input_variables(request, opened, path)
 
     dataset = xr.open_mfdataset(files, chunks=chunks, preprocess=_keep_opened_file)
 
@@ -1183,8 +1186,9 @@ def _compute_write_index(request: _IndexRequest, transport: Transport) -> tuple[
     if request.chunksizes == "input":
         output_chunksizes, chunksizes_dims = _input_chunksizes(dataset)
 
-    # trim out all data variables from the dataset except the ones we'll need
-    dataset, input_var_names = _trim_to_input_variables(request, dataset)
+    input_var_names = [name for name in (request.var_name_precip, request.var_name_temp, request.var_name_pet) if name]
+    if request.input_type == DatasetLayout.DIVISIONS:
+        input_var_names.append("lat")
     # before unit normalization replaces the inputs' own units
     input_records = _snapshot_inputs(request, dataset, dict(zip(files, opened_files, strict=False)))
 
