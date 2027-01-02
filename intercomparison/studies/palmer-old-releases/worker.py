@@ -134,7 +134,7 @@ def main(run: str, jobs: int) -> None:
                 kept = v.reshape(-1)[: series.shape[2]]
                 series[k, i, : kept.size] = kept
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / SERIES_FILE, divisions=names, **dict(zip(INDEXES, series, strict=True)))
+    np.savez_compressed(out / SERIES_FILE, divisions=names, **{index: series[k] for k, index in enumerate(INDEXES)})
     record = {
         "run": run,
         "release": release,

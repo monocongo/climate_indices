@@ -30,6 +30,12 @@ def _load(name: str, path: Path) -> ModuleType:
 
 study = _load("palmer_old_releases_study", STUDY / "study.py")
 worker = study.worker
+earlier_module = sys.modules.get("study")
+sys.modules["study"] = study  # exploratory.py imports it by this name
+exploratory = _load("palmer_old_releases_exploratory", STUDY / "exploratory.py")
+del sys.modules["study"]
+if earlier_module is not None:
+    sys.modules["study"] = earlier_module
 
 
 @pytest.mark.parametrize(
@@ -133,6 +139,35 @@ def test_a_missing_value_in_2022_leaves_only_the_verdicts_that_need_it_open(run,
     assert {name for name, verdict in verdicts.items() if verdict is None} == undecided
 
 
+def test_amendment_1_changes_only_the_python_of_1_0_13() -> None:
+    changed = {release for release in study.PYTHON if study.PYTHON[release] != study.AMENDMENT_1[release]}
+    assert changed == {"1.0.13"}
+    assert study.AMENDMENT_1["1.0.13"] == "3.9"
+    assert study.PYTHON["1.0.13"] == "3.10"
+    assert "Amendment 1, 2027-01-01: Python 3.9 for release 1.0.13" in PREREG
+
+
+@pytest.mark.parametrize(
+    ("options", "directory", "python", "filename"),
+    [([], ".", "3.10", "results.json"), (["--amendment-1"], "amendment-1", "3.9", "results-amendment-1.json")],
+)
+def test_the_amendment_keeps_its_runs_and_scores_apart(
+    tmp_path, monkeypatch, options, directory, python, filename
+) -> None:
+    calls = []
+    monkeypatch.setattr(study, "run", lambda release, work, jobs, versions: calls.append((work, versions[release])))
+    monkeypatch.setattr(
+        study,
+        "write_results",
+        lambda work, name, versions, amendment: calls.append((work, name, versions["1.0.13"], amendment)),
+    )
+    for command in (["run", "1.0.13"], ["score"]):
+        monkeypatch.setattr(sys, "argv", ["study.py", "--work", str(tmp_path), *options, *command])
+        study.main()
+    work = (tmp_path / directory).resolve()
+    assert calls == [(work, python), (work, filename, python, study.AMENDMENT_1_RECORD if options else None)]
+
+
 def test_the_largest_difference_is_never_a_missing_month() -> None:
     result = study.compare("pdsi", np.array([[np.nan, np.nan, 0.0]]), np.array([[0.0, np.nan, 0.0]]), ["0101"])
     assert result["largest"]["month"] == "1895-03"
@@ -166,17 +201,33 @@ def test_an_incomplete_or_different_reference_stops_the_study() -> None:
         study.check_reference(runs, divisions)
 
 
-@pytest.mark.parametrize("field", ["inputs", "lock_sha256", "worker_sha256", "preregistration"])
+@pytest.mark.parametrize(
+    "field",
+    [
+        "run",
+        "function",
+        "factor_on_precipitation_and_pet",
+        "months_of_input",
+        "inputs",
+        "lock_sha256",
+        "worker_sha256",
+        "preregistration",
+    ],
+)
 def test_a_run_from_other_files_is_refused(field) -> None:
     inputs, tag = {"a": "1"}, {"tag": study.TAG, "commit": "c"}
     record = {
+        "run": "R1",
+        "function": "climate_indices.palmer.pdsi",
+        "factor_on_precipitation_and_pet": 1.0,
+        "months_of_input": 1536,
         "inputs": inputs,
         "lock_sha256": study._sha256(STUDY / "locks/1.0.13.txt"),
         "worker_sha256": study._sha256(STUDY / "worker.py"),
         "preregistration": tag,
     }
     study.check_provenance("R1", record, inputs, tag)
-    with pytest.raises(SystemExit, match=field):
+    with pytest.raises(SystemExit, match=f"R1: {field} is not"):
         study.check_provenance("R1", {**record, field: None}, inputs, tag)
 
 
@@ -242,6 +293,10 @@ def _write_run(work: Path, name: str, divisions: list[str], tag: object, lengths
     values = np.zeros((len(divisions), study.FULL))
     np.savez(out / "series.npz", divisions=np.array(divisions), **dict.fromkeys(study.INDEXES, values))
     record = {
+        "run": name,
+        "function": ".".join(worker.RUNS[name][1:3]),
+        "factor_on_precipitation_and_pet": worker.RUNS[name][3],
+        "months_of_input": worker.RUNS[name][4],
         "inputs": study.input_checksums(divisions),
         "lock_sha256": study._sha256(STUDY / "locks" / f"{release}.txt"),
         "worker_sha256": study._sha256(STUDY / "worker.py"),
@@ -264,6 +319,88 @@ def test_runs_of_the_registered_lengths_are_loaded(tmp_path) -> None:
     with (tmp_path / "R2/series.npz").open("ab") as handle:
         handle.write(b"x")
     with pytest.raises(SystemExit, match="R2: series.npz is not the file"):
+        study.load_runs(tmp_path, divisions)
+
+
+@pytest.mark.parametrize(
+    ("python", "versions", "filename"),
+    [("3.10.20", study.AMENDMENT_1, "results-amendment-1.json"), ("3.9.25", study.PYTHON, "results.json")],
+)
+def test_runs_of_another_python_are_not_scored(tmp_path, monkeypatch, python, versions, filename) -> None:
+    record = {"R1": {"python": python}}
+    monkeypatch.setattr(study, "load_runs", lambda work, divisions, tag: ({}, record, {}))
+    with pytest.raises(SystemExit, match=f"R1: ran on Python {python}, expected {versions['1.0.13']}$"):
+        study.write_results(tmp_path, filename, versions)
+
+
+def _made_up_runs() -> dict[str, dict[str, np.ndarray]]:
+    base = np.random.default_rng(2047).normal(size=(2, study.FULL))
+    runs = {name: {index: base.copy() for index in study.INDEXES} for name in worker.RUNS}
+    for name in study.EXPECTED_LENGTH:  # the padding of a run without 2022 is not a failure
+        for values in runs[name].values():
+            values[:, study.MAIN :] = np.nan
+    return runs
+
+
+@pytest.mark.parametrize("failed", [None, "R1", "U-mm"])
+def test_the_exploratory_counts_need_complete_runs(failed) -> None:
+    runs = _made_up_runs()
+    if failed:
+        runs[failed]["pdsi"][1] = np.nan
+        with pytest.raises(SystemExit, match=f"{failed} has missing pdsi values"):
+            exploratory.measure(runs, ["0101", "0102"])
+        return
+    exploratory.measure(runs, ["0101", "0102"])
+    del runs["U-in"]
+    with pytest.raises(SystemExit, match="U-in is absent"):
+        exploratory.measure(runs, ["0101", "0102"])
+
+
+def test_the_exploratory_counts_of_two_made_up_divisions() -> None:
+    runs = _made_up_runs()
+    runs["R1"]["zindex"][0, 100] += 0.5  # a Z change in the first division only
+    runs["R1"]["pdsi"][0, [50, 100, 101]] += 1.0
+    runs["R1"]["pdsi"][1, [7, 8]] += 0.25
+    runs["Ref"]["pdsi"][1, 1520] += 2.0  # the year 2022 changes one month of 2021
+    runs["R2"]["pmdi"][1, 1535] += 0.01
+    runs["U-mm"]["pdsi"][1, 13] = -30.0
+    found = exploratory.measure(runs, ["0101", "0102"])
+    end = {
+        "months": 1,
+        "divisions": 1,
+        "first": "2021-09",
+        "last": "2021-09",
+        "by_year": {"2021": 1},
+        "largest": pytest.approx(2.0),
+    }
+    assert found["provisional_end_over_0.05"] == end
+    assert found["1.0.13_z_changes"] == {"months": 1, "divisions": 1}
+    assert found["1.0.13_over_0.05"] == {
+        "months": 6, "divisions": 2, "first": "1895-08", "last": "2021-09",
+        "by_year": {"1895": 2, "1899": 1, "1903": 2, "2021": 1},
+    }  # fmt: skip
+    assert found["2.4.0_over_0.005"]["pmdi"]["first"] == "2022-12"
+    assert found["3.2.0_over_0.005"]["pmdi"]["months"] == 0
+    assert found["against_ref_2021_over_0.05"] == {
+        "months": 5, "divisions": 2, "divisions_without_a_z_change": 1, "months_without_a_z_change": 2,
+        "largest_without_a_z_change": pytest.approx(0.25),
+        "months_before_the_first_z_change": 1, "months_from_the_first_z_change": 2,
+    }  # fmt: skip
+    unit = found["unit_error"]
+    assert (unit["largest_absolute_pdsi"]["division"], unit["largest_absolute_pdsi"]["month"]) == ("0102", "1896-02")
+    assert unit["divisions_with_absolute_pdsi_over_20"] == ["0102"]
+    assert unit["correlation_per_division"]["largest"] == pytest.approx(1.0)
+    assert unit["correlation_per_division"]["smallest"] < 0.9
+
+
+def test_runs_in_each_others_directories_are_refused(tmp_path) -> None:
+    divisions = study.load_inputs()[0][:2]
+    for name in ("U-mm", "U-in"):
+        _write_run(tmp_path, name, divisions, None)
+    (tmp_path / "U-mm").rename(tmp_path / "other")
+    (tmp_path / "U-in").rename(tmp_path / "U-mm")
+    (tmp_path / "other").rename(tmp_path / "U-in")
+    with pytest.raises(SystemExit, match="U-mm: run is not that"):
         study.load_runs(tmp_path, divisions)
 
 
@@ -379,3 +516,137 @@ def test_each_lock_holds_the_release_and_the_digest_of_the_protocol(release) -> 
     if numba := re.search(r"\(Numba ([\d.]+)\)", row[0]):
         assert f"numba=={numba[1]} " in lock
     assert study.archive_digest(STUDY / "locks" / f"{release}.txt") == row[3]
+
+
+REPORT = (ROOT / "docs/research/reference-papers/palmer-old-releases.md").read_text(encoding="utf-8")
+# the text before each table of section 1 and 2, by the last part of the pair's label
+TABLES = {
+    "full record": "Counts are months, with divisions in brackets. Full record",
+    "main window": "\nMain window, January 1895",
+    "reference cut after 2021": "Against 3.4.1 on a record that also ends in December 2021",
+}
+LABELS = {"pdsi": "PDSI", "phdi": "PHDI", "pmdi": "PMDI", "zindex": "Z-Index"}
+
+
+def _results(name: str) -> dict:
+    return json.loads((STUDY / "results" / name).read_text(encoding="utf-8"))
+
+
+def test_the_committed_results_are_those_of_the_tag_and_keep_the_registered_failure() -> None:
+    registered, amended = _results("results.json"), _results("results-amendment-1.json")
+    tag = {"tag": "prereg/2047-1", "commit": "212069dc2e76fc3140d319e0d9741deb0b658c46"}
+    assert registered["preregistration"] == amended["preregistration"] == tag
+    assert registered["repository"] == tag["commit"]
+    assert "amendment" not in registered
+    assert amended["amendment"] == study.AMENDMENT_1_RECORD
+    assert amended["repository"][:8] in REPORT
+    assert not amended["repository"].endswith("+dirty")
+    shared = {"E1": True, "E2": True, "E3": True, "E4": True, "E5": False}
+    assert registered["expectations"] == {**shared, "E6": None}
+    assert amended["expectations"] == {**shared, "E6": True}
+    for name in ("U-mm", "U-in"):
+        assert len(registered["runs"][name]["errors"]) == 344
+        assert amended["runs"][name]["errors"] == {}
+        assert registered["runs"][name]["python"].startswith("3.10.")
+        assert amended["runs"][name]["python"].startswith("3.9.")
+        assert registered["runs"][name]["packages"] == amended["runs"][name]["packages"]
+    for label in study.INCH_PAIRS:
+        assert registered["pairs"][label] == amended["pairs"][label]
+    for name, run in amended["runs"].items():
+        for key in ("archive_sha256", "lock_sha256"):
+            assert run[key] == registered["runs"][name][key]
+        if name not in ("U-mm", "U-in"):  # those failed in the registered run
+            assert run["series_sha256"] == registered["runs"][name]["series_sha256"]
+    divisions = study.load_inputs()[0]
+    assert registered["inputs"] == amended["inputs"] == study.input_checksums(divisions)
+    assert amended["runs"]["R1"]["worker_sha256"] == study._sha256(study.WORKER)
+
+
+@pytest.mark.parametrize("label", study.INCH_PAIRS)
+def test_the_report_states_the_registered_counts(label) -> None:
+    release, _, window = label.partition(", ")
+    assert REPORT.count(TABLES[window]) == 1
+    table = REPORT.split(TABLES[window])[1].split("\n\n")[1].splitlines()
+    for index, result in _results("results.json")["pairs"][label].items():
+        counts = [f"{result[k]['months']:,} ({result[k]['divisions']})" for k in ("over_0.005", "over_0.05", "over_1")]
+        largest, place = result["largest"], "below 1e-13"
+        if largest["absolute_difference"] >= 1e-13:
+            place = f"{largest['absolute_difference']:.2f} ({largest['division']}, {largest['month']})"
+        same = result["same_category"]
+        share = "n/a" if same == "not applicable" else f"{100 * same['share']:.3f}%"
+        assert f"| {release} | {LABELS[index]} | {' | '.join(counts)} | {place} | {share} |" in table
+
+
+@pytest.mark.parametrize(
+    ("label", "name"),
+    [
+        ("unit error, against the same function in inches", "U-mm against U-in"),
+        ("unit error, against 3.4.1", "U-mm against 3.4.1"),
+    ],
+)
+def test_the_report_states_the_unit_error_of_the_amendment(label, name) -> None:
+    for index, result in _results("results-amendment-1.json")["pairs"][label].items():
+        mae, largest, same = result["mae"], result["largest"], result["same_category"]
+        low, high = mae["median_interval_95"]
+        share = "n/a" if same == "not applicable" else f"{100 * same['share_per_division']['median']:.1f}%"
+        cells = [
+            name,
+            LABELS[index],
+            f"{mae['median']:.2f} [{low:.2f}, {high:.2f}]",
+            f"{mae['p5']:.2f} to {mae['p95']:.2f}",
+            f"{100 * result['over_1']['share']:.1f}%",
+            f"{largest['absolute_difference']:.1f} ({largest['division']}, {largest['month']})",
+            share,
+        ]
+        assert f"| {' | '.join(cells)} |" in REPORT
+
+
+def test_the_report_states_the_exploratory_counts() -> None:
+    found, amended = _results("exploratory.json"), _results("results-amendment-1.json")
+    assert found["status"] == "exploratory, not registered"
+    assert found["repository"] == amended["repository"]
+    for name, run in found["runs"].items():
+        assert run["series_sha256"] == amended["runs"][name]["series_sha256"]
+    end, cut, unit = found["provisional_end_over_0.05"], found["against_ref_2021_over_0.05"], found["unit_error"]
+    assert set(end["by_year"]) == {"2020", "2021"}
+    z, largest, spread = found["1.0.13_z_changes"], unit["largest_absolute_pdsi"], unit["correlation_per_division"]
+    for release in ("2.4.0", "3.2.0"):
+        counts = found[f"{release}_over_0.005"]
+        assert [counts[i]["first"] for i in ("pdsi", "pmdi", "phdi")] == ["2021-04", "2021-04", "2021-07"]
+        assert {counts[i]["last"] for i in ("pdsi", "pmdi", "phdi")} == {"2022-11"}
+    for text in (
+        "The first month above 0.005 is April 2021 for the PDSI and PMDI, and July 2021 for the PHDI",
+        "The last month is November 2022",
+        f"Of those months, {found['1.0.13_over_0.05']['by_year']['2021']} are in 2021",
+        f"{end['months']} PDSI months of {end['divisions']} divisions, and by up to {end['largest']:.2f}",
+        f"In {z['months']} months of {z['divisions']} divisions the Z-Index of 1.0.13 is higher",
+        f"differs in {cut['months']} months of {cut['divisions']} divisions",
+        f"Of the {cut['months']} months, {cut['months_from_the_first_z_change']} are in these divisions",
+        f"In {cut['divisions_without_a_z_change']} of the {cut['divisions']} divisions above 0.05",
+        f"{cut['months_without_a_z_change']} months, by up to {cut['largest_without_a_z_change']:.2f}",
+        f"Another {cut['months_before_the_first_z_change']} months come before the first change",
+        f"below -20 in {len(unit['divisions_with_absolute_pdsi_over_20'])} divisions",
+        f"reaches {largest['millimetres']:,.0f} in absolute value in division {largest['division']}, November 1982",
+        f"{spread['median']:.2f} in the median division, and from {spread['smallest']:.2f} to {spread['largest']:.2f}",
+        "falls from {inches:,} to {millimetres:,}".format(**unit["months_at_or_below_minus_2"]),
+    ):
+        assert text in REPORT
+    assert largest["month"] == "1982-11"
+
+
+def test_the_report_states_the_other_scores() -> None:
+    registered, amended = _results("results.json"), _results("results-amendment-1.json")
+    unit = amended["pairs"]["unit error, against the same function in inches"]["pdsi"]
+    low = registered["pairs"]["1.0.13, main window"]["pdsi"]["at_or_below_minus_2"]
+    changed = 1 - unit["same_category"]["share_per_division"]["median"]
+    assert registered["alignment"] == {"aligned": True, "divisions": 344, "failed": 0}
+    assert registered["runs"]["R1"]["output_lengths"] == [1524]
+    for text in (
+        "The lag check passed in all 344 divisions",
+        "returned 1,524 of 1,536 months in every division",
+        f"With 1.0.13, {low['enter']} months enter and {low['leave']} leave",
+        f"the mean absolute difference is {unit['mae']['median']:.2f} and {100 * changed:.0f}% of the months",
+        "{enter:,} months enter and {leave:,} leave, U-mm against U-in".format(**unit["at_or_below_minus_2"]),
+        f"opposite in {100 * amended['unit_error_opposite_z_sign_share']:.1f}% of all months",
+    ):
+        assert text in REPORT
