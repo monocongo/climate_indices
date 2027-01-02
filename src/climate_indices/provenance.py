@@ -204,6 +204,10 @@ def label_opened_input(
     """
     labeled = with_source(data, uri=uri, dataset_attributes=None if opened is None else opened.attrs)
     in_file = data if opened is None or data.name not in opened else opened[data.name]
+    # the input's own record is lineage too, so it must not come from another file's copy
+    labeled.attrs.pop(PROVENANCE_ATTR, None)
+    if PROVENANCE_ATTR in in_file.attrs:
+        labeled.attrs[PROVENANCE_ATTR] = in_file.attrs[PROVENANCE_ATTR]
     saved = _decode(in_file.attrs.get(SOURCE_ATTR))
     if not isinstance(saved, dict):
         return labeled

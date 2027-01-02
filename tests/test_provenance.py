@@ -584,6 +584,10 @@ def test_cli_xarray_route_records_the_input_file_and_its_global_attributes(tmp_p
 def test_cli_palmer_record_keeps_each_files_label_and_global_attributes(tmp_path: Path) -> None:
     time = xr.date_range("1981-01-01", periods=480, freq="MS")
     season = 2.8 + 2.4 * np.sin(2.0 * np.pi * (np.arange(time.size) % 12 - 3) / 12.0)
+
+    def saved_record(record_id: str) -> str:
+        return json.dumps({"schema": provenance.SCHEMA, "record_id": record_id, "inputs": []})
+
     values = {
         "prcp": np.random.default_rng(3).gamma(2.0, 1.6, (1, 1, time.size)),
         "pet": season.reshape(1, 1, -1),
@@ -600,13 +604,15 @@ def test_cli_palmer_record_keeps_each_files_label_and_global_attributes(tmp_path
         if data.ndim == 3:
             coords["time"] = time
         array = xr.DataArray(data, coords=coords, dims=list(coords), name=name, attrs={"units": "inches"})
+        array.attrs[PROVENANCE_ATTR] = saved_record(f"record-of-{name}")
         checksum = {"algorithm": "sha256", "value": f"checksum-of-{name}", "object": "file"}
         labeled = provenance.with_source(array, doi=f"doi-of-{name}", checksum=checksum)
         attrs = {"history": f"history-of-{name}", "comment": "not kept"}
         opened = labeled.to_dataset().assign_attrs(attrs)
         if name == "prcp":
-            # an equal copy of another input must not lend that input its label
-            copy = xr.DataArray(values["pet"], coords=coords, dims=list(coords), attrs={"units": "inches"})
+            # an equal copy of another input must not lend that input its label or its record
+            copy_attrs = {"units": "inches", PROVENANCE_ATTR: saved_record("record-of-the-copy")}
+            copy = xr.DataArray(values["pet"], coords=coords, dims=list(coords), attrs=copy_attrs)
             opened["pet"] = provenance.with_source(copy, doi="doi-of-the-copy")
         opened.to_netcdf(tmp_path / f"{name}.nc")
         arguments += [f"--netcdf_{option}", str(tmp_path / f"{name}.nc"), f"--var_name_{option}", name]
@@ -625,6 +631,7 @@ def test_cli_palmer_record_keeps_each_files_label_and_global_attributes(tmp_path
             assert entry["identifiers"] == {"doi": f"doi-of-{name}"}
             assert entry["checksum"] == {"algorithm": "sha256", "value": f"checksum-of-{name}", "object": "file"}
             assert entry["dataset_attributes"] == {"history": f"history-of-{name}"}
+            assert [step["record_id"] for step in entry["upstream"]] == [f"record-of-{name}"]
 
 
 def test_cli_xarray_route_merges_a_saved_label_with_the_opened_file(tmp_path: Path) -> None:
