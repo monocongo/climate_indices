@@ -1,4 +1,4 @@
-% budget: 1659
+% budget: 1695
 % Sources: docs/research/reference-papers/palmer-recursion-divergence.md, palmer-matched-inputs.md (section 4.3), pdi-f-fidelity.md (section 4.4), tests/test_palmer_literature.py.
 % ledger-allow: 3.4 1895 2022 1e-9 1e-5 0 1 -2 -3 -4 2 3 0.897 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 0.0051 0.02 0.025 1891 12 100
 \section{The recursion divergence}\label{sec:divergence}
@@ -80,9 +80,9 @@ This does not mean that E alone explains them all.
 With only E changed, \ledger{categories-e-only-months-left} months still disagree, and \ledger{categories-e-only-months-new} of these agreed before.
 With everything but E changed, \ledger{categories-e-episodes-remaining} episodes remain.
 C is necessary in \ledger{diverge-with-c-episodes} episodes (\ledger{diverge-with-c-months} months) and T in \ledger{diverge-with-t-episodes} (\ledger{diverge-with-t-months} months), T never without E.
-Alone, T changes no month.
-In the last row of Table~\ref{tab:recursion-episodes} no single rule is necessary, because changing either E or A is enough.
-Alone, the tolerances change no month by more than $1\times10^{-9}$, and no episode needs them. This does not show that they have no effect anywhere.
+Alone, T leaves the same months in disagreement.
+In the ``None'' row of Table~\ref{tab:recursion-episodes} no single rule is necessary, because changing either E or A is enough.
+Alone, the tolerances also leave the same months in disagreement, and no episode needs them. This does not show that they have no effect anywhere.
 
 To test floating-point effects, we applied each port's formula for the fraction of past severity carried forward to both ports in separate runs.
 Counting each episode once, those that disappeared in either run accounted for \ledger{diverge-h3-floating-point-share}\% of disagreeing months.
@@ -104,6 +104,7 @@ This is agreement with a product and does not establish which convention is corr
 One registered hypothesis failed.
 We expected the recursions to agree where neither is near a spell boundary.
 After three months of an established spell of one sign with $|X_3|$ above 1.5 in both, \ledger{diverge-h5-disagreeing} of \ledger{diverge-h5-n} months still disagree, \ledger{diverge-h5-rate}\% against a threshold of 0.5\%. In \ledger{categories-established-changed} of the \ledger{diverge-h5-n} (\ledger{categories-established-share}\%) the category differs (post hoc).
+The condition is on the three months before, not on the month itself, which may end the spell. The test therefore does not show whether the recursions disagree away from a spell boundary.
 
 The gaps last because nothing within a spell removes them.
 Both recursions apply the same update to the same Z-Index, so a gap between the two $X_3$ values shrinks only by the factor 0.897 a month, and halves in about \ledger{recursion-half-life} months.
