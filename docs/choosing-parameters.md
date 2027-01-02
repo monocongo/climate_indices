@@ -292,9 +292,9 @@ if it drifts:
   In production Python code, register
   `warnings.filterwarnings("error", category=CalibrationPeriodClampedWarning)`
   after importing `CalibrationPeriodClampedWarning` from
-  `climate_indices.exceptions`. In `pytest` (or `pyproject.toml`
-  `filterwarnings`), pass
-  `-W error::climate_indices.exceptions.CalibrationPeriodClampedWarning`. Do not
+  `climate_indices.exceptions`. With `pytest`, pass
+  `-W error::climate_indices.exceptions.CalibrationPeriodClampedWarning`, or list
+  the same filter without the `-W` under `filterwarnings` in `pyproject.toml`. Do not
   rely on `python -W error::climate_indices.exceptions.CalibrationPeriodClampedWarning`
   at interpreter startup: CPython evaluates `-W` and `PYTHONWARNINGS` before
   `site` adds installed packages to `sys.path`, so third-party warning classes
