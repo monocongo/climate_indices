@@ -113,7 +113,11 @@ The options are described below:
 * - calibration_end_year
   - Final year of the calibration period (inclusive). Required when the **index** argument is 'spi', 'spei', 'pnp', 'palmers', 'scaled', or 'all'. Optional for 'edi', 'flood_index', 'srepi', 'demand_index', and 'srli', and inferred from the input when omitted: the energy indices end in the last year of the input, complete or not, and EDI in the last complete calendar year. For the Flood Index it is the start year of the last complete annual period, as set by **year_start_month**.
 * - multiprocessing
-  - Valid values are 'all' (uses all available CPUs), 'single' (uses a single CPU), or 'all_but_one' (uses all CPUs minus one). Default value is 'all_but_one'.
+  - Valid values are 'all' (uses all available CPUs), 'single' (uses a single CPU), or 'all_but_one' (uses all CPUs minus one, and at least one). Default value is 'all_but_one'.
+
+    For 'spi', 'spei', 'pnp', 'pet', 'palmers', 'scaled', and 'all' this sets the number of worker processes. The other indices compute through Dask, where it sets the number of Dask workers, which are threads by default.
+
+    A Dask worker count you configured, for example with the **DASK_NUM_WORKERS** environment variable, is kept under 'all_but_one' and overridden by 'single' and 'all'.
 ```
 
 Copy-and-adapt invocations are in {doc}`workflow-examples`.
