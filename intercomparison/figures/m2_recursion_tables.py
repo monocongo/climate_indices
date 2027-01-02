@@ -123,10 +123,11 @@ def _episodes(out: Path, ledger: Ledger, stored: dict[str, Any]) -> None:
 
 def _rules(out: Path, ledger: Ledger, record: dict[str, Any]) -> None:
     rules = record["single_rules"]["rules"]
-    tolerances = rules["Tol"]
-    if tolerances["only_this_changed"] != {"episodes_removed": 0, "months_left": _months(ledger), "months_new": 0}:
-        raise SystemExit("the tolerances alone change which months differ")
-    if any(tolerances["all_but_this_changed"].values()):
+    same = {"episodes_removed": 0, "months_left": _months(ledger), "months_new": 0}
+    for rule, name in (("Tol", "the tolerances"), ("T", "the termination rule")):
+        if rules[rule]["only_this_changed"] != same:
+            raise SystemExit(f"{name} alone changes which months differ")
+    if any(rules["Tol"]["all_but_this_changed"].values()):
         raise SystemExit("an episode needs the tolerances")
     body = []
     for rule, label in (*RULES.items(), ("Tol", "Tolerances")):
@@ -155,11 +156,19 @@ def _months(ledger: Ledger) -> int:
     return int(ledger.entries["diverge-disagreeing"]["value"])
 
 
-def _case(ledger: Ledger, record: dict[str, Any], stored: dict[str, Any]) -> None:
-    """Division 0501: the states before the two decisions part, the month in which they part, and why."""
-    series = record["traces"]["0501"]
-    rows = {row["month"]: row for row in series["months"]}
-    names, first, peak = list(rows), series["first_different_state"], stored["largest_by_label"]["A"]
+def _signed(value: float, places: int) -> str:
+    """A number with a typographic minus."""
+    return f"{value:.{places}f}".replace("-", r"\ensuremath{-}")
+
+
+def _check_ends(series: dict[str, Any], rows: dict[str, Any], peak: dict[str, Any]) -> None:
+    """Stop unless the trace runs from one shared state to the next and opens with the largest difference."""
+    names, first = list(rows), series["first_different_state"]
+    for name in (series["last_same_state"], series["same_state_again"]):
+        if any(rows[name]["pdi"][field] != rows[name]["wells"][field] for field in (*STATE, "end_probability")):
+            raise SystemExit(f"the two states are not the same in {name}")
+    if names[0] != series["last_same_state"]:
+        raise SystemExit("the trace does not start in the last month with the same state")
     if not first == series["largest_difference"] == series["pdsi_differs"][0] == names[1]:
         raise SystemExit("the largest difference is not in the first month in which the states differ")
     if (series["division"], first) != (peak["division"], f"{peak['year']}-{peak['month']:02d}"):
@@ -168,6 +177,11 @@ def _case(ledger: Ledger, record: dict[str, Any], stored: dict[str, Any]) -> Non
         raise SystemExit("the states first differ in more than the end probability")
     if [rows[first][side]["category"] for side in OFFSETS] != [5, 0]:
         raise SystemExit("the largest difference is not between extremely wet and near normal")
+
+
+def _decision(series: dict[str, Any], rows: dict[str, Any]) -> tuple[str, dict[str, np.ndarray]]:
+    """The month in which the decisions part, and the sums of Z less the offset that explain it."""
+    names = list(rows)
     decision = next(name for name, row in rows.items() if any(row["pdi"][x] != row["wells"][x] for x in STATE))
     differ = [name for name, row in rows.items() if abs(row["pdi"]["pdsi"] - row["wells"]["pdsi"]) > DISAGREE]
     span = names[1 : names.index(decision) + 1]
@@ -182,6 +196,16 @@ def _case(ledger: Ledger, record: dict[str, Any], stored: dict[str, Any]) -> Non
     sums = {side: np.cumsum([rows[name]["z"] - offset for name in span]) for side, offset in OFFSETS.items()}
     if not (sums["pdi"][:-1].max() < 0 < sums["pdi"][-1] and sums["wells"].max() < 0):
         raise SystemExit("the sums of Z less the offset do not explain the decision")
+    return decision, sums
+
+
+def _case(ledger: Ledger, record: dict[str, Any], stored: dict[str, Any]) -> None:
+    """Division 0501: the states before the two decisions part, the month in which they part, and why."""
+    series = record["traces"]["0501"]
+    rows = {row["month"]: row for row in series["months"]}
+    _check_ends(series, rows, stored["largest_by_label"]["A"])
+    decision, sums = _decision(series, rows)
+    names, first = list(rows), series["first_different_state"]
 
     def derive(key: str, value: Any, text: str, how: str) -> None:
         ledger.derive(f"categories-0501-{key}", value, text, [RECORD], how)
@@ -197,25 +221,23 @@ def _case(ledger: Ledger, record: dict[str, Any], stored: dict[str, Any]) -> Non
     for index, short, fields in ((0, "start", ("x3",)), (before, "before", STATE)):
         for field in fields:
             value = rows[names[index]]["pdi"][field]
-            if value != rows[names[index]]["wells"][field]:
-                raise SystemExit(f"{field} differs in {names[index]}, before the two decisions part")
             metric = f"traces.0501.months.{index}.pdi.{field}"
-            text = f"{value:.3f}".replace("-", r"\ensuremath{-}")
-            ledger.add(f"categories-0501-{short}-{field}", value, text, RECORD, metric)
+            ledger.add(f"categories-0501-{short}-{field}", value, _signed(value, 3), RECORD, metric)
     for side in OFFSETS:
         value = rows[last_same][side]["end_probability"]
         metric = f"traces.0501.months.{before}.{side}.end_probability"
         ledger.add(f"categories-0501-before-{side}-probability", value, f"{value:.1f}", RECORD, metric)
-    derive("months", len(differ), count(len(differ)), "months of traces.0501 in which the PDSI differs")
+    span = names.index(decision)  # the PDSI differs in each month after the first, up to the decision
+    derive("months", span, count(span), "months of traces.0501 in which the PDSI differs")
     for side in OFFSETS:
-        for field, key, text in (("end_probability", "probability", "{:.3f}"), ("pdsi", "pdsi", "{:.3f}")):
+        for field, key in (("end_probability", "probability"), ("pdsi", "pdsi")):
             value = rows[first][side][field]
             name = f"categories-0501-{side}-{key}"
             metric = f"traces.0501.months.1.{side}.{field}"
-            ledger.add(name, value, text.format(value).replace("-", r"\ensuremath{-}"), RECORD, metric)
+            ledger.add(name, value, _signed(value, 3), RECORD, metric)
         value = float(sums[side][-1])
         how = f"sum of traces.0501.months z less {OFFSETS[side]}, from the first different state to the decision"
-        derive(f"{side}-sum", value, f"{value:.2f}".replace("-", r"\ensuremath{-}"), how)
+        derive(f"{side}-sum", value, _signed(value, 2), how)
 
 
 def _bounds(ledger: Ledger) -> None:

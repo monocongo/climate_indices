@@ -2370,6 +2370,7 @@ def test_recursion_case_and_bounds_print_the_numbers_of_the_report(built: Path) 
         (CATEGORIES, ("category_matrix", "classes", 0), "drought", "eleven categories"),
         (CATEGORIES, ("category_matrix", "months", 0, 0), 17_826, "does not add up"),
         (CATEGORIES, ("single_rules", "rules", "Tol", "only_this_changed", "months_new"), 1, "tolerances alone"),
+        (CATEGORIES, ("single_rules", "rules", "T", "only_this_changed", "months_new"), 1, "termination rule alone"),
         (
             CATEGORIES,
             ("single_rules", "rules", "Tol", "all_but_this_changed", "months_left"),
@@ -2377,11 +2378,24 @@ def test_recursion_case_and_bounds_print_the_numbers_of_the_report(built: Path) 
             "needs the tolerances",
         ),
         (CATEGORIES, ("traces", "0501", "largest_difference"), "1915-11", "first month in which the states differ"),
+        (CATEGORIES, ("traces", "0501", "last_same_state"), "1917-12", "does not start in the last month"),
+        (CATEGORIES, ("traces", "0501", "months", 0, "wells", "x1"), 0.5, "not the same in 1915-09"),
+        (CATEGORIES, ("traces", "0501", "months", 27, "wells", "x2"), 0.5, "not the same in 1917-12"),
         (CATEGORIES, ("traces", "0501", "first_different_fields"), ["x1"], "more than the end probability"),
         (CATEGORIES, ("traces", "0501", "months", 1, "wells", "category"), 1, "extremely wet and near normal"),
         (CATEGORIES, ("traces", "0501", "months", 5, "wells", "x1"), 9.0, "does not differ in every month"),
         (CATEGORIES, ("traces", "0501", "months", 24, "wells", "end_probability"), 0.0, "does not cancel the end"),
-        (CATEGORIES, ("traces", "0501", "months", 27, "pdi", "end_probability"), 99.0, "does not end in the month"),
+        (CATEGORIES, ("traces", "0501", "months", 27, "pdi", "end_probability"), 99.0, "not the same in 1917-12"),
+        (
+            CATEGORIES,
+            ("traces", "0501", "months", 27),
+            {"month": "1917-12"}
+            | {
+                side: {"x1": 0.0, "x2": 0.0, "x3": 0.0, "pdsi": 0.0, "end_probability": 99.0}
+                for side in ("pdi", "wells")
+            },
+            "does not end in the month",
+        ),
         (CATEGORIES, ("traces", "0501", "months", 24, "z"), 1.0, "do not explain the decision"),
         (DIVERGENCE, ("post_hoc", "drought_classes", "-2", "enter"), 2, "at or below -2"),
         (DIVERGENCE, ("largest_by_label", "A", "month"), 11, "not of the largest difference"),
@@ -2395,16 +2409,27 @@ def test_recursion_tables_refuse_a_record_that_does_not_support_the_text(
         importlib.import_module(module).render(tmp_path, ledger)
     study = pipeline.STUDY_CATEGORIES if name == CATEGORIES else pipeline.STUDY29
     _spoil(store=ledger.json(pipeline.ROOT / name, study), path=path, value=value)
+    tables = importlib.import_module("m2_recursion_tables")
     with pytest.raises(SystemExit, match=match):
-        importlib.import_module("m2_recursion_tables").render(tmp_path, ledger)
+        tables.render(tmp_path, ledger)
 
 
 def test_table4_refuses_another_rule_record_with_other_registered_shares(tmp_path: Path) -> None:
     ledger = pipeline.Ledger()
     record = ledger.json(pipeline.RESULTS31 / "category-rule-v3.4.1.json", pipeline.STUDY31)
     record["pairs"]["library-python/pdsi vs nclimdiv"]["pdsi"]["drier"]["median_share"] = 0.5
+    table = importlib.import_module("m2_table4_agreement")
     with pytest.raises(SystemExit, match="does not give the registered median_share"):
-        importlib.import_module("m2_table4_agreement").render(tmp_path, ledger)
+        table.render(tmp_path, ledger)
+
+
+def test_table4_refuses_another_rule_record_without_every_index(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    record = ledger.json(pipeline.RESULTS31 / "category-rule-v3.4.1.json", pipeline.STUDY31)
+    del record["pairs"]["library-python/pdsi vs nclimdiv"]["pmdi"]
+    table = importlib.import_module("m2_table4_agreement")
+    with pytest.raises(SystemExit, match="does not cover the indices"):
+        table.render(tmp_path, ledger)
 
 
 CALIBRATION = "intercomparison/studies/palmer-matched-inputs/results/calibration.json"
