@@ -23,7 +23,7 @@ They are not CF or ACDD attributes, and they do not change `Conventions`.
 | --- | --- |
 | `climate_indices_version` | The installed package version, e.g. `3.1.0`. |
 | `climate_indices_git_commit` | The full source commit (40 or 64 hexadecimal characters), or `unknown`. |
-| `climate_indices_provenance_schema_version` | The record schema version, `1.0.0`. |
+| `climate_indices_provenance_schema_version` | The record schema version, `1.1.0`. |
 | `climate_indices_provenance` | The complete record, as one strict-JSON string. |
 | `history` | The input's `history`, with one new UTC line appended. |
 
@@ -85,8 +85,8 @@ Stored records retain their original implementation paths.
   Supplied `fitting_params` are recorded by identity: small arrays inline, larger
   ones by shape and dtype, never their full values.
 - `inputs`: one entry per input, by role (the function parameter name, or the
-  CLI role `precipitation`, `temperature`, `pet`, or `awc`). Energy elementwise
-  transforms use `primary`, `companion_1`, `companion_2`, and subsequent numbered
+  CLI role `precipitation`, `temperature`, `latitude`, `pet`, or `awc`). Energy
+  elementwise transforms use `primary`, `companion_1`, `companion_2`, and subsequent numbered
   roles in positional input order, not parameter names. Compound Dataset routes
   record no inputs; their `compound_manifest` attribute identifies the sources.
   See [Input metadata](#input-metadata).
@@ -149,11 +149,14 @@ never triggers a Dask computation.
   attributes. They are recorded under the input, not copied onto the output.
 - `source`: the file the input was opened from (xarray's `encoding["source"]`),
   or the locator a caller supplied.
+- `opened_file`: the file that the command line opened, present only when the
+  input's saved label names its own `source` (schema 1.1.0 and later).
 - `upstream`: when the input is itself a `climate_indices` output, a digest of
   its record (`record_id`, `created`, `operation`, `parameters`, the software
-  version and commit, and its inputs' identifiers) followed by the digests of its
-  own upstream steps. The chain is flattened and deduplicated by `record_id`, so
-  it does not nest and grows by one digest per step, to at most 16.
+  version, commit, and dirty state, and each input's `role`, `variable`, `source`,
+  `opened_file`, and `identifiers`) followed by the digests of its own upstream
+  steps. The chain is flattened and deduplicated by `record_id`, so it does not
+  nest and grows by one digest per step, to at most 16.
 
 A variable selected from a Dataset does not carry the Dataset's global
 attributes. Use {func}`climate_indices.provenance.with_source` to add them, or to
@@ -178,13 +181,17 @@ licensing, and lineage keys of `dataset_attributes` are kept, such as `title`,
 identifies; nothing is computed, and an object-store ETag is not a content
 checksum.
 
-The command line labels each input with its file. The xarray routes also record
-each file's global attributes. The shared-memory routes retain global attributes
-only for inputs from the first opened file. Secondary files' global attributes
-are unavailable after the files are combined. These routes describe each input
-before unit normalization, so the record keeps the source's own `units`. The one
-exception is the flood family (`pe`, `edi`, and `flood_index`): it converts
-precipitation to millimeters first, so its record shows `units` as `mm`.
+The command line labels each input with its file name and that file's own global
+attributes. A label that `with_source` saved in the input file is kept: its
+`identifiers`, `checksum`, and `dataset_attributes` are recorded too. If the label
+names a `source`, the record keeps that locator as `source` and shows the file name
+as `opened_file`. If the label and the file hold the same global attribute, the
+record shows the file's.
+
+The shared-memory routes describe each input before unit normalization, so the
+record keeps the source's own `units`. The one exception is the flood family
+(`pe`, `edi`, and `flood_index`): it converts precipitation to millimeters first,
+so its record shows `units` as `mm`.
 
 ### Normalization and limits
 

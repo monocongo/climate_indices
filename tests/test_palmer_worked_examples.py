@@ -102,6 +102,7 @@ def test_provenance_record_is_from_the_release_and_repeats(study: ModuleType) ->
     assert RECORD["release"] == stored["software"]["version"] == study.RELEASE
     assert stored["software"]["git_commit"] == study.COMMIT == "e27bcd9a876d152bc6275bd92c6f976d0b40edc4"
     assert stored["software"]["git_dirty"] is False
+    assert stored["schema_version"] == "1.0.0"  # the release's own; a later library can write a newer one
     # the identifier is the digest of the rest of the record, so an edit by hand to any field shows
     content = json.dumps(
         {name: value for name, value in stored.items() if name != "record_id"}, sort_keys=True, separators=(",", ":")
@@ -111,7 +112,7 @@ def test_provenance_record_is_from_the_release_and_repeats(study: ModuleType) ->
     computed = study.provenance_record()
     # software, backend, created and record_id describe the run, so they differ in this checkout
     assert computed.keys() == stored.keys()
-    for name in ("schema", "schema_version", "operation", "parameters", "inputs"):
+    for name in ("schema", "operation", "parameters", "inputs"):
         assert computed[name] == stored[name], name
 
 
