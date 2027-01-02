@@ -1,40 +1,44 @@
-% budget: 665
-% Sources: docs/research/reference-papers/literature.md (Manuscript 2), docs/research/reference-papers/portfolio.md (working claim).
-% ledger-allow: 0.011
+% budget: 770
+% Sources: docs/research/reference-papers/literature.md (Manuscript 2), docs/research/reference-papers/portfolio.md (working claim). Wells et al. (2004), pp. 2337 and 2347, and the abstract of Alley (1984) for the sensitivity to later months.
+% History of the library: first public commit cccf6ff9 (2017-06-13), README at 37835708 (2017-12-27). Irving (2016) is cited once, for the state of the field.
+% ledger-allow: 0.011 2017 2018 2347 3.4
 \section{Introduction}\label{sec:introduction}
 Drought monitoring and research in the United States draw on indices that agencies compute and publish \citep{heim2002}.
-Climate research relies heavily on software, yet papers have rarely made their code available \citep{irving2016}.
-When the published values are taken as given, an undocumented choice in the underlying software propagates to every study and decision that relies on them.
+Their values depend on software, yet papers in climate research have rarely made their code available \citep[p.~1149]{irving2016}.
+We extend that concern from the code behind papers to the programs that produce index datasets.
 \citet{spade2020} documented such a case.
-They found that the divisional Standardized Precipitation Index (SPI) of the National Centers for Environmental Information (NCEI) was calibrated over a period extended each year, not the documented fixed period. It therefore misrepresented the frequency of drought, and studies that used it at different times may have analyzed different numbers.
-Recomputing the index and consulting NCEI established the discrepancy.
+They found that the divisional Standardized Precipitation Index (SPI) of the National Centers for Environmental Information (NCEI) was calibrated over a period extended each year, not the documented fixed period, so studies that used it at different times may have analyzed different numbers.
+For the Palmer indices we ask a more precise question: can two programs start from the same moisture anomalies and put a month in different drought categories?
 
-This paper examines the same risk for the Palmer Drought Severity Index (PDSI) and its relatives.
-NCEI publish, in the nClimDiv dataset \citep{vose2014}, the PDSI, the Palmer Hydrological Drought Index (PHDI), the Palmer Modified Drought Index (PMDI) and the Palmer Z-Index for every contiguous-U.S.\ climate division, and the computation traces to Palmer's report \citep{palmer1965}.
-Earlier studies examined the method, including its limitations and assumptions \citep{alley1984} and its sensitivity to the calibration period \citep{karl1986}.
-The programs that compute it are seldom compared in detail, and \citet{jacobi2013} attributed the difficulty of calculating it independently to complexity and lack of transparency.
-We treat the software as integral to the method, and assess what well-engineered, open-source software contributes to such datasets.
-
-The published method leaves some decisions open.
+NCEI publishes, in the nClimDiv dataset \citep{vose2014}, the Palmer Drought Severity Index (PDSI), the Palmer Hydrological Drought Index (PHDI), the Palmer Modified Drought Index (PMDI) and the Palmer Z-Index for every contiguous-U.S.\ climate division. The computation traces to Palmer's report \citep{palmer1965}.
 A monthly water balance and calibrated coefficients yield each month's moisture anomaly, the Z-Index.
-A recursion decides when wet and dry spells begin and end, sometimes revising months already computed.
-Implementations resolve such decisions differently and seldom document the choice.
-Because the recursion carries each month's value into the next, a small difference in one rule can move later months into another category (Section~\ref{sec:divergence}).
+A recursion then carries each month's value into the next and decides when wet and dry spells begin and end.
+Section~\ref{sec:validation} defines the categories and our rule for a value on a boundary.
+Some months stay open until a later month shows whether a spell has ended; the recursion then goes back and settles them.
+The last months of a record can therefore change when data are added, and it matters how a program treats the end of a record.
+The published method leaves such decisions open. Programs resolve them differently and seldom document the choice.
 
-Earlier comparisons identified disagreement among implementations but did not quantify each cause.
-\citet{wells2004} compared category frequencies from the program of the National Climatic Data Center (NCDC, now part of NCEI), a Climate Prediction Center product and their own index, noting differences in evapotranspiration and scaling.
-\citet{jacobi2013} checked a MATLAB tool against the NCDC Fortran and named two causes, the evapotranspiration equation and a water-balance denominator, but reported only their combined effect, for five divisions.
+The sensitivity to such choices is known.
+\citet{alley1984} examined the method's limitations, and noted that one month's precipitation can strongly affect the PDSI of several earlier months. \citet{karl1986} examined the calibration period.
+\citet{wells2004} warned that a small change in the computation can change which earlier months are revised, and so the final values. To reduce this effect, they left the last two years out of their station analysis (their p.~2347). They also compared category frequencies from three programs.
+\citet{jacobi2013} checked a MATLAB tool against the Fortran program of the National Climatic Data Center (NCDC, now part of NCEI) and named two causes of disagreement, but reported only their combined effect, for five divisions.
 The manual of the Wells program \citep{wells2003} reports agreement with the NCDC Fortran within 0.011 once its bugs are replicated, and names other causes without counting them.
 Other studies compare forms of the index or supply datasets \citep{dai2011,vanderschrier2013}.
-Crossref and web searches found no earlier work that traces two Palmer programs to their sources, statement by statement, and measures the effects of their differences across a national product.
+We add a controlled comparison across a national product: two sets of recursion rules run on the same moisture anomalies in every division, with the rules that are necessary in each episode of disagreement.
 
-NCEI made such a study possible by publishing a Fortran program, \texttt{pdi.f}.
-The open-source library \texttt{climate\_indices} grew out of work to rewrite operational drought-index programs, first for the SPI, then for the Palmer indices. Its code, tests, provenance records and release history are public, so the community can inspect, test and maintain it. Its standard Palmer indices follow \texttt{pdi.f}; its self-calibrating index is not evaluated here (Section~\ref{sec:limitations}).
+NCEI made this study possible by publishing a Fortran program, \texttt{pdi.f}, and we thank the Center for it. The file is a public version, not a copy of the program that NCEI runs internally (Section~\ref{sec:provenance}).
+The open-source library \texttt{climate\_indices} grew out of work to rewrite operational drought-index programs.
+It has been developed in public since 2017. Its documentation that year already named transparency into NCEI's operational code, and reproducibility for users of the resulting datasets, among its goals.
+It was presented in 2018 as a reference implementation with ``common, standard and transparent computational procedures'' \citep{adams2018}.
+Its engineering practices grew over the following years, independently of the essay cited above.
+Public code alone does not make a dataset reliable: it must also follow the literature, be tested against reference results, and tie each value to the code and inputs behind it.
+The library's four standard indices follow \texttt{pdi.f}, but a shared source does not show that the results agree. We therefore evaluate them, in release 3.4.1.
+
 We address three questions.
-First, what is the provenance of each computational step?
-We trace \ledger{provenance-standard-step-count} steps of the standard computation and of the recursion of \citet{wells2004} to their sources and to the code implementing them (Section~\ref{sec:algorithm}).
-Second, how closely does the implementation reproduce established results?
+First, where does each computational step come from?
+We trace \ledger{provenance-standard-step-count} steps of the standard computation and of the recursion of \citet{wells2004} to their sources and to the code (Section~\ref{sec:algorithm}).
+Second, how closely does the library reproduce established results?
 We compare it with Palmer's printed examples, NCEI's operational product, \texttt{pdi.f} and one further implementation (Section~\ref{sec:validation}).
-Third, how sensitive is the index to the recursion rules alone?
-We run the NCEI and Wells rules on the same Z-Index, with Palmer's duration factors, for \ledger{divisions} divisions and attribute disagreements to rules or their combinations (Section~\ref{sec:divergence}).
-Finally, we assess whether the library is practical across platforms and at continental scale (Sections~\ref{sec:reproducibility} to~\ref{sec:demonstration}).
+Third, how much do the recursion rules alone change the index and its categories?
+We run the rules of \texttt{pdi.f} and of \citet{wells2004} on the same Z-Index for \ledger{divisions} divisions (Section~\ref{sec:divergence}).
+We also assess whether the library gives the same results across platforms and is practical at continental scale (Sections~\ref{sec:reproducibility} to~\ref{sec:demonstration}).

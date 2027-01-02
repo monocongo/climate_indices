@@ -1145,6 +1145,7 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
             "matched-z-pdi-outside-late": outside["all_months"] - outside["before_last_24_months"],
             "agree-category-rule-max-change": pytest.approx(max(moved)),
             "provenance-standard-step-count": 23,
+            "smallest-awc": min(_store("tests/fixture/palmer_awc.json").values()),
             "fidelity-stage-max-diff": max(stages[name]["max_abs"] for name in through_z),
             "fidelity-before-flush-max-diff": max(fidelity["by_revision"][i]["R0"]["max_abs"] for i in indices),
             "isolation-published-pdsi-months": published["months"],
@@ -1998,6 +1999,12 @@ def _spoil(store: Any, path: tuple[Any, ...], value: Any) -> None:
             544_551,
             "pdi_v2.f90 does not cover every index",
         ),
+        (
+            PROGRAMS,
+            ("pdi_v2", "record_cut_in_2022_then_extended", "pdsi", "returned_to_the_library"),
+            184,
+            "the longer record no longer gives",
+        ),
         (PROGRAMS, ("inputs", "tmpcdv", "sha256"), "0" * 64, "other inputs"),
         (POSTHOC, ("environment", "git_dirty"), True, "uncommitted"),
         (POSTHOC, ("inputs", "tmpcdv", "sha256"), "0" * 64, "other inputs"),
@@ -2507,6 +2514,65 @@ def test_nclimdiv_inputs_table_starts_from_the_registered_inputs_and_ends_at_the
         ["PMDI", "0", "0"],
         ["Z-Index", "0", "0"],
     ]
+
+
+WORKED = "docs/research/reference-papers/palmer-worked-examples.json"
+
+
+def test_worked_examples_print_the_numbers_of_the_report(built: Path) -> None:
+    """palmer-worked-examples.md, sections 1 to 3, and the divisions of the extended record."""
+    text = {key: entry["text"] for key, entry in _entries(built).items()}
+    assert [text[f"overwrite-{key}"] for key in ("before", "settled", "rewritten", "after")] == [
+        rf"\ensuremath{{{value}}}" for value in ("-1.80", "1.00", "-0.62", "1.90")
+    ]
+    assert (text["calibration-calendar-months"], text["smallest-awc"]) == ("4,128", "4.0")
+    assert (text["matched-extension-pdsi-divisions"], text["matched-extension-phdi-divisions"]) == ("49", "11")
+
+
+def test_provenance_table_parts_what_the_library_writes_from_what_the_user_supplies(built: Path) -> None:
+    table = (built / "tables" / "table-provenance-record.tex").read_text(encoding="utf-8")
+    written, supplied = table.split(r"\emph{Supplied by the user}")
+    record = _store(WORKED)["provenance"]
+    assert record["software"]["git_commit"][:12] in written
+    assert record["record_id"].removeprefix("sha256:")[:12] in written
+    assert "kernel not recorded" in written
+    for item in record["inputs"][:2]:
+        assert item["checksum"]["value"][:12] in supplied
+        assert item["source"]["name"] in supplied
+        assert item["checksum"]["value"][:12] not in written
+        assert item["source"]["name"] not in written
+    assert record["inputs"][0]["identifiers"]["version"] not in written
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "match"),
+    [
+        (("release",), "3.4.2", "another release"),
+        (("end_of_record_overwrite", "months", 3, "pdsi_old_rule"), 0.0, "fifth month alone"),
+        (("end_of_record_overwrite", "months", 4, "pdsi_before_final_write"), 0.0, "fifth month alone"),
+        (("calibration", "zero_supply"), 1, "has a zero"),
+        (("calibration", "zero_mean_departure"), 1, "has a zero"),
+        (("calibration", "divisions"), 343, "not of the same divisions"),
+        (("provenance", "software", "version"), "3.4.2", "no longer has the fields"),
+        (("provenance", "inputs", 1, "attributes", "units"), "mm", "no longer has the fields"),
+        (("provenance", "inputs", 0, "checksum", "algorithm"), "md5", "no longer has the fields"),
+        (("provenance", "inputs", 1, "checksum", "object"), "variable", "no longer has the fields"),
+        (("provenance", "backend", "native_extension"), "not-installed", "no longer has the fields"),
+        (("provenance", "backend", "kernel_selection"), "rust", "no longer has the fields"),
+        (("provenance", "record_id"), "sha512:77d5d34294ea", "no longer has the fields"),
+        (("provenance", "parameters", "awc"), "7.0", "no longer has the fields"),
+        (("provenance", "inputs", 0, "role"), "pet", "no longer has the fields"),
+        (("provenance", "inputs", 1, "coordinates", "time", "size"), 1_535, "no longer has the fields"),
+        (("provenance", "inputs", 1, "identifiers", "version"), "1.1.0", "no longer has the fields"),
+    ],
+)
+def test_worked_examples_refuse_a_record_that_does_not_support_the_text(
+    path: tuple[Any, ...], value: Any, match: str, tmp_path: Path
+) -> None:
+    module, ledger = importlib.import_module("m2_worked_examples"), pipeline.Ledger()
+    _spoil(store=ledger.json(pipeline.ROOT / WORKED, module.STUDY), path=path, value=value)
+    with pytest.raises(SystemExit, match=match):
+        module.render(tmp_path, ledger)
 
 
 def test_missing_prose_source_is_fatal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

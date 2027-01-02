@@ -276,7 +276,7 @@ def _notes(cells: _Cells, run: dict[str, Any]) -> list[list[str]]:
         " text input and output.",
         r"\textsuperscript{b}\,Octave ran under amd64 emulation.",
         rf"\textsuperscript{{c}}\,A cell that cannot be separated reads ``{NOT_SEPARABLE}''; none is left blank.",
-        r"\textsuperscript{d}\,Implementations labelled \texttt{pdsi} differ in recursion lineage.",
+        r"\textsuperscript{d}\,Implementations labeled \texttt{pdsi} differ in recursion lineage.",
     )
     return [[MIDRULE], *([rf"\multicolumn{{7}}{{p{{13.5cm}}}}{{\footnotesize {note}}}"] for note in notes)]
 

@@ -345,7 +345,7 @@ def test_unfinished_referenced_table_blocks_submission(draft: Path) -> None:
 def test_submission_is_flat_and_has_no_fallback(draft: Path) -> None:
     dest = draft / "build"
     submission.stage(draft, dest)
-    assert (len(list(dest.glob("*.pdf"))), len(list(dest.glob("table*.tex")))) == (7, 11)
+    assert (len(list(dest.glob("*.pdf"))), len(list(dest.glob("table*.tex")))) == (7, 12)
     assert (dest / "references.bib").is_file()
     for path in dest.glob("*.tex"):
         text = path.read_text()
@@ -355,7 +355,7 @@ def test_submission_is_flat_and_has_no_fallback(draft: Path) -> None:
 
 def test_displays_are_cited_in_order_and_numbers_checked() -> None:
     text = "\n".join(path.read_text() for path in sorted(PAPER.glob("sections/*.tex")))
-    for kind, count in (("tab", 11), ("fig", 7)):
+    for kind, count in (("tab", 14), ("fig", 7)):
         labels = re.findall(r"\\label\{(" + kind + r":[^}]+)\}", text)
         assert len(labels) == count
         assert labels == list(dict.fromkeys(re.findall(r"\\ref\{(" + kind + r":[^}]+)\}", text)))

@@ -43,6 +43,7 @@ MODULES = (
     "m2_fig_conus_division_difference",
     "m2_fig_division_0101_divergence",
     "m2_recursion_tables",
+    "m2_worked_examples",
     "m2_prose",
 )
 

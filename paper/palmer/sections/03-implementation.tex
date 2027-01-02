@@ -1,53 +1,68 @@
-% budget: 740
-% Sources: docs/architecture.md (optional Rust backend), docs/adr/0030-palmer-end-of-record-flush.md.
-% ledger-allow: 1 3.3 3.4 1e-10 0.01 0030 2022 2026
+% budget: 902
+% Sources: docs/architecture.md (optional Rust backend), docs/adr/0030-palmer-end-of-record-flush.md, docs/research/reference-papers/palmer-worked-examples.md, palmer-matched-inputs.md (section 4.2), pdi-f-fidelity.md, palmer-rust-parity.md ("Thresholds").
+% ledger-allow: 1 3.3 3.4 1e-10 0.0 -0.0 0.01 0.05 0030 2022
 \section{Implementation}\label{sec:implementation}
 Statements about the library refer to release 3.4.1 \citep{adams2026}.
 The division studies first ran on earlier revisions and were repeated on that release, with no change in any result. The timings (Section~\ref{sec:performance}) and gridded calculation (Section~\ref{sec:demonstration}) were not repeated.
 
-\subsection{Python reference path and vectorized block path}
+\subsection{Python path}
 The Python path is the reference.
-For NumPy arrays, \texttt{pdsi()} takes monthly precipitation, PE, AWC, the start year and the calibration years.
-It returns a tuple of PDSI, PHDI, PMDI, the Z-Index and the fitting parameters.
-The library computes PE separately; \texttt{pdi.f} computes its own.
-The library's AWC is the total capacity, which exceeds the underlying-layer value that \texttt{pdi.f} reads by the 1~in.\ of the surface layer.
-The spell recursion is one module whose input is a Z-Index series, so any Z-Index can drive it, as in Sections~\ref{sec:validation} and~\ref{sec:divergence}.
+The function \texttt{pdsi()} takes monthly precipitation, PE, AWC, the start year and the calibration years, and returns the four indices and the fitting parameters.
+PE is computed separately, whereas \texttt{pdi.f} computes its own.
+The library takes the total AWC; \texttt{pdi.f} reads that of the lower layer alone, which is 1~in.\ less.
+The recursion is a separate module that any Z-Index series can drive. For gridded input it runs many cells together.
 
-For gridded input a block path runs the recursion over many cells together.
-Each month, masks select one branch of the state machine per active cell, without a loop over cells.
+\subsection{The end of a record}
+Ordinary backtracking stops at the first month that already has a value \citep[p.~1104]{alley1984}.
+At the end of a record \texttt{pdi.f} does not. It takes the number of open months from a count that is never reset, so it can overwrite months that a finished spell had already settled.
 
-Three decisions, recorded in ADR-0030 in the repository, set the library apart from \texttt{pdi.f} or restore agreement with it.
-At the end of a record \texttt{pdi.f} flushes the months still undecided.
-A stale high-water mark makes it rewrite months that a closed spell had already resolved, and, for a record that ends in December, it gives every flushed month the PMDI of the final month.
-The library flushes only the months still pending and gives each its own PMDI; these two are deliberate departures.
-Earlier releases of the library shared both behaviours, which we recorded as defects and corrected in release 3.3.0.
-The third decision is a correction toward \texttt{pdi.f}: the recursion stops at the last real month of a record that ends before December, as \texttt{pdi.f} does, and the padding of the final calendar year never enters it.
-Without the first, appending data to a record could change months that a spell had resolved long before.
-NCEI's later program, \texttt{pdi\_v2.f90}, corrects the second behaviour but keeps the first, and the operational product agrees with it on both.
-In the December 2026 nClimDiv release, \ledger{matched-late-pdsi} of \ledger{matched-record-months} PDSI months differ from ours, all in the last two years.
-When we cut a record in December 2022 and then extended it, all \ledger{matched-extension-pdsi} PDSI months in which that program had differed from the library returned to the library's value within 0.01.
+A short constructed sequence shows this (post hoc).
+In the fourth month a drought stands at \ledger{overwrite-before}. The fifth month is wet and stays open until the sixth, at \ledger{overwrite-after}, ends the drought and starts a wet spell. That settles the fifth at \ledger{overwrite-settled}.
+The record ends there with no month open, but the rule of \texttt{pdi.f} overwrites the fifth month with \ledger{overwrite-rewritten}, its value if the drought had gone on. To run the example we put this one rule back into a copy of the 3.4.1 source.
 
-\subsection{Rust kernels}
-An optional compiled backend ports the loops and state machines of the Palmer family: the water balance, $K'$ and $\bar D$, the raw Z-Index and the spell recursion.
-Python uses NumPy for the CAFEC ratios, the ratio inside $K'$ and the normalization of $K$.
+For a record that ends in December, \texttt{pdi.f} also gives every month that it writes at the end the PMDI of the final month.
+The library writes only the open months and gives each its own PMDI. These two decisions depart from the file on purpose. Earlier releases shared both behaviors, which we recorded as defects and corrected in release 3.3.0 (ADR-0030 in the repository).
+Since that release the recursion also stops at the last real month of a record that ends before December, as \texttt{pdi.f} does.
 
-Without the extension, every computation runs in Python. Both backends share the public API and numerical contract.
-A shared gate admits only plain, aligned double-precision data, and only when NumPy's floating-point error policy is set to \texttt{ignore}.
+NCEI's later program, \texttt{pdi\_v2.f90}, gives each month its own PMDI but still overwrites settled months. The operational product is consistent with it on both points.
+Three post hoc counts show the effect, each with its own reference, limit and record. Section~\ref{sec:validation} gives the first two in context.
+\begin{itemize}
+\item \ledger{matched-late-pdsi} PDSI months differ from the product by more than 0.05, on NCEI's inputs to \ledger{matched-last-month}.
+\item \ledger{perproc-pdsi-per-process-months} PDSI months differ from \texttt{pdi.f}, run with one process per division, by more than \ledger{perproc-tolerance}, on the registered inputs to December 2022.
+\item \ledger{matched-extension-pdsi} PDSI months, in \ledger{matched-extension-pdsi-divisions} divisions, and \ledger{matched-extension-phdi} PHDI months differ from \texttt{pdi\_v2.f90} by more than 0.01, on NCEI's inputs cut in December 2022.
+\end{itemize}
+With the record extended to \ledger{matched-last-month}, \texttt{pdi\_v2.f90} gives every month of the third count within 0.01 of the library's value on the cut record. Its overwritten values are therefore temporary.
+We compared one release of the product, so we cannot show that a published value was revised later.
 
-The Rust kernel runs the state machine one cell at a time, with the same branch order and the same exact comparisons with zero.
-The Python functions remain directly testable and serve as the oracle for the kernels.
+\subsection{Rust kernels and the parity test}
+An optional compiled backend ports the loops and state machines: the water balance, $K'$ and $\bar D$, the raw Z-Index and the recursion. Ratios of sums and the normalization of $K$ stay in NumPy.
+Without the extension, every computation runs in Python.
+The Rust recursion has the same order of branches and the same exact comparisons with zero.
 
-\subsection{Numerical contract}
-The library's kernel registry sets both relative and absolute tolerances to $1\times10^{-10}$.
-The parity tests also require matching signs, zeros and NaN positions.
-The recursion branches on exact comparisons with zero and on fixed thresholds.
-A difference of one unit in the last place upstream of such a comparison could therefore change the branch taken and move an index by much more than the tolerance, and agreement on one set of inputs does not exclude that on another.
-We test all \ledger{divisions} divisions and series with values on selected spell thresholds and one unit in the last place to either side.
-Both compare outputs, so they do not show that two paths took the same branch.
+The Python value $p$ is the reference of the parity test. A Rust value $r$ passes if
+\begin{equation}
+|r-p| \le 1\times10^{-10} + 1\times10^{-10}\,|p| .
+\end{equation}
+Missing values must be in the same places and signs must match, with $-0.0$ equal to $0.0$.
+On macOS arm64 the test of all divisions allows no difference.
+The recursion branches on exact comparisons with zero and on fixed thresholds, so a difference of one unit in the last place could change the branch taken and move an index by much more than the tolerance.
+We therefore test all \ledger{divisions} divisions, and series with values on selected thresholds and one unit in the last place to either side.
+Agreement there does not exclude a difference on other inputs, and the tests compare outputs, not branches.
+The benchmark (Section~\ref{sec:performance}) treats $-0.0$ and $0.0$ as different. It checks that its Rust runs reached the Rust kernels; its Python runs have no such check.
 
 \subsection{Engineering practice}\label{sec:engineering}
-The library is developed under public version control with archived releases, and automated tests run on each proposed change.
-For the Palmer indices, these cover Palmer's printed tables, agreement between the two backends and stored reference results.
-Each Palmer variable from the xarray interface or command line carries a provenance record of library version, commit (if known), Rust extension availability, parameters and inputs.
-NetCDF and Zarr files preserve it as attributes.
-If the record includes a supplied checksum or DOI identifying the input version, a change such as the constants file of Section~\ref{sec:validation} is visible in the dataset itself.
+The library has public version control and archived releases, and automated tests run on each proposed change.
+For the Palmer indices these cover Palmer's printed tables, agreement between the two backends and stored reference results.
+
+An index from the xarray interface or the command line carries a provenance record, which NetCDF and Zarr files keep as an attribute.
+Table~\ref{tab:provenance} shows a saved one.
+The library always writes the upper part. It states whether the Rust extension was available, not which kernel ran.
+The lower part came from the user, and the library does not check it against the data. The library itself can fill in only the file names, for files that xarray opened.
+With a checksum, or a DOI of one version, a change of input such as the constants file of Section~\ref{sec:validation} is visible in the dataset itself.
+On the command line of release 3.4.1, two things that a user supplies do not reach the record: the labels that \texttt{with\_source} adds to an input, and the global attributes of the second input file.
+
+\begin{table}[htbp]
+\caption{A provenance record, as read back from a NetCDF file: the PDSI of one division, computed through the xarray interface of release 3.4.1. Commit, checksums and record identifier are shortened. The dataset is a test fixture of the repository. The record describes each input, here two series and one AWC value; the units are copied from the series.}\label{tab:provenance}
+\footnotesize
+\input{../../docs/research/reference-papers/manuscript-2/tables/table-provenance-record.tex}
+\end{table}

@@ -135,6 +135,8 @@ def _numbers(ledger: Ledger, record: dict[str, Any], programs: dict[str, Any], l
             raise SystemExit(f"{index}: the longer record no longer gives the library's value in every month")
         metric = f"pdi_v2.record_cut_in_2022_then_extended.{index}.months"
         add(f"matched-extension-{index}", metric, *_counted(found["months"]), source=PROGRAMS)
+        metric = metric.replace(".months", ".divisions")
+        add(f"matched-extension-{index}-divisions", metric, *_counted(found["divisions"]), source=PROGRAMS)
 
 
 def _published_z(ledger: Ledger, found: dict[str, Any]) -> None:
