@@ -659,6 +659,7 @@ def test_cli_xarray_route_merges_a_saved_label_with_the_opened_file(tmp_path: Pa
     with xr.open_dataset(tmp_path / "out_heating_degree_days.nc") as written:
         record = read_provenance(written["heating_degree_days"])
     assert record is not None
+    assert record["schema_version"] == "1.1.0"  # the first version with opened_file
     [entry] = record["inputs"]
     assert entry["identifiers"] == {"version": "2.1"}
     # the label's own locator wins, as it does for an input opened in Python
@@ -939,10 +940,11 @@ def test_final_size_check_includes_record_id_and_truncation_markers(monkeypatch:
 
 def test_cli_pet_records_division_latitude_as_a_consumed_input(tmp_path: Path) -> None:
     time = xr.date_range("1981-01-01", periods=24, freq="MS")
+    latitude = xr.DataArray([40.0], dims=["division"], attrs={"units": "degrees_north"})
     xr.Dataset(
         {
             "temp": (("division", "time"), np.full((1, 24), 15.0), {"units": "degC"}),
-            "lat": ("division", [40.0], {"units": "degrees_north"}),
+            "lat": provenance.with_source(latitude, doi="doi-of-lat"),
         },
         coords={"division": [101], "time": time},
     ).to_netcdf(tmp_path / "temp.nc")
@@ -968,6 +970,7 @@ def test_cli_pet_records_division_latitude_as_a_consumed_input(tmp_path: Path) -
     assert inputs["latitude"]["variable"] == "lat"
     assert inputs["latitude"]["dims"] == ["division"]
     assert inputs["latitude"]["source"] == {"kind": "local-file", "name": "temp.nc"}
+    assert inputs["latitude"]["identifiers"] == {"doi": "doi-of-lat"}
 
 
 # --- software identity ---------------------------------------------------------------------------
