@@ -303,8 +303,11 @@ def _raise_after(seconds):
 def test_pool_reports_the_first_error_first():
     """An error ends the run at once, also when an earlier chunk is still busy."""
     executor = _cli_transport.PoolExecutor(_cli_transport.SharedArrayStore(), 2)
+    begin = time.monotonic()
     with pytest.raises(ValueError, match="^raised after 0 s$"):
         executor.map(_raise_after, [30, 0])
+    # a run that waits for the busy chunk raises the same error, but only after its 30 s
+    assert time.monotonic() - begin < 30
 
 
 def _ignore(item):
