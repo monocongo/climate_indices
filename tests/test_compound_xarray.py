@@ -655,7 +655,10 @@ def test_harmonize_accepts_a_converted_scale_once_it_is_declared() -> None:
     compound.harmonize(arrays, **DECLARATIONS)
 
 
-@pytest.mark.parametrize("record", ["{not json", "[]", '{"parameters": []}'])
+@pytest.mark.parametrize(
+    "record",
+    ["{not json", "[]", '{"parameters": []}', pytest.param("[" * 10**6 + "]" * 10**6, id="nested-too-deeply")],
+)
 def test_harmonize_rejects_a_malformed_provenance_record(record: str) -> None:
     """Refuse a probability whose record cannot be read, unless the caller declares its scale."""
     arrays = sources()

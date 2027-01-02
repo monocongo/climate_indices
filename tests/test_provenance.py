@@ -424,7 +424,7 @@ def test_read_provenance_reads_own_attributes(container: Any, raw: Any) -> None:
 
 
 @pytest.mark.parametrize("container, label", [(xr.DataArray, "'v'"), (xr.Dataset, "Dataset")])
-@pytest.mark.parametrize("raw", ["{not json", 5])
+@pytest.mark.parametrize("raw", ["{not json", 5, pytest.param("[" * 10**6 + "]" * 10**6, id="nested-too-deeply")])
 def test_read_provenance_rejects_an_attribute_that_is_not_json(container: Any, label: str, raw: Any) -> None:
     variable = xr.DataArray(np.zeros(1), dims="x", name="v")
     data = variable if container is xr.DataArray else xr.Dataset({"name": variable})
