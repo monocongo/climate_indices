@@ -3340,8 +3340,9 @@ class TestCalibrationSampleWithASuppliedFit:
     @pytest.mark.parametrize(
         "mask_july", [False, True], ids=["july-reported-as-zero-parameters", "july-masked-in-one-parameter"]
     )
-    def test_one_unfitted_pearson_step_keeps_the_check(self, mask_july: bool) -> None:
-        later, options, params = self._fitted_on_forty_years(spi, self.FAMILY.pearson)
+    @pytest.mark.parametrize("index", [spi, standardized_index, spei], ids=lambda index: index.__name__)
+    def test_one_unfitted_pearson_step_keeps_the_check(self, index: Any, mask_july: bool) -> None:
+        later, options, params = self._fitted_on_forty_years(index, self.FAMILY.pearson)
         july = np.arange(12) == 6
         if mask_july:
             params["loc"] = np.ma.masked_array(params["loc"], mask=july)
@@ -3350,7 +3351,7 @@ class TestCalibrationSampleWithASuppliedFit:
             params["prob_zero"] = np.where(july, 1.0, params["prob_zero"])
         gapped = self._with_gap(later)
         with pytest.raises(InsufficientDataError, match="at least 30 years"):
-            spi(gapped, fitting_params=params, **options)
+            index(gapped, fitting_params=params, **options)
 
     def test_a_gamma_fit_with_an_always_dry_month_needs_no_sample(self) -> None:
         later, options, params = self._fitted_on_forty_years(spi, self.FAMILY.gamma)
@@ -3377,6 +3378,16 @@ class TestCalibrationSampleWithASuppliedFit:
         messages = [record.getMessage() for record in caplog.records]
         assert sum("deprecated fitting parameter key" in message for message in messages) == len(params)
         np.testing.assert_array_equal(result.values, spi(gapped, fitting_params=params, **options).values)
+
+    def test_a_deprecated_name_counts_only_where_the_current_name_is_missing(self) -> None:
+        later, options, params = self._fitted_on_forty_years(spi, self.FAMILY.pearson)
+        names = dict(compute._FIT_ALTNAMES)
+        gapped = self._with_gap(later)
+        expected = spi(gapped, fitting_params=params, **options).values
+        behind_none = {**dict.fromkeys(params), **{names[key]: value for key, value in params.items()}}
+        np.testing.assert_array_equal(spi(gapped, fitting_params=behind_none, **options).values, expected)
+        overridden = {**params, **{names[key]: np.full(12, np.nan) for key in params}}
+        np.testing.assert_array_equal(spi(gapped, fitting_params=overridden, **options).values, expected)
 
     def test_a_custom_kernel_with_a_complete_set_still_needs_thirty_years(self) -> None:
         @xarray_adapter()
