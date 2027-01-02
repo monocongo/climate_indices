@@ -346,7 +346,6 @@ class PoolExecutor:
 
     def map(self, worker: Callable[[WorkItem], None], items: Sequence[WorkItem]) -> None:
         policy, handler = _worker_error_state()
-        earlier_children = set(multiprocessing.active_children())
         with ProcessPoolExecutor(
             max_workers=self._processes,
             initializer=_initialize_worker,
@@ -358,8 +357,9 @@ class PoolExecutor:
                 # do not wait for the workers to end by themselves: after an error they
                 # still compute their chunks, otherwise their interpreters take time to
                 # shut down, and a pool that could not start all of them never tells
-                # the others to stop
-                for process in set(multiprocessing.active_children()) - earlier_children:
+                # the others to stop. The executor has no public list of its workers, and
+                # active_children() also has the processes that other threads started.
+                for process in list(pool._processes.values()):
                     process.terminate()
 
 

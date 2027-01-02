@@ -343,12 +343,21 @@ def test_pool_ends_its_workers_once_the_results_are_in(monkeypatch):
     assert all(worker.exitcode not in (None, 0) for worker in started)
 
 
-def test_pool_leaves_other_child_processes_alone():
-    """Only the workers of this run are ended, not a process that the caller started before."""
-    other = multiprocessing.Process(target=time.sleep, args=(60,))
-    other.start()
+@pytest.mark.parametrize("started", ["before the run", "during the run"])
+def test_pool_leaves_other_child_processes_alone(started):
+    """Only the workers of this run are ended, not a process that the caller or another thread started."""
+    other = multiprocessing.get_context("spawn").Process(target=time.sleep, args=(60,))
+
+    def items():
+        yield 0
+        if started == "during the run":
+            other.start()
+        yield 1
+
+    if started == "before the run":
+        other.start()
     try:
-        _cli_transport.PoolExecutor(_cli_transport.SharedArrayStore(), 2).map(_ignore, [0, 1])
+        _cli_transport.PoolExecutor(_cli_transport.SharedArrayStore(), 2).map(_ignore, items())
         other.join(timeout=0.5)
         assert other.is_alive()
     finally:
