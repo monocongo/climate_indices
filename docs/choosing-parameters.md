@@ -227,14 +227,15 @@ aggregation, so reuse the same one when passing the parameters back.
 `calibration_year_initial` and `calibration_year_final` invokes
 `_infer_calibration_period()`, which spans the full `time` coordinate of the
 input. In recurring operational updates that append new months or years to an
-archive, that inferred Calibration Period widens on every run and shifts
-historical standardized values retroactively. Spade, de Beurs, and Shafer
+archive, that inferred Calibration Period takes in the new values on every run, even
+while the inferred years stay the same, and shifts historical standardized values
+retroactively. Spade, de Beurs, and Shafer
 (2020, *J. Appl. Meteor. Climatol.*, **59**, 1469–1480,
 [doi:10.1175/JAMC-D-19-0272.1](https://doi.org/10.1175/JAMC-D-19-0272.1)) showed
 that NOAA/NCEI's operational `nClimDiv` SPI dataset developed widespread
 regional drought over- and underestimation over its documented 1931–1990
-Calibration Period because the operational pipeline calibrated over an expanding
-full period of record (`1895–present`) rather than a fixed window.
+Calibration Period because the operational pipeline calibrated over a sliding
+full period of record (1895–2019 in their study) rather than a fixed window.
 :::
 
 For recurring operational pipelines, lock the Calibration Period and fail fast
@@ -310,7 +311,8 @@ if it drifts:
   `record["parameters"]["calibration_year_initial"]` and
   `record["parameters"]["calibration_year_final"]` match the intended
   Calibration Period. Output Provenance persists when outputs are written to
-  NetCDF or Zarr. When a call fits parameters, it records the effective years
+  NetCDF or Zarr. The NumPy API returns no Output Provenance, so store the years
+  with its results yourself. When a call fits parameters, it records the effective years
   the fit actually used; when a call reuses a complete `fitting_params` set,
   fitting is skipped and Output Provenance records only the requested years
   passed to that call. A complete Pearson Type III set that is unusable for most
