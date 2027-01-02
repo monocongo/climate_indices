@@ -1383,6 +1383,11 @@ process_climate_indices --index spi --periodicity monthly --netcdf_precip precip
     --chunksizes input
 ```
 
+A coordinate of the output, such as `time`, keeps the zlib compression that it has in the input. A
+coordinate that the input compresses with zstd, szip, bzip2 or blosc can be written without compression,
+because the output writer does not support every filter. This depends on the installed libraries and on
+the options. The values of the coordinate do not change.
+
 The command line opens the input files itself, so rechunking a dataset in Python
 does not affect it. To change how the computation is chunked, use the Python API
 and rechunk the input before the call (e.g.

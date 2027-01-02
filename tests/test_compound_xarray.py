@@ -25,9 +25,11 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from climate_indices import compound
+from climate_indices import compound, standardized_index
 from climate_indices.cf_metadata_registry import CF_METADATA
 from climate_indices.compound import _xarray as xarray_module
+from climate_indices.compute import Periodicity
+from climate_indices.drought.indices import Distribution
 from climate_indices.exceptions import (
     BetaFeatureWarning,
     ClimateIndicesWarning,
@@ -37,6 +39,7 @@ from climate_indices.exceptions import (
     InputTypeError,
     InvalidArgumentError,
 )
+from climate_indices.provenance import PROVENANCE_ATTR
 
 YEARS, LAT, LON = 40, 3, 4
 MONTHS = np.arange("1980-01", f"{1980 + YEARS}-01", dtype="datetime64[M]")
@@ -602,6 +605,110 @@ def test_harmonize_rejects_unsupported_calendars_and_conflicting_scales() -> Non
         compound.harmonize(scored, **DECLARATIONS)
     scored["drought"].attrs["output_scale"] = "probability"
     compound.harmonize(scored, **DECLARATIONS)
+
+
+def _index_sources(output_scale: str) -> dict[str, xr.DataArray]:
+    """Return one-point sources whose drought is real index output, not yet restricted to [0, 1]."""
+    rng = np.random.default_rng(0)
+    coords = {"time": _coords()["time"]}
+    rain = xr.DataArray(rng.gamma(2, 45, len(MONTHS)), dims="time", coords=coords, attrs={"units": "mm"})
+    score = standardized_index(
+        rain,
+        scale=3,
+        distribution=Distribution.gamma,
+        periodicity=Periodicity.monthly,
+        output_scale=output_scale,
+    )
+    # the scale is only in the provenance record; a hand-set attribute would hide that from these tests
+    assert "output_scale" not in score.attrs
+    heat = xr.DataArray(rng.uniform(size=len(MONTHS)) > 0.4, dims="time", coords=coords)
+    return {"drought": score, "heat": heat}
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+@pytest.mark.parametrize("output_scale", ["normal", "bounded"])
+def test_harmonize_rejects_index_output_recorded_on_another_scale(output_scale: str, lazy: bool) -> None:
+    """Refuse real z-scores and bounded values that all lie in [0, 1], which no value check can detect."""
+    arrays = _index_sources(output_scale)
+    score = arrays["drought"]
+    arrays["drought"] = score.where((score >= 0) & (score <= 1))
+    if lazy:
+        arrays = {name: array.chunk({"time": -1}) for name, array in arrays.items()}
+    with (
+        dask.config.set(scheduler=_forbid_compute),
+        pytest.raises(InvalidArgumentError, match=f"output_scale='{output_scale}'") as caught,
+    ):
+        compound.harmonize(arrays, **DECLARATIONS)
+    assert caught.value.argument_name == "input_scale"
+
+
+def test_harmonize_checks_every_source_and_names_the_wrong_one() -> None:
+    """Reach a wrong scale that follows an indicator and a correct probability."""
+    arrays = sources()
+    arrays = {
+        "heat": arrays["heat"],
+        "soil": arrays["drought"].assign_attrs(output_scale="probability"),
+        "drought": arrays["drought"].assign_attrs(output_scale="normal"),
+    }
+    per_source = ("cadence", "input_scale", "thresholds", "directions")
+    declared = {key: {**DECLARATIONS[key], "soil": DECLARATIONS[key]["drought"]} for key in per_source}
+    with pytest.raises(InvalidArgumentError, match=r"^inputs\['drought'\] .* set inputs\['drought'\]\.attrs"):
+        compound.harmonize(arrays, **{**DECLARATIONS, **declared})
+
+
+@pytest.mark.parametrize("value", [np.array(["probability", "normal"]), "x" * 10**6], ids=["array", "long"])
+def test_harmonize_describes_an_unusable_scale_attribute_briefly(value: Any) -> None:
+    """Report an attribute that a file can hold but no scale has, without copying all of it."""
+    arrays = sources()
+    arrays["drought"].attrs["output_scale"] = value
+    with pytest.raises(InvalidArgumentError, match="output_scale=") as caught:
+        compound.harmonize(arrays, **DECLARATIONS)
+    assert len(str(caught.value)) < 500
+
+
+def test_harmonize_accepts_index_output_recorded_as_a_probability() -> None:
+    """Threshold real probability output by its values, with no scale attribute to set."""
+    arrays = _index_sources("probability")
+    score = arrays["drought"]
+    result = compound.harmonize(arrays, **DECLARATIONS)
+    np.testing.assert_array_equal(result["valid"].sel(hazard="drought"), np.isfinite(score))
+    np.testing.assert_array_equal(result["exceedance"].sel(hazard="drought"), score < 0.45)
+
+
+def test_harmonize_accepts_a_converted_scale_once_it_is_declared() -> None:
+    """Let the attribute override the record, which still names the scale from before the conversion."""
+    arrays = _index_sources("bounded")
+    with xr.set_options(keep_attrs=True):  # the default for arithmetic differs between xarray versions
+        arrays["drought"] = (arrays["drought"] + 1) / 2
+    with pytest.raises(InvalidArgumentError, match=r'attrs\["output_scale"\] = "probability"'):
+        compound.harmonize(arrays, **DECLARATIONS)
+    arrays["drought"].attrs["output_scale"] = "probability"
+    compound.harmonize(arrays, **DECLARATIONS)
+
+
+@pytest.mark.parametrize(
+    "record",
+    ["{not json", "[]", '{"parameters": null}', pytest.param("[" * 10**6 + "]" * 10**6, id="nested-too-deeply")],
+)
+def test_harmonize_rejects_a_malformed_provenance_record(record: str) -> None:
+    """Refuse a probability whose record cannot be read, unless the caller declares its scale."""
+    arrays = sources()
+    arrays["heat"].attrs[PROVENANCE_ATTR] = record
+    compound.harmonize(arrays, **DECLARATIONS)  # an indicator has no scale to check
+    arrays["drought"].attrs[PROVENANCE_ATTR] = record
+    with pytest.raises(InvalidArgumentError, match=PROVENANCE_ATTR) as caught:
+        compound.harmonize(arrays, **DECLARATIONS)
+    assert caught.value.argument_name == "inputs"
+    arrays["drought"].attrs["output_scale"] = "probability"
+    compound.harmonize(arrays, **DECLARATIONS)
+
+
+@pytest.mark.parametrize("record", ["{}", '{"parameters": {"scale": 3}}'])
+def test_harmonize_accepts_a_provenance_record_without_a_scale(record: str) -> None:
+    """Accept a record that names no output scale, as EDDI's and a size-limited record do."""
+    arrays = sources()
+    arrays["drought"].attrs[PROVENANCE_ATTR] = record
+    compound.harmonize(arrays, **DECLARATIONS)
 
 
 def test_harmonize_rejects_cftime_calendars() -> None:
