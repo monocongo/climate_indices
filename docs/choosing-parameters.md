@@ -298,8 +298,12 @@ if it drifts:
   rely on `python -W error::climate_indices.exceptions.CalibrationPeriodClampedWarning`
   at interpreter startup: CPython evaluates `-W` and `PYTHONWARNINGS` before
   `site` adds installed packages to `sys.path`, so third-party warning classes
-  are ignored with an invalid-module message. Under `scheduler="processes"`,
-  worker processes also do not inherit a filter registered only in the caller.
+  are ignored with an invalid-module message. A Dask-backed result warns when it is
+  computed, not when it is built, so keep the filter active there. Worker processes,
+  under `scheduler="processes"` or on a distributed cluster, do not inherit a filter
+  registered only in the caller. The command line has no option to promote the
+  warning: it clamps, writes its output, and exits normally. In both cases, check
+  the recorded years, as below.
 - **Verify effective calibration years in Output Provenance (at fit time and on
   output).** Call `read_provenance()` from `climate_indices.provenance` (see
   {doc}`provenance`) and assert that
