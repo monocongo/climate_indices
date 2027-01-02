@@ -2503,7 +2503,8 @@ def xarray_adapter(
             inputs skip this preflight check, as Dask inputs do; no per-cell
             30-year non-NaN minimum is enforced (see #1156). A call whose
             ``fitting_params`` supply the whole fit skips it too, because nothing is
-            fitted (see #2099).
+            fitted. A Pearson Type III set with any calendar step that has no usable
+            fit keeps it (see #2099).
         spatial_kernel: If True, the wrapped function accepts the core ``time_dim``
             dimension alongside any number of cell dimensions, packed as
             ``(time, *cells)``, so ``apply_ufunc`` makes one call per non-core block
