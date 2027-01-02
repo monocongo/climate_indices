@@ -153,7 +153,8 @@ never triggers a Dask computation.
   input's saved label names its own `source` (schema 1.1.0 and later).
 - `upstream`: when the input is itself a `climate_indices` output, a digest of
   its record (`record_id`, `created`, `operation`, `parameters`, the software
-  version and commit, and its inputs' identifiers) followed by the digests of its
+  version and commit, and each input's `source`, `opened_file`, and `identifiers`)
+  followed by the digests of its
   own upstream steps. The chain is flattened and deduplicated by `record_id`, so
   it does not nest and grows by one digest per step, to at most 16.
 

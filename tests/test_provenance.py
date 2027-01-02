@@ -664,6 +664,10 @@ def test_cli_xarray_route_merges_a_saved_label_with_the_opened_file(tmp_path: Pa
     # the label's own locator wins, as it does for an input opened in Python
     assert entry["source"] == {"kind": "url", "url": "https://example.org/data/tas.nc", "query_removed": True}
     assert entry["opened_file"] == {"kind": "local-file", "name": "tas.nc"}
+    # a later step that reads this output still names both
+    [step] = provenance.describe_input("primary", written["heating_degree_days"])["upstream"]
+    assert step["inputs"][0]["source"] == entry["source"]
+    assert step["inputs"][0]["opened_file"] == entry["opened_file"]
     assert entry["dataset_attributes"] == {
         "history": "after the file was written",
         "institution": "Test",
