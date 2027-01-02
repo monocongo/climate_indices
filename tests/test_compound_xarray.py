@@ -625,14 +625,45 @@ def _index_sources(output_scale: str) -> dict[str, xr.DataArray]:
     return {"drought": score, "heat": heat}
 
 
+@pytest.mark.parametrize("lazy", [False, True])
 @pytest.mark.parametrize("output_scale", ["normal", "bounded"])
-def test_harmonize_rejects_index_output_recorded_on_another_scale(output_scale: str) -> None:
+def test_harmonize_rejects_index_output_recorded_on_another_scale(output_scale: str, lazy: bool) -> None:
     """Refuse real z-scores and bounded values that all lie in [0, 1], which no value check can detect."""
     arrays = _index_sources(output_scale)
     score = arrays["drought"]
     arrays["drought"] = score.where((score >= 0) & (score <= 1))
-    with pytest.raises(InvalidArgumentError, match=f"output_scale='{output_scale}'"):
+    if lazy:
+        arrays = {name: array.chunk({"time": -1}) for name, array in arrays.items()}
+    with (
+        dask.config.set(scheduler=_forbid_compute),
+        pytest.raises(InvalidArgumentError, match=f"output_scale='{output_scale}'") as caught,
+    ):
         compound.harmonize(arrays, **DECLARATIONS)
+    assert caught.value.argument_name == "input_scale"
+
+
+def test_harmonize_checks_every_source_and_names_the_wrong_one() -> None:
+    """Reach a wrong scale that follows an indicator and a correct probability."""
+    arrays = sources()
+    arrays = {
+        "heat": arrays["heat"],
+        "soil": arrays["drought"].assign_attrs(output_scale="probability"),
+        "drought": arrays["drought"].assign_attrs(output_scale="normal"),
+    }
+    per_source = ("cadence", "input_scale", "thresholds", "directions")
+    declared = {key: {**DECLARATIONS[key], "soil": DECLARATIONS[key]["drought"]} for key in per_source}
+    with pytest.raises(InvalidArgumentError, match=r"^inputs\['drought'\] .* set inputs\['drought'\]\.attrs"):
+        compound.harmonize(arrays, **{**DECLARATIONS, **declared})
+
+
+@pytest.mark.parametrize("value", [np.array(["probability", "normal"]), "x" * 10**6], ids=["array", "long"])
+def test_harmonize_describes_an_unusable_scale_attribute_briefly(value: Any) -> None:
+    """Report an attribute that a file can hold but no scale has, without copying all of it."""
+    arrays = sources()
+    arrays["drought"].attrs["output_scale"] = value
+    with pytest.raises(InvalidArgumentError, match="output_scale=") as caught:
+        compound.harmonize(arrays, **DECLARATIONS)
+    assert len(str(caught.value)) < 500
 
 
 def test_harmonize_accepts_index_output_recorded_as_a_probability() -> None:
@@ -657,7 +688,7 @@ def test_harmonize_accepts_a_converted_scale_once_it_is_declared() -> None:
 
 @pytest.mark.parametrize(
     "record",
-    ["{not json", "[]", '{"parameters": []}', pytest.param("[" * 10**6 + "]" * 10**6, id="nested-too-deeply")],
+    ["{not json", "[]", '{"parameters": null}', pytest.param("[" * 10**6 + "]" * 10**6, id="nested-too-deeply")],
 )
 def test_harmonize_rejects_a_malformed_provenance_record(record: str) -> None:
     """Refuse a probability whose record cannot be read, unless the caller declares its scale."""
@@ -665,8 +696,9 @@ def test_harmonize_rejects_a_malformed_provenance_record(record: str) -> None:
     arrays["heat"].attrs[PROVENANCE_ATTR] = record
     compound.harmonize(arrays, **DECLARATIONS)  # an indicator has no scale to check
     arrays["drought"].attrs[PROVENANCE_ATTR] = record
-    with pytest.raises(InvalidArgumentError, match=PROVENANCE_ATTR):
+    with pytest.raises(InvalidArgumentError, match=PROVENANCE_ATTR) as caught:
         compound.harmonize(arrays, **DECLARATIONS)
+    assert caught.value.argument_name == "inputs"
     arrays["drought"].attrs["output_scale"] = "probability"
     compound.harmonize(arrays, **DECLARATIONS)
 

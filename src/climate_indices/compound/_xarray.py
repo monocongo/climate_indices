@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 import json
+import reprlib
 import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -311,10 +312,11 @@ def _check_probability_scales(inputs: Mapping[str, xr.DataArray], input_scale: M
             f'set inputs[{name!r}].attrs["output_scale"] = "probability".'
         )
         declared = _own_scale(name, array, remedy)
-        if declared not in (None, "probability"):
+        # a file can hold an array here, which has no single truth value, or a text of any length
+        if declared is not None and not (isinstance(declared, str) and declared == "probability"):
             raise InvalidArgumentError(
-                f"inputs[{name!r}] is declared a probability, but its metadata says output_scale={declared!r}: a "
-                f"z-score inside [0, 1] cannot be detected numerically. {remedy}",
+                f"inputs[{name!r}] is declared a probability, but its metadata says output_scale="
+                f"{reprlib.repr(declared)}: a z-score inside [0, 1] cannot be detected numerically. {remedy}",
                 argument_name="input_scale",
                 argument_value=repr(input_scale[name]),
                 valid_values="probability inputs whose metadata names output_scale='probability' or no output_scale",
