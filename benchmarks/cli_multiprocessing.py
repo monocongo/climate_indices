@@ -253,7 +253,8 @@ def _time_cli(args: argparse.Namespace) -> None:
             f"grid: time={prepared_ds.sizes['time']} lat={prepared_ds.sizes['lat']} lon={prepared_ds.sizes['lon']}"
         )
     mode = args.multiprocessing or "all_but_one"
-    workers = {"single": 1, "all": os.cpu_count() or 1}.get(mode, (os.cpu_count() or 1) - 1)
+    requested = {"single": 1, "all": os.cpu_count() or 1}.get(mode, (os.cpu_count() or 1) - 1)
+    workers = cli.Transport(requested).processes  # at least one, and at most 61 on Windows
     # single runs the shared-array transport in-process, not through a pool
     executor = "in-process map" if mode == "single" else "ProcessPoolExecutor"
 
