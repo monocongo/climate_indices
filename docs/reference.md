@@ -52,6 +52,9 @@ The command is run from a bash shell, i.e.
 
 `$ climate_indices <options>`
 
+From each input file, the command reads only the variable named for that file, and `lat` for climate
+divisions; other variables in the file have no effect, even a copy of another input.
+
 The options are described below:
 
 ```{list-table}
